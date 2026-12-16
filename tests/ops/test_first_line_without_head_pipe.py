@@ -33,6 +33,7 @@ pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 
 INSTALL_TRIVY = ROOT / ".devcontainer/install-trivy.sh"
 INSTALL_VECTOR = ROOT / ".devcontainer/install-vector.sh"
+INSTALL_PROMTOOL = ROOT / ".devcontainer/install-promtool.sh"
 DOCS_CI = ROOT / ".github/workflows/docs-ci.yaml"
 BENCH_ATTRIB = ROOT / ".github/workflows/bench-attrib-main.yaml"
 FORGE_E2E = ROOT / "scripts/ops/forge_e2e_run.sh"
@@ -86,7 +87,7 @@ def _step(workflow: Path, job: str, name: str) -> str:
 
 def _assert_no_head(proc: subprocess.CompletedProcess, bins: _Bin) -> None:
     assert proc.returncode == 0, f"rc={proc.returncode}\n{proc.stdout}\n{proc.stderr}\n{bins.calls()}"
-    assert not re.search(r"^head ", bins.calls(), re.M), bins.calls()
+    assert not re.search(r"^(head|grep) ", bins.calls(), re.M), bins.calls()
 
 
 # ── .devcontainer installers ─────────────────────────────────────────
@@ -94,6 +95,9 @@ def _assert_no_head(proc: subprocess.CompletedProcess, bins: _Bin) -> None:
 
 def _installer_bins(tmp: Path, tool: str, version_out: str) -> _Bin:
     bins = _Bin(tmp)
+    # The installers use grep only to test an installed version, where
+    # grep -q exits at its first match exactly like head: the same stub.
+    bins.add("grep", _HEAD_141)
     # curl writes the -o target; the digest check, extraction and the sudo
     # install are no-ops. The tool itself answers --version over two lines.
     bins.add("curl", 'while [ $# -gt 0 ]; do [ "$1" = -o ] && : > "$2"; shift; done\n')
@@ -112,6 +116,37 @@ def test_install_trivy_prints_its_version_without_head(tmp_path: Path) -> None:
     assert proc.stdout.rstrip().splitlines()[-1] == "Version: 0.0.0-stub", proc.stdout
 
 
+def _pin(script: Path, var: str) -> str:
+    m = re.search(rf'^{var}="?([^"\s]+)', script.read_text(encoding="utf-8"), re.M)
+    assert m, f"{script.name}: no {var}="
+    return m.group(1)
+
+
+def test_install_trivy_already_installed_check_without_grep(tmp_path: Path) -> None:
+    pinned = _pin(INSTALL_TRIVY, "TRIVY_VERSION")
+    bins = _installer_bins(tmp_path, "trivy", f"'Version: {pinned}' 'Vulnerability DB:'")
+    proc = _run([BASH, str(INSTALL_TRIVY)], bins, tmp_path)
+    _assert_no_head(proc, bins)
+    assert "already installed" in proc.stdout, proc.stdout
+    assert "curl " not in bins.calls(), bins.calls()
+
+
+def test_install_promtool_prints_its_version_without_head(tmp_path: Path) -> None:
+    bins = _installer_bins(tmp_path, "promtool", "'promtool, version 0.0.0-stub' '  build user: x'")
+    proc = _run([BASH, str(INSTALL_PROMTOOL)], bins, tmp_path)
+    _assert_no_head(proc, bins)
+    assert proc.stdout.rstrip().splitlines()[-1] == "promtool, version 0.0.0-stub", proc.stdout
+
+
+def test_install_promtool_already_installed_check_without_head(tmp_path: Path) -> None:
+    pinned = _pin(INSTALL_PROMTOOL, "PROM_VERSION")
+    bins = _installer_bins(tmp_path, "promtool", f"'promtool, version {pinned} (branch: x)' 'y'")
+    proc = _run([BASH, str(INSTALL_PROMTOOL)], bins, tmp_path)
+    _assert_no_head(proc, bins)
+    assert "already installed" in proc.stdout, proc.stdout
+    assert "curl " not in bins.calls(), bins.calls()
+
+
 def test_install_vector_prints_its_version_without_head(tmp_path: Path) -> None:
     bins = _installer_bins(tmp_path, "vector", "'vector 0.0.0-stub (x86_64)' 'second line'")
     proc = _run([BASH, str(INSTALL_VECTOR)], bins, tmp_path)
@@ -120,9 +155,8 @@ def test_install_vector_prints_its_version_without_head(tmp_path: Path) -> None:
 
 
 def test_install_vector_already_installed_check_without_head(tmp_path: Path) -> None:
-    pinned = re.search(r'^VECTOR_VERSION="?([^"\s]+)', INSTALL_VECTOR.read_text(encoding="utf-8"), re.M)
-    assert pinned, "install-vector.sh: no VECTOR_VERSION="
-    bins = _installer_bins(tmp_path, "vector", f"'vector {pinned.group(1)} (x86_64)' 'second line'")
+    pinned = _pin(INSTALL_VECTOR, "VECTOR_VERSION")
+    bins = _installer_bins(tmp_path, "vector", f"'vector {pinned} (x86_64)' 'second line'")
     proc = _run([BASH, str(INSTALL_VECTOR)], bins, tmp_path)
     _assert_no_head(proc, bins)
     assert "already installed" in proc.stdout, proc.stdout

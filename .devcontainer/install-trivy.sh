@@ -31,8 +31,12 @@ if [ "$(uname -m)" != "x86_64" ]; then
     exit 0
 fi
 
+# Matched in bash, not `| grep -qx`: grep -q exits at its first match like
+# head does, and under pipefail a still-writing trivy then fails the check
+# (an installed trivy is fetched again) (#4897).
 if command -v trivy >/dev/null 2>&1 \
-   && trivy --version 2>/dev/null | grep -qx "Version: ${TRIVY_VERSION}"; then
+   && installed="$(trivy --version 2>/dev/null)" \
+   && [[ $'\n'"${installed}"$'\n' == *$'\n'"Version: ${TRIVY_VERSION}"$'\n'* ]]; then
     echo "trivy ${TRIVY_VERSION} already installed — nothing to do."
     exit 0
 fi
