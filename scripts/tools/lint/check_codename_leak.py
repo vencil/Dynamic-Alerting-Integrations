@@ -895,8 +895,7 @@ def is_scope_page(rel: str) -> bool:
     but an edit to it can move the scope, so the hooks fire on it."""
     if not rel.endswith(PORTAL_PAGE_SUFFIXES):
         return False
-    return (rel.startswith("docs/assets/") and "/" not in rel[len("docs/assets/"):]) \
-        or rel.startswith("docs/interactive/")
+    return rel.startswith(("docs/assets/", "docs/interactive/"))
 
 
 def _resolve_import(src: Path, spec: str) -> Path | None:
@@ -1054,7 +1053,7 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
 
     The sources are the bundle inputs only: a source no entry imports never
     ships, and its loads never run. The pages are the HTML files that lint
-    reads (``scan_files``: ``docs/assets/*.html``, ``docs/interactive/**.html``)
+    reads (``scan_files``: ``docs/assets/**.html``, ``docs/interactive/**.html``)
     as they are on disk, an untracked one included: the Dockerfile copies the
     directories, and a page too many only adds loads to read (or exit 2)."""
     out: set[Path] = set()
@@ -1073,7 +1072,11 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
         except (UnicodeDecodeError, OSError) as e:
             unknown.append(f"{rel}: cannot be read as UTF-8 ({e})")
             continue
-        for expr, url in _asset_shipping.extract_references(rel, text, base=base):
+        try:
+            refs = _asset_shipping.extract_references(rel, text, base=base)
+        except _asset_shipping.TokenizerUnfit as e:
+            raise PortalParseUnavailable(str(e)) from e
+        for expr, url in refs:
             if not url:
                 if f"{rel}::{expr}" not in _asset_shipping.EXEMPTIONS:
                     unknown.append(f"{rel}: loads `{' '.join(expr.split())[:120]}`, "
