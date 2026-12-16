@@ -277,7 +277,7 @@ func TestScopeEffective_ExposesPreMergeSnapshots(t *testing.T) {
 		switch ec.TenantID {
 		case "tenant-a":
 			// Its platform entry's judged reserved key over L1's; not L0's
-			// root-only one, not `_namespaces` (not judged by value), no
+			// root-only one, not `_namespaces` (retired: read by nothing), no
 			// threshold.
 			if want := map[string]any{"_state_maintenance": "enable"}; !reflect.DeepEqual(ec.MergedDefaults, want) {
 				t.Errorf("tenant-a MergedDefaults = %v, want %v", ec.MergedDefaults, want)

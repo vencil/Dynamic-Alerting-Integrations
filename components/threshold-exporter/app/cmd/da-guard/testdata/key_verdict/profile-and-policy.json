@@ -1,27 +1,10 @@
 {
   "schema": "da-guard.key-verdict/v6",
-  "config_hash": "55aa8eb8cfdfb96eef7b82f32371433d387391e395e47aa169b64bbbc3ed104f",
+  "config_hash": "1f80140443f350eeaa5888387f2f449dcaacf440ab827073d8d94c460c9df82c",
   "at": "2026-07-01T03:00:00Z",
   "blocks": true,
   "tenants": {
     "db-a": [
-      {
-        "key": "_namespaces",
-        "layer": "profile",
-        "file": "_defaults.yaml",
-        "read_by": [],
-        "verdict": "unread",
-        "severity": "error",
-        "reason": "retired",
-        "disable": null,
-        "hint": "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key",
-        "switched_off_with": null,
-        "dead_entries": [],
-        "value": [
-          "a"
-        ],
-        "gate_kind": null
-      },
       {
         "key": "_profile",
         "layer": "tenant",
@@ -362,23 +345,6 @@
       }
     ],
     "db-b": [
-      {
-        "key": "_namespaces",
-        "layer": "profile",
-        "file": "_defaults.yaml",
-        "read_by": [],
-        "verdict": "unread",
-        "severity": "error",
-        "reason": "retired",
-        "disable": null,
-        "hint": "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key",
-        "switched_off_with": null,
-        "dead_entries": [],
-        "value": [
-          "a"
-        ],
-        "gate_kind": null
-      },
       {
         "key": "_profile",
         "layer": "tenant",
@@ -721,14 +687,14 @@
     {
       "severity": "error",
       "kind": "unread",
-      "key": "_namespaces",
+      "key": "_routing_migrated",
       "file": "_defaults.yaml",
       "tenants": [
         "db-a",
         "db-b"
       ],
-      "reason": "retired",
-      "hint": "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key",
+      "reason": "not_read_in_profile",
+      "hint": null,
       "base": null,
       "gate_kind": null,
       "dead_entries": null,

@@ -2322,7 +2322,7 @@ da-tools explain-route --config-dir conf.d/ --tenant demo-tenant --trace --sever
 
 #### explain-keys
 
-逐鍵說明租戶設定（[ADR-038](adr/038-unread-keys-judged-by-readers.md) 決定 9）。對每個租戶列出設定裡的每個 key：來源層與檔案（`da-guard effective`）、哪些讀取端讀它（exporter 以 `da-guard served-values` 實測；路由產生器、自訂告警編譯器、Policy-as-Code 與標註依保留鍵登錄表在該層的宣告；`_policies` 中適用於該租戶的規則以 `target`（或 `when.target`）指名的 key 算 Policy-as-Code 讀了：舊拼法與現行拼法視為同一個，萬用字元不算指名，`_` 開頭的 key 還要是登錄表列出的）、判決與等級、`disable` 的作用（以拿掉它重算一次判斷）與寫下的值。判決來自共用判決函式，與其他閘門同一份，對每個租戶判全天：一個 key 在一天中任一時段有讀取端讀就算被讀，只有 `expires:` 是否已過依 `--at` 判，一天中的幾點不改變結果（[#3835](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3835)）。某一刻 `/metrics` 實際送出的值請用 `da-guard served-values --at`。工具會盡量把問題報出來，值是否符合你的預期，請用這個輸出自己檢查，並用 `--assert` 放進自己的 CI。
+逐鍵說明租戶設定（[ADR-038](adr/038-unread-keys-judged-by-readers.md) 決定 9）。對每個租戶列出設定裡的每個 key：來源層與檔案（`da-guard effective`）、哪些讀取端讀它（exporter 以 `da-guard served-values` 實測；路由產生器、自訂告警編譯器與 Policy-as-Code 依保留鍵登錄表在該層的宣告；`_policies` 中適用於該租戶的規則以 `target`（或 `when.target`）指名的 key 算 Policy-as-Code 讀了：舊拼法與現行拼法視為同一個，萬用字元不算指名，`_` 開頭的 key 還要是登錄表列出的）、判決與等級、`disable` 的作用（以拿掉它重算一次判斷）與寫下的值。判決來自共用判決函式，與其他閘門同一份，對每個租戶判全天：一個 key 在一天中任一時段有讀取端讀就算被讀，只有 `expires:` 是否已過依 `--at` 判，一天中的幾點不改變結果（[#3835](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3835)）。某一刻 `/metrics` 實際送出的值請用 `da-guard served-values --at`。工具會盡量把問題報出來，值是否符合你的預期，請用這個輸出自己檢查，並用 `--assert` 放進自己的 CI。
 
 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在讀寫任何東西之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
 

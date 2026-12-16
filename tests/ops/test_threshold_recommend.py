@@ -181,9 +181,11 @@ class TestReservedKeys:
         ("_severity_dedup", True),
         ("_routing", True),
         ("_state_maintenance", True),
+        # #4892：退役的保留鍵也不是閾值，不進推薦表。
+        ("_namespaces", True),
         ("mysql_connection_usage_percent", False),
         ("cpu_threshold", False),
-    ], ids=["silent", "dedup", "routing", "state", "mysql", "cpu"])
+    ], ids=["silent", "dedup", "routing", "state", "retired", "mysql", "cpu"])
     def test_reserved_detection(self, key, expected):
         """正確辨識 reserved vs metric key。"""
         assert tr.is_reserved_key(key) == expected

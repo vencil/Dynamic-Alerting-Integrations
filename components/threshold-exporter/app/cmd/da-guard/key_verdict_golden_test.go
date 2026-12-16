@@ -36,7 +36,7 @@ const kvgADRTenant = "tenants:\n  db-a:\n" +
 var keyVerdictGoldenTrees = map[string]map[string]string{
 	// ADR-038's worked example: a misspelt key, a noop disable, a misspelt
 	// reserved key, a disable that switches its own critical tier off with
-	// it (disable_cascade), an annotation.
+	// it (disable_cascade), a retired key.
 	"adr-example": {"_defaults.yaml": kvgADRDefaults, "db-a.yaml": kvgADRTenant},
 	// A platform file's typo reaching two tenants is one notice; a tenant's
 	// own typo is one error per tenant; a disable switches off the critical
@@ -52,7 +52,7 @@ var keyVerdictGoldenTrees = map[string]map[string]string{
 	// on the root file, naming the tenants that bind it; a rule names a key
 	// for the tenants it does not exclude.
 	"profile-and-policy": {
-		"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\nprofiles:\n  gold:\n    _namespaces: [a]\n    _routng: x\n" +
+		"_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\nprofiles:\n  gold:\n    _routing_migrated: active\n    _routng: x\n" +
 			"_policies:\n  - {name: p, target: owner_tag, operator: required, severity: error, exclude_tenants: [db-b]}\n",
 		"db-a.yaml": "tenants:\n  db-a:\n    _profile: gold\n    owner_tag: x\n",
 		"db-b.yaml": "tenants:\n  db-b:\n    _profile: gold\n    owner_tag: x\n",

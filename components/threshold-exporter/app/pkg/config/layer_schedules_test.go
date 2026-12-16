@@ -35,8 +35,8 @@ func TestLayerScheduleProblems_JudgedWhereWritten(t *testing.T) {
 			"      overrides:\n        - {window: \"01:00-02:00\", value: \"90\"}\n",
 		// `{default: x}` alone is no schedule.
 		"tc.yaml": "tenants:\n  tc:\n    _silent_mode: {default: disable}\n",
-		// Read by a reader other than the exporter (the generator),
-		// which reads the `default` alone as well.
+		// Read by a reader other than the exporter (the generator, which
+		// refuses a schedule on it).
 		"td.yaml": "tenants:\n  td:\n" +
 			"    _routing_profile: {default: p1, overrides: [{window: \"01:00-02:00\", value: p2}]}\n",
 	})
