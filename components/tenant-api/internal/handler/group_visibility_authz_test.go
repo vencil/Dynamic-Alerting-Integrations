@@ -92,7 +92,7 @@ func TestGroup_ForeignMemberCannotBeStripped(t *testing.T) {
 	}
 
 	req := newRequestWithChiParams("DELETE", "/api/v1/groups/g-mixed/members/"+orgEnfTenantOut,
-		map[string]string{"id": "g-mixed", MemberParam: orgEnfTenantOut})
+		map[string]string{"id": "g-mixed", "tenant": orgEnfTenantOut})
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	rec := httptest.NewRecorder()
 	wrapWithRBACMiddleware(DeleteGroupMember(d), f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(rec, req)

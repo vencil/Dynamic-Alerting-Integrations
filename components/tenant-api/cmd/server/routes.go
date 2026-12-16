@@ -284,10 +284,10 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			// write rule; removing one takes any id a read accepts, so a
 			// stored member the write rule refuses (ADR-035) can be removed
 			// (#4866).
-			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(handler.TenantWrite), anyTenantWrite).
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantWrite), anyTenantWrite).
 				Method(http.MethodPut, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.PutGroupMember(deps)))
 
-			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathMember(handler.TenantRead), anyTenantWrite).
+			r.With(handler.AcceptPathID(handler.Group), handler.AcceptPathParam("tenant", handler.TenantRead), anyTenantWrite).
 				Method(http.MethodDelete, "/members/{tenant}", handler.WithQuery(handler.NoQuery, handler.DeleteGroupMember(deps)))
 		})
 

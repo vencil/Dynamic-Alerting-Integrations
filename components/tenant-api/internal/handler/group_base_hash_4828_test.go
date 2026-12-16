@@ -313,7 +313,7 @@ func TestGroupBaseHash_MemberChangesDoNotMoveIt(t *testing.T) {
 	member := func(method string) {
 		t.Helper()
 		req := setRequestIdentity(newRequestWithChiParams(method, "/api/v1/groups/production-dba/members/"+hashMemberA,
-			map[string]string{"id": "production-dba", MemberParam: hashMemberA}), "test@example.com")
+			map[string]string{"id": "production-dba", "tenant": hashMemberA}), "test@example.com")
 		h := PutGroupMember(f.deps)
 		if method == http.MethodDelete {
 			h = DeleteGroupMember(f.deps)

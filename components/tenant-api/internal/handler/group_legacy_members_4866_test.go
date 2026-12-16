@@ -66,9 +66,9 @@ func newLegacy4866Fixture(t *testing.T) legacy4866Fixture {
 	r.Use(rbac.ResolveIdentity(rb.HeaderResolver()), rb.MiddlewareAuthenticated())
 	r.With(AcceptPathID(Group)).Method(http.MethodGet, "/api/v1/groups/{id}", GetGroup(d))
 	r.With(AcceptPathID(Group)).Method(http.MethodDelete, "/api/v1/groups/{id}", DeleteGroup(d))
-	r.With(AcceptPathID(Group), AcceptPathMember(TenantWrite)).
+	r.With(AcceptPathID(Group), AcceptPathParam("tenant", TenantWrite)).
 		Method(http.MethodPut, "/api/v1/groups/{id}/members/{tenant}", PutGroupMember(d))
-	r.With(AcceptPathID(Group), AcceptPathMember(TenantRead)).
+	r.With(AcceptPathID(Group), AcceptPathParam("tenant", TenantRead)).
 		Method(http.MethodDelete, "/api/v1/groups/{id}/members/{tenant}", DeleteGroupMember(d))
 	return legacy4866Fixture{dir: dir, deps: d, rbac: rb, router: r}
 }
@@ -153,7 +153,7 @@ func TestDeleteGroupMember_LegacyID(t *testing.T) {
 			"%5Fdefaults": "reserved control file",
 		} {
 			w := f.do(http.MethodDelete, "/api/v1/groups/g-legacy/members/"+id, "legacy,owners")
-			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "member tenant: ") || !strings.Contains(w.Body.String(), msg) {
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "path parameter {tenant}: ") || !strings.Contains(w.Body.String(), msg) {
 				t.Errorf("DELETE member %s: status %d body %s, want 400 %q", id, w.Code, w.Body.String(), msg)
 			}
 		}
