@@ -81,6 +81,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-a
@@ -95,6 +96,7 @@ tests:
               owner: "team-a"
               tier: "gold"
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-c
@@ -109,6 +111,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-g
@@ -123,6 +126,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-h
@@ -159,6 +163,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -176,6 +181,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -193,6 +199,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -210,6 +217,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -227,6 +235,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -244,6 +253,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -261,6 +271,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-k
@@ -292,6 +303,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-l
@@ -320,6 +332,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-m
@@ -348,6 +361,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-o
@@ -376,6 +390,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-p
@@ -407,6 +422,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-q
@@ -424,6 +440,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-q
@@ -441,6 +458,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-q
@@ -458,6 +476,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-q
@@ -475,6 +494,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-q
@@ -505,6 +525,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-r
@@ -522,6 +543,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-r
@@ -539,6 +561,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-r
@@ -556,6 +579,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-r
@@ -573,6 +597,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-r
@@ -590,6 +615,7 @@ tests:
         alertname: ContainerCrashLoop
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               tenant: db-r

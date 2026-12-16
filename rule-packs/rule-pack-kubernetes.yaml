@@ -628,6 +628,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key (ADR-001; #1199). The pair aggregates to
           # {tenant, version, da_cluster} (OOM: {tenant, da_cluster}) — no pod label
           # survives — so one static group per pair is the whole contract: both
@@ -663,6 +664,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_cpu"
           tenant: "{{ $labels.tenant }}"
@@ -689,6 +691,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_memory"
           tenant: "{{ $labels.tenant }}"
@@ -713,6 +716,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_memory"
           tenant: "{{ $labels.tenant }}"
@@ -746,6 +750,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_cpu_throttle"
           tenant: "{{ $labels.tenant }}"
@@ -772,6 +777,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_cpu_throttle"
           tenant: "{{ $labels.tenant }}"
@@ -805,6 +811,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_oom_killed"
           tenant: "{{ $labels.tenant }}"
@@ -830,6 +837,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           # Severity-dedup key — see PodContainerHighCPU (#1199; same version residual).
           metric_group: "container_oom_killed"
           tenant: "{{ $labels.tenant }}"
@@ -879,6 +887,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Container crash loop detected in {{ $labels.tenant }}"
@@ -906,6 +915,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Image pull failure detected in {{ $labels.tenant }}"
@@ -1037,6 +1047,7 @@ groups:
         labels:
           severity: warning
           maintenance: page
+          alert_source: tenant
           # Platform-scoped: the expr keeps `da_cluster` only and yields no
           # tenant, so the alert has none — same as the *ExporterAbsent
           # sentinels. Written as "" (no
@@ -1152,6 +1163,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "No container metrics for running container(s) of {{ $labels.tenant }} — container alerts are blind"
@@ -1178,6 +1190,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: kube-state-metrics shows no pod while {{ $value }} container(s) run — pod-state alerts are blind; check kube-state-metrics and its scrape"
@@ -1326,6 +1339,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Disk alert declared but no disk data is visible for {{ $labels.tenant }}{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}"
@@ -1435,6 +1449,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
           node: "{{ $labels.node }}"
         annotations:
@@ -1526,6 +1541,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
           node: "{{ $labels.node }}"
         annotations:
@@ -1660,6 +1676,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "HA workload for {{ $labels.tenant }} is running with reduced redundancy"

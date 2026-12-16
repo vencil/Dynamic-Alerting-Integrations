@@ -138,6 +138,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: mongodb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -168,6 +169,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mongodb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -215,6 +217,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mongodb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -239,6 +242,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "mongodb_connections_current"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -266,6 +270,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "mongodb_connections_current"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -292,6 +297,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "mongodb_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -319,6 +325,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "mongodb_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -345,6 +352,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "MongoDB high operation rate on {{ $labels.tenant }}"
@@ -366,6 +374,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "MongoDB high page faults on {{ $labels.tenant }}"
@@ -387,6 +396,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "MongoDB connection pool near saturation on {{ $labels.tenant }}"
@@ -427,6 +437,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

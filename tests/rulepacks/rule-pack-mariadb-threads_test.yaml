@@ -84,6 +84,7 @@ tests:
         exp_alerts:
           # db-a: enriched (branch A) — carries runbook_url/owner/tier.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_threads_running
@@ -100,6 +101,7 @@ tests:
               tier: gold
           # db-b: VACUUM-FIRE (branch B) — fires WITHOUT enrichment labels.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_threads_running
@@ -127,6 +129,7 @@ tests:
         exp_alerts:
           # db-a: still firing enriched (unchanged steady breach).
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_threads_running
@@ -143,6 +146,7 @@ tests:
               tier: gold
           # db-b: still firing bare (unchanged).
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_threads_running
@@ -159,6 +163,7 @@ tests:
               tier: ""
           # db-e: maintenance RELEASED → fires BARE (branch B) — the release-path pin.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_threads_running
@@ -222,6 +227,7 @@ tests:
         exp_alerts:
           # db-a: enriched (branch A) — carries runbook_url/owner/tier.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               metric_group: mysql_threads_running
@@ -238,6 +244,7 @@ tests:
               tier: gold
           # db-b: VACUUM-FIRE (branch B) — fires WITHOUT enrichment labels.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               metric_group: mysql_threads_running

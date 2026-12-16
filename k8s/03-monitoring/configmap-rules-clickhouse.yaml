@@ -70,15 +70,15 @@ data:
     \ ClickHouseHighQueryRate\n    expr: \"(\\n  tenant:clickhouse_queries:rate5m\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:clickhouse_queries_rate\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
-    \ $value | printf \"%.1f\" }} queries/sec exceeds threshold'\n      description_zh:\
-    \ '{{ $value | printf \"%.1f\" }} 次查詢/秒超出閾值'\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ ClickHouse query rate elevated — workload review'\n      platform_summary_zh:\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.1f\" }} queries/sec exceeds threshold'\n\
+    \      description_zh: '{{ $value | printf \"%.1f\" }} 次查詢/秒超出閾值'\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: ClickHouse query rate elevated — workload review'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：ClickHouse 查詢率升高 — 工作負載審查'\n      runbook_url: '{{ with query (printf `topk(1,\
@@ -89,40 +89,41 @@ data:
     \ }}{{ end }}{{ end }}'\n  - alert: ClickHouseHighConnections\n    expr: \"(\\\
     n  tenant:clickhouse_active_connections:max\\n  > on(tenant) group_left\\n  tenant:alert_threshold:clickhouse_active_connections\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: clickhouse_active_connections\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value | printf \"%.0f\" }} active connections'\n    \
-    \  description_zh: '{{ $value | printf \"%.0f\" }} 個活動連線'\n      owner: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: ClickHouse connections exceeded — client pool review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：ClickHouse 連線已超出 — client pool 審查'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: ClickHouse\
-    \ active connections exceed threshold\n      summary_zh: ClickHouse 活動連線超出閾值\n\
-    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: clickhouse_active_connections\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} active connections'\n      description_zh: '{{ $value\
+    \ | printf \"%.0f\" }} 個活動連線'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: ClickHouse connections exceeded — client pool review'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：ClickHouse 連線已超出 — client pool 審查'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ ClickHouse active connections exceed threshold\n      summary_zh: ClickHouse\
+    \ 活動連線超出閾值\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: ClickHouseHighConnectionsCritical\n    expr: \"(\\n  tenant:clickhouse_active_connections:max\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:clickhouse_active_connections_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: clickhouse_active_connections\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value | printf \"%.0f\" }} active connections (critical\
-    \ threshold exceeded)'\n      description_zh: '{{ $value | printf \"%.0f\" }}\
-    \ 個活動連線（超過嚴重閾值）'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: ClickHouse connections at critical level — check headroom\
-    \ to max_connections (new clients are refused past it); cap the offending client\
-    \ pool'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：ClickHouse 連線數達嚴重水位 — 請確認距 max_connections 的餘裕（超過後新客戶端會被拒）；限制造成問題的\
-    \ client pool'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: clickhouse_active_connections\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} active connections (critical threshold exceeded)'\n\
+    \      description_zh: '{{ $value | printf \"%.0f\" }} 個活動連線（超過嚴重閾值）'\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: ClickHouse connections at critical level — check headroom to max_connections\
+    \ (new clients are refused past it); cap the offending client pool'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：ClickHouse 連線數達嚴重水位 — 請確認距 max_connections 的餘裕（超過後新客戶端會被拒）；限制造成問題的 client\
+    \ pool'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: ClickHouse active connections exceed critical threshold\n\
     \      summary_zh: ClickHouse 活動連線超出嚴重閾值\n      tier: '{{ with query (printf `topk(1,\
@@ -130,15 +131,15 @@ data:
     \ }}{{ end }}{{ end }}'\n  - alert: ClickHouseHighPartCount\n    expr: \"(\\n\
     \  tenant:clickhouse_max_part_count:max\\n  > on(tenant) group_left\\n  tenant:alert_threshold:clickhouse_max_part_count\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 10m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Part\
-    \ count: {{ $value | printf \"%.0f\" }} exceeds threshold'\n      description_zh:\
-    \ Part 數量：{{ $value | printf \"%.0f\" }} 超出閾值\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ ClickHouse partition merge pressure — part count review'\n      platform_summary_zh:\
+    n\"\n    for: 10m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Part count: {{ $value | printf \"%.0f\" }} exceeds threshold'\n\
+    \      description_zh: Part 數量：{{ $value | printf \"%.0f\" }} 超出閾值\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: ClickHouse partition merge pressure — part count review'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：ClickHouse partition merge 壓力 — part 數量審查'\n      runbook_url: '{{ with query\
@@ -151,48 +152,48 @@ data:
     \    expr: \"(\\n  tenant:clickhouse_replication_queue:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:clickhouse_replication_queue\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: 'Queue size: {{ $value | printf \"\
-    %.0f\" }} tasks pending'\n      description_zh: 隊列大小：{{ $value | printf \"%.0f\"\
-    \ }} 個待處理任務\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Queue\
+    \ size: {{ $value | printf \"%.0f\" }} tasks pending'\n      description_zh: 隊列大小：{{\
+    \ $value | printf \"%.0f\" }} 個待處理任務\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: ClickHouse replication queue high\
+    \ — replica health check'\n      platform_summary_zh: '[{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：ClickHouse 複寫隊列過高\
+    \ — replica 健康檢查'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: ClickHouse replication queue size exceeds threshold\n  \
+    \    summary_zh: ClickHouse 複寫隊列大小超出閾值\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: ClickHouseHighFailedQueryRate\n    expr: 'tenant:clickhouse_failed_queries:rate5m\
+    \ > 10\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    for: 5m\n    labels:\n      alert_source: tenant\n   \
+    \   maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: 'Failed query rate: {{ $value | printf\
+    \ \"%.1f\" }} queries/sec'\n      description_zh: 查詢失敗率：{{ $value | printf \"\
+    %.1f\" }} 次查詢/秒\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: ClickHouse failed query rate > 10/s\n      summary_zh: ClickHouse\
+    \ 查詢失敗率 > 10/秒\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: ClickHouseRejectedConnections\n    expr: 'tenant:clickhouse_rejected_connections:increase5m\
+    \ > 0\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
+    } == 1)\n\n      '\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Connections were refused in the last 5 minutes\n      description_zh:\
+    \ 過去 5 分鐘內有連線被拒絕\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: ClickHouse replication queue high — replica health check'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：ClickHouse 複寫隊列過高 — replica 健康檢查'\n      runbook_url: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ ClickHouse replication queue size exceeds threshold\n      summary_zh: ClickHouse\
-    \ 複寫隊列大小超出閾值\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: ClickHouseHighFailedQueryRate\n    expr: 'tenant:clickhouse_failed_queries:rate5m\
-    \ > 10\n\n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"\
-    } == 1)\n\n      '\n    for: 5m\n    labels:\n      maintenance: mute\n      severity:\
-    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ 'Failed query rate: {{ $value | printf \"%.1f\" }} queries/sec'\n      description_zh:\
-    \ 查詢失敗率：{{ $value | printf \"%.1f\" }} 次查詢/秒\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: ClickHouse\
-    \ failed query rate > 10/s\n      summary_zh: ClickHouse 查詢失敗率 > 10/秒\n      tier:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: ClickHouseRejectedConnections\n\
-    \    expr: 'tenant:clickhouse_rejected_connections:increase5m > 0\n\n      unless\
-    \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
-    \   '\n    labels:\n      maintenance: mute\n      severity: critical\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: Connections were\
-    \ refused in the last 5 minutes\n      description_zh: 過去 5 分鐘內有連線被拒絕\n      owner:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ {{ $labels.tenant }}: ClickHouse refused connections — clients are failing to\
+    \ connect; usually max_connections is reached (find the client holding connections\
+    \ or raise it), otherwise check the thread and process limits'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: ClickHouse refused connections — clients are failing to connect; usually\
-    \ max_connections is reached (find the client holding connections or raise it),\
-    \ otherwise check the thread and process limits'\n      platform_summary_zh: '[{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：ClickHouse 拒絕了連線 — 客戶端連不上；通常是撞到 max_connections（找出佔住連線的客戶端或調高它），否則請查執行緒與行程數上限'\n\
     \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
@@ -203,19 +204,20 @@ data:
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: ClickHouseRejectedInserts\n\
     \    expr: 'tenant:clickhouse_rejected_inserts:increase5m > 0\n\n      unless\
     \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
-    \   '\n    labels:\n      maintenance: mute\n      severity: critical\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: INSERTs were rejected\
-    \ for too many parts in the last 5 minutes\n      description_zh: 過去 5 分鐘內有 INSERT\
-    \ 因 part 過多被拒絕\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: ClickHouse rejected INSERTs with Too many parts — writes\
-    \ are failing; insert in larger, less frequent batches and check that merges keep\
-    \ up'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：ClickHouse 以 Too many parts 拒絕了 INSERT — 寫入正在失敗；請改成較大、較少次的批次寫入，並確認\
-    \ merge 跟得上'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \   '\n    labels:\n      alert_source: tenant\n      maintenance: mute\n    \
+    \  severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: INSERTs were rejected for too many parts in the last 5 minutes\n\
+    \      description_zh: 過去 5 分鐘內有 INSERT 因 part 過多被拒絕\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: ClickHouse rejected INSERTs with Too many parts — writes are failing; insert\
+    \ in larger, less frequent batches and check that merges keep up'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：ClickHouse 以 Too many parts 拒絕了 INSERT — 寫入正在失敗；請改成較大、較少次的批次寫入，並確認 merge\
+    \ 跟得上'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: ClickHouse rejecting inserts on {{ $labels.tenant }}\n \
     \     summary_zh: '{{ $labels.tenant }} 的 ClickHouse 正在拒絕寫入'\n      tier: '{{\
@@ -225,19 +227,19 @@ data:
     \ without(instance, pod) (user_threshold_unset{pack=\\\"clickhouse\\\"})\\n  and\
     \ on(tenant)\\n  (ClickHouseMetrics_TCPConnection{job=\\\"tenant-exporters\\\"\
     })\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
-    \ 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
-    \ info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert\
-    \ that reads it never fires. Write a threshold to arm it, or \"disable\" to keep\
-    \ it off and end this notice.\n      description_zh: '{{ $labels.key }} 沒有送出任何門檻值，{{\
-    \ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '{{ $labels.key }}: no threshold, so its alert never fires'\n      platform_summary_zh:\
-    \ '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: '{{ $labels.key\
-    \ }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent'\n\
-    \      summary_zh: '{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響'\n  \
-    \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
+    \ 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

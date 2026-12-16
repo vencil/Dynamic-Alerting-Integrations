@@ -183,6 +183,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0) — clients of this instance fail"
@@ -208,6 +209,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "redis_memory_used_bytes"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -235,6 +237,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "redis_memory_used_bytes"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -261,6 +264,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "redis_connected_clients"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -288,6 +292,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "redis_connected_clients"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -314,6 +319,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Redis high key eviction rate on {{ $labels.tenant }}"
@@ -339,6 +345,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "redis_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -366,6 +373,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "redis_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -391,6 +399,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Redis connections near maxclients on {{ $labels.tenant }}"
@@ -412,6 +421,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Redis memory near maxmemory (noeviction) on {{ $labels.tenant }}"
@@ -434,6 +444,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Redis refusing connections on {{ $labels.tenant }}"
@@ -454,6 +465,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Redis refusing writes at maxmemory on {{ $labels.tenant }}"
@@ -475,6 +487,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Redis low hit ratio on {{ $labels.tenant }}"
@@ -515,6 +528,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

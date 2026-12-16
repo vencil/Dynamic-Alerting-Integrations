@@ -71,6 +71,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-a
@@ -119,6 +120,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-a
@@ -176,6 +178,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-a

@@ -81,11 +81,11 @@ Alertmanager's inhibit rule:
 
 ```yaml
 - source_matchers: ['alertname="TenantSilentWarning"', 'tenant=~".+"']
-  target_matchers: ['severity="warning"', 'tenant=~".+"', 'alert_source=""']
+  target_matchers: ['severity="warning"', 'tenant=~".+"', 'alert_source!="platform"']
   equal: ['tenant']
 ```
 
-`alert_source=""` limits the target to alerts without an `alert_source` label. The platform's self-monitoring alerts carry `alert_source="platform"` (except the Watchdog heartbeat, whose severity is none and so is never a target anyway), so a tenant's silent setting cannot block the platform's own alerts.
+`alert_source!="platform"` limits the target to every alert except the platform's: tenant rule pack alerts carry `alert_source="tenant"`, and an alert with no `alert_source` label (a tenant's own rule) still matches. The platform's self-monitoring alerts carry `alert_source="platform"` (except the Watchdog heartbeat, whose severity is none and so is never a target anyway), so a tenant's silent setting cannot block the platform's own alerts.
 
 Result: `shop`'s warning alerts still fire and stay in the TSDB (Prometheus's time-series database), but their notifications are blocked; critical alerts are notified as usual. Remove `_silent_mode` and the flag metric disappears, the sentinel alert resolves, and notifications resume.
 

@@ -38,6 +38,7 @@ tests:
         exp_alerts:
           # shop-a → mode=page (would route to the pager)
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -57,6 +58,7 @@ tests:
           # web-b → mode=silent (S7/S8: suppressed by the CustomRecipeSilent
           # sentinel + inhibit, NOT route-to-null; stays a dashboard-only ALERTS series)
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -81,6 +83,7 @@ tests:
         alertname: CustomRecipeSilent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: none
               component: sentinel

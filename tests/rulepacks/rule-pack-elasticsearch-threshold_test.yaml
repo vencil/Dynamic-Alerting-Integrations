@@ -58,6 +58,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "es_heap_usage_percent"
@@ -111,6 +112,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "es_disk_usage_percent"
@@ -164,6 +166,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "es_search_latency_ms"
@@ -213,6 +216,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "es_pending_tasks"

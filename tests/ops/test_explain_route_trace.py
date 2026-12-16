@@ -472,6 +472,22 @@ SCENARIOS = [
     ("label-value-special-chars", {"routing": {"routes": [
         {"match": {"team": 'q"u,o=t e\nx'}, "receiver": _HOOK_TEAM}]}},
      "X", "warning", ['team=q"u,o=t e\nx'], [f"tenant-{_TT}-route-0"]),
+    # #1273: every tenant alert carries alert_source="tenant". The NOC route
+    # the operator guide prescribes selects the VALUE "platform", so a tenant
+    # critical reaches its own route only — no second delivery into the NOC
+    # (the risk the old "alert_source is reserved for the platform" invariant
+    # guarded). The platform alert still reaches the NOC.
+    ("enforced-platform-skips-tenant-alert",
+     {"enforced": _enf_re('alert_source="platform"')}, "X", "critical",
+     ["alert_source=tenant"], [f"tenant-{_TT}"]),
+    ("enforced-platform-takes-platform-alert",
+     {"enforced": _enf_re('alert_source="platform"')}, "X", "critical",
+     ["alert_source=platform"], ["platform-enforced", f"tenant-{_TT}"]),
+    # …and the selector shape the guide warns against: on PRESENCE it takes
+    # the tenant alert into the NOC as well — the dual delivery, measured.
+    ("enforced-presence-takes-tenant-alert-too",
+     {"enforced": _enf_re('alert_source!=""')}, "X", "critical",
+     ["alert_source=tenant"], ["platform-enforced", f"tenant-{_TT}"]),
 ]
 
 
@@ -544,7 +560,7 @@ class TestBaseConfigFlag:
 _SILENT_MODE_RULE = {
     "source_matchers": ['alertname="TenantSilentWarning"', 'tenant=~".+"'],
     "target_matchers": ['severity="warning"', 'tenant=~".+"',
-                        'alert_source=""'],
+                        'alert_source!="platform"'],
     "equal": ["tenant"]}
 
 

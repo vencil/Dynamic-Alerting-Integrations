@@ -40,6 +40,7 @@ tests:
         alertname: MariaDBDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mariadb_liveness
@@ -91,6 +92,7 @@ tests:
         alertname: MariaDBClusterDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mariadb_liveness
@@ -127,6 +129,7 @@ tests:
         alertname: MariaDBNoPrimary
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mariadb_liveness
@@ -208,6 +211,7 @@ tests:
         alertname: MariaDBDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mariadb_liveness

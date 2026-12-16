@@ -20,8 +20,9 @@
 #   * FederationGatewayBackendErrors  — runtime label from `sum by (tenant)`
 #   * CustomAlertReplicasDisagree     — runtime label from `count by (tenant, …)`
 # All four are severity=warning, which is why the tenant-scoped Silent Mode
-# inhibits in configmap-alertmanager.yaml must carry `alert_source=""` on their
-# target side (else a tenant can mute the platform's own failure alerts).
+# inhibits in configmap-alertmanager.yaml must carry `alert_source!="platform"`
+# on their target side (else a tenant can mute the platform's own failure
+# alerts). Tenant pack alerts carry `alert_source: tenant` (#1273).
 #
 # `Watchdog` is the deliberate exception: it rides the index-0 heartbeat route
 # with `continue: false` and must never carry a discriminator that could pull it

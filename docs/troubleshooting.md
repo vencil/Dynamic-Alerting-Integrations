@@ -138,7 +138,7 @@ kubectl exec -n monitoring deploy/alertmanager -- \
 2. 產生設定後是否真的 reload 了 Alertmanager（見 [§Step 6](integration/byo-alertmanager-integration.md#step-6-reload-alertmanager)）。
 3. 是否誤用了模式 B（receiver 含 `{{tenant}}`）——per-tenant enforced route 帶 `tenant="<name>"` matcher，而平台告警除後面點名的 3 條外**都沒有 tenant、結構上收不到**。⚠️ 反過來要注意這 3 條（`TenantMetricsOverLimit` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors`）**帶 tenant、會被送進租戶通道**——症狀是「租戶抱怨收到看不懂的平台告警」而不是「我沒收到」，兩種相反的失敗都指向同一個成因。詳見 [BYO 指南 §11](integration/byo-alertmanager-integration.md#11-平台自監控告警的投遞)。
 
-⚠️ **注意，這不是「沒收到」而是「收太多」的反向情境**：若你在某條 route 寫了 `tenant=~".*"` 想表達「所有租戶」，Alertmanager 會把**平台告警一起吃進租戶通道**（label 不存在等同空值）。改寫 `tenant!=""` 只解決一半——有 3 條平台告警帶 `tenant` label（`TenantMetricsOverLimit` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors`，後兩條的 label 由 expr `sum by (tenant)` 在觸發時才產生）。「只要租戶告警」要寫 `tenant!=""` **加上** `alert_source=""`。
+⚠️ **注意，這不是「沒收到」而是「收太多」的反向情境**：若你在某條 route 寫了 `tenant=~".*"` 想表達「所有租戶」，Alertmanager 會把**平台告警一起吃進租戶通道**（label 不存在等同空值）。改寫 `tenant!=""` 只解決一半——有 3 條平台告警帶 `tenant` label（`TenantMetricsOverLimit` / `FederationRejectionRateAnomaly` / `FederationGatewayBackendErrors`，後兩條的 label 由 expr `sum by (tenant)` 在觸發時才產生）。「只要租戶告警」寫正向的 `alert_source="tenant"`（[#1273](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1273) 起每條租戶 rule pack 告警都帶它）。⚠️ #1273 以前建議的 `tenant!=""` 加 `alert_source=""` 現在**一則租戶告警都匹配不到**，升級時要改。
 
 **相關：** `Watchdog` 心跳本身沒送出去是另一個症狀，走 [告警平面自我存活性 §⑤ 排障](integration/alerting-plane-self-liveness.md)。
 
