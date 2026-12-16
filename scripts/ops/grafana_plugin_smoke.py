@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import re
 import subprocess
@@ -123,16 +124,20 @@ def targets(root: Path = REPO) -> list[dict]:
 
 
 def _get(url: str, auth: tuple[str, str] | None = None, timeout: float = 5) -> tuple[int, bytes]:
+    if not url.startswith(("http://", "https://")):
+        raise ValueError(f"not an http(s) URL: {url!r}")
     req = urllib.request.Request(url)
     if auth:
         token = base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()
         req.add_header("Authorization", f"Basic {token}")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310  # http(s) only, checked above
             return resp.status, resp.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
+        # HTTPException (e.g. IncompleteRead, RemoteDisconnected's base) is not an
+        # OSError; a Grafana restarting mid-response must read as "no answer".
         return 0, b""
 
 
@@ -151,6 +156,10 @@ def check_plugins(base_url: str, pins: list[tuple[str, str]],
         except ValueError:
             problems.append(f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
                             f"with a body that is not JSON: {body[:200]!r}")
+            continue
+        if not isinstance(info, dict):
+            problems.append(f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
+                            f"with JSON that is not an object: {body[:200]!r}")
             continue
         got = (info.get("info") or {}).get("version")
         if got != want:

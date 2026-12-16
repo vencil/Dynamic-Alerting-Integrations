@@ -116,6 +116,7 @@ def grafana_api():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}", plugins, seen_auth
     srv.shutdown()
+    srv.server_close()
 
 
 def test_the_pinned_version_installed_passes(grafana_api) -> None:
@@ -144,6 +145,30 @@ def test_a_non_json_answer_is_a_problem_not_a_traceback(grafana_api) -> None:
     plugins["a-datasource"] = b"<html>bad gateway</html>"
     [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"))
     assert "not JSON" in problem and "bad gateway" in problem, problem
+
+
+def test_a_json_answer_that_is_not_an_object_is_a_problem(grafana_api) -> None:
+    """Gemini review on #4910: `[]` parses but has no .get()."""
+    base, plugins, _ = grafana_api
+    plugins["a-datasource"] = b"[]"
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"))
+    assert "not an object" in problem, problem
+
+
+def test_a_dropped_response_reads_as_no_answer(monkeypatch) -> None:
+    """Gemini review on #4910: http.client.HTTPException is not an OSError."""
+    import http.client
+
+    def boom(*a, **k):
+        raise http.client.IncompleteRead(b"")
+
+    monkeypatch.setattr(smoke.urllib.request, "urlopen", boom)
+    assert smoke._get("http://127.0.0.1:9/api/health") == (0, b"")
+
+
+def test_only_http_urls_are_opened() -> None:
+    with pytest.raises(ValueError):
+        smoke._get("file:///etc/passwd")
 
 
 def test_base_url_mode_end_to_end(grafana_api, monkeypatch) -> None:
