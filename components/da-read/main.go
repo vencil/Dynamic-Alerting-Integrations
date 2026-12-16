@@ -13,6 +13,7 @@
 //
 //	da-read alertmanager [--show-loader-reason] <file|->
 //	da-read prometheus <file|->
+//	da-read prometheus-relabel -
 //	da-read prometheus-rules <file|->...
 //	da-read promql-selectors <series> -
 //	da-read promql-label-flow <label> -
@@ -58,6 +59,13 @@
 //
 // `documents` and `problem` are never both null and never both set. A file
 // that cannot be opened is no entry: the run prints nothing (exit codes).
+//
+// `prometheus-relabel` reads {"config", "target", "metric", "labels"} on
+// standard input and prints, per scrape config, the labels its relabelling
+// leaves on that target and on a sample of that metric, as Prometheus' scrape
+// code computes them (prometheus_relabel.go):
+// {"documents": [[{"job_name", "target", "series", "problem"}, …]]}. A
+// config `prometheus` refuses is refused.
 //
 // `promql-selectors` reads a JSON array of PromQL expressions on standard
 // input and prints, per expression, the vector selectors that could select
@@ -174,6 +182,7 @@ func say(stderr io.Writer, format string, args ...interface{}) {
 func usage(stderr io.Writer) int {
 	say(stderr, "usage: %s alertmanager [%s] <file|->\n", programName, showLoaderReasonFlag)
 	say(stderr, "       %s prometheus <file|->\n", programName)
+	say(stderr, "       %s prometheus-relabel -\n", programName)
 	say(stderr, "       %s prometheus-rules <file|->...\n", programName)
 	say(stderr, "       %s promql-selectors <series> -\n", programName)
 	say(stderr, "       %s promql-label-flow <label> -\n", programName)
@@ -187,7 +196,9 @@ func usage(stderr io.Writer) int {
 		"their consumer's own loader and prints the reading as JSON, keeping only the keys "+
 		"the file writes: {\"documents\": [<config>]}, or for prometheus-rules "+
 		"{\"files\": [{\"path\", \"documents\", \"problem\"}]}. `-` reads standard input "+
-		"(at most once). promql-selectors reads a JSON array of PromQL expressions on "+
+		"(at most once). prometheus-relabel reads {\"config\", \"target\", \"metric\", \"labels\"} "+
+		"and prints, per scrape config, the labels its relabelling leaves on that target and on "+
+		"a sample of that metric; promql-selectors reads a JSON array of PromQL expressions on "+
 		"standard input and prints, per expression, the selectors that could select "+
 		"<series>; promql-label-flow reads {\"expressions\", \"records\", \"aliases\"} and prints, per expression, whether its series "+
 		"keep <label> and whether the left side of each `and`/`unless on(<label>)` keeps it; promql-reads reads a JSON array of "+
@@ -223,15 +234,16 @@ type subcommand func(operands []string, stdin io.Reader, stdout, stderr io.Write
 // run() and fails on an entry here it has no fixture for, so a subcommand
 // added without one turns the self-check, and its test, red.
 var subcommands = map[string]subcommand{
-	"alertmanager":      runAlertmanager,
-	"prometheus":        runPrometheusCmd,
-	"prometheus-rules":  runRules,
-	"promql-selectors":  runSelectors,
-	"promql-label-flow": runLabelFlow,
-	"promql-reads":      runReads,
-	"promql-names":      runNames,
-	"promql-shape":      runShape,
-	"promql-pin":        runPin,
+	"alertmanager":       runAlertmanager,
+	"prometheus":         runPrometheusCmd,
+	"prometheus-relabel": runRelabel,
+	"prometheus-rules":   runRules,
+	"promql-selectors":   runSelectors,
+	"promql-label-flow":  runLabelFlow,
+	"promql-reads":       runReads,
+	"promql-names":       runNames,
+	"promql-shape":       runShape,
+	"promql-pin":         runPin,
 
 	"prometheus-features": runFeatures,
 }
@@ -276,6 +288,30 @@ func runLabelFlow(operands []string, stdin io.Reader, stdout, stderr io.Writer) 
 		return exitCallerErr
 	}
 	out, err := readPromQLLabelFlow(operands[0], req)
+	if err != nil {
+		say(stderr, "%s: %s: %v\n", programName, stdinName, err)
+		return refuse(stdout, stderr)
+	}
+	return write(stdout, stderr, append(out, '\n'), exitOK)
+}
+
+// runRelabel is `prometheus-relabel -` (prometheus_relabel.go).
+func runRelabel(operands []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(operands) != 1 || operands[0] != "-" {
+		return usage(stderr)
+	}
+	data, err := io.ReadAll(stdin)
+	if err != nil {
+		say(stderr, "%s: %v\n", programName, err)
+		return exitCallerErr
+	}
+	req, err := relabelRequestOf(data)
+	if err != nil {
+		// the caller's framing: no answer about the input
+		say(stderr, "%s: standard input is not a prometheus-relabel request: %v\n", programName, err)
+		return exitCallerErr
+	}
+	out, err := readPrometheusRelabel(req)
 	if err != nil {
 		say(stderr, "%s: %s: %v\n", programName, stdinName, err)
 		return refuse(stdout, stderr)

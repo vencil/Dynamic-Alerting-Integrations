@@ -175,6 +175,30 @@ _EXTRA = {
     "pod dropped from the samples": (
         "    metric_relabel_configs:\n      - action: labeldrop\n        regex: pod\n",
         "TENANT-POD"),
+    # #4883: a target_label written through a template (the capture is
+    # empty, so it reads `pod`) — the relabelling is run, not modelled.
+    "pod written through a templated target_label": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        regex: '(x*).*'\n        target_label: 'p${1}od'\n",
+        "TENANT-POD"),
+    # #4883: the copy reads its source as an earlier step left it.
+    "the pod's source rewritten before the copy": None,
+    "the namespace's source rewritten before the copy": None,
+    # A Service label named `namespace` is legal; mapping Service labels
+    # copies it over the target's.
+    "Service labels mapped under a prefix": (
+        "      - action: labelmap\n        regex: __meta_kubernetes_service_label_app_(.+)\n",
+        "TENANT-NAMESPACE"),
+}
+
+#: #4883: rewrites of a copy's SOURCE, put before the copies.
+_BEFORE = {
+    "the pod's source rewritten before the copy": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        target_label: __meta_kubernetes_pod_name\n", "TENANT-POD"),
+    "the namespace's source rewritten before the copy": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        target_label: __meta_kubernetes_namespace\n", "TENANT-NAMESPACE"),
 }
 
 #: Metric relabelling that leaves `namespace` alone keeps the contract.
@@ -183,13 +207,15 @@ _HARMLESS_METRIC_RELABEL = (
     "      - source_labels: [__name__]\n        action: drop\n        regex: go_.+\n"
     "      - action: labeldrop\n        regex: le_old\n"
     # a labelmap whose replacement can never spell `namespace` or `pod`
-    "      - action: labelmap\n        regex: foo_(.+)\n        replacement: copied_$1\n")
+    "      - action: labelmap\n        regex: foo_(.+)\n        replacement: copied_$1\n"
+    # #4883 (review comment 4938572928): `$1` can only be `bar`
+    "      - action: labelmap\n        regex: 'foo_(bar)'\n")
 
 
 @pytest.mark.parametrize("label,snippet,code", [
     ("another job name", 'job_name: "tenant-db-exporters"', "TENANT-JOB-NAME"),
     ("the service role", "role: service", "TENANT-PER-POD"),
-] + [(label, None, code) for label, (_rc, code) in _EXTRA.items()])
+] + [(label, None, (_EXTRA[label] or _BEFORE[label])[1]) for label in _EXTRA])
 def test_the_contract_turns_red(label, snippet, code):
     # The acceptance case of #3720: the snippet the BYO doc taught before.
     text = (
@@ -215,6 +241,11 @@ def test_the_contract_turns_red(label, snippet, code):
         text = text.replace(f'job_name: "{JOB}"', snippet)
     elif snippet:
         text = text.replace("role: endpointslice", snippet)
+    elif _EXTRA[label] is None:
+        text = text.replace("      - source_labels: [__meta_kubernetes_namespace]\n"
+                            "        target_label: tenant\n",
+                            _BEFORE[label][0] + "      - source_labels: [__meta_kubernetes_namespace]\n"
+                            "        target_label: tenant\n")
     else:
         text += _EXTRA[label][0]
     errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text))

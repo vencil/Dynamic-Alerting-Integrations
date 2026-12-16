@@ -55,6 +55,7 @@ var selfCheckCases = []selfCheckCase{
 	// the mode's one difference is the loader's reason on a refusal
 	{"alertmanager-loader-reason", []string{"alertmanager", showLoaderReasonFlag, "-"}, exitCallerErr},
 	{"prometheus", []string{"prometheus", "-"}, exitOK},
+	{"prometheus-relabel", []string{"prometheus-relabel", "-"}, exitOK},
 	{"prometheus-rules", []string{"prometheus-rules", "-"}, exitOK},
 	{"promql-selectors", []string{"promql-selectors", `user_state_filter{filter="maintenance"}`, "-"}, exitOK},
 	{"promql-label-flow", []string{"promql-label-flow", "tenant", "-"}, exitOK},
