@@ -206,3 +206,66 @@ signatures:
     shape_class: spike                 # 上升、短暫維持、立即回復到閒置
     fault_class: benign-batch-cpu-bump
     labels: {namespace: db-ref, pod: app-ref-0, container: app}
+
+  # 9 ── node Ready／NotReady 來回翻（PLEG not healthy；boolean，時好時壞，#4875）
+  # 為什麼會時好時壞：kubelet 的 PLEG（pod lifecycle event generator）每輪要向
+  # container runtime 列出全部容器；runtime 卡住（容器太多、磁碟 IO 飽和、
+  # containerd／dockerd 某個呼叫掛住）時一輪超過 3 分鐘，kubelet 就以
+  # "PLEG is not healthy" 回報 NotReady；那一輪終於做完就回到 Ready，下一輪
+  # 又卡。這是 kubelet 的知名問題，現象就是節點每幾分鐘翻一次。每次 NotReady
+  # 期間節點控制器把節點上的 pod 標成 not ready、從 Service endpoint 移除，
+  # 流量反覆中斷。取每 4 分鐘翻一次、每次 NotReady 約 1 分鐘。
+  - description: >-
+      container runtime 回應變慢（容器數多、磁碟 IO 飽和），kubelet 的 PLEG
+      relist 一輪超過 3 分鐘，節點以 "PLEG is not healthy" 回報 NotReady；
+      那一輪做完後回到 Ready，下一輪又卡住。節點大約每 4 分鐘掉一次、每次
+      約 1 分鐘，期間節點上的 pod 被移出 Service endpoint，流量反覆中斷。
+      不處理 runtime 的問題就不會自己好。
+    source: vendor-doc
+    normal_level: 1                    # Ready=true
+    fault_level: 0                     # NotReady
+    onset_duration: 30s                # flap 不用：condition 一次翻轉
+    hold_duration: 40m
+    dips_back: false
+    agent_keeps_reporting: true        # kube-state-metrics 從 API server 匯出，照常回報
+    must_detect: true                  # 節點上的工作負載每 4 分鐘斷一次
+    flap_detail:
+      high_duration: 1m
+      period: 4m
+    metric: kube_node_status_condition
+    metric_kind: boolean
+    shape_class: flap
+    fault_class: node-readiness-flap-pleg
+    labels: {node: node-ref-02, condition: Ready, status: "true"}
+
+  # 10 ── 慢速記憶體洩漏 → 每約 26 分鐘 OOMKill 一次（重啟 counter 階梯；#4875）
+  # 為什麼是這個節奏：沿用本檔第 2 條的洩漏速率——working set 從約 180 MB 漲到
+  # 512Mi limit 約 25 分鐘——加上被 kill 後重新拉起、暖機約 1 分鐘，所以每約
+  # 26 分鐘重啟一次。容器每次都跑超過 10 分鐘才死，kubelet 的 back-off 會歸零，
+  # 不會停在 CrashLoopBackOff（waiting reason 不出現，本條也不注入它）。
+  # 這條專門量多視窗 AND：candidate 的 ContainerCrashLoop 第二臂是「1 小時內
+  # 重啟 >= 3 次」AND「20 分鐘內有重啟」，26 分鐘的節奏讓兩個視窗只有部分時間
+  # 同時成立。故障水位：一次重啟落在一個 30 秒取樣內，即每秒 1/30 次。
+  - description: >-
+      應用程式慢速記憶體洩漏：容器 working set 約 25 分鐘就漲到 512Mi limit
+      被核心 OOM-kill，kubelet 立刻重新拉起，暖機約 1 分鐘後又開始漲，於是每
+      約 26 分鐘重啟一次。每次都跑超過 10 分鐘才死，所以不會進入
+      CrashLoopBackOff；重啟 counter 以階梯狀每約 26 分鐘加 1，直到修掉洩漏
+      為止。每次重啟都中斷服務、丟掉連線。
+    source: vendor-doc
+    normal_level: 0.0                  # 健康時不重啟
+    fault_level: 0.03333333333333333   # 一次重啟落在一個 30s 取樣內（每秒速率 1/30）
+    onset_duration: 30s                # flap 不用
+    hold_duration: 2h
+    typical_wobble: 0.0                # 重啟 counter 沒有底噪
+    dips_back: false
+    agent_keeps_reporting: true
+    must_detect: true
+    flap_detail:
+      high_duration: 30s
+      period: 26m
+    metric: kube_pod_container_status_restarts_total
+    metric_kind: counter
+    shape_class: flap
+    fault_class: slow-leak-oomkill-cycle
+    labels: {namespace: db-ref, pod: app-ref-1, container: app}

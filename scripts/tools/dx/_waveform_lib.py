@@ -71,7 +71,7 @@ GAUSS_SIGMA_DIV = 3.0        # wobble is a hard bound; gaussian sigma = wobble/3
 SME_FIELDS = frozenset({
     "description", "source", "normal_level", "fault_level",
     "onset_duration", "hold_duration", "typical_wobble",
-    "dips_back", "dip_detail", "agent_keeps_reporting", "must_detect",
+    "dips_back", "dip_detail", "flap_detail", "agent_keeps_reporting", "must_detect",
 })
 PLATFORM_FIELDS = frozenset({
     "metric", "metric_kind", "unit", "companion_series", "shape_class",
@@ -337,6 +337,55 @@ def unit_scale_issues(pack: dict) -> list[dict]:
     return issues
 
 
+def _flap_cycle_steps(sig: dict) -> tuple[int, int]:
+    """(high_steps, period_steps) of a flap signature, in samples (#4875)."""
+    fd = sig["flap_detail"]
+    high = max(1, round(parse_duration(fd["high_duration"]) / STEP))
+    period = max(high + 1, round(parse_duration(fd["period"]) / STEP))
+    return high, period
+
+
+def _flap_issues(i: int, sig: dict) -> list[dict]:
+    """flap_detail cross-field checks (#4875): one excursion must be shorter
+    than its period (otherwise it never falls back — that is a plateau), and
+    hold_duration must hold at least one whole period (otherwise the series
+    shows one excursion and is a spike). flap_detail on another shape is
+    refused rather than ignored: the SME described an on/off fault that the
+    other shape would not inject."""
+    fd = sig.get("flap_detail")
+    if not isinstance(fd, dict):
+        return []
+    if sig.get("shape_class") != "flap":
+        return [{
+            "tier": "platform", "field": "shape_class",
+            "message": (f"平台補填: signatures/{i}: 有 flap_detail 但 shape_class 是 "
+                        f"{sig.get('shape_class')!r}——SME 描述的是時好時壞的故障，"
+                        "shape_class 要填 flap，否則 flap_detail 不會被注入"),
+        }]
+    try:
+        high = parse_duration(fd.get("high_duration"))
+        period = parse_duration(fd.get("period"))
+        hold = parse_duration(sig.get("hold_duration"))
+    except WaveformInputError:
+        return []  # the schema layer reports malformed durations
+    issues = []
+    if high >= period:
+        issues.append({
+            "tier": "sme", "field": "flap_detail",
+            "message": (f"退回 SME: signatures/{i}: flap_detail.high_duration "
+                        f"({fd['high_duration']}) 不短於 period ({fd['period']})——"
+                        "每次發作都沒有回到正常，這是持續故障，不是時好時壞"),
+        })
+    if period > hold:
+        issues.append({
+            "tier": "sme", "field": "flap_detail",
+            "message": (f"退回 SME: signatures/{i}: flap_detail.period ({fd['period']}) "
+                        f"長於 hold_duration ({sig.get('hold_duration')})——故障期間"
+                        "只發作一次，請把 hold_duration 拉長到涵蓋多次發作"),
+        })
+    return issues
+
+
 def semantic_issues(pack: dict) -> list[dict]:
     """Cross-field semantic checks JSON Schema (draft-07) cannot express. Runs
     after schema validation; defensively skips signatures whose fields are
@@ -355,6 +404,7 @@ def semantic_issues(pack: dict) -> list[dict]:
                             f"({nl}) → 無故障可注入，此 must_detect 序列會稀釋 "
                             f"catch-rate 分母；請填與正常水位有落差的故障水位"),
             })
+        issues.extend(_flap_issues(i, sig))
         for ci, comp in enumerate(sig.get("companion_series") or []):
             if (isinstance(comp, dict) and comp.get("role") == "complement"
                     and (sig.get("metric_kind") != "gauge"
@@ -460,15 +510,30 @@ def _base_waveform(sig: dict) -> tuple[list[float], tuple[int, int]]:
     ramp:    linear onset over onset_duration, hold, linear recovery (same slope).
     spike:   linear onset, hold, instant recovery.
     plateau: linear onset, then stays at fault_level to the end (no recovery).
+    flap:    like step, but the hold segment comes and goes: fault_level for
+             flap_detail.high_duration out of every flap_detail.period,
+             normal_level in between (#4875). The fault window spans the whole
+             hold segment, gaps included — the fault is the cycle, not one
+             excursion.
     """
     normal = float(sig["normal_level"])
     fault = float(sig["fault_level"])
     shape = sig["shape_class"]
-    onset_steps = 1 if shape == "step" else max(
+    onset_steps = 1 if shape in ("step", "flap") else max(
         1, round(parse_duration(sig["onset_duration"]) / STEP))
     hold_steps = max(1, round(parse_duration(sig["hold_duration"]) / STEP))
 
     values: list[float] = [normal] * LEAD_STEPS
+    if shape == "flap":
+        # No separate onset sample: the first excursion starts the hold
+        # segment, so every excursion — first included — is high_steps long.
+        high_steps, period_steps = _flap_cycle_steps(sig)
+        fault_start = len(values)
+        values.extend(fault if k % period_steps < high_steps else normal
+                      for k in range(hold_steps))
+        fault_end = len(values) - 1
+        values.extend([normal] * TAIL_STEPS)
+        return values, (fault_start, fault_end)
     for k in range(1, onset_steps + 1):
         values.append(normal + (fault - normal) * k / onset_steps)
     fault_start = len(values)
@@ -937,6 +1002,10 @@ def render_readback(pack: dict) -> str:
             dip_txt = f"會（深度 {_fmt(float(dd['depth']))}、約每 {dd['period']} 一次）"
         else:
             dip_txt = "不會"
+        fd = sig.get("flap_detail") if sig.get("shape_class") == "flap" else None
+        flap_lines = ([f"  時好時壞: 每 {fd['period']} 發作一次，每次維持 {fd['high_duration']}"
+                       "（每次發作在一個取樣內到達故障水位，不用惡化歷時）"]
+                      if fd else [])
         agent_txt = "仍持續回報" if sig.get("agent_keeps_reporting") else "會停止回報（資料中斷）"
         wake_txt = "是（must_detect）" if sig.get("must_detect") else "否"
         wobble = sig.get("typical_wobble")
@@ -947,6 +1016,7 @@ def render_readback(pack: dict) -> str:
             f"  指標: {sig['metric']}（{sig['metric_kind']} / {sig['shape_class']} / 來源 {sig['source']}）",
             f"  正常水位 {_fmt(float(sig['normal_level']))} → 故障水位 {_fmt(float(sig['fault_level']))}（原生單位）",
             f"  惡化歷時 {sig['onset_duration']}，故障持續 {sig['hold_duration']}",
+            *flap_lines,
             f"  平常波動: {wobble_txt}",
             f"  故障期間短暫掉回正常: {dip_txt}",
             f"  故障時監控代理: {agent_txt}",
