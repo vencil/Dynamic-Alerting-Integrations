@@ -35,8 +35,9 @@ import (
 //     options the deployed Prometheus passes: deployedFeatures
 //     (prometheus_features.go), which a test holds to every Prometheus the
 //     repo runs. None sets a parser option today, so experimental PromQL
-//     functions, binary operator fill modifiers and unquoted UTF-8 names are
-//     refused.
+//     functions and binary operator fill modifiers are refused. Unquoted
+//     UTF-8 names parse with or without an option since v0.317.0; the
+//     option only changes how they print back (Expr.String()).
 //
 // rulefmt decodes with go.yaml.in/yaml/v3, so the walk (yamlwalk.go) spells
 // values with it and composes `<<` merges by v3's rules (written.go).
