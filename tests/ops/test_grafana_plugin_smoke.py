@@ -29,10 +29,15 @@ WORKFLOW = ROOT / ".github/workflows/grafana-plugin-smoke.yaml"
 SCRIPT = "scripts/ops/grafana_plugin_smoke.py"
 
 
+@pytest.fixture(autouse=True)
+def _crdecode(da_crdecode_env):
+    """Discovery reads k8s/ through da-crdecode (ADR-036 §12)."""
+
+
 def _manifest(tmp: Path, env: list[dict], image: str = "grafana/grafana:12.4.16@sha256:" + "0" * 64) -> Path:
     path = tmp / "k8s" / "mon" / "deployment.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = {"kind": "Deployment", "spec": {"template": {"spec": {"containers": [
+    doc = {"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": "g"}, "spec": {"template": {"spec": {"containers": [
         {"name": "grafana", "image": image, "env": env},
         {"name": "sidecar", "image": "busybox:1", "env": env},
     ]}}}}
@@ -81,6 +86,23 @@ def test_an_unpinned_entry_is_refused(tmp_path: Path, entry: str) -> None:
 def test_no_target_is_exit_2(monkeypatch) -> None:
     monkeypatch.setattr(smoke, "targets", lambda: [])
     assert smoke.main([]) == 2
+
+
+def test_manifests_are_read_as_kubectl_reads_them(tmp_path: Path) -> None:
+    """A k8s/ file kubectl would not apply (here: a document with no `kind`)
+    is refused, the way da-crdecode refuses it; a PyYAML reading would have
+    walked it and smoked whatever pins it held."""
+    _manifest(tmp_path, [{"name": "GF_PLUGINS_PREINSTALL_SYNC", "value": "a-app@1.0.0"}])
+    (tmp_path / "k8s" / "mon" / "loose.yaml").write_text(
+        "spec:\n  containers:\n  - image: grafana/grafana:12.4.16\n", encoding="utf-8")
+    with pytest.raises(smoke._consumer_read().ConsumerReadError, match="loose.yaml"):
+        smoke.targets(tmp_path)
+
+
+def test_no_da_crdecode_is_exit_2_not_a_pyyaml_reading(monkeypatch, tmp_path: Path, capsys) -> None:
+    monkeypatch.setenv("DA_CRDECODE_BINARY", str(tmp_path / "absent"))
+    assert smoke.main([]) == 2
+    assert "cannot read k8s/ the way kubectl does" in capsys.readouterr().err
 
 
 # ── reading the answer from Grafana ──────────────────────────────────

@@ -41,13 +41,19 @@ jobs:
           # The merge commit and its first parent, the base tip.
           fetch-depth: 2
 
+      # The script reads k8s/ the way kubectl does (da-crdecode, ADR-036 §12),
+      # built from this checkout by with_da_binaries.sh; without go the step
+      # fails by name, never falls back to a PyYAML reading.
+      - name: Set up Go (da-crdecode)
+        uses: ./.github/actions/go-build-cache
+
       - name: Start the pinned Grafana with the pinned plugins
         env:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = "pull_request" ]; then
-            python3 scripts/ops/grafana_plugin_smoke.py --changed-since HEAD^1
+            bash scripts/ops/with_da_binaries.sh python3 scripts/ops/grafana_plugin_smoke.py --changed-since HEAD^1
           else
-            python3 scripts/ops/grafana_plugin_smoke.py
+            bash scripts/ops/with_da_binaries.sh python3 scripts/ops/grafana_plugin_smoke.py
           fi

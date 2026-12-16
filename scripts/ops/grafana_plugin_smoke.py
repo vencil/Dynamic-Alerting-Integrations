@@ -53,6 +53,7 @@ from __future__ import annotations
 import argparse
 import base64
 import http.client
+import importlib.util
 import json
 import re
 import subprocess
@@ -62,9 +63,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-import yaml
-
 REPO = Path(__file__).resolve().parents[2]
+# #3579: the one exit (_lib_exitcodes.run) lives in scripts/tools/; appended,
+# so it shadows nothing.
+sys.path.append(str(REPO / "scripts" / "tools"))
+
+from _lib_compat import workflow_command  # noqa: E402  (#4626: escapes the data)
 # The smoke's own files: a change to either is a change to what is checked.
 SELF_FILES = ("scripts/ops/grafana_plugin_smoke.py",
               ".github/workflows/grafana-plugin-smoke.yaml")
@@ -97,12 +101,33 @@ def _is_grafana(image) -> bool:
     return bool(_GRAFANA_REPO.search(repo))
 
 
+def _consumer_read():
+    """scripts/tools/_lib_consumer_read.py (stdlib only), loaded by file so
+    that this script adds nothing to sys.path."""
+    name = "_gps_lib_consumer_read"
+    if name in sys.modules:
+        return sys.modules[name]
+    path = REPO / "scripts" / "tools" / "_lib_consumer_read.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"grafana_plugin_smoke: cannot load {path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def targets(root: Path = REPO) -> list[dict]:
     """Grafana containers under root/k8s that pin plugins:
-    {file, image, env (the PASSED_ENVS it sets literally), pins [(id, ver)]}."""
+    {file, image, env (the PASSED_ENVS it sets literally), pins [(id, ver)]}.
+    The manifests are read as kubectl reads them (da-crdecode, ADR-036 §12;
+    $DA_CRDECODE_BINARY or .build/da-crdecode): a file it refuses, or no
+    da-crdecode, raises ConsumerReadError, never a PyYAML reading."""
     out = []
-    for path in sorted((root / "k8s").rglob("*.y*ml")):
-        for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
+    paths = sorted((root / "k8s").rglob("*.y*ml"))
+    read = _consumer_read().kubernetes_documents_of(paths)
+    for path in paths:
+        for doc in read[str(path)]:
             for c in _containers(doc):
                 if not _is_grafana(c.get("image")):
                     continue
@@ -258,10 +283,16 @@ def main(argv: list[str] | None = None) -> int:
                     help="run only if `git diff REF HEAD` touches a target or the smoke")
     args = ap.parse_args(argv)
 
-    found = targets()
+    try:
+        found = targets()
+    except _consumer_read().ConsumerReadError as exc:
+        workflow_command("error", f"cannot read k8s/ the way kubectl does: {exc}", file=sys.stderr)
+        for line in exc.stderr_lines:
+            print(f"  {line}", file=sys.stderr)
+        return 2
     if not found:
-        print("::error::no Grafana under k8s/ pins a plugin (GF_PLUGINS_PREINSTALL[_SYNC]); "
-              "nothing to check", file=sys.stderr)
+        workflow_command("error", "no Grafana under k8s/ pins a plugin "
+                         "(GF_PLUGINS_PREINSTALL[_SYNC]); nothing to check", file=sys.stderr)
         return 2
     if args.changed_since:
         why = relevant(found, changed_files(args.changed_since))
@@ -271,7 +302,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         print(f"changed since {args.changed_since}: {', '.join(why)}")
     if args.base_url and len(found) != 1:
-        print(f"::error::--base-url checks one Grafana; k8s/ has {len(found)}", file=sys.stderr)
+        workflow_command("error", f"--base-url checks one Grafana; k8s/ has {len(found)}",
+                         file=sys.stderr)
         return 2
 
     failed = False
@@ -286,10 +318,11 @@ def main(argv: list[str] | None = None) -> int:
         else:
             problems = run_in_docker(t, args.deadline)
         for p in problems:
-            print(f"::error file={t['file']}::{p}", file=sys.stderr)
+            workflow_command("error", f"{t['file']}: {p}", file=sys.stderr)
         failed = failed or bool(problems)
     return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import _lib_exitcodes
+    _lib_exitcodes.run(main)
