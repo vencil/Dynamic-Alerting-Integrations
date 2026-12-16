@@ -1,0 +1,200 @@
+"""The docs site loads third-party scripts only pinned and hash-checked (#4868 P2).
+
+mermaid used to load from ``cdn.jsdelivr.net/npm/mermaid/dist/...`` with no
+version and no integrity hash, through mkdocs.yml ``extra_javascript``:
+whatever the CDN served as "latest" ran on every page (it moved from 11 to 12
+unnoticed). Now:
+
+* mkdocs.yml ``extra_javascript`` / ``extra_css`` name no other origin:
+  MkDocs cannot put an ``integrity`` attribute on those tags.
+* Every tag that loads a script or stylesheet from another origin, in the
+  theme overrides (docs/overrides/) or in any page source under docs/, names
+  an exact version (``@X.Y.Z/`` in the path), an SRI hash and
+  ``crossorigin="anonymous"``, so the browser refuses a file that is not the
+  one pinned. No stylesheet under docs/ imports from another origin.
+
+Not covered: what the theme itself loads. Material's own templates load
+Google Fonts (``theme.font``; the CSS varies by browser, so it cannot carry a
+hash), and its bundle falls back to mermaid@11 from unpkg (major only, no
+hash) when ours did not load. docs/internal/toolchain-versions.md lists both.
+* The version is written once, in docs/overrides/main.html, and
+  docs/internal/toolchain-versions.md names that file as its SSOT.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+MKDOCS = REPO / "mkdocs.yml"
+OVERRIDES = REPO / "docs" / "overrides"
+MAIN = OVERRIDES / "main.html"
+TOOLCHAIN = REPO / "docs" / "internal" / "toolchain-versions.md"
+# A quoted value may hold ">", so the tag ends at the first ">" outside quotes.
+_TAG = re.compile(r"""<(script|link)\b(?:"[^"]*"|'[^']*'|[^'">])*>""", re.I | re.S)
+_ATTR = re.compile(r"""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.S)
+_EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:)?//", re.I)
+# In the path: a version in the query string pins nothing.
+_EXACT = re.compile(r"^[^?#]*@\d+\.\d+\.\d+/")
+_CSS_EXTERNAL = re.compile(r"""(?:@import\s+|url\(\s*)["']?\s*(?:[a-z][a-z0-9+.-]*:)?//""", re.I)
+_SRI = re.compile(r"^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}$")
+_SRI_LEN = {"sha256": 44, "sha384": 64, "sha512": 88}
+
+
+class _AnyTag(yaml.SafeLoader):
+    """mkdocs.yml uses !!python/name: tags; read them as plain values."""
+
+
+_AnyTag.add_multi_constructor("", lambda loader, suffix, node: None)
+
+
+def _mkdocs() -> dict:
+    return yaml.load(MKDOCS.read_text(encoding="utf-8"), Loader=_AnyTag)
+
+
+def _entry_path(entry: object) -> str:
+    return entry.get("path", "") if isinstance(entry, dict) else str(entry)
+
+
+def external_loads(text: str) -> list[dict[str, str]]:
+    """Attributes of every <script src> / <link href> tag naming another origin."""
+    out = []
+    for m in _TAG.finditer(text):
+        attrs = {k.lower(): a or b or c for k, a, b, c in _ATTR.findall(m.group(0))}
+        url = attrs.get("src" if m.group(1).lower() == "script" else "href", "")
+        if _EXTERNAL.match(url.strip()):
+            out.append({**attrs, "_url": url.strip(), "_tag": m.group(0)})
+    return out
+
+
+def problems(load: dict[str, str]) -> list[str]:
+    """What keeps one external load from being pinned and hash-checked."""
+    out = []
+    if not _EXACT.search(load["_url"]):
+        out.append("no exact @X.Y.Z version in the URL")
+    sri = load.get("integrity", "").strip()
+    algo = sri.split("-", 1)[0]
+    if not _SRI.match(sri) or len(sri) - len(algo) - 1 != _SRI_LEN.get(algo, -1):
+        out.append("no sha256/384/512 integrity hash of the right length")
+    if load.get("crossorigin", "").strip() != "anonymous":
+        out.append('no crossorigin="anonymous"')
+    return out
+
+
+def _sources(*suffixes: str) -> list[Path]:
+    return sorted(p for p in (REPO / "docs").rglob("*") if p.suffix in suffixes and p.is_file())
+
+
+def _page_sources() -> list[Path]:
+    return _sources(".html", ".md")
+
+
+def external_imports(paths: list[Path]) -> list[Path]:
+    """Stylesheets that import or reference a file on another origin."""
+    return [p for p in paths if _CSS_EXTERNAL.search(p.read_text(encoding="utf-8", errors="replace"))]
+
+
+def test_mkdocs_yml_loads_nothing_from_another_origin() -> None:
+    cfg = _mkdocs()
+    hits = [
+        f"{key}: {_entry_path(e)}"
+        for key in ("extra_javascript", "extra_css")
+        for e in cfg.get(key) or []
+        if _EXTERNAL.match(_entry_path(e).strip())
+    ]
+    assert not hits, "load these from docs/overrides/ with an integrity hash instead:\n  " + "\n  ".join(hits)
+
+
+def test_the_theme_override_is_the_one_mkdocs_uses() -> None:
+    assert (REPO / _mkdocs()["theme"]["custom_dir"]).resolve() == OVERRIDES.resolve()
+
+
+def test_every_external_load_in_the_docs_is_pinned_and_hash_checked() -> None:
+    bad = []
+    for path in _page_sources():
+        for load in external_loads(path.read_text(encoding="utf-8", errors="replace")):
+            for why in problems(load):
+                bad.append(f"{path.relative_to(REPO)}: {load['_url']}: {why}")
+    assert not bad, "\n  ".join(["external loads not pinned:"] + bad)
+
+
+def test_page_sources_include_markdown_and_the_override() -> None:
+    names = {p.relative_to(REPO).as_posix() for p in _page_sources()}
+    assert "docs/overrides/main.html" in names and "docs/index.md" in names
+
+
+def test_no_stylesheet_imports_from_another_origin() -> None:
+    bad = [str(p.relative_to(REPO)) for p in external_imports(_sources(".css"))]
+    assert not bad, "a stylesheet cannot carry an integrity hash for what it imports:\n  " + "\n  ".join(bad)
+
+
+@pytest.mark.parametrize("css", ['@import url("https://x.example/a.css");', "@import '//x.example/a.css';",
+                                 "body { background: URL( https://x.example/a.png ) }"])
+def test_css_external_shapes(css: str) -> None:
+    assert _CSS_EXTERNAL.search(css)
+
+
+def test_css_same_origin_is_fine() -> None:
+    assert not _CSS_EXTERNAL.search('@import "base.css"; a { background: url(img/a.png) }')
+
+
+def test_external_imports_reads_the_files(tmp_path: Path) -> None:
+    bad, good = tmp_path / "bad.css", tmp_path / "good.css"
+    bad.write_text('@import url("https://x.example/a.css");', encoding="utf-8")
+    good.write_text('@import "base.css";', encoding="utf-8")
+    assert external_imports([bad, good]) == [bad]
+
+
+def test_mermaid_is_loaded_pinned_once() -> None:
+    loads = [ld for ld in external_loads(MAIN.read_text(encoding="utf-8")) if "/mermaid@" in ld["_url"]]
+    assert len(loads) == 1, loads
+    assert problems(loads[0]) == []
+
+
+def test_toolchain_versions_names_the_ssot() -> None:
+    rows = [ln for ln in TOOLCHAIN.read_text(encoding="utf-8").splitlines()
+            if ln.startswith("|") and "mermaid" in ln.lower() and "docs/overrides/main.html" in ln]
+    assert rows, "toolchain-versions.md needs a mermaid row naming docs/overrides/main.html as the SSOT"
+
+
+@pytest.mark.parametrize(
+    ("tag", "expected"),
+    [
+        ('<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>',
+         ["no exact @X.Y.Z version in the URL", "no sha256/384/512 integrity hash of the right length",
+          'no crossorigin="anonymous"']),
+        ('<script src="https://cdn.jsdelivr.net/npm/mermaid@12/dist/m.js" integrity="sha384-'
+         + "A" * 64 + '" crossorigin="anonymous"></script>', ["no exact @X.Y.Z version in the URL"]),
+        ('<script src="//cdn.example/x@1.2.3/x.js" integrity="sha384-short" crossorigin="anonymous">',
+         ["no sha256/384/512 integrity hash of the right length"]),
+        ("<link rel='stylesheet' href='https://cdn.example/x@1.2.3/x.css' integrity='sha256-"
+         + "B" * 43 + "=' crossorigin='use-credentials'>", ['no crossorigin="anonymous"']),
+        ('<script\n  src="https://cdn.example/x@1.2.3/x.js"\n  integrity="sha512-' + "C" * 86 + '=="\n'
+         '  crossorigin="anonymous"></script>', []),
+        ("<script src=https://cdn.example/x.js></script>",
+         ["no exact @X.Y.Z version in the URL", "no sha256/384/512 integrity hash of the right length",
+          'no crossorigin="anonymous"']),
+        ('<script data-x="a>b" src="https://cdn.example/x.js"></script>',
+         ["no exact @X.Y.Z version in the URL", "no sha256/384/512 integrity hash of the right length",
+          'no crossorigin="anonymous"']),
+        ('<script src="https://cdn.example/x.js?v=@1.2.3/" integrity="sha384-' + "A" * 64
+         + '" crossorigin="anonymous"></script>', ["no exact @X.Y.Z version in the URL"]),
+        ('<SCRIPT SRC=" https://cdn.example/x@1.2.3/x.js " INTEGRITY="sha384-' + "A" * 64
+         + '" CROSSORIGIN="anonymous"></SCRIPT>', []),
+        ('<LINK HREF="https://cdn.example/x.css" rel="stylesheet">',
+         ["no exact @X.Y.Z version in the URL", "no sha256/384/512 integrity hash of the right length",
+          'no crossorigin="anonymous"']),
+    ],
+)
+def test_problems_shapes(tag: str, expected: list[str]) -> None:
+    [load] = external_loads(tag)
+    assert problems(load) == expected
+
+
+@pytest.mark.parametrize("tag", ['<script src="assets/extra.js"></script>', '<link href="/assets/x.css">',
+                                 '<script>var u = "https://x";</script>'])
+def test_same_origin_and_inline_are_not_external(tag: str) -> None:
+    assert external_loads(tag) == []
