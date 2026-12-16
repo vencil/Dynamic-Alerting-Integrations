@@ -8,7 +8,8 @@
  * and fails on any identifier, property name or string literal that is
  * exactly one of NETWORK_NAMES — calls, references, aliases (`const f =
  * fetch`), member access (`window.fetch`, `navigator.sendBeacon`) and
- * computed access (`window['fetch']`) alike. It does not try to decide which
+ * computed access (`window['fetch']`) alike, and on a JSX `ping` attribute
+ * (`<a ping>`). It does not try to decide which
  * uses are harmless: write the request with apiFetch or fetchPageData. A
  * name assembled at run time (`window['fe' + 'tch']`) is not seen: this
  * guards against mistakes, not against code written to get past it.
@@ -56,8 +57,23 @@ import { ENTRY_NS, REPO_ROOT, entrySource, loadRegistry } from '../registry-entr
 
 const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.js');
 
-/** Ways a page can send a request. */
-export const NETWORK_NAMES = new Set(['fetch', 'XMLHttpRequest', 'EventSource', 'WebSocket', 'sendBeacon']);
+/**
+ * Ways a page can send a request: the APIs the CSP directive connect-src
+ * governs, the same directive the portal's nginx sets to 'self' (the
+ * boundary; test_portal_third_party_origins.py reads it). Written by hand:
+ * no machine-readable source lists them. lib.dom.d.ts marks no API as
+ * sending a request, and "takes a URL" is not the same thing (`new URL`,
+ * `new Request`, `history.pushState` take one and send nothing). The CSP
+ * spec's connect-src section names them in prose ("APIs like fetch(), XHR,
+ * EventSource, Beacon, a's ping ... also WebSocket", Editor's Draft
+ * 2026-12-08) and checks WebTransport requests too; MDN's connect-src page
+ * also lists fetchLater (both read 2026-12-16, #4868 P4). The one that is
+ * markup, `<a ping>`, is found as a JSX attribute named `ping` (networkUses):
+ * as a plain name, `ping` is too common a word to refuse.
+ */
+export const NETWORK_NAMES = new Set([
+  'fetch', 'fetchLater', 'XMLHttpRequest', 'EventSource', 'WebSocket', 'WebTransport', 'sendBeacon',
+]);
 
 /** Ways to run code made from text at run time, which no scan of the source reads. */
 export const CODE_FROM_TEXT = new Set(['eval', 'Function']);
@@ -161,7 +177,9 @@ export function networkUses(text: string, file = 'x.jsx'): string[] {
       const [arg] = node.arguments;
       if (!arg || !(ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg))) name = 'import()';
     }
-    if (name !== null && (NETWORK_NAMES.has(name) || CODE_FROM_TEXT.has(name) || name === 'import()')) {
+    // `<a ping="...">`: the browser sends a request when the link is followed.
+    else if (ts.isJsxAttribute(node) && node.name.getText(sf) === 'ping') name = 'ping=';
+    if (name !== null && (NETWORK_NAMES.has(name) || CODE_FROM_TEXT.has(name) || name === 'import()' || name === 'ping=')) {
       const { line, character } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
       found.push(`${line + 1}:${character + 1} ${name}`);
     }
@@ -338,6 +356,9 @@ describe('the check itself', () => {
     ['EventSource', "new EventSource('/stream')"],
     ['WebSocket', "new WebSocket('wss://x')"],
     ['sendBeacon', "navigator.sendBeacon('/x', d)"],
+    ['fetchLater', "fetchLater('/x', { activateAfter: 1000 })"],
+    ['WebTransport', "new WebTransport('https://x:4433/wt')"],
+    ['an a ping attribute', 'const C = () => <a href="/x" ping="/track">x</a>;'],
     ['a destructured alias', 'const { fetch: go } = window; go(u);'],
     ['inside JSX', "const C = () => <button onClick={() => fetch('/x')} />;"],
     ['after frontmatter', "---\ntitle: x\n---\nfetch('/x')"],
@@ -364,6 +385,7 @@ describe('the check itself', () => {
     ['a static import', "import x from './x.js';"],
     ['the word function', "const f = function () {}; typeof f === 'function';"],
     ['a name containing eval', 'evaluate(x); const evalMode = 1;'],
+    ['the word ping outside a JSX attribute', "const ping = 1; t('ping <host>'); o.ping = 2;"],
   ])('ignores %s', (_why, src) => {
     expect(networkUses(src)).toEqual([]);
   });
