@@ -146,7 +146,12 @@ def check_plugins(base_url: str, pins: list[tuple[str, str]],
             problems.append(f"{plugin_id}: not installed (GET /api/plugins/{plugin_id}"
                             f"/settings answered {status})")
             continue
-        info = json.loads(body)
+        try:
+            info = json.loads(body)
+        except ValueError:
+            problems.append(f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
+                            f"with a body that is not JSON: {body[:200]!r}")
+            continue
         got = (info.get("info") or {}).get("version")
         if got != want:
             problems.append(f"{plugin_id}: installed {got!r}, the manifest pins {want!r}")
@@ -182,22 +187,41 @@ def run_in_docker(target: dict, deadline_s: float) -> list[str]:
         envs += ["-e", f"{k}={v}"]
     cid = _docker("run", "-d", "-p", "127.0.0.1::3000", *envs, target["image"])
     try:
-        port = _docker("port", cid, "3000/tcp").splitlines()[0].rsplit(":", 1)[1]
-        base = f"http://127.0.0.1:{port}"
-
         def alive() -> bool:
             return _docker("inspect", "-f", "{{.State.Running}}", cid, check=False) == "true"
 
+        try:
+            port = _docker("port", cid, "3000/tcp").splitlines()[0].rsplit(":", 1)[1]
+        except (RuntimeError, IndexError) as exc:
+            # A Grafana that refuses an incompatible plugin can exit before the
+            # port is published; the reason is in its log, not in this error.
+            return [f"could not read Grafana's published port ({exc}); "
+                    f"exited: {not alive()}\n{_log_tail(cid)}"]
+        base = f"http://127.0.0.1:{port}"
         if not wait_healthy(base, deadline_s, alive):
-            logs = subprocess.run(["docker", "logs", "--tail", "40", cid], capture_output=True,
-                                  text=True, encoding="utf-8", timeout=60)
-            tail = "\n".join(line for line in (logs.stdout + logs.stderr).splitlines()
-                             if "plugin" in line.lower() or line.startswith("Error"))
             return [f"Grafana did not become healthy within {deadline_s:.0f}s "
-                    f"(exited: {not alive()}); plugin lines of its log:\n{tail}"]
+                    f"(exited: {not alive()})\n{_log_tail(cid)}"]
         return check_plugins(base, target["pins"], ADMIN)
     finally:
         _docker("rm", "-f", cid, check=False)
+
+
+def _log_tail(cid: str) -> str:
+    logs = subprocess.run(["docker", "logs", "--tail", "40", cid], capture_output=True,
+                          text=True, encoding="utf-8", timeout=60)
+    return pick_log_lines((logs.stdout + logs.stderr).splitlines())
+
+
+def pick_log_lines(lines: list[str]) -> str:
+    """The plugin lines of Grafana's log tail, or the whole tail if none mention one.
+
+    A Grafana that dies for a reason unrelated to plugins (permissions, database)
+    must not come out as an empty excerpt.
+    """
+    hits = [line for line in lines if "plugin" in line.lower() or line.startswith("Error")]
+    if hits:
+        return "plugin lines of its log:\n" + "\n".join(hits)
+    return "last lines of its log:\n" + "\n".join(lines)
 
 
 def changed_files(since: str, root: Path = REPO) -> set[str]:

@@ -100,7 +100,9 @@ def grafana_api():
             else:
                 pid = self.path.removeprefix("/api/plugins/").removesuffix("/settings")
                 if pid in plugins:
-                    body, code = json.dumps(plugins[pid]).encode(), 200
+                    raw = plugins[pid]
+                    body = raw if isinstance(raw, bytes) else json.dumps(raw).encode()
+                    code = 200
                 else:
                     body, code = b'{"message":"Plugin not found"}', 404
             self.send_response(code)
@@ -136,6 +138,14 @@ def test_a_missing_plugin_fails(grafana_api) -> None:
     assert "not installed" in problem and "404" in problem, problem
 
 
+def test_a_non_json_answer_is_a_problem_not_a_traceback(grafana_api) -> None:
+    """Blind review F4: a proxy error page answered with 200."""
+    base, plugins, _ = grafana_api
+    plugins["a-datasource"] = b"<html>bad gateway</html>"
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"))
+    assert "not JSON" in problem and "bad gateway" in problem, problem
+
+
 def test_base_url_mode_end_to_end(grafana_api, monkeypatch) -> None:
     base, plugins, _ = grafana_api
     monkeypatch.setattr(smoke, "targets", lambda: [
@@ -153,6 +163,43 @@ def test_a_grafana_that_never_comes_up_fails(monkeypatch) -> None:
          "pins": [("a-datasource", "1.2.3")]}])
     # Port 9 (discard) on loopback: nothing answers.
     assert smoke.main(["--base-url", "http://127.0.0.1:9", "--deadline", "1"]) == 1
+
+
+# ── the docker path, without docker ───────────────────────────────
+
+
+def test_log_excerpt_keeps_plugin_lines() -> None:
+    out = smoke.pick_log_lines(["logger=server starting", "logger=plugin.installer error=x",
+                                "Error: ✗ plugin.grafanaVersionNotCompatible"])
+    assert "starting" not in out and "plugin.installer" in out and out.count("\n") == 2, out
+
+
+def test_log_excerpt_without_plugin_lines_is_the_whole_tail() -> None:
+    """Blind review F3: a Grafana that dies for another reason must not print nothing."""
+    out = smoke.pick_log_lines(["mkdir /var/lib/grafana: permission denied", "exit"])
+    assert "permission denied" in out and "exit" in out, out
+
+
+def test_a_grafana_gone_before_its_port_is_read_still_shows_its_log(monkeypatch) -> None:
+    """Blind review F2: `docker port` failing (container already exited) must
+    still end in a problem carrying the log, not a traceback."""
+    calls = []
+
+    def fake_docker(*args, check=True):
+        calls.append(args[0])
+        if args[0] == "run":
+            return "cid"
+        if args[0] == "port":
+            raise RuntimeError("docker port cid 3000/tcp: rc 1: no public port")
+        if args[0] == "inspect":
+            return "false"
+        return ""
+
+    monkeypatch.setattr(smoke, "_docker", fake_docker)
+    monkeypatch.setattr(smoke, "_log_tail", lambda cid: "plugin lines of its log:\nincompatible")
+    [problem] = smoke.run_in_docker({"env": {}, "image": "g:1", "pins": []}, 1)
+    assert "exited: True" in problem and "incompatible" in problem, problem
+    assert calls[-1] == "rm", calls
 
 
 # ── when it runs ─────────────────────────────────────────────────────

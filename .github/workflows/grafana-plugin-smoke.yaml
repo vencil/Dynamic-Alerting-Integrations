@@ -14,7 +14,8 @@
 # the PR's own diff (`HEAD^1` of the merge commit is the base tip) whether
 # anything it would check changed. Otherwise it ends in seconds without
 # contacting grafana.com. The set of files that count is the script's own
-# discovery, so there is no second list here to drift. Not a required check.
+# discovery, so there is no second list here to drift. Whether a red run
+# blocks merge is recorded in .github/required-checks.yaml (`advisory:`).
 name: Grafana plugin smoke
 
 on:
@@ -23,6 +24,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: grafana-plugin-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   smoke:
