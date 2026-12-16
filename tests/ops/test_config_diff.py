@@ -887,7 +887,6 @@ class TestTenantSettingChanges:
         "_metadata": {"tier": "gold", "owner": "team-a"},
         # #4097: the declared exporter kinds are a setting of their own.
         "_expected_exporters": ["mariadb"],
-        "_namespaces": ["ns1"],
         # A route of its own: with `_severity_dedup: disable` and no route the
         # generator renders nothing and refuses the tree (exit 1).
         "_routing": {"receiver": {"type": "webhook", "url": "https://hooks.example/a"}},

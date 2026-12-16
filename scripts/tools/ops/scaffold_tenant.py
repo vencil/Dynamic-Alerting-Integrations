@@ -1176,10 +1176,6 @@ def run_interactive(output_dir: str) -> None:
     if profile_name:
         tenant_data["tenants"][tenant_name]["_profile"] = profile_name
 
-    # Add _namespaces metadata if provided
-    if namespaces:
-        tenant_data["tenants"][tenant_name]["_namespaces"] = [ns.strip() for ns in namespaces.split(",")]
-
     relabel_snippet = generate_relabel_snippet(tenant_name, namespaces) if namespaces else None
     report = generate_report(tenant_name, selected_dbs, output_dir, namespaces=namespaces)
 
@@ -1276,8 +1272,6 @@ def run_non_interactive(args: argparse.Namespace) -> None:
     namespaces = getattr(args, "namespaces", None)
     relabel_snippet = None
     if namespaces:
-        ns_list = [ns.strip() for ns in namespaces.split(",")]
-        tenant_data["tenants"][tenant_name]["_namespaces"] = ns_list
         relabel_snippet = generate_relabel_snippet(tenant_name, namespaces)
 
     topology = getattr(args, "topology", "1:1")

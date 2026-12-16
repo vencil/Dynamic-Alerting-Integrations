@@ -26,8 +26,8 @@ package guard
 //     names the exporter as the one reader of, in every layer it can be
 //     inherited from (config.RedundancyJudgedByValue): its scalar value
 //     equals the inherited one (scalarsEqual). Every other reserved key —
-//     one the route generator, the annotation or the custom-alert compiler
-//     reads, a mapping or a list — is not judged (#4331: no oracle sees an
+//     one the route generator or the custom-alert compiler reads,
+//     a mapping or a list — is not judged (#4331: no oracle sees an
 //     `expires:`, a weekday window, or a field another reader reads).
 
 import (

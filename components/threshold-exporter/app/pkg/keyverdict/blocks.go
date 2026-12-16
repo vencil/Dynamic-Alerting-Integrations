@@ -25,8 +25,8 @@ type Block struct {
 	File   string // the finding's file; "" when it has none
 	Tenant string
 	Reason string
-	// Hint: a retired threshold key's hint, naming the key that
-	// replaces it (Finding's); "" for any other block.
+	// Hint: a retired key's hint (Finding's): what replaces it, or to
+	// delete it; "" for any other block.
 	Hint string
 	// Own: File is where the tenant's own entry writes Key (its tenant file,
 	// or its entry under a root platform file's `tenants:`) — not a profile

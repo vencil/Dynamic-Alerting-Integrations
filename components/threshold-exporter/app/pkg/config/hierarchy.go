@@ -592,7 +592,7 @@ func withNotCarried(notServed map[string]NotServedKey, view map[string]any, notC
 			notServed = map[string]NotServedKey{}
 		}
 		reason := NotServedValueRejected
-		if IsUnregisteredUnderscoreKey(k) {
+		if IsUnreadUnderscoreKey(k) {
 			reason = NotServedUnregistered // served in no layer, as in a tenant's own file
 		}
 		notServed[k] = NotServedKey{Reason: reason, File: relChain[level]}

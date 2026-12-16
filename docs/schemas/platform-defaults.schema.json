@@ -81,7 +81,6 @@
     "_routing_profile": {},
     "_silent_mode": {},
     "_severity_dedup": {},
-    "_namespaces": {},
     "_profile": {},
     "_custom_alerts": {
       "type": ["array", "null"],

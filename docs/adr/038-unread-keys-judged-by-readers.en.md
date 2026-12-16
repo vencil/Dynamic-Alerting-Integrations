@@ -14,7 +14,7 @@ lang: en
 
 ✅ **Accepted** (drafted 2026-10-16 and approved by the owner).
 
-Revisions: revised step by step during implementation between 2026-10-16 and 2026-12-13; every change is folded into the decisions in parentheses, and approaches a later revision replaced are not listed.
+Revisions: revised step by step during implementation between 2026-10-16 and 2026-12-16; every change is folded into the decisions in parentheses, and approaches a later revision replaced are not listed.
 
 - 2026-10-16: readers gain a `policy_engine` class, layers gain subdirectory `_defaults.yaml`, the probe runs both ways (decisions 2, 3, 8).
 - 2026-10-17: keys starting with `_` produce no threshold row, and a `_` key the registry does not list is `unread`; the custom-alert compiler reads `_custom_alerts` the way the exporter does (decisions 2, 4, 6).
@@ -31,6 +31,7 @@ Revisions: revised step by step during implementation between 2026-10-16 and 202
 - 2026-11-18, 19: decision 7 becomes "a tree with no root platform file"; a `_` key no reader reads in root `defaults:` is judged on that file, `_metadata` with reason `merge_dropped` (decisions 4, 5, 6, 7).
 - 2026-11-22: an `_expected_exporters` the exporter does not read, and a still-written, removed `_metadata.db_type`, are errors on all three layers (decision 10).
 - 2026-12-13: a dimensional key with no row only because a label is not declared under the root `dimensions:` has reason `dimension_undeclared`, no longer `no_row` like a misspelt key (decisions 1, 11).
+- 2026-12-16: the `annotation` reader class is removed: its one key, `_namespaces`, was read by no reader and is now a retired key; the verdict on a retired reserved key carries the registry's hint too (decisions 2, 3, 4).
 
 ## Summary
 
@@ -79,7 +80,7 @@ tenants:
     _routng: disable              # misspelled; meant to disable routing
     redis_memory: disable         # turn this alert off
     redis_memory_critical: "90"
-    _namespaces: [prod-ns]        # annotation for tools
+    _namespaces: [prod-ns]        # a retired key no reader reads
 ```
 
 On main as of 2026-10-16, this input gives:
@@ -151,7 +152,7 @@ Values follow the same principle. For a key the exporter reads, whether its valu
 
 Facts that cannot be measured go in one JSON registry, kept inside the exporter's Go module (`components/threshold-exporter/app/pkg/config/`). Its content is limited to the top-level `_` namespace:
 
-- Which **reader class** each reserved key and prefix (`_silent_mode`, `_routing`, `_state_` …) belongs to: `exporter`, `generator`, `custom_alert_compiler`, `policy_engine` (Policy-as-Code, which reads `_policies` from the root `_defaults.yaml`), `annotation` (annotations only for people or tools, for example `_namespaces`). One key can belong to several readers.
+- Which **reader class** each reserved key and prefix (`_silent_mode`, `_routing`, `_state_` …) belongs to: `exporter`, `generator`, `custom_alert_compiler`, `policy_engine` (Policy-as-Code, which reads `_policies` from the root `_defaults.yaml`). One key can belong to several readers.
 - **In which layers each reader reads the key**: the tenant file, `tenants:` in a root platform file, a profile, `defaults:` of a subdirectory's `_defaults.yaml`, the top level of a root platform file. Readers of one key can read it in different layers: for example, the registry declares `_severity_dedup` under `defaults:` of a subdirectory's `_defaults.yaml` as read by the exporter and not by the generator.
 - **Retired keys** and the hint text for users.
 - Description text (for the schema description and the explain output).
@@ -209,7 +210,7 @@ Use a black-box probe: from the registry, generate a minimal config for each key
 
 - The registry says "this reader reads the key in this layer" → that reader's output must change. This catches "registered, but the code no longer reads it".
 - The registry does not say a reader reads it in this layer → that reader's output must not change. This catches "the code reads it, the registry does not say so"; a missing layer would make the shared verdict call a key that is read "read by nothing".
-- The probe cannot tell "annotation" from "nobody reads it", nor see "read but the output does not change" (for example, the generator reads `_metadata` but does not use it). These two kinds are marked explicitly in the registry and are not verified by the probe.
+- The probe cannot see "read but the output does not change" (for example, the generator reads `_metadata` but does not use it). Such keys are marked explicitly in the registry and are not verified by the probe.
 - Besides reading `_policies` by name, Policy-as-Code reads any key a deployment's rule names as `target`. Such reads are decided by the rules, so the registry cannot list them; the probe's trees hold no rule naming the key, so for Policy-as-Code the probe only checks that it reads no key on its own. The shared verdict must therefore count a key a rule names as read.
 
 The probe looks only at output, not at how the code reads internally, so it does not need to be redone when a reader rewrites how it loads config.
@@ -224,8 +225,8 @@ For each key of each tenant, the shared function gives:
 
 | verdict | Meaning | Level |
 |---|---|---|
-| `read` | At least one reader reads it; keys registered as `annotation` also count | — |
-| `unread` | No reader reads it; always so for a `_` key the registry does not list (reason `unregistered`), and for a retired `_` key (reason `retired`); so is a retired threshold key the threshold registry's `retired_keys:` lists (reason `retired`), even though the exporter still serves a row for it — one the deployment's root `defaults:` writes included; the finding's `hint` names the key that replaces it; so is `_metadata` under the root `defaults:` (reason `merge_dropped`: the defaults merge drops it at every level, and the root `defaults:` is read for thresholds only), and such a `_` key under the root `defaults:` is judged on that file, also when no tenant inherits it | Error, whether written in a tenant file, a profile, a sub-directory `_defaults.yaml`, the root `defaults:` or a root platform file's `tenants:`; from a file other than the tenant file, the file is named. Two exceptions: unread only because of `disable_noop`: warning (see decision 8); a `_state_<filter>` naming a filter the platform has not declared: notice (see decision 7) |
+| `read` | At least one reader reads it | — |
+| `unread` | No reader reads it; always so for a `_` key the registry does not list (reason `unregistered`), and for a retired `_` key (reason `retired`, with the registry's hint in `hint`; for `_namespaces` it says to delete the key); so is a retired threshold key the threshold registry's `retired_keys:` lists (reason `retired`), even though the exporter still serves a row for it — one the deployment's root `defaults:` writes included; the finding's `hint` names the key that replaces it; so is `_metadata` under the root `defaults:` (reason `merge_dropped`: the defaults merge drops it at every level, and the root `defaults:` is read for thresholds only), and such a `_` key under the root `defaults:` is judged on that file, also when no tenant inherits it | Error, whether written in a tenant file, a profile, a sub-directory `_defaults.yaml`, the root `defaults:` or a root platform file's `tenants:`; from a file other than the tenant file, the file is named. Two exceptions: unread only because of `disable_noop`: warning (see decision 8); a `_state_<filter>` naming a filter the platform has not declared: notice (see decision 7) |
 
 The same typo coming from a platform file is reported only once (deduplicated by file and key), listing the affected tenants, rather than one finding per tenant.
 
@@ -383,7 +384,7 @@ The documentation will say: the tools try to report problems, but whether values
 | Unknown sub-keys of `_metadata` | The Go `TenantMetadata` is the source of truth; the verdict reports `value_unread`. The schema's `_metadata` field list is pinned to it in both directions by a Go test | Tenant file: error; platform files and profiles: notice |
 | Read, but the value is invalid (`_silent_mode: garbage`, `_severity_dedup: maybe`, a `_profile` naming no profile) | The program that reads it decides: the registry's `value.check` binds the key to the reading function of the program that reads it (mostly the exporter; for `_log_projection`, the log projection generator), and the verdict reports `value_unread`. For `_severity_dedup`, which both readers read, a test pins the generator's accepted words to the exporter's. `_routing_profile`, read by the generator alone, is refused by the generator itself | Tenant file: error; platform files and profiles: notice |
 | The two unread values whose consequence is a whole set of tenants silently losing their absence alert: an `_expected_exporters` value the exporter does not read (not a list, an unknown kind, a repeat, something after `@` that is not a cluster id, one kind written both alone and as `kind@cluster`); a `_metadata` that still writes the removed `db_type` | As above — the exporter's reading function decides and the verdict reports `value_unread`; the reading function also marks this kind of problem an error in every layer. For `db_type` the reason text is the migration instruction (the line to write instead) | **Error in all three layers: tenant file, a platform file's `tenants:`, a profile.** A notice in a platform file or a profile would leave every tenant that layer feeds outside `TenantExporterAbsent` with nothing to say so |
-| A reserved key written with a schedule (an `overrides:` time window, or `expires:` / `reason:` in the `{default: …, expires: …}` form) | The exporter and the annotation read `default` alone; neither the window nor the expiry takes effect. The verdict reports `schedule_unread`, judged in the file and layer that writes it by the rule of `value_unread`; it covers every key some reader reads in that layer, not only the exporter (the annotation's `_namespaces` reads `default` alone too; the generator refuses the whole tree when its `_routing_profile` is written as a mapping, `routing_profile_invalid`); a key no reader reads in that layer (such as `_severity_dedup` in a profile) is reported only as that key being unread. The write gate compares the schedule as written, so moving a window is new; tenant-api refuses nothing more for it and keeps decision 12's write check | Tenant file: error; platform files and profiles: notice |
+| A reserved key written with a schedule (an `overrides:` time window, or `expires:` / `reason:` in the `{default: …, expires: …}` form) | The exporter and readers like it read `default` alone; neither the window nor the expiry takes effect. The verdict reports `schedule_unread`, judged in the file and layer that writes it by the rule of `value_unread`; it covers every key some reader reads in that layer, not only the exporter (the generator's `_routing_profile` reads `default` alone too; the generator refuses the whole tree when it is written as a mapping, `routing_profile_invalid`); a key no reader reads in that layer (such as `_severity_dedup` in a profile) is reported only as that key being unread. The write gate compares the schedule as written, so moving a window is new; tenant-api refuses nothing more for it and keeps decision 12's write check | Tenant file: error; platform files and profiles: notice |
 | A sub-directory `_defaults.yaml` whose defaults write a reserved key, or a `_` key no threshold row is made of (for example `_silent_mode: all`, the schedule form included) | Sub-directory defaults do not carry these keys, and the exporter applies none of them, whatever the value. The verdict reports `unread` with reason `subtree_default_reserved_key`, on the sub-directory file, one per file and key, naming the tenants that inherit it. The set is one function shared with da-guard's main check's finding of the same name, so one reports it exactly when the other does. `da-guard write` lists the main check's line alone. The routing keys (`_routing`, `_routing_<…>`) are the generator's to judge and are not in it | error |
 
 A value is judged in the file and layer that writes it, never on the merged value. A tenant's merged config already holds what its profile and the root platform files' `tenants:` fill in; judged there, one typo in a profile would be charged to every tenant that elects it and block their writes that have nothing to do with the value, a value none of them can fix in its own file. For example, profile `gold` writes `_silent_mode: purple`; `ta` and `tb`, which elect it, get one notice on the profile's file that names them:
@@ -454,7 +455,7 @@ db-a
   _routng                        db-a.yaml     —           unread   —        ← error
   redis_memory                   db-a.yaml     exporter    read     effective
   redis_memory_critical          db-a.yaml     exporter    read     —        ← warning: turned off with redis_memory (disable_cascade), not served
-  _namespaces                    db-a.yaml     annotation  read     —
+  _namespaces                    db-a.yaml     —           unread   —        ← error: retired, the hint says to delete it
 ```
 
 The input and today's measured output are in "Background"; this table is the verdict this ADR specifies, with each column produced per decisions 1, 4, 8 and 9.
@@ -488,7 +489,7 @@ Value checks and decision 12: the exporter does not know `_silent_mode: purple` 
 - **Rule reads are based on the rule packs in the repo**: if the customer's own rules read a threshold, it will be reported as "no rule reads it" unless declared as an external reader. That is why this item is always advisory only.
 - **The schema is narrower than the reader**: the JSON schema is a hint for editors; the reader judges the value. The exporter reads `_silent_mode` case-insensitively, trims surrounding whitespace, and also knows disabling words such as `disabled`, `off` and `false`; the schema's enum has none of these spellings. An unquoted YAML `false` or `off` is a boolean to some parsers, which a string enum cannot express. So a value the schema flags is not necessarily wrong; the reader decides.
 - **An unchanged bad value stays**: under decision 12 an untouched bad value is only a notice, so it stays in the file until someone changes that key, and meanwhile it still silences nothing.
-- **The probe does not cover two kinds**: annotation keys (`_namespaces`), and keys that are read but do not change the output. These rely on explicit marks in the registry.
+- **The probe does not cover keys that are read but do not change the output**: these rely on explicit marks in the registry.
 - **Cost of counterfactual recomputation**: over the whole tree, the number of rounds equals the most `disable`s any single tenant has, and each round is one served-values, so it does not go into the write check; the write check recomputes for the written tenants only (decision 8).
 - **The cascading `disable` drops one way of writing**: "base off, alert on one dimension only" (`X: disable` with `X{db="a"}: 5`) has no replacement; it takes setting the base's threshold to a value that never fires. On upgrading from the old semantics, `X: disable` with `X_critical: 90` stops serving the critical tier; a `X_critical` the tenant's own file writes is reported as a `disable_cascade` warning, one in a profile or subdirectory is not (decision 8 gives the form to migrate to). When the root `defaults:` itself values `X_critical`, that is every tenant's critical default, of `X`'s family, and a root `X: disable` turns it off with the family (reported as the `root_disable_family_value` error). `disable_cascade` cannot be reported in two cases: when the whole `/metrics` cannot be produced in a part of the day once the base's `disable` is taken away (for example two dimension keys giving one series), that part gives no evidence; and when both #1231 spellings of one base write `disable`, taking one away leaves the other turning the family off.
 - **Problems found while measuring, handled separately**:

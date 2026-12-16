@@ -319,16 +319,7 @@ The reference stack's Prometheus (`k8s/03-monitoring`) reads only the platform R
 
 ### 3.2 Multi-Namespace Tenants
 
-For tenants running across multiple namespaces (prod-ns + staging-ns), specify in config:
-
-```yaml
-# conf.d/db-product-01.yaml
-tenants:
-  db-product-01:
-    _namespaces: ["prod-ns", "staging-ns", "canary-ns"]
-    # threshold-exporter aggregates metrics from all namespaces
-    # E.g., pg_connections aggregates connection counts across all namespaces
-```
+For tenants running across multiple namespaces (prod-ns + staging-ns), the tenant is decided at scrape time, not in conf.d: the scrape job's `relabel_configs` label the targets of all those namespaces with the same `tenant`. `scaffold_tenant.py --namespaces prod-ns,staging-ns,canary-ns` writes that relabel snippet (see [Federation Integration §3.4](../integration/federation-integration.en.md)).
 
 ### 3.3 Cross-Cluster Tenants (Multi-Cluster Scenario)
 
@@ -342,7 +333,6 @@ For tenants with data across multiple K8s clusters, reference "Multi-Cluster Fed
 # conf.d/db-product-01.yaml (central)
 tenants:
   db-product-01:
-    _namespaces: ["prod-ns"]   # which edge namespaces this tenant owns
     pg_connections: "70"
     _routing:
       receiver:

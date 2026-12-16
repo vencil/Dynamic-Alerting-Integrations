@@ -71,8 +71,8 @@ type KeyFinding struct {
 	File     string
 	Tenants  []string
 	Reason   string
-	// Hint (#3829): a retired threshold key's hint, naming the key that
-	// replaces it; "" for any other finding.
+	// Hint (#3829): a retired key's hint, naming what replaces it or
+	// saying to delete it; "" for any other finding.
 	Hint string
 	// Blocks: the shared verdict says this finding refuses a write
 	// (keyverdict.Blocking, #3016) — the one answer keyVerdictRefusal reads.

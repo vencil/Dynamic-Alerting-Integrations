@@ -225,8 +225,8 @@ type KeyFinding struct {
 	File     *string  `json:"file"`
 	Tenants  []string `json:"tenants"`
 	Reason   *string  `json:"reason"`
-	// Hint (#3829): a retired threshold key's hint, naming the key that
-	// replaces it; nil for any other finding, and from a generator image
+	// Hint (#3829): a retired key's hint, naming what replaces it or
+	// saying to delete it; nil for any other finding, and from a generator image
 	// before it sent one.
 	Hint *string `json:"hint"`
 	// Blocks is the shared verdict's own answer to whether this finding

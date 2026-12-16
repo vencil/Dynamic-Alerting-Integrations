@@ -168,13 +168,13 @@ func (c *ThresholdConfig) ReservedRootDefaults() []string {
 // own falls back to nothing from the root) and of da-guard's
 // root_defaults_reserved_key.
 func RootDefaultsReservedKey(k string) bool {
-	return baseRowsSkipKey(k) && !IsUnregisteredUnderscoreKey(k) && !mergeDroppedKeys[k]
+	return baseRowsSkipKey(k) && !IsUnreadUnderscoreKey(k) && !mergeDroppedKeys[k]
 }
 
 // RootDefaultsUnreadKeys is, sorted, the `_` keys of the root carrier's
 // `defaults:` mapping (data: the file's bytes) that no reader reads:
 // a `_` key the reserved-key registry does not list
-// (IsUnregisteredUnderscoreKey: served in no layer) and one the
+// (IsUnreadUnderscoreKey: unregistered or retired, served in no layer) and one the
 // defaults merge drops at every level (mergeDroppedKeys) — the `_` keys of
 // the root `defaults:` RootDefaultsReservedKey leaves out, which
 // root_defaults_reserved_key reports. A routing key is left to the route
@@ -193,7 +193,7 @@ func RootDefaultsUnreadKeys(data []byte) []string {
 	}
 	var out []string
 	for k, v := range ExtractDefaultsBlock(doc) {
-		if v != nil && !IsRoutingKey(k) && (IsUnregisteredUnderscoreKey(k) || mergeDroppedKeys[k]) {
+		if v != nil && !IsRoutingKey(k) && (IsUnreadUnderscoreKey(k) || mergeDroppedKeys[k]) {
 			out = append(out, k)
 		}
 	}

@@ -9,14 +9,12 @@
         "key": "_namespaces",
         "layer": "tenant",
         "file": "db-a.yaml",
-        "read_by": [
-          "annotation"
-        ],
-        "verdict": "read",
-        "severity": null,
-        "reason": null,
+        "read_by": [],
+        "verdict": "unread",
+        "severity": "error",
+        "reason": "retired",
         "disable": null,
-        "hint": null,
+        "hint": "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key",
         "switched_off_with": null,
         "dead_entries": [],
         "value": [
@@ -412,6 +410,21 @@
     ]
   },
   "findings": [
+    {
+      "severity": "error",
+      "kind": "unread",
+      "key": "_namespaces",
+      "file": "db-a.yaml",
+      "tenants": [
+        "db-a"
+      ],
+      "reason": "retired",
+      "hint": "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key",
+      "base": null,
+      "gate_kind": null,
+      "dead_entries": null,
+      "blocks": true
+    },
     {
       "severity": "error",
       "kind": "unread",

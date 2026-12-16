@@ -317,16 +317,7 @@ curl -s http://prometheus:9090/api/v1/rules | \
 
 ### 3.2 多命名空間租戶
 
-若同一租戶在多個命名空間上運行（如 prod-ns + staging-ns），可在配置中指定：
-
-```yaml
-# conf.d/db-product-01.yaml
-tenants:
-  db-product-01:
-    _namespaces: ["prod-ns", "staging-ns", "canary-ns"]
-    # threshold-exporter 會聚合所有 ns 的指標
-    # 例：pg_connections 聚合所有 ns 的連線數
-```
+若同一租戶在多個命名空間上運行（如 prod-ns + staging-ns），租戶歸屬在抓取時決定，不寫在 conf.d：scrape job 的 `relabel_configs` 把這些 namespace 的 target 都標成同一個 `tenant`。`scaffold_tenant.py --namespaces prod-ns,staging-ns,canary-ns` 會產出這段 relabel 片段（見[聯邦整合 §3.4](../integration/federation-integration.md)）。
 
 ### 3.3 跨叢集租戶（多叢集場景）
 
@@ -340,7 +331,6 @@ tenants:
 # conf.d/db-product-01.yaml（中央）
 tenants:
   db-product-01:
-    _namespaces: ["prod-ns"]   # 此租戶擁有哪些邊緣 namespace
     pg_connections: "70"
     _routing:
       receiver:
