@@ -144,14 +144,37 @@ func TestParserOptionsSetTheNamedField(t *testing.T) {
 	}
 }
 
-// registered is what a parser reports it accepts (RegisterFeatures: every
-// keyword, operator, aggregation and function, each enabled or not, and the
-// unquoted-UTF-8-names switch) — how a parser built from each parser option
-// differs from the zero one.
-func registered(p promparser.Parser) map[string]map[string]bool {
+// parserBehaviour is how a parser built from each parser option differs from
+// the zero one: what it reports it accepts (RegisterFeatures: every keyword,
+// operator, aggregation and function, each enabled or not) and how it prints
+// an expression back. Both count, because da-read prints what it parses
+// (Expr.String() in promql_shape.go, promql_pin.go, promql_selectors.go).
+// Since Prometheus v0.317.0 promql-unquoted-utf8-names changes only the
+// printing: dotted and Unicode names parse either way, and the parser reports
+// unquoted_utf8_names as always enabled.
+type parserBehaviour struct {
+	Registered map[string]map[string]bool
+	Printed    []string
+}
+
+// printProbes are expressions whose printing an option can change.
+var printProbes = []string{
+	`sum by ("a.b") ({"föo.bar", "x.y"="1"})`,
+}
+
+func behaviour(t *testing.T, p promparser.Parser) parserBehaviour {
+	t.Helper()
 	r := features.NewRegistry()
 	p.RegisterFeatures(r)
-	return r.Get()
+	b := parserBehaviour{Registered: r.Get()}
+	for _, in := range printProbes {
+		e, err := p.ParseExpr(in)
+		if err != nil {
+			t.Fatalf("parse probe %q: %v", in, err)
+		}
+		b.Printed = append(b.Printed, e.String())
+	}
+	return b
 }
 
 // TestRuleParserIsBuiltFromDeployedFeatures: deployedFeatures holds only
@@ -162,18 +185,18 @@ func TestRuleParserIsBuiltFromDeployedFeatures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deployedFeatures: %v", err)
 	}
-	if got, exp := registered(ruleParser), registered(promparser.NewParser(want)); !reflect.DeepEqual(got, exp) {
+	if got, exp := behaviour(t, ruleParser), behaviour(t, promparser.NewParser(want)); !reflect.DeepEqual(got, exp) {
 		t.Errorf("ruleParser is not the parser deployedFeatures %v builds", deployedFeatures)
 	}
 	// The comparison can tell the options apart: each parser option changes
-	// what a parser reports.
-	zero := registered(promparser.NewParser(promparser.Options{}))
+	// what a parser reports or how it prints.
+	zero := behaviour(t, promparser.NewParser(promparser.Options{}))
 	for name, fb := range featureTable {
 		if fb.bearing != bearingParser {
 			continue
 		}
-		if reflect.DeepEqual(registered(promparser.NewParser(mustParserOptions([]string{name}))), zero) {
-			t.Errorf("a parser built with --enable-feature=%s reports what the zero parser does", name)
+		if reflect.DeepEqual(behaviour(t, promparser.NewParser(mustParserOptions([]string{name}))), zero) {
+			t.Errorf("a parser built with --enable-feature=%s reports and prints what the zero parser does", name)
 		}
 	}
 }

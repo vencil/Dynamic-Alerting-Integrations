@@ -17,8 +17,8 @@ import (
 // `da-read prometheus-rules`: a Prometheus rule file as Prometheus' rule
 // manager loads it, keeping only the keys the text writes (ADR-036 §12).
 //
-// The file goes to rulefmt.Parse with the arguments Prometheus v3.16 passes
-// when it loads rule files (github.com/prometheus/prometheus v0.316.0):
+// The file goes to rulefmt.Parse with the arguments Prometheus v3.17 passes
+// when it loads rule files (github.com/prometheus/prometheus v0.317.0):
 //
 //   - rules/manager.go Manager.Update → LoadGroups(..., ignoreUnknownFields
 //     false, ...) → FileLoader.Load → rulefmt.ParseFile → rulefmt.Parse: an
@@ -49,7 +49,7 @@ import (
 // formatV3 spells values as rulefmt's YAML library does.
 var formatV3 = yamlFormat{marshal: yaml.Marshal, unmarshal: yaml.Unmarshal}
 
-// ruleNameValidation and ruleParser are what Prometheus v3.16 loads rule
+// ruleNameValidation and ruleParser are what Prometheus v3.17 loads rule
 // files with when nothing overrides them (see above).
 var (
 	ruleNameValidation = model.UTF8Validation
