@@ -31,16 +31,12 @@ import { LifecycleHint } from './tenant-manager/components/LifecycleHint.jsx';
 import { Loading } from './_common/components/Loading.jsx';
 import { EmptyState } from './_common/components/EmptyState.jsx';
 import { useReportCapability } from './_common/shell/shell-context.js';
-import { lazyChunk } from './_common/components/lazy-chunk.jsx';
 
 // The dialogs open on a click and carry most of the page's code: each is
 // its own chunk, fetched when first opened, so the first load stays small.
 // A chunk that cannot be fetched (a deploy renamed it) renders a reload
-// prompt in its place (lazyChunk, #4868).
-const CustomAlertsModal = lazyChunk(() => import('./tenant-manager/components/CustomAlertsModal.jsx'), 'CustomAlertsModal');
-const FederationTokensModal = lazyChunk(() => import('./tenant-manager/components/FederationTokensModal.jsx'), 'FederationTokensModal');
-const GroupDetailPanel = lazyChunk(() => import('./tenant-manager/components/GroupDetailPanel.jsx'), 'GroupDetailPanel');
-const OperationalModeModal = lazyChunk(() => import('./tenant-manager/components/OperationalModeModal.jsx'), 'OperationalModeModal');
+// prompt in its place (tenant-manager/lazy-parts.js, #4868).
+import { CustomAlertsModal, FederationTokensModal, GroupDetailPanel, OperationalModeModal } from './tenant-manager/lazy-parts.js';
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);

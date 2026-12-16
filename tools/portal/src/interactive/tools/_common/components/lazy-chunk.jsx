@@ -2,8 +2,10 @@
 title: "_common — lazyChunk"
 purpose: |
   How the portal loads code on demand (#4868 P5). Every `import()` in the
-  bundled source is the body of `lazyChunk(() => import(...), name)`;
-  eslint.config.mjs refuses any other `import()`.
+  bundled source sits in a tool's `lazy-parts.js`, as the body of
+  `lazyChunk(() => import(...), name)`; eslint.config.mjs refuses `import()`
+  anywhere else, and tests/no-direct-dynamic-import.test.ts checks the shape
+  of every lazy-parts.js.
 
   Why: a chunk's file name carries a content hash, and a rolling update
   (two pods on two versions) or an old tab opened before a deploy asks for
@@ -14,8 +16,10 @@ purpose: |
   reached), with a Reload button. It never reloads by itself (owner ruling 2026-12-15: an
   automatic reload drops unsaved input).
 
-  Usage:
-    const Modal = lazyChunk(() => import('./Modal.jsx'), 'Modal');
+  Usage: <tool>/lazy-parts.js exports one const per part, set to
+    lazyChunk(() => import('./components/Modal.jsx'), 'Modal')
+  (the shape is in that file's header), and the tool imports it:
+    import { Modal } from './<tool>/lazy-parts.js';
     <Suspense fallback={...}>{open && <Modal onClose={close} />}</Suspense>
   *name* is the module's named export to render. The notice gets the props
   the real part would have: Close hides it and calls `onClose` when one is

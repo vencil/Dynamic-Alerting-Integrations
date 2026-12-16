@@ -70,15 +70,15 @@ Only what a gate enforces is stated as a rule; each names its gate.
    occur in them.
 3. **Line caps** for `.jsx` files — `jsx-linecount-check`; the thresholds
    are in the pattern doc's gate table.
-4. **Code loaded on demand goes through `lazyChunk`**
-   (`components/lazy-chunk.jsx`): `lazyChunk(() => import('./X.jsx'), 'X')`.
-   When a deploy has renamed the chunk, the part renders a reload prompt
-   instead of throwing into the tool's ErrorBoundary, and the page never
-   reloads by itself (#4868). Any other `import()` is refused by the portal
-   ESLint config, and so is one whose `lazyChunk` does not resolve (by
-   ESLint's scope analysis) to an import of this helper
-   (`portal/import-via-lazy-chunk`, `tools/portal/eslint-rules/import-via-lazy-chunk.js`;
-   `tools/portal/tests/no-direct-dynamic-import.test.ts`).
+4. **Code loaded on demand is listed in the tool's `lazy-parts.js`**, one
+   line per part: `export const X = lazyChunk(() => import('./components/X.jsx'), 'X')`
+   (`lazyChunk` from `components/lazy-chunk.jsx`). When a deploy has renamed
+   the chunk, the part renders a reload prompt instead of throwing into the
+   tool's ErrorBoundary, and the page never reloads by itself (#4868). The
+   portal ESLint config refuses `import()` in any other file
+   (`no-restricted-syntax`), and
+   `tools/portal/tests/no-direct-dynamic-import.test.ts` refuses a
+   `lazy-parts.js` with anything but the helper's import and such lines.
 
 A YAML front matter block (`purpose:` and so on) is optional; the build
 strips it and nothing reads it.

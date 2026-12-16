@@ -6,12 +6,13 @@
  *     through useConfirm() (src/interactive/tools/_common/shell/), which
  *     says what will happen and keeps focus and Esc right; `window.confirm`
  *     / `confirm(` is refused (tests/no-browser-confirm.test.ts);
- *   - import() outside lazyChunk(() => import(...), 'Name'), with lazyChunk
- *     bound by scope analysis to the import of the helper
- *     (src/interactive/tools/_common/components/lazy-chunk.jsx), which shows
- *     a reload prompt when a deploy renamed the chunk (#4868;
- *     portal/import-via-lazy-chunk in eslint-rules/import-via-lazy-chunk.js;
- *     tests/no-direct-dynamic-import.test.ts).
+ *   - import() outside a lazy-parts.js under src/ (and the Node build tooling in
+ *     IMPORT_ALLOWED), and code in strings (eval, new Function, a string to
+ *     setTimeout) that could hide one. Those files only wrap
+ *     each import() in lazyChunk() (src/interactive/tools/_common/components/
+ *     lazy-chunk.jsx), which shows a reload prompt when a deploy renamed the
+ *     chunk (#4868); tests/no-direct-dynamic-import.test.ts checks their
+ *     shape.
  *
  *   make lint-portal-eslint      lint; fails on a new report and on
  *                                suppressions left over after a removal
@@ -46,10 +47,7 @@
  */
 import tsParser from '@typescript-eslint/parser';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import da, { loadRatchetRules } from './eslint-rules/index.js';
-import { importViaLazyChunk } from './eslint-rules/import-via-lazy-chunk.js';
 
 const ratchet = Object.fromEntries(Object.keys(loadRatchetRules()).map((r) => [r, 'error']));
 
@@ -63,11 +61,13 @@ const NO_CONFIRM = 'Use useConfirm() from _common/shell/shell-context.js, not th
  */
 export const IMPORT_ALLOWED = ['build.mjs', 'eslint-rules/list-suppressed-directives.mjs'];
 
-const portal = { meta: { name: 'portal' }, rules: { 'import-via-lazy-chunk': importViaLazyChunk } };
-const HELPER = resolve(dirname(fileURLToPath(import.meta.url)), 'src/interactive/tools/_common/components/lazy-chunk.jsx');
+/** Where import() may be written: the on-demand parts of each tool. */
+export const LAZY_PARTS = 'src/**/lazy-parts.js';
+const NO_IMPORT = 'Load code on demand from a lazy-parts.js next to the tool: export const X = '
+  + "lazyChunk(() => import('./X.jsx'), 'X'). A chunk a deploy renamed must show the reload prompt (#4868).";
 
 const shared = {
-  plugins: { da, portal, 'eslint-comments': eslintComments },
+  plugins: { da, 'eslint-comments': eslintComments },
   processor: 'da/frontmatter',
   linterOptions: {
     reportUnusedDisableDirectives: 'error',
@@ -76,7 +76,11 @@ const shared = {
   rules: {
     ...ratchet,
     'no-restricted-globals': ['error', { name: 'confirm', message: NO_CONFIRM }],
-    'portal/import-via-lazy-chunk': ['error', { helper: HELPER }],
+    'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: NO_IMPORT }],
+    // Code in a string could call import() unseen by the rule above.
+    'no-eval': 'error',
+    'no-implied-eval': 'error',
+    'no-new-func': 'error',
     'no-restricted-properties': ['error',
       { object: 'window', property: 'confirm', message: NO_CONFIRM },
       { object: 'globalThis', property: 'confirm', message: NO_CONFIRM },
@@ -87,13 +91,16 @@ const shared = {
     // directive is unused (or names an unknown rule). This keeps the policy
     // rules themselves from being disabled.
     'eslint-comments/no-restricted-disable': ['error', 'eslint-comments/*', 'no-restricted-globals', 'no-restricted-properties',
-      'portal/*'],
+      'no-restricted-syntax', 'no-eval', 'no-implied-eval', 'no-new-func'],
     'eslint-comments/no-use': ['error', { allow: ['eslint-disable-next-line'] }],
   },
 };
 
 export default [
   { ignores: ['!**/node_modules/', 'node_modules/', 'tests/'] },
+  // no-implied-eval sees a string passed to these only when ESLint knows them
+  // as globals; no other rule here reads globals.
+  { languageOptions: { globals: { window: 'readonly', self: 'readonly', globalThis: 'readonly', setTimeout: 'readonly', setInterval: 'readonly', execScript: 'readonly' } } },
   {
     ...shared,
     files: ['**/*.{js,jsx,mjs}'],
@@ -118,5 +125,6 @@ export default [
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
-  { files: IMPORT_ALLOWED, rules: { 'portal/import-via-lazy-chunk': 'off' } },
+  // no-restricted-syntax holds the import() ban alone, so 'off' lifts only it.
+  { files: [...IMPORT_ALLOWED, LAZY_PARTS], rules: { 'no-restricted-syntax': 'off' } },
 ];
