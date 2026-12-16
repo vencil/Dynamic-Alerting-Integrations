@@ -48,11 +48,11 @@ function GaugeBar({ value, max, label, unit, color }) {
   const barStyle = { width: pct + '%' };
   return (
     <div>
-      <div className="flex justify-between text-xs text-slate-600 mb-1">
+      <div className="flex justify-between text-xs text-[color:var(--da-color-muted)] mb-1">
         <span>{label}</span>
         <span className="font-mono">{typeof value === 'number' ? value.toLocaleString() : value}{unit}</span>
       </div>
-      <div className="h-3 bg-slate-100 rounded-full overflow-hidden">
+      <div className="h-3 bg-[color:var(--da-color-surface-hover)] rounded-full overflow-hidden">
         <div className={'h-full rounded-full transition-all duration-500 ' + barColor} style={barStyle}></div>
       </div>
     </div>
@@ -89,37 +89,37 @@ export default function CapacityPlanner() {
   }, [tenantCount, instancesPerTenant, scrapeInterval, retentionDays, selectedPacks]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-8">
+    <div className="min-h-screen bg-[color:var(--da-color-bg)] p-8">
       <div className="max-w-5xl mx-auto">
-        <h1 className="text-3xl font-bold text-slate-900 mb-2">{t('容量規劃器', 'Capacity Planner')}</h1>
-        <p className="text-slate-600 mb-6">{t('輸入叢集參數，預估 TSDB 大小、記憶體、Alertmanager 路由數量與每月成本', 'Input cluster parameters to estimate TSDB size, memory, Alertmanager route counts and monthly cost')}</p>
+        <h1 className="text-3xl font-bold text-[color:var(--da-color-fg)] mb-2">{t('容量規劃器', 'Capacity Planner')}</h1>
+        <p className="text-[color:var(--da-color-muted)] mb-6">{t('輸入叢集參數，預估 TSDB 大小、記憶體、Alertmanager 路由數量與每月成本', 'Input cluster parameters to estimate TSDB size, memory, Alertmanager route counts and monthly cost')}</p>
 
         <TabBar tabs={TABS} active={tab} onSelect={setTab} label={t('檢視', 'View')} />
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Input panel */}
           <div className="lg:col-span-1 space-y-6">
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-              <h2 className="text-sm font-semibold text-slate-800 mb-4">{t('叢集參數', 'Cluster Parameters')}</h2>
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+              <h2 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-4">{t('叢集參數', 'Cluster Parameters')}</h2>
 
               <label className="block mb-4">
-                <span className="text-xs text-slate-600">{t('Tenant 數量', 'Number of Tenants')}</span>
+                <span className="text-xs text-[color:var(--da-color-muted)]">{t('Tenant 數量', 'Number of Tenants')}</span>
                 <input type="range" min={1} max={500} value={tenantCount} onChange={(e) => setTenantCount(parseInt(e.target.value))}
                   className="w-full mt-1" />
-                <div className="text-right text-sm font-mono font-bold text-blue-600">{tenantCount}</div>
+                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-accent)]">{tenantCount}</div>
               </label>
 
               <label className="block mb-4">
-                <span className="text-xs text-slate-600">{t('每 Tenant 實例數', 'Instances per Tenant')}</span>
+                <span className="text-xs text-[color:var(--da-color-muted)]">{t('每 Tenant 實例數', 'Instances per Tenant')}</span>
                 <input type="range" min={1} max={20} value={instancesPerTenant} onChange={(e) => setInstancesPerTenant(parseInt(e.target.value))}
                   className="w-full mt-1" />
-                <div className="text-right text-sm font-mono font-bold text-blue-600">{instancesPerTenant}</div>
+                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-accent)]">{instancesPerTenant}</div>
               </label>
 
               <label className="block mb-4">
-                <span className="text-xs text-slate-600">{t('Scrape Interval（秒）', 'Scrape Interval (seconds)')}</span>
+                <span className="text-xs text-[color:var(--da-color-muted)]">{t('Scrape Interval（秒）', 'Scrape Interval (seconds)')}</span>
                 <select value={scrapeInterval} onChange={(e) => setScrapeInterval(parseInt(e.target.value))}
-                  className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                  className="w-full mt-1 px-3 py-2 border border-[color:var(--da-color-surface-border)] rounded-lg text-sm text-[color:var(--da-color-fg)] bg-[color:var(--da-color-surface)]">
                   <option value={10}>10s</option>
                   <option value={15}>15s ({t('預設', 'default')})</option>
                   <option value={30}>30s</option>
@@ -128,27 +128,27 @@ export default function CapacityPlanner() {
               </label>
 
               <label className="block">
-                <span className="text-xs text-slate-600">{t('Retention（天）', 'Retention (days)')}</span>
+                <span className="text-xs text-[color:var(--da-color-muted)]">{t('Retention（天）', 'Retention (days)')}</span>
                 <input type="range" min={1} max={90} value={retentionDays} onChange={(e) => setRetentionDays(parseInt(e.target.value))}
                   className="w-full mt-1" />
-                <div className="text-right text-sm font-mono font-bold text-blue-600">{retentionDays}d</div>
+                <div className="text-right text-sm font-mono font-bold text-[color:var(--da-color-accent)]">{retentionDays}d</div>
               </label>
             </div>
 
             {/* Rule Pack selection */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-              <h2 className="text-sm font-semibold text-slate-800 mb-3">{t('啟用的 Rule Pack', 'Enabled Rule Packs')}</h2>
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+              <h2 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('啟用的 Rule Pack', 'Enabled Rule Packs')}</h2>
               <div className="space-y-1">
                 {RULE_PACKS.map(rp => (
                   <label key={rp.id} className="flex items-center gap-2 py-1 cursor-pointer">
                     <input type="checkbox" checked={selectedPacks.has(rp.id)} onChange={() => togglePack(rp.id)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600" />
-                    <span className="text-sm text-slate-700">{rp.label}</span>
-                    <span className="text-xs text-slate-400 ml-auto">{rp.alerts}a/{rp.recording}r</span>
+                      className="w-3.5 h-3.5 rounded accent-[color:var(--da-color-accent)]" />
+                    <span className="text-sm text-[color:var(--da-color-fg)]">{rp.label}</span>
+                    <span className="text-xs text-[color:var(--da-color-muted)] ml-auto">{rp.alerts}a/{rp.recording}r</span>
                   </label>
                 ))}
               </div>
-              <div className="mt-3 text-xs text-slate-500">
+              <div className="mt-3 text-xs text-[color:var(--da-color-muted)]">
                 {t(`已選 ${selectedPacks.size} 個 Rule Pack`, `${selectedPacks.size} Rule Packs selected`)}
               </div>
             </div>
@@ -168,21 +168,21 @@ export default function CapacityPlanner() {
             {/* Key metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               {[
-                { label: t('時間序列', 'Time Series'), value: estimates.totalSeries.toLocaleString(), color: 'text-blue-600' },
-                { label: t('TSDB 大小', 'TSDB Size'), value: `${estimates.tsdbGB.toFixed(1)} GB`, color: 'text-purple-600' },
-                { label: t('Exporter 記憶體', 'Exporter Memory'), value: `${Math.round(estimates.exporterMB)} MB`, color: 'text-green-600' },
-                { label: t('Prom 記憶體', 'Prom Memory'), value: `${Math.round(estimates.promMemMB)} MB`, color: 'text-amber-600' },
+                { label: t('時間序列', 'Time Series'), value: estimates.totalSeries.toLocaleString(), color: 'text-[color:var(--da-color-accent)]' },
+                { label: t('TSDB 大小', 'TSDB Size'), value: `${estimates.tsdbGB.toFixed(1)} GB`, color: 'text-[color:var(--da-color-semantic-other)]' },
+                { label: t('Exporter 記憶體', 'Exporter Memory'), value: `${Math.round(estimates.exporterMB)} MB`, color: 'text-[color:var(--da-color-success-text)]' },
+                { label: t('Prom 記憶體', 'Prom Memory'), value: `${Math.round(estimates.promMemMB)} MB`, color: 'text-[color:var(--da-color-warning-text)]' },
               ].map((m, i) => (
-                <div key={i} className="bg-white rounded-xl border border-slate-200 p-4 text-center">
+                <div key={i} className="bg-[color:var(--da-color-surface)] rounded-xl border border-[color:var(--da-color-surface-border)] p-4 text-center">
                   <div className={`text-xl font-bold ${m.color}`}>{m.value}</div>
-                  <div className="text-xs text-slate-500 mt-1">{m.label}</div>
+                  <div className="text-xs text-[color:var(--da-color-muted)] mt-1">{m.label}</div>
                 </div>
               ))}
             </div>
 
             {/* Detailed gauges */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 space-y-5">
-              <h2 className="text-sm font-semibold text-slate-800">{t('資源預估明細', 'Resource Estimation Details')}</h2>
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6 space-y-5">
+              <h2 className="text-sm font-semibold text-[color:var(--da-color-fg)]">{t('資源預估明細', 'Resource Estimation Details')}</h2>
 
               <GaugeBar label={t('活躍時間序列', 'Active Time Series')} value={estimates.totalSeries} max={500 * tenantCount} unit="" color="bg-blue-500" />
               <GaugeBar label={t('TSDB 磁碟（GB）', 'TSDB Disk (GB)')} value={parseFloat(estimates.tsdbGB.toFixed(1))} max={Math.max(estimates.tsdbGB * 2, 10)} unit=" GB" color="bg-purple-500" />
@@ -194,8 +194,8 @@ export default function CapacityPlanner() {
             </div>
 
             {/* Summary table */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-              <h2 className="text-sm font-semibold text-slate-800 mb-3">{t('計算摘要', 'Calculation Summary')}</h2>
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6">
+              <h2 className="text-sm font-semibold text-[color:var(--da-color-fg)] mb-3">{t('計算摘要', 'Calculation Summary')}</h2>
               <div className="grid grid-cols-2 gap-x-8 gap-y-2 text-sm">
                 {[
                   [t('Tenants', 'Tenants'), tenantCount],
@@ -205,16 +205,16 @@ export default function CapacityPlanner() {
                   [t('Alert Rules', 'Alert Rules'), estimates.totalAlerts],
                   [t('每日樣本數', 'Samples/day'), estimates.samplesPerDay.toLocaleString()],
                 ].map(([label, val], i) => (
-                  <div key={i} className="flex justify-between py-1 border-b border-slate-50">
-                    <span className="text-slate-600">{label}</span>
-                    <span className="font-mono font-bold text-slate-900">{val}</span>
+                  <div key={i} className="flex justify-between py-1 border-b border-[color:var(--da-color-surface-border)]">
+                    <span className="text-[color:var(--da-color-muted)]">{label}</span>
+                    <span className="font-mono font-bold text-[color:var(--da-color-fg)]">{val}</span>
                   </div>
                 ))}
               </div>
             </div>
 
             {/* Recommendations */}
-            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
+            <div className="bg-[color:var(--da-color-info-soft)] border border-[color:var(--da-color-info)] rounded-xl p-4 text-sm text-[color:var(--da-color-info-text)]">
               <h3 className="font-semibold mb-2">{t('建議', 'Recommendations')}</h3>
               <ul className="space-y-1 text-xs">
                 {estimates.totalSeries > 100000 && <li><span aria-hidden="true">⚠</span>️ {t('時間序列超過 100K，考慮啟用 cardinality guard', 'Series > 100K — consider enabling cardinality guard')}</li>}

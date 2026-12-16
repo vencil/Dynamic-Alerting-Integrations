@@ -574,9 +574,10 @@ def run(root, update):
             changed.append((path, wanted))
     if update:
         # The artifact entry writes LF on every platform: a CRLF portal copy
-        # (os.linesep on Windows) would taint the bundle's sourcemap and
-        # re-hash the shared chunk. read_target does not translate line
-        # endings, so --check sees a CRLF copy as stale (#3981).
+        # (os.linesep on Windows) would taint the watch-mode sourcemap and
+        # re-hash its chunks (the shipped build writes no map, #4868).
+        # read_target does not translate line endings, so --check sees a
+        # CRLF copy as stale (#3981).
         write_targets(changed, ContractError, make_parents=True)
     return stale
 

@@ -313,3 +313,11 @@ def test_a_missing_hand_written_stylesheet_is_not_blamed_on_the_build(dist, page
     violations, _ = cpbs.run_check()
     assert _kinds(violations) == ["stylesheet-missing"]
     assert "portal-build" not in violations[0]["message"]
+
+
+def test_an_unfit_html_tokenizer_fails_closed(dist, pages, argv, capsys, monkeypatch):
+    """頁面讀取器拒用這版 Python 的 html.parser 時（#4867），是 rc 2，不是放行。"""
+    monkeypatch.setattr(cpbs._shipping, "_tokenizer_ok", False)
+    argv("--ci")
+    assert cpbs.main() == 2
+    assert "html.parser" in capsys.readouterr().err

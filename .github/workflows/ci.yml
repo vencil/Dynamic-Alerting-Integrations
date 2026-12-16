@@ -2321,6 +2321,15 @@ jobs:
         working-directory: tools/portal
         run: npm run build
 
+      - name: Set up Python
+        # Before the bundle-size check: it reads the portal pages with
+        # html.parser, which refuses (exit 2) a Python whose tokenizer ends
+        # comments off the HTML standard — the runner's own 3.12.3 is one
+        # (#4867).
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+
       - name: Enforce portal bundle size budget (TRK-232a)
         # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
         # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
@@ -2328,12 +2337,7 @@ jobs:
         # (full lodash bundle, etc.) without chasing micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version-file: .python-version
-
-      - name: Third-party loads in the built bundles (#4527)
+      - name: Built bundles — third-party loads (#4527), no source maps (#4868)
         # The only leg that has dist: here a missing dist fails instead of
         # skipping. The CSP check, the boundary, runs with the Python tests.
         env:
@@ -2341,7 +2345,8 @@ jobs:
           VIBE_TEST_GO_BINARIES: skip
         run: |
           pip install pytest pyyaml -c requirements/ci-constraints.txt
-          python -m pytest -q tests/shared/test_portal_third_party_origins.py -k built_bundles
+          python -m pytest -q tests/shared/test_portal_third_party_origins.py \
+            tests/shared/test_portal_no_source_maps.py -k built_bundles
 
       - name: Run Vitest unit tests
         working-directory: tools/portal

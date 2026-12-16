@@ -329,8 +329,11 @@ jobs:
           INPUT_SHA: ${{ github.event.inputs.reference_sha }}
         run: |
           set -euo pipefail
-          pin_tag=$(sed -n 's/^tag:[[:space:]]*//p' .github/bench-reference.yaml | head -n1)
-          pin_sha=$(sed -n 's/^sha:[[:space:]]*//p' .github/bench-reference.yaml | head -n1)
+          # ⛔ First line WITHOUT `| head -n1` (#4889): under pipefail, `head`
+          #    exiting after line 1 makes the writer's next write a SIGPIPE,
+          #    and the step fails with rc 141 at random. `q` stops sed itself.
+          pin_tag=$(sed -n '/^tag:/{s/^tag:[[:space:]]*//p;q;}' .github/bench-reference.yaml)
+          pin_sha=$(sed -n '/^sha:/{s/^sha:[[:space:]]*//p;q;}' .github/bench-reference.yaml)
           if ! printf '%s' "$pin_tag" | grep -qE '^exporter/v[0-9]+\.[0-9]+\.[0-9]+$' \
              || ! printf '%s' "$pin_sha" | grep -qE '^[0-9a-f]{40}$'; then
             echo "::error::.github/bench-reference.yaml has no usable tag+sha pair (tag='${pin_tag}' sha='${pin_sha}')"
@@ -345,7 +348,7 @@ jobs:
               echo "::error::the self-test expects the pull_request merge commit (two parents); HEAD has: ${parents:-none}"
               exit 1
             fi
-            sha=$(printf '%s\n' "$parents" | head -n1)
+            sha=${parents%%$'\n'*}
             tag="main tip under this PR (self-test)"; kind=self-test
           elif [ -z "${INPUT_SHA}" ] || [ "${INPUT_SHA}" = "$pin_sha" ]; then
             # The pinned SHA typed in by hand IS the pinned reference (blind

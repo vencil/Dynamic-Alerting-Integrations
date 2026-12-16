@@ -571,11 +571,16 @@ window.addEventListener('pageshow', function(e) {
       window.removeEventListener('error', onWinError);
       // script.onerror cannot tell a missing bundle (404) from one that could
       // not be fetched (offline, 5xx), so the page says neither for sure: it
-      // names the key the reader asked for and both causes, never the file
-      // path the loader tried (#4828).
+      // names the key the reader asked for and the causes, never the file
+      // path the loader tried (#4828). It also fires when the entry loaded
+      // but a chunk it imports did not: after a deploy renamed the chunks
+      // (a rolling update, or this page opened before it), which a reload
+      // usually fixes: during a rolling update the reload can reach the
+      // other version again. The page only offers it, it never reloads by
+      // itself (#4868).
       console.error('[DA] Could not load the tool bundle at ' + distUrl);
-      showError(window.__t('無法載入工具「' + name + '」：它可能不存在，或暫時連不上。請重新整理再試一次。',
-        'Could not load the tool "' + name + '": it may not exist, or it could not be reached. Reload to try again.'));
+      showError(window.__t('無法載入工具「' + name + '」：入口網站可能剛更新，或這個工具不存在、暫時連不上。請重新整理再試一次。',
+        'Could not load the tool "' + name + '": the portal may have just been updated, or the tool may not exist or could not be reached. Reload to try again.'));
     };
     document.body.appendChild(script);
   }

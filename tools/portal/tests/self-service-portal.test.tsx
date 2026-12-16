@@ -111,3 +111,31 @@ describe('AlertPreviewTab — a pack change does not overwrite an edited config'
     expect(screen.queryByTestId('alert-preview-sample-offer')).toBeNull();
   });
 });
+
+describe('AlertPreviewTab — the status bar of a value past the bar (#4838)', () => {
+  it('aria-valuenow stays within [0, aria-valuemax]; aria-valuetext reads the real value', () => {
+    render(<AlertPreviewTab />);
+    // Every slider to its top: for a non-% metric that is max(threshold*2, 200),
+    // past the bar's threshold*1.5.
+    const sliders = screen.getAllByRole('slider') as HTMLInputElement[];
+    for (const s of sliders) fireEvent.change(s, { target: { value: s.max } });
+    fireEvent.click(screen.getByText('Simulate All Alerts'));
+
+    let past = 0;
+    for (const s of sliders) {
+      const bar = screen.queryByRole('progressbar', { name: s.getAttribute('aria-label') as string });
+      if (!bar) continue;
+      const now = Number(bar.getAttribute('aria-valuenow'));
+      const max = Number(bar.getAttribute('aria-valuemax'));
+      expect(now).toBeGreaterThanOrEqual(0);
+      expect(now).toBeLessThanOrEqual(max);
+      expect(bar.getAttribute('aria-valuetext')).toBe(s.max);
+      if (Number(s.max) > max) {
+        expect(now).toBe(max);
+        past += 1;
+      }
+    }
+    // the case this guards must have occurred at least once
+    expect(past).toBeGreaterThan(0);
+  });
+});

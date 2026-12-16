@@ -45,7 +45,7 @@ def _up(**by_cluster):
     """健康查詢的回應：`_up(east="1")`；key `none` 是不帶 da_cluster 的那一條。"""
     rows = []
     for cluster, value in by_cluster.items():
-        metric = {"tenant": "t1"}
+        metric = {"tenant": "t1", "namespace": "t1"}  # the scrape writes it (#4763)
         if cluster != "none":
             metric["da_cluster"] = cluster
         rows.append({"metric": metric, "value": [0, value]})
@@ -174,7 +174,7 @@ def test_a_single_prometheus_reads_as_before(up, want):
 
 def test_the_health_query_is_per_cluster():
     _, asked = _run(_declared(), _up(none="1"))
-    assert asked[1] == ('min by(tenant, da_cluster) '
+    assert asked[1] == ('min by(tenant, namespace, pod, da_cluster) '
                         '(mysql_up{job="tenant-exporters",tenant="t1"})'), asked
 
 
@@ -294,7 +294,7 @@ def test_the_job_matcher_is_the_alerts_whole_matcher():
     時，`"tenant-exporters" in …` 照樣成立。diagnose 的查詢用的就是這個 matcher。"""
     assert diagnose.EXPORTER_JOB_MATCHER == _lib_exporter_presence.JOB_SELECTOR
     _, asked = _run(_declared(), _up(none="1"))
-    assert asked[1] == (f'min by(tenant, da_cluster) '
+    assert asked[1] == (f'min by(tenant, namespace, pod, da_cluster) '
                         f'(mysql_up{{{_lib_exporter_presence.JOB_SELECTOR},tenant="t1"}})'), asked
 
 

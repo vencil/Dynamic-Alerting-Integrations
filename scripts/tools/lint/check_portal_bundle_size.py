@@ -8,8 +8,8 @@ silent dependency bloat. This script enforces four budgets:
   1. Per-tool entry bundle:    <= 100 KB    (tenant-manager.js = 94.7 KB at #4530)
   2. Shared chunk (chunk-*.js): <= 200 KB   (142 KB react chunk at #4530)
   3. Shipped stylesheet:        <= 150 KB   (#4530; tailwind.css = 48 KB)
-  4. Total shipped JS + CSS:    <= 4 MB     (.map source maps excluded — they
-                                              don't ship to the runtime)
+  4. Total shipped JS + CSS:    <= 4 MB     (a one-shot build writes no .map
+                                              source maps, #4868)
 
 Which stylesheets ship is read, not listed (#4530): every ``*.css`` the
 build wrote into the dist directory, plus every ``.css`` a portal page or
@@ -26,12 +26,10 @@ Not covered, because the scanner does not see them: a stylesheet whose URL
 is assembled at runtime outside ``dist/`` (``'themes/' + name + '.css'``;
 only its directory is proven, and only ``dist/`` is globbed), one injected
 through ``link.href = …``, one pulled in by ``@import``, and CSS outside
-``/assets/``. A ``<link>`` inside an HTML comment is still read as a load.
-The shared tag reader (``_TAG_RE`` in check_portal_asset_shipping) also
-misses or misreads, and this check inherits it: a ``data-href=`` written
-before ``href``; an attribute value holding ``>`` (``media="(width>600px)"``);
-whitespace around the href value; an entity- or percent-encoded URL; a page
-in a subdirectory of the pages it reads; and a tag carrying two hrefs.
+``/assets/``. A page's tags are read by check_portal_asset_shipping's
+reader (#4867 L1: its raw text and an HTML tokenizer, the union), so a
+``<link>``'s attribute order, quoting and entities no longer hide it; this
+check inherits that reader's boundaries (its module docstring).
 
 Deliberately out of scope: ``docs/assets/extra.css``. It styles the mkdocs
 documentation site (``extra_css`` in mkdocs.yml), is loaded by no portal
@@ -267,7 +265,7 @@ def main() -> "int | Report":
 
     try:
         violations, stats = run_check()
-    except NoPortalPages as exc:  # no verdict, never a pass
+    except (NoPortalPages, _shipping.TokenizerUnfit) as exc:  # no verdict, never a pass
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     status = EXIT_VIOLATION if args.ci and violations else EXIT_OK

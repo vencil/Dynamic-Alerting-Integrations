@@ -64,20 +64,20 @@ function MetricAutocomplete({ allMetrics, onInsert }) {
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           placeholder={t('搜尋 metric key...', 'Search metric key...')}
-          className="flex-1 text-sm px-3 py-1.5 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+          className="flex-1 text-sm px-3 py-1.5 border border-[color:var(--da-color-surface-border)] rounded-lg bg-[color:var(--da-color-surface)] text-[color:var(--da-color-fg)] focus:ring-2 focus:ring-[color:var(--da-color-focus-ring)] focus:border-[color:var(--da-color-accent)]"
         />
       </div>
       {open && filtered.length > 0 && (
-        <div className="absolute z-10 w-full mt-1 bg-white border rounded-lg shadow-lg max-h-48 overflow-y-auto">
+        <div className="absolute z-10 w-full mt-1 bg-[color:var(--da-color-surface)] border rounded-lg shadow-lg max-h-48 overflow-y-auto">
           {filtered.map((m, i) => (
             <button
               key={i}
               onClick={() => { onInsert(m); setQuery(''); setOpen(false); }}
-              className="w-full text-left px-3 py-2 hover:bg-blue-50 text-sm border-b border-gray-50 last:border-0"
+              className="w-full text-left px-3 py-2 hover:bg-[color:var(--da-color-accent-soft)] text-sm border-b border-[color:var(--da-color-surface-border)] last:border-0"
             >
-              <code className="font-mono text-blue-700">{m.key}</code>
-              <span className="ml-2 text-gray-400 text-xs">{m.label}</span>
-              {m.desc && <span className="ml-1 text-gray-400 text-xs">— {m.desc}</span>}
+              <code className="font-mono text-[color:var(--da-color-info-text)]">{m.key}</code>
+              <span className="ml-2 text-[color:var(--da-color-muted)] text-xs">{m.label}</span>
+              {m.desc && <span className="ml-1 text-[color:var(--da-color-muted)] text-xs">— {m.desc}</span>}
             </button>
           ))}
         </div>
@@ -113,7 +113,7 @@ function RulePackSelector({ selected, onChange }) {
     <div className="space-y-2">
       {Object.entries(grouped).map(([cat, packs]) => (
         <div key={cat}>
-          <div className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">
+          <div className="text-xs font-medium text-[color:var(--da-color-muted)] uppercase tracking-wide mb-1">
             {CATEGORY_LABELS[cat] ? CATEGORY_LABELS[cat]() : cat}
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -129,10 +129,10 @@ function RulePackSelector({ selected, onChange }) {
                   aria-pressed={isSelected}
                   className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
                     isRequired
-                      ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+                      ? 'bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] cursor-not-allowed'
                       : isSelected
-                        ? 'bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200'
-                        : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                        ? 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)] border-[color:var(--da-color-info)] hover:bg-[color:var(--da-color-accent-soft)]'
+                        : 'bg-[color:var(--da-color-surface)] text-[color:var(--da-color-muted)] border-[color:var(--da-color-surface-border)] hover:bg-[color:var(--da-color-surface-hover)]'
                   }`}
                   title={isRequired ? t('必選（自動啟用）', 'Required (auto-enabled)') : ''}
                 >
@@ -143,7 +143,7 @@ function RulePackSelector({ selected, onChange }) {
                     // every threshold key of the pack, platform value or
                     // declared (#4195: most have no platform value)
                     const n = Object.keys(getPackThresholds(p.id)).length;
-                    return n > 0 && <span className="ml-1 text-gray-400">({n})</span>;
+                    return n > 0 && <span className="ml-1 text-[color:var(--da-color-muted)]">({n})</span>;
                   })()}
                 </button>
               );

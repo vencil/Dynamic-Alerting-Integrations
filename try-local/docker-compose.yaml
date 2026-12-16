@@ -182,7 +182,13 @@ services:
       tenant-api:
         condition: service_started
     networks:
-      default:
+      # ONLY the `api` network, shared with da-portal and nothing else: the
+      # dev bypass trusts a loopback Host (ADR-022 layer 5), and a service
+      # that can reach this proxy and forward a Host of its choosing (an
+      # anonymous-Admin Grafana did, through a datasource with a custom Host
+      # header) would hand any web page the dev identity.
+      # tests/ops/test_trylocal_rebinding.py holds this.
+      api:
         # The PINNED PUBLISHED portal image (v2.8.0) has a baked-in upstream of
         # this exact FQDN, port 8080 (tenant-api lives in its dedicated
         # `tenant-api` namespace, #1004). ⚠️ A portal image built after ADR-027
@@ -252,6 +258,10 @@ services:
       # — Docker DNS registers the alias as soon as the container starts.
       oauth2-proxy:
         condition: service_started
+    # Its one upstream is oauth2-proxy, so it lives only on `api` (see the
+    # oauth2-proxy service): nothing else in the stack reaches the API.
+    networks:
+      - api
     healthcheck:
       # The published image's baked healthcheck is `wget http://localhost/healthz`,
       # but inside the container `localhost` resolves to ::1 (IPv6) first while
@@ -298,7 +308,9 @@ services:
     image: prom/prometheus:v3.17.0
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--web.enable-lifecycle"
+      # No --web.enable-lifecycle: it opens POST /-/quit and /-/reload with no
+      # authentication, and a page re-pointed at 127.0.0.1 by DNS rebinding
+      # can send them. Reload with `docker compose kill -s SIGHUP prometheus`.
       - "--storage.tsdb.retention.time=1h"
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
@@ -345,13 +357,23 @@ services:
     # what you see here matches prod.
     image: grafana/grafana:12.4.17
     environment:
-      # Anonymous Admin + no login form: a one-command laptop demo shouldn't ask
-      # for a password. Safe ONLY because the port is loopback-only (below); the
-      # k8s Deployment uses real admin credentials + oauth. NOT for any exposed
-      # deployment.
+      # Anonymous VIEWER + no login form: a one-command laptop demo shouldn't
+      # ask for a password, and the demo only reads dashboards. Not Admin: a
+      # loopback port does not stop a page re-pointed at 127.0.0.1 by DNS
+      # rebinding, and an anonymous Admin can create a datasource that
+      # forwards any request with a Host of its choosing. The k8s Deployment
+      # uses real admin credentials + oauth. NOT for any exposed deployment.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      # Any Host but localhost is redirected to it (Grafana: "Prevents DNS
+      # rebinding attacks"), so a rebinding page cannot read Grafana at all.
+      # ROOT_URL carries the published port: without it the redirect targets
+      # the container's :3000. /api/health is exempt, so the healthcheck below
+      # is unaffected; 127.0.0.1:<port> redirects to localhost:<port>.
+      GF_SERVER_DOMAIN: localhost
+      GF_SERVER_ENFORCE_DOMAIN: "true"
+      GF_SERVER_ROOT_URL: http://localhost:${EXPOSE_GRAFANA_PORT:-3000}/
       # Land trial users on the demo-notice dashboard FIRST (it frames the data
       # as synthetic before they read the real panels), then they click through
       # to the federation board. Path is inside the mounted provisioning dir.
@@ -370,9 +392,9 @@ services:
       # this JSON).
       - ../k8s/03-monitoring/federation-revocation-dashboard.json:/etc/grafana/provisioning/dashboards/federation-revocation-dashboard.json:ro
     ports:
-      # Loopback-only (same posture as the rest of the stack): anonymous Admin is
-      # enabled above, so LAN exposure would hand anyone on the network full
-      # Grafana admin. Local-only by design.
+      # Loopback-only (same posture as the rest of the stack): anonymous
+      # access is enabled above, so LAN exposure would hand anyone on the
+      # network the dashboards. Local-only by design.
       - "127.0.0.1:${EXPOSE_GRAFANA_PORT:-3000}:3000"
     depends_on:
       # Grafana's datasource points at the prometheus service; start it first.
@@ -456,6 +478,12 @@ services:
       pushgateway:
         condition: service_started
     restart: unless-stopped
+
+networks:
+  # oauth2-proxy and da-portal only (tests/ops/test_trylocal_rebinding.py).
+  # Not `internal: true`: Docker publishes no port from an internal-only
+  # network, and both publish theirs to 127.0.0.1.
+  api: {}
 
 volumes:
   # tenant-api state store (#2856); see the tenant-api service above.

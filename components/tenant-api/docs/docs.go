@@ -952,7 +952,7 @@ const docTemplate = `{
                 }
             },
             "delete": {
-                "description": "Removes the tenant from the group (#4839); a tenant that is not a member is the same 200 with nothing\nwritten. Needs write permission on that tenant, and a group the caller can see. The group's only member\nis refused with 409 GROUP_LAST_MEMBER: delete the group with DELETE /api/v1/groups/{id} instead.",
+                "description": "Removes the tenant from the group (#4839); a tenant that is not a member is the same 200 with nothing\nwritten. Needs write permission on that tenant, and a group the caller can see. The group's only member\nis refused with 409 GROUP_LAST_MEMBER: delete the group with DELETE /api/v1/groups/{id} instead.\nThe tenant id is checked as a read checks it, not as adding a member does: a stored member whose id\npredates the tenant-id grammar (or is the reserved batch) can be removed, though it cannot be added.",
                 "produces": [
                     "application/json"
                 ],

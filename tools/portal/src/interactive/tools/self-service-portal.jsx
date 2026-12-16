@@ -54,10 +54,10 @@ export default function SelfServicePortal() {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">
+        <h1 className="text-2xl font-bold text-[color:var(--da-color-fg)]">
           {t('租戶自助入口', 'Tenant Self-Service Portal')}
         </h1>
-        <p className="text-gray-600 mt-1">
+        <p className="text-[color:var(--da-color-muted)] mt-1">
           {t(`驗證配置、預覽告警、追蹤路由 — 無需 CLI 或部署。支援 ${PACK_COUNT} 個 Rule Pack、四層路由合併 (ADR-007)、Severity Dedup。`,
              `Validate configs, preview alerts, trace routing — no CLI or deployment needed. Supports ${PACK_COUNT} Rule Packs, four-layer routing merge (ADR-007), severity dedup.`)}
         </p>
@@ -65,7 +65,7 @@ export default function SelfServicePortal() {
 
       {/* Tabs */}
       <div
-        className="flex gap-1 bg-gray-100 p-1 rounded-lg mb-6"
+        className="flex gap-1 bg-[color:var(--da-color-surface-hover)] p-1 rounded-lg mb-6"
         role="tablist"
         aria-label={t('自助工具', 'Self-service tools')}
         onKeyDown={onTabKeyDown}
@@ -83,8 +83,8 @@ export default function SelfServicePortal() {
             onClick={() => setActiveTab(tab.id)}
             className={`flex-1 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
               activeTab === tab.id
-                ? 'bg-white text-blue-600 shadow-sm'
-                : 'text-gray-600 hover:text-gray-800'
+                ? 'bg-[color:var(--da-color-surface)] text-[color:var(--da-color-accent)] shadow-sm'
+                : 'text-[color:var(--da-color-muted)] hover:text-[color:var(--da-color-fg)]'
             }`}
           >
             <span className="mr-1" aria-hidden="true">{tab.icon}</span>
@@ -96,7 +96,7 @@ export default function SelfServicePortal() {
       {/* Tab content — per-tab boundaries; every
           panel stays mounted (hidden when not active), so what was typed
           in one tab survives switching to another and back. */}
-      <div className="bg-white rounded-lg border p-6">
+      <div className="bg-[color:var(--da-color-surface)] rounded-lg border p-6">
         {TABS.map(tab => (
           <div
             key={tab.id}
@@ -113,11 +113,11 @@ export default function SelfServicePortal() {
       </div>
 
       {/* Footer info */}
-      <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-100">
-        <h4 className="text-sm font-medium text-blue-800 mb-2">
+      <div className="mt-6 p-4 bg-[color:var(--da-color-accent-soft)] rounded-lg border border-[color:var(--da-color-accent-border-soft)]">
+        <h4 className="text-sm font-medium text-[color:var(--da-color-info-text)] mb-2">
           {t('提示', 'Tips')}
         </h4>
-        <ul className="text-sm text-blue-700 space-y-1">
+        <ul className="text-sm text-[color:var(--da-color-info-text)] space-y-1">
           <li>{t('• 此工具在瀏覽器端執行，YAML 不會送往任何伺服器。',
                  '• This tool runs entirely in your browser — YAML is never sent to any server.')}</li>
           <li>{t(`• 工具自動載入 platform-data.json 中的 ${PACK_COUNT} 個 Rule Pack metric 定義。`,

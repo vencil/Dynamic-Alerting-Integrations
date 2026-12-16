@@ -125,14 +125,14 @@ function AlertPreviewTab() {
       <h3 className="text-lg font-semibold mb-3">
         {t('多指標告警預覽', 'Multi-Metric Alert Preview')}
       </h3>
-      <p className="text-sm text-gray-600 mb-4">
+      <p className="text-sm text-[color:var(--da-color-muted)] mb-4">
         {t('選擇 Rule Pack，同時預覽所有相關 metric 的告警觸發狀態。調整 slider 觀察聯動效果。',
            'Select Rule Packs and preview all related metric alert states simultaneously. Adjust sliders to observe interactions.')}
       </p>
 
       {/* Rule Pack Selector */}
-      <div className="mb-4 p-3 bg-gray-50 rounded-lg border">
-        <div className="text-sm font-medium text-gray-700 mb-2">
+      <div className="mb-4 p-3 bg-[color:var(--da-color-surface-hover)] rounded-lg border">
+        <div className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2">
           {t('選擇 Rule Pack', 'Select Rule Packs')}
         </div>
         <RulePackSelector selected={selectedPacks} onChange={setSelectedPacks} />
@@ -141,7 +141,7 @@ function AlertPreviewTab() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* YAML config */}
         <div>
-          <h4 className="text-sm font-medium text-gray-700 mb-2">
+          <h4 className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2">
             {t('Tenant 配置', 'Tenant Config')}
           </h4>
           {offeredSample !== null && (
@@ -163,16 +163,16 @@ function AlertPreviewTab() {
           <textarea
             value={yaml}
             onChange={(e) => setYaml(e.target.value)}
-            className="w-full h-48 font-mono text-xs p-2 border rounded-lg bg-gray-50"
+            className="w-full h-48 font-mono text-xs p-2 border rounded-lg bg-[color:var(--da-color-surface-hover)]"
             aria-label={t('Tenant 配置 YAML', 'Tenant Config YAML')}
           />
         </div>
 
         {/* Metric sliders grouped by pack */}
         <div>
-          <h4 className="text-sm font-medium text-gray-700 mb-2">
+          <h4 className="text-sm font-medium text-[color:var(--da-color-fg)] mb-2">
             {t('模擬指標值', 'Simulated Metrics')}
-            <span className="ml-2 text-gray-400 text-xs font-normal">
+            <span className="ml-2 text-[color:var(--da-color-muted)] text-xs font-normal">
               {t(`共 ${Object.keys(metrics).length} 個指標`, `${Object.keys(metrics).length} metrics`)}
             </span>
           </h4>
@@ -184,14 +184,14 @@ function AlertPreviewTab() {
               if (packKeys.length === 0) return null;
               return (
                 <div key={packId}>
-                  <div className="text-xs font-medium text-gray-500 mb-1">{pack.label}</div>
+                  <div className="text-xs font-medium text-[color:var(--da-color-muted)] mb-1">{pack.label}</div>
                   {packKeys.map(key => {
                     const val = metrics[key];
                     if (!val) return null;
                     const sliderMax = getSliderMax(key, val);
                     return (
                       <div key={key} className="flex items-center gap-2 mb-1">
-                        <label className="text-xs font-mono w-44 text-gray-600 truncate" title={key}>{key}</label>
+                        <label className="text-xs font-mono w-44 text-[color:var(--da-color-muted)] truncate" title={key}>{key}</label>
                         <input
                           type="range"
                           min="0" max={sliderMax}
@@ -216,7 +216,7 @@ function AlertPreviewTab() {
       <div className="mt-3 flex gap-2">
         <button
           onClick={simulate}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          className="px-4 py-2 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg hover:bg-[color:var(--da-color-accent-hover)] transition-colors"
         >
           {t('模擬所有告警', 'Simulate All Alerts')}
         </button>
@@ -239,7 +239,7 @@ function AlertPreviewTab() {
               }
               setYaml(updated);
             }}
-            className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+            className="px-4 py-2 bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg hover:bg-[color:var(--da-color-accent-hover)] transition-colors"
           >
             {t('套用推薦值', 'Apply Recommended Values')}
           </button>
@@ -247,7 +247,7 @@ function AlertPreviewTab() {
       </div>
 
       {parseErrors.length > 0 && (
-        <div className="mt-4 p-3 rounded-lg border border-red-300 bg-red-50 text-sm text-red-800" data-testid="parse-errors">
+        <div className="mt-4 p-3 rounded-lg border border-[color:var(--da-color-error)] bg-[color:var(--da-color-error-soft)] text-sm text-[color:var(--da-color-error-text)]" data-testid="parse-errors">
           {parseErrors.map((msg) => <div key={msg}>{msg}</div>)}
         </div>
       )}
@@ -256,17 +256,17 @@ function AlertPreviewTab() {
         <div className="mt-4">
           {/* Summary bar */}
           <div className="flex gap-3 mb-3 text-sm">
-            <span className="px-2 py-1 bg-red-100 text-red-800 rounded">
+            <span className="px-2 py-1 bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] rounded">
               {t('觸發中', 'Firing')}: {alerts.filter(a => a.firing || a.critical_firing).length}
             </span>
-            <span className="px-2 py-1 bg-green-100 text-green-800 rounded">
+            <span className="px-2 py-1 bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)] rounded">
               OK: {alerts.filter(a => a.severity === 'ok').length}
             </span>
-            <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded">
+            <span className="px-2 py-1 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] rounded">
               {t('無閾值/已禁用', 'No threshold/Disabled')}: {alerts.filter(a => a.severity === 'no-threshold' || a.severity === 'disabled').length}
             </span>
             {alerts.some(a => a.raw !== undefined) && (
-              <span className="px-2 py-1 bg-red-100 text-red-800 rounded" data-testid="unreadable-count">
+              <span className="px-2 py-1 bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] rounded" data-testid="unreadable-count">
                 {t('exporter 不會讀', 'Exporter will not read')}: {alerts.filter(a => a.raw !== undefined).length}
               </span>
             )}
@@ -275,14 +275,15 @@ function AlertPreviewTab() {
           {/* Grouped alert results */}
           {Object.entries(groupedAlerts).map(([group, groupAlerts]) => (
             <div key={group} className="mb-4">
-              <div className="text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+              <div className="text-sm font-medium text-[color:var(--da-color-fg)] mb-1 flex items-center gap-2">
                 <span>{group}</span>
-                <span className="text-xs text-gray-400">({groupAlerts.length} {t('指標', 'metrics')})</span>
+                <span className="text-xs text-[color:var(--da-color-muted)]">({groupAlerts.length} {t('指標', 'metrics')})</span>
               </div>
-              <div className="overflow-x-auto">
+              {/* Scrolls sideways when narrow (200% zoom): focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+              <div tabIndex={0} role="region" aria-label={t(`${group} 告警`, `${group} alerts`)} className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="bg-gray-100">
+                    <tr className="bg-[color:var(--da-color-surface-hover)]">
                       <th className="px-3 py-1.5 text-left text-xs">{t('指標', 'Metric')}</th>
                       <th className="px-3 py-1.5 text-right text-xs">{t('目前值', 'Current')}</th>
                       <th className="px-3 py-1.5 text-center text-xs">{t('閾值', 'Threshold')}</th>
@@ -296,12 +297,17 @@ function AlertPreviewTab() {
                       // A threshold of 0 (Kafka URP's platform value) would divide by 0.
                       const barScale = (a.threshold || 1) * 1.5;
                       const barWidthStyle = { width: `${Math.min(100, (a.current / barScale) * 100)}%` };
+                      // The bar stops at barScale, but the simulated value can go past it
+                      // (the slider runs to max(threshold*2, 200)): aria-valuenow is clamped
+                      // like the bar, and aria-valuetext still reads the real value.
+                      const barValueNow = a.current != null ? Math.max(0, Math.min(barScale, a.current)) : undefined;
+                      const barValueText = a.current != null ? `${a.current}` : undefined;
                       const thresholdMarkerStyle = { left: `${Math.min(100, (a.threshold / barScale) * 100)}%` };
                       const criticalMarkerStyle = { left: `${Math.min(100, (a.critical_threshold / barScale) * 100)}%` };
                       return (
                       <tr key={i} className={
-                        a.critical_firing ? 'bg-red-50' :
-                        a.firing ? 'bg-yellow-50' : 'bg-white'
+                        a.critical_firing ? 'bg-[color:var(--da-color-error-soft)]' :
+                        a.firing ? 'bg-[color:var(--da-color-warning-soft)]' : 'bg-[color:var(--da-color-surface)]'
                       }>
                         <td className="px-3 py-1.5 font-mono text-xs">{a.metric}</td>
                         <td className="px-3 py-1.5 text-right text-xs">
@@ -324,13 +330,13 @@ function AlertPreviewTab() {
                               )}
                             </span>
                           ) : a.raw !== undefined ? (
-                            <span className="text-red-700" data-testid={`unreadable-${a.metric}`}>
+                            <span className="text-[color:var(--da-color-error-text)]" data-testid={`unreadable-${a.metric}`}>
                               {unreadableThresholdMessage(a.raw)}
                               {a.critical_threshold != null ? ` (critical: ${a.critical_threshold})` : ''}
                             </span>
                           ) : '-'}
                           {a.critical_unreadable !== undefined && (
-                            <span className="block text-red-700" data-testid={`critical-unreadable-${a.metric}`}>
+                            <span className="block text-[color:var(--da-color-error-text)]" data-testid={`critical-unreadable-${a.metric}`}>
                               {`${a.metric}_critical: ${unreadableThresholdMessage(a.critical_unreadable, 'critical')}`}
                             </span>
                           )}
@@ -344,9 +350,9 @@ function AlertPreviewTab() {
                                 {recData.recommendations[a.metric].recommended}
                               </span>
                               <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${
-                                recData.recommendations[a.metric].confidence === 'high' ? 'bg-green-100 text-green-800' :
-                                recData.recommendations[a.metric].confidence === 'medium' ? 'bg-yellow-100 text-yellow-800' :
-                                'bg-red-100 text-red-800'
+                                recData.recommendations[a.metric].confidence === 'high' ? 'bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]' :
+                                recData.recommendations[a.metric].confidence === 'medium' ? 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]' :
+                                'bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)]'
                               }`}>
                                 {recData.recommendations[a.metric].confidence}
                               </span>
@@ -358,30 +364,38 @@ function AlertPreviewTab() {
                         </td>
                         <td className="px-3 py-1.5">
                           {a.threshold != null && (
-                            <div className="relative h-3 bg-gray-200 rounded-full overflow-hidden w-32">
+                            <div
+                              className="relative h-3 bg-[color:var(--da-color-surface-hover)] rounded-full overflow-hidden w-32"
+                              aria-label={a.metric}
+                              aria-valuenow={barValueNow}
+                              aria-valuetext={barValueText}
+                              aria-valuemin={0}
+                              aria-valuemax={barScale}
+                              role="progressbar"
+                            >
                               <div
                                 className={`absolute top-0 left-0 h-full rounded-full transition-all ${
-                                  a.critical_firing ? 'bg-red-500' :
-                                  a.firing ? 'bg-yellow-500' : 'bg-green-500'
+                                  a.critical_firing ? 'bg-[color:var(--da-color-error)]' :
+                                  a.firing ? 'bg-[color:var(--da-color-warning)]' : 'bg-[color:var(--da-color-success)]'
                                 }`}
                                 style={barWidthStyle}
                               />
                               {/* Threshold marker */}
                               <div
-                                className="absolute top-0 h-full w-0.5 bg-gray-600"
+                                className="absolute top-0 h-full w-0.5 bg-[color:var(--da-color-muted)]"
                                 style={thresholdMarkerStyle}
                                 title={`threshold: ${a.threshold}`}
                               />
                               {a.critical_threshold != null && (
                                 <div
-                                  className="absolute top-0 h-full w-0.5 bg-red-700"
+                                  className="absolute top-0 h-full w-0.5 bg-[color:var(--da-color-error-text)]"
                                   style={criticalMarkerStyle}
                                   title={`critical: ${a.critical_threshold}`}
                                 />
                               )}
                               {recData?.recommendations?.[a.metric]?.recommended != null && (
                                 <div
-                                  className="absolute top-0 h-full w-1 bg-green-600 opacity-70"
+                                  className="absolute top-0 h-full w-1 bg-[color:var(--da-color-accent)] opacity-70"
                                   style={{ left: `${Math.min(100, (recData.recommendations[a.metric].recommended / barScale) * 100)}%` }}
                                   title={`${t('推薦值', 'Recommended')}: ${recData.recommendations[a.metric].recommended}`}
                                 />
@@ -391,17 +405,17 @@ function AlertPreviewTab() {
                         </td>
                         <td className="px-3 py-1.5 text-center">
                           {a.severity === 'critical' ? (
-                            <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-full text-xs font-medium">CRITICAL</span>
+                            <span className="px-2 py-0.5 bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] rounded-full text-xs font-medium">CRITICAL</span>
                           ) : a.severity === 'warning' ? (
-                            <span className="px-2 py-0.5 bg-yellow-100 text-yellow-800 rounded-full text-xs font-medium">FIRING</span>
+                            <span className="px-2 py-0.5 bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)] rounded-full text-xs font-medium">FIRING</span>
                           ) : a.severity === 'disabled' ? (
-                            <span className="px-2 py-0.5 bg-gray-100 text-gray-500 rounded-full text-xs font-medium">DISABLED</span>
+                            <span className="px-2 py-0.5 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] rounded-full text-xs font-medium">DISABLED</span>
                           ) : a.severity === 'unreadable' ? (
-                            <span className="px-2 py-0.5 bg-red-100 text-red-800 rounded-full text-xs font-medium">{t('讀不懂', 'UNREADABLE')}</span>
+                            <span className="px-2 py-0.5 bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)] rounded-full text-xs font-medium">{t('讀不懂', 'UNREADABLE')}</span>
                           ) : a.severity === 'no-threshold' ? (
-                            <span className="px-2 py-0.5 bg-gray-100 text-gray-400 rounded-full text-xs font-medium">—</span>
+                            <span className="px-2 py-0.5 bg-[color:var(--da-color-surface-hover)] text-[color:var(--da-color-muted)] rounded-full text-xs font-medium">—</span>
                           ) : (
-                            <span className="px-2 py-0.5 bg-green-100 text-green-800 rounded-full text-xs font-medium">OK</span>
+                            <span className="px-2 py-0.5 bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)] rounded-full text-xs font-medium">OK</span>
                           )}
                         </td>
                       </tr>
@@ -415,7 +429,7 @@ function AlertPreviewTab() {
 
           {/* Inhibit rule explanation */}
           {alerts.some(a => a.critical_firing) && (
-            <div className="mt-3 p-3 rounded-lg bg-purple-50 border border-purple-200 text-xs text-purple-800">
+            <div className="mt-3 p-3 rounded-lg bg-[color:var(--da-color-tag-bg)] border border-[color:var(--da-color-semantic-other)] text-xs text-[color:var(--da-color-semantic-other)]">
               <span className="font-medium">{t('Severity Dedup 生效', 'Severity Dedup Active')}:</span>{' '}
               {t('有 CRITICAL 等級觸發 — Alertmanager inhibit rule 將自動抑制對應的 WARNING 告警，通知管道只收到一次最高嚴重度。',
                  'CRITICAL severity firing — Alertmanager inhibit rules will suppress corresponding WARNING alerts. Notification channel receives only the highest severity.')}

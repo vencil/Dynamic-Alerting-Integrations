@@ -28,7 +28,7 @@ import (
 // append it and `continue` — or a zero BatchResult and false when the op passes
 // and execution should proceed.
 func gateBatchOp(tenantID string, p *rbac.VerifiedPrincipal, rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, meta ScopeMetaFunc) (BatchResult, bool) {
-	if err := ValidateWritableTenantID(tenantID); err != nil {
+	if err := confd.ValidateWritableTenantID(tenantID); err != nil {
 		return gateRefusal(tenantID, errkind.InvalidTenantID, err.Error()), true
 	}
 	if !OrgAllowed(rbacMgr, tenantOrg, p, tenantID, rbac.PermWrite, meta) {

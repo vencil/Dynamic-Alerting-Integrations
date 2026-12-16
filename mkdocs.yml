@@ -314,7 +314,8 @@ extra_css:
 
 extra_javascript:
   - assets/extra.js
-  - https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js
+  # mermaid is in docs/overrides/main.html, pinned with an integrity hash:
+  # extra_javascript cannot carry one (#4868 P2).
 
 nav:
   - 首頁: index.md

@@ -293,6 +293,49 @@ def _value_problem(op: str, has_value: bool, value: Any, prefix: str) -> Optiona
     return None
 
 
+#: The operators that compare a threshold with the rule's value as a number
+#: without ordering it (the ordering ones refuse a non-finite value for every
+#: target, `_value_problem`).
+_EQUALITY_OPERATORS = frozenset({"equals", "not_equals", "one_of"})
+
+
+def _may_name_threshold(target: str) -> bool:
+    """Whether *target* can name a threshold key (a top-level key without the
+    `_` prefix). A wildcard is fnmatch'ed, where `*`, `?` and `[...]` also
+    match a leading `_`: only a pattern that starts with a literal `_` is
+    confined to the reserved keys."""
+    return not _target_head(target).startswith("_")
+
+
+def _target_head(target: str) -> str:
+    return target if _is_wildcard(target) else target.partition(".")[0]
+
+
+def _short(v: Any) -> str:
+    """repr(v), cut to a readable length (`10**400` is 401 digits)."""
+    r = repr(v)
+    return r if len(r) <= 40 else r[:37] + "..."
+
+
+def _non_finite_problem(target: str, op: str, value: Any, prefix: str) -> Optional[str]:
+    """#4765: why a non-finite value cannot be compared with *target*, or
+    None. The exporter serves no NaN / ±Inf threshold, so `equals: NaN`
+    never holds and `not_equals: .inf` always does: a rule that cannot mean
+    anything is refused when it is loaded, not evaluated. Non-finite is what
+    `_to_comparable` reads as NaN / ±inf (`.nan`, `"Infinity"`, `1e999`,
+    an int past float range), the same reading the evaluation uses."""
+    if op not in _EQUALITY_OPERATORS or not _may_name_threshold(target):
+        return None
+    items = value if op == "one_of" and isinstance(value, list) else [value]
+    bad = [v for v in items if not isinstance(v, bool)
+           and isinstance(_to_comparable(v), float) and not math.isfinite(_to_comparable(v))]
+    if not bad:
+        return None
+    return (f"`{prefix}operator: {op}` on {target!r}: {', '.join(_short(v) for v in bad)} is not a "
+            "finite number, and a threshold the exporter serves always is one (the rule would "
+            f"{'never' if op != 'not_equals' else 'always'} hold) — name a finite value")
+
+
 def _rule_problem(i: int, r: Any) -> Optional[str]:
     """Why rule *i* cannot be read as written, or None."""
     if not isinstance(r, dict):
@@ -310,9 +353,10 @@ def _rule_problem(i: int, r: Any) -> Optional[str]:
     if not isinstance(excl, list) or not all(isinstance(t, str) for t in excl):
         return (f"{label}: `exclude_tenants` must be a list of tenant ids, got {excl!r} "
                 "(a single id is still a list: `[t1]`)")
+    op = str(r.get("operator", "required"))
     problem = (_target_problem(target, "target")
-               or _value_problem(str(r.get("operator", "required")), "value" in r,
-                                 r.get("value"), ""))
+               or _value_problem(op, "value" in r, r.get("value"), "")
+               or _non_finite_problem(target, op, r.get("value"), ""))
     if problem:
         return f"{label}: {problem}"
     if "when" in r:
@@ -333,7 +377,8 @@ def _rule_problem(i: int, r: Any) -> Optional[str]:
             problem = (f"`when.target` {w['target']!r} is a wildcard, and a wildcard `when` "
                        f"supports only `required` / `forbidden`: `when.operator: {op}` would "
                        "compare a set of keys with one value, never hold, and skip the rule")
-        problem = problem or _value_problem(op, "value" in w, w.get("value"), "when.")
+        problem = (problem or _value_problem(op, "value" in w, w.get("value"), "when.")
+                   or _non_finite_problem(w["target"], op, w.get("value"), "when."))
         if problem:
             return f"{label}: {problem}"
     return None
@@ -435,7 +480,10 @@ def _to_comparable(value: Any) -> Union[float, str]:
         except ValueError:
             pass
         # Try duration
-        secs = parse_duration_seconds(value)
+        try:
+            secs = parse_duration_seconds(value)
+        except OverflowError:  # a duration past float range: as an int past it
+            return math.inf
         if secs is not None:
             return float(secs)
     return str(value)

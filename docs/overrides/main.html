@@ -1,0 +1,22 @@
+{#-
+  The docs site's one third-party script (#4868 P2): mermaid, pinned to an
+  exact version and checked by the browser against its hash (Subresource
+  Integrity), so a changed or swapped file does not run. Material for MkDocs
+  uses this mermaid when it is already defined, instead of loading its own.
+  Known limit: when this file fails its hash or does not load, Material loads
+  its own mermaid@11 from unpkg (major only, no hash).
+
+  To upgrade: take dist/mermaid.min.js from the npm tarball
+  (`npm pack mermaid@<version>`), and set the version and
+  "sha384-" + base64(sha384(file)) below in one change.
+  tests/shared/test_docs_third_party_scripts.py checks the shape;
+  docs/internal/toolchain-versions.md lists this file as the version's SSOT.
+-#}
+{% extends "base.html" %}
+
+{% block scripts %}
+  {{ super() }}
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js"
+    integrity="sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO"
+    crossorigin="anonymous"></script>
+{% endblock %}

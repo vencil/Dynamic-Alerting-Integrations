@@ -207,17 +207,21 @@ def _require_bundler() -> None:
     pytest.skip(msg)
 
 
+_REGISTRY = "tools:\n- key: tool\n  file: tools/portal/src/main.jsx\n"
+
+
 def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/tool.jsx';\n",
                     files: dict[str, str] | None = None, node_modules: bool = True,
                     repo_files: dict[str, str | bytes] | None = None,
-                    links: dict[str, Path] | None = None) -> Path:
+                    links: dict[str, Path] | None = None,
+                    registry: str = _REGISTRY) -> Path:
     """A repo root holding a one-tool portal built by the real build.mjs: the
     registry's one tool is src/main.jsx, which imports src/tool.jsx (which
     imports src/data.json; a test may replace it with a file that has no
     default export), and every generated entry imports
     entries/mount-tool.jsx, which here starts with *entry_imports*. *repo_files* are written relative to the repo root
     (outside the portal); *links* are symlinks under the portal (relative
-    path → target)."""
+    path → target); *registry* is docs/assets/tool-registry.yaml."""
     root = tmp_path / "repo"
     portal = root / "tools" / "portal"
     (portal / "entries").mkdir(parents=True)
@@ -227,8 +231,7 @@ def _portal_fixture(tmp_path: Path, *, entry_imports: str = "import './../src/to
     if node_modules:
         symlink_or_skip(_PORTAL / "node_modules", portal / "node_modules", target_is_directory=True)
     (root / "docs" / "assets").mkdir(parents=True)
-    (root / "docs" / "assets" / "tool-registry.yaml").write_text(
-        "tools:\n- key: tool\n  file: tools/portal/src/main.jsx\n", encoding="utf-8")
+    (root / "docs" / "assets" / "tool-registry.yaml").write_text(registry, encoding="utf-8")
     (portal / "entries" / "mount-tool.jsx").write_text(
         entry_imports + "export function mountTool() {}\n", encoding="utf-8")
     base = {
@@ -286,7 +289,8 @@ def test_a_clean_bundle_passes_though_unshipped_files_carry_codenames(
     _use_fixture(monkeypatch, _portal_fixture(tmp_path))
     rc, out = _layer1(monkeypatch, capsys, "--ci")
     assert rc == 0, out
-    assert "in 4 file(s)" in out, out   # mount-tool.jsx, main.jsx, tool.jsx, data.json
+    # mount-tool.jsx, main.jsx, tool.jsx, data.json, and the registry (#4850)
+    assert "in 5 file(s)" in out, out
 
 
 @pytest.mark.parametrize("data,line", [
@@ -963,6 +967,193 @@ def test_layer2_inputs_that_cannot_be_listed_are_exit_2(tmp_path, monkeypatch, c
     assert rc == 2 and "was not scanned" in out, out
 
 
+# ── the tool registry's published text (#4850) ─────────────────────────────
+
+# One tool with every field the build publishes and some it does not, the
+# Hub's two sections; a test puts a codename in one place (@@).
+_REG = """\
+# a comment the build drops: @c
+tools:
+- key: tool
+  file: tools/portal/src/main.jsx
+  shell: plain-@s
+  appears_in: [docs/x.md, '@a']
+  title: {en: 'Tool @t', zh: '工具'}
+  desc:
+    en: >-
+      Checks the
+      config @d
+    zh: 檢查
+  audience: [tenant]
+  icon: wrench
+  tags: {en: [yaml, '@g'], zh: [YAML]}
+  journey_phase: configure
+icons:
+  wrench: '🔧 @i'
+roles:
+- role: tenant
+  icon: '👥'
+  title: {en: 'Tenant @r', zh: 租戶}
+  tasks:
+  - tool: tool
+    label: {en: 'Do it @l', zh: 做}
+"""
+_MARKS = ("@c", "@s", "@a", "@t", "@d", "@g", "@i", "@r", "@l")
+
+
+def _reg(mark: str | None) -> str:
+    text = _REG.replace(mark, "PR-12") if mark else _REG
+    for m in _MARKS:
+        text = text.replace(" " + m, "").replace("-" + m, "").replace(m, "x")
+    return text
+
+
+@pytest.mark.parametrize("mark,line", [
+    ("@t", 7),     # a tool's title
+    ("@d", 11),    # a folded desc, at its own line
+    ("@g", 15),    # a tag
+    ("@i", 18),    # icons:
+    ("@r", 22),    # roles: a role's title
+    ("@l", 25),    # roles: a task's label
+])
+def test_a_codename_in_a_published_registry_field_is_caught(tmp_path, monkeypatch, capsys,
+                                                            mark, line):
+    _require_bundler()
+    _use_fixture(monkeypatch, _portal_fixture(tmp_path, registry=_reg(mark)))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 1, out
+    assert f"docs/assets/tool-registry.yaml:{line}: [PR-N internal id] 'PR-12'" in out, out
+
+
+@pytest.mark.parametrize("mark", ["@c", "@s", "@a"])
+def test_what_the_build_does_not_publish_is_not_read(tmp_path, monkeypatch, capsys, mark):
+    """A comment, ``shell:`` and ``appears_in:`` never leave the build: a
+    codename there is not a leak (nor is the ``file:`` path)."""
+    _require_bundler()
+    _use_fixture(monkeypatch, _portal_fixture(tmp_path, registry=_reg(mark)))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+
+
+def test_the_registry_published_fields_are_the_builds(tmp_path):
+    """The fields read are the ones publicRegistry returns, asked of node:
+    the registry's published text holds the tool's PUBLIC_FIELDS and the
+    HUB_SECTIONS, and nothing the build keeps to itself."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path, registry=_reg(None))
+    registry, published = ccl.published_registry(root / "tools" / "portal")
+    assert registry == (root / "docs" / "assets" / "tool-registry.yaml").resolve()
+    assert set(published) == {"tools", "icons", "roles"}
+    assert set(published["tools"][0]) == {"key", "title", "desc", "audience", "icon",
+                                          "tags", "journey_phase"}
+
+
+def test_registry_published_nodes_reads_only_the_published_scalars():
+    text = "tools:\n- key: k\n  file: PR-1\n  title: Wave 2\n# C-8\n"
+    nodes = ccl.registry_published_nodes(text, {"tools": [{"key": "k", "title": "Wave 2"}]})
+    assert sorted((ln, t) for ln, _e, t in nodes) == [(1, "tools"), (2, "k"), (2, "key"),
+                                                     (4, "Wave 2"), (4, "title")]
+
+
+def test_a_scalar_js_yaml_reads_as_a_string_is_read():
+    """PyYAML reads ``yes`` as a bool, js-yaml (the build) as a string: the
+    build decides what is published text."""
+    nodes = ccl.registry_published_nodes("t: yes\n", {"t": "yes"})
+    assert [t for _l, _e, t in nodes] == ["t", "yes"]
+
+
+@pytest.mark.parametrize("text,published", [
+    # a merge key: the published `title` stands nowhere in the YAML walk
+    ("base: &b {title: x}\ntools:\n- <<: *b\n  key: k\n",
+     {"tools": [{"key": "k", "title": "x"}]}),
+    ("a: 1\n---\nb: 2\n", {"a": 1}),
+])
+def test_a_registry_the_walk_does_not_cover_is_no_verdict(text, published):
+    with pytest.raises(ValueError):
+        ccl.registry_published_nodes(text, published)
+
+
+def test_a_registry_the_build_refuses_is_exit_2(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    _use_fixture(monkeypatch, _portal_fixture(
+        tmp_path, registry="tools:\n- key: tool\n  file: tools/portal/src/gone.jsx\n"))
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 2 and "was not scanned" in out, out
+
+
+_PUBLIC_REGISTRY_DEF = "export function publicRegistry(tools, sections = {}) {\n"
+
+
+@pytest.mark.parametrize("layer", ["layer1", "layer2"])
+def test_a_registry_whose_published_text_cannot_be_read_is_exit_2(
+        tmp_path, monkeypatch, capsys, layer):
+    """Only the published-registry driver fails: the bundle still lists its
+    inputs (build.mjs --inputs never calls publicRegistry), so this guards the
+    registry step itself, which the build-refuses case above cannot (its
+    bundle step fails first). Skipping the registry instead would leave its
+    published text unscanned and pass."""
+    _require_bundler()
+    root = _portal_fixture(tmp_path)
+    entries = root / "tools" / "portal" / "registry-entries.mjs"
+    text = entries.read_text(encoding="utf-8")
+    assert text.count(_PUBLIC_REGISTRY_DEF) == 1, "publicRegistry's signature moved"
+    entries.write_text(text.replace(
+        _PUBLIC_REGISTRY_DEF,
+        _PUBLIC_REGISTRY_DEF + "  throw new Error('publicRegistry refused (test)');\n"),
+        encoding="utf-8")
+    if layer == "layer1":
+        _use_fixture(monkeypatch, root)
+        rc, out = _layer1(monkeypatch, capsys, "--ci")
+    else:
+        rc, out = _layer2(monkeypatch, capsys, root)
+    assert rc == 2, out
+    assert "the tool registry's published text was not scanned" in out, out
+    assert "publicRegistry refused (test)" in out, out
+
+
+def test_layer2_reads_the_registry_published_text(tmp_path, monkeypatch, capsys):
+    _require_bundler()
+    rc, out = _layer2(monkeypatch, capsys,
+                      _portal_fixture(tmp_path, registry=_reg("@t").replace("PR-12", "Track A")))
+    assert rc == 1 and "docs/assets/tool-registry.yaml:7:" in out, out
+
+
+#: ``Track F``: the glossary's ``Track {X}`` template knows it, Layer 1's
+#: PATTERNS (``Track [A-E]``) do not; the folded desc splits it over two lines.
+_LAYER2_ONLY = "Track F"
+
+
+def test_layer2_only_name_split_by_a_fold_is_caught_by_layer2(tmp_path, monkeypatch, capsys):
+    """#4880: whether a folded scalar's joined value is read was judged with
+    Layer 1's scan_line, so a name only Layer 2's glossary knows, split over
+    two lines, was read by neither layer. Layer 2 judges with its own."""
+    _require_bundler()
+    assert not ccl.scan_line(_LAYER2_ONLY), "Layer 1 learned it: pick another name"
+    registry = _reg(None).replace("      Checks the\n      config\n",
+                                  "      Checks the Track\n      F config\n")
+    assert registry != _reg(None), "the fixture's folded desc moved"
+    root = _portal_fixture(tmp_path, registry=registry)
+    rc, out = _layer2(monkeypatch, capsys, root)
+    assert rc == 1, out
+    # the folded value is reported where the scalar starts (its `>-` line)
+    assert "docs/assets/tool-registry.yaml:9: 'Track F' matches [Track {X}]" in out, out
+    _use_fixture(monkeypatch, root)
+    rc, out = _layer1(monkeypatch, capsys, "--ci")
+    assert rc == 0, out
+
+
+@pytest.mark.parametrize("scanner,joined", [
+    (None, False),                                   # Layer 1: no hit anywhere
+    (lambda t: {m.group(0) for m in re.finditer(r"Track [A-Z]", t)}, True),
+])
+def test_the_folded_value_is_judged_with_the_callers_scanner(scanner, joined):
+    body = "desc: >\n  the Track\n  F config\n"
+    nodes = ccl.yaml_string_nodes(body, scan=scanner)
+    assert any(t.strip() == "the Track F config" for _l, _e, t in nodes) is joined, nodes
+    # each source line is a node whichever scanner judges the fold
+    assert [t for ln, _e, t in nodes if ln in (2, 3)] == ["  the Track", "  F config"], nodes
+
+
 # ── no verdict ─────────────────────────────────────────────────────────────
 
 _ENV = {k: v for k, v in os.environ.items()
@@ -1094,8 +1285,9 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                       "a/b.mdown", "a/b.MKDN", "a/b.mkd"]
         elif entry == ccl.PORTAL_ROOT:
             probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
+                      "docs/assets/tool-registry.yaml",
                       f"{entry}/entries/probe.jsx", f"{entry}/src/probe.tsx",
-                      "docs/assets/jsx-loader.html", "docs/assets/probe.html",
+                      "docs/assets/jsx-loader.html", "docs/assets/probe.html", "docs/assets/x/probe.html",
                       "docs/interactive/index.html", "docs/interactive/x/probe.html"]
         elif entry == ccl.DATOOLS_HELP_ROOT:
             probes = [f"{entry}/probe.py", f"{entry}/ops/probe.py", f"{entry}/dx/probe.py",
@@ -1114,7 +1306,7 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                     "components/x/third_party/y/README.md",
                     "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
                     "tools/portal/srcx/a.jsx", "docs/assets/tool-registry.json",
-                    "docs/assets/x/probe.html", "docs/assetsx/a.html",
+                    "docs/assetsx/a.html",
                     "docs/interactivex/a.html", "scripts/tools/metric_labels.json",
                     "scripts/tools/ops/metric_observed_map.yaml", "scripts/ops/x.py"):
         assert not pat.search(outside), f"{hook_id}: {outside}"
@@ -1170,8 +1362,8 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     # check_portal_asset_shipping.scan_files reads, by its own output.
     pages = {p.relative_to(root).as_posix() for p in ccl._asset_shipping.scan_files(root)
              if p.suffix in ccl.PORTAL_PAGE_SUFFIXES}
-    assert pages == {"docs/assets/jsx-loader.html", "docs/interactive/index.html",
-                     "docs/interactive/t/a.html"}, pages
+    assert pages == {"docs/assets/jsx-loader.html", "docs/assets/sub/x.html",
+                     "docs/interactive/index.html", "docs/interactive/t/a.html"}, pages
     assert pages == {n for n in names if ccl.is_scope_page(n)}
     for hook_id in HOOK_IDS:
         pat = _hook_files_regex(hook_id)
@@ -1210,3 +1402,11 @@ def test_a_yaml_key_written_twice_is_not_read():
     value."""
     with pytest.raises(ValueError, match="(?i)duplicate"):
         ccl.yaml_string_nodes("t: fine\nt: Wave 2\n")
+
+
+def test_an_unfit_html_tokenizer_is_no_verdict(monkeypatch):
+    """The page reader refusing this Python's html.parser (#4867) is
+    PortalParseUnavailable — exit 2 by the caller's own path, not a crash."""
+    monkeypatch.setattr(ccl._asset_shipping, "_tokenizer_ok", False)
+    with pytest.raises(ccl.PortalParseUnavailable, match="html.parser"):
+        ccl._loaded_data_files([], [])
