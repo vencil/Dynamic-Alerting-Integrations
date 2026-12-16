@@ -91,6 +91,11 @@ _CSP_ALLOWED = {
     "img-src": {"'self'", "data:"},
 }
 _CSP_DEFAULT_ALLOWED = {"'self'", "'none'"}
+# Directives that do not fall back to default-src (CSP Level 3: they are not
+# fetch directives), so leaving one out allows anything: each must be present.
+# The portal sets no <base>, so base-uri admits only 'none' (#4881).
+_CSP_NO_FALLBACK = ("base-uri", "form-action", "frame-ancestors")
+_CSP_ALLOWED["base-uri"] = {"'none'"}
 _CSP_SOURCE_DIRECTIVES = frozenset({
     "default-src", "script-src", "script-src-elem", "script-src-attr", "style-src",
     "style-src-elem", "style-src-attr", "img-src", "font-src", "connect-src", "media-src",
@@ -154,6 +159,9 @@ def policy_violations(value: str) -> list[str]:
                 out.append(f"{name} allows {extra}, not in the allowlist")
     if "default-src" not in seen:
         out.append("no default-src: every directive it does not name is unrestricted")
+    for name in _CSP_NO_FALLBACK:
+        if name not in seen:
+            out.append(f"no {name}: it does not fall back to default-src, so leaving it out allows anything")
     return out
 
 
@@ -326,7 +334,8 @@ def test_no_recognisable_load_in_the_built_bundles_is_off_the_list() -> None:
 # --------------------------------------------------------------------------
 
 _GOOD = ("default-src 'self'; script-src 'self' 'unsafe-inline' " + " ".join(sorted(_CDN_SOURCES))
-         + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'self'")
+         + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'self'"
+         + "; base-uri 'none'; form-action 'self'")
 
 
 def _server(header_lines: str, locations: str = "location / { try_files $uri /index.html; }") -> str:
@@ -364,8 +373,16 @@ def _csp(policy: str, extra: str = "") -> str:
      _csp(_GOOD.replace("script-src", "script-src https://*.cloudflare.com")), "not in the allowlist"),
     ("bare scheme", _csp(_GOOD.replace("img-src", "img-src https:")), "not in the allowlist"),
     ("star", _csp(_GOOD + "; font-src *"), "not in the allowlist"),
-    ("base-uri / form-action",
-     _csp(_GOOD + "; base-uri https://b.example; form-action https://f.example"), "base-uri allows"),
+    ("base-uri off the list", _csp(_GOOD.replace("base-uri 'none'", "base-uri https://b.example")),
+     "base-uri allows"),
+    ("base-uri 'self': the portal sets no <base>",
+     _csp(_GOOD.replace("base-uri 'none'", "base-uri 'self'")), "base-uri allows"),
+    ("form-action off the list", _csp(_GOOD.replace("form-action 'self'", "form-action https://f.example")),
+     "form-action allows"),
+    # These three do not fall back to default-src: leaving one out allows anything.
+    ("no base-uri", _csp(_GOOD.replace("; base-uri 'none'", "")), "no base-uri"),
+    ("no form-action", _csp(_GOOD.replace("; form-action 'self'", "")), "no form-action"),
+    ("no frame-ancestors", _csp(_GOOD.replace("; frame-ancestors 'self'", "")), "no frame-ancestors"),
     ("fenced-frame-src", _csp(_GOOD + "; fenced-frame-src https://e.example"), "fenced-frame-src allows"),
     ("connect-src off the list", _csp(_GOOD + "; connect-src 'self' https://api.example"), "connect-src allows"),
     ("the cdnjs React path this portal used to allow",
