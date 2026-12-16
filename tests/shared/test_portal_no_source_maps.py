@@ -4,7 +4,8 @@ The one-shot build (``npm run build``) is what every consumer ships: the
 da-portal image copies ``docs/assets/dist/`` whole, and the Pages deploy
 publishes it. A source map there publishes the portal source, comments
 included, so the owner ruled (2026-12-15) that none ships: ``build.mjs``
-writes maps only in watch mode.
+writes maps only in watch mode or on ``--sourcemap`` (a debug rebuild from
+a tag, never shipped).
 
 Checked on the build output, not on ``build.mjs``'s text: every esbuild
 setting that emits a map leaves one of two traces, and this reads both —
@@ -15,13 +16,16 @@ a ``*.map`` file (``linked``, ``external``, ``both``) or a
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
 _DIST = _REPO / "docs" / "assets" / "dist"
 _MARKER = "sourceMappingURL"
+_CI = _REPO / ".github" / "workflows" / "ci.yml"
 
 
 def source_map_traces(dist: Path) -> list[str]:
@@ -47,8 +51,51 @@ def test_the_built_bundles_ship_no_source_map() -> None:
         pytest.skip("docs/assets/dist is not built (make portal-build); CI checks it in Portal Tests")
     traces = source_map_traces(_DIST)
     assert not traces, (
-        "the one-shot build ships source maps (build.mjs: maps are for --watch only, #4868):\n  "
+        "the one-shot build ships source maps (build.mjs: maps are for --watch and --sourcemap only, #4868):\n  "
         + "\n  ".join(traces))
+
+
+def test_portal_tests_runs_the_guard_on_its_build() -> None:
+    """The guard only bites where dist was just built: the Portal Tests job.
+    That step picks tests by name (``-k``), so a rename would drop the guard
+    from CI with the step still green; pin that the selection still names it."""
+    job = yaml.safe_load(_CI.read_text(encoding="utf-8"))["jobs"]["portal-tests-run"]
+    runs = [(i, st) for i, st in enumerate(job["steps"])
+            if "test_portal_no_source_maps.py" in st.get("run", "")]
+    assert len(runs) == 1, "Portal Tests must run tests/shared/test_portal_no_source_maps.py exactly once"
+    i, step = runs[0]
+    assert step.get("env", {}).get("PORTAL_DIST_REQUIRED") == "1", "a missing dist must fail there, not skip"
+    assert any(st.get("run", "").strip() == "npm run build" for st in job["steps"][:i]), (
+        "the step must come after the portal build")
+    # A failure that cannot fail the job is no guard.
+    for where, body in (("job", job), ("step", step)):
+        assert "continue-on-error" not in body and "if" not in body, (
+            f"the {where} must not carry continue-on-error or if:")
+    # `|| true` swallows the exit code; so does a pipe (`| tee`), since the
+    # step's shell has no pipefail.
+    assert "|" not in step["run"], "the step must not pipe or `||` the pytest exit code away"
+    # pytest uses the last -k; read every spelling (-k x, -k=x, -kx).
+    sel = [k.strip("'\"") for k in re.findall(r"(?<!\S)-k(?:\s+|=)?(\S+)", step["run"])]
+    assert "--deselect" not in step["run"], "the step must not deselect tests"
+    if sel:
+        assert sel[-1] in test_the_built_bundles_ship_no_source_map.__name__, (
+            f"-k {sel[-1]} no longer selects test_the_built_bundles_ship_no_source_map")
+
+
+# What builds the dist that ships, and the files that could pass it a flag.
+_SHIPPING_BUILDS = ("components/da-portal/Dockerfile", ".github/workflows/mkdocs-deploy.yaml",
+                    "Makefile", "tools/portal/package.json")
+
+
+def test_no_shipping_build_asks_for_source_maps() -> None:
+    """``--sourcemap`` is for a debug rebuild from a tag. The dist guard reads
+    only the Portal Tests build, so a consumer that passed the flag
+    (``npm run build -- --sourcemap``, or a package.json script that does)
+    would ship maps with CI green."""
+    bad = [f"{rel}:{n}: {line.strip()}" for rel in _SHIPPING_BUILDS
+           for n, line in enumerate((_REPO / rel).read_text(encoding="utf-8").splitlines(), 1)
+           if "--sourcemap" in line]
+    assert not bad, "a shipping build passes --sourcemap:\n  " + "\n  ".join(bad)
 
 
 # (files to write, the traces that must be reported): each esbuild sourcemap

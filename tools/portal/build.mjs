@@ -23,6 +23,9 @@
  * Usage:
  *   node build.mjs              # one-shot build (CI)
  *   node build.mjs --watch      # watch mode (dev; a registry edit needs a restart)
+ *   node build.mjs --sourcemap  # one-shot build plus external *.js.map: to
+ *                               # debug a shipped version, rebuild from its
+ *                               # tag (#4868); never ship it
  *   node build.mjs --inputs [file.jsx ...]
  *                               # build in memory (nothing written) and print
  *                               # the metafile's input paths as JSON, absolute;
@@ -121,7 +124,7 @@ async function writeRegistryJson(tools) {
  * The esbuild options for *entryPoints* ({name: path}); one definition for
  * the build and --inputs.
  */
-function buildConfig(entryPoints, tools, { watch = false } = {}) {
+function buildConfig(entryPoints, tools, { watch = false, debugMaps = false } = {}) {
   // Named `config` on purpose: tests/lint/test_lint_jsx_syntax.py reads this
   // literal's keys (nothing may override TRANSFORM_OPTIONS, spread last).
   const config = {
@@ -130,12 +133,17 @@ function buildConfig(entryPoints, tools, { watch = false } = {}) {
     outdir: DIST_DIR,
     splitting: true,
     platform: 'browser',
-    // Source maps only in watch mode (dev). A one-shot build is what ships
-    // (da-portal image, Pages deploy), and a map there would publish the
-    // portal source and its comments verbatim (#4868, owner ruling
-    // 2026-12-15). Guarded on the built output by
+    // Source maps only in watch mode (dev) or on --sourcemap. A plain
+    // one-shot build is what ships (da-portal image, Pages deploy), and a
+    // map there would publish the portal source and its comments verbatim
+    // (#4868, owner ruling 2026-12-15). Guarded on the built output by
     // tests/shared/test_portal_no_source_maps.py.
-    sourcemap: watch ? 'linked' : false,
+    // --sourcemap is for debugging a shipped version: rebuild from its tag.
+    // 'external' writes the maps without a sourceMappingURL comment, so
+    // each .js matches the shipped one but for the 8-character hashes in
+    // chunk names, which the map setting changes (same length: a shipped
+    // stack trace's line:column holds); load a map into DevTools by hand.
+    sourcemap: watch ? 'linked' : (debugMaps ? 'external' : false),
     // React + ReactDOM are bundled, not loaded from a CDN: with
     // `splitting: true` they land in one chunk that every tool's entry
     // imports, so a page needs no import map and no global React.
@@ -263,13 +271,24 @@ function tailwindWatchPlugin() {
 /** The flags that choose what a run does; at most one may be given. */
 const MODE_FLAGS = ['--inputs', '--externals', '--tailwind-baseline'];
 
+/** Every flag the build reads; any other `--` argument is refused. */
+const KNOWN_FLAGS = new Set([...MODE_FLAGS, '--watch', '--sourcemap']);
+
 async function main() {
+  // A misspelt flag (`--source-map`) would otherwise build without what it
+  // asked for and exit 0.
+  const unknown = process.argv.slice(2).filter((a) => a.startsWith('--') && !KNOWN_FLAGS.has(a));
+  if (unknown.length) {
+    console.error(`[portal-build] unknown flag(s): ${unknown.join(' ')} (known: ${[...KNOWN_FLAGS].join(' ')})`);
+    process.exit(2);
+  }
   const modes = MODE_FLAGS.filter((f) => process.argv.includes(f));
   if (modes.length > 1) {
     console.error(`[portal-build] ${modes.join(' and ')} each choose what to do: give one`);
     process.exit(2);
   }
   const watch = process.argv.includes('--watch');
+  const debugMaps = process.argv.includes('--sourcemap');
   const tools = await loadRegistry();
 
   if (process.argv.includes('--tailwind-baseline')) {
@@ -300,7 +319,7 @@ async function main() {
   await cleanDist();
   await mkdir(DIST_DIR, { recursive: true });
 
-  const config = buildConfig(registryEntryPoints(tools), tools, { watch });
+  const config = buildConfig(registryEntryPoints(tools), tools, { watch, debugMaps });
 
   console.log(`[portal-build] Bundling ${tools.length} registry tools:`);
   for (const t of tools) {
