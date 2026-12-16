@@ -252,13 +252,21 @@ _C0_AND_SPACE = "".join(map(chr, range(0x21)))
 # Attributes whose value is a URL a browser follows (navigates, submits,
 # frames): a `javascript:` URL in one of them runs.
 _URL_ATTRS = frozenset({"href", "src", "action", "formaction", "xlink:href"})
+# SVG animation elements and the attributes that hold the values they set:
+# animating a link's `href` to `javascript:…` runs it when the link is
+# clicked (measured: Chrome 158, `values="javascript:…"`). A value list
+# (`values="#;javascript:…"`) can hold it at any position, so the whole value
+# is read.
+_ANIMATION_TAGS = frozenset({"animate", "set"})
+_ANIMATION_VALUE_ATTRS = frozenset({"to", "from", "by", "values"})
 
 
-def _runs_or_renders(name: str, value: str) -> bool:
+def _runs_or_renders(tag: str, name: str, value: str) -> bool:
     """True for an attribute value the browser executes or renders as a
     document: an event handler (every one is named `on…`; a non-standard
     `on…` name is read too), `srcdoc`, or a `javascript:` URL in an attribute
-    the browser follows (:data:`_URL_ATTRS`). The scheme is read as a browser
+    the browser follows (:data:`_URL_ATTRS`), or a value an SVG animation
+    element sets (:data:`_ANIMATION_VALUE_ATTRS`). The scheme is read as a browser
     reads it: leading C0 controls and spaces are dropped, tabs and newlines
     inside it ignored, case ignored.
 
@@ -267,6 +275,8 @@ def _runs_or_renders(name: str, value: str) -> bool:
     the script, which this gate does not trace; write such markup in the
     script itself, where it is read."""
     if name.startswith("on") or name == "srcdoc":
+        return True
+    if tag in _ANIMATION_TAGS and name in _ANIMATION_VALUE_ATTRS:
         return True
     if name not in _URL_ATTRS:
         return False
@@ -307,7 +317,7 @@ class _PageReader(HTMLParser):
         # Only those: any other value (`title`, `alt`, `data-*`) is text the
         # browser never fetches from, and its decoded `<link …>` would be a
         # load no EXEMPTION can clear.
-        self.scripts.extend(v for n, v in attrs if v and _runs_or_renders(n, v))
+        self.scripts.extend(v for n, v in attrs if v and _runs_or_renders(tag, n, v))
         if tag == "script":
             self._in_script = True
             self.scripts.append("")

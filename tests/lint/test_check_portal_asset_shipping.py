@@ -424,6 +424,23 @@ class TestPageMarkupIsTokenized:
                      id="javascript-url-with-a-newline-inside-the-scheme"),
         pytest.param('<form action="javascript:fetch(&quot;tokens.css&quot;)"></form>',
                      id="javascript-url-in-form-action"),
+        pytest.param('<iframe src="javascript:fetch(&quot;tokens.css&quot;)"></iframe>',
+                     id="javascript-url-in-iframe-src"),
+        pytest.param('<button formaction="javascript:fetch(&quot;tokens.css&quot;)">x</button>',
+                     id="javascript-url-in-formaction"),
+        pytest.param('<svg><a xlink:href="javascript:fetch(&quot;tokens.css&quot;)"></a></svg>',
+                     id="javascript-url-in-svg-xlink-href"),
+        pytest.param('<a href="java&#13;script:fetch(&quot;tokens.css&quot;)">x</a>',
+                     id="javascript-url-with-a-carriage-return-inside-the-scheme"),
+        pytest.param('<svg><a><animate attributeName="href" '
+                     'values="javascript:fetch(&quot;tokens.css&quot;)"/></a></svg>',
+                     id="svg-animate-values"),
+        pytest.param('<svg><a><set attributeName="href" '
+                     'to="javascript:fetch(&quot;tokens.css&quot;)"/></a></svg>',
+                     id="svg-set-to"),
+        pytest.param('<svg><a><animate attributeName="href" '
+                     'values="#;javascript:fetch(&quot;tokens.css&quot;)"/></a></svg>',
+                     id="svg-animate-values-second-item"),
     ])
     def test_a_value_the_browser_runs_is_decoded_and_read(self, markup):
         urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
