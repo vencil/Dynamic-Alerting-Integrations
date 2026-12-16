@@ -52,7 +52,8 @@ def _pinned_sha() -> str:
 
 def _run(tmp_path: Path, script: str, env: dict, gh: str | None = None,
          go: str | None = None, pin: str | None = None,
-         git: str | None = None) -> tuple[int, dict, str]:
+         git: str | None = None,
+         head: str | None = None) -> tuple[int, dict, str]:
     work = tmp_path / "work"
     (work / ".github").mkdir(parents=True)
     (work / ".github/bench-reference.yaml").write_text(
@@ -60,7 +61,7 @@ def _run(tmp_path: Path, script: str, env: dict, gh: str | None = None,
     bindir = tmp_path / "bin"
     bindir.mkdir()
     calls = tmp_path / "calls.log"
-    for tool, body in (("gh", gh), ("go", go), ("git", git)):
+    for tool, body in (("gh", gh), ("go", go), ("git", git), ("head", head)):
         if body is not None:
             stub = bindir / tool
             stub.write_text("#!/usr/bin/env bash\n"
@@ -154,6 +155,20 @@ def test_the_self_test_uses_main_tip_under_the_pr(tmp_path) -> None:
     assert out["kind"] == "self-test" and out["sha"] == _SHA_MB, out
     assert out["pinned_sha"] == _pinned_sha(), out
     assert "gh " not in log, f"the self-test must not need the API:\n{log}"
+
+
+@needs_bash
+def test_the_resolver_takes_first_lines_without_a_head_pipe(tmp_path) -> None:
+    """#4889: `printf … | head -n1` under pipefail lost a race now and then —
+    bash's printf writes line by line, `head` exits after line 1, the next
+    write is a SIGPIPE and the step ends rc 141. The race cannot be forced, so
+    the stub makes any `head` fail: the resolver must not pipe into it."""
+    rc, out, log = _run(tmp_path, _step("Resolve the reference version")["run"],
+                        {"SELF_TEST": "true"}, git=_commit(_SHA_MB, "d" * 40),
+                        gh="exit 99\n", head="exit 141\n")
+    assert rc == 0, log
+    assert out["sha"] == _SHA_MB and out["pinned_sha"] == _pinned_sha(), out
+    assert "head " not in log, log
 
 
 @needs_bash
