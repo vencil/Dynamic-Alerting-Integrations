@@ -20,8 +20,13 @@ package handler
 // and the declaration decodes the value once, checks it for that kind and
 // answers 400 naming the parameter before the gate and the handler run.
 // TestEveryPathParamIsDeclaredOnce (cmd/server) walks both routers and fails
-// on a parameter of a pattern without exactly one declaration, or a
-// declaration of a name the pattern does not have.
+// on a parameter of a pattern without exactly one declaration, a declaration
+// of a name the pattern does not have, a declaration after another
+// middleware (the /audit routes, whose bar must answer first, are listed
+// there with what runs before theirs), and a route with a * parameter.
+// Inside a router, reading a parameter no declaration accepted panics
+// (PathParam): a declaration missing, or placed after the gate that reads
+// it, is a 500 on every request, not an unchecked value.
 //
 // ⛔ The gate and the handler then read through PathParam(r, name) or
 // PathID(r) — never chi.URLParam, which forbidigo refuses in internal/handler
@@ -109,14 +114,19 @@ func (p *PathParamDecl) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // PathParam returns the path parameter name AcceptPathParam accepted for
-// this request. Every route declares each parameter of its pattern
-// (TestEveryPathParamIsDeclaredOnce); a handler called without the route — a
-// unit test calling it directly — reads chi's value, decoded and not checked
-// for any kind, but never one that could leave the directory it names a file
-// in ("" instead).
+// this request. Read inside a router — chi matched a route pattern — before
+// or without that declaration, it panics: the route is wrong, and "" would
+// not do, since a rule granting "*" lets "" through. Only a handler called
+// without a route — a unit test calling it directly — reads chi's value,
+// decoded and not checked for any kind, but never one that could leave the
+// directory it names a file in ("" instead).
 func PathParam(r *http.Request, name string) string {
 	if v, ok := r.Context().Value(pathParamKey{name}).(string); ok {
 		return v
+	}
+	if rc := chi.RouteContext(r.Context()); rc != nil && len(rc.RoutePatterns) > 0 {
+		panic(fmt.Sprintf("path parameter {%s} read on route %q before any handler.AcceptPathParam(%q, ...) accepted it",
+			name, rc.RoutePattern(), name))
 	}
 	v, err := decodedParam(r, name)
 	if err != nil || strings.Contains(v, "..") || strings.ContainsAny(v, `/\`) {

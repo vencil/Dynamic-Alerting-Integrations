@@ -143,7 +143,7 @@ func TestFullRouter_DiscoverMetrics_RBACBlocksCrossTenant(t *testing.T) {
 `)
 	r := chi.NewRouter()
 	r.Route("/api/v1/tenants/{id}", func(r chi.Router) {
-		r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
+		r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 			Get("/metrics", discoverRoute(deps))
 	})
 
