@@ -790,7 +790,8 @@ def _is_relabel_result(entry) -> bool:
     return (isinstance(entry, dict) and isinstance(entry.get("job_name"), str)
             and all(entry.get(k) is None or isinstance(entry.get(k), dict)
                     for k in ("target", "series"))
-            and (entry.get("problem") is None or isinstance(entry.get("problem"), str)))
+            and (entry.get("problem") is None or isinstance(entry.get("problem"), str))
+            and isinstance(entry.get("undecided"), list))
 
 
 def prometheus_relabel(text: "str | bytes", target: "dict[str, str]", metric: str,
@@ -799,11 +800,13 @@ def prometheus_relabel(text: "str | bytes", target: "dict[str, str]", metric: st
     its relabelling leaves on the discovered *target* and on a sample of
     *metric* scraped from it, as Prometheus' own scrape code computes them
     (``da-read prometheus-relabel``, #4883): ``{"job_name", "target",
-    "series", "problem"}``. The filtering steps (keep / drop / keepequal /
+    "series", "problem", "undecided"}``. The filtering steps (keep / drop / keepequal /
     dropequal) are left out, so the answer is what a target that survives
     them carries; a labelmap step that could map some other label name onto
-    one of *labels* is run on such a name too. A config ``prometheus``
-    refuses is refused (:class:`InputRefused`)."""
+    one of *labels* is run on such a name too, or, when da-read cannot build
+    one (a replacement with two references), the label is listed in
+    ``"undecided"``. A config ``prometheus`` refuses is refused
+    (:class:`InputRefused`)."""
     resolved = da_read_binary(binary)
     if isinstance(text, bytes):
         text = text.decode("utf-8")

@@ -97,6 +97,32 @@ func TestRelabelRunsPrometheusOwnSemantics(t *testing.T) {
 	}
 }
 
+// TestRelabelUndecided: a labelmap whose replacement joins two groups can
+// map an exported `x_pod_` onto pod; no name is built, so it is undecided.
+func TestRelabelUndecided(t *testing.T) {
+	r := runRelabelCase(t, relabelBase+"    metric_relabel_configs:\n      - action: labelmap\n"+
+		"        regex: 'x_(.*)_(.*)'\n        replacement: '$1$2'\n")
+	if strings.Join(r.Undecided, ",") != "job,namespace,pod" {
+		t.Fatalf("undecided %v", r.Undecided)
+	}
+	r = runRelabelCase(t, relabelBase+"    metric_relabel_configs:\n      - action: labelmap\n"+
+		"        regex: 'x_(.*)_(.*)'\n        replacement: 'k_$1$2'\n")
+	if len(r.Undecided) != 0 {
+		t.Fatalf("k_… cannot spell them: %v", r.Undecided)
+	}
+}
+
+// TestRelabelHonorLabelsIsNotProbedByIdentityMaps: a labelmap of every
+// exported name onto itself builds no probe, so with honor_labels the
+// verdict does not depend on it.
+func TestRelabelHonorLabelsIsNotProbedByIdentityMaps(t *testing.T) {
+	cfg := strings.Replace(relabelBase, "    relabel_configs:\n", "    honor_labels: true\n    relabel_configs:\n", 1)
+	r := runRelabelCase(t, cfg+"    metric_relabel_configs:\n      - action: labelmap\n        regex: '(.+)'\n")
+	if r.Series["namespace"] != "db-probe" || r.Series["pod"] != "probe-pod" {
+		t.Fatalf("series %v", r.Series)
+	}
+}
+
 // TestRelabelProvenance: a source label rewritten before the copy is what
 // the copy reads.
 func TestRelabelProvenance(t *testing.T) {

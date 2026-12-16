@@ -184,6 +184,12 @@ _EXTRA = {
     # #4883: the copy reads its source as an earlier step left it.
     "the pod's source rewritten before the copy": None,
     "the namespace's source rewritten before the copy": None,
+    # #4883 review: an exported `x_pod_` maps onto pod; da-read builds no
+    # name for two references, so the label is undecided — red.
+    "a labelmap joining two groups on the samples": (
+        "    metric_relabel_configs:\n      - action: labelmap\n"
+        "        regex: 'x_(.*)_(.*)'\n        replacement: '$1$2'\n",
+        "TENANT-POD"),
     # A Service label named `namespace` is legal; mapping Service labels
     # copies it over the target's.
     "Service labels mapped under a prefix": (
@@ -520,3 +526,38 @@ def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job()
     (keeping,) = gate.parse_scrape_jobs(_TENANT_JOB.replace(drop, ""))
     errors = gate.platform_scrape_contract([keeping, platform])
     assert [e for e in errors if e.startswith("PLATFORM-DOUBLE-SCRAPE")], errors
+
+
+# ── #4883 review: a copy whose regex fires only on some namespaces ─────────
+
+def _conditional_copy(keep: str, copy: str) -> str:
+    return (
+        "scrape_configs:\n"
+        f"  - job_name: \"{JOB}\"\n"
+        "    kubernetes_sd_configs:\n"
+        "      - role: endpointslice\n"
+        "    relabel_configs:\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        f"        action: keep\n        regex: '{keep}'\n"
+        "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
+        "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: tenant\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        f"        regex: '{copy}'\n        target_label: namespace\n"
+        "      - source_labels: [__meta_kubernetes_pod_name]\n"
+        "        target_label: pod\n")
+
+
+def test_a_copy_that_skips_some_kept_namespaces_is_red():
+    """Every namespace the job keeps not starting with db- gets no `namespace`."""
+    errors = gate.tenant_scrape_contract(
+        gate.parse_scrape_jobs(_conditional_copy(".+", "(db-.+)")), every_tenant_job=True)
+    assert any(e.startswith("TENANT-NAMESPACE") for e in errors), errors
+
+
+def test_a_copy_that_covers_every_kept_namespace_keeps_the_contract():
+    """The copy's regex is the keep's: every kept target has `namespace`."""
+    errors = gate.tenant_scrape_contract(
+        gate.parse_scrape_jobs(_conditional_copy("tenant-.+", "(tenant-.+)")), every_tenant_job=True)
+    assert not any(e.startswith("TENANT-NAMESPACE") for e in errors), errors

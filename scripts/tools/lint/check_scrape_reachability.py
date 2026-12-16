@@ -176,6 +176,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
+from _lib_validation import re2_fullmatch  # noqa: E402  (RE2 as Prometheus reads it)
 import _lib_metric_sources  # noqa: E402  (the family table, #1595 D1b)
 import _lib_consumer_read  # noqa: E402  (ADR-036 §12: prometheus.yml / manifests as their consumers read them)
 import _lib_cluster_identity  # noqa: E402  (the one reading of a Prometheus' cluster identity, #4097)
@@ -233,6 +234,11 @@ RELABEL_PROBE: dict[str, str] = {
     POD_NAME_META: "relabel-probe-pod",
     SERVICE_NAME_META: "relabel-probe-service",
 }
+#: Namespaces the probe is also run in when a job keeps them (#4883 review):
+#: a copy whose regex fires only on some namespaces (`regex: '(db-.+)'`)
+#: leaves the others without `namespace`, so a job is run in every one of
+#: these its namespace keep admits, plus an example of that keep's regex.
+RELABEL_PROBE_NAMESPACES = ("db-probe", "relabel-probe-ns")
 #: The metric name of the probe's sample (metric_relabel_configs run on it).
 RELABEL_PROBE_METRIC = "relabel_probe_metric"
 #: The labels the contracts read off the probe: each must come out as the
@@ -348,15 +354,9 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
     config Prometheus refuses raises ``_lib_consumer_read.ConsumerReadError``.
     """
     prom = _lib_consumer_read.prometheus_config(prom_yaml_text)
-    relabelled = _lib_consumer_read.prometheus_relabel(
-        prom_yaml_text, RELABEL_PROBE, RELABEL_PROBE_METRIC, list(RELABEL_COPIES))
     scrape_configs = prom.get("scrape_configs", []) or []
-    if [r["job_name"] for r in relabelled] != [sc.get("job_name") for sc in scrape_configs]:
-        raise _lib_consumer_read.ConsumerReadError(
-            "da-read prometheus-relabel answered for other scrape configs than "
-            "da-read prometheus read (an older da-read? rebuild it)")
     jobs: list[dict] = []
-    for sc, ran in zip(scrape_configs, relabelled):
+    for sc in scrape_configs:
         job = {
             "job": sc.get("job_name"),
             "static": bool(sc.get("static_configs")),
@@ -370,16 +370,18 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # "keep" / "drop" when a relabel step keeps or drops Services whose
             # platform scrape label is PLATFORM_SCRAPE_VALUE (#1425), else None
             "platform_label": None,
-            # The labels a sample scraped from RELABEL_PROBE carries once
-            # relabel_configs and metric_relabel_configs ran (#4883), or None
-            # when Prometheus drops the target (a bad __address__ …); read by
-            # copies(). `job` ← the Service name (#1425: platform alerts select
+            # Per probe namespace (_probe_namespaces), the labels a sample
+            # scraped from RELABEL_PROBE in it carries once relabel_configs
+            # and metric_relabel_configs ran (#4883) — "series", None when
+            # Prometheus drops the target (a bad __address__ …) — and the
+            # labels a labelmap may write that da-read could not probe
+            # ("undecided"); read by copies(). `job` ← the Service name (#1425: platform alerts select
             # up{job="<service>"}), `namespace` ← the target's (#4488: the
             # platform alerts group, join and annotate on it, as the
             # ServiceMonitor path writes it; #4763: where a tenant's exporters
             # are) and `pod` ← the target's Pod (#4763: which Pod in a shared
             # namespace is the tenant's).
-            "series": ran["series"],
+            "relabelled": [],
             # True when a `keepequal` keeps only the target whose __address__
             # port is the annotated scrape port (#3483: an endpoints-role job
             # otherwise scrapes each pod once per Service port)
@@ -497,16 +499,62 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             else:
                 job["label_rules"].append((action, src, mrc.get("regex", "(.*)")))
         jobs.append(job)
+    _run_relabelling(prom_yaml_text, jobs)
     return jobs
+
+
+def _probe_namespaces(job: dict) -> list[str]:
+    """The namespaces *job*'s relabelling is run in: those of
+    RELABEL_PROBE_NAMESPACES its namespace keep admits, and an example of the
+    keep's regex. With no keep, all of them; with a keep none of them meets
+    and no example derivable, the first (judged outside what it keeps)."""
+    regex = job["ns_keep_regex"]
+    if regex is None:
+        return list(RELABEL_PROBE_NAMESPACES)
+    found = [ns for ns in RELABEL_PROBE_NAMESPACES if re2_fullmatch(regex, ns)]
+    example = _regex_example(regex)
+    if example is not None and example not in found:
+        found.append(example)
+    return found or [RELABEL_PROBE_NAMESPACES[0]]
+
+
+def _run_relabelling(prom_yaml_text: str, jobs: list[dict]) -> None:
+    """Fill each job's "relabelled": one ``da-read prometheus-relabel`` run
+    per probe namespace any job needs."""
+    wanted = sorted({ns for j in jobs for ns in _probe_namespaces(j)})
+    names = [j["job"] for j in jobs]
+    for ns in wanted:
+        ran = _lib_consumer_read.prometheus_relabel(
+            prom_yaml_text, {**RELABEL_PROBE, NAMESPACE_META: ns},
+            RELABEL_PROBE_METRIC, list(RELABEL_COPIES))
+        if [r["job_name"] for r in ran] != names:
+            raise _lib_consumer_read.ConsumerReadError(
+                "da-read prometheus-relabel answered for other scrape configs than "
+                "da-read prometheus read (an older da-read? rebuild it)")
+        for job, r in zip(jobs, ran):
+            if ns in _probe_namespaces(job):
+                job["relabelled"].append(
+                    {"namespace": ns, "series": r["series"],
+                     "undecided": list(r.get("undecided") or [])})
 
 
 def copies(job: dict, label: str) -> bool:
     """Whether *job* ends its relabelling with *label* copied verbatim from
-    the meta label RELABEL_COPIES names, on every sample: the probe's value
-    comes out of Prometheus' own relabelling (``parse_scrape_jobs``). Steps
-    whose regex fires only on some values are judged on the probe's."""
-    series = job["series"]
-    return series is not None and series.get(label) == RELABEL_PROBE[RELABEL_COPIES[label]]
+    the meta label RELABEL_COPIES names, on every sample: in every probe
+    namespace (_probe_namespaces) the probe's value comes out of Prometheus'
+    own relabelling (``parse_scrape_jobs``), and no labelmap da-read could
+    not probe may write it. A step whose regex fires only on some values is
+    judged on the probe's values; Pod and Service names are probed with one
+    value each."""
+    if not job["relabelled"]:
+        return False
+    for run in job["relabelled"]:
+        want = (run["namespace"] if label == "namespace"
+                else RELABEL_PROBE[RELABEL_COPIES[label]])
+        series = run["series"]
+        if series is None or label in run["undecided"] or series.get(label) != want:
+            return False
+    return True
 
 
 def _captures_port(rc: dict) -> bool:

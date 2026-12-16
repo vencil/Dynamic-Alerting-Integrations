@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"regexp/syntax"
+	"sort"
 	"strings"
 
 	"github.com/prometheus/common/model"
@@ -41,7 +42,8 @@ import (
 //	{"documents": [[{"job_name": <name>,
 //	                 "target": {<label>: <value>} or null,
 //	                 "series": {<label>: <value>} or null,
-//	                 "problem": null or <why Prometheus drops the target>}, …]]}
+//	                 "problem": null or <why Prometheus drops the target>,
+//	                 "undecided": [<label>, …]}, …]]}
 //
 // ⛔ The filtering actions (keep, drop, keepequal, dropequal) are taken out
 // of both lists before they run. They never change a label, so the labels a
@@ -58,8 +60,9 @@ import (
 // Prometheus' answer. A step in relabel_configs is given only `__meta_*`
 // names (what service discovery hands a target); one in
 // metric_relabel_configs any name not starting with `__` (what an exporter
-// can expose). A replacement with more than one reference to a group the
-// regex has builds no such label.
+// can expose). For a replacement with more than one reference to a group
+// the regex has no such name is built: a label it can spell is reported in
+// "undecided" instead, which the caller cannot take as copied.
 //
 // What this does not decide: a step whose regex fires only on some values
 // (`regex: kube-.*`) is run on the probe's values alone.
@@ -78,6 +81,10 @@ type relabelResult struct {
 	Target  map[string]string `json:"target"`
 	Series  map[string]string `json:"series"`
 	Problem *string           `json:"problem"`
+	// Undecided is the labels of "labels" some labelmap step may map
+	// another name onto without da-read building such a name (a replacement
+	// with more than one reference): the caller cannot take them as copied.
+	Undecided []string `json:"undecided"`
 }
 
 // relabelForeignValue is the value of every label the probe gains for a
@@ -145,7 +152,7 @@ func writing(cfgs []*relabel.Config) []*relabel.Config {
 
 // relabelJob runs one scrape config on the probe of *req*.
 func relabelJob(sc *config.ScrapeConfig, req relabelRequest) relabelResult {
-	res := relabelResult{JobName: sc.JobName}
+	res := relabelResult{JobName: sc.JobName, Undecided: []string{}}
 	run := *sc
 	run.RelabelConfigs = writing(sc.RelabelConfigs)
 	run.MetricRelabelConfigs = writing(sc.MetricRelabelConfigs)
@@ -154,7 +161,10 @@ func relabelJob(sc *config.ScrapeConfig, req relabelRequest) relabelResult {
 	for k, v := range req.Target {
 		tLabels[model.LabelName(k)] = model.LabelValue(v)
 	}
-	for _, name := range labelmapProbes(run.RelabelConfigs, req.Labels, isMetaName) {
+	targetProbes, undecided := labelmapProbes(run.RelabelConfigs, req.Labels, isMetaName)
+	sampleProbes, undecidedToo := labelmapProbes(run.MetricRelabelConfigs, req.Labels, isExposableName)
+	res.Undecided = unionSorted(undecided, undecidedToo)
+	for _, name := range targetProbes {
 		if _, ok := tLabels[model.LabelName(name)]; !ok {
 			tLabels[model.LabelName(name)] = relabelForeignValue
 		}
@@ -176,7 +186,7 @@ func relabelJob(sc *config.ScrapeConfig, req relabelRequest) relabelResult {
 	res.Target = target.Map()
 
 	sample := labels.NewBuilder(labels.FromStrings(model.MetricNameLabel, req.Metric))
-	for _, name := range labelmapProbes(run.MetricRelabelConfigs, req.Labels, isExposableName) {
+	for _, name := range sampleProbes {
 		if name != model.MetricNameLabel && sample.Get(name) == "" {
 			sample.Set(name, relabelForeignValue)
 		}
@@ -246,16 +256,26 @@ func isExposableName(name string) bool {
 // *want*, a label name *allowed* admits that the step maps onto that label —
 // checked by running the step on it, so a name that does not is never
 // returned.
-func labelmapProbes(cfgs []*relabel.Config, want []string, allowed func(string) bool) []string {
-	var out []string
+//
+// A name equal to the label itself is no probe: mapping a label onto itself
+// changes nothing, and a sample carrying it would be judged by honor_labels,
+// not by this step. *undecided* is the labels of *want* a step with more
+// than one reference may spell (mayMapOnto) — no name is built for those.
+func labelmapProbes(cfgs []*relabel.Config, want []string, allowed func(string) bool) (out, undecided []string) {
 	seen := map[string]bool{}
 	for _, c := range cfgs {
 		if c.Action != relabel.LabelMap {
 			continue
 		}
 		for _, l := range want {
+			if multiRef(c) {
+				if mayMapOnto(c, l) {
+					undecided = append(undecided, l)
+				}
+				continue
+			}
 			name, ok := labelmapWitness(c, l)
-			if !ok || !allowed(name) || seen[name] {
+			if !ok || name == l || !allowed(name) || seen[name] {
 				continue
 			}
 			lb := labels.NewBuilder(labels.FromStrings(name, relabelForeignValue))
@@ -266,6 +286,69 @@ func labelmapProbes(cfgs []*relabel.Config, want []string, allowed func(string) 
 			}
 		}
 	}
+	return out, undecided
+}
+
+// liveParts is the replacement of *c* as regexp.Expand reads it, without
+// references to groups its regex does not have (they expand to nothing);
+// nil when the regex does not parse.
+func liveParts(c *relabel.Config) (*syntax.Regexp, []templatePart) {
+	re, err := syntax.Parse(c.Regex.String(), syntax.Perl)
+	if err != nil {
+		return nil, nil
+	}
+	var parts []templatePart
+	for _, p := range parseTemplate(c.Replacement) {
+		if p.isRef && groupIndex(re, p.ref) < 0 {
+			continue
+		}
+		parts = append(parts, p)
+	}
+	return re, parts
+}
+
+// multiRef is whether the replacement of *c* references more than one
+// group occurrence of its regex.
+func multiRef(c *relabel.Config) bool {
+	_, parts := liveParts(c)
+	n := 0
+	for _, p := range parts {
+		if p.isRef {
+			n++
+		}
+	}
+	return n > 1
+}
+
+// mayMapOnto is whether the replacement of *c* can spell *label* at all:
+// its literal runs in order, any text for each reference.
+func mayMapOnto(c *relabel.Config, label string) bool {
+	_, parts := liveParts(c)
+	var pat strings.Builder
+	pat.WriteString("^")
+	for _, p := range parts {
+		if p.isRef {
+			pat.WriteString("(?s:.*)")
+		} else {
+			pat.WriteString(regexp.QuoteMeta(p.literal))
+		}
+	}
+	pat.WriteString("$")
+	m, err := regexp.Compile(pat.String())
+	return err != nil || m.MatchString(label)
+}
+
+// unionSorted is the sorted union of *a* and *b*, without repeats.
+func unionSorted(a, b []string) []string {
+	set := map[string]bool{}
+	for _, x := range append(append([]string{}, a...), b...) {
+		set[x] = true
+	}
+	out := make([]string, 0, len(set))
+	for x := range set {
+		out = append(out, x)
+	}
+	sort.Strings(out)
 	return out
 }
 
@@ -330,21 +413,16 @@ func parseTemplate(t string) []templatePart {
 // reference to a group the regex has, a group that cannot match the part
 // *label* needs). The caller runs the step on it to check.
 func labelmapWitness(c *relabel.Config, label string) (string, bool) {
-	src := c.Regex.String()
-	re, err := syntax.Parse(src, syntax.Perl)
-	if err != nil {
+	// A reference to a group the regex does not have expands to nothing.
+	re, parts := liveParts(c)
+	if re == nil {
 		return "", false
 	}
-	// A reference to a group the regex does not have expands to nothing.
-	var parts, refs []templatePart
-	for _, p := range parseTemplate(c.Replacement) {
-		if p.isRef && groupIndex(re, p.ref) < 0 {
-			continue
-		}
+	var refs []templatePart
+	for _, p := range parts {
 		if p.isRef {
 			refs = append(refs, p)
 		}
-		parts = append(parts, p)
 	}
 	switch len(refs) {
 	case 0:
