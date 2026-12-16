@@ -111,6 +111,7 @@ func TestEveryIDRouteDeclaresItsKind(t *testing.T) {
 		"POST " + tn + "/validate":                              handler.TenantWrite,
 		"GET " + tn + "/effective":                              handler.TenantRead,
 		"GET " + tn + "/metrics":                                handler.TenantRead,
+		"GET " + tn + "/versions":                               handler.TenantRead,
 		"POST " + tn + "/recipe-preview":                        handler.TenantRead,
 		"PUT " + tn + "/custom-alerts":                          handler.TenantWrite,
 		"GET " + tn + "/federation":                             handler.TenantRead,
@@ -159,7 +160,7 @@ func TestPathIDThroughTheRouter(t *testing.T) {
 	const tn = "/api/v1/tenants/"
 	tenantRoutes := []struct{ method, path string }{
 		{"GET", "%s"}, {"PUT", "%s"}, {"POST", "%s/diff"}, {"POST", "%s/validate"},
-		{"GET", "%s/effective"}, {"GET", "%s/metrics"}, {"POST", "%s/recipe-preview"},
+		{"GET", "%s/effective"}, {"GET", "%s/metrics"}, {"GET", "%s/versions"}, {"POST", "%s/recipe-preview"},
 		{"PUT", "%s/custom-alerts"}, {"GET", "%s/federation"}, {"PUT", "%s/federation"},
 		{"GET", "%s/federation/log-visibility"}, {"PUT", "%s/federation/log-visibility"},
 		{"GET", "/api/v1/audit/tenants/%s/access-report"},

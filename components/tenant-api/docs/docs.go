@@ -2227,6 +2227,47 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/tenants/{id}/versions": {
+            "get": {
+                "description": "Read-only (ADR-024, #716). Reports the version thresholds the\nexporter serves for the tenant (declared), the versions its\npods run (observed), declared versions no pod runs (orphaned)\nand running versions without a threshold of their own\n(missing), plus version_data: whether the version data exists\nat all. declared is read from Prometheus (the user_threshold\nrows threshold-exporter actually serves), not from the conf.d\nfiles on disk: a key the exporter does not serve is not in\neffect and is not listed (GET /tenants/{id}/effective's\nnot_served says why). version_data is one of: present (some\npod carries a version label), no_pods (no pod series for the\ntenant), pod_labels_absent (pods run, kube-state-metrics sends\nno pod labels: its --metric-labels-allowlist is off),\npods_unversioned (pod labels arrive, no pod carries\napp.kubernetes.io/version), prometheus_unavailable (a query\nfailed; every list is empty and means nothing).\norphaned and missing are judged only when\nversion_data is present. A Prometheus failure answers 200\nwith version_data prometheus_unavailable, not 502; no\n--federation-prometheus-url answers 503. Only booleans and\nlabel values are returned, never samples.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Reconcile a tenant's version-aware thresholds with its running versions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handler.TenantVersionsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "The tenant id is not a tenant (the same check as GET /tenants/{id})",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/views": {
             "get": {
                 "description": "Returns all saved filter views defined in _views.yaml.\nRequires read on \"*\" from a rule with no org-scope.",
@@ -4349,6 +4390,69 @@ const docTemplate = `{
                 },
                 "tier": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handler.TenantVersionsResponse": {
+            "type": "object",
+            "required": [
+                "declared",
+                "metrics",
+                "missing",
+                "observed",
+                "orphaned",
+                "version_data"
+            ],
+            "properties": {
+                "declared": {
+                    "description": "Declared are the versions of those thresholds (the ` + "`" + `version` + "`" + ` label of\nthe tenant's served user_threshold rows). A key written in conf.d that\nthe exporter does not serve is not here; /effective's not_served says why.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "metrics": {
+                    "description": "Metrics are the threshold keys (\u003ccomponent\u003e_\u003cmetric\u003e, e.g.\ncontainer_cpu) the exporter serves at least one version threshold of\nfor this tenant. Empty: the tenant uses no version threshold.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "missing": {
+                    "description": "Missing are running versions without a threshold of their own (they\nfall back to the default). Only computed when version_data is\n\"present\" and declared is not empty; otherwise [].",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "observed": {
+                    "description": "Observed are the versions the tenant's pods carry right now, as the\nversion-aware alert sees them (pods without a version label are left\nout: they use the default threshold).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "orphaned": {
+                    "description": "Orphaned are declared versions no pod runs. Only computed when\nversion_data is \"present\"; otherwise [] (not judged).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "truncated": {
+                    "description": "Truncated is true when a list hit the server-side cap (100 values).",
+                    "type": "boolean"
+                },
+                "version_data": {
+                    "description": "VersionData says whether observed can be judged: present (some pod\ncarries a version), no_pods, pod_labels_absent (kube-state-metrics\nsends no pod labels: its --metric-labels-allowlist is off),\npods_unversioned (no pod carries app.kubernetes.io/version, or the\nallowlist leaves that label out), prometheus_unavailable (a query\nfailed; every list is then empty and means nothing).",
+                    "type": "string",
+                    "enum": [
+                        "present",
+                        "no_pods",
+                        "pod_labels_absent",
+                        "pods_unversioned",
+                        "prometheus_unavailable"
+                    ]
                 }
             }
         },

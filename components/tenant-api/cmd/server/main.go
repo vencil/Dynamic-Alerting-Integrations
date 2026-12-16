@@ -487,6 +487,8 @@ func main() {
 	if metricDiscoverer == nil {
 		slog.Info("metric discovery disabled — set --federation-prometheus-url to enable")
 	}
+	// ADR-024 §1–§2 (#716): per-tenant version reconciliation, same backend.
+	versionProber := fedpolicy.NewVersionProber(*federationPrometheusURL)
 
 	// v2.6.0: Async task manager for batch operations
 	taskMgr := async.NewManager(4) // 4 worker goroutines
@@ -584,6 +586,7 @@ func main() {
 		FederationPolicy:   federationPolicyMgr,
 		AdmissionValidator: federationValidator,
 		MetricDiscoverer:   metricDiscoverer,
+		VersionProber:      versionProber,
 		Tasks:              taskMgr,
 		PRClient:           prClient,
 		PRTracker:          prTracker,
