@@ -268,7 +268,8 @@ def test_a_redirect_is_not_followed_with_the_credentials() -> None:
     class Redirector(http.server.BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             self.send_response(302)
-            self.send_header("Location", other_url + self.path)
+            # A fixed target: the request path never reaches a header.
+            self.send_header("Location", other_url + "/api/plugins/a-datasource/settings")
             self.end_headers()
 
         def log_message(self, *a):
