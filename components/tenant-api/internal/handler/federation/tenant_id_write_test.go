@@ -13,7 +13,7 @@ import (
 // TestPutTenantFederation_InvalidTenantID (ADR-035): the subset PUT is a
 // write, so it takes the writable check — an id the tenant-id rule refuses is
 // an early 400 and nothing is written. Before ADR-035 this route ran the read
-// check alone (handler.ValidateTenantID) and wrote _federation/UPPER.yaml.
+// check alone (confd.ValidateTenantID) and wrote _federation/UPPER.yaml.
 // GET keeps the read check, so such a tenant's subset can still be read.
 func TestPutTenantFederation_InvalidTenantID(t *testing.T) {
 	t.Parallel()

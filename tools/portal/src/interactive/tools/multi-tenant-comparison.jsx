@@ -131,7 +131,11 @@ function HeatmapRow({ metric, tenants, stats }) {
         const val = tenant.thresholds[metric];
         const norm = (val - stats.min) / range;
         const hue = 120 - norm * 120; // green(low) → red(high)
-        const bg = `hsl(${hue}, 60%, 90%)`;
+        // A translucent tint over whatever is beneath it, so the cell follows
+        // the theme: pale on the light surface, deep on the dark one. The
+        // text keeps the fg / muted tokens, which pass AA on either (#4838;
+        // an opaque light fill under dark-theme text was ~1.1:1).
+        const bg = `hsla(${hue}, 70%, 45%, 0.18)`;
         const isDefault = val === DEFAULTS[metric];
         const cellStyle = {
           padding: '6px 12px', textAlign: 'center', fontSize: 13,
@@ -139,7 +143,7 @@ function HeatmapRow({ metric, tenants, stats }) {
           fontWeight: isDefault ? 400 : 700,
           color: isDefault ? 'var(--da-color-muted)' : 'var(--da-color-fg)',
         };
-        const defaultBadgeStyle = { fontSize: 10, color: 'var(--da-color-tile-muted)' };
+        const defaultBadgeStyle = { fontSize: 10, color: 'var(--da-color-muted)' };
         return (
           <td key={i} style={cellStyle}>
             {val}{isDefault && <span style={defaultBadgeStyle}> (d)</span>}
@@ -208,7 +212,7 @@ function MultiTenantComparison() {
   const drilldownRightStyle = { flex: 1, minWidth: 300 };
   const drilldownTitleStyle = { fontSize: 16, fontWeight: 600, color: 'var(--da-color-fg)', marginBottom: 12 };
   const controlsStyle = { display: 'flex', gap: 12, marginBottom: 12, alignItems: 'center' };
-  const selectStyle = { padding: '6px 10px', borderRadius: 6, border: '1px solid var(--da-color-surface-border)', fontSize: 13 };
+  const selectStyle = { padding: '6px 10px', borderRadius: 6, border: '1px solid var(--da-color-surface-border)', fontSize: 13, background: 'var(--da-color-surface)', color: 'var(--da-color-fg)' };
   const labelStyle = { fontSize: 12, color: 'var(--da-color-muted)' };
   const inputRangeStyle = { width: 80, marginLeft: 6 };
   const sigmaTextStyle = { marginLeft: 4 };
@@ -224,7 +228,7 @@ function MultiTenantComparison() {
   const commonSettingsTextStyle = { fontSize: 12, color: 'var(--da-color-success)' };
   const recommendationsStyle = { border: '1px solid var(--da-color-section-border)', borderRadius: 8, padding: 16, background: 'var(--da-color-surface-hover)' };
   const recommendationsHeadingStyle = { fontSize: 16, fontWeight: 600, color: 'var(--da-color-fg)', marginBottom: 8 };
-  const recommendationsListStyle = { margin: 0, paddingLeft: 20, fontSize: 13, color: 'var(--da-color-tag-fg)', lineHeight: 1.8 };
+  const recommendationsListStyle = { margin: 0, paddingLeft: 20, fontSize: 13, color: 'var(--da-color-muted)', lineHeight: 1.8 };
 
   return (
     <div style={mainContainerStyle}>
@@ -363,7 +367,7 @@ function MultiTenantComparison() {
           </h3>
           <div style={divergenceBoxStyle}>
             {divergent.map((item, i) => {
-              const rowStyle = { display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderBottom: i < divergent.length - 1 ? '1px solid var(--da-color-tag-bg)' : 'none', background: i === 0 ? 'var(--da-color-error-soft)' : 'white' };
+              const rowStyle = { display: 'flex', justifyContent: 'space-between', padding: '8px 12px', borderBottom: i < divergent.length - 1 ? '1px solid var(--da-color-tag-bg)' : 'none', background: i === 0 ? 'var(--da-color-error-soft)' : 'var(--da-color-surface)' };
               const itemLabelStyle = { fontSize: 13, fontWeight: i === 0 ? 600 : 400 };
               const itemStatsStyle = { fontSize: 12, color: 'var(--da-color-muted)' };
               return (

@@ -241,7 +241,7 @@ var ErrNoChanges = errors.New("no changes: batch produced no commits")
 
 // ErrReservedTenantID is a defense-in-depth backstop for the tenant write
 // methods: it fires when an id's {id}.yaml is a reserved conf.d control file
-// (_*, .*) — i.e. an id that ValidateTenantID rejects at the handler. Every
+// (_*, .*) — i.e. an id that confd.ValidateTenantID rejects at the handler. Every
 // current write path validates the id first, so reaching this means a caller
 // bypassed that gate (a programming error): the writer refuses rather than let
 // a tenant write clobber platform config. See internal/confd for
@@ -252,7 +252,7 @@ var ErrReservedTenantID = errors.New("reserved tenant id: names a conf.d control
 // refuses (ADR-035: pkg/tenantid, a DNS-1123 label) — the route generator
 // refuses a conf.d tree that declares such an id, in every mode. Raised by
 // guardTenantID, so it covers every tenant write method and the dry-runs;
-// the handlers' ValidateWritableTenantID refuses the same ids first with an
+// the handlers' confd.ValidateWritableTenantID refuses the same ids first with an
 // early 400, and the handlers map this one to 400 too. Reads never call
 // guardTenantID's rule (confd.IsAddressableTenantID stays as it is), so an
 // existing tenant with such an id can still be read.
@@ -322,7 +322,7 @@ var yamlErrorLine = regexp.MustCompile(`\bline (\d+)\b`)
 
 // guardTenantID rejects an id whose {id}.yaml would not be a tenant config
 // file. It is the writer-side second enforcement of the same confd predicate
-// the handler's ValidateTenantID uses — so no tenant write method can overwrite
+// the handler's confd.ValidateTenantID uses — so no tenant write method can overwrite
 // a reserved control file even if a future caller forgets to validate first
 // (single-choke-point fragility is the exact bug class this change closes).
 //
@@ -337,7 +337,7 @@ func guardTenantID(tenantID string) error {
 		return fmt.Errorf("%w %q: %s", ErrInvalidTenantID, tenantID, tenantid.Description)
 	}
 	// #3123: reserved by the PR branch namespace (platform.ReservedTenantID);
-	// the handler's ValidateWritableTenantID refuses it first.
+	// the handler's confd.ValidateWritableTenantID refuses it first.
 	if platform.ReservedTenantID(tenantID) {
 		return fmt.Errorf("%w %q: reserved for batch PR branches", ErrInvalidTenantID, tenantID)
 	}

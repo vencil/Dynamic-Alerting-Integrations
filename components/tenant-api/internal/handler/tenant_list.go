@@ -475,7 +475,7 @@ func listTenants(configDir string, served bool) ([]TenantSummary, error) {
 	// set, the one set every tenant-api reader of "which tenants" now
 	// shares (#4609), each read from the one file that declares it.
 	for _, tenantID := range set.IDs {
-		if _, listed := seen[tenantID]; listed || ValidateTenantID(tenantID) != nil {
+		if _, listed := seen[tenantID]; listed || confd.ValidateTenantID(tenantID) != nil {
 			// An id the API cannot address (GET answers 400) gets no row.
 			continue
 		}

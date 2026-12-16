@@ -550,6 +550,23 @@ def _node_bundle_inputs(proc: subprocess.CompletedProcess, expect: dict) -> list
     return doc
 
 
+def _node_published_registry(proc: subprocess.CompletedProcess, expect: dict) -> dict:
+    """check_codename_leak's registry driver (``node -e``, #4850:
+    ``publicRegistry`` of tools/portal/registry-entries.mjs): rc 0 and
+    ``{file, published}``, ``file`` a non-empty path and ``published`` an
+    object whose ``tools`` is a non-empty list (the build refuses a registry
+    without tools, so an empty one is a driver that read nothing). A
+    non-zero exit (js-yaml missing, a registry the build refuses) is no run."""
+    if proc.returncode != 0:
+        raise NoProof("non-zero exit")
+    doc = _json_stdout(proc)
+    if not (isinstance(doc, dict) and isinstance(doc.get("file"), str) and doc["file"]
+            and isinstance(doc.get("published"), dict)
+            and isinstance(doc["published"].get("tools"), list) and doc["published"]["tools"]):
+        raise NoProof("stdout is not {file, published} with a non-empty published.tools")
+    return doc
+
+
 def _node_eslint_directives(proc: subprocess.CompletedProcess, expect: dict) -> list[dict]:
     """check_eslint_suppressions' directive lister
     (``tools/portal/eslint-rules/list-suppressed-directives.mjs``, ESLint from
@@ -780,6 +797,7 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("node", "bundle-inputs"): _node_bundle_inputs,  # #4402: _lib_portal_bundle
     ("node", "cli-playground"): _node_cli_playground,
     ("node", "eslint-directives"): _node_eslint_directives,  # #4292, #4404
+    ("node", "published-registry"): _node_published_registry,  # #4850: check_codename_leak
     ("node", "visible-text"): _node_visible_text,  # #4369: check_codename_leak
     ("pint", "lint"): _pint_lint,
     ("promtool", "check-rules"): _promtool_check_rules,

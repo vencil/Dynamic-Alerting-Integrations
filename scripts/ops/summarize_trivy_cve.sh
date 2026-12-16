@@ -166,8 +166,10 @@ if [ -n "$REGISTER" ]; then
   ACTIVE="$(printf '%s\n' "$DATES" | awk -v t="$TODAY" '$1 >= t' | sort)"
   EXPIRED="$(printf '%s\n' "$DATES" | awk -v t="$TODAY" '$1 < t' | grep -c . || true)"
   if [ -n "$ACTIVE" ]; then
+    # First line by expansion, not `| head -n 1` (#4889): under pipefail that
+    # pipe can lose a race and end in SIGPIPE.
     printf '🔕 **%s** — %s CVE ID(s) waived by `%s`, earliest expiry %s (not counted above; the register states the evidence per ID)\n' \
-      "$NAME" "$(printf '%s\n' "$ACTIVE" | grep -c .)" "$REGISTER" "$(printf '%s\n' "$ACTIVE" | head -n 1)" >> "$FRAG"
+      "$NAME" "$(printf '%s\n' "$ACTIVE" | grep -c .)" "$REGISTER" "${ACTIVE%%$'\n'*}" >> "$FRAG"
   fi
   if [ "$EXPIRED" -gt 0 ]; then
     printf '⏰ **%s** — %s waiver entr(y/ies) in `%s` past expired_at: no longer waived, re-validate or remove them\n' \

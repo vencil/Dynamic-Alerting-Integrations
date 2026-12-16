@@ -149,11 +149,11 @@ describe('YamlValidatorTab — saturation _critical hint', () => {
     setYaml(q, 'mysql_threads_running_critical: "50"');
     fireEvent.click(q.getByText('Validate'));
     // The hint is present, but no issue row mentions saturation — the
-    // result block renders after the hint; scan every element carrying an
-    // issue-level tint class.
+    // result block renders after the hint; scan every issue row
+    // (`data-issue-level`; its tint is a theme token, not a class to match).
     expect(q.getByTestId('saturation-critical-hint')).toBeInTheDocument();
     const issueTexts = Array.from(
-      document.querySelectorAll('[class*="bg-red-50"], [class*="bg-yellow-50"], [class*="bg-blue-50"]'),
+      document.querySelectorAll('[data-issue-level]'),
     ).map((el) => el.textContent || '');
     expect(issueTexts.some((txt) => /saturation/i.test(txt))).toBe(false);
   });
@@ -162,7 +162,7 @@ describe('YamlValidatorTab — saturation _critical hint', () => {
     const q = await renderTab();
     setYaml(q, 'mysql_slow_queries: 0b101\nmysql_threads_running: 1e20\nmysql_threads_running_critical: 0x1F\nmysql_connection_usage_percent: False');
     fireEvent.click(q.getByText('Validate'));
-    const errorRows = Array.from(document.querySelectorAll('[class*="bg-red-50"]')).map((el) => el.textContent || '');
+    const errorRows = Array.from(document.querySelectorAll('[data-issue-level="error"]')).map((el) => el.textContent || '');
     const refused = errorRows.filter((txt) => /The exporter will not read this value/.test(txt));
     expect(refused).toHaveLength(2);
     // The text that was written is named — not 5 and 31, YAML's reading of it.
@@ -178,7 +178,7 @@ describe('YamlValidatorTab — saturation _critical hint', () => {
     setYaml(q, 'mysql_connection_usage_percent: "70"\nmysql_connection_usage_percent: "80"');
     fireEvent.click(q.getByText('Validate'));
     expect(q.queryByText('All checks passed')).toBeNull();
-    const errorRows = Array.from(document.querySelectorAll('[class*="bg-red-50"]'))
+    const errorRows = Array.from(document.querySelectorAll('[data-issue-level="error"]'))
       .map((el) => el.textContent || '');
     expect(errorRows.some((txt) => /duplicated mapping key/.test(txt))).toBe(true);
   });

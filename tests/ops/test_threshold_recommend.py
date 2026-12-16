@@ -751,7 +751,8 @@ class TestCLI:
                 _as_run(tr.main())
         assert exc_info.value.code == EXIT_CALLER_ERROR
         out, err = capsys.readouterr()
-        assert "ERROR: 1 key(s) not measured (the query failed, or rows the da_cluster label does not tell apart)" in err, err
+        assert ("ERROR: 1 key(s) not measured (the query failed or was not asked once Prometheus "
+                "stopped answering, or rows the da_cluster label does not tell apart)") in err, err
         if fmt == ["--json"]:
             doc = json.loads(out)
             assert (doc["status"], doc["reason"]) == ("partial", "prometheus_query_error")

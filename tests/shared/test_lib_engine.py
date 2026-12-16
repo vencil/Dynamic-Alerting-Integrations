@@ -344,6 +344,20 @@ def test_bundle_inputs_needs_a_non_empty_list_of_paths():
             proof(_cp(rc, out), {})
 
 
+def test_published_registry_needs_a_file_and_published_tools():
+    """#4850: check_codename_leak's registry driver. A registry with no tool
+    is one the build refuses, so it is a driver that read nothing."""
+    proof = E.PROOFS[("node", "published-registry")]
+    ok = '{"file": "/r/t.yaml", "published": {"tools": [{"key": "k"}], "roles": []}}'
+    assert proof(_cp(0, ok), {})["published"]["tools"] == [{"key": "k"}]
+    for rc, out in [(1, ok), (0, '{"file": "", "published": {"tools": [{}]}}'),
+                    (0, '{"file": "/r", "published": {"tools": []}}'),
+                    (0, '{"file": "/r", "published": []}'), (0, '{"published": {"tools": [{}]}}'),
+                    (0, ""), (0, "[]")]:
+        with pytest.raises(E.NoProof):
+            proof(_cp(rc, out), {})
+
+
 def test_cli_playground_needs_a_non_empty_catalog():
     proof = E.PROOFS[("node", "cli-playground")]
     row = '[{"key":"k","kind":"bare","cmd":"da-tools x"}]'

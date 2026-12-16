@@ -39,24 +39,30 @@ db-b:
 //   error   → --da-color-error / error-soft
 //   warning → --da-color-warning / warning-soft
 //   info    → --da-color-info / info-soft
+// `badge` sits on its finding's own soft card; `chip` sits on the plain
+// surface (the rule list), where the 15% tint of the dark error token left
+// error-text at 4.25:1 (#4838), so it takes the solid -soft fill instead.
 const SEVERITY_COLORS = {
   error: {
     bg: 'bg-[color:var(--da-color-error-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)]',
     text: 'text-[color:var(--da-color-error-text)]',
     badge: 'bg-[color:color-mix(in_srgb,var(--da-color-error)_15%,transparent)] text-[color:var(--da-color-error-text)]',
+    chip: 'bg-[color:var(--da-color-error-soft)] text-[color:var(--da-color-error-text)]',
   },
   warning: {
     bg: 'bg-[color:var(--da-color-warning-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-warning)_30%,transparent)]',
     text: 'text-[color:var(--da-color-warning-text)]',
     badge: 'bg-[color:color-mix(in_srgb,var(--da-color-warning)_15%,transparent)] text-[color:var(--da-color-warning-text)]',
+    chip: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]',
   },
   info: {
     bg: 'bg-[color:var(--da-color-info-soft)]',
     border: 'border-[color:color-mix(in_srgb,var(--da-color-info)_30%,transparent)]',
     text: 'text-[color:var(--da-color-info)]',
     badge: 'bg-[color:color-mix(in_srgb,var(--da-color-info)_15%,transparent)] text-[color:var(--da-color-info-text)]',
+    chip: 'bg-[color:var(--da-color-info-soft)] text-[color:var(--da-color-info-text)]',
   },
 };
 
@@ -121,7 +127,8 @@ export default function ConfigLint() {
             </div>
 
             {/* Findings — role="alert" so screen readers announce parser errors immediately (TRK-202 fix). */}
-            <div className="space-y-3 max-h-96 overflow-y-auto" role="alert" aria-live="polite" aria-atomic="false" aria-label={t('Lint 結果清單', 'Lint findings')}>
+            {/* Scrolls when long: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+            <div tabIndex={0} className="space-y-3 max-h-96 overflow-y-auto" role="alert" aria-live="polite" aria-atomic="false" aria-label={t('Lint 結果清單', 'Lint findings')}>
               {!results.ok && (
                 <div className="p-4 bg-[color:var(--da-color-error-soft)] border border-[color:color-mix(in_srgb,var(--da-color-error)_30%,transparent)] rounded-xl text-sm text-[color:var(--da-color-error-text)]">
                   {t('YAML 解析錯誤', 'YAML parse error')}: {results.error}
@@ -158,7 +165,7 @@ export default function ConfigLint() {
               <div className="space-y-1 text-xs">
                 {LINT_RULES.map(r => (
                   <div key={r.id} className="flex items-center gap-2">
-                    <span className={`${SEVERITY_COLORS[r.severity].badge} px-1.5 py-0.5 rounded text-xs`}>{r.severity}</span>
+                    <span className={`${SEVERITY_COLORS[r.severity].chip} px-1.5 py-0.5 rounded text-xs`}>{r.severity}</span>
                     <span className="text-[color:var(--da-color-muted)]">{r.id.replace(/-/g, ' ')}</span>
                   </div>
                 ))}

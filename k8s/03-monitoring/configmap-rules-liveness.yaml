@@ -325,15 +325,16 @@ data:
     \ labels:\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
     \ $labels.tenant }}'\n    annotations:\n      description: 'Tenant {{ $labels.tenant\
     \ }}''s _partition_owners hands partitions of database {{ $labels.db_name }},\
-    \ every Oracle and DB2 database of tenant {{ $labels.tenant }} answers, and no\
-    \ tablespace series of it carries db_name {{ $labels.db_name }}. The tenants it\
-    \ hands them to get no alert for any partition of it. Compare the entry''s db_name\
-    \ with the db_name labels the exporter''s series carry: look for a typing mistake\
-    \ or a renamed database. An exporter whose series carry no db_name at all runs\
-    \ a queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml.'\n\
-    \      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners 交出了資料庫 {{ $labels.db_name\
-    \ }} 的分區，租戶 {{ $labels.tenant }} 的 Oracle 與 DB2 資料庫都有回應，但沒有任何 tablespace 序列帶 db_name\
-    \ {{ $labels.db_name }}。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name\
+    \ but no tablespace series of tenant {{ $labels.tenant }} carries db_name {{ $labels.db_name\
+    \ }}, and no exporter that served it within the hour is down or has a database\
+    \ that does not answer. The tenants it hands them to get no alert for any partition\
+    \ of it. Compare the entry''s db_name with the db_name labels the exporter''s\
+    \ series carry: look for a typing mistake or a renamed database. An exporter whose\
+    \ series carry no db_name at all runs a queries file from before db_name was added:\
+    \ deploy the current rule-packs/exporters/<pack>.yaml.'\n      description_zh:\
+    \ 租戶 {{ $labels.tenant }} 的 _partition_owners 交出了資料庫 {{ $labels.db_name }} 的分區，但租戶\
+    \ {{ $labels.tenant }} 沒有任何 tablespace 序列帶 db_name {{ $labels.db_name }}，一小時內送過它的\
+    \ exporter 也沒有停機、資料庫也都有回應。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name\
     \ label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的\
     \ rule-packs/exporters/<pack>.yaml。\n      owner: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\

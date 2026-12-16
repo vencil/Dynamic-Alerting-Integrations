@@ -9,7 +9,7 @@ import (
 )
 
 // TestWriterRejectsReservedTenantID is the writer-side defense-in-depth backstop:
-// even if a caller bypasses the handler's ValidateTenantID, no tenant write
+// even if a caller bypasses the handler's confd.ValidateTenantID, no tenant write
 // method may overwrite a reserved conf.d control file. Each method must return
 // ErrReservedTenantID and leave the on-disk control file byte-for-byte intact.
 func TestWriterRejectsReservedTenantID(t *testing.T) {

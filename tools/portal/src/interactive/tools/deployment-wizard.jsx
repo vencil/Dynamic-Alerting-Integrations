@@ -90,7 +90,7 @@ export default function DeploymentWizard() {
               finish={{ label: t('產生輸出', 'Generate Output'), onClick: handleNext }}
             >
             {/* ── Step content ── */}
-            <div className="bg-white rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-8">
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-8">
               {currentStep.id === 'tier' && (
                 <div>
                   <h2 className="text-xl font-semibold text-[color:var(--da-color-fg)] mb-6">
@@ -238,7 +238,7 @@ export default function DeploymentWizard() {
                   <div className="mb-4 flex gap-2">
                     <button
                       onClick={() => setConfig({ ...config, packs: RULE_PACKS.map(p => p.id) })}
-                      className="px-3 py-1.5 text-xs font-medium bg-[color:var(--da-color-accent)] text-white rounded-lg hover:bg-[color:var(--da-color-accent-hover)]"
+                      className="px-3 py-1.5 text-xs font-medium bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] rounded-lg hover:bg-[color:var(--da-color-accent-hover)]"
                     >
                       {t('全選', 'Select All')}
                     </button>
@@ -274,7 +274,7 @@ export default function DeploymentWizard() {
                     ))}
                   </div>
                   {packWarning && (
-                    <div role="alert" className="mt-4 p-3 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)] rounded-lg text-sm text-amber-800">
+                    <div role="alert" className="mt-4 p-3 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-warning)] rounded-lg text-sm text-[color:var(--da-color-warning-text)]">
                       {t(
                         '請至少選擇一個 Rule Pack。沒有 Rule Pack 的部署將無法產生有意義的告警規則。',
                         'Please select at least one Rule Pack. A deployment without Rule Packs will not generate meaningful alerting rules.'
@@ -340,7 +340,7 @@ export default function DeploymentWizard() {
 
             {/* ── One block per chart: each goes to its own `helm -f` ── */}
             {output.releases.map(rel => (
-              <div key={rel.chart} className="bg-white rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] overflow-hidden mb-6">
+              <div key={rel.chart} className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] overflow-hidden mb-6">
                 <div className="px-6 py-3 border-b border-[color:var(--da-color-surface-border)] flex items-center justify-between">
                   <h3 className="font-semibold text-[color:var(--da-color-fg)]">
                     {rel.file} <span className="text-xs font-normal text-[color:var(--da-color-muted)]">({t('chart', 'chart')}: {rel.chart})</span>
@@ -349,14 +349,15 @@ export default function DeploymentWizard() {
                     onClick={() => copy(rel.yaml, rel.chart)}
                     className={`px-4 py-2 text-sm font-medium rounded-lg transition-all ${
                       copied && copiedKey === rel.chart
-                        ? 'bg-green-500 text-white'
-                        : 'bg-[color:var(--da-color-accent)] text-white hover:bg-[color:var(--da-color-accent-hover)]'
+                        ? 'bg-[color:var(--da-color-success-soft)] text-[color:var(--da-color-success-text)]'
+                        : 'bg-[color:var(--da-color-accent)] text-[color:var(--da-color-accent-fg)] hover:bg-[color:var(--da-color-accent-hover)]'
                     }`}
                   >
                     {copied && copiedKey === rel.chart ? <><span aria-hidden="true">✓</span> {t('已複製', 'Copied')}</> : t('複製', 'Copy')}
                   </button>
                 </div>
-                <div className="bg-slate-900 text-slate-100 p-6 font-mono text-sm overflow-x-auto max-h-96">
+                {/* Scrolls when long: focusable so a keyboard can scroll it (WCAG 2.1.1). */}
+                <div tabIndex={0} role="region" aria-label={rel.file} className="bg-slate-900 text-slate-100 p-6 font-mono text-sm overflow-x-auto max-h-96">
                   <pre className="whitespace-pre-wrap break-words">{rel.yaml}</pre>
                 </div>
                 <div className="bg-[color:var(--da-color-surface-hover)] border-t border-[color:var(--da-color-surface-border)] px-6 py-3">
@@ -367,7 +368,7 @@ export default function DeploymentWizard() {
             ))}
 
             {/* ── Choices that are NOT Helm values: say where they live instead of emitting a key the chart ignores ── */}
-            <div className="bg-white rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6 mb-6">
+            <div className="bg-[color:var(--da-color-surface)] rounded-xl shadow-sm border border-[color:var(--da-color-surface-border)] p-6 mb-6">
               <h3 className="font-semibold text-[color:var(--da-color-fg)] mb-4">{t('不在上面 values 裡的設定', 'Settings that are not in the values above')}</h3>
               <ul className="text-sm text-[color:var(--da-color-fg)] space-y-3">
                 {output.notes.map(note => (

@@ -50,7 +50,7 @@ func TestAcceptPathID(t *testing.T) {
 		{TenantRead, "_defaults", "", "reserved control file"},
 		{TenantRead, "%5Fdefaults", "", "reserved control file"},
 		{TenantRead, "a%2Fb", "", "path separators"},
-		{TenantRead, "%zz", "", "path id does not decode: invalid URL escape"},
+		{TenantRead, "%zz", "", "path parameter {id}: does not decode: invalid URL escape"},
 		// Reads keep ids that predate the grammar; writes do not.
 		{TenantRead, "A_B", "A_B", ""},
 		{TenantWrite, "A_B", "", "is not valid"},
@@ -64,7 +64,7 @@ func TestAcceptPathID(t *testing.T) {
 		// Decoded once: chi matched on the decoded path, so "%2531" is "%31".
 		{Opaque, "task%2531", "task%31", ""},
 		{Opaque, "task%2531%5F", "task%31_", ""},
-		{Opaque, "%zz", "", "path id does not decode"},
+		{Opaque, "%zz", "", "path parameter {id}: does not decode"},
 	}
 	for _, c := range cases {
 		rec, got, reached := servePathID(t, c.kind, c.raw)
@@ -98,14 +98,57 @@ func TestAcceptPathID_Empty(t *testing.T) {
 	}
 }
 
-func TestAcceptPathID_UnknownKindPanicsAtRegistration(t *testing.T) {
+func TestAcceptPathParam_BadDeclarationPanicsAtRegistration(t *testing.T) {
 	t.Parallel()
-	defer func() {
-		if recover() == nil {
-			t.Error("AcceptPathID(0) did not panic")
+	for name, declare := range map[string]func(){
+		"unknown kind":   func() { AcceptPathID(0) },
+		"empty name":     func() { AcceptPathParam("", Opaque) },
+		"braced name":    func() { AcceptPathParam("{id}", Opaque) },
+		"regex in name":  func() { AcceptPathParam("id:[a-z]+", Opaque) },
+		"name with path": func() { AcceptPathParam("a/b", Opaque) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: did not panic", name)
+				}
+			}()
+			declare()
+		}()
+	}
+}
+
+// TestAcceptPathParam_TwoParameters: each parameter of a route is declared,
+// checked and read on its own, and a refusal names the parameter it refuses.
+func TestAcceptPathParam_TwoParameters(t *testing.T) {
+	t.Parallel()
+	var gotID, gotTenant string
+	reached := false
+	r := chi.NewRouter()
+	r.With(AcceptPathID(Group), AcceptPathParam("tenant", TenantWrite)).
+		Put("/g/{id}/m/{tenant}", func(_ http.ResponseWriter, req *http.Request) {
+			reached, gotID, gotTenant = true, PathID(req), PathParam(req, "tenant")
+		})
+	for _, c := range []struct{ path, wantID, wantTenant, wantErr string }{
+		{"/g/ops-1/m/db-a", "ops-1", "db-a", ""},
+		{"/g/ops-1/m/%64b-a", "ops-1", "db-a", ""},
+		{"/g/Ops/m/db-a", "", "", "path parameter {id}: group ID contains invalid character"},
+		{"/g/ops-1/m/%5Fdefaults", "", "", "path parameter {tenant}: tenant ID must not name a reserved control file"},
+		{"/g/ops-1/m/A_B", "", "", "path parameter {tenant}: "},
+	} {
+		reached, gotID, gotTenant = false, "", ""
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, c.path, nil))
+		if c.wantErr == "" {
+			if !reached || gotID != c.wantID || gotTenant != c.wantTenant {
+				t.Errorf("%s: reached=%v id %q tenant %q (%d %s), want %q %q", c.path, reached, gotID, gotTenant, rec.Code, rec.Body, c.wantID, c.wantTenant)
+			}
+			continue
 		}
-	}()
-	AcceptPathID(0)
+		if reached || rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), c.wantErr) {
+			t.Errorf("%s: reached=%v %d %s, want 400 containing %q", c.path, reached, rec.Code, rec.Body, c.wantErr)
+		}
+	}
 }
 
 // TestPathID_FallbackNeverLeavesTheDirectory: without AcceptPathID (a handler
@@ -120,6 +163,10 @@ func TestPathID_FallbackNeverLeavesTheDirectory(t *testing.T) {
 		req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
 		if got := PathID(req); got != want {
 			t.Errorf("PathID(%q) without AcceptPathID = %q, want %q", raw, got, want)
+		}
+		rctx.URLParams.Add("tenant", raw)
+		if got := PathParam(req, "tenant"); got != want {
+			t.Errorf("PathParam({tenant} %q) without AcceptPathParam = %q, want %q", raw, got, want)
 		}
 	}
 }
