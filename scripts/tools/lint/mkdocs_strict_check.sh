@@ -302,6 +302,15 @@ BASELINE_COUNT=$(wc -l < "$BASELINE" | tr -d '[:space:]')
 ADDED=$(comm -13 "$BASELINE" <(anchor_debt | LC_ALL=C sort) || true)
 REMOVED=$(comm -23 "$BASELINE" <(anchor_debt | LC_ALL=C sort) || true)
 
+# _first_lines N TEXT: print TEXT's first N lines. Not `printf … | head -N`:
+# bash's printf writes once per line, head exits after line N, the next write
+# is a SIGPIPE and pipefail ends the script 141 before its STATUS line (#4897).
+_first_lines() {
+    local -a _l
+    mapfile -t _l <<<"$2"
+    printf '%s\n' "${_l[@]:0:$1}"
+}
+
 # ⛔ ADDED is checked FIRST and unconditionally, in every branch. A commit that
 # fixes four debted links and introduces one new breakage nets to a smaller
 # number; judged on the count alone that reads as progress, and the ratchet then
@@ -311,7 +320,7 @@ if [ -n "$ADDED" ]; then
 anchor problem(s) not in the baseline. This ledger holds a fixed set of known
 #1200 slugify divergences; it is not a place to park a fresh breakage, and a
 net-smaller total does not license one:" >&2
-    printf '%s\n' "$ADDED" | head -20 >&2
+    _first_lines 20 "$ADDED" >&2
     echo "MKDOCS STRICT STATUS=FAIL ANCHOR_DEBT_LEDGER=grew" >&2
     exit 1
 fi
@@ -319,7 +328,7 @@ if [ -n "$REMOVED" ]; then
     echo "::error::$(printf '%s\n' "$REMOVED" | wc -l | tr -d '[:space:]') anchor \
 problem(s) fixed — good. Refresh the baseline in this same commit so the gain
 cannot be given back silently: bash $0 --write-baseline" >&2
-    printf '%s\n' "$REMOVED" | head -20 >&2
+    _first_lines 20 "$REMOVED" >&2
     echo "MKDOCS STRICT STATUS=FAIL ANCHOR_DEBT_LEDGER=shrank" >&2
     exit 1
 fi

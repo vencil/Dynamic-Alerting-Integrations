@@ -44,4 +44,7 @@ curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER
 echo "${TRIVY_SHA256}  $TMP/trivy.tgz" | sha256sum -c -
 tar xzf "$TMP/trivy.tgz" -C "$TMP" trivy
 sudo install -m 0755 "$TMP/trivy" /usr/local/bin/trivy
-trivy --version | head -1
+# First line without `| head -1`: under pipefail a writer that is still
+# writing when head exits ends this script 141 (#4897).
+ver="$(trivy --version)"
+echo "${ver%%$'\n'*}"
