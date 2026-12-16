@@ -6,7 +6,7 @@
 // (scripts/ops/kind-node-image.env) by TestLibraryTracksTheNodeImage.
 module github.com/vencil/dynamic-alerting-integrations/tests/pss
 
-go 1.26.11
+go 1.26.12
 
 require (
 	k8s.io/apimachinery v0.37.0
