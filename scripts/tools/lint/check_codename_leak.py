@@ -33,11 +33,12 @@ Usage:
     # Wider exploratory scope (also the non-Markdown files under helm/, tests/)
     python3 scripts/tools/lint/check_codename_leak.py --scope full
 
-Bypass (per lint-policy.md §4): if a finding is intentional, add to PR body:
-    bypass-lint: codename-leak
-    reason: <why this is legitimate, on this same line>
-CI passes ${{ github.event.pull_request.body }} via $PR_BODY env var or
---pr-body-file <path>; matched bypass turns hard-fail into warning + exit 0.
+Exemptions (lint-policy.md §5): an intentional finding is excused by an entry
+in lint-exemptions.toml with ``lint = "codename-leak"``, the file's path, and
+a ``match`` that is a substring of the reported text (the Markdown line; for
+portal files the visible text node; for da-tools the help segment). Portal and
+help files are read whole in every mode, and Markdown under ``--full-scan``:
+an entry for such a file that excuses nothing fails the run.
 
 Portal (#4369, #4402): the portal is scanned as the files its production
 bundle ships, as esbuild's metafile lists them (``node
@@ -175,10 +176,9 @@ import check_portal_asset_shipping as _asset_shipping  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
+from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -1621,16 +1621,6 @@ def scan_file_diff(path: Path, base: str) -> list[tuple[int, str, str, str]]:
     return out
 
 
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
 def main() -> int:
     parser = ToolArgumentParser(
         description=__doc__.strip().splitlines()[0],
@@ -1656,12 +1646,13 @@ def main() -> int:
         default=None,
         help="Override diff base (default: $LINT_DIFF_BASE env or origin/main).",
     )
-    parser.add_argument(
-        "--pr-body-file",
-        default=None,
-        help="Path to file containing PR body for bypass tag check.",
-    )
     args = parser.parse_args()
+
+    try:
+        exemptions = LintExemptions("codename-leak", scope="full")
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
     try:
@@ -1697,8 +1688,12 @@ def main() -> int:
 
     # Collect findings
     findings: list[tuple[str, int, str, str, str]] = []
+    exempted: list[tuple[str, int, str, str]] = []
+    read_whole: set[str] = set()
     for fp in files:
         rel = fp.relative_to(REPO_ROOT).as_posix()
+        if is_portal_file(fp) or is_help_file(fp) or args.full_scan:
+            read_whole.add(rel)
         if is_portal_file(fp):
             hits = scan_nodes(portal_nodes[fp])
         elif is_help_file(fp):
@@ -1712,31 +1707,31 @@ def main() -> int:
         else:
             hits = scanner(fp)
         for line_no, label, match, snippet in hits:
-            findings.append((rel, line_no, label, match, snippet))
-
-    # Bypass check (lint-policy.md §4)
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, "codename-leak")
+            ex = exemptions.exempt(rel, snippet)
+            if ex:
+                exempted.append((rel, line_no, match, ex.reason))
+            else:
+                findings.append((rel, line_no, label, match, snippet))
+    stale = exemptions.unmatched(read_whole)
 
     # Emit
     for rel, line_no, label, match, snippet in findings:
         print(f"  {rel}:{line_no}: [{label}] '{match}' — {snippet[:120]}")
+    for rel, line_no, match, reason in exempted:
+        print(f"  EXEMPTED {rel}:{line_no}: '{match}' — {reason}")
+    if stale:
+        print(stale_message(stale))
 
     total = len(findings)
-    if total == 0:
+    if total == 0 and not stale:
         print(
             f"OK no codename leaks in {len(files)} file(s) "
             f"(mode={scan_mode}, scope={args.scope})."
         )
         return EXIT_OK
-
-    if bypass_reason:
-        print(
-            f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {total} finding(s) above are author-acknowledged intentional.\n"
-            f"   This PR retains audit trail; reviewer must confirm bypass is justified."
-        )
-        return EXIT_OK
+    if total == 0:
+        print("\nFAIL stale exemption(s) in lint-exemptions.toml (see above).")
+        return EXIT_VIOLATION if args.ci else EXIT_OK
 
     print(
         f"\nFAIL {total} codename leak(s) (mode={scan_mode}, scope={args.scope}).\n"
@@ -1746,9 +1741,9 @@ def main() -> int:
         f"  surfaces. Replace with feature names\n"
         f"  or version labels.\n"
         f"\n"
-        f"  If a finding is intentional, add to PR description:"
-        + bypass_template("codename-leak", "why this is legitimate, on this same line")
-        + "  See docs/internal/lint-policy.md §4 for bypass spec."
+        f"  If a finding is intentional, add an entry to lint-exemptions.toml\n"
+        f"  (lint = \"codename-leak\", path, match = text from the reported line that\n"
+        f"  is unique in the file, reason). See docs/internal/lint-policy.md §5."
         + (
             "\n\n  A portal hit is reported whatever this PR changed: every file the\n"
             "  portal bundle ships is checked whole, in diff mode too (a file first\n"
