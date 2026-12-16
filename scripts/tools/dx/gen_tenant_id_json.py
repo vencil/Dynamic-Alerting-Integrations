@@ -127,7 +127,7 @@ def main() -> int:
         # run with none rewritten. What only the write meets (a full disk)
         # still can; the error then names the copies already written. The
         # artifact entry writes LF on every platform (CRLF would taint the
-        # portal bundle's sourcemap; see gen_recipe_contract.py).
+        # portal's watch-mode sourcemap; see gen_recipe_contract.py).
         write_repo_artifacts([(path, generated) for _rel, path in targets], make_dirs=True)
     except OutputWriteError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

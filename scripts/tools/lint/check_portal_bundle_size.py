@@ -8,8 +8,8 @@ silent dependency bloat. This script enforces four budgets:
   1. Per-tool entry bundle:    <= 100 KB    (tenant-manager.js = 94.7 KB at #4530)
   2. Shared chunk (chunk-*.js): <= 200 KB   (142 KB react chunk at #4530)
   3. Shipped stylesheet:        <= 150 KB   (#4530; tailwind.css = 48 KB)
-  4. Total shipped JS + CSS:    <= 4 MB     (.map source maps excluded — they
-                                              don't ship to the runtime)
+  4. Total shipped JS + CSS:    <= 4 MB     (a one-shot build writes no .map
+                                              source maps, #4868)
 
 Which stylesheets ship is read, not listed (#4530): every ``*.css`` the
 build wrote into the dist directory, plus every ``.css`` a portal page or
