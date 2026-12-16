@@ -240,6 +240,9 @@ jobs:
           # `bypass-lint: codename-gate` escape per lint-policy §4. NOT --strict:
           # unregistered shape tokens remain the #710 soak, not gated here.
           pre-commit run codename-gate-check --all-files
+          # #4887: the in-repo lint exemption file stays live (consuming lint,
+          # tracked path, match still in the file).
+          pre-commit run lint-exemptions-check --all-files
           # changelog-no-tbd-check refactored to diff-only in PR #383 (V-4 batch).
           # Was registered in .pre-commit-config.yaml since v2.7.x but never
           # wired to CI Lint job — only ran on contributor's local pre-commit.
