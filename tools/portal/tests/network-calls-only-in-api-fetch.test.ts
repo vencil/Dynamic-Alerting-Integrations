@@ -67,12 +67,16 @@ const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.
  * spec's connect-src section names them in prose ("APIs like fetch(), XHR,
  * EventSource, Beacon, a's ping ... also WebSocket", Editor's Draft
  * 2026-12-08) and checks WebTransport requests too; MDN's connect-src page
- * also lists fetchLater (both read 2026-12-16, #4868 P4). The one that is
+ * also lists fetchLater (both read 2026-12-16, #4868 P4). One more is not
+ * connect-src's: RTCPeerConnection (WebRTC) falls under the spec's own
+ * `webrtc` directive, which the portal's CSP does not set, so this scan is
+ * the only thing here that sees it. The one that is
  * markup, `<a ping>`, is found as a JSX attribute named `ping` (networkUses):
  * as a plain name, `ping` is too common a word to refuse.
  */
 export const NETWORK_NAMES = new Set([
   'fetch', 'fetchLater', 'XMLHttpRequest', 'EventSource', 'WebSocket', 'WebTransport', 'sendBeacon',
+  'RTCPeerConnection',
 ]);
 
 /** Ways to run code made from text at run time, which no scan of the source reads. */
@@ -358,6 +362,7 @@ describe('the check itself', () => {
     ['sendBeacon', "navigator.sendBeacon('/x', d)"],
     ['fetchLater', "fetchLater('/x', { activateAfter: 1000 })"],
     ['WebTransport', "new WebTransport('https://x:4433/wt')"],
+    ['RTCPeerConnection', "new RTCPeerConnection({ iceServers: [{ urls: 'stun:x' }] })"],
     ['an a ping attribute', 'const C = () => <a href="/x" ping="/track">x</a>;'],
     ['a destructured alias', 'const { fetch: go } = window; go(u);'],
     ['inside JSX', "const C = () => <button onClick={() => fetch('/x')} />;"],
