@@ -184,8 +184,128 @@ def test_a_dropped_response_reads_as_no_answer(monkeypatch) -> None:
     def boom(*a, **k):
         raise http.client.IncompleteRead(b"")
 
-    monkeypatch.setattr(smoke.urllib.request, "urlopen", boom)
+    monkeypatch.setattr(smoke._OPENER, "open", boom)
     assert smoke._get("http://127.0.0.1:9/api/health") == (0, b"")
+
+
+def _serve(handler_cls):
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def test_a_plugin_installed_in_the_background_is_waited_for(grafana_api, monkeypatch) -> None:
+    """CodeRabbit on #4910: GF_PLUGINS_PREINSTALL installs after /api/health
+    answers 200, so the first "not found" is not the verdict while time is left."""
+    base, plugins, seen = grafana_api
+    monkeypatch.setattr(smoke, "RETRY_S", 0.01)
+    real = smoke._check_one
+
+    def appears_on_third_ask(*a, **k):
+        if len(seen) == 2:
+            plugins["a-datasource"] = {"type": "datasource", "enabled": True,
+                                       "info": {"version": "1.2.3"}}
+        return real(*a, **k)
+
+    monkeypatch.setattr(smoke, "_check_one", appears_on_third_ask)
+    until = smoke.time.monotonic() + 5
+    assert smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until) == []
+    assert len(seen) == 3, seen
+
+
+def test_a_plugin_still_missing_at_the_deadline_fails(grafana_api, monkeypatch) -> None:
+    base, _, seen = grafana_api
+    monkeypatch.setattr(smoke, "RETRY_S", 0.01)
+    until = smoke.time.monotonic() + 0.2
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until)
+    assert "not installed" in problem and len(seen) > 1, (problem, seen)
+
+
+def test_a_wrong_version_is_final_without_waiting(grafana_api) -> None:
+    base, plugins, seen = grafana_api
+    plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.2"}}
+    until = smoke.time.monotonic() + 30
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until)
+    assert "'1.2.2'" in problem and len(seen) == 1, (problem, seen)
+
+
+def test_a_redirect_is_not_followed_with_the_credentials() -> None:
+    """CodeRabbit on #4910: urllib's default handler carries Authorization
+    to another origin."""
+    other_saw: list[str] = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            other_saw.append(self.headers.get("Authorization", ""))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"enabled": true, "info": {"version": "1.2.3"}}')
+
+        def log_message(self, *a):
+            pass
+
+    other, other_url = _serve(Other)
+
+    class Redirector(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(302)
+            self.send_header("Location", other_url + self.path)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    first, first_url = _serve(Redirector)
+    try:
+        [problem] = smoke.check_plugins(first_url, [("a-datasource", "1.2.3")], ("u", "p"))
+    finally:
+        for srv in (first, other):
+            srv.shutdown()
+            srv.server_close()
+    assert "redirect" in problem and "302" in problem, problem
+    assert other_saw == [], other_saw
+
+
+@pytest.mark.parametrize("url", ["http://grafana.example:3000", "http://10.0.0.5:3000"])
+def test_clear_text_credentials_to_a_remote_grafana_are_refused(monkeypatch, url, capsys) -> None:
+    """CodeRabbit on #4910: --base-url over http to a non-loopback host."""
+    monkeypatch.setattr(smoke, "targets", lambda: [
+        {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
+         "pins": [("a-datasource", "1.2.3")]}])
+    monkeypatch.setattr(smoke, "wait_healthy", lambda *a, **k: pytest.fail("contacted"))
+    assert smoke.main(["--base-url", url]) == 2
+    assert "clear text" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("url", ["http://localhost:3000", "http://127.0.0.1:3000",
+                                 "http://[::1]:3000", "https://grafana.example"])
+def test_loopback_and_https_base_urls_are_accepted(url) -> None:
+    assert smoke.urllib.parse.urlsplit(url).scheme == "https" or smoke._is_loopback(url)
+
+
+def test_the_container_is_labelled_and_a_failed_removal_is_said(monkeypatch, capsys) -> None:
+    """CodeRabbit on #4910: a leftover container must be findable."""
+    calls = []
+
+    def fake_docker(*args, check=True):
+        calls.append(args)
+        if args[0] == "run":
+            return "cid"
+        if args[0] == "port":
+            raise RuntimeError("no public port")
+        if args[0] == "inspect":
+            return "false"
+        if args[0] == "rm" and check:  # as _docker: a failure raises only when checked
+            raise RuntimeError("docker rm -f cid: rc 1: daemon gone")
+        return ""
+
+    monkeypatch.setattr(smoke, "_docker", fake_docker)
+    monkeypatch.setattr(smoke, "_log_tail", lambda cid: "")
+    smoke.run_in_docker({"env": {}, "image": "g:1", "pins": []}, 1)
+    run = calls[0]
+    assert run[run.index("--label") + 1] == smoke.LABEL, run
+    err = capsys.readouterr().err
+    assert "not removed" in err and smoke.LABEL in err, err
 
 
 def test_only_http_urls_are_opened() -> None:

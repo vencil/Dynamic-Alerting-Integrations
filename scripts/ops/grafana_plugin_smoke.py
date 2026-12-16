@@ -54,12 +54,14 @@ import argparse
 import base64
 import http.client
 import importlib.util
+import ipaddress
 import json
 import re
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -148,6 +150,20 @@ def targets(root: Path = REPO) -> list[dict]:
     return out
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Grafana's API answers in place. urllib's default handler would carry
+    the Basic `Authorization` header to wherever a redirect points, another
+    origin included; here a 3xx is an answer, not an instruction."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+LABEL = "da.grafana-plugin-smoke=1"
+RETRY_S = 2.0
+
+
 def _get(url: str, auth: tuple[str, str] | None = None, timeout: float = 5) -> tuple[int, bytes]:
     if not url.startswith(("http://", "https://")):
         raise ValueError(f"not an http(s) URL: {url!r}")
@@ -156,7 +172,7 @@ def _get(url: str, auth: tuple[str, str] | None = None, timeout: float = 5) -> t
         token = base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()
         req.add_header("Authorization", f"Basic {token}")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310  # http(s) only, checked above
+        with _OPENER.open(req, timeout=timeout) as resp:  # nosec B310  # http(s) only, checked above
             return resp.status, resp.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
@@ -166,34 +182,68 @@ def _get(url: str, auth: tuple[str, str] | None = None, timeout: float = 5) -> t
         return 0, b""
 
 
+def _check_one(base_url: str, plugin_id: str, want: str,
+               auth: tuple[str, str]) -> tuple[str | None, bool]:
+    """(problem or None, whether the plugin is simply not there yet)."""
+    status, body = _get(f"{base_url}/api/plugins/{plugin_id}/settings", auth)
+    if 300 <= status < 400:
+        return (f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered a redirect "
+                f"({status}); not followed, the credentials stay with --base-url"), False
+    if status != 200:
+        return (f"{plugin_id}: not installed (GET /api/plugins/{plugin_id}"
+                f"/settings answered {status})"), status == 404
+    try:
+        info = json.loads(body)
+    except ValueError:
+        return (f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
+                f"with a body that is not JSON: {body[:200]!r}"), False
+    if not isinstance(info, dict):
+        return (f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
+                f"with JSON that is not an object: {body[:200]!r}"), False
+    got = (info.get("info") or {}).get("version")
+    if got != want:
+        return f"{plugin_id}: installed {got!r}, the manifest pins {want!r}", False
+    if not info.get("enabled", False) and info.get("type") == "app":
+        return f"{plugin_id}: installed {got} but not enabled", False
+    print(f"  ok: {plugin_id} {got}")
+    return None, False
+
+
 def check_plugins(base_url: str, pins: list[tuple[str, str]],
-                  auth: tuple[str, str]) -> list[str]:
-    """Problems found asking a running Grafana about each pinned plugin."""
-    problems = []
-    for plugin_id, want in pins:
-        status, body = _get(f"{base_url}/api/plugins/{plugin_id}/settings", auth)
-        if status != 200:
-            problems.append(f"{plugin_id}: not installed (GET /api/plugins/{plugin_id}"
-                            f"/settings answered {status})")
-            continue
-        try:
-            info = json.loads(body)
-        except ValueError:
-            problems.append(f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
-                            f"with a body that is not JSON: {body[:200]!r}")
-            continue
-        if not isinstance(info, dict):
-            problems.append(f"{plugin_id}: GET /api/plugins/{plugin_id}/settings answered 200 "
-                            f"with JSON that is not an object: {body[:200]!r}")
-            continue
-        got = (info.get("info") or {}).get("version")
-        if got != want:
-            problems.append(f"{plugin_id}: installed {got!r}, the manifest pins {want!r}")
-        elif not info.get("enabled", False) and info.get("type") == "app":
-            problems.append(f"{plugin_id}: installed {got} but not enabled")
-        else:
-            print(f"  ok: {plugin_id} {got}")
+                  auth: tuple[str, str], until: float | None = None) -> list[str]:
+    """Problems found asking a running Grafana about each pinned plugin.
+
+    With `until` (a time.monotonic() value), a plugin Grafana does not know
+    yet is asked again until then: `GF_PLUGINS_PREINSTALL` installs in the
+    background, after /api/health already answers 200. Any other answer is
+    final at once."""
+    problems: list[str] = []
+    pending = list(pins)
+    while pending:
+        retry = []
+        for plugin_id, want in pending:
+            problem, absent = _check_one(base_url, plugin_id, want, auth)
+            if problem is None:
+                continue
+            if absent and until is not None and time.monotonic() < until:
+                retry.append(((plugin_id, want), problem))
+            else:
+                problems.append(problem)
+        if not retry:
+            break
+        time.sleep(RETRY_S)
+        pending = [pin for pin, _ in retry]
     return problems
+
+
+def _is_loopback(url: str) -> bool:
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def wait_healthy(base_url: str, deadline_s: float, alive=lambda: True) -> bool:
@@ -219,7 +269,10 @@ def run_in_docker(target: dict, deadline_s: float) -> list[str]:
     envs = []
     for k, v in {**target["env"], "GF_SECURITY_ADMIN_PASSWORD": ADMIN[1]}.items():
         envs += ["-e", f"{k}={v}"]
-    cid = _docker("run", "-d", "-p", "127.0.0.1::3000", *envs, target["image"])
+    end = time.monotonic() + deadline_s
+    # The label finds what an interrupted run left: docker ps -a --filter label=…
+    cid = _docker("run", "-d", "--label", LABEL, "-p", "127.0.0.1::3000", *envs,
+                  target["image"])
     try:
         def alive() -> bool:
             return _docker("inspect", "-f", "{{.State.Running}}", cid, check=False) == "true"
@@ -235,9 +288,14 @@ def run_in_docker(target: dict, deadline_s: float) -> list[str]:
         if not wait_healthy(base, deadline_s, alive):
             return [f"Grafana did not become healthy within {deadline_s:.0f}s "
                     f"(exited: {not alive()})\n{_log_tail(cid)}"]
-        return check_plugins(base, target["pins"], ADMIN)
+        return check_plugins(base, target["pins"], ADMIN, until=end)
     finally:
-        _docker("rm", "-f", cid, check=False)
+        try:
+            _docker("rm", "-f", cid)
+        except RuntimeError as exc:
+            workflow_command("warning", f"Grafana container {cid} was not removed ({exc}); "
+                             f"find leftovers with docker ps -a --filter label={LABEL}",
+                             file=sys.stderr)
 
 
 def _log_tail(cid: str) -> str:
@@ -278,7 +336,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--user", default="admin")
     ap.add_argument("--password", default="admin")
     ap.add_argument("--deadline", type=float, default=240,
-                    help="seconds to wait for /api/health (default 240)")
+                    help="seconds for /api/health, then for a pinned plugin Grafana "
+                         "is still installing (default 240, one budget for both)")
     ap.add_argument("--changed-since", metavar="REF",
                     help="run only if `git diff REF HEAD` touches a target or the smoke")
     args = ap.parse_args(argv)
@@ -301,6 +360,12 @@ def main(argv: list[str] | None = None) -> int:
                   f"{args.changed_since}; nothing to check")
             return 0
         print(f"changed since {args.changed_since}: {', '.join(why)}")
+    if (args.base_url and urllib.parse.urlsplit(args.base_url).scheme == "http"
+            and not _is_loopback(args.base_url)):
+        workflow_command("error", f"--base-url {args.base_url} would send --user/--password "
+                         "in clear text: use https, or a loopback address (port-forward)",
+                         file=sys.stderr)
+        return 2
     if args.base_url and len(found) != 1:
         workflow_command("error", f"--base-url checks one Grafana; k8s/ has {len(found)}",
                          file=sys.stderr)
@@ -312,7 +377,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"== {t['file']}: {t['image']} with {pins}")
         if args.base_url:
             base = args.base_url.rstrip("/")
-            problems = (check_plugins(base, t["pins"], (args.user, args.password))
+            end = time.monotonic() + args.deadline
+            problems = (check_plugins(base, t["pins"], (args.user, args.password), until=end)
                         if wait_healthy(base, args.deadline)
                         else [f"{base}/api/health did not answer 200 within {args.deadline:.0f}s"])
         else:
