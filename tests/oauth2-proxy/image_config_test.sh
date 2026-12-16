@@ -41,7 +41,7 @@ gomod="$(dirname "$0")/go.mod"
 # No `| head`: under pipefail a writer still writing when head exits ends this
 # script 141 (#4897). sed stops at the first match itself (`q`); the other
 # first-line reads below slice a captured value instead.
-want="$(sed -n '\#^[[:space:]]*\(require[[:space:]]\+\)\{0,1\}github.com/oauth2-proxy/oauth2-proxy/v7 \(v[^[:space:]]*\)$#{s##\2#p;q}' "$gomod")"
+want="$(sed -n '\#^[[:space:]]*\(require[[:space:]]\+\)\{0,1\}github.com/oauth2-proxy/oauth2-proxy/v7 \(v[^[:space:]]*\)$#{s##\2#p;q;}' "$gomod")"
 if [ -z "$want" ]; then
   echo "::error::$gomod: no direct require of github.com/oauth2-proxy/oauth2-proxy/v7" >&2
   exit 2
@@ -122,7 +122,7 @@ for v in "$dir"/*/; do
     *" $image "*) ;;
     *)
       got="$(docker run --rm "$image" --version 2>&1)" || true
-      got="$(sed -n '/^oauth2-proxy v/{s/^oauth2-proxy \(v[^[:space:]]*\).*/\1/p;q}' <<<"$got")"
+      got="$(sed -n '/^oauth2-proxy v/{s/^oauth2-proxy \(v[^[:space:]]*\).*/\1/p;q;}' <<<"$got")"
       if [ "$got" != "$want" ]; then
         echo "::error::$image reports ${got:-no version}; tests/oauth2-proxy/go.mod loads $want" >&2
         fail=1

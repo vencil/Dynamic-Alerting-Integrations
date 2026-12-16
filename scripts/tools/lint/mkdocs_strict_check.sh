@@ -305,10 +305,13 @@ REMOVED=$(comm -23 "$BASELINE" <(anchor_debt | LC_ALL=C sort) || true)
 # _first_lines N TEXT: print TEXT's first N lines. Not `printf … | head -N`:
 # bash's printf writes once per line, head exits after line N, the next write
 # is a SIGPIPE and pipefail ends the script 141 before its STATUS line (#4897).
+# A read loop rather than mapfile, which bash 3.2 (macOS /bin/bash) lacks.
 _first_lines() {
-    local -a _l
-    mapfile -t _l <<<"$2"
-    printf '%s\n' "${_l[@]:0:$1}"
+    local i=0 line
+    while [ "$i" -lt "$1" ] && IFS= read -r line; do
+        printf '%s\n' "$line"
+        i=$((i + 1))
+    done <<<"$2"
 }
 
 # ⛔ ADDED is checked FIRST and unconditionally, in every branch. A commit that
