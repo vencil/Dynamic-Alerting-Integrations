@@ -417,7 +417,7 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 			return
 		}
 		// #2856: a tenant's subset is a record in the state store, keyed by
-		// the id ValidateWritableTenantID accepted above (a DNS-1123 label, so
+		// the id confd.ValidateWritableTenantID accepted above (a DNS-1123 label, so
 		// the key needs no further escaping).
 		if err := d.MutateState(r.Context(), statestore.SubsetKey(tenantID), statestore.SubsetEntity(tenantID), email,
 			func([]byte) ([]byte, error) { return yamlBytes, nil }); err != nil {
@@ -480,11 +480,11 @@ var ErrUnaddressableTenantID = errors.New("unaddressable tenant id: cannot name 
 // is not opened, not read, and not discarded after the fact.
 //
 // This is a backstop, not the request-shape gate: the sole caller runs
-// handler.ValidateTenantID on the chi URL param first, so an id
+// confd.ValidateTenantID on the chi URL param first, so an id
 // reaching here means a future caller forgot to. That is a wiring bug,
 // which is why the branch keeps the caller's 500 rather than posing as
 // a 400 the production path can never produce. ⚠️ That 500 choice is
-// argued, not pinned: because ValidateTenantID makes the branch
+// argued, not pinned: because confd.ValidateTenantID makes the branch
 // unreachable over HTTP, no test drives it through the handler, and
 // changing the status code at policy.go's GetTenantFederation would
 // turn nothing red.

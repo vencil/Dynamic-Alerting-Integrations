@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/statestore"
@@ -612,7 +613,7 @@ func TestFederationJoinSites_AgreeOnEveryID(t *testing.T) {
 			// The write site: PutTenantFederation refuses an id before it
 			// names any record, then writes SubsetKey(id).
 			var writeErr error
-			if verr := handler.ValidateWritableTenantID(tc.id); verr != nil {
+			if verr := confd.ValidateWritableTenantID(tc.id); verr != nil {
 				writeErr = verr
 			} else {
 				writeErr = d.MutateState(context.Background(), statestore.SubsetKey(tc.id), "federation/"+tc.id, "test@test.com",
@@ -620,7 +621,7 @@ func TestFederationJoinSites_AgreeOnEveryID(t *testing.T) {
 			}
 
 			readRejected := errors.Is(readErr, ErrUnaddressableTenantID)
-			writeRejected := handler.ValidateWritableTenantID(tc.id) != nil
+			writeRejected := confd.ValidateWritableTenantID(tc.id) != nil
 			if readRejected != writeRejected {
 				t.Errorf("id %q: read-side rejected = %v (err %v), write-side rejected = %v (err %v); the two join sites must agree",
 					tc.id, readRejected, readErr, writeRejected, writeErr)

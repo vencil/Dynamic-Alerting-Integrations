@@ -137,3 +137,36 @@ func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 		t.Error("group survived a permitted delete")
 	}
 }
+
+// #4866: a stored member that names no tenant — the read rule
+// (confd.ValidateTenantID) refuses "../x" and "_defaults" — is dropped when
+// the record is read, so the owner of the group's one valid member can
+// delete it; before, the delete demanded write on those ids too, and nobody
+// but a `*` writer could remove the group. A member only the write rule
+// refuses is kept and still needs write: TestDeleteGroup_LegacyMemberStillNeedsWrite.
+func TestDeleteGroup_InvalidStoredMembersDoNotBlockTheOwner(t *testing.T) {
+	t.Parallel()
+	configDir := setupConfigDir(t, map[string]string{
+		"_groups.yaml": "groups:\n  g-x:\n    label: gx\n    members:\n      - t-owned\n      - ../x\n      - _defaults\n      - t-owned\n",
+	})
+	gm := groups.NewDirManager(configDir)
+	rbacMgr := newRBACManager(t, partialWriterRBAC)
+	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: gm, RBAC: rbacMgr}
+	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
+
+	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
+	req.Header.Set("X-Forwarded-Email", "op@example.com")
+	req.Header.Set("X-Forwarded-Groups", "readers,owners")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 — the only valid member is the caller's: %s", w.Code, w.Body.String())
+	}
+	data, err := os.ReadFile(filepath.Join(configDir, "_groups.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "g-x") {
+		t.Errorf("group still stored after a 200 delete:\n%s", data)
+	}
+}

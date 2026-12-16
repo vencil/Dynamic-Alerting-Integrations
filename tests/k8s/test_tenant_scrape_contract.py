@@ -147,7 +147,43 @@ _EXTRA = {
     "tenant written, then dropped": (
         "      - action: labeldrop\n        regex: tenant\n",
         "TENANT-LABEL"),
+    # #4763: diagnose finds a tenant's Pods where `namespace` says.
+    "namespace written from another label": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
+    "namespace written, then dropped": (
+        "      - action: labeldrop\n        regex: namespace\n",
+        "TENANT-NAMESPACE"),
+    # Metric relabelling runs on the samples after the target's labels are
+    # attached: it undoes what relabel_configs wrote.
+    "namespace dropped from the samples": (
+        "    metric_relabel_configs:\n      - action: labeldrop\n        regex: namespace\n",
+        "TENANT-NAMESPACE"),
+    "namespace overwritten on the samples": (
+        "    metric_relabel_configs:\n      - source_labels: [pod]\n"
+        "        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
+    # RE2 syntax Python's re cannot read is not a crash: it may drop the label
+    "namespace dropped by an RE2-only regex": (
+        "    metric_relabel_configs:\n      - action: labeldrop\n        regex: '\\Qnamespace\\E'\n",
+        "TENANT-NAMESPACE"),
+    # #4763: outside the namespace named after the tenant, diagnose takes
+    # only the Pods its exporters name.
+    "pod written from another label": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: pod\n",
+        "TENANT-POD"),
+    "pod dropped from the samples": (
+        "    metric_relabel_configs:\n      - action: labeldrop\n        regex: pod\n",
+        "TENANT-POD"),
 }
+
+#: Metric relabelling that leaves `namespace` alone keeps the contract.
+_HARMLESS_METRIC_RELABEL = (
+    "    metric_relabel_configs:\n"
+    "      - source_labels: [__name__]\n        action: drop\n        regex: go_.+\n"
+    "      - action: labeldrop\n        regex: le_old\n"
+    # a labelmap whose replacement can never spell `namespace` or `pod`
+    "      - action: labelmap\n        regex: foo_(.+)\n        replacement: copied_$1\n")
 
 
 @pytest.mark.parametrize("label,snippet,code", [
@@ -169,7 +205,11 @@ def test_the_contract_turns_red(label, snippet, code):
         "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
         "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
         "      - source_labels: [__meta_kubernetes_namespace]\n"
-        "        target_label: tenant\n")
+        "        target_label: tenant\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: namespace\n"
+        "      - source_labels: [__meta_kubernetes_pod_name]\n"
+        "        target_label: pod\n")
     assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text)) == []
     if snippet == 'job_name: "tenant-db-exporters"':
         text = text.replace(f'job_name: "{JOB}"', snippet)
@@ -179,6 +219,25 @@ def test_the_contract_turns_red(label, snippet, code):
         text += _EXTRA[label][0]
     errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text))
     assert any(e.startswith(code) for e in errors), (label, errors)
+
+
+def test_metric_relabelling_that_leaves_namespace_alone_keeps_the_contract():
+    text = (
+        "scrape_configs:\n"
+        f"  - job_name: \"{JOB}\"\n"
+        "    kubernetes_sd_configs:\n"
+        "      - role: endpointslice\n"
+        "    relabel_configs:\n"
+        "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
+        "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: tenant\n"
+        "      - source_labels: [__meta_kubernetes_namespace]\n"
+        "        target_label: namespace\n"
+        "      - source_labels: [__meta_kubernetes_pod_name]\n"
+        "        target_label: pod\n"
+        + _HARMLESS_METRIC_RELABEL)
+    assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text), every_tenant_job=True) == []
 
 
 # ── platform components (#4553) ─────────────────────────────────────────────
@@ -417,7 +476,8 @@ _TENANT_JOB = (
     "        action: drop\n        regex: \"platform\"\n"
     "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
     "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
-    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: tenant\n")
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: tenant\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: namespace\n")
 
 
 def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job():

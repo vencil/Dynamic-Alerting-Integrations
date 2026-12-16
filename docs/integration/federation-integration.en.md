@@ -107,6 +107,12 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_namespace]
         target_label: tenant
+      # #4763: the namespace and Pod the tenant's exporter runs in (diagnose finds its Pods by them, also when
+      # tenant is rewritten; in a shared namespace only the Pods its exporters name count)
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
 ```
 
 **Pattern 2: Pod Label Mapping**
@@ -128,6 +134,12 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_pod_label_tenant]
         target_label: tenant
+      # #4763: the namespace and Pod the tenant's exporter runs in (diagnose finds its Pods by them, also when
+      # tenant is rewritten; in a shared namespace only the Pods its exporters name count)
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
       - source_labels: [tenant]
         regex: ""
         action: drop   # Drop pods without tenant label

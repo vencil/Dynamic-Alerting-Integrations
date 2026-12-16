@@ -103,6 +103,11 @@ data:
           # Set tenant label from namespace
           - source_labels: [__meta_kubernetes_namespace]
             target_label: tenant
+          # Where the target is (#4763, TENANT-NAMESPACE): the tenant label
+          # may be rewritten (N:1, a shared namespace), and diagnose finds a
+          # tenant's Pods by this, not by assuming namespace == tenant.
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
           # Which Service and pod a series came from (instance is <pod IP>:<port>).
           - source_labels: [__meta_kubernetes_service_name]
             target_label: service

@@ -1735,7 +1735,7 @@ da-tools check-alert MariaDBHighConnections db-a
 
 給了 `--config-dir`、而那個 conf.d 上有 da-guard 驗證會點名的路徑時，本工具在任何檢查之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
 
-**用途**：切換後或排查時快速確認單一租戶。⚠️ Pod 與 exporter 兩項是為 MariaDB 寫的：Pod 檢查查租戶同名 namespace 裡 `app=mariadb` 的 Pod（需要 `kubectl` 與叢集存取權，da-tools 映像不含 `kubectl`），exporter 檢查查 `min by(tenant, da_cluster) (mysql_up{job="tenant-exporters",tenant="<tenant>"})`，逐叢集判定（見下方「多叢集的租戶」）。工具先從 Prometheus 的 `tenant_expected_exporter{tenant="<tenant>"}` 讀租戶宣告的 exporter 種類（`pack` label；租戶在 `_expected_exporters` 宣告了才有這條 series）。只有宣告的種類含 `mariadb` 時才跑這兩項；其他種類或沒宣告的租戶，兩項列在輸出的 `skipped` 並附原因，`status` 是 `unchecked`，不是 `healthy` 也不是 `error`。所以沒宣告的 MariaDB 租戶也不會做這兩項檢查；要檢查就在 `_expected_exporters` 宣告 `mariadb`。⚠️ v2.9.0 映像還是舊行為：不看租戶宣告了什麼，非 MariaDB 租戶一律回 `status: error`（`Pod not found`）。 <!-- image-caveat: v2.9.0 -->
+**用途**：切換後或排查時快速確認單一租戶。⚠️ Pod 與 exporter 兩項是為 MariaDB 寫的：Pod 檢查查租戶 exporter 被抓取到的 namespace 裡 `app=mariadb` 的 Pod（見下方「Pod 在哪個 namespace」；需要 `kubectl` 與叢集存取權，da-tools 映像不含 `kubectl`），exporter 檢查查 `min by(tenant, namespace, pod, da_cluster) (mysql_up{job="tenant-exporters",tenant="<tenant>"})`，逐叢集判定（見下方「多叢集的租戶」）。工具先從 Prometheus 的 `tenant_expected_exporter{tenant="<tenant>"}` 讀租戶宣告的 exporter 種類（`pack` label；租戶在 `_expected_exporters` 宣告了才有這條 series）。只有宣告的種類含 `mariadb` 時才跑這兩項；其他種類或沒宣告的租戶，兩項列在輸出的 `skipped` 並附原因，`status` 是 `unchecked`，不是 `healthy` 也不是 `error`。所以沒宣告的 MariaDB 租戶也不會做這兩項檢查；要檢查就在 `_expected_exporters` 宣告 `mariadb`。⚠️ v2.9.0 映像還是舊行為：不看租戶宣告了什麼，非 MariaDB 租戶一律回 `status: error`（`Pod not found`）。 <!-- image-caveat: v2.9.0 -->
 
 **語法**
 
@@ -1758,7 +1758,7 @@ da-tools diagnose <tenant> [options]
 | `--json` | JSON 輸出。本來就只輸出 JSON，接受這個旗標只為相容 | true |
 | `--prometheus <URL>` | Prometheus Query API URL。沒給這個旗標時，工具在要查 Prometheus 時才讀 `$PROMETHEUS_URL`（並檢查） | `$PROMETHEUS_URL`，否則 `http://localhost:9090` |
 
-Pod 一律查與租戶同名的 namespace，沒有另外指定 namespace 的選項。
+**Pod 在哪個 namespace**（[#4763](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4763)）：沒有指定 namespace 的選項，namespace 取自 exporter 檢查那條查詢回來的 `namespace` label——`tenant-exporters` job 必須把 target 的 namespace 寫進 `namespace`（抓取契約 `TENANT-NAMESPACE`）。所以 N:1 租戶的每個 namespace 都會查；exporter 是 sidecar 時，`pod` label 指名的 Pod 就是要看的 MariaDB Pod，同一 namespace 裡別的租戶的 Pod 不算進來；`pod` 對不上任何 `app=mariadb` Pod（exporter 是獨立的 Deployment）或沒有 `pod` label 時，只在與租戶同名的 namespace 看全部的 `app=mariadb` Pod（那裡的都是這個租戶的）；其他 namespace 可能是共用的，不拿別的租戶的 Pod 頂替，那個 namespace 算沒有 Pod，log 也不讀那裡的 `deploy/mariadb`（所以抓取契約也要求 `pod`：`TENANT-POD`）。多個 Pod 時，有一個不是 Running 就回報它的狀態，不因別的 namespace 沒有 Pod 而略過；全部 Running 時，exporter 被抓到的每個 namespace 都要有 Pod，一個有不能掩蓋另一個沒有（`Pod not found`）；只有單純假設的同名 namespace（見下）可以沒有。多叢集的租戶（見下方「多叢集的租戶」）例外：目前 kubectl context 列不到 Pod 的 namespace 可能屬於別的叢集，既不掩蓋這裡找到的 Running Pod、也不回報；一個 Pod 都沒找到時，原因寫進 `pod_check.note`，不報 `Pod not found`。Pod 依名稱比對、不分叢集：這類租戶在目前 context 裡若有 namespace 與名稱都和別叢集 exporter 指名的相同的 Pod，會被當成這個租戶的（[#4884](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4884)）。查詢沒有回任何序列（exporter 目前沒被抓到、或查詢沒得到回答）時照舊查與租戶同名的 namespace；有序列不帶 `namespace`（契約之前寫的抓取設定）時同名 namespace 也一併查。只有這兩種情況會加查同名 namespace；`pod` 對不上不會，所以序列是 `namespace=shared` 時只查 `shared`。namespace 不只是租戶同名那一個、或有序列不帶 `namespace` 時，有問題的輸出多一個 `pod_namespaces`：`{"namespaces": [...], "from": "scrape"}`，後者的 `from` 是 `tenant name (no namespace label on the exporter's series)`。⚠️ v2.9.0 映像還是舊行為：一律查與租戶同名的 namespace。 <!-- image-caveat: v2.9.0 -->
 
 **輸出**
 

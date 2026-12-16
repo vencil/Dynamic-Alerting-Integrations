@@ -1287,7 +1287,7 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
             probes = [f"{entry}/src/x/probe.jsx", f"{entry}/src/x/probe.json",
                       "docs/assets/tool-registry.yaml",
                       f"{entry}/entries/probe.jsx", f"{entry}/src/probe.tsx",
-                      "docs/assets/jsx-loader.html", "docs/assets/probe.html",
+                      "docs/assets/jsx-loader.html", "docs/assets/probe.html", "docs/assets/x/probe.html",
                       "docs/interactive/index.html", "docs/interactive/x/probe.html"]
         elif entry == ccl.DATOOLS_HELP_ROOT:
             probes = [f"{entry}/probe.py", f"{entry}/ops/probe.py", f"{entry}/dx/probe.py",
@@ -1306,7 +1306,7 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
                     "components/x/third_party/y/README.md",
                     "tools/portal/node_modules/x/index.js", "tools/portal/tests/a.test.ts",
                     "tools/portal/srcx/a.jsx", "docs/assets/tool-registry.json",
-                    "docs/assets/x/probe.html", "docs/assetsx/a.html",
+                    "docs/assetsx/a.html",
                     "docs/interactivex/a.html", "scripts/tools/metric_labels.json",
                     "scripts/tools/ops/metric_observed_map.yaml", "scripts/ops/x.py"):
         assert not pat.search(outside), f"{hook_id}: {outside}"
@@ -1362,8 +1362,8 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     # check_portal_asset_shipping.scan_files reads, by its own output.
     pages = {p.relative_to(root).as_posix() for p in ccl._asset_shipping.scan_files(root)
              if p.suffix in ccl.PORTAL_PAGE_SUFFIXES}
-    assert pages == {"docs/assets/jsx-loader.html", "docs/interactive/index.html",
-                     "docs/interactive/t/a.html"}, pages
+    assert pages == {"docs/assets/jsx-loader.html", "docs/assets/sub/x.html",
+                     "docs/interactive/index.html", "docs/interactive/t/a.html"}, pages
     assert pages == {n for n in names if ccl.is_scope_page(n)}
     for hook_id in HOOK_IDS:
         pat = _hook_files_regex(hook_id)
@@ -1402,3 +1402,11 @@ def test_a_yaml_key_written_twice_is_not_read():
     value."""
     with pytest.raises(ValueError, match="(?i)duplicate"):
         ccl.yaml_string_nodes("t: fine\nt: Wave 2\n")
+
+
+def test_an_unfit_html_tokenizer_is_no_verdict(monkeypatch):
+    """The page reader refusing this Python's html.parser (#4867) is
+    PortalParseUnavailable — exit 2 by the caller's own path, not a crash."""
+    monkeypatch.setattr(ccl._asset_shipping, "_tokenizer_ok", False)
+    with pytest.raises(ccl.PortalParseUnavailable, match="html.parser"):
+        ccl._loaded_data_files([], [])
