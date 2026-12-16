@@ -221,6 +221,25 @@ def test_a_plugin_still_missing_at_the_deadline_fails(grafana_api, monkeypatch) 
     assert "not installed" in problem and len(seen) > 1, (problem, seen)
 
 
+def test_a_plugin_that_shows_up_after_the_deadline_does_not_count(grafana_api, monkeypatch) -> None:
+    """CodeRabbit on #4910 (round 2): the wait between asks must not carry
+    the next ask past the deadline."""
+    base, plugins, seen = grafana_api
+    monkeypatch.setattr(smoke, "RETRY_S", 0.5)
+    real = smoke._check_one
+
+    def appears_after_first_ask(*a, **k):
+        out = real(*a, **k)
+        plugins["a-datasource"] = {"type": "datasource", "enabled": True,
+                                   "info": {"version": "1.2.3"}}
+        return out
+
+    monkeypatch.setattr(smoke, "_check_one", appears_after_first_ask)
+    until = smoke.time.monotonic() + 0.05
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until)
+    assert "not installed" in problem and len(seen) == 1, (problem, seen)
+
+
 def test_a_wrong_version_is_final_without_waiting(grafana_api) -> None:
     base, plugins, seen = grafana_api
     plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.2"}}

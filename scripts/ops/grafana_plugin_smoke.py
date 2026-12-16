@@ -231,7 +231,12 @@ def check_plugins(base_url: str, pins: list[tuple[str, str]],
                 problems.append(problem)
         if not retry:
             break
-        time.sleep(RETRY_S)
+        time.sleep(max(0.0, min(RETRY_S, until - time.monotonic())))
+        if time.monotonic() >= until:
+            # The deadline bounds the answer, not only the asking: a plugin
+            # that shows up after it does not count.
+            problems.extend(problem for _, problem in retry)
+            break
         pending = [pin for pin, _ in retry]
     return problems
 
