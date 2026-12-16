@@ -37,6 +37,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
 
+	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/views"
 )
@@ -46,11 +47,11 @@ type IDKind int
 
 const (
 	// TenantRead: a tenant to read — any id that names a tenant file
-	// (ValidateTenantID), so a tenant whose name predates the id grammar
+	// (confd.ValidateTenantID), so a tenant whose name predates the id grammar
 	// can still be read.
 	TenantRead IDKind = iota + 1
 	// TenantWrite: a tenant to write, or a write to check or preview —
-	// ValidateWritableTenantID, the id grammar and the reserved names too.
+	// confd.ValidateWritableTenantID, the id grammar and the reserved names too.
 	TenantWrite
 	// Group: a group id (groups.ValidateGroupID).
 	Group
@@ -166,9 +167,9 @@ func IDParam(name string, kind IDKind) *strictquery.Param[string] {
 func checkID(kind IDKind, id string) error {
 	switch kind {
 	case TenantRead:
-		return ValidateTenantID(id)
+		return confd.ValidateTenantID(id)
 	case TenantWrite:
-		return ValidateWritableTenantID(id)
+		return confd.ValidateWritableTenantID(id)
 	case Group:
 		return groups.ValidateGroupID(id)
 	case View:

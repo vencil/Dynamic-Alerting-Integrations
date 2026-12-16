@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-03
-updated_at: 2026-12-13
+updated_at: 2026-12-15
 ---
 
 # ADR-035: tenant id 合法字元集的單一來源
@@ -25,6 +25,8 @@ updated_at: 2026-12-13
 2026-11-24 修訂：改寫為現行行為；決定改用編號 1–4。
 
 2026-12-13 修訂：寫明 portal 哪些頁面以這份規則判定租戶 id。
+
+2026-12-15 修訂：寫明 tenant-api 群組成員在新增、讀取與移除時各用哪一條規則。
 
 ## 決策
 
@@ -91,7 +93,9 @@ FAIL: 1 invalid tenant id(s) — nothing was generated, written or applied; rena
 
 產生器對其他問題的慣例是「印 WARN、跳過該項，產生照樣成功，只有 `--validate` 失敗」。這裡是例外：跳過一條 route 不會丟告警，跳過一個租戶會。它的告警會落到 root route 的 receiver，而 repo 出貨的預設 root receiver 是空的，等於靜默丟棄。產生器另外會在 root receiver 沒有任何 integration 時印 WARN。
 
-tenant-api 的新規則套用到所有寫入路徑：強制點在 `gitops.guardTenantID`，涵蓋 PUT、批次寫入、group 批次寫入、custom-alerts、federation subset 與 dry-run；handler 的 `ValidateWritableTenantID` 用來提早回 400。讀取路徑不套用：規則不放進 `confd.IsAddressableTenantID`，因為讀取路徑也呼叫它。tenant-api 沒有刪除或改名租戶的端點，改名一律在 git 裡做，所以新規則不會擋住改名。
+tenant-api 的新規則套用到所有寫入路徑：強制點在 `gitops.guardTenantID`，涵蓋 PUT、批次寫入、group 批次寫入、custom-alerts、federation subset 與 dry-run；`confd.ValidateWritableTenantID` 在 handler 層用來提早回 400。讀取路徑不套用：規則不放進 `confd.IsAddressableTenantID`，因為讀取路徑也呼叫它；讀取用的是較寬的 `confd.ValidateTenantID`（只要求 id 是不含路徑分隔符、`..` 的單純檔名，且不指向 `_defaults` 這類保留的控制檔）。
+
+群組成員分三種情況。新增成員（建立群組時的 `members`、新增單一成員的路由）用新規則，`Team_A` 這種 id 會被拒收。讀取群組紀錄時，已存的成員用讀取規則判讀：只丟掉讀取規則也不收的成員（例如 `../x`、`_defaults`、空字串），id 不合新規則的既有租戶照樣是成員，讀得到它的人照樣看得到群組，刪除群組時也照樣要求對它有寫入權。移除單一成員的路由同樣用讀取規則，所以對該租戶有寫入權的人可以把這種成員移除，只是移除後無法再加回去。tenant-api 沒有刪除或改名租戶的端點，改名一律在 git 裡做，所以新規則不會擋住改名。
 
 ### 4. exporter 照常載入、印 WARN
 

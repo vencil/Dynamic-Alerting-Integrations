@@ -294,7 +294,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 	// in-lock merge found its tenant absent (#2882); read after WritePRBatch.
 	var skipped []skippedOp
 	for i, op := range ops {
-		if err := ValidateWritableTenantID(op.TenantID); err != nil {
+		if err := confd.ValidateWritableTenantID(op.TenantID); err != nil {
 			batchResults = append(batchResults, gateRefusal(op.TenantID, errkind.InvalidTenantID, err.Error()))
 			continue
 		}

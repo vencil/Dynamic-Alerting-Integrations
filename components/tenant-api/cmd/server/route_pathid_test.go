@@ -102,7 +102,7 @@ func TestEveryPathParamIsDeclaredOnce(t *testing.T) {
 		"PUT /api/v1/groups/{id}/members/{tenant}" + id:              handler.Group,
 		"PUT /api/v1/groups/{id}/members/{tenant}" + member:          handler.TenantWrite,
 		"DELETE /api/v1/groups/{id}/members/{tenant}" + id:           handler.Group,
-		"DELETE /api/v1/groups/{id}/members/{tenant}" + member:       handler.TenantWrite,
+		"DELETE /api/v1/groups/{id}/members/{tenant}" + member:       handler.TenantRead,
 		"GET /api/v1/views/{id}/" + id:                               handler.View,
 		"PUT /api/v1/views/{id}/" + id:                               handler.View,
 		"DELETE /api/v1/views/{id}/" + id:                            handler.View,
@@ -176,16 +176,19 @@ func TestPathIDThroughTheRouter(t *testing.T) {
 		}
 	}
 
-	// The member a group route adds or removes is a tenant to write, refused
-	// by name — and before the group is looked at, so a bad member of a
-	// group that exists or not gets one answer.
+	// The member a group route adds or removes is refused by name — and
+	// before the group is looked at, so a bad member of a group that exists
+	// or not gets one answer. Adding one checks the write rule, removing one
+	// the read rule (#4866): an id only the write rule refuses is a 400 on
+	// PUT and reaches the handler on DELETE — here the platform admin
+	// removing a tenant that is not a member, the idempotent 200.
 	for _, method := range []string{"PUT", "DELETE"} {
 		for _, group := range []string{"g-alpha-one", "g-none"} {
 			for id, msg := range map[string]string{
 				"%2E%2E":      "must not contain '..'",
+				"..%2Fx":      "path separators",
 				"_defaults":   "reserved control file",
 				"%5Fdefaults": "reserved control file",
-				"A_B":         "is not valid",
 			} {
 				path := "/api/v1/groups/" + group + "/members/" + id
 				w := f.do(t, adminCaller, method, path, "")
@@ -194,6 +197,14 @@ func TestPathIDThroughTheRouter(t *testing.T) {
 				}
 			}
 		}
+	}
+
+	const legacy = "/api/v1/groups/g-alpha-one/members/A_B"
+	if w := f.do(t, adminCaller, "PUT", legacy, ""); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "path parameter {tenant}: ") || !strings.Contains(w.Body.String(), "is not valid") {
+		t.Errorf("PUT %s: %d %s, want 400 path parameter {tenant} \"is not valid\"", legacy, w.Code, w.Body)
+	}
+	if w := f.do(t, adminCaller, "DELETE", legacy, ""); w.Code != http.StatusOK {
+		t.Errorf("DELETE %s: %d %s, want 200 (not a member: nothing to remove)", legacy, w.Code, w.Body)
 	}
 
 	// One id, two spellings, one answer.

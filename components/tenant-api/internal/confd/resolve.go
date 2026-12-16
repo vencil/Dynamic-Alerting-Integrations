@@ -51,13 +51,13 @@ var (
 	// survive filepath.Base unchanged.
 	//
 	// Why the check lives HERE, at the point the path is built, rather than
-	// only in handler.ValidateTenantID: guardTenantID's own contract is to
+	// only in ValidateTenantID: guardTenantID's own contract is to
 	// hold "even if a future caller forgets to validate first", but it gates
 	// on the reserved-NAME predicate alone, which `foo/../../etc/passwd`
 	// satisfies (it neither starts with "_"/"." nor lacks a .yaml suffix) —
 	// measured, not assumed. Every path this package hands back is joined
 	// onto configDir, so refusing the shape at the join is the only place
-	// that covers every caller. handler.ValidateTenantID stays the
+	// that covers every caller. ValidateTenantID stays the
 	// first-line, user-facing rejection with its own messages; this is the
 	// sink-side backstop, deliberately the same predicate.
 	ErrUnsafeTenantID = errors.New("confd: tenant id is not a bare filename")
