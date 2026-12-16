@@ -74,10 +74,15 @@ def test_portal_tests_runs_the_guard_on_its_build() -> None:
     # `|| true` swallows the exit code; so does a pipe (`| tee`), since the
     # step's shell has no pipefail.
     assert "|" not in step["run"], "the step must not pipe or `||` the pytest exit code away"
-    # pytest uses the last -k; read every spelling (-k x, -k=x, -kx).
-    sel = [k.strip("'\"") for k in re.findall(r"(?<!\S)-k(?:\s+|=)?(\S+)", step["run"])]
+    # pytest uses the last -k; read every spelling (-k x, -k=x, -kx, quoted).
+    # Only a single keyword is read: an expression (`a or b`, `not x`) would
+    # need pytest's own evaluation, so it is refused rather than half-read.
+    sel = [q1 or q2 or bare for q1, q2, bare in re.findall(
+        r"""(?<!\S)-k(?:\s+|=)?(?:'([^']*)'|"([^"]*)"|(\S+))""", step["run"])]
     assert "--deselect" not in step["run"], "the step must not deselect tests"
     if sel:
+        assert re.fullmatch(r"\w+", sel[-1]), (
+            f"-k {sel[-1]!r}: give one keyword, not an expression, so this check can read it")
         assert sel[-1] in test_the_built_bundles_ship_no_source_map.__name__, (
             f"-k {sel[-1]} no longer selects test_the_built_bundles_ship_no_source_map")
 
