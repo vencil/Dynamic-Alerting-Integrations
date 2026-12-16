@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // staleTempRepo is a repository whose top level holds conf.d (nested) and a
@@ -218,7 +220,7 @@ func TestPruneAtomicTemps_TrackedQueryFailsRemovesNothing(t *testing.T) {
 	}
 	wrapper := filepath.Join(t.TempDir(), "git")
 	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = ls-files ] && exit 1; done\nexec " + realGit + " \"$@\"\n"
-	if err := os.WriteFile(wrapper, []byte(script), 0o755); err != nil {
+	if err := testutil.WriteExecutable(wrapper, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	w := newTestWriter(confDir, confDir)
