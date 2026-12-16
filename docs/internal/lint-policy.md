@@ -186,7 +186,7 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 ## 5. 豁免檔 `lint-exemptions.toml`（針對 (b) class；#4887）
 
-lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 [`lint-exemptions.toml`](../../lint-exemptions.toml)，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到；§4 的機制會在 #4887 後續 PR 移除，各 lint 逐支改讀豁免檔。
+lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到；§4 的機制會在 #4887 後續 PR 移除，各 lint 逐支改讀豁免檔。
 
 ### 一筆豁免
 
@@ -200,7 +200,7 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 ```
 
 - **比對**：同一支 lint、發現所在檔案的路徑與 `path` 完全相同、`match` 是該 lint 回報文字（行、片段或 token，各 lint 的 docstring 寫明是哪一個）的子字串。不收 glob：pattern 會一直放行沒人審過的新檔。省略 `match` 的整檔豁免給「發現就是那個檔本身」的 lint 用（比照 ruff 的 `per-file-ignores`）。
-- **讀取器**：[`scripts/tools/lint/_lint_exemptions.py`](../../scripts/tools/lint/_lint_exemptions.py)。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值：`scope="full"` 是完整讀檔的 lint，必須呼叫 `.unmatched(...)`；`scope="diff"` 是只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
+- **讀取器**：`scripts/tools/lint/_lint_exemptions.py`。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值：`scope="full"` 是完整讀檔的 lint，必須呼叫 `.unmatched(...)`；`scope="diff"` 是只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
 
 ### 怎麼守住不飄
 
