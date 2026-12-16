@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, Suspense } from 'react';
 
 import { styles } from './tenant-manager/styles.js';
 import { useTenantData } from './tenant-manager/hooks/useTenantData.js';
@@ -34,14 +34,9 @@ import { useReportCapability } from './_common/shell/shell-context.js';
 
 // The dialogs open on a click and carry most of the page's code: each is
 // its own chunk, fetched when first opened, so the first load stays small.
-const CustomAlertsModal = lazy(() => import('./tenant-manager/components/CustomAlertsModal.jsx')
-  .then((m) => ({ default: m.CustomAlertsModal })));
-const FederationTokensModal = lazy(() => import('./tenant-manager/components/FederationTokensModal.jsx')
-  .then((m) => ({ default: m.FederationTokensModal })));
-const GroupDetailPanel = lazy(() => import('./tenant-manager/components/GroupDetailPanel.jsx')
-  .then((m) => ({ default: m.GroupDetailPanel })));
-const OperationalModeModal = lazy(() => import('./tenant-manager/components/OperationalModeModal.jsx')
-  .then((m) => ({ default: m.OperationalModeModal })));
+// A chunk that cannot be fetched (a deploy renamed it) renders a reload
+// prompt in its place (tenant-manager/lazy-parts.js, #4868).
+import { CustomAlertsModal, FederationTokensModal, GroupDetailPanel, OperationalModeModal } from './tenant-manager/lazy-parts.js';
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);
@@ -327,6 +322,10 @@ export default function TenantManager() {
           {activeGroup && (
             <Suspense fallback={null}>
               <GroupDetailPanel
+                // One instance per group: its state (a rename in
+                // progress, a closed load-failed prompt) belongs to
+                // that group, not to the next one selected.
+                key={filters.group}
                 groupId={filters.group}
                 group={activeGroup}
                 selected={selected}
