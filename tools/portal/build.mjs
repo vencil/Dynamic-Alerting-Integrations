@@ -130,7 +130,12 @@ function buildConfig(entryPoints, tools, { watch = false } = {}) {
     outdir: DIST_DIR,
     splitting: true,
     platform: 'browser',
-    sourcemap: 'linked',
+    // Source maps only in watch mode (dev). A one-shot build is what ships
+    // (da-portal image, Pages deploy), and a map there would publish the
+    // portal source and its comments verbatim (#4868, owner ruling
+    // 2026-12-15). Guarded on the built output by
+    // tests/shared/test_portal_no_source_maps.py.
+    sourcemap: watch ? 'linked' : false,
     // React + ReactDOM are bundled, not loaded from a CDN: with
     // `splitting: true` they land in one chunk that every tool's entry
     // imports, so a page needs no import map and no global React.

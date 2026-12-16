@@ -28,6 +28,8 @@ make test-portal
 
 `make portal-build` 也產生 `docs/assets/dist/tailwind.css`，並檢查交給 `className` 的 class 都有 CSS（[ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。追不到的值與沒有 CSS 的 class 逐檔記在 `tailwind-baseline.json`、只能減少；計數降了、build 要你調低 baseline 時，跑 `cd tools/portal && node build.mjs --tailwind-baseline`。watch 模式下檢查失敗只印錯誤，dist 裡留著上一次的 CSS。
 
+source map（`*.js.map`）只有 watch 模式會產生。`make portal-build` 是 da-portal 映像與 Pages 部署出貨的那次 build，不寫 map，也會清掉 watch 留下的舊 map；Portal Tests 在 build 後以 `tests/shared/test_portal_no_source_maps.py` 檢查產物裡沒有 map 檔、也沒有 `sourceMappingURL`（[#4868](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4868)）。
+
 ## 結構
 
 | 路徑 | 內容 |
