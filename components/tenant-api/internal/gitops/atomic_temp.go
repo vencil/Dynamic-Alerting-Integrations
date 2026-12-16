@@ -41,7 +41,10 @@ var markerTempName = regexp.MustCompile(`^` + regexp.QuoteMeta(publishMarkerName
 //     beside it (syncServingPaths, #4570). Only regular files whose whole
 //     name is one createAtomicTemp makes, and only those git does NOT track
 //     (a committed file that merely looks like one is the repository's, and
-//     removing it would leave the tree dirty). .git entries are not entered.
+//     removing it would leave the tree dirty). Neither a .git entry nor a
+//     directory holding one (a submodule's or nested repository's work
+//     tree, whose files the superproject's ls-files does not list) is
+//     entered.
 //     When git cannot say what it tracks, nothing in the worktree is removed.
 //   - the git common dir, top level only: the publish marker's temp
 //     (writePublishMarker), and no other name.
@@ -77,11 +80,19 @@ func (w *Writer) pruneWorktreeTemps() error {
 			slog.Warn("gitops: could not read a directory while looking for leftover temp files", "path", p, "error", err)
 			return nil
 		}
+		if p != top && d.IsDir() {
+			// Another repository's work tree (a submodule, a nested clone):
+			// the superproject's ls-files does not list its files, so a
+			// committed look-alike there would read as untracked. Not ours.
+			if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
+				return filepath.SkipDir
+			}
+		}
 		if d.Name() == ".git" && p != top {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
-			return nil // a submodule's or linked worktree's gitfile
+			return nil
 		}
 		if !d.Type().IsRegular() || !atomicTempName.MatchString(d.Name()) {
 			return nil

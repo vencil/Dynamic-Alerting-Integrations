@@ -114,6 +114,10 @@ func TestPruneAtomicTemps_RemovesOnlyLeftoverTemps(t *testing.T) {
 	if err := os.Symlink(filepath.Join(confDir, "team-a", "tn-stale.yaml"), link); err != nil {
 		t.Fatal(err)
 	}
+	markerLink := filepath.Join(gitDir, publishMarkerName+".9.tmp")
+	if err := os.Symlink(filepath.Join(gitDir, "HEAD"), markerLink); err != nil {
+		t.Fatal(err)
+	}
 	tracked := filepath.Join(confDir, "tn-tracked.yaml.42.tmp")
 
 	if err := w.PruneAtomicTemps(); err != nil {
@@ -135,6 +139,9 @@ func TestPruneAtomicTemps_RemovesOnlyLeftoverTemps(t *testing.T) {
 	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("a symlink with a matching name was removed: %v", err)
 	}
+	if fi, err := os.Lstat(markerLink); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("a symlink with the marker temp's name was removed: %v", err)
+	}
 	if b, err := os.ReadFile(tracked); err != nil || string(b) != "committed\n" {
 		t.Errorf("a committed file with a temp-shaped name was removed: %q, %v", b, err)
 	}
@@ -144,22 +151,43 @@ func TestPruneAtomicTemps_RemovesOnlyLeftoverTemps(t *testing.T) {
 	}
 }
 
-// A temp-shaped file inside a nested repository's .git (a submodule's, say)
-// is that repository's: the walk does not enter any .git.
-func TestPruneAtomicTemps_DoesNotEnterNestedGitDirs(t *testing.T) {
+// A nested repository (a submodule's work tree, say) is another
+// repository's: neither its .git nor its work tree is entered — the
+// superproject's ls-files does not list a file committed there, so a
+// temp-shaped one would otherwise read as untracked. Both forms of .git:
+// a directory and a submodule's gitfile.
+func TestPruneAtomicTemps_DoesNotEnterNestedRepositories(t *testing.T) {
 	t.Parallel()
-	top, confDir := staleTempRepo(t)
-	nested := filepath.Join(top, "vendor", "sub", ".git")
-	if err := os.MkdirAll(nested, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	p := filepath.Join(nested, "index.3.tmp")
-	writeKeep(t, p)
-	if err := newTestWriter(confDir, confDir).PruneAtomicTemps(); err != nil {
-		t.Fatalf("PruneAtomicTemps: %v", err)
-	}
-	if b, err := os.ReadFile(p); err != nil || string(b) != "keep" {
-		t.Errorf("%s inside a nested .git was touched: %q, %v", p, b, err)
+	for name, gitfile := range map[string]bool{"git dir": false, "gitfile": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			top, confDir := staleTempRepo(t)
+			sub := filepath.Join(top, "vendor", "sub")
+			if err := os.MkdirAll(sub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var keep []string
+			if gitfile {
+				writeKeep(t, filepath.Join(sub, ".git"))
+			} else {
+				if err := os.Mkdir(filepath.Join(sub, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				keep = append(keep, filepath.Join(sub, ".git", "index.3.tmp"))
+			}
+			keep = append(keep, filepath.Join(sub, "f.yaml.1.tmp"))
+			for _, p := range keep {
+				writeKeep(t, p)
+			}
+			if err := newTestWriter(confDir, confDir).PruneAtomicTemps(); err != nil {
+				t.Fatalf("PruneAtomicTemps: %v", err)
+			}
+			for _, p := range keep {
+				if b, err := os.ReadFile(p); err != nil || string(b) != "keep" {
+					t.Errorf("%s in a nested repository was touched: %q, %v", p, b, err)
+				}
+			}
+		})
 	}
 }
 
