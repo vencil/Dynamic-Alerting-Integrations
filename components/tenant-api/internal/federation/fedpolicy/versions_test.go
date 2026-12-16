@@ -1,6 +1,7 @@
 package fedpolicy
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -45,6 +46,27 @@ func TestNewVersionProber_EmptyURLDisables(t *testing.T) {
 	}
 	if NewVersionProber("http://prometheus:9090") == nil {
 		t.Error("NewVersionProber(url) should return a prober")
+	}
+}
+
+// TestProbe_NilProberDegradesInsteadOfPanicking: nil is the disabled prober,
+// so calling it must answer prometheus_unavailable with empty lists and an
+// error — never panic on the nil receiver.
+func TestProbe_NilProberDegradesInsteadOfPanicking(t *testing.T) {
+	t.Parallel()
+	var p *VersionProber
+	rep, err := p.Probe(context.Background(), "t1")
+	if err == nil {
+		t.Fatal("nil prober: want an error, got nil")
+	}
+	if rep.VersionData != VersionDataPrometheusUnavailable {
+		t.Errorf("nil prober: VersionData = %q, want %q", rep.VersionData, VersionDataPrometheusUnavailable)
+	}
+	for name, s := range map[string][]string{"metrics": rep.Metrics, "declared": rep.Declared,
+		"observed": rep.Observed, "orphaned": rep.Orphaned, "missing": rep.Missing} {
+		if s == nil {
+			t.Errorf("nil prober: %s is nil, want an empty list", name)
+		}
 	}
 }
 

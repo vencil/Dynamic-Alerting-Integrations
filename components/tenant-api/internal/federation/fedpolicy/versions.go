@@ -46,6 +46,7 @@ package fedpolicy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -127,12 +128,20 @@ func NewVersionProber(prometheusURL string) *VersionProber {
 // Probe answers the reconciliation for tenant. It returns an error only for
 // a backend failure; the caller degrades that to
 // VersionDataPrometheusUnavailable instead of failing the request.
+//
+// A nil prober (no backend configured) answers that error rather than
+// panicking, so the nil-means-disabled contract holds for every caller, not
+// only for the one that checks first.
 func (p *VersionProber) Probe(ctx context.Context, tenant string) (VersionReport, error) {
-	sel := tenantLabel + `="` + escapeSelectorValue(tenant) + `"`
 	rep := VersionReport{
 		Metrics: []string{}, Declared: []string{}, Observed: []string{},
 		Orphaned: []string{}, Missing: []string{},
 	}
+	if p == nil {
+		rep.VersionData = VersionDataPrometheusUnavailable
+		return rep, errors.New("version prober is not configured")
+	}
+	sel := tenantLabel + `="` + escapeSelectorValue(tenant) + `"`
 
 	thresholds, err := p.instant(ctx, `group by(component, metric, version) (user_threshold{`+sel+`, version!=""})`)
 	if err != nil {
