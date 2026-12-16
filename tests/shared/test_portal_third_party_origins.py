@@ -335,7 +335,7 @@ def test_no_recognisable_load_in_the_built_bundles_is_off_the_list() -> None:
 
 _GOOD = ("default-src 'self'; script-src 'self' 'unsafe-inline' " + " ".join(sorted(_CDN_SOURCES))
          + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'self'"
-         "; base-uri 'none'; form-action 'self'")
+         + "; base-uri 'none'; form-action 'self'")
 
 
 def _server(header_lines: str, locations: str = "location / { try_files $uri /index.html; }") -> str:
