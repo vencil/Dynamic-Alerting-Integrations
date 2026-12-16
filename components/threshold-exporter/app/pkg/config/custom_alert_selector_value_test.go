@@ -60,8 +60,9 @@ func TestSelectorValues_MatchPrometheusParser(t *testing.T) {
 
 // FuzzSelectorValues extends TestSelectorValues_MatchPrometheusParser past its
 // fixed corpus: for any value, on either op, the gate accepts it exactly when
-// Prometheus's parser loads the selector the compiler emits (#4289 was a value
-// the gate let through and the rule manager refused). The corpus seeds it; the
+// Prometheus's parser loads the selector the compiler emits; a value the gate
+// lets through and the rule manager refuses stops the whole pack from loading.
+// The corpus seeds it; the
 // weekly fuzz workflow runs every Fuzz function of this package.
 func FuzzSelectorValues(f *testing.F) {
 	for _, v := range selectorValueCorpus {
