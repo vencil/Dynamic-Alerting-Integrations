@@ -19,6 +19,7 @@ portal-bundle-budget`，兩者都帶 `--ci`。#1884 量到的核心事實是：
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -321,3 +322,105 @@ def test_an_unfit_html_tokenizer_fails_closed(dist, pages, argv, capsys, monkeyp
     argv("--ci")
     assert cpbs.main() == 2
     assert "html.parser" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------------------
+# 上限只寫在常數一處（#4868 P3）
+# ---------------------------------------------------------------------------
+
+_REPO = Path(cpbs.__file__).resolve().parents[3]
+_LIMITS = {
+    "PER_TOOL_LIMIT": cpbs.PER_TOOL_LIMIT,
+    "SHARED_CHUNK_LIMIT": cpbs.SHARED_CHUNK_LIMIT,
+    "CSS_LIMIT": cpbs.CSS_LIMIT,
+    "TOTAL_LIMIT": cpbs.TOTAL_LIMIT,
+}
+
+
+def _limit_pattern(limit: int) -> re.Pattern[str]:
+    """一個上限的常見寫法：`150 KB`、`150KiB`、`150 kB`、`4 MB`、`4MiB`（含 NBSP）。"""
+    alts = [rf"{limit // 1024}\s*K(?:i?B)?"]
+    if limit % (1024 * 1024) == 0:
+        alts.append(rf"{limit // (1024 * 1024)}\s*M(?:i?B)?")
+    return re.compile(rf"(?<![\d.])(?:{'|'.join(alts)})\b", re.I)
+
+
+def _block(lines: list[str], start: str, stop: re.Pattern[str]) -> list[tuple[int, str]]:
+    """從含 *start* 的那行起，到 *stop* 比中的下一行前為止（不含）。"""
+    first = next(i for i, ln in enumerate(lines) if start in ln)
+    out = [(first + 1, lines[first])]
+    for i in range(first + 1, len(lines)):
+        if stop.match(lines[i]):
+            break
+        out.append((i + 1, lines[i]))
+    return out
+
+
+# 呼叫點：ci.yml 的那個 step（到下一個 step 為止）、Makefile 的那個 target
+# （到空行為止）。整塊比對，不靠逐行關鍵字：註解換行拆開也抓得到，與預算無關
+# 的行也不會誤報。
+_CALLERS = {
+    ".github/workflows/ci.yml": ("- name: Enforce portal bundle size budget", re.compile(r"\s*- (?:name|uses):")),
+    "Makefile": (".PHONY: portal-bundle-budget", re.compile(r"\s*$")),
+}
+
+
+def _repeated_limits(rel: str, block: list[tuple[int, str]]) -> list[str]:
+    text = "\n".join(ln for _, ln in block)
+    return [f"{rel}: {name} ({m.group(0)!r})"
+            for name, limit in _LIMITS.items()
+            for m in _limit_pattern(limit).finditer(text)]
+
+
+@pytest.mark.parametrize("rel", sorted(_CALLERS))
+def test_callers_do_not_repeat_the_limits(rel: str) -> None:
+    """呼叫點不抄上限：抄下來的那份改常數時不會跟著改（P3 之前 ci.yml 與
+    Makefile 各抄一份）。"""
+    start, stop = _CALLERS[rel]
+    block = _block((_REPO / rel).read_text(encoding="utf-8").splitlines(), start, stop)
+    assert len(block) > 1, f"{rel}: the block starting at {start!r} is empty: has it moved?"
+    hits = _repeated_limits(rel, block)
+    assert not hits, "limits are written once, in check_portal_bundle_size.py:\n  " + "\n  ".join(hits)
+
+
+@pytest.mark.parametrize("text", [
+    "# stylesheet 150 KB", "# stylesheet 150 kB", "# stylesheet 150KiB", "# budget 150\u00a0KB",
+    "# Each stylesheet is capped at\n# 150 KB; the total at 4 MB.", "# per tool 100 KB",
+    "# the total at 4 MiB", "# chunk 200KB",
+])
+def test_repeated_limit_shapes_are_caught(text: str) -> None:
+    lines = text.splitlines()
+    assert _repeated_limits("x", list(enumerate(lines, 1)))
+
+
+@pytest.mark.parametrize("text", ["# 1150 KB", "# 2.150 KB", "# 4 MBps", "# python 3.13", "# limit in the script"])
+def test_other_numbers_are_not_limits(text: str) -> None:
+    assert not _repeated_limits("x", [(1, text)])
+
+
+_CURRENT_SIZE = re.compile(r"\d+(?:\.\d+)?\s*(?:[KM]i?B|bytes)\b", re.I)
+
+
+def test_the_docstring_writes_no_current_size() -> None:
+    """模組說明不寫「現值」：#4530 寫下的 94.7 KB／48 KB 早已不是現值。每次執行
+    都會印出現值，寫死的那份只會過時。"""
+    doc = cpbs.__doc__ or ""
+    assert not _CURRENT_SIZE.search(doc), _CURRENT_SIZE.findall(doc)
+
+
+@pytest.mark.parametrize("text", ["tailwind.css = 48 kB", "48KiB", "44265 bytes", "total 1.16 MB", "react chunk 142KB"])
+def test_current_size_shapes_are_caught(text: str) -> None:
+    assert _CURRENT_SIZE.search(text)
+
+
+def test_text_output_names_every_limit(argv, capsys, dist) -> None:
+    """文字輸出把四個上限都印出來：docstring 說每次執行都會印現值與上限。"""
+    _write(dist, "tool.js", 10)
+    _write(dist, "chunk-A.js", 10)
+    _write(dist, "tailwind.css", 10)
+    argv()
+    cpbs.main()
+    out = capsys.readouterr().out
+    for limit in (cpbs.PER_TOOL_LIMIT, cpbs.SHARED_CHUNK_LIMIT, cpbs.CSS_LIMIT):
+        assert f"limit {cpbs.fmt_kb(limit)}" in out, out
+    assert f"limit {cpbs.fmt_mb(cpbs.TOTAL_LIMIT)}" in out, out
