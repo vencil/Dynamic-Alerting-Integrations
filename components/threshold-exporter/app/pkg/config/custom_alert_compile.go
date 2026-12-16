@@ -68,7 +68,7 @@ const forecastMinSamples = 3
 // level 1 aggregated with `max` whatever the op (all instances had to be
 // below for `<` / `<=`).
 //
-// Level 3 (#1273): every compiled alert carries `alert_source: tenant`. The
+// Level 3: every compiled alert carries `alert_source: tenant`. The
 // same recipe_id fires on the same series at the same times, but its alerts
 // are a different set of labels — a new Alertmanager identity, and the one
 // an `alert_source="tenant"` matcher selects. A level-2 pack's alerts are
@@ -650,8 +650,8 @@ const (
 	maintenancePage = "page"
 )
 
-// alertSourceTenant is the routing discriminator every tenant alert carries
-// (#1273): the platform pack's alerts carry `alert_source: platform`, every
+// alertSourceTenant is the routing discriminator every tenant alert carries:
+// the platform pack's alerts carry `alert_source: platform`, every
 // tenant pack's `alert_source: tenant`, so an operator selects either side
 // with a positive matcher. generate_rulepack_derived.py writes it for the
 // hand-written packs and checks it for this one.
