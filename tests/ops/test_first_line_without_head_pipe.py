@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _workflow_steps import effective_shell, run_step
 
 ROOT = Path(__file__).resolve().parents[2]
 BASH = shutil.which("bash")
@@ -78,11 +79,16 @@ def _run(argv: list[str], bins: _Bin, cwd: Path, **env: str) -> subprocess.Compl
                           text=True, encoding="utf-8", timeout=60)
 
 
-def _step(workflow: Path, job: str, name: str) -> str:
-    jobs = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]
-    steps = [s for s in jobs[job]["steps"] if s.get("name") == name]
+def _run_workflow_step(workflow: Path, job: str, name: str, bins: _Bin, cwd: Path,
+                       **env: str) -> subprocess.CompletedProcess:
+    """The step's whole `run:` under its effective `shell:` (tests/_workflow_steps.py),
+    with the stubs of `bins` first on PATH."""
+    doc = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+    steps = [s for s in doc["jobs"][job]["steps"] if s.get("name") == name]
     assert len(steps) == 1, f"expected one step {name!r} in {workflow.name}:{job}"
-    return steps[0]["run"]
+    step = steps[0]
+    return run_step(step["run"], effective_shell(doc, doc["jobs"][job], step),
+                    bins.dir.parent, bins.env(**env), cwd=cwd)
 
 
 def _assert_no_head(proc: subprocess.CompletedProcess, bins: _Bin) -> None:
@@ -181,8 +187,8 @@ def test_docs_ci_tool_versions_without_head(tmp_path: Path) -> None:
     bins.add("yq", "echo yq-stub\n")
     bins.add("amtool", "printf '%s\\n' 'amtool, version 0.0.0-stub' '  build user: x'\n")
     bins.add("promtool", "printf '%s\\n' 'promtool, version 3.0.0-stub' '  build user: x'\n")
-    script = _step(DOCS_CI, "i4-runbook-smoke-test", "Install amtool / promtool / yq")
-    proc = _run([BASH, "-c", script], bins, work)
+    proc = _run_workflow_step(DOCS_CI, "i4-runbook-smoke-test",
+                              "Install amtool / promtool / yq", bins, work)
     _assert_no_head(proc, bins)
     tail = proc.stdout.rstrip().splitlines()[-2:]
     assert tail == ["amtool, version 0.0.0-stub", "promtool, version 3.0.0-stub"], proc.stdout
@@ -200,8 +206,9 @@ def test_bench_attrib_takes_the_first_open_issue_without_head(tmp_path: Path) ->
     """Two open issues carry the marker: the first is the one closed."""
     bins = _Bin(tmp_path)
     bins.add("gh", 'if [ "$1 $2" = "issue list" ]; then printf "%s\\n" 12 34; fi\n')
-    script = _step(BENCH_ATTRIB, "attrib", "Manage attribution issue (open / update / auto-close)")
-    proc = _run([BASH, "-c", script], bins, tmp_path, **_attrib_env())
+    proc = _run_workflow_step(BENCH_ATTRIB, "attrib",
+                              "Manage attribution issue (open / update / auto-close)",
+                              bins, tmp_path, **_attrib_env())
     _assert_no_head(proc, bins)
     assert re.search(r"^gh issue close 12 ", bins.calls(), re.M), bins.calls()
     assert "close 34" not in bins.calls(), bins.calls()
