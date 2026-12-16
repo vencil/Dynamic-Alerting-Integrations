@@ -24,8 +24,8 @@ package handler
 // of a name the pattern does not have, a declaration after another
 // middleware (the /audit routes, whose bar must answer first, are listed
 // there with what runs before theirs), and a route with a * parameter.
-// Inside a router, reading a parameter no declaration accepted panics
-// (PathParam): a declaration missing, or placed after the gate that reads
+// Once chi has matched a route, reading a parameter no declaration accepted
+// panics (PathParam; a root middleware runs before matching and reads ""): a declaration missing, or placed after the gate that reads
 // it, is a 500 on every request, not an unchecked value.
 //
 // ⛔ The gate and the handler then read through PathParam(r, name) or
