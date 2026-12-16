@@ -1,0 +1,17 @@
+# lint-exemptions.toml — the one place a lint finding is excused (#4887).
+#
+# Reviewed in the diff like any other change; the PR-description
+# `bypass-lint:` block is being retired. Schema and matching rules:
+# scripts/tools/lint/_lint_exemptions.py; policy: docs/internal/lint-policy.md §5.
+#
+#   [[exemption]]
+#   lint = "<lint name>"          # a name some lint passes to LintExemptions(...)
+#   path = "<repo-relative file>" # exactly one file, no globs
+#   match = "<literal text>"      # optional; omit to excuse the whole file
+#   reason = "<one line: why this finding is legitimate>"
+#   tracking = 1234               # optional; an OPEN issue that will remove it
+#
+# Entries stay sorted by (lint, path, match). check_lint_exemptions.py fails
+# when an entry's lint consumes no exemptions, its path is not tracked, or its
+# match is no longer in the file; a lint that read the file whole also fails
+# on an entry that excused nothing.

@@ -75,12 +75,16 @@ wait_health() {
 # the plaintext. Retried: even after /-/health=200, the Rails/DB layer can
 # still be warming up (phantom readiness → transient failures, #616 round-2).
 mint_token() {
-  local scope="$1" name="$2" out=""
+  local scope="$1" name="$2" out="" line=""
   for attempt in 1 2 3 4 5; do
+    # The token is picked out in bash, not `| grep | head -1`: under pipefail
+    # a writer still writing when head exits fails the pipeline 141 (#4897).
     if out="$(docker exec "${CONTAINER}" gitlab-rails runner \
-      "puts User.find_by_username('root').personal_access_tokens.create!(scopes:['${scope}'], name:'${name}', expires_at: 1.day.from_now).token" 2>/dev/null \
-      | tr -d '\r' | grep -E '^glpat-' | head -1)"; then
-      if [ -n "${out}" ]; then echo "${out}"; return; fi
+      "puts User.find_by_username('root').personal_access_tokens.create!(scopes:['${scope}'], name:'${name}', expires_at: 1.day.from_now).token" 2>/dev/null)"; then
+      while IFS= read -r line; do
+        line="${line%$'\r'}"
+        case "${line}" in glpat-*) echo "${line}"; return ;; esac
+      done <<<"${out}"
     fi
     sleep 10
   done

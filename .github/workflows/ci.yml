@@ -240,6 +240,9 @@ jobs:
           # `bypass-lint: codename-gate` escape per lint-policy §4. NOT --strict:
           # unregistered shape tokens remain the #710 soak, not gated here.
           pre-commit run codename-gate-check --all-files
+          # #4887: the in-repo lint exemption file stays live (consuming lint,
+          # tracked path, match still in the file).
+          pre-commit run lint-exemptions-check --all-files
           # changelog-no-tbd-check refactored to diff-only in PR #383 (V-4 batch).
           # Was registered in .pre-commit-config.yaml since v2.7.x but never
           # wired to CI Lint job — only ran on contributor's local pre-commit.
@@ -2331,10 +2334,10 @@ jobs:
           python-version-file: .python-version
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
-        # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
-        # Calibrated headroom over current sizes — catches accidents
-        # (full lodash bundle, etc.) without chasing micro-optimization.
+        # Per-tool entry, shared chunk, each stylesheet a portal page loads
+        # (#4530) and the total; the limits and why are in the script.
+        # Catches accidents (full lodash bundle, etc.) without chasing
+        # micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
       - name: Built bundles — third-party loads (#4527), no source maps (#4868)

@@ -282,6 +282,16 @@ repos:
         pass_filenames: false
         files: ^docs/internal/dev-rules\.md$
 
+      - id: lint-exemptions-check
+        name: "lint-exemptions.toml: every entry names a consuming lint, a tracked file and text still in it (#4887)"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_lint_exemptions.py --ci
+        language: python
+        pass_filenames: false
+        # An entry goes stale when ITS file is edited, renamed or deleted, or
+        # when a lint stops consuming the name — none of which a path regex on
+        # the exemption file can see. Cheap (one git ls-files), so every commit.
+        always_run: true
+
       - id: ad-hoc-git-scripts-check
         name: "Guard: no ad-hoc _*.bat / _*.ps1 outside scripts/ops/"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ad_hoc_git_scripts.py

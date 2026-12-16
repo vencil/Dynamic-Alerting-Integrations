@@ -382,6 +382,37 @@ def test_a_genuinely_new_anchor_problem_still_fails(tree: _Tree) -> None:
     assert "brand-new.md" in out, out
 
 
+@pytest.mark.parametrize("direction", ["grew", "shrank"])
+def test_long_ledger_diff_prints_its_status_without_head(
+    tree: _Tree, direction: str
+) -> None:
+    """#4897: the 20-line excerpt was `printf '%s\\n' "$ADDED" | head -20`.
+    bash's printf writes once per line, head exits after line 20, the next
+    write is a SIGPIPE and pipefail ended the script 141 before the STATUS
+    line. The race cannot be forced, so a `head` that always exits 141 stands
+    in: the excerpt must not go through head at all."""
+    stub = tree.root / "bin" / "head"
+    stub.write_text("#!/usr/bin/env bash\nexit 141\n", encoding="utf-8")
+    os.chmod(stub, 0o755)
+    many = [
+        f"WARNING -  Doc file 'p{i:02d}.md' contains a link '#a{i}', "
+        "but there is no such anchor on this page."
+        for i in range(25)
+    ]
+    # One line both sides share keeps the collector alive on the "shrank" run.
+    kept = _ledger_sample(1, non_ascii=False)
+    ledgered, logged = (many, []) if direction == "shrank" else ([], many)
+    tree.ledger.write_bytes(("\n".join([*kept, *ledgered]) + "\n").encode("utf-8"))
+    proc = tree.run(("\n".join([*kept, *logged]) + "\n").encode("utf-8"))
+    out = _out(proc)
+    assert proc.returncode == 1, out
+    assert f"ANCHOR_DEBT_LEDGER={direction}" in out, out
+    # The excerpt goes to stderr; the stub's build log is echoed on stdout.
+    err = proc.stderr.decode("utf-8", errors="replace")
+    shown = [f"'p{i:02d}.md'" in err for i in range(25)]
+    assert shown == [True] * 20 + [False] * 5, err
+
+
 def test_committed_ledger_contains_no_backslash_escapes() -> None:
     """Control (green before the fix). The `\\uXXXX` check would misfire on a
     ledger line that legitimately contained that text; nothing does today, and
