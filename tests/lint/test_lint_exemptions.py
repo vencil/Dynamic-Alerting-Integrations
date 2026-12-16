@@ -72,6 +72,9 @@ def test_an_empty_file_is_no_exemptions():
     (_one(match='"a\\nb"'), "match must be"),
     (_one(match='"a\\u2028b"'), "match must be"),
     (_one(match='"a\\u000bb"'), "match must be"),
+    (_one(match='"abc\\u2028"'), "match must be"),
+    (_one(match='"abc\\u0085"'), "match must be"),
+    (_one(reason='"why\\u2029"'), "visible text"),
     (_one(reason='""'), "visible text"),
     (_one(reason='"\\u200b\\u3164 "'), "visible text"),
     (_one(reason='"two\\nlines"'), "visible text"),
@@ -199,13 +202,15 @@ def test_live_entries_pass():
                         _read({"docs/a.md": "x TD-42 y"})) == []
 
 
-def test_a_diff_lint_match_must_name_one_place():
+def test_a_match_must_name_one_place():
     tracked = {"docs/a.md"}
     assert chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42"})) == []
     found = chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42\nTD-42"}))
     assert len(found) == 1 and "occurs 2 times" in found[0]
-    # A full-scan lint judges entries against findings; repeats are fine there.
-    assert chk.problems(MATCH_ONLY, FULL, tracked, _read({"docs/a.md": "TD-42 TD-42"})) == []
+    # Not relaxed for scope="full": a lint with both modes runs diff-only in
+    # pre-commit, where unmatched() never sees the file.
+    found = chk.problems(MATCH_ONLY, FULL, tracked, _read({"docs/a.md": "TD-42 TD-42"}))
+    assert len(found) == 1 and "occurs 2 times" in found[0]
 
 
 def test_a_whole_file_entry_needs_a_whole_file_lint():

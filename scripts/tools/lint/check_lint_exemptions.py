@@ -12,9 +12,16 @@ violation when
 * it has no ``match`` but its lint did not declare ``whole_file=True`` (the
   entry would switch the lint off for that file);
 * its ``path`` is not a tracked file (deleted, renamed, or never added);
-* its ``match`` no longer occurs in that file's text, or — for a lint that
-  declared ``scope="diff"`` — occurs more than once, so it no longer names one
-  place and would excuse a new line that merely shares the text.
+* its ``match`` no longer occurs in that file's text, or occurs more than
+  once, so it no longer names one place and would excuse a new line that
+  merely shares the text. This holds whatever ``scope`` a lint declares: a
+  lint with both a diff and a full mode runs diff-only in pre-commit, where
+  ``unmatched`` never sees the file, so the scope must not relax it.
+
+Known limits (reviewer's, not this hook's): ``scope="full"`` is checked by
+the presence of a ``.unmatched(`` call in the same file, not by what it is
+passed; the class reached through ``getattr`` is invisible (an entry for
+such a lint then reports "no lint reads exemptions" — fail-closed).
 
 A call site that cannot be read (non-literal arguments, no ``scope``, the
 class passed around instead of called, a ``scope="full"`` lint whose file
@@ -209,10 +216,10 @@ def problems(entries: tuple[Exemption, ...], consumers: dict[str, Consumer],
         if n == 0:
             out.append(f"{e.describe()}: match no longer occurs in the file — "
                        "delete the entry")
-        elif n > 1 and c.scope == "diff":
-            out.append(f"{e.describe()}: match occurs {n} times; {e.lint} only sees added "
-                       "lines, so the entry must name one place — lengthen match until "
-                       "it is unique in the file")
+        elif n > 1:
+            out.append(f"{e.describe()}: match occurs {n} times; an entry names one place "
+                       "— lengthen match until it is unique in the file (one entry per "
+                       "place)")
     return out
 
 

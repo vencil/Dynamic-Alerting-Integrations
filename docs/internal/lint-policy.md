@@ -209,9 +209,11 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 | 層 | 檢查 | 何時 |
 |---|---|---|
 | schema | 鍵只能是上面五個；`reason` 要有看得到的字、不能是 `<...>` 佔位；`path` 是單一檔案路徑；`match` 單行；不重複；同一檔不能同時有整檔與帶 `match` 的條目；依 (lint, path, match) 排序 | 每支讀它的 lint、`lint-exemptions-check` |
-| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂就 rc 2）；`path` 是 tracked 檔；`match` 還在檔案裡，`scope="diff"` 的 lint 要求**恰好一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
-| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 確認它的檔案有呼叫 `.unmatched(`）；只看 diff 的 lint 合併後就看不到那一行，這層對它們量不到，靠「對樹」那層的「恰好一次」 |
+| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂就 rc 2）；`path` 是 tracked 檔；`match` 在檔案裡**恰好出現一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過。不分 `scope`：同時有 diff 與 `--full-scan` 模式的 lint 在 pre-commit 跑 diff，`.unmatched` 那層看不到檔案 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
+| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 只確認它的檔案有呼叫 `.unmatched(`，傳什麼進去由 reviewer 看）；有 diff 模式的 lint 一律宣告 `scope="diff"`，合併後就看不到那一行，這層量不到，靠「對樹」那層的「恰好一次」 |
 | 票的狀態 | `tracking` 指的票必須開著；關了而豁免還在 ⇒ 暫時變永久，沒人審過 | `check_blocker_tracking_open.py` 排程（票的開關發生在 repo 外，PR 閘門看不到） |
+
+**寫不出唯一的 `match` 時**（同一檔有兩行完全相同的發現，或被擋的那行是另一行的子字串）：一處一筆、各自把 `match` 加長到唯一；加長不了就改寫那段文字讓它可以區分，而不是改成整檔豁免。殘留的縫：原本那行刪掉、別處新增一行同樣文字，次數仍是 1，條目會改指新行——這要靠 reviewer 看豁免檔所在檔案的 diff。
 
 不設理由最低長度與過期日：字數擋不住湊數，日期到了沒人處理只會變成定期紅燈；把關的是 reviewer 在 diff 裡讀理由，以及上面這幾層讓沒用的條目留不住。
 

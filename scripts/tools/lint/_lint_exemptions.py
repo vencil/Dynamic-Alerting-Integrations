@@ -30,8 +30,8 @@ What keeps the file from drifting
    reads as "nothing exempted" or "everything exempted".
 2. ``check_lint_exemptions.py`` (pre-commit, every commit) checks each entry
    against the tree: ``lint`` is a name some lint consumes, ``path`` is a
-   tracked file, and ``match`` still occurs in it — for a diff-only lint
-   exactly once, so an entry names one place and cannot drift onto a new line
+   tracked file, and ``match`` still occurs in it exactly once, so an entry
+   names one place and cannot drift onto a new line
    that happens to share a word. This is the staleness test that works for
    diff-only lints, which never see a line again once it is merged.
 3. A lint that scanned a file *whole* passes that file to
@@ -99,7 +99,7 @@ def _shows_a_glyph(text: str) -> bool:
 def _one_line(value: str) -> bool:
     # splitlines() also breaks on \v, \f, \x1c-\x1e, \x85, U+2028/2029: a match
     # spanning one of those never appears in a lint's per-line text.
-    return len(value.splitlines()) <= 1 and not value.endswith(("\n", "\r"))
+    return value.splitlines() == [value]
 
 
 def _check_path(where: str, path: str) -> None:
@@ -204,9 +204,12 @@ class LintExemptions:
 
     * ``scope="full"`` — the lint reads files whole and must call
       :meth:`unmatched` (the checker asserts the call is in the same file).
-    * ``scope="diff"`` — the lint sees only added lines, so an entry cannot be
-      judged against findings; ``match`` must then occur exactly once in the
-      file (checked by the checker), so it names one place, not a word.
+    * ``scope="diff"`` — the lint sees only added lines (in pre-commit at
+      least), so an entry cannot be judged against findings. Declare it for any
+      lint that has a diff mode, even if it also has ``--full-scan``.
+
+    Whatever the scope, ``match`` must occur exactly once in the file (the
+    checker enforces it), so an entry names one place, not a word.
     * ``whole_file=True`` — the lint's finding *is* the file, so an entry
       without ``match`` is meaningful. Without it such an entry is refused
       here (rc 2) and by the checker: it would switch the lint off for that
