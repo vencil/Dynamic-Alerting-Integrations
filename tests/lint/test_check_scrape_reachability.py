@@ -58,6 +58,10 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_namespace]
         target_label: tenant
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
   - job_name: "monitoring-components"
     kubernetes_sd_configs:
       - role: service
@@ -122,6 +126,10 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_namespace]
         target_label: tenant
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
       - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
         action: drop
         regex: "platform"
@@ -1510,3 +1518,14 @@ def test_a_per_target_or_alert_series_is_never_taken_to_carry_tenant():
         assert ms.tenant_presence(name) == "unknown", name
     for name in ("mysql_up", "user_threshold", "my_own_app_total"):
         assert ms.tenant_presence(name) is None, name
+
+
+def test_labelmap_adjacent_captures_make_one_wildcard():
+    """相鄰的 capture 併成一個切點：結果與逐一切相同，且大量重複的
+    `$1` 不會讓比對式連串 `.*` 而回溯（labelmap 的 replacement）。"""
+    rc = {"action": "labelmap", "regex": "foo_(.+)"}
+    assert gate._rewrites({**rc, "replacement": "copied_$1"}, "namespace") is False
+    assert gate._rewrites({**rc, "replacement": "${1}${2}"}, "namespace") is True
+    many = {**rc, "replacement": "${1}" * 40 + "_x"}  # `$1_x` would name `1_x`
+    assert gate._rewrites(many, "namespace") is False
+    assert gate._rewrites(many, "pod_x") is True

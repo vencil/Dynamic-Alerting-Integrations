@@ -111,6 +111,9 @@ scrape_configs:
       # ⭐ Core: Inject namespace name as tenant label
       - source_labels: [__meta_kubernetes_namespace]
         target_label: tenant
+      # #4763: the namespace the tenant's exporter runs in (diagnose finds its Pods by it, also when tenant is rewritten)
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
       # Which Service and pod a series came from; leave instance as Prometheus sets it (<pod IP>:<port>)
       - source_labels: [__meta_kubernetes_service_name]
         target_label: service
