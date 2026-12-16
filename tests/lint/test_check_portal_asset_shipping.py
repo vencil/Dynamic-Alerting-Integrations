@@ -441,6 +441,12 @@ class TestPageMarkupIsTokenized:
         pytest.param('<svg><a><animate attributeName="href" '
                      'values="#;javascript:fetch(&quot;tokens.css&quot;)"/></a></svg>',
                      id="svg-animate-values-second-item"),
+        pytest.param('<svg><a><animate attributeName="href" '
+                     'from="javascript:fetch(&quot;tokens.css&quot;)"/></a></svg>',
+                     id="svg-animate-from"),
+        pytest.param('<svg><a><animate attributeName="href" '
+                     'by="javascript:fetch(&quot;tokens.css&quot;)"/></a></svg>',
+                     id="svg-animate-by"),
     ])
     def test_a_value_the_browser_runs_is_decoded_and_read(self, markup):
         urls = [u for _e, u in gate.extract_references(self.PAGE, markup)]
@@ -462,6 +468,12 @@ class TestPageMarkupIsTokenized:
                      id="content-is-not-a-handler"),
         pytest.param('<iframe src="data:text/html,&lt;img src=&quot;tokens.css&quot;&gt;"></iframe>',
                      id="data-url"),
+        pytest.param('<div to="&lt;link href=&quot;tokens.css&quot;&gt;">x</div>',
+                     id="animation-value-name-off-an-animation-element"),
+        pytest.param('<svg><animate attributeName="&lt;link href=&quot;tokens.css&quot;&gt;"/></svg>',
+                     id="animation-element-attribute-that-is-not-a-value"),
+        pytest.param('<svg><animateTransform values="&lt;link href=&quot;tokens.css&quot;&gt;"/></svg>',
+                     id="animate-transform-values"),
     ])
     def test_a_value_the_browser_never_runs_is_not_read_as_a_load(self, markup):
         """Decoded markup in a value the browser neither runs nor renders is

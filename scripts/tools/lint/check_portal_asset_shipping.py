@@ -99,7 +99,8 @@ Deliberately NOT covered (honest boundaries):
     are not read, and neither is CSS: a `url(…)` in a `style` attribute, a
     `<style>` block or a stylesheet is no load to this gate. An attribute
     value is re-read as markup or script only where the browser runs or
-    renders it (`on…`, `srcdoc`, a `javascript:` URL): entity-encoded markup
+    renders it (`on…`, `srcdoc`, a `javascript:` URL, a value an SVG
+    `<animate>`/`<set>` sets; see `_runs_or_renders`): entity-encoded markup
     inside `title`, `alt` or `data-*` is text the browser never fetches from,
     so it is not decoded and re-read (written literally, the raw-text reader
     still reads it, as it reads a tag in a comment). In a JS source only the
@@ -264,11 +265,13 @@ _ANIMATION_VALUE_ATTRS = frozenset({"to", "from", "by", "values"})
 def _runs_or_renders(tag: str, name: str, value: str) -> bool:
     """True for an attribute value the browser executes or renders as a
     document: an event handler (every one is named `on…`; a non-standard
-    `on…` name is read too), `srcdoc`, or a `javascript:` URL in an attribute
-    the browser follows (:data:`_URL_ATTRS`), or a value an SVG animation
-    element sets (:data:`_ANIMATION_VALUE_ATTRS`). The scheme is read as a browser
-    reads it: leading C0 controls and spaces are dropped, tabs and newlines
-    inside it ignored, case ignored.
+    `on…` name is read too), `srcdoc`, a value an SVG `<animate>`/`<set>`
+    sets (:data:`_ANIMATION_VALUE_ATTRS`, read whole whatever it starts with;
+    `<animateMotion>`/`<animateTransform>` set a path or a transform, never a
+    link), or a `javascript:` URL in an attribute the browser follows
+    (:data:`_URL_ATTRS`). That scheme is read as a browser reads it: leading
+    C0 controls and spaces are dropped, tabs and newlines inside it ignored,
+    case ignored.
 
     Not read: a value a page's own script copies into the DOM (`data-tpl`
     then `innerHTML = el.dataset.tpl`) — the browser loads that only through
