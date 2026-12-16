@@ -20,7 +20,7 @@ func RoutingPath(r *http.Request) string {
 }
 
 // routedOnRawPath reports whether chi matched r on its escaped path, so a
-// path parameter it extracted is still escaped (see decodedID).
+// path parameter it extracted is still escaped (see decodedParam).
 func routedOnRawPath(r *http.Request) bool {
 	return r.URL.RawPath != ""
 }

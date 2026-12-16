@@ -847,7 +847,7 @@ func DeleteGroupMember(d *Deps) http.HandlerFunc {
 func groupMemberWrite(d *Deps, verb string, change func(stored groups.Group, tenant string) (groups.Group, bool, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		groupID := PathID(r)
-		tenant := PathMember(r)
+		tenant := PathParam(r, "tenant")
 		email := rbac.RequestEmail(r)
 		p := rbac.RequestPrincipal(r)
 
