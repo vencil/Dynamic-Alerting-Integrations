@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _tree import repo_files
 
 REPO = Path(__file__).resolve().parents[2]
 MKDOCS = REPO / "mkdocs.yml"
@@ -85,7 +86,10 @@ def problems(load: dict[str, str]) -> list[str]:
 
 
 def _sources(*suffixes: str) -> list[Path]:
-    return sorted(p for p in (REPO / "docs").rglob("*") if p.suffix in suffixes and p.is_file())
+    """Files under docs/ that git tracks or would track: not a local build's
+    output (docs/assets/dist/ is ignored) or a stray copy."""
+    docs = REPO / "docs"
+    return sorted(p for p in repo_files(*suffixes) if p.is_relative_to(docs))
 
 
 def _page_sources() -> list[Path]:
