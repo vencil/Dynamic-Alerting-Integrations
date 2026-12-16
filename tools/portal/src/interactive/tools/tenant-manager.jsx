@@ -4,7 +4,7 @@ version: v2.9.0
 lang: en
 ---
 
-import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, Suspense } from 'react';
 
 import { styles } from './tenant-manager/styles.js';
 import { useTenantData } from './tenant-manager/hooks/useTenantData.js';
@@ -31,17 +31,16 @@ import { LifecycleHint } from './tenant-manager/components/LifecycleHint.jsx';
 import { Loading } from './_common/components/Loading.jsx';
 import { EmptyState } from './_common/components/EmptyState.jsx';
 import { useReportCapability } from './_common/shell/shell-context.js';
+import { lazyChunk } from './_common/components/lazy-chunk.jsx';
 
 // The dialogs open on a click and carry most of the page's code: each is
 // its own chunk, fetched when first opened, so the first load stays small.
-const CustomAlertsModal = lazy(() => import('./tenant-manager/components/CustomAlertsModal.jsx')
-  .then((m) => ({ default: m.CustomAlertsModal })));
-const FederationTokensModal = lazy(() => import('./tenant-manager/components/FederationTokensModal.jsx')
-  .then((m) => ({ default: m.FederationTokensModal })));
-const GroupDetailPanel = lazy(() => import('./tenant-manager/components/GroupDetailPanel.jsx')
-  .then((m) => ({ default: m.GroupDetailPanel })));
-const OperationalModeModal = lazy(() => import('./tenant-manager/components/OperationalModeModal.jsx')
-  .then((m) => ({ default: m.OperationalModeModal })));
+// A chunk that cannot be fetched (a deploy renamed it) renders a reload
+// prompt in its place (lazyChunk, #4868).
+const CustomAlertsModal = lazyChunk(() => import('./tenant-manager/components/CustomAlertsModal.jsx'), 'CustomAlertsModal');
+const FederationTokensModal = lazyChunk(() => import('./tenant-manager/components/FederationTokensModal.jsx'), 'FederationTokensModal');
+const GroupDetailPanel = lazyChunk(() => import('./tenant-manager/components/GroupDetailPanel.jsx'), 'GroupDetailPanel');
+const OperationalModeModal = lazyChunk(() => import('./tenant-manager/components/OperationalModeModal.jsx'), 'OperationalModeModal');
 
 // `t` is a host-page global (jsx-loader.html), English when absent.
 const t = window.__t || ((zh, en) => en);

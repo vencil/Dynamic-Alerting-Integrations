@@ -25,7 +25,7 @@ directory disagree, and when a file this README names does not exist.
 |---|---|
 | `api/` | The tenant-api request layer: `api/api-fetch.js` is the only place that sends a request (ADR-027 §9 item 4); `api/api-request.js` gives one answer shape (`apiRequest`／`useApiMutation`: ok, http, network or aborted; 429 retry; never a local-only success); `api/classify-error.js` maps an error code to a remedy and a UI message |
 | `auth/` | Sign-in redirect handling for the logged-in portal |
-| `components/` | Presentational components: all state comes in through props, no data fetching (that is a hook's job) |
+| `components/` | Presentational components: all state comes in through props, no data fetching (that is a hook's job). One exception, `components/lazy-chunk.jsx`: it loads code on demand (`lazyChunk`, rule 4), and the notice it shows in place of a part that could not load keeps its own open/closed state |
 | `data/` | Static catalogs and enums, JS and JSON |
 | `format/` | Display formatting shared by tools (severity labels and the like) |
 | `hooks/` | Reusable React hooks |
@@ -70,6 +70,15 @@ Only what a gate enforces is stated as a rule; each names its gate.
    occur in them.
 3. **Line caps** for `.jsx` files — `jsx-linecount-check`; the thresholds
    are in the pattern doc's gate table.
+4. **Code loaded on demand goes through `lazyChunk`**
+   (`components/lazy-chunk.jsx`): `lazyChunk(() => import('./X.jsx'), 'X')`.
+   When a deploy has renamed the chunk, the part renders a reload prompt
+   instead of throwing into the tool's ErrorBoundary, and the page never
+   reloads by itself (#4868). Any other `import()` is refused by the portal
+   ESLint config, and so is one whose `lazyChunk` does not resolve (by
+   ESLint's scope analysis) to an import of this helper
+   (`portal/import-via-lazy-chunk`, `tools/portal/eslint-rules/import-via-lazy-chunk.js`;
+   `tools/portal/tests/no-direct-dynamic-import.test.ts`).
 
 A YAML front matter block (`purpose:` and so on) is optional; the build
 strips it and nothing reads it.
