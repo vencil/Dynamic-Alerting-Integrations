@@ -60,6 +60,7 @@ tests:
         alertname: VersionAwareThresholdInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: warning
             exp_annotations:
@@ -161,5 +162,5 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", maintenance="page", severity="warning"}'
             value: 1

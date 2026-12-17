@@ -83,7 +83,8 @@ _routing_defaults:
 #     - 'alert_source="platform"'
 #
 # 除 `Watchdog`（走 index-0 心跳專線）外全部帶 `alert_source: platform`；
-# 該值為平台樹**保留值**，租戶 rule pack 不得使用。
+# 租戶 rule pack 的告警全部帶 `alert_source: tenant`（#1273）。⛔ 比對值，不要
+# 比對 label 存不存在：`alert_source!=""` 會把租戶告警一起收進 NOC（雙送）。
 #
 # ⛔ 兩者無法用同一條 enforced route 同時表達：`_routing_enforced` 只產生
 # **一條** route，且 `match` 陣列內的多個 matcher 是 **AND** 不是 OR。要二選一：
@@ -96,7 +97,8 @@ _routing_defaults:
 # 有 3 條平台告警（TenantMetricsOverLimit／FederationRejectionRateAnomaly／
 # FederationGatewayBackendErrors）帶 tenant label（後兩條由 expr `sum by (tenant)`
 # 在觸發時產生，規則檔的 `labels:` 看不到），仍會被撈進來。
-# 真正的「只要租戶告警」＝ `tenant!=""` ＋ `alert_source=""` 兩個 matcher（AND）。
+# 「只要租戶告警」寫正向的 `alert_source="tenant"`（#1273 起）。⚠️ 以前建議的
+# `tenant!=""` ＋ `alert_source=""` 現在一則租戶告警都匹配不到。
 #
 # 完整說明（噪音特性、`tenant=""` 兜底的負向斷言陷阱）見
 # docs/integration/byo-alertmanager-integration.md §11。

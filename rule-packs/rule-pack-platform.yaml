@@ -20,8 +20,9 @@
 #   * FederationGatewayBackendErrors  — runtime label from `sum by (tenant)`
 #   * CustomAlertReplicasDisagree     — runtime label from `count by (tenant, …)`
 # All four are severity=warning, which is why the tenant-scoped Silent Mode
-# inhibits in configmap-alertmanager.yaml must carry `alert_source=""` on their
-# target side (else a tenant can mute the platform's own failure alerts).
+# inhibits in configmap-alertmanager.yaml must carry `alert_source!="platform"`
+# on their target side (else a tenant can mute the platform's own failure
+# alerts). Tenant pack alerts carry `alert_source: tenant` (#1273).
 #
 # `Watchdog` is the deliberate exception: it rides the index-0 heartbeat route
 # with `continue: false` and must never carry a discriminator that could pull it
@@ -2011,8 +2012,8 @@ groups:
             and is enforcing NOTHING — revoked tokens are honoured there until
             their TTL (≤4h). This is the ADR-028 named Risk Acceptance (a
             deliberate availability trade-off: the gateway fails open rather
-            than erroring the request) made visible; the fail-closed hardening
-            is tracked in #996. ACTION: check
+            than erroring the request) made visible; `revokedSet.onMissing:
+            deny` (#996) makes such a worker refuse requests instead. ACTION: check
             the gateway's revoked.txt projected-volume mount and the
             tenant-federation-store ConfigMap; a persistent failure (vs a
             pod-start / remount blip) may indicate mount tampering (a DoS of the
@@ -2020,16 +2021,19 @@ groups:
             docs/adr/028-federation-revocation-tamper-evidence.md.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
 
-      # --- Enforcement plane has NO list at all (ADR-028 §fail-open / #1236 / TRK-350) ---
+      # --- The revoked-set file is GONE (ADR-028 §fail-open / #1236 / TRK-350, #996) ---
       # ⛔ CRITICAL while its neighbour above is only a warning, and the
-      # asymmetry is deliberate. `LoadFailure` and the two staleness alerts
-      # below all mean the gateway is still enforcing the set it had. THIS one
-      # is the single gateway state where the set is EMPTY: the projected key
-      # is gone, so every revoked token is honoured until its TTL (≤4h).
-      # ADR-028 §相鄰破口 names deleting/unmounting that key as the attacker's
-      # next move once the write path is closed, and until #1236 the gateway
-      # emitted nothing at all when it happened — the missing branch returns
-      # normally from inside the Lua pcall, so neither existing warning fired.
+      # asymmetry is deliberate. The projected key being gone is the attack
+      # ADR-028 §相鄰破口 names (delete/unmount it once the write path is
+      # closed), whatever the gateway does about it. Until #996 the gateway
+      # also CLEARED its set here; since #996 the default `revokedSet.onMissing:
+      # keep` holds the last loaded set, so the set is EMPTY only on a worker
+      # that never loaded one (a pod started into the missing file) or under
+      # `allow`. Still critical: a missing file stays the attack shape, a
+      # rollout during it brings up workers with nothing to keep, and
+      # revocations made meanwhile are not in force. Until #1236 the gateway
+      # emitted nothing at all here — the missing branch returns normally from
+      # inside the Lua pcall, so neither existing warning fired.
       #
       # ⛔ CORRECTED IN #1238 — the paragraph that used to sit here claimed
       # "a single transient line keeps it non-zero far longer than any `for`
@@ -2041,7 +2045,7 @@ groups:
       # promtool-verified). "A genuinely transient projection swap will page
       # here" was therefore true most of the time and silently false the
       # rest. The latch removes the alignment dependency entirely: any pass
-      # that sees the empty enforcement plane pages. `for: 5m` is retained
+      # that sees the file missing pages. `for: 5m` is retained
       # but no longer filters — see the block comment on the first alert.
       - alert: FederationGatewayRevokedSetMissing
         expr: max without (tenant) (max_over_time(federation_gateway_revoked_set_missing[1h])) > 0
@@ -2050,15 +2054,19 @@ groups:
           severity: critical
           alert_source: platform
         annotations:
-          summary: "Federation gateway has NO revoked-set — it is enforcing an EMPTY set and honouring every revoked token (ADR-028 §fail-open)"
+          summary: "Federation gateway revoked-set file is ABSENT — revocations since its last load are NOT in force, and a worker with no loaded set honours every revoked token (ADR-028 §fail-open)"
           description: |
             The federation-gateway reports that its revoked-set file is
-            ABSENT. Unlike the read-failure and reload-refused alerts, the
-            gateway is NOT holding a previous set here — it has none, so every
-            revoked federation token is being accepted until its TTL (≤4h).
-            This is the ADR-028 §相鄰破口 attack shape (delete / unmount the
-            projected key) and it is also what a namespace misconfiguration
-            looks like (#1313). ACTION: (1) confirm the store ConfigMap exists
+            ABSENT. This is the ADR-028 §相鄰破口 attack shape (delete / unmount
+            the projected key) and it is also what a namespace misconfiguration
+            looks like (#1313). What the gateway enforces meanwhile depends on
+            its `revokedSet.onMissing` (#996). Default `keep`: a worker that had
+            loaded a set keeps enforcing it, so revocations made since that load
+            are NOT in force. A worker that never loaded one (a pod started into
+            the missing file) has nothing to keep and accepts every revoked
+            federation token until its TTL (≤4h) — as does every worker under
+            `allow`; under `deny` such a worker refuses every request with 503.
+            The gateway's log line names the posture in force. ACTION: (1) confirm the store ConfigMap exists
             in the gateway's OWN namespace — a ConfigMap is namespace-scoped
             and the volume can only resolve one there; tenant-api's
             `federation.store.namespace` must name that namespace. (2) If it

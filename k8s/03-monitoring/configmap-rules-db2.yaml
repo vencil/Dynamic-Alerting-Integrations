@@ -66,15 +66,15 @@ data:
     n    count_over_time(query_timestamp{job=\\\"tenant-exporters\\\", query=\\\"\
     db2_liveness\\\"}[90s])\\n  )\\n  and on(tenant, instance, da_cluster)\\n  query_interval{job=\\\
     \"tenant-exporters\\\", query=\\\"db2_liveness\\\"} offset 90s\\n)\\n\"\n    for:\
-    \ 15s\n    labels:\n      maintenance: page\n      severity: critical\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: The DB2 liveness\
-    \ query has not succeeded for 90s on {{ $labels.instance }}\n      description_zh:\
-    \ DB2 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }}\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: DB2\
-    \ instance {{ $labels.instance }} is DOWN\n      summary_zh: DB2 實例 {{ $labels.instance\
+    \ 15s\n    labels:\n      alert_source: tenant\n      maintenance: page\n    \
+    \  severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: The DB2 liveness query has not succeeded for 90s on {{ $labels.instance\
+    \ }}\n      description_zh: DB2 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }}\n   \
+    \   owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ DB2 instance {{ $labels.instance }} is DOWN\n      summary_zh: DB2 實例 {{ $labels.instance\
     \ }} 已關閉\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: DB2QueryStalled\n    expr: \"(\\n  max by(tenant, instance, query,\
@@ -94,13 +94,13 @@ data:
     n   unless on(tenant, instance, da_cluster)\\n   count_over_time(query_timestamp{job=\\\
     \"tenant-exporters\\\", query=\\\"db2_liveness\\\"}[5m]))\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: query-exporter stopped running {{\
-    \ $labels.query }} (or it never succeeded). When a result does not fit the declared\
-    \ metrics it drops the query for good; the cause is in its log at the default\
-    \ level (\"query failed\") and in queries_total{status=\"error\"}. Fix the SQL\
-    \ in rule-packs/exporters/db2.yaml, then restart the exporter.\n      description_zh:\
-    \ query-exporter 不再執行 {{ $labels.query }}（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: query-exporter\
+    \ stopped running {{ $labels.query }} (or it never succeeded). When a result does\
+    \ not fit the declared metrics it drops the query for good; the cause is in its\
+    \ log at the default level (\"query failed\") and in queries_total{status=\"error\"\
+    }. Fix the SQL in rule-packs/exporters/db2.yaml, then restart the exporter.\n\
+    \      description_zh: query-exporter 不再執行 {{ $labels.query }}（或從未成功）。查詢結果與宣告的指標不符時，它會永久移除該查詢；原因記在預設等級的日誌（\"\
     query failed\"）與 queries_total{status=\"error\"}。修正 rule-packs/exporters/db2.yaml\
     \ 的 SQL 後重啟 exporter。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
@@ -120,29 +120,30 @@ data:
     \  - alert: DB2HighConnections\n    expr: \"(\\n  tenant:db2_connections_active:max\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_connections_active\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: db2_connections_active\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value | printf \"%.0f\" }} active connections'\n    \
-    \  description_zh: '{{ $value | printf \"%.0f\" }} 個活動連線'\n      owner: '{{ with\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: db2_connections_active\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} active connections'\n      description_zh: '{{ $value\
+    \ | printf \"%.0f\" }} 個活動連線'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: DB2 connection usage high — pool sizing review'\n    \
+    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：DB2 連線使用率過高 — pool 大小調整審查'\n      runbook_url: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: DB2 connection usage high — pool sizing review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：DB2 連線使用率過高 — pool 大小調整審查'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: DB2 high active connections on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 DB2 連線數過高'\n      tier: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2HighConnectionsCritical\n\
-    \    expr: \"(\\n  tenant:db2_connections_active:max\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:db2_connections_active_critical\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      maintenance: mute\n      metric_group: db2_connections_active\n      severity:\
-    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ '{{ $value | printf \"%.0f\" }} active connections (critical threshold exceeded)'\n\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ DB2 high active connections on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 上 DB2 連線數過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: DB2HighConnectionsCritical\n    expr: \"(\\n  tenant:db2_connections_active:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_connections_active_critical\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: db2_connections_active\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} active connections (critical threshold exceeded)'\n\
     \      description_zh: '{{ $value | printf \"%.0f\" }} 個活動連線（超過嚴重閾值）'\n      owner:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
@@ -161,54 +162,55 @@ data:
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2LowBufferpoolHitRatio\n\
     \    expr: \"(\\n  tenant:db2_bufferpool_hit_ratio:min\\n  < on(tenant) group_left\\\
     n  tenant:alert_threshold:db2_bufferpool_hit_ratio\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 10m\n    labels:\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Hit ratio: {{ $value | printf \"%.4f\" }} — check bufferpool\
-    \ sizing'\n      description_zh: 命中率：{{ $value | printf \"%.4f\" }} — 檢查 bufferpool\
-    \ 大小調整\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: DB2 bufferpool hit ratio low — memory tuning review'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：DB2 bufferpool 命中率偏低 — 記憶體調優審查'\n      runbook_url: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ DB2 low bufferpool hit ratio on {{ $labels.tenant }}\n      summary_zh: '{{\
-    \ $labels.tenant }} 上 DB2 bufferpool 命中率偏低'\n      tier: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2HighLogUsage\n    expr:\
-    \ \"(\\n  tenant:db2_log_usage_percent:max\\n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_log_usage_percent\\\
-    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Log\
-    \ usage: {{ $value | printf \"%.1f\" }}%'\n      description_zh: 日誌使用率：{{ $value\
-    \ | printf \"%.1f\" }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: DB2 transaction log usage high — log space review'\n \
-    \     platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：DB2 交易日誌使用率過高 — 日誌空間審查'\n      runbook_url: '{{ with query\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 10m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'Hit ratio: {{ $value\
+    \ | printf \"%.4f\" }} — check bufferpool sizing'\n      description_zh: 命中率：{{\
+    \ $value | printf \"%.4f\" }} — 檢查 bufferpool 大小調整\n      owner: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: DB2\
-    \ high transaction log usage on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 上 DB2 交易日誌使用率過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: DB2 bufferpool hit ratio low — memory tuning review'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：DB2 bufferpool 命中率偏低 — 記憶體調優審查'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: DB2 low bufferpool\
+    \ hit ratio on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上\
+    \ DB2 bufferpool 命中率偏低'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: DB2HighDeadlockRate\n    expr: \"(\\n  tenant:db2_deadlocks:increase5m\\\
+    \  - alert: DB2HighLogUsage\n    expr: \"(\\n  tenant:db2_log_usage_percent:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_log_usage_percent\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Log usage: {{ $value | printf \"%.1f\" }}%'\n      description_zh:\
+    \ 日誌使用率：{{ $value | printf \"%.1f\" }}%\n      owner: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
+    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: DB2 transaction log usage high —\
+    \ log space review'\n      platform_summary_zh: '[{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}：DB2 交易日誌使用率過高 — 日誌空間審查'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ DB2 high transaction log usage on {{ $labels.tenant }}\n      summary_zh: '{{\
+    \ $labels.tenant }} 上 DB2 交易日誌使用率過高'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: DB2HighDeadlockRate\n    expr: \"(\\n  tenant:db2_deadlocks:increase5m\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_deadlocks_per_5m\\n)\\\
     nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
-    \n    for: 1m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
-    \ $value | printf \"%.0f\" }} deadlocks in the last 5 minutes'\n      description_zh:\
-    \ 過去 5 分鐘 {{ $value | printf \"%.0f\" }} 個死鎖\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ DB2 deadlocks elevated — application contention review'\n      platform_summary_zh:\
+    \n    for: 1m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: '{{ $value | printf \"%.0f\" }} deadlocks in the last 5 minutes'\n\
+    \      description_zh: 過去 5 分鐘 {{ $value | printf \"%.0f\" }} 個死鎖\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: DB2 deadlocks elevated — application contention review'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：DB2 死鎖次數升高 — 應用程式爭用審查'\n      runbook_url: '{{ with query (printf `topk(1,\
@@ -220,10 +222,10 @@ data:
     \    expr: \"(\\n  tenant:db2_tablespace_used_percent:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:db2_tablespace_used_percent\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: 'Tablespace usage: {{ $value | printf\
-    \ \"%.1f\" }}%'\n      description_zh: Tablespace 使用率：{{ $value | printf \"%.1f\"\
-    \ }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Tablespace\
+    \ usage: {{ $value | printf \"%.1f\" }}%'\n      description_zh: Tablespace 使用率：{{\
+    \ $value | printf \"%.1f\" }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -240,17 +242,18 @@ data:
     \    expr: \"(\\n  tenant:db2_storage_path_used_percent:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:db2_storage_path_used_percent\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
-    \      maintenance: mute\n      severity: warning\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: 'Storage path file system usage (fullest\
-    \ path; the file system may be shared with other data): {{ $value | printf \"\
-    %.1f\" }}%'\n      description_zh: Storage path 檔案系統使用率（最滿的那個路徑；該檔案系統可能與其他資料共用）：{{\
-    \ $value | printf \"%.1f\" }}%\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: DB2 storage path file system nearing capacity — automatic-storage\
-    \ tablespaces cannot grow once it is full — storage review'\n      platform_summary_zh:\
+    \      alert_source: tenant\n      maintenance: mute\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Storage\
+    \ path file system usage (fullest path; the file system may be shared with other\
+    \ data): {{ $value | printf \"%.1f\" }}%'\n      description_zh: Storage path\
+    \ 檔案系統使用率（最滿的那個路徑；該檔案系統可能與其他資料共用）：{{ $value | printf \"%.1f\" }}%\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: DB2 storage path file system nearing capacity — automatic-storage tablespaces\
+    \ cannot grow once it is full — storage review'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：DB2 storage path 的檔案系統即將滿容 — 滿了之後自動儲存的 tablespace 無法再擴充 — 儲存審查'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
@@ -261,27 +264,28 @@ data:
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2HighLockWaitTime\n\
     \    expr: \"(\\n  tenant:db2_lock_wait_time:rate5m\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:db2_lock_wait_time\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      maintenance: mute\n\
-    \      metric_group: db2_lock_wait_time\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: '{{ $value | printf\
-    \ \"%.1f\" }}s of lock wait accrued per second'\n      description_zh: 每秒累積 {{\
-    \ $value | printf \"%.1f\" }} 秒的鎖等待\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: DB2 lock wait time high — lock contention\
-    \ review'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：DB2 鎖等待時間過高 — 鎖爭用審查'\n      runbook_url: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: DB2\
-    \ high lock wait time on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 上 DB2 鎖等待時間過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: DB2HighLockWaitTimeCritical\n    expr: \"(\\n  tenant:db2_lock_wait_time:rate5m\\\
-    n  > on(tenant) group_left\\n  tenant:alert_threshold:db2_lock_wait_time_critical\\\
-    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: db2_lock_wait_time\n\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: db2_lock_wait_time\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ '{{ $value | printf \"%.1f\" }}s of lock wait accrued per second'\n      description_zh:\
+    \ 每秒累積 {{ $value | printf \"%.1f\" }} 秒的鎖等待\n      owner: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
+    \ DB2 lock wait time high — lock contention review'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：DB2 鎖等待時間過高 — 鎖爭用審查'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: DB2 high lock wait time on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 DB2 鎖等待時間過高'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2HighLockWaitTimeCritical\n\
+    \    expr: \"(\\n  tenant:db2_lock_wait_time:rate5m\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:db2_lock_wait_time_critical\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      metric_group: db2_lock_wait_time\n\
     \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: '{{ $value | printf \"%.1f\" }}s of lock wait accrued per\
     \ second (critical threshold exceeded)'\n      description_zh: 每秒累積 {{ $value\
@@ -302,11 +306,11 @@ data:
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: DB2HighSortOverflow\n\
     \    expr: 'tenant:db2_sort_overflow_ratio:avg > 0.05\n\n      unless on(tenant)\n\
     \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
-    \ 10m\n    labels:\n      maintenance: mute\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Sort overflow\
-    \ ratio: {{ $value | printf \"%.2f\" }} — consider increasing SORTHEAP'\n    \
-    \  description_zh: Sort overflow 比率：{{ $value | printf \"%.2f\" }} — 考慮增加 SORTHEAP\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ 10m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n    \
+    \  severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Sort overflow ratio: {{ $value | printf \"%.2f\" }} — consider\
+    \ increasing SORTHEAP'\n      description_zh: Sort overflow 比率：{{ $value | printf\
+    \ \"%.2f\" }} — 考慮增加 SORTHEAP\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -323,13 +327,13 @@ data:
     \  - alert: DB2ThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
     \ pod) (user_threshold_unset{pack=\\\"db2\\\"})\\n  and on(tenant)\\n  (query_interval{query=\\\
     \"db2_liveness\\\", job=\\\"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
-    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
-    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
-    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
-    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
+    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
+    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
+    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
+    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

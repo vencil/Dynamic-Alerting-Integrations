@@ -123,6 +123,7 @@ tests:
         alertname: CustomRecipeDiskInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-t1
@@ -214,9 +215,9 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="CustomRecipeDiskInert", alertstate="firing"})
         eval_time: 16m
         exp_samples:
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="east", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="east", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
 
   # ── D6) D1's tenant in maintenance → silent ──
@@ -259,7 +260,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="CustomRecipeDiskInert", alertstate="firing"})
         eval_time: 16m
         exp_samples:
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
 
   # ── D8) either-absent per cluster: west has available_bytes, no capacity_bytes → west fires ──
@@ -281,7 +282,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="CustomRecipeDiskInert", alertstate="firing"})
         eval_time: 16m
         exp_samples:
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
 
   # ── V1) version threshold, pods in both clusters, pod labels only from east → west fires ──
@@ -301,6 +302,7 @@ tests:
         alertname: VersionAwareThresholdInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: warning
               da_cluster: west
@@ -384,15 +386,15 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
             value: 1
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
             value: 1
     alert_rule_test:
       - eval_time: 11m
         alertname: VersionAwareThresholdInert
         exp_alerts:
-          - exp_labels: {maintenance: page, severity: warning, da_cluster: east}
+          - exp_labels: {alert_source: tenant, maintenance: page, severity: warning, da_cluster: east}
             exp_annotations:
               platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster east"
               platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 east 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
@@ -404,7 +406,7 @@ tests:
               runbook_url: ""
               owner: ""
               tier: ""
-          - exp_labels: {maintenance: page, severity: warning, da_cluster: west}
+          - exp_labels: {alert_source: tenant, maintenance: page, severity: warning, da_cluster: west}
             exp_annotations:
               platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster west"
               platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 west 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
@@ -478,7 +480,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
             value: 1
 
   # ── V7c) thresholds federated from two edges (a da_cluster on each row) → one alert, value 1 ──
@@ -499,7 +501,7 @@ tests:
       - eval_time: 11m
         alertname: VersionAwareThresholdInert
         exp_alerts:
-          - exp_labels: {maintenance: page, severity: warning, da_cluster: west}
+          - exp_labels: {alert_source: tenant, maintenance: page, severity: warning, da_cluster: west}
             exp_annotations:
               platform_summary: "kube-state-metrics exposes no pod labels, so version-specific CPU thresholds never match — set --metric-labels-allowlist=pods=[app.kubernetes.io/version] on it in cluster west"
               platform_summary_zh: "kube-state-metrics 沒有暴露 pod 標籤，版本專屬 CPU 閾值永遠對不上 — 請為叢集 west 的 kube-state-metrics 設定 --metric-labels-allowlist=pods=[app.kubernetes.io/version]"
@@ -530,9 +532,9 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
             value: 1
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
             value: 1
 
   # ── XD1) ⚠ LIMITATION: pods labelled east, volume-stats unlabelled → fires for east (the tenant is fine) ──
@@ -550,7 +552,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="CustomRecipeDiskInert", alertstate="firing"})
         eval_time: 16m
         exp_samples:
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="east", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="east", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
 
   # ── XD2) ⚠ LIMITATION: one cluster by a labelled and an unlabelled path, volume-stats on the unlabelled one only → fires for east ──
@@ -570,7 +572,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="CustomRecipeDiskInert", alertstate="firing"})
         eval_time: 16m
         exp_samples:
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="east", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="east", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
 
   # ── XD3) central's own unlabelled cluster + a federated west: each judged on its own ──
@@ -601,9 +603,9 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="CustomRecipeDiskInert", alertstate="firing"})
         eval_time: 16m
         exp_samples:
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", da_cluster="west", maintenance="mute", severity="warning", tenant="db-t1"}'
             value: 1
-          - labels: '{alertname="CustomRecipeDiskInert", alertstate="firing", maintenance="mute", severity="warning", tenant="db-t2"}'
+          - labels: '{alert_source="tenant", alertname="CustomRecipeDiskInert", alertstate="firing", maintenance="mute", severity="warning", tenant="db-t2"}'
             value: 1
 
   # ── XV1) ⚠ LIMITATION: pod info labelled east, pod labels unlabelled → fires for east (its KSM is fine) ──
@@ -619,7 +621,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
             value: 1
 
   # ── XV2) ⚠ LIMITATION: one cluster by a labelled and an unlabelled path, pod labels on the unlabelled one only → fires for east ──
@@ -637,7 +639,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="east", maintenance="page", severity="warning"}'
             value: 1
 
   # ── XV3) central's own unlabelled cluster has pod labels, federated west has none → west only ──
@@ -655,7 +657,7 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", da_cluster="west", maintenance="page", severity="warning"}'
             value: 1
 
   # ── XV4) central's own unlabelled cluster has no pod labels, federated west has them → one alert, no da_cluster ──
@@ -673,5 +675,5 @@ tests:
       - expr: count without(alertgroup) (ALERTS{alertname="VersionAwareThresholdInert", alertstate="firing"})
         eval_time: 11m
         exp_samples:
-          - labels: '{alertname="VersionAwareThresholdInert", alertstate="firing", maintenance="page", severity="warning"}'
+          - labels: '{alert_source="tenant", alertname="VersionAwareThresholdInert", alertstate="firing", maintenance="page", severity="warning"}'
             value: 1

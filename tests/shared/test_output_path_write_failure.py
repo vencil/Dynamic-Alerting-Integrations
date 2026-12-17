@@ -3220,6 +3220,12 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "not a path. A write that fails is held by "
         "tests/lint/test_iac_warn_baseline.py "
         "(test_write_baseline_that_cannot_write_is_rc_2_and_keeps_the_doc).",
+    "lint/check_eslint_suppressions.py":
+        "`--write-baseline` rewrites the committed "
+        "`tools/portal/eslint-directive-baseline.json` (#4887); the flag is a "
+        "switch, not a path. A write that fails is held by "
+        "tests/lint/test_check_eslint_suppressions.py "
+        "(test_a_baseline_write_that_cannot_land_is_rc_2).",
     "lint/check_frontmatter_versions.py":
         "`--fix` rewrites the docs it has just scanned under the repository's "
         "own `docs/`; the tool takes no path. A write that fails is held by "
@@ -3430,7 +3436,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 40  # #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

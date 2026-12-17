@@ -29,7 +29,8 @@ It does not exercise the **K8s orchestration layer** — the `Deployment`
 spec, ConfigMap *projected-volume* atomic swap, the sidecar wiring,
 `NetworkPolicy`, pod eviction. Those are out of #516's scope (the
 request-path E2E). The revocation scenario (S4) tests the gateway Lua's
-revocation *logic* by rewriting the bind-mounted `revoked.txt`; the
+revocation *logic* by rewriting `revoked.txt` inside the bind-mounted
+`rendered/revoked/` directory (S12 renames it away there); the
 kubelet projected-volume swap itself is not covered — if that ever
 needs coverage it is a targeted chart-level follow-up, not a reason to
 kind-ify this harness.
@@ -77,6 +78,7 @@ drives the stack through the gateway's published port.
 | S9 | Metadata API surface audit | every metadata endpoint tenant-scoped (db-a token, zero db-b topology); un-scopable endpoints (`/targets`, `/status/*`, `/admin/*`, `/metadata`) unreachable — never 200 (IV-2g #512) |
 | S10 | Revoked-set line contract, negative | a structural matrix (byte classes × the positions a byte can occupy relative to an id, including the two-line form) → for every cell the gateway refuses the WHOLE file and keeps its previously loaded set (a token revoked before the swap stays 403) **and** no id is reconstructed out of the refused line (a token that exists only inside it stays 200), while the reconciler's parser leaves that id absent from the live set — the deliberate enforcement/detection asymmetry (#1235). Ends with a control: a later clean file still applies, so the 403s were the KEPT set and not a wedged reload loop |
 | S11 | Revoked-set line contract, positive | a conforming `revoked.txt` (LF and CRLF entries in one file) → the gateway and the reconciler resolve exactly the same token set; a third, never-revoked token stays 200 |
+| S12 | Revoked file disappears | revoke a token, then rename `revoked.txt` away inside the mounted directory → after two reload intervals the token is still 403 (the chart default `revokedSet.onMissing: keep` holds the last loaded set) and a never-revoked token is still 200; control: an empty file put back is loaded again. Only `keep` is rendered here — `deny` / `allow` are not exercised against real Envoy (#996) |
 
 ### Cross-language revoked-set contract (S10 / S11, #1235 · TRK-349)
 

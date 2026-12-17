@@ -69,6 +69,7 @@ tests:
         exp_alerts:
           # redis-a: enriched (branch A) — carries runbook_url/owner/tier.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: redis_connected_clients
@@ -85,6 +86,7 @@ tests:
               tier: gold
           # redis-b: VACUUM-FIRE (branch B) — fires WITHOUT enrichment labels.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: redis_connected_clients

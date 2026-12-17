@@ -165,7 +165,8 @@ class _RF:
 
 
 def _alert(name, expr, value):
-    return {"alert": name, "expr": expr, "labels": {"severity": "warning", "maintenance": value}}
+    return {"alert": name, "expr": expr,
+            "labels": {"severity": "warning", "maintenance": value, "alert_source": "tenant"}}
 
 
 def test_semantic_check_follows_recording_rules():
@@ -345,10 +346,12 @@ def _meta_pack(labels: str, annotations: str | None) -> str:
             f"    labels:\n{labels}")
     if annotations is not None:
         text += f"    annotations:\n{annotations}"
-    return text + "  - alert: B\n    expr: up == 1\n    labels:\n      maintenance: page\n"
+    return text + ("  - alert: B\n    expr: up == 1\n    labels:\n      maintenance: page\n"
+                   "      alert_source: tenant\n")
 
 
-_TENANT = '      maintenance: page\n      tenant: "{{ $labels.tenant }}"\n'
+_TENANT = ('      maintenance: page\n      alert_source: tenant\n'
+           '      tenant: "{{ $labels.tenant }}"\n')
 
 
 def _meta_lines(indent: int = 6, **override) -> str:
@@ -383,13 +386,44 @@ def test_a_hand_edited_template_is_put_back():
     assert _annotations_of(new)["owner"] == META["owner"]
 
 
-@pytest.mark.parametrize("labels", [
-    "      maintenance: page\n",                                                  # no tenant label
-    '      maintenance: page\n      tenant: "{{ $labels.tenant }}"\n      alert_source: platform\n',
-])
-def test_an_alert_that_shows_no_tenant_loses_them(labels):
+def test_an_alert_that_shows_no_tenant_loses_them():
+    labels = "      maintenance: page\n      alert_source: tenant\n"           # no tenant label
     new, _ = grd.sync_text(_meta_pack(labels, '      summary: "x"\n' + _meta_lines()), "p")
     assert set(_annotations_of(new)) == {"summary"}
+
+
+def test_a_platform_alert_shows_no_tenant_metadata():
+    """The platform pack is never written here (#1273: a tenant pack alert is
+    always alert_source=tenant), so the platform half of wants_metadata is
+    asked directly."""
+    assert not grd.wants_metadata({"tenant": "{{ $labels.tenant }}", "alert_source": "platform"})
+    assert grd.wants_metadata({"tenant": "{{ $labels.tenant }}", "alert_source": "tenant"})
+
+
+@pytest.mark.parametrize("labels", [
+    "      maintenance: page\n      tenant: x\n",                              # missing
+    "      maintenance: page\n      alert_source: platform\n      tenant: x\n",  # the other side's
+])
+def test_alert_source_tenant_is_written_and_is_a_fixed_point(labels):
+    """#1273: every tenant pack alert gets `alert_source: tenant` right after
+    its maintenance label; a wrong value is rewritten in place."""
+    new, problems = grd.sync_text(_meta_pack(labels, None), "p")
+    assert problems == []
+    a_labels = new.split("- alert: B")[0].split("labels:\n", 1)[1].split("    annotations:")[0]
+    assert a_labels.startswith("      maintenance: page\n      alert_source: tenant\n"), a_labels
+    assert a_labels.count("alert_source") == 1
+    assert grd.sync_text(new, "p")[0] == new
+
+
+def test_semantic_check_wants_alert_source_tenant():
+    """#1273: read the way Prometheus reads it — the compiled pack included,
+    which this tool never writes."""
+    rules = [_alert("Missing", "y > 1", "page"), _alert("Platform", "y > 1", "page")]
+    del rules[0]["labels"]["alert_source"]
+    rules[1]["labels"]["alert_source"] = "platform"
+    problems = grd.semantic_problems([_RF(rules)])
+    assert any("Missing" in p and "alert_source=None" in p for p in problems), problems
+    assert any("Platform" in p and "alert_source='platform'" in p for p in problems), problems
 
 
 def test_metadata_sync_is_a_fixed_point_and_leaves_right_lines_in_place():
@@ -538,7 +572,7 @@ def test_reading_another_series_the_same_way_passes(da_read_env, tmp_path):
 _MUTE_GROUP = ("  - name: f2-shape\n    rules:\n      - alert: F2Shape\n        expr: |\n"
                "          {lhs}\n          unless on(tenant)\n"
                "          (user_state_filter{{filter=\"maintenance\"}} == 1)\n"
-               "        labels:\n          maintenance: mute\n")
+               "        labels:\n          maintenance: mute\n          alert_source: tenant\n")
 
 
 @pytest.mark.parametrize("lhs", [

@@ -40,50 +40,51 @@ data:
   jvm-alert.yml: "groups:\n- name: jvm-alerts\n  rules:\n  - alert: JVMHighGCPause\n\
     \    expr: \"(\\n  tenant:jvm_gc_time:percent\\n  > on(tenant) group_left\\n \
     \ tenant:alert_threshold:jvm_gc_time_percent\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      maintenance: mute\n\
-    \      metric_group: jvm_gc_time_percent\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: GC time {{ $value\
-    \ | printf \"%.1f\" }}% of time (GC pauses on the busiest JVM of the tenant in\
-    \ this cluster, 5m average) exceeds threshold\n      description_zh: GC 時間佔比 {{\
-    \ $value | printf \"%.1f\" }}%（租戶在此叢集最忙的 JVM 花在 GC 暫停的時間，5 分鐘平均）超出閾值\n      owner:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: GC time elevated on the busiest JVM — JVM tuning review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：最忙的 JVM GC 時間佔比升高 — JVM 調優審查'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: JVMHighGCPause\
-    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 JVM GC 時間佔比過高'\n\
-    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: jvm_gc_time_percent\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ GC time {{ $value | printf \"%.1f\" }}% of time (GC pauses on the busiest JVM\
+    \ of the tenant in this cluster, 5m average) exceeds threshold\n      description_zh:\
+    \ GC 時間佔比 {{ $value | printf \"%.1f\" }}%（租戶在此叢集最忙的 JVM 花在 GC 暫停的時間，5 分鐘平均）超出閾值\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: GC time elevated on the busiest JVM — JVM tuning review'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：最忙的 JVM GC 時間佔比升高 — JVM 調優審查'\n      runbook_url: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ JVMHighGCPause on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 上 JVM GC 時間佔比過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: JVMHighGCPauseCritical\n    expr: \"(\\n  tenant:jvm_gc_time:percent\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:jvm_gc_time_percent_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 3m\n    labels:\n      maintenance: mute\n      metric_group: jvm_gc_time_percent\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: GC time {{ $value | printf \"%.1f\" }}% of time (GC pauses\
-    \ on the busiest JVM of the tenant in this cluster, 5m average) exceeds critical\
-    \ threshold\n      description_zh: GC 時間佔比 {{ $value | printf \"%.1f\" }}%（租戶在此叢集最忙的\
-    \ JVM 花在 GC 暫停的時間，5 分鐘平均）超出嚴重閾值\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: critical GC time on the busiest\
-    \ JVM — application performance impacted'\n      platform_summary_zh: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：最忙的\
-    \ JVM GC 時間佔比嚴重 — 應用程式效能受影響'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: JVMHighGCPauseCritical on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 JVM GC 時間佔比嚴重過高'\n      tier:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: JVMMemoryPressure\n\
-    \    expr: \"(\\n  tenant:jvm_memory_used:percent\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:jvm_memory\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      maintenance: mute\n\
+    n\"\n    for: 3m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: jvm_gc_time_percent\n      severity: critical\n  \
+    \    tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: GC time\
+    \ {{ $value | printf \"%.1f\" }}% of time (GC pauses on the busiest JVM of the\
+    \ tenant in this cluster, 5m average) exceeds critical threshold\n      description_zh:\
+    \ GC 時間佔比 {{ $value | printf \"%.1f\" }}%（租戶在此叢集最忙的 JVM 花在 GC 暫停的時間，5 分鐘平均）超出嚴重閾值\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: critical GC time on the busiest JVM — application performance\
+    \ impacted'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：最忙的 JVM GC 時間佔比嚴重 — 應用程式效能受影響'\n      runbook_url: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ JVMHighGCPauseCritical on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \ }} 上 JVM GC 時間佔比嚴重過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: JVMMemoryPressure\n    expr: \"(\\n  tenant:jvm_memory_used:percent\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:jvm_memory\\n)\\nunless\
+    \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
+    \ for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
     \      metric_group: jvm_memory\n      severity: warning\n      tenant: '{{ $labels.tenant\
     \ }}'\n    annotations:\n      description: Heap usage {{ $value }}% exceeds threshold\n\
     \      description_zh: Heap 使用率 {{ $value }}% 超出閾值\n      owner: '{{ with query\
@@ -102,15 +103,15 @@ data:
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: JVMMemoryPressureCritical\n\
     \    expr: \"(\\n  tenant:jvm_memory_used:percent\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:jvm_memory_critical\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 3m\n    labels:\n      maintenance: mute\n\
-    \      metric_group: jvm_memory\n      severity: critical\n      tenant: '{{ $labels.tenant\
-    \ }}'\n    annotations:\n      description: Heap usage {{ $value }}% exceeds critical\
-    \ threshold\n      description_zh: Heap 使用率 {{ $value }}% 超出嚴重閾值\n      owner:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: critical heap pressure — OOM risk, escalate'\n      platform_summary_zh:\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 3m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: jvm_memory\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Heap\
+    \ usage {{ $value }}% exceeds critical threshold\n      description_zh: Heap 使用率\
+    \ {{ $value }}% 超出嚴重閾值\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: critical heap pressure — OOM risk, escalate'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：嚴重 heap 記憶體壓力 — OOM 風險，需升級處理'\n      runbook_url: '{{ with query (printf\
@@ -122,59 +123,60 @@ data:
     \  - alert: JVMThreadPoolExhaustion\n    expr: \"(\\n  tenant:jvm_threads:current\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:jvm_threads\\n)\\nunless\
     \ on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n   \
-    \ for: 5m\n    labels:\n      maintenance: mute\n      metric_group: jvm_threads\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Active threads {{ $value }} exceeds threshold\n      description_zh:\
-    \ 活動 thread 數 {{ $value }} 超出閾值\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: thread pool saturation — request\
-    \ backlog risk'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：thread pool 飽和 — request 積壓風險'\n      runbook_url: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ JVMThreadPoolExhaustion on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 上 JVM thread pool 耗盡'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      metric_group: jvm_threads\n      severity: warning\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: Active threads {{ $value }} exceeds\
+    \ threshold\n      description_zh: 活動 thread 數 {{ $value }} 超出閾值\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: thread pool saturation — request backlog risk'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}：thread pool 飽和 — request 積壓風險'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: JVMThreadPoolExhaustion\
+    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 JVM thread\
+    \ pool 耗盡'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: JVMThreadPoolExhaustionCritical\n    expr: \"(\\n  tenant:jvm_threads:current\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:jvm_threads_critical\\n)\\\
     nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
-    \n    for: 3m\n    labels:\n      maintenance: mute\n      metric_group: jvm_threads\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Active threads {{ $value }} exceeds critical threshold\n \
-    \     description_zh: 活動 thread 數 {{ $value }} 超出嚴重閾值\n      owner: '{{ with query\
+    \n    for: 3m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      metric_group: jvm_threads\n      severity: critical\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: Active threads {{ $value\
+    \ }} exceeds critical threshold\n      description_zh: 活動 thread 數 {{ $value }}\
+    \ 超出嚴重閾值\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: critical thread exhaustion — service degradation likely'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：嚴重 thread 耗盡 — 服務降級可能性高'\n      runbook_url: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: critical thread exhaustion — service degradation likely'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：嚴重 thread 耗盡 — 服務降級可能性高'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: JVMThreadPoolExhaustionCritical on {{\
-    \ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 JVM thread pool\
-    \ 嚴重耗盡'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: JVMThreadPoolExhaustionCritical\
+    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 JVM thread\
+    \ pool 嚴重耗盡'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     - name: jvm-unset-thresholds\n  rules:\n  - alert: JVMThresholdNotConfigured\n\
     \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
     jvm\\\"})\\n  and on(tenant)\\n  (jvm_memory_used_bytes{job=\\\"tenant-exporters\\\
     \"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"}\
-    \ == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
-    \ info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert\
-    \ that reads it never fires. Write a threshold to arm it, or \"disable\" to keep\
-    \ it off and end this notice.\n      description_zh: '{{ $labels.key }} 沒有送出任何門檻值，{{\
-    \ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '{{ $labels.key }}: no threshold, so its alert never fires'\n      platform_summary_zh:\
-    \ '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: '{{ $labels.key\
-    \ }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent'\n\
-    \      summary_zh: '{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響'\n  \
-    \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
+    \ == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

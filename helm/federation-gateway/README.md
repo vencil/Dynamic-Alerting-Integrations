@@ -144,9 +144,16 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   that key and each Envoy worker re-reads it on a time gate (default 30s).
   The file is a tmpfs-backed projected volume — the re-read is a microsecond
   memory copy, gated to once per worker per interval, not a hot-path stall.
-  If the file is absent the Lua **fails open** (nothing known-revoked; the
-  4h token TTL still bounds exposure — failing closed would take the whole
-  gateway down on a transient mount glitch).
+  If the file disappears, a worker that has loaded a set **keeps enforcing
+  that last-known-good set** (`revokedSet.onMissing: keep`, the default since
+  #996) — deleting or unmounting the key no longer un-revokes anything;
+  revocations made while it is gone wait for the file to come back. A worker
+  that has **never** loaded a set (the pod started into a missing file) has
+  nothing to keep and **fails open** (the 4h token TTL still bounds
+  exposure), unless `onMissing: deny`, which refuses every request with 503
+  until the first load succeeds. `onMissing: allow` restores the old
+  clear-the-set behaviour. Every mode still logs `federation: revoked-set
+  missing`, so the alert fires either way.
 - ⛔ **That ConfigMap has to live in THIS chart's namespace.** A volume
   resolves a ConfigMap only in the mounting pod's own namespace — it is not an
   API read that can cross one. The documented paths install tenant-api in
@@ -155,7 +162,8 @@ Which read APIs a tenant can call through the gateway depends on the mode:
   namespace this chart runs in. Getting it wrong is **silent**: the volume is
   `optional: true`, so the pod starts Ready with no `revoked.txt` at all and
   the filter enforces an EMPTY revoked set — every revoked token is honoured
-  until its TTL, and Kubernetes emits **no event whatsoever** (#1313).
+  until its TTL (under `revokedSet.onMissing: deny`, every request is refused
+  instead), and Kubernetes emits **no event whatsoever** (#1313).
 - ✅ **Since #1316 it is no longer silent — but read what the signal is.** A
   `federation-store-preflight` init-container inspects the mount before Envoy
   starts and, when it resolved to an empty directory, logs the same
@@ -373,6 +381,7 @@ exposed, 1 = one ingress, …).
 | `jwt.clockSkewSeconds` | `60` | Leeway for signer/verifier clock drift |
 | `upstream.host` / `upstream.port` | `federation-proxy.monitoring.svc` / `8080` | The Layer 3 proxy, a vmselect, or — in `victorialogs` mode — the VictoriaLogs Service (`victorialogs.monitoring.svc` / `9428`) |
 | `revokedSet.configMapName` | `tenant-federation-store` | ConfigMap tenant-api writes `revoked.txt` into |
+| `revokedSet.onMissing` | `keep` | What a worker does when `revoked.txt` is absent (#996). `keep`: a worker that has loaded a set keeps enforcing it (revocations made meanwhile are not in force); one that never loaded a set enforces an empty one. `deny`: like `keep`, but a worker that never loaded a set — absent, unreadable or contract-violating file — answers 503 to every request (opt-in fail-closed; a store missing at install time, e.g. the wrong namespace, then takes the federation API down). `allow`: the pre-0.12.0 behaviour, the set is cleared. The `federation: revoked-set missing` warning (and `FederationGatewayRevokedSetMissing`) fires in every mode; its second half names the posture. Any other value fails the render |
 | `revokedSet.sentinelKey` | `.chart-managed` | The one key the **tenant-api chart** writes into that ConfigMap at install time (#1316). The preflight looks for it to prove the volume resolved. ⛔ Must equal tenant-api's `federation.store.sentinelKey` and the reconciler's `store.sentinelKey` verbatim — three charts, three copies, pinned by `tests/helm/test_federation_store_sentinel_guard.py`. It cannot key on `revoked.txt` instead: that key is legitimately absent on a store nobody has revoked from yet, so its absence cannot tell a misconfiguration from a fresh install |
 | `preflight.mode` | `warn` | `off` renders no init-container. `warn` logs and starts anyway — the log line carries the phrase the revocation reconciler already counts into `federation_gateway_revoked_set_missing`, the gauge behind `FederationGatewayRevokedSetMissing`, so no new alert. `enforce` additionally exits non-zero, wedging the pod in `Init:CrashLoopBackOff` (a state this platform's KSM alerting *can* see, unlike `ContainerCreating`). ⛔ In **every** mode a store that carries data but no sentinel — an upgrade-transition or an orphan — starts and warns: the producer and consumer charts are separate releases on separate version lines, so blocking there would make the upgrade order itself an outage. ⚠️ **A never-written store is indistinguishable from an absent one** (a pre-2.9.20 tenant-api chart creates the ConfigMap with no `data`, and the runtime keys appear only on the first token write), so a correct fresh install with a lagging producer reads as MISSING: a false page under `warn`, a refusal to start under `enforce`. Quote the value in a values **file** — YAML 1.1 reads a bare `off` as a boolean and the chart refuses to render |
 | `preflight.image.*` | `busybox:1.38` (digest-pinned) | The check needs a shell and `ls`; the gateway's own image is distroless, so it cannot be reused. ⚠️ This is a **new image-pull dependency** on a pod that had none: an unreachable registry wedges the pod in `Init:ImagePullBackOff` in every mode, `warn` included. Air-gapped installs must mirror it or set `preflight.mode: "off"` |
@@ -393,7 +402,7 @@ exposed, 1 = one ingress, …).
 | `auditLog.volumeSizeLimit` | `1Gi` | `emptyDir` cap for the audit-log mirror. Disk-backed (node ephemeral storage, not RAM). The headroom is deliberate: under a flood of rejected requests, logrotate has to rotate the file before the `emptyDir` fills and the kubelet evicts the pod |
 | `auditLog.image.repository` | `federation-audit-sidecar` | logrotate sidecar image — build from `audit-sidecar/Dockerfile` |
 | `auditLog.image.tag` | `alpine3.25.0-1` | `alpine<version>-<build revision>`. Bump it whenever the Dockerfile changes: there is no `digest` knob here, so the tag is the only thing that makes `helm upgrade` roll the pods (#1337) |
-| `auditLog.metrics.image.*` | `timberio/vector:0.63.0-distroless-libc` + digest | The audit-metrics sidecar — kept identical to `helm/vector`'s image (one Vector version, one Renovate bump) |
+| `auditLog.metrics.image.*` | `timberio/vector:0.64.0-distroless-libc` + digest | The audit-metrics sidecar — kept identical to `helm/vector`'s image (one Vector version, one Renovate bump) |
 | `auditLog.metrics.port` | `3903` | `/metrics` port; the Service's scrape annotations point here |
 | `auditLog.metrics.resources` | 10m/48Mi req, 100m/128Mi limit | Measured ~42 MiB RSS |
 | `auditLog.logrotate.sizeMB` / `.keep` | `50` / `2` | Rotate the mirror at this size; keep this many rotations |

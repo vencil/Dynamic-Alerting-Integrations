@@ -296,19 +296,14 @@ describe('ratchet-rules.json is the one list of ratcheted rules', () => {
   const rules = loadRatchetRules();
 
   it('names every da/* rule of the plugin, and nothing else', () => {
-    expect(Object.keys(rules).sort()).toEqual(Object.keys(plugin.rules).map((r: string) => `da/${r}`).sort());
-  });
-
-  it('gives each rule its own bypass lint-name', () => {
-    const names = Object.values(rules).map((e) => (e as { bypass: string }).bypass);
-    expect(new Set(names).size).toBe(names.length);
+    expect([...rules].sort()).toEqual(Object.keys(plugin.rules).map((r: string) => `da/${r}`).sort());
   });
 
   it('turns every listed rule on in every config block', async () => {
     const eslint = new ESLint({ cwd: PORTAL });
     for (const f of ['src/__probe__.jsx', 'src/__probe__.cjs', 'src/__probe__.tsx', 'x/__probe__.mjs']) {
       const cfg = await eslint.calculateConfigForFile(resolve(PORTAL, f));
-      for (const r of Object.keys(rules)) expect(JSON.stringify(cfg?.rules?.[r]), `${f} ${r}`).toBe('[2]');
+      for (const r of rules) expect(JSON.stringify(cfg?.rules?.[r]), `${f} ${r}`).toBe('[2]');
     }
   });
 });

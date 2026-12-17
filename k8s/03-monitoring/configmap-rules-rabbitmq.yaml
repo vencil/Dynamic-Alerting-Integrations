@@ -48,48 +48,49 @@ data:
   rabbitmq-alert.yml: "groups:\n- name: rabbitmq-alerts\n  rules:\n  - alert: RabbitMQHighQueueDepth\n\
     \    expr: \"(\\n  tenant:rabbitmq_queue_messages:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:rabbitmq_queue_messages\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      maintenance: mute\n\
-    \      metric_group: rabbitmq_queue_messages\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Messages ready:\
-    \ {{ $value | printf \"%.0f\" }} (warning threshold exceeded)'\n      description_zh:\
-    \ '待發送訊息: {{ $value | printf \"%.0f\" }} (超過警告閾值)'\n      owner: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: queue depth threshold exceeded — consumer capacity review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: 佇列深度超過閾值 — 請檢查消費者容量'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: High RabbitMQ queue depth on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 RabbitMQ 佇列深度過高'\n      tier:\
-    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQHighQueueDepthCritical\n\
-    \    expr: \"(\\n  tenant:rabbitmq_queue_messages:max\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:rabbitmq_queue_messages_critical\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30s\n   \
-    \ labels:\n      maintenance: mute\n      metric_group: rabbitmq_queue_messages\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Messages ready: {{ $value | printf \"%.0f\" }} (critical\
-    \ threshold exceeded)'\n      description_zh: '待發送訊息: {{ $value | printf \"%.0f\"\
-    \ }} (超過嚴重閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      metric_group: rabbitmq_queue_messages\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Messages ready: {{ $value | printf \"%.0f\" }} (warning threshold\
+    \ exceeded)'\n      description_zh: '待發送訊息: {{ $value | printf \"%.0f\" }} (超過警告閾值)'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: critical queue depth — immediate consumer scaling needed'\n\
+    \ {{ $labels.tenant }}: queue depth threshold exceeded — consumer capacity review'\n\
     \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: 佇列深度嚴重 — 需要立即擴展消費者'\n      runbook_url: '{{ with query\
+    \ {{ $labels.tenant }}: 佇列深度超過閾值 — 請檢查消費者容量'\n      runbook_url: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Critical\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: High\
     \ RabbitMQ queue depth on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 的 RabbitMQ 佇列深度嚴重過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }} 的 RabbitMQ 佇列深度過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: RabbitMQHighMemory\n    expr: \"(\\n  tenant:rabbitmq_node_mem_percent:ratio\\\
-    n  > on(tenant) group_left\\n  tenant:alert_threshold:rabbitmq_node_mem_percent\\\
+    \  - alert: RabbitMQHighQueueDepthCritical\n    expr: \"(\\n  tenant:rabbitmq_queue_messages:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:rabbitmq_queue_messages_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 2m\n    labels:\n      maintenance: mute\n      metric_group: rabbitmq_node_mem_percent\n\
+    n\"\n    for: 30s\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: rabbitmq_queue_messages\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Messages\
+    \ ready: {{ $value | printf \"%.0f\" }} (critical threshold exceeded)'\n     \
+    \ description_zh: '待發送訊息: {{ $value | printf \"%.0f\" }} (超過嚴重閾值)'\n      owner:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: critical queue depth — immediate consumer scaling needed'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: 佇列深度嚴重 — 需要立即擴展消費者'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: Critical RabbitMQ queue depth on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 RabbitMQ 佇列深度嚴重過高'\n      tier:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQHighMemory\n\
+    \    expr: \"(\\n  tenant:rabbitmq_node_mem_percent:ratio\\n  > on(tenant) group_left\\\
+    n  tenant:alert_threshold:rabbitmq_node_mem_percent\\n)\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 2m\n    labels:\n\
+    \      alert_source: tenant\n      maintenance: mute\n      metric_group: rabbitmq_node_mem_percent\n\
     \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: 'Memory used: {{ $value | printf \"%.1f\" }}% of limit (warning\
     \ threshold exceeded)'\n      description_zh: '已使用記憶體: 限制的 {{ $value | printf\
@@ -109,11 +110,12 @@ data:
     \  - alert: RabbitMQHighMemoryCritical\n    expr: \"(\\n  tenant:rabbitmq_node_mem_percent:ratio\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:rabbitmq_node_mem_percent_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 2m\n    labels:\n      maintenance: mute\n      metric_group: rabbitmq_node_mem_percent\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Memory used: {{ $value | printf \"%.1f\" }}% of limit (critical\
-    \ threshold exceeded)'\n      description_zh: '已使用記憶體: 限制的 {{ $value | printf\
-    \ \"%.1f\" }}% (超過嚴重閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 2m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: rabbitmq_node_mem_percent\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Memory\
+    \ used: {{ $value | printf \"%.1f\" }}% of limit (critical threshold exceeded)'\n\
+    \      description_zh: '已使用記憶體: 限制的 {{ $value | printf \"%.1f\" }}% (超過嚴重閾值)'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -129,38 +131,39 @@ data:
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQHighConnections\n\
     \    expr: \"(\\n  tenant:rabbitmq_connections:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:rabbitmq_connections\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      maintenance: mute\n\
-    \      metric_group: rabbitmq_connections\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Active connections:\
-    \ {{ $value | printf \"%.0f\" }} (warning threshold exceeded)'\n      description_zh:\
-    \ '活躍連線: {{ $value | printf \"%.0f\" }} (超過警告閾值)'\n      owner: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: RabbitMQ connection count high — client pool review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: RabbitMQ 連線數過高 — 請檢查客戶端連線池'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: High RabbitMQ connection count on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 RabbitMQ 連線數過高'\n      tier: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQHighConnectionsCritical\n\
-    \    expr: \"(\\n  tenant:rabbitmq_connections:max\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:rabbitmq_connections_critical\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30s\n   \
-    \ labels:\n      maintenance: mute\n      metric_group: rabbitmq_connections\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Active connections: {{ $value | printf \"%.0f\" }} (critical\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      metric_group: rabbitmq_connections\n\
+    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Active connections: {{ $value | printf \"%.0f\" }} (warning\
     \ threshold exceeded)'\n      description_zh: '活躍連線: {{ $value | printf \"%.0f\"\
-    \ }} (超過嚴重閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }} (超過警告閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: critical connection count — check headroom to the file\
-    \ descriptor and memory limits; find the connection-churning client'\n      platform_summary_zh:\
+    \ {{ $labels.tenant }}: RabbitMQ connection count high — client pool review'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: RabbitMQ 連線數過高 — 請檢查客戶端連線池'\n      runbook_url: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ High RabbitMQ connection count on {{ $labels.tenant }}\n      summary_zh: '{{\
+    \ $labels.tenant }} 的 RabbitMQ 連線數過高'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: RabbitMQHighConnectionsCritical\n    expr:\
+    \ \"(\\n  tenant:rabbitmq_connections:max\\n  > on(tenant) group_left\\n  tenant:alert_threshold:rabbitmq_connections_critical\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30s\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: rabbitmq_connections\n      severity: critical\n \
+    \     tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Active\
+    \ connections: {{ $value | printf \"%.0f\" }} (critical threshold exceeded)'\n\
+    \      description_zh: '活躍連線: {{ $value | printf \"%.0f\" }} (超過嚴重閾值)'\n     \
+    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: critical connection count — check headroom to the file descriptor and memory\
+    \ limits; find the connection-churning client'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: 連線數嚴重 — 請確認距 file descriptor 與記憶體上限的餘裕；找出不斷建立連線的客戶端'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
@@ -171,31 +174,33 @@ data:
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQLowConsumers\n\
     \    expr: \"(\\n  tenant:rabbitmq_consumers:min\\n  < on(tenant) group_left\\\
     n  tenant:alert_threshold:rabbitmq_consumers\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Active consumers: {{ $value | printf \"%.0f\" }} (below minimum\
-    \ threshold)'\n      description_zh: '活躍的消費者: {{ $value | printf \"%.0f\" }} (低於最小閾值)'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: RabbitMQ consumer count low — consumer health check'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: RabbitMQ 消費者數量過少 — 請檢查消費者狀態'\n      runbook_url: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
-    \ Low RabbitMQ consumer count on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'Active consumers:\
+    \ {{ $value | printf \"%.0f\" }} (below minimum threshold)'\n      description_zh:\
+    \ '活躍的消費者: {{ $value | printf \"%.0f\" }} (低於最小閾值)'\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: RabbitMQ consumer count low — consumer health check'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: RabbitMQ 消費者數量過少 — 請檢查消費者狀態'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Low RabbitMQ\
+    \ consumer count on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
     \ }} 的 RabbitMQ 消費者數量過少'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: RabbitMQHighUnackedMessages\n    expr: \"(\\n  tenant:rabbitmq_unacked_messages:max\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:rabbitmq_unacked_messages\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: rabbitmq_unacked_messages\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value | printf \"%.0f\" }} messages awaiting acknowledgment\
-    \ (consumer lag indicator)'\n      description_zh: '{{ $value | printf \"%.0f\"\
-    \ }} 個訊息等待確認 (消費者延遲指標)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: rabbitmq_unacked_messages\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} messages awaiting acknowledgment (consumer lag indicator)'\n\
+    \      description_zh: '{{ $value | printf \"%.0f\" }} 個訊息等待確認 (消費者延遲指標)'\n  \
+    \    owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -211,11 +216,12 @@ data:
     \  - alert: RabbitMQHighUnackedMessagesCritical\n    expr: \"(\\n  tenant:rabbitmq_unacked_messages:max\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:rabbitmq_unacked_messages_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: rabbitmq_unacked_messages\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: '{{ $value | printf \"%.0f\" }} messages awaiting acknowledgment\
-    \ (critical threshold exceeded)'\n      description_zh: '{{ $value | printf \"\
-    %.0f\" }} 個訊息等待確認 (超過嚴重閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: rabbitmq_unacked_messages\n      severity: critical\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
+    \ $value | printf \"%.0f\" }} messages awaiting acknowledgment (critical threshold\
+    \ exceeded)'\n      description_zh: '{{ $value | printf \"%.0f\" }} 個訊息等待確認 (超過嚴重閾值)'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -232,18 +238,18 @@ data:
     \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQMemoryAlarm\n\
     \    expr: '(tenant:rabbitmq_memory_alarm:max > 0)\n\n      unless on(tenant)\n\
     \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for:\
-    \ 1m\n    labels:\n      maintenance: mute\n      metric_group: rabbitmq_node_mem_percent\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: A node of this tenant has its memory alarm in effect, so RabbitMQ\
-    \ blocks every connection that publishes. Free memory (drain queues, add consumers)\
-    \ or raise vm_memory_high_watermark; a watermark of 0 blocks publishers by design.\n\
-    \      description_zh: 這個租戶有節點的記憶體告警生效中，RabbitMQ 會擋住所有發佈訊息的連線。請釋放記憶體（消化佇列、增加 consumer）或調高\
-    \ vm_memory_high_watermark；watermark 設為 0 時本來就會擋住所有 publisher。\n      owner: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: RabbitMQ memory alarm — publishers blocked'\n      platform_summary_zh:\
+    \ 1m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n     \
+    \ metric_group: rabbitmq_node_mem_percent\n      severity: critical\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: A node of this\
+    \ tenant has its memory alarm in effect, so RabbitMQ blocks every connection that\
+    \ publishes. Free memory (drain queues, add consumers) or raise vm_memory_high_watermark;\
+    \ a watermark of 0 blocks publishers by design.\n      description_zh: 這個租戶有節點的記憶體告警生效中，RabbitMQ\
+    \ 會擋住所有發佈訊息的連線。請釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark\
+    \ 設為 0 時本來就會擋住所有 publisher。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: RabbitMQ memory alarm — publishers blocked'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: RabbitMQ 記憶體告警 — publisher 被擋住'\n      runbook_url: '{{ with query (printf\
@@ -255,12 +261,12 @@ data:
     \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: RabbitMQDiskAlarm\n\
     \    expr: '(tenant:rabbitmq_disk_alarm:max > 0)\n\n      unless on(tenant)\n\n\
     \      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n    for: 1m\n\
-    \    labels:\n      maintenance: mute\n      severity: critical\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: A node of this\
-    \ tenant has its disk alarm in effect, so RabbitMQ blocks every connection that\
-    \ publishes. Free disk space on the node (purge or move data, grow the volume);\
-    \ lowering disk_free_limit only narrows the margin before the disk fills.\n  \
-    \    description_zh: 這個租戶有節點的磁碟告警生效中，RabbitMQ 會擋住所有發佈訊息的連線。請釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低\
+    \    labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ A node of this tenant has its disk alarm in effect, so RabbitMQ blocks every\
+    \ connection that publishes. Free disk space on the node (purge or move data,\
+    \ grow the volume); lowering disk_free_limit only narrows the margin before the\
+    \ disk fills.\n      description_zh: 這個租戶有節點的磁碟告警生效中，RabbitMQ 會擋住所有發佈訊息的連線。請釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低\
     \ disk_free_limit 只會縮小磁碟寫滿前的安全邊際。\n      owner: '{{ with query (printf `topk(1,\
     \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
     \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
@@ -278,13 +284,13 @@ data:
     \  rules:\n  - alert: RabbitMQThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
     \ pod) (user_threshold_unset{pack=\\\"rabbitmq\\\"})\\n  and on(tenant)\\n  (rabbitmq_identity_info{job=\\\
     \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
-    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
-    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
-    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
-    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: info\n      tenant: '{{ $labels.tenant\
+    \ }}'\n    annotations:\n      description: No threshold is served for {{ $labels.key\
+    \ }}, so the {{ $labels.pack }} alert that reads it never fires. Write a threshold\
+    \ to arm it, or \"disable\" to keep it off and end this notice.\n      description_zh:\
+    \ '{{ $labels.key }} 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"\
+    disable\" 則維持關閉並結束這則提醒。'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
     \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \

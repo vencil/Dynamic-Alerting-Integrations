@@ -30,7 +30,9 @@ What keeps the file from drifting
    reads as "nothing exempted" or "everything exempted".
 2. ``check_lint_exemptions.py`` (pre-commit, every commit) checks each entry
    against the tree: ``lint`` is a name some lint consumes, ``path`` is a
-   tracked file, and ``match`` still occurs in it exactly once, so an entry
+   tracked file that lint scans (asked of the lint module's own
+   ``in_exemption_scope``, which every consumer defines), and ``match`` still
+   occurs in it exactly once, so an entry
    names one place and cannot drift onto a new line
    that happens to share a word. This is the staleness test that works for
    diff-only lints, which never see a line again once it is merged.
@@ -200,7 +202,10 @@ class LintExemptions:
 
     ``LintExemptions("<lint-name>", scope="full"|"diff", whole_file=False)``,
     every argument written literally: ``check_lint_exemptions.py`` reads the
-    call sites with ``ast`` to learn each lint's name and declarations.
+    call sites with ``ast`` to learn each lint's name and declarations. The
+    calling module also defines a top-level ``in_exemption_scope(rel) ->
+    bool`` that hands the question to the logic the lint selects its files
+    with; the checker refuses an entry whose path it answers False for.
 
     * ``scope="full"`` — in every mode the lint reads some files whole, and
       it must call :meth:`unmatched` with exactly those (the checker asserts

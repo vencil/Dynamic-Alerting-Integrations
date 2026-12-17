@@ -121,6 +121,8 @@ ALL_TOOLS = collect_confd_tools()
 # reason, never silently passed.
 EXTRA_ARGS: dict[str, list[str]] = {
     "deprecate_rule.py": ["pg_connections"],
+    # #3318: no mode flag is a usage error; `--once` is its one cluster mode.
+    "da_assembler.py": ["--once"],
     "offboard_tenant.py": ["alpha"],
     "diagnose.py": ["alpha", "--show-inheritance"],
     "describe_tenant.py": ["--all"],

@@ -137,6 +137,7 @@ A deploy that gets this wrong must fail at template time, not degrade into
 a gateway that accepts a revoked set the reconciler reads differently.
 */}}
 {{- define "federation-gateway.validateRevokedSet" -}}
+{{- $_ := include "federation-gateway.revokedOnMissing" . }}
 {{- $p := .Values.revokedSet.tokenIdPattern | default "" }}
 {{- if not $p }}
 {{- fail "federation-gateway: revokedSet.tokenIdPattern must not be empty — an empty Lua pattern accepts every revoked.txt line (#1235)" }}
@@ -170,6 +171,25 @@ a gateway that accepts a revoked set the reconciler reads differently.
 {{- fail (printf "federation-gateway: revokedSet.tokenIdPattern contains %q, which does not mean the same thing in all three dialects the contract has to hold in (this Lua pattern, tenant-api's Go regexp, the reconciler's Python re). Braces/backslash/alternation are regex-only and Lua takes them literally; %% is Lua-only and Go and Python take it literally. Either way the three sides stop agreeing while their literals still look identical, which is exactly the drift #1235 exists to close. If the contract genuinely needs to change it must change on all three sides together and stay expressible in all three. Got %q" $bad $p) }}
 {{- end }}
 {{- end }}
+{{- end }}
+
+{{/*
+revokedSet.onMissing (#996): what revoked_check.lua does when the revoked file
+is absent. Rendered into the filter as a string literal, so it is validated
+here: a typo must fail the render, never reach a Lua branch that reads
+"anything else" as one of the three. Read null-safe — a release upgraded with
+--reuse-values from a chart without the key gets the default `keep` instead of
+a missing-key error (Helm deep-merges the revokedSet map, but only for keys
+the old values carried).
+*/}}
+{{- define "federation-gateway.revokedOnMissing" -}}
+{{- $rs := .Values.revokedSet | default dict -}}
+{{- $m := "keep" -}}
+{{- if hasKey $rs "onMissing" -}}{{- $m = index $rs "onMissing" -}}{{- end -}}
+{{- if not (and (kindIs "string" $m) (has $m (list "keep" "deny" "allow"))) -}}
+{{- fail (printf "federation-gateway: revokedSet.onMissing must be \"keep\", \"deny\" or \"allow\", got %v (%s) (#996)" $m (kindOf $m)) -}}
+{{- end -}}
+{{- $m -}}
 {{- end }}
 
 {{/*

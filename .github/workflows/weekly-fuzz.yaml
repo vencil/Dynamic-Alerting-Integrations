@@ -1,8 +1,8 @@
 name: Weekly Fuzz
 
-# P2-11 follow-on: weekly fuzz run for the Go fuzz functions in
-# `components/threshold-exporter/app/pkg/config/fuzz_test.go` (parsers
-# + mergeInto). The fuzz functions live behind the standard `go test
+# P2-11 follow-on: weekly fuzz run for every Go fuzz function in
+# `components/threshold-exporter/app/pkg/config/` (the list is taken from
+# `go test -list` at run time). The fuzz functions live behind the standard `go test
 # -fuzz=` flag and are NOT exercised by the main `go test ./...` suite,
 # so without a scheduled job they run only when a developer manually
 # remembers to invoke them.
@@ -82,15 +82,32 @@ jobs:
       - name: Run fuzz functions
         id: fuzz
         working-directory: components/threshold-exporter/app
-        # Run each fuzz for 5 minutes. set +e so a finding (exit 1)
-        # doesn't short-circuit the loop — we want every function's
-        # signal in this run.
+        # The target list is derived from the package itself
+        # (`go test -list`), not hand-maintained: a hand list had already
+        # drifted and silently left targets out of the weekly run (#1013).
+        # An empty list fails the step — "nothing fuzzed" must not read
+        # as "no findings". Each target gets a share of a 40-minute
+        # budget (capped at 5m) so adding targets cannot overrun the
+        # 60-minute job timeout. set +e so a finding (exit 1) doesn't
+        # short-circuit the loop — we want every function's signal.
         run: |
+          set -o pipefail
+          targets=$(go test ./pkg/config/ -list '^Fuzz' | grep '^Fuzz' | tr '\n' ' ')
+          if [ -z "${targets// /}" ]; then
+            echo "::error::go test -list found no Fuzz targets in ./pkg/config/"
+            exit 1
+          fi
+          set -- $targets
+          per=$(( 40 / $# ))
+          [ "$per" -gt 5 ] && per=5
+          [ "$per" -lt 1 ] && per=1
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "Fuzzing $# targets, ${per}m each: $targets"
           set +e
           rc=0
-          for fn in FuzzParseHHMM FuzzClampDuration FuzzIsDisabled FuzzParseMetricKey FuzzMergeInto; do
+          for fn in $targets; do
             echo "::group::$fn"
-            go test ./pkg/config/ -run=^$ -fuzz="^${fn}$" -fuzztime=5m 2>&1 | tee "fuzz-${fn}.log"
+            go test ./pkg/config/ -run=^$ -fuzz="^${fn}$" -fuzztime="${per}m" 2>&1 | tee "fuzz-${fn}.log"
             this_rc=${PIPESTATUS[0]}
             echo "$fn → rc=$this_rc"
             if [ "$this_rc" -ne 0 ]; then
@@ -111,7 +128,7 @@ jobs:
             echo ""
             echo "Aggregate result: \`rc=${{ steps.fuzz.outputs.rc }}\` (0 = no findings, 1 = at least one fuzz function found a failing input — see per-function logs below for the failing seed corpus path)."
             echo ""
-            for fn in FuzzParseHHMM FuzzClampDuration FuzzIsDisabled FuzzParseMetricKey FuzzMergeInto; do
+            for fn in ${{ steps.fuzz.outputs.targets }}; do
               echo "### $fn"
               echo ''
               echo '```'

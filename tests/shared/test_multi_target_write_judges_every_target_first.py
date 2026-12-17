@@ -1118,7 +1118,6 @@ def _b5_check_repo_name(tmp_path, mp, request):
     mp.setattr(mod, "_line_violates", lambda line: "WRONG" in line)
     mp.setattr(mod, "WRONG_REPO_URL", "WRONG")
     mp.setattr(mod, "CORRECT_REPO_URL", "RIGHT")
-    mp.setattr(mod, "_read_pr_body", lambda path: "")
     mp.setattr(sys, "argv", ["check_repo_name.py", "--full-scan", "--fix"])
     return mod.main, targets
 

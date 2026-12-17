@@ -59,7 +59,7 @@ updated_at: 2026-12-11
 曾經提議的形狀：只准靜音白名單內的 alertname、`MariaDBClusterDown`／`MariaDBNoPrimary` 永不可靜音、強制最長時效與理由、回傳 silence id 供主動解除。以下四點各自就足以否決它：
 
 - **網路不通。** `k8s/03-monitoring/network-policies.yaml` 的 `allow-alertmanager-ingress` 只放行 monitoring namespace 裡 `app: prometheus` 的 pod 連 9093；任務平面的 pod 不在其中。
-- **核心保證做不到。** 「`MariaDBClusterDown`／`MariaDBNoPrimary` 永不可靜音」是這個提案唯一的安全論證。但 `configmap-alertmanager.yaml` 的 `TenantSilentCritical` inhibit 規則，target matcher 是 `severity="critical"`、`alert_source=""`、`tenant=~".+"`，完全不分 alertname：租戶只要進入 silent-critical，這兩條照樣被壓。新入口拒絕靜音它們，只是把呼叫端推向那條更粗的路。
+- **核心保證做不到。** 「`MariaDBClusterDown`／`MariaDBNoPrimary` 永不可靜音」是這個提案唯一的安全論證。但 `configmap-alertmanager.yaml` 的 `TenantSilentCritical` inhibit 規則，target matcher 是 `severity="critical"`、`alert_source!="platform"`、`tenant=~".+"`，完全不分 alertname：租戶只要進入 silent-critical，這兩條照樣被壓。新入口拒絕靜音它們，只是把呼叫端推向那條更粗的路。
 - **更粗的等價機制早就存在。** 租戶設定 `_silent_mode: critical` 就是整個租戶的 critical 靜音，機器可以呼叫 `da-tools patch-config <tenant> _silent_mode critical --config-dir <conf.d>` 寫進 conf.d，經部署流程生效。它不是即時的（要等部署與 pod 滾動重啟），但入口已經在。
 - **它依賴一張會漂移的身分對照，而漂移的後果是靜音錯的租戶。** 以租戶為單位的靜音要 DAI 的 tenant id；呼叫端結構上只知道 namespace 與 MariaDB CR 名，換算只能靠決定 2 那張宣告式對照表。表一漂移，就是把別人家的 critical 藏起來，而上述任何護欄都不檢查 tenant 對不對。
 

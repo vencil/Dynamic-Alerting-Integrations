@@ -2,7 +2,7 @@
   "schema": "da-guard.compile-custom-alerts/v1",
   "config_hash": "52288814bb386bd985ea1713ac5b51d1e5c4ff7ada90fa3bf2d45f08e309bcb8",
   "compiler_version": "{version}",
-  "semantics": 2,
+  "semantics": 3,
   "groups": [
     {
       "name": "custom-alerts-normalization",
@@ -46,6 +46,7 @@
           "labels": {
             "severity": "none",
             "maintenance": "page",
+            "alert_source": "tenant",
             "component": "sentinel",
             "tenant": "{{ $labels.tenant }}",
             "name": "{{ $labels.name }}"
@@ -67,6 +68,7 @@
           "labels": {
             "severity": "warning",
             "maintenance": "mute",
+            "alert_source": "tenant",
             "tenant": "{{ $labels.tenant }}",
             "recipe": "threshold",
             "component": "custom",

@@ -12,7 +12,9 @@ pack:
   domain: oracle-dba
   author_role: oracle-database-reliability-sme
   independent_of_rule_conversion: true
-  readback_signed_off: true
+  # 第 1–7 條已回讀簽核；第 8 條（checkpoint-incomplete-stall，#4875）是後加的，
+  # 還沒有人回讀，所以整份標 false，回讀後再改回 true。
+  readback_signed_off: false
 
 signatures:
   # 1) 實例當機／節點失效 —— liveness 查詢停止成功，query_timestamp 不再前進（counter 速率 1→0）。
@@ -221,3 +223,41 @@ signatures:
     fault_class: hard-parse-storm
     labels:
       instance: oracle-ref-01
+
+  # 8) redo log 太小 → 每次切換都撞上 "checkpoint not complete"，整個實例週期性卡住（#4875）。
+  # 為什麼會時好時壞：重量級 DML 下 redo 產生得快，太小的 online redo log 每幾分鐘就
+  # 要切換一次；要重用的那組 log 的 checkpoint 還沒寫完時，LGWR 只能等 DBWR，
+  # alert log 出現 "Thread 1 cannot allocate new log ... Checkpoint not complete"，
+  # 所有要 commit 的 session 都掛在 log file switch (checkpoint incomplete) 上。
+  # checkpoint 一寫完就放行，session 排空、回到正常，直到下一次切換又卡住。
+  # Oracle 建議 log 切換間隔約 15–20 分鐘；出事的庫常見每 3–5 分鐘切一次、每次卡
+  # 半分鐘到一分多鐘。這裡取每 4 分鐘一次、每次卡 1 分鐘。
+  # 卡住時的 active session 數由應用端連線池上限決定（大家都在等，池子被借光）：
+  # 這裡假設應用端連線池合計約 380，故障水位就是池子借光；平常忙碌時段約 35。
+  - description: >-
+      online redo log 太小：重量級批次寫入讓 redo log 每約 4 分鐘就切換一次，
+      每次切換都撞上 "checkpoint not complete"，LGWR 必須等 DBWR 把舊 log
+      的 checkpoint 寫完，期間所有要 commit 的 session 都卡在 log file
+      switch (checkpoint incomplete)。每次卡住約 1 分鐘，應用端連線池在這
+      1 分鐘內被借光、使用者看到交易逾時；checkpoint 完成後 session 排空，
+      直到下一次切換又重來。不加大 redo log 或增加 log 組數就不會自己好。
+    source: vendor-doc
+    normal_level: 35
+    fault_level: 380
+    onset_duration: 30s              # flap 不用：每次卡住都在一個取樣內湧到池子上限
+    hold_duration: 1h
+    typical_wobble: 6
+    dips_back: false
+    agent_keeps_reporting: true      # v$session 查詢本身不需要 commit，exporter 照常回報
+    must_detect: true                # 每 4 分鐘全庫凍結 1 分鐘，使用者端交易逾時
+    flap_detail:
+      high_duration: 1m
+      period: 4m
+    metric: oracledb_sessions_active
+    metric_kind: gauge
+    shape_class: flap
+    noise_kind: gaussian
+    fault_class: checkpoint-incomplete-stall
+    labels:
+      instance: oracle-ref-01
+    min_value: 0

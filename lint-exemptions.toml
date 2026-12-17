@@ -1,7 +1,7 @@
 # lint-exemptions.toml — the one place a lint finding is excused (#4887).
 #
-# Reviewed in the diff like any other change; the PR-description
-# `bypass-lint:` block is being retired. Schema and matching rules:
+# Reviewed in the diff like any other change; no lint reads the PR
+# description. Schema and matching rules:
 # scripts/tools/lint/_lint_exemptions.py; policy: docs/internal/lint-policy.md §5.
 #
 #   [[exemption]]

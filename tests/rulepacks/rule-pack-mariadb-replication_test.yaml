@@ -75,6 +75,7 @@ tests:
         alertname: MariaDBReplicaIOThreadDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mysql_replication_lag
@@ -88,6 +89,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mysql_replication_lag
@@ -104,6 +106,7 @@ tests:
         alertname: MariaDBReplicaSQLThreadDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mysql_replication_lag
@@ -189,6 +192,7 @@ tests:
         exp_alerts:
           # db-a: enriched (branch A) — carries runbook_url/owner/tier.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_replication_lag
@@ -205,6 +209,7 @@ tests:
               tier: gold
           # db-b: VACUUM-FIRE (branch B) — fires bare; also proves the absent-guard.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mysql_replication_lag
@@ -244,6 +249,7 @@ tests:
         alertname: MariaDBReplicationLagCritical
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: critical
               metric_group: mysql_replication_lag

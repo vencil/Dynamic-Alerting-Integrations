@@ -37,6 +37,7 @@ tests:
         alertname: Custom_threshold__order_queue_depth__gt__w5m__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -70,6 +71,7 @@ tests:
         alertname: Custom_threshold__order_queue_depth__gt__w5m__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -87,6 +89,7 @@ tests:
               owner: team-shop
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -176,6 +179,7 @@ tests:
         alertname: Custom_rate__http_requests_total__s_method_POST__sre_status_5____gt__w5m__for1m__x38e5c05de00b3e8d
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -232,6 +236,7 @@ tests:
         alertname: Custom_ratio__http_errors_total__gt__w5m__den_http_requests_total__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: critical
@@ -279,6 +284,7 @@ tests:
         alertname: Custom_p99_latency__http_request_duration_seconds__gt__w5m__q0_99__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -321,6 +327,7 @@ tests:
         alertname: Custom_forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -365,6 +372,7 @@ tests:
         alertname: Custom_slo_burn_rate__checkout_requests_errors_total__gt__den_checkout_requests_total__minev10__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: critical
@@ -384,6 +392,7 @@ tests:
               owner: team-shop
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: warning
@@ -467,6 +476,7 @@ tests:
         alertname: Custom_threshold__mysql_semisync_master_last_errno__eq__w5m__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: critical
@@ -541,6 +551,7 @@ tests:
         alertname: Custom_absence__app_heartbeat_total__absent__w10m__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               component: custom
               severity: critical

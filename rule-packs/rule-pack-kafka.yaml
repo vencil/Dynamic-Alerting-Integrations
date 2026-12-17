@@ -116,6 +116,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "kafka_consumer_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -143,6 +144,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "kafka_consumer_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -172,6 +174,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "kafka_under_replicated_partitions"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -202,6 +205,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "kafka_under_replicated_partitions"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -228,6 +232,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Low Kafka broker count on {{ $labels.tenant }}"
@@ -268,6 +273,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

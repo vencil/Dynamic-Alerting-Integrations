@@ -42,6 +42,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "redis_memory_used_bytes"
@@ -91,6 +92,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "redis_connected_clients"
@@ -140,6 +142,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "redis_replication_lag"

@@ -12,7 +12,8 @@
  * (tools/portal/eslint-suppressions.json): the per-file count of each rule
  * listed in ratchet-rules.json may only go down.
  * scripts/tools/lint/check_eslint_suppressions.py compares that file with
- * the diff base, so `--suppress-rule` cannot absorb new reports.
+ * the diff base, so `--suppress-rule` cannot absorb new reports, and holds
+ * every directive exemption to eslint-directive-baseline.json (#4887).
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,19 +25,21 @@ import { DESIGN_TOKEN_RULES } from './design-tokens.js';
 export const RATCHET_JSON = join(dirname(fileURLToPath(import.meta.url)), 'ratchet-rules.json');
 
 /**
- * `{ 'da/<rule>': { bypass } }` from ratchet-rules.json; a malformed file
- * throws (ESLint exits 2).
+ * The rule names (`['da/<rule>', ...]`) from ratchet-rules.json; a
+ * malformed file throws (ESLint exits 2).
  */
 export function loadRatchetRules(path = RATCHET_JSON) {
   const rules = JSON.parse(readFileSync(path, 'utf8'))?.rules;
-  if (!rules || typeof rules !== 'object' || Object.keys(rules).length === 0) {
-    throw new Error('ratchet-rules.json: "rules" must be a non-empty object');
+  if (!Array.isArray(rules) || rules.length === 0) {
+    throw new Error('ratchet-rules.json: "rules" must be a non-empty list of da/<name>');
   }
-  for (const [rule, entry] of Object.entries(rules)) {
-    if (!/^da\/[a-z0-9-]+$/.test(rule) || typeof entry?.bypass !== 'string'
-        || !/^[a-z0-9-]+$/.test(entry.bypass)) {
-      throw new Error(`ratchet-rules.json: ${rule} needs a da/<name> key and a [a-z0-9-] "bypass"`);
+  for (const rule of rules) {
+    if (typeof rule !== 'string' || !/^da\/[a-z0-9-]+$/.test(rule)) {
+      throw new Error(`ratchet-rules.json: ${JSON.stringify(rule)} is not a da/<name> rule`);
     }
+  }
+  if (new Set(rules).size !== rules.length) {
+    throw new Error('ratchet-rules.json: a rule is listed twice');
   }
   return rules;
 }

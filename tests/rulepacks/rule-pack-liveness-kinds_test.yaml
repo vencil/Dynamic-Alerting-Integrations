@@ -67,6 +67,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: t-multi
@@ -87,6 +88,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -165,6 +167,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: t-single
@@ -241,6 +244,7 @@ tests:
         alertname: TenantExporterUndeclared
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-loose
@@ -271,6 +275,7 @@ tests:
         alertname: TenantExporterUndeclared
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-loose
@@ -389,6 +394,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               tenant: t-web
@@ -427,6 +433,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               tenant: t-app
@@ -442,6 +449,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               tenant: t-legacy
@@ -477,6 +485,7 @@ tests:
         alertname: TenantExporterUndeclared
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-edge

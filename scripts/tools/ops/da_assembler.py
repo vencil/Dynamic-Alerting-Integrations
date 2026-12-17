@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""da-assembler-controller — Lightweight ThresholdConfig CRD → YAML renderer.
+"""da-assembler — Lightweight ThresholdConfig CRD → YAML renderer.
 
-Watches ThresholdConfig custom resources across namespaces and renders each
-into a YAML file under --config-dir that threshold-exporter hot-reloads.
+Renders ThresholdConfig custom resources into YAML files under --config-dir
+that threshold-exporter hot-reloads: one CR file offline (`--render-cr`), or
+every CR in the cluster once (`--once`). A local debugging tool (ADR-008):
+it is not a deployment path, and it does not run as a controller.
 
 This is NOT a full Operator — it does not manage the exporter lifecycle, does
 not auto-scale, and does not compete with GitOps.  It does exactly one thing:
 CRD → YAML translation.
 
 Usage:
-    da_assembler.py --config-dir /etc/threshold-exporter/conf.d   # watch + reconcile
     da_assembler.py --config-dir ./build/config-dir --once         # one-shot render
     da_assembler.py --config-dir ./build/config-dir --dry-run      # preview without writing
     da_assembler.py --render-cr example.yaml --config-dir ./out    # render a single CR file
 
 Prerequisites:
-    pip install kubernetes pyyaml
-    (or run inside a pod with ServiceAccount + RBAC)
+    pip install kubernetes pyyaml (`--once` only), and a kubeconfig whose
+    identity may list ThresholdConfigs and patch their status.
     --render-cr also needs the da-crdecode binary (#2476): on $PATH, or
     named by $DA_CRDECODE_BINARY. Build it with
     `go build ./cmd/da-crdecode` in components/threshold-exporter/app
@@ -37,24 +38,28 @@ Prerequisites:
     is not one (ADR-035), whose `defaults` value is an int past float64's
     range, or that da-guard refuses (a path no reader reads, a default the
     exporter does not apply, a key the root does not declare) is not
-    written — `--render-cr` exits 2 naming it, the controller logs it, sets
-    the CR's status to Error and goes on. A new file is mode 0600 (da-guard
+    written — `--render-cr` exits 2 naming it; `--once` logs it, sets the
+    CR's status to Error and goes on to the next CR. A new file is mode 0600 (da-guard
     write's), a replaced one keeps its mode.
     And an existing --config-dir is a tree this writes INTO (#3206): it
     must first pass the shared conf.d refusal — any path da-guard
     validation names. `--render-cr` then exits 2 naming every such path,
-    nothing written; the controller judges the tree afresh once per
-    reconcile cycle (one `--once` pass, one watch event), logs every such
-    path as ERROR, skips that cycle's writes and deletes (each CR's status
-    is Error) and keeps running; `--once` then exits 2. The output
+    nothing written; `--once` judges the tree once for all its CRs, logs
+    every such path as ERROR, writes nothing (each CR's status is Error)
+    and exits 2. The output
     directory is judged AS the tree: a --config-dir inside a larger conf.d
     is judged as its own tree (pass the conf.d root to have it all judged).
-    ⚠️ Known gaps, left to #3318 (the controller redesign): a watch event
-    skipped during a refused cycle (a write, or a DELETED's removal) is not
-    replayed — it waits for the CR's next event or a restart's initial
-    sync, and a deleted CR's file stays until removed by hand; and a watch
-    that ends with 410 Gone is not re-listed (it reconnects from the same
-    resourceVersion, as before this change).
+    ⚠️ `--once` deletes nothing of a CR that is no longer in the cluster:
+    its files stay until removed by hand. (For a CR it renders, the batch
+    deletes that CR's own `_defaults.yaml` when `spec.defaults` is gone and
+    the `<name>.yaml` an earlier version wrote.) Deciding which files
+    are a deleted CR's needs a record of what this tool wrote, and a
+    header in the file is not one (a copied header, another namespace's CR
+    or a `--render-cr` output looks the same).
+    The watch mode is gone (#3318): no controller runs this, and a
+    controller that only reacts to events misses the ones it was not there
+    for (a CR deleted while it was down, an event skipped on a refused
+    tree, a watch ended by 410 Gone). ADR-008 records what one would need.
 """
 
 import argparse
@@ -67,7 +72,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
@@ -92,7 +96,7 @@ import _lib_parse_tree  # noqa: E402  (scratch_root: its preview's empty tree, #
 import _lib_write_check  # noqa: E402  (ADR-036 §2, #2906)
 
 try:
-    from kubernetes import client, config, watch
+    from kubernetes import client, config
     HAS_K8S = True
 except ImportError:
     HAS_K8S = False
@@ -111,14 +115,18 @@ CRD_PLURAL = "thresholdconfigs"
 # (the test suite included), and under `--render-cr` it only set a flag
 # nothing read: the run went on waiting for da-crdecode.
 
-# Controller modes (`--once` / watch): the watch loop stops at the next event.
-_shutdown = False
+# `--once`: a signal stops the pass before the next CR, then the process ends
+# as the signal would. A signal sent to this process alone (`kill <pid>`)
+# lets the CR being written finish; Ctrl-C reaches the whole process group,
+# da-guard included, so that CR's write can be cut short (da-guard reports
+# what it wrote, and the CR's status is Error).
+_shutdown: "int | None" = None
 
 
 def _signal_handler(signum, frame):
     global _shutdown
-    log.info("Received signal %d, shutting down...", signum)
-    _shutdown = True
+    log.info("Received signal %d, stopping after the current CR...", signum)
+    _shutdown = signum
 
 
 class _Interrupted(BaseException):
@@ -415,7 +423,7 @@ def _foreign_paths(config_dir: Path, cr: dict) -> "list[str]":
     (`_ownership_error`), as --config-dir-relative paths in walk order.
 
     The directory as the exporter's walk sees it — da-guard's list-only
-    walk, fresh on every call (the controller is long-running): its config
+    walk, fresh on every call: its config
     files are what a reader takes from it. A hidden or non-config name is
     read by no reader, so it is no tenant's and not listed."""
     name = _cr_name(cr)
@@ -431,27 +439,6 @@ def _foreign_paths(config_dir: Path, cr: dict) -> "list[str]":
         if rel not in mine or _rendered_cr_id(own / e.path) != me:
             out.append(rel)
     return out
-
-
-def owned_paths(config_dir: Path, cr: dict) -> "list[str]":
-    """`rendered_paths` of *cr* that are there and that this tool rendered
-    for it — the same namespace and name in the header (`_rendered_cr_id`):
-    what deleting the CR deletes. Another author's file at one of them, or
-    another namespace's CR of the same name, is left alone (#3671). A name
-    refused as a directory (`a.yaml`) still owns the flat file an earlier
-    version rendered for it."""
-    me = _cr_id(cr)
-    try:
-        paths = rendered_paths(cr)
-    except ValueError:
-        paths = [_legacy_filename(cr)]
-    return [p for p in paths if _rendered_cr_id(config_dir / p) == me]
-
-
-def rendered_paths(cr: dict) -> "list[str]":
-    """Every path under --config-dir *cr* owns (`render_entries`): what the
-    controller deletes when the CR is deleted."""
-    return [_output_filename(cr), _defaults_filename(cr), _legacy_filename(cr)]
 
 
 def _content_sha256(content: "str | bytes") -> str:
@@ -490,8 +477,7 @@ def _defaults_filename(cr: dict) -> str:
 def _legacy_filename(cr: dict) -> str:
     """``<metadata.name>.yaml``: where an earlier version wrote the CR, with
     its ``defaults:`` in the tenant file, read by no reader (#3671). Any
-    object name has one — a name refused as a directory (`a.yaml`) too, so
-    deleting such a CR still removes what an earlier version wrote for it."""
+    object name has one (`_cr_object_name`, not `_cr_name`)."""
     return f"{_cr_object_name(cr)}.yaml"
 
 
@@ -562,8 +548,8 @@ def write_rendered(
     `_lib_confedit.write_all_or_exit`: a refusal, a write that stopped
     part-way or no usable da-guard is named on stderr and the process exits
     2 (a --config-dir it created is removed again). The controller (*cli*
-    False) is a long-running process — one CR among many, in a watch loop
-    that must outlive it — so it never exits here: `_lib_confedit.write_all`
+    False, `--once`) reconciles one CR among many, and the pass must
+    outlive it — so it never exits here: `_lib_confedit.write_all`
     raises (EditsRefused, EditCallerError, PartialWrite, ParseTreeError),
     and `reconcile_one` logs it and sets the CR's status to Error.
     """
@@ -608,32 +594,6 @@ def write_rendered(
     return any(r["status"] != _lib_confedit.UNCHANGED for r in results), _rendered_sha256(files)
 
 
-def remove_rendered(
-    config_dir: Path,
-    filenames: "list[str]",
-    *,
-    dry_run: bool = False,
-) -> bool:
-    """Remove a CR's rendered files (CR deleted; `rendered_paths`) through
-    ONE `da-guard write` batch of deletes (ADR-036 §2): True when any was
-    there (under *dry_run*: would be removed). A file not there changes
-    nothing. Raises `_lib_confedit`'s errors — a delete da-guard refuses
-    (the tree would be worse without the files), no usable da-guard — for
-    the caller to log; never exits."""
-    if not config_dir.is_dir():
-        return False
-    results = _lib_confedit.write_all(
-        config_dir, [_lib_confedit.delete_entry(f) for f in filenames], dry_run=dry_run)
-    removed = False
-    for filename, result in zip(filenames, results):
-        if result["status"] == _lib_confedit.UNCHANGED:
-            continue
-        removed = True
-        if dry_run:
-            log.info("DRY-RUN: would delete %s", filename)
-    return removed
-
-
 # ── Status update ────────────────────────────────────────────────────
 
 def update_cr_status(
@@ -672,14 +632,11 @@ def update_cr_status(
 
 def controller_refusal(config_dir: Path) -> list[str]:
     """The controller's shared conf.d refusal (#3206): the tree under
-    *config_dir*, judged by Go AFRESH once per reconcile cycle — one per
-    `run_once`, one per watch event — and shared by every CR of that cycle
-    (`_lib_parse_cache.refusal_now`: one tree-mode run, never the
-    once-per-process memo — the tree changes under a long-running
-    controller). [] when the directory does not exist yet or Go serves it;
+    *config_dir*, judged by Go once per `run_once` and shared by every CR
+    of it (`_lib_parse_cache.refusal_now`: one tree-mode run, never the
+    once-per-process memo). [] when the directory does not exist yet or Go serves it;
     else every refused path is logged as ERROR and the lines are returned —
-    the caller skips the cycle's writes and deletes, and the next cycle
-    judges again. No usable da-guard is a refusal too (one ERROR line):
+    the caller writes nothing. No usable da-guard is a refusal too (one ERROR line):
     nothing can be judged, so nothing is written. The process never exits
     on it."""
     if not config_dir.is_dir():
@@ -697,8 +654,8 @@ def controller_refusal(config_dir: Path) -> list[str]:
         log.error("%s", line.removeprefix("ERROR: "))
     if lines:
         log.error("the conf.d at %s holds %d path(s) da-guard validation names; "
-                  "nothing is written this time (fix or remove them; the next "
-                  "reconcile judges the tree again)", safe_label(str(config_dir)),
+                  "nothing is written this time (fix or remove them, then run "
+                  "--once again)", safe_label(str(config_dir)),
                   len(lines) - 1)
     return lines
 
@@ -720,18 +677,11 @@ def reconcile_one(
 
     *cli* says which of the two callers this is: ``render_cr_file``
     (``--render-cr``, one CR, the rc is the operator's answer) or the
-    controller loop (``run_once`` / ``run_watch``, one item among many).
+    controller pass (``run_once``, one item among many).
     ⛔ It is an EXPLICIT flag and not ``api is None``, because the controller
     passes ``api=None`` too whenever ``--dry-run`` is set — inferring the
     caller from it made a dry-run controller re-raise, which aborts
-    ``run_once`` after the first bad CR and turns ``run_watch`` into an
-    endless "Watch interrupted … Reconnecting" loop.
-
-    ⚠️ A CR refused here (its status Error) is judged again only on its own
-    next event, a restart's initial sync, or a `--once` run — not when
-    another CR changes what refused it (CR A releases the tenant CR B was
-    refused for declaring twice: B stays Error, unwritten). Judging refused
-    CRs again periodically is the controller redesign's (#3318).
+    ``run_once`` after the first bad CR.
 
     Cost: each CR is one `da-guard write` run, the tree judged per run
     (O(N²) over N CRs in a sync). Accepted: direct-render is retired to
@@ -750,8 +700,8 @@ def reconcile_one(
         # the file it replaces is not the base of a change).
         # #3206: the tree this writes INTO passes the shared refusal first.
         # `--render-cr` (one shot): exit 2, every path named, nothing
-        # written. The controller: judged afresh on every reconcile; refused
-        # ⇒ every path logged, this write skipped, the loop goes on.
+        # written. `--once`: judged once for the pass; refused ⇒ every path
+        # logged, this write skipped, the pass goes on.
         if cli:
             _lib_write_check.require_output_tree(config_dir)
         elif (controller_refusal(config_dir) if refusal is None else refusal):
@@ -783,10 +733,10 @@ def reconcile_one(
         # so `main`'s decorator turns it into the standard one-line rc=2.
         #
         # ⛔ ONLY on the CLI path (`cli=True`, i.e. `--render-cr`). In the
-        # CONTROLLER path a reconcile is one item in a watch loop: a write
+        # CONTROLLER path a reconcile is one item in a `--once` pass: a write
         # failure has to be reported on the CR's status and the loop has to
         # keep going, or one bad CR stops every other tenant from being
-        # rendered. That path is unchanged — it still logs, still sets the
+        # rendered. That path logs, sets the
         # Error status, still returns. ⚠️ `api is None` is NOT the test: the
         # controller nulls `api` under `--dry-run`, so it would take this
         # branch too (see the docstring).
@@ -800,7 +750,7 @@ def reconcile_one(
         # the controller through `write_all`, whose refusal / caller error /
         # PartialWrite / no-da-guard land here as exceptions — never a
         # `sys.exit`, which `except Exception` would not catch and which
-        # would end the watch loop and every other CR's reconcile with it.
+        # would end the pass and every other CR's reconcile with it.
         if cli:
             raise
         log.error("Failed to reconcile %s/%s: %s", namespace, name, e)
@@ -833,8 +783,14 @@ def _sync(
     items = result.get("items", [])
     log.info("Found %d ThresholdConfig resource(s)", len(items))
 
-    refusal = controller_refusal(config_dir) if items else []  # once per cycle
-    for cr in items:
+    # Once per pass; not at all once a signal has arrived (nothing is written).
+    refusal = controller_refusal(config_dir) if items and _shutdown is None else []
+    for done, cr in enumerate(items):
+        if _shutdown is not None:
+            log.warning("Stopped by signal %d: %d of %d ThresholdConfig "
+                        "resource(s) not reconciled", _shutdown,
+                        len(items) - done, len(items))
+            break
         reconcile_one(cr, config_dir, dry_run=dry_run,
                       api=None if dry_run else api, refusal=refusal)
     return EXIT_OK, bool(refusal)
@@ -852,87 +808,6 @@ def run_once(
     after its ERROR lines."""
     rc, refused = _sync(api, config_dir, dry_run=dry_run, namespace=namespace)
     return EXIT_CALLER_ERROR if refused else rc
-
-
-def run_watch(
-    api: Any,
-    config_dir: Path,
-    *,
-    dry_run: bool = False,
-    namespace: str = "",
-) -> None:
-    """Watch loop: react to ThresholdConfig changes in real time.
-
-    ⚠️ Only the event's own CR is reconciled: a CR refused earlier (status
-    Error) waits for its own next event, a restart or a `--once` run, even
-    when the refusal no longer holds (see `reconcile_one`; periodic
-    judging again is #3318's)."""
-    log.info("Starting watch loop (config-dir=%s, dry-run=%s)",
-             config_dir, dry_run)
-
-    w = watch.Watch()
-    resource_version = ""
-
-    while not _shutdown:
-        try:
-            if namespace:
-                stream = w.stream(
-                    api.list_namespaced_custom_object,
-                    CRD_GROUP, CRD_VERSION, namespace, CRD_PLURAL,
-                    resource_version=resource_version,
-                    timeout_seconds=300,
-                )
-            else:
-                stream = w.stream(
-                    api.list_cluster_custom_object,
-                    CRD_GROUP, CRD_VERSION, CRD_PLURAL,
-                    resource_version=resource_version,
-                    timeout_seconds=300,
-                )
-
-            for event in stream:
-                if _shutdown:
-                    break
-
-                event_type = event["type"]
-                cr = event["object"]
-                resource_version = (
-                    cr.get("metadata", {}).get("resourceVersion", ""))
-                name = cr.get("metadata", {}).get("name", "?")
-                ns = cr.get("metadata", {}).get("namespace", "?")
-
-                if event_type not in ("ADDED", "MODIFIED", "DELETED"):
-                    continue
-                refusal = controller_refusal(config_dir)  # once per event
-                if event_type in ("ADDED", "MODIFIED"):
-                    reconcile_one(cr, config_dir, dry_run=dry_run,
-                                  api=None if dry_run else api, refusal=refusal)
-                elif event_type == "DELETED":
-                    if refusal:
-                        continue  # #3206: no write (a delete too) this event
-                    # ADR-036 §2: da-guard deletes the file. A refused or
-                    # failed delete (or a name this tool never renders) is
-                    # logged and the loop goes on: one CR's file never ends
-                    # the watch.
-                    try:
-                        owned = owned_paths(config_dir, cr)
-                        filename = ", ".join(owned)
-                        removed = remove_rendered(config_dir, owned, dry_run=dry_run)
-                    except Exception as e:  # noqa: BLE001 — logged, loop goes on
-                        log.error("Failed to delete the file of CR %s/%s: %s",
-                                  ns, name, e)
-                        continue
-                    if removed:
-                        log.info("Deleted %s (CR %s/%s removed)",
-                                 filename, ns, name)
-
-        except Exception as e:
-            if _shutdown:
-                break
-            log.warning("Watch interrupted: %s. Reconnecting in 5s...", e)
-            time.sleep(5)
-
-    log.info("Watch loop stopped.")
 
 
 # ── Offline render (no K8s required) ─────────────────────────────────
@@ -1459,7 +1334,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--once", action="store_true",
-        help="One-shot mode: render all CRs and exit",
+        help="Render every CR in the cluster once and exit (needs the "
+             "kubernetes client). There is no other cluster mode (#3318)",
     )
     parser.add_argument(
         "--dry-run", action="store_true",
@@ -1467,7 +1343,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--namespace", type=str, default="",
-        help="Watch only this namespace (default: all namespaces)",
+        help="With --once: only this namespace's CRs (default: all namespaces)",
     )
     parser.add_argument(
         "--render-cr", type=str, default="",
@@ -1505,13 +1381,23 @@ def main() -> int:
                       e.signum, args.render_cr)
             return _die_by_signal(e.signum)
 
+    if not args.once:
+        # #3318: the watch mode (no mode flag) is gone. A usage error before
+        # anything is read, so a caller still starting it fails on the spot.
+        parser.error("give --render-cr FILE or --once: the watch mode was "
+                     "removed (#3318); nothing runs this as a controller")
+
+    global _shutdown
+    _shutdown = None
     with _handling_signals(_signal_handler):
-        return _controller_main(args, config_dir)
+        rc = _controller_main(args, config_dir)
+    if _shutdown is not None:
+        return _die_by_signal(_shutdown)
+    return rc
 
 
 def _controller_main(args: argparse.Namespace, config_dir: Path) -> int:
-    """``--once`` and watch mode (both need a Kubernetes client)."""
-    # K8s client required for watch/once modes
+    """``--once`` (needs a Kubernetes client)."""
     if not HAS_K8S:
         log.error("kubernetes Python client is required.  "
                    "pip install kubernetes")
@@ -1534,21 +1420,8 @@ def _controller_main(args: argparse.Namespace, config_dir: Path) -> int:
 
     api = client.CustomObjectsApi()
 
-    if args.once:
-        return run_once(api, config_dir, dry_run=args.dry_run,
-                        namespace=args.namespace)
-
-    # Default: watch mode
-    # Do initial sync first. A refused tree does not stop the controller
-    # (the next cycle judges again, #3206); a failed list does.
-    rc, _refused = _sync(api, config_dir, dry_run=args.dry_run,
-                         namespace=args.namespace)
-    if rc != 0:
-        return rc
-
-    run_watch(api, config_dir, dry_run=args.dry_run,
-              namespace=args.namespace)
-    return EXIT_OK
+    return run_once(api, config_dir, dry_run=args.dry_run,
+                    namespace=args.namespace)
 
 
 if __name__ == "__main__":
