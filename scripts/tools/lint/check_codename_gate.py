@@ -83,6 +83,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import sys
@@ -358,6 +359,28 @@ def portal_lines(nodes: list[tuple]) -> list[tuple[int, str]]:
     return out
 
 
+def gate_files(scan_paths: list[str]) -> list[Path]:
+    """The files this gate reads under *scan_paths*: Layer 1's, less binary
+    files and the glossary editions (they legitimately list codenames).
+    Raises :class:`ScopeUnavailable` as :func:`iter_files` does."""
+    return [fp for fp in iter_files(scan_paths)
+            if fp.suffix.lower() not in SKIP_EXT and fp.resolve() not in GLOSSARY_SELF]
+
+
+@functools.cache
+def _exemption_scope() -> frozenset[str]:
+    return frozenset(fp.relative_to(REPO_ROOT).as_posix()
+                     for fp in gate_files(FULL_SCAN_PATHS))
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """True when *rel* is a file this gate reads in its widest scope
+    (``--scope full``): an entry anywhere else can never cover a finding
+    (``check_lint_exemptions.py`` refuses it). Raises
+    :class:`ScopeUnavailable` when that scope cannot be listed."""
+    return rel in _exemption_scope()
+
+
 def main() -> int:
     parser = ToolArgumentParser(
         description=__doc__.strip().splitlines()[0],
@@ -395,14 +418,14 @@ def main() -> int:
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
     try:
-        files = iter_files(scan_paths)
+        files = gate_files(scan_paths)
         # The shipped portal files, read through Layer 1's parser: only the
         # text a user sees (#4402). Line by line, every comment would count.
         # A YAML scalar folded over two lines is judged with this glossary's
         # templates, not Layer 1's PATTERNS: a name only the glossary knows,
         # split by the fold, is in no single line (#4880).
         portal_text = extract_visible_text(
-            [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF],
+            [fp for fp in files if is_portal_file(fp)],
             scan=lambda text: set(scan_line(text, internal, approved, discover=False)[0]))
     except ScopeUnavailable as e:
         print(f"ERROR: {e}", file=sys.stderr)
@@ -421,11 +444,6 @@ def main() -> int:
     read_whole: set[str] = set()
 
     for fp in files:
-        if fp.suffix.lower() in SKIP_EXT:
-            continue
-        # Don't scan the glossary editions — they legitimately list codenames.
-        if fp.resolve() in GLOSSARY_SELF:
-            continue
         rel = fp.relative_to(REPO_ROOT).as_posix()
         if is_portal_file(fp):
             lines = portal_lines(portal_text.get(fp, []))

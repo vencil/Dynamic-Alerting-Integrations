@@ -11,7 +11,7 @@ _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'too
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_repo_name as crn  # noqa: E402
-from _bypass_shapes import SHAPES, issue_table  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -168,60 +168,76 @@ class TestMain:
         assert "no wrong repo name found" in captured.out.lower()
 
 
-class TestBypass:
-    """Bypass tag mechanism per lint-policy.md §4."""
+def _exemptions(monkeypatch, toml=""):
+    monkeypatch.setattr(_lint_exemptions, "load_exemptions",
+                        lambda root: _lint_exemptions.parse_exemptions(toml))
 
-    def test_bypass_tag_in_pr_body_downgrades_to_warning(
-        self, tmp_path, capsys, monkeypatch
-    ):
-        bad_file = tmp_path / "bad.md"
-        bad_file.write_text("https://github.com/vencil/vibe-k8s-lab\n",
-                            encoding="utf-8")
 
-        pr_body = (
-            "## Summary\n\n"
-            "bypass-lint: repo-name\n"
-            "reason: This PR intentionally references the historical repo name "
-            "for migration documentation purposes.\n"
-        )
-        monkeypatch.setenv("PR_BODY", pr_body)
+def _entry(match, path="bad.md"):
+    return (f'[[exemption]]\nlint = "repo-name"\npath = "{path}"\n'
+            f'match = "{match}"\nreason = "historical name, quoted on purpose"\n')
 
+
+class TestExemptions:
+    """lint-policy.md §5: the exemption file is the only way to excuse a line."""
+
+    def _run(self, tmp_path, *argv):
         with patch.object(crn, "REPO_ROOT", tmp_path):
-            with patch("sys.argv",
-                       ["check_repo_name.py", "--full-scan", "--ci"]):
-                rc = crn.main()
-        assert rc == 0  # bypass turns hard-fail into exit 0
-        captured = capsys.readouterr()
-        assert "BYPASSED" in captured.out
+            with patch("sys.argv", ["check_repo_name.py", *argv]):
+                return crn.main()
 
-    def test_bypass_for_other_lint_does_not_match(
-        self, tmp_path, capsys, monkeypatch
-    ):
-        """Bypass tag for a different lint name must NOT trigger."""
-        bad_file = tmp_path / "bad.md"
-        bad_file.write_text("https://github.com/vencil/vibe-k8s-lab\n",
-                            encoding="utf-8")
-        monkeypatch.setenv(
-            "PR_BODY",
-            "bypass-lint: codename-leak\nreason: For a different lint entirely.\n",
-        )
-        with patch.object(crn, "REPO_ROOT", tmp_path):
-            with patch("sys.argv",
-                       ["check_repo_name.py", "--full-scan", "--ci"]):
-                rc = crn.main()
-        assert rc == 1  # No matching bypass → still fails
+    def test_an_entry_excuses_its_line_only(self, tmp_path, capsys, monkeypatch):
+        (tmp_path / "bad.md").write_text(
+            "kept: https://github.com/vencil/vibe-k8s-lab (old)\n"
+            "new: https://github.com/vencil/vibe-k8s-lab\n", encoding="utf-8")
+        _exemptions(monkeypatch, _entry("(old)"))
+        assert self._run(tmp_path, "--full-scan", "--ci") == 1
+        out = capsys.readouterr().out
+        assert "EXEMPT: bad.md:1" in out and "ERROR: bad.md:2" in out
+        assert "ERROR: bad.md:1" not in out
 
-    @pytest.mark.parametrize("shape", SHAPES)
-    def test_hidden_or_malformed_bypass_does_not_match(self, tmp_path, monkeypatch, shape):
-        """#4442: the shared parser's four loose shapes keep this lint red."""
-        bad_file = tmp_path / "bad.md"
-        bad_file.write_text("https://github.com/vencil/vibe-k8s-lab\n",
-                            encoding="utf-8")
-        monkeypatch.setenv("PR_BODY", issue_table("repo-name")[shape])
+    def test_every_line_exempted_is_ok(self, tmp_path, monkeypatch):
+        (tmp_path / "bad.md").write_text(
+            "kept: https://github.com/vencil/vibe-k8s-lab (old)\n", encoding="utf-8")
+        _exemptions(monkeypatch, _entry("(old)"))
+        assert self._run(tmp_path, "--full-scan", "--ci") == 0
+
+    def test_an_entry_for_another_file_excuses_nothing(self, tmp_path, monkeypatch):
+        (tmp_path / "bad.md").write_text(
+            "kept: https://github.com/vencil/vibe-k8s-lab (old)\n", encoding="utf-8")
+        _exemptions(monkeypatch, _entry("(old)", path="other.md"))
+        assert self._run(tmp_path, "--full-scan", "--ci") == 1
+
+    def test_an_invalid_exemption_file_is_rc2(self, tmp_path, capsys, monkeypatch):
+        _exemptions(monkeypatch, '[[exemption]]\nlint = "repo-name"\n')
+        assert self._run(tmp_path, "--full-scan", "--ci") == 2
+        assert "missing required" in capsys.readouterr().err
+
+    def test_a_pr_body_bypass_no_longer_excuses(self, tmp_path, monkeypatch):
+        """#4887: the PR-description bypass is gone."""
+        (tmp_path / "bad.md").write_text("https://github.com/vencil/vibe-k8s-lab\n",
+                                         encoding="utf-8")
+        _exemptions(monkeypatch)
+        monkeypatch.setenv("PR_BODY", "bypass-lint: repo-name\nreason: migration docs quote it\n")
+        assert self._run(tmp_path, "--full-scan", "--ci") == 1
+
+    def test_the_pr_body_file_flag_is_gone(self, tmp_path):
+        with pytest.raises(SystemExit) as exc:
+            self._run(tmp_path, "--full-scan", "--pr-body-file", "x")
+        assert exc.value.code == 2
+
+    def test_the_exemption_scope_is_what_both_modes_scan(self, tmp_path):
+        files = ["a.md", "docs/b.yaml", "c.txt", "tests/d.md", "node_modules/e.json",
+                 "check_repo_name.py", "f.toml"]
+        for rel in files:
+            (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / rel).write_text("x", encoding="utf-8")
         with patch.object(crn, "REPO_ROOT", tmp_path):
-            with patch("sys.argv",
-                       ["check_repo_name.py", "--full-scan", "--ci"]):
-                assert crn.main() == 1
+            full = sorted(rel for _, rel in crn.iter_scan_targets(True, None))
+            with patch.object(crn, "diff_changed_paths", return_value=files):
+                diff = sorted(rel for _, rel in crn.iter_scan_targets(False, "origin/main"))
+        scoped = sorted(rel for rel in files if crn.in_exemption_scope(rel))
+        assert full == diff == scoped == ["a.md", "docs/b.yaml", "f.toml"]
 
 
 class TestLineViolates:
@@ -311,52 +327,6 @@ class TestDiffAware:
                 rc = crn.main()
         assert rc == 2
 
-    def test_pr_body_file_overrides_env(self, tmp_path, capsys, monkeypatch):
-        """--pr-body-file takes priority over $PR_BODY env var for bypass."""
-        bad_file = tmp_path / "bad.md"
-        bad_file.write_text("https://github.com/vencil/vibe-k8s-lab\n",
-                            encoding="utf-8")
-
-        body_file = tmp_path / "pr_body.txt"
-        body_file.write_text(
-            "bypass-lint: repo-name\n"
-            "reason: From file rather than env, for testing precedence here.\n",
-            encoding="utf-8",
-        )
-        # Env says no bypass
-        monkeypatch.setenv("PR_BODY", "no bypass here at all")
-
-        with patch.object(crn, "REPO_ROOT", tmp_path):
-            with patch("sys.argv", [
-                "check_repo_name.py", "--full-scan", "--ci",
-                "--pr-body-file", str(body_file),
-            ]):
-                rc = crn.main()
-        assert rc == 0  # File bypass wins
-        captured = capsys.readouterr()
-        assert "BYPASSED" in captured.out
-
-    def test_pr_body_file_missing_falls_back_to_env(self, tmp_path, capsys, monkeypatch):
-        """--pr-body-file pointing to missing file falls back to $PR_BODY."""
-        bad_file = tmp_path / "bad.md"
-        bad_file.write_text("https://github.com/vencil/vibe-k8s-lab\n",
-                            encoding="utf-8")
-        monkeypatch.setenv(
-            "PR_BODY",
-            "bypass-lint: repo-name\nreason: env fallback works correctly here.\n",
-        )
-
-        missing = tmp_path / "does-not-exist.txt"
-        with patch.object(crn, "REPO_ROOT", tmp_path):
-            with patch("sys.argv", [
-                "check_repo_name.py", "--full-scan", "--ci",
-                "--pr-body-file", str(missing),
-            ]):
-                rc = crn.main()
-        assert rc == 0  # env bypass kicks in
-        captured = capsys.readouterr()
-        assert "BYPASSED" in captured.out
-
 
 def test_fix_does_not_rewrite_a_file_with_nothing_to_fix(tmp_path):
     """Review: `if fix and changed` could lose `and changed` with every test
@@ -370,3 +340,24 @@ def test_fix_does_not_rewrite_a_file_with_nothing_to_fix(tmp_path):
     assert (os.stat(clean).st_ino, os.stat(clean).st_mtime_ns) == before
     if os.name != "nt":
         assert os.stat(clean).st_mode & 0o777 == 0o600
+
+
+def test_the_hook_runs_on_every_extension_the_lint_scans():
+    """#4887: the hook's files: once lacked .toml/.cfg/.ini/.sh/.bash, so a
+    commit touching only those never ran the lint it is scanned by."""
+    import re
+
+    import yaml
+    root = os.path.join(os.path.dirname(__file__), "..", "..")
+    with open(os.path.join(root, ".pre-commit-config.yaml"), encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    hooks = [h for repo in cfg["repos"] for h in repo["hooks"] if h["id"] == "repo-name-check"]
+    assert len(hooks) == 1
+    pattern = re.compile(hooks[0]["files"])
+    assert sorted(e for e in crn.SCAN_EXTENSIONS if not pattern.search(f"a/b{e}")) == []
+
+
+def test_the_exemption_file_is_not_scanned():
+    """#4887 blind review: an entry's match quotes the excused line, so the
+    exemption file itself would become a finding."""
+    assert not crn.in_exemption_scope("lint-exemptions.toml")

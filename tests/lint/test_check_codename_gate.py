@@ -539,3 +539,23 @@ def test_main_a_shipped_tool_it_cannot_parse_is_no_verdict(tmp_path, monkeypatch
     assert rc == 2
     assert out.err.startswith("ERROR: ") and "some_tool.py" in out.err, out.err
     assert "help text was not read" in out.err, out.err
+
+
+def test_the_exemption_scope_is_what_the_widest_scan_reads(tmp_path, monkeypatch):
+    """#4887: an entry is in scope only for a file --scope full reads; binary
+    files and the glossary editions come back from Layer 1 but are skipped."""
+    doc, png = tmp_path / "doc.md", tmp_path / "img.png"
+    glossary = mod.REPO_ROOT / "docs" / "glossary.md"
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(mod, "GLOSSARY_SELF", {glossary.resolve()})
+    asked = []
+    monkeypatch.setattr(mod, "iter_files",
+                        lambda paths: asked.append(paths) or [doc, png, glossary])
+    mod._exemption_scope.cache_clear()
+    try:
+        assert [p.name for p in mod.gate_files(mod.FULL_SCAN_PATHS)] == ["doc.md"]
+        assert mod.in_exemption_scope("doc.md")
+        assert not mod.in_exemption_scope("img.png")
+        assert asked[-1] == mod.FULL_SCAN_PATHS
+    finally:
+        mod._exemption_scope.cache_clear()
