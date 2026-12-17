@@ -243,6 +243,8 @@ def stubbed(tmp_path):
         env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"),
                "REAL_PYTHON": sys.executable, **extra}
+        if "CI_IMAGE_MIRROR" not in extra:   # the CI job's mirror (#4917): a case of its own
+            env.pop("CI_IMAGE_MIRROR", None)
         proc = subprocess.run([BASH, str(script), pack], capture_output=True, text=True, encoding="utf-8",
                               timeout=120, env=env, cwd=tmp_path)
 
@@ -410,3 +412,43 @@ def test_an_unknown_pack_is_a_usage_error() -> None:
     proc = subprocess.run([BASH, str(SCRIPT), "nope"], capture_output=True, text=True, encoding="utf-8",
                           timeout=30)
     assert proc.returncode == 2 and "usage" in proc.stderr
+
+
+# ── images (#4917) ───────────────────────────────────────────────────────────
+
+def _images() -> list[str]:
+    return subprocess.run([BASH or "bash", str(SCRIPT), "--images"], capture_output=True, text=True,
+                          encoding="utf-8", timeout=60, check=True).stdout.split()
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_every_image_is_pinned_by_digest() -> None:
+    """ci_image_mirror.py mirrors what --images prints, by digest; a tag
+    alone could be other bytes on the mirror than on Docker Hub."""
+    images = _images()
+    assert len(images) == 3, images
+    assert all(re.fullmatch(r"\S+:\S+@sha256:[0-9a-f]{64}", ref) for ref in images), images
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+def test_the_query_exporter_image_is_the_version_ci_constraints_pins() -> None:
+    """The image and the Python package CI installs are one query-exporter:
+    a bump of either without the other runs two versions."""
+    pin = re.search(r"(?m)^query-exporter==([^\s#]+)",
+                    (ROOT / "requirements/ci-constraints.txt").read_text(encoding="utf-8")).group(1)
+    image = next(ref for ref in _images() if ref.startswith("adonato/query-exporter:"))
+    assert image.split("@")[0] == f"adonato/query-exporter:{pin}", (image, pin)
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", sorted(_registry_packs()))
+def test_in_ci_the_docker_hub_images_are_pulled_from_the_mirror(stubbed, pack) -> None:
+    mirror = "ghcr.io/example/ci-mirror"
+    proc, read = stubbed(pack, CI_IMAGE_MIRROR=mirror)
+    assert proc.returncode == 0, proc.stderr
+    pulled = [line.split()[-1] for line in read("argv").splitlines() if line.startswith("pull ")]
+    assert len(pulled) == 2, pulled
+    for ref in pulled:
+        on_hub = not ref.startswith(("icr.io/", f"{mirror}/"))
+        assert not on_hub, f"{ref} is pulled from Docker Hub with the mirror set"
+    assert any(ref.startswith(f"{mirror}/adonato/query-exporter:") for ref in pulled), pulled

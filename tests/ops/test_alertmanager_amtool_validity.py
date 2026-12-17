@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -54,10 +55,19 @@ def _deployed_am_image():
     return m.group(0)
 
 
+def _pulled_am_image():
+    """The ref docker is asked for: in CI (CI_IMAGE_MIRROR set) the GHCR mirror
+    copy of the deployed image — the same digest — since Docker Hub is blocked
+    for that job (#4917); the deployed image itself otherwise."""
+    sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "ops"))
+    from ci_image_mirror import MIRROR_ENV, mirror_ref  # noqa: PLC0415
+    return mirror_ref(_deployed_am_image(), os.environ.get(MIRROR_ENV))
+
+
 # Pin the amtool image to whatever the cluster actually runs (read from the
 # deployment manifest) so the guard validates against the same parser production
 # uses, and stays aligned automatically on a version bump.
-_AM_IMAGE = _deployed_am_image()
+_AM_IMAGE = _pulled_am_image()
 
 
 def _render_live_alertmanager_yml(tmp_path):
@@ -287,5 +297,8 @@ def test_am_image_tracks_deployment():
     """The guard's amtool image is DERIVED from the deployment manifest, not a
     hardcoded literal — so a cluster version bump can't leave it validating
     against a stale parser (Gemini drift review). No docker needed."""
-    assert _AM_IMAGE.startswith("prom/alertmanager:")
-    assert _AM_IMAGE in open(_AM_DEPLOYMENT, encoding="utf-8").read()
+    deployed = _deployed_am_image()
+    assert deployed.startswith("prom/alertmanager:")
+    assert deployed in open(_AM_DEPLOYMENT, encoding="utf-8").read()
+    # In CI it is pulled from the mirror, but by the deployed digest.
+    assert "@sha256:" in deployed and _AM_IMAGE.split("@")[1] == deployed.split("@")[1]

@@ -486,6 +486,38 @@ jobs:
           pip install pytest pathspec cmarkgfm -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
 
+  image-mirror:
+    # GHCR copies of the Docker Hub images CI pulls (#4917). On 2026-12-16
+    # Docker Hub refused every pull from the runners for hours and ~30
+    # required jobs went red on PRs and main alike. The jobs that pull Docker
+    # Hub images `needs:` this one and pull from the copies instead, with
+    # Docker Hub blocked (scripts/ops/ci_image_mirror_use.sh).
+    #
+    # Nothing to list by hand: scripts/ops/ci_image_mirror.py derives the
+    # images from the files that pin them, and only what the mirror lacks is
+    # copied — on the PR that bumps an image, before its jobs pull it. A fork
+    # PR's token cannot write packages: there this job does nothing and the
+    # jobs pull from Docker Hub. The condition is in the script, not an `if:`
+    # (tests/ops/test_ci_aggregate_gate_contract.py: no `if:` upstream of a
+    # gate).
+    name: Image Mirror
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Copy what the mirror lacks
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_sync.sh
+
   lint-rule-packs:
     # Custom Prometheus rule-pack governance linter.
     #
@@ -506,7 +538,11 @@ jobs:
     # land on a watched path. Add "Lint Rule Packs" to branch protection
     # required checks to lock it in.
     name: Lint Rule Packs
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read   # the CI image mirror (#4917)
     env:
       # The pytest session builds da-guard / da-crdecode / da-read up front
       # (tests/conftest.py); declared per job, see
@@ -515,6 +551,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1040,9 +1083,11 @@ jobs:
     # pack with a `queries:` file is run by a CI step" — deleting this job, or
     # adding a third such pack without a step, fails there.
     name: Exporter Queries Runtime (DB2)
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     # Measured on a 4-core container, not on a hosted runner: ~4 min database
     # setup + ~2 min queries; the image is ~4 GB to pull. The script exits 2 by
     # name when the pull fails 3 times.
@@ -1050,6 +1095,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1120,10 +1172,11 @@ jobs:
 
   exporter-capture:
     name: Exporter Capture (${{ matrix.pack }})
-    needs: [exporter-capture-packs]
+    needs: [exporter-capture-packs, image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
     # pulls included. The script exits 2 by name when a pull fails 3 times.
     timeout-minutes: 15
@@ -1136,6 +1189,13 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1287,12 +1347,14 @@ jobs:
     # same pattern as go-tests). A matrix job reports one check per shard,
     # none of them under the required name.
     name: Python Tests — run (${{ matrix.shard }}/4)
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     # Least-privilege token (CodeQL: workflow-missing-permissions, same
     # class as the Go split jobs): tests + coverage-artifact upload need
     # nothing beyond repo read.
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     strategy:
       # `shard`: the tree is split across parallel jobs by `--shard=K/4`
       # (tests/_shard.py — a crc32 of the nodeid, so every job computes the
@@ -1434,6 +1496,13 @@ jobs:
           # takes the full history.
           fetch-depth: 0
 
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
+
       - name: Fetch the PR base (the raw-write DEBT list is compared with its merge base, #3981)
         # tests/shared/test_raw_write_sinks_are_listed.py holds DEBT to the
         # list at `git merge-base origin/<base> HEAD` and FAILS when that
@@ -1549,17 +1618,13 @@ jobs:
           command -v actionlint
 
       # amtool for the explain_route --trace tests (#2293). No pin of its own:
-      # copied out of the Alertmanager image the deployment manifest runs, the
-      # way docs-ci.yaml / validate.yaml derive it (config-reloader not matched).
+      # copied out of the Alertmanager image the deployment manifest runs
+      # (config-reloader not matched), pulled from the CI mirror (#4917).
       - name: Install amtool
         run: |
           set -euo pipefail
-          AM_IMAGE=$(grep -m1 -oE "prom/alertmanager:[^[:space:]\"']+" \
-            k8s/03-monitoring/deployment-alertmanager.yaml || true)
-          if [ -z "$AM_IMAGE" ]; then
-            echo "ERROR: no prom/alertmanager image found in deployment-alertmanager.yaml" >&2
-            exit 1
-          fi
+          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py am-image)
+          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py mirror-ref "$AM_IMAGE")
           echo "amtool image (from deployment manifest): $AM_IMAGE"
           AM_CID=$(docker create "$AM_IMAGE")
           docker cp "$AM_CID:/bin/amtool" /tmp/amtool
@@ -2586,6 +2651,7 @@ jobs:
 
   federation-e2e:
     name: Federation E2E (ADR-020 IV-2j)
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     env:
       # pytest is started by a script here (the lint cannot see it); conftest
@@ -2599,10 +2665,18 @@ jobs:
     # workflow-permissions).
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0

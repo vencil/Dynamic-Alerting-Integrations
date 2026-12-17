@@ -2,10 +2,11 @@
 # Runtime half of check_exporter_queries.py (#3833):
 #   exporter_queries_runtime.sh <pack>     run the pack's queries file for real
 #   exporter_queries_runtime.sh --list     the packs this script can run
+#   exporter_queries_runtime.sh --images   the images it pulls (ci_image_mirror.py)
 #
-# Starts the pack's database in a container (image pinned by digest below) and
-# albertodonato/query-exporter at the version requirements/ci-constraints.txt
-# pins, runs rule-packs/exporters/<pack>.yaml against it as a monitor user,
+# Starts the pack's database in a container and albertodonato/query-exporter
+# (images pinned by digest below; the query-exporter tag is the version
+# requirements/ci-constraints.txt pins), runs rule-packs/exporters/<pack>.yaml against it as a monitor user,
 # scrapes /metrics once every query has run, and hands the scrape to
 #   check_exporter_queries.py --pack <pack> --compare-served <scrape>
 # which fails when a query did not succeed or a derived name is not served.
@@ -39,6 +40,20 @@ if [[ "$PACK" == "--list" ]]; then
 fi
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+
+# Every image this script pulls, pinned by digest: scripts/ops/ci_image_mirror.py
+# reads them with --images, so CI pulls them from its GHCR mirror (#4917).
+# The query-exporter tag is the requirements/ci-constraints.txt pin of the
+# Python package (tests/ops/test_exporter_queries_runtime_wiring.py holds the two
+# equal): bumping one bumps the other, and the digest with them.
+ORACLE_IMAGE="gvenzl/oracle-free:23-slim@sha256:6d61d267a3b978c24c5ac1790e62e927416a0aec446bd86e4b3a1527562757bd"
+# The linux/amd64 image of the 11.5.9.0 tag.
+DB2_IMAGE="icr.io/db2_community/db2:11.5.9.0@sha256:652e99aef2898fe85fa76b61a9a0ac1b2466cc68a8e3e9ea9f089a3421f25272"
+QE_IMAGE="adonato/query-exporter:5.2.3@sha256:c8cb232170edfaa6892bcebb6f117dc5cbf5b5853ffdc13fcf0b2cb3d4f30740"
+if [[ "$PACK" == "--images" ]]; then
+  printf '%s\n' "$ORACLE_IMAGE" "$DB2_IMAGE" "$QE_IMAGE"
+  exit 0
+fi
 QUERIES="$ROOT/rule-packs/exporters/$PACK.yaml"
 MONITOR_PW=Ci_monitor_pw1
 DB="qe-db-$$"
@@ -47,7 +62,7 @@ NET="qe-net-$$"
 
 case "$PACK" in
   oracle)
-    DB_IMAGE="gvenzl/oracle-free:23-slim@sha256:6d61d267a3b978c24c5ac1790e62e927416a0aec446bd86e4b3a1527562757bd"
+    DB_IMAGE=$ORACLE_IMAGE
     # No APP_USER: the image would create it with DB_DEVELOPER_ROLE, more than
     # the header documents. The monitor user is created below.
     DB_RUN=(-e ORACLE_PASSWORD=Ci_only_pw1)
@@ -55,15 +70,14 @@ case "$PACK" in
     DSN="oracle+oracledb://monitor:$MONITOR_PW@$DB:1521/?service_name=FREEPDB1"
     ;;
   db2)
-    # The linux/amd64 image of the 11.5.9.0 tag.
-    DB_IMAGE="icr.io/db2_community/db2:11.5.9.0@sha256:652e99aef2898fe85fa76b61a9a0ac1b2466cc68a8e3e9ea9f089a3421f25272"
+    DB_IMAGE=$DB2_IMAGE
     DB_RUN=(--privileged -e LICENSE=accept -e DB2INSTANCE=db2inst1 -e DB2INST1_PASSWORD=Ci_only_pw1
             -e DBNAME=CIDB -e SAMPLEDB=false -e PERSISTENT_HOME=false -e HADR_ENABLED=false)
     READY='Setup has completed'
     DSN="db2+ibm_db://monitor:$MONITOR_PW@$DB:50000/CIDB"
     ;;
   *)
-    echo "usage: exporter_queries_runtime.sh $(IFS='|'; echo "${PACKS[*]}") | --list" >&2
+    echo "usage: exporter_queries_runtime.sh $(IFS='|'; echo "${PACKS[*]}") | --list | --images" >&2
     exit 2
     ;;
 esac
@@ -79,9 +93,13 @@ show_logs() {
   docker logs "$1" 2>&1 | tail -n "$2" >&2 || true
 }
 
-QE_VERSION=$(sed -n 's/^query-exporter==\([^[:space:]#]*\).*/\1/p' "$ROOT/requirements/ci-constraints.txt")
-[[ -n "$QE_VERSION" ]] || cannot_run "no query-exporter pin in requirements/ci-constraints.txt"
-QE_IMAGE="adonato/query-exporter:${QE_VERSION}"
+# In CI, each image's GHCR mirror copy (the same digest; #4917).
+if [[ -n "${CI_IMAGE_MIRROR:-}" ]]; then
+  DB_IMAGE=$(python3 "$ROOT/scripts/ops/ci_image_mirror.py" mirror-ref "$DB_IMAGE") \
+    || cannot_run "ci_image_mirror.py mirror-ref $DB_IMAGE failed"
+  QE_IMAGE=$(python3 "$ROOT/scripts/ops/ci_image_mirror.py" mirror-ref "$QE_IMAGE") \
+    || cannot_run "ci_image_mirror.py mirror-ref $QE_IMAGE failed"
+fi
 PY=${PYTHON:-python3}
 
 # The grants the queries file documents for the monitor user. None found is a
