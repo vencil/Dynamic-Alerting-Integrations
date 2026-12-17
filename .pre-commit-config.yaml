@@ -218,7 +218,7 @@ repos:
       # second case study is envBool (#1599 / #1624): a homegrown truthy switch
       # that made a typo byte-identical to a deliberate opt-out on three
       # authorization/audit switches. This keeps that shape from coming back.
-      # (b) class per lint-policy.md: diff-only scan, PR-body bypass tag.
+      # (b) class per lint-policy.md: diff-only scan, exemptions in lint-exemptions.toml.
       # ⚠️ Narrow by construction — it matches two single-line shapes, not every
       # possible hand-rolled parser; ADR-034 records that limit rather than
       # claiming the rule is now mechanically guaranteed. Baseline at
@@ -600,16 +600,13 @@ repos:
 
       # #4292 / #4404: no rule's suppressions may rise against the diff base
       # (stops `--suppress-rule` from absorbing new reports); renames map to
-      # their old key. More reports of a rule under disable directives than
-      # the base (or a new reason) also fail, unless the PR body ($PR_BODY)
-      # carries that rule's `bypass-lint:` name from ratchet-rules.json
-      # (lint-policy §4; #4435).
+      # their old key. Every report a disable directive exempts must match
+      # tools/portal/eslint-directive-baseline.json exactly (both ways;
+      # `make eslint-suppressions` rewrites it) — #4887; no PR-body bypass.
       - id: eslint-suppressions-diff
         name: Portal ESLint suppressions never rise against the diff base
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_eslint_suppressions\.py)$
 

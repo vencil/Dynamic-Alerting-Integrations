@@ -1,15 +1,17 @@
-"""Tests for check_eslint_suppressions.py (#4292, #4404, ADR-013).
+"""Tests for check_eslint_suppressions.py (#4292, #4404, #4887, ADR-013).
 
 The ESLint bulk suppressions may not rise against the diff base, each
 ratcheted rule (tools/portal/eslint-rules/ratchet-rules.json) on its own: a
 rise, a new file with suppressions, and a rename that also adds reports
 fail; a pure rename and a drop pass; a git or JSON failure is no verdict
-(2). More reports of a rule suppressed by `eslint-disable-next-line
-da/<rule> -- <reason>` directives than the base (from ESLint's
-suppressedMessages), or a new reason, are listed and fail (1) unless the PR
-body carries that rule's `bypass-lint:` name with a reason (lint-policy §4).
-A rule not ratcheted at the base is introduced by the change: its
-suppressions and exemptions are the baseline, listed and not compared.
+(2). Every report an `eslint-disable-next-line da/<rule> -- <reason>`
+directive suppresses (ESLint's suppressedMessages) must match the directive
+baseline (tools/portal/eslint-directive-baseline.json) by file, rule and
+message: one it does not record, or an entry no directive suppresses, fails
+(1) until `--write-baseline` (make eslint-suppressions) rewrites it. The PR
+description lets nothing through. A rule not ratcheted at the base is
+introduced by the change: its suppressions are the baseline, listed and not
+compared; one ratcheted at the base only is a note.
 
 Each case builds a throwaway git repo and points the module at it. Any
 change under tools/portal goes to the Node lister, which asks ESLint which
@@ -30,7 +32,6 @@ _LINT_DIR = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"
 sys.path.insert(0, str(_LINT_DIR))
 
 import check_eslint_suppressions as cps  # noqa: E402
-from _bypass_shapes import issue_table  # noqa: E402
 
 RULE = "da/no-tailwind-palette"
 _PORTAL = Path(__file__).resolve().parents[2] / "tools" / "portal"
@@ -82,9 +83,10 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.delenv("PR_BODY", raising=False)
     # The base carries today's ratchet-rules.json (committed with the first
     # _commit): every rule is compared. Cases about a rule the change
-    # introduces remove or rewrite it.
+    # introduces remove or rewrite it. The directive baseline starts empty.
     (r / cps.RATCHET_REL).parent.mkdir(parents=True, exist_ok=True)
     (r / cps.RATCHET_REL).write_bytes(cps.RATCHET_JSON.read_bytes())
+    (r / cps.BASELINE_REL).write_text("{}\n", encoding="utf-8")
     return r
 
 
@@ -212,92 +214,194 @@ def test_bad_base_json_is_no_verdict(repo, capsys):
     assert rc == 2
 
 
-@needs_eslint
-def test_new_directive_fails(repo, capsys):
-    before = 'export const a = "p-2";\nexport const b = "bg-white";\n'
-    after = ('export const a = "p-2";\n'
-             "// eslint-disable-next-line da/no-tailwind-palette -- dark code preview\n"
-             'export const b = "bg-white";\n')
-    base = _base(repo, {"src/a.jsx": 1}, {"tools/portal/src/a.jsx": before})
-    _write(repo, "tools/portal/src/a.jsx", after)
-    _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "tools/portal/src/a.jsx: 0 -> 1 suppressed" in out
-    assert "tools/portal/src/a.jsx:3  -- dark code preview (1 個)" in out
-
-
-@needs_eslint
-def test_unchanged_directive_is_not_listed(repo, capsys):
-    text = ("// eslint-disable-next-line da/no-tailwind-palette -- dark code preview\n"
-            'export const b = "bg-white";\n')
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": text})
-    _write(repo, "tools/portal/src/a.jsx", text + "export const c = 1;\n")
-    rc, out = _run(base, capsys)
-    assert rc == 0, out
-    assert "dark code preview" not in out
-
-
 def test_repo_suppressions_hold_only_ratcheted_rules():
     data = cps.read_head(Path(__file__).resolve().parents[2] / cps.SUPPRESSIONS_REL)
     assert data, "tools/portal/eslint-suppressions.json is empty"
     assert {r for rules in data.values() for r in rules} <= set(cps.load_ratchet())
 
 
-# Exemptions are compared by how many palette reports a directive
-# suppresses, not by reason alone: each case keeps the reason and the
-# suppressions file unchanged, so only the count can show it.
+def test_repo_baseline_holds_only_ratcheted_rules():
+    data = cps.read_baseline(Path(__file__).resolve().parents[2] / cps.BASELINE_REL)
+    assert {r for rules in data.values() for r in rules} <= set(cps.load_ratchet())
+
+
+# --- directive exemptions vs the baseline (#4887) ---
+
 DIRECTIVE = "// eslint-disable-next-line da/no-tailwind-palette -- dark code preview\n"
+
+
+def _sync(repo: Path, capsys) -> None:
+    """`make eslint-suppressions`' baseline step on the working tree."""
+    assert cps.main(["--write-baseline"]) == 0
+    capsys.readouterr()
+
+
+def _baseline(repo: Path) -> dict:
+    return json.loads((repo / cps.BASELINE_REL).read_text(encoding="utf-8"))
+
+
+@needs_eslint
+def test_new_directive_fails_until_the_baseline_records_it(repo, capsys):
+    before = 'export const a = "p-2";\nexport const b = "bg-white";\n'
+    after = 'export const a = "p-2";\n' + DIRECTIVE + 'export const b = "bg-white";\n'
+    base = _base(repo, {"src/a.jsx": 1}, {"tools/portal/src/a.jsx": before})
+    _write(repo, "tools/portal/src/a.jsx", after)
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    line = next(l for l in out.splitlines() if "not in the baseline" in l)
+    assert line.strip().startswith("src/a.jsx: da/no-tailwind-palette exempted by a directive")
+    assert "'bg-white'" in line  # the message names the value
+    assert "make eslint-suppressions" in out
+    _sync(repo, capsys)
+    assert list(_baseline(repo)) == ["src/a.jsx"]
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+
+
+@needs_eslint
+def test_a_baseline_write_that_cannot_land_is_rc_2(repo, capsys):
+    target = repo / cps.BASELINE_REL
+    target.unlink()
+    target.mkdir()  # not a regular file: the artifact entry refuses it
+    assert cps.main(["--write-baseline"]) == 2
+    out = capsys.readouterr()
+    assert "ERROR:" in out.err and cps.BASELINE_REL in out.err
+    assert target.is_dir()
+
+
+@needs_eslint
+def test_the_baseline_records_file_rule_and_message(repo, capsys):
+    _write(repo, "tools/portal/src/a.jsx",
+           DIRECTIVE + 'export const b = "bg-white text-red-500";\n')
+    _sync(repo, capsys)
+    data = _baseline(repo)
+    assert list(data) == ["src/a.jsx"] and list(data["src/a.jsx"]) == [RULE]
+    msgs = data["src/a.jsx"][RULE]
+    assert len(msgs) == 2 and msgs == sorted(msgs)
+    assert any("'bg-white'" in m for m in msgs) and any("'text-red-500'" in m for m in msgs)
+    text = (repo / cps.BASELINE_REL).read_text(encoding="utf-8")
+    assert text == cps.render_baseline(data)  # canonical: sorted, one shape
+
+
+@needs_eslint
+def test_unchanged_directive_recorded_in_the_baseline_passes(repo, capsys):
+    text = DIRECTIVE + 'export const b = "bg-white";\n'
+    _write(repo, "tools/portal/src/a.jsx", text)
+    _sync(repo, capsys)
+    base = _base(repo, {})
+    _write(repo, "tools/portal/src/a.jsx", text + "export const c = 1;\n")
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    assert "baseline" not in out
+
+
+@needs_eslint
+def test_a_baseline_entry_no_directive_exempts_fails(repo, capsys):
+    _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-white";\n')
+    _sync(repo, capsys)
+    base = _base(repo, {})
+    _write(repo, "tools/portal/src/a.jsx", 'export const b = "p-2";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/a.jsx: da/no-tailwind-palette in the baseline, no directive exempts it:" in out
+
+
+def _recorded(repo: Path, capsys, text: str) -> str:
+    """Commit a base whose src/a.jsx is ``text`` with its baseline in step."""
+    _write(repo, "tools/portal/src/a.jsx", text)
+    _sync(repo, capsys)
+    return _base(repo, {})
 
 
 @needs_eslint
 def test_more_classes_on_an_exempted_line_fail(repo, capsys):
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
+    base = _recorded(repo, capsys, DIRECTIVE + 'export const b = "bg-white";\n')
     _write(repo, "tools/portal/src/a.jsx",
            DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-blue-700";\n')
     rc, out = _run(base, capsys)
     assert rc == 1, out
-    assert "tools/portal/src/a.jsx: 1 -> 4 suppressed" in out
-    assert "tools/portal/src/a.jsx:2  -- dark code preview (4 個)" in out
+    assert out.count("not in the baseline") == 3
 
 
 @needs_eslint
 def test_directive_moved_to_a_line_with_more_classes_fails(repo, capsys):
-    base = _base(repo, {}, {"tools/portal/src/a.jsx":
-                            DIRECTIVE + 'export const b = "bg-white";\nexport const c = "p-2";\n'})
+    base = _recorded(repo, capsys,
+                     DIRECTIVE + 'export const b = "bg-white";\nexport const c = "p-2";\n')
     _write(repo, "tools/portal/src/a.jsx",
            'export const b = "p-2";\n' + DIRECTIVE
            + 'export const c = "text-red-500 bg-black text-white";\n')
     rc, out = _run(base, capsys)
     assert rc == 1, out
-    assert "tools/portal/src/a.jsx: 1 -> 3 suppressed" in out
-    assert "tools/portal/src/a.jsx:3  -- dark code preview (3 個)" in out
+    assert "not in the baseline" in out
+
+
+@needs_eslint
+def test_a_second_exemption_of_the_same_value_fails(repo, capsys):
+    # The baseline is a multiset: one recorded 'bg-white' does not cover two.
+    line = DIRECTIVE + 'export const b = "bg-white";\n'
+    base = _recorded(repo, capsys, line)
+    _write(repo, "tools/portal/src/a.jsx", line + line.replace("const b", "const c"))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert out.count("not in the baseline") == 1 and "'bg-white'" in out
+    _sync(repo, capsys)
+    assert len(_baseline(repo)["src/a.jsx"][RULE]) == 2
 
 
 @needs_eslint
 def test_one_directive_over_a_multiline_template_fails(repo, capsys):
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
+    base = _recorded(repo, capsys, DIRECTIVE + 'export const b = "bg-white";\n')
     classes = " ".join(f"text-red-{s}" for s in (100, 200, 300, 400, 500, 600, 700, 800, 900))
     _write(repo, "tools/portal/src/a.jsx",
            DIRECTIVE + "export const b = `\n" + classes.replace(" ", "\n") + "\n`;\n")
     rc, out = _run(base, capsys)
     assert rc == 1, out
-    assert "tools/portal/src/a.jsx: 1 -> 9 suppressed" in out
-    assert "(9 個)" in out
+    assert out.count("not in the baseline") == 9
+
+
+@needs_eslint
+def test_a_value_swapped_on_an_exempted_line_fails(repo, capsys):
+    base = _recorded(repo, capsys, DIRECTIVE + 'export const b = "bg-white";\n')
+    _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-black";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "not in the baseline" in out and "'bg-black'" in out
+    assert "no directive exempts it" in out and "'bg-white'" in out
 
 
 @needs_eslint
 def test_new_exemption_in_an_mjs_outside_src_fails(repo, capsys):
     """Which files count is ESLint's answer (the Node lister), not a suffix
-    list in Python: an .mjs outside src/ is linted, so its new exemption is
-    listed and fails."""
+    list in Python: an .mjs outside src/ is linted."""
     rel = "tools/portal/shared/theme.mjs"
     base = _base(repo, {}, {rel: 'export const a = "p-2";\n'})
     _write(repo, rel, 'export const a = "p-2";\n' + DIRECTIVE + 'export const b = "bg-white";\n')
     rc, out = _run(base, capsys)
     assert rc == 1, out
-    assert "tools/portal/shared/theme.mjs: 0 -> 1 suppressed" in out
-    assert "tools/portal/shared/theme.mjs:3  -- dark code preview (1 個)" in out
+    assert "shared/theme.mjs: da/no-tailwind-palette exempted by a directive" in out
+
+
+@needs_eslint
+def test_an_untracked_file_counts(repo, capsys):
+    """The tree is what a commit could carry: an untracked, not ignored file."""
+    base = _base(repo, {})
+    _write(repo, "tools/portal/src/new.jsx", DIRECTIVE + 'export const b = "bg-white";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/new.jsx: da/no-tailwind-palette exempted by a directive" in out
+    assert "Untracked files that git" in out
+
+
+@needs_eslint
+def test_an_ignored_untracked_file_does_not_count(repo, capsys):
+    _write(repo, ".gitignore", "tools/portal/src/scratch.jsx\n")
+    base = _base(repo, {})
+    _write(repo, "tools/portal/src/scratch.jsx", DIRECTIVE + 'export const b = "bg-white";\n')
+    rc, out = _run(base, capsys)
+    assert rc == 0, out
+    _sync(repo, capsys)
+    assert _baseline(repo) == {}
 
 
 @needs_eslint
@@ -314,97 +418,8 @@ def test_files_eslint_does_not_lint_are_skipped(repo, capsys):
     assert "note:" not in out
 
 
-# --- PR-body bypass (lint-policy §4): `bypass-lint: palette-exemption` ---
-
-BYPASS = ("Summary\n\nbypass-lint: palette-exemption\n"
-          "reason: the code preview is dark in both themes on purpose\n")
-
-
-def _grown(repo: Path, kind: str) -> str:
-    """Commit a base and write a head whose exemptions grew: (a) more classes
-    on an already exempted line, (b) a new directive, (c) one directive over a
-    multi-line template literal. Returns the base sha."""
-    one = DIRECTIVE + 'export const b = "bg-white";\n'
-    if kind == "b":
-        base = _base(repo, {"src/a.jsx": 1},
-                     {"tools/portal/src/a.jsx": 'export const b = "bg-white";\n'})
-        _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
-        _write(repo, "tools/portal/src/a.jsx", one)
-        return base
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": one})
-    if kind == "a":
-        _write(repo, "tools/portal/src/a.jsx",
-               DIRECTIVE + 'export const b = "bg-white text-red-500";\n')
-    else:
-        _write(repo, "tools/portal/src/a.jsx",
-               DIRECTIVE + "export const b = `\nbg-white\ntext-red-500\n`;\n")
-    return base
-
-
 @needs_eslint
-@pytest.mark.parametrize("kind", ["a", "b", "c"])
-def test_exemption_growth_fails_without_bypass(repo, capsys, kind):
-    base = _grown(repo, kind)
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "tools/portal/src/a.jsx:2  -- dark code preview" in out
-    assert "bypass-lint: palette-exemption" in out  # the way out is named
-    assert "BYPASSED" not in out
-
-
-@needs_eslint
-@pytest.mark.parametrize("kind", ["a", "b", "c"])
-def test_exemption_growth_passes_with_bypass_and_prints_reason(repo, capsys, monkeypatch, kind):
-    base = _grown(repo, kind)
-    monkeypatch.setenv("PR_BODY", BYPASS)
-    rc, out = _run(base, capsys)
-    assert rc == 0, out
-    assert "BYPASSED" in out
-    assert "the code preview is dark in both themes on purpose" in out
-    assert "tools/portal/src/a.jsx:2  -- dark code preview" in out  # still listed
-
-
-@needs_eslint
-def test_bypass_is_read_from_pr_body_file(repo, capsys, tmp_path):
-    base = _grown(repo, "a")
-    body = tmp_path / "body.md"
-    body.write_text(BYPASS, encoding="utf-8")
-    rc, out = _run(base, capsys, "--pr-body-file", str(body))
-    assert rc == 0, out
-    assert "the code preview is dark in both themes on purpose" in out
-
-
-@needs_eslint
-@pytest.mark.parametrize("body", [
-    "Summary\n\nNo bypass here.\n",
-    # one line: the §4 parser wants `reason:` on the next line
-    "bypass-lint: palette-exemption — the code preview is dark on purpose\n",
-    "bypass-lint: palette-exemption\n",
-    "bypass-lint: codename-leak\nreason: an ADR cites a codename as history\n",
-    *issue_table("palette-exemption").values(),  # #4442
-], ids=["no-tag", "one-line", "no-reason", "other-lint", *issue_table("x")])
-def test_missing_or_malformed_bypass_does_not_pass(repo, capsys, monkeypatch, body):
-    base = _grown(repo, "a")
-    monkeypatch.setenv("PR_BODY", body)
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "BYPASSED" not in out
-
-
-@needs_eslint
-def test_bypass_does_not_cover_a_suppressions_rise(repo, capsys, monkeypatch):
-    """The bypass is for exemptions only: a rise in the bulk suppressions
-    still fails with it in the PR body."""
-    base = _grown(repo, "a")
-    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": 1}))
-    monkeypatch.setenv("PR_BODY", BYPASS)
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "src/a.jsx: da/no-tailwind-palette count rose 0 -> 1" in out
-
-
-@needs_eslint
-def test_exemption_growth_fails_when_base_has_no_suppressions_file(repo, capsys):
+def test_exemption_drift_fails_when_base_has_no_suppressions_file(repo, capsys):
     _write(repo, "tools/portal/src/a.jsx", 'export const b = "p-2";\n')
     base = _commit(repo)
     _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-white";\n')
@@ -414,7 +429,57 @@ def test_exemption_growth_fails_when_base_has_no_suppressions_file(repo, capsys)
     assert "does not exist at" in out
 
 
-# --- renames: the base text is linted under its OLD path ---
+@needs_eslint
+def test_a_missing_baseline_is_no_verdict(repo, capsys):
+    base = _base(repo, {})
+    (repo / cps.BASELINE_REL).unlink()
+    rc, out = _run(base, capsys)
+    assert rc == 2, out
+    assert "make eslint-suppressions" in out
+
+
+@pytest.mark.parametrize("text", ["{", "[]", '{"src/a.jsx": []}', '{"src/a.jsx": {}}',
+                                  '{"src/a.jsx": {"%s": []}}' % RULE,
+                                  '{"src/a.jsx": {"%s": "m"}}' % RULE,
+                                  '{"src/a.jsx": {"%s": [1]}}' % RULE,
+                                  # a path twice: JSON readers keep the last one silently
+                                  '{"src/a.jsx": {"%s": ["m"]}, "src/a.jsx": {"%s": ["n"]}}'
+                                  % (RULE, RULE)])
+@needs_eslint
+def test_a_malformed_baseline_is_no_verdict(repo, capsys, text):
+    base = _base(repo, {})
+    _write(repo, cps.BASELINE_REL, text)
+    rc, out = _run(base, capsys)
+    assert rc == 2, out
+    assert f"cannot read {cps.BASELINE_REL}" in out or f"{cps.BASELINE_REL}: not an object" in out
+
+
+# --- the PR description lets nothing through (#4887) ---
+
+BYPASS = ("Summary\n\nbypass-lint: palette-exemption\n"
+          "reason: the code preview is dark in both themes on purpose\n")
+
+
+@needs_eslint
+def test_a_pr_body_bypass_no_longer_lets_an_exemption_through(repo, capsys, monkeypatch):
+    base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const b = "p-2";\n'})
+    _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-white";\n')
+    monkeypatch.setenv("PR_BODY", BYPASS)
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "BYPASSED" not in out
+
+
+def test_the_pr_body_file_flag_is_gone(repo, capsys, tmp_path):
+    base = _base(repo, {})
+    body = tmp_path / "body.md"
+    body.write_text(BYPASS, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        cps.main(["--diff-base", base, "--pr-body-file", str(body)])
+    assert exc.value.code == 2
+
+
+# --- renames ---
 
 SMUGGLE = (DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-blue-700";\n'
            + BODY)
@@ -426,47 +491,50 @@ SMUGGLE = (DIRECTIVE + 'export const b = "bg-white text-red-500 bg-black text-bl
                          ids=["from-tests", "from-non-js-suffix"])
 def test_exemptions_renamed_into_scope_fail(repo, capsys, old):
     """At the base the old path was not linted, so its directive suppressed
-    nothing there: a pure rename (R100) into src/ adds 4 exemptions."""
-    base = _base(repo, {}, {old: SMUGGLE})
+    nothing there and the baseline has nothing for it: a pure rename (R100)
+    into src/ adds 4 exemptions."""
+    _write(repo, old, SMUGGLE)
+    _sync(repo, capsys)
+    assert _baseline(repo) == {}
+    base = _base(repo, {})
     _git(repo, "mv", old, "tools/portal/src/Smuggle.jsx")
     status = _git(repo, "diff", "--name-status", "-M", base, "--", "tools/portal")
     assert status.startswith("R100"), status
     rc, out = _run(base, capsys)
     assert rc == 1, out
-    assert "tools/portal/src/Smuggle.jsx: 0 -> 4 suppressed" in out
+    assert out.count("src/Smuggle.jsx: da/no-tailwind-palette exempted by a directive") == 4
 
 
 @needs_eslint
-def test_rename_within_scope_keeps_exemptions(repo, capsys):
-    base = _base(repo, {}, {"tools/portal/src/Old.jsx": SMUGGLE})
-    _git(repo, "mv", "tools/portal/src/Old.jsx", "tools/portal/src/New.jsx")
+def test_a_rename_within_scope_moves_the_baseline_key(repo, capsys):
+    base = _recorded(repo, capsys, SMUGGLE)
+    _git(repo, "mv", "tools/portal/src/a.jsx", "tools/portal/src/New.jsx")
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/New.jsx: da/no-tailwind-palette exempted by a directive" in out
+    assert "src/a.jsx: da/no-tailwind-palette in the baseline, no directive exempts it" in out
+    _sync(repo, capsys)
     rc, out = _run(base, capsys)
     assert rc == 0, out
-    assert "suppressed by" not in out
 
 
-# --- several rules (#4404): each counted and bypassed on its own ---
+# --- several rules (#4404): each counted on its own ---
 
-#: One offending line per ratcheted rule, and the lint-name that bypasses it.
+#: One offending line per ratcheted rule.
 OFFENDERS = {
-    "da/no-tailwind-palette": ('export const b = "bg-white";\n', "palette-exemption"),
-    "da/no-hardcoded-hex": ('export const c = "#abcdef";\n', "hex-exemption"),
-    "da/no-hardcoded-px": ("export const el = <div style={{ padding: '12px' }} />;\n", "px-exemption"),
-    "da/no-saturated-text-token": ("export const s = { color: 'var(--da-color-error)' };\n",
-                                   "text-token-exemption"),
+    "da/no-tailwind-palette": 'export const b = "bg-white";\n',
+    "da/no-hardcoded-hex": 'export const c = "#abcdef";\n',
+    "da/no-hardcoded-px": "export const el = <div style={{ padding: '12px' }} />;\n",
+    "da/no-saturated-text-token": "export const s = { color: 'var(--da-color-error)' };\n",
 }
 
 
 def test_offenders_cover_every_ratcheted_rule():
-    assert {r: b for r, (_, b) in OFFENDERS.items()} == cps.load_ratchet()
+    assert set(OFFENDERS) == cps.load_ratchet()
 
 
 def _directive(rule: str) -> str:
     return f"// eslint-disable-next-line {rule} -- deliberate on purpose\n"
-
-
-def _bypass(name: str) -> str:
-    return f"Summary\n\nbypass-lint: {name}\nreason: deliberate on purpose, reviewed\n"
 
 
 @needs_eslint
@@ -491,99 +559,55 @@ def test_a_drop_in_one_rule_does_not_pay_for_a_rise_in_another(repo, capsys):
 
 @needs_eslint
 @pytest.mark.parametrize("rule", sorted(OFFENDERS))
-def test_each_rule_new_exemption_fails_then_its_bypass_passes(repo, capsys, monkeypatch, rule):
-    line, name = OFFENDERS[rule]
+def test_each_rule_new_exemption_fails_then_its_baseline_passes(repo, capsys, rule):
     base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
-    _write(repo, "tools/portal/src/a.jsx", 'export const a = "p-2";\n' + _directive(rule) + line)
+    _write(repo, "tools/portal/src/a.jsx",
+           'export const a = "p-2";\n' + _directive(rule) + OFFENDERS[rule])
     rc, out = _run(base, capsys)
     assert rc == 1, out
-    assert f"{rule} reports suppressed by directives grew" in out
-    assert "tools/portal/src/a.jsx:3  -- deliberate on purpose (1 個)" in out
-    assert f"bypass-lint: {name}" in out
-    monkeypatch.setenv("PR_BODY", _bypass(name))
+    assert f"src/a.jsx: {rule} exempted by a directive, not in the baseline" in out
+    _sync(repo, capsys)
+    assert list(_baseline(repo)["src/a.jsx"]) == [rule]
     rc, out = _run(base, capsys)
     assert rc == 0, out
-    assert f"BYPASSED via PR body (bypass-lint: {name})" in out
-
-
-@needs_eslint
-@pytest.mark.parametrize("rule", sorted(r for r in OFFENDERS if r != RULE))
-def test_another_rules_bypass_does_not_pass(repo, capsys, monkeypatch, rule):
-    """`palette-exemption` vouches for palette exemptions only."""
-    line, _ = OFFENDERS[rule]
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
-    _write(repo, "tools/portal/src/a.jsx", 'export const a = "p-2";\n' + _directive(rule) + line)
-    monkeypatch.setenv("PR_BODY", _bypass("palette-exemption"))
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "BYPASSED" not in out
-
-
-@needs_eslint
-def test_two_rules_grown_need_both_bypasses(repo, capsys, monkeypatch):
-    hex_line, hex_name = OFFENDERS["da/no-hardcoded-hex"]
-    px_line, px_name = OFFENDERS["da/no-hardcoded-px"]
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
-    _write(repo, "tools/portal/src/a.jsx", 'export const a = "p-2";\n'
-           + _directive("da/no-hardcoded-hex") + hex_line
-           + _directive("da/no-hardcoded-px") + px_line)
-    monkeypatch.setenv("PR_BODY", _bypass(hex_name))
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "BYPASSED via PR body (bypass-lint: hex-exemption)" in out
-    assert "bypass-lint: px-exemption" in out
-    monkeypatch.setenv("PR_BODY", _bypass(hex_name) + "\n" + _bypass(px_name))
-    rc, out = _run(base, capsys)
-    assert rc == 0, out
-
-
-@needs_eslint
-@pytest.mark.parametrize("rule", sorted(r for r in OFFENDERS if r != RULE))
-@pytest.mark.parametrize("old", ["tools/portal/tests/fixtures-x/Smuggle.jsx",
-                                 "tools/portal/src/Smuggle.jsx.bak"],
-                         ids=["from-tests", "from-non-js-suffix"])
-def test_each_rule_exemptions_renamed_into_scope_fail(repo, capsys, rule, old):
-    """The #4435 shape for every rule: a pure rename (R100) of a file whose
-    directive suppressed nothing at the base adds its exemptions."""
-    line, _ = OFFENDERS[rule]
-    base = _base(repo, {}, {old: _directive(rule) + line + BODY})
-    _git(repo, "mv", old, "tools/portal/src/Smuggle.jsx")
-    status = _git(repo, "diff", "--name-status", "-M", base, "--", "tools/portal")
-    assert status.startswith("R100"), status
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert f"{rule} reports suppressed by directives grew" in out
-    assert "tools/portal/src/Smuggle.jsx: 0 -> 1 suppressed" in out
 
 
 # --- a rule the change introduces (not ratcheted at the base) ---
 
-def _base_ratchet(repo: Path, rules: list[str] | None) -> None:
-    """Rewrite (or, with None, delete) the base's ratchet-rules.json."""
+def _base_ratchet(repo: Path, rules: list[str] | None, *, legacy: bool = False) -> None:
+    """Rewrite (or, with None, delete) the base's ratchet-rules.json; legacy
+    writes the shape from before #4887 (``{rule: {"bypass": name}}``)."""
     p = repo / cps.RATCHET_REL
     if rules is None:
         p.unlink()
         return
-    full = json.loads(cps.RATCHET_JSON.read_text(encoding="utf-8"))
-    full["rules"] = {r: full["rules"][r] for r in rules}
-    p.write_text(json.dumps(full), encoding="utf-8")
+    body = {r: {"bypass": r.split("/")[1] + "-exemption"} for r in rules} if legacy else rules
+    p.write_text(json.dumps({"rules": body}), encoding="utf-8")
 
 
 @needs_eslint
-def test_a_rule_new_in_this_change_is_its_baseline(repo, capsys):
-    _base_ratchet(repo, [RULE])
-    line, _ = OFFENDERS["da/no-hardcoded-hex"]
+@pytest.mark.parametrize("legacy", [False, True], ids=["list", "pre-4887-dict"])
+def test_a_rule_new_in_this_change_is_its_baseline(repo, capsys, legacy):
+    _base_ratchet(repo, [RULE], legacy=legacy)
     base = _base(repo, {"src/a.jsx": 2}, {"tools/portal/src/a.jsx": 'export const a = "p-2";\n'})
     _write(repo, cps.RATCHET_REL, cps.RATCHET_JSON.read_text(encoding="utf-8"))
     _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
                                                              "da/no-hardcoded-hex": {"count": 5}}}))
-    _write(repo, "tools/portal/src/a.jsx",
-           'export const a = "p-2";\n' + _directive("da/no-hardcoded-hex") + line)
     rc, out = _run(base, capsys)
     assert rc == 0, out
     assert "note: da/no-hardcoded-hex is not ratcheted at" in out
     assert "its 5 suppression(s) are the baseline" in out
-    assert "the exemptions above are its baseline" in out
+
+
+@needs_eslint
+def test_a_pre_4887_base_still_compares_its_rules(repo, capsys):
+    _base_ratchet(repo, sorted(OFFENDERS), legacy=True)
+    base = _base(repo, {"src/a.jsx": {"da/no-hardcoded-px": {"count": 1}}})
+    _write(repo, cps.RATCHET_REL, cps.RATCHET_JSON.read_text(encoding="utf-8"))
+    _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {"da/no-hardcoded-px": {"count": 2}}}))
+    rc, out = _run(base, capsys)
+    assert rc == 1, out
+    assert "src/a.jsx: da/no-hardcoded-px count rose 1 -> 2" in out
 
 
 @needs_eslint
@@ -601,9 +625,11 @@ def test_a_base_without_ratchet_rules_still_compares_the_palette_rule(repo, caps
     assert "da/no-hardcoded-px count rose" not in out
 
 
-@pytest.mark.parametrize("text", ["{", "[]", '{"rules": {}}', '{"rules": {"no-x": {"bypass": "x"}}}',
-                                  '{"rules": {"da/a": {"bypass": "x"}, "da/b": {"bypass": "x"}}}',
-                                  '{"rules": {"da/a": {}}}'])
+@pytest.mark.parametrize("text", ["{", "[]", '{"rules": []}', '{"rules": ["no-x"]}',
+                                  '{"rules": ["da/a", "da/a"]}', '{"rules": [1]}',
+                                  '{"rules": {"da/a": {"bypass": "x"}}}'],
+                         ids=["truncated", "list", "empty", "not-da", "twice", "not-str",
+                              "pre-4887-dict-at-the-head"])
 def test_bad_ratchet_rules_is_no_verdict(repo, capsys, monkeypatch, tmp_path, text):
     base = _base(repo, {"src/a.jsx": 2})
     bad = tmp_path / "ratchet-rules.json"
@@ -619,73 +645,30 @@ def test_bad_ratchet_rules_is_no_verdict(repo, capsys, monkeypatch, tmp_path, te
 PX = "da/no-hardcoded-px"
 
 
-def _head_ratchet(monkeypatch, tmp_path, drop: str, add: dict | None = None) -> None:
+def _head_ratchet(monkeypatch, tmp_path, drop: str, add: list | None = None) -> None:
     """Point the head's ratchet-rules.json at a copy without ``drop`` (plus ``add``)."""
     full = json.loads(cps.RATCHET_JSON.read_text(encoding="utf-8"))
-    del full["rules"][drop]
-    full["rules"].update(add or {})
+    full["rules"] = [r for r in full["rules"] if r != drop] + (add or [])
     p = tmp_path / "head-ratchet-rules.json"
     p.write_text(json.dumps(full), encoding="utf-8")
     monkeypatch.setattr(cps, "RATCHET_JSON", p)
 
 
-def _remove_or_rename(repo, monkeypatch, tmp_path, kind: str) -> str:
-    """Base ratchets px with 3 suppressed reports; the head drops px from the
-    ratchet and its suppressions (remove), or moves both to a `-v2` key with
-    its own bypass name (rename). Returns the base sha."""
+@needs_eslint
+@pytest.mark.parametrize("kind", ["remove", "rename"])
+def test_removing_or_renaming_a_ratcheted_rule_is_a_note(repo, capsys, monkeypatch, tmp_path, kind):
+    """The ratchet-rules.json diff is what a reviewer approves (#4887)."""
     base = _base(repo, {"src/a.jsx": {RULE: {"count": 2}, PX: {"count": 3}}})
     if kind == "remove":
         _head_ratchet(monkeypatch, tmp_path, PX)
         _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2}}}))
     else:
-        _head_ratchet(monkeypatch, tmp_path, PX, {f"{PX}-v2": {"bypass": "px-v2-exemption"}})
+        _head_ratchet(monkeypatch, tmp_path, PX, [f"{PX}-v2"])
         _write(repo, cps.SUPPRESSIONS_REL, _supp({"src/a.jsx": {RULE: {"count": 2},
                                                                  f"{PX}-v2": {"count": 9}}}))
-    return base
-
-
-@needs_eslint
-@pytest.mark.parametrize("kind", ["remove", "rename"])
-def test_removing_or_renaming_a_ratcheted_rule_fails(repo, capsys, monkeypatch, tmp_path, kind):
-    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert f"{PX} is ratcheted at" in out
-    assert "bypass-lint: px-exemption" in out  # the base's name, the only way out
-
-
-@needs_eslint
-@pytest.mark.parametrize("kind", ["remove", "rename"])
-def test_removal_passes_only_with_the_base_rules_own_bypass(repo, capsys, monkeypatch, tmp_path, kind):
-    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
-    monkeypatch.setenv("PR_BODY", _bypass("px-exemption"))
     rc, out = _run(base, capsys)
     assert rc == 0, out
-    assert "BYPASSED via PR body (bypass-lint: px-exemption)" in out
-
-
-@needs_eslint
-@pytest.mark.parametrize("kind", ["remove", "rename"])
-@pytest.mark.parametrize("name", ["palette-exemption", "hex-exemption", "px-v2-exemption"])
-def test_another_bypass_does_not_pass_a_removal(repo, capsys, monkeypatch, tmp_path, kind, name):
-    """Another rule's name, or the name the rename gives itself at the head,
-    is not the base's px-exemption."""
-    base = _remove_or_rename(repo, monkeypatch, tmp_path, kind)
-    monkeypatch.setenv("PR_BODY", _bypass(name))
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-
-
-@needs_eslint
-def test_removing_the_palette_rule_from_a_legacy_base_fails(repo, capsys, monkeypatch, tmp_path):
-    """A base without ratchet-rules.json still ratchets the palette rule."""
-    _base_ratchet(repo, None)
-    base = _base(repo, {"src/a.jsx": 2})
-    _head_ratchet(monkeypatch, tmp_path, RULE)
-    _write(repo, cps.SUPPRESSIONS_REL, _supp({}))
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "bypass-lint: palette-exemption" in out
+    assert f"note: {PX} is ratcheted at" in out
 
 
 # --- per report, not per count (#4476): a swap within a file and rule ---
@@ -708,7 +691,7 @@ def test_swaps_cover_every_ratcheted_rule():
 def test_a_report_swapped_for_another_fails_at_the_same_count(repo, capsys, rule):
     """One report removed, a different one of the same rule added in the same
     file: the suppressions count does not move, the report does."""
-    line = OFFENDERS[rule][0]
+    line = OFFENDERS[rule]
     base = _base(repo, {"src/a.jsx": {rule: {"count": 1}}},
                  {"tools/portal/src/a.jsx": BODY + line})
     _write(repo, "tools/portal/src/a.jsx", SWAPS[rule] + BODY)
@@ -730,23 +713,10 @@ def test_the_message_names_the_new_value(repo, capsys):
 @needs_eslint
 def test_the_same_value_moved_within_the_file_passes(repo, capsys):
     """Known limit (ADR-013): a report keeps its message when it moves."""
-    line = OFFENDERS["da/no-hardcoded-hex"][0]
+    line = OFFENDERS["da/no-hardcoded-hex"]
     base = _base(repo, {"src/a.jsx": {"da/no-hardcoded-hex": {"count": 1}}},
                  {"tools/portal/src/a.jsx": line + BODY})
     _write(repo, "tools/portal/src/a.jsx", BODY + line)
-    rc, out = _run(base, capsys)
-    assert rc == 0, out
-
-
-@needs_eslint
-def test_a_value_swapped_on_an_exempted_line_is_exemption_growth(repo, capsys, monkeypatch):
-    base = _base(repo, {}, {"tools/portal/src/a.jsx": DIRECTIVE + 'export const b = "bg-white";\n'})
-    _write(repo, "tools/portal/src/a.jsx", DIRECTIVE + 'export const b = "bg-black";\n')
-    rc, out = _run(base, capsys)
-    assert rc == 1, out
-    assert "tools/portal/src/a.jsx: 1 -> 1 suppressed" in out
-    assert "not exempted at the base:" in out and "'bg-black'" in out
-    monkeypatch.setenv("PR_BODY", BYPASS)
     rc, out = _run(base, capsys)
     assert rc == 0, out
 

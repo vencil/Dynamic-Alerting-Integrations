@@ -171,13 +171,10 @@ jobs:
           hadolint --version
 
       - name: Run pre-commit hooks
-        # PR_BODY exposes the PR description body to the one lint that still
-        # reads a `bypass-lint:` block, the portal ESLint ratchet
-        # (docs/internal/lint-policy.md §4; being retired by #4887 — every
-        # other lint reads lint-exemptions.toml, §5). Empty on push events
-        # (not a PR) — bypass simply not applicable in that mode.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+        # No lint reads the PR description (#4887): exemptions live in
+        # lint-exemptions.toml, the portal ESLint ratchet's in
+        # tools/portal/eslint-directive-baseline.json
+        # (tests/lint/test_no_pr_body_exemption.py).
         run: |
           pre-commit run tool-map-check --all-files
           pre-commit run doc-map-check --all-files
@@ -255,8 +252,8 @@ jobs:
           pre-commit run bat-ascii-purity-check --all-files
           # #4292 / #4404: the portal design-token ratchet (ESLint da/* rules,
           # portal deps installed above) and its suppressions-vs-diff-base
-          # check. PR_BODY (set on the step) enables each rule's `bypass-lint:`
-          # name (ratchet-rules.json) for exemption growth (#4435).
+          # check. Directive exemptions are held to
+          # tools/portal/eslint-directive-baseline.json (#4887).
           pre-commit run portal-eslint --all-files
           pre-commit run eslint-suppressions-diff --all-files
           # #4783 W0.1: portal dead-code ratchet (knip from the portal deps
@@ -484,7 +481,7 @@ jobs:
           # otherwise build three up front).
           VIBE_TEST_GO_BINARIES: skip
         run: |
-          pip install pytest pathspec cmarkgfm -c requirements/ci-constraints.txt
+          pip install pytest pathspec -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
 
   lint-rule-packs:
@@ -1490,7 +1487,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.63.0-actionlint-1.7.12
+          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.64.0-actionlint-1.7.12
 
       # ⛔ VECTOR_VERSION must equal the version the chart actually DEPLOYS
       # (helm/vector values.yaml `image.tag` + Chart.yaml `appVersion`) and the
@@ -1502,9 +1499,9 @@ jobs:
       # bump them together (version + SHA-256 + the cache key above).
       - name: Install Vector
         run: |
-          VECTOR_VERSION=0.63.0
-          # Pinned SHA-256 of vector-0.63.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
-          VECTOR_SHA256=f55cdc13e8e1f6930ba7e812d7791e0aa443a4caf7e5d830eec4051030d4a52c
+          VECTOR_VERSION=0.64.0
+          # Pinned SHA-256 of vector-0.64.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
+          VECTOR_SHA256=d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b
           DL="$HOME/.cache/vibe-ci-downloads"
           mkdir -p "$DL"
           if [ ! -f "$DL/vector-${VECTOR_VERSION}.tgz" ]; then
@@ -1630,7 +1627,7 @@ jobs:
         # already installs it, but this job did not, and the wiring assertions live
         # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
         # rather than a silent skip.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
 
       # There is deliberately NO separate collect-only step before the real
       # run: it collected the same tree a second time (~30s of the job's
