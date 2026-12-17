@@ -8,7 +8,7 @@ purpose: |
   render once loading flipped false.
 
   Extracted from tenant-manager.jsx in PR-2d Phase 2 (#153). Owns
-  `modalRef` and the focus-trap useEffect. Returns the ref for the
+  `modalRef` and the focus-trap effects. Returns the ref for the
   caller to attach to the modal-content `<div ref={modalRef}>`.
 
   Closure dependencies (received via params):
@@ -27,18 +27,35 @@ purpose: |
   and screen-reader users return to where they were instead of being
   dropped at the top of the document. The restore is guarded: if the
   trigger unmounted while the modal was open it is skipped, never thrown.
+
+  Timing (#4928): focus and the Esc/Tab listener are set in a layout
+  effect, so they hold from the commit that shows the modal (a passive
+  effect left a window, after a lazy chunk resolved, in which Esc did
+  nothing); focus goes back in a passive cleanup, after the commit, where
+  React's own focus restore cannot undo it. Both follow open/closed, not
+  the modalType value.
 ---
 
-import { useRef, useEffect } from "react";  // TRK-233 ESM import
+import { useRef, useEffect, useLayoutEffect } from "react";  // TRK-233 ESM import
 
 function useModalFocusTrap(modalType, setModalType) {
   const modalRef = useRef(null);
+  const triggerRef = useRef(null);
+  // Both effects follow open/closed, not the value: switching from one modal
+  // type to another keeps the modal open, so neither re-runs (a re-run would
+  // let the old passive cleanup hand focus back to the trigger while open).
+  const open = Boolean(modalType);
 
-  useEffect(() => {
-    if (modalType && modalRef.current) {
+  // Focus and Esc: a layout effect, not useEffect (#4928). It runs in the
+  // same task as the commit that puts the modal on screen. A passive effect
+  // can run a task later (a render outside act(), such as a modal resolving
+  // from its lazy chunk), and in between the modal was visible while focus
+  // was still outside it and Esc did nothing.
+  useLayoutEffect(() => {
+    if (open && modalRef.current) {
       // Capture the trigger BEFORE we steal focus into the modal, so the
-      // cleanup can return focus to it on close (return-focus-on-close).
-      const trigger = document.activeElement;
+      // passive cleanup below can return focus to it on close.
+      triggerRef.current = document.activeElement;
       modalRef.current.focus();
       const handleKeyDown = (e) => {
         if (e.key === 'Escape') {
@@ -64,8 +81,17 @@ function useModalFocusTrap(modalType, setModalType) {
         }
       };
       document.addEventListener('keydown', handleKeyDown);
+      return () => document.removeEventListener('keydown', handleKeyDown);
+    }
+  }, [open]);
+
+  // Returning focus: a passive cleanup, after the commit. React saves the
+  // focused element before a commit and puts it back after (restoreSelection);
+  // a focus() from a layout cleanup runs inside that span and is undone.
+  useEffect(() => {
+    if (open) {
+      const trigger = triggerRef.current;
       return () => {
-        document.removeEventListener('keydown', handleKeyDown);
         // WCAG 2.4.3: return focus to the launching trigger. Guard for the
         // trigger having unmounted while the modal was open (e.g. the list
         // row that opened it got filtered away) — only refocus a real,
@@ -80,7 +106,7 @@ function useModalFocusTrap(modalType, setModalType) {
         }
       };
     }
-  }, [modalType]);
+  }, [open]);
 
   return modalRef;
 }
