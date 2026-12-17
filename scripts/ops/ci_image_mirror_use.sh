@@ -37,7 +37,8 @@ docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN" >/dev/nu
   || cannot_run "could not log docker in to ghcr.io"
 echo "CI_IMAGE_MIRROR=$mirror" >> "$GITHUB_ENV" || cannot_run "could not write GITHUB_ENV"
 
-hosts=(registry-1.docker.io index.docker.io auth.docker.io docker.io production.cloudflare.docker.com)
+hosts=(registry-1.docker.io index.docker.io auth.docker.io docker.io registry.hub.docker.com
+       production.cloudflare.docker.com)
 {
   echo "# ci_image_mirror_use.sh (#4917): Docker Hub is not reachable from this job"
   for h in "${hosts[@]}"; do
