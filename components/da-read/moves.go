@@ -19,7 +19,7 @@ import (
 // UnmarshalYAML / Validate of the config types both loaders decode into
 // (prometheus/common v0.71.0, alertmanager v0.34.1 — v0.34.2 leaves its
 // config package byte-identical — prometheus v0.315.0; re-read for common
-// v0.72.1 and prometheus v0.316.0, which add fields but no move) for
+// v0.72.1 and prometheus v0.316.0 and v0.317.0, which add fields but no move) for
 // a field set from another one and the source cleared:
 //
 //   - prometheus/common HTTPClientConfig.Validate (called by its
