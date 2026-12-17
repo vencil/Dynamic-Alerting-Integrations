@@ -80,6 +80,8 @@ describe('TenantManager — adding / removing a tenant points elsewhere', () => 
     fireEvent.click(await screen.findByRole('button', { name: 'Silent Mode YAML' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByTestId('mode-yaml').textContent).toContain('_silent_mode:');
+    // Press Esc once the dialog can take keys: focus has moved into it (#4928).
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
