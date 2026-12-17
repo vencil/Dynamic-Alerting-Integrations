@@ -145,7 +145,7 @@ scrape_configs:
         action: drop   # Drop pods without tenant label
 ```
 
-> Both patterns need the Service to carry `prometheus.io/scrape: "true"` and a `prometheus.io/port` naming the pod's port, plus list/watch on `endpointslices` and Prometheus ≥ 2.42 (see the prerequisites in [BYO Prometheus Integration](byo-prometheus-integration.en.md)). Services labelled `dynamic-alerting.io/scrape: platform` belong to a platform chart and are dropped: scraped here, their `job` would read `tenant-exporters` and platform alerts such as `up{job="threshold-exporter"}` would lose them.
+> Both patterns need the Service to carry `prometheus.io/scrape: "true"` and a `prometheus.io/port` naming the pod's port, plus list/watch on `endpointslices`; the `keepequal` action these relabels use exists from Prometheus 2.41 on. The Prometheus that loads the rule packs (the central one under central evaluation; under §8 edge evaluation, the edges too) needs Prometheus ≥ 2.42 (see the prerequisites in [BYO Prometheus Integration](byo-prometheus-integration.en.md)). Services labelled `dynamic-alerting.io/scrape: platform` belong to a platform chart and are dropped: scraped here, their `job` would read `tenant-exporters` and platform alerts such as `up{job="threshold-exporter"}` would lose them.
 
 ### 3.3 Applicable Exporters
 

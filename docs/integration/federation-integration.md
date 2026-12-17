@@ -149,7 +149,7 @@ scrape_configs:
         action: drop   # 丟棄沒有 tenant label 的 pod
 ```
 
-> 兩種模式都要 Service 帶 `prometheus.io/scrape: "true"` 與指向 pod port 的 `prometheus.io/port`，並需要 `endpointslices` 的 list／watch 權限與 Prometheus ≥ 2.42（見 [BYO Prometheus 整合](byo-prometheus-integration.md) 的前置條件）。帶 `dynamic-alerting.io/scrape: platform` 的是平台 chart 的 Service，要丟掉：被這裡抓到時 `job` 會變成 `tenant-exporters`，`up{job="threshold-exporter"}` 這類平台告警就找不到它。
+> 兩種模式都要 Service 帶 `prometheus.io/scrape: "true"` 與指向 pod port 的 `prometheus.io/port`，並需要 `endpointslices` 的 list／watch 權限；這段 relabel 用到的 `keepequal` 自 Prometheus 2.41 起才有。載入 rule pack 的那一台（中央評估時是中央 Prometheus，§8 邊緣評估時也包括邊緣）另需 Prometheus ≥ 2.42（見 [BYO Prometheus 整合](byo-prometheus-integration.md) 的前置條件）。帶 `dynamic-alerting.io/scrape: platform` 的是平台 chart 的 Service，要丟掉：被這裡抓到時 `job` 會變成 `tenant-exporters`，`up{job="threshold-exporter"}` 這類平台告警就找不到它。
 
 ### 3.3 適用的 Exporter
 

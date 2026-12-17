@@ -16,11 +16,14 @@ itself is the CI step.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(_REPO / "tests"))
+from _tree import repo_files  # noqa: E402
 _FLOOR_ENV = _REPO / "scripts" / "ops" / "prometheus-floor.env"
 _CHECK_SCRIPT = _REPO / "scripts" / "ops" / "check_rulepacks_prometheus_floor.sh"
 _CI_YML = _REPO / ".github" / "workflows" / "ci.yml"
@@ -74,7 +77,10 @@ def test_every_doc_claim_names_the_floor():
     version, _ = _floor()
     want = ".".join(version.split(".")[:2])
     wrong = []
-    for path in sorted((_REPO / "docs").rglob("*.md")):
+    # repo_files: tracked or untracked-not-ignored, so an ignored local draft
+    # under docs/ cannot turn this red.
+    docs = _REPO / "docs"
+    for path in sorted(p for p in repo_files(".md") if docs in p.parents):
         for got in _claims(path.read_text(encoding="utf-8")):
             if got != want:
                 wrong.append(f"{path.relative_to(_REPO)}: Prometheus ≥ {got}")
