@@ -202,11 +202,13 @@ class LintExemptions:
     every argument written literally: ``check_lint_exemptions.py`` reads the
     call sites with ``ast`` to learn each lint's name and declarations.
 
-    * ``scope="full"`` — the lint reads files whole and must call
-      :meth:`unmatched` (the checker asserts the call is in the same file).
-    * ``scope="diff"`` — the lint sees only added lines (in pre-commit at
-      least), so an entry cannot be judged against findings. Declare it for any
-      lint that has a diff mode, even if it also has ``--full-scan``.
+    * ``scope="full"`` — in every mode the lint reads some files whole, and
+      it must call :meth:`unmatched` with exactly those (the checker asserts
+      the call is in the same file). A lint whose diff mode still reads part
+      of its scope whole (codename-leak: the portal and help files) is
+      ``"full"``, passing only that part in diff mode.
+    * ``scope="diff"`` — in its default mode the lint reads no file whole,
+      only added lines, so an entry cannot be judged against findings.
 
     Whatever the scope, ``match`` must occur exactly once in the file (the
     checker enforces it), so an entry names one place, not a word.
