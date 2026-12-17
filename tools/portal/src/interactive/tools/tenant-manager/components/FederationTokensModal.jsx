@@ -195,7 +195,7 @@ function FederationTokensModal(props) {
     onClose();
   };
   // Esc calls the requestClose of the latest render (the hook reads it
-  // through a ref, #4928), so it sees the current token state.
+  // through a ref, #4928), so it calls the latest onClose prop.
   const modalRef = useModalFocusTrap(true, requestClose);
 
   // true when the answer was a 401 (handled here). apiFetch has already sent
