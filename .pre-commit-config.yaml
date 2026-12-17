@@ -607,9 +607,6 @@ repos:
         name: Portal ESLint suppressions never rise against the diff base
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
         language: python
-        # cmarkgfm is no longer read here; it leaves with parse_bypass_tag in
-        # #4887's last step (test_toolchain_pin_parity pins its closure).
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_eslint_suppressions\.py)$
 
