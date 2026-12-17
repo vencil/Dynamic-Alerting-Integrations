@@ -194,9 +194,9 @@ function FederationTokensModal(props) {
     }
     onClose();
   };
-  const requestCloseRef = useRef(requestClose);
-  requestCloseRef.current = requestClose;
-  const modalRef = useModalFocusTrap(true, () => requestCloseRef.current());
+  // Esc calls the requestClose of the latest render (the hook reads it
+  // through a ref, #4928), so it sees the current token state.
+  const modalRef = useModalFocusTrap(true, requestClose);
 
   // true when the answer was a 401 (handled here). apiFetch has already sent
   // the browser to sign in, unless the hold above (a one-time token on
