@@ -64,6 +64,16 @@ printf 'PYTHONIOENCODING=%s\\nPYTHONUTF8=%s\\n' \\
 cat "$STUB_LOG_SRC"
 """
 
+# Stands in for check_docs_site_loads.py, which the script runs on the site
+# the build wrote (#4918): it records that it ran and on what, then exits with
+# a caller-chosen code. The checker's own rules are tested in
+# tests/shared/test_docs_site_loads.py.
+_SITE_CHECK_STUB = """import os, sys
+with open(os.environ["SITE_CHECK_OUT"], "w", encoding="utf-8") as f:
+    f.write(" ".join(sys.argv[1:]))
+sys.exit(int(os.environ.get("SITE_CHECK_RC", "0")))
+"""
+
 _MINIMAL_MKDOCS_YML = b"""\
 # Minimal stand-in for the repo's mkdocs.yml. The script only reads it to
 # confirm anchor validation is still switched on before it trusts a debt figure.
@@ -96,20 +106,25 @@ class _Tree:
         self.ledger = root / "scripts" / "tools" / "lint" / "mkdocs-anchor-debt.txt"
         self.log = root / "run.log"
         self.env_seen = root / "stub-env.txt"
+        self.site_check = root / "scripts" / "tools" / "lint" / "check_docs_site_loads.py"
+        self.site_check_seen = root / "site-check-args.txt"
         self._bin = root / "bin"
 
     def build(self) -> None:
         self.script.parent.mkdir(parents=True, exist_ok=True)
         self._bin.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(_REAL_SCRIPT, self.script)
+        self.site_check.write_text(_SITE_CHECK_STUB, encoding="utf-8")
         (self.root / "mkdocs.yml").write_bytes(_MINIMAL_MKDOCS_YML)
         stub = self._bin / "mkdocs"
         stub.write_bytes(_STUB)
         os.chmod(stub, 0o755)
 
-    def run(self, log_bytes: bytes, *args: str) -> subprocess.CompletedProcess[bytes]:
+    def run(self, log_bytes: bytes, *args: str, site_check_rc: int = 0) -> subprocess.CompletedProcess[bytes]:
         (self.root / "build-output.bin").write_bytes(log_bytes)
         env = dict(os.environ)
+        env["SITE_CHECK_OUT"] = str(self.site_check_seen)
+        env["SITE_CHECK_RC"] = str(site_check_rc)
         env["PATH"] = str(self._bin) + os.pathsep + env.get("PATH", "")
         env["MKDOCS_LOG"] = str(self.log)
         env["STUB_LOG_SRC"] = str(self.root / "build-output.bin")
@@ -362,6 +377,20 @@ def test_committed_ledger_replayed_verbatim_passes(tree: _Tree) -> None:
     out = _out(proc)
     assert proc.returncode == 0, out
     assert "MKDOCS STRICT STATUS=PASS" in out, out
+
+
+@pytest.mark.parametrize("rc", [1, 2])
+def test_the_site_check_runs_on_the_built_site_and_its_rc_is_kept(tree: _Tree, rc: int) -> None:
+    """#4918: after a clean build the script runs check_docs_site_loads.py on
+    ./site, and a finding (1) or a caller error (2) fails the run with that rc."""
+    body = _REAL_LEDGER.read_bytes()
+    tree.ledger.write_bytes(body)
+    proc = tree.run(body, site_check_rc=rc)
+    out = _out(proc)
+    assert proc.returncode == rc, out
+    assert f"MKDOCS STRICT STATUS=FAIL SITE_LOADS=rc{rc}" in out, out
+    assert "MKDOCS STRICT STATUS=PASS" not in out, out
+    assert tree.site_check_seen.read_text(encoding="utf-8") == "site"
 
 
 def test_a_genuinely_new_anchor_problem_still_fails(tree: _Tree) -> None:
