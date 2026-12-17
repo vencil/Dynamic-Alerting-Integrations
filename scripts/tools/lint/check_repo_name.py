@@ -6,9 +6,10 @@ Scans source files for occurrences of the old/local workspace name
 name 'Dynamic-Alerting-Integrations' is used.
 
 Allowed exceptions:
-  - Docker/devcontainer paths like /workspaces/vibe-k8s-lab (local dev)
-  - Comments explicitly documenting the rename
-  - This script itself
+  - Docker/devcontainer paths like /workspaces/vibe-k8s-lab (local dev) and
+    the Kind cluster names (ALLOWED_PATTERNS)
+  - This script itself (SKIP_FILES)
+  - Anything else only through an entry in lint-exemptions.toml (below)
 
 Lint class: (b) per docs/internal/lint-policy.md (negative pattern +
 false-positive escape allowlist). Default scan scope: **diff-only** —
@@ -23,10 +24,10 @@ Usage:
     # Full repo scan (e.g., after merging large branch; --fix only works here)
     python3 scripts/tools/lint/check_repo_name.py --full-scan [--ci] [--fix]
 
-Bypass (per lint-policy.md §4):
-    Add to PR description body:
-        bypass-lint: repo-name
-        reason: <why this is legitimate, on this same line>
+Exemptions (lint-policy.md §5): a legitimate line is excused by an entry in
+lint-exemptions.toml with ``lint = "repo-name"``, the file's path and a
+``match`` that is a substring of the reported line, unique in the file.
+``--fix`` ignores entries: it rewrites every occurrence it finds.
 """
 import os
 import re
@@ -51,10 +52,9 @@ from _lint_helpers import (  # noqa: E402
     DiffScanError,
     diff_changed_paths,
     get_diff_added_lines,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -87,6 +87,9 @@ SKIP_DIRS = {
 # Files to skip (this script itself documents the wrong name)
 SKIP_FILES = {
     'check_repo_name.py',
+    # It quotes the text it excuses (an entry's match), so scanning it would
+    # make every entry for this lint a finding of its own (#4887).
+    'lint-exemptions.toml',
 }
 
 
@@ -158,6 +161,19 @@ def scan_file_diff(filepath, base):
     return violations
 
 
+def in_exemption_scope(rel):
+    """True when the repo-relative POSIX path *rel* is a file this lint
+    scans: both modes of :func:`iter_scan_targets` select with it, so an
+    exemption entry for any other path can never excuse a finding
+    (``check_lint_exemptions.py`` refuses it)."""
+    # git lists paths with '/' only; a backslash is part of a file name, not
+    # a separator (#2024).
+    parts = rel.split('/')
+    return (parts[-1] not in SKIP_FILES
+            and os.path.splitext(parts[-1])[1].lower() in SCAN_EXTENSIONS
+            and not any(p in SKIP_DIRS for p in parts[:-1]))
+
+
 def iter_scan_targets(full_scan, base):
     """Yield (filepath, rel_path) tuples for files to scan.
 
@@ -169,44 +185,22 @@ def iter_scan_targets(full_scan, base):
         for root, dirs, files in os.walk(REPO_ROOT):
             dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
             for fname in files:
-                if fname in SKIP_FILES:
-                    continue
-                ext = os.path.splitext(fname)[1].lower()
-                if ext not in SCAN_EXTENSIONS:
-                    continue
                 filepath = os.path.join(root, fname)
-                rel = os.path.relpath(filepath, REPO_ROOT)
+                rel = Path(os.path.relpath(filepath, REPO_ROOT)).as_posix()
+                if not in_exemption_scope(rel):
+                    continue
                 yield filepath, rel
     else:
         # Diff-only: ask git for changed files. A failed or timed-out git
         # raises DiffScanError (#1987) -- it must not end the walk as if no
         # file had changed.
         for rel in diff_changed_paths(base, REPO_ROOT):
-            fname = os.path.basename(rel)
-            if fname in SKIP_FILES:
-                continue
-            ext = os.path.splitext(fname)[1].lower()
-            if ext not in SCAN_EXTENSIONS:
-                continue
-            # Prune skipped directories. git lists paths with '/' only; a
-            # backslash is part of a file name, not a separator (#2024).
-            parts = rel.split('/')
-            if any(p in SKIP_DIRS for p in parts):
+            if not in_exemption_scope(rel):
                 continue
             filepath = os.path.join(REPO_ROOT, rel)
             if not os.path.isfile(filepath):  # deleted in diff
                 continue
             yield filepath, rel
-
-
-def _read_pr_body(pr_body_file):
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding='utf-8')
-        except (FileNotFoundError, PermissionError) as e:
-            print(f'WARN: cannot read --pr-body-file {pr_body_file}: {e}', file=sys.stderr)
-    return os.environ.get('PR_BODY') or None
 
 
 def main():
@@ -230,10 +224,6 @@ def main():
         '--diff-base', default=None,
         help='Override diff base (default: $LINT_DIFF_BASE / $GITHUB_BASE_REF / origin/main).'
     )
-    parser.add_argument(
-        '--pr-body-file', default=None,
-        help='Path to file containing PR body for bypass tag check.'
-    )
     args = parser.parse_args()
 
     # Before the import below: a caller error is named as one wherever the
@@ -254,6 +244,12 @@ def main():
 
 
 def _run(args):
+    try:
+        exemptions = LintExemptions('repo-name', scope='diff')
+    except ExemptionFileError as e:
+        print(f'ERROR: {e}', file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
     # Resolve scan mode
     if args.full_scan:
         scan_mode = 'full-repo'
@@ -300,6 +296,15 @@ def _run(args):
             violations = scan_file_full(filepath)
         else:
             violations = scan_file_diff(filepath, base)
+        if not args.fix:
+            kept = []
+            for line_num, line_text in violations:
+                ex = exemptions.exempt(rel_path, line_text)
+                if ex:
+                    print(f'  EXEMPT: {rel_path}:{line_num} — {ex.reason}')
+                else:
+                    kept.append((line_num, line_text))
+            violations = kept
         if violations:
             found.append((rel_path, violations))
     if fixes:
@@ -310,10 +315,6 @@ def _run(args):
         action = 'FIXED' if args.fix else 'ERROR'
         for line_num, line_text in violations:
             print(f'  {action}: {rel_path}:{line_num}: {line_text}')
-
-    # Bypass check (lint-policy.md §4)
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, 'repo-name')
 
     if total_violations == 0:
         print(f'OK no wrong repo name found (mode={scan_mode}). All URLs use {CORRECT_REPO}.')
@@ -327,14 +328,6 @@ def _run(args):
         print(f'  Replaced: {WRONG_REPO_URL} → {CORRECT_REPO_URL}')
         return EXIT_OK
 
-    if bypass_reason:
-        print(
-            f'\n⚠️  BYPASSED via PR body: {bypass_reason}\n'
-            f'   {total_violations} finding(s) above are author-acknowledged.\n'
-            f'   Reviewer must confirm bypass is justified.'
-        )
-        return EXIT_OK
-
     print(
         f'\n✗ Found {total_violations} occurrence(s) of wrong repo '
         f'name in {files_with_violations} file(s) (mode={scan_mode}).'
@@ -343,8 +336,9 @@ def _run(args):
     print(f'  Correct: {CORRECT_REPO_URL}')
     print(
         f'\n  Run with --full-scan --fix to auto-correct, or manually replace.'
-        f'\n  Or add to PR description (per lint-policy.md §4):'
-        + bypass_template('repo-name', 'why this is legitimate, on this same line')
+        '\n  If a line is legitimate, add an entry to lint-exemptions.toml'
+        '\n  (lint = "repo-name", path, match = text from the reported line that'
+        '\n  is unique in the file, reason). See docs/internal/lint-policy.md §5.'
     )
     if args.ci:
         return EXIT_VIOLATION

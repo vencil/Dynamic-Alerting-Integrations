@@ -383,6 +383,11 @@ func main() {
 	if err := writer.PruneCommitIndexes(); err != nil {
 		slog.Warn("could not prune leftover temporary commit indexes", "error", err)
 	}
+	// #1070: writeFileAtomic's temp files a killed process left beside the
+	// files it was replacing — conf.d on a PVC keeps them across restarts.
+	if err := writer.PruneAtomicTemps(); err != nil {
+		slog.Warn("could not prune leftover temp files of interrupted writes", "error", err)
+	}
 	// #1535 item 6: every tenant write samples HEAD before it reads or
 	// judges anything, so without a readable HEAD every write fails with
 	// 500 — say so once at startup rather than only per request.
@@ -487,6 +492,8 @@ func main() {
 	if metricDiscoverer == nil {
 		slog.Info("metric discovery disabled — set --federation-prometheus-url to enable")
 	}
+	// ADR-024 §1–§2 (#716): per-tenant version reconciliation, same backend.
+	versionProber := fedpolicy.NewVersionProber(*federationPrometheusURL)
 
 	// v2.6.0: Async task manager for batch operations
 	taskMgr := async.NewManager(4) // 4 worker goroutines
@@ -584,6 +591,7 @@ func main() {
 		FederationPolicy:   federationPolicyMgr,
 		AdmissionValidator: federationValidator,
 		MetricDiscoverer:   metricDiscoverer,
+		VersionProber:      versionProber,
 		Tasks:              taskMgr,
 		PRClient:           prClient,
 		PRTracker:          prTracker,

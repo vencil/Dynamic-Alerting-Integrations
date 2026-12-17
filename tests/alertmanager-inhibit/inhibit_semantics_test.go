@@ -360,11 +360,13 @@ func TestK8sTenantAgnosticInhibitSemantics(t *testing.T) {
 		"alertname": "Custom_rate__mysql_global_status_slow_queries__gt__w5m__for1m",
 		"severity":  "warning", "component": "custom", "tenant": tenantX,
 		"name": "slow-queries", "mode": "silent", "recipe": "rate",
+		"alert_source": "tenant",
 	}
 	customAlertOtherRecipeX := lset{
 		"alertname": "Custom_threshold__mysql_global_status_threads_connected__gt__w5m__for1m",
 		"severity":  "warning", "component": "custom", "tenant": tenantX,
 		"name": "conn-ceiling", "mode": "page", "recipe": "threshold",
+		"alert_source": "tenant",
 	}
 	// SAME recipe name, DIFFERENT tenant — the case that pins `tenant` in
 	// equal:[tenant,name]. Without it, dropping tenant from equal survives.
@@ -372,10 +374,12 @@ func TestK8sTenantAgnosticInhibitSemantics(t *testing.T) {
 		"alertname": "Custom_rate__mysql_global_status_slow_queries__gt__w5m__for1m",
 		"severity":  "warning", "component": "custom", "tenant": tenantY,
 		"name": "slow-queries", "mode": "silent", "recipe": "rate",
+		"alert_source": "tenant",
 	}
 	platformWarningX := lset{
 		"alertname": "MariaDBHighConnections",
 		"severity":  "warning", "tenant": tenantX, "metric_group": "mysql_connections",
+		"alert_source": "tenant",
 	}
 	silentWarnSentinelX := lset{
 		"alertname": "TenantSilentWarning",
@@ -384,13 +388,43 @@ func TestK8sTenantAgnosticInhibitSemantics(t *testing.T) {
 	platformCriticalX := lset{
 		"alertname": "MariaDBHighConnectionsCritical",
 		"severity":  "critical", "tenant": tenantX, "metric_group": "mysql_connections",
+		"alert_source": "tenant",
 	}
 	silentCritSentinelX := lset{
 		"alertname": "TenantSilentCritical",
 		"severity":  "none", "component": "sentinel", "tenant": tenantX,
 	}
 
+	// #1273: a platform alert that carries `tenant` (FederationGatewayBackendErrors
+	// gets it from `sum by (tenant)` at fire time) and a tenant alert with NO
+	// alert_source (a tenant's own rule, a migrate-rule copy).
+	platformTenantBearingX := lset{
+		"alertname": "FederationGatewayBackendErrors",
+		"severity":  "warning", "tenant": tenantX, "alert_source": "platform",
+	}
+	unlabelledTenantWarningX := lset{
+		"alertname": "TenantOwnRule",
+		"severity":  "warning", "tenant": tenantX,
+	}
+
 	run(t, rules, []check{
+		{
+			// The guard the Silent Mode target's alert_source matcher exists
+			// for: a tenant's switch must not mute the platform's own alert.
+			name: "silent_warning_does_not_touch_tenant_bearing_platform_alert",
+			src:  silentWarnSentinelX, tgt: platformTenantBearingX, want: false,
+			why: "alert_source!=\"platform\" keeps the platform's alerts out of a tenant's Silent Mode",
+		},
+		{
+			// #1273: the target reads "every alert but the platform's", not
+			// "alert_source=\"tenant\"" — a tenant alert written outside the
+			// shipped packs carries no alert_source and is still silenced.
+			// With the pre-#1273 `alert_source=""` the labelled pack alerts
+			// above turn red instead; with `="tenant"` this one does.
+			name: "silent_warning_suppresses_tenant_alert_without_alert_source",
+			src:  silentWarnSentinelX, tgt: unlabelledTenantWarningX, want: true,
+			why: "Silent Mode is the tenant's: an alert without the label is still the tenant's",
+		},
 		{
 			name: "custom_recipe_silent_suppresses_its_own_recipe",
 			src:  customSilentSentinelX, tgt: customAlertSameRecipeX, want: true,
@@ -456,6 +490,7 @@ func TestK8sTenantAgnosticInhibitSemantics(t *testing.T) {
 			src:  silentWarnSentinelX, tgt: lset{
 				"alertname": "MariaDBHighConnections",
 				"severity":  "warning", "tenant": tenantY, "metric_group": "mysql_connections",
+				"alert_source": "tenant",
 			}, want: false,
 			why: "one tenant's silent mode must not silence another's",
 		},

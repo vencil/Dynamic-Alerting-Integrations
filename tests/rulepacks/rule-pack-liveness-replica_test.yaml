@@ -49,6 +49,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -73,6 +74,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -131,6 +133,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               job: threshold-exporter
@@ -165,6 +168,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               job: threshold-exporter
@@ -199,6 +203,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -227,6 +232,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               job: threshold-exporter
@@ -296,6 +302,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               job: threshold-exporter
@@ -336,6 +343,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -374,6 +382,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -410,6 +419,7 @@ tests:
         alertname: TenantExporterReplicaDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               job: tenant-exporters
@@ -478,6 +488,7 @@ tests:
         alertname: TenantExporterAbsent
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               job: threshold-exporter

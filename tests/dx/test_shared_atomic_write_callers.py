@@ -186,7 +186,6 @@ def _setup_repo_name(mod, mp, root, target):
     mp.setattr(mod, "_line_violates", lambda line: True)
     mp.setattr(mod, "WRONG_REPO_URL", OLD.strip())
     mp.setattr(mod, "CORRECT_REPO_URL", NEW.strip())
-    mp.setattr(mod, "_read_pr_body", lambda path: "")
     return _argv_runner(mod, mp, ["check_repo_name.py", "--full-scan", "--fix"])
 
 

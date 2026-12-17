@@ -151,5 +151,6 @@ python3 scripts/tools/dx/waveform_score.py /tmp/<lib>-inject.json --tolerances t
 - [#1175](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1175) —— ⭐ Oracle/DB2 門檻告警出貨即休眠（沒有 `_defaults` 值）
 - [#1176](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1176) —— 文件所載門檻在忙碌工作負載上過度觸發 + deadlock／scale 校準
 - [#1177](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1177) —— Linux-on-K8s 覆蓋缺口（oomkill-restart、staleness、flapping）
+- [#4875](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4875) —— 時好時壞的故障（`shape_class: flap`）：每段都短於 `for:` 時計時器被重置；結果與漏接原因記在 `outcome-baseline.yaml`
 
 完整報告：[#948](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/948)（ADR-030 RFC SSOT）。

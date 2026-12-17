@@ -29,6 +29,7 @@ tests:
     alertname: TenantConfigEvent
     exp_alerts:
     - exp_labels:
+        alert_source: tenant
         maintenance: page
         severity: warning
         tenant: tenant-x
@@ -46,6 +47,7 @@ tests:
         owner: ""
         tier: ""
     - exp_labels:
+        alert_source: tenant
         maintenance: page
         severity: warning
         tenant: tenant-x
@@ -63,6 +65,7 @@ tests:
         owner: ""
         tier: ""
     - exp_labels:
+        alert_source: tenant
         maintenance: page
         severity: warning
         tenant: tenant-y
@@ -79,6 +82,7 @@ tests:
         owner: ""
         tier: ""
     - exp_labels:
+        alert_source: tenant
         maintenance: page
         severity: warning
         tenant: tenant-z

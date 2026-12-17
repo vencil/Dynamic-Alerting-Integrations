@@ -3,7 +3,8 @@
 # Apply:
 #   kubectl apply -f k8s/crd/examples/example-thresholdconfig.yaml
 #
-# The da-assembler-controller watches this and renders it to:
+# da-assembler (`make assembler-render CR=<this file>`, or `--once` against a
+# cluster) renders it to:
 #   config-dir/db-a/db-a.yaml   (spec.defaults, when set: config-dir/db-a/_defaults.yaml)
 #
 apiVersion: dynamicalerting.io/v1alpha1

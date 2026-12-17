@@ -18,7 +18,7 @@
 // higher of the two requirements.
 module github.com/vencil/dynamic-alerting/components/da-read
 
-go 1.26.11
+go 1.26.12
 
 // #2295, #3522: parse URLs as the prom/alertmanager release binaries do. Go
 // 1.26 made net/url refuse a second colon in an http(s) host
@@ -216,9 +216,9 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/goleak v1.3.0 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261113113407-e3970619a1a4 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect

@@ -1164,7 +1164,7 @@ func TestFullRouter_GetTenant(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
@@ -1191,7 +1191,7 @@ func TestFullRouter_GetTenant_Unauthorized(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	// No identity headers
@@ -1217,7 +1217,7 @@ func TestFullRouter_GetTenant_Forbidden(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, PathID)).
+	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
@@ -1393,6 +1393,60 @@ func TestMe_EmptyGroupsRendersAsArray(t *testing.T) {
 	}
 	if !strings.Contains(body, `"accessible_tenants":[]`) {
 		t.Errorf("expected accessible_tenants=[] in body; got: %s", body)
+	}
+}
+
+// TestMe_AccessScopeWire pins the #962 wire contract of
+// accessible_environments / accessible_domains: the keys are ALWAYS present
+// (no omitempty), ["*"] means "no restriction on this axis", [] means "no
+// access", and a restricted caller gets the exact sorted values. Before
+// #962 the first two cases both serialised as an absent key, so the portal
+// showed a zero-access caller as "all".
+func TestMe_AccessScopeWire(t *testing.T) {
+	t.Parallel()
+	const yaml = `
+groups:
+  - name: unrestricted
+    tenants: ["*"]
+    permissions: [read]
+  - name: scoped
+    tenants: ["*"]
+    environments: [staging, production]
+    domains: [finance]
+    permissions: [read]
+`
+	rbacMgr := newRBACManager(t, yaml)
+	tests := []struct {
+		name, groups string
+		wantEnv      string
+		wantDom      string
+	}{
+		{"unrestricted", "unrestricted", `"accessible_environments":["*"]`, `"accessible_domains":["*"]`},
+		{"zero access (no rule matches)", "nobody", `"accessible_environments":[]`, `"accessible_domains":[]`},
+		{"restricted", "scoped", `"accessible_environments":["production","staging"]`, `"accessible_domains":["finance"]`},
+		{"unrestricted wins over scoped", "scoped, unrestricted", `"accessible_environments":["*"]`, `"accessible_domains":["*"]`},
+	}
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequest("GET", "/api/v1/me", nil)
+			req.Header.Set("X-Forwarded-Email", "u@example.com")
+			req.Header.Set("X-Forwarded-Groups", tt.groups)
+			w := httptest.NewRecorder()
+			wrapped := rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.MiddlewareAuthenticated()(Me(&Deps{RBAC: rbacMgr})))
+			wrapped.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
+			}
+			body := w.Body.String()
+			if !strings.Contains(body, tt.wantEnv) {
+				t.Errorf("want %s in body; got: %s", tt.wantEnv, body)
+			}
+			if !strings.Contains(body, tt.wantDom) {
+				t.Errorf("want %s in body; got: %s", tt.wantDom, body)
+			}
+		})
 	}
 }
 

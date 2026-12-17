@@ -445,7 +445,8 @@ def assert_watchdog_inhibit_immunity(inhibit_rules: list[dict] | None) -> None:
 # switch: a tenant sets `_silent_mode` in its own config and the sentinel fires.
 # Its inhibit target is severity + tenant=~".+", which is fine for tenant alerts
 # — but THREE platform self-monitoring alerts also carry a `tenant` label and are
-# severity=warning, so before the `alert_source=""` matcher was added a tenant
+# severity=warning, so before the alert_source exclusion was added to its target
+# (`alert_source=""`; `alert_source!="platform"` since #1273) a tenant
 # could mute the platform's own failure alerts. Two of the three
 # (FederationRejectionRateAnomaly, FederationGatewayBackendErrors) get `tenant`
 # from their expr's `sum by (tenant)`, i.e. only at fire time — reading the rule
@@ -885,9 +886,10 @@ def assert_platform_alerts_not_tenant_silenceable(
         "Platform-alert silencing invariant violated: tenant-triggered inhibit "
         f"rule(s) would suppress a platform self-monitoring alert ({details}). A "
         "tenant must not be able to mute the platform's own failure alerts. Fix: "
-        f'add `{PLATFORM_ALERT_SOURCE_LABEL}=""` to target_matchers (a missing '
-        "label equals the empty string in Alertmanager, so tenant alerts still "
-        "match while platform alerts are excluded), or narrow the target.")
+        f'add `{PLATFORM_ALERT_SOURCE_LABEL}!="{PLATFORM_ALERT_SOURCE_VALUE}"` to '
+        "target_matchers (tenant alerts carry alert_source=\"tenant\" or no "
+        "alert_source at all, and both still match while platform alerts are "
+        "excluded), or narrow the target.")
 
 
 class PlatformProbeSetUnverifiable(Exception):

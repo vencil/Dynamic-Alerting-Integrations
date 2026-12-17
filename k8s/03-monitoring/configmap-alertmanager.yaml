@@ -208,16 +208,20 @@ data:
       # RejectionRateAnomaly and FederationGatewayBackendErrors via their expr's
       # `sum by (tenant)`, so the label exists only at fire time and is invisible
       # in the rule's `labels:` block) and all three are severity=warning. Without
-      # the `alert_source=""` matcher below they land squarely inside the warning
-      # target, so a tenant flipping `_silent_mode` once would MUTE the platform's
-      # own failure alerts — including FederationGatewayBackendErrors, whose own
-      # annotation says the fault is the platform's, not the tenant's.
+      # the `alert_source!="platform"` matcher below they land squarely inside the
+      # warning target, so a tenant flipping `_silent_mode` once would MUTE the
+      # platform's own failure alerts — including FederationGatewayBackendErrors,
+      # whose own annotation says the fault is the platform's, not the tenant's.
       #
-      # `alert_source=""` reads as "only alerts that carry NO platform marker":
-      # Alertmanager treats a missing label as the empty string, so tenant alerts
-      # (no such label) still match, while the platform alerts that carry
-      # alert_source="platform" are excluded. Watchdog is unaffected either way —
-      # severity=none never matched the warning/critical targets.
+      # `alert_source!="platform"` reads as "every alert but the platform's":
+      # the shipped tenant packs' alerts carry alert_source="tenant" (#1273) and
+      # match, an alert with no such label (a tenant's own rule, a migrate-rule
+      # copy — Alertmanager reads a missing label as "") still matches, and only
+      # the platform alerts that carry alert_source="platform" are excluded. ⛔ It
+      # was `alert_source=""` until #1273; that spelling now matches NO shipped
+      # tenant alert, i.e. Silent Mode would silence nothing — a base config that
+      # still carries it must be updated (see the #1273 changelog). Watchdog is
+      # unaffected either way — severity=none never matched the targets.
       #
       # ⛔ Silent Mode stays TENANT-WIDE: `equal` is [tenant], never da_cluster.
       # A sentinel is computed from threshold-exporter series, so the da_cluster
@@ -231,8 +235,8 @@ data:
       # CustomRecipeSilent rule below are already immune for structural reasons:
       # the dedup target requires metric_group=~".+" and ZERO platform alerts
       # carry metric_group; CustomRecipeSilent targets component="custom" and no
-      # platform alert carries component. Adding alert_source="" there would be
-      # inert noise, and the dedup rule is REGENERATED from conf.d anyway.
+      # platform alert carries component. Adding alert_source!="platform" there
+      # would be inert noise, and the dedup rule is REGENERATED from conf.d anyway.
       #
       # ⛔ #4355: every source here carries `da_migrated=""`. A migrated alert
       # (migrate-rule's copy of a legacy rule, `da_migrated="true"`) keeps the
@@ -260,7 +264,7 @@ data:
         target_matchers:
           - severity="warning"
           - tenant=~".+"
-          - alert_source=""
+          - alert_source!="platform"
         equal: ["tenant"]
 
       # v1.2.0 Silent Mode: 壓制 critical 通知
@@ -272,7 +276,7 @@ data:
         target_matchers:
           - severity="critical"
           - tenant=~".+"
-          - alert_source=""
+          - alert_source!="platform"
         equal: ["tenant"]
 
       # v2.9.0 #741 S7/S8: per-recipe Custom Alert silent mode.

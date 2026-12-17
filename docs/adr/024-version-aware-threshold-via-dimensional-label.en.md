@@ -87,6 +87,7 @@ The alert rule `make custom-alerts-compile` generates from the same conf.d (exce
     labels:
       severity: warning
       maintenance: mute
+      alert_source: tenant
       tenant: '{{ $labels.tenant }}'
       recipe: threshold
       component: custom

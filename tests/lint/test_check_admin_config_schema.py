@@ -49,6 +49,7 @@ from check_admin_config_schema import (  # noqa: E402
     SCHEMA_MAP,
     _CallerError,
     _Readers,
+    _validate_doc,
     claim_declaration,
     config_check,
     embedded_source_for,
@@ -666,6 +667,41 @@ class TestParserParity:
                    "domain_policies:\n  finance:\n    constraints:\n"
                    "      max_repeat_interval: 1.5h\n")
         assert validate_file(p, domain_policy_schema, jsonschema, _readers()) == []
+
+
+# --- a literal "*" environment / domain: both readers refuse it ------------
+
+class TestWildcardMetadataParity:
+    """`environments` / `domains` are exact-match, and "all" is spelled by
+    omitting the field, so a literal "*" is refused. The rule lives in two
+    places, tenant-api's validateRule and rbac.schema.json; validate_file
+    stops at the parser's refusal, so the schema side is fed the decoded
+    document directly. Either side dropping the rule turns this red."""
+
+    @pytest.mark.parametrize("field", ["environments", "domains"])
+    def test_parser_refuses_literal_star(self, tmp, rbac_schema, field):
+        p = _write(tmp, "_rbac.yaml",
+                   f"groups:\n  - name: x\n    tenants: [\"*\"]\n"
+                   f"    permissions: [read]\n    {field}: [\"*\"]\n")
+        viol = validate_file(p, rbac_schema, jsonschema, _readers())
+        assert any("tenant-api refuses it" in v and f'{field} contains "*"' in v
+                   for v in viol), viol
+
+    @pytest.mark.parametrize("field", ["environments", "domains"])
+    def test_schema_refuses_literal_star(self, rbac_schema, field):
+        doc = {"groups": [{"name": "x", "tenants": ["*"],
+                           "permissions": ["read"], field: ["*"]}]}
+        assert _validate_doc(doc, "_rbac.yaml", rbac_schema, jsonschema) != []
+
+    @pytest.mark.parametrize("field", ["environments", "domains"])
+    def test_both_accept_an_exact_value(self, tmp, rbac_schema, field):
+        p = _write(tmp, "_rbac.yaml",
+                   f"groups:\n  - name: x\n    tenants: [\"*\"]\n"
+                   f"    permissions: [read]\n    {field}: [production]\n")
+        assert validate_file(p, rbac_schema, jsonschema, _readers()) == []
+        doc = {"groups": [{"name": "x", "tenants": ["*"],
+                           "permissions": ["read"], field: ["production"]}]}
+        assert _validate_doc(doc, "_rbac.yaml", rbac_schema, jsonschema) == []
 
 
 # --- domain-policy negatives (this schema is the SOLE guard there) ---------

@@ -429,7 +429,12 @@ def build_failopen_query(lookback_s: int, settle_s: int) -> str:
 #
 #   reload failed → could not read it;  the PREVIOUS set is still enforced
 #   rejected      → read and refused it; the PREVIOUS set is still enforced
-#   missing       → the file is gone;    the set is EMPTY, nothing is enforced
+#   missing       → the file is gone;    the ADR-028 attack shape. Posture per
+#                   the gateway's revokedSet.onMissing (#996): the last loaded
+#                   set is kept (default `keep`, and `deny` once loaded), the
+#                   set is EMPTY (`allow`, or a worker that never loaded one),
+#                   or every request is refused (`deny` before any load). The
+#                   rest of the line names which; the gauge counts all of them.
 #
 # No literal here may be a substring of another, in either direction, or one
 # query would count another's rows and an incident responder would read the
@@ -458,13 +463,16 @@ GATEWAY_PREFLIGHT_APP = "federation-store-preflight"
 def build_missing_query(lookback_s: int, settle_s: int) -> str:
     """LogsQL for the gateway reporting the revoked-set file is ABSENT (#1236).
 
-    The one path that CLEARS the enforcement plane. The other two warnings leave
-    the previously loaded set in force, so they are staleness signals; this one
-    means the gateway is checking every token against an EMPTY set and honouring
-    all of them until their TTL — ADR-028 §相鄰破口 names deleting/unmounting the
-    projected key as the attack, and until #1236 the gateway said nothing at all
-    when it happened (the missing branch returns normally from inside the pcall,
-    so neither existing warning fires).
+    ADR-028 §相鄰破口 names deleting/unmounting the projected key as the attack,
+    and until #1236 the gateway said nothing at all when it happened (the
+    missing branch returns normally from inside the pcall, so neither existing
+    warning fires). Until #996 this was also the one path that CLEARED the
+    enforcement plane. Since #996 the gateway's default (`revokedSet.onMissing:
+    keep`) holds the last loaded set instead, so the row usually means "frozen,
+    and the file is gone"; it still means EMPTY under `onMissing: allow` and on
+    a worker that never loaded a set (a pod started into a missing file — the
+    shape of the namespace misconfiguration, #1313). The gateway emits the
+    phrase in every mode; the posture is in the rest of the line.
 
     Same window as the other two gateway queries — all three ask "what did the
     gateway say in the recent past". Source-qualified on ``log_type`` + ``app``
@@ -611,7 +619,7 @@ class Metrics:
             "# HELP federation_gateway_revoked_set_reload_rejected Gateway reload-refusal warnings in the window, read back off the gateway's own log stream (enforcement-plane self-report; #1235).",
             "# TYPE federation_gateway_revoked_set_reload_rejected gauge",
             f"federation_gateway_revoked_set_reload_rejected {self.gateway_reload_rejected}",
-            "# HELP federation_gateway_revoked_set_missing Gateway reports the revoked-set file is ABSENT, so it is enforcing an EMPTY set and honouring every revoked token until its TTL. Unlike the two staleness gauges, this is the enforcement plane being open, not frozen (#1236).",
+            "# HELP federation_gateway_revoked_set_missing Gateway reports the revoked-set file is ABSENT (#1236). By default (revokedSet.onMissing=keep, #996) a worker that had loaded a set keeps enforcing it, frozen; a worker that never loaded one, or onMissing=allow, enforces an EMPTY set and honours every revoked token until its TTL.",
             "# TYPE federation_gateway_revoked_set_missing gauge",
             f"federation_gateway_revoked_set_missing {self.gateway_revoked_set_missing}",
         ]

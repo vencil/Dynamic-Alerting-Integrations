@@ -154,6 +154,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Elasticsearch cluster RED on {{ $labels.tenant }}"
@@ -173,6 +174,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Elasticsearch cluster YELLOW on {{ $labels.tenant }}"
@@ -198,6 +200,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_heap_usage_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -225,6 +228,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_heap_usage_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -251,6 +255,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_disk_usage_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -278,6 +283,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_disk_usage_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -304,6 +310,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_search_latency_ms"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -331,6 +338,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_search_latency_ms"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -353,6 +361,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Elasticsearch has unassigned shards on {{ $labels.tenant }}"
@@ -378,6 +387,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_pending_tasks"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -405,6 +415,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "es_pending_tasks"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -446,6 +457,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

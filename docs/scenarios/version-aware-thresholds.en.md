@@ -16,7 +16,7 @@ lang: en
 
 | You are | Read |
 |---|---|
-| **Tenant / app team** (want a version-specific threshold) | §1–§4: declaration syntax, rolling behavior, dynamic fallback, ⛔ scope |
+| **Tenant / app team** (want a version-specific threshold) | §1–§5: declaration syntax, rolling behavior, dynamic fallback, ⛔ scope, checking it takes effect |
 | **Platform operator / SRE** (got a `VersionAwareThresholdInert` alert, or making the feature work) | [§For Platform Operators](#for-platform-operators-ksm-allowlist-remediation): KSM allowlist remediation |
 
 ---
@@ -52,10 +52,39 @@ Which metrics accept a `version` label is declared by the platform under `dimens
 - ✅ `container_cpu`, `container_memory`
 - ❌ any other metric with `{version="..."}` is **not served**. Most (`redis_*`, `pg_*`, `mysql_*`, …) have rules that do not group by `version`, so the value would never apply per version; `container_cpu_throttle`'s rules do group and match by `version`, but it declares no `version` dimension, so it serves no version rows either and always takes the `version="default"` threshold. The shared verdict reads it as `unread` (`no_row`), and the tenant-api refuses the write — except a key written `disable`, reported `disable_noop` (a warning), and a key a Policy-as-Code rule names, which reads `read`; neither is served either.
 
-> **Silent-inert risk (you must know this)**: version-awareness relies on kube-state-metrics exposing the pod's version label. **If the platform's KSM does not enable the matching allowlist, the version thresholds you declare silently do nothing** (every pod is treated as `default`, your tightened v2 threshold never applies), and **you get no direct feedback on your side**. So:
+> **Silent-inert risk (you must know this)**: version-awareness relies on kube-state-metrics exposing the pod's version label. **If the platform's KSM does not enable the matching allowlist, the version thresholds you declare silently do nothing** (every pod is treated as `default`, your tightened v2 threshold never applies), and **no alert tells you** (check it yourself with the endpoint in §5). So:
 >
 > 1. Before adopting version thresholds for the first time, **confirm with the platform team that KSM is configured** (see the platform section below).
 > 2. The platform side has a runtime safety net — the `VersionAwareThresholdInert` alert notifies the platform team on misconfiguration. It reads the container CPU version thresholds only: with a version threshold set for memory alone, a misconfiguration raises no such alert.
+
+## 5. How a tenant checks whether its version thresholds take effect
+
+`GET /api/v1/tenants/{id}/versions` (read permission on the tenant is enough; the deployment must set `--federation-prometheus-url`, otherwise 503) answers three things: which of your version thresholds are actually served, which versions your pods run right now, and whether the version data exists at all. It returns version strings and a reason code only, never samples.
+
+```json
+{
+  "metrics":  ["container_cpu"],
+  "declared": ["v2", "v3"],
+  "observed": ["v1", "v2"],
+  "orphaned": ["v3"],
+  "missing":  ["v1"],
+  "version_data": "present",
+  "truncated": false
+}
+```
+
+- `declared`: the versions of the version thresholds the exporter **actually serves** (read from Prometheus's `user_threshold`, not by re-reading conf.d). A key written in your config but absent here does not take effect; `not_served` of `GET /api/v1/tenants/{id}/effective` says why.
+- `observed`: the versions your pods carry right now, taken from the series the version-aware alert itself compares; pods without a version label are left out (they use the default threshold).
+- `orphaned`: versions with a threshold but no running pod (usually an old threshold left after an upgrade). `missing`: running versions without a threshold of their own (they fall back to default, which may be what you want; always empty when you declare no version threshold at all).
+- `version_data` decides whether those two can be read. `orphaned` / `missing` are computed only for `present`; otherwise both are `[]` — do not read that as "no orphans":
+
+| `version_data` | Meaning | What to do |
+|---|---|---|
+| `present` | at least one pod carries a version label | read `orphaned` / `missing` |
+| `no_pods` | no pod series for this tenant right now | check the workload runs and its namespace matches |
+| `pod_labels_absent` | pods run, but kube-state-metrics sends no pod labels (allowlist off) | ask the platform team, see the platform section below; **none** of your version thresholds apply |
+| `pods_unversioned` | pod labels arrive, but no pod carries `app.kubernetes.io/version` (or the allowlist leaves that label out) | add `app.kubernetes.io/version` to the pod template; if it stays, ask the platform to check the allowlist |
+| `prometheus_unavailable` | a Prometheus query failed | retry later; every list is then empty and means nothing |
 
 ---
 

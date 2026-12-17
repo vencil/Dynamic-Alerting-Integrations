@@ -56,14 +56,12 @@ already effectively **diff-aware** via pre-commit's ``files:`` filter
   gitignored files.
 * Explicit paths → scan those (pre-commit pass-through)
 
-Bypass (per lint-policy.md §4):
-    Add to PR description body:
-        bypass-lint: bat-ascii-purity
-        reason: <why this is legitimate, on this same line>
+No exemptions: a byte cmd.exe misparses breaks the script whoever approved
+it, so this lint reads no entries from lint-exemptions.toml.
 
 Exit codes
 ----------
-0 = all files OK (or bypass matched)
+0 = all files OK
 1 = one or more .bat files have violations
 2 = diff base ref missing — fix CI workflow's fetch-depth or base ref —
     or `git diff` against the base failed / timed out (never reported as OK)
@@ -83,8 +81,6 @@ from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     DiffScanError,
     diff_changed_paths,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
 
@@ -157,16 +153,6 @@ def scan_bat(path: Path) -> list[str]:
     return violations
 
 
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
 def _diff_changed_bats(repo: Path, base: str) -> list[Path]:
     """Return .bat files under scripts/ops/ changed in current diff vs base.
 
@@ -207,10 +193,6 @@ def main() -> int:
     parser.add_argument(
         "--diff-base", default=None,
         help="Override diff base (default: $LINT_DIFF_BASE / $GITHUB_BASE_REF / origin/main).",
-    )
-    parser.add_argument(
-        "--pr-body-file", default=None,
-        help="Path to file containing PR body for bypass tag check.",
     )
     args = parser.parse_args()
 
@@ -266,10 +248,6 @@ def main() -> int:
     if not all_violations:
         return EXIT_OK
 
-    # Bypass check (lint-policy.md §4)
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, "bat-ascii-purity")
-
     print(
         "[check_bat_ascii_purity] FAIL: pitfall #45 rule violated in "
         f"{len(filtered)} file(s) under scripts/ops/ (mode={scan_mode})",
@@ -277,15 +255,6 @@ def main() -> int:
     )
     for line in all_violations:
         print(line, file=sys.stderr)
-
-    if bypass_reason:
-        print(
-            f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {len(all_violations)} finding(s) above are author-acknowledged.\n"
-            f"   Reviewer must confirm bypass is justified.",
-            file=sys.stderr,
-        )
-        return EXIT_OK
 
     print(
         "\n  Fix:\n"
@@ -301,9 +270,7 @@ def main() -> int:
         "  byte >= 0x80 corrupts parser state on downstream lines, silently\n"
         "  breaking @echo off / setlocal / goto.\n"
         "\n  See docs/internal/windows-mcp-playbook.md pitfall #45 for the\n"
-        "  full byte-level analysis + dogfood proof.\n"
-        "  Or add to PR description (per lint-policy.md §4):"
-        + bypass_template("bat-ascii-purity", "why this is legitimate, on this same line"),
+        "  full byte-level analysis + dogfood proof.",
         file=sys.stderr,
     )
     return EXIT_VIOLATION

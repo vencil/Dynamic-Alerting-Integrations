@@ -59,6 +59,7 @@ tests:
         alertname: CustomRecipeDiskInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -142,6 +143,7 @@ tests:
         alertname: CustomRecipeDiskInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -172,6 +174,7 @@ tests:
         alertname: CustomRecipeDiskInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -240,6 +243,7 @@ tests:
         alertname: CustomRecipeDiskInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -289,6 +293,7 @@ tests:
         alertname: CustomRecipeDiskInert
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
