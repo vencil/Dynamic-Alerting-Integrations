@@ -71,26 +71,26 @@ def test_a_page_without_the_stub_after_mermaid_fails(tmp_path: Path, page: str) 
     assert findings and all(f.startswith("404.html: ") for f in findings), findings
 
 
-def _material_analytics() -> str:
-    """What the pinned Material writes for extra.analytics: an inline script
-    that builds the googletagmanager <script> at run time (no tag to see)."""
-    import jinja2
-    import material
-    partials = Path(material.__file__).parent / "templates"
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(partials)))
-    html = env.get_template("partials/integrations/analytics/google.html").render(
-        config={"extra": {"analytics": {"provider": "google", "property": "G-X"}}})
-    assert "googletagmanager" in html and "<script src" not in html, html
-    return html
+# What Material 9.7.7 writes for extra.analytics
+# (partials/integrations/analytics/google.html, trimmed): an inline script that
+# builds the googletagmanager <script> at run time, so no tag names the URL.
+# The Python Tests job does not install Material; the real build is what the
+# strict check reads, so this only has to keep the shape.
+MATERIAL_ANALYTICS = (
+    '<script id="__analytics">function __md_analytics(){function e(){dataLayer.push(arguments)}'
+    'window.dataLayer=window.dataLayer||[],e("js",new Date),e("config","G-X");'
+    'var t=document.createElement("script");t.async=!0,'
+    't.src="https://www.googletagmanager.com/gtag/js?id=G-X",'
+    'document.getElementById("__analytics").insertAdjacentElement("afterEnd",t)}</script>'
+)
 
 
 @pytest.mark.parametrize("inline", [
-    pytest.param(None, id="material-analytics"),
+    pytest.param(MATERIAL_ANALYTICS, id="material-analytics"),
     '<script>var s=document.createElement("script");s.src="https://cdn.example.com/x.js"</script>',
     "<script type='module'>import x from 'https://esm.example/x.js'</script>",
 ])
-def test_an_inline_script_that_names_a_host_fails(tmp_path: Path, inline: str | None) -> None:
-    inline = _material_analytics() if inline is None else inline
+def test_an_inline_script_that_names_a_host_fails(tmp_path: Path, inline: str) -> None:
     site = _site(tmp_path, {"index.html": PAGE, "a/index.html": PAGE.replace("</body>", inline + "</body>")})
     findings = c.check_site(site)
     assert findings and all(f.startswith("a/index.html: an inline script names ") for f in findings), findings

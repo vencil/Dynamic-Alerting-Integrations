@@ -30,7 +30,7 @@ into every page, not only what the docs sources say. Four rules:
 Not covered: pages not built from the theme (docs/assets/jsx-loader.html,
 docs/interactive/) are scanned by rule 1 but have no stub to check; what the
 theme loads through a URL it builds at run time. The site is served by GitHub
-Pages, which sets no Content-Security-Policy (#4918 item 1, option C, is
+Pages, which sends no CSP header (#4918 item 1, option C, is
 deferred).
 
 Usage:   python3 scripts/tools/lint/check_docs_site_loads.py [SITE_DIR]

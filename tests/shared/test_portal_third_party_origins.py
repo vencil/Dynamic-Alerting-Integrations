@@ -28,7 +28,8 @@ unless the file is listed in ``_CSP_MENTION_EXEMPT`` with its reason.
 The rest is early warning, not the boundary, and is not complete:
 
 * nothing names unpkg (the bare host, so concatenation and JSON escaping
-  are caught);
+  are caught), except the files in ``_UNPKG_MENTION_EXEMPT``, each with its
+  reason;
 * a scan of the load sites it can recognise (``src``/``href``/``data`` on
   loading elements, ``@import``/``url()``, ``import()``, ``import from``,
   a call whose first argument is the URL, to a name in
@@ -247,12 +248,32 @@ _TEXT_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx",
                   ".py", ".go", ".toml", ".txt", "Dockerfile", "Makefile")
 
 
+# Files that name the host to WATCH for it, never to load from it. Exact paths,
+# so a new file has to come here with its reason; an entry that stops naming
+# unpkg fails below, so the list cannot outlive its reason.
+_UNPKG_MENTION_EXEMPT = {
+    "scripts/tools/lint/check_docs_site_loads.py":
+        "lists unpkg.com among the hosts the pinned Material bundle names, so a "
+        "theme upgrade that adds or drops one fails the docs build (#4918)",
+    "tests/shared/test_docs_site_loads.py":
+        "the fixtures for that check: a theme bundle naming unpkg.com (#4918)",
+}
+
+
 def test_nothing_references_unpkg() -> None:
     files = [p for p in repo_files(*_TEXT_SUFFIXES) if p != _SELF]
     files += sorted(_DIST.glob("*.js")) if _DIST.is_dir() else []
-    hits = [str(p.relative_to(_REPO)) for p in files
+    hits = [p.relative_to(_REPO).as_posix() for p in files
             if _UNPKG.search(p.read_text(encoding="utf-8", errors="replace"))]
+    hits = [h for h in hits if h not in _UNPKG_MENTION_EXEMPT]
     assert not hits, "unpkg referenced in:\n  " + "\n  ".join(hits)
+
+
+@pytest.mark.parametrize("rel", sorted(_UNPKG_MENTION_EXEMPT))
+def test_every_unpkg_exemption_still_names_it(rel: str) -> None:
+    path = _REPO / rel
+    assert path.is_file() and _UNPKG.search(path.read_text(encoding="utf-8")), (
+        f"{rel} is exempt from the unpkg scan but no longer names unpkg: drop it from _UNPKG_MENTION_EXEMPT")
 
 
 def test_lucide_react_is_pinned_exactly_and_locked() -> None:
