@@ -40,7 +40,8 @@ Usage:
       # the same, only if HEAD^1..HEAD touches a target or the smoke itself
   python3 scripts/ops/grafana_plugin_smoke.py --base-url http://127.0.0.1:3000
       # check a Grafana already started with the manifest's plugin env
-      # (admin/admin unless --user/--password)
+      # (user admin unless --user; password from $GRAFANA_SMOKE_PASSWORD,
+      # admin if unset: never on the command line, where ps shows it)
 
 Exit: 0 every pinned plugin installed at its version; 1 Grafana did not come
 up or a plugin is missing / at another version; 2 usage, or no Grafana in
@@ -56,6 +57,7 @@ import http.client
 import importlib.util
 import ipaddress
 import json
+import os
 import re
 import subprocess
 import sys
@@ -168,6 +170,9 @@ def _opener_for(url: str) -> urllib.request.OpenerDirector:
 
 
 LABEL = "da.grafana-plugin-smoke=1"
+# The --base-url password: read from the environment, never from argv,
+# which other users and process collectors on the host can read.
+PASSWORD_ENV = "GRAFANA_SMOKE_PASSWORD"
 RETRY_S = 2.0
 
 
@@ -346,7 +351,6 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base-url", help="check this running Grafana instead of starting one")
     ap.add_argument("--user", default="admin")
-    ap.add_argument("--password", default="admin")
     ap.add_argument("--deadline", type=float, default=240,
                     help="seconds for /api/health, then for a pinned plugin Grafana "
                          "is still installing (default 240, one budget for both)")
@@ -374,7 +378,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"changed since {args.changed_since}: {', '.join(why)}")
     if (args.base_url and urllib.parse.urlsplit(args.base_url).scheme == "http"
             and not _is_loopback(args.base_url)):
-        workflow_command("error", f"--base-url {args.base_url} would send --user/--password "
+        workflow_command("error", f"--base-url {args.base_url} would send the Grafana credentials "
                          "in clear text: use https, or a loopback address (port-forward)",
                          file=sys.stderr)
         return 2
@@ -390,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.base_url:
             base = args.base_url.rstrip("/")
             end = time.monotonic() + args.deadline
-            problems = (check_plugins(base, t["pins"], (args.user, args.password), until=end)
+            problems = (check_plugins(base, t["pins"], (args.user, os.environ.get(PASSWORD_ENV, "admin")), until=end)
                         if wait_healthy(base, args.deadline)
                         else [f"{base}/api/health did not answer 200 within {args.deadline:.0f}s"])
         else:

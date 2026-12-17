@@ -397,6 +397,25 @@ def test_base_url_mode_end_to_end(grafana_api, monkeypatch) -> None:
     assert smoke.main(["--base-url", base, "--deadline", "5"]) == 1
 
 
+def test_the_base_url_password_comes_from_the_environment_not_argv(grafana_api, monkeypatch, capsys) -> None:
+    """CodeRabbit on #4910: a password in argv is readable by anyone who can
+    list processes on the host."""
+    import base64
+
+    base, plugins, seen_auth = grafana_api
+    monkeypatch.setattr(smoke, "targets", lambda: [
+        {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
+         "pins": [("a-datasource", "1.2.3")]}])
+    plugins["a-datasource"] = {"type": "datasource", "enabled": True, "info": {"version": "1.2.3"}}
+    monkeypatch.setenv(smoke.PASSWORD_ENV, "from-env")
+    assert smoke.main(["--base-url", base, "--user", "ops", "--deadline", "5"]) == 0
+    want = "Basic " + base64.b64encode(b"ops:from-env").decode()
+    assert seen_auth and set(seen_auth[1:]) == {want}, seen_auth
+    with pytest.raises(SystemExit) as exc:
+        smoke.main(["--base-url", base, "--password", "x"])
+    assert exc.value.code == 2
+
+
 def test_a_grafana_that_never_comes_up_fails(monkeypatch) -> None:
     monkeypatch.setattr(smoke, "targets", lambda: [
         {"file": "k8s/x.yaml", "image": "grafana/grafana:1", "env": {},
