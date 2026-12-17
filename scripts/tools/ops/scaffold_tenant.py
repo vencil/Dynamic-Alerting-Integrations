@@ -46,6 +46,7 @@ import _lib_prompt  # noqa: E402  (the multi-pick question)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: the conf.d files go to da-guard write)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
+import _lib_metric_sources  # noqa: E402  (the shared tenant scrape job's name, #4890)
 
 # #1641: every path this tool writes descends from -o/--output-dir, so every
 # writer names that flag; an unusable path is rc=2 + one line, not a
@@ -847,11 +848,11 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
             f"Relabel configs have been generated for namespace mapping: {namespaces}",
             "",
             "```bash",
-            "# Add to your Prometheus scrape_configs[] section:",
+            f"# Append to the end of the `{_lib_metric_sources.TENANT_EXPORTER_JOB}` job's relabel_configs:",
             f"cat {output_dir}/{relabel_snippet_name(tenant_name)}",
             "```",
             "",
-            "Then apply to scrape_configs in your Prometheus configuration.",
+            "The steps keep and drop nothing, so the job's other tenants stay scraped.",
         ])
 
     # ConfigMap patching
@@ -1081,7 +1082,18 @@ def print_catalog() -> None:
 
 def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_label: str = "tenant") -> str:
     """
-    Generate Prometheus relabel_configs snippet for N:1 tenant mapping.
+    Generate the Prometheus relabel_configs steps that map an N:1 tenant's
+    namespaces onto its tenant id (#4890).
+
+    The steps go at the END of the shared `tenant-exporters` job
+    (_lib_metric_sources.TENANT_EXPORTER_JOB): after its `tenant` <- namespace
+    step, since the last write wins. They keep and drop nothing — a `keep` in
+    the shared job would drop every other tenant's targets, and a second
+    tenant's snippet would drop the first's. The `namespace` and `pod` copies
+    are the scrape contract (TENANT-NAMESPACE / TENANT-POD in
+    check_scrape_reachability, which diagnose relies on to find the tenant's
+    Pods); repeating them where the job already has them changes nothing.
+    tests/ops/test_scaffold_tenant.py runs the snippet through that contract.
 
     Args:
         tenant: Tenant name
@@ -1100,29 +1112,38 @@ def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_la
     if not ns_list:
         return ""
 
-    # Build regex from namespace list
-    ns_regex = "|".join(ns_list)
+    # Namespace names are DNS labels: nothing in them is special to RE2 but
+    # escape all the same, so the regex matches exactly these names.
+    ns_regex = "|".join(re.escape(ns) for ns in ns_list)
 
     relabel_config = {
         "relabel_configs": [
-            {
-                "source_labels": ["__meta_kubernetes_namespace"],
-                "action": "keep",
-                "regex": ns_regex,
-            },
             {
                 "source_labels": ["__meta_kubernetes_namespace"],
                 "regex": ns_regex,
                 "target_label": tenant_label,
                 "replacement": tenant,
             },
+            {
+                "source_labels": ["__meta_kubernetes_namespace"],
+                "target_label": "namespace",
+            },
+            {
+                "source_labels": ["__meta_kubernetes_pod_name"],
+                "target_label": "pod",
+            },
         ]
     }
 
-    # Generate YAML with comment header
+    job = _lib_metric_sources.TENANT_EXPORTER_JOB
     yaml_lines = [
-        "# Prometheus relabel_configs for N:1 tenant mapping",
-        "# Add to scrape_configs[].relabel_configs",
+        f"# Prometheus relabel_configs for N:1 tenant mapping: tenant {tenant}",
+        f"# Append these steps to the END of the `{job}` job's relabel_configs,",
+        "# after its `tenant` <- __meta_kubernetes_namespace step (the last write wins).",
+        "# They keep and drop nothing, so the job's other tenants stay scraped; the",
+        "# job's own namespace keep must already admit these namespaces.",
+        "# The `namespace` and `pod` copies are the scrape contract diagnose relies on;",
+        "# where the job already has them, they change nothing.",
         "",
     ]
     yaml_lines.append(yaml.dump(relabel_config, default_flow_style=False, allow_unicode=True, sort_keys=False).rstrip())
