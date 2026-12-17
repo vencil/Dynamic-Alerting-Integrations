@@ -59,7 +59,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 from _lib_registry import DOCKER_HUB, InvalidRef, parse_ref  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 from _lib_compat import relay_child  # noqa: E402
-from _lib_output import write_operator_output_or_die  # noqa: E402
+from _lib_output import exit_on_output_write_error, write_repo_artifact  # noqa: E402
 from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 REGISTRY = ROOT / "rule-packs" / "threshold-registry.yaml"
@@ -213,6 +213,7 @@ def sync(found: list[str], mirror: str, crane: str) -> int:
     return 0
 
 
+@exit_on_output_write_error
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ci_image_mirror.py", description=__doc__.split("\n", 1)[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -235,8 +236,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "compose-override":
             import yaml  # noqa: PLC0415
-            # An unusable OUT ends here at rc 2 with the one `ERROR: cannot …` line.
-            write_operator_output_or_die(str(args.out), yaml.safe_dump(
+            # An artifact: docker compose loads it whole (`-f`, federation_e2e_run.sh;
+            # EXTERNAL_READERS), so it is replaced atomically — a failed run leaves no
+            # half an override to load. An unusable OUT is the one `ERROR: cannot …`
+            # line at rc 2, via the decorator on `main`.
+            write_repo_artifact(args.out, yaml.safe_dump(
                 compose_override(args.compose, mirror), sort_keys=False), flag="OUT")
             return 0
         found = refs()
