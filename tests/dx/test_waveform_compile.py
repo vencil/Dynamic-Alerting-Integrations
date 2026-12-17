@@ -630,6 +630,70 @@ def test_normal_equals_fault_rejected(tmp_path):
     assert "normal_level == fault_level" in r.stderr
 
 
+# ── flap：時好時壞的故障（#4875）──────────────────────────────────────
+
+def _as_flap(high: str, period: str):
+    def mut(pack):
+        sig = pack["signatures"][0]
+        sig["shape_class"] = "flap"
+        sig["flap_detail"] = {"high_duration": high, "period": period}
+        sig.pop("time_axis", None)  # dropout 會在包絡上挖洞，這裡只看包絡
+    return mut
+
+
+def test_flap_envelope_cycles_inside_the_hold_segment(tmp_path):
+    """每個 period 的前 high_duration 在故障水位、其餘回到正常；第一次發作就是
+    hold 段的第一個樣本（沒有 onset 樣本），故障窗涵蓋整個 hold 段含間隙。"""
+    p = _mutate_fixture(tmp_path, _DISK, _as_flap("1m", "4m"))
+    sig = wf.load_pack(str(p))["signatures"][0]
+    values, fw = wf._base_waveform(sig)
+    lead, hold = wf.LEAD_STEPS, round(2 * 3600 / wf.STEP)   # hold_duration 2h
+    assert fw == (lead, lead + hold - 1)
+    assert values[:lead] == [42.0] * lead
+    assert values[lead:lead + 8] == [96.0, 96.0] + [42.0] * 6   # 1m 高 / 4m 一輪
+    assert values[lead + 8:lead + 10] == [96.0, 96.0]
+    assert values[lead + hold:] == [42.0] * wf.TAIL_STEPS
+    # 每段發作都一樣長：只有完整的 2 樣本段，沒有被截成 1 樣本的開頭
+    runs, cur = [], 0
+    for v in values[lead:lead + hold]:
+        if v == 96.0:
+            cur += 1
+        elif cur:
+            runs.append(cur)
+            cur = 0
+    assert set(runs) == {2}
+
+
+def test_flap_without_flap_detail_is_returned_to_the_sme(tmp_path):
+    def mut(pack):
+        pack["signatures"][0]["shape_class"] = "flap"
+    p = _mutate_fixture(tmp_path, _DISK, mut)
+    r = _run("--check", "--allow-selftest", str(p))
+    assert r.returncode == 1
+    assert "flap_detail" in r.stderr and "退回 SME" in r.stderr
+
+
+@pytest.mark.parametrize("high,period,needle", [
+    ("4m", "4m", "不短於 period"),        # 從不回到正常 = plateau
+    ("1m", "3h", "長於 hold_duration"),   # 故障期間只發作一次 = spike
+])
+def test_flap_detail_contradictions_are_refused(tmp_path, high, period, needle):
+    p = _mutate_fixture(tmp_path, _DISK, _as_flap(high, period))
+    r = _run("--check", "--allow-selftest", str(p))
+    assert r.returncode == 1
+    assert needle in r.stderr
+
+
+def test_flap_detail_on_another_shape_is_refused(tmp_path):
+    """寫了 flap_detail 卻不是 flap：不靜默忽略——否則注入的是持續故障。"""
+    def mut(pack):
+        pack["signatures"][0]["flap_detail"] = {"high_duration": "1m", "period": "4m"}
+    p = _mutate_fixture(tmp_path, _DISK, mut)
+    r = _run("--check", "--allow-selftest", str(p))
+    assert r.returncode == 1
+    assert "shape_class 要填 flap" in r.stderr
+
+
 def test_noise_actually_perturbs():
     """LOW-7 強化：wobble>0 時 noise 變體確實偏離 base（非恆等）——σ 用錯 /
     Box-Muller 壞掉會被抓（原界內斷言在 wobble→0 時 vacuous）。"""

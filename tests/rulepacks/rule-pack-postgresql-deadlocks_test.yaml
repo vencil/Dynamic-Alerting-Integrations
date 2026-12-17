@@ -60,6 +60,7 @@ tests:
         alertname: PostgreSQLHighDeadlocks
         exp_alerts: &burst_alert
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-burst
@@ -117,6 +118,7 @@ tests:
         alertname: PostgreSQLHighDeadlocks
         exp_alerts: &storm_alert
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-storm
@@ -197,6 +199,7 @@ tests:
         alertname: PostgreSQLHighDeadlocks
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-multi
@@ -225,6 +228,7 @@ tests:
         alertname: PostgreSQLHighDeadlocks
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-over

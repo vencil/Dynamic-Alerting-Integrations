@@ -70,6 +70,7 @@ groups:
         labels:
           severity: none
           maintenance: page
+          alert_source: tenant
           component: sentinel
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -90,6 +91,7 @@ groups:
         labels:
           severity: none
           maintenance: page
+          alert_source: tenant
           component: sentinel
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -113,6 +115,7 @@ groups:
         labels:
           severity: none
           maintenance: page
+          alert_source: tenant
           component: sentinel
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -137,6 +140,7 @@ groups:
         labels:
           severity: warning
           maintenance: page
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: timed config expired and was deactivated ({{ $labels.event }}) — update or remove the expired entry"

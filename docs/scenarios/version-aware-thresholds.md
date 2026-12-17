@@ -16,7 +16,7 @@ lang: zh
 
 | 你是 | 你要看 |
 |---|---|
-| **租戶 / 應用團隊**（要設版本專屬閾值） | §1–§4：宣告語法、滾動行為、動態降級、⛔ 適用範圍 |
+| **租戶 / 應用團隊**（要設版本專屬閾值） | §1–§5：宣告語法、滾動行為、動態降級、⛔ 適用範圍、自查是否生效 |
 | **平台維運 / SRE**（收到 `VersionAwareThresholdInert` 告警，或要讓功能生效） | [§For Platform Operators](#for-platform-operators-ksm-allowlist-remediation)：KSM allowlist 搶修 |
 
 ---
@@ -52,10 +52,39 @@ cutover 不是你按一個鈕，而是 **emergent**：pod 升到 v2 後，它的
 - ✅ `container_cpu`、`container_memory`
 - ❌ 其他任何 metric 寫 `{version="..."}` **不會送出**。多數（`redis_*`、`pg_*`、`mysql_*`…）的 rule 不依 `version` 分組，寫了也不會依版本生效；`container_cpu_throttle` 的 rule 雖然依 `version` 分組與比對，但它沒有宣告 `version` 維度，所以同樣不送出版本列，一律走 `version="default"` 的門檻。共用判決把它讀成 `unread`（`no_row`），tenant-api 寫入時擋下；例外是值寫 `disable` 的報 `disable_noop`（警告），Policy-as-Code 規則指名的讀成 `read`，兩者同樣不送出。
 
-> **silent-inert 風險（務必知道）**：版本感知靠 kube-state-metrics 暴露 pod 的版號 label。**若平台的 KSM 沒開對應 allowlist，你宣告的版本閾值會靜默失效**（所有 pod 被當成 `default`、你的 v2 嚴閾值不生效），而**你這端不會收到直接回饋**。所以：
+> **silent-inert 風險（務必知道）**：版本感知靠 kube-state-metrics 暴露 pod 的版號 label。**若平台的 KSM 沒開對應 allowlist，你宣告的版本閾值會靜默失效**（所有 pod 被當成 `default`、你的 v2 嚴閾值不生效），而**告警本身不會提醒你**（可用 §5 的端點自查）。所以：
 >
 > 1. 第一次採用版本閾值前，**先與平台團隊確認 KSM 已設定**（見下方平台段）。
 > 2. 平台側有 runtime 安全網 `VersionAwareThresholdInert` 告警會在誤配時通知平台團隊。它只看容器 CPU 的版本閾值：只對 memory 設版本閾值時，誤配不會有這條告警。
+
+## 5. 租戶如何自查（版本閾值有沒有生效）
+
+`GET /api/v1/tenants/{id}/versions`（對該租戶有讀取權限即可；需要部署設了 `--federation-prometheus-url`，沒設回 503）回答三件事：你的版本閾值哪些真的送出了、你的 Pod 現在跑哪些版本、版本資料本身在不在。只回版本字串與原因碼，不回時序資料。
+
+```json
+{
+  "metrics":  ["container_cpu"],
+  "declared": ["v2", "v3"],
+  "observed": ["v1", "v2"],
+  "orphaned": ["v3"],
+  "missing":  ["v1"],
+  "version_data": "present",
+  "truncated": false
+}
+```
+
+- `declared`：exporter **實際送出**的版本閾值的版本（從 Prometheus 的 `user_threshold` 讀，不是重讀 conf.d）。寫在設定裡卻沒出現在這裡的鍵不會生效，原因看 `GET /api/v1/tenants/{id}/effective` 的 `not_served`。
+- `observed`：你的 Pod 現在帶的版本，取自版本感知告警實際比對的那組序列；沒有版本 label 的 Pod 不列（它們比 default 閾值）。
+- `orphaned`：寫了閾值、但沒有 Pod 在跑的版本（通常是升完版忘了刪的舊閾值）。`missing`：在跑、但沒有自己閾值的版本（會退回 default，這可能正是你要的；沒宣告任何版本閾值時一律為空）。
+- `version_data` 決定上面兩組能不能判讀，只有 `present` 時才計算 `orphaned`／`missing`，其他情況兩者都是 `[]`，不要讀成「沒有孤兒」：
+
+| `version_data` | 意思 | 你該做什麼 |
+|---|---|---|
+| `present` | 至少一個 Pod 帶版本 label | 看 `orphaned`／`missing` |
+| `no_pods` | 這個租戶目前沒有任何 Pod 序列 | 確認工作負載在跑、namespace 對得上 |
+| `pod_labels_absent` | Pod 在跑，但 kube-state-metrics 沒送任何 Pod label（allowlist 沒開） | 找平台團隊，見下方平台段；這時版本閾值**全部不生效** |
+| `pods_unversioned` | 有 Pod label，但沒有 Pod 帶 `app.kubernetes.io/version`（或 allowlist 沒列這個 label） | 在 Pod template 加上 `app.kubernetes.io/version`；仍是這個值就找平台確認 allowlist |
+| `prometheus_unavailable` | 查詢 Prometheus 失敗 | 稍後重試；這時所有清單都是空的、不代表任何結論 |
 
 ---
 

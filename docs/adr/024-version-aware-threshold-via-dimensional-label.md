@@ -93,6 +93,7 @@ user_threshold{component="custom",metric="mysql_global_status_threads_connected"
     labels:
       severity: warning
       maintenance: mute
+      alert_source: tenant
       tenant: '{{ $labels.tenant }}'
       recipe: threshold
       component: custom

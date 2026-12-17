@@ -637,7 +637,7 @@ data:
         },
         {
           "title": "Revoked-set — MISSING",
-          "description": "THE ENFORCEMENT PLANE HAS NO LIST AT ALL (ADR-028 §fail-open / #1236). Warnings, in the recent (~10m) window, where the gateway reported its revoked-set file is ABSENT. ⛔ Read this differently from the two panels to its left: those mean the gateway is FROZEN on a set it already had — stale, but still rejecting. This one means it holds NOTHING, so every revoked token is being honoured until its TTL (≤4h). It is the ADR-028 §相鄰破口 attack shape (delete / unmount the projected key) and equally what a namespace misconfiguration looks like (#1313) — a ConfigMap is namespace-scoped, so the volume only resolves one in the gateway's OWN namespace. Until #1236 this state produced no signal at all: the Lua's missing branch returns normally from inside its pcall, so neither other warning fired. Threshold aligned to the FederationGatewayRevokedSetMissing alert (>0, critical) — THRESHOLD only; the alert is LATCHED since #1238 and this tile is the raw gauge. Before the latch, whether ONE missing-read row paged depended on how the 300s reconcile passes happened to fall across its ~600s window (two passes fired, one did not), so the same event paged or did not by schedule alignment. Expect the alert to outlive this tile by up to an hour. a11y: symbol + text.",
+          "description": "THE REVOKED-SET FILE IS GONE (ADR-028 §fail-open / #1236 / #996). Warnings, in the recent (~10m) window, where the gateway reported its revoked-set file is ABSENT. It is the ADR-028 §相鄰破口 attack shape (delete / unmount the projected key) and equally what a namespace misconfiguration looks like (#1313) — a ConfigMap is namespace-scoped, so the volume only resolves one in the gateway's OWN namespace. What the gateway enforces meanwhile follows its revokedSet.onMissing (#996): by default (keep) a worker that had loaded a set keeps it — frozen, like the two panels to its left, so revocations made since are NOT in force; a worker that never loaded one (a pod started into the missing file), or any worker under onMissing=allow, holds NOTHING and honours every revoked token until its TTL (≤4h); under onMissing=deny such a worker refuses every request with 503. The gateway's log line names which. Until #1236 this state produced no signal at all: the Lua's missing branch returns normally from inside its pcall, so neither other warning fired. Threshold aligned to the FederationGatewayRevokedSetMissing alert (>0, critical) — THRESHOLD only; the alert is LATCHED since #1238 and this tile is the raw gauge. Before the latch, whether ONE missing-read row paged depended on how the 300s reconcile passes happened to fall across its ~600s window (two passes fired, one did not), so the same event paged or did not by schedule alignment. Expect the alert to outlive this tile by up to an hour. a11y: symbol + text.",
           "type": "stat",
           "datasource": {
             "type": "prometheus",
@@ -689,7 +689,7 @@ data:
                     "from": 1,
                     "to": null,
                     "result": {
-                      "text": "🔴 Absent — nothing enforced",
+                      "text": "🔴 Absent — file gone",
                       "index": 1
                     }
                   }

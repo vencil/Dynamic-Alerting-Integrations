@@ -87,11 +87,11 @@ Alertmanager 的抑制規則：
 
 ```yaml
 - source_matchers: ['alertname="TenantSilentWarning"', 'tenant=~".+"']
-  target_matchers: ['severity="warning"', 'tenant=~".+"', 'alert_source=""']
+  target_matchers: ['severity="warning"', 'tenant=~".+"', 'alert_source!="platform"']
   equal: ['tenant']
 ```
 
-`alert_source=""` 表示目標只限沒有 `alert_source` 標籤的告警。平台自我監控的告警帶 `alert_source="platform"`（心跳告警 Watchdog 除外，它的 severity 是 none，本來就不在目標內），所以租戶的靜默設定擋不到平台自己的告警。
+`alert_source!="platform"` 表示目標是平台以外的全部告警：租戶 rule pack 的告警帶 `alert_source="tenant"`，沒有 `alert_source` 標籤的告警（租戶自己寫的規則）也算在內。平台自我監控的告警帶 `alert_source="platform"`（心跳告警 Watchdog 除外，它的 severity 是 none，本來就不在目標內），所以租戶的靜默設定擋不到平台自己的告警。
 
 結果：`shop` 的 warning 告警照常觸發、留在 TSDB（Prometheus 的時間序列資料庫），通知被擋下；critical 告警照常通知。把 `_silent_mode` 拿掉，旗標指標消失，sentinel 告警解除，通知恢復。
 

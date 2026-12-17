@@ -179,6 +179,7 @@ tests:
         alertname: JVMThreadPoolExhaustion
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -194,6 +195,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -209,6 +211,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -224,6 +227,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -239,6 +243,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -255,6 +260,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -273,6 +279,7 @@ tests:
         alertname: JVMThreadPoolExhaustion
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -288,6 +295,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -303,6 +311,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -318,6 +327,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -333,6 +343,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -349,6 +360,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: jvm_threads
@@ -367,6 +379,7 @@ tests:
         alertname: JVMThreadPoolExhaustionCritical
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: mute
               metric_group: jvm_threads
@@ -385,6 +398,7 @@ tests:
         alertname: JVMThreadPoolExhaustionCritical
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: mute
               metric_group: jvm_threads

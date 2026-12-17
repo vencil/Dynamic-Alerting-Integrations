@@ -1834,8 +1834,10 @@ class TestPlatformAlertsNotTenantSilenceable:
     `severity="warning"` + `tenant=~".+"` silent-mode target caught them: a tenant
     setting `_silent_mode` once would mute the platform's own failure alerts —
     including FederationGatewayBackendErrors, whose annotation states the fault is
-    the platform's. Fixed by adding `alert_source=""` to the two silent-mode
-    target_matchers and codified by find_tenant_silenceable_platform_inhibits.
+    the platform's. Fixed by adding an alert_source exclusion to the two
+    silent-mode target_matchers (`alert_source=""`; `alert_source!="platform"`
+    since #1273, when tenant alerts started carrying `alert_source="tenant"`)
+    and codified by find_tenant_silenceable_platform_inhibits.
     """
 
     def test_derivation_is_non_vacuous(self):
@@ -1950,7 +1952,7 @@ class TestPlatformAlertsNotTenantSilenceable:
         assert_platform_alerts_not_tenant_silenceable(am.get("inhibit_rules", []))
 
     def test_removing_the_exclusion_reintroduces_the_defect(self):
-        # Mutation self-proof: strip alert_source="" from the committed silent-mode
+        # Mutation self-proof: strip the alert_source exclusion from the committed silent-mode
         # rules and the guard must go red. Without this, a green suite would not
         # prove the matcher is what is doing the work.
         am = _committed_alertmanager_config()
@@ -1959,7 +1961,7 @@ class TestPlatformAlertsNotTenantSilenceable:
             rule = dict(rule)
             rule["target_matchers"] = [
                 m for m in rule.get("target_matchers", [])
-                if not m.startswith("alert_source=")]
+                if not m.startswith("alert_source")]
             mutated.append(rule)
         offending = find_tenant_silenceable_platform_inhibits(
             mutated, _real_platform_label_sets())
@@ -1970,7 +1972,10 @@ class TestPlatformAlertsNotTenantSilenceable:
 
     def test_tenant_alerts_are_still_inhibited(self):
         # Over-correction guard: the fix must NOT stop silent mode from doing its
-        # job for ordinary tenant alerts (which carry no alert_source at all).
+        # job for ordinary tenant alerts — the shipped packs' (which carry
+        # alert_source="tenant" since #1273) AND a tenant's own rule or a
+        # migrate-rule copy (which carry none). The pre-#1273 `alert_source=""`
+        # passes the second and fails the first; `="tenant"` the reverse.
         from _grar_validate import _matcher_matches_labels, _inhibit_target_matchers
         am = _committed_alertmanager_config()
         silent = [r for r in am["inhibit_rules"]
@@ -1981,14 +1986,17 @@ class TestPlatformAlertsNotTenantSilenceable:
         tenant_critical = {"alertname": "MySQLHighConnectionsCritical",
                            "severity": "critical", "tenant": "any-tenant",
                            "metric_group": "mysql_connection_usage_percent"}
-        hits = []
-        for rule in silent:
-            targets = _inhibit_target_matchers(rule)
-            for labels in (tenant_warning, tenant_critical):
-                if all(_matcher_matches_labels(m, labels) for m in targets):
-                    hits.append(labels["alertname"])
-        assert sorted(hits) == ["MySQLHighConnections",
-                                "MySQLHighConnectionsCritical"], hits
+        for source in ("tenant", None):
+            hits = []
+            for rule in silent:
+                targets = _inhibit_target_matchers(rule)
+                for labels in (tenant_warning, tenant_critical):
+                    if source is not None:
+                        labels = {**labels, "alert_source": source}
+                    if all(_matcher_matches_labels(m, labels) for m in targets):
+                        hits.append(labels["alertname"])
+            assert sorted(hits) == ["MySQLHighConnections",
+                                    "MySQLHighConnectionsCritical"], (source, hits)
 
     def test_watchdog_stays_immune_and_out_of_scope(self):
         # Watchdog has no alert_source and severity=none: it never matched the
@@ -2357,13 +2365,16 @@ class TestPlatformAlertSourceContract:
     Two directions, both asserted, and BOTH bounded by the same
     `_is_platform_cm_location` ("no rule-packs/ source", not a filename test), so
     any SECOND hand-authored rules ConfigMap is covered by presence instead of
-    being punished by reserved:
+    being asked for the tenant value:
       1. presence  — every alert in ANY hand-authored rules ConfigMap except
          `Watchdog` carries `alert_source: platform`;
-      2. reserved  — nothing OUTSIDE those ConfigMaps carries `alert_source` at
-         all, so `match: ['alert_source="platform"']` cannot silently start
-         picking up tenant alerts (which route by `tenant` and would then
-         dual-deliver into the NOC channel).
+      2. per side  — (#1273; was "reserved": nothing outside those ConfigMaps
+         carried `alert_source`) every other shipped alert carries
+         `alert_source: tenant`, so the value domain is exactly {platform,
+         tenant} and names the side. `match: ['alert_source="platform"']`
+         still cannot pick up a tenant alert (which routes by `tenant` and
+         would then dual-deliver into the NOC channel): the enforced route
+         selects the VALUE, pinned end to end on a rendered tree.
 
     `Watchdog` is the deliberate exception, for the same reason it carries no
     `component`: it rides the index-0 heartbeat route with `continue: false` and
@@ -2630,33 +2641,48 @@ class TestPlatformAlertSourceContract:
             "TenantApiSingleWriterBreach", "FederationAuditPipelineSilent",
             "LogProjectionGeneratorStuck"}, sorted(seen)
 
-    def test_alert_source_reserved_for_the_platform_tree(self):
-        # RESERVED value: a tenant-facing alert carrying alert_source would be
-        # dual-delivered into the platform/NOC channel by the operator's
-        # enforced route (continue:true), which is exactly the leak the custom
-        # isolation subtree exists to prevent.
-        offenders, non_platform_files, platform_files = [], set(), set()
+    def test_alert_source_value_matches_the_side_of_the_tree(self):
+        # #1273: `alert_source` is no longer RESERVED for the platform tree —
+        # every tenant alert carries `alert_source: tenant`, so an operator
+        # selects either side with a POSITIVE matcher. What stays invariant
+        # is the VALUE, and it is decided by the side of the tree, never by
+        # the author: the platform tree says `platform` (Watchdog: absent,
+        # pinned above), every other shipped alert says `tenant`. The value
+        # domain is exactly {platform, tenant}.
+        #
+        # The dual-delivery risk the reserved form guarded (a tenant alert
+        # swept into the NOC channel by the enforced `continue: true` route)
+        # now rests on the enforced route selecting the VALUE, not the
+        # label's presence: `alert_source="platform"` cannot match
+        # `alert_source="tenant"`. Proven end to end on a rendered tree by
+        # test_tenant_alert_source_is_not_delivered_to_the_noc_route below.
+        wrong, non_platform_files, platform_files = [], set(), set()
         for where, rule in _iter_repo_alert_rules():
-            (platform_files if _is_platform_cm_location(where)
+            platform = _is_platform_cm_location(where)
+            (platform_files if platform
              else non_platform_files).add(where.split(":", 1)[0])
             labels = rule.get("labels") or {}
-            if "alert_source" not in labels:
-                continue
-            if not _is_platform_cm_location(where):
-                offenders.append((where, rule["alert"], labels["alert_source"]))
-                continue
-            assert labels["alert_source"] == "platform", (
-                f"{where}: alert {rule['alert']!r} carries "
-                f"alert_source={labels['alert_source']!r} — the only value the "
-                f"operator guide documents is \"platform\"")
-        assert offenders == [], (
-            "alert_source is RESERVED for the platform self-monitoring pack "
-            f"({_PLATFORM_CM_PREFIX}*.yaml); these rules would be swept into the "
-            f"platform NOC channel: {offenders}")
-        # ⛔ Non-vacuity on the side this contract is ABOUT. Every other floor in
-        # this file counts PLATFORM alerts, so a bypass that hides only
-        # non-platform containers keeps all of them satisfied and leaves this
-        # test — the one asserting the value is reserved AGAINST tenants —
+            got = labels.get("alert_source")
+            if platform:
+                if rule["alert"] in _heartbeat_alertnames():
+                    continue  # absent by contract (test_platform_alerts_carry_alert_source)
+                want = "platform"
+            else:
+                want = "tenant"
+            if got != want:
+                wrong.append((where, rule["alert"], got, want))
+        assert wrong == [], (
+            "alert_source must be exactly one of {platform, tenant} and name "
+            "the side of the tree the alert ships from — the platform tree "
+            "`platform`, every tenant pack `tenant` (written by "
+            "generate_rulepack_derived.py; compiled custom alerts by the Go "
+            "compiler). A tenant alert carrying `platform` would be swept into "
+            "the NOC channel by the enforced route; one carrying nothing is "
+            "missed by an `alert_source=\"tenant\"` route. (where, alert, "
+            f"got, want): {wrong}")
+        # ⛔ Non-vacuity on BOTH sides. Every other floor in this file counts
+        # PLATFORM alerts, so a bypass that hides only non-platform containers
+        # keeps all of them satisfied and leaves the tenant half of this test
         # trivially green. Measured: a `kind: List` wrapper did exactly that.
         #
         # PER FILE, and the platform files are subtracted from the expected set
@@ -2669,8 +2695,9 @@ class TestPlatformAlertSourceContract:
             _expected_rule_files() - platform_files - non_platform_files)
         assert not missing, (
             f"{len(missing)} shipped rules file(s) contributed no alert at "
-            f"all: {missing[:10]}; a reserved-value claim is only as good as "
-            "the tenant-side coverage behind it")
+            f"all: {missing[:10]}; a per-side value claim is only as good "
+            "as the tenant-side coverage behind it")
+        assert non_platform_files and platform_files
 
 
 # ============================================================
@@ -2962,14 +2989,33 @@ class TestPlatformRunbookCoverageContract:
         dupes = sorted({n for n in names if names.count(n) > 1})
         assert not dupes, f"duplicate platform alertname(s) {dupes}"
 
+    def _repo_runbook_links(self):
+        """Every runbook link this repo ships, as (where, rule, key, url).
+
+        Every annotation whose NAME ends in `runbook_url`, on every alert of
+        every rule pack, not only platform alerts' `runbook_url` (#4873): the
+        kubernetes pack's sentinels carry `platform_runbook_url`, which the
+        platform-only scan never reached, so renaming the heading it links
+        rotted it with no gate red. A templated value is the tenant's own
+        runbook, resolved per tenant from tenant metadata at alert time; it is
+        not a link into this repo and is out of scope here."""
+        for where, rule in _iter_repo_alert_rules():
+            for key, url in (rule.get("annotations") or {}).items():
+                if not key.endswith("runbook_url") or not url:
+                    continue
+                if "{{" in str(url):
+                    continue
+                yield where, rule, key, str(url)
+
     def test_runbook_urls_resolve_inside_this_repo(self):
         broken = []
         checked = 0
-        for where, rule in self._platform_alerts():
-            url = (rule.get("annotations") or {}).get("runbook_url")
-            if not url:
-                continue
-            checked += 1
+        platform_keys = 0
+        for where, rule, key, url in self._repo_runbook_links():
+            if key == "runbook_url" and _is_platform_deployment(where):
+                checked += 1
+            if key == "platform_runbook_url":
+                platform_keys += 1
             if not url.startswith(_RUNBOOK_URL_PREFIX):
                 broken.append((where, rule["alert"], url, "not a blob/main URL "
                                "for this repo"))
@@ -3057,8 +3103,12 @@ class TestPlatformRunbookCoverageContract:
         assert checked >= _MIN_PLATFORM_ALERTS, (
             f"only {checked} runbook_url(s) checked — the scan did not reach "
             "the platform tree, so this gate is vacuous")
+        assert platform_keys >= 1, (
+            "no platform_runbook_url was checked — the kubernetes pack's "
+            "sentinel runbook links fell out of the scan, so this gate no "
+            "longer guards them (#4873)")
         assert broken == [], (
-            "these platform runbook_url(s) point at something that is not "
+            "these runbook link(s) point at something that is not "
             "there. A 404 runbook is worse than no runbook: it burns the "
             "on-call's first click and leaves them unsure whether the link or "
             "their diagnosis is wrong. FIX: repoint the URL, or restore the "

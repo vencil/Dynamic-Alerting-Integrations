@@ -223,7 +223,7 @@ def _is_platform_cm_location(where: str) -> bool:
          (a placement the scanner above deliberately reaches, being recursive)
          escaped every gate bounded by this predicate; and
       2. a hand-authored ConfigMap NOT named `platform*` escaped presence
-         coverage entirely, while the alert_source RESERVED contract simultaneously
+         coverage entirely, while the (then) alert_source RESERVED contract simultaneously
          reported it as an offender — i.e. the diagnostic pushed the maintainer to
          DELETE the correct label. That is the same "the gate steers you into the
          broken state" failure the prefix itself was introduced to fix, one level up.

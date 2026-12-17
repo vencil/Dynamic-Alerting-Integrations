@@ -275,6 +275,7 @@ describe('TenantManager — LD-7 IdentityStrip', () => {
     user: 'alice',
     groups: ['production-dba'],
     accessible_tenants: ['prod-mariadb-01'],
+    accessible_environments: ['*'],
     accessible_domains: ['finance'],
     permissions: { 'production-dba': ['read', 'write'] },
   };
@@ -286,6 +287,7 @@ describe('TenantManager — LD-7 IdentityStrip', () => {
     user: 'bob',
     groups: ['dba-typoo'],
     accessible_tenants: [],
+    accessible_environments: [],
     accessible_domains: [],
     permissions: {},
   };
@@ -371,8 +373,10 @@ describe('TenantManager — LD-7 IdentityStrip', () => {
 describe('TenantManager — LD-6 P7 org badges / access scope / callout', () => {
   const SCOPE_CALLOUT_KEY = 'da_tm_scope_callout_v1';
 
-  function stubFetchWithMe(meBody: any) {
-    apiFixture('MeResponse', meBody); // #2833: a /me body the API can actually send
+  // `unchecked` skips the #2833 spec guard — ONLY for a body the current API
+  // can no longer send (a pre-#962 server omitting the metadata axes).
+  function stubFetchWithMe(meBody: any, { unchecked = false } = {}) {
+    if (!unchecked) apiFixture('MeResponse', meBody); // #2833: a /me body the API can actually send
     vi.stubGlobal(
       'fetch',
       vi.fn((url: string) => {
@@ -397,6 +401,7 @@ describe('TenantManager — LD-6 P7 org badges / access scope / callout', () => 
     user: 'alice',
     groups: ['production-dba'],
     accessible_tenants: ['prod-mariadb-01'],
+    accessible_environments: ['*'],
     accessible_domains: ['finance'],
     permissions: { 'production-dba': ['read', 'write'] },
   };
@@ -498,7 +503,7 @@ describe('TenantManager — LD-6 P7 org badges / access scope / callout', () => 
     // list" label — the one fact users misread most.
     expect(within(panel).getByTestId('scope-tenants').textContent).toBe('prod-mariadb-01');
     expect(within(panel).getByText(/rule patterns, not an expanded tenant list/)).toBeInTheDocument();
-    // omitempty semantics: absent environments → "All"; domains present
+    // #962: ["*"] environments → "All"; domains carry exact values
     expect(within(panel).getByTestId('scope-environments').textContent).toBe('All');
     expect(within(panel).getByTestId('scope-domains').textContent).toBe('finance');
     expect(within(panel).getByTestId('scope-groups').textContent).toBe('production-dba');
@@ -514,6 +519,22 @@ describe('TenantManager — LD-6 P7 org badges / access scope / callout', () => 
     const { fireEvent } = await import('@testing-library/react');
     fireEvent.click(within(panel).getByTestId('scope-close'));
     await waitFor(() => expect(screen.queryByTestId('access-scope-panel')).toBeNull());
+  });
+
+  it('#962: [] renders「（無）」, never「全部」; a key missing (pre-#962 server) is "not reported"', async () => {
+    stubFetchWithMe({ ...ME_BASE, accessible_environments: [], accessible_domains: [] });
+    await renderAndSettle();
+    let panel = await openScopePanel();
+    expect(within(panel).getByTestId('scope-environments').textContent).toBe('(none)');
+    expect(within(panel).getByTestId('scope-domains').textContent).toBe('(none)');
+    cleanup();
+
+    const { accessible_environments: _e, accessible_domains: _d, ...legacy } = ME_BASE;
+    stubFetchWithMe(legacy, { unchecked: true });
+    await renderAndSettle();
+    panel = await openScopePanel();
+    expect(within(panel).getByTestId('scope-environments').textContent).toBe('(not reported)');
+    expect(within(panel).getByTestId('scope-domains').textContent).toBe('(not reported)');
   });
 
   it('panel traps focus (auto-focus + Tab wrap) and Esc closes it', async () => {
@@ -780,7 +801,8 @@ describe('TenantManager — group write errors follow the code\'s remedy (#3202)
     user: 'alice',
     groups: ['production-dba'],
     accessible_tenants: [],
-    accessible_domains: [],
+    accessible_environments: ['*'],
+    accessible_domains: ['*'],
     permissions: { 'production-dba': ['read', 'write'] },
   };
 
@@ -865,6 +887,7 @@ describe('TenantManager — federation tokens entry point', () => {
     user: 'alice',
     groups: ['production-dba'],
     accessible_tenants: ['prod-mariadb-01'],
+    accessible_environments: ['*'],
     accessible_domains: ['finance'],
     permissions: { 'production-dba': ['read', 'write', 'admin'] },
   };

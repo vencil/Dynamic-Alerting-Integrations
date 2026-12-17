@@ -46,6 +46,7 @@ tests:
         eval_time: 31m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t1
               pack: redis
               key: redis_replication_lag
@@ -93,6 +94,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t1
               pack: mariadb
               key: mysql_threads_running
@@ -138,6 +140,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t1
               pack: rabbitmq
               key: rabbitmq_connections
@@ -157,6 +160,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t3
               pack: jvm
               key: jvm_threads
@@ -176,6 +180,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t4
               pack: nginx
               key: nginx_connections
@@ -209,6 +214,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t1
               pack: redis
               key: redis_replication_lag
@@ -238,6 +244,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-clickhouse
               pack: clickhouse
               key: clickhouse_active_connections
@@ -265,6 +272,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-db2
               pack: db2
               key: db2_bufferpool_hit_ratio
@@ -292,6 +300,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-elasticsearch
               pack: elasticsearch
               key: es_pending_tasks
@@ -319,6 +328,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-jvm
               pack: jvm
               key: jvm_gc_time_percent
@@ -346,6 +356,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-kafka
               pack: kafka
               key: kafka_broker_count
@@ -373,6 +384,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-mariadb
               pack: mariadb
               key: mysql_threads_running
@@ -400,6 +412,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-mongodb
               pack: mongodb
               key: mongodb_connections_current
@@ -427,6 +440,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-nginx
               pack: nginx
               key: nginx_connections
@@ -454,6 +468,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-oracle
               pack: oracle
               key: oracle_pga_usage_percent
@@ -481,6 +496,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-rabbitmq
               pack: rabbitmq
               key: rabbitmq_connections
@@ -508,6 +524,7 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t-redis
               pack: redis
               key: redis_connected_clients

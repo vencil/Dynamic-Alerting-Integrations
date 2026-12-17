@@ -128,6 +128,7 @@ func TestEveryPathParamIsDeclaredOnce(t *testing.T) {
 		"POST " + tn + "/validate" + id:                              handler.TenantWrite,
 		"GET " + tn + "/effective" + id:                              handler.TenantRead,
 		"GET " + tn + "/metrics" + id:                                handler.TenantRead,
+		"GET " + tn + "/versions" + id:                               handler.TenantRead,
 		"POST " + tn + "/recipe-preview" + id:                        handler.TenantRead,
 		"PUT " + tn + "/custom-alerts" + id:                          handler.TenantWrite,
 		"GET " + tn + "/federation" + id:                             handler.TenantRead,
@@ -184,7 +185,7 @@ func TestPathIDThroughTheRouter(t *testing.T) {
 	const tn = "/api/v1/tenants/"
 	tenantRoutes := []struct{ method, path string }{
 		{"GET", "%s"}, {"PUT", "%s"}, {"POST", "%s/diff"}, {"POST", "%s/validate"},
-		{"GET", "%s/effective"}, {"GET", "%s/metrics"}, {"POST", "%s/recipe-preview"},
+		{"GET", "%s/effective"}, {"GET", "%s/metrics"}, {"GET", "%s/versions"}, {"POST", "%s/recipe-preview"},
 		{"PUT", "%s/custom-alerts"}, {"GET", "%s/federation"}, {"PUT", "%s/federation"},
 		{"GET", "%s/federation/log-visibility"}, {"PUT", "%s/federation/log-visibility"},
 		{"GET", "/api/v1/audit/tenants/%s/access-report"},

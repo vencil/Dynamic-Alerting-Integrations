@@ -60,8 +60,16 @@ groups:
       # the direct predicate fires on any NotReady node — declared in the ledger (the
       # library injects no kube_pod_info series; ownership is tenant plumbing).
       # The shipped keep_firing_for is not reproduced either (declared in the
-      # ledger); NodeReadinessFlapping is not mirrored (absent_from_candidate).
+      # ledger).
       - alert: NodeNotReady
         expr: kube_node_status_condition{condition="Ready", status="true"} == 0
         for: 3m
+        labels: {severity: warning}
+      # Mirrored since the library has a node that keeps dropping out for less
+      # than NodeNotReady's for: (node-readiness-flap-pleg, #4875) — the shipped
+      # pack leaves that shape to this rule. Same ownership join left out as
+      # NodeNotReady, plus the replica-dedup max (declared in the ledger).
+      - alert: NodeReadinessFlapping
+        expr: changes(kube_node_status_condition{condition="Ready", status="true"}[15m]) > 2
+        for: 15m
         labels: {severity: warning}

@@ -43,6 +43,7 @@ test.describe('Authentication Flow @critical', () => {
       user: 'test',
       groups: ['production-dba'],
       accessible_tenants: ['prod-mariadb-01'],
+      accessible_environments: ['*'],
       accessible_domains: ['finance'],
       permissions: { 'production-dba': ['read', 'write'] },
     };
@@ -82,6 +83,7 @@ test.describe('Authentication Flow @critical', () => {
       user: 'authenticated',
       groups: ['production-dba'],
       accessible_tenants: ['prod-mariadb-01'],
+      accessible_environments: ['*'],
       accessible_domains: ['finance'],
       permissions: { 'production-dba': ['read', 'write', 'admin'] },
       claims: { 'x-auth-request-team': 'payments-squad' },
@@ -124,6 +126,7 @@ test.describe('Authentication Flow @critical', () => {
       user: 'orgster',
       groups: ['production-dba'],
       accessible_tenants: ['prod-mariadb-01'],
+      accessible_environments: ['*'],
       accessible_domains: ['finance'],
       permissions: { 'production-dba': ['read', 'write'] },
       claims: { 'x-auth-request-team': 'payments-squad' },
@@ -191,6 +194,7 @@ test.describe('Authentication Flow @critical', () => {
       user: 'orphan',
       groups: ['dba-typoo'],
       accessible_tenants: [],
+      accessible_environments: [],
       accessible_domains: [],
       permissions: {},
     };

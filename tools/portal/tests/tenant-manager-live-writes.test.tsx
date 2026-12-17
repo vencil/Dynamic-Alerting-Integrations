@@ -30,7 +30,8 @@ const ME = apiFixture('MeResponse', {
   user: 'alice',
   groups: ['production-dba'],
   accessible_tenants: [],
-  accessible_domains: [],
+  accessible_environments: ['*'],
+  accessible_domains: ['*'],
   permissions: { 'production-dba': ['read', 'write'] },
 });
 

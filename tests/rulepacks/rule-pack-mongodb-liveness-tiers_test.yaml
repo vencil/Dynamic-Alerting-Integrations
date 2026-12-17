@@ -49,6 +49,7 @@ tests:
         alertname: MongoDBDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mongodb_liveness
@@ -102,6 +103,7 @@ tests:
         alertname: MongoDBClusterDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mongodb_liveness
@@ -143,6 +145,7 @@ tests:
         alertname: MongoDBNoPrimary
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mongodb_liveness
@@ -226,6 +229,7 @@ tests:
         alertname: MongoDBDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: mongodb_liveness
@@ -271,6 +275,7 @@ tests:
         alertname: MongoDBNoPrimary
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               metric_group: mongodb_liveness
