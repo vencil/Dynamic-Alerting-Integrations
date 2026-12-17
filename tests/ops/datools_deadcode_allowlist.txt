@@ -65,6 +65,7 @@ scripts/tools/_lib_consumer_read.py function any_yaml_documents
 scripts/tools/_lib_consumer_read.py function any_yaml_text_documents_each
 scripts/tools/_lib_consumer_read.py function configmap_rules_object_name
 scripts/tools/_lib_consumer_read.py function kubernetes_text_documents_each
+scripts/tools/_lib_consumer_read.py function prometheus_relabel
 scripts/tools/_lib_consumer_read.py function promql_selectors
 scripts/tools/_lib_engine.py method describe
 scripts/tools/_lib_exitcodes.py function get_caller_error_code
