@@ -429,6 +429,7 @@ def test_exemption_drift_fails_when_base_has_no_suppressions_file(repo, capsys):
     assert "does not exist at" in out
 
 
+@needs_eslint
 def test_a_missing_baseline_is_no_verdict(repo, capsys):
     base = _base(repo, {})
     (repo / cps.BASELINE_REL).unlink()
@@ -444,12 +445,13 @@ def test_a_missing_baseline_is_no_verdict(repo, capsys):
                                   # a path twice: JSON readers keep the last one silently
                                   '{"src/a.jsx": {"%s": ["m"]}, "src/a.jsx": {"%s": ["n"]}}'
                                   % (RULE, RULE)])
+@needs_eslint
 def test_a_malformed_baseline_is_no_verdict(repo, capsys, text):
     base = _base(repo, {})
     _write(repo, cps.BASELINE_REL, text)
     rc, out = _run(base, capsys)
     assert rc == 2, out
-    assert "ERROR:" in out
+    assert f"cannot read {cps.BASELINE_REL}" in out or f"{cps.BASELINE_REL}: not an object" in out
 
 
 # --- the PR description lets nothing through (#4887) ---

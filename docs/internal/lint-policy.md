@@ -128,6 +128,8 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ## 4. Bypass 機制（PR-level，僅限 (b) class）
 
+> ⚠️ **本節已停用**：目前沒有任何 lint 讀 PR 描述，設定 `PR_BODY` 或寫 `bypass-lint:` 區塊不會讓任何 lint 通過。豁免一律寫進 repo，見 §5；portal ESLint ratchet 見 §7。本節與 `parse_bypass_tag()` 在 #4887 的下一步一併刪除，以下僅保留作為讀舊 PR 的參考。
+
 ### 為什麼要 bypass
 
 (b) class lint 偶會擋下作者明確認定的合法用法。例如新加的 ADR 引用一個內部代號作 historical context（必要的）。沒 bypass 機制 → 作者只能 `--no-verify` 跳整個 pre-commit + CI 紅燈，反而失去 lint 的監控意義。

@@ -559,7 +559,8 @@ def main(argv: List[str] | None = None) -> int:
         base_rules = read_base_rules(base)
         head = read_head()
         base_supp = read_base(base)
-        drift = baseline_findings(tree_exemptions(), read_baseline())
+        baseline = read_baseline()  # before the lint: a bad baseline is rc 2 at once
+        drift = baseline_findings(tree_exemptions(), baseline)
         chg = changes(base)
         renames = {_portal_key(new): _portal_key(old)
                    for status, old, new in chg if status == "R" and old and new}
