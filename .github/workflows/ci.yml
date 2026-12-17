@@ -505,7 +505,9 @@ jobs:
     permissions:
       contents: read
       packages: write
-    timeout-minutes: 60
+    # Copying all 25 images into an empty mirror, one push at a time, took 54
+    # minutes; a run that finds them there takes seconds.
+    timeout-minutes: 120
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -1617,22 +1619,6 @@ jobs:
           actionlint --version
           command -v actionlint
 
-      # amtool for the explain_route --trace tests (#2293). No pin of its own:
-      # copied out of the Alertmanager image the deployment manifest runs
-      # (config-reloader not matched), pulled from the CI mirror (#4917).
-      - name: Install amtool
-        run: |
-          set -euo pipefail
-          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py am-image)
-          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py mirror-ref "$AM_IMAGE")
-          echo "amtool image (from deployment manifest): $AM_IMAGE"
-          AM_CID=$(docker create "$AM_IMAGE")
-          docker cp "$AM_CID:/bin/amtool" /tmp/amtool
-          docker rm "$AM_CID" >/dev/null
-          sudo install -m0755 /tmp/amtool /usr/local/bin/amtool
-          amtool --version
-          command -v amtool
-
       # Reference engine for the editor-glob parity test (#1815). Pinned to
       # the picomatch that yaml-language-server 1.24.0 carries in
       # vscode-yaml 1.24.0's package-lock; zero dependencies, so no lockfile.
@@ -1695,6 +1681,23 @@ jobs:
         # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
         # rather than a silent skip.
         run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+
+      # amtool for the explain_route --trace tests (#2293). No pin of its own:
+      # copied out of the Alertmanager image the deployment manifest runs
+      # (config-reloader not matched), pulled from the CI mirror (#4917). After
+      # Install dependencies: ci_image_mirror.py reads the manifest with PyYAML.
+      - name: Install amtool
+        run: |
+          set -euo pipefail
+          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py am-image)
+          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py mirror-ref "$AM_IMAGE")
+          echo "amtool image (from deployment manifest): $AM_IMAGE"
+          AM_CID=$(docker create "$AM_IMAGE")
+          docker cp "$AM_CID:/bin/amtool" /tmp/amtool
+          docker rm "$AM_CID" >/dev/null
+          sudo install -m0755 /tmp/amtool /usr/local/bin/amtool
+          amtool --version
+          command -v amtool
 
       # There is deliberately NO separate collect-only step before the real
       # run: it collected the same tree a second time (~30s of the job's

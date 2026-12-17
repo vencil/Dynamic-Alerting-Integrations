@@ -183,3 +183,22 @@ def test_a_job_that_pulls_a_docker_hub_image_is_on_the_mirror():
             pulling.add(name)
             assert USE_STEP in _runs(job), f"{name} pulls Docker Hub images and is not on the mirror"
     assert {"lint-rule-packs", "exporter-capture", "federation-e2e", "python-tests-run"} <= pulling, pulling
+
+
+def test_ci_image_mirror_py_runs_only_after_pyyaml_is_installed():
+    """ci_image_mirror.py imports PyYAML; the runner's python3 has none until the
+    job installs it. Install amtool first ran ahead of Install dependencies and
+    died on `No module named 'yaml'` (#4917). federation_e2e_run.sh brings its own
+    venv, so only direct calls and the runtime scripts' mirror-ref count here."""
+    caller = re.compile(r"ci_image_mirror\.py|(exporter_queries_runtime|exporter_capture_runtime)\.sh")
+    seen = 0
+    for name, job in _jobs().items():
+        installed = False
+        for step in job.get("steps", []):
+            run = step.get("run", "") or ""
+            if caller.search(run):
+                seen += 1
+                assert installed, f"{name}: step {step.get('name')!r} runs ci_image_mirror.py before PyYAML is installed"
+            if re.search(r"pip install[^\n]*\bpyyaml\b", run, re.IGNORECASE):
+                installed = True
+    assert seen >= 5, seen
