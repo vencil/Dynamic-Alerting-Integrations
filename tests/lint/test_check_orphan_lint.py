@@ -407,3 +407,26 @@ class TestRealRepo:
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+# ---------------------------------------------------------------------------
+# lint_shell_calls — a lint shell script that runs a check as a step (#4918)
+# ---------------------------------------------------------------------------
+class TestLintShellCalls:
+    def test_a_lint_shell_step_wires_the_check(self, tmp_path):
+        (tmp_path / "strict.sh").write_text(
+            "set -e\npython3 scripts/tools/lint/check_a.py site || rc=$?\n",
+            encoding="utf-8")
+        corpus = ol.lint_shell_calls(tmp_path)
+        assert ol.find_orphans(["check_a.py"], corpus) == []
+
+    def test_a_comment_in_a_lint_shell_script_does_not(self, tmp_path):
+        (tmp_path / "strict.sh").write_text(
+            "# see check_a.py\necho hi  # check_a.py too\n", encoding="utf-8")
+        corpus = ol.lint_shell_calls(tmp_path)
+        assert ol.find_orphans(["check_a.py"], corpus) == ["check_a.py"]
+
+    def test_a_lint_python_file_still_does_not(self, tmp_path):
+        (tmp_path / "check_b.py").write_text(
+            "subprocess.run(['check_a.py'])\n", encoding="utf-8")
+        assert ol.lint_shell_calls(tmp_path) == ""
