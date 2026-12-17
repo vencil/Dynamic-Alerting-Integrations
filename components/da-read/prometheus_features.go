@@ -41,7 +41,7 @@ import (
 //	unknown       not an option of the Prometheus release linked here.
 
 // featureBearing is what one --enable-feature option of the linked
-// Prometheus (cmd/prometheus/main.go setFeatureListOptions, v0.316.0) does
+// Prometheus (cmd/prometheus/main.go setFeatureListOptions, v0.317.0) does
 // to what da-read reads. ⛔ Every option that function handles has an entry:
 // TestFeatureTableIsPrometheusOwn reads that function's switch and fails on
 // an option missing here, one here it does not handle, or a "parser" entry
@@ -62,7 +62,9 @@ const (
 var featureTable = map[string]featureBearing{
 	"promql-experimental-functions": {bearingParser, "EnableExperimentalFunctions"},
 	"promql-binop-fill-modifiers":   {bearingParser, "EnableBinopFillModifiers"},
-	"promql-unquoted-utf8-names":    {bearingParser, "EnableUnquotedUTF8Names"},
+	// Since v0.317.0 only how names are printed back (Expr.String(), which
+	// da-read uses); dotted and Unicode names parse either way.
+	"promql-unquoted-utf8-names": {bearingParser, "EnableUnquotedUTF8Names"},
 
 	// The engine drops __name__ later, so which results carry it changes.
 	"promql-delayed-name-removal": {bearing: bearingNotModelled},
@@ -79,6 +81,19 @@ var featureTable = map[string]featureBearing{
 	"promql-per-step-stats": {bearing: bearingNotRead},
 	"concurrent-rule-eval":  {bearing: bearingNotRead},
 	"query-cost":            {bearing: bearingNotRead},
+	// Selecting a classic histogram series (_bucket/_count/_sum) converts a
+	// stored custom-bucket native histogram into those series: they carry the
+	// labels the classic series would, so the expression and its labels are
+	// read the same.
+	"promql-native-histograms-as-classic": {bearing: bearingNotRead},
+	// Metric metadata (help/type/unit) of recording rules. It reaches series
+	// labels only through type-and-unit-labels, which is not-modelled itself.
+	"auto-recording-metadata": {bearing: bearingNotRead},
+	// __type__/__unit__/__help__ in metric_relabel_configs: which series are
+	// stored and their metadata. da-read reads no relabel configuration.
+	"metadata-relabeling": {bearing: bearingNotRead},
+	// Default time range of the series/labels/search API endpoints.
+	"metadata-default-time-range": {bearing: bearingNotRead},
 	// Storage, scraping, ingestion and the web UI.
 	"exemplar-storage":                 {bearing: bearingNotRead},
 	"memory-snapshot-on-shutdown":      {bearing: bearingNotRead},

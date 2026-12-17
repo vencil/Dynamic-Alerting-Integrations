@@ -76,7 +76,8 @@ type: application
 # 0.11.1 — #4649 (Renovate): auditLog.image.tag alpine3.24.4-2 -> alpine3.25.0-1 (audit-sidecar/Dockerfile FROM alpine 3.24.4 -> 3.25.0; logrotate 3.22.0-r0 and libcrypto3 3.5.10-r0 in the 3.25 repository for amd64 and arm64). No digest knob, so only the tag rolls the pods. PATCH: no value keys change. ⚠️ REQUIRES ACTION: rebuild audit-sidecar/Dockerfile and push it as alpine3.25.0-1 BEFORE upgrading, or logrotate hits ImagePullBackOff.
 # 0.12.0 — #996: new value `revokedSet.onMissing` (keep | deny | allow, default keep). When revoked.txt disappears (deleted/unmounted key — the ADR-028 attack shape) a worker that has loaded a set now KEEPS enforcing it instead of clearing it; a worker that never loaded one enforces an empty set (keep) or answers 503 to every request until its first good load (deny, opt-in). `allow` is the old clear-the-set behaviour. The `federation: revoked-set missing` warning is emitted in every mode with a posture-specific suffix, so FederationGatewayRevokedSetMissing still fires. Any other value fails the render; `--reuse-values` from an older release renders `keep` (null-safe). MINOR: a new value key and a runtime behaviour change.
 # 0.12.1 — #4865 (Renovate): auditLog.metrics.image Vector 0.63.0 -> 0.64.0 (tag and digest, the same image as helm/vector). PATCH: no value keys change.
-version: 0.12.1
+# 0.12.2 — #4862 (Renovate): busybox 1.38 digest refresh (same tag). PATCH: no value keys change.
+version: 0.12.2
 # appVersion: pinned Envoy release
 appVersion: "v1.38.0"
 # kubeVersion: the deployment uses the native preStop.sleep lifecycle
