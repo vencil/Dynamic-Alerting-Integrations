@@ -51,33 +51,64 @@ import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { bundleExternals, bundleInputs, PORTAL as ROOT } from './helpers/bundle-inputs';
 import { ENTRY_NS, REPO_ROOT, entrySource, loadRegistry } from '../registry-entries.mjs';
 
 const HELPER = join('src', 'interactive', 'tools', '_common', 'api', 'api-fetch.js');
 
+/** The directives a network-names.json entry may name; the same set as
+ * _NETWORK_DIRECTIVES in test_portal_third_party_origins.py. */
+const NETWORK_DIRECTIVES = new Set(['connect-src', 'webrtc', 'worker-src', 'script-src']);
+
 /**
- * Ways a page can send a request: the APIs the CSP directive connect-src
- * governs, the same directive the portal's nginx sets to 'self' (the
- * boundary; test_portal_third_party_origins.py reads it). Written by hand:
- * no machine-readable source lists them. lib.dom.d.ts marks no API as
- * sending a request, and "takes a URL" is not the same thing (`new URL`,
- * `new Request`, `history.pushState` take one and send nothing). The CSP
- * spec's connect-src section names them in prose ("APIs like fetch(), XHR,
- * EventSource, Beacon, a's ping ... also WebSocket", Editor's Draft
- * 2026-12-08) and checks WebTransport requests too; MDN's connect-src page
- * also lists fetchLater (both read 2026-12-16, #4868 P4). One more is not
- * connect-src's: RTCPeerConnection (WebRTC) falls under the spec's own
- * `webrtc` directive, which the portal's CSP does not set, so this scan is
- * the only thing here that sees it. The one that is
- * markup, `<a ping>`, is found as a JSX attribute named `ping` (networkUses):
- * as a plain name, `ping` is too common a word to refuse.
+ * Ways a page can send a request, read from network-names.json: the one
+ * list this check and test_portal_third_party_origins.py both read (#4918).
+ * Written by hand: no machine-readable source lists them. lib.dom.d.ts
+ * marks no API as sending a request, and "takes a URL" is not the same
+ * thing (`new URL`, `new Request`, `history.pushState` take one and send
+ * nothing). The CSP spec's connect-src section names most in prose ("APIs
+ * like fetch(), XHR, EventSource, Beacon, a's ping ... also WebSocket",
+ * Editor's Draft 2026-12-08) and checks WebTransport requests too; MDN's
+ * connect-src page also lists fetchLater (both read 2026-12-16, #4868 P4).
+ * The rest are not connect-src's, and each entry names its directive:
+ * RTCPeerConnection falls under `webrtc`, which the portal's CSP does not
+ * set, so this scan is the only thing here that sees it; Worker,
+ * SharedWorker and importScripts load a script (worker-src, script-src).
+ * The one that is markup, `<a ping>`, is found as a JSX attribute named
+ * `ping` (networkUses): as a plain name, `ping` is too common a word to
+ * refuse, so it is not in the list.
  */
-export const NETWORK_NAMES = new Set([
-  'fetch', 'fetchLater', 'XMLHttpRequest', 'EventSource', 'WebSocket', 'WebTransport', 'sendBeacon',
-  'RTCPeerConnection',
-]);
+export const NETWORK_NAMES: ReadonlySet<string> = loadNetworkNames();
+
+/** The names in *file*. Refuses anything but a non-empty list of distinct
+ * identifiers, each with a known `governed_by` and a boolean
+ * `url_first_argument`: the same contract load_network_names() in
+ * test_portal_third_party_origins.py enforces. */
+export function loadNetworkNames(
+  file = resolve(dirname(fileURLToPath(import.meta.url)), 'network-names.json'),
+): Set<string> {
+  const doc = JSON.parse(readFileSync(file, 'utf8')) as { names?: unknown };
+  if (!Array.isArray(doc.names) || doc.names.length === 0) {
+    throw new Error(`${file}: "names" must be a non-empty array`);
+  }
+  const names = doc.names.map((e: Record<string, unknown> | null, i: number) => {
+    if (typeof e?.name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(e.name)) {
+      throw new Error(`${file}: names[${i}].name is not an identifier`);
+    }
+    if (typeof e.governed_by !== 'string' || !NETWORK_DIRECTIVES.has(e.governed_by)) {
+      throw new Error(`${file}: names[${i}].governed_by is not one of ${[...NETWORK_DIRECTIVES].sort().join(', ')}`);
+    }
+    if (typeof e.url_first_argument !== 'boolean') {
+      throw new Error(`${file}: names[${i}].url_first_argument is not true or false`);
+    }
+    return e.name;
+  });
+  if (new Set(names).size !== names.length) throw new Error(`${file}: a name is listed twice`);
+  return new Set(names);
+}
 
 /** Ways to run code made from text at run time, which no scan of the source reads. */
 export const CODE_FROM_TEXT = new Set(['eval', 'Function']);
@@ -363,6 +394,9 @@ describe('the check itself', () => {
     ['fetchLater', "fetchLater('/x', { activateAfter: 1000 })"],
     ['WebTransport', "new WebTransport('https://x:4433/wt')"],
     ['RTCPeerConnection', "new RTCPeerConnection({ iceServers: [{ urls: 'stun:x' }] })"],
+    ['Worker', "new Worker('/w.js')"],
+    ['SharedWorker', "new SharedWorker('/w.js')"],
+    ['importScripts', "importScripts('/w.js')"],
     ['an a ping attribute', 'const C = () => <a href="/x" ping="/track">x</a>;'],
     ['a destructured alias', 'const { fetch: go } = window; go(u);'],
     ['inside JSX', "const C = () => <button onClick={() => fetch('/x')} />;"],
@@ -397,5 +431,44 @@ describe('the check itself', () => {
 
   it('a file the parser cannot read fails rather than passing', () => {
     expect(() => networkUses('const = ;')).toThrow(/cannot parse/);
+  });
+
+  it('refuses exactly the names network-names.json lists', () => {
+    // Compared with the file, not looped over NETWORK_NAMES alone: a set
+    // written here by hand, short of the file or beyond it, fails.
+    const listed = loadNetworkNames();
+    expect([...NETWORK_NAMES].sort()).toEqual([...listed].sort());
+    for (const n of listed) expect(networkUses(`${n}('/x')`), n).toEqual([`1:1 ${n}`]);
+  });
+});
+
+describe('network-names.json', () => {
+  const load = (text: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'network-names-'));
+    try {
+      writeFileSync(join(dir, 'n.json'), text);
+      return loadNetworkNames(join(dir, 'n.json'));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const entry = (o: object) => JSON.stringify({ names: [{ name: 'fetch', governed_by: 'connect-src', url_first_argument: true, ...o }] });
+
+  it('reads a well-formed file', () => {
+    expect([...load(entry({}))]).toEqual(['fetch']);
+  });
+
+  it.each([
+    ['no names', '{}', /non-empty array/],
+    ['an empty list', '{"names": []}', /non-empty array/],
+    ['a name that is not an identifier', entry({ name: 'fe tch' }), /names\[0\]\.name is not an identifier/],
+    ['a name starting with $', entry({ name: '$fetch' }), /names\[0\]\.name is not an identifier/],
+    ['an entry with no name', entry({ name: undefined }), /names\[0\]\.name/],
+    ['an unknown directive', entry({ governed_by: 'img-src' }), /names\[0\]\.governed_by/],
+    ['no directive', entry({ governed_by: undefined }), /names\[0\]\.governed_by/],
+    ['url_first_argument not a boolean', entry({ url_first_argument: 'yes' }), /names\[0\]\.url_first_argument/],
+    ['a name listed twice', JSON.stringify({ names: [0, 1].map(() => ({ name: 'fetch', governed_by: 'connect-src', url_first_argument: true })) }), /listed twice/],
+  ])('refuses %s', (_why, text, msg) => {
+    expect(() => load(text)).toThrow(msg);
   });
 });
