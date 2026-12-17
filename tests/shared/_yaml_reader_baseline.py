@@ -187,6 +187,8 @@ ALLOWED = {
         (1, "the history index beside --config-dir (.da-history/history.json), read by _lib_input.decode_bytes as JSON (#4694): no YAML is parsed"),
     ('scripts/tools/ops/config_history.py', '_snapshot_copy'):
         (1, "a snapshot's copy of a conf.d file, read by _lib_input.decode_bytes as text (#4694) to diff its lines: no YAML is parsed"),
+    ('scripts/tools/lint/check_eslint_suppressions.py', 'read_baseline'):
+        (1, "the portal ESLint directive baseline (tools/portal/eslint-directive-baseline.json), read by _lib_input.decode_bytes as JSON (#4887): no YAML is parsed"),
     ('scripts/tools/ops/lint_custom_rules.py', 'main'):
         (1, "the custom-rule lint policy (--policy), this tool's own input"),
     ('scripts/tools/ops/rule_pack_diff.py', 'main'):

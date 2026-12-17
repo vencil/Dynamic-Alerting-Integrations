@@ -199,7 +199,7 @@ describe('through tools/portal/eslint.config.mjs', () => {
       }
       const cfg = await eslint.calculateConfigForFile(p);
       // The scope is every ratcheted rule's (#4404), not only the palette's.
-      for (const rule of Object.keys(loadRatchetRules())) {
+      for (const rule of loadRatchetRules()) {
         if (JSON.stringify(cfg?.rules?.[rule]) !== '[2]') out.push(`${p}: ${rule} is not on`);
       }
     }

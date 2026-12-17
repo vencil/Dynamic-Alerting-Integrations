@@ -1,0 +1,17 @@
+{
+  "src/interactive/tools/multi-tenant-comparison.jsx": {
+    "da/no-saturated-text-token": [
+      "saturated var(--da-color-warning) used as text color — fails WCAG AA contrast in light theme; use var(--da-color-warning-text)"
+    ]
+  },
+  "src/interactive/tools/operator-setup-wizard.jsx": {
+    "da/no-hardcoded-px": [
+      "hardcoded px '900px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-013)"
+    ]
+  },
+  "src/interactive/tools/tenant-manager/components/TenantCard.jsx": {
+    "da/no-hardcoded-px": [
+      "hardcoded px '150px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-013)"
+    ]
+  }
+}

@@ -376,7 +376,6 @@ def test_every_rejected_hidden_shape_is_also_hidden_on_the_page():
 # Registered lint-names: lint-policy §4 vs the call sites
 # ---------------------------------------------------------------------------
 POLICY = REPO_ROOT / "docs" / "internal" / "lint-policy.md"
-RATCHET_RULES = REPO_ROOT / "tools" / "portal" / "eslint-rules" / "ratchet-rules.json"
 _LIST_HEAD = "**已註冊的 bypass lint-name**"
 _STATIC_ITEM = re.compile(r"^- `(?P<name>[\w-]+)` — `(?P<file>[\w.]+\.py)`")
 _ANY_FILE = re.compile(r"`(check_\w+\.py)`")
@@ -473,11 +472,12 @@ def test_call_site_scan_finds_the_known_callers():
     """Green for the right reason: the scan sees literal, constant-named and
     computed names (an empty scan would agree with an empty doc list)."""
     static, dynamic = bypass_call_sites()
-    # #4887 step 3 moved the last literal-name callers to lint-exemptions.toml;
-    # the literal and constant forms stay measured on synthetic sources
-    # (test_call_site_scan_reads_every_call_form).
+    # #4887 step 3 moved the last literal-name callers to lint-exemptions.toml
+    # and step 4 the ESLint ratchet (the computed names) to its directive
+    # baseline; every call form stays measured on synthetic sources
+    # (test_call_site_scan_reads_every_call_form). Step 5 deletes the parser.
     assert static == set()
-    assert "check_eslint_suppressions.py" in dynamic
+    assert dynamic == set()
 
 
 def test_policy_list_matches_the_call_sites():
@@ -492,16 +492,6 @@ def test_policy_list_matches_the_call_sites():
         f"documented {sorted(doc_dynamic)}")
 
 
-def test_no_bypass_name_opens_two_gates():
-    """The ratchet rules' names (the computed ones) and the literal names
-    share one namespace: a collision would let one block pass two lints."""
-    static, _ = bypass_call_sites()
-    rules = json.loads(RATCHET_RULES.read_text(encoding="utf-8"))["rules"]
-    ratchet = [r["bypass"] for r in rules.values()]
-    all_names = [n for n, _ in static] + ratchet
-    assert len(all_names) == len(set(all_names)), sorted(all_names)
-
-
 # ---------------------------------------------------------------------------
 # The block each tool prints for the operator: column 1, via bypass_template
 # ---------------------------------------------------------------------------
@@ -510,15 +500,10 @@ from _lint_helpers import bypass_template  # noqa: E402
 _TEMPLATE_LINE = re.compile(r"(?m)^[ \t]*bypass-lint:")
 
 
-def _ratchet_names() -> list:
-    rules = json.loads(RATCHET_RULES.read_text(encoding="utf-8"))["rules"]
-    return [r["bypass"] for r in rules.values()]
-
-
 def template_sites() -> list:
     """``(file, lint_name, why)`` for every ``bypass_template(name, why)``
-    call in a parse_bypass_tag caller; a computed name expands to every
-    ratchet-rules.json name (the one caller with computed names)."""
+    call in a parse_bypass_tag caller; a computed name has no names to check
+    (test_call_site_scan_finds_the_known_callers keeps there being none)."""
     static, dynamic = bypass_call_sites()
     callers = {f for _, f in static} | dynamic
     sites = []
@@ -539,7 +524,7 @@ def template_sites() -> list:
             elif isinstance(name_arg, ast.Name) and name_arg.id in consts:
                 names = [consts[name_arg.id]]
             else:
-                names = _ratchet_names()
+                names = []
             sites += [(path.name, n, why) for n in names]
         if not found:
             sites.append((path.name, None, None))
@@ -582,7 +567,7 @@ def test_every_printed_template_is_accepted_once_filled_in():
     static, dynamic = bypass_call_sites()
     # Every caller is exercised (#4887 retires callers one by one; a count
     # written here would go stale with each).
-    assert sites and {f for f, _, _ in sites} == {f for _, f in static} | dynamic
+    assert {f for f, _, _ in sites} == {f for _, f in static} | dynamic
     for f, name, why in sites:
         message = "  Or add to PR description:" + bypass_template(name, why) + "  See lint-policy §4."
         assert parse_bypass_tag(message, name) is None, (f, name, "placeholder accepted")

@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: dx
 created_at: 2026-04-18
-updated_at: 2026-12-15
+updated_at: 2026-12-17
 ---
 # ADR-013: 元件健康 Tier 評分，與 Tailwind 色票的每檔計數 baseline
 
@@ -31,6 +31,8 @@ updated_at: 2026-12-15
 
 2026-12-05 修訂：diff 檢查除了比每檔每規則的計數，也逐一比對改動過的檔裡每個報告的內容，同檔同規則換成另一個值會擋；規則本身放寬、讓舊程式碼多出報告時，計數上升列為說明，不算新增。hex 規則把只由數字組成、又不在樣式語境的 `#123` 當成票號；掃描器的 hex 計數改讀這條規則的 suppressions。px 規則擴到 `styles` 樣式表、同檔宣告後經名稱傳入的物件、`px(12)` 與字串裡的 CSS 區塊。決策不變。
 
+2026-12-17 修訂：豁免指令不再由 PR 描述放行。每個豁免指令壓住的報告依檔案、規則與訊息記在 `tools/portal/eslint-directive-baseline.json`（`make eslint-suppressions` 產生），整棵樹要與它完全一致，新增的豁免與 baseline 的那幾行在同一個 diff 裡審；把規則移出 ratchet 改為只印說明，審的是 `ratchet-rules.json` 的 diff。`ratchet-rules.json` 只列規則名稱。
+
 2026-12-09 修訂：飽和 token 規則也追同檔宣告的名稱（`const c = 'var(--da-color-error)'; … { color: c }`）；既有的飽和 token 違規已全數改用 `-text` 變體，suppressions 裡該規則為 0。決策不變。
 
 2026-12-13 修訂：portal 的 component-health 頁面已退役。決策不變。
@@ -42,7 +44,7 @@ updated_at: 2026-12-15
 1. **Tier 分級改用五項訊號相加，不再只看「被幾份文件引用」**（registry 的 `appears_in`）。`appears_in` 仍照抄進輸出，但不計分。這部分由 `scripts/tools/dx/scan_component_health.py` 掃描 `docs/assets/tool-registry.yaml` 註冊的每個 portal 互動工具產出。
 2. **寫死的 Tailwind 色票 class 只准減少：任何檔的色票數高於記錄就擋，舊的不強制改；遷移進度以每檔計數呈現。** 計數由 ESLint 規則 `da/no-tailwind-palette` 做，每檔容許的上限記在 ESLint 的 bulk suppressions 檔，掃描器直接讀那份檔，不另外計數。 色票 class 指 `text-gray-600`、`bg-red-50`、`text-white` 這類直接寫死顏色的 Tailwind class，深色主題下不會翻色；design token 指 `var(--da-color-…)` 這類會隨 `[data-theme="dark"]` 翻色的 CSS 變數。
 3. **終態**：色票的 suppressions 加總歸零、且所有豁免的行都已改成 token 或有對應的 theme color 時，`tools/portal/tailwind.config.mjs` 設 `theme.colors` 只留 token，連字串拼接出來的 class 也在機制上封死。這一步尚未執行，觸發條件見下文。
-4. **寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，用同一套機制。** 三條 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 與色票規則共用設定、檢查範圍、bulk suppressions 與 diff 檢查：既有的記在 suppressions 裡，任何檔任何規則的計數上升就擋，每條規則各自計數；改動過的檔另外逐一比對報告的內容，同檔同規則刪掉一個、加上另一個值也擋。同一個值在檔內換位置擋不到（見「後果與已知限制」）。哪些規則走這套機制只記在 `tools/portal/eslint-rules/ratchet-rules.json` 一處，它同時給每條規則一個 bypass 名稱。
+4. **寫死的 hex 色碼、inline style 裡的 px、飽和的 error／warning token 當文字色，用同一套機制。** 三條 ESLint 規則 `da/no-hardcoded-hex`、`da/no-hardcoded-px`、`da/no-saturated-text-token` 與色票規則共用設定、檢查範圍、bulk suppressions 與 diff 檢查：既有的記在 suppressions 裡，任何檔任何規則的計數上升就擋，每條規則各自計數；改動過的檔另外逐一比對報告的內容，同檔同規則刪掉一個、加上另一個值也擋。同一個值在檔內換位置擋不到（見「後果與已知限制」）。哪些規則走這套機制只記在 `tools/portal/eslint-rules/ratchet-rules.json` 一處。
 
 ### Tier 分級
 
@@ -117,9 +119,9 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 
 **為什麼還要比對 diff base。** `--suppress-rule` 會把當下所有報告寫進檔案，新加的色票也一起吸收。`scripts/tools/lint/check_eslint_suppressions.py` 補上這一塊：它只讀 JSON，把目前的 suppressions 與 diff base 上的那份逐檔、逐規則比較，任何檔的任何規則 count 上升就結束碼 1；一條規則減少抵不了另一條增加。改名的檔用 `git diff --name-status -M -z` 對回舊的鍵；diff base 上沒有的檔，base 的 count 算 0。
 
-計數每檔每規則只有一個數字，同一檔刪掉一個舊違規、同時加一個新的，數字不變。所以檢查另外用 ESLint 的 Node API，把每個改動過的檔在 base 與 head 的內容都以目前的規則跑一次，逐檔逐規則比對報告的訊息（multiset，即可重複的集合）：head 多出 base 沒有的訊息，就列出那一則、結束碼 1，沒有 bypass。訊息寫的是值而不是位置（色票的 class、hex 的值、px 的數值與屬性），所以把 `bg-white` 換成 `bg-black`、把 `padding: '12px'` 改成 `'14px'` 都會擋；同一個值搬到別行，訊息相同，擋不到。
+計數每檔每規則只有一個數字，同一檔刪掉一個舊違規、同時加一個新的，數字不變。所以檢查另外用 ESLint 的 Node API，把每個改動過的檔在 base 與 head 的內容都以目前的規則跑一次，逐檔逐規則比對報告的訊息（multiset，即可重複的集合）：head 多出 base 沒有的訊息，就列出那一則、結束碼 1，沒有放行的方式。訊息寫的是值而不是位置（色票的 class、hex 的值、px 的數值與屬性），所以把 `bg-white` 換成 `bg-black`、把 `padding: '12px'` 改成 `'14px'` 都會擋；同一個值搬到別行，訊息相同，擋不到。
 
-規則本身放寬時（例如 px 規則擴大認得的樣式物件），既有的程式碼會多出報告，`make eslint-suppressions` 寫進去的計數跟著上升。這種上升不是新程式碼：檢查以目前的規則跑該檔 base 的內容，若 base 已有至少那麼多個報告，就把它列為說明（`the base text already has N under this change's rules`）而不是失敗，由 reviewer 確認；這時檔案若有改動，上一段的逐則比對照樣生效。base 的內容在目前規則下的報告比 head 的計數少，照樣結束碼 1。suppressions 裡出現 `ratchet-rules.json` 以外的規則也擋。git、JSON 或 `ratchet-rules.json` 讀取失敗，結束碼 2。diff base 上還沒有這份檔時（引入它的那次變更），沒有東西可比，結束碼 0 並印出說明；某條規則在 diff base 的 `ratchet-rules.json` 裡還沒有時（引入那條規則的變更），它的 count 與豁免就是基準，列出但不比較。反過來，diff base 有、目前沒有的規則（從 ratchet 移出，或改名：改名等於移出加引入）結束碼 1，否則刪掉 json 那一行、suppressions 與豁免指令就能把整條規則拆掉；唯一的放行是 PR 描述寫 diff base 那份 `ratchet-rules.json` 給該規則的 bypass 名稱（改名後的新名稱不算）。diff base 沒有 `ratchet-rules.json` 時（它出現之前），只有色票規則受 ratchet 管，放行名稱是 `palette-exemption`。
+規則本身放寬時（例如 px 規則擴大認得的樣式物件），既有的程式碼會多出報告，`make eslint-suppressions` 寫進去的計數跟著上升。這種上升不是新程式碼：檢查以目前的規則跑該檔 base 的內容，若 base 已有至少那麼多個報告，就把它列為說明（`the base text already has N under this change's rules`）而不是失敗，由 reviewer 確認；這時檔案若有改動，上一段的逐則比對照樣生效。base 的內容在目前規則下的報告比 head 的計數少，照樣結束碼 1。suppressions 裡出現 `ratchet-rules.json` 以外的規則也擋。git、JSON 或 `ratchet-rules.json` 讀取失敗，結束碼 2。diff base 上還沒有這份檔時（引入它的那次變更），計數沒有東西可比，印出說明，結束碼只看豁免是否與 baseline 一致；某條規則在 diff base 的 `ratchet-rules.json` 裡還沒有時（引入那條規則的變更），它的 count 就是基準，列出但不比較，豁免照樣要記進 baseline。反過來，diff base 有、目前沒有的規則（從 ratchet 移出，或改名：改名等於移出加引入）只印說明、不影響結束碼：拿掉的是 `ratchet-rules.json` 裡的那一行，reviewer 審的就是這個 diff。diff base 沒有 `ratchet-rules.json` 時（它出現之前），只有色票規則受 ratchet 管。
 
 **豁免。** 四條規則都一樣，在該行上一行寫（以色票為例）：
 
@@ -127,18 +129,34 @@ registry 中 `threshold-heatmap` 的 `appears_in` 是空的；用舊的單一訊
 // eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽
 ```
 
-JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`。這是唯一接受的形式，由 `@eslint-community/eslint-plugin-eslint-comments` 與 ESLint 的 `reportUnusedDisableDirectives` 執行：沒寫 `--` 後的理由、整檔或整段停用（`/* eslint-disable */`）、其他指令形式或行內設定、指令沒有壓住任何報告，都是錯誤。diff 檢查另外用 ESLint 的 Node API 讀取改動過的檔在 base 與 head 上被指令壓住的報告（`suppressedMessages`），以檔與規則為單位比較被壓住的報告數：數量上升、出現 base 沒有的理由、或被壓住的報告裡出現 base 沒有的訊息時，列出該檔每個指令的行號、理由與壓住的數量（`檔案:行 -- 理由 (N 個)`）與新出現的訊息，結束碼 1。比的是報告數而不是指令數，所以在已豁免的行多加色票、把指令搬到色票更多的行、一個指令壓住多行 template literal，只要讓該檔的總數上升，都會被擋；豁免的行把一個色票換成另一個，訊息不同，也擋（同一個值換到別的豁免行的限制見下文）。哪些檔要比，由 ESLint 自己回答（`isPathIgnored` 與該檔的設定），Python 端不另抄一份範圍。
+JSX 裡寫成 `{/* eslint-disable-next-line da/no-tailwind-palette -- 深色程式碼預覽 */}`。這是唯一接受的形式，由 `@eslint-community/eslint-plugin-eslint-comments` 與 ESLint 的 `reportUnusedDisableDirectives` 執行：沒寫 `--` 後的理由、整檔或整段停用（`/* eslint-disable */`）、其他指令形式或行內設定、指令沒有壓住任何報告，都是錯誤。每個指令壓住的報告，依檔案、規則與訊息記在 `tools/portal/eslint-directive-baseline.json`。這份檔由 `make eslint-suppressions` 產生，形狀與 ESLint 的 suppressions 檔相同（以 portal 相對路徑為鍵），只是每條規則下記的是訊息而不是數量，做法與 PHPStan 的 baseline 相同。diff 檢查以 ESLint 的 Node API 讀出整棵 `tools/portal`（已追蹤的檔，加上未追蹤也沒被 ignore 的檔）被指令壓住的每一則報告（`suppressedMessages`），以 multiset 與 baseline 比對：baseline 沒有的報告、以及 baseline 有但已沒有指令壓住的條目，逐則列出、結束碼 1。所以新增指令、在已豁免的行多加色票、把指令搬到色票更多的行、一個指令壓住多行 template literal、豁免的行把一個色票換成另一個、從不在 lint 範圍的路徑改名進來，都要同時改 baseline；baseline 缺檔或格式不對，結束碼 2。哪些檔要算，由 ESLint 自己回答（`isPathIgnored` 與該檔的設定），Python 端不另抄一份範圍。
 
-新增的豁免確實合法時，在 PR 描述（不是 commit 訊息）寫上 [`lint-policy.md`](../internal/lint-policy.md) §4 的 bypass 區塊，`reason:` 獨立一行。名稱依規則而定（`ratchet-rules.json`）：色票 `palette-exemption`、hex `hex-exemption`、px `px-exemption`、飽和 token 當文字色 `text-token-exemption`；一個名稱只放行它那條規則的豁免，兩條規則都增加就要寫兩個區塊。
+新增的豁免確實合法時，跑 `make eslint-suppressions` 重寫 baseline，與指令一起 commit；reviewer 在同一個 diff 裡看到指令的理由與 baseline 多出的那一行。以 `operator-setup-wizard.jsx` 的版面寬度為例，指令是：
 
-```text
-bypass-lint: palette-exemption
-reason: 程式碼預覽在兩種主題下都刻意用深色底
+```jsx {.quote src="tools/portal/src/interactive/tools/operator-setup-wizard.jsx"}
+{/* eslint-disable-next-line da/no-hardcoded-px -- page content max width */}
+<div style={{ maxWidth: '900px', margin: '0 auto' }}>
 ```
 
-檢查從環境變數 `PR_BODY` 讀 PR 描述：CI 的 Lint job 會設它；本地跑 pre-commit、`make lint-portal-eslint`、`make eslint-suppressions` 或 `make pr-preflight` 時，同樣以 `PR_BODY='…'` 帶入（直接執行腳本時也可用 `--pr-body-file`）。有這個區塊時仍列出上述清單，另印出理由，結束碼 0，由 reviewer 逐條確認。bypass 只放行豁免的增加：suppressions 的計數上升照樣結束碼 1。寫在同一行（`bypass-lint: palette-exemption — 理由`）、沒有 `reason:` 行、`reason:` 後面沒有看得到的字或只有 `<理由>` 這類佔位字、區塊所在段落有 `$`（GitHub 可能把它排成數學式），或寫成別支 lint、別條規則的名字，都不算；區塊只認 PR 描述最外層段落裡的，以 GitHub 自己的 Markdown 函式庫（cmark-gfm）轉出的畫面為準：寫在 HTML 註解、隱藏元素、註腳、code block、清單或引用裡的不算，因為 reviewer 在 PR 頁面上看不到它、或它只是引用的範例或摘要；轉出的 HTML 有沒收尾的註解、屬性或元素時，整份描述都不放行（完整規則見 lint-policy §4）。
+baseline 裡對應的條目是：
 
-bypass 對整支 PR 有效，不綁特定檔案或數量：寫上之後，這支 PR 後續再增加的豁免也一併放行，reviewer 要對照每次的清單。CI 的主 workflow 不因編輯 PR 描述而重跑，且讀的是觸發事件裡的 PR 描述：補上 bypass 後要再 push 一個 commit，重跑 job 讀不到新的描述。
+```json {.quote src="tools/portal/eslint-directive-baseline.json"}
+"src/interactive/tools/operator-setup-wizard.jsx": {
+  "da/no-hardcoded-px": [
+    "hardcoded px '900px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-013)"
+  ]
+},
+```
+
+只加指令、沒更新 baseline 時，檢查印出（節錄）：
+
+```text
+  src/interactive/tools/operator-setup-wizard.jsx: da/no-hardcoded-px exempted by a directive, not in the baseline: hardcoded px '900px' in maxWidth — use a --da-space-* or --da-font-size-* token (ADR-013)
+
+✗ 1 directive exemption(s) out of step with tools/portal/eslint-directive-baseline.json.
+```
+
+這支檢查不讀 PR 描述，PR 描述放行不了任何東西；main 上的 push 比對的是同一份 baseline，結果與 PR 上相同。
 
 **進度怎麼看。** suppressions 的加總就是剩下要遷的量；在 2026-12-01 的 head 上是 32 個檔、1513 處，與前一版 Python 計數器在同一棵樹上的結果逐檔相同。掃描器輸出的 `tailwind_palette` 就是該檔在 suppressions 裡的 count（不在檔裡為 0），`summary.palette_suppressions` 回報檔數與加總，所以掃描器與 lint 的數字一定相同。`hex_colors_hardcoded` 同樣是該檔 `da/no-hardcoded-hex` 的 count：什麼算 hex 色碼只由 ESLint 規則定義，掃描器不另寫一份 hex 的正規式。`px_hardcoded` 也一樣，是該檔 `da/no-hardcoded-px` 的 count：`1px solid` 這類規則放過的邊框不算，`fontSize: 12` 與 `px(12)` 算。被豁免指令壓住的 hex 不在 suppressions 裡，所以不計入（色票同樣如此）。`token_group`（A／B／C 分組）保留為參考訊號，不擋任何東西，規則以程式為準：
 
@@ -260,14 +278,14 @@ export { accent };
 - **超過上限時 ESLint 列出整檔的報告。** bulk suppressions 只記數量不記位置，所以多出一個時無法指出是哪一個；要從 diff 自己找。
 - **需要 node 與 portal 的 npm 相依。** `make portal-deps` 裝 `tools/portal/node_modules`；沒有就失敗，不會當成通過。ESLint 與 `@typescript-eslint/parser` 與 `tests/e2e` 鎖同一版，由 `tests/shared/test_toolchain_pin_parity.py` 比對兩份 lockfile。
 - **拼接出來的 class 看不到。** 見上文終態；在那之前靠 review。以 `theme()` 取色（例如 `bg-[theme(colors.red.500)]`）的寫法同樣不算。
-- **新增豁免要作者在 PR 描述具名放行，再由人審。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，suppressions 的總數不變而過關；在已豁免的行多加色票、或一個指令壓住整段多行 template literal，diff 裡也看不到新的指令行。所以被壓住的報告數上升就擋，合法的豁免以該規則的 bypass 名稱（例如 `bypass-lint: palette-exemption`）放行：放行留在 PR 描述裡，reviewer 對照檢查列出的每個豁免（檔案、行號、理由、數量）確認。代價是每次合法地新增豁免，作者都要多寫這個區塊。比的是每檔每條規則被壓住的報告總數與訊息，同一個值在豁免行之間搬動擋不到：某個豁免行少一個 `bg-white`、別的豁免行多一個 `bg-white`，總數與訊息都不變，不會失敗也沒有清單，要靠 review 看 diff；換成別的值（同一行把 `bg-white` 換成 `bg-black`）會列出並失敗。
+- **新增豁免要同時改 baseline，再由人審。** 在舊的色票行上加豁免指令，就空出一個計數，可以同時在別行新增一個不帶豁免的色票，suppressions 的總數不變而過關；在已豁免的行多加色票、或一個指令壓住整段多行 template literal，diff 裡也看不到新的指令行。所以被指令壓住的每一則報告都要在 baseline 裡，diff 裡就一定有 baseline 多出的那幾行，reviewer 對照指令的理由確認。代價是每次合法地新增、搬動或改名豁免的檔，都要重跑 `make eslint-suppressions`；兩支 PR 改到同一個檔的豁免時，baseline 的同一段通常會衝突，rebase 後重跑即可；但兩支 PR 在同一檔同一規則各加一個相同的值時，兩邊對 baseline 的改動一模一樣，git 會乾淨地合併成一筆，而 main 的分支保護不要求合併前先與 main 同步，這種組合要到 main 上的 Lint 才擋下，從合併後的樹重跑 `make eslint-suppressions` 補上（`eslint-suppressions.json` 的計數本來就有同樣的性質）。只改指令的理由、報告不變時 baseline 也不變，理由寫在指令那一行，由 reviewer 在 diff 裡看。比的是訊息，同一個值在同一檔同一規則的豁免行之間搬動擋不到：某個豁免行少一個 `bg-white`、別的豁免行多一個 `bg-white`，baseline 不變，要靠 review 看 diff。
 - **既有的 hex、px 與飽和 token 違規一次記進 suppressions。** 前一版只看 diff 新增的行，既有的從未被要求修；引入三條規則時全部記為基準：hex 4 處、px 123 處、飽和 token 39 處。px 的 123 處裡有 91 處在 `…Style` 變數裡（`multi-tenant-comparison.jsx` 佔大半），前一版完全看不到。hex 的 4 處都是字串裡的票號（`(#3778)`、`#1302` 這類全由數字組成的號碼），規則改成只在樣式語境認數字色碼之後歸零。px 規則擴到樣式表、經名稱傳入的物件與字串裡的 CSS 區塊後，既有程式碼多出 76 處（9 個檔：`tenant-manager/styles.js`、`_common/components/` 的 `ErrorBoundary.jsx`、`EmptyState.jsx`、`Loading.jsx`，以及 `component-health.jsx`、`cost-estimator.jsx`、`migration-roi-calculator.jsx`、`notification-previewer.jsx`、`roi-calculator.jsx`），同樣記為基準，px 共 199 處。飽和 token 的基準後來已全數改用 `-text` 變體修掉，suppressions 裡該規則為 0；規則改為追同檔名稱時多找到的 1 處（`ApiNotificationToast.jsx` 的錯誤／警告提示文字）一併修掉，沒有記進基準。
 - **px 規則以名稱與同檔的宣告判斷樣式物件。** 物件在 JSX 之外定義、又沒有在同一檔傳進 `style` 時，規則只能靠變數名（`style`、`…Style`、`styles`、`…Styles`）判斷它是樣式；別的名稱的設定物件與樣式物件形狀相同，分不出來。追名稱只在同一檔、只追宣告後沒有再賦值的變數，不追跨檔的 import、函式參數與函式的回傳值：那要做跨檔的資料流分析。`px()` 只認名稱就是 `px` 的呼叫：別的 helper（`spacing(3)`、`rem(12)`）的引數不一定是 px，報出來多半是誤報；目前 portal 裡沒有任何 `px()` helper，這條是預先擋住。字串裡的 CSS 只認 `{ … }` 區塊與 `style="…"`，不在兩者裡的單獨宣告字串，與一般文案無法區分。
 - **只由數字組成的 hex 靠語境判斷。** 票號只由數字組成，所以含 `a`–`f` 的一律是色碼；`#333` 這類只由數字組成的，只在上文「其他三條規則」列的樣式語境才算。判斷靠字串的形狀，兩個方向都會錯：文案裡寫成 CSS 宣告或函式呼叫的樣子（`note: see #123`，小寫字後接冒號；`foo(#12)`）會被當成色碼；顏色屬性的值經函式呼叫傳入時，引數一律當樣式，所以 `{ color: t('see #304') }` 的翻譯鍵也會被當成色碼；文案裡方括號接小寫字與冒號（`see [issue:#123]`）會被當成 Tailwind 任意屬性；以 `-` 開頭的 CSS 變數任意屬性 `[--brand:#333]` 則不報；data URI 裡 markup 的 `href="#333"` 在沒有 `;utf8` 這類參數時，`data:` 會被當成 CSS 宣告而報，有參數時當錨點不報；非連結屬性的值若就是一個票號（`title="#305"`、`aria-label="#304"`）會被當成色碼，這是刻意的，形狀與色碼分不出來，而誤報的代價只是一筆豁免；名稱不在清單裡的屬性值（`{ primary: '1px solid #333' }`）、單獨的值字串、屬性名有大寫的宣告、JSX 文字裡的色碼（`<code>#333</code>`）會被當成票號。改成以 Python 舊版的方式「凡是 hex 都報」，前一版的 4 處票號誤報就會回來；要分得更準得知道字串最後被拿去做什麼，那要追資料流。
-- **layout 用的 px 也要逐行豁免。** 版面寬度這類沒有對應 token 的 px，前一版在行尾寫 `/* token-exempt: 理由 */` 就過；現在改寫成豁免指令，新增時要在 PR 描述以 `px-exemption` 放行。`/* token-exempt */` 不再有作用。
+- **layout 用的 px 也要逐行豁免。** 版面寬度這類沒有對應 token 的 px，前一版在行尾寫 `/* token-exempt: 理由 */` 就過；現在改寫成豁免指令，新增時連同 baseline 一起 commit。`/* token-exempt */` 不再有作用。
 - **`white`／`black` 也算。** `text-white` 疊在飽和底色上很常見，改的時候要選對應的 token，不能只換成另一個寫死的顏色。
 - **portal 沒有呈現掃描結果的頁面。** 原本的 component-health 頁面內嵌一份寫死的快照、不隨掃描器更新，已退役；掃描結果只在本機產生的 JSON 檔，色票的現況以 suppressions 為準。
-- **測試只守住一部分。** `tools/portal/tests/eslint-design-token-rules.test.ts` 守住 hex、px、飽和 token 三條規則的判定（含字串裡的 `/*`、`//` 之後照樣檢查，並在 `runbook-viewer.jsx` 與 `cicd-setup-wizard/utils/generators.js` 的實際內容上量；數字 hex 的樣式語境與票號、在實際檔案的票號上量；樣式表、經名稱傳入的物件只算一次、追不到的名稱、`px()`、字串裡的 CSS 區塊）、`ratchet-rules.json` 與外掛的規則清單一致且每條都在所有設定區塊開啟；`tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（每條規則都要開啟，含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_eslint_suppressions.py` 守住 diff 檢查（每條規則各自上升、一條減少抵不了另一條增加、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被壓住報告數上升時列出並失敗，含已豁免的行多加色票、新增指令、指令搬行、多行 template literal；從 tests/ 或非 JS 副檔名改名進範圍時豁免從 0 起算；PR 描述的 bypass 放行並印出理由、可從 `--pr-body-file` 讀，沒有 bypass、寫成一行、沒有 `reason:`、別支 lint 或別條規則的 bypass 都不放行，兩條規則都增加時兩個 bypass 都要有，bypass 不放行 suppressions 計數上升；diff base 還沒有的規則只列出基準，沒有 `ratchet-rules.json` 的 base 仍比較色票規則；每條規則同檔換成另一個值在計數不變時失敗、同一個值搬行通過、豁免行換值算豁免增加；規則放寬時 base 內容已有的上升列為說明，超過 base 內容的上升與同檔的新程式碼照樣失敗）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶色票名單與 hex 正規式，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
+- **測試只守住一部分。** `tools/portal/tests/eslint-design-token-rules.test.ts` 守住 hex、px、飽和 token 三條規則的判定（含字串裡的 `/*`、`//` 之後照樣檢查，並在 `runbook-viewer.jsx` 與 `cicd-setup-wizard/utils/generators.js` 的實際內容上量；數字 hex 的樣式語境與票號、在實際檔案的票號上量；樣式表、經名稱傳入的物件只算一次、追不到的名稱、`px()`、字串裡的 CSS 區塊）、`ratchet-rules.json` 與外掛的規則清單一致且每條都在所有設定區塊開啟；`tools/portal/tests/eslint-palette-rule.test.ts`（`make test-portal`）守住色票的判定、註解由 parser 判斷（刪掉 `/* */` 要算、JSDoc 改成模板字串要算、字串裡的 `/*` 不影響後面）、`\r` 與 U+2028 換行、template literal 與 JSX、frontmatter、`.tsx`、豁免的四種失敗形式、以 esbuild metafile 比對 lint 範圍（每條規則都要開啟，含從 `src/` 以外匯入的 `.mjs`／`.cjs`／`.mts`／`.cts` 與巢狀 `node_modules`），以及 `tools/portal` 底下沒有巢狀的 `eslint.config.*`；`tests/lint/test_check_eslint_suppressions.py` 守住 diff 檢查（每條規則各自上升、一條減少抵不了另一條增加、新檔、改名、改名同時新增、其他規則、git 與 JSON 失敗、`diff.mnemonicPrefix`、被指令壓住的報告與 baseline 不一致時列出並失敗，含新增指令、同一個值多豁免一次、已豁免的行多加色票、指令搬行、多行 template literal、豁免行換值、未追蹤的新檔、baseline 有而指令已不在、在範圍內改名，`--write-baseline` 寫出後通過；從 tests/ 或非 JS 副檔名改名進範圍時算新增；tests/ 與二進位檔不算；baseline 缺檔或格式不對是結束碼 2；PR 描述的 bypass 不再放行、`--pr-body-file` 已拿掉；diff base 還沒有的規則只列出基準，沒有 `ratchet-rules.json` 的 base 與舊格式的 base 仍比較；移出或改名規則只印說明；每條規則同檔換成另一個值在計數不變時失敗、同一個值搬行通過；規則放寬時 base 內容已有的上升列為說明，超過 base 內容的上升與同檔的新程式碼照樣失敗）；`tests/dx/test_scan_component_health.py` 守住掃描器讀 suppressions、不自帶色票名單與 hex 正規式，以及 archived 工具的排除與 `archive_candidates` 的判準。Tier 的分數門檻、各訊號的計分規則與 `token_group` 的分組規則沒有直接的單元測試。
 
 ## 考慮過的替代方案
 
@@ -285,16 +303,18 @@ export { accent };
 | hex、px、飽和 token 留在 Python 逐行 lint，只修剝註解的方式 | 同樣是 Python 重新拆解 JavaScript，色票規則已經在這類邊角連續出錯；搬到 ESLint 之後設定、範圍、suppressions 與 diff 檢查都共用 |
 | 保留行尾 `/* token-exempt */` 標記 | 標記不需理由、新增不留任何紀錄；與色票規則的豁免指令並存就有兩套語法，diff 檢查也數不到它 |
 | 逐則比對時以行號或欄位定位報告 | 在檔案上方加減一行，下面每個既有報告的位置都變，全部會被當成新增；訊息只寫值，搬行不誤報，代價是同一個值換位置擋不到 |
-| 規則放寬造成的上升一律要 bypass | 擴大規則的變更本身就要改基準，bypass 的理由只會是「規則變了」；以 base 的內容在新規則下的報告數判斷，能分出改基準與新程式碼 |
+| 規則放寬造成的上升一律擋 | 擴大規則的變更本身就要改基準，擋下來也只能照改；以 base 的內容在新規則下的報告數判斷，能分出改基準與新程式碼 |
 | 數字 hex 一律算色碼，或一律不算 | 一律算時，說明文字裡的票號都要豁免；一律不算時，`#333` 這類常見的灰色全部漏掉。以樣式語境區分，兩種錯都只剩形狀相近的少數 |
-| 四條規則共用一個 bypass 名稱 | 為一個 px 豁免寫的理由會連帶放行同一支 PR 新增的色票或 hex 豁免；分開命名，PR 描述就寫明它擔保的是哪一種 |
+| 新增的豁免以 PR 描述放行（前一版） | 要判斷區塊在 PR 頁面上看不看得到，得模擬 GitHub 的 Markdown 與 HTML 處理，每多查一輪就找到一類新的差異；main 上的 push 沒有 PR 描述；放行只在 CI log 裡，不在 repo 裡 |
+| 豁免指令不另記錄，只看指令本身與它的理由 | 在已豁免的行多加色票、一個指令壓住多行 template literal，diff 裡沒有新的指令行；空出的計數也能讓別行的新色票過關 |
+| 豁免記進 repo 根目錄的 `lint-exemptions.toml` | 那份檔的條目以文字比對 lint 的發現，要人手寫理由；ESLint 的豁免已有指令與理由，baseline 由工具照 ESLint 的報告逐則產生，不必再寫一份理由 |
 | 以 `token_density = tokens / (tokens + palette)` 比例當進度 | 從未實作；小工具（3 個 token、0 個色票）比例是 1.0 卻不成熟；每檔計數直接說明還剩多少 |
 | 立刻在 `tailwind.config.mjs` 設 `theme.colors` 只留 token | 存量 1513 處會同時失去顏色；留作終態 |
 
 ## 相關
 
-- `tools/portal/eslint-rules/`（`ratchet-rules.json` 規則與 bypass 名稱、`palette-rule.json` 色票名單、`no-tailwind-palette.js` 與 `design-tokens.js` 規則）、`tools/portal/eslint.config.mjs`
-- `tools/portal/eslint-suppressions.json`（每檔每規則的上限）、`scripts/tools/lint/check_eslint_suppressions.py`（對 diff base 的比對）
+- `tools/portal/eslint-rules/`（`ratchet-rules.json` 規則清單、`palette-rule.json` 色票名單、`no-tailwind-palette.js` 與 `design-tokens.js` 規則）、`tools/portal/eslint.config.mjs`
+- `tools/portal/eslint-suppressions.json`（每檔每規則的上限）、`tools/portal/eslint-directive-baseline.json`（豁免指令壓住的每一則報告）、`scripts/tools/lint/check_eslint_suppressions.py`（對 diff base 的比對）
 - `scripts/tools/dx/scan_component_health.py`（掃描器）
 - [`dev-rules.md`](../internal/dev-rules.md) S1（色票與設計 token 規則、豁免語法）、§T 工具生命週期
 - [`component-health-snapshot.md`](../internal/component-health-snapshot.md)

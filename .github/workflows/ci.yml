@@ -171,11 +171,10 @@ jobs:
           hadolint --version
 
       - name: Run pre-commit hooks
-        # PR_BODY exposes the PR description body to the one lint that still
-        # reads a `bypass-lint:` block, the portal ESLint ratchet
-        # (docs/internal/lint-policy.md §4; being retired by #4887 — every
-        # other lint reads lint-exemptions.toml, §5). Empty on push events
-        # (not a PR) — bypass simply not applicable in that mode.
+        # PR_BODY: no lint reads the PR description any more (#4887 — lint
+        # exemptions live in lint-exemptions.toml, the portal ESLint
+        # ratchet's in tools/portal/eslint-directive-baseline.json). The
+        # variable goes with the bypass parser in #4887's last step.
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
@@ -255,8 +254,8 @@ jobs:
           pre-commit run bat-ascii-purity-check --all-files
           # #4292 / #4404: the portal design-token ratchet (ESLint da/* rules,
           # portal deps installed above) and its suppressions-vs-diff-base
-          # check. PR_BODY (set on the step) enables each rule's `bypass-lint:`
-          # name (ratchet-rules.json) for exemption growth (#4435).
+          # check. Directive exemptions are held to
+          # tools/portal/eslint-directive-baseline.json (#4887).
           pre-commit run portal-eslint --all-files
           pre-commit run eslint-suppressions-diff --all-files
           # #4783 W0.1: portal dead-code ratchet (knip from the portal deps

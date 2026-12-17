@@ -128,6 +128,8 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ## 4. Bypass 機制（PR-level，僅限 (b) class）
 
+> ⚠️ **本節已停用**：目前沒有任何 lint 讀 PR 描述，設定 `PR_BODY` 或寫 `bypass-lint:` 區塊不會讓任何 lint 通過。豁免一律寫進 repo，見 §5；portal ESLint ratchet 見 §7。本節與 `parse_bypass_tag()` 在 #4887 的下一步一併刪除，以下僅保留作為讀舊 PR 的參考。
+
 ### 為什麼要 bypass
 
 (b) class lint 偶會擋下作者明確認定的合法用法。例如新加的 ADR 引用一個內部代號作 historical context（必要的）。沒 bypass 機制 → 作者只能 `--no-verify` 跳整個 pre-commit + CI 紅燈，反而失去 lint 的監控意義。
@@ -160,7 +162,7 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 **已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
 
-- portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
+目前沒有任何 lint 讀 PR 描述（#4887：豁免一律寫進 repo；portal ESLint ratchet 的豁免指令記在 `tools/portal/eslint-directive-baseline.json`，見 [ADR-013](../adr/013-component-health-token-density-metric.md)）。
 
 **CI 邏輯**：
 
@@ -177,7 +179,7 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 ## 5. 豁免檔 `lint-exemptions.toml`（針對 (b) class；#4887）
 
-lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到。§4 只剩 portal ESLint ratchet 還在用，#4887 後續 PR 把它改成 baseline 後整段移除。
+lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到。§4 已沒有 lint 在用（portal ESLint ratchet 的豁免指令改記在它自己的 baseline，見 §7 的〈Design-token migration 準則〉），#4887 下一支 PR 刪掉讀 PR 描述的程式後整段移除。
 
 不讀豁免檔的 lint：`bat-ascii-purity`（cmd.exe 讀錯的位元組不管誰核准都會讓腳本壞掉，沒有合法例外）、`changelog-no-tbd`（例外寫在檔案本身，該行上方 3 行內加 `<!-- changelog-no-tbd: ignore -->`，同樣在 diff 裡審）。
 
@@ -282,12 +284,12 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 2. **fontSize px → `--da-font-size-*`**；**spacing px → `--da-space-*`**（若 scale 有對應）。
 3. **layout 尺寸 px**（`maxWidth`/`minWidth`/一次性版面值）通常無語意 token →
    上一行加 `// eslint-disable-next-line da/no-hardcoded-px -- <why>`（JSX 裡用
-   `{/* … */}` 包起來；認可的豁免，非技術債；新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱）。
+   `{/* … */}` 包起來；認可的豁免，非技術債；新增時跑 `make eslint-suppressions`，把 `tools/portal/eslint-directive-baseline.json` 多出的那幾行一起 commit）。
 4. **`var(--token, #fallback)` 的 CSS fallback**：design-tokens.css 是 SSOT 且有
    `check_undefined_tokens` 護著，fallback 是冗餘 → 移除只留 `var(--token)`。**注意**
    fallback 常暴露語意 bug（同 token 配不同 fallback ⇒ 原作者其實要不同色），趁機修正。
 5. **完全無語意對應的一次性色**：保留原值，上一行加
-   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱），
+   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時同樣更新 directive baseline），
    **不要**為單一用途硬塞語意不明的新 token；若是成套的領域分類色（如 dependency-graph
    的節點類型），才在 design-tokens.css 新設一組 token（見 §3.6 of design-system-guide，#726）。
 6. **豁免精確語法**：只有 `// eslint-disable-next-line da/<規則> -- <理由>`（理由必填）；
@@ -299,6 +301,8 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 > 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
 > 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
 > 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-013）。
+> 豁免指令壓住的每一則報告，依檔案、規則與訊息記在 `tools/portal/eslint-directive-baseline.json`
+> （`make eslint-suppressions` 重寫）；整棵樹要與它完全一致，多一則、少一則、換了值都擋（#4887）。
 
 ## 8. 季度治理 cadence
 
