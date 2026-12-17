@@ -575,6 +575,7 @@ def test_a_well_formed_network_names_file_is_read(tmp_path: Path) -> None:
     (_entry(name="fe tch"), r"names\[0\]\.name is not an identifier"),
     (_entry(name="$fetch"), r"names\[0\]\.name is not an identifier"),
     (_entry(name=None), r"names\[0\]\.name"),
+    ('{"names": [null]}', r"names\[0\]\.name is not an identifier"),
     (_entry(governed_by="img-src"), r"names\[0\]\.governed_by"),
     (_entry(governed_by=["connect-src"]), r"names\[0\]\.governed_by"),
     (_entry(governed_by=None), r"names\[0\]\.governed_by"),

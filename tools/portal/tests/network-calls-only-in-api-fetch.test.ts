@@ -94,17 +94,20 @@ export function loadNetworkNames(
   if (!Array.isArray(doc.names) || doc.names.length === 0) {
     throw new Error(`${file}: "names" must be a non-empty array`);
   }
-  const names = doc.names.map((e: Record<string, unknown> | null, i: number) => {
-    if (typeof e?.name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(e.name)) {
+  const names = doc.names.map((e: unknown, i: number) => {
+    // An entry that is not an object (null, a string) has none of the fields.
+    const { name, governed_by: directive, url_first_argument: urlFirst } =
+      (e !== null && typeof e === 'object' ? e : {}) as Record<string, unknown>;
+    if (typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
       throw new Error(`${file}: names[${i}].name is not an identifier`);
     }
-    if (typeof e.governed_by !== 'string' || !NETWORK_DIRECTIVES.has(e.governed_by)) {
+    if (typeof directive !== 'string' || !NETWORK_DIRECTIVES.has(directive)) {
       throw new Error(`${file}: names[${i}].governed_by is not one of ${[...NETWORK_DIRECTIVES].sort().join(', ')}`);
     }
-    if (typeof e.url_first_argument !== 'boolean') {
+    if (typeof urlFirst !== 'boolean') {
       throw new Error(`${file}: names[${i}].url_first_argument is not true or false`);
     }
-    return e.name;
+    return name;
   });
   if (new Set(names).size !== names.length) throw new Error(`${file}: a name is listed twice`);
   return new Set(names);
@@ -464,6 +467,7 @@ describe('network-names.json', () => {
     ['a name that is not an identifier', entry({ name: 'fe tch' }), /names\[0\]\.name is not an identifier/],
     ['a name starting with $', entry({ name: '$fetch' }), /names\[0\]\.name is not an identifier/],
     ['an entry with no name', entry({ name: undefined }), /names\[0\]\.name/],
+    ['an entry that is null', '{"names": [null]}', /names\[0\]\.name is not an identifier/],
     ['an unknown directive', entry({ governed_by: 'img-src' }), /names\[0\]\.governed_by/],
     ['no directive', entry({ governed_by: undefined }), /names\[0\]\.governed_by/],
     ['url_first_argument not a boolean', entry({ url_first_argument: 'yes' }), /names\[0\]\.url_first_argument/],
