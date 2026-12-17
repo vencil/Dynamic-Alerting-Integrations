@@ -139,11 +139,12 @@ def test_control_degraded_without_tenant_rule_still_renders(
 
 def test_degraded_rule_that_excludes_platform_alerts_still_renders(
         degraded, monkeypatch, capsys, tmp_path, tenant_dir):
-    """The fix the violation message itself recommends — `alert_source=""` on
-    the target — cannot reach a platform alert whatever the probe set holds,
-    so degradation must not refuse it."""
+    """The fix the violation message itself recommends — `alert_source!="platform"`
+    on the target (#1273; `alert_source=""` before it) — cannot reach a
+    platform alert whatever the probe set holds, so degradation must not
+    refuse it."""
     rule = {**_TENANT_RULE, "target_matchers": [
-        *_TENANT_RULE["target_matchers"], 'alert_source=""']}
+        *_TENANT_RULE["target_matchers"], 'alert_source!="platform"']}
     rc, out = _render(monkeypatch, tmp_path, tenant_dir, rule)
     err = capsys.readouterr().err
     assert rc == EXIT_OK, err

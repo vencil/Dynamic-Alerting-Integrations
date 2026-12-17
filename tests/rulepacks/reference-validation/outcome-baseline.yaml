@@ -150,8 +150,14 @@ libraries:
     - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
     - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
     - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
-    - {fault_class: node-notready, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
+    - {fault_class: node-notready, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
     - {fault_class: node-notready, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: false, alerts: {}}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1230}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: false, alerts: {}}
     - {fault_class: oomkill-restart-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
     - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
     - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
@@ -164,6 +170,12 @@ libraries:
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: 330}}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
   negative-db2.yaml:
     rules: candidate-db2.rules.yaml
     cases:
@@ -212,6 +224,12 @@ libraries:
     - {fault_class: backup-batch-process-spike, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: false, alerts: {}}
     - {fault_class: backup-batch-process-spike, occurrence: 0, variant: noise, series: null, expects: informational, fired: false, alerts: {}}
     - {fault_class: backup-batch-process-spike, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
+    - {fault_class: cache-expiry-query-burst, occurrence: 0, variant: base, series: null, expects: informational, fired: false, alerts: {}}
+    - {fault_class: cache-expiry-query-burst, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: false, alerts: {}}
+    - {fault_class: cache-expiry-query-burst, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: false, alerts: {}}
+    - {fault_class: cache-expiry-query-burst, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: false, alerts: {}}
+    - {fault_class: cache-expiry-query-burst, occurrence: 0, variant: noise, series: null, expects: informational, fired: false, alerts: {}}
+    - {fault_class: cache-expiry-query-burst, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
     - {fault_class: healthy-session-diurnal, occurrence: 0, variant: base, series: null, expects: informational, fired: false, alerts: {}}
     - {fault_class: healthy-session-diurnal, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: false, alerts: {}}
     - {fault_class: healthy-session-diurnal, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: false, alerts: {}}
@@ -308,6 +326,12 @@ libraries:
   oracle-reference.yaml:
     rules: candidate-oracle.rules.yaml
     cases:
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: base, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
     - {fault_class: enqueue-lock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
     - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
     - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
@@ -360,12 +384,12 @@ known_false_negatives:
 - library: k8s-linux-reference.yaml
   fault_class: cadvisor-scrape-stale
   reason: kubelet／cAdvisor 死亡後容器序列只是消失；偵測它的 ContainerMetricsMissing 要以 kube_pod_container_status_running 為見證者對照，本簽章只注入容器序列，候選檔因此不收這條（divergence-ledger.yaml absent_from_candidate，#1177）。出貨規則由 rule-pack-kubernetes-metric-sources_test.yaml 對真規則測。
-- library: k8s-linux-reference.yaml
-  fault_class: node-notready
-  reason: '只漏 flapping 變體：它在故障窗內每個樣本（30s）就在 0／1 間切換，從未連續維持 NodeNotReady 的 for: 3m。出貨規則同為 for: 3m；震盪中的節點要靠 NodeReadinessFlapping 這類看翻轉次數的規則。'
 - library: oracle-reference-n2.yaml
   fault_class: pga-runaway-query
   reason: '簽章描述沒有設定 PGA_AGGREGATE_LIMIT，所以沒有分母 companion：OracleHighPGAUsage 是佔上限的比例（#1320），沒有上限就無從比，對這類故障不會響。簽章寫明上限、或 #4044 為沒有上限的資料庫加訊號時重審。'
+- library: oracle-reference.yaml
+  fault_class: checkpoint-incomplete-stall
+  reason: '每 4 分鐘卡 1 分鐘：active session 每次都湧到約 380，但每段只維持 1 分鐘，OracleHighActiveSessions 的 for: 5m 在每次排空時重置，五個變體都不響。出貨規則（warning 與 critical 皆 for: 5m）同樣會被重置。同一故障在 oracledb_wait_time_seconds_total（Configuration 類）上的 5m 速率可能仍偏高，但本簽章只注入 active session，那條路徑未量。要不要改出貨規則（例如 keep_firing_for 或改看視窗內最大值）另案決定（#4875）。'
 - library: oracle-reference.yaml
   fault_class: pga-bloat-exporter-starved
   reason: '簽章描述沒有設定 PGA_AGGREGATE_LIMIT，所以沒有分母 companion：OracleHighPGAUsage 是佔上限的比例（#1320），沒有上限就無從比，對這類故障不會響。簽章寫明上限、或 #4044 為沒有上限的資料庫加訊號時重審。'

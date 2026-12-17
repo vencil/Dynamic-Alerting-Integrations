@@ -1099,12 +1099,18 @@ definitions:
   internal_handler.MeResponse:
     properties:
       accessible_domains:
-        description: nil = all
+        description: |-
+          AccessibleDomains is always present (#962): ["*"] = no domain
+          restriction, [] = no access, otherwise the exact domains the caller
+          may see (sorted). Built by accessScopeWire.
         items:
           type: string
         type: array
       accessible_environments:
-        description: nil = all
+        description: |-
+          AccessibleEnvironments is always present (#962): ["*"] = no
+          environment restriction, [] = no access, otherwise the exact
+          environments the caller may see (sorted). Built by accessScopeWire.
         items:
           type: string
         type: array
@@ -1150,6 +1156,9 @@ definitions:
         type: object
       user:
         type: string
+    required:
+    - accessible_domains
+    - accessible_environments
     type: object
   internal_handler.PRListResponse:
     properties:
@@ -1748,6 +1757,73 @@ definitions:
         type: array
       tier:
         type: string
+    type: object
+  internal_handler.TenantVersionsResponse:
+    properties:
+      declared:
+        description: |-
+          Declared are the versions of those thresholds (the `version` label of
+          the tenant's served user_threshold rows). A key written in conf.d that
+          the exporter does not serve is not here; /effective's not_served says why.
+        items:
+          type: string
+        type: array
+      metrics:
+        description: |-
+          Metrics are the threshold keys (<component>_<metric>, e.g.
+          container_cpu) the exporter serves at least one version threshold of
+          for this tenant. Empty: the tenant uses no version threshold.
+        items:
+          type: string
+        type: array
+      missing:
+        description: |-
+          Missing are running versions without a threshold of their own (they
+          fall back to the default). Only computed when version_data is
+          "present" and declared is not empty; otherwise [].
+        items:
+          type: string
+        type: array
+      observed:
+        description: |-
+          Observed are the versions the tenant's pods carry right now, as the
+          version-aware alert sees them (pods without a version label are left
+          out: they use the default threshold).
+        items:
+          type: string
+        type: array
+      orphaned:
+        description: |-
+          Orphaned are declared versions no pod runs. Only computed when
+          version_data is "present"; otherwise [] (not judged).
+        items:
+          type: string
+        type: array
+      truncated:
+        description: Truncated is true when a list hit the server-side cap (100 values).
+        type: boolean
+      version_data:
+        description: |-
+          VersionData says whether observed can be judged: present (some pod
+          carries a version), no_pods, pod_labels_absent (kube-state-metrics
+          sends no pod labels: its --metric-labels-allowlist is off),
+          pods_unversioned (no pod carries app.kubernetes.io/version, or the
+          allowlist leaves that label out), prometheus_unavailable (a query
+          failed; every list is then empty and means nothing).
+        enum:
+        - present
+        - no_pods
+        - pod_labels_absent
+        - pods_unversioned
+        - prometheus_unavailable
+        type: string
+    required:
+    - declared
+    - metrics
+    - missing
+    - observed
+    - orphaned
+    - version_data
     type: object
   internal_handler.ValidateResponse:
     properties:
@@ -3907,6 +3983,54 @@ paths:
           schema:
             $ref: '#/definitions/ErrorResponse'
       summary: Validate tenant config
+      tags:
+      - tenants
+  /api/v1/tenants/{id}/versions:
+    get:
+      description: |-
+        Read-only (ADR-024, #716). Reports the version thresholds the
+        exporter serves for the tenant (declared), the versions its
+        pods run (observed), declared versions no pod runs (orphaned)
+        and running versions without a threshold of their own
+        (missing), plus version_data: whether the version data exists
+        at all. declared is read from Prometheus (the user_threshold
+        rows threshold-exporter actually serves), not from the conf.d
+        files on disk: a key the exporter does not serve is not in
+        effect and is not listed (GET /tenants/{id}/effective's
+        not_served says why). version_data is one of: present (some
+        pod carries a version label), no_pods (no pod series for the
+        tenant), pod_labels_absent (pods run, kube-state-metrics sends
+        no pod labels: its --metric-labels-allowlist is off),
+        pods_unversioned (pod labels arrive, no pod carries
+        app.kubernetes.io/version), prometheus_unavailable (a query
+        failed; every list is empty and means nothing).
+        orphaned and missing are judged only when
+        version_data is present. A Prometheus failure answers 200
+        with version_data prometheus_unavailable, not 502; no
+        --federation-prometheus-url answers 503. Only booleans and
+        label values are returned, never samples.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handler.TenantVersionsResponse'
+        "400":
+          description: The tenant id is not a tenant (the same check as GET /tenants/{id})
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: Reconcile a tenant's version-aware thresholds with its running versions
       tags:
       - tenants
   /api/v1/tenants/batch:

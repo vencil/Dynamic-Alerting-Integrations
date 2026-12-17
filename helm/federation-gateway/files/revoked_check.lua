@@ -17,6 +17,10 @@
 local MODE = "{{ .Values.mode }}"
 local REVOKED_FILE = "/etc/revoked/{{ .Values.revokedSet.key }}"
 local RELOAD_INTERVAL = {{ .Values.revokedSet.reloadIntervalSeconds }}
+-- What to do when the revoked file is ABSENT (#996): "keep" | "deny" | "allow".
+-- Validated at render time (federation-gateway.revokedOnMissing), so no other
+-- value can reach this filter. See the missing branch in reload_revoked.
+local ON_MISSING = "{{ include "federation-gateway.revokedOnMissing" . }}"
 -- The revoked.txt line contract, templated from the chart
 -- (`revokedSet.tokenIdPattern`) — deliberately NOT hard-coded here.
 -- revoked.txt has two independently-implemented readers, this filter and
@@ -43,6 +47,11 @@ local VL_AUTH_FILE = nil
 -- its own copy and reloads it on a time gate (see envoy_on_request).
 local revoked = {}
 local revoked_loaded_at = 0
+-- true once THIS worker has assigned `revoked` from a file that parsed
+-- cleanly. Per worker and per process, like the cache itself: a restart or a
+-- new pod starts at false. It decides what "keep" can keep (nothing, before
+-- the first good load) and when "deny" refuses requests.
+local revoked_ever_loaded = false
 
 -- reload_revoked re-reads the revoked-token file into `revoked`.
 -- The file is a key of the tenant-federation-store ConfigMap, mounted as
@@ -93,22 +102,33 @@ local revoked_loaded_at = 0
 --
 -- COLD START: if the very FIRST load hits a contract violation there is no
 -- previous set to keep, so `revoked` stays at its initial empty value —
--- the same posture as a missing file (fail OPEN, ADR-028 §相鄰破口).
+-- the same posture as a missing file on a worker that never loaded one
+-- (fail OPEN, ADR-028 §相鄰破口), unless ON_MISSING is "deny", which refuses
+-- requests until this worker has loaded a set (see envoy_on_request).
 local function reload_revoked(handle, now)
   local rejected = false
   local missing = false
   local ok, err = pcall(function()
     local f = io.open(REVOKED_FILE, "rb")
     if not f then
-      -- ⛔ THIS IS THE ONLY BRANCH THAT CLEARS THE ENFORCEMENT PLANE.
-      -- `revoked` becomes empty, so from here every revoked token is honoured
-      -- until its TTL. Both error paths below do the OPPOSITE — they leave the
-      -- previously loaded set in force and keep rejecting. The signal below is
-      -- flagged here and emitted outside the pcall, because a `return` inside
-      -- pcall is a SUCCESS: `ok` stays true and neither warning fires. That is
-      -- exactly how this path stayed silent (#1236 / TRK-350) while ADR-028
-      -- §相鄰破口 named "delete/unmount the projected key" as the attack.
-      revoked = {}
+      -- The file is gone (or cannot be opened). ADR-028 §相鄰破口 names
+      -- "delete/unmount the projected key" as the attack, so by default this
+      -- branch does what the two error paths below do: it KEEPS the last set
+      -- this worker loaded (last-known-good, #996) and revoked tokens stay
+      -- rejected. Only ON_MISSING = "allow" — the pre-#996 behaviour, kept
+      -- for compatibility — clears the set, after which every revoked token
+      -- is honoured until its TTL. A worker that never loaded a set has
+      -- nothing to keep: it enforces the initial empty set ("keep") or
+      -- refuses requests ("deny", in envoy_on_request).
+      -- The signal is flagged here and emitted outside the pcall, because a
+      -- `return` inside pcall is a SUCCESS: `ok` stays true and neither other
+      -- warning fires. That is exactly how this path stayed silent (#1236 /
+      -- TRK-350). Keeping the set does not make the warning optional: the
+      -- file being gone is still the attack shape, and revocations made after
+      -- the last load are not in force.
+      if ON_MISSING == "allow" then
+        revoked = {}
+      end
       missing = true
       return
     end
@@ -149,6 +169,7 @@ local function reload_revoked(handle, now)
       return
     end
     revoked = set
+    revoked_ever_loaded = true
   end)
   -- Advance the gate even on failure so a broken read does not re-attempt
   -- on every request. On a hard IO error the previous revoked set is kept
@@ -163,7 +184,8 @@ local function reload_revoked(handle, now)
     -- things about what is being let through right now:
     --   reload failed  → could not read it; PREVIOUS set still enforced
     --   rejected (this) → read it and refused it; PREVIOUS set still enforced
-    --   missing        → file is gone; the set is EMPTY, nothing is enforced
+    --   missing        → file is gone; posture per ON_MISSING (the suffix
+    --                    says which): last set kept, EMPTY set, or refusing
     -- An IR that reads any two of them as the same signal draws the opposite
     -- conclusion about the current posture. The reconciler asserts all three
     -- literals are pairwise non-substrings, in both directions.
@@ -172,17 +194,31 @@ local function reload_revoked(handle, now)
       "federation: revoked-set rejected: line does not match the token-id contract; " ..
       "keeping the previously loaded set")
   elseif missing then
-    -- The one posture where the enforcement plane is EMPTY (#1236 / TRK-350).
-    -- Emitted unconditionally — deliberately NOT gated on "have we ever loaded
-    -- it before". Such a gate would be silent in precisely the case that matters
-    -- most: a worker that comes up into a missing file has no previous set and
-    -- enforces nothing, and any gate keyed on per-worker memory also resets on
-    -- every rollout, letting a firing alert resolve itself while the condition
-    -- persists. The path is already rate-limited to once per RELOAD_INTERVAL per
-    -- worker by the time gate above, so it cannot flood.
+    -- The file is gone (#1236 / TRK-350, #996). Emitted unconditionally, in
+    -- EVERY mode — including "keep" with a set still in force. ⛔ Do not gate
+    -- it on "have we ever loaded it before" or on the mode: such a gate would
+    -- be silent in precisely the case that matters most (a worker that comes
+    -- up into a missing file has no previous set and enforces nothing), and
+    -- any gate keyed on per-worker memory also resets on every rollout,
+    -- letting a firing alert resolve itself while the condition persists.
+    -- The prefix is the one phrase FederationGatewayRevokedSetMissing counts;
+    -- only the suffix varies, and it states the posture actually in force.
+    -- The path is already rate-limited to once per RELOAD_INTERVAL per worker
+    -- by the time gate above, so it cannot flood.
+    local posture
+    if ON_MISSING == "allow" then
+      posture = "; enforcing an EMPTY set (onMissing=allow) — every revoked token is honoured until its TTL"
+    elseif revoked_ever_loaded then
+      posture = "; keeping the last loaded set (onMissing=" .. ON_MISSING ..
+        ") — revocations made after that load are NOT in force"
+    elseif ON_MISSING == "deny" then
+      posture = "; no set was ever loaded, so every request is refused with 503 (onMissing=deny)"
+    else
+      posture = "; no set was ever loaded, so enforcing an EMPTY set (onMissing=keep) — " ..
+        "every revoked token is honoured until its TTL"
+    end
     handle:logWarn(
-      "federation: revoked-set missing: " .. REVOKED_FILE ..
-      " is absent; enforcing an EMPTY set — every revoked token is honoured until its TTL")
+      "federation: revoked-set missing: " .. REVOKED_FILE .. " is absent" .. posture)
   end
 end
 
@@ -228,6 +264,19 @@ function envoy_on_request(handle)
   local now = os.time()
   if now - revoked_loaded_at >= RELOAD_INTERVAL then
     reload_revoked(handle, now)
+  end
+  -- onMissing=deny (#996): until this worker has loaded a set at least once,
+  -- it cannot tell a revoked token from a live one, so it refuses rather than
+  -- forwards. Covers every way the first load can fail (file absent,
+  -- unreadable, or refused by the line contract), not just "absent": a
+  -- fail-closed opt-in that one of those three still opened would be a hole.
+  -- 503, not 403: the token was not judged and may well be valid — the
+  -- gateway is missing the data it needs to judge it, which is a temporary
+  -- condition on this side (same reasoning as the log-store credential 503
+  -- below). The next reload attempt is RELOAD_INTERVAL away at most.
+  if ON_MISSING == "deny" and not revoked_ever_loaded then
+    handle:respond({[":status"] = "503"}, "federation: revocation list unavailable")
+    return
   end
   if revoked[token_id] then
     handle:respond({[":status"] = "403"}, "federation: token revoked")

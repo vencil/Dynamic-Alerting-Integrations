@@ -27,12 +27,13 @@ import (
 	"math"
 	"reflect"
 	"regexp"
-	"regexp/syntax"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	promregexp "github.com/grafana/regexp"
+	promsyntax "github.com/grafana/regexp/syntax"
 	"gopkg.in/yaml.v3"
 )
 
@@ -360,9 +361,15 @@ func rejectUnlexableRunes(value, key string) error {
 // validateSelectorRegex rejects a selectors_re VALUE that Prometheus would not
 // load. It takes the two steps Prometheus's matcher constructor
 // (model/labels.NewFastRegexMatcher, called by the rule loader for every `=~`
-// matcher) takes — parse with Perl flags + DotNL, then compile anchored — on
-// the standard library: importing Prometheus here would pull its module into
-// tenant-api and raise unrelated dependencies there. TestSelectorValues_MatchPrometheusParser
+// matcher) takes — parse with Perl flags + DotNL, then compile anchored — with
+// the regexp package Prometheus itself uses, github.com/grafana/regexp (a fork
+// of the standard library pinned by the Prometheus module), not the standard
+// library: the two drift. Go 1.25's regexp/syntax began accepting lowercase
+// Unicode class names (`\pc`), which grafana/regexp still refuses, so a gate on
+// the standard library let through a value the rule manager rejects
+// (FuzzSelectorValues found it). Importing Prometheus itself would pull its
+// module into tenant-api and raise unrelated dependencies there; grafana/regexp
+// is a leaf module. TestSelectorValues_MatchPrometheusParser
 // holds the two judgements equal over a vector corpus. One difference is
 // known and conservative: Prometheus does not parse a value that is only
 // literals joined by `|`, so a literal past the parser's size limit (tens of
@@ -381,11 +388,11 @@ func validateSelectorRegex(value, key string) error {
 }
 
 func compileSelectorRegex(value string) error {
-	parsed, err := syntax.Parse(value, syntax.Perl|syntax.DotNL)
+	parsed, err := promsyntax.Parse(value, promsyntax.Perl|promsyntax.DotNL)
 	if err != nil {
 		return err
 	}
-	_, err = regexp.Compile("^(?s:" + parsed.String() + ")$")
+	_, err = promregexp.Compile("^(?s:" + parsed.String() + ")$")
 	return err
 }
 

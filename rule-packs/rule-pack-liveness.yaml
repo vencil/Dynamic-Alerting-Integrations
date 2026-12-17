@@ -224,6 +224,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: no {{ $labels.pack }} exporter has answered a scrape for 3m — its alerts are blind{{ with $labels.da_cluster }} in cluster {{ . }}{{ end }}; check the exporter pod and scrape target, or _expected_exporters"
@@ -277,6 +278,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: target {{ $labels.instance }} down 10m while another is up — its Service may no longer be scraped"
@@ -348,6 +350,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: a {{ $labels.pack }} exporter answers but _expected_exporters omits it — nothing pages if it stops; declare {{ $labels.pack }}"
@@ -392,6 +395,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Tenant {{ $labels.tenant }} hands one partition of database {{ $labels.db_name }} to more than one tenant"
@@ -428,6 +432,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Tenant {{ $labels.tenant }} hands tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }} to {{ $labels.partition_tenant }}, but that database serves no such tablespace"
@@ -494,6 +499,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Tenant {{ $labels.tenant }} hands partitions of database {{ $labels.db_name }}, but none of its exporters serves that database"
@@ -524,6 +530,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Tenant {{ $labels.tenant }} hands partitions of database {{ $labels.db_name }}, and {{ $value }} databases of it share that name"

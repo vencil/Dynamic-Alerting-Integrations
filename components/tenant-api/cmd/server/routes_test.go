@@ -168,6 +168,7 @@ var readRouteManifest = map[string]string{
 	"GET /api/v1/tenants/{id}/":                          gateReadByIDOrg + " — primary IDOR: full tenant config incl. thresholds",
 	"GET /api/v1/tenants/{id}/effective":                 gateReadByIDOrg + " — merged effective config + hashes",
 	"GET /api/v1/tenants/{id}/metrics":                   gateReadByIDOrg + " — metric discovery catalog (Prometheus proxy)",
+	"GET /api/v1/tenants/{id}/versions":                  gateReadByIDOrg + " — version reconciliation (Prometheus probe, #716)",
 	"GET /api/v1/tenants/{id}/federation":                gateReadByIDOrg + " — per-tenant federation metric subset",
 	"GET /api/v1/tenants/{id}/federation/log-visibility": gateReadByIDOrg + " — per-tenant log visibility selection",
 	// list / wildcard reads — middleware org-blind by design

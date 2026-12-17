@@ -2405,9 +2405,10 @@ RULE_PACKS = RuleSource(
     "rule-packs", ("rule-pack-*.yaml", "rule-pack-*.yml"), ("threshold-registry.yaml",))
 #: ⛔ The PLATFORM packs (#1595 D1a): the rule packs whose alerts watch the
 #: platform itself — every alert but the heartbeat carries the RESERVED
-#: ``alert_source: platform`` and none is a tenant's threshold. The one
+#: ``alert_source: platform`` (every tenant pack alert ``alert_source: tenant``,
+#: #1273) and none is a tenant's threshold. The one
 #: declaration: the rule-tree contracts (``scripts/tools/lint/_rule_tree.py``
-#: — alert_source RESERVED, heartbeat uniqueness, runbook presence), the
+#: — alert_source per side, heartbeat uniqueness, runbook presence), the
 #: platform-data catalogue, the tenant-pack lints (threshold registry,
 #: maintenance clause, vmalert coverage) and ``operator-generate`` all read
 #: it; none of them names a pack itself. Members are ``RULE_PACKS.member``

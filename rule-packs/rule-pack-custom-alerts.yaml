@@ -5,7 +5,7 @@
 # Run `make custom-alerts-compile` after editing recipes/conf.d.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).
 # Compiler: da-guard dev
-# Custom-alert semantics: 2 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# Custom-alert semantics: 3 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
 - name: custom-alerts-normalization
@@ -83,6 +83,7 @@ groups:
     labels:
       severity: none
       maintenance: page
+      alert_source: tenant
       component: sentinel
       tenant: '{{ $labels.tenant }}'
       name: '{{ $labels.name }}'
@@ -100,6 +101,7 @@ groups:
     labels:
       severity: warning
       maintenance: mute
+      alert_source: tenant
       tenant: '{{ $labels.tenant }}'
       recipe: rate
       component: custom
@@ -118,6 +120,7 @@ groups:
     labels:
       severity: warning
       maintenance: mute
+      alert_source: tenant
       tenant: '{{ $labels.tenant }}'
       recipe: threshold
       component: custom

@@ -694,35 +694,41 @@ data:
     \ load failed has no previous set\n\n        and is enforcing NOTHING — revoked\
     \ tokens are honoured there until\n\n        their TTL (≤4h). This is the ADR-028\
     \ named Risk Acceptance (a\n\n        deliberate availability trade-off: the gateway\
-    \ fails open rather\n\n        than erroring the request) made visible; the fail-closed\
-    \ hardening\n\n        is tracked in #996. ACTION: check\n\n        the gateway''s\
-    \ revoked.txt projected-volume mount and the\n\n        tenant-federation-store\
-    \ ConfigMap; a persistent failure (vs a\n\n        pod-start / remount blip) may\
-    \ indicate mount tampering (a DoS of the\n\n        defence). Details:\n\n   \
-    \     docs/adr/028-federation-revocation-tamper-evidence.md.\n\n        '\n  \
-    \    runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
+    \ fails open rather\n\n        than erroring the request) made visible; `revokedSet.onMissing:\n\
+    \n        deny` (#996) makes such a worker refuse requests instead. ACTION: check\n\
+    \n        the gateway''s revoked.txt projected-volume mount and the\n\n      \
+    \  tenant-federation-store ConfigMap; a persistent failure (vs a\n\n        pod-start\
+    \ / remount blip) may indicate mount tampering (a DoS of the\n\n        defence).\
+    \ Details:\n\n        docs/adr/028-federation-revocation-tamper-evidence.md.\n\
+    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md\n\
     \      summary: Federation gateway cannot read the revoked-set — it keeps enforcing\
     \ the last set it loaded, so revocations made since are NOT in force (ADR-028\
     \ §fail-open)\n  - alert: FederationGatewayRevokedSetMissing\n    expr: max without\
     \ (tenant) (max_over_time(federation_gateway_revoked_set_missing[1h])) > 0\n \
     \   for: 5m\n    labels:\n      alert_source: platform\n      severity: critical\n\
     \    annotations:\n      description: 'The federation-gateway reports that its\
-    \ revoked-set file is\n\n        ABSENT. Unlike the read-failure and reload-refused\
-    \ alerts, the\n\n        gateway is NOT holding a previous set here — it has none,\
-    \ so every\n\n        revoked federation token is being accepted until its TTL\
-    \ (≤4h).\n\n        This is the ADR-028 §相鄰破口 attack shape (delete / unmount the\n\
-    \n        projected key) and it is also what a namespace misconfiguration\n\n\
-    \        looks like (#1313). ACTION: (1) confirm the store ConfigMap exists\n\n\
-    \        in the gateway''s OWN namespace — a ConfigMap is namespace-scoped\n\n\
-    \        and the volume can only resolve one there; tenant-api''s\n\n        `federation.store.namespace`\
-    \ must name that namespace. (2) If it\n\n        exists, check the projected volume\
-    \ mount on the gateway pods and\n\n        whether the `revoked.txt` key is still\
-    \ present in the ConfigMap.\n\n        (3) A key deleted out-of-band is tampering\
-    \ with the defence, not a\n\n        glitch — treat as an incident and cross-check\
+    \ revoked-set file is\n\n        ABSENT. This is the ADR-028 §相鄰破口 attack shape\
+    \ (delete / unmount\n\n        the projected key) and it is also what a namespace\
+    \ misconfiguration\n\n        looks like (#1313). What the gateway enforces meanwhile\
+    \ depends on\n\n        its `revokedSet.onMissing` (#996). Default `keep`: a worker\
+    \ that had\n\n        loaded a set keeps enforcing it, so revocations made since\
+    \ that load\n\n        are NOT in force. A worker that never loaded one (a pod\
+    \ started into\n\n        the missing file) has nothing to keep and accepts every\
+    \ revoked\n\n        federation token until its TTL (≤4h) — as does every worker\
+    \ under\n\n        `allow`; under `deny` such a worker refuses every request with\
+    \ 503.\n\n        The gateway''s log line names the posture in force. ACTION:\
+    \ (1) confirm the store ConfigMap exists\n\n        in the gateway''s OWN namespace\
+    \ — a ConfigMap is namespace-scoped\n\n        and the volume can only resolve\
+    \ one there; tenant-api''s\n\n        `federation.store.namespace` must name that\
+    \ namespace. (2) If it\n\n        exists, check the projected volume mount on\
+    \ the gateway pods and\n\n        whether the `revoked.txt` key is still present\
+    \ in the ConfigMap.\n\n        (3) A key deleted out-of-band is tampering with\
+    \ the defence, not a\n\n        glitch — treat as an incident and cross-check\
     \ #926 audit for who\n\n        wrote the ConfigMap. Details:\n\n        docs/internal/federation-revocation-reconciler-runbook.md.\n\
     \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/federation-revocation-reconciler-runbook.md\n\
-    \      summary: Federation gateway has NO revoked-set — it is enforcing an EMPTY\
-    \ set and honouring every revoked token (ADR-028 §fail-open)\n  - alert: FederationRevocationLiveSetRejected\n\
+    \      summary: Federation gateway revoked-set file is ABSENT — revocations since\
+    \ its last load are NOT in force, and a worker with no loaded set honours every\
+    \ revoked token (ADR-028 §fail-open)\n  - alert: FederationRevocationLiveSetRejected\n\
     \    expr: max without (tenant) (federation_revocation_live_set_rejected_lines)\
     \ > 0\n    for: 10m\n    labels:\n      alert_source: platform\n      severity:\
     \ critical\n    annotations:\n      description: 'The reconciler read {{ $value\

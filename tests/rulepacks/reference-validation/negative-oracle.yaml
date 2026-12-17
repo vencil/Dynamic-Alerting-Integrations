@@ -17,7 +17,9 @@ pack:
   domain: oracle-dba
   author_role: oracle-database-reliability-sme
   independent_of_rule_conversion: true
-  readback_signed_off: true
+  # 原有各條已回讀簽核；最後一條（cache-expiry-query-burst，#4875）是後加的，
+  # 還沒有人回讀，所以整份標 false，回讀後再改回 true。
+  readback_signed_off: false
 
 signatures:
   # 1) 健康的穩態 active session，帶有正常的日夜變化。
@@ -272,3 +274,35 @@ signatures:
     fault_class: idle-db-adhoc-parse-dominates
     labels:
       instance: oracle-neg-01
+
+  # 良性震盪（#4875）：應用端快取每 5 分鐘整批過期，同一時刻湧進一波查詢。
+  # 為什麼會時好時壞：常見的應用端快取（例如商品目錄、權限表）設固定 TTL，
+  # 所有 key 在同一刻過期，下一批請求同時回源到資料庫。查詢都是走索引的
+  # 單筆讀取，幾秒內就做完，但同時到達的數量會把應用端連線池瞬間借光；
+  # 這裡假設應用端連線池合計約 240（4 台應用伺服器 × 每台 60），借光就是上限。
+  # 20–30 秒內排空，使用者感受不到。每 5 分鐘一次、每次約 30 秒。
+  - description: >-
+      應用端快取設固定 5 分鐘 TTL、整批同時過期：每 5 分鐘有一波回源查詢同時
+      打進資料庫，active session 在約 30 秒內湧到應用端連線池上限（約 240），
+      查詢都是走索引的單筆讀取，很快做完後排空回到約 35。沒有等待事件堆積、
+      沒有使用者端逾時，是可以接受的設計取捨，不該叫人。
+    source: vendor-doc
+    normal_level: 35
+    fault_level: 240
+    onset_duration: 30s              # flap 不用：快取到期那一刻同時湧入
+    hold_duration: 1h
+    typical_wobble: 6
+    dips_back: false
+    agent_keeps_reporting: true
+    must_detect: false
+    flap_detail:
+      high_duration: 30s
+      period: 5m
+    metric: oracledb_sessions_active
+    metric_kind: gauge
+    shape_class: flap
+    noise_kind: gaussian
+    fault_class: cache-expiry-query-burst
+    labels:
+      instance: oracle-neg-01
+    min_value: 0

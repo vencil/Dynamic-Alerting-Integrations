@@ -131,6 +131,22 @@
           },
           "description": "SME field: required when dips_back is true."
         },
+        "flap_detail": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["high_duration", "period"],
+          "properties": {
+            "high_duration": {
+              "$ref": "#/definitions/duration",
+              "description": "How long each excursion stays at fault_level before falling back to normal_level."
+            },
+            "period": {
+              "$ref": "#/definitions/duration",
+              "description": "Time from one excursion's start to the next one's; longer than high_duration."
+            }
+          },
+          "description": "SME field: required when shape_class is flap. The fault comes and goes: during hold_duration the signal sits at fault_level for high_duration out of every period, at normal_level the rest of the time."
+        },
         "agent_keeps_reporting": {
           "type": "boolean",
           "description": "SME field: does the monitoring agent keep emitting data during the fault?"
@@ -178,8 +194,8 @@
           "description": "Platform field: denominators / companions for ratio- or join-shaped alerts."
         },
         "shape_class": {
-          "enum": ["ramp", "spike", "plateau", "step"],
-          "description": "Platform field: waveform envelope class (maps back to ADR-030 §2 questionnaire)."
+          "enum": ["ramp", "spike", "plateau", "step", "flap"],
+          "description": "Platform field: waveform envelope class (maps back to ADR-030 §2 questionnaire). flap = the fault comes and goes in excursions (flap_detail), each one reaching fault_level in one sample like step."
         },
         "noise_kind": {
           "enum": ["gaussian", "uniform"],
@@ -231,6 +247,13 @@
             "required": ["dips_back"]
           },
           "then": { "required": ["dip_detail"] }
+        },
+        {
+          "if": {
+            "properties": { "shape_class": { "const": "flap" } },
+            "required": ["shape_class"]
+          },
+          "then": { "required": ["flap_detail"] }
         },
         {
           "if": {

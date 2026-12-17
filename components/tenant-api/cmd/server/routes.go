@@ -224,6 +224,13 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID)).
 				Method(http.MethodGet, "/metrics", handler.WithQuery(handler.DiscoverQuery, handler.DiscoverMetrics(deps)))
 
+			// ADR-024 §1–§2 (#716): version reconciliation — are this
+			// tenant's version thresholds in effect, and which versions are
+			// orphaned / missing. Read-only Prometheus probe on its own
+			// route, so /effective's disk read gains no external dependency.
+			r.With(handler.AcceptPathID(handler.TenantRead), rbacMgr.Middleware(rbac.PermRead, handler.PathID)).
+				Method(http.MethodGet, "/versions", handler.WithQuery(handler.NoQuery, handler.TenantVersions(deps)))
+
 			// ADR-027 §5: would-fire preview of one recipe. The read gate
 			// authorizes the caller on {id}; only then does the handler ask
 			// the recipe-preview container of this pod (it reads no

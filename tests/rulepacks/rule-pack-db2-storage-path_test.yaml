@@ -109,6 +109,7 @@ tests:
         alertname: DB2StoragePathAlmostFull
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: t-max
@@ -123,6 +124,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: t-mix

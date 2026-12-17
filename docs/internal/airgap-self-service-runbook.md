@@ -92,9 +92,10 @@ exit 1）／**INDETERMINATE**（漏接被聚合規則剝 label 遮蔽、exit 1�
 
 ## 5. ⛔ Escape hatch：範本涵蓋不到的故障形狀
 
-範本的 `shape_class` enum 只有 **4 個基本形狀 `ramp / spike / plateau / step`**（另有
+範本的 `shape_class` enum 只有**基本形狀 `ramp / spike / plateau / step / flap`**（`flap`
+是時好時壞、每次發作之間回到正常的故障，由 `flap_detail` 給發作長度與間隔；另有
 `dips_back` 布林 + `dip_detail` 修飾「掉回」行為，及編譯期自動產生的震盪/flapping 變體——
-這些不是 SME 可填的 shape_class）。真實故障若不落在這 4 個基本形狀（如多階段複合、
+這些不是 SME 可填的 shape_class）。真實故障若不落在這些基本形狀（如多階段複合、
 狀態機式），**不要硬套一個近似形狀**——那會製造一個「能踩閾值但不像真故障」的波形，
 catch 了也無意義（同義反覆）。正確做法：
 

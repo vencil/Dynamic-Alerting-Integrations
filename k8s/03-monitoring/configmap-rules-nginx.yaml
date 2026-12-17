@@ -35,11 +35,11 @@ data:
   nginx-alert.yml: "groups:\n- name: nginx-alerts\n  rules:\n  - alert: NginxHighConnections\n\
     \    expr: \"(\\n  tenant:nginx_connections_active:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:nginx_connections\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      maintenance: mute\n\
-    \      metric_group: nginx_connections\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: Active connections\
-    \ {{ $value }} exceeds threshold\n      description_zh: 活動連線 {{ $value }} 超出閾值\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: nginx_connections\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ Active connections {{ $value }} exceeds threshold\n      description_zh: 活動連線\
+    \ {{ $value }} 超出閾值\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -55,26 +55,27 @@ data:
     \  - alert: NginxHighConnectionsCritical\n    expr: \"(\\n  tenant:nginx_connections_active:max\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:nginx_connections_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 3m\n    labels:\n      maintenance: mute\n      metric_group: nginx_connections\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Active connections {{ $value }} exceeds critical threshold\n\
-    \      description_zh: 活動連線 {{ $value }} 超出嚴重閾值\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ critical Nginx connection saturation — escalate'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：嚴重 Nginx 連線飽和 — 需升級處理'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: NginxHighConnectionsCritical on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 Nginx 連線飽和嚴重'\n      tier: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: NginxRequestRateSpike\n\
-    \    expr: \"(\\n  tenant:nginx_requests:rate5m\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:nginx_request_rate\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      maintenance: mute\n\
+    n\"\n    for: 3m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: nginx_connections\n      severity: critical\n    \
+    \  tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Active\
+    \ connections {{ $value }} exceeds critical threshold\n      description_zh: 活動連線\
+    \ {{ $value }} 超出嚴重閾值\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: critical Nginx connection saturation — escalate'\n   \
+    \   platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：嚴重 Nginx 連線飽和 — 需升級處理'\n      runbook_url: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: NginxHighConnectionsCritical\
+    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 Nginx 連線飽和嚴重'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    \  - alert: NginxRequestRateSpike\n    expr: \"(\\n  tenant:nginx_requests:rate5m\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:nginx_request_rate\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
     \      metric_group: nginx_request_rate\n      severity: warning\n      tenant:\
     \ '{{ $labels.tenant }}'\n    annotations:\n      description: Request rate {{\
     \ $value }} req/s exceeds threshold\n      description_zh: Request 速率 {{ $value\
@@ -94,30 +95,31 @@ data:
     \    expr: \"(\\n  tenant:nginx_requests:rate5m\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:nginx_request_rate_critical\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 3m\n    labels:\n\
-    \      maintenance: mute\n      metric_group: nginx_request_rate\n      severity:\
-    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ Request rate {{ $value }} req/s exceeds critical threshold\n      description_zh:\
-    \ Request 速率 {{ $value }} 請求/秒 超出嚴重閾值\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: critical request rate — possible\
-    \ DDoS or traffic surge, escalate'\n      platform_summary_zh: '[{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：嚴重 request\
-    \ 速率 — 可能 DDoS 或流量激增，需升級處理'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: NginxRequestRateSpikeCritical on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 上 Nginx request 速率尖峰嚴重'\n      tier:\
+    \      alert_source: tenant\n      maintenance: mute\n      metric_group: nginx_request_rate\n\
+    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Request rate {{ $value }} req/s exceeds critical threshold\n\
+    \      description_zh: Request 速率 {{ $value }} 請求/秒 超出嚴重閾值\n      owner: '{{ with\
+    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
+    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: critical request rate — possible DDoS or traffic surge, escalate'\n    \
+    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：嚴重 request 速率 — 可能 DDoS 或流量激增，需升級處理'\n      runbook_url:\
     \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: NginxConnectionBacklog\n\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ NginxRequestRateSpikeCritical on {{ $labels.tenant }}\n      summary_zh: '{{\
+    \ $labels.tenant }} 上 Nginx request 速率尖峰嚴重'\n      tier: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: NginxConnectionBacklog\n\
     \    expr: \"(\\n  tenant:nginx_connections_waiting:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:nginx_waiting\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      maintenance: mute\n\
-    \      metric_group: nginx_waiting\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: Waiting connections\
-    \ {{ $value }} exceeds threshold\n      description_zh: 等待中的連線 {{ $value }} 超出閾值\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n\
+    \      maintenance: mute\n      metric_group: nginx_waiting\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: Waiting\
+    \ connections {{ $value }} exceeds threshold\n      description_zh: 等待中的連線 {{\
+    \ $value }} 超出閾值\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
@@ -133,28 +135,29 @@ data:
     \  - alert: NginxConnectionBacklogCritical\n    expr: \"(\\n  tenant:nginx_connections_waiting:max\\\
     n  > on(tenant) group_left\\n  tenant:alert_threshold:nginx_waiting_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 3m\n    labels:\n      maintenance: mute\n      metric_group: nginx_waiting\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: Waiting connections {{ $value }} exceeds critical threshold\n\
-    \      description_zh: 等待中的連線 {{ $value }} 超出嚴重閾值\n      owner: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: critical connection backlog — service degradation likely'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}：嚴重連線積壓 — 服務降級可能性高'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: NginxConnectionBacklogCritical on {{ $labels.tenant }}\n\
-    \      summary_zh: '{{ $labels.tenant }} 上 Nginx 連線積壓嚴重'\n      tier: '{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: nginx-unset-thresholds\n\
-    \  rules:\n  - alert: NginxThresholdNotConfigured\n    expr: \"(\\n  max without(instance,\
-    \ pod) (user_threshold_unset{pack=\\\"nginx\\\"})\\n  and on(tenant)\\n  (nginx_up{job=\\\
-    \"tenant-exporters\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
-    \      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    n\"\n    for: 3m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: nginx_waiting\n      severity: critical\n      tenant:\
+    \ '{{ $labels.tenant }}'\n    annotations:\n      description: Waiting connections\
+    \ {{ $value }} exceeds critical threshold\n      description_zh: 等待中的連線 {{ $value\
+    \ }} 超出嚴重閾值\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: critical connection backlog — service degradation likely'\n\
+    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}：嚴重連線積壓 — 服務降級可能性高'\n      runbook_url: '{{ with query (printf\
+    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
+    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: NginxConnectionBacklogCritical\
+    \ on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant }} 上 Nginx 連線積壓嚴重'\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
+    - name: nginx-unset-thresholds\n  rules:\n  - alert: NginxThresholdNotConfigured\n\
+    \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
+    nginx\\\"})\\n  and on(tenant)\\n  (nginx_up{job=\\\"tenant-exporters\\\"})\\\
+    n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
+    n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
     \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
     \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
