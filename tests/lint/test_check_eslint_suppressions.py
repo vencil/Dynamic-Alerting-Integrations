@@ -429,7 +429,10 @@ def test_a_missing_baseline_is_no_verdict(repo, capsys):
 @pytest.mark.parametrize("text", ["{", "[]", '{"src/a.jsx": []}', '{"src/a.jsx": {}}',
                                   '{"src/a.jsx": {"%s": []}}' % RULE,
                                   '{"src/a.jsx": {"%s": "m"}}' % RULE,
-                                  '{"src/a.jsx": {"%s": [1]}}' % RULE])
+                                  '{"src/a.jsx": {"%s": [1]}}' % RULE,
+                                  # a path twice: JSON readers keep the last one silently
+                                  '{"src/a.jsx": {"%s": ["m"]}, "src/a.jsx": {"%s": ["n"]}}'
+                                  % (RULE, RULE)])
 def test_a_malformed_baseline_is_no_verdict(repo, capsys, text):
     base = _base(repo, {})
     _write(repo, cps.BASELINE_REL, text)

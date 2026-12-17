@@ -77,6 +77,8 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import _lib_engine  # noqa: E402
+import _lib_input  # noqa: E402
+import _lib_output  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lint_helpers import (  # noqa: E402
@@ -477,7 +479,9 @@ def tree_exemptions() -> Baseline:
 
 
 def render_baseline(tree: Baseline) -> str:
-    return json.dumps(tree, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    """The baseline's one text: paths and rules sorted, messages sorted."""
+    ordered = {p: {r: sorted(tree[p][r]) for r in sorted(tree[p])} for p in sorted(tree)}
+    return _lib_exitcodes.encode_json(ordered) + "\n"
 
 
 def read_baseline(path: Path | None = None) -> Baseline:
@@ -485,10 +489,10 @@ def read_baseline(path: Path | None = None) -> Baseline:
     ``{path: {rule: [message, ...]}}``."""
     path = REPO_ROOT / BASELINE_REL if path is None else path
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = _lib_input.decode_bytes(path.read_bytes(), fmt="json", name=BASELINE_REL)
     except FileNotFoundError as exc:
         raise NoVerdict(f"{BASELINE_REL} is missing: run `make eslint-suppressions`") from exc
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, _lib_input.DocumentError) as exc:
         raise NoVerdict(f"cannot read {BASELINE_REL}: {exc}") from exc
     if not (isinstance(data, dict)
             and all(isinstance(k, str) and isinstance(rules, dict) and rules
@@ -538,7 +542,7 @@ def main(argv: List[str] | None = None) -> int:
     if args.write_baseline:
         try:
             text = render_baseline(tree_exemptions())
-            (REPO_ROOT / BASELINE_REL).write_text(text, encoding="utf-8", newline="\n")
+            _lib_output.write_repo_artifact(REPO_ROOT / BASELINE_REL, text)
         except (NoVerdict, OSError) as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return EXIT_CALLER_ERROR
