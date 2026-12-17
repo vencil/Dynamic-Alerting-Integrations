@@ -96,6 +96,15 @@ def test_an_inline_script_that_names_a_host_fails(tmp_path: Path, inline: str | 
     assert findings and all(f.startswith("a/index.html: an inline script names ") for f in findings), findings
 
 
+@pytest.mark.parametrize("end", ["</script >", "</SCRIPT\t\n bar>", "</script/>"])
+def test_any_end_tag_the_parser_accepts_ends_the_script(tmp_path: Path, end: str) -> None:
+    # The inline script ends at this end tag, as in a browser: the URL after it
+    # is page text, and the stub right after the mermaid script is found.
+    inline = f'<script>var a=1;{end}<p>"https://text.example/"</p>'
+    page = PAGE.replace(f"{MERMAID}", MERMAID.replace("</script>", end)).replace("</body>", inline + "</body>")
+    assert c.check_site(_site(tmp_path, {"index.html": page})) == []
+
+
 def test_an_inline_script_naming_no_host_passes(tmp_path: Path) -> None:
     page = PAGE.replace("</body>", '<script>var p="/assets/x"; // https://not-a-literal.example</script></body>')
     assert c.check_site(_site(tmp_path, {"index.html": page})) == []

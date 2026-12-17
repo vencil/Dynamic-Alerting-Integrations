@@ -75,9 +75,12 @@ _SRI = re.compile(r"^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}$")
 _SRI_LEN = {"sha256": 44, "sha384": 64, "sha512": 88}
 _NAMES_A_PAGE = frozenset({"canonical", "alternate"})
 _MERMAID_DIAGRAM = re.compile(r"""class\s*=\s*["'][^"']*\bmermaid\b""", re.I)
-_SCRIPT_END = re.compile(r"</script\s*>", re.I)
+# As the HTML parser ends a script: "</script" then whitespace, "/" or ">";
+# anything up to the next ">" is part of the end tag ("</script\t\n bar>").
+_END = r"</script(?:[\s/][^>]*)?>"
+_SCRIPT_END = re.compile(_END, re.I)
 _URL_LITERAL = re.compile(r"""["'`]https?://([A-Za-z0-9.-]+)""")
-_INLINE_SCRIPT = re.compile(r"""<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>(.*?)</script\s*>""", re.I | re.S)
+_INLINE_SCRIPT = re.compile(r"""<script\b((?:"[^"]*"|'[^']*'|[^'">])*)>(.*?)""" + _END, re.I | re.S)
 
 
 def _attrs(tag: str) -> dict[str, str]:
