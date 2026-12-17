@@ -174,7 +174,11 @@ def sync(found: list[str], mirror: str, crane: str) -> int:
             continue
         source = f"{ref.partition('@')[0].rpartition(':')[0]}@{digest}"
         print(f"ci_image_mirror: copying {source} -> {target.partition('@')[0]}", flush=True)
-        done = subprocess.run([crane, "copy", source, target.partition("@")[0]], timeout=1800)
+        # One push at a time: on the first CI run GHCR answered DENIED to a manifest of a
+        # package that did not exist yet while crane pushed its sibling manifests in
+        # parallel; the package before it, whose manifests landed one by one, went through.
+        done = subprocess.run([crane, "copy", source, target.partition("@")[0], "--jobs", "1"],
+                              timeout=1800)
         if done.returncode != 0:
             raise CannotRun(f"crane copy {source} failed (rc {done.returncode})")
         check = subprocess.run([crane, "digest", target], capture_output=True, text=True,

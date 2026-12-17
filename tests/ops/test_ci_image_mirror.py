@@ -98,7 +98,7 @@ def _fake_crane(tmp_path: Path, mirrored: set[str]) -> tuple[str, Path]:
     crane.write_text(f"""#!/usr/bin/env bash
 case "$1" in
   digest) grep -qxF "$2" {have} && echo "${{2##*@}}" && exit 0; exit 1 ;;
-  copy) echo "$2 $3" >> {log}; echo "$3@${{2##*@}}" >> {have}; exit 0 ;;
+  copy) shift; echo "$*" >> {log}; echo "$2@${{1##*@}}" >> {have}; exit 0 ;;
 esac
 exit 3
 """, encoding="utf-8")
@@ -111,8 +111,9 @@ def test_sync_copies_only_what_the_mirror_lacks(tmp_path, capsys):
     missing = f"nginx:1.27-alpine@sha256:{'cd' * 32}"
     crane, log = _fake_crane(tmp_path, {cim.mirror_ref(there, MIRROR)})
     assert cim.sync([there, missing], MIRROR, crane) == 0
+    # --jobs 1: a package's first manifests pushed in parallel were DENIED by GHCR (#4917).
     assert log.read_text(encoding="utf-8").split() == [
-        f"nginx@sha256:{'cd' * 32}", f"{MIRROR}/library/nginx:1.27-alpine"]
+        f"nginx@sha256:{'cd' * 32}", f"{MIRROR}/library/nginx:1.27-alpine", "--jobs", "1"]
     assert "2 refs, 1 copied, 1 already mirrored" in capsys.readouterr().out
 
 
