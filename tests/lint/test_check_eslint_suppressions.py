@@ -260,6 +260,17 @@ def test_new_directive_fails_until_the_baseline_records_it(repo, capsys):
 
 
 @needs_eslint
+def test_a_baseline_write_that_cannot_land_is_rc_2(repo, capsys):
+    target = repo / cps.BASELINE_REL
+    target.unlink()
+    target.mkdir()  # not a regular file: the artifact entry refuses it
+    assert cps.main(["--write-baseline"]) == 2
+    out = capsys.readouterr()
+    assert "ERROR:" in out.err and cps.BASELINE_REL in out.err
+    assert target.is_dir()
+
+
+@needs_eslint
 def test_the_baseline_records_file_rule_and_message(repo, capsys):
     _write(repo, "tools/portal/src/a.jsx",
            DIRECTIVE + 'export const b = "bg-white text-red-500";\n')
