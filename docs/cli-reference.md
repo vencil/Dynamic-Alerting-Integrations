@@ -921,7 +921,7 @@ da-tools config-diff --old-dir ./conf.d-old --new-dir ./conf.d-new --json-output
 
 比對多個 config-dir 目錄（來自不同叢集或 GitOps 分支），偵測意外的配置漂移。使用 SHA-256 manifest 進行目錄級比對。
 
-比對的是每個目錄頂層的設定檔，清單取自 da-guard 對該目錄的索引（exporter 的走訪）；子目錄裡的設定檔不進 manifest，stderr 會點名。因此需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`。任一目錄上有 da-guard 驗證會點名的路徑時，本工具在比對之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
+比對的是每個目錄整棵樹的設定檔（含子目錄，[ADR-016](adr/016-conf-d-directory-hierarchy-mixed-mode.md)），清單取自 da-guard 對該目錄的索引（exporter 的走訪），以相對於目錄的 POSIX 路徑為 key：`eu/t.yaml` 與 `us/t.yaml` 是兩個檔，檔案在子目錄間搬移算一刪一增；`--ignore-prefix` 比對的是檔名，不論在哪一層；建議的 `cp` 指令會先 `mkdir -p` 目標子目錄。⚠️ 先前只比對頂層、子目錄的檔只在 stderr 點名，兩棵只在子目錄不同的樹回報沒有漂移（[#4726](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4726)）。operator 模式拿這個路徑對 PrometheusRule 名稱加 `.yaml`，子目錄裡的檔因此只會列為叢集缺少。清單來自 da-guard，所以需要 da-guard（`$DA_GUARD_BINARY` → `$PATH`；da-tools 映像已內建），找不到結束碼 `2`。任一目錄上有 da-guard 驗證會點名的路徑時，本工具在比對之前以 `2` 拒絕、逐條點名（[共用的拒絕](#confd-refusal)，[#3206](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3206)）。
 
 **用法**
 
