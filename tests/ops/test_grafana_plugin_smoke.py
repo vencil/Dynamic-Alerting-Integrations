@@ -15,6 +15,7 @@ import json
 import subprocess
 import sys
 import threading
+import types
 from pathlib import Path
 
 import pytest
@@ -184,7 +185,7 @@ def test_a_dropped_response_reads_as_no_answer(monkeypatch) -> None:
     def boom(*a, **k):
         raise http.client.IncompleteRead(b"")
 
-    monkeypatch.setattr(smoke._OPENER, "open", boom)
+    monkeypatch.setattr(smoke, "_opener_for", lambda url: types.SimpleNamespace(open=boom))
     assert smoke._get("http://127.0.0.1:9/api/health") == (0, b"")
 
 
@@ -192,6 +193,17 @@ def _serve(handler_cls):
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
+
+
+def _fake_clock(monkeypatch) -> None:
+    """Deadline tests run on a clock only sleep moves, so a slow runner
+    cannot change how many times Grafana is asked (CodeRabbit on #4910)."""
+    now = [0.0]
+
+    def sleep(s: float) -> None:
+        now[0] += s
+
+    monkeypatch.setattr(smoke, "time", types.SimpleNamespace(monotonic=lambda: now[0], sleep=sleep))
 
 
 def test_a_plugin_installed_in_the_background_is_waited_for(grafana_api, monkeypatch) -> None:
@@ -215,10 +227,11 @@ def test_a_plugin_installed_in_the_background_is_waited_for(grafana_api, monkeyp
 
 def test_a_plugin_still_missing_at_the_deadline_fails(grafana_api, monkeypatch) -> None:
     base, _, seen = grafana_api
-    monkeypatch.setattr(smoke, "RETRY_S", 0.01)
-    until = smoke.time.monotonic() + 0.2
-    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until)
-    assert "not installed" in problem and len(seen) > 1, (problem, seen)
+    _fake_clock(monkeypatch)
+    monkeypatch.setattr(smoke, "RETRY_S", 0.3)
+    # asked at t=0, 0.3, 0.6, 0.9; the last wait is cut to 0.1 and ends at the deadline
+    [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=1.0)
+    assert "not installed" in problem and len(seen) == 4, (problem, seen)
 
 
 def test_a_plugin_that_shows_up_after_the_deadline_does_not_count(grafana_api, monkeypatch) -> None:
@@ -235,7 +248,8 @@ def test_a_plugin_that_shows_up_after_the_deadline_does_not_count(grafana_api, m
         return out
 
     monkeypatch.setattr(smoke, "_check_one", appears_after_first_ask)
-    until = smoke.time.monotonic() + 0.05
+    _fake_clock(monkeypatch)
+    until = 0.05
     [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until)
     assert "not installed" in problem and len(seen) == 1, (problem, seen)
 
@@ -246,6 +260,45 @@ def test_a_wrong_version_is_final_without_waiting(grafana_api) -> None:
     until = smoke.time.monotonic() + 30
     [problem] = smoke.check_plugins(base, [("a-datasource", "1.2.3")], ("u", "p"), until=until)
     assert "'1.2.2'" in problem and len(seen) == 1, (problem, seen)
+
+
+def test_a_loopback_grafana_is_reached_without_the_environment_proxy(monkeypatch) -> None:
+    """CodeRabbit on #4910: clear text is allowed for loopback only, so a
+    proxy from the environment must not carry those credentials away."""
+    proxy_saw: list[str] = []
+
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            proxy_saw.append(self.headers.get("Authorization", ""))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    proxy, proxy_url = _serve(Proxy)
+    for name in ("http_proxy", "HTTP_PROXY"):
+        monkeypatch.setenv(name, proxy_url)
+    for name in ("no_proxy", "NO_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+
+    class Grafana(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"database": "ok"}')
+
+        def log_message(self, *a):
+            pass
+
+    grafana, grafana_url = _serve(Grafana)
+    try:
+        status, _ = smoke._get(grafana_url + "/api/health", ("u", "p"))
+    finally:
+        proxy.shutdown()
+        grafana.shutdown()
+    assert status == 200 and proxy_saw == [], proxy_saw
 
 
 def test_a_redirect_is_not_followed_with_the_credentials() -> None:

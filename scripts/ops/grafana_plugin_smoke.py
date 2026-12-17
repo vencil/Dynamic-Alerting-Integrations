@@ -159,7 +159,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+def _opener_for(url: str) -> urllib.request.OpenerDirector:
+    """No redirects either way; and a loopback URL is reached directly, never
+    through a proxy from the environment: the clear-text exception for
+    loopback only holds if the request really stays on this host."""
+    proxies = {} if _is_loopback(url) else None
+    return urllib.request.build_opener(urllib.request.ProxyHandler(proxies), _NoRedirect)
+
+
 LABEL = "da.grafana-plugin-smoke=1"
 RETRY_S = 2.0
 
@@ -172,7 +179,7 @@ def _get(url: str, auth: tuple[str, str] | None = None, timeout: float = 5) -> t
         token = base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()
         req.add_header("Authorization", f"Basic {token}")
     try:
-        with _OPENER.open(req, timeout=timeout) as resp:  # nosec B310  # http(s) only, checked above
+        with _opener_for(url).open(req, timeout=timeout) as resp:  # nosec B310  # http(s) only, checked above
             return resp.status, resp.read()
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read()
