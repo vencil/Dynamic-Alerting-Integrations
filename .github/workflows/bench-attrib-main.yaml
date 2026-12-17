@@ -224,8 +224,10 @@ jobs:
           # injection-proof.
           existing=$(gh issue list --repo "$REPO" --label "$LABEL" --state open \
                        --json number,body \
-                       --jq ".[] | select(.body | startswith(\"$marker\")) | .number" \
-                     | head -1)
+                       --jq ".[] | select(.body | startswith(\"$marker\")) | .number")
+          # First match without `| head -1`: under pipefail gh still writing
+          # when head exits would fail this step 141 (#4897).
+          existing="${existing%%$'\n'*}"
 
           if [ "$INCONCLUSIVE" = "true" ]; then
             # Aligned with the PR gate: canary drift = re-run, never a verdict.

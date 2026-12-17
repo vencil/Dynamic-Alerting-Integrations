@@ -12,8 +12,8 @@
  * fetchPageData is the one other way to fetch: a data file next to the page
  * (a bare file name), never anything under /api/.
  *
- * That nothing else calls fetch (or XMLHttpRequest, EventSource, WebSocket,
- * sendBeacon) is checked by network-calls-only-in-api-fetch.test.ts.
+ * That nothing else names a way to send a request (fetch and the rest of
+ * network-names.json) is checked by network-calls-only-in-api-fetch.test.ts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {

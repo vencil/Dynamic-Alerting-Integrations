@@ -7,10 +7,10 @@ and the rules Prometheus has actually LOADED (``GET /api/v1/rules``).
 
 Why this exists (and why it is NOT a controller)
 -------------------------------------------------
-#747 set out to replace fragile *metric-observed* orphan detection (the
-``version_orphaned`` sentinel time-series) with active reconciliation. The
-design converged (see docs/custom-rule-governance.md §5 "Reconciliation
-boundary") (docs/custom-rule-governance.md §7.1 "Runtime 對帳邊界") on the repo's
+#747 set out to give orphan detection an active reconciliation instead of
+relying on metric-observed signals (a ``version_orphaned`` sentinel was
+planned in #423 but never built). The design converged (see
+docs/custom-rule-governance.md §7.1 "Runtime 對帳邊界") on the repo's
 established silent-failure idiom — same as #631 (phantom reload), #643
 (silent parse fail), #652 (cardinality truncation):
 
@@ -49,7 +49,8 @@ Scope (MVP — kept deliberately narrow)
 --------------------------------------
 - Two-way: Git rule-pack files ↔ Prometheus runtime. The intermediate
   ConfigMap/projected-volume leg is phase-2 (Git↔ConfigMap PR-time drift is
-  already a hard CI gate via #711/#714).
+  already a hard CI gate: the ci.yml "Rule-pack configmap drift" and
+  "Rule-pack copy sync" steps).
 - Presence + health only. ``expr`` drift is phase-2: Prometheus reformats
   expressions on load, so a naive string compare false-positives; doing it
   right needs PromQL-aware normalization.

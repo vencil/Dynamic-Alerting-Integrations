@@ -160,15 +160,6 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 **已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
 
-- `ad-hoc-git-scripts` — `check_ad_hoc_git_scripts.py`
-- `bat-ascii-purity` — `check_bat_ascii_purity.py`
-- `changelog-no-tbd` — `check_changelog_no_tbd.py`
-- `codename-gate` — `check_codename_gate.py`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）
-- `codename-leak` — `check_codename_leak.py`（Layer 1）
-- `env-bool-parsers` — `check_env_bool_parsers.py`
-- `helm-values-secrets` — `check_helm_values_secrets.py`
-- `iac-vibe-rules` — `check_iac_vibe_rules.py`（基線的未登記、過期登記、漂移不吃 bypass，見 `iac-lint-baseline.md`）
-- `repo-name` — `check_repo_name.py`
 - portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
 
 **CI 邏輯**：
@@ -184,45 +175,45 @@ issue: #<NN>  (optional — 若需後續追蹤)
 - (a) class：違反就是違反政策，沒有「合法例外」一說
 - (c) class：本來就 soft-warn，不擋 merge，無需 bypass
 
-## 5. Allowlist 治理（針對 (b) class）
+## 5. 豁免檔 `lint-exemptions.toml`（針對 (b) class；#4887）
 
-### 兩種 allowlist 條目
+lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到。§4 只剩 portal ESLint ratchet 還在用，#4887 後續 PR 把它改成 baseline 後整段移除。
 
-| 類型 | 行為 | schema |
-|---|---|---|
-| **Permanent** | 永久合法的 false positive（技術術語、行業標準）| `(pattern, None)` — None 表示不過期 |
-| **Transitional** | 暫時合法（過渡期、特定 ADR 期間）| `(pattern, expires_at)` — ISO 日期，過期後自動失效 |
+不讀豁免檔的 lint：`bat-ascii-purity`（cmd.exe 讀錯的位元組不管誰核准都會讓腳本壞掉，沒有合法例外）、`changelog-no-tbd`（例外寫在檔案本身，該行上方 3 行內加 `<!-- changelog-no-tbd: ignore -->`，同樣在 diff 裡審）。
 
-### 範例（在 `check_codename_leak.py`）
+### 一筆豁免
 
-```python
-ALLOW_LIST = [
-    # Permanent — 不會過期的技術縮寫
-    ("SHA-256", None),
-    ("RFC-", None),
-    ("CVE-", None),
-    ("ISO-", None),
-    ("UTF-8", None),
-
-    # Transitional — 有結束時點
-    ("LEGACY-MIGRATION-2026", "2026-12-31"),
-]
+```toml
+[[exemption]]
+lint = "codename-gate"            # 讀這份檔的 lint 名稱
+path = "docs/adr/013-....md"      # 確切的一個檔，repo 相對路徑，不收 glob
+match = "TD-42"                   # 選填：發現的文字要含這段字面字串；省略＝整個檔
+reason = "為什麼這筆發現是合法的，一行"
+tracking = 1234                   # 選填：暫時性的豁免，負責拿掉它的那張開著的票
 ```
 
-### 過期檢查工具
+- **比對**：同一支 lint、發現所在檔案的路徑與 `path` 完全相同、`match` 是該 lint 回報文字（行、片段或 token，各 lint 的 docstring 寫明是哪一個）的子字串。不收 glob：pattern 會一直放行沒人審過的新檔。省略 `match` 的整檔豁免給「發現就是那個檔本身」的 lint 用（比照 ruff 的 `per-file-ignores`）。
+- **讀取器**：`scripts/tools/lint/_lint_exemptions.py`。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值，並在同一個模組頂層定義 `in_exemption_scope(rel) -> bool`：回答這支 lint 會不會掃到這個路徑，內容只能轉交給該 lint 自己挑檔用的那段邏輯（範圍常數、glob、述詞），不另抄一份名單：`scope="full"` 是每種模式都完整讀某些檔的 lint，必須呼叫 `.unmatched(...)` 並只傳入那些檔（codename-leak 的 diff 模式仍整檔讀 portal 與 help，就宣告 `full`、diff 模式只傳那部分）；`scope="diff"` 是預設模式下一個檔都不整檔讀、只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
 
-`scripts/tools/lint/check_allowlist_expiry.py`（manual stage，月度執行）：
+### 怎麼守住不飄
 
-- 掃所有 (b) class lint 的 ALLOW_LIST
-- expires_at 早於當天 → 報 stale，提示 maintainer 決定 promote permanent 或 remove
+清單會飄是因為沒有東西在比對它和現實。這份檔由四層機制對帳，任一層對不上就紅：
 
-### 新增 allowlist 條目的 review checklist
+| 層 | 檢查 | 何時 |
+|---|---|---|
+| schema | 鍵只能是上面五個；`reason` 要有看得到的字、不能是 `<...>` 佔位；`path` 是單一檔案路徑；`match` 單行；不重複；同一檔不能同時有整檔與帶 `match` 的條目；依 (lint, path, match) 排序 | 每支讀它的 lint、`lint-exemptions-check` |
+| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂、或模組沒有頂層的 `in_exemption_scope` 就 rc 2）；`path` 是 tracked 檔，且是該 lint 的 `in_exemption_scope` 回答會掃的檔（只對有條目的 lint import 它的模組來問；問不出答案就 rc 2）；`match` 在檔案裡**恰好出現一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過。不分 `scope`：同時有 diff 與 `--full-scan` 模式的 lint 在 pre-commit 跑 diff，`.unmatched` 那層看不到檔案 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
+| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 只確認它的檔案有呼叫 `.unmatched(`，傳什麼進去由 reviewer 看）；宣告 `scope="diff"` 的 lint 合併後就看不到那一行，這層量不到，靠「對樹」那層的「恰好一次」與「在掃描範圍內」 |
+| 票的狀態 | `tracking` 指的票必須開著；關了而豁免還在 ⇒ 暫時變永久，沒人審過 | `check_blocker_tracking_open.py` 排程（票的開關發生在 repo 外，PR 閘門看不到） |
 
-PR 加入新 allowlist entry 時須在 PR description 答：
+**寫不出唯一的 `match` 時**（同一檔有兩行完全相同的發現，或被擋的那行是另一行的子字串）：一處一筆、各自把 `match` 加長到唯一；加長不了就改寫那段文字讓它可以區分，而不是改成整檔豁免。殘留的縫：原本那行刪掉、別處新增一行同樣文字，次數仍是 1，條目會改指新行——這要靠 reviewer 看豁免檔所在檔案的 diff。
 
-- [ ] 為何此 pattern 是 false positive（具體 case）
-- [ ] permanent 還 transitional？transitional 給 expires_at
-- [ ] 是否有更精確的 negative pattern 可以從根本不誤抓（避免 allowlist 膨脹）
+不設理由最低長度與過期日：字數擋不住湊數，日期到了沒人處理只會變成定期紅燈；把關的是 reviewer 在 diff 裡讀理由，以及上面這幾層讓沒用的條目留不住。
+
+### 業界對照
+
+- 行內註解（`noqa`、`eslint-disable -- 理由`、`nosemgrep`、`hadolint ignore=`）隨行存亡、不會飄，但散在各檔、要逐種註解語法支援，Markdown 與 JSON 這類檔案寫不進去。本 repo 的 lint 掃 Markdown、portal 出貨文字、Helm values、Dockerfile、`.bat`，所以集中成一份檔。
+- 集中檔（PHPStan baseline、ESLint 9 bulk suppressions、`.trivyignore.yaml`）的通病是殘留條目；PHPStan 預設把對不到的條目報錯，本檔照這個做，另加「`match` 還在檔案裡」補上只看 diff 的 lint 量不到的部分。
 
 ## 6. 某支 lint 屬於哪一類
 

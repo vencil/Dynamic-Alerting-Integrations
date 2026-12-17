@@ -74,6 +74,8 @@ async function mockMe(page: Page) {
         email: 'tester@example.com',
         groups: [],
         accessible_tenants: [],
+        accessible_environments: ['*'],
+        accessible_domains: ['*'],
         permissions: { global: ['read', 'write'] },
       }),
     }),

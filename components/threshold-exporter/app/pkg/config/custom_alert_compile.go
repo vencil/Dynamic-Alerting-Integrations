@@ -67,7 +67,13 @@ const forecastMinSamples = 3
 // the same recipe_id now fires when any one instance crosses the line, where
 // level 1 aggregated with `max` whatever the op (all instances had to be
 // below for `<` / `<=`).
-const CustomAlertSemantics = 2
+//
+// Level 3: every compiled alert carries `alert_source: tenant`. The
+// same recipe_id fires on the same series at the same times, but its alerts
+// are a different set of labels — a new Alertmanager identity, and the one
+// an `alert_source="tenant"` matcher selects. A level-2 pack's alerts are
+// missed by that matcher, so a pack below this level is named stale.
+const CustomAlertSemantics = 3
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -247,6 +253,7 @@ func silentSentinel() orderedMap {
 		{"labels", orderedMap{
 			{"severity", "none"},
 			{"maintenance", maintenancePage},
+			{"alert_source", alertSourceTenant},
 			{"component", "sentinel"},
 			{"tenant", "{{ $labels.tenant }}"},
 			{"name", "{{ $labels.name }}"},
@@ -643,6 +650,13 @@ const (
 	maintenancePage = "page"
 )
 
+// alertSourceTenant is the routing discriminator every tenant alert carries:
+// the platform pack's alerts carry `alert_source: platform`, every
+// tenant pack's `alert_source: tenant`, so an operator selects either side
+// with a positive matcher. generate_rulepack_derived.py writes it for the
+// hand-written packs and checks it for this one.
+const alertSourceTenant = "tenant"
+
 // metadataQuery is the one query an annotation reads a tenant's metadata
 // (runbook_url, owner, tier) with. Metadata is not joined into the alert any
 // more: a join made it part of the alert's identity, and the
@@ -797,6 +811,7 @@ func alertRule(id string, sh customAlertShape, sev, sel, op string) orderedMap {
 		{"labels", orderedMap{
 			{"severity", sev},
 			{"maintenance", maintenanceMute},
+			{"alert_source", alertSourceTenant},
 			{"tenant", "{{ $labels.tenant }}"},
 			{"recipe", sh.Recipe},
 			{"component", "custom"},

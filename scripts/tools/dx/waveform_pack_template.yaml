@@ -52,6 +52,11 @@ signatures:
     # dip_detail:
     #   depth: 0        # 問：往正常方向掉多深？（原生單位）
     #   period: 5m      # 問：大約多久發生一次？
+    # （故障本身就是時好時壞、每次發作之間會完全回到正常——例如每隔幾分鐘
+    #   就卡一下——才問；平台會把 shape_class 填成 flap）
+    # flap_detail:
+    #   high_duration: 1m   # 問：每次發作維持多久才回到正常？
+    #   period: 4m          # 問：從這次發作開始到下次發作開始，隔多久？
     # 問：故障的當下，監控代理（agent/exporter）還會不會繼續回報數據？
     #     還是連數據都斷了？
     agent_keeps_reporting: true
@@ -77,7 +82,8 @@ signatures:
     #     labels: {resource: sessions}
     #     role: denominator           # denominator | static
     #     level: 100                  # 常態值
-    shape_class: ramp                 # 平台填：ramp | spike | plateau | step
+    shape_class: ramp                 # 平台填：ramp | spike | plateau | step | flap
+                                      # flap＝時好時壞（SME 答了 flap_detail）
     noise_kind: gaussian              # 平台填：編譯器預設，不問 SME
     # time_axis:                      # 平台填：時間軸擾動（平台屬性）
     #   jitter_s: 5                   # 取樣時間抖動上界（秒；只進物化 (b)）

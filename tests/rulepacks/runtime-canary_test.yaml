@@ -29,6 +29,7 @@ tests:
         alertname: Custom_threshold__canary_pipeline_heartbeat__gt__w5m__for1m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               component: custom
               maintenance: mute
               severity: warning
@@ -81,6 +82,7 @@ tests:
         # NOT 9999 — proving the neighbor's wild data did not leak into its row.
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               component: custom
               maintenance: mute
               severity: warning
@@ -98,6 +100,7 @@ tests:
               owner: platform-ops
               tier: platform
           - exp_labels:
+              alert_source: tenant
               component: custom
               maintenance: mute
               severity: warning

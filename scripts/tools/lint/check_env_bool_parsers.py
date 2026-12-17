@@ -45,7 +45,11 @@ carries an anti-noop witness (a synthetic violation MUST be flagged), because
 a shape gate that silently finds nothing to check is worse than no gate.
 
 Lint class: (b) negative pattern (docs/internal/lint-policy.md) — diff-only
-scan, auto-stage, hard block, PR-body bypass.
+scan, auto-stage, hard block.
+
+Exemptions (lint-policy.md §5): a legitimate line is excused by an entry in
+lint-exemptions.toml with ``lint = "env-bool-parsers"``, the file's path and a
+``match`` that is a substring of the reported line, unique in the file.
 
 Usage:   python3 scripts/tools/lint/check_env_bool_parsers.py [--ci] [FILES...]
 Exit:    0 clean | 1 findings (with --ci) | 2 caller error
@@ -62,10 +66,9 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     get_diff_added_lines,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base,
 )
 
@@ -119,9 +122,23 @@ def line_violation(line: str) -> str | None:
     return None
 
 
+#: Vendored upstream code (#2681): it must stay byte-identical to upstream
+#: plus one pinned hunk (tests/ops/test_vendored_yaml_v3.py), so a finding
+#: there has no fix. The hook's ``exclude:`` names the same prefixes (a test
+#: holds the two together).
+VENDORED_PREFIXES = ("components/threshold-exporter/app/third_party/yaml.v3/",)
+
+
 def is_in_scope(rel_path: str) -> bool:
     """Go production code only; see the module docstring on `_test.go`."""
-    return rel_path.endswith(".go") and not rel_path.endswith("_test.go")
+    return (rel_path.endswith(".go") and not rel_path.endswith("_test.go")
+            and not rel_path.startswith(VENDORED_PREFIXES))
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """The files this lint reads: an exemption entry for any other path can
+    never excuse a finding (``check_lint_exemptions.py`` refuses it)."""
+    return is_in_scope(rel)
 
 
 def find_violations(files: list[str], base: str) -> list[tuple[str, int, str, str]]:
@@ -137,24 +154,20 @@ def find_violations(files: list[str], base: str) -> list[tuple[str, int, str, st
     return out
 
 
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except OSError as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
 def main() -> int:
     ap = ToolArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("files", nargs="*", help="Files to scan (pre-commit passes these).")
     ap.add_argument("--ci", action="store_true", help="Exit 1 on findings.")
-    ap.add_argument("--pr-body-file", default=None, help="File holding the PR body (bypass tag).")
     args = ap.parse_args()
 
     if not args.files:
         return EXIT_OK
+
+    try:
+        exemptions = LintExemptions("env-bool-parsers", scope="diff")
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     try:
         base = resolve_diff_base()
@@ -162,7 +175,13 @@ def main() -> int:
         print(f"FATAL: cannot resolve diff base: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    findings = find_violations(args.files, base)
+    findings = []
+    for rel, line_no, content, reason in find_violations(args.files, base):
+        ex = exemptions.exempt(rel, content)
+        if ex:
+            print(f"EXEMPT {rel}:{line_no} — {ex.reason}")
+        else:
+            findings.append((rel, line_no, content, reason))
     if not findings:
         return EXIT_OK
 
@@ -179,15 +198,10 @@ def main() -> int:
         file=sys.stderr,
     )
 
-    bypass_reason = parse_bypass_tag(_read_pr_body(args.pr_body_file), LINT_NAME)
-    if bypass_reason:
-        print(f"⚠️  BYPASSED via PR body: {bypass_reason}", file=sys.stderr)
-        print("   Reviewer must confirm the bypass is justified.", file=sys.stderr)
-        return EXIT_OK
-
     print(
-        "   If this is a legitimate exception, add to the PR body:"
-        + bypass_template(LINT_NAME, "why this is not a config bool parse"),
+        "   If this is a legitimate exception, add an entry to lint-exemptions.toml\n"
+        f"   (lint = \"{LINT_NAME}\", path, match = text from the reported line that\n"
+        "   is unique in the file, reason). See docs/internal/lint-policy.md §5.",
         file=sys.stderr,
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK

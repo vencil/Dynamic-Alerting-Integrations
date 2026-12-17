@@ -80,6 +80,7 @@ tests:
           # 身分是 (tenant, pack, da_cluster)：沒有 expected_cluster，也沒有
           # threshold-exporter 自己的 job / instance / pod。
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: t-1
@@ -347,6 +348,7 @@ tests:
         alertname: TenantExporterUndeclared
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               tenant: t-1

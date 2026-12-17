@@ -188,6 +188,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -215,6 +216,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -282,6 +284,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -323,6 +326,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -353,6 +357,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mariadb_liveness
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -422,6 +427,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mysql_replication_lag
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -444,6 +450,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           metric_group: mysql_replication_lag
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -492,6 +499,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "mysql_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -519,6 +527,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "mysql_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -545,6 +554,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "mysql_connection_usage_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -572,6 +582,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "mysql_connection_usage_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -621,6 +632,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "mysql_threads_running"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -649,6 +661,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "mysql_threads_running"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -686,6 +699,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "System bottleneck on {{ $labels.tenant }}"
@@ -707,6 +721,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.instance }} restarted recently"
@@ -727,6 +742,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "High slow query rate on {{ $labels.tenant }}"
@@ -749,6 +765,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "High aborted connections on {{ $labels.tenant }}"
@@ -789,6 +806,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

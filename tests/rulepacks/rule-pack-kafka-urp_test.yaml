@@ -57,6 +57,7 @@ tests:
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: kafka_under_replicated_partitions
@@ -75,6 +76,7 @@ tests:
         alertname: KafkaUnderReplicatedPartitionsCritical
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: mute
               metric_group: kafka_under_replicated_partitions
@@ -112,6 +114,7 @@ tests:
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: kafka_under_replicated_partitions
@@ -203,6 +206,7 @@ tests:
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: kafka_under_replicated_partitions
@@ -270,6 +274,7 @@ tests:
         alertname: KafkaUnderReplicatedPartitions
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: warning
               maintenance: mute
               metric_group: kafka_under_replicated_partitions
@@ -288,6 +293,7 @@ tests:
         alertname: KafkaUnderReplicatedPartitionsCritical
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: mute
               metric_group: kafka_under_replicated_partitions

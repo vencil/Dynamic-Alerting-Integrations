@@ -31,21 +31,25 @@ Usage:
     # Full repo scan (manual audit)
     python3 scripts/tools/lint/check_ad_hoc_git_scripts.py --full-scan [--ci]
 
-Bypass (per lint-policy.md §4):
-    Add to PR description body:
-        bypass-lint: ad-hoc-git-scripts
-        reason: <why this is legitimate, on this same line>
+Exemptions (lint-policy.md §5): the finding is the file, so an entry in
+lint-exemptions.toml with ``lint = "ad-hoc-git-scripts"`` and the script's
+path, without ``match``, excuses it (``whole_file=True``). The entry goes stale
+when the script is deleted, moved under an allowlisted directory or renamed
+away from a Windows script extension: ``check_lint_exemptions.py`` then fails
+it, because the path is no longer one this lint can report
+(:func:`in_exemption_scope`).
 
 Exit:
-  0 = no offenders (or bypass matched)
+  0 = no offenders (every one excused by an entry)
   1 = at least one script outside the allowlist
   2 = diff base ref missing — fix CI workflow's fetch-depth or base ref —
       or `git diff` against the base failed / timed out (never reported as OK)
+      — or lint-exemptions.toml is unreadable or invalid
 
 Configuration:
   * ALLOWLIST_DIRS: path prefixes (repo-relative, POSIX-style) that may hold
     Windows shell scripts. If you truly need a new top-level tool dir, add it
-    here + justify in PR body.
+    here + justify in the PR.
 """
 
 from __future__ import annotations
@@ -59,12 +63,11 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     DiffScanError,
     diff_changed_paths,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
 
@@ -84,7 +87,7 @@ ALLOWLIST_DIRS = (
     "tools/",
     # Playbook / docs sample blocks live in .md files, not .bat — no allowlist
     # needed for them. If you add `docs/examples/` with runnable .bat later,
-    # register it here + justify in PR body.
+    # register it here + justify in the PR.
 )
 
 
@@ -110,6 +113,19 @@ SKIP_ANY = {
 }
 
 
+def in_exemption_scope(rel: str) -> bool:
+    """True when the file at repo-relative POSIX *rel* would be reported:
+    a Windows shell script outside the sandbox/vendored directories and the
+    allowlist. Both scans select with it, so an exemption entry anywhere else
+    can never excuse a finding (``check_lint_exemptions.py`` refuses it)."""
+    # git lists paths with "/" only; a backslash is part of a file name here,
+    # so splitting on it would let `build\evil.bat` pass as a file under
+    # build/ (#2024).
+    return (is_windows_script(rel)
+            and not any(p in SKIP_ANY for p in rel.split("/"))
+            and not is_allowlisted(rel))
+
+
 def scan_full(repo: Path) -> list[Path]:
     """Full-tree scan: return list of offending files (repo-relative)."""
     # ⛔ Not ``rglob(f"*{ext}")``: on POSIX that glob is case-sensitive, so
@@ -118,10 +134,8 @@ def scan_full(repo: Path) -> list[Path]:
     for dirpath, dirnames, filenames in os.walk(repo):
         dirnames[:] = [d for d in dirnames if d not in SKIP_ANY]
         for name in filenames:
-            if not is_windows_script(name):
-                continue
             rel = Path(dirpath, name).relative_to(repo)
-            if not is_allowlisted(rel.as_posix()):
+            if in_exemption_scope(rel.as_posix()):
                 offending.append(rel)
     return sorted(offending)
 
@@ -137,16 +151,7 @@ def scan_diff(repo: Path, base: str) -> list[Path]:
     """
     offending: list[Path] = []
     for rel in diff_changed_paths(base, repo):
-        # Only check Windows shell scripts
-        if not is_windows_script(rel):
-            continue
-        # Skip sandbox / vendored dirs. git lists paths with "/" only; a
-        # backslash is part of a file name here, so splitting on it would let
-        # `build\evil.bat` pass as a file under build/ (#2024).
-        parts = rel.split("/")
-        if any(p in SKIP_ANY for p in parts):
-            continue
-        if is_allowlisted(rel):
+        if not in_exemption_scope(rel):
             continue
         # File should still exist (the diff excludes deletions but be safe)
         full_path = repo / rel
@@ -154,16 +159,6 @@ def scan_diff(repo: Path, base: str) -> list[Path]:
             continue
         offending.append(Path(rel))
     return sorted(offending)
-
-
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
 
 
 def main() -> int:
@@ -182,13 +177,15 @@ def main() -> int:
         "--diff-base", default=None,
         help="Override diff base (default: $LINT_DIFF_BASE / $GITHUB_BASE_REF / origin/main).",
     )
-    parser.add_argument(
-        "--pr-body-file", default=None,
-        help="Path to file containing PR body for bypass tag check.",
-    )
     args = parser.parse_args()
 
     repo = find_repo_root()
+    try:
+        exemptions = LintExemptions("ad-hoc-git-scripts", scope="diff", whole_file=True,
+                                    root=repo)
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     # Resolve scan mode
     if args.full_scan:
@@ -207,16 +204,21 @@ def main() -> int:
             print(f"ERROR: {e}", file=sys.stderr)
             return EXIT_CALLER_ERROR
 
+    remaining: list[Path] = []
+    for f in offenders:
+        ex = exemptions.exempt(f.as_posix())
+        if ex:
+            print(f"[check_ad_hoc_git_scripts] EXEMPT {f.as_posix()} — {ex.reason}")
+        else:
+            remaining.append(f)
+    offenders = remaining
+
     if not offenders:
         print(
             f"[check_ad_hoc_git_scripts] OK no ad-hoc Windows shell scripts "
             f"(mode={scan_mode}).",
         )
         return EXIT_OK
-
-    # Bypass check (lint-policy.md §4)
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, "ad-hoc-git-scripts")
 
     print(
         f"[check_ad_hoc_git_scripts] FAIL: {len(offenders)} Windows shell "
@@ -225,15 +227,6 @@ def main() -> int:
     )
     for f in offenders:
         print(f"    {f}", file=sys.stderr)
-
-    if bypass_reason:
-        print(
-            f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {len(offenders)} finding(s) above are author-acknowledged.\n"
-            f"   Reviewer must confirm bypass is justified.",
-            file=sys.stderr,
-        )
-        return EXIT_OK
 
     allowlist = "\n".join(f"    {p}" for p in ALLOWLIST_DIRS)
     print(
@@ -245,8 +238,9 @@ def main() -> int:
         "    3. Missing subcommand?       -> extend the existing wrapper, DO\n"
         "                                    NOT write a sibling script.\n\n"
         "  See docs/internal/windows-mcp-playbook.md for the full playbook.\n"
-        "  Or add to PR description (per lint-policy.md §4):"
-        + bypass_template("ad-hoc-git-scripts", "why this is legitimate, on this same line"),
+        "  If the script is legitimate where it is, add an entry to\n"
+        "  lint-exemptions.toml (lint = \"ad-hoc-git-scripts\", path, reason; no\n"
+        "  match). See docs/internal/lint-policy.md §5.",
         file=sys.stderr,
     )
     return EXIT_VIOLATION

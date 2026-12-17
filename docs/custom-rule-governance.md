@@ -398,12 +398,12 @@ flowchart TD
 | **生** 訂定 | 平台寫 PromQL pack | `tenant.yaml` 填純數字 | Domain Expert 代寫 + deny-list lint | [Domain Expert 入門](getting-started/for-domain-experts.md) · 本文 §2 |
 | **老** 切版（V2） | 改 pack（CI gate） | **version-aware 閾值**：同租戶多版本並存、升版 emergent cutover、動態降級 | 隨 pack 演進 | [Version-Aware 使用攻略](scenarios/version-aware-thresholds.md) · [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) |
 | **病** 修錯 | 改 pack + promtool | 改數字 + shadow 數值 diff 驗證 | 改 PromQL + lint | [故障排查](troubleshooting.md) · [Shadow Monitoring 切換](scenarios/shadow-monitoring-cutover.md) |
-| **死** 退役 | 移除 pack rule（Projected Volume `optional`，零 PR 衝突） | 移除 key → series 消失；未宣告版本的閾值 = 孤兒，由 `version_orphaned` sentinel（7d/30d）偵測 | deprecate + expiry + 14d 未回應自動停用 + 30d 強制下架（見本文 §5） | 本文 §5 · [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) |
+| **死** 退役 | 移除 pack rule（Projected Volume `optional`，零 PR 衝突） | 移除 key → series 消失；宣告了但沒有 Pod 在跑的版本 = 孤兒，由 tenant-api `GET /api/v1/tenants/{id}/versions` 的 `orphaned` 列出（[版本感知閾值 §5](scenarios/version-aware-thresholds.md)） | deprecate + expiry + 14d 未回應自動停用 + 30d 強制下架（見本文 §5） | 本文 §5 · [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) |
 
 **⚠️ 誠實的成熟度與限制（遷入評估前必讀）**：
 
 - **切版**：version-aware 閾值目前僅 **kubernetes pilot（container_cpu / memory）**；其餘 pack 寫 `version` key 會被 da-guard 拒（非-k8s 版本對齊列 future）。
-- **退役**：租戶閾值 / 版本的退役今天是 **detect-only**（`version_orphaned` sentinel + portal 黃燈 + CLI），**auto-GC PR bot 尚未實作**（需人工清）；只有 Tier 3 custom 有 expiry-based 自動下架（§5）。
+- **退役**：租戶閾值 / 版本的退役今天是 **detect-only**（tenant-api `/versions` 端點按需列出孤兒版本，沒有常駐的告警或儀表板訊號），**auto-GC PR bot 尚未實作**（需人工清）；只有 Tier 3 custom 有 expiry-based 自動下架（§5）。
 - **租戶自訂告警**：7 種參數化 recipe（threshold / rate / ratio / absence / p99_latency / forecast **已隨 v2.9.0 落地**，epic #741，[ADR-024 §Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md)；slo_burn_rate 依 [ADR-031](adr/031-slo-burn-rate-recipe.md) 新增）+ 生命週期（`status: active / deprecated / eol`）。**仍為 future**：Level 2 bounded-DSL / Level 3 raw-PromQL 逃生門、全域 rule-count budget（規劃中）。
 - **爆炸半徑**：平台規則靠 O(M) 向量化（一條規則蓋全租戶，改一處影響全部）→ CI promtool gate + shadow 數值 diff 為安全網；per-tenant / version 維度受 Cardinality Guard（per-tenant 500）封頂。
 
@@ -413,13 +413,13 @@ flowchart TD
 
 規則狀態橫跨**三層 source-of-truth**，兩兩會漂移：(1) Git（宣告意圖）→ (2) K8s ConfigMap / projected volume（部署物）→ (3) Prometheus runtime（實際載入的規則）。
 
-- **(1)↔(2) 已有 HARD gate**：configmap↔source 與 operator-manifest drift 於 **PR 期**強制比對（[#711](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/711) / [#714](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/714)）。
+- **(1)↔(2) 已有 HARD gate**：CI 的「Rule-pack configmap drift」與「Rule-pack copy sync」兩道 HARD gate 於 **PR 期**比對 rule-pack 原始檔與其 configmap／各份複本（`tests/ops/test_operator_generate_rule_copies.py` 守複本產生器）。
 - **(1)/(2)↔(3) 是唯一沒蓋到的 runtime 腿**：reload 失敗、projected-volume lag、手改 configmap、孤兒規則殘留——PR 期 gate 全看不到。由 `da-tools runtime-audit`（**唯讀**，查 `/api/v1/rules` 的 rule identity + health）補上，分類 MISSING / UNHEALTHY / ORPHAN（用法見 [CLI Reference](cli-reference.md#runtime-audit)）。
 
 **邊界決策（locked）**：runtime 對帳一律 **偵測 → 報告（exit code / 指標）→ 由人決定**，對齊平台既有 silent-failure 範式（#631 phantom reload / #643 silent parse / #652 cardinality truncation）。
 
 - ⛔ **Reject 自癒 / 常駐 reconciliation Operator**：機器回寫人類平面（GitOps 下 Git 須為唯一且有強制力的真理）+ 常駐器自身成為第 4 個會漂移 / OOM 的 SoT（觀測者悖論遞迴一層）。
-- `version_orphaned` sentinel **保留為 visibility 訊號**（非 config SoT、非被 runtime-audit 取代）；runtime-audit 是它的硬比對補強。
+- 版本層的孤兒偵測走 tenant-api `/versions`（按需、唯讀、回原因碼），與 runtime-audit 同屬「偵測 → 報告 → 由人決定」；兩者都不寫回任何一層。
 
 **Defer-with-trigger（heavier 持續形態）**：把 runtime-audit 包成 in-cluster 排程 CronJob、或新增 per-layer-pair drift 指標 → 待下列 trigger 才做：(1) 首次「Git 乾淨但叢集殘留 stale / orphan 規則」的 runtime drift incident；(2) 車隊規模使「`--check`-at-PR」不足以保證 runtime 一致。詳見 [#747](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/747)。
 

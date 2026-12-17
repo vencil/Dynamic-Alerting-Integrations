@@ -107,8 +107,11 @@ services:
       - ./rendered/audit_extract.lua:/etc/envoy/audit_extract.lua:ro
       - ./rendered/inflight_limit.lua:/etc/envoy/inflight_limit.lua:ro
       - ./rendered/jwks.json:/etc/jwks/jwks.json:ro
-      # NOT read-only: the S4 revocation scenario rewrites this in place.
-      - ./rendered/revoked.txt:/etc/revoked/revoked.txt
+      # NOT read-only: the S4 revocation scenario rewrites revoked.txt in
+      # place. A DIRECTORY mount, like the chart's projected volume, not a
+      # single-file one: S12 moves revoked.txt out of it to make the file
+      # disappear, which a file bind mount cannot express (#996).
+      - ./rendered/revoked:/etc/revoked
       # Audit-log dir — a bind mount, not a named volume: the gateway
       # runs as the distroless image's non-root uid (65532) and a named
       # volume is created root-owned, so it could not create audit.log

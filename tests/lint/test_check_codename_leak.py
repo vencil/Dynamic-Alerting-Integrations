@@ -20,11 +20,9 @@ Pinned contracts
    - Only `+` lines returned with correct line numbers
    - `-` lines do NOT advance counter; `+` lines do
 
-5. **Bypass tag** (parse_bypass_tag in _lint_helpers):
-   - `bypass-lint: codename-leak` + `reason: ...` matched
-   - Wrong lint name in tag → no match
-   - Case-insensitive matching
-   - Multiple bypass tags → only matching one returned
+5. **Exemptions** (lint-exemptions.toml, #4887): an entry excuses its
+   finding through main(); one that excuses nothing in a file read whole
+   fails; the PR body no longer waives anything.
 
 These tests exercise the lint's individual stages without invoking subprocess
 git commands (covered in integration tests when CI runs the full lint).
@@ -43,10 +41,8 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_codename_leak as ccl  # noqa: E402
-from _lint_helpers import (  # noqa: E402
-    _parse_unified_zero_diff,
-    parse_bypass_tag,
-)
+import _lint_exemptions  # noqa: E402
+from _lint_helpers import _parse_unified_zero_diff  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -211,59 +207,65 @@ class TestDiffParsing:
 
 
 # ---------------------------------------------------------------------------
-# Bypass tag parsing (in _lint_helpers)
+# Exemptions (lint-exemptions.toml, #4887) through main()
 # ---------------------------------------------------------------------------
-class TestBypassTag:
-    def test_basic_bypass_matched(self):
-        body = (
-            "## Summary\n\n"
-            "bypass-lint: codename-leak\n"
-            "reason: This citation requires the historical codename for accuracy in the audit-trail discussion.\n"
-        )
-        result = parse_bypass_tag(body, "codename-leak")
-        assert result is not None
-        assert "historical codename" in result
+class TestExemptions:
+    REL = "docs/x.md"
+    ENTRY = ('[[exemption]]\nlint = "codename-leak"\npath = "docs/x.md"\n'
+             'match = "TD-42 here"\nreason = "quoted as history"\n')
 
-    def test_bypass_with_optional_issue(self):
-        body = (
-            "bypass-lint: codename-leak\n"
-            "reason: Legitimate use of internal id for design history reference.\n"
-            "issue: #999\n"
-        )
-        result = parse_bypass_tag(body, "codename-leak")
-        assert result == "Legitimate use of internal id for design history reference."
+    def _drive(self, monkeypatch, *, exemptions="", hits=((1, "TD", "TD-42", "TD-42 here"),),
+               argv=("--ci", "--full-scan")):
+        doc = ccl.REPO_ROOT / self.REL
+        monkeypatch.setattr(ccl, "iter_files", lambda paths: [doc])
+        monkeypatch.setattr(ccl, "extract_visible_text", lambda paths: {})
+        monkeypatch.setattr(ccl, "scan_file_full", lambda fp: list(hits))
+        monkeypatch.setattr(ccl, "scan_file_diff", lambda fp, base: list(hits))
+        monkeypatch.setattr(ccl, "resolve_diff_base_labeled", lambda _b: ("base", "base"))
+        monkeypatch.setattr(_lint_exemptions, "load_exemptions",
+                            lambda root: _lint_exemptions.parse_exemptions(exemptions))
+        monkeypatch.setattr(sys, "argv", ["prog", *argv])
+        return ccl.main()
 
-    def test_wrong_lint_name_not_matched(self):
-        body = (
-            "bypass-lint: some-other-lint\n"
-            "reason: Not for codename-leak.\n"
-        )
-        assert parse_bypass_tag(body, "codename-leak") is None
+    def test_a_finding_without_an_entry_fails(self, monkeypatch):
+        assert self._drive(monkeypatch) == 1
 
-    def test_case_insensitive_match(self):
-        body = (
-            "BYPASS-LINT: Codename-Leak\n"
-            "Reason: Mixed case should match.\n"
-        )
-        assert parse_bypass_tag(body, "codename-leak") is not None
+    def test_an_entry_excuses_its_finding(self, monkeypatch, capsys):
+        assert self._drive(monkeypatch, exemptions=self.ENTRY) == 0
+        assert "EXEMPTED docs/x.md:1: 'TD-42' — quoted as history" in capsys.readouterr().out
 
-    def test_no_bypass_in_body(self):
-        body = "This PR is straightforward, no bypass needed."
-        assert parse_bypass_tag(body, "codename-leak") is None
+    def test_the_pr_body_no_longer_waives(self, monkeypatch):
+        monkeypatch.setenv("PR_BODY", "bypass-lint: codename-leak\nreason: legacy block\n")
+        assert self._drive(monkeypatch) == 1
 
-    def test_empty_body(self):
-        assert parse_bypass_tag("", "codename-leak") is None
-        assert parse_bypass_tag(None, "codename-leak") is None
+    def test_an_entry_that_excuses_nothing_in_a_whole_read_file_fails(self, monkeypatch, capsys):
+        assert self._drive(monkeypatch, exemptions=self.ENTRY, hits=()) == 1
+        assert "no longer match any finding" in capsys.readouterr().out
 
-    def test_multiple_bypasses_correct_one_returned(self):
-        body = (
-            "bypass-lint: other-lint\n"
-            "reason: For some other lint.\n\n"
-            "bypass-lint: codename-leak\n"
-            "reason: For codename leak.\n"
-        )
-        result = parse_bypass_tag(body, "codename-leak")
-        assert result == "For codename leak."
+    def test_in_diff_mode_a_markdown_entry_is_not_judged_stale(self, monkeypatch):
+        """Diff mode never read the Markdown file whole; the exactly-once rule of
+        lint-exemptions-check is what keeps such an entry honest."""
+        assert self._drive(monkeypatch, exemptions=self.ENTRY, hits=(), argv=("--ci",)) == 0
+
+    def test_an_invalid_exemption_file_is_rc_2(self, monkeypatch):
+        assert self._drive(monkeypatch, exemptions='[[exemption]]\nlint = "x"\n') == 2
+
+    def test_in_diff_mode_a_help_file_entry_is_still_judged_stale(self, monkeypatch, capsys):
+        """Help files (and portal files) are read whole in every mode, so an
+        entry on one that excuses nothing fails even in diff mode."""
+        monkeypatch.setattr(ccl, "is_help_file", lambda fp: True)
+        monkeypatch.setattr(ccl, "help_lines", lambda fp: [(1, "clean help text")])
+        assert self._drive(monkeypatch, exemptions=self.ENTRY, hits=(), argv=("--ci",)) == 1
+        assert "no longer match any finding" in capsys.readouterr().out
+
+    def test_an_entry_matches_the_finding_segment_not_the_file(self, monkeypatch):
+        """The help file holds the entry's text on another segment: the leak on
+        segment 2 is not excused by it."""
+        monkeypatch.setattr(ccl, "is_help_file", lambda fp: True)
+        monkeypatch.setattr(ccl, "help_lines",
+                            lambda fp: [(1, "TD-42 here is fine"), (2, "but TD-43 leaks")])
+        entry = self.ENTRY.replace('match = "TD-42 here"', 'match = "TD-42 here is fine"')
+        assert self._drive(monkeypatch, exemptions=entry, argv=("--ci",)) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -518,3 +520,17 @@ class TestSymlinkedFileInDiffMode:
         text = out.out + out.err
         assert rc == 1, text
         assert "b-target.yaml:2:" in text, text
+
+
+def test_the_exemption_scope_is_what_the_widest_scan_reads(monkeypatch):
+    """#4887: an entry is in scope only for a file --scope full reads."""
+    doc = ccl.REPO_ROOT / "docs" / "x.md"
+    asked = []
+    monkeypatch.setattr(ccl, "iter_files", lambda paths: asked.append(paths) or [doc])
+    ccl._exemption_scope.cache_clear()
+    try:
+        assert ccl.in_exemption_scope("docs/x.md")
+        assert not ccl.in_exemption_scope("docs/y.md")
+        assert asked == [ccl.FULL_SCAN_PATHS]
+    finally:
+        ccl._exemption_scope.cache_clear()

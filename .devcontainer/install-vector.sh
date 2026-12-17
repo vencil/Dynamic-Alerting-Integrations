@@ -34,7 +34,8 @@ if [ "$(uname -m)" != "x86_64" ]; then
 fi
 
 if command -v vector >/dev/null 2>&1 \
-   && vector --version 2>/dev/null | head -1 | grep -q "vector ${VECTOR_VERSION}"; then
+   && installed="$(vector --version 2>/dev/null)" \
+   && [[ "${installed%%$'\n'*}" == *"vector ${VECTOR_VERSION}"* ]]; then
     echo "vector ${VECTOR_VERSION} already installed — nothing to do."
     exit 0
 fi
@@ -50,4 +51,7 @@ echo "${VECTOR_SHA256}  $TMP/vector.tgz" | sha256sum -c -
 # reason; mirroring it keeps the two install paths behaviourally identical.
 tar xzf "$TMP/vector.tgz" -C "$TMP"
 sudo install -m 0755 "$TMP/vector-x86_64-unknown-linux-gnu/bin/vector" /usr/local/bin/vector
-vector --version | head -1
+# First line without `| head -1`: under pipefail a writer that is still
+# writing when head exits ends this script 141 (#4897).
+ver="$(vector --version)"
+echo "${ver%%$'\n'*}"

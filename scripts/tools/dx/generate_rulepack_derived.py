@@ -34,12 +34,19 @@ of the expr (``( (X) unless M )``) has that pair removed with it.
 The label is not derived: an alert without it, or with another value, is an
 error the author has to decide (rc 1), in both modes.
 
+``alert_source: tenant`` IS derived (#1273): which side of the tree an alert is
+on is the pack's declaration (``_lib_consumer_read.PLATFORM_PACKS``), not a
+per-alert decision, so every alert of a hand-written tenant pack gets the line
+right after its ``maintenance`` label, and a missing or different value is
+drift. The platform pack carries ``alert_source: platform`` (its own contract);
+the compiled custom-alert pack gets it from the Go compiler and is checked here.
+
 Checking (``--check``)
 ----------------------
   1. Nothing would be rewritten (a hand-edited or missing tail is drift).
   2. Read the way Prometheus' rule loader reads the files (``da-read
-     prometheus-rules``, ADR-036 §12), every tenant alert's label is ``mute`` or
-     ``page``, and the alert plus the recording rules it reads (transitively)
+     prometheus-rules``, ADR-036 §12), every tenant alert carries
+     ``alert_source: tenant``, its label is ``mute`` or ``page``, and the alert plus the recording rules it reads (transitively)
      hold exactly one canonical clause for ``mute`` and none for ``page``.
   3. Every ``filter="maintenance"`` spelling is the canonical clause: a variant
      (``=~``, ``== bool 1``, another join) is refused instead of being missed.
@@ -109,6 +116,13 @@ MAINTENANCE_LABEL = "maintenance"
 MUTE = "mute"
 PAGE = "page"
 VALUES = (MUTE, PAGE)
+
+#: The routing discriminator every tenant alert carries (#1273): the platform
+#: pack's alerts carry ``platform`` (rule-pack-platform.yaml, hand-written and
+#: pinned by tests/ops/test_generate_routes_orchestration.py), every tenant
+#: pack's alerts ``tenant`` — written here, never by hand.
+ALERT_SOURCE_LABEL = "alert_source"
+ALERT_SOURCE_TENANT = "tenant"
 
 #: The series the maintenance clause reads, as a selector (check 4).
 MAINTENANCE_SERIES = 'user_state_filter{filter="maintenance"}'
@@ -260,6 +274,7 @@ class Item:
         self.label: str | None = None
         self.label_line: int | None = None
         self.label_keys: dict[str, str] = {}   # label key -> value, as written
+        self.label_key_lines: dict[str, int] = {}  # label key -> its line
         self.ann_line: int | None = None       # the `annotations:` line
         self.ann_end: int | None = None        # exclusive: after its last child line
         self.ann_indent: int | None = None     # its children's indent
@@ -353,6 +368,7 @@ def _locate_fields(lines: list[str], it: Item) -> None:
                 lm = _KEY.match(s)
                 if lm:
                     it.label_keys[lm.group(2)] = _unquote(lm.group(3).split(" #")[0])
+                    it.label_key_lines[lm.group(2)] = k2
                 if lm and lm.group(2) == MAINTENANCE_LABEL:
                     it.label = _unquote(lm.group(3).split(" #")[0])
                     it.label_line = k2
@@ -430,11 +446,33 @@ def sync_text(text: str, path: str) -> tuple[str, list[str]]:
             continue
         if wanted != current:
             lines = render_expr(lines, it, wanted)
-    # Second pass, on the rewritten text: the metadata annotations (C-gen).
+    # Second pass, on the rewritten text: the alert_source label (#1273).
+    # Only an alert whose maintenance label was found gets it — the others
+    # are a problem above. Before the metadata pass, which reads it.
+    for it in reversed(parse_items(lines)):
+        if it.kind == "alert" and it.label_line is not None:
+            lines = sync_alert_source(lines, it)
+    # Third pass: the metadata annotations (C-gen).
     for it in reversed(parse_items(lines)):
         if it.kind == "alert":
             lines = sync_metadata(lines, it)
     return "\n".join(lines), problems
+
+
+def sync_alert_source(lines: list[str], it: Item) -> list[str]:
+    """*lines* with *it* carrying ``alert_source: tenant`` (#1273): the line is
+    written right after the ``maintenance`` label, at its indent; a wrong value
+    is rewritten in place. Every alert this tool writes is in a tenant pack,
+    so the value is not a decision — the pack's side of the tree is."""
+    if it.label_keys.get(ALERT_SOURCE_LABEL) == ALERT_SOURCE_TENANT:
+        return lines
+    at = it.label_key_lines.get(ALERT_SOURCE_LABEL)
+    ref = it.label_line if at is None else at
+    pad = " " * _indent(lines[ref])
+    line = f"{pad}{ALERT_SOURCE_LABEL}: {ALERT_SOURCE_TENANT}"
+    if at is not None:
+        return lines[:at] + [line] + lines[at + 1:]
+    return lines[:ref + 1] + [line] + lines[ref + 1:]
 
 
 def wants_metadata(labels: dict) -> bool:
@@ -604,6 +642,11 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
         elif shown:
             problems.append(f"{path}: alert {name}: has no tenant label (or is a platform alert) but "
                             f"carries tenant metadata annotations {sorted(shown)}")
+        source = (r.get("labels") or {}).get(ALERT_SOURCE_LABEL)
+        if source != ALERT_SOURCE_TENANT:
+            problems.append(f"{path}: alert {name}: {ALERT_SOURCE_LABEL}={source!r}, want "
+                            f"{ALERT_SOURCE_TENANT!r} — every tenant pack alert carries it, so an "
+                            f"operator selects tenant alerts with a positive matcher (#1273)")
         value = (r.get("labels") or {}).get(MAINTENANCE_LABEL)
         if value not in VALUES:
             problems.append(f"{path}: alert {name}: {MAINTENANCE_LABEL}={value!r}, want one of {VALUES}")
@@ -621,9 +664,11 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
 
 
 def _underived(rule: dict) -> dict:
-    """*rule* without what this tool derives: the maintenance clause and the
-    metadata annotations."""
+    """*rule* without what this tool derives: the maintenance clause, the
+    metadata annotations and the alert_source label."""
     r = dict(rule)
+    if isinstance(r.get("labels"), dict) and "alert" in r:
+        r["labels"] = {k: v for k, v in r["labels"].items() if k != ALERT_SOURCE_LABEL}
     if isinstance(r.get("annotations"), dict):
         r["annotations"] = {k: v for k, v in r["annotations"].items() if k not in METADATA_ANNOTATIONS}
     try:
@@ -748,7 +793,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {msg}", file=sys.stderr)
     if args.check and stale:
         for p in stale:
-            print(f"ERROR: {p}: derived parts (maintenance clause, metadata annotations) are stale — run "
+            print(f"ERROR: {p}: derived parts (maintenance clause, metadata annotations, alert_source) are stale — run "
                   f"`python3 scripts/tools/dx/generate_rulepack_derived.py`", file=sys.stderr)
     if problems or (args.check and stale):
         return EXIT_VIOLATION

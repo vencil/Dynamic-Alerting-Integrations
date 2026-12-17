@@ -171,10 +171,11 @@ jobs:
           hadolint --version
 
       - name: Run pre-commit hooks
-        # PR_BODY exposes the PR description body to bypass-aware lints.
-        # check_codename_leak.py reads it for `bypass-lint: codename-leak`
-        # tags per docs/internal/lint-policy.md §4. Empty string on push
-        # events (not a PR) — bypass simply not applicable in that mode.
+        # PR_BODY exposes the PR description body to the one lint that still
+        # reads a `bypass-lint:` block, the portal ESLint ratchet
+        # (docs/internal/lint-policy.md §4; being retired by #4887 — every
+        # other lint reads lint-exemptions.toml, §5). Empty on push events
+        # (not a PR) — bypass simply not applicable in that mode.
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
@@ -236,10 +237,13 @@ jobs:
           # Codename gate Layer 2 (#469/#710 Phase B) — glossary-driven blocking. Runs
           # with --ci (entry in .pre-commit-config.yaml): hard-fails on confirmed
           # internal codename leaks (templates from docs/glossary.md). Full-scan,
-          # deterministic, 0 FP. PR_BODY (set on the step) enables the
-          # `bypass-lint: codename-gate` escape per lint-policy §4. NOT --strict:
+          # deterministic, 0 FP. A legitimate finding is excused in
+          # lint-exemptions.toml (lint-policy §5; #4887). NOT --strict:
           # unregistered shape tokens remain the #710 soak, not gated here.
           pre-commit run codename-gate-check --all-files
+          # #4887: the in-repo lint exemption file stays live (consuming lint,
+          # tracked path, match still in the file exactly once).
+          pre-commit run lint-exemptions-check --all-files
           # changelog-no-tbd-check refactored to diff-only in PR #383 (V-4 batch).
           # Was registered in .pre-commit-config.yaml since v2.7.x but never
           # wired to CI Lint job — only ran on contributor's local pre-commit.
@@ -382,7 +386,7 @@ jobs:
           pre-commit run iac-sast-check --all-files
           # Container SAST Layer 3 (#448 / TRK-313): Helm values secret-shape
           # (pure-Python class-(b), diff-only). fetch-depth: 0 above gives the
-          # diff base; PR_BODY env (set on this job) carries the bypass tag.
+          # diff base; exemptions are read from lint-exemptions.toml.
           pre-commit run helm-values-secrets-check --all-files
           # Cross-ns service-URL consistency (#1004): tenant-api pins its
           # dedicated `tenant-api` ns in
@@ -2331,10 +2335,10 @@ jobs:
           python-version-file: .python-version
 
       - name: Enforce portal bundle size budget (TRK-232a)
-        # Per-tool 100 KB / shared chunk 200 KB / stylesheet 150 KB
-        # (tailwind.css and every CSS a portal page loads, #4530) / total 4 MB.
-        # Calibrated headroom over current sizes — catches accidents
-        # (full lodash bundle, etc.) without chasing micro-optimization.
+        # Per-tool entry, shared chunk, each stylesheet a portal page loads
+        # (#4530) and the total; the limits and why are in the script.
+        # Catches accidents (full lodash bundle, etc.) without chasing
+        # micro-optimization.
         run: python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
       - name: Built bundles — third-party loads (#4527), no source maps (#4868)

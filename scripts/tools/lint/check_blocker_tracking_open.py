@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""check_blocker_tracking_open.py — registry 的 blocker 要指向開著的票（#4534）。
+"""check_blocker_tracking_open.py — blocker 與暫時豁免要指向開著的票（#4534、#4887）。
 
 述詞
 ----
+``lint-exemptions.toml`` 裡帶 ``tracking`` 的豁免同理（#4887）：那是「拿掉這筆
+豁免」的票，票關了而豁免還在，這筆就從暫時變成永久，沒有人審過。
+
 ``rule-packs/threshold-registry.yaml`` 裡每個 ``blocker.tracking`` 與
 ``default_exception.tracking`` 都是一張**開著的 issue**：負責拿掉那個 blocker
 （或那個例外）的票。票關了而條目還在，代表沒有人承接它——#1174 以「告警已補上」
@@ -48,6 +51,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text  # noqa: E402
 import _registry_lib  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 _API_HOST = "https://api.github.com/"
 # owner／repo 先收斂成 GitHub 允許的字元集，並排除純點的段（路徑走訪）。
@@ -68,6 +72,16 @@ def owned_tracking(doc: dict) -> dict[int, list[str]]:
             sub = entry.get(field)
             if isinstance(sub, dict) and "tracking" in sub:
                 refs.setdefault(sub["tracking"], []).append(f"{key}.{field}")
+    return refs
+
+
+def exemption_tracking(entries) -> dict[int, list[str]]:
+    """{issue 號: ["lint-exemptions.toml: [lint] path ...", ...]}，只收帶 tracking 的豁免。"""
+    refs: dict[int, list[str]] = {}
+    for e in entries:
+        if e.tracking is not None:
+            refs.setdefault(e.tracking, []).append(
+                f"{_lint_exemptions.EXEMPTIONS_FILE}: {e.describe()}")
     return refs
 
 
@@ -112,9 +126,10 @@ def fetch_issue(n: int, owner: str, repo: str, token: str) -> tuple[int, object]
 def main(argv: list[str] | None = None) -> "int | Report":
     try_utf8_stdout()
     ap = ToolArgumentParser(description=i18n_text(
-        "斷言 threshold registry 的 blocker／default_exception 都指向本 repo 開著的 issue。",
-        "Assert every blocker / default_exception in the threshold registry "
-        "points at an open issue of this repository."))
+        "斷言 threshold registry 的 blocker／default_exception 與 lint-exemptions.toml "
+        "的 tracking 都指向本 repo 開著的 issue。",
+        "Assert every blocker / default_exception in the threshold registry and every "
+        "tracking issue in lint-exemptions.toml points at an open issue of this repository."))
     ap.add_argument("--ci", action="store_true",
                     help=i18n_text("有違規時 exit 1", "exit 1 when violations are found"))
     ap.add_argument("--json", action="store_true", help=i18n_text("輸出 JSON", "emit JSON"))
@@ -142,7 +157,14 @@ def main(argv: list[str] | None = None) -> "int | Report":
         print(f"[blocker-tracking] ⛔ 量不到：registry 讀不了（{exc}）", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    try:
+        exemptions = _lint_exemptions.load_exemptions()
+    except _lint_exemptions.ExemptionFileError as exc:
+        print(f"[blocker-tracking] ⛔ 量不到：{exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
     refs = owned_tracking(doc)
+    for n, where in exemption_tracking(exemptions).items():
+        refs.setdefault(n, []).extend(where)
     problems: list[dict] = []
     try:
         for n, where in sorted(refs.items()):
@@ -163,7 +185,7 @@ def main(argv: list[str] | None = None) -> "int | Report":
         print(f"  ✗ {p['reason']}；引用它的：{', '.join(p['referenced_by'])} → "
               "改指向一張開著、寫明解除條件的票，或改掉條目本身")
     if not problems:
-        print("[blocker-tracking] ✅ 量了沒事：每個 blocker／default_exception 都指向開著的票")
+        print("[blocker-tracking] ✅ 量了沒事：每個 blocker／default_exception／暫時豁免都指向開著的票")
     return status
 
 

@@ -3040,9 +3040,9 @@ _IAC_RULES = ROOT / "scripts" / "tools" / "lint" / "check_iac_vibe_rules.py"
 #   (a) the upstream discovery is `rglob("Dockerfile*")` + a name filter, so
 #       `logrotate.Dockerfile` / `Containerfile` are invisible to it — an image
 #       could ship in a chart while being in NO list and NO exemption; and
-#   (b) the upstream BLOCK on an unregistered Dockerfile is waivable from the PR
-#       body (`bypass-lint: iac-vibe-rules`), so "cannot enter the tree without
-#       being registered" was never true in the strong sense.
+#   (b) the upstream BLOCK on an unregistered Dockerfile was waivable from the
+#       PR body then (#4887 has since made it not exemptable), so "cannot enter
+#       the tree without being registered" was not true in the strong sense.
 # So this module re-derives the inventory from the filesystem with a WIDER net
 # than upstream uses, and a test cannot be waived by a PR-body tag.
 # ⛔ The separator set is load-bearing, and getting it wrong is how the FIRST cut

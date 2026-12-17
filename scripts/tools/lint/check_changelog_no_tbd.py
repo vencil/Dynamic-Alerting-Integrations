@@ -54,10 +54,10 @@ Per-line ignore + fenced-block context still uses the FULL file content,
 so multi-line invariants (3-line lookback, fence boundaries) are preserved.
 Override with --full-scan for periodic manual audit.
 
-Bypass (per lint-policy.md §4):
-    Add to PR description body:
-        bypass-lint: changelog-no-tbd
-        reason: <why this is legitimate, on this same line>
+An intentional placeholder is excused in the file itself, by the
+``<!-- changelog-no-tbd: ignore -->`` marker within the 3 lines above it
+(reviewed in the diff, like every exemption); this lint reads no entries from
+lint-exemptions.toml.
 """
 from __future__ import annotations
 
@@ -76,8 +76,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
 
@@ -237,16 +235,6 @@ def filter_to_diff_added(
     return [f for f in findings if f.line in added]
 
 
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
 def _compute_exit_code(*, ci: bool, n_findings: int) -> int:
     """Pure helper for severity routing.
 
@@ -287,11 +275,6 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Override diff base (default: $LINT_DIFF_BASE / $GITHUB_BASE_REF / origin/main).",
     )
-    parser.add_argument(
-        "--pr-body-file",
-        default=None,
-        help="Path to file containing PR body for bypass tag check.",
-    )
     args = parser.parse_args(argv)
 
     paths = _resolve_target_paths(args)
@@ -329,10 +312,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"✓ no findings across {len(paths)} file(s) (mode={scan_mode})")
         return EXIT_OK
 
-    # Bypass check (lint-policy.md §4)
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, "changelog-no-tbd")
-
     print(
         f"✗ {len(all_findings)} placeholder(s) in "
         f"{len({f.path for f in all_findings})} file(s) (mode={scan_mode}):",
@@ -341,20 +320,10 @@ def main(argv: list[str] | None = None) -> int:
     for f in all_findings:
         print(f"  {f.render()}", file=sys.stderr)
 
-    if bypass_reason:
-        print(
-            f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {len(all_findings)} finding(s) above are author-acknowledged.\n"
-            f"   Reviewer must confirm bypass is justified.",
-            file=sys.stderr,
-        )
-        return EXIT_OK
-
     print(
         "\nFix: replace placeholder with the real value (PR # / commit "
-        f"hash / final wording), OR add `{_IGNORE_MARKER}` if intentional.\n"
-        "Or add to PR description (per lint-policy.md §4):"
-        + bypass_template("changelog-no-tbd", "why this is legitimate, on this same line"),
+        f"hash / final wording), OR add `{_IGNORE_MARKER}` within the 3 lines\n"
+        "above it if intentional.",
         file=sys.stderr,
     )
 

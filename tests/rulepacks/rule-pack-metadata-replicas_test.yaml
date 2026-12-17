@@ -222,6 +222,7 @@ tests:
         alertname: ClickHouseHighConnections
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: clickhouse_active_connections

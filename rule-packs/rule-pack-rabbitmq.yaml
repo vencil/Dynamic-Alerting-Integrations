@@ -165,6 +165,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_queue_messages"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -192,6 +193,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_queue_messages"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -220,6 +222,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_node_mem_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -249,6 +252,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_node_mem_percent"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -275,6 +279,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -302,6 +307,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -328,6 +334,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Low RabbitMQ consumer count on {{ $labels.tenant }}"
@@ -353,6 +360,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_unacked_messages"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -380,6 +388,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "rabbitmq_unacked_messages"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -404,6 +413,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           # The alarm is memory past the watermark: the same group as
           # RabbitMQHighMemory, so severity dedup holds back that warning while
           # this critical fires.
@@ -431,6 +441,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "RabbitMQ disk alarm on {{ $labels.tenant }}: publishers are blocked"
@@ -471,6 +482,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

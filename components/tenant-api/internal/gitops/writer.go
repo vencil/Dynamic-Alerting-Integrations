@@ -1703,6 +1703,9 @@ func relabelDiffHeader(out, shown string) string {
 // tenant. It also gets perm explicitly — os.CreateTemp makes 0600 and
 // the exporter reads these files as a different UID.
 //
+// A kill between the temp's creation and the rename skips the deferred
+// remove; PruneAtomicTemps clears such leftovers at startup (#1070).
+//
 // No fsync: the goal here is atomicity against concurrent readers, not
 // crash durability. The commit that immediately follows is what makes
 // the change durable, and git restores the worktree from it.
@@ -1712,7 +1715,7 @@ func relabelDiffHeader(out, shown string) string {
 // open fails with a sharing violation instead; that only affects
 // dev-host tooling, never the deployed service.
 func writeFileAtomic(filePath string, content []byte, perm os.FileMode) error {
-	tmp, err := os.CreateTemp(filepath.Dir(filePath), filepath.Base(filePath)+".*.tmp")
+	tmp, err := createAtomicTemp(filePath)
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}

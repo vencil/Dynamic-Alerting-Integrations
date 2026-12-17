@@ -107,6 +107,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "nginx_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -133,6 +134,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "nginx_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -160,6 +162,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "nginx_request_rate"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -186,6 +189,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "nginx_request_rate"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -213,6 +217,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "nginx_waiting"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -239,6 +244,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "nginx_waiting"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -279,6 +285,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

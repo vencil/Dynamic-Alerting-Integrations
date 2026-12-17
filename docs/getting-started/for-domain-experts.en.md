@@ -77,6 +77,7 @@ When threshold-exporter emits a tenant threshold, it splits the key at the first
   labels:
     severity: warning
     maintenance: mute
+    alert_source: tenant
     metric_group: "mysql_connection_usage_percent"
     tenant: "{{ $labels.tenant }}"
   annotations:

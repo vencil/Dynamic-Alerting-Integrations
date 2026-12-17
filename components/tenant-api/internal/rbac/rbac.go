@@ -348,6 +348,23 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 			return fmt.Errorf("rbac: rule %q: invalid tenant pattern %q (allowed: \"*\", a \"prefix-*\" with a single trailing \"*\", or an exact tenant id — no empty, embedded or repeated \"*\")", rule.Name, pat)
 		}
 	}
+	// A literal "*" environment / domain (#962): these axes are exact-match
+	// (metadataMatches), so "*" would restrict the rule to a tenant whose
+	// environment is literally "*" — almost certainly an author who meant
+	// "all" (which is spelled by omitting the field), i.e. a silently-dead
+	// restriction. It would also collide with the ["*"] = "no restriction"
+	// wire value of /api/v1/me's accessible_environments /
+	// accessible_domains. Fail loud at load instead.
+	for _, v := range rule.Environments {
+		if v == "*" {
+			return fmt.Errorf("rbac: rule %q: environments contains \"*\" (environments are exact-match; omit the field for \"all environments\")", rule.Name)
+		}
+	}
+	for _, v := range rule.Domains {
+		if v == "*" {
+			return fmt.Errorf("rbac: rule %q: domains contains \"*\" (domains are exact-match; omit the field for \"all domains\")", rule.Name)
+		}
+	}
 	// Org-scope opt-in (ADR-027 §7): the claim key an org-scoped rule
 	// keys off MUST be declared in the oauth2-proxy config, exactly like a
 	// match.claims key. Checked for EVERY rule — independently of the match
@@ -882,7 +899,9 @@ func (m *Manager) ScopeAllowedUnknownMetadata(p *VerifiedPrincipal, tenantID str
 // restriction"); otherwise the union of the selected values across every
 // matched rule is returned (map-collected, so unordered and de-duplicated).
 // No matched rule — including the empty rule set — yields a non-nil empty
-// slice: no access.
+// slice: no access. The nil-vs-empty distinction is Go-only; GET /api/v1/me
+// renders it as ["*"] vs [] in handler.accessScopeWire (#962), which is why
+// validateRule refuses a literal "*" environment / domain value.
 func (m *Manager) accessibleFieldFor(p *VerifiedPrincipal, selector func(*GroupRule) []string) []string {
 	cfg := m.Get()
 	subject := subjectFor(p)

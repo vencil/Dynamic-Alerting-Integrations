@@ -53,6 +53,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -71,6 +72,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -89,6 +91,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -110,6 +113,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -162,6 +166,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -177,6 +182,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -195,6 +201,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -210,6 +217,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -228,6 +236,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -262,6 +271,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -280,6 +290,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -329,6 +340,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -347,6 +359,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -365,6 +378,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -431,6 +445,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -446,6 +461,7 @@ tests:
               owner: "team-db-x"
               tier: "gold"
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -461,6 +477,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-z
@@ -479,6 +496,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -494,6 +512,7 @@ tests:
               owner: "team-db-x"
               tier: "gold"
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -509,6 +528,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-z
@@ -527,6 +547,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -715,6 +736,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -730,6 +752,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-z
@@ -748,6 +771,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-z
@@ -795,6 +819,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-x
@@ -887,6 +912,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -905,6 +931,7 @@ tests:
         alertname: NodeReadinessFlapping
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-w
@@ -920,6 +947,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y
@@ -987,6 +1015,7 @@ tests:
         alertname: NodeNotReady
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-y

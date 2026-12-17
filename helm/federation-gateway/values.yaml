@@ -186,6 +186,32 @@ revokedSet:
   # read is a microsecond memory read gated to once per worker per
   # interval — not a hot-path disk stall.
   reloadIntervalSeconds: 30
+  # What each Envoy worker does when the revoked file is ABSENT (#996) — a
+  # deleted ConfigMap key, an unmounted volume, a ConfigMap that does not
+  # resolve. ADR-028 §相鄰破口 names "delete or unmount the projected key" as
+  # the way to un-revoke tokens, so the default no longer clears the set.
+  #   keep  (default) — a worker that has loaded a set keeps enforcing that
+  #         last-known-good set (the same disposition as an unreadable or
+  #         contract-violating file). Revocations made after that load are
+  #         not in force until the file is back. A worker that NEVER loaded a
+  #         set (pod started into a missing file) has nothing to keep and
+  #         enforces an empty set — fail open, as before.
+  #   deny  — like keep, but a worker that has never loaded a set refuses
+  #         every request with 503 instead of forwarding it: fail closed at
+  #         cold start. This covers every way the first load can fail (absent,
+  #         unreadable, refused by the line contract). Opt-in, because a store
+  #         that is missing at install time (wrong namespace, #1313) then takes
+  #         the whole federation API down rather than only the revocation
+  #         check. ⚠️ The preflight init-container's startup line still says the
+  #         workload "would enforce an EMPTY revoked set"; under deny it
+  #         refuses requests instead.
+  #   allow — the behaviour before #996: the set is cleared and every revoked
+  #         token is honoured until its TTL. Kept only for compatibility.
+  # In every mode the gateway still logs `federation: revoked-set missing`
+  # once per reload interval per worker, so FederationGatewayRevokedSetMissing
+  # fires either way; the rest of that line says which posture is in force.
+  # Any other value fails the render.
+  onMissing: keep
   # ── revoked.txt line contract (#1235 / TRK-349) ────────────────────
   # The strict shape a revoked.txt line must have to be accepted. It is
   # templated INTO revoked_check.lua (a Lua pattern) rather than

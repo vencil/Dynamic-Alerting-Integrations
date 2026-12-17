@@ -31,7 +31,7 @@ lang: zh
 | Severity | Action | 來源（依層）| Escape 機制 |
 |---|---|---|---|
 | **Critical** | **BLOCK PR**（required check 擋 merge；epic AC 7 要求 Critical=0）| L1 Vibe V0–V4 / hadolint `error`；**L2 / L4** `privileged-container`·`privilege-escalation-container`·`host-network`·`host-pid`·`host-ipc`·`docker-sock`；L2 Mode A `ALLOW_EMPTY_*`/`INSECURE_*=true` | **無 escape**（必修） |
-| **Secret 字面（L3）** | **BLOCK**（lint ship 在 0）| L3 key 名像 secret 但值為非空硬編字面 | PR body `bypass-lint: helm-values-secrets` + 下一行 `reason: <理由>`（格式見 `lint-policy.md` §4） |
+| **Secret 字面（L3）** | **BLOCK**（lint ship 在 0）| L3 key 名像 secret 但值為非空硬編字面 | `lint-exemptions.toml` 加一筆 `lint = "helm-values-secrets"`、`path`、`match`（該行裡在檔內唯一的一段字）、`reason`（格式見 `lint-policy.md` §5） |
 | **High** | **WARN**（不擋 merge，但**須列管**於本文件 + rationale）| **L2 / L4** `run-as-non-root`·`no-read-only-root-fs`·`unset-cpu·memory-requirements`·`capabilities-add`（wrapper rule）；L1 hadolint `warning` | **L2 / L4**：中央 `EXEMPTIONS` registry（`check_iac_helm.py` / `check_k8s_manifests.py`）+ 本表 rationale，否則未登記 High → BLOCK；L1 hadolint warning：`_iac_warn_baseline.py` 的 `REGISTER` 登記 rationale，未登記或過期登記 → `--ci` 紅（#3863） |
 | **Medium / Low** | **INFO**（僅 log，不列管）| 其餘所有 kube-linter check；hadolint `info`/`style` | n/a |
 
@@ -73,7 +73,7 @@ hadolint `warning` 不擋 merge，但每一筆都要有登記的 rationale（[#3
 
 - **登記在哪**：`scripts/tools/lint/_iac_warn_baseline.py` 的 `REGISTER`，以（Dockerfile 路徑, 規則碼）為鍵，**不含行號**——行號移動不影響登記。每筆寫說明、rationale、退場條件。
 - **表格怎麼來**：下方產生區塊由 `check_iac_vibe_rules.py --write-baseline` 依本次 hadolint 輸出 join `REGISTER` 寫入，不要手改。行號以工具輸出為準（`python3 scripts/tools/lint/check_iac_vibe_rules.py`），表上只記每個（檔案, 規則碼）的筆數。
-- **什麼會紅**：`--ci`（hook `iac-sast-check`，CI `Lint` job）在三種情況回 1——有 WARN 沒有登記（未登記）、登記的（檔案, 規則碼）已不再出現（過期登記）、產生區塊與工具輸出不一致（漂移）。這三種不吃 PR body 的 `bypass-lint: iac-vibe-rules`：修法就是寫理由、刪登記或重新產生。已登記的 WARN 照舊不擋。
+- **什麼會紅**：`--ci`（hook `iac-sast-check`，CI `Lint` job）在三種情況回 1——有 WARN 沒有登記（未登記）、登記的（檔案, 規則碼）已不再出現（過期登記）、產生區塊與工具輸出不一致（漂移）。這三種不能用 `lint-exemptions.toml` 豁免：修法就是寫理由、刪登記或重新產生。已登記的 WARN 照舊不擋。
 - **INFO**（hadolint `info`／`style`）不列管，跑工具即可看到。
 
 **DL3018 政策（apk 不 pin 版本）**：平台刻意採 `apk add --no-cache` + 月度 rebuild + Trivy CRITICAL/HIGH gate，而非脆弱的 Alpine 版本 pin（Alpine repo 很快丟棄舊版本，pin 會把 build 變硬中斷）。下表 DL3018 各列的 rationale 只補該映像為什麼需要那些套件。
@@ -110,7 +110,7 @@ L1／L2／L4 與 pint 都經 `scripts/tools/_lib_engine.py` 定位並執行引�
 hadolint 遇到解析不了的設定檔會丟掉整份設定、照預設等級跑完並回 0；鍵拼錯、規則碼不存在時連訊息都沒有。`HADOLINT_*` 環境變數會壓過命令列旗標，Dockerfile 裡一行 `# hadolint ignore=` 就能讓發現消失。這些情況的輸出都是格式正確的 JSON 陣列，所以「有跑」不代表「照 repo 的等級跑」。
 
 - **唯一來源**：等級與受信任 registry 登記在 `check_iac_vibe_rules.py` 的 `HADOLINT_RULES`／`HADOLINT_TRUSTED_REGISTRIES`，wrapper 由它產生 `--error`／`--warning`／`--trusted-registry` 旗標。repo 沒有 `.hadolint.yaml`，放回一個也不會被讀。
-- **隔離**：wrapper 給 hadolint 一個內容為 `{}` 的設定檔（擋掉自動探索）、清掉所有 `HADOLINT_*` 環境變數，並一律加 `--disable-ignore-pragma`。⚠️ 因此 `# hadolint ignore=` 不是豁免管道；合法例外走 PR body 的 `bypass-lint: iac-vibe-rules`。
+- **隔離**：wrapper 給 hadolint 一個內容為 `{}` 的設定檔（擋掉自動探索）、清掉所有 `HADOLINT_*` 環境變數，並一律加 `--disable-ignore-pragma`。⚠️ 因此 `# hadolint ignore=` 不是豁免管道；指向 Dockerfile 某一行的合法例外寫進 `lint-exemptions.toml`（`lint = "iac-vibe-rules"`，`match` 是該行原始碼的片段，見 `lint-policy.md` §5；#4887）。
 - **旗標關不掉的指令由 wrapper 擋（V4）**：`--disable-ignore-pragma` 只管 `ignore=`。`# hadolint shell=<x>` 仍會讓 hadolint 對後面的 RUN 跳過 ShellCheck（error 級的 SC 發現消失），heredoc RUN 裡以 `shellcheck` 開頭的註解（含 `disable=`）會被 ShellCheck 當成自己的指令，hadolint v2.12.0 都沒有旗標可關。wrapper 把這兩類註解判成 BLOCK（`[V4 lint-directive]`），比對的拼法比 hadolint 實際接受的寬。映像的 shell 真的不同時用 `SHELL [...]` 指令；它與 heredoc 的 `#!` 行改變的是映像實際執行的內容，不擋。
 - **同次證明**：每次執行都從 stdin 多送一份金絲雀 Dockerfile。登記表每一列都附一行會觸發該規則的指令，回來的 JSON 必須在 `-` 上以登記的等級各出現恰好一次。金絲雀裡有一個不受信任的 `FROM`，每個受信任 registry 也各有一個 `FROM`，所以 DL3026 恰好一次就代表 registry 有被套用；比對只讀規則碼與等級，不讀行號。不符就是沒有結論，rc 2。金絲雀的發現不計入結果。
 - **哪一列證明什麼**：等級與 hadolint 預設不同的列（DL3007）才是「等級旗標有被套用」的證據；等級等於預設的列（DL3018）只證明規則還會觸發。DL3026 證明的是受信任 registry 有被套用。登記表在 import 時就要求至少有一列非預設等級。
@@ -147,7 +147,7 @@ INFO（不列管）：`federation-gateway` / `federation-proxy` / `threshold-exp
 
 跑法：`python3 scripts/tools/lint/check_helm_values_secrets.py`（hook `helm-values-secrets-check`，default stage，diff-only；`--full-scan` 做週期 audit）。**無 open-source engine**——YAML-shape 檢查 kube-linter/trivy 無對應。
 
-抓「key 名像 secret（`password`/`token`/`apiKey`/`secret`/`clientSecret`…）但值是非空字面字串」。class (b)（negative pattern + false-positive escape），diff-only + PR-body bypass（`bypass-lint: helm-values-secrets`）。
+抓「key 名像 secret（`password`/`token`/`apiKey`/`secret`/`clientSecret`…）但值是非空字面字串」。class (b)（negative pattern + false-positive escape），diff-only；合法例外寫進 `lint-exemptions.toml`（`lint-policy.md` §5）。
 
 **與 [#445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/445) trufflehog 互補不衝突**：trufflehog 抓**高熵值**；本 lint 抓 **YAML shape**（連低熵 `password: hunter2` 都抓，那是 entropy detector 漏的）。兩者不雙重 fire——本 lint **ship 在 0**（所有現存 match 皆白名單），只對**新**硬編字面才響。
 

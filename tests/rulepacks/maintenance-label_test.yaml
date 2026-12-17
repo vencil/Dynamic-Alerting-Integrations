@@ -28,7 +28,7 @@ tests:
       - eval_time: 2m
         alertname: PostgreSQLRecentRestart
         exp_alerts:
-          - exp_labels: {severity: info, maintenance: mute, tenant: t1, job: tenant-exporters}
+          - exp_labels: {alert_source: tenant, severity: info, maintenance: mute, tenant: t1, job: tenant-exporters}
             exp_annotations:
               description: "PostgreSQL uptime is only 120s (< 5 min)"
               description_zh: "PostgreSQL 運行時間僅 120s（少於 5 分鐘）"
@@ -59,7 +59,7 @@ tests:
       - eval_time: 2m
         alertname: MariaDBRecentRestart
         exp_alerts:
-          - exp_labels: {severity: info, maintenance: mute, tenant: t1, job: tenant-exporters}
+          - exp_labels: {alert_source: tenant, severity: info, maintenance: mute, tenant: t1, job: tenant-exporters}
             exp_annotations:
               description: "Uptime is only 60s (< 5 min)"
               description_zh: "運行時間僅 60s（少於 5 分鐘）"
@@ -90,7 +90,7 @@ tests:
       - eval_time: 15m
         alertname: ClickHouseHighFailedQueryRate
         exp_alerts:
-          - exp_labels: {severity: warning, maintenance: mute, tenant: t1}
+          - exp_labels: {alert_source: tenant, severity: warning, maintenance: mute, tenant: t1}
             exp_annotations:
               description: "Failed query rate: 20.0 queries/sec"
               description_zh: "查詢失敗率：20.0 次查詢/秒"
@@ -123,7 +123,7 @@ tests:
       - eval_time: 2m
         alertname: PostgreSQLDown
         exp_alerts:
-          - exp_labels: {severity: critical, maintenance: page, tenant: t1, job: tenant-exporters}
+          - exp_labels: {alert_source: tenant, severity: critical, maintenance: page, tenant: t1, job: tenant-exporters}
             exp_annotations:
               description: "pg_up=0 for 15s on "
               description_zh: "pg_up=0，持續 15 秒，實例："

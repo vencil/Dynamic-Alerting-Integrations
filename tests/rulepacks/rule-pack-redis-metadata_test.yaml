@@ -28,6 +28,7 @@ tests:
         alertname: RedisDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               tenant: t-meta
@@ -43,6 +44,7 @@ tests:
               owner: "team-meta"
               tier: "gold"
           - exp_labels:
+              alert_source: tenant
               severity: critical
               maintenance: page
               tenant: t-bare
