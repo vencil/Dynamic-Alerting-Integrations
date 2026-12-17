@@ -20,7 +20,7 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_env_bool_parsers as guard  # noqa: E402
-from _bypass_shapes import SHAPES, issue_table  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 # Verbatim from components/tenant-api/cmd/server/main.go before #1624.
 PRE_1624_ENVBOOL = '''\
@@ -103,12 +103,11 @@ def test_test_file_sentinel_would_be_out_of_scope():
     assert not guard.is_in_scope("components/tenant-api/cmd/server/envbool_test.go")
 
 
-# --- main() / bypass / scope plumbing -------------------------------------
+# --- main() / exemptions / scope plumbing ---------------------------------
 # The pure-function tests above cover the parse contract. These cover the
-# wiring around it — most importantly the PR-body bypass tag, which
-# lint-policy.md §4 requires of every (b) class lint and which nothing else
-# exercises: if it broke, the only symptom would be a lint that cannot be
-# overridden, discovered by whoever needed the override.
+# wiring around it — most importantly the exemption file, the only way to
+# excuse a finding (lint-policy.md §5): if it broke, the only symptom would be
+# a lint that cannot be overridden, discovered by whoever needed the override.
 
 VIOLATION_LINE = '\tcase "true", "1", "yes", "on":'
 
@@ -134,16 +133,15 @@ def test_find_violations_skips_out_of_scope_files(monkeypatch):
     assert guard.find_violations(["docs/adr/034.md"], "origin/main") == []
 
 
-def test_read_pr_body_prefers_file_then_env(monkeypatch, tmp_path):
-    f = tmp_path / "body.md"
-    f.write_text("from file", encoding="utf-8")
-    assert guard._read_pr_body(str(f)) == "from file"
+def _exemptions(monkeypatch, toml=""):
+    monkeypatch.setattr(_lint_exemptions, "load_exemptions",
+                        lambda root: _lint_exemptions.parse_exemptions(toml))
 
-    monkeypatch.setenv("PR_BODY", "from env")
-    assert guard._read_pr_body(None) == "from env"
 
-    monkeypatch.delenv("PR_BODY", raising=False)
-    assert guard._read_pr_body(None) is None
+def _entry(match, path="components/x/main.go"):
+    # A TOML literal string: the match is Go source, full of double quotes.
+    return (f'[[exemption]]\nlint = "env-bool-parsers"\npath = "{path}"\n'
+            f"match = '{match}'\nreason = \"re-exec sentinel, not config\"\n")
 
 
 def test_main_exits_violation_on_hit(monkeypatch):
@@ -153,34 +151,56 @@ def test_main_exits_violation_on_hit(monkeypatch):
     assert guard.main() == guard.EXIT_VIOLATION
 
 
-def test_main_bypass_tag_downgrades_to_ok(monkeypatch):
-    """lint-policy.md §4: a (b) class lint must be overridable from the PR body."""
+def test_an_exemption_entry_excuses_its_line_only(monkeypatch, capsys):
+    other = '\tcase "on", "off":'
+    _stub_diff(monkeypatch, [(10, VIOLATION_LINE), (11, other)])
+    _exemptions(monkeypatch, _entry('"yes", "on"'))
+    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
+    assert guard.main() == guard.EXIT_VIOLATION
+    captured = capsys.readouterr()
+    assert "EXEMPT components/x/main.go:10" in captured.out
+    assert "components/x/main.go:11" in captured.err
+    assert "components/x/main.go:10" not in captured.err
+
+
+def test_an_exemption_for_another_file_excuses_nothing(monkeypatch):
     _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
+    _exemptions(monkeypatch, _entry('"yes", "on"', path="components/y/main.go"))
+    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
+    assert guard.main() == guard.EXIT_VIOLATION
+
+
+def test_every_finding_exempted_is_ok(monkeypatch):
+    _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
+    _exemptions(monkeypatch, _entry('"yes", "on"'))
+    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
+    assert guard.main() == guard.EXIT_OK
+
+
+def test_an_invalid_exemption_file_is_rc2(monkeypatch, capsys):
+    _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
+    _exemptions(monkeypatch, '[[exemption]]\nlint = "env-bool-parsers"\n')
+    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
+    assert guard.main() == guard.EXIT_CALLER_ERROR
+    assert "missing required" in capsys.readouterr().err
+
+
+def test_a_pr_body_bypass_no_longer_excuses(monkeypatch):
+    """#4887: the PR-description bypass is gone."""
+    _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
+    _exemptions(monkeypatch)
     monkeypatch.setenv(
         "PR_BODY",
         f"some prose\n\nbypass-lint: {guard.LINT_NAME}\nreason: re-exec sentinel, not config\n",
     )
     monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
-    assert guard.main() == guard.EXIT_OK
-
-
-@pytest.mark.parametrize("shape", SHAPES)
-def test_main_hidden_or_malformed_bypass_does_not_apply(monkeypatch, shape):
-    """#4442: the shared parser's four loose shapes keep this lint red."""
-    _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
-    monkeypatch.setenv("PR_BODY", issue_table(guard.LINT_NAME)[shape])
-    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
     assert guard.main() == guard.EXIT_VIOLATION
 
 
-def test_main_bypass_for_a_different_lint_does_not_apply(monkeypatch):
-    """The tag names one lint; it must not silently cover this one too."""
-    _stub_diff(monkeypatch, [(10, VIOLATION_LINE)])
-    monkeypatch.setenv(
-        "PR_BODY", "bypass-lint: some-other-lint\nreason: unrelated\n"
-    )
-    monkeypatch.setattr("sys.argv", ["prog", "--ci", "components/x/main.go"])
-    assert guard.main() == guard.EXIT_VIOLATION
+def test_the_exemption_scope_is_the_lint_scope():
+    assert guard.in_exemption_scope("components/x/main.go")
+    assert not guard.in_exemption_scope("components/x/main_test.go")
+    assert not guard.in_exemption_scope("docs/adr/034.md")
 
 
 def test_main_without_files_is_a_noop(monkeypatch):
@@ -194,9 +214,18 @@ def test_main_clean_files_exit_ok(monkeypatch):
     assert guard.main() == guard.EXIT_OK
 
 
-def test_read_pr_body_survives_an_unreadable_file(monkeypatch, tmp_path, capsys):
-    """A missing --pr-body-file must warn, not crash: losing the bypass channel
-    should never take the lint itself down with it."""
-    monkeypatch.delenv("PR_BODY", raising=False)
-    assert guard._read_pr_body(str(tmp_path / "nope.md")) is None
-    assert "cannot read" in capsys.readouterr().err
+def test_vendored_code_is_out_of_scope_and_out_of_the_hook():
+    """#4887 blind review: the hook excluded vendored yaml.v3 but the lint did
+    not, so an exemption entry there was accepted though no finding could come."""
+    import re
+
+    import yaml
+    vendored = guard.VENDORED_PREFIXES[0] + "decode.go"
+    assert not guard.in_exemption_scope(vendored)
+    assert guard.find_violations([vendored], "origin/main") == []
+    cfg = yaml.safe_load((guard.REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    (hook,) = [h for r in cfg["repos"] for h in r["hooks"] if h["id"] == "env-bool-parser-guard"]
+    for prefix in guard.VENDORED_PREFIXES:
+        assert re.search(hook["exclude"], prefix + "x.go"), prefix
+    # and nothing else the lint reads is excluded by the hook
+    assert not re.search(hook["exclude"], "components/threshold-exporter/app/main.go")

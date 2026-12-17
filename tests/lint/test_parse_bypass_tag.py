@@ -473,8 +473,10 @@ def test_call_site_scan_finds_the_known_callers():
     """Green for the right reason: the scan sees literal, constant-named and
     computed names (an empty scan would agree with an empty doc list)."""
     static, dynamic = bypass_call_sites()
-    names = {n for n, _ in static}
-    assert {"helm-values-secrets", "env-bool-parsers"} <= names
+    # #4887 step 3 moved the last literal-name callers to lint-exemptions.toml;
+    # the literal and constant forms stay measured on synthetic sources
+    # (test_call_site_scan_reads_every_call_form).
+    assert static == set()
     assert "check_eslint_suppressions.py" in dynamic
 
 
@@ -498,62 +500,6 @@ def test_no_bypass_name_opens_two_gates():
     ratchet = [r["bypass"] for r in rules.values()]
     all_names = [n for n, _ in static] + ratchet
     assert len(all_names) == len(set(all_names)), sorted(all_names)
-
-
-# ---------------------------------------------------------------------------
-# Callers with no bypass test of their own: drive each main() once with a
-# live block (green) and with every issue-table shape (still red), so the
-# wiring is measured here rather than assumed from "it calls the helper".
-# ---------------------------------------------------------------------------
-import check_ad_hoc_git_scripts as _adhoc  # noqa: E402
-import check_bat_ascii_purity as _bat  # noqa: E402
-import check_helm_values_secrets as _helm  # noqa: E402
-
-
-def _drive_adhoc(monkeypatch, tmp_path):
-    monkeypatch.setattr(_adhoc, "find_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(_adhoc, "scan_full", lambda repo: [Path("tools/_commit.ps1")])
-    monkeypatch.setattr(sys, "argv", ["prog", "--full-scan"])
-    return _adhoc.main()
-
-
-def _drive_bat(monkeypatch, tmp_path):
-    bat = tmp_path / "scripts" / "ops" / "x.bat"
-    bat.parent.mkdir(parents=True)
-    bat.write_bytes("@echo off\r\nREM — em dash\r\n".encode("utf-8"))
-    monkeypatch.setattr(_bat, "find_repo_root", lambda: tmp_path)
-    monkeypatch.setattr(sys, "argv", ["prog", str(bat)])
-    return _bat.main()
-
-
-def _drive_helm(monkeypatch, tmp_path):
-    monkeypatch.setattr(_helm, "find_scope_files", lambda: [_helm.REPO_ROOT / "helm" / "x.yaml"])
-    monkeypatch.setattr(_helm, "scan_file_full", lambda fp: [(3, "password", "hunter2")])
-    monkeypatch.setattr(sys, "argv", ["prog", "--ci", "--full-scan"])
-    return _helm.main()
-
-
-_UNTESTED_CALLERS = {
-    "ad-hoc-git-scripts": _drive_adhoc,
-    "bat-ascii-purity": _drive_bat,
-    "helm-values-secrets": _drive_helm,
-}
-
-
-@pytest.mark.parametrize("name", sorted(_UNTESTED_CALLERS))
-def test_untested_callers_bypass_only_on_a_live_block(monkeypatch, capsys, tmp_path, name):
-    drive = _UNTESTED_CALLERS[name]
-    monkeypatch.delenv("PR_BODY", raising=False)
-    assert drive(monkeypatch, tmp_path / "none") == 1
-    for shape, body in issue_table(name).items():
-        monkeypatch.setenv("PR_BODY", body)
-        assert drive(monkeypatch, tmp_path / shape) == 1, shape
-    capsys.readouterr()
-    monkeypatch.setenv("PR_BODY", GOOD.replace("bypass-lint: x", f"bypass-lint: {name}"))
-    assert drive(monkeypatch, tmp_path / "live") == 0
-    out = capsys.readouterr()
-    # lint-policy §4: a bypass prints its reason so the reviewer can check it
-    assert f"BYPASSED via PR body: {REASON}" in out.out + out.err
 
 
 # ---------------------------------------------------------------------------

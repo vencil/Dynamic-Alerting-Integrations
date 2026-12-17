@@ -31,7 +31,7 @@ lang: zh
 | Severity | Action | 來源（依層）| Escape 機制 |
 |---|---|---|---|
 | **Critical** | **BLOCK PR**（required check 擋 merge；epic AC 7 要求 Critical=0）| L1 Vibe V0–V4 / hadolint `error`；**L2 / L4** `privileged-container`·`privilege-escalation-container`·`host-network`·`host-pid`·`host-ipc`·`docker-sock`；L2 Mode A `ALLOW_EMPTY_*`/`INSECURE_*=true` | **無 escape**（必修） |
-| **Secret 字面（L3）** | **BLOCK**（lint ship 在 0）| L3 key 名像 secret 但值為非空硬編字面 | PR body `bypass-lint: helm-values-secrets` + 下一行 `reason: <理由>`（格式見 `lint-policy.md` §4） |
+| **Secret 字面（L3）** | **BLOCK**（lint ship 在 0）| L3 key 名像 secret 但值為非空硬編字面 | `lint-exemptions.toml` 加一筆 `lint = "helm-values-secrets"`、`path`、`match`（該行裡在檔內唯一的一段字）、`reason`（格式見 `lint-policy.md` §5） |
 | **High** | **WARN**（不擋 merge，但**須列管**於本文件 + rationale）| **L2 / L4** `run-as-non-root`·`no-read-only-root-fs`·`unset-cpu·memory-requirements`·`capabilities-add`（wrapper rule）；L1 hadolint `warning` | **L2 / L4**：中央 `EXEMPTIONS` registry（`check_iac_helm.py` / `check_k8s_manifests.py`）+ 本表 rationale，否則未登記 High → BLOCK；L1 hadolint warning：`_iac_warn_baseline.py` 的 `REGISTER` 登記 rationale，未登記或過期登記 → `--ci` 紅（#3863） |
 | **Medium / Low** | **INFO**（僅 log，不列管）| 其餘所有 kube-linter check；hadolint `info`/`style` | n/a |
 
@@ -147,7 +147,7 @@ INFO（不列管）：`federation-gateway` / `federation-proxy` / `threshold-exp
 
 跑法：`python3 scripts/tools/lint/check_helm_values_secrets.py`（hook `helm-values-secrets-check`，default stage，diff-only；`--full-scan` 做週期 audit）。**無 open-source engine**——YAML-shape 檢查 kube-linter/trivy 無對應。
 
-抓「key 名像 secret（`password`/`token`/`apiKey`/`secret`/`clientSecret`…）但值是非空字面字串」。class (b)（negative pattern + false-positive escape），diff-only + PR-body bypass（`bypass-lint: helm-values-secrets`）。
+抓「key 名像 secret（`password`/`token`/`apiKey`/`secret`/`clientSecret`…）但值是非空字面字串」。class (b)（negative pattern + false-positive escape），diff-only；合法例外寫進 `lint-exemptions.toml`（`lint-policy.md` §5）。
 
 **與 [#445](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/445) trufflehog 互補不衝突**：trufflehog 抓**高熵值**；本 lint 抓 **YAML shape**（連低熵 `password: hunter2` 都抓，那是 entropy detector 漏的）。兩者不雙重 fire——本 lint **ship 在 0**（所有現存 match 皆白名單），只對**新**硬編字面才響。
 

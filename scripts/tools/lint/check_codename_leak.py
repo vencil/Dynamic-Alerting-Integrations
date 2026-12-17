@@ -150,6 +150,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -737,6 +738,20 @@ _SHIPPED: frozenset[Path] = frozenset()
 PORTAL_PAGE_DIR = "docs/assets"
 #: fetchPageData's own check on *name* (api-fetch.js ``PAGE_DATA``).
 _PAGE_DATA_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:json|ya?ml)$")
+
+
+@functools.cache
+def _exemption_scope() -> frozenset[str]:
+    return frozenset(fp.relative_to(REPO_ROOT).as_posix()
+                     for fp in iter_files(FULL_SCAN_PATHS))
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """True when *rel* is a file this lint reads in its widest scope
+    (``--scope full``): an entry anywhere else can never cover a finding
+    (``check_lint_exemptions.py`` refuses it). Raises
+    :class:`ScopeUnavailable` when that scope cannot be listed."""
+    return rel in _exemption_scope()
 
 
 def is_portal_file(path: Path) -> bool:

@@ -52,13 +52,15 @@ Usage:
     python3 scripts/tools/lint/check_helm_values_secrets.py --full-scan [--ci]
 
 Exit codes:
-    0  no hardcoded secrets (or bypass matched)
+    0  no hardcoded secrets (every finding excused by an entry)
     1  findings (with --ci)
-    2  diff base ref missing (fix CI fetch-depth / base ref)
+    2  diff base ref missing (fix CI fetch-depth / base ref), or
+       lint-exemptions.toml unreadable or invalid
 
-Bypass (lint-policy.md §4): add to PR description:
-    bypass-lint: helm-values-secrets
-    reason: <why this is legitimate, on this same line>
+Exemptions (lint-policy.md §5): a literal that is not a real secret (a fixed
+test value) is excused by an entry in lint-exemptions.toml with
+``lint = "helm-values-secrets"``, the file's path and a ``match`` that is a
+substring of the reported line, unique in the file.
 """
 from __future__ import annotations
 
@@ -79,16 +81,15 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-BYPASS_NAME = "helm-values-secrets"
+LINT_NAME = "helm-values-secrets"
 SKIP_DIR_PARTS = {".claude", ".git", "node_modules", ".venv", "venv"}
 
 # Secret-word fragments matched (case-insensitive) inside a key name.
@@ -241,40 +242,37 @@ def find_scope_files() -> list[Path]:
     return sorted(set(out))
 
 
-def scan_file_full(path: Path) -> list[tuple[int, str, str]]:
+def in_exemption_scope(rel: str) -> bool:
+    """True when *rel* is one of the files this lint scans
+    (:func:`find_scope_files`): an exemption entry for any other path can
+    never excuse a finding (``check_lint_exemptions.py`` refuses it)."""
+    return (REPO_ROOT / rel) in find_scope_files()
+
+
+def scan_file_full(path: Path) -> list[tuple[int, str, str, str]]:
     try:
         text = path.read_text(encoding="utf-8")
     except (UnicodeDecodeError, PermissionError):
         return []
-    out: list[tuple[int, str, str]] = []
+    out: list[tuple[int, str, str, str]] = []
     for i, line in enumerate(text.splitlines(), 1):
         hit = scan_line(line)
         if hit:
-            out.append((i, hit[0], hit[1]))
+            out.append((i, hit[0], hit[1], line))
     return out
 
 
-def scan_file_diff(path: Path, base: str) -> list[tuple[int, str, str]]:
+def scan_file_diff(path: Path, base: str) -> list[tuple[int, str, str, str]]:
     try:
         added = get_diff_added_lines(path, base)
     except subprocess.CalledProcessError:
         return scan_file_full(path)
-    out: list[tuple[int, str, str]] = []
+    out: list[tuple[int, str, str, str]] = []
     for line_no, line in added:
         hit = scan_line(line)
         if hit:
-            out.append((line_no, hit[0], hit[1]))
+            out.append((line_no, hit[0], hit[1], line))
     return out
-
-
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}",
-                  file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
 
 
 def main() -> int:
@@ -288,9 +286,13 @@ def main() -> int:
                         help="Scan full file content (default: diff-only)")
     parser.add_argument("--diff-base", default=None,
                         help="Override diff base (default: $LINT_DIFF_BASE / origin/main)")
-    parser.add_argument("--pr-body-file", default=None,
-                        help="Path to PR body file for bypass-tag check")
     args = parser.parse_args()
+
+    try:
+        exemptions = LintExemptions("helm-values-secrets", scope="diff")
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     files = find_scope_files()
     if args.full_scan:
@@ -308,8 +310,12 @@ def main() -> int:
     findings: list[tuple[str, int, str, str]] = []
     for fp in files:
         rel = fp.relative_to(REPO_ROOT).as_posix()
-        for line_no, key, val in scanner(fp):
-            findings.append((rel, line_no, key, val))
+        for line_no, key, val, line in scanner(fp):
+            ex = exemptions.exempt(rel, line)
+            if ex:
+                print(f"  EXEMPT {rel}:{line_no}: `{key}` — {ex.reason}")
+            else:
+                findings.append((rel, line_no, key, val))
 
     for rel, line_no, key, val in findings:
         shown = (val[:24] + "…") if len(val) > 24 else val
@@ -325,22 +331,14 @@ def main() -> int:
         )
         return EXIT_OK
 
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, BYPASS_NAME)
-    if bypass_reason:
-        print(f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-              f"   {total} finding(s) above are author-acknowledged; "
-              "reviewer must confirm the bypass is justified.")
-        return EXIT_OK
-
     print(
         f"\nFAIL {total} hardcoded secret-shape finding(s) (mode={scan_mode}).\n"
         f"   硬編字面 secret 不可進 repo。改用：`${{ENV_VAR}}` 插值 / "
         f"`{{{{ .Values.x }}}}` template ref / `valueFrom.secretKeyRef` / "
         f"留空 `\"\"`（install 時提供）/ `<changeme>` placeholder。\n"
-        f"   合法例外（如固定的測試假值）請於 PR description 加："
-        + bypass_template(BYPASS_NAME, "why this literal is not a real secret, on this line")
-        + f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-313。"
+        f"   合法例外（如固定的測試假值）寫進 lint-exemptions.toml："
+        f"lint = \"{LINT_NAME}\"、path、match（該行裡在檔內唯一的一段字）、reason。\n"
+        f"   詳見 docs/internal/lint-policy.md §5 與 epic #448 / TRK-313。"
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

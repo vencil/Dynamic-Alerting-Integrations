@@ -520,3 +520,17 @@ class TestSymlinkedFileInDiffMode:
         text = out.out + out.err
         assert rc == 1, text
         assert "b-target.yaml:2:" in text, text
+
+
+def test_the_exemption_scope_is_what_the_widest_scan_reads(monkeypatch):
+    """#4887: an entry is in scope only for a file --scope full reads."""
+    doc = ccl.REPO_ROOT / "docs" / "x.md"
+    asked = []
+    monkeypatch.setattr(ccl, "iter_files", lambda paths: asked.append(paths) or [doc])
+    ccl._exemption_scope.cache_clear()
+    try:
+        assert ccl.in_exemption_scope("docs/x.md")
+        assert not ccl.in_exemption_scope("docs/y.md")
+        assert asked == [ccl.FULL_SCAN_PATHS]
+    finally:
+        ccl._exemption_scope.cache_clear()

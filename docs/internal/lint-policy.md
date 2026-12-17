@@ -160,12 +160,6 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 **已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
 
-- `ad-hoc-git-scripts` — `check_ad_hoc_git_scripts.py`
-- `bat-ascii-purity` — `check_bat_ascii_purity.py`
-- `changelog-no-tbd` — `check_changelog_no_tbd.py`
-- `env-bool-parsers` — `check_env_bool_parsers.py`
-- `helm-values-secrets` — `check_helm_values_secrets.py`
-- `repo-name` — `check_repo_name.py`
 - portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
 
 **CI 邏輯**：
@@ -183,7 +177,9 @@ issue: #<NN>  (optional — 若需後續追蹤)
 
 ## 5. 豁免檔 `lint-exemptions.toml`（針對 (b) class；#4887）
 
-lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到；§4 的機制會在 #4887 後續 PR 移除，各 lint 逐支改讀豁免檔。
+lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到。§4 只剩 portal ESLint ratchet 還在用，#4887 後續 PR 把它改成 baseline 後整段移除。
+
+不讀豁免檔的 lint：`bat-ascii-purity`（cmd.exe 讀錯的位元組不管誰核准都會讓腳本壞掉，沒有合法例外）、`changelog-no-tbd`（例外寫在檔案本身，該行上方 3 行內加 `<!-- changelog-no-tbd: ignore -->`，同樣在 diff 裡審）。
 
 ### 一筆豁免
 
@@ -197,7 +193,7 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 ```
 
 - **比對**：同一支 lint、發現所在檔案的路徑與 `path` 完全相同、`match` 是該 lint 回報文字（行、片段或 token，各 lint 的 docstring 寫明是哪一個）的子字串。不收 glob：pattern 會一直放行沒人審過的新檔。省略 `match` 的整檔豁免給「發現就是那個檔本身」的 lint 用（比照 ruff 的 `per-file-ignores`）。
-- **讀取器**：`scripts/tools/lint/_lint_exemptions.py`。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值：`scope="full"` 是每種模式都完整讀某些檔的 lint，必須呼叫 `.unmatched(...)` 並只傳入那些檔（codename-leak 的 diff 模式仍整檔讀 portal 與 help，就宣告 `full`、diff 模式只傳那部分）；`scope="diff"` 是預設模式下一個檔都不整檔讀、只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
+- **讀取器**：`scripts/tools/lint/_lint_exemptions.py`。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值，並在同一個模組頂層定義 `in_exemption_scope(rel) -> bool`：回答這支 lint 會不會掃到這個路徑，內容只能轉交給該 lint 自己挑檔用的那段邏輯（範圍常數、glob、述詞），不另抄一份名單：`scope="full"` 是每種模式都完整讀某些檔的 lint，必須呼叫 `.unmatched(...)` 並只傳入那些檔（codename-leak 的 diff 模式仍整檔讀 portal 與 help，就宣告 `full`、diff 模式只傳那部分）；`scope="diff"` 是預設模式下一個檔都不整檔讀、只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
 
 ### 怎麼守住不飄
 
@@ -206,8 +202,8 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 | 層 | 檢查 | 何時 |
 |---|---|---|
 | schema | 鍵只能是上面五個；`reason` 要有看得到的字、不能是 `<...>` 佔位；`path` 是單一檔案路徑；`match` 單行；不重複；同一檔不能同時有整檔與帶 `match` 的條目；依 (lint, path, match) 排序 | 每支讀它的 lint、`lint-exemptions-check` |
-| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂就 rc 2）；`path` 是 tracked 檔；`match` 在檔案裡**恰好出現一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過。不分 `scope`：同時有 diff 與 `--full-scan` 模式的 lint 在 pre-commit 跑 diff，`.unmatched` 那層看不到檔案 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
-| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 只確認它的檔案有呼叫 `.unmatched(`，傳什麼進去由 reviewer 看）；宣告 `scope="diff"` 的 lint 合併後就看不到那一行，這層量不到，靠「對樹」那層的「恰好一次」；條目的 `path` 若是該 lint 根本不讀的檔（例如未登記的 Dockerfile、預設範圍外的文件），哪一層都判不出它過期，目前靠 reviewer |
+| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂、或模組沒有頂層的 `in_exemption_scope` 就 rc 2）；`path` 是 tracked 檔，且是該 lint 的 `in_exemption_scope` 回答會掃的檔（只對有條目的 lint import 它的模組來問；問不出答案就 rc 2）；`match` 在檔案裡**恰好出現一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過。不分 `scope`：同時有 diff 與 `--full-scan` 模式的 lint 在 pre-commit 跑 diff，`.unmatched` 那層看不到檔案 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
+| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 只確認它的檔案有呼叫 `.unmatched(`，傳什麼進去由 reviewer 看）；宣告 `scope="diff"` 的 lint 合併後就看不到那一行，這層量不到，靠「對樹」那層的「恰好一次」與「在掃描範圍內」 |
 | 票的狀態 | `tracking` 指的票必須開著；關了而豁免還在 ⇒ 暫時變永久，沒人審過 | `check_blocker_tracking_open.py` 排程（票的開關發生在 repo 外，PR 閘門看不到） |
 
 **寫不出唯一的 `match` 時**（同一檔有兩行完全相同的發現，或被擋的那行是另一行的子字串）：一處一筆、各自把 `match` 加長到唯一；加長不了就改寫那段文字讓它可以區分，而不是改成整檔豁免。殘留的縫：原本那行刪掉、別處新增一行同樣文字，次數仍是 1，條目會改指新行——這要靠 reviewer 看豁免檔所在檔案的 diff。

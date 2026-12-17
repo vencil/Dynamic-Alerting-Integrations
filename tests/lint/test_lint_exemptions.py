@@ -178,44 +178,72 @@ DIFF = {"codename-gate": chk.Consumer(scope="diff", whole_file=False, files=("x.
 MATCH_ONLY = ENTRIES[:1]
 
 
+def _ALL(module, path):
+    return True
+
+
 def test_an_entry_for_a_lint_nobody_consumes_is_a_violation():
     other = {"codename-leak": FULL["codename-gate"]}
     found = chk.problems(ENTRIES, other, {"docs/a.md", "docs/b.md"},
-                         _read({"docs/a.md": "TD-42"}))
+                         _read({"docs/a.md": "TD-42"}), _ALL)
     assert len(found) == 2 and all("no lint reads exemptions" in f for f in found)
 
 
 def test_an_untracked_path_is_a_violation():
-    found = chk.problems(ENTRIES, FULL, {"docs/a.md"}, _read({"docs/a.md": "TD-42"}))
+    found = chk.problems(ENTRIES, FULL, {"docs/a.md"}, _read({"docs/a.md": "TD-42"}), _ALL)
     assert found == [f"{ENTRIES[1].describe()}: path is not a tracked file — delete the "
                      "entry or point it at the file's new path"]
 
 
 def test_a_match_no_longer_in_the_file_is_a_violation():
     found = chk.problems(ENTRIES, FULL, {"docs/a.md", "docs/b.md"},
-                         _read({"docs/a.md": "TD-43 only"}))
+                         _read({"docs/a.md": "TD-43 only"}), _ALL)
     assert len(found) == 1 and "match no longer occurs" in found[0]
 
 
 def test_live_entries_pass():
     assert chk.problems(ENTRIES, FULL, {"docs/a.md", "docs/b.md"},
-                        _read({"docs/a.md": "x TD-42 y"})) == []
+                        _read({"docs/a.md": "x TD-42 y"}), _ALL) == []
 
 
 def test_a_match_must_name_one_place():
     tracked = {"docs/a.md"}
-    assert chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42"})) == []
-    found = chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42\nTD-42"}))
+    assert chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42"}), _ALL) == []
+    found = chk.problems(MATCH_ONLY, DIFF, tracked, _read({"docs/a.md": "TD-42\nTD-42"}), _ALL)
     assert len(found) == 1 and "occurs 2 times" in found[0]
     # Not relaxed for scope="full": a lint with both modes runs diff-only in
     # pre-commit, where unmatched() never sees the file.
-    found = chk.problems(MATCH_ONLY, FULL, tracked, _read({"docs/a.md": "TD-42 TD-42"}))
+    found = chk.problems(MATCH_ONLY, FULL, tracked, _read({"docs/a.md": "TD-42 TD-42"}), _ALL)
     assert len(found) == 1 and "occurs 2 times" in found[0]
+
+
+def test_a_path_the_lint_does_not_scan_is_a_violation():
+    asked = []
+
+    def in_scope(module, path):
+        asked.append((module, path))
+        return path != "docs/b.md"
+
+    found = chk.problems(ENTRIES, FULL, {"docs/a.md", "docs/b.md"},
+                         _read({"docs/a.md": "TD-42"}), in_scope)
+    assert found == [f"{ENTRIES[1].describe()}: codename-gate does not scan this path "
+                     "(in_exemption_scope in x.py), so the entry can never cover a "
+                     "finding — delete it"]
+    # The lint's own module is asked, for each entry's path.
+    assert asked == [("x.py", "docs/a.md"), ("x.py", "docs/b.md")]
+
+
+def test_a_path_any_declaring_module_scans_is_in_scope():
+    two = {"codename-gate": chk.Consumer(scope="diff", whole_file=False,
+                                         files=("x.py", "y.py"))}
+    found = chk.problems(MATCH_ONLY, two, {"docs/a.md"}, _read({"docs/a.md": "TD-42"}),
+                         lambda module, path: module == "y.py")
+    assert found == []
 
 
 def test_a_whole_file_entry_needs_a_whole_file_lint():
     found = chk.problems(ENTRIES, DIFF, {"docs/a.md", "docs/b.md"},
-                         _read({"docs/a.md": "TD-42"}))
+                         _read({"docs/a.md": "TD-42"}), _ALL)
     assert len(found) == 1 and "needs match" in found[0]
 
 
@@ -228,7 +256,10 @@ b = lx.LintExemptions("iac-vibe-rules", scope="full")
 c = LE(lint="repo-name", scope="diff")
 def f(ex: LintExemptions) -> LE:
     return ex.unmatched([])
+def in_exemption_scope(rel):
+    return True
 '''
+SCOPE_DEF = "def in_exemption_scope(rel):\n    return True\n"
 
 
 def test_consumers_and_their_declarations_are_read():
@@ -256,8 +287,23 @@ def test_consumers_and_their_declarations_are_read():
 ], ids=["name-var", "name-int", "no-scope", "scope-var", "whole-int", "full-no-unmatched",
         "alias-name", "alias-attr", "alias-import-as", "two-declarations"])
 def test_a_call_site_that_cannot_be_read_is_an_error(src, why):
-    _, errors = chk.scan_consumers({"s.py": src})
+    _, errors = chk.scan_consumers({"s.py": src + SCOPE_DEF})
     assert errors and why in errors[0]
+
+
+@pytest.mark.parametrize("src", [
+    "LintExemptions('x', scope='diff')\n",
+    # Only a top-level function is the module's answer: one nested in a class
+    # or another function is not what the checker imports.
+    "LintExemptions('x', scope='diff')\nclass C:\n    def in_exemption_scope(rel):\n"
+    "        return True\n",
+    "LintExemptions('x', scope='diff')\ndef g():\n    def in_exemption_scope(rel):\n"
+    "        return True\n",
+    "LintExemptions('x', scope='diff')\nin_exemption_scope = len\n",
+], ids=["none", "method", "nested", "assigned"])
+def test_a_consumer_without_a_scope_function_is_an_error(src):
+    _, errors = chk.scan_consumers({"s.py": src})
+    assert errors and "defines no top-level in_exemption_scope" in errors[0]
 
 
 def _git_repo(tmp_path, toml: str, files: dict) -> Path:
@@ -269,10 +315,16 @@ def _git_repo(tmp_path, toml: str, files: dict) -> Path:
     return tmp_path
 
 
+def _consumer(scope_body: str = "return True") -> str:
+    """A lint module the checker can both read and import."""
+    return ('def main():\n'
+            '    LintExemptions("codename-gate", scope="full", whole_file=True).unmatched([])\n'
+            f'def in_exemption_scope(rel):\n    {scope_body}\n')
+
+
 def test_main_is_rc1_under_ci_for_a_stale_entry(tmp_path, capsys):
     root = _git_repo(tmp_path, GOOD, {
-        "scripts/tools/lint/check_x.py":
-            'LintExemptions("codename-gate", scope="full", whole_file=True).unmatched([])\n',
+        "scripts/tools/lint/check_x.py": _consumer(),
         "docs/a.md": "nothing here\n", "docs/b.md": "x\n"})
     assert chk.main(["--ci", "--root", str(root)]) == 1
     assert "match no longer occurs" in capsys.readouterr().out
@@ -281,9 +333,45 @@ def test_main_is_rc1_under_ci_for_a_stale_entry(tmp_path, capsys):
 
 def test_main_is_rc0_when_every_entry_is_live(tmp_path):
     root = _git_repo(tmp_path, GOOD, {
-        "scripts/tools/lint/check_x.py":
-            'LintExemptions("codename-gate", scope="full", whole_file=True).unmatched([])\n',
+        "scripts/tools/lint/check_x.py": _consumer(),
         "docs/a.md": "TD-42\n", "docs/b.md": "x\n"})
+    assert chk.main(["--ci", "--root", str(root)]) == 0
+
+
+def test_main_asks_the_lint_module_its_scope(tmp_path, capsys):
+    root = _git_repo(tmp_path, GOOD, {
+        "scripts/tools/lint/check_x.py": _consumer('return rel != "docs/b.md"'),
+        "docs/a.md": "TD-42\n", "docs/b.md": "x\n"})
+    assert chk.main(["--ci", "--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "[codename-gate] docs/b.md: codename-gate does not scan this path" in out
+    assert "docs/a.md" not in out
+
+
+@pytest.mark.parametrize("body,why", [
+    ('raise RuntimeError("no node")', "failed: no node"),
+    ("return 1", "not a bool"),
+], ids=["raises", "not-bool"])
+def test_main_is_rc2_when_a_scope_cannot_be_answered(tmp_path, capsys, body, why):
+    root = _git_repo(tmp_path, GOOD, {
+        "scripts/tools/lint/check_x.py": _consumer(body),
+        "docs/a.md": "TD-42\n", "docs/b.md": "x\n"})
+    assert chk.main(["--ci", "--root", str(root)]) == 2
+    assert why in capsys.readouterr().err
+
+
+def test_main_is_rc2_when_the_lint_module_does_not_import(tmp_path, capsys):
+    root = _git_repo(tmp_path, GOOD, {
+        "scripts/tools/lint/check_x.py": _consumer() + "import no_such_module_4887\n",
+        "docs/a.md": "TD-42\n", "docs/b.md": "x\n"})
+    assert chk.main(["--ci", "--root", str(root)]) == 2
+    assert "cannot import" in capsys.readouterr().err
+
+
+def test_main_imports_no_lint_without_entries(tmp_path):
+    # codename-leak's scope needs node: a lint with no entries is not asked.
+    root = _git_repo(tmp_path, "", {
+        "scripts/tools/lint/check_x.py": _consumer("return True") + "import no_such_module_4887\n"})
     assert chk.main(["--ci", "--root", str(root)]) == 0
 
 
