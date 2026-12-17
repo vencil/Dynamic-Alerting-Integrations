@@ -1377,7 +1377,7 @@ test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; te
 	@cd tools/portal && npm run test
 
 .PHONY: portal-bundle-budget
-portal-bundle-budget: portal-build ## Check portal dist bundle size budgets (TRK-232a; per-tool 100KB / shared chunk 200KB / stylesheet 150KB / total 4MB)
+portal-bundle-budget: portal-build ## Check portal dist bundle size budgets (TRK-232a; limits in check_portal_bundle_size.py)
 	@python3 scripts/tools/lint/check_portal_bundle_size.py --ci
 
 .PHONY: test-skip-audit

@@ -474,7 +474,7 @@ def test_call_site_scan_finds_the_known_callers():
     computed names (an empty scan would agree with an empty doc list)."""
     static, dynamic = bypass_call_sites()
     names = {n for n, _ in static}
-    assert {"codename-leak", "helm-values-secrets", "env-bool-parsers"} <= names
+    assert {"helm-values-secrets", "env-bool-parsers"} <= names
     assert "check_eslint_suppressions.py" in dynamic
 
 
@@ -533,23 +533,9 @@ def _drive_helm(monkeypatch, tmp_path):
     return _helm.main()
 
 
-import check_codename_leak as _leak  # noqa: E402
-
-
-def _drive_leak(monkeypatch, tmp_path):
-    """codename-leak's own TestBypassTag calls the parser, not main()."""
-    doc = _leak.REPO_ROOT / "docs" / "x.md"
-    monkeypatch.setattr(_leak, "iter_files", lambda paths: [doc])
-    monkeypatch.setattr(_leak, "extract_visible_text", lambda paths: {})
-    monkeypatch.setattr(_leak, "scan_file_full", lambda fp: [(1, "TD", "TD-42", "TD-42 here")])
-    monkeypatch.setattr(sys, "argv", ["prog", "--ci", "--full-scan"])
-    return _leak.main()
-
-
 _UNTESTED_CALLERS = {
     "ad-hoc-git-scripts": _drive_adhoc,
     "bat-ascii-purity": _drive_bat,
-    "codename-leak": _drive_leak,
     "helm-values-secrets": _drive_helm,
 }
 
@@ -647,7 +633,10 @@ def test_every_printed_template_is_accepted_once_filled_in():
     unfilled it does not."""
     real = "the fixture value is a documented test sentinel"
     sites = [s for s in template_sites() if s[1]]
-    assert len({f for f, _, _ in sites}) >= 10
+    static, dynamic = bypass_call_sites()
+    # Every caller is exercised (#4887 retires callers one by one; a count
+    # written here would go stale with each).
+    assert sites and {f for f, _, _ in sites} == {f for _, f in static} | dynamic
     for f, name, why in sites:
         message = "  Or add to PR description:" + bypass_template(name, why) + "  See lint-policy §4."
         assert parse_bypass_tag(message, name) is None, (f, name, "placeholder accepted")

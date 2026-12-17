@@ -3,13 +3,15 @@
 
 TRK-232a (#TBD). After TRK-230 Option C migrated all 43 portal JSX tools
 to ESM dist-bundle, the dist directory has no upstream gate against
-silent dependency bloat. This script enforces four budgets:
+silent dependency bloat. This script enforces four budgets (the limits are
+the constants below; every run prints the current largest file of each kind
+next to its limit, so no current size is written here to go stale):
 
-  1. Per-tool entry bundle:    <= 100 KB    (tenant-manager.js = 94.7 KB at #4530)
-  2. Shared chunk (chunk-*.js): <= 200 KB   (142 KB react chunk at #4530)
-  3. Shipped stylesheet:        <= 150 KB   (#4530; tailwind.css = 48 KB)
-  4. Total shipped JS + CSS:    <= 4 MB     (a one-shot build writes no .map
-                                              source maps, #4868)
+  1. Per-tool entry bundle      (PER_TOOL_LIMIT)
+  2. Shared chunk (chunk-*.js)  (SHARED_CHUNK_LIMIT)
+  3. Shipped stylesheet         (CSS_LIMIT; why this size: at the constant)
+  4. Total shipped JS + CSS     (TOTAL_LIMIT; a one-shot build writes no .map
+                                 source maps, #4868)
 
 Which stylesheets ship is read, not listed (#4530): every ``*.css`` the
 build wrote into the dist directory, plus every ``.css`` a portal page or
@@ -82,7 +84,19 @@ class NoPortalPages(Exception):
 # Budgets in bytes
 PER_TOOL_LIMIT = 100 * 1024          # 100 KB
 SHARED_CHUNK_LIMIT = 200 * 1024      # 200 KB
-CSS_LIMIT = 150 * 1024               # 150 KB per shipped stylesheet
+# Per shipped stylesheet. What it is for is the accident, not slow growth.
+# tailwind.css is generated from exactly the files esbuild bundled
+# (tailwind-build.mjs), so it grows with the classes the code uses; what
+# blows it up is a safelist or a plugin that emits classes nobody uses. On
+# 2026-12-16 (tailwindcss 3.4.19, minified as the build does) a safelist of
+# every class came to 10164 KB, while the whole portal's tailwind.css was
+# 43 KB and the hand-written design-tokens.css 22 KB. A whole CSS framework
+# dropped in by hand is the same kind of accident: bootstrap.min.css 5.3.9
+# is 227 KB, bulma.min.css 1.0.4 is 662 KB. The limit sits between: about
+# 3.5 times today's largest, below all of those (#4868 P3). Not caught: a
+# small safelist. Every bg colour shade with hover/focus/active/disabled came
+# to 127 KB, under the limit.
+CSS_LIMIT = 150 * 1024
 TOTAL_LIMIT = 4 * 1024 * 1024        # 4 MB
 
 
@@ -284,7 +298,7 @@ def main() -> "int | Report":
         }, status)  # #3216: run() encodes it
     else:
         print(f"Portal shipped JS + CSS budget check ({stats['file_count']} files, "
-              f"{fmt_mb(stats['total_bytes'])} total)")
+              f"{fmt_mb(stats['total_bytes'])} total, limit {fmt_mb(TOTAL_LIMIT)})")
         if stats["largest_tool"]["name"]:
             t = stats["largest_tool"]
             print(f"  largest tool:  {t['name']} = {fmt_kb(t['bytes'])} "

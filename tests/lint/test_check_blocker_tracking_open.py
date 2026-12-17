@@ -1,4 +1,4 @@
-"""check_blocker_tracking_open.py（#4534）：blocker／default_exception 的 tracking
+"""check_blocker_tracking_open.py（#4534、#4887）：blocker／default_exception 與暫時豁免的 tracking
 必須是本 repo 開著的 issue。GitHub 呼叫一律以 monkeypatch 換掉，不連網。"""
 from __future__ import annotations
 
@@ -86,6 +86,9 @@ def test_the_committed_registry_has_owned_tracking():
 def run(monkeypatch, capsys):
     monkeypatch.setenv("GH_TOKEN", "t")
     monkeypatch.setattr(mod._registry_lib, "load_registry", lambda _p=None: DOC)
+    # The committed lint-exemptions.toml is not this fixture's input: an entry
+    # with tracking there must not change what these tests ask GitHub about.
+    monkeypatch.setattr(mod._lint_exemptions, "load_exemptions", lambda: ())
 
     def _run(answers, *argv):
         def fetch(n, owner, repo, token):
@@ -139,3 +142,37 @@ def test_no_token_is_rc2(run, monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     rc, _ = run({})
     assert rc == 2
+
+
+# --- lint-exemptions.toml 的 tracking（#4887）-------------------------------
+
+_EXEMPTIONS = mod._lint_exemptions.parse_exemptions('''
+[[exemption]]
+lint = "codename-gate"
+path = "docs/a.md"
+reason = "temporary, until the rename lands"
+tracking = 12
+
+[[exemption]]
+lint = "codename-gate"
+path = "docs/b.md"
+reason = "permanent: no tracking issue"
+''')
+
+
+def test_a_closed_exemption_tracking_issue_is_rc1_and_names_the_entry(run, monkeypatch):
+    monkeypatch.setattr(mod._lint_exemptions, "load_exemptions", lambda: _EXEMPTIONS)
+    rc, doc = run({11: (200, issue()), 12: (200, issue("closed", "completed"))}, "--json")
+    assert rc == 1
+    assert doc["problems"][0]["issue"] == 12
+    assert doc["problems"][0]["referenced_by"] == [
+        "b.default_exception", "lint-exemptions.toml: [codename-gate] docs/a.md"]
+
+
+def test_an_unreadable_exemption_file_is_rc2(run, monkeypatch, capsys):
+    def broken():
+        raise mod._lint_exemptions.ExemptionFileError("lint-exemptions.toml: not valid TOML")
+    monkeypatch.setattr(mod._lint_exemptions, "load_exemptions", broken)
+    rc, out = run({11: (200, issue()), 12: (200, issue())})
+    assert rc == 2
+    assert "not valid TOML" in out.err

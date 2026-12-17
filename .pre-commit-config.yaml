@@ -134,8 +134,8 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_iac_vibe_rules.py --ci
         language: python
         pass_filenames: false
-        files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$'
-        additional_dependencies: ['pathspec', 'cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
+        files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|lint/_lint_exemptions|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$|^lint-exemptions\.toml$'
+        additional_dependencies: ['pathspec']
 
       # --- Container/k8s IaC SAST Layer 2 (#448 / TRK-312) ---
       # Helm template security: `helm template <chart> | kube-linter` (Mode B)
@@ -281,6 +281,16 @@ repos:
         language: python
         pass_filenames: false
         files: ^docs/internal/dev-rules\.md$
+
+      - id: lint-exemptions-check
+        name: "lint-exemptions.toml: every entry names a consuming lint, a tracked file and text still in it (#4887)"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_lint_exemptions.py --ci
+        language: python
+        pass_filenames: false
+        # An entry goes stale when ITS file is edited, renamed or deleted, or
+        # when a lint stops consuming the name — none of which a path regex on
+        # the exemption file can see. Cheap (one git ls-files), so every commit.
+        always_run: true
 
       - id: ad-hoc-git-scripts-check
         name: "Guard: no ad-hoc _*.bat / _*.ps1 outside scripts/ops/"
@@ -699,10 +709,8 @@ repos:
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser;
         # pyyaml reads the tool registry's published text (#4850)
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0',
-                                  'pyyaml']
+        additional_dependencies: ['pyyaml']
         pass_filenames: false
         # Re-run only when a file the script scans changes, so unrelated
         # commits don't pay the cost (the portal parse starts node). The
@@ -1237,10 +1245,8 @@ repos:
         name: Codename gate Layer 2 (glossary-driven, internal-leak blocking)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser;
         # pyyaml reads the tool registry's published text (#4850)
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0',
-                                  'pyyaml']
+        additional_dependencies: ['pyyaml']
         pass_filenames: false
         # The script scans Layer 1's scope (#4402, #4457): the same files:
         # and exclude: as codename-leak-check; both are held equal to the

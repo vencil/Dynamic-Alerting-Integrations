@@ -148,7 +148,7 @@ lang: en
 | `check_bilingual_annotations.py` | check_bilingual_annotations.py |
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
 | `check_bilingual_structure.py` | ZH/EN 文件結構同步 lint |
-| `check_blocker_tracking_open.py` | registry 的 blocker 要指向開著的票（#4534）。 |
+| `check_blocker_tracking_open.py` | blocker 與暫時豁免要指向開著的票（#4534、#4887）。 |
 | `check_build_completeness.py` | da-tools 映像出貨集合的完整性檢查。 |
 | `check_changelog_no_tbd.py` | Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c). |
 | `check_changelog_tag_parity.py` | CHANGELOG release headings match the git tags. |
@@ -204,6 +204,7 @@ lang: en
 | `check_k8s_manifests.py` | Container/k8s IaC SAST, Layer 4 (raw k8s manifests). |
 | `check_ksm_version_allowlist.py` | KSM version-allowlist invariant lint (ADR-024 partial-misconfig defense). |
 | `check_leftouterjoin_enrichment.py` | Tenant metadata reaches alerts through annotations only, never a join (#3483). |
+| `check_lint_exemptions.py` | every entry of lint-exemptions.toml still means something (#4887). |
 | `check_lint_toolchain_fit.py` | meta-lint: stop reinventing ESLint/stylelint. |
 | `check_log_egress_policy.py` | #566 batch D (T4-1/T4-2) egress allowlist gate. |
 | `check_makefile_targets.py` | 自動化入口與 DX 工具聯動檢查 |
@@ -339,6 +340,7 @@ lang: en
 - `scripts/tools/dx/_recipe_preview.py`: recipe would-fire preview core (#657 P2).
 - `scripts/tools/dx/_waveform_lib.py`: fault-waveform pack 合成核心（ADR-030 決策層驗證，純函式庫）
 - `scripts/tools/lint/_iac_warn_baseline.py`: the Layer 1 WARN register and its generated table (#3863).
+- `scripts/tools/lint/_lint_exemptions.py`: the one in-repo place a lint finding is excused (#4887).
 - `scripts/tools/lint/_lint_helpers.py`: Shared utilities for lint tools.
 - `scripts/tools/lint/_rule_tree.py`: Rule-tree reader — what alerting rules this repo actually ships.
 - `scripts/tools/lint/_rule_tripwire.py`: Coverage tripwire: rule-shaped YAML outside the rule-source declaration (#3438).

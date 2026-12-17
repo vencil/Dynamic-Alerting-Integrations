@@ -28,7 +28,8 @@ if [ "$(uname -m)" != "x86_64" ]; then
 fi
 
 if command -v promtool >/dev/null 2>&1 \
-   && promtool --version 2>/dev/null | head -1 | grep -q "version ${PROM_VERSION}"; then
+   && installed="$(promtool --version 2>/dev/null)" \
+   && [[ "${installed%%$'\n'*}" == *"version ${PROM_VERSION}"* ]]; then
     echo "promtool ${PROM_VERSION} already installed — nothing to do."
     exit 0
 fi
@@ -40,4 +41,7 @@ curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_V
 echo "${PROM_SHA256}  $TMP/prom.tgz" | sha256sum -c -
 tar xzf "$TMP/prom.tgz" -C "$TMP" "prometheus-${PROM_VERSION}.linux-amd64/promtool"
 sudo install -m 0755 "$TMP/prometheus-${PROM_VERSION}.linux-amd64/promtool" /usr/local/bin/promtool
-promtool --version | head -1
+# First line without `| head -1`: under pipefail a writer that is still
+# writing when head exits ends this script 141 (#4897).
+ver="$(promtool --version)"
+echo "${ver%%$'\n'*}"

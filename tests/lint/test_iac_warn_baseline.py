@@ -131,11 +131,11 @@ def tree(tmp_path, monkeypatch):
 
 
 def _fake_collect(warns, block=()):
-    def collect(dockerfiles, warn_out=None):
+    def collect(dockerfiles, warn_out=None, exemptions=None):
         if warn_out is not None:
             warn_out.extend(warns)
         return {"BLOCK": list(block), "WARN": [f"{w['file']}:{w['line']}" for w in warns],
-                "INFO": []}
+                "INFO": [], "EXEMPT": []}
     return collect
 
 
@@ -210,14 +210,12 @@ def test_without_ci_a_problem_is_printed_but_rc_0(tree, monkeypatch, capsys):
     assert "WARN 皆已登記" not in out and "fail under --ci" in out, out
 
 
-def test_the_pr_body_bypass_does_not_waive_a_register_problem(tree, monkeypatch, capsys):
-    """The bypass downgrades BLOCK findings only; an unwritten reason is not
-    a legitimate exception, it is a missing reason."""
-    monkeypatch.setattr(iac, "collect_findings",
-                        _fake_collect([_warn(A), _warn(B)], block=["x [V1] boom"]))
-    monkeypatch.setenv("PR_BODY", "bypass-lint: iac-vibe-rules\nreason: " + "word " * 31)
+def test_a_register_problem_fails_with_no_block_left(tree, monkeypatch, capsys):
+    """Exempting every BLOCK finding leaves a register problem red: an
+    unwritten reason is not a legitimate exception, it is a missing reason."""
+    monkeypatch.setattr(iac, "collect_findings", _fake_collect([_warn(A), _warn(B)]))
     rc, out = _main(monkeypatch, capsys, "--ci")
-    assert "BYPASSED" in out and rc == 1, out
+    assert "[BASELINE] unregistered" in out and rc == 1, out
 
 
 def test_write_baseline_regenerates_the_table(tree, monkeypatch, capsys):

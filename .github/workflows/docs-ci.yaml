@@ -223,8 +223,10 @@ jobs:
           echo "--- tool versions ---"
           jq --version
           yq --version
-          amtool --version 2>&1 | head -1
-          promtool --version 2>&1 | head -1
+          # First lines without `| head -1`: under pipefail a writer still
+          # writing when head exits fails this step 141 (#4897).
+          v="$(amtool --version 2>&1)"; echo "${v%%$'\n'*}"
+          v="$(promtool --version 2>&1)"; echo "${v%%$'\n'*}"
 
       - name: Run I-4 runbook smoke test
         run: bash scripts/tools/lint/smoke_test_i4_runbook.sh

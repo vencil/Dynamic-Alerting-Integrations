@@ -59,7 +59,7 @@ line). The table in docs/internal/iac-lint-baseline.md between the
 run's WARNs joined with the register; ``--write-baseline`` rewrites it. Under
 ``--ci`` the run fails (rc 1) on an unregistered WARN, a register entry no
 WARN produced (stale), or a table that differs from the rendering (drift).
-The PR-body bypass does not cover these: the fix is to write the reason.
+The exemption file does not cover these: the fix is to write the reason.
 A registered WARN stays non-blocking.
 
 The unified Critical/High/Medium/Low -> BLOCK/WARN/INFO table is finalised
@@ -90,7 +90,7 @@ it does not know, and exits 0 at its default levels — a BLOCK became a
 WARN). The registry is passed as flags; hadolint gets an explicit ``{}``
 config (so it discovers none), no ``HADOLINT_*`` variable, and
 ``--disable-ignore-pragma`` (an inline ``# hadolint ignore=`` does not waive
-a finding; the bypass below is the waiver). The directives that flag does
+a finding; the exemption file below is the waiver). The directives that flag does
 not reach are V4's, a BLOCK finding. The same run lints a canary Dockerfile
 on stdin: every registered rule must come back on it exactly once, at its
 registered level (the canary holds one untrusted FROM and one FROM per
@@ -104,17 +104,24 @@ Usage:
 
 Exit codes:
     0  no BLOCK findings and no WARN-register problem (registered WARN /
-       INFO may be present), or bypass matched for the BLOCK findings
-    1  BLOCK findings present (only when --ci), or a WARN-register problem
-       (unregistered / stale / drift) under --ci or --write-baseline
+       INFO may be present; exempted BLOCK findings are listed)
+    1  BLOCK findings present, or a stale exemption (only when --ci), or a
+       WARN-register problem (unregistered / stale / drift) under --ci or
+       --write-baseline
     2  no verdict: hadolint unavailable (no binary, no docker), did not
        run (non-zero exit, no JSON array on stdout; see above), or did not
-       report the canary at the registered levels (#3643)
+       report the canary at the registered levels (#3643); or
+       lint-exemptions.toml unreadable or invalid
 
-Bypass (docs/internal/lint-policy.md §4): a BLOCK finding judged a
-legitimate exception can be waived from the PR body:
-    bypass-lint: iac-vibe-rules
-    reason: <why this is legitimate, on this same line>
+Exemptions (docs/internal/lint-policy.md §5): a BLOCK finding that points at
+a Dockerfile line (a hadolint error, V2, V4) and is judged a legitimate
+exception is excused by an entry in lint-exemptions.toml with
+``lint = "iac-vibe-rules"``, the Dockerfile's path, and a ``match`` that is a
+substring of that source line (unique in the file). It excuses every BLOCK on
+that line, so the reason should name the rule. Findings without a line (V0,
+V1, V3) are not exemptable: register the Dockerfile, write the
+``# rationale:`` comment, complete the .dockerignore. Every registered
+Dockerfile is read whole, so an entry that excuses nothing fails the run.
 """
 from __future__ import annotations
 
@@ -138,7 +145,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
-from _lint_helpers import bypass_template, parse_bypass_tag  # noqa: E402
+from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 import _iac_warn_baseline  # noqa: E402  (#3863: the WARN register + generated table)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -156,7 +163,6 @@ HADOLINT_SHA256 = "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55
 # breaks the amd64 CI fallback. #849 follow-up.
 HADOLINT_DIGEST = "sha256:30a8fd2e785ab6176eed53f74769e04f125afb2f74a6c52aef7d463583b6d45e"
 HADOLINT_IMAGE = f"hadolint/hadolint:{HADOLINT_VERSION}@{HADOLINT_DIGEST}"
-BYPASS_NAME = "iac-vibe-rules"
 
 _HADOLINT_LEVELS = ("error", "warning", "info", "style")
 
@@ -521,26 +527,37 @@ def run_hadolint(dockerfiles: list[str]) -> "_lib_engine.Result":
 # ---------------------------------------------------------------------------
 # Orchestration
 # ---------------------------------------------------------------------------
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}",
-                  file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
 def collect_findings(dockerfiles: list[str],
-                     warn_out: list[dict] | None = None) -> dict[str, list[str]]:
-    """Run all rules; return {'BLOCK': [...], 'WARN': [...], 'INFO': [...]}.
+                     warn_out: list[dict] | None = None,
+                     exemptions: "LintExemptions | None" = None) -> dict[str, list[str]]:
+    """Run all rules; return {'BLOCK': [...], 'WARN': [...], 'INFO': [...],
+    'EXEMPT': [...]}.
 
     *warn_out*, when given, receives the raw hadolint findings classified
     WARN (the WARN register is judged on them, #3863).
 
+    *exemptions*, when given, moves a BLOCK finding that points at a
+    Dockerfile line covered by an entry into ``EXEMPT`` (with the reason).
+
     An engine that is missing, or that does not show it ran, is exit 2 with
     or without ``--ci`` (#3611 Q1)."""
-    findings: dict[str, list[str]] = {"BLOCK": [], "WARN": [], "INFO": []}
+    findings: dict[str, list[str]] = {"BLOCK": [], "WARN": [], "INFO": [], "EXEMPT": []}
+    source: dict[str, list[str]] = {}
+
+    def block(df: str, ln: object, message: str) -> None:
+        """A BLOCK finding at line *ln* of *df*: exempted, or recorded."""
+        if exemptions is not None and isinstance(ln, int) and ln > 0:
+            if df not in source:
+                try:
+                    source[df] = (REPO_ROOT / df).read_text(encoding="utf-8").splitlines()
+                except (OSError, UnicodeDecodeError):
+                    source[df] = []
+            lines = source[df]
+            ex = exemptions.exempt(df, lines[ln - 1]) if ln <= len(lines) else None
+            if ex:
+                findings["EXEMPT"].append(f"{message} — {ex.reason}")
+                return
+        findings["BLOCK"].append(message)
 
     # Unregistered Dockerfiles (governance) -> BLOCK.
     for df in dockerfiles:
@@ -571,7 +588,10 @@ def collect_findings(dockerfiles: list[str],
             f"{f.get('file')}:{f.get('line')} [{f.get('code')} "
             f"{f.get('level')}] {f.get('message')}"
         )
-        findings[action].append(line)
+        if action == "BLOCK":
+            block(str(f.get("file")), f.get("line"), line)
+        else:
+            findings[action].append(line)
         if action == "WARN" and warn_out is not None:
             warn_out.append(f)
 
@@ -584,13 +604,9 @@ def collect_findings(dockerfiles: list[str],
                 f"`# rationale:` comment (non-distroless image)"
             )
         for ln, snippet in over_broad_copy_lines(content):
-            findings["BLOCK"].append(
-                f"{df}:{ln} [V2 broad-copy] over-broad COPY/ADD source: {snippet}"
-            )
+            block(df, ln, f"{df}:{ln} [V2 broad-copy] over-broad COPY/ADD source: {snippet}")
         for ln, what, why in lint_directive_lines(content):
-            findings["BLOCK"].append(
-                f"{df}:{ln} [V4 lint-directive] {what}: {why}"
-            )
+            block(df, ln, f"{df}:{ln} [V4 lint-directive] {what}: {why}")
 
     # Vibe rule V3 — the ignore file each build actually reads. BuildKit reads
     # `<Dockerfile>.dockerignore` (next to the Dockerfile) IN PLACE OF the
@@ -672,8 +688,6 @@ def main() -> int:
                              "docs/internal/iac-lint-baseline.md (#3863)")
     parser.add_argument("--list", action="store_true",
                         help="List discovered Dockerfiles + contexts and exit")
-    parser.add_argument("--pr-body-file", default=None,
-                        help="Path to PR body file for bypass-tag check")
     args = parser.parse_args()
 
     dockerfiles = find_dockerfiles()
@@ -685,16 +699,27 @@ def main() -> int:
             print(f"  {df}  ->  {ctx}")
         return EXIT_OK
 
+    try:
+        exemptions = LintExemptions("iac-vibe-rules", scope="full")
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
     warns: list[dict] = []
-    findings = collect_findings(dockerfiles, warns)
+    findings = collect_findings(dockerfiles, warns, exemptions)
     engine_error = findings.pop("__engine_error__", None)
 
-    for action in ("BLOCK", "WARN", "INFO"):
+    for action in ("BLOCK", "WARN", "INFO", "EXEMPT"):
         for line in findings[action]:
             print(f"  [{action}] {line}")
 
     if engine_error:  # the scan did not run: a caller error (#3577, #3611)
         return EXIT_CALLER_ERROR
+
+    # Every registered Dockerfile was read whole (hadolint and V1–V4).
+    stale = exemptions.unmatched(df for df in dockerfiles if df in DOCKERFILE_CONTEXTS)
+    if stale:
+        print("\n" + stale_message(stale))
 
     if args.write_baseline:
         # A write failure is rc 2, named, with the old file kept (#3981).
@@ -704,7 +729,7 @@ def main() -> int:
         baseline = check_warn_baseline(warns, False)
     for line in baseline:
         print(f"  [BASELINE] {line}")
-    # Not waivable by the PR-body bypass: the fix is to write the reason.
+    # Not waivable by the exemption file: the fix is to write the reason.
     baseline_fails = bool(baseline) and (args.ci or args.write_baseline)
 
     n_block = len(findings["BLOCK"])
@@ -720,7 +745,7 @@ def main() -> int:
         )
 
     if n_block == 0:
-        if baseline_fails:
+        if baseline_fails or (stale and args.ci):
             return EXIT_VIOLATION
         if baseline:
             # Without --ci / --write-baseline a register problem does not fail
@@ -740,26 +765,15 @@ def main() -> int:
         )
         return EXIT_OK
 
-    # Bypass check (lint-policy.md §4) — only downgrades BLOCK.
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, BYPASS_NAME)
-    if bypass_reason:
-        print(
-            f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {n_block} BLOCK finding(s) above are author-acknowledged; "
-            f"reviewer must confirm the bypass is justified."
-        )
-        return EXIT_VIOLATION if baseline_fails else EXIT_OK
-
     print(
         f"\nFAIL Container SAST Layer 1 — {n_block} BLOCK / {n_warn} WARN / "
         f"{n_info} INFO.\n"
         f"   容器 SAST 第 1 層失敗：{n_block} 個阻擋項（Critical）須修。\n"
         f"   修法：補 HEALTHCHECK 或 `# rationale:` 註解 / 收斂過寬 COPY / 移除 lint 指令註解 / "
         f"補齊 build-context 的 .dockerignore baseline / 修 hadolint error。\n"
-        f"   合法例外請於 PR description 加："
-        + bypass_template(BYPASS_NAME, "why this is legitimate, on this same line")
-        + f"   詳見 docs/internal/lint-policy.md §4 與 epic #448 / TRK-311。"
+        f"   合法例外（指向 Dockerfile 某一行的 BLOCK）寫進 lint-exemptions.toml："
+        f"lint = \"iac-vibe-rules\"、path、match（該行原始碼的片段，檔內唯一）、reason。\n"
+        f"   詳見 docs/internal/lint-policy.md §5 與 epic #448 / TRK-311。"
     )
     return EXIT_VIOLATION if (args.ci or baseline_fails) else EXIT_OK
 
