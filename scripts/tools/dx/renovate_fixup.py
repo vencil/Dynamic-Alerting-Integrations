@@ -115,11 +115,6 @@ def _yaml(path: Path):
 
 # ── deploy SoT ──────────────────────────────────────────────────────────────
 
-def deployed_tags(repo: Path) -> dict[str, str]:
-    """Image repo -> tag the platform deploys (digest dropped)."""
-    return {image: ref.split("@", 1)[0] for image, ref in deployed_refs(repo).items()}
-
-
 def deployed_refs(repo: Path) -> dict[str, str]:
     """Image repo -> `tag@digest` the platform deploys (`tag` alone for a ref
     with no digest).

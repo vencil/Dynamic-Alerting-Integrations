@@ -851,7 +851,7 @@ def _b4_renovate_fixup(tmp_path, mp, request):
     mp.setattr(mod, "_repo_root", lambda: tmp_path)
     mp.setattr(mod.shutil, "which", lambda tool: f"/usr/bin/{tool}")
     mp.setattr(mod, "_run", lambda cmd, cwd, timeout: None)
-    mp.setattr(mod, "deployed_tags", lambda repo: {})
+    mp.setattr(mod, "deployed_refs", lambda repo: {})
     mp.setattr(mod, "fix_proxy_library", lambda repo, deployed, dry_run: None)
     mp.setattr(mod, "fix_federation_compose", lambda repo, deployed, dry_run: (fed, "NEW fed\n"))
     mp.setattr(mod, "fix_trylocal_compose", lambda repo, dry_run: (tl, "NEW try\n"))
