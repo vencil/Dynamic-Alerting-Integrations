@@ -170,3 +170,45 @@ func TestPathID_FallbackNeverLeavesTheDirectory(t *testing.T) {
 		}
 	}
 }
+
+// TestPathParam_UndeclaredInsideARouterPanics: once chi matched a route, a
+// parameter read before or without its declaration is a wrong route, not a
+// value to fall back on — whether the declaration is missing, comes after
+// the middleware that reads, or accepted another name.
+func TestPathParam_UndeclaredInsideARouterPanics(t *testing.T) {
+	t.Parallel()
+	reads := func(name string) func(http.Handler) http.Handler {
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = PathParam(r, name)
+				next.ServeHTTP(w, r)
+			})
+		}
+	}
+	ok := func(http.ResponseWriter, *http.Request) {}
+	for name, mws := range map[string][]func(http.Handler) http.Handler{
+		"no declaration":          {reads("id")},
+		"declared after the read": {reads("id"), AcceptPathID(TenantRead)},
+		"another name declared":   {AcceptPathID(TenantRead), reads("tenant")},
+	} {
+		r := chi.NewRouter()
+		r.With(mws...).Get("/t/{id}", ok)
+		func() {
+			defer func() {
+				p := recover()
+				msg, _ := p.(string) // another panic (a nil dereference) is reported, not re-panicked
+				if !strings.Contains(msg, "before any handler.AcceptPathParam") {
+					t.Errorf("%s: recovered %v, want the undeclared-read panic", name, p)
+				}
+			}()
+			r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/t/db-a", nil))
+		}()
+	}
+	r := chi.NewRouter()
+	r.With(AcceptPathID(TenantRead), reads("id")).Get("/t/{id}", ok)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/t/db-a", nil))
+	if w.Code != http.StatusOK {
+		t.Errorf("declared, then read: %d, want 200", w.Code)
+	}
+}

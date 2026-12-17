@@ -250,7 +250,7 @@ func TestListAndGetHoldTheExportersTenants(t *testing.T) {
 		}
 	}
 	r := chi.NewRouter()
-	r.Get("/api/v1/tenants/{id}", handler.GetTenant(&handler.Deps{ConfigDir: dir}))
+	r.With(handler.AcceptPathID(handler.TenantRead)).Get("/api/v1/tenants/{id}", handler.GetTenant(&handler.Deps{ConfigDir: dir}))
 	for _, id := range served {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/"+id, nil))

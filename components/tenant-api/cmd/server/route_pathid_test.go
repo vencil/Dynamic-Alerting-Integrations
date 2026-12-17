@@ -21,13 +21,32 @@ import (
 // patternParam is one {name} or {name:regexp} of a chi route pattern.
 var patternParam = regexp.MustCompile(`\{([^}:]+)(?::[^}]*)?\}`)
 
+// runBeforeTheirDeclarations lists the routes whose path parameters are
+// declared after other middlewares, and how many run first: the platform
+// read gate and the /audit bar, which answers an unauthorized caller one
+// constant 403 whatever {id} is — valid, malformed or naming nothing — so
+// the endpoint is no tenant-enumeration oracle (audit_reverse.go). Neither
+// reads the path. A middleware added before these declarations, or one
+// taken away, fails the guard until this table says so. The table pins a
+// count, not which middlewares: Go names a closure after where the compiler
+// inlined it, so a name is no stable identity. One that reads the path
+// there is caught anyway — PathParam panics, and TestPathIDThroughTheRouter
+// sends these routes through the router.
+var runBeforeTheirDeclarations = map[string]int{
+	"GET /api/v1/audit/tenants/{id}/access-report":          2,
+	"POST /api/v1/audit/tenants/{id}/access-report/dry-run": 2,
+}
+
 // pathParamDeclarations maps "METHOD route {name}" to the kind each path
 // parameter was declared with. A declaration is a handler.PathParamDecl —
 // what handler.AcceptPathParam wraps the rest of the route in — so the
 // guard reads it instead of guessing from behaviour. It fails on a
-// parameter of the pattern declared not once, and on a declaration of a
-// name the pattern does not have. Only the route's own middlewares count
-// (see queryDeclarations).
+// parameter of the pattern declared not once, a declaration of a name the
+// pattern does not have, a route whose declarations do not all come before
+// its other middlewares (bar runBeforeTheirDeclarations), and a route with a
+// * parameter, which no declaration can name. Only the route's own
+// middlewares count (see queryDeclarations); the router's run before any
+// route matched and read no parameter.
 func pathParamDeclarations(t *testing.T, r chi.Routes) map[string]handler.IDKind {
 	t.Helper()
 	shared := len(r.Middlewares())
@@ -35,10 +54,30 @@ func pathParamDeclarations(t *testing.T, r chi.Routes) map[string]handler.IDKind
 	var bad []string
 	walkErr := chi.Walk(r, func(method, route string, _ http.Handler, mws ...func(http.Handler) http.Handler) error {
 		key := method + " " + route
+		if strings.Contains(route, "*") {
+			bad = append(bad, fmt.Sprintf("%s: a * parameter is no name a declaration can check", key))
+		}
 		declared := map[string][]handler.IDKind{}
-		for _, mw := range mws[shared:] {
+		before := 0 // the middlewares ahead of the first declaration
+		lastDecl, firstOther := -1, -1
+		for i, mw := range mws[shared:] {
 			if d, ok := mw(http.NotFoundHandler()).(*handler.PathParamDecl); ok {
 				declared[d.Name] = append(declared[d.Name], d.Kind)
+				lastDecl = i
+				continue
+			}
+			if len(declared) == 0 {
+				before++
+			} else if firstOther < 0 {
+				firstOther = i
+			}
+		}
+		if firstOther >= 0 && firstOther < lastDecl {
+			bad = append(bad, fmt.Sprintf("%s: a middleware runs between its declarations", key))
+		}
+		if len(declared) > 0 {
+			if want := runBeforeTheirDeclarations[key]; before != want {
+				bad = append(bad, fmt.Sprintf("%s: %d middlewares run before its declarations, want %d", key, before, want))
 			}
 		}
 		inPattern := map[string]bool{}
@@ -112,6 +151,11 @@ func TestEveryPathParamIsDeclaredOnce(t *testing.T) {
 		"POST /api/v1/audit/tenants/{id}/access-report/dry-run" + id: handler.TenantRead,
 	}
 	got := pathParamDeclarations(t, buildRouterAllRoutes(t))
+	for route := range runBeforeTheirDeclarations {
+		if _, ok := got[route+" {id}"]; !ok {
+			t.Errorf("runBeforeTheirDeclarations lists %s, which is no route with {id} — take it out", route)
+		}
+	}
 	for param, k := range want {
 		if g, ok := got[param]; !ok {
 			t.Errorf("%s: no such path parameter", param)
