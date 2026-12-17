@@ -250,8 +250,9 @@ RELABEL_COPIES: dict[str, str] = {
 }
 #: The value of the probe's other labels: Kubernetes labels and annotations
 #: named after a copied label (a Service label `namespace` is legal, and a
-#: labelmap of Service labels copies it over the target's). da-read adds the
-#: names a labelmap's own regex can map (labelmapWitness).
+#: labelmap of Service labels copies it over the target's). da-read also
+#: tries what an outsider can put before each step that may write a copied
+#: label (labelmapWitnesses and the rest, in prometheus_relabel.go).
 _RELABEL_FOREIGN = "relabel-probe-foreign"
 for _kind in ("service", "pod", "namespace", "node", "endpoints", "endpointslice", "ingress"):
     for _what in ("label", "annotation"):
@@ -373,9 +374,10 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # Per probe namespace (_probe_namespaces), the labels a sample
             # scraped from RELABEL_PROBE in it carries once relabel_configs
             # and metric_relabel_configs ran (#4883) — "series", None when
-            # Prometheus drops the target (a bad __address__ …) — and the
-            # labels a labelmap may write that da-read could not probe
-            # ("undecided"); read by copies(). `job` ← the Service name (#1425: platform alerts select
+            # Prometheus drops the target (a bad __address__ …), with the
+            # target's own labels ("target") — and the labels something an
+            # outsider puts on the probe can change ("undecided"); read by
+            # copies(). `job` ← the Service name (#1425: platform alerts select
             # up{job="<service>"}), `namespace` ← the target's (#4488: the
             # platform alerts group, join and annotate on it, as the
             # ServiceMonitor path writes it; #4763: where a tenant's exporters
@@ -534,25 +536,28 @@ def _run_relabelling(prom_yaml_text: str, jobs: list[dict]) -> None:
         for job, r in zip(jobs, ran):
             if ns in _probe_namespaces(job):
                 job["relabelled"].append(
-                    {"namespace": ns, "series": r["series"],
+                    {"namespace": ns, "target": r["target"], "series": r["series"],
                      "undecided": list(r.get("undecided") or [])})
 
 
 def copies(job: dict, label: str) -> bool:
     """Whether *job* ends its relabelling with *label* copied verbatim from
-    the meta label RELABEL_COPIES names, on every sample: in every probe
-    namespace (_probe_namespaces) the probe's value comes out of Prometheus'
-    own relabelling (``parse_scrape_jobs``), and no labelmap da-read could
-    not probe may write it. A step whose regex fires only on some values is
-    judged on the probe's values; Pod and Service names are probed with one
-    value each."""
+    the meta label RELABEL_COPIES names, on the target and on every sample:
+    in every probe namespace (_probe_namespaces) the probe's value comes out
+    of Prometheus' own relabelling (``parse_scrape_jobs``) in both — `up`
+    carries the target's labels and never meets metric_relabel_configs, the
+    samples carry theirs after it (#4920 review) — and nothing an outsider
+    puts on the probe can make it come out otherwise ("undecided"). A step
+    whose regex fires only on some values is judged on the probe's values;
+    Pod and Service names are probed with one value each."""
     if not job["relabelled"]:
         return False
     for run in job["relabelled"]:
         want = (run["namespace"] if label == "namespace"
                 else RELABEL_PROBE[RELABEL_COPIES[label]])
-        series = run["series"]
-        if series is None or label in run["undecided"] or series.get(label) != want:
+        target, series = run["target"], run["series"]
+        if (target is None or series is None or label in run["undecided"]
+                or target.get(label) != want or series.get(label) != want):
             return False
     return True
 

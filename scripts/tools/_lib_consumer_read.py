@@ -802,10 +802,10 @@ def prometheus_relabel(text: "str | bytes", target: "dict[str, str]", metric: st
     (``da-read prometheus-relabel``, #4883): ``{"job_name", "target",
     "series", "problem", "undecided"}``. The filtering steps (keep / drop / keepequal /
     dropequal) are left out, so the answer is what a target that survives
-    them carries; a labelmap step that could map some other label name onto
-    one of *labels* is run on such a name too, or, when da-read cannot build
-    one (a replacement with two references), the label is listed in
-    ``"undecided"``. A config ``prometheus`` refuses is refused
+    them carries. A label of *labels* that something an outsider puts on the
+    target or the sample (a label service discovery or an exporter hands
+    over, honor_labels) could make come out otherwise, or that da-read cannot
+    rule that out for, is listed in ``"undecided"``. A config ``prometheus`` refuses is refused
     (:class:`InputRefused`)."""
     resolved = da_read_binary(binary)
     if isinstance(text, bytes):

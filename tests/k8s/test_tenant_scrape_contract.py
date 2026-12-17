@@ -190,6 +190,19 @@ _EXTRA = {
         "    metric_relabel_configs:\n      - action: labelmap\n"
         "        regex: 'x_(.*)_(.*)'\n        replacement: '$1$2'\n",
         "TENANT-POD"),
+    # #4920 review: with honor_labels an exported `namespace` wins.
+    "honor_labels on the samples": ("    honor_labels: true\n", "TENANT-NAMESPACE"),
+    # #4920 review: the probe's Pod label `namespace` misses the regex,
+    # the tenant's `ns-…` does not.
+    "namespace from a Pod label through a regex": (
+        "      - source_labels: [__meta_kubernetes_pod_label_namespace]\n"
+        "        regex: 'ns-(.+)'\n        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
+    # #4920 review: an exported label copied over the target's.
+    "namespace copied from an exported label": (
+        "    metric_relabel_configs:\n      - source_labels: [kubernetes_namespace]\n"
+        "        regex: '(.+)'\n        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
     # A Service label named `namespace` is legal; mapping Service labels
     # copies it over the target's.
     "Service labels mapped under a prefix": (
@@ -495,6 +508,33 @@ def test_a_platform_service_scraped_by_its_address_is_red():
     # ... by name through Kubernetes SD it is not an address
     assert not [e for e in gate.platform_scrape_contract(gate.parse_scrape_jobs(_PLATFORM_SD))
                 if e.startswith("PLATFORM-STATIC-TARGET")]
+
+
+_PLATFORM_KEEP = (
+    "scrape_configs:\n"
+    "  - job_name: \"platform-components\"\n"
+    "    kubernetes_sd_configs:\n"
+    "      - role: endpointslice\n"
+    "    relabel_configs:\n"
+    "      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]\n"
+    "        action: keep\n        regex: \"platform\"\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: namespace\n")
+
+
+def test_a_job_copied_onto_the_samples_alone_is_red():
+    # #4920 review: `up` carries the target's labels and never meets
+    # metric_relabel_configs, so a `job` written there names the samples
+    # but not up{job="<service>"}.
+    on_target = _PLATFORM_KEEP + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n")
+    assert not [e for e in gate.platform_scrape_contract(gate.parse_scrape_jobs(on_target))
+                if e.startswith("PLATFORM-JOB-LABEL")]
+    on_samples = _PLATFORM_KEEP + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: service\n"
+        "    metric_relabel_configs:\n"
+        "      - source_labels: [service]\n        target_label: job\n")
+    errors = gate.platform_scrape_contract(gate.parse_scrape_jobs(on_samples))
+    assert [e for e in errors if e.startswith("PLATFORM-JOB-LABEL")], errors
 
 
 def test_the_repo_config_keeps_the_platform_contract():
