@@ -475,14 +475,15 @@ def generate_report(results, prom_url):
     return report
 
 
-POD_CHECK_NOTE = ("      note: Pod check covered only the current kubectl context "
-                  "and found no Pod there (not counted as an issue)")
+POD_CHECK_NOTE = ("      note: tenant in several clusters: Pod check not made "
+                  "(run `diagnose --cluster <da_cluster>` against that cluster's kubectl context)")
 
 
 def _print_pod_note(data):
-    """#1200: diagnose does not count "no Pod in the current context" as an
-    issue for a tenant in several clusters (its `pod_check.note`); the text
-    report says so under the tenant, or it would read as a Pod that was seen."""
+    """#4884: diagnose makes no Pod check for a tenant in several clusters
+    without --cluster (its `pod_check.note`): which one the current kubectl
+    context is cannot be told. The text report says so under the tenant, or
+    it would read as a Pod that was seen."""
     if (data.get("pod_check") or {}).get("note"):
         print(POD_CHECK_NOTE)
 

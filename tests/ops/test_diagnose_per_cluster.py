@@ -52,7 +52,7 @@ def _up(**by_cluster):
     return rows
 
 
-def _run(declared, up, *, pod="Running", maintenance=(), silent=()):
+def _run(declared, up, *, pod="Running", maintenance=(), silent=(), cluster=None):
     """跑一次 check()；回 (文件, 送出的查詢)。"""
     asked = []
 
@@ -71,7 +71,7 @@ def _run(declared, up, *, pod="Running", maintenance=(), silent=()):
     with mock.patch.object(diagnose, "query_prometheus", side_effect=fake), \
             mock.patch.object(diagnose, "pod_phase", return_value=pod), \
             mock.patch.object(diagnose, "mariadb_logs", return_value=""):
-        return diagnose.check("t1", PROM), asked
+        return diagnose.check("t1", PROM, cluster=cluster), asked
 
 
 # ── 重現的兩個案例 ────────────────────────────────────────────────
@@ -181,14 +181,8 @@ def test_the_health_query_is_per_cluster():
 # ── Pod 檢查：只看目前的 kubectl context ──────────────────────────
 
 
-def test_pod_not_found_is_not_a_tenant_wide_failure_across_clusters():
-    """跨叢集的租戶：kubectl 目前的 context 只是其中一個（或根本不是）叢集。
-    那裡沒有 Pod 不是「租戶的 Pod 不見了」——文件說明檢查範圍，不列為 issue。"""
-    doc, _ = _run(_declared("east", "west"), _up(east="1", west="1"), pod=None)
-    assert doc["status"] == "healthy", doc
-    assert "Pod not found" not in str(doc), doc
-    assert doc["pod_check"] == {"scope": "current kubectl context only", "phase": None,
-                                "note": diagnose.POD_NOT_FOUND_ELSEWHERE}, doc
+_UNKNOWN = {"scope": "current kubectl context only", "cluster": None, "phase": None,
+            "clusters": ["east", "west"], "note": diagnose.POD_CLUSTER_UNKNOWN}
 
 
 @pytest.mark.parametrize("declared,up", [
@@ -196,15 +190,52 @@ def test_pod_not_found_is_not_a_tenant_wide_failure_across_clusters():
     (_declared(), _up(east="1", west="1")),          # 沒宣告，但序列來自兩個叢集
     (_declared("east", "west"), _up(none="1")),      # 宣告了兩個叢集，序列不帶叢集
 ])
-def test_the_pod_check_states_its_scope_across_clusters(declared, up):
-    doc, _ = _run(declared, up)
-    assert doc["pod_check"] == {"scope": "current kubectl context only", "phase": "Running"}, doc
+@pytest.mark.parametrize("pod", ["Running", "Pending", None])
+def test_without_cluster_a_tenant_in_two_clusters_gets_no_pod_check(declared, up, pod):
+    """#4884：跨叢集的租戶，沒給 --cluster 時目前 context 是哪個叢集判不出來
+    ——不拿任何 Pod 當它的（同名 namespace 裡同名的 Pod 可能是別的租戶的），
+    Pod 狀態不列入 issues，文件明說無法判定與怎麼指定。"""
+    doc, _ = _run(declared, up, pod=pod)
+    assert doc["status"] == "healthy", doc
+    assert doc["pod_check"] == _UNKNOWN, doc
 
 
-def test_a_pod_that_is_there_and_not_running_is_still_an_issue_across_clusters():
-    doc, _ = _run(_declared("east", "west"), _up(east="1", west="1"), pod="Pending")
+def test_with_cluster_the_pod_check_is_made_there():
+    doc, _ = _run(_declared("east", "west"), _up(east="1", west="1"), pod="Pending",
+                  cluster="east")
     assert doc["issues"] == ["Pod status is Pending"], doc
-    assert doc["pod_check"]["phase"] == "Pending", doc
+    assert doc["pod_check"]["cluster"] == "east" and doc["pod_check"]["phase"] == "Pending", doc
+    doc, _ = _run(_declared("east", "west"), _up(east="1", west="1"), pod=None, cluster="east")
+    assert doc["issues"] == ["Pod not found"], doc
+
+
+def test_a_cluster_that_is_not_the_tenants_exits_2():
+    with pytest.raises(diagnose.UnknownClusterError):
+        _run(_declared("east", "west"), _up(east="1", west="1"), cluster="north")
+    with pytest.raises(diagnose.UnknownClusterError):   # rows without any da_cluster
+        _run(_declared(), _up(none="1"), cluster="east")
+
+
+def test_an_unknown_cluster_through_the_cli_is_exit_2_with_stdout_empty(monkeypatch, capsys):
+    """文件的契約走 CLI 入口量：結束碼 2、stdout 空、stderr 一行——不是 check() 丟例外而已。"""
+    import _lib_exitcodes
+
+    def fake(_url, query):
+        if query.startswith("tenant_expected_exporter"):
+            return _declared("east", "west"), None
+        if "mysql_up{" in query:
+            return _up(east="1", west="1"), None
+        return [], None
+
+    monkeypatch.setattr(diagnose, "query_prometheus", fake)
+    monkeypatch.setattr(diagnose, "kubectl_list", mock.Mock(side_effect=AssertionError("no kubectl")))
+    monkeypatch.setattr(sys, "argv", ["diagnose", "t1", "--prometheus", PROM, "--cluster", "north"])
+    with pytest.raises(SystemExit) as exc:
+        _lib_exitcodes.run(diagnose.main)
+    out, err = capsys.readouterr()
+    assert exc.value.code == 2
+    assert out == ""
+    assert len(err.strip().splitlines()) == 1 and "north" in err
 
 
 @pytest.mark.parametrize("declared,up", [
@@ -300,7 +331,7 @@ def test_the_job_matcher_is_the_alerts_whole_matcher():
 
 def test_batch_diagnose_counts_an_absent_cluster_as_an_issue():
     absent, _ = _run(_declared("east", "west"), _up(west="1"))
-    healthy, _ = _run(_declared("east", "west"), _up(east="1", west="1"), pod=None)
+    healthy, _ = _run(_declared("east", "west"), _up(east="1", west="1"))
     healthy["tenant"] = "t2"
     report = batch_diagnose.generate_report([absent, healthy], PROM)
     assert (report["issue_count"], report["healthy_count"]) == (1, 1), report
@@ -325,19 +356,18 @@ def test_batch_suggestion_for_a_named_cluster_points_at_that_clusters_context():
         "t3: Check exporter — kubectl logs -n t3 deploy/mariadb -c exporter --tail=20"], recs
 
 
-def test_batch_text_report_shows_the_softened_pod_check(capsys):
-    """放寬後的租戶在文字報告裡不能只是一行 `+ t1`：要看得到 Pod 檢查只看了目前的
-    kubectl context、而且那裡沒有 Pod。沒放寬的租戶不多這一行。"""
-    softened, _ = _run(_declared("east", "west"), _up(east="1", west="1"), pod=None)
-    with_issue, _ = _run(_declared("east", "west"), _up(west="1"), pod=None)
+def test_batch_text_report_shows_the_pod_check_not_made(capsys):
+    """#4884：跨叢集、沒給 --cluster 的租戶在文字報告裡不能只是一行 `+ t1`：
+    要看得到 Pod 檢查沒有做、怎麼做。單叢集的租戶不多這一行。"""
+    several, _ = _run(_declared("east", "west"), _up(east="1", west="1"))
+    with_issue, _ = _run(_declared("east", "west"), _up(west="1"))
     with_issue["tenant"] = "t2"
-    found, _ = _run(_declared("east", "west"), _up(east="1", west="1"))
-    found["tenant"] = "t3"
+    single, _ = _run(_declared("east"), _up(east="1"))
+    single["tenant"] = "t3"
     batch_diagnose.print_text_report(
-        batch_diagnose.generate_report([softened, with_issue, found], PROM))
+        batch_diagnose.generate_report([several, with_issue, single], PROM))
     lines = capsys.readouterr().out.splitlines()
-    note = ("      note: Pod check covered only the current kubectl context "
-            "and found no Pod there (not counted as an issue)")
+    note = batch_diagnose.POD_CHECK_NOTE
     following = {name: lines[i + 1] for i, line in enumerate(lines)
                  for name in ("t1", "t2", "t3")
                  if line.startswith((f"    + {name}", f"    - {name}"))}
