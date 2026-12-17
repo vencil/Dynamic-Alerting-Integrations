@@ -205,8 +205,11 @@ def test_ci_image_mirror_py_runs_only_after_pyyaml_is_installed():
     """ci_image_mirror.py imports PyYAML; the runner's python3 has none until the
     job installs it. Install amtool first ran ahead of Install dependencies and
     died on `No module named 'yaml'` (#4917). federation_e2e_run.sh brings its own
-    venv, so only direct calls and the runtime scripts' mirror-ref count here."""
-    caller = re.compile(r"ci_image_mirror\.py|(exporter_queries_runtime|exporter_capture_runtime)\.sh")
+    venv, so only direct calls, ci_image_mirror_sync.sh (Image Mirror ran on the
+    runner image's system PyYAML, unpinned, until CodeRabbit flagged it on PR
+    #4923) and the runtime scripts' mirror-ref count here."""
+    caller = re.compile(r"ci_image_mirror(_sync\.sh|\.py)"
+                        r"|(exporter_queries_runtime|exporter_capture_runtime)\.sh")
     seen = 0
     for name, job in _jobs().items():
         installed = False
