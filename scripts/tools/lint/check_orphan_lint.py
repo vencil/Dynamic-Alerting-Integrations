@@ -58,8 +58,12 @@ Why ``scripts/tools/lint/`` is excluded from the referencer set
 ---------------------------------------------------------------
 Lint files routinely mention *other* checks' filenames in their docstrings
 (cross-references, design notes). Counting those prose mentions as "references"
-would mask a dead lint behind a comment. The real cross-script invokers all live in
-``scripts/tools/dx/`` / ``ops/``, so excluding ``lint/`` loses no genuine wiring.
+would mask a dead lint behind a comment. Most cross-script invokers live in
+``scripts/tools/dx/`` / ``ops/``. The one exception is a lint SHELL script that
+runs a check as a step (``mkdocs_strict_check.sh`` runs
+``check_docs_site_loads.py`` on the site it just built, #4918): its calls are
+read too, but only what would execute (``lint_shell_calls`` — comment lines
+dropped), so a prose mention in a lint still rescues nothing.
 
 Allowlist
 ---------
@@ -314,6 +318,23 @@ def registry_reachable(project_root: Path, referencers: list[Path]) -> set[str]:
     return {entries[k] for k in keys}
 
 
+def lint_shell_calls(lint_dir: Path) -> str:
+    """Executable text of the lint dir's own ``*.sh`` scripts.
+
+    A lint shell script can run a check as one of its steps; that is a real
+    invocation. Comments are dropped (``_executable_text``), so a ``.sh`` that
+    only NAMES a check in a comment does not wire it.
+    """
+    chunks: list[str] = []
+    for f in sorted(lint_dir.glob("*.sh")):
+        try:
+            chunks.append(_executable_text(
+                f.read_text(encoding="utf-8", errors="ignore"), f.suffix))
+        except OSError:
+            continue
+    return "\n".join(chunks)
+
+
 def read_corpus(referencers: list[Path]) -> str:
     """Concatenate the text of every referencer file (errors ignored)."""
     chunks: list[str] = []
@@ -385,7 +406,7 @@ def main() -> int:
 
     check_lints = find_check_lints(lint_dir)
     referencers = gather_referencers(project_root, lint_dir)
-    corpus = read_corpus(referencers)
+    corpus = read_corpus(referencers) + "\n" + lint_shell_calls(lint_dir)
     reachable = registry_reachable(project_root, referencers)
     entries = registry_entries(project_root)
     orphans = find_orphans(check_lints, corpus, ALLOWLIST, reachable)
