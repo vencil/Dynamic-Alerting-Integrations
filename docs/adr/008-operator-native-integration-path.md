@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: k8s
 created_at: 2026-04-04
-updated_at: 2026-11-24
+updated_at: 2026-12-16
 ---
 # ADR-008: Operator-Native 整合路徑
 
@@ -22,6 +22,8 @@ updated_at: 2026-11-24
 2026-11-05 修訂：Alertmanager 路由不再產生成 `AlertmanagerConfig` CRD。兩條路徑的路由都由 `generate-routes` 產生；Operator 路徑把產出的 `alertmanager.yaml` 放進 Alertmanager 的 `configSecret`。`operator-generate` 只產 PrometheusRule 與 ServiceMonitor（[#3572](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3572)）。
 
 2026-11-24 修訂：改寫為現行行為。決策不變。
+
+2026-12-16 修訂：`da_assembler` 的監聽模式移除，只剩一次性渲染；日後若在 tenant-api 內嵌監聽，須滿足下方列出的三個條件（[#3318](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3318)）。
 
 ## 決策
 
@@ -112,7 +114,10 @@ Prometheus Operator（kube-prometheus-stack）是 Kubernetes 上部署 Prometheu
 - **threshold-exporter 不 watch 任何 CRD**，只讀 `conf.d/`（SHA-256 比對內容變更後重載）。這讓 exporter 在非 Kubernetes 環境也能跑。
 - **工具只做「讀取 → 轉換 → 輸出」**。`operator-generate` 讀 `rule-packs/`，產出 CRD YAML；不連叢集、不 `kubectl apply`。`generate-routes` 的 `--apply` 是它唯一會改叢集的模式，屬於 ConfigMap 路徑。
 - 新增 Operator 相關工具前，問三件事：會不會改 threshold-exporter 的輸入介面？會不會要 exporter 連 Kubernetes API？是不是只是讀取、轉換、輸出？前兩個是「是」就不做；第三個是「是」才屬於工具鏈。
-- **CRD 原生的自助介面不另立 operator。** `da_assembler`（把 `ThresholdConfig` CR 渲染成 conf.d 檔案的程式，有監聽模式）不列為部署路徑，只留本機除錯用（`make assembler-render`），因為它繞過 CI：CR 宣告的告警會送出指標，CI 卻沒有編譯對應的規則。`ThresholdConfig` CRD 不在 Helm chart 裡，預設不安裝（要手動 `make assembler-install-crd`）；沒裝時套用 `ThresholdConfig` 會被 `kubectl apply` 當場拒絕，不會被靜默接受卻沒人處理。日後客戶明確需要 kubectl 原生介面時，做成 tenant-api 內嵌、可開關的監聽模式，沿用它既有的單一寫入機制（[ADR-023](023-write-plane-single-writer-invariant.md)），不另開元件與發版線；目前沒有實作。
+- **CRD 原生的自助介面不另立 operator。** `da_assembler`（把 `ThresholdConfig` CR 渲染成 conf.d 檔案的程式）不列為部署路徑，只留本機除錯用，因為它繞過 CI：CR 宣告的告警會送出指標，CI 卻沒有編譯對應的規則。它只做一次性渲染：`--render-cr` 渲染一個 CR 檔（`make assembler-render`），`--once` 列出叢集裡的 CR、各渲染一次後結束（用 `--kubeconfig` 或預設 kubeconfig 的身分；在 pod 內執行時用該 pod 的身分）；沒有監聽模式，也不刪已從叢集消失之 CR 的檔——那些檔要手動移除。`ThresholdConfig` CRD 不在 Helm chart 裡，預設不安裝（要手動 `make assembler-install-crd`）；沒裝時套用 `ThresholdConfig` 會被 `kubectl apply` 當場拒絕，不會被靜默接受卻沒人處理。日後客戶明確需要 kubectl 原生介面時，做成 tenant-api 內嵌、可開關的監聽模式，沿用它既有的單一寫入機制（[ADR-023](023-write-plane-single-writer-invariant.md)），不另開元件與發版線；目前沒有實作。這個監聽模式要滿足三個條件，否則 conf.d 會和叢集裡的 CR 悄悄不一致：
+  - **哪些檔可以刪，由一份明確記下的擁有清單決定**（例如記在叢集裡的一個物件上），不由檔頭推定。複製了檔頭的手寫檔、單次渲染的產物、另一個 namespace 同名 CR 的檔，看起來都和自己寫的一樣；只靠檔頭判斷會誤刪它們。kubectl 的 ApplySet 就是為此改成明確的清單。
+  - **定期重新對帳**：每隔一段時間列出全部 CR、把 conf.d 整個對一次，而不只回應事件。只回應事件時，停機期間刪掉的 CR、因 conf.d 當時被拒寫而略過的事件，都不會再被處理。
+  - **watch 收到 410 Gone（記住的 resourceVersion 已過期）時清掉它、重新 list**。410 可能出現在開 watch 的回應，也可能是串流裡的一個 ERROR 事件，兩種都要處理；拿過期的 resourceVersion 重連只會一直失敗。
 
 ## 考慮過的替代方案
 

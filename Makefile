@@ -657,10 +657,9 @@ assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assem
 	@echo "✓ rendered to $(ASSEMBLER_OUTDIR)/"
 
 .PHONY: assembler-install-crd
-assembler-install-crd: ## CRD Assembler: 安裝 ThresholdConfig CRD + RBAC
+assembler-install-crd: ## CRD Assembler: 安裝 ThresholdConfig CRD（不含 RBAC：da-assembler --once 用執行者的 kubeconfig 身分）
 	@kubectl apply -f k8s/crd/thresholdconfig-crd.yaml
-	@kubectl apply -f k8s/crd/assembler-rbac.yaml
-	@echo "✓ CRD + RBAC installed"
+	@echo "✓ CRD installed"
 
 # da-guard（#2115）：validate-config 的 profiles 列經 da-guard 讀 exporter 的答案，
 # 沒有它該列 FAIL、結束碼 2；policy_dsl 列只在有 policy 規則時才讀租戶，那時才同樣
