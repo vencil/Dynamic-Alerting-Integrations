@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""check_eslint_suppressions.py — the portal ESLint ratchets may only go down (#4292, #4404).
+"""check_eslint_suppressions.py — the portal ESLint ratchets may only go down (#4292, #4404, #4887).
 
 The portal's ratcheted ESLint rules (tools/portal/eslint-rules/; which
-rules, and each one's bypass lint-name, is ``ratchet-rules.json`` alone)
-report raw palette classes, hardcoded hex colors, hardcoded px in style
-objects and the saturated error/warning token used as text in the portal
-source.
+rules is ``ratchet-rules.json`` alone) report raw palette classes,
+hardcoded hex colors, hardcoded px in style objects and the saturated
+error/warning token used as text in the portal source.
 ESLint's bulk suppressions (``tools/portal/eslint-suppressions.json``) hold
 the per-file, per-rule counts that are tolerated. ESLint fails a file above
 its count and a file below it (left-over suppressions). What ESLint does not
@@ -20,13 +19,13 @@ the one at the diff base and fails when any file's count of any rule rose.
 * Only the rules in ratchet-rules.json may be bulk-suppressed: any other
   rule in the file is a finding.
 * A rule ratcheted at the base and not at the head (removed, or renamed:
-  a rename is a removal plus an introduction) fails unless the PR body
-  carries the bypass lint-name the BASE's ratchet-rules.json gives it.
+  a rename is a removal plus an introduction) is a note: the
+  ratchet-rules.json diff is where that is reviewed.
 * No suppressions file at the base (the change that introduces it): nothing
-  to compare, exit 0 with a note. A rule not in the base's
-  ratchet-rules.json (the change that introduces that rule; a base without
-  the file ratchets only da/no-tailwind-palette) is its own baseline: its
-  counts and exemptions are listed with a note, not compared.
+  to compare, a note. A rule not in the base's ratchet-rules.json (the
+  change that introduces that rule; a base without the file ratchets only
+  da/no-tailwind-palette) is its own baseline: its counts are listed with a
+  note, not compared.
 * A rise is a note, not a finding, when the file's BASE text, linted with
   this change's rules, already has at least that many reports: the change
   widened the rule and the count is old code under the new rule (#4476).
@@ -35,46 +34,30 @@ A count is one number per file and rule, so removing one report and adding
 another in the same file keeps it. So every changed file is also linted at
 the base and at the head (this change's rules, ESLint's Node API) and its
 reports no directive suppressed are compared per rule by message, as a
-multiset: a message the head has and the base does not FAILS (exit 1), no
-bypass. A message names the value (the class, the hex, the px and its
-property), not the position, so the same value moved within the file is
-not caught (#4476).
+multiset: a message the head has and the base does not FAILS (exit 1). A
+message names the value (the class, the hex, the px and its property), not
+the position, so the same value moved within the file is not caught (#4476).
 
-It also FAILS (exit 1) on every changed file whose exemptions of a rule grew
-against the base: more reports of that rule suppressed by an
-``eslint-disable-next-line da/<rule> -- <reason>`` directive than the base
-text has (as ESLint reports them in ``suppressedMessages``, linting the base
-text and the head text), a new reason for that rule, or a suppressed report
-whose message the base does not have (a value swapped on an exempted line).
-Each such file is
-listed per rule as ``file:line -- reason (N 個)``. Counting reports, not
-directives, catches reports added on an already exempted line, a directive
-moved to a line with more reports, and one directive over a multi-line
-template literal. A renamed file's base text is linted under its old path,
-so a file renamed into the lint scope (from tests/, or from a suffix ESLint
-does not lint) starts from 0. The same value moved between exempted lines
-of one file and rule keeps both the total and the messages and is not
-caught.
+A deliberate line takes ``eslint-disable-next-line da/<rule> -- <reason>``.
+Every report such a directive suppresses, in every file ESLint lints under
+tools/portal (tracked, or untracked and not ignored), is recorded by file,
+rule and message in the directive baseline
+(``tools/portal/eslint-directive-baseline.json``, written by
+``make eslint-suppressions``; the shape of PHPStan's baseline). The tree
+must match it exactly, so it FAILS (exit 1) on a suppressed report the
+baseline does not have (a new directive, more reports on an exempted line,
+a value swapped on one, a file renamed into the lint scope) and on a
+baseline entry no directive suppresses any more. A new exemption is
+reviewed as the directive and the baseline line in the same diff (#4887:
+no PR-description release).
 
-An exemption that is meant to be there is let through by the PR body
-(docs/internal/lint-policy.md §4), read from --pr-body-file or $PR_BODY,
-with the lint-name ratchet-rules.json gives that rule (one per rule, so a
-bypass names the kind of exemption it vouches for):
-
-    bypass-lint: <the rule's "bypass" in ratchet-rules.json>
-    reason: <why these exemptions are legitimate>
-
-A bypass covers only that rule's exemption growth: the listing and the
-reason are printed. A suppressions count that rose still fails.
-
-Exit: 0 nothing grew (or only exemptions / a removed rule, each bypassed), 1 a
-count rose, another rule is suppressed, a ratcheted rule was removed, or a
-rule's exemptions grew without its bypass, 2 no verdict (git, the JSON, ratchet-rules.json, or the directive
-listing failed).
+Exit: 0 nothing grew, 1 a count rose, another rule is suppressed, a new
+report, or the directive baseline is out of step, 2 no verdict (git, a
+JSON file, ratchet-rules.json, or the ESLint listing failed).
 
 Usage:
     python3 scripts/tools/lint/check_eslint_suppressions.py [--diff-base REF]
-        [--pr-body-file PATH]
+    python3 scripts/tools/lint/check_eslint_suppressions.py --write-baseline
 """
 from __future__ import annotations
 
@@ -98,8 +81,6 @@ import _lib_exitcodes  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
 
@@ -112,49 +93,52 @@ SUPPRESSIONS_REL = f"{PORTAL_REL}/eslint-suppressions.json"
 SCOPE_ROOTS = (PORTAL_REL,)
 _RULES_DIR = REPO_ROOT / PORTAL_REL / "eslint-rules"
 LISTER = _RULES_DIR / "list-suppressed-directives.mjs"
-#: The ratcheted rules and each one's bypass lint-name (lint-policy §4).
-#: The working tree's copy: eslint.config.mjs and the lister read the same.
+#: The ratcheted rules. The working tree's copy: eslint.config.mjs and the
+#: lister read the same.
 RATCHET_REL = f"{PORTAL_REL}/eslint-rules/ratchet-rules.json"
 RATCHET_JSON = REPO_ROOT / RATCHET_REL
+#: Every report a directive suppresses, by file, rule and message (#4887).
+BASELINE_REL = f"{PORTAL_REL}/eslint-directive-baseline.json"
 
 Suppressions = Dict[str, Dict[str, int]]
+Baseline = Dict[str, Dict[str, List[str]]]
 
 
 class NoVerdict(Exception):
-    """git, a suppressions file, ratchet-rules.json, or the directive
-    listing failed: exit 2."""
+    """git, a JSON file, ratchet-rules.json, or the ESLint listing failed:
+    exit 2."""
 
 
 #: The ratchet of a base that has no ratchet-rules.json. Historical, not a
 #: second list of today's rules: before #4404 the file did not exist and the
-#: palette rule, with its #4435 bypass name, was the only ratcheted rule. It
-#: keeps a diff against such a base comparing (and guarding the removal of)
-#: the palette rule instead of treating it as introduced.
-LEGACY_RATCHET = {"da/no-tailwind-palette": "palette-exemption"}
+#: palette rule was the only ratcheted rule. It keeps a diff against such a
+#: base comparing the palette rule instead of treating it as introduced.
+LEGACY_RATCHET = frozenset({"da/no-tailwind-palette"})
+
+_RULE = re.compile(r"da/[a-z0-9-]+")
 
 
-def parse_ratchet(raw: str, where: str) -> Dict[str, str]:
-    """``{rule: bypass lint-name}`` from ratchet-rules.json text; NoVerdict
-    when it is not that shape (the lister would refuse it too)."""
+def parse_ratchet(raw: str, where: str, *, at_base: bool = False) -> frozenset:
+    """The rule names from ratchet-rules.json text: ``{"rules": ["da/<name>",
+    ...]}``; NoVerdict when it is not that shape (eslint.config.mjs refuses
+    it too). A base from before #4887 has ``{"rules": {"da/<name>": {"bypass":
+    ...}}}``; ``at_base`` reads its keys."""
     try:
         rules = json.loads(raw).get("rules")
     except (json.JSONDecodeError, AttributeError) as exc:
         raise NoVerdict(f"{where}: {exc}") from exc
-    if not isinstance(rules, dict) or not rules:
-        raise NoVerdict(f"{where}: \"rules\" must be a non-empty object")
-    out: Dict[str, str] = {}
-    for rule, entry in rules.items():
-        bypass = entry.get("bypass") if isinstance(entry, dict) else None
-        if not re.fullmatch(r"da/[a-z0-9-]+", rule) or not isinstance(bypass, str) \
-                or not re.fullmatch(r"[a-z0-9-]+", bypass):
-            raise NoVerdict(f"{where}: {rule!r} needs a da/<name> key and a [a-z0-9-] bypass")
-        out[rule] = bypass
-    if len(set(out.values())) != len(out):
-        raise NoVerdict(f"{where}: two rules share a bypass lint-name")
-    return out
+    if at_base and isinstance(rules, dict):
+        rules = list(rules)
+    if not isinstance(rules, list) or not rules:
+        raise NoVerdict(f"{where}: \"rules\" must be a non-empty list of da/<name>")
+    if not all(isinstance(r, str) and _RULE.fullmatch(r) for r in rules):
+        raise NoVerdict(f"{where}: every rule must be a da/<name> string: {rules!r}")
+    if len(set(rules)) != len(rules):
+        raise NoVerdict(f"{where}: a rule is listed twice")
+    return frozenset(rules)
 
 
-def load_ratchet(path: Path | None = None) -> Dict[str, str]:
+def load_ratchet(path: Path | None = None) -> frozenset:
     """The working tree's ratchet-rules.json (what eslint.config.mjs and the
     lister read)."""
     path = RATCHET_JSON if path is None else path
@@ -232,46 +216,33 @@ def read_base(base: str) -> Suppressions | None:
     return parse_suppressions(raw, f"{base}:{SUPPRESSIONS_REL}")
 
 
-def read_base_rules(base: str) -> Dict[str, str]:
-    """The ratchet at ``base`` (``{rule: bypass lint-name}``): its
-    ratchet-rules.json, or LEGACY_RATCHET when the file is not there. A rule
-    ratcheted at the head but not here is introduced by this change: its
-    counts and exemptions are the baseline being set, so they are listed, not
-    compared. A rule ratcheted here but not at the head is removed (or
-    renamed) by this change: see removed_rules()."""
+def read_base_rules(base: str) -> frozenset:
+    """The rules ratcheted at ``base``: its ratchet-rules.json, or
+    LEGACY_RATCHET when the file is not there. A rule ratcheted at the head
+    but not here is introduced by this change: its counts are the baseline
+    being set, so they are listed, not compared. A rule ratcheted here but
+    not at the head is removed (or renamed) by this change: see
+    removed_rules()."""
     rel = RATCHET_REL
     listed = _git_ok(["ls-tree", "-z", "--name-only", base, "--", rel])
     if not listed.stdout.strip("\0"):
-        return dict(LEGACY_RATCHET)
+        return LEGACY_RATCHET
     shown = _git_ok(["show", f"{base}:{rel}"], binary=True)
     try:
         raw = shown.stdout.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise NoVerdict(f"{base}:{rel}: not UTF-8: {exc}") from exc
-    return parse_ratchet(raw, f"{base}:{rel}")
+    return parse_ratchet(raw, f"{base}:{rel}", at_base=True)
 
 
-def removed_rules(rules: Dict[str, str], base_rules: Dict[str, str], label: str,
-                  pr_body: str | None) -> bool:
+def removed_rules(rules, base_rules, label: str) -> None:
     """A rule ratcheted at the base and not at the head takes its whole
     ratchet with it (its suppressions and directives can then go too), and a
-    rename is a removal plus an introduction. Print each; True when one has no
-    bypass of the lint-name the BASE gives it (the head no longer has one)."""
-    failed = False
+    rename is a removal plus an introduction. Each is a note: the
+    ratchet-rules.json diff is the change a reviewer approves (#4887)."""
     for rule in sorted(set(base_rules) - set(rules)):
-        name = base_rules[rule]
-        print(f"{rule} is ratcheted at {label} but not in {RATCHET_REL}: this change removes "
-              "(or renames) its ratchet.")
-        reason = parse_bypass_tag(pr_body, name)
-        if reason:
-            print(f"⚠️  BYPASSED via PR body (bypass-lint: {name}): {reason}\n"
-                  "   a reviewer must confirm the rule may leave the ratchet.\n")
-            continue
-        failed = True
-        print("✗ removing a ratcheted rule needs, in the PR description "
-              "(docs/internal/lint-policy.md §4):"
-              + bypass_template(name, "why this rule leaves the ratchet"))
-    return failed
+        print(f"note: {rule} is ratcheted at {label} but not in {RATCHET_REL}: this change "
+              "removes (or renames) its ratchet.")
 
 
 def changes(base: str) -> List[Tuple[str, str | None, str | None]]:
@@ -409,15 +380,21 @@ def lint_texts(base: str, chg: List[Tuple[str, str | None, str | None]]) -> Dict
                           "text": _utf8_or_none(shown.stdout)})
     if not any(k["key"].startswith("head:") for k in items):
         return {}
+    return _lint(items)
+
+
+def _lint(items: List[Dict]) -> Dict[str, Dict]:
+    """The lister's result per key for ``[{key, filePath, text}]``;
+    NoVerdict when it did not run or could not parse a text."""
     node = _lib_engine.locate("node")
     if isinstance(node, _lib_engine.NoVerdict):
-        raise NoVerdict(f"{node.reason}; the directive listing did not run")
+        raise NoVerdict(f"{node.reason}; the ESLint listing did not run")
     result = _lib_engine.run(node, "eslint-directives", [str(LISTER)],
                              stdin_text=json.dumps(items), timeout=300,
                              cwd=str(REPO_ROOT / PORTAL_REL),
                              expect={"keys": [i["key"] for i in items]})
     if isinstance(result, _lib_engine.NoVerdict):
-        raise NoVerdict(f"{result.message()}\nthe directive listing did not run")
+        raise NoVerdict(f"{result.message()}\nthe ESLint listing did not run")
     by_key = {r["key"]: r for r in result.data}
     fatal = [f"{k}: {r['fatal']}" for k, r in by_key.items() if r["fatal"]]
     if fatal:
@@ -434,36 +411,6 @@ def _sides(by_key: Dict[str, Dict]):
         path = key[len("head:"):]
         base_r = by_key.get(f"base:{path}")
         yield path, by_key[key], (None if base_r is None or base_r["skipped"] else base_r)
-
-
-def directive_growth(by_key: Dict[str, Dict]) -> List[Dict]:
-    """Changed files whose exemptions of a rule grew against the base: more
-    reports of that rule suppressed by a directive than the base text has, a
-    reason for that rule the base does not have, or a suppressed report the
-    base does not have (by its message: one exempted value swapped for
-    another, #4476) — each a multiset.
-    ``[{path, rule, base, head, entries: [(line, reason, count)]}]``, one per
-    file and rule, entries being every head directive of that file and rule
-    — counting reports, not directives, catches reports added on an already
-    exempted line and one directive covering a multi-line template."""
-    out: List[Dict] = []
-    for path, head_r, base_r in _sides(by_key):
-        head_all = head_r["directives"]
-        base_all = [] if base_r is None else base_r["directives"]
-        for rule in sorted({d["rule"] for d in head_all}):
-            head_d = [d for d in head_all if d["rule"] == rule]
-            base_d = [d for d in base_all if d["rule"] == rule]
-            head_n = sum(d["count"] for d in head_d)
-            base_n = sum(d["count"] for d in base_d)
-            new_reason = Counter(d["reason"] for d in head_d) - Counter(d["reason"] for d in base_d)
-            new_value = (Counter(m for d in head_d for m in d["messages"])
-                         - Counter(m for d in base_d for m in d["messages"]))
-            if head_n > base_n or new_reason or new_value:
-                out.append({"path": path, "rule": rule, "base": base_n, "head": head_n,
-                            "entries": [(d["line"], d["reason"], d["count"])
-                                        for d in sorted(head_d, key=lambda d: d["line"])],
-                            "new": sorted(new_value.elements())})
-    return out
 
 
 def new_reports(by_key: Dict[str, Dict], base_rules) -> List[str]:
@@ -495,66 +442,108 @@ def base_report_counts(by_key: Dict[str, Dict]) -> Dict[str, Counter]:
     return out
 
 
-def list_directives(base: str, chg: List[Tuple[str, str | None, str | None]]) -> List[Dict]:
-    """directive_growth() of the changed files (see lint_texts)."""
-    return directive_growth(lint_texts(base, chg))
+def tree_files() -> List[str]:
+    """Every file under tools/portal a commit could carry (tracked, or
+    untracked and not ignored) that is there in the working tree. Which of
+    them ESLint lints is the lister's answer, not decided here."""
+    proc = _git_ok(["ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                    "--", *SCOPE_ROOTS])
+    return sorted({p for p in proc.stdout.split("\0") if p and (REPO_ROOT / p).is_file()})
 
 
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
+def tree_exemptions() -> Baseline:
+    """``{portal path: {rule: [message, ...]}}``: every report of a ratcheted
+    rule an ``eslint-disable-next-line`` directive suppresses, in every file
+    of tree_files() ESLint lints, messages sorted (a multiset)."""
+    items = []
+    for rel in tree_files():
         try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
-def _report_exemptions(added: List[Dict], rules: Dict[str, str], base_rules,
-                       label: str, pr_body: str | None) -> bool:
-    """Print each rule's exemption growth; True when a rule's growth has no
-    bypass of its own lint-name in the PR body. A rule not ratcheted at the
-    base is introduced by this change: its exemptions are listed as the
-    baseline and do not fail."""
-    failed = False
-    for rule in sorted({a["rule"] for a in added}):
-        grown = [a for a in added if a["rule"] == rule]
-        name = rules.get(rule)
-        print(f"{rule} reports suppressed by directives grew against {label}:")
-        for entry in grown:
-            print(f"  {entry['path']}: {entry['base']} -> {entry['head']} suppressed")
-            for line, reason, count in entry["entries"]:
-                print(f"    {entry['path']}:{line}  -- {reason} ({count} 個)")
-            for message in entry.get("new", []):
-                print(f"    not exempted at the base: {message}")
-        if rule not in base_rules:
-            print(f"\nnote: {rule} is not ratcheted at {label} (this change introduces it);\n"
-                  "   the exemptions above are its baseline. A reviewer must confirm each one.\n")
+            raw = (REPO_ROOT / rel).read_bytes()
+        except OSError as exc:
+            raise NoVerdict(f"cannot read {rel}: {exc}") from exc
+        items.append({"key": rel, "filePath": _portal_key(rel), "text": _utf8_or_none(raw)})
+    out: Baseline = {}
+    if not items:
+        return out
+    for rel, r in sorted(_lint(items).items()):
+        if r["skipped"]:
             continue
-        bypass_reason = parse_bypass_tag(pr_body, name) if name else None
-        if bypass_reason:
-            print(f"\n⚠️  BYPASSED via PR body (bypass-lint: {name}): {bypass_reason}\n"
-                  f"   {len(grown)} file(s) above are author-acknowledged; a reviewer must "
-                  "confirm each exemption.")
-        else:
-            failed = True
-            print(f"\n✗ {len(grown)} file(s) with more {rule} exemptions than {label}.\n"
-                  "Use a --da-* token instead. If the exemption is deliberate, add to the\n"
-                  "PR description (docs/internal/lint-policy.md §4):"
-                  + bypass_template(name, "why these exemptions are legitimate"))
-        print()
-    return failed
+        for d in r["directives"]:
+            out.setdefault(_portal_key(rel), {}).setdefault(d["rule"], []).extend(d["messages"])
+    for rules in out.values():
+        for msgs in rules.values():
+            msgs.sort()
+    return out
+
+
+def render_baseline(tree: Baseline) -> str:
+    return json.dumps(tree, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def read_baseline(path: Path | None = None) -> Baseline:
+    """The directive baseline; NoVerdict when it is missing or not
+    ``{path: {rule: [message, ...]}}``."""
+    path = REPO_ROOT / BASELINE_REL if path is None else path
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise NoVerdict(f"{BASELINE_REL} is missing: run `make eslint-suppressions`") from exc
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise NoVerdict(f"cannot read {BASELINE_REL}: {exc}") from exc
+    if not (isinstance(data, dict)
+            and all(isinstance(k, str) and isinstance(rules, dict) and rules
+                    and all(isinstance(r, str) and isinstance(m, list) and m
+                            and all(isinstance(x, str) for x in m)
+                            for r, m in rules.items())
+                    for k, rules in data.items())):
+        raise NoVerdict(f"{BASELINE_REL}: not an object of {{path: {{rule: [message, ...]}}}}")
+    return data
+
+
+def baseline_findings(tree: Baseline, baseline: Baseline) -> List[str]:
+    """One line per suppressed report the baseline does not record, and per
+    baseline entry no directive suppresses (both by file, rule and
+    message, as a multiset)."""
+    out: List[str] = []
+    for path in sorted(set(tree) | set(baseline)):
+        have, want = tree.get(path, {}), baseline.get(path, {})
+        for rule in sorted(set(have) | set(want)):
+            h, w = Counter(have.get(rule, [])), Counter(want.get(rule, []))
+            for m in sorted((h - w).elements()):
+                out.append(f"{path}: {rule} exempted by a directive, not in the baseline: {m}")
+            for m in sorted((w - h).elements()):
+                out.append(f"{path}: {rule} in the baseline, no directive exempts it: {m}")
+    return out
+
+
+def _report_baseline(drift: List[str]) -> None:
+    for line in drift:
+        print(f"  {line}")
+    print(f"\n✗ {len(drift)} directive exemption(s) out of step with {BASELINE_REL}.\n"
+          "A deliberate `// eslint-disable-next-line da/<rule> -- <reason>` is recorded there:\n"
+          "run `make eslint-suppressions` and commit the baseline with the directive, so the\n"
+          "exemption is reviewed in the diff (#4887; ADR-013). Untracked files that git\n"
+          "does not ignore count too: commit them with the baseline, or the check fails in CI.\n")
 
 
 def main(argv: List[str] | None = None) -> int:
     parser = _lib_exitcodes.ToolArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--diff-base", default=None,
                         help="Base ref (default: LINT_DIFF_BASE / GITHUB_BASE_REF / origin/main merge base).")
-    parser.add_argument("--pr-body-file", default=None,
-                        help="File holding the PR body (default: $PR_BODY); a "
-                             "`bypass-lint: <rule's lint-name>` block there (ratchet-rules.json) "
-                             "lets that rule's exemption growth through.")
+    parser.add_argument("--write-baseline", action="store_true",
+                        help=f"Rewrite {BASELINE_REL} from the working tree and exit "
+                             "(make eslint-suppressions).")
     args = parser.parse_args(argv)
+
+    if args.write_baseline:
+        try:
+            text = render_baseline(tree_exemptions())
+            (REPO_ROOT / BASELINE_REL).write_text(text, encoding="utf-8", newline="\n")
+        except (NoVerdict, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        print(f"wrote {BASELINE_REL}")
+        return EXIT_OK
 
     try:
         base, label = resolve_diff_base_labeled(args.diff_base)
@@ -566,6 +555,7 @@ def main(argv: List[str] | None = None) -> int:
         base_rules = read_base_rules(base)
         head = read_head()
         base_supp = read_base(base)
+        drift = baseline_findings(tree_exemptions(), read_baseline())
         chg = changes(base)
         renames = {_portal_key(new): _portal_key(old)
                    for status, old, new in chg if status == "R" and old and new}
@@ -585,21 +575,19 @@ def main(argv: List[str] | None = None) -> int:
             # Not at the base (an untracked file): nothing to excuse the rise with.
             extra_chg.append(("M", p, p) if at_base else ("A", None, p))
         by_key = lint_texts(base, chg + extra_chg)
-        added = directive_growth(by_key)
         reports = new_reports(by_key, base_rules)
     except NoVerdict as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    pr_body = _read_pr_body(args.pr_body_file)
-    exemptions_fail = bool(added) and _report_exemptions(
-        added, rules, base_rules, label, pr_body)
-    exemptions_fail = removed_rules(rules, base_rules, label, pr_body) or exemptions_fail
+    removed_rules(rules, base_rules, label)
+    if drift:
+        _report_baseline(drift)
 
     if base_supp is None:
         print(f"note: {SUPPRESSIONS_REL} does not exist at {label}; nothing to compare "
               "(the change that introduces it).")
-        return EXIT_VIOLATION if exemptions_fail else EXIT_OK
+        return EXIT_VIOLATION if drift else EXIT_OK
 
     notes: List[str] = []
     findings = compare(head, base_supp, renames, rules, base_rules,
@@ -617,15 +605,15 @@ def main(argv: List[str] | None = None) -> int:
     totals = ", ".join(f"{r} {sum(c.get(r, 0) for c in head.values())}" for r in sorted(rules))
     if not findings:
         print(f"✓ ESLint suppressions: no file above {label} ({totals}).")
-        return EXIT_VIOLATION if exemptions_fail else EXIT_OK
+        return EXIT_VIOLATION if drift else EXIT_OK
     for line in findings:
         print(f"  {line}")
     print(f"\n✗ {len(findings)} ESLint suppression finding(s) against {label}.\n"
           "New reports are blocked: use a --da-* token, or\n"
           "`// eslint-disable-next-line da/<rule> -- <reason>` on a deliberate line\n"
-          "(with that rule's `bypass-lint:` name from ratchet-rules.json in the PR body,\n"
-          "docs/internal/lint-policy.md §4). Do not absorb them with `--suppress-rule`;\n"
-          "after a rename, re-run `make eslint-suppressions` (the old key maps to the new one here).")
+          f"(recorded in {BASELINE_REL} by `make eslint-suppressions`). Do not absorb\n"
+          "them with `--suppress-rule`; after a rename, re-run `make eslint-suppressions`\n"
+          "(the old key maps to the new one here).")
     return EXIT_VIOLATION
 
 

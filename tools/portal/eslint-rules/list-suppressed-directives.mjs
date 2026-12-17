@@ -31,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { loadRatchetRules } from './index.js';
 
 const PORTAL = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const RULES = new Set(Object.keys(loadRatchetRules()));
+const RULES = new Set(loadRatchetRules());
 
 let ESLint;
 try {

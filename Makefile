@@ -1244,21 +1244,23 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 # and may only go down.
 # 同樣的兩步由 pre-commit 的 portal-eslint / eslint-suppressions-diff 執行（CI Lint job 逐條列出）。
 .PHONY: lint-portal-eslint
-lint-portal-eslint: portal-deps ## portal design-token ESLint ratchet：ESLint（新增或殘留 suppressions 都擋）＋ 每條規則的 suppressions 對 diff base 不得上升
+lint-portal-eslint: portal-deps ## portal design-token ESLint ratchet：ESLint（新增或殘留 suppressions 都擋）＋ 每條規則的 suppressions 對 diff base 不得上升 ＋ 豁免指令與 baseline 一致
 	@cd tools/portal && npx --no-install eslint .
 	@python3 scripts/tools/lint/check_eslint_suppressions.py
 
 # 遷掉違規、刪檔或改名後重寫 suppressions：先 prune（rc 1 代表還有未 suppress 的報告，
 # 例如改名後的新路徑，交給下一步），再對 ratchet-rules.json 每條規則 --suppress-rule 補上。
-# 新增的違規也會被這一步吸收，所以最後跑 diff 檢查：任一檔任一規則高於 diff base 即 rc 1；
-# 被豁免指令壓住的報告數上升也是 rc 1（放行：PR_BODY 帶該規則的 `bypass-lint:` 區塊，名稱見
-# ratchet-rules.json 與 ADR-013）。ESLint 寫出的檔沒有結尾換行，補上以免 file-hygiene 每次都改它。
+# 新增的違規也會被這一步吸收，所以最後跑 diff 檢查：任一檔任一規則高於 diff base 即 rc 1。
+# 同時重寫 eslint-directive-baseline.json：每個 `eslint-disable-next-line da/<規則> -- <理由>`
+# 壓住的報告都記在裡面，新增的豁免與這份檔的那幾行在同一個 diff 裡審（#4887、ADR-013）。
+# ESLint 寫出的檔沒有結尾換行，補上以免 file-hygiene 每次都改它。
 .PHONY: eslint-suppressions
-eslint-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress），再跑 diff 檢查
+eslint-suppressions: portal-deps ## 重寫 tools/portal/eslint-suppressions.json（prune ＋ re-suppress）與豁免指令 baseline，再跑 diff 檢查
 	@cd tools/portal && { npx --no-install eslint . --prune-suppressions >/dev/null; rc=$$?; [ $$rc -le 1 ] || exit $$rc; } \
-		&& flags=$$(node -p "Object.keys(require('./eslint-rules/ratchet-rules.json').rules).map((r) => '--suppress-rule ' + r).join(' ')") \
+		&& flags=$$(node -p "require('./eslint-rules/ratchet-rules.json').rules.map((r) => '--suppress-rule ' + r).join(' ')") \
 		&& npx --no-install eslint . $$flags \
 		&& node -e "const f='eslint-suppressions.json',fs=require('fs'),t=fs.readFileSync(f,'utf8');if(!t.endsWith('\\n'))fs.writeFileSync(f,t+'\\n')"
+	@python3 scripts/tools/lint/check_eslint_suppressions.py --write-baseline
 	@python3 scripts/tools/lint/check_eslint_suppressions.py
 
 .PHONY: lint-new-script

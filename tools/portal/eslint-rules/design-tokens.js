@@ -36,7 +36,8 @@
  * Every report is one count in ESLint's bulk suppressions; a deliberate line
  * takes `// eslint-disable-next-line da/<rule> -- <reason>` (the only
  * directive form the config allows), which the suppressions diff check
- * counts and lets through only with a PR-body bypass (ratchet-rules.json).
+ * holds to eslint-directive-baseline.json (#4887): a new one is reviewed as
+ * the directive and its baseline line in the same diff.
  */
 
 // ---------------------------------------------------------------- shared
