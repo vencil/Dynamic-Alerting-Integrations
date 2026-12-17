@@ -684,6 +684,20 @@ jobs:
           sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
           promtool --version
 
+      # #4929: the promtool above is the version we SHIP; this one is the oldest
+      # Prometheus a BYO user may run (scripts/ops/prometheus-floor.env, the
+      # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
+      # is keyed on a fixed version and a hit on it is never re-saved.
+      - name: Cache pinned binary downloads (Prometheus BYO floor)
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/vibe-dl-prometheus-floor
+          key: ${{ runner.os }}-vibe-dl-prometheus-floor-${{ hashFiles('scripts/ops/prometheus-floor.env') }}
+
+      # The script's default download dir is the cached path above.
+      - name: Rule packs load on the BYO Prometheus floor (#4929)
+        run: bash scripts/ops/check_rulepacks_prometheus_floor.sh
+
       # Empty-glob guard mirrors "Run ops shell tests" below: without it the
       # loop runs zero times and the step exits 0, so renaming/moving the
       # fixtures would delete the entire alert firing-contract gate silently.
