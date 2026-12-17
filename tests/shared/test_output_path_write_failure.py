@@ -1198,6 +1198,15 @@ ROWS: list[Row] = [
       readers=lambda c, out: [Reader("../ops/file_race_report.py",
                                      ["--frags-dir", str(out.parent), "--expected-modules", "m"])],
       shapes=("parent_is_file", "target_is_dir")),
+    # #4917: the compose override federation_e2e_run.sh hands to docker compose,
+    # which loads it whole (EXTERNAL_READERS).
+    R("../ops/ci_image_mirror.py", "OUT", "file", "artifact",
+      lambda c, out: ["compose-override",
+                      str(REPO_ROOT / "tests" / "federation-e2e" / "docker-compose.yml"), str(out)],
+      reach="the in-repo federation compose file; with CI_IMAGE_MIRROR unset it writes "
+            "`services: {}`; offline",
+      out_name="mirror-compose.yml",
+      env=lambda c: {"CI_IMAGE_MIRROR": ""}),
     # A conf.d file: a repo artifact (#3535); the rerun reads it back.
     R("../ops/inject_default_key.py", "PATH", "file", "artifact",
       lambda c, out: [str(out), "bench_trigger", "50"],
@@ -2184,6 +2193,9 @@ EXTERNAL_READERS: dict[Key, str] = {
     ("lint/trufflehog_to_sarif.py", "--output"):
         "github/codeql-action/upload-sarif uploads it whole to Code Scanning "
         "(secret-scan.yml; owner 2026-11-28)",
+    ("../ops/ci_image_mirror.py", "OUT"):
+        "docker compose loads it whole as an override file (`-f`, "
+        "scripts/ops/federation_e2e_run.sh; #4917, owner 2026-12-17)",
 }
 
 

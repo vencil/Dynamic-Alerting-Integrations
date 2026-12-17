@@ -16,12 +16,16 @@ version passes every scenario. That is the failure mode this module exists for:
 Federation E2E kept certifying ADR-020's request path against binaries we do not
 ship, and reported success while doing it.
 
+The compose refs carry the deployed digest as well (#4917): CI pulls them from
+its GHCR mirror by digest, and comparing `repo:tag@digest` whole means a copied
+digest cannot rot unseen.
+
 WHY THE FIX IS NOT "ADD IT TO RENOVATE". The three image customManagers in
 renovate.json glob `helm/**`, `k8s/**` and the scan-matrix workflow only, and
-their matchStrings are anchored on an `@sha256:` digest — these refs are
-deliberately tag-only, so even widening the globs would not match. Widening is
-actively WRONG besides: `test_coverage_is_complete_and_exact` asserts Renovate
-covers EXACTLY the 15 #902 L2 deploy refs, and
+their matchStrings are anchored on an `@sha256:` digest in those files' own
+shapes. Widening the globs is actively WRONG besides:
+`test_coverage_is_complete_and_exact` asserts Renovate covers EXACTLY the 15
+#902 L2 deploy refs, and
 `test_scan_matrix_and_deploy_refs_share_depnames` chains that same set to the
 nightly CVE scan matrix. Pulling a test fixture in would either break both tests
 or drag an e2e-only image into the production supply-chain scan matrix. The
@@ -57,27 +61,29 @@ def _compose_services() -> dict:
     return yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"]
 
 
+def _pinned(image: dict) -> str:
+    return f"{image['repository']}:{image['tag']}@{image['digest']}"
+
+
 def _chart_image(values_path: Path) -> str:
-    """`repository:tag` from a chart's values.yaml (digest deliberately dropped)."""
-    image = yaml.safe_load(values_path.read_text(encoding="utf-8"))["image"]
-    return f"{image['repository']}:{image['tag']}"
+    """`repository:tag@digest` from a chart's values.yaml."""
+    return _pinned(yaml.safe_load(values_path.read_text(encoding="utf-8"))["image"])
 
 
 def _gateway_audit_metrics_image() -> str:
-    """`repository:tag` of the gateway chart's audit-metrics sidecar (#1278 D1)."""
-    image = yaml.safe_load(GATEWAY_CHART_VALUES.read_text(encoding="utf-8"))["auditLog"]["metrics"]["image"]
-    return f"{image['repository']}:{image['tag']}"
+    """`repository:tag@digest` of the gateway chart's audit-metrics sidecar (#1278 D1)."""
+    return _pinned(yaml.safe_load(GATEWAY_CHART_VALUES.read_text(encoding="utf-8"))["auditLog"]["metrics"]["image"])
 
 
 def _manifest_image(manifest_path: Path, container: str) -> str:
-    """`repository:tag` for one container in a k8s Deployment, digest stripped."""
+    """`repository:tag@digest` for one container in a k8s Deployment."""
     for doc in yaml.safe_load_all(manifest_path.read_text(encoding="utf-8")):
         if not doc:
             continue
         spec = doc.get("spec", {}).get("template", {}).get("spec", {}) or {}
         for c in spec.get("containers", []) or []:
             if c["name"] == container:
-                return c["image"].split("@", 1)[0]
+                return c["image"]
     raise AssertionError(f"container {container!r} not found in {manifest_path.name}")
 
 
@@ -101,15 +107,17 @@ def test_compose_image_matches_deploy_sot(service: str) -> None:
     )
 
 
-@pytest.mark.parametrize("service", sorted(MIRRORED))
-def test_compose_image_stays_tag_only(service: str) -> None:
-    """No digest here on purpose — a pinned fixture digest would rot invisibly.
-
-    The deploy side pins digests (#902 L2, authoritative over the tag). Copying
-    one into the fixture would make `image:` disagree with the `repository:tag`
-    form compared above, and a stale fixture digest still pulls and still passes.
-    """
-    assert "@sha256:" not in _compose_services()[service]["image"]
+def test_every_compose_image_is_pinned_by_digest() -> None:
+    """CI pulls these from its GHCR mirror by digest (#4917): a tag alone could
+    be other bytes there than on Docker Hub. A mirrored service carries the
+    deploy digest (compared whole above, so it cannot rot); a test double its
+    own."""
+    for compose in (COMPOSE, COMPOSE.with_name("victorialogs-compose.yml")):
+        services = yaml.safe_load(compose.read_text(encoding="utf-8"))["services"]
+        for name, svc in services.items():
+            if "image" in svc:
+                assert re.search(r"@sha256:[0-9a-f]{64}$", svc["image"]), (
+                    f"{compose.name}: {name} image {svc['image']} has no digest")
 
 
 def test_every_compose_service_is_classified() -> None:

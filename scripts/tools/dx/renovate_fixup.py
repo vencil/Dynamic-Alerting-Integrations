@@ -12,7 +12,7 @@ until someone writes them by hand (#3713 was the last instance):
   2. tests/oauth2-proxy/go.mod — the oauth2-proxy library must be the version
      of the oauth2-proxy image the platform deploys (TestLibraryVersionIsTheChartImage); tests/**
      is in Renovate's ignorePaths.
-  3. tests/federation-e2e/docker-compose.yml — tag-only mirrors of deployed
+  3. tests/federation-e2e/docker-compose.yml — `tag@digest` copies of deployed
      images (tests/ops/test_federation_e2e_mirrors_deploy_sot.py); same reason.
      try-local/docker-compose.yaml — every third-party image it pulls must be
      a `repo:tag` the nightly scan matrix carries
@@ -115,8 +115,9 @@ def _yaml(path: Path):
 
 # ── deploy SoT ──────────────────────────────────────────────────────────────
 
-def deployed_tags(repo: Path) -> dict[str, str]:
-    """Image repo -> tag the platform deploys (digest dropped).
+def deployed_refs(repo: Path) -> dict[str, str]:
+    """Image repo -> `tag@digest` the platform deploys (`tag` alone for a ref
+    with no digest).
 
     The deploy refs are read by check_image_refs_resolve.discover_refs(), as
     kubectl / Helm read them (da-crdecode, ADR-036 §12) — the same reading
@@ -136,11 +137,13 @@ def deployed_tags(repo: Path) -> dict[str, str]:
                          "(its message is above; `make renovate-fixup` builds da-crdecode)") from exc
     out: dict[str, str] = {}
     for ref in sorted(refs):
-        image, _, tag = ref.split("@", 1)[0].rpartition(":")
-        if image in out and out[image] != tag:
-            raise FixupError(f"{image} is deployed at two tags ({out[image]}, {tag}); "
+        name, at, digest = ref.partition("@")
+        image, _, tag = name.rpartition(":")
+        pinned = f"{tag}{at}{digest}"
+        if image in out and out[image] != pinned:
+            raise FixupError(f"{image} is deployed at two refs ({out[image]}, {pinned}); "
                              "reconcile helm/ and k8s/ first")
-        out[image] = tag
+        out[image] = pinned
     return out
 
 
@@ -161,16 +164,18 @@ def proxy_library_version(go_mod: str) -> str:
 
 def federation_plan(compose: dict, deployed: dict[str, str]) -> dict[str, tuple[str, str]]:
     """federation-e2e service -> (old ref, new ref) for each image the platform
-    also deploys, at a tag other than the deployed one. Images the platform does
-    not deploy (test doubles) are left alone. The refs stay tag-only.
+    also deploys, at a `tag@digest` other than the deployed one (*deployed* is
+    `deployed_refs`). Images the platform does not deploy (test doubles) are
+    left alone. The refs carry the deployed digest: CI pulls them from its GHCR
+    mirror by digest (#4917).
     """
     plan: dict[str, tuple[str, str]] = {}
     for name, svc in (compose.get("services") or {}).items():
         if not isinstance(svc, dict) or not isinstance(svc.get("image"), str):
             continue
-        ref = svc["image"].strip().split("@", 1)[0]
-        image, _, tag = ref.rpartition(":")
-        if image in deployed and deployed[image] != tag:
+        ref = svc["image"].strip()
+        image = ref.split("@", 1)[0].rpartition(":")[0]
+        if image in deployed and ref != f"{image}:{deployed[image]}":
             plan[name] = (ref, f"{image}:{deployed[image]}")
     return plan
 
@@ -387,14 +392,15 @@ def main() -> int:
         print(f"STEP 1/5: {DA_READ_DIR} go mod tidy")
         if not args.dry_run:
             _run(["go", "mod", "tidy"], repo / DA_READ_DIR, _GO_TIMEOUT_S)
-        deployed = deployed_tags(repo)
+        refs = deployed_refs(repo)
+        deployed = {image: ref.split("@", 1)[0] for image, ref in refs.items()}
         print("STEP 2/5: oauth2-proxy library = deployed oauth2-proxy image")
         fix_proxy_library(repo, deployed, args.dry_run)
         print("STEP 3/5: federation-e2e compose = deployed images; try-local = scan matrix tags")
         # Both compose files are computed before either is written (#3981),
         # and both judged writable before the first is (#4250): a read-only
         # try-local compose no longer leaves the federation one rewritten.
-        writes = [fix_federation_compose(repo, deployed, args.dry_run),
+        writes = [fix_federation_compose(repo, refs, args.dry_run),
                   fix_trylocal_compose(repo, args.dry_run)]
         write_repo_artifacts([w for w in writes if w is not None])
         print("STEP 4/5: make platform-data")

@@ -95,6 +95,8 @@ NOT_ENGINES: dict[str, str] = {
     "npm": "package installer, not a verdict engine (lint_jsx_babel installed "
            "@babel/standalone with it until #3669; no caller left)",
     "openssl": "key generation (federation_keygen), not a lint verdict",
+    "crane": "registry transport for the CI image mirror (ci_image_mirror sync, "
+             "#4917); the digest it reads is compared with the pin, not a lint verdict",
     "cosign": "image signing in release_publish (run through its RUN seam), not a "
               "lint verdict",
     "pre-commit": "fuse_plumbing_commit only probes `--version` to know git's hook can "
