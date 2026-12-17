@@ -27,11 +27,9 @@ from da_assembler import (  # noqa: E402
     _rendered_sha256,
     _signal_handler,
     reconcile_one,
-    remove_rendered,
     render_cr_file,
     render_cr_files,
     render_entries,
-    rendered_paths,
     run_once,
     update_cr_status,
     write_rendered,
@@ -135,8 +133,8 @@ class TestOutputFilename:
         """租戶檔是 `<name>/<name>.yaml`（#3671），CR 的路徑都在它的目錄下。"""
         cr = _make_cr(name="payment-db")
         assert _output_filename(cr) == "payment-db/payment-db.yaml"
-        assert rendered_paths(cr) == ["payment-db/payment-db.yaml",
-                                      "payment-db/_defaults.yaml", "payment-db.yaml"]
+        assert [e["path"] for e in render_entries(cr)] == [
+            "payment-db/payment-db.yaml", "payment-db/_defaults.yaml", "payment-db.yaml"]
 
     @pytest.mark.parametrize("metadata", [
         pytest.param({}, id="missing"),
@@ -247,7 +245,7 @@ class TestWriteRendered:
 
     def test_the_controller_never_exits_on_a_refusal(self, tmp_path):
         """controller（cli=False）走 write_all：拒寫是例外，不是 sys.exit——
-        長跑的 watch 迴圈接得住、記在 CR status。會讓本測試轉紅的改動：
+        `--once` 接得住、記在 CR status、繼續下一個 CR。會讓本測試轉紅的改動：
         controller 也改用 write_all_or_exit。"""
         import _lib_confedit
         from _platform_fs import symlink_or_skip
@@ -271,48 +269,6 @@ class TestWriteRendered:
         assert exc.value.code == EXIT_CALLER_ERROR
         err = capsys.readouterr().err
         assert "da_assembler: ERROR: test/test.yaml: " in err and "nothing was written" in err, err
-
-
-class TestRemoveRendered:
-    """remove_rendered() 測試：CR 刪除時一批刪掉它的每個路徑（`rendered_paths`）。"""
-
-    def test_removes_every_path_of_the_cr(self, tmp_path):
-        """租戶檔、它目錄的 `_defaults.yaml`、舊版面的 `<name>.yaml` 一起刪。"""
-        (tmp_path / "test").mkdir()
-        made = [tmp_path / "test" / "test.yaml", tmp_path / "test.yaml"]
-        for p in made:
-            p.write_text("tenants: {}\n", encoding="utf-8")
-        (tmp_path / "test" / "_defaults.yaml").write_text("defaults: {}\n", encoding="utf-8")
-        assert remove_rendered(tmp_path, rendered_paths(_make_cr(name="test")))
-        assert not any(p.exists() for p in made)
-        assert not (tmp_path / "test" / "_defaults.yaml").exists()
-
-    def test_nonexistent_noop(self):
-        """測試不存在的檔案不執行操作。"""
-        with tempfile.TemporaryDirectory() as d:
-            removed = remove_rendered(Path(d), ["nonexistent.yaml"])
-            assert not removed
-
-    def test_dry_run(self):
-        """測試乾執行模式不刪除檔案。"""
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "test.yaml"
-            p.write_text("tenants:\n  t1: {}\n", encoding="utf-8")
-            removed = remove_rendered(Path(d), ["test.yaml"], dry_run=True)
-            assert removed
-            assert p.exists()  # not actually deleted
-
-    def test_a_missing_config_dir_removes_nothing(self, tmp_path):
-        assert remove_rendered(tmp_path / "none", ["test.yaml"]) is False
-
-    def test_a_refused_delete_raises_and_keeps_the_file(self, tmp_path):
-        """da-guard 拒刪（讀不了的檔）就是例外、檔案原樣——由 watch 迴圈記 log。"""
-        import _lib_confedit
-        p = tmp_path / "test.yaml"
-        p.write_text("not: [a mapping\n", encoding="utf-8")
-        with pytest.raises(_lib_confedit.EditsRefused):
-            remove_rendered(tmp_path, ["test.yaml"])
-        assert p.exists()
 
 
 class TestContentSha256:
@@ -2115,17 +2071,109 @@ class TestRenderCrDecoder:
 
 
 class TestSignalHandler:
-    """_signal_handler() 測試。"""
+    """`--once` 收到訊號：寫完手上這個 CR 就停，不再 reconcile 下一個（#3318
+    之前旗標只有 watch 迴圈讀，`--once` 收到訊號仍跑完全部）。"""
 
-    def test_sets_shutdown_flag(self):
-        import da_assembler
-        original = da_assembler._shutdown
-        try:
-            da_assembler._shutdown = False
+    def test_records_the_signal(self, monkeypatch):
+        monkeypatch.setattr(da_assembler, "_shutdown", None)
+        _signal_handler(15, None)
+        assert da_assembler._shutdown == 15
+
+    def test_once_stops_before_the_next_cr(self, tmp_path, monkeypatch, caplog):
+        monkeypatch.setattr(da_assembler, "_shutdown", None)
+        real = da_assembler.reconcile_one
+
+        def first_then_signal(cr, *a, **k):
+            real(cr, *a, **k)
             _signal_handler(15, None)
-            assert da_assembler._shutdown is True
+        monkeypatch.setattr(da_assembler, "reconcile_one", first_then_signal)
+        api = _listing_api([_make_cr(name=f"sig-{i}") for i in range(3)])
+        with caplog.at_level("WARNING", logger="da-assembler"):
+            run_once(api, tmp_path)
+        assert (tmp_path / "sig-0" / "sig-0.yaml").is_file()
+        assert not (tmp_path / "sig-1").exists() and not (tmp_path / "sig-2").exists()
+        assert "2 of 3 ThresholdConfig resource(s) not reconciled" in caplog.text
+
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX signals")
+    def test_once_ends_by_the_signal(self, tmp_path):
+        """子行程實測：`--once` 在 list 期間收到 SIGTERM，list 回來後不寫任何
+        CR，行程以 SIGTERM 結束（rc -15，不是 0）。會讓本測試轉紅的改動：拿掉
+        `main` 結尾的 `_die_by_signal`。"""
+        import signal
+        fake = tmp_path / "fake"
+        (fake / "kubernetes").mkdir(parents=True)
+        marker = tmp_path / "listing"
+        (fake / "kubernetes" / "__init__.py").write_text(
+            "import pathlib, time, types\n"
+            "class _Cfg:\n"
+            "    class ConfigException(Exception): pass\n"
+            "    @staticmethod\n"
+            "    def load_kube_config(**kw): pass\n"
+            "    @staticmethod\n"
+            "    def load_incluster_config(): raise _Cfg.ConfigException()\n"
+            "config = _Cfg\n"
+            "class _Api:\n"
+            "    def list_cluster_custom_object(self, *a):\n"
+            f"        pathlib.Path({str(marker)!r}).write_text('x')\n"
+            "        time.sleep(2)\n"
+            "        cr = {'metadata': {'name': 'n%d' % 0, 'namespace': 'ns'},\n"
+            "              'spec': {'tenants': {'t1': {}}}}\n"
+            "        return {'items': [cr]}\n"
+            "    def patch_namespaced_custom_object_status(self, *a, **k): pass\n"
+            "client = types.SimpleNamespace(CustomObjectsApi=_Api)\n",
+            encoding="utf-8")
+        out_dir = tmp_path / "out"
+        env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+            [str(fake), os.environ.get("PYTHONPATH", "")]))
+        proc = subprocess.Popen(
+            [sys.executable, str(_ASSEMBLER), "--config-dir", str(out_dir), "--once"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+            encoding="utf-8", errors="replace", env=env)
+        try:
+            deadline = time.monotonic() + 20
+            while not marker.exists():
+                assert time.monotonic() < deadline, "the fake list never ran"
+                time.sleep(0.05)
+            proc.send_signal(signal.SIGTERM)
+            out, _ = proc.communicate(timeout=20)
         finally:
-            da_assembler._shutdown = original
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate(timeout=10)
+        assert proc.returncode == -signal.SIGTERM, out
+        assert "1 of 1 ThresholdConfig resource(s) not reconciled" in out, out
+        assert not out_dir.exists() or list(out_dir.iterdir()) == []
+
+    def test_a_signal_from_an_earlier_run_is_forgotten(self, tmp_path, monkeypatch):
+        """`main` 進 `--once` 前清掉旗標：同一個行程裡先前的訊號不讓這次直接以
+        訊號結束。會讓本測試轉紅的改動：拿掉 `main` 裡的 `_shutdown = None`。"""
+        monkeypatch.setattr(da_assembler, "_shutdown", 15)
+        monkeypatch.setattr(da_assembler, "HAS_K8S", False)
+        died = []
+        monkeypatch.setattr(da_assembler, "_die_by_signal", lambda s: died.append(s) or 0)
+        with mock.patch("sys.argv", ["da_assembler.py", "--config-dir", str(tmp_path), "--once"]):
+            assert da_assembler.main() == EXIT_CALLER_ERROR
+        assert died == []
+
+
+class TestTheWatchModeIsGone:
+    """#3318：watch 模式已移除。沒有 `--render-cr` 也沒有 `--once` 是用法錯誤
+    （rc 2、點名原因），在讀任何東西之前就結束——仍以舊方式啟動的人當場知道。"""
+
+    def test_no_mode_flag_is_a_usage_error(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setattr(da_assembler, "HAS_K8S", True)
+        monkeypatch.setattr(da_assembler, "_controller_main",
+                            lambda *a: pytest.fail("a cluster mode ran"))
+        with mock.patch("sys.argv", ["da_assembler.py", "--config-dir", str(tmp_path)]):
+            with pytest.raises(SystemExit) as exc:
+                da_assembler.main()
+        assert exc.value.code == 2
+        assert "watch mode was removed (#3318)" in capsys.readouterr().err
+
+    def test_the_module_has_no_watch(self):
+        assert not hasattr(da_assembler, "run_watch")
+        assert not hasattr(da_assembler, "watch")
 
 
 _ASSEMBLER = (Path(__file__).resolve().parents[2]
@@ -2436,7 +2484,7 @@ class TestReconcileOne:
     def test_controller_path_still_only_logs_and_carries_on(self):
         """The other half, pinned so the fix cannot spread to the controller.
 
-        In watch/once mode a reconcile is ONE item in a loop over every CR in
+        In `--once` a reconcile is ONE item in a loop over every CR in
         the cluster: an unwritable config-dir must land on that CR's status
         and let the loop continue, or a single bad CR stops every other
         tenant from being rendered. So with an `api`, the same failure must
@@ -2455,7 +2503,7 @@ class TestReconcileOne:
     def test_the_controller_under_dry_run_also_only_logs(self):
         """⛔ The dry-run cell, which `api is None` got wrong.
 
-        `run_once` / `run_watch` pass `api=None` whenever `--dry-run` is set,
+        `run_once` passes `api=None` whenever `--dry-run` is set,
         so keying the CLI branch off that inference put the CONTROLLER on it.
         The shape that reaches a raise under `--dry-run`: `write_rendered`'s
         idempotence read is wrapped and runs BEFORE the `if dry_run` early
@@ -2470,7 +2518,7 @@ class TestReconcileOne:
         cr = _make_cr(name="db-a")
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "db-a.yaml").mkdir()
-            # Exactly what run_once/run_watch pass under --dry-run.
+            # Exactly what run_once passes under --dry-run.
             reconcile_one(cr, Path(d), dry_run=True, api=None)
 
     @pytest.mark.parametrize("dry_run", [False, True])
@@ -2695,8 +2743,8 @@ class TestControllerSharedRefusal:
 
 
 class TestControllerJudgesOncePerCycle:
-    """#3206：controller 每個 reconcile cycle 只判一次樹（一次 `run_once`、
-    一個 watch 事件各一次 tree mode），該 cycle 的每個 CR 共用；跨 cycle 不記憶。"""
+    """#3206：每次 `run_once` 只判一次樹（一次 tree mode），該次的每個 CR 共用；
+    兩次執行之間不記憶。"""
 
     @staticmethod
     def _count_tree_runs(monkeypatch):
@@ -2738,47 +2786,6 @@ class TestControllerJudgesOncePerCycle:
                   for c in api.patch_namespaced_custom_object_status.call_args_list]
         assert phases == ["Error"] * 3
 
-    def test_each_watch_event_judges_the_tree_once(self, tmp_path, monkeypatch):
-        calls = self._count_tree_runs(monkeypatch)
-        _watch_once(monkeypatch, [{"type": "ADDED", "object": _make_cr(name="ev-1")},
-                                  {"type": "MODIFIED", "object": _make_cr(name="ev-2")}])
-        da_assembler.run_watch(mock.MagicMock(), tmp_path)
-        assert calls == [str(tmp_path)] * 2
-        assert (tmp_path / "ev-1" / "ev-1.yaml").is_file() and (tmp_path / "ev-2" / "ev-2.yaml").is_file()
-
-
-def _watch_once(monkeypatch, events):
-    """`run_watch` over one stream of *events*; the loop stops after it."""
-    class _Watch:
-        def stream(self, *args, **kwargs):
-            yield from events
-            monkeypatch.setattr(da_assembler, "_shutdown", True)
-    monkeypatch.setattr(da_assembler, "_shutdown", False)
-    monkeypatch.setattr(da_assembler, "watch",
-                        mock.MagicMock(Watch=_Watch), raising=False)
-
-
-class TestWatchDeleteOnARefusedTree:
-    def test_a_delete_event_on_a_refused_tree_keeps_the_file(self, tmp_path, monkeypatch,
-                                                             caplog):
-        cr = _make_cr(name="gone")
-        reconcile_one(cr, tmp_path)
-        assert (tmp_path / "gone" / "gone.yaml").is_file()
-        (tmp_path / "x.yaml").mkdir()  # a path Go names (validation exit 4)
-        _watch_once(monkeypatch, [{"type": "DELETED", "object": cr}])
-        with caplog.at_level("ERROR", logger="da-assembler"):
-            da_assembler.run_watch(mock.MagicMock(), tmp_path)
-        assert (tmp_path / "gone" / "gone.yaml").is_file(), "deleted from a refused tree"
-        assert "x.yaml" in caplog.text
-
-    def test_a_delete_event_on_a_served_tree_removes_the_file(self, tmp_path, monkeypatch):
-        cr = _make_cr(name="gone")
-        reconcile_one(cr, tmp_path)
-        _watch_once(monkeypatch, [{"type": "DELETED", "object": cr}])
-        da_assembler.run_watch(mock.MagicMock(), tmp_path)
-        assert not (tmp_path / "gone" / "gone.yaml").exists()
-
-
 def _listing_api(crs):
     api = mock.MagicMock()
     api.list_cluster_custom_object.return_value = {"items": list(crs)}
@@ -2786,8 +2793,7 @@ def _listing_api(crs):
 
 
 class TestControllerStartUp:
-    """#3206：初始週期遇到被拒的樹時 controller 不結束（下一個週期再判）；
-    list 失敗才結束。"""
+    """`--once` 列不出 CR 時以 2 結束。"""
 
     @staticmethod
     def _main(monkeypatch, tmp_path, api):
@@ -2796,33 +2802,14 @@ class TestControllerStartUp:
         monkeypatch.setattr(da_assembler, "config", mock.MagicMock(), raising=False)
         monkeypatch.setattr(da_assembler, "client",
                             mock.MagicMock(CustomObjectsApi=lambda: api), raising=False)
-        args = argparse.Namespace(kubeconfig="", once=False, dry_run=False, namespace="")
+        args = argparse.Namespace(kubeconfig="", once=True, dry_run=False, namespace="")
         return da_assembler._controller_main(args, tmp_path)
-
-    def test_a_refused_start_up_keeps_the_controller_running(self, tmp_path, monkeypatch):
-        (tmp_path / "broken.yaml").write_text("a: [\n", encoding="utf-8")
-        watched = []
-        _watch_once(monkeypatch, [])
-        real_watch = da_assembler.run_watch
-        monkeypatch.setattr(da_assembler, "run_watch",
-                            lambda *a, **k: watched.append(1) or real_watch(*a, **k))
-        assert self._main(monkeypatch, tmp_path, _listing_api([_make_cr(name="su-r")])) == 0
-        assert watched == [1], "the watch did not start after a refused initial cycle"
-        assert not (tmp_path / "su-r" / "su-r.yaml").exists()
 
     def test_a_failed_list_ends_the_controller(self, tmp_path, monkeypatch):
         api = mock.MagicMock()
         api.list_cluster_custom_object.side_effect = RuntimeError("apiserver down")
         assert self._main(monkeypatch, tmp_path, api) == EXIT_CALLER_ERROR
 
-
-class TestDryRunControllerNeverDeletes:
-    def test_a_delete_event_under_dry_run_keeps_the_file(self, tmp_path, monkeypatch):
-        cr = _make_cr(name="dr-gone")
-        reconcile_one(cr, tmp_path)
-        _watch_once(monkeypatch, [{"type": "DELETED", "object": cr}])
-        da_assembler.run_watch(mock.MagicMock(), tmp_path, dry_run=True)
-        assert (tmp_path / "dr-gone" / "dr-gone.yaml").is_file()
 
 class TestControllerFailsClosed:
     """#3206 F7：沒有可用的 da-guard 時 controller 拒絕（fail-closed），
@@ -2904,27 +2891,6 @@ class TestControllerWritesThroughDaGuard:
         assert run_once(api, out, dry_run=True) == 0
         assert not out.exists()
 
-    def test_a_refused_delete_is_logged_and_the_watch_goes_on(
-            self, tmp_path, monkeypatch, caplog):
-        """DELETED 的檔 da-guard 拒刪（讀不了）：記一行 ERROR、檔案原樣，下一個
-        事件照處理——不落進 `Watch interrupted … Reconnecting` 的重連。"""
-        # This tool's own file (its header): the CR's to delete (#3671).
-        (tmp_path / "gone.yaml").write_text(
-            "# Auto-generated by da-assembler from ThresholdConfig ns/gone\nnot: [a mapping\n", encoding="utf-8")
-        gone = _make_cr(name="gone", namespace="ns", tenants={"t-one": {}})
-        new = _make_cr(name="new", namespace="ns", tenants={"t-two": {}})
-        _watch_once(monkeypatch, [{"type": "DELETED", "object": gone},
-                                  {"type": "ADDED", "object": new}])
-        # The tree is judged per event; the unreadable file would refuse it,
-        # so the judgement is stubbed: this pins the delete's own failure.
-        monkeypatch.setattr(da_assembler, "controller_refusal", lambda _d: [])
-        with caplog.at_level("ERROR", logger="da-assembler"):
-            da_assembler.run_watch(mock.MagicMock(), tmp_path)
-        assert "Failed to delete the file of CR ns/gone" in caplog.text
-        assert "Watch interrupted" not in caplog.text
-        assert (tmp_path / "gone.yaml").exists()
-        assert (tmp_path / "new" / "new.yaml").exists()
-
     def test_a_namespace_with_a_line_break_is_named(self, tmp_path):
         """檔頭第一行的 namespace／name 經 `comment_field(line=True)`：含換行就點名
         欄位、不寫（不讓一行檔頭被拆成兩行）。"""
@@ -2936,29 +2902,28 @@ class TestControllerWritesThroughDaGuard:
         assert status["phase"] == "Error"
         assert "metadata.namespace" in status["message"] and "line break" in status["message"]
 
-    def test_a_tenant_refused_as_a_duplicate_is_not_judged_again_by_another_crs_event(
-            self, tmp_path, monkeypatch):
-        """⚠️ 釘住現況（#3318 修好時要改這支）：cra 先宣告 t1；crb 也宣告 t1，被
-        da-guard 以 duplicate_tenant 拒寫、status Error；cra 改成 t2 釋出 t1 後，
-        crb 沒有自己的事件就不會重判——仍是 Error、crb.yaml 不存在。被拒的 CR 只在
-        它自己下一個事件、重啟或 `--once` 時重判；週期重判是 #3318 的範圍。"""
+    def test_a_tenant_refused_as_a_duplicate_is_written_by_the_next_once(self, tmp_path):
+        """cra 與 crb 都宣告 t1：crb 被 da-guard 以 duplicate_tenant 拒寫、status
+        Error。cra 改成 t2 釋出 t1 後，下一次 `--once` 重新判每個 CR，crb 寫出。"""
         # #3832: a default-armed key, read in a tree with no root file too.
         cra = _make_cr(name="cra", namespace="ns", tenants={"t1": {"container_cpu": "1"}})
         crb = _make_cr(name="crb", namespace="ns", tenants={"t1": {"container_cpu": "2"}})
         cra2 = _make_cr(name="cra", namespace="ns", tenants={"t2": {"container_cpu": "1"}})
-        _watch_once(monkeypatch, [{"type": "ADDED", "object": cra},
-                                  {"type": "MODIFIED", "object": crb},
-                                  {"type": "MODIFIED", "object": cra2}])
-        api = mock.MagicMock()
-        da_assembler.run_watch(api, tmp_path)
-        by_name = {}
-        for c in api.patch_namespaced_custom_object_status.call_args_list:
-            by_name[c.args[4]] = c.kwargs["body"]["status"]
-        assert by_name["crb"]["phase"] == "Error"
-        assert "duplicate_tenant" in by_name["crb"]["message"], by_name["crb"]
-        assert by_name["cra"]["phase"] == "Rendered"
+
+        def phases(api):
+            return {c.args[4]: c.kwargs["body"]["status"]
+                    for c in api.patch_namespaced_custom_object_status.call_args_list}
+        first = _listing_api([cra, crb])
+        run_once(first, tmp_path)
+        assert phases(first)["crb"]["phase"] == "Error"
+        assert "duplicate_tenant" in phases(first)["crb"]["message"], phases(first)["crb"]
         assert not (tmp_path / "crb" / "crb.yaml").exists()
+        second = _listing_api([cra2, crb])
+        run_once(second, tmp_path)
+        assert {n: st["phase"] for n, st in phases(second).items()} == \
+            {"cra": "Rendered", "crb": "Rendered"}
         assert "t2" in (tmp_path / "cra" / "cra.yaml").read_text(encoding="utf-8")
+        assert (tmp_path / "crb" / "crb.yaml").is_file()
 
 
 class TestTenantNumbersAreFloat64:
@@ -2992,8 +2957,7 @@ class TestACrOwnsItsPathsWhole:
 
     同名的 conf.d 子目錄（`conf.d/team-a/`）裡手寫的 `_defaults.yaml` 是另一個
     作者的 subtree 層，套用到該目錄所有租戶：先前 CR 會刪掉或覆蓋它，目錄裡
-    手寫租戶的值悄悄改變。會讓本類轉紅的改動：拿掉 `_ownership_error` 的呼叫，
-    或 DELETED 改回刪 `rendered_paths` 全部。"""
+    手寫租戶的值悄悄改變。會讓本類轉紅的改動：拿掉 `_ownership_error` 的呼叫。"""
 
     _ROOT = "defaults:\n  mysql_connection_usage_percent: 80\n  container_cpu: 50\n"
 
@@ -3027,7 +2991,8 @@ class TestACrOwnsItsPathsWhole:
         assert not (tmp_path / "team-a").exists()
 
     def test_its_own_earlier_files_are_its_own(self, tmp_path):
-        """自己先前渲染的檔（含舊版面的平面檔，檔頭是同一個 namespace/name）照常取代、刪除。"""
+        """自己先前渲染的檔（含舊版面的平面檔，檔頭是同一個 namespace/name）照常取代；
+        舊版面的平面檔在同一批寫入裡刪掉。"""
         cr = _make_cr(name="team-a", namespace="team-a")
         (tmp_path / "team-a.yaml").write_text(
             "# Auto-generated by da-assembler from ThresholdConfig team-a/team-a\n"
@@ -3035,17 +3000,6 @@ class TestACrOwnsItsPathsWhole:
         reconcile_one(cr, tmp_path, cli=True)
         reconcile_one(cr, tmp_path, cli=True)
         assert sorted(p.name for p in tmp_path.iterdir()) == ["team-a"]
-
-    def test_deleting_the_cr_leaves_another_authors_file(self, tmp_path, monkeypatch):
-        cr = _make_cr(name="team-a")
-        reconcile_one(cr, tmp_path, cli=True)
-        hand = tmp_path / "team-a" / "_defaults.yaml"
-        hand.write_text("defaults: {}\n", encoding="utf-8")
-        _watch_once(monkeypatch, [{"type": "DELETED", "object": cr}])
-        monkeypatch.setattr(da_assembler, "controller_refusal", lambda _d: [])
-        da_assembler.run_watch(mock.MagicMock(), tmp_path)
-        assert not (tmp_path / "team-a" / "team-a.yaml").exists()
-        assert hand.read_text(encoding="utf-8") == "defaults: {}\n"
 
     @pytest.mark.parametrize("name", ["a.yaml", "team.YML"])
     def test_a_name_with_a_config_extension_is_refused_naming_why(self, name, tmp_path):
@@ -3081,7 +3035,7 @@ class TestTheCrdRefusesWhatTheToolRefuses:
 
 class TestOwnershipIsNamespaceAndName:
     """#3697 review：同名、不同 namespace 的兩個 CR 共用輸出路徑；所有權比對
-    `namespace/name`（檔頭），另一個 namespace 的 CR 不能覆寫或刪除它的檔。
+    `namespace/name`（檔頭），另一個 namespace 的 CR 不能覆寫它的檔。
     會讓本類轉紅的改動：所有權改回只比 name。"""
 
     def test_a_cr_of_the_same_name_in_another_namespace_is_refused(self, tmp_path):
@@ -3092,29 +3046,6 @@ class TestOwnershipIsNamespaceAndName:
         assert (tmp_path / "team" / "team.yaml").read_bytes() == before
         status = api.patch_namespaced_custom_object_status.call_args.kwargs["body"]["status"]
         assert status["phase"] == "Error" and "team/team.yaml" in status["message"], status
-
-    def test_deleting_it_leaves_the_other_namespaces_files(self, tmp_path):
-        reconcile_one(_make_cr(name="team", namespace="ns-a"), tmp_path, cli=True)
-        assert da_assembler.owned_paths(tmp_path, _make_cr(name="team", namespace="ns-b")) == []
-        assert da_assembler.owned_paths(tmp_path, _make_cr(name="team", namespace="ns-a")) == \
-            ["team/team.yaml"]
-
-
-class TestARefusedNameStillDeletesItsEarlierFile:
-    """#3697 review：`a.yaml` 先前渲染成 `a.yaml.yaml`；#3671 起這個名稱不能當目錄、
-    被拒，但刪除該 CR 仍要清掉它舊版面的檔（檔頭是它的）——否則 exporter 一直讀
-    舊租戶。會讓本類轉紅的改動：`_legacy_filename` 改回經 `_cr_name`（含目錄判定）。"""
-
-    def test_the_watch_deletes_the_flat_file_of_an_earlier_version(self, tmp_path, monkeypatch):
-        cr = _make_cr(name="a.yaml", namespace="ns")
-        old = tmp_path / "a.yaml.yaml"
-        old.write_text("# Auto-generated by da-assembler from ThresholdConfig ns/a.yaml\n"
-                       "tenants:\n  t1: {}\n", encoding="utf-8")
-        _watch_once(monkeypatch, [{"type": "DELETED", "object": cr}])
-        monkeypatch.setattr(da_assembler, "controller_refusal", lambda _d: [])
-        da_assembler.run_watch(mock.MagicMock(), tmp_path)
-        assert not old.exists()
-
 
 class TestDefaultsKeysReadAsWritten:
     """#3697 review：`spec.defaults` 的鍵現在真的被讀（subtree `_defaults.yaml`），

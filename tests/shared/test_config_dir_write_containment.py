@@ -117,7 +117,7 @@ SHAPES: dict[str, list[list[str]]] = {
     "policy_opa_bridge.py": [["--policy-path", "{named}/p.rego"]],
     "run_chaos_soak.py": [["--target-url", "http://127.0.0.1:9",
                            "--output-dir", "{named}/soak"]],
-    "da_assembler.py": [["--render-cr", "{named}/tc.yaml"]],
+    "da_assembler.py": [["--render-cr", "{named}/tc.yaml"], ["--once"]],
     # #1211 gap 2: no flagless mode — `--output-alertmanager` (stdout) stands
     # where the bare shape's flagless render stood.
     "generate_alertmanager_routes.py": [["--output-alertmanager"],
@@ -172,7 +172,9 @@ STOPS_EARLY: dict[tuple[str, tuple[str, ...]], str] = {
     ("policy_opa_bridge.py", ("--policy-path", "{named}/p.rego")):
         "OPA binary not found",
     ("diagnose.py", ("{tenant}",)): "Prometheus query failed",
-    ("da_assembler.py", ()): "kubernetes Python client is required",
+    # #3318: no mode flag is a usage error (the watch mode is gone).
+    ("da_assembler.py", ()): "the watch mode was removed (#3318)",
+    ("da_assembler.py", ("--once",)): "kubernetes Python client is required",
 }
 
 

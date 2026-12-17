@@ -29,7 +29,7 @@ lang: en
 | `config_diff.py` | What a conf.d change does, for GitOps PR review (ADR-037). |
 | `config_history.py` | Config Snapshot & History tracker. |
 | `cutover_tenant.py` | Shadow Monitoring 一鍵切換工具。 |
-| `da_assembler.py` | da-assembler-controller — Lightweight ThresholdConfig CRD → YAML renderer. |
+| `da_assembler.py` | da-assembler — Lightweight ThresholdConfig CRD → YAML renderer. |
 | `deprecate_rule.py` | 規則/指標下架工具。 |
 | `diagnose.py` | Quick health check for a tenant's MariaDB and monitoring stack. |
 | `drift_detect.py` | Cross-Cluster Configuration Drift Detection |

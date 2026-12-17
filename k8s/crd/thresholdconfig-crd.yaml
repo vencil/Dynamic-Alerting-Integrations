@@ -1,7 +1,8 @@
 # ThresholdConfig CRD — Optional entry point for declarative tenant config.
 #
-# Namespace-scoped.  The da-assembler-controller watches these resources and
-# renders each into a directory under config-dir/ (<name>/<name>.yaml, and
+# Namespace-scoped.  Nothing in the cluster processes these resources: the
+# da-assembler debugging tool (`--once`, run by hand; ADR-008) renders each
+# into a directory under config-dir/ (<name>/<name>.yaml, and
 # <name>/_defaults.yaml for spec.defaults) that threshold-exporter reads.
 #
 # The spec.tenants structure mirrors the existing tenant YAML format exactly,
@@ -36,8 +37,9 @@ spec:
         openAPIV3Schema:
           description: >-
             ThresholdConfig declares tenant alerting thresholds in a K8s-native
-            way.  The assembler controller renders each resource into a tenant
-            YAML file that threshold-exporter hot-reloads via SHA-256 hashing.
+            way.  Nothing in the cluster processes it: the da-assembler
+            debugging tool, run by hand, renders it into tenant YAML files
+            that threshold-exporter hot-reloads via SHA-256 hashing.
           type: object
           required:
             - spec
