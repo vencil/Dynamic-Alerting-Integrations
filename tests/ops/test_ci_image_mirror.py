@@ -42,6 +42,10 @@ DIGEST = "sha256:" + "ab" * 32
     (f"quay.io/prometheuscommunity/postgres-exporter:v1@{DIGEST}",
      f"quay.io/prometheuscommunity/postgres-exporter:v1@{DIGEST}"),
     (f"icr.io/db2_community/db2:11.5.9.0@{DIGEST}", f"icr.io/db2_community/db2:11.5.9.0@{DIGEST}"),
+    # No tag, no empty one: `…/nginx:@sha256:…` is not a ref (CodeRabbit, PR #4923).
+    (f"nginx@{DIGEST}", f"{MIRROR}/library/nginx@{DIGEST}"),
+    (f"prom/alertmanager@{DIGEST}", f"{MIRROR}/prom/alertmanager@{DIGEST}"),
+    ("nginx", f"{MIRROR}/library/nginx"),
 ])
 def test_mirror_ref_keeps_path_tag_and_digest(ref, want):
     assert cim.mirror_ref(ref, MIRROR) == want
@@ -99,7 +103,7 @@ def _fake_crane(tmp_path: Path, mirrored: set[str]) -> tuple[str, Path]:
     crane.write_text(f"""#!/usr/bin/env bash
 case "$1" in
   digest) grep -qxF "$2" {have} && echo "${{2##*@}}" && exit 0; exit 1 ;;
-  copy) shift; echo "$*" >> {log}; echo "$2@${{1##*@}}" >> {have}; exit 0 ;;
+  copy) shift; echo "$*" >> {log}; echo "${{2%%@*}}@${{1##*@}}" >> {have}; exit 0 ;;
 esac
 exit 3
 """, encoding="utf-8")
@@ -116,6 +120,17 @@ def test_sync_copies_only_what_the_mirror_lacks(tmp_path, capsys):
     assert log.read_text(encoding="utf-8").split() == [
         f"nginx@sha256:{'cd' * 32}", f"{MIRROR}/library/nginx:1.27-alpine", "--jobs", "1"]
     assert "2 refs, 1 copied, 1 already mirrored" in capsys.readouterr().out
+
+
+def test_sync_copies_a_digest_only_ref_from_its_repository_by_its_digest(tmp_path, capsys):
+    # The source keeps its repository (not `@sha256:…`), and the target is written by its
+    # digest, not as the `:latest` crane assumes for a bare name (CodeRabbit, PR #4923).
+    ref = f"nginx@{DIGEST}"
+    crane, log = _fake_crane(tmp_path, set())
+    assert cim.sync([ref], MIRROR, crane) == 0
+    assert log.read_text(encoding="utf-8").split() == [
+        f"nginx@{DIGEST}", f"{MIRROR}/library/nginx@{DIGEST}", "--jobs", "1"]
+    assert "1 refs, 1 copied, 0 already mirrored" in capsys.readouterr().out
 
 
 def test_sync_refuses_a_copy_that_does_not_resolve_to_the_pin(tmp_path):

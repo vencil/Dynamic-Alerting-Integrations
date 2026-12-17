@@ -147,15 +147,25 @@ def refs() -> list[str]:
     return sorted({r for r in every if on_docker_hub(r)})
 
 
+def _split(ref: str) -> tuple[str, str, str]:
+    """(name without its tag, tag, digest) of *ref*; tag and digest are ``""``
+    when absent. Only the last path component can hold a tag: the ``:`` of a
+    registry port (``localhost:5000/x``) is not one."""
+    name, _, digest = ref.partition("@")
+    tag = name.rsplit("/", 1)[-1].partition(":")[2]
+    return (name[: -len(tag) - 1] if tag else name), tag, digest
+
+
 def mirror_ref(ref: str, mirror: str | None) -> str:
     """*ref* under *mirror*: the same path (``library/`` spelled out), tag and
-    digest. A ref that is not on Docker Hub, or no mirror, is *ref* itself."""
+    digest, each only if *ref* has it. A ref that is not on Docker Hub, or no
+    mirror, is *ref* itself."""
     if not mirror or not on_docker_hub(ref):
         return ref
-    name, _, digest = ref.partition("@")
+    name, tag, digest = _split(ref)
     path = parse_ref(name).repository
-    tag = name.rsplit("/", 1)[-1].partition(":")[2]
-    return f"{mirror.rstrip('/')}/{path}:{tag}" + (f"@{digest}" if digest else "")
+    return (f"{mirror.rstrip('/')}/{path}" + (f":{tag}" if tag else "")
+            + (f"@{digest}" if digest else ""))
 
 
 def compose_override(compose: Path, mirror: str | None) -> dict:
@@ -182,12 +192,16 @@ def sync(found: list[str], mirror: str, crane: str) -> int:
                               encoding="utf-8", timeout=120)
         if have.returncode == 0 and have.stdout.strip() == digest:
             continue
-        source = f"{ref.partition('@')[0].rpartition(':')[0]}@{digest}"
-        print(f"ci_image_mirror: copying {source} -> {target.partition('@')[0]}", flush=True)
+        name, tag, _ = _split(ref)
+        source = f"{name}@{digest}"
+        # A tagged target is written by its tag (crane would drop a tag next to a digest);
+        # a digest-only one by its digest, not as the :latest crane assumes for a bare name.
+        dest = target.partition("@")[0] if tag else target
+        print(f"ci_image_mirror: copying {source} -> {dest}", flush=True)
         # One push at a time: on the first CI run GHCR answered DENIED to a manifest of a
         # package that did not exist yet while crane pushed its sibling manifests in
         # parallel; the package before it, whose manifests landed one by one, went through.
-        rc = relay_child([crane, "copy", source, target.partition("@")[0], "--jobs", "1"])
+        rc = relay_child([crane, "copy", source, dest, "--jobs", "1"])
         if rc != 0:
             raise CannotRun(f"crane copy {source} failed (rc {rc})")
         check = subprocess.run([crane, "digest", target], capture_output=True, text=True,
