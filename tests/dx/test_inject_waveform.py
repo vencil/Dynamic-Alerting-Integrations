@@ -329,7 +329,11 @@ def test_summarize_alert_series_offsets_and_resolve():
     assert s["last_fire_offset_s"] == 540
     assert s["resolve_offset_s"] == 570
     assert s["firing_sample_count"] == 3
+    assert s["firing_runs"] == [[480, 570]]
     assert "__name__" not in s["labels"] and "alertstate" not in s["labels"]
+    # 一個讀回樣本沒 firing（570）就是解除後重響：兩段，各段止於末樣本 + step
+    s3 = iw.summarize_alert_series(labels, [480, 510, 540, 600, 630], span_s=10000, step_s=30)
+    assert s3["firing_runs"] == [[480, 570], [600, 660]]
     # 窗尾仍 firing → resolve 未知（None），不可偽造 resolve 時間
     s2 = iw.summarize_alert_series(labels, [9990], span_s=10000, step_s=30)
     assert s2["resolve_offset_s"] is None
