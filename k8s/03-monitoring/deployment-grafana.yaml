@@ -67,8 +67,12 @@ spec:
             # because the version is pinned, never auto-updates it. Renovate
             # tracks the grafana.com catalog (renovate.json, datasource
             # custom.grafana-plugins); tests/ops/test_grafana_plugins_are_version_pinned.py
-            # rejects an entry without `@<version>`. Air-gapped clusters MUST
-            # pre-bake the plugin into a custom image and remove this env var.
+            # rejects an entry without `@<version>`. Whether this Grafana
+            # accepts the pinned version (its grafanaDependency) is asked of
+            # Grafana itself on every PR that changes this file
+            # (.github/workflows/grafana-plugin-smoke.yaml, #4874). Air-gapped
+            # clusters MUST pre-bake the plugin into a custom image and remove
+            # this env var.
             - name: GF_PLUGINS_PREINSTALL_SYNC
               value: "victoriametrics-logs-datasource@0.34.0"
             # Grafana 12.4 also installs these app plugins from grafana.com in
