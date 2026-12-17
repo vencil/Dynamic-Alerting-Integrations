@@ -16,6 +16,8 @@ purpose: |
                     truthy, the trap activates (auto-focuses, traps
                     Tab cycling, handles Esc).
     - setModalType: ESC closes the modal by calling setModalType(null).
+                    Read through a ref, so the latest one is called even
+                    when the caller passes a new function every render.
 
   Behavior contract: identical to the inline version. ARIA / keyboard
   semantics preserved — Esc closes, Tab cycles within focusable
@@ -41,6 +43,11 @@ import { useRef, useEffect, useLayoutEffect } from "react";  // TRK-233 ESM impo
 function useModalFocusTrap(modalType, setModalType) {
   const modalRef = useRef(null);
   const triggerRef = useRef(null);
+  // Esc reads the latest close callback through a ref: the listener below is
+  // set once per open, so a callback captured in its closure would be the
+  // one from the render that opened the modal, not the current one.
+  const setModalTypeRef = useRef(setModalType);
+  setModalTypeRef.current = setModalType;
   // Both effects follow open/closed, not the value: switching from one modal
   // type to another keeps the modal open, so neither re-runs (a re-run would
   // let the old passive cleanup hand focus back to the trigger while open).
@@ -59,7 +66,7 @@ function useModalFocusTrap(modalType, setModalType) {
       modalRef.current.focus();
       const handleKeyDown = (e) => {
         if (e.key === 'Escape') {
-          setModalType(null);
+          setModalTypeRef.current(null);
           return;
         }
         // Focus trap: cycle Tab within modal

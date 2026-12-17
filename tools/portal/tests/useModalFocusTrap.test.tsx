@@ -221,6 +221,26 @@ describe('useModalFocusTrap', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('Esc calls the close callback of the latest render, not the one that opened the modal', () => {
+    // Callers may pass an inline arrow (a new function every render); the
+    // listener is set once per open, so it must read the callback through a ref.
+    const { container } = buildModal(1);
+    const first = vi.fn();
+    const latest = vi.fn();
+    const Hook = ({ close }: { close: (v: null) => void }) => {
+      const ref = useModalFocusTrap('open', close);
+      (ref as any).current = container; // as a JSX ref: set before any effect (see renderHookWithRef)
+      return ref;
+    };
+    const { rerender } = renderHook(({ close }) => Hook({ close }), {
+      initialProps: { close: first as (v: null) => void },
+    });
+    rerender({ close: latest });
+    pressKey('Escape');
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledWith(null);
+  });
+
   // ─────────────────────────────────────────────────────────────────
   // Focus restoration (TRK-335, WCAG 2.4.3 — return-focus-on-close)
   // ─────────────────────────────────────────────────────────────────
