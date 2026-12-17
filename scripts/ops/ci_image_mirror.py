@@ -15,10 +15,14 @@ that already pin them, every one by digest —
   scripts/ops/exporter_queries_runtime.sh --images
                                        the database and query-exporter images
                                        (Lint Rule Packs, Exporter Queries Runtime)
-  k8s/03-monitoring/deployment-alertmanager.yaml
-                                       prom/alertmanager, for amtool (Python Tests)
-  tests/federation-e2e/*compose.yml and helm/victorialogs vmauth
+  the deployed prom/alertmanager      for amtool (Python Tests)
+  tests/federation-e2e/*compose.yml and the deployed victoriametrics/vmauth
                                        (Federation E2E)
+
+The two deployed refs come from check_image_refs_resolve.discover_refs, which
+reads k8s/ and helm/ values the way kubectl / Helm do (da-crdecode, ADR-036
+§12): `refs`, `am-image` and `sync` need $DA_CRDECODE_BINARY, or run under
+scripts/ops/with_da_binaries.sh.
 
 and a ref there that carries no digest stops the run: a tag alone could serve
 other bytes from the mirror than from Docker Hub.
@@ -29,7 +33,7 @@ Subcommands:
                           CI_IMAGE_MIRROR is set and REF is on Docker Hub — then
                           $CI_IMAGE_MIRROR/<path>:<tag>@<digest>, the same digest,
                           so what is pulled is still checked against the pin
-  am-image                the prom/alertmanager ref of the k8s manifest
+  am-image                the deployed prom/alertmanager ref
   compose-override COMPOSE OUT
                           a compose override for one federation compose file,
                           setting each of its services' image to its mirror-ref;
@@ -53,14 +57,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 from _lib_registry import DOCKER_HUB, InvalidRef, parse_ref  # noqa: E402
-from _lib_yaml_strict import strict_safe_load, strict_safe_load_all  # noqa: E402
+import _lib_exitcodes  # noqa: E402
+from _lib_compat import relay_child  # noqa: E402
+from _lib_output import write_operator_output_or_die  # noqa: E402
+from _lib_yaml_strict import strict_safe_load  # noqa: E402
 
 REGISTRY = ROOT / "rule-packs" / "threshold-registry.yaml"
 QUERIES_RUNTIME = ROOT / "scripts" / "ops" / "exporter_queries_runtime.sh"
-AM_MANIFEST = ROOT / "k8s" / "03-monitoring" / "deployment-alertmanager.yaml"
 FED_DIR = ROOT / "tests" / "federation-e2e"
 COMPOSE_FILES = (FED_DIR / "docker-compose.yml", FED_DIR / "victorialogs-compose.yml")
-VMAUTH_VALUES = ROOT / "helm" / "victorialogs" / "values.yaml"
 
 MIRROR_ENV = "CI_IMAGE_MIRROR"
 
@@ -96,17 +101,23 @@ def _queries_runtime_refs() -> list[str]:
     return out.split()
 
 
-def am_image() -> str:
+def _deployed(repo: str) -> str:
+    """The one deployed ref of image *repo*, as discover_refs reads k8s/ and helm/."""
+    sys.path.insert(0, str(ROOT / "scripts" / "ops"))
+    import check_image_refs_resolve  # noqa: PLC0415 — needs da-crdecode only when called
     try:
-        docs = list(strict_safe_load_all(AM_MANIFEST.read_text(encoding="utf-8")))
-    except (OSError, ValueError) as exc:
-        raise CannotRun(f"cannot read {AM_MANIFEST.relative_to(ROOT)}: {exc}") from exc
-    found = [c["image"] for d in docs if d
-             for c in (((d.get("spec") or {}).get("template") or {}).get("spec") or {}).get("containers") or []
-             if c.get("image", "").startswith("prom/alertmanager:")]
+        found = sorted(r for r in check_image_refs_resolve.discover_refs(ROOT)
+                       if r.split("@", 1)[0].rpartition(":")[0] == repo)
+    except SystemExit as exc:  # it ends at rc 2 when da-crdecode cannot read a source
+        raise CannotRun("check_image_refs_resolve could not read the deploy refs "
+                        "(its message is above; is $DA_CRDECODE_BINARY set?)") from exc
     if len(found) != 1:
-        raise CannotRun(f"{AM_MANIFEST.relative_to(ROOT)}: {len(found)} prom/alertmanager containers, want 1")
+        raise CannotRun(f"{repo} is deployed at {len(found)} refs {found}, want 1")
     return found[0]
+
+
+def am_image() -> str:
+    return _deployed("prom/alertmanager")
 
 
 def _compose_services() -> dict[str, dict]:
@@ -119,8 +130,7 @@ def _compose_services() -> dict[str, dict]:
 
 
 def vmauth_image() -> str:
-    image = _load(VMAUTH_VALUES)["auth"]["image"]
-    return f"{image['repository']}:{image['tag']}@{image['digest']}"
+    return _deployed("victoriametrics/vmauth")
 
 
 def _compose_refs() -> list[str]:
@@ -177,10 +187,9 @@ def sync(found: list[str], mirror: str, crane: str) -> int:
         # One push at a time: on the first CI run GHCR answered DENIED to a manifest of a
         # package that did not exist yet while crane pushed its sibling manifests in
         # parallel; the package before it, whose manifests landed one by one, went through.
-        done = subprocess.run([crane, "copy", source, target.partition("@")[0], "--jobs", "1"],
-                              timeout=1800)
-        if done.returncode != 0:
-            raise CannotRun(f"crane copy {source} failed (rc {done.returncode})")
+        rc = relay_child([crane, "copy", source, target.partition("@")[0], "--jobs", "1"])
+        if rc != 0:
+            raise CannotRun(f"crane copy {source} failed (rc {rc})")
         check = subprocess.run([crane, "digest", target], capture_output=True, text=True,
                                encoding="utf-8", timeout=120)
         if check.returncode != 0 or check.stdout.strip() != digest:
@@ -212,11 +221,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "compose-override":
             import yaml  # noqa: PLC0415
-            try:
-                args.out.write_text(yaml.safe_dump(compose_override(args.compose, mirror),
-                                                   sort_keys=False), encoding="utf-8", newline="\n")
-            except OSError as exc:
-                raise CannotRun(f"cannot write {args.out}: {exc}") from exc
+            # An unusable OUT ends here at rc 2 with the one `ERROR: cannot …` line.
+            write_operator_output_or_die(str(args.out), yaml.safe_dump(
+                compose_override(args.compose, mirror), sort_keys=False), flag="OUT")
             return 0
         found = refs()
         bad = undigested(found)
@@ -239,4 +246,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    _lib_exitcodes.run(main)

@@ -57,4 +57,5 @@ else
   echo "ci_image_mirror_sync: no DOCKERHUB_USERNAME/DOCKERHUB_TOKEN — reading Docker Hub anonymously"
 fi
 
-exec python3 "$ROOT/scripts/ops/ci_image_mirror.py" sync
+# The deployed refs are read through da-crdecode (ADR-036 §12): built here.
+exec bash "$ROOT/scripts/ops/with_da_binaries.sh" python3 "$ROOT/scripts/ops/ci_image_mirror.py" sync

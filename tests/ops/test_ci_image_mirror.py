@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -57,7 +58,7 @@ def test_refs_reads_every_source_and_each_ref_is_pinned():
     assert refs and not cim.undigested(refs), cim.undigested(refs)
     assert all(cim.on_docker_hub(r) for r in refs)
     want = {cim.am_image(), cim.vmauth_image()}
-    want |= {r for r in subprocess.run(["bash", str(cim.QUERIES_RUNTIME), "--images"], capture_output=True,
+    want |= {r for r in subprocess.run([shutil.which("bash") or "bash", str(cim.QUERIES_RUNTIME), "--images"], capture_output=True,
                                        text=True, encoding="utf-8", timeout=60, check=True).stdout.split()
              if cim.on_docker_hub(r)}
     for compose in cim.COMPOSE_FILES:

@@ -1198,6 +1198,14 @@ ROWS: list[Row] = [
       readers=lambda c, out: [Reader("../ops/file_race_report.py",
                                      ["--frags-dir", str(out.parent), "--expected-modules", "m"])],
       shapes=("parent_is_file", "target_is_dir")),
+    # #4917: the compose override federation_e2e_run.sh hands to docker compose.
+    R("../ops/ci_image_mirror.py", "OUT", "file", "operator",
+      lambda c, out: ["compose-override",
+                      str(REPO_ROOT / "tests" / "federation-e2e" / "docker-compose.yml"), str(out)],
+      reach="the in-repo federation compose file; with CI_IMAGE_MIRROR unset it writes "
+            "`services: {}`; offline",
+      out_name="mirror-compose.yml",
+      env=lambda c: {"CI_IMAGE_MIRROR": ""}),
     # A conf.d file: a repo artifact (#3535); the rerun reads it back.
     R("../ops/inject_default_key.py", "PATH", "file", "artifact",
       lambda c, out: [str(out), "bench_trigger", "50"],

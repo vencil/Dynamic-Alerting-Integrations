@@ -115,13 +115,23 @@ def wiring_problems(ci: dict, required: set[str], packs: list[str]) -> list[str]
             for key in ("if", "continue-on-error", "defaults"):
                 if key in job:
                     problems.append(f"job {job_id} carries `{key}:`")
-            if job.get("name") not in required:
+            # Required itself, or a leg a required aggregate gate waits for (#4917:
+            # a job that `needs:` the image mirror reports through such a gate;
+            # the gate's own contract is test_ci_aggregate_gate_contract.py's).
+            gated = any(other.get("name") in required and job_id in _needs(other)
+                        for other in (ci.get("jobs") or {}).values())
+            if job.get("name") not in required and not gated:
                 problems.append(f"job {job_id} ({job.get('name')!r}) is not under `required:` "
-                                "in .github/required-checks.yaml")
+                                "in .github/required-checks.yaml, nor waited for by a job that is")
     for pack, where in sorted(ran.items()):
         if not where:
             problems.append(f"no ci.yml step runs {_SCRIPT_NAME} {pack}")
     return problems
+
+
+def _needs(job: dict) -> list[str]:
+    needs = job.get("needs") or []
+    return [needs] if isinstance(needs, str) else list(needs)
 
 
 def _required_names() -> set[str]:
@@ -154,6 +164,10 @@ def _ci(run: str = _CMD, step: dict | None = None, **job) -> dict:
     (_ci(step={"continue-on-error": True}), ["a"], 1),
     (_ci(step={"shell": "bash +e {0}"}), ["a"], 1),
     ({"jobs": {"j": {"name": "Other", "steps": [{"name": "s", "run": _CMD}]}}}, ["a"], 1),
+    ({"jobs": {"j": {"name": "Other", "steps": [{"name": "s", "run": _CMD}]},
+               "g": {"name": "J", "needs": ["j"], "if": "always()", "steps": []}}}, ["a"], 0),
+    ({"jobs": {"j": {"name": "Other", "steps": [{"name": "s", "run": _CMD}]},
+               "g": {"name": "Unrequired", "needs": ["j"], "if": "always()", "steps": []}}}, ["a"], 1),
     ({"defaults": {"run": {"shell": "sh"}}, **_ci()}, ["a"], 1),
 ] + [(_ci(run), ["a"], 2) for run in (
     f"# {_CMD}",

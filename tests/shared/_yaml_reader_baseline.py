@@ -62,6 +62,8 @@ ALLOWED = {
         (1, "frontmatter of the repo's rule and memory markdown; read only by this audit"),
     ('scripts/ops/audit_rules_drift.py', 'load_hooks'):
         (1, '.pre-commit-config.yaml, read only by pre-commit (Python)'),
+    ('scripts/ops/ci_image_mirror.py', '_load'):
+        (1, "rule-packs/threshold-registry.yaml (read only by Python tools) and the federation-e2e docker compose files (read by compose-go); no Go consumer in this repo. The deployed refs it also needs come from discover_refs (da-crdecode)"),
     ('scripts/ops/ci_flake_retry.py', 'load_registry'):
         (1, 'the flaky-test registry, a repo data file read only by CI scripts'),
     ('scripts/ops/main_red_report.py', 'watched_workflows'):
