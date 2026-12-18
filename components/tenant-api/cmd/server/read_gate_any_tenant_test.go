@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/handler"
@@ -144,10 +145,10 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	if err != nil {
 		t.Fatal(err)
 	}
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"alpha-one": {"ORG-A"},
 		"alpha-two": {"ORG-B"},
-	}})
+	}})}
 	mgr.SetOrgResolver(func(id string) []string { o, _ := torg.OrgsForTenant(id); return o })
 
 	tasks := async.NewManager(1)

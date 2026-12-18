@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -174,7 +175,7 @@ func TestIssue3123_PRs_SyncedBatchPRHidden(t *testing.T) {
     permissions: [read]
     environments: ["production"]
 `)
-	torg := tenantorg.NewForTest(&tenantorg.Config{})
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{})}
 	p := &rbac.VerifiedPrincipal{Groups: []string{orgReadGroup}}
 	if !mgr.AllowedInOrgRead(p, "batch", rbac.PermRead, nil) || mgr.PlatformUnrestricted(p, rbac.PermRead) {
 		t.Fatal("premise: the rule must read tenant \"batch\" without reading every tenant")

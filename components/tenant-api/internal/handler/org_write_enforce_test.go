@@ -53,6 +53,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
@@ -60,6 +61,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -125,10 +127,10 @@ func newOrgEnfFixture(t *testing.T, files map[string]string) *orgEnfFixture {
 	f.rbacMgr = newRBACManagerWithClaims(t, orgEnfRBACYAML,
 		map[string]string{"org": orgEnfClaimHeader})
 
-	f.tenantOrg = tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	f.tenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		orgEnfTenantIn:  {orgEnfMemberOrg},
 		orgEnfTenantOut: {orgEnfOutsiderOrg},
-	}})
+	}})}
 	return f
 }
 
@@ -139,8 +141,8 @@ func (f *orgEnfFixture) deps() *Deps {
 		Writer:    f.writer,
 		RBAC:      f.rbacMgr,
 		TenantOrg: f.tenantOrg,
-		Groups:    groups.NewDirManager(f.configDir),
-		Views:     views.NewDirManager(f.configDir),
+		Groups:    groups.NewManager(testutil.DirStore(f.configDir)),
+		Views:     views.NewManager(testutil.DirStore(f.configDir)),
 		WriteMode: WriteModeDirect,
 	}
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const finGroupsYAML = "groups:\n  g-fin:\n    label: Finance\n    members: [t-ok, t-dirty]\n"
@@ -48,7 +49,7 @@ func newGroupBatchFixtureOver(t *testing.T, mode WriteMode, files map[string]str
 	configDir := seedGitTree(t, files)
 	f := &groupBatchFixture{configDir: configDir}
 	f.deps = &Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t),
-		Groups: groups.NewDirManager(configDir), WriteMode: mode}
+		Groups: groups.NewManager(testutil.DirStore(configDir)), WriteMode: mode}
 	if mode == WriteModePR {
 		f.deps.PRClient = &mockPlatformClient{
 			providerName: "github",

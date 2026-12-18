@@ -19,8 +19,9 @@ import (
 // doc comment says "a new manager appends its label here"; this test makes that
 // mechanical instead of aspirational.
 //
-// NewForTest is excluded on purpose: it is test-only and path-less (WatchLoop and
-// Reload are no-ops), and rbac's uses a lowercase "rbac" label.
+// configwatcher.NewForTest is excluded on purpose: it is path-less (WatchLoop
+// and Reload are no-ops), and its one production caller, rbac.NewCandidate,
+// builds a dry-run snapshot that never reloads ("rbac-candidate").
 func TestConfigReloadComponents_CoversEveryWatcherLabel(t *testing.T) {
 	t.Parallel()
 	// Test runs in internal/handler; ".." is internal/.

@@ -22,6 +22,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const nonFiniteGroup = "g-parity"
@@ -66,7 +67,7 @@ func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch m
 	before := gitHead(t, dir)
 	mgr := newRBACManager(t, parityRBAC)
 	d := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: mgr,
-		Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 	if ep.pr {
 		d.WriteMode, d.PRClient, d.PRTracker = WriteModePR, &mockPlatformClient{}, &mockPlatformTracker{}
 	}

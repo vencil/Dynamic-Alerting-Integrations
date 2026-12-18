@@ -175,7 +175,7 @@ func TestValidateViewID(t *testing.T) {
 func TestNewManager_NoFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 
 	cfg := mgr.Get()
 	if len(cfg.Views) != 0 {
@@ -193,7 +193,7 @@ func TestNewManager_WithFile(t *testing.T) {
 	t.Parallel()
 	dir, _ := testutil.MkTempYAML(t, "_views.yaml", sampleViewsYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 
 	list := mgr.ListViews()
 	if len(list) != 2 {
@@ -214,7 +214,7 @@ func TestManager_GetView(t *testing.T) {
 	t.Parallel()
 	dir, _ := testutil.MkTempYAML(t, "_views.yaml", sampleViewsYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 
 	t.Run("found", func(t *testing.T) {
 		v, ok := mgr.GetView("prod-finance")
@@ -259,7 +259,7 @@ func TestManager_ListViews(t *testing.T) {
 `
 	testutil.WriteYAML(t, dir, "_views.yaml", multiViewYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 	list := mgr.ListViews()
 
 	if len(list) != 3 {
@@ -289,7 +289,7 @@ func TestManager_Reload(t *testing.T) {
 `
 	testutil.WriteYAML(t, dir, "_views.yaml", initialYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 	initial := mgr.Get()
 	if len(initial.Views) != 1 {
 		t.Errorf("initial views = %d, want 1", len(initial.Views))
@@ -350,7 +350,7 @@ func TestManager_Reload_NoFile(t *testing.T) {
 `
 	filePath := testutil.WriteYAML(t, dir, "_views.yaml", initialYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 	initial := mgr.Get()
 	if len(initial.Views) != 1 {
 		t.Errorf("initial views = %d, want 1", len(initial.Views))
@@ -386,7 +386,7 @@ func TestManager_Reload_HashCaching(t *testing.T) {
 `
 	testutil.WriteYAML(t, dir, "_views.yaml", yaml)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 	first := mgr.Get()
 	initialHash := mgr.LastHash()
 
@@ -431,7 +431,7 @@ func TestManager_Reload_ParseTreeRefusalKeepsLastGood(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir, _ := testutil.MkTempYAML(t, "_views.yaml", "views:\n  g0:\n    label: zero\n")
-			mgr := NewDirManager(dir)
+			mgr := NewManager(testutil.DirStore(dir))
 			if _, ok := mgr.GetView("g0"); !ok {
 				t.Fatal("precondition: g0 loaded")
 			}
@@ -456,7 +456,7 @@ func TestNewManager_ParseTreeRefusalStartsEmpty(t *testing.T) {
 	t.Parallel()
 	for _, c := range parseTreeRefused {
 		dir, _ := testutil.MkTempYAML(t, "_views.yaml", c.yaml)
-		if _, ok := NewDirManager(dir).GetView("g1"); ok {
+		if _, ok := NewManager(testutil.DirStore(dir)).GetView("g1"); ok {
 			t.Errorf("%s: g1 of the refused record was loaded", c.name)
 		}
 	}

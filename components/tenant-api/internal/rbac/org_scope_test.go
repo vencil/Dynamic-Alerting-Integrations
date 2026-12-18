@@ -27,6 +27,7 @@ package rbac
 import (
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
 
@@ -603,9 +604,9 @@ func TestAllowedInOrg_TenantorgSnapshotSwap(t *testing.T) {
 	m := NewCandidate(orgWriteCfg())
 	p := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: map[string]string{"org": "ORG-A"}}
 
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"db-a": {"ORG-OTHER"}, // mapping A: tenant belongs to someone else's org
-	}})
+	}})}
 	orgs, _ := torg.OrgsForTenant("db-a")
 	if m.AllowedInOrg(p, "db-a", PermWrite, orgs, "", "") {
 		t.Fatal("mapping A: non-member write must be denied")

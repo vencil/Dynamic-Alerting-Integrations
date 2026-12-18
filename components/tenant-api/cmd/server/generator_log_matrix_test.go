@@ -205,7 +205,7 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 	writer := gitopstest.NewWriter(dir, "")
 	writer.SetValidator(generator.NewGate(generator.NewClient(fake.Socket), ""))
 	deps := &handler.Deps{ConfigDir: dir, Writer: writer, State: state, RBAC: rbacMgr,
-		Groups: groups.NewDirManager(dir), Tasks: tasks, WriteMode: mode,
+		Groups: groups.NewManager(testutil.DirStore(dir)), Tasks: tasks, WriteMode: mode,
 		WriteTimeoutDur: 20 * time.Second}
 	if mode == handler.WriteModePR {
 		deps.PRClient = matrixPRClient{}

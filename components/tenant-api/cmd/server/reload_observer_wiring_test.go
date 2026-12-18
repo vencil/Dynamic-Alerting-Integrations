@@ -30,7 +30,8 @@ func (r *recordingObserver) RecordReload(component string, ok bool) {
 }
 
 // newWiringManagers builds the five config managers with the same constructors
-// main uses (not NewForTest: rbac's test constructor carries a different label),
+// main uses (not a path-less configwatcher.NewForTest snapshot, whose label is
+// the caller's choice),
 // against an empty conf.d and an empty state store.
 func newWiringManagers(t *testing.T) (*rbac.Manager, *tenantorg.Manager, *fedpolicy.Manager, *groups.Manager, *views.Manager) {
 	t.Helper()

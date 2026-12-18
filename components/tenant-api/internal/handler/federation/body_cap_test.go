@@ -23,10 +23,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const bodyCapTenant = "tenant-alpha"
@@ -105,7 +107,7 @@ func TestPutFederationPolicy_OverBodyCapIs413AndWritesNothing(t *testing.T) {
 			ConfigDir:        configDir,
 			State:            newDirState(t, configDir),
 			Writer:           newTestWriter(configDir),
-			FederationPolicy: fedpolicy.NewDirManager(configDir),
+			FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 			RBAC:             newRBACManager(t, platformAdminRBAC),
 			MaxBodyBytes:     limit,
 		}, configDir
@@ -117,7 +119,7 @@ func TestPutFederationPolicy_OverBodyCapIs413AndWritesNothing(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "_federation_policy.yaml")); !os.IsNotExist(err) {
 		t.Errorf("a refused over-cap PUT wrote the whitelist (stat err = %v)", err)
 	}
-	if d.FederationPolicy.IsWhitelisted("mysql_up") {
+	if whitelisted(d.FederationPolicy, "mysql_up") {
 		t.Error("a refused over-cap PUT changed the live whitelist")
 	}
 
@@ -144,9 +146,9 @@ func TestPutTenantFederation_OverBodyCapIs413AndWritesNothing(t *testing.T) {
 			ConfigDir: configDir,
 			State:     newDirState(t, configDir),
 			Writer:    newTestWriter(configDir),
-			FederationPolicy: fedpolicy.NewManagerForTest(&fedpolicy.Config{
+			FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 				Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
-			}),
+			})},
 			RBAC:         newRBACManager(t, logVisAdminRBAC), // admin on bodyCapTenant
 			MaxBodyBytes: limit,
 		}, configDir

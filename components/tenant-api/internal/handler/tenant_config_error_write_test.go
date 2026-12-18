@@ -29,6 +29,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -218,7 +219,7 @@ func TestGroupBatch_RefusesFileExporterRejects(t *testing.T) {
 
 			rbacMgr := permissiveRBACManager(t)
 			h := groupBatchRoute(&Deps{State: mustDirState(dir), Writer: newTestWriter(dir), ConfigDir: dir,
-				Groups: groups.NewDirManager(dir), RBAC: rbacMgr, WriteMode: WriteModeDirect})
+				Groups: groups.NewManager(testutil.DirStore(dir)), RBAC: rbacMgr, WriteMode: WriteModeDirect})
 			req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
 				bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 			req = setRequestIdentity(req, "a@a.com")

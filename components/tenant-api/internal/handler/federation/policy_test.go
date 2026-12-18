@@ -14,9 +14,11 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/confd"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // fakePrometheus mocks the Prometheus Series API for handler-level
@@ -105,7 +107,7 @@ func TestGetFederationPolicy_Empty(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	d := &handler.Deps{
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, ""),
 	}
 	w := executeWithRBAC(t, GetFederationPolicy(d), fedReq(t, "GET", "/api/v1/federation/policy", "", "", ""))
@@ -129,7 +131,7 @@ func TestPutFederationPolicy_ForbiddenForNonPlatformAdmin(t *testing.T) {
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
 		Writer:           newTestWriter(configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		// Caller is admin on db-a only — not a "*"-scoped platform admin.
 		RBAC: newRBACManager(t, scopedAdminRBAC),
 	}
@@ -148,7 +150,7 @@ func TestPutFederationPolicy_Success(t *testing.T) {
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
 		Writer:           newTestWriter(configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, platformAdminRBAC),
 	}
 	body := `{"whitelist":[{"metric":"mysql_up"},{"metric":"tenant:cpu:rate5m"}]}`
@@ -160,8 +162,8 @@ func TestPutFederationPolicy_Success(t *testing.T) {
 		t.Fatalf("_federation_policy.yaml not written: %v", err)
 	}
 	// The handler reloads the manager — the new whitelist is live.
-	if !d.FederationPolicy.IsWhitelisted("mysql_up") {
-		t.Error("IsWhitelisted(mysql_up) = false after PUT, want true")
+	if !whitelisted(d.FederationPolicy, "mysql_up") {
+		t.Error("whitelisted(mysql_up) = false after PUT, want true")
 	}
 }
 
@@ -176,7 +178,7 @@ func TestPutFederationPolicy_AdmissionHardBlock(t *testing.T) {
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),
 		Writer:             newTestWriter(configDir),
-		FederationPolicy:   fedpolicy.NewDirManager(configDir),
+		FederationPolicy:   fedpolicy.NewManager(testutil.DirStore(configDir)),
 		AdmissionValidator: fedpolicy.NewAdmissionValidator(promURL),
 		RBAC:               newRBACManager(t, platformAdminRBAC),
 	}
@@ -201,7 +203,7 @@ func TestPutFederationPolicy_AdmissionWarnNeedsForce(t *testing.T) {
 		ConfigDir:          configDir,
 		State:              rec,
 		Writer:             newTestWriter(configDir),
-		FederationPolicy:   fedpolicy.NewDirManager(configDir),
+		FederationPolicy:   fedpolicy.NewManager(testutil.DirStore(configDir)),
 		AdmissionValidator: fedpolicy.NewAdmissionValidator(promURL),
 		RBAC:               newRBACManager(t, platformAdminRBAC),
 	}
@@ -239,7 +241,7 @@ func TestPutFederationPolicy_AdmissionPass(t *testing.T) {
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),
 		Writer:             newTestWriter(configDir),
-		FederationPolicy:   fedpolicy.NewDirManager(configDir),
+		FederationPolicy:   fedpolicy.NewManager(testutil.DirStore(configDir)),
 		AdmissionValidator: fedpolicy.NewAdmissionValidator(promURL),
 		RBAC:               newRBACManager(t, platformAdminRBAC),
 	}
@@ -262,7 +264,7 @@ func TestPutFederationPolicy_AdmissionMultipleMetricsConcurrent(t *testing.T) {
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),
 		Writer:             newTestWriter(configDir),
-		FederationPolicy:   fedpolicy.NewDirManager(configDir),
+		FederationPolicy:   fedpolicy.NewManager(testutil.DirStore(configDir)),
 		AdmissionValidator: fedpolicy.NewAdmissionValidator(promURL),
 		RBAC:               newRBACManager(t, platformAdminRBAC),
 	}
@@ -284,7 +286,7 @@ func TestPutFederationPolicy_RejectsTooManyNewMetrics(t *testing.T) {
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),
 		Writer:             newTestWriter(configDir),
-		FederationPolicy:   fedpolicy.NewDirManager(configDir),
+		FederationPolicy:   fedpolicy.NewManager(testutil.DirStore(configDir)),
 		AdmissionValidator: fedpolicy.NewAdmissionValidator(fakePrometheus(t, nil, nil)),
 		RBAC:               newRBACManager(t, platformAdminRBAC),
 	}
@@ -317,7 +319,7 @@ func TestPutFederationPolicy_CancelledContextSkipsGitWrite(t *testing.T) {
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
 		Writer:           newTestWriter(configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, platformAdminRBAC),
 	}
 	req := fedReq(t, "PUT", "/api/v1/federation/policy", "", "", `{"whitelist":[{"metric":"m"}]}`)
@@ -337,7 +339,7 @@ func TestPutFederationPolicy_RejectsInvalidMetricName(t *testing.T) {
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
 		Writer:           newTestWriter(configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, platformAdminRBAC),
 	}
 	body := `{"whitelist":[{"metric":"bad-name"}]}`
@@ -355,7 +357,7 @@ func TestPutTenantFederation_ForbiddenWithoutTenantAdmin(t *testing.T) {
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
 		Writer:           newTestWriter(configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		// Caller has admin on db-a only — editing db-b's subset is denied.
 		RBAC: newRBACManager(t, scopedAdminRBAC),
 	}
@@ -371,9 +373,9 @@ func TestPutTenantFederation_RejectsMetricOutsideWhitelist(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	initGitRepo(t, configDir)
 	// Whitelist allows mysql_up only.
-	mgr := fedpolicy.NewManagerForTest(&fedpolicy.Config{
+	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
-	})
+	})}
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -396,9 +398,9 @@ func TestPutTenantFederation_Success(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	initGitRepo(t, configDir)
-	mgr := fedpolicy.NewManagerForTest(&fedpolicy.Config{
+	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}, {Metric: "pg_up"}},
-	})
+	})}
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -429,9 +431,9 @@ func TestGetTenantFederation_ReadRepairDropsStaleMetric(t *testing.T) {
 		[]byte("metrics:\n  - mysql_up\n  - redis_up\n"), 0644); err != nil {
 		t.Fatalf("write stale subset: %v", err)
 	}
-	mgr := fedpolicy.NewManagerForTest(&fedpolicy.Config{
+	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
-	})
+	})}
 	d := &handler.Deps{ConfigDir: configDir, State: newDirState(t, configDir), FederationPolicy: mgr, RBAC: newRBACManager(t, "")}
 
 	w := executeWithRBAC(t, GetTenantFederation(d), fedReq(t, "GET", "/api/v1/tenants/db-a/federation", "id", "db-a", ""))
@@ -454,7 +456,7 @@ func TestGetTenantFederation_NoFileYieldsEmptySubset(t *testing.T) {
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, ""),
 	}
 	w := executeWithRBAC(t, GetTenantFederation(d), fedReq(t, "GET", "/api/v1/tenants/db-a/federation", "id", "db-a", ""))

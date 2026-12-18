@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -59,9 +60,9 @@ func newFedOrgEnforceRBACFrom(t *testing.T, rbacYAML string) *rbac.Manager {
 }
 
 func newFedOrgTenantOrg() *tenantorg.Manager {
-	return tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	return &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		fedOrgTenant: {fedOrgMember},
-	}})
+	}})}
 }
 
 func fedOrgIdentity(req *http.Request, callerOrg string) *http.Request {
@@ -212,7 +213,7 @@ func TestOrgWriteEnforce_PutTenantFederation(t *testing.T) {
 			ConfigDir:        configDir,
 			State:            st,
 			Writer:           writer,
-			FederationPolicy: fedpolicy.NewDirManager(configDir),
+			FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		}
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+fedOrgTenant+"/federation",
 			"id", fedOrgTenant, bytes.NewBufferString(`{"metrics":[]}`))
@@ -417,7 +418,7 @@ func TestPlatformWriteBar_OrgScopedStarAdminDenied(t *testing.T) {
 			ConfigDir:        configDir,
 			State:            newDirState(t, configDir),
 			Writer:           newTestWriter(configDir),
-			FederationPolicy: fedpolicy.NewDirManager(configDir),
+			FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		}
 		req := httptest.NewRequest("PUT", "/api/v1/federation/policy",
 			bytes.NewBufferString(`{"whitelist":[{"metric":"`+fedPutMetric+`"}]}`))
@@ -465,7 +466,7 @@ func TestPlatformWriteBar_OrgScopedStarAdminDenied(t *testing.T) {
 			if string(got) != seedPolicy {
 				t.Errorf("denied PUT rewrote the policy:\n got %q\nwant %q", got, seedPolicy)
 			}
-			if d.FederationPolicy.IsWhitelisted(fedPutMetric) {
+			if whitelisted(d.FederationPolicy, fedPutMetric) {
 				t.Errorf("denied PUT made %s live in the whitelist", fedPutMetric)
 			}
 		})
@@ -495,8 +496,8 @@ func TestPlatformWriteBar_OrgScopedStarAdminDenied(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 		}
-		if !d.FederationPolicy.IsWhitelisted(fedPutMetric) {
-			t.Errorf("IsWhitelisted(%s) = false after an allowed PUT", fedPutMetric)
+		if !whitelisted(d.FederationPolicy, fedPutMetric) {
+			t.Errorf("whitelisted(%s) = false after an allowed PUT", fedPutMetric)
 		}
 		got, err := os.ReadFile(filepath.Join(configDir, statestore.KeyFederationPolicy))
 		if err != nil {

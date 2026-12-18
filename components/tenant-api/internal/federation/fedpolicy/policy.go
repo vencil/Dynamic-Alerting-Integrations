@@ -97,23 +97,6 @@ func NewManager(s statestore.Store) *Manager {
 	return &Manager{Watcher: w}
 }
 
-// NewDirManager is NewManager over a directory store at dir — tests that
-// hold the record as dir/_federation_policy.yaml.
-func NewDirManager(dir string) *Manager {
-	s, err := statestore.NewDir(dir, nil)
-	if err != nil {
-		slog.Warn("federation policy: state directory", "error", err)
-		return NewManagerForTest(emptyPolicyConfig())
-	}
-	return NewManager(s)
-}
-
-// NewManagerForTest returns a Manager pre-populated with cfg
-// and no file path. WatchLoop / Reload become no-ops. For unit tests.
-func NewManagerForTest(cfg *Config) *Manager {
-	return &Manager{Watcher: configwatcher.NewForTest("federation-policy", cfg)}
-}
-
 func emptyPolicyConfig() *Config {
 	return &Config{Whitelist: []WhitelistEntry{}}
 }
@@ -137,17 +120,6 @@ func ParsePolicyConfig(data []byte) (*Config, error) {
 		cfg.Whitelist = []WhitelistEntry{}
 	}
 	return &cfg, nil
-}
-
-// IsWhitelisted reports whether metric is in the current platform
-// whitelist snapshot.
-func (m *Manager) IsWhitelisted(metric string) bool {
-	for _, e := range m.Get().Whitelist {
-		if e.Metric == metric {
-			return true
-		}
-	}
-	return false
 }
 
 // ParseSubset decodes a per-tenant subset file. An empty document

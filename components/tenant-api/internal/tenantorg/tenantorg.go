@@ -71,13 +71,6 @@ func NewManager(configDir string) (*Manager, error) {
 	return &Manager{Watcher: w}, nil
 }
 
-// NewForTest returns a Manager pre-populated with cfg and no file path.
-// WatchLoop becomes a no-op; only OrgsForTenant is exercised. Intended for
-// unit tests driving org-scope logic against an in-memory snapshot.
-func NewForTest(cfg *Config) *Manager {
-	return &Manager{Watcher: configwatcher.NewForTest("tenantorg", cfg)}
-}
-
 // OrgsForTenant returns the organizations tenant tenantID belongs to.
 //
 // known reports whether the tenant appears in the mapping at all:

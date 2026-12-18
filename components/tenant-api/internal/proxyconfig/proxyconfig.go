@@ -408,13 +408,3 @@ func sorted(s []string) []string {
 	sort.Strings(c)
 	return c
 }
-
-// ClaimNames returns the extra claim names, sorted.
-func (id Identity) ClaimNames() []string {
-	names := make([]string, 0, len(id.ClaimHeaders))
-	for k := range id.ClaimHeaders {
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	return names
-}

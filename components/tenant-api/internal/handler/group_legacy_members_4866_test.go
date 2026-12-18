@@ -22,6 +22,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const legacyTenant = "Team_A"
@@ -61,7 +62,7 @@ func newLegacy4866Fixture(t *testing.T) legacy4866Fixture {
 	dir := setupConfigDir(t, nil)
 	setupGroupsFile(t, dir, legacy4866Groups)
 	rb := newRBACManager(t, legacy4866RBAC)
-	d := &Deps{State: mustDirState(dir), Groups: groups.NewDirManager(dir), RBAC: rb}
+	d := &Deps{State: mustDirState(dir), Groups: groups.NewManager(testutil.DirStore(dir)), RBAC: rb}
 	r := chi.NewRouter()
 	r.Use(rbac.ResolveIdentity(rbac.HeaderResolver{}), rb.MiddlewareAuthenticated())
 	r.With(AcceptPathID(Group)).Method(http.MethodGet, "/api/v1/groups/{id}", GetGroup(d))

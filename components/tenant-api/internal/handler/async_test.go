@@ -28,6 +28,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/groups"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // pollUntilTerminal polls the task manager until the task reaches a terminal
@@ -176,7 +177,7 @@ func TestGroupBatch_Async_ReturnsTaskID(t *testing.T) {
 	})
 	setupGroupsFile(t, configDir, testGroupsYAML)
 
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 	taskMgr := async.NewManager(2)

@@ -349,7 +349,7 @@ func TestGroupBatchRejectsOversizeBody(t *testing.T) {
 	gw := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Writer: gw, ConfigDir: configDir, RBAC: rbacMgr,
-		Groups: groups.NewDirManager(configDir), WriteMode: WriteModeDirect}))
+		Groups: groups.NewManager(testutil.DirStore(configDir)), WriteMode: WriteModeDirect}))
 	req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
 		"id", "production-dba", bytes.NewBufferString(b.String()))
 	req.Header.Set("Content-Type", "application/json")
@@ -664,7 +664,7 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 		setupGroupsFile(t, configDir, testGroupsYAML)
 		mgr := unrestrictedRBAC(t)
 		h := asUnrestricted(mgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir,
-			Groups: groups.NewDirManager(configDir), RBAC: mgr,
+			Groups: groups.NewManager(testutil.DirStore(configDir)), RBAC: mgr,
 			WriteMode: WriteModeDirect}))
 		req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
 			"id", "production-dba", bytes.NewBufferString(b.String()))
@@ -692,7 +692,7 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 		configDir := t.TempDir()
 		setupGroupsFile(t, configDir, testGroupsYAML)
 		h := PutGroup(&Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir,
-			Groups: groups.NewDirManager(configDir), RBAC: permissiveRBACManager(t)})
+			Groups: groups.NewManager(testutil.DirStore(configDir)), RBAC: permissiveRBACManager(t)})
 		req := newRequestWithChiParam("PUT", "/api/v1/groups/g1", "id", "g1",
 			bytes.NewBufferString(b.String()))
 		req = setRequestIdentity(req, "a@a.com")

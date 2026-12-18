@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/handler"
@@ -192,4 +193,14 @@ func (r *recordingState) notes() []string {
 // (*handler.BodyRoute) as the http.HandlerFunc constructor a table holds.
 func asHandlerFunc(f func(*handler.Deps) *handler.BodyRoute) func(*handler.Deps) http.HandlerFunc {
 	return func(d *handler.Deps) http.HandlerFunc { return f(d).ServeHTTP }
+}
+
+// whitelisted reports whether metric is in m's current whitelist snapshot.
+func whitelisted(m *fedpolicy.Manager, metric string) bool {
+	for _, e := range m.Get().Whitelist {
+		if e.Metric == metric {
+			return true
+		}
+	}
+	return false
 }

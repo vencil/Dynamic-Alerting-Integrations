@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -35,6 +34,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -144,7 +144,7 @@ func TestGroupBatch_CommitFailureIsInternalError(t *testing.T) {
 	// The group record lives in the state store, outside conf.d (#2856).
 	stateDir := t.TempDir()
 	setupGroupsFile(t, stateDir, "groups:\n  g-one:\n    label: G\n    members: [t-a]\n")
-	d := &Deps{State: mustDirState(stateDir), Groups: groups.NewDirManager(stateDir), Writer: newTestWriter(dir),
+	d := &Deps{State: mustDirState(stateDir), Groups: groups.NewManager(testutil.DirStore(stateDir)), Writer: newTestWriter(dir),
 		ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect}
 
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g-one/batch", "id", "g-one",

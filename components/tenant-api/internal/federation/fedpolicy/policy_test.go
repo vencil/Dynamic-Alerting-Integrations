@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestValidateWhitelist(t *testing.T) {
@@ -228,18 +230,6 @@ func TestParseSubset(t *testing.T) {
 	}
 }
 
-func TestIsWhitelisted(t *testing.T) {
-	m := NewManagerForTest(&Config{Whitelist: []WhitelistEntry{
-		{Metric: "mysql_up"},
-	}})
-	if !m.IsWhitelisted("mysql_up") {
-		t.Error("IsWhitelisted(mysql_up) = false, want true")
-	}
-	if m.IsWhitelisted("redis_up") {
-		t.Error("IsWhitelisted(redis_up) = true, want false")
-	}
-}
-
 func contains(s, substr string) bool {
 	return substr == "" || (len(s) >= len(substr) && stringIndex(s, substr) >= 0)
 }
@@ -284,7 +274,7 @@ func TestNewManager_ParseTreeRefusalStartsEmpty(t *testing.T) {
 		[]byte("whitelist:\n  - metric: m1\n---\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if NewDirManager(dir).IsWhitelisted("m1") {
+	if wl := NewManager(testutil.DirStore(dir)).Get().Whitelist; len(wl) != 0 {
 		t.Fatal("m1 of a refused whitelist record is federatable")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
@@ -32,10 +33,10 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"tenant-ev-in":  {"ORG-ALPHA"},
 		"tenant-ev-out": {"ORG-BETA"},
-	}})
+	}})}
 	mgr.SetOrgResolver(func(id string) []string { o, _ := torg.OrgsForTenant(id); return o })
 	d := &handler.Deps{RBAC: mgr, TenantOrg: torg}
 	hub := ws.NewHubWithConfig(ws.Config{})

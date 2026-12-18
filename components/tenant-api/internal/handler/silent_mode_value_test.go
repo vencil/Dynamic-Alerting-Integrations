@@ -18,6 +18,7 @@ import (
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const smPurple = `_silent_mode "purple" is not a value the exporter reads`
@@ -35,7 +36,7 @@ func newSilentModeFixture(t *testing.T, tA string) *aonFixture {
 	f.tasks = async.NewManager(1)
 	t.Cleanup(func() { _ = f.tasks.Close() })
 	f.deps = &Deps{State: mustDirState(f.dir), Writer: newTestWriter(f.dir), ConfigDir: f.dir, RBAC: adminRBAC(t),
-		Groups: groups.NewDirManager(f.dir), WriteMode: WriteModeDirect, Tasks: f.tasks}
+		Groups: groups.NewManager(testutil.DirStore(f.dir)), WriteMode: WriteModeDirect, Tasks: f.tasks}
 	return f
 }
 

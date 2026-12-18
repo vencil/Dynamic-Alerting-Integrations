@@ -21,6 +21,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 type groupHashFixture struct {
@@ -33,7 +34,7 @@ func newGroupHashFixture(t *testing.T) groupHashFixture {
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	return groupHashFixture{mgr: mgr, deps: &Deps{State: mustDirState(configDir), Groups: mgr, Writer: newTestWriter(configDir), RBAC: permissiveRBACManager(t)}}
 }
 
@@ -348,7 +349,7 @@ func TestGetGroup_SourceHashShownWhenMembersHidden(t *testing.T) {
 `
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	mgr, torg, _ := newOrgReadManager(t, orgReadRBACYAML)
 	d := &Deps{State: mustDirState(configDir), Groups: groupMgr, RBAC: mgr, TenantOrg: torg}
 

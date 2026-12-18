@@ -173,15 +173,6 @@ func TestOrgsForTenant_NilReceiver(t *testing.T) {
 	}
 }
 
-// NewForTest builds an in-memory manager without disk I/O.
-func TestNewForTest(t *testing.T) {
-	t.Parallel()
-	m := NewForTest(&Config{TenantOrgs: map[string][]string{"db-a": {"ORG-1"}}})
-	if orgs, known := m.OrgsForTenant("db-a"); !known || !reflect.DeepEqual(orgs, []string{"ORG-1"}) {
-		t.Errorf("NewForTest OrgsForTenant(db-a) = (%v, %v)", orgs, known)
-	}
-}
-
 // parseTreeRefused are _tenant_orgs.yaml texts yaml.v3's strict decode reads
 // (the first document; a `!!binary` or `!` value as a string) and parse-tree
 // refuses (ADR-036 §7 step 7, #3206). The org boundary is not read from them:

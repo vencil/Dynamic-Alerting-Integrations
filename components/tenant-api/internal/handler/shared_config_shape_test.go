@@ -26,6 +26,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestParseSharedConfig_RejectsUnrecognisedShape(t *testing.T) {
@@ -113,7 +114,7 @@ func TestPutGroup_UnrecognisedFileShapeIsRefusedNotRebuilt(t *testing.T) {
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
-		Groups: groups.NewDirManager(configDir),
+		Groups: groups.NewManager(testutil.DirStore(configDir)),
 		RBAC:   rbacMgr,
 	}
 	h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
@@ -179,7 +180,7 @@ func TestPutGroup_ParseTreeRefusedRecordIsNotRebuilt(t *testing.T) {
 			rbacMgr := newRBACManager(t, partialWriterRBAC)
 			d := &Deps{State: mustDirState(configDir),
 				Writer: gitopstest.NewWriter(configDir, configDir),
-				Groups: groups.NewDirManager(configDir),
+				Groups: groups.NewManager(testutil.DirStore(configDir)),
 				RBAC:   rbacMgr,
 			}
 			h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)

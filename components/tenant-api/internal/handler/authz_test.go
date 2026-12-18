@@ -33,6 +33,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // ─────────────────────────────────────────────────────────────────
@@ -139,7 +140,7 @@ func TestPutGroup_ForbiddenMember_Returns403(t *testing.T) {
 	// Caller has admin on db-a but NOT db-b. Group request includes
 	// both members → 403, with both… er, one (db-b) listed as forbidden.
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	rbacYAML := `groups:
@@ -178,7 +179,7 @@ func TestPutGroup_AllMembersForbidden_ListsAllInError(t *testing.T) {
 	// the error message so operator can fix in one round-trip
 	// (ergonomics: discover-all-failures-up-front).
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	rbacMgr := newRBACManager(t, `groups: []`+"\n")
@@ -218,7 +219,7 @@ func TestDeleteGroup_ForbiddenMember_Returns403(t *testing.T) {
     members: ["db-a", "db-b"]
 `)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	// Caller has admin on db-a but not db-b.

@@ -18,11 +18,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -95,9 +97,9 @@ func lgRBACManager(t *testing.T) (*rbac.Manager, *tenantorg.Manager, map[string]
 	t.Helper()
 	claims := map[string]string{"org": lgOrgHeader}
 	mgr := newRBACManagerWithClaims(t, lgRBAC, claims)
-	orgs := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		lgTenant: {lgOrg}, lgProfiled: {lgOrg}, lgNewTenant: {lgOrg},
-	}})
+	}})}
 	return mgr, orgs, claims
 }
 
@@ -107,7 +109,7 @@ func lgDirectDeps(t *testing.T) *Deps {
 	dir := seedGitTree(t, lgTree())
 	mgr, orgs, claims := lgRBACManager(t)
 	return &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, TenantOrg: orgs, ClaimHeaders: claims,
-		Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 }
 
 // lgPRFixture: a PR-mode stale fixture (the local tree is lgTree, origin has
@@ -431,7 +433,7 @@ func TestLabelGuardUnreadableLabelsBefore(t *testing.T) {
 			dir := seedGitTree(t, tree)
 			mgr, orgs, claims := lgRBACManager(t)
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, TenantOrg: orgs, ClaimHeaders: claims,
-				Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+				Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 			w := lgPut(t, d, c.group, lgTenant, c.body)
 			after := lgReadFile(t, dir, lgTenant+".yaml")
 			if !c.allowed {
@@ -459,7 +461,7 @@ func TestLabelGuardUnreadableLabelsBefore(t *testing.T) {
 		dir := seedGitTree(t, tree)
 		mgr, orgs, claims := lgRBACManager(t)
 		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, TenantOrg: orgs, ClaimHeaders: claims,
-			Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+			Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 		w := lgPut(t, d, lgWriters, lgTenant, lgTenantYAML("", "90"))
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), string(errcode.TenantGitManaged)) {
 			t.Fatalf("status %d, body %s; want 409 %s", w.Code, w.Body.String(), errcode.TenantGitManaged)
@@ -652,7 +654,7 @@ func TestLabelGuardEmptyShellIsNoFile(t *testing.T) {
 	dir := seedGitTree(t, tree)
 	mgr, orgs, claims := lgRBACManager(t)
 	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, TenantOrg: orgs, ClaimHeaders: claims,
-		Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 	body := lgTenantYAML("", "90")
 	w := lgPut(t, d, lgWriters, lgTenant, body)
 	if w.Code != http.StatusOK || lgReadFile(t, dir, lgTenant+".yaml") != body {
@@ -674,7 +676,7 @@ func TestLabelGuardBatchKeepsUnreadableLabels(t *testing.T) {
 	dir := seedGitTree(t, tree)
 	mgr, orgs, claims := lgRBACManager(t)
 	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, TenantOrg: orgs, ClaimHeaders: claims,
-		Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 	w := lgBatch(t, d, lgWriters, `[{"tenant_id":"`+lgTenant+`","patch":{"mysql_connections":"95"}}]`)
 	got := lgReadFile(t, dir, lgTenant+".yaml")
 	if w.Code != http.StatusOK || !strings.Contains(got, `"95"`) {

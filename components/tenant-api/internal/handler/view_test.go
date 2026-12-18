@@ -43,7 +43,7 @@ const testViewsYAML = `views:
 func TestListViews_Empty(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := ListViews(&Deps{State: mustDirState(configDir), Views: mgr})
 	req := httptest.NewRequest("GET", "/api/v1/views", nil)
@@ -68,7 +68,7 @@ func TestListViews_WithData(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := ListViews(&Deps{State: mustDirState(configDir), Views: mgr})
 	req := httptest.NewRequest("GET", "/api/v1/views", nil)
@@ -116,7 +116,7 @@ func TestGetView_Success(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := GetView(&Deps{State: mustDirState(configDir), Views: mgr})
 	req := newRequestWithChiParam("GET", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
@@ -155,7 +155,7 @@ func TestGetView_Success(t *testing.T) {
 func TestGetView_NotFound(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := GetView(&Deps{State: mustDirState(configDir), Views: mgr})
 	req := newRequestWithChiParam("GET", "/api/v1/views/nonexistent", "id", "nonexistent", nil)
@@ -171,7 +171,7 @@ func TestGetView_NotFound(t *testing.T) {
 func TestGetView_InvalidID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := AcceptPathID(View)(GetView(&Deps{State: mustDirState(configDir), Views: mgr})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
@@ -190,7 +190,7 @@ func TestPutView_Create(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	initGitRepo(t, configDir)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{
@@ -258,7 +258,7 @@ func TestPutView_Update(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	initGitRepo(t, configDir)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{
@@ -301,7 +301,7 @@ func TestPutView_Update(t *testing.T) {
 func TestPutView_MissingLabel(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{
@@ -332,7 +332,7 @@ func TestPutView_MissingLabel(t *testing.T) {
 func TestPutView_EmptyFilters(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{
@@ -356,7 +356,7 @@ func TestPutView_EmptyFilters(t *testing.T) {
 func TestPutView_InvalidJSON(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	req := newRequestWithChiParam("PUT", "/api/v1/views/my-view", "id", "my-view",
@@ -376,7 +376,7 @@ func TestPutView_InvalidJSON(t *testing.T) {
 func TestPutView_InvalidViewID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{
@@ -404,7 +404,7 @@ func TestDeleteView_Success(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	initGitRepo(t, configDir)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	// Verify view exists before deletion
@@ -448,7 +448,7 @@ func TestDeleteView_Success(t *testing.T) {
 func TestDeleteView_NotFound(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/views/nonexistent", "id", "nonexistent", nil)
@@ -466,7 +466,7 @@ func TestDeleteView_NotFound(t *testing.T) {
 func TestDeleteView_InvalidID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
@@ -486,7 +486,7 @@ func TestPutView_Conflict(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	initGitRepo(t, configDir)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{

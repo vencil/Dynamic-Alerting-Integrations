@@ -47,6 +47,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -151,8 +152,8 @@ func (f *metaEnfFixture) deps() *Deps {
 		State:     mustDirState(f.configDir),
 		Writer:    f.writer,
 		RBAC:      f.rbacMgr,
-		Groups:    groups.NewDirManager(f.configDir),
-		Views:     views.NewDirManager(f.configDir),
+		Groups:    groups.NewManager(testutil.DirStore(f.configDir)),
+		Views:     views.NewManager(testutil.DirStore(f.configDir)),
 		WriteMode: WriteModeDirect,
 	}
 }

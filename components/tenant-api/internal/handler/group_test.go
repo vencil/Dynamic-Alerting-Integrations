@@ -95,7 +95,7 @@ const testGroupsYAML = `groups:
 func TestListGroups_Empty(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, ListGroups(&Deps{State: mustDirState(configDir), Groups: mgr, RBAC: rbacMgr}))
@@ -120,7 +120,7 @@ func TestListGroups_WithData(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, ListGroups(&Deps{State: mustDirState(configDir), Groups: mgr, RBAC: rbacMgr}))
@@ -161,7 +161,7 @@ func TestGetGroup_Success(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	// An unrestricted "*" reader: filterAccessibleMembers is the identity
 	// transform, so every member is returned.
@@ -195,7 +195,7 @@ func TestGetGroup_Success(t *testing.T) {
 func TestGetGroup_NotFound(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	h := GetGroup(&Deps{State: mustDirState(configDir), Groups: mgr})
 	req := newRequestWithChiParam("GET", "/api/v1/groups/nonexistent", "id", "nonexistent", nil)
@@ -210,7 +210,7 @@ func TestGetGroup_NotFound(t *testing.T) {
 func TestGetGroup_InvalidID(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	h := AcceptPathID(Group)(GetGroup(&Deps{State: mustDirState(configDir), Groups: mgr})).ServeHTTP
 	req := newRequestWithChiParam("GET", "/api/v1/groups/INVALID!", "id", "INVALID!", nil)
@@ -246,7 +246,7 @@ func TestGetGroup_OrgScopeFiltersMembers(t *testing.T) {
 `
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 
 	get := func(t *testing.T, groupID, callerOrg string) *httptest.ResponseRecorder {
 		t.Helper()
@@ -307,7 +307,7 @@ func TestGetGroup_NoOrgRuleByteIdentical(t *testing.T) {
 `
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 
 	mgr, torg, _ := newOrgReadManager(t, orgReadPlainRBACYAML) // no org-scope rule
 	d := &Deps{State: mustDirState(configDir), Groups: groupMgr, RBAC: mgr, TenantOrg: torg}
@@ -335,7 +335,7 @@ func TestPutGroup_Create(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{"label":"My Group","description":"Test group","members":["db-a","db-b"]}`
@@ -381,7 +381,7 @@ func TestPutGroup_Update(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	// #4839: an edit carries no members; the stored ones stay.
@@ -410,7 +410,7 @@ func TestPutGroup_Update(t *testing.T) {
 func TestPutGroup_MissingLabel(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{"members":["db-a"]}`
@@ -430,7 +430,7 @@ func TestPutGroup_MissingLabel(t *testing.T) {
 func TestPutGroup_InvalidJSON(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	req := newRequestWithChiParam("PUT", "/api/v1/groups/my-group", "id", "my-group",
@@ -453,7 +453,7 @@ func TestDeleteGroup_Success(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
@@ -481,7 +481,7 @@ func TestDeleteGroup_Success(t *testing.T) {
 func TestDeleteGroup_NotFound(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	req := newRequestWithChiParam("DELETE", "/api/v1/groups/nonexistent", "id", "nonexistent", nil)
@@ -508,7 +508,7 @@ func TestGroupBatch_Success(t *testing.T) {
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	initGitRepo(t, configDir)
 
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := adminRBAC(t)
 
@@ -545,7 +545,7 @@ func TestGroupBatch_Success(t *testing.T) {
 func TestGroupBatch_GroupNotFound(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 
@@ -567,7 +567,7 @@ func TestGroupBatch_EmptyPatch(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	groupMgr := groups.NewDirManager(configDir)
+	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 

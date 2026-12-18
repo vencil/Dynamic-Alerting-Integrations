@@ -23,6 +23,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -46,7 +47,7 @@ func TestPutGroup_RebuildsFromDiskNotSnapshot(t *testing.T) {
 	initGitRepo(t, configDir)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
-		Groups: groups.NewDirManager(configDir),
+		Groups: groups.NewManager(testutil.DirStore(configDir)),
 		RBAC:   newRBACManager(t, rebuildRBAC),
 	}
 	h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, d.RBAC, rbac.PermWrite, nil)
@@ -88,7 +89,7 @@ func TestDeleteGroup_RemovesOnlyItsOwnEntry(t *testing.T) {
 	initGitRepo(t, configDir)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
-		Groups: groups.NewDirManager(configDir),
+		Groups: groups.NewManager(testutil.DirStore(configDir)),
 		RBAC:   newRBACManager(t, rebuildRBAC),
 	}
 	put := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, d.RBAC, rbac.PermWrite, nil)
@@ -117,7 +118,7 @@ func TestPutView_RebuildsFromDiskNotSnapshot(t *testing.T) {
 	initGitRepo(t, configDir)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
-		Views:  views.NewDirManager(configDir),
+		Views:  views.NewManager(testutil.DirStore(configDir)),
 		RBAC:   newRBACManager(t, rebuildRBAC),
 	}
 	h := wrapWithRBACMiddleware(PutView(d).ServeHTTP, d.RBAC, rbac.PermWrite, nil)

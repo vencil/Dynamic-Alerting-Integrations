@@ -21,6 +21,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/federation/token"
@@ -150,9 +151,9 @@ func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
 					ConfigDir: dir,
 					Writer:    gitopstest.NewWriter(dir, ""),
 					State:     newDirState(t, t.TempDir()),
-					FederationPolicy: fedpolicy.NewManagerForTest(&fedpolicy.Config{
+					FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 						Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
-					}),
+					})},
 					RBAC: newRBACManager(t, scopedAdminRBAC),
 				}
 			},

@@ -19,6 +19,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -58,7 +59,7 @@ func viewsBarDeps(t *testing.T, rbacMgr *rbac.Manager) (*Deps, string) {
 	return &Deps{
 		ConfigDir: configDir,
 		State:     mustDirState(configDir),
-		Views:     views.NewDirManager(configDir),
+		Views:     views.NewManager(testutil.DirStore(configDir)),
 		RBAC:      rbacMgr,
 	}, configDir
 }
