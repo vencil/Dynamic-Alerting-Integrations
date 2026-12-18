@@ -1054,7 +1054,7 @@ repos:
         # Every .py under scripts/tools, not only the shipped ones: whether a
         # file ships is computed from the imports of the others, so the commit
         # that makes a file ship may touch only its importer.
-        files: ^(components/da-tools/app/entrypoint\.py|scripts/tools/.*\.py)$
+        files: ^(components/da-tools/app/entrypoint\.py|scripts/tools/.*\.py|lint-exemptions\.toml)$
 
       - id: cli-coverage-check
         name: CLI command coverage (cheat-sheet ↔ cli-reference ↔ component README ↔ COMMAND_MAP)

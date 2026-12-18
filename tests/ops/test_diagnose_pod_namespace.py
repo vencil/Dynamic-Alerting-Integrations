@@ -131,24 +131,14 @@ def test_a_phase_seen_is_kept_beside_a_namespace_without_pods(monkeypatch):
     assert diagnose.pod_phase("t1", {"t1": ("e-0",), "west-db": ("w-0",)}) == "Pending"
 
 
-def test_in_several_clusters_an_empty_namespace_keeps_the_local_running(monkeypatch):
-    """跨叢集（here_only）：west-db 是另一個叢集的、目前 context 列不到——
-    本地 t1/e-0 的 Running 不能因此讀成「沒有 Pod」；單叢集時照舊算缺。"""
-    _listing(monkeypatch, [_pod("t1", "e-0")])
-    where = {"t1": ("e-0",), "west-db": ("w-0",)}
-    assert diagnose.pod_phase("t1", where, here_only=True) == "Running"
-    assert diagnose.pod_phase("t1", where) is None
-    _listing(monkeypatch, [])
-    assert diagnose.pod_phase("t1", where, here_only=True) is None
-
-
-def test_check_reads_a_several_cluster_tenants_local_pod_as_running(monkeypatch):
-    """整條鏈：兩個叢集各有一列，west 的 namespace 在目前 context 沒有 Pod
-    ——pod_check.phase 是 Running，沒有「no MariaDB Pod」的 note。"""
+def _two_cluster_check(monkeypatch, listed, *, cluster=None, up=None):
+    """check() of t1, declared in east and west; exporters (default) in east
+    (t1/e-0) and west (west-db/w-0)."""
     declared = [{"metric": {"tenant": "t1", "pack": "mariadb", "expected_cluster": c},
                  "value": [0, "1"]} for c in ("east", "west")]
-    up = [_row(namespace="t1", pod="e-0", da_cluster="east"),
-          _row(namespace="west-db", pod="w-0", da_cluster="west")]
+    if up is None:
+        up = [_row(namespace="t1", pod="e-0", da_cluster="east"),
+              _row(namespace="west-db", pod="w-0", da_cluster="west")]
 
     def fake(_url, query):
         if query.startswith("tenant_expected_exporter"):
@@ -157,12 +147,54 @@ def test_check_reads_a_several_cluster_tenants_local_pod_as_running(monkeypatch)
             return up, None
         return [], None
 
-    _listing(monkeypatch, [_pod("t1", "e-0")])
+    _listing(monkeypatch, listed)
+    logs = mock.Mock(return_value="")
     with mock.patch.object(diagnose, "query_prometheus", side_effect=fake), \
-            mock.patch.object(diagnose, "mariadb_logs", return_value=""):
-        doc = diagnose.check("t1", PROM)
-    assert doc["pod_check"]["phase"] == "Running", doc
-    assert "note" not in doc["pod_check"], doc
+            mock.patch.object(diagnose, "mariadb_logs", logs):
+        return diagnose.check("t1", PROM, cluster=cluster), logs
+
+
+def test_with_cluster_only_that_clusters_namespaces_are_looked_in(monkeypatch):
+    """#4891／#4884：--cluster east——只在 east 的 namespace 找 Pod；west 的
+    namespace 沒被看，列在 pod_check.not_looked_at，phase 照實是 Running。"""
+    doc, _ = _two_cluster_check(monkeypatch, [_pod("t1", "e-0")], cluster="east")
+    assert doc["pod_check"] == {
+        "scope": "current kubectl context only", "cluster": "east", "phase": "Running",
+        "not_looked_at": [{"da_cluster": "west", "namespace": "west-db"}]}, doc
+
+
+def test_with_cluster_a_missing_pod_there_is_the_issue(monkeypatch):
+    """叢集已知：該叢集的 namespace 沒有 Pod 就是 `Pod not found`，log 只讀那裡。"""
+    doc, logs = _two_cluster_check(monkeypatch, [], cluster="east")
+    assert doc["issues"] == ["Pod not found"] and doc["pod_check"]["phase"] is None, doc
+    assert logs.call_args.args[1] == {"t1": ("e-0",)}
+
+
+def test_without_cluster_a_several_cluster_tenants_pods_are_not_taken(monkeypatch):
+    """#4884：沒給 --cluster 時不推定目前 context 是哪個叢集——east 的 t1/e-0
+    與同名的別人的 Pod 分不開，所以不做 Pod 檢查、不讀 log，明說無法判定。"""
+    doc, logs = _two_cluster_check(monkeypatch, [_pod("t1", "e-0", "Pending")])
+    assert doc["pod_check"] == {
+        "scope": "current kubectl context only", "cluster": None, "phase": None,
+        "clusters": ["east", "west"], "note": diagnose.POD_CLUSTER_UNKNOWN}, doc
+    assert doc["status"] == "healthy", doc
+    logs.assert_not_called()
+
+
+@pytest.mark.parametrize("cluster", ["north", ""])
+def test_a_cluster_that_is_not_the_tenants_is_refused(monkeypatch, cluster):
+    """#4884：值對不到租戶的任何 da_cluster（序列與宣告）——rc 2，不猜。"""
+    with pytest.raises(diagnose.UnknownClusterError, match="no cluster of tenant"):
+        _two_cluster_check(monkeypatch, [], cluster=cluster)
+
+
+def test_a_declared_cluster_with_no_series_is_accepted(monkeypatch):
+    """宣告了、但 exporter 不在（absent）的叢集也是租戶的：正是要查 Pod 的時候。"""
+    doc, _ = _two_cluster_check(monkeypatch, [_pod("t1", "m-0")], cluster="west",
+                                up=[_row(namespace="t1", pod="e-0", da_cluster="east")])
+    assert doc["pod_check"] == {
+        "scope": "current kubectl context only", "cluster": "west", "phase": "Running",
+        "not_looked_at": [{"da_cluster": "east", "namespace": "t1"}]}, doc
 
 
 @pytest.mark.parametrize("names", [("m-0",), ()])

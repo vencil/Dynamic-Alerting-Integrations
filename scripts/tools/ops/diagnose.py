@@ -95,6 +95,10 @@ _HELP = {
     'show_inheritance': {
         'zh': '顯示詳細的三層繼承鏈解析 (需要 --config-dir)',
         'en': 'Show detailed three-layer inheritance chain resolution (requires --config-dir)'
+    },
+    'cluster': {
+        'zh': '目前 kubectl context 是哪個叢集（da_cluster 值）。跨多個叢集的租戶只有指定它才做 Pod 檢查；mariadb 租戶的值要是它 exporter 序列或宣告裡的叢集，否則結束碼 2',
+        'en': 'The cluster (da_cluster value) the current kubectl context is. A tenant in several clusters gets a Pod check only with it; for a mariadb tenant the value must be a cluster of its exporter series or declaration, else exit 2'
     }
 }
 
@@ -221,6 +225,26 @@ _POD_SELECTOR = "app=mariadb"
 #: `pod_locations`' word for namespaces the tenant's name was assumed for.
 NAMESPACE_ASSUMED = "tenant name (no namespace label on the exporter's series)"
 
+def rows_in_cluster(rows: "list | None", cluster: str) -> "tuple[list | None, list[dict]]":
+    """*rows* (the answer of `up_query`) split by `da_cluster` (#4884): those
+    of *cluster* — and those without one, which no Prometheus of another
+    cluster wrote (ADR-006 gives every Prometheus `da_cluster`) — and, of the
+    others, each (`da_cluster`, `namespace`) once, sorted: where the tenant's
+    exporters are in clusters the current kubectl context is not (#4891).
+    None stays None (not answered)."""
+    if rows is None:
+        return None, []
+    here, elsewhere = [], set()
+    for r in rows:
+        labels = r.get("metric") or {}
+        c = labels.get("da_cluster") or ""
+        if c in ("", cluster):
+            here.append(r)
+        else:
+            elsewhere.add((c, labels.get("namespace") or ""))
+    return here, [{"da_cluster": c, "namespace": ns or None} for c, ns in sorted(elsewhere)]
+
+
 def pod_locations(tenant: str, rows: "list | None") -> "tuple[dict, str | None]":
     """Where the tenant's MariaDB Pods are looked for — namespace → the Pods
     its exporters were scraped from there (the `pod` label; empty when not
@@ -288,18 +312,16 @@ def _tenant_pods(tenant: str, where: "dict | None") -> "dict[str, list]":
     return out
 
 
-def pod_phase(tenant: str, where: "dict | None" = None, *,
-              here_only: bool = False) -> str | None:
+def pod_phase(tenant: str, where: "dict | None" = None) -> str | None:
     """The phase of the tenant's MariaDB Pods (`_tenant_pods`): the first
     one not "Running" wherever it is; else None when kubectl answered and
     lists none, or none in a namespace its exporters were scraped from (a
     namespace with its Pods does not hide another without — an N:1
     tenant; only the tenant's own name when assumed, None in *where*, may
     list none beside others); else "Running". A phase seen is never
-    dropped for a namespace without Pods. *here_only* (a tenant in several
-    clusters: a namespace may be another cluster's, which the current
-    context does not list) drops that rule — a namespace without Pods
-    does not take away the phase of the Pods listed here. #3349: a read that got no answer
+    dropped for a namespace without Pods. *where* holds only namespaces of
+    the current kubectl context's cluster (`rows_in_cluster`, #4884), so a
+    namespace without Pods is one. #3349: a read that got no answer
     (forbidden, unreachable, no kubectl, its budget out) is `KubectlError`
     (rc 2) — never "not found"."""
     found = _tenant_pods(tenant, where)
@@ -308,9 +330,9 @@ def pod_phase(tenant: str, where: "dict | None" = None, *,
     other = next((ph for ph in phases if ph != "Running"), None)
     if other:
         return other
-    if not phases or (not here_only and any(
+    if not phases or any(
             not pods for ns, pods in found.items()
-            if (where or {tenant: None}).get(ns) is not None)):
+            if (where or {tenant: None}).get(ns) is not None):
         return None
     return "Running"
 
@@ -354,9 +376,22 @@ EXPORTER_ABSENT_IN = "Exporter absent in "
 EXPORTER_JOB_MATCHER = f'job="{TENANT_EXPORTER_JOB}"'
 # What the Pod check can see: kubectl's current context, one cluster.
 POD_CHECK_SCOPE = "current kubectl context only"
-POD_NOT_FOUND_ELSEWHERE = (
-    "no MariaDB Pod in the current kubectl context; the tenant's other clusters "
-    "were not looked at, so this is not reported as an issue")
+#: #4884: a tenant in several clusters, run without --cluster. Which of them
+#: the current kubectl context is cannot be told (a context's name is each
+#: machine's own), so no Pod is taken for the tenant's: a same-named Pod in a
+#: same-named namespace may be another tenant's in this cluster.
+POD_CLUSTER_UNKNOWN = (
+    "the tenant is in several clusters and which one the current kubectl context "
+    "is was not given; pass --cluster <da_cluster> to check its Pods there")
+
+
+class UnknownClusterError(CallerError):
+    """#4884: --cluster names no cluster of the tenant — none of its
+    exporter series carries that `da_cluster` and its declaration names no
+    such cluster (a typo, or the wrong tenant): the Pod check would look
+    for the tenant where it is not."""
+
+    reason = "unknown_cluster"
 
 
 # The four queries of `check`, each for one tenant (the tenant escaped as a
@@ -927,12 +962,16 @@ def _format_chain_summary(inheritance):
 
 
 def check(tenant: str, prom_url: str, config_dir: str | None = None,
-          *, chain: dict | None = None) -> dict:
+          *, chain: dict | None = None, cluster: str | None = None) -> dict:
     """The JSON health document for `tenant`.
 
     `chain` is the tenant's chain already resolved (`chain_for`), in place of
     `config_dir`: batch-diagnose reads its tree once for every tenant (#1525).
     Giving both is a programming error (`TypeError`).
+
+    `cluster` is the `da_cluster` of kubectl's current context (#4884): a
+    tenant in several clusters gets a Pod check only with it, and a value
+    that is no cluster of the tenant raises `UnknownClusterError` (rc 2).
 
     ⛔ Returned, never printed (#3216): the CLI hands it to run() to encode,
     batch-diagnose takes it as it is. Nothing here writes stdout, so a caller
@@ -949,10 +988,11 @@ def check(tenant: str, prom_url: str, config_dir: str | None = None,
         # after up to four Prometheus queries and a kubectl call (step 4).
         require_config_dir(config_dir)
     return _check(tenant, prom_url, base=None if config_dir is None else Path(config_dir),
-                  chain=chain)
+                  chain=chain, cluster=cluster)
 
 
-def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None) -> dict:
+def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None,
+           cluster: str | None = None) -> dict:
     """`check` of a tree already judged (*base*: see `_resolve_chain`), or
     of none."""
     errors = []
@@ -994,31 +1034,47 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         except Exception:
             up_results, states, exporter_found = None, None, ["Metrics check failed"]
 
-        # 2. 檢查 Pod 狀態，在 exporter 所在的 namespace
-        where, said = pod_locations(tenant, up_results)
         if states is not None:
             exporter_found = exporter_issues(states, declared)
             per_cluster = exporter_clusters(states, declared)
 
-        # The Pod check asks kubectl's current context — one cluster. For a
-        # tenant demonstrably in several (two or more clusters declared, or
-        # rows carrying two or more `da_cluster` values) the document says
-        # so, and "no Pod here" is not a finding about the tenant: the other
-        # clusters were never asked. ⛔ Not for one declared cluster, one
-        # labelled row or the unlabelled row: nothing there says the tenant
-        # is anywhere else, and a missing Pod stays the issue it was.
+        # 2. 檢查 Pod 狀態，在 exporter 所在的 namespace
+        # The Pod check asks kubectl's current context — one cluster (#4884).
+        # The tenant's clusters: those its rows carry and those it declares.
+        # --cluster names the current context's; a value that is none of
+        # them is refused. For a tenant demonstrably in several (two or more
+        # clusters declared, or rows carrying two or more `da_cluster`
+        # values) and no --cluster, which rows are this cluster's cannot be
+        # told, so no Pod is taken for the tenant's: the document says so
+        # and the Pod check is not made. ⛔ One declared cluster, one
+        # labelled row or the unlabelled row says nothing of another
+        # cluster: the check runs as it always did.
+        clusters = (declared | set(states or {})) - {""}
+        if cluster is not None and cluster not in clusters and (
+                clusters or up_results is not None):
+            raise UnknownClusterError(
+                f"--cluster {cluster!r} is no cluster of tenant {tenant!r}: its exporter "
+                f"series and declaration name {sorted(clusters) or 'none'}")
         several = len(declared - {""}) > 1 or len(set(states or {}) - {""}) > 1
-        pod_status = (pod_phase(tenant, where, here_only=True) if several
-                      else pod_phase(tenant, where))
-        if several:
-            pod_check = {"scope": POD_CHECK_SCOPE, "phase": pod_status}
-        if not pod_status:
-            if several:
-                pod_check["note"] = POD_NOT_FOUND_ELSEWHERE
-            else:
+        if several and cluster is None:
+            pod_check = {"scope": POD_CHECK_SCOPE, "cluster": None, "phase": None,
+                         "clusters": sorted(clusters), "note": POD_CLUSTER_UNKNOWN}
+            where = {}
+        else:
+            rows, elsewhere = (rows_in_cluster(up_results, cluster) if cluster is not None
+                               else (up_results, []))
+            where, said = pod_locations(tenant, rows)
+            pod_status = pod_phase(tenant, where)
+            if cluster is not None:
+                pod_check = {"scope": POD_CHECK_SCOPE, "cluster": cluster, "phase": pod_status}
+                if elsewhere:
+                    # #4891: where the tenant's exporters are in the clusters
+                    # the current context is not — not looked at.
+                    pod_check["not_looked_at"] = elsewhere
+            if not pod_status:
                 errors.append("Pod not found")
-        elif pod_status != "Running":
-            errors.append(f"Pod status is {pod_status}")
+            elif pod_status != "Running":
+                errors.append(f"Pod status is {pod_status}")
         errors.extend(exporter_found)
 
     # 3. 查詢運營模式 (Silent Mode / Maintenance)
@@ -1076,7 +1132,9 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
         # such read, not only a timeout — it used to read as "no log" unnamed.
         logs_error = None
         try:
-            logs = mariadb_logs(tenant, where) if is_mariadb else None
+            # #4884: the Pods the Pod check took, no others — none for a
+            # tenant in several clusters without --cluster.
+            logs = mariadb_logs(tenant, where) if is_mariadb and where != {} else None
         except (KubectlError, CommandTimeoutError) as exc:
             logs, logs_error = None, str(exc)
         error_logs = [line for line in (logs or "").split('\n') if 'ERROR' in line]
@@ -1104,8 +1162,8 @@ def _check(tenant: str, prom_url: str, *, base: Path | None, chain: dict | None)
             # not just the tenant's name — the scrape's namespaces, or the
             # name assumed beside them for a series without one.
             result["pod_namespaces"] = {"namespaces": list(where), "from": said}
-    # #1200: only for a tenant in several clusters — otherwise the document
-    # is what it was.
+    # #1200 / #4884: for a tenant in several clusters, or a run given
+    # --cluster — otherwise the document is what it was.
     if pod_check:
         result["pod_check"] = pod_check
     if per_cluster:
@@ -1128,6 +1186,7 @@ def main() -> Report:
                          empty=_lib_input.EMPTY_REFUSED, help=_h('config_dir'))
     parser.add_argument("--show-inheritance", action="store_true",
                         help=_h('show_inheritance'))
+    parser.add_argument("--cluster", metavar="DA_CLUSTER", default=None, help=_h('cluster'))
     # #452: diagnose emits JSON by design (consumers parse its
     # stdout as JSON). --json is
     # the default, accepted explicitly so the documented
@@ -1161,7 +1220,8 @@ def _main(args: argparse.Namespace) -> Report:
         return Report(inheritance, EXIT_OK)  # #3216: run() encodes it
 
     try:
-        result = _check(args.tenant, prometheus_url(args.prometheus), base=conf_d, chain=None)
+        result = _check(args.tenant, prometheus_url(args.prometheus), base=conf_d, chain=None,
+                        cluster=args.cluster)
     except KubectlError as exc:
         # issue 1513 / #2968 / #3349: no answer from the cluster — kubectl
         # missing (the da-tools image ships none), forbidden, unreachable or
