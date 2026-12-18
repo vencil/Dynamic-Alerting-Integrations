@@ -64,14 +64,19 @@ def _git(*args: str, env: dict | None = None, data: str | None = None) -> str:
                           input=data).stdout.strip()
 
 
+def _ident_env(tmp_path: Path) -> dict:
+    """A scratch index, and a git identity: CI runners have none, and
+    commit-tree refuses without one (rc 128)."""
+    who = {f"GIT_{r}_{k}": v for r in ("AUTHOR", "COMMITTER")
+           for k, v in (("NAME", "synthetic"), ("EMAIL", "synthetic@invalid"))}
+    return dict(os.environ, GIT_INDEX_FILE=str(tmp_path / "index"), **who)
+
+
 def _base_with_manifest(tmp_path: Path, old: str, new: str) -> str:
     """A commit that is HEAD with one edit to the manifest, built through a
     scratch index: the shallow checkout has no older manifest to diff against,
     and neither the work tree nor the real index is touched."""
-    # CI runners have no git identity: commit-tree refuses without one (rc 128).
-    who = {f"GIT_{r}_{k}": v for r in ("AUTHOR", "COMMITTER")
-           for k, v in (("NAME", "synthetic"), ("EMAIL", "synthetic@invalid"))}
-    env = dict(os.environ, GIT_INDEX_FILE=str(tmp_path / "index"), **who)
+    env = _ident_env(tmp_path)
     text = _git("show", f"HEAD:{_MANIFEST}") + "\n"
     assert old in text, old
     blob = _git("hash-object", "-w", "--stdin", data=text.replace(old, new, 1))
@@ -79,6 +84,22 @@ def _base_with_manifest(tmp_path: Path, old: str, new: str) -> str:
     _git("update-index", "--cacheinfo", f"100644,{blob},{_MANIFEST}", env=env)
     tree = _git("write-tree", env=env)
     return _git("commit-tree", tree, "-p", "HEAD", "-m", "synthetic base", env=env)
+
+
+def _base_without_manifest(tmp_path: Path) -> str:
+    """HEAD with the manifest removed: a base it cannot be read from."""
+    env = _ident_env(tmp_path)
+    _git("read-tree", "HEAD", env=env)
+    _git("update-index", "--force-remove", _MANIFEST, env=env)
+    tree = _git("write-tree", env=env)
+    return _git("commit-tree", tree, "-p", "HEAD", "-m", "synthetic base", env=env)
+
+
+def _head_prom_ref() -> str:
+    import re
+    m = re.search(r"image:\s*(prom/prometheus:\S+)", _git("show", f"HEAD:{_MANIFEST}"))
+    assert m, "no prom/prometheus image in the manifest"
+    return m.group(1)
 
 
 def test_a_pr_that_edits_the_manifest_but_not_the_image_skips(tmp_path):
@@ -130,6 +151,39 @@ def test_a_pr_that_moves_the_deployed_image_compares(stub_env, tmp_path):
     got = _run(str(mine), base, env=env)
     assert got.returncode == 0, got.stderr
     assert "comparing" in got.stdout and "identical" in got.stdout, got.stdout
+
+
+def test_a_comment_naming_the_head_ref_does_not_hide_a_moved_image(stub_env, tmp_path):
+    """Only the `image:` field is the ref: a comment naming HEAD's ref above a
+    base image that differs must not read as "nothing moved"."""
+    env, image_promtool = stub_env
+    base = _base_with_manifest(
+        tmp_path, "image: prom/prometheus:v",
+        f"# was {_head_prom_ref()}\n        image: prom/prometheus:v0.")
+    mine = tmp_path / "promtool"
+    mine.write_bytes(image_promtool.read_bytes())
+    got = _run(str(mine), base, env=env)
+    assert got.returncode == 0, got.stderr
+    assert "comparing" in got.stdout, got.stdout
+
+
+def test_a_base_without_the_manifest_compares(stub_env, tmp_path):
+    env, image_promtool = stub_env
+    base = _base_without_manifest(tmp_path)
+    mine = tmp_path / "promtool"
+    mine.write_bytes(image_promtool.read_bytes())
+    got = _run(str(mine), base, env=env)
+    assert got.returncode == 0, (got.stdout, got.stderr)
+    assert "comparing" in got.stdout and "identical" in got.stdout, got.stdout
+
+
+def test_a_scratch_dir_it_cannot_make_is_rc2_not_a_mismatch(stub_env, tmp_path):
+    env, image_promtool = stub_env
+    mine = tmp_path / "promtool"
+    mine.write_bytes(image_promtool.read_bytes())
+    got = _run(str(mine), "always", env=dict(env, TMPDIR=str(tmp_path / "absent")))
+    assert got.returncode == 2, (got.stdout, got.stderr)
+    assert "mktemp" in got.stderr, got.stderr
 
 
 def test_ci_runs_it_after_installing_promtool_on_the_pr_base():

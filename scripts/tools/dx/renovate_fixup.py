@@ -145,13 +145,20 @@ def _pin_line(prefix: str) -> re.Pattern:
     return re.compile(r"(?m)^([ \t]*" + re.escape(prefix) + r")(\S+)$")
 
 
+def promtool_pins(text: str, rel: str) -> dict[str, str]:
+    """{kind: value} of every promtool pin *rel* holds (version, sha256s)."""
+    out = {}
+    for prefix, kind in PROMTOOL_PINS[rel]:
+        found = _pin_line(prefix).findall(text)
+        if len(found) != 1:
+            raise FixupError(f"{rel}: expected one `{prefix}` line, found {len(found)}")
+        out[kind] = found[0][1]
+    return out
+
+
 def promtool_pin_version(text: str, rel: str) -> str:
     """The promtool version *rel* pins (its one version assignment)."""
-    (prefix,) = [p for p, kind in PROMTOOL_PINS[rel] if kind == _V]
-    found = _pin_line(prefix).findall(text)
-    if len(found) != 1:
-        raise FixupError(f"{rel}: expected one `{prefix}` line, found {len(found)}")
-    return found[0][1]
+    return promtool_pins(text, rel)[_V]
 
 
 def parse_sha256sums(text: str, version: str) -> dict[str, str]:
@@ -202,13 +209,19 @@ def fix_promtool_pins(repo: Path, deployed: dict[str, str], dry_run: bool,
     if m is None:
         raise FixupError(f"{PROMETHEUS_IMAGE} is deployed at {tag!r}, not a vX.Y.Z release")
     want = m.group(1)
-    have = {rel: promtool_pin_version(_read(repo / rel), rel) for rel in PROMTOOL_PINS}
-    stale = sorted(rel for rel, v in have.items() if v != want)
-    if not stale:
+    pins = {rel: promtool_pins(_read(repo / rel), rel) for rel in PROMTOOL_PINS}
+    stale = sorted(rel for rel, p in pins.items() if p[_V] != want)
+    # Same version everywhere but a sha256 that is not: without the network the
+    # right one is unknown, so the bump path (fetch, rewrite all) settles it.
+    split = sorted(kind for kind in (_AMD64, _ARM64)
+                   if len({p[kind] for p in pins.values() if kind in p}) > 1)
+    if not stale and not split:
         print(f"OK:   promtool pins: {want} is the deployed {PROMETHEUS_IMAGE}")
         return []
     for rel in stale:
-        print(f"PLAN: {rel}: promtool {have[rel]} -> {want}")
+        print(f"PLAN: {rel}: promtool {pins[rel][_V]} -> {want}")
+    for kind in split:
+        print(f"PLAN: promtool {kind} sha256 pins disagree across files: rewrite each from the release")
     if dry_run:
         print(f"PLAN: promtool sha256 from {PROMTOOL_SUMS_URL.format(v=want)} (not read on a dry run)")
         return []

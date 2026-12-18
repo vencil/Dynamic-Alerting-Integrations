@@ -460,6 +460,40 @@ def test_a_dry_run_plans_the_bump_and_fetches_nothing(tmp_path, capsys):
     assert out.count("-> 9.9.9") == len(fx.PROMTOOL_PINS), out
 
 
+def _current_tag() -> str:
+    return "v" + fx.promtool_pin_version(
+        (_REPO / ".devcontainer/install-promtool.sh").read_text(encoding="utf-8"),
+        ".devcontainer/install-promtool.sh")
+
+
+def test_a_sha256_copy_that_disagrees_at_the_same_version_is_rewritten(tmp_path):
+    """Versions all current, one sha256 copy stale: the run must still repair it
+    (else the parity test sends you to a fixup that answers OK)."""
+    repo = _copy_pins(tmp_path)
+    docs = repo / ".github/workflows/docs-ci.yaml"
+    text = docs.read_text(encoding="utf-8")
+    have = fx.promtool_pins(text, ".github/workflows/docs-ci.yaml")["linux-amd64"]
+    docs.write_text(text.replace(have, "0" * 64), encoding="utf-8")
+    tag = _current_tag()
+    sums = {"linux-amd64": have, "linux-arm64": "b" * 64}
+    asked = []
+    writes = dict(fx.fix_promtool_pins(repo, {"prom/prometheus": tag}, dry_run=False,
+                                       fetch=lambda v: asked.append(v) or sums))
+    assert asked == [tag[1:]]
+    assert fx.promtool_pins(writes[docs], ".github/workflows/docs-ci.yaml")["linux-amd64"] == have
+
+
+def test_a_sha256_disagreement_on_a_dry_run_is_planned_not_fetched(tmp_path, capsys):
+    repo = _copy_pins(tmp_path)
+    nightly = repo / ".github/workflows/nightly-vm-replay.yaml"
+    text = nightly.read_text(encoding="utf-8")
+    have = fx.promtool_pins(text, ".github/workflows/nightly-vm-replay.yaml")["linux-amd64"]
+    nightly.write_text(text.replace(have, "0" * 64), encoding="utf-8")
+    assert fx.fix_promtool_pins(repo, {"prom/prometheus": _current_tag()}, dry_run=True,
+                                fetch=lambda v: pytest.fail("fetched")) == []
+    assert "linux-amd64 sha256 pins disagree" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("tag", ["", "latest", "v3.17.0-rc.0"])
 def test_a_deployed_tag_that_is_no_release_cannot_run(tmp_path, tag):
     deployed = {"prom/prometheus": tag} if tag else {}

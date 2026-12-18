@@ -43,9 +43,11 @@ watched=(
   scripts/ops/check_promtool_matches_image.sh
 )
 
-# The prom/prometheus ref the manifest on stdin pins (repo:tag@digest).
+# The prom/prometheus ref the manifest on stdin pins (repo:tag@digest): read
+# from an `image:` field, never from a comment that names an older ref.
 prom_ref() {
-  grep -m1 -oE "prom/prometheus:[^[:space:]\"']+" || true
+  { grep -m1 -E "^[[:space:]]*(-[[:space:]]+)?image:[[:space:]]*[\"']?prom/prometheus:" \
+      | grep -oE "prom/prometheus:[^[:space:]\"']+"; } || true
 }
 
 if [[ -z "$base" ]]; then
@@ -56,8 +58,9 @@ if [[ "$base" != always ]]; then
   # A shallow CI checkout lacks the base commit; fetch it only when absent.
   base_ref="" head_ref=""
   if git cat-file -e "$base^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$base" 2>/dev/null; then
-    base_ref=$(git show "$base:$manifest" 2>/dev/null | prom_ref)
-    head_ref=$(git show "HEAD:$manifest" 2>/dev/null | prom_ref)
+    # A manifest that cannot be read leaves its ref empty: that compares.
+    base_ref=$(git show "$base:$manifest" 2>/dev/null | prom_ref) || base_ref=""
+    head_ref=$(git show "HEAD:$manifest" 2>/dev/null | prom_ref) || head_ref=""
   fi
   if [[ -n "$base_ref" && "$base_ref" == "$head_ref" ]] \
      && git diff --quiet "$base" HEAD -- "${watched[@]}"; then
@@ -72,7 +75,7 @@ image=$(python3 scripts/ops/ci_image_mirror.py prom-image) || cannot_run "could 
 pull=$(python3 scripts/ops/ci_image_mirror.py mirror-ref "$image") || cannot_run "could not map $image to the mirror"
 echo "check_promtool_matches_image: deployed image $image (pulled as $pull)"
 
-tmp=$(mktemp -d)
+tmp=$(mktemp -d) || cannot_run "mktemp -d failed"
 cid=""
 cleanup() {
   if [[ -n "$cid" ]]; then docker rm "$cid" >/dev/null 2>&1 || true; fi
@@ -83,8 +86,8 @@ trap cleanup EXIT
 cid=$(docker create --platform linux/amd64 "$pull") || cannot_run "docker create $pull failed"
 docker cp "$cid:/bin/promtool" "$tmp/promtool" || cannot_run "no /bin/promtool in $pull"
 
-want=$(sha256sum "$tmp/promtool" | cut -d' ' -f1)
-have=$(sha256sum "$promtool" | cut -d' ' -f1)
+want=$(sha256sum "$tmp/promtool" | cut -d' ' -f1) || cannot_run "cannot hash the image's promtool"
+have=$(sha256sum "$promtool" | cut -d' ' -f1) || cannot_run "cannot hash $promtool"
 if [[ "$want" != "$have" ]]; then
   echo "check_promtool_matches_image: $promtool (sha256 $have) is not the deployed image's /bin/promtool (sha256 $want)." >&2
   echo "  The rule packs would be validated by a different binary than the Prometheus that evaluates them." >&2
