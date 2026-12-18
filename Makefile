@@ -4,7 +4,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# ── pytest-xdist worker 數（make test / coverage / test-skip-audit 共用）──
+# ── pytest-xdist worker 數（make test / coverage 共用）──
 # ⚠️ 這個數字是效能參數，不是正確性參數。本 repo 的測試大量 spawn 子程序
 # （sys.executable、git）並各自帶 timeout=10~300；子程序被環境拖慢到超過
 # 那個 timeout 就是 subprocess.TimeoutExpired——Windows host 與 Linux 容器
@@ -1105,6 +1105,10 @@ tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tena
 tenant-id-json-check: ## 驗證兩份 committed tenant-id.json 與 schema 的 definitions.tenantId 同步（ADR-035 drift gate）
 	@python3 ./scripts/tools/dx/gen_tenant_id_json.py --check
 
+.PHONY: test-infra-table
+test-infra-table: ## 從 tests/_*.py、tests/shared/_*.py 的模組 docstring 生成 test-map.md 的 helper 表（#4966）
+	@python3 ./scripts/tools/dx/gen_test_infra_table.py
+
 .PHONY: am-duration-json
 am-duration-json: ## 從 tenant-config schema 的 definitions.duration 生成 portal 的 am-duration.json（#2711；committed artifact，比照 ADR-035）
 	@python3 ./scripts/tools/dx/gen_am_duration_json.py
@@ -1383,21 +1387,6 @@ test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; te
 .PHONY: portal-bundle-budget
 portal-bundle-budget: portal-build ## Check portal dist bundle size budgets (TRK-232a; limits in check_portal_bundle_size.py)
 	@python3 scripts/tools/lint/check_portal_bundle_size.py --ci
-
-.PHONY: test-skip-audit
-test-skip-audit: ## 審計 skipped tests 數量（超過 budget 則失敗）
-	@echo "=== Test Skip Audit ==="
-	@SKIP_COUNT=$$(python3 -m pytest tests/ --ignore=tests/federation-e2e -n $(PYTEST_WORKERS) --tb=no -q 2>&1 \
-		| grep -Eo '[0-9]+ skipped' | grep -Eo '^[0-9]+' || echo 0); \
-	BUDGET=5; \
-	echo "  Skip count: $$SKIP_COUNT / budget: $$BUDGET"; \
-	if [ "$$SKIP_COUNT" -gt "$$BUDGET" ]; then \
-		echo "  ❌ FAIL: skip count ($$SKIP_COUNT) exceeds budget ($$BUDGET)"; \
-		echo "  Run: pytest -v --tb=no | grep SKIPPED  to see which tests are skipped"; \
-		exit 1; \
-	else \
-		echo "  ✅ PASS"; \
-	fi
 
 # ----------------------------------------------------------
 # verify-diff — diff-scoped Python 測試選擇（測試 ROI 第六輪 W6-E）

@@ -196,7 +196,7 @@ class TestGuardDetectsKnownViolations:
     """反例層：證明偵測器活著——對 hook 的實作跑。
 
     ⛔ 不要刪掉這個 class。沒有它，偵測器可以整個回傳空 list 而整份測試檔
-    仍然全綠（#1363 實測 250/250 pass）——那是「守衛存在但不會跑」的完全體。
+    仍然全綠（#1363 實測）——那是「守衛存在但不會跑」的完全體。
     """
 
     @pytest.mark.parametrize("name", sorted(VIOLATING_SAMPLES))

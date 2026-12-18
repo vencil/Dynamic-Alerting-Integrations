@@ -636,7 +636,7 @@ def _verdict_gating_problems(workflow: Path = GUARD_DEFAULTS) -> list[str]:
     # ⛔ NORMALISED, exactly like the sibling upload rule. `_normalise_expression`
     # was written in this module for that rule and never applied here — so the
     # gate this function's own message says "do not re-add" could be re-added
-    # verbatim in index form (`steps['guard'].outputs.exit`) with all 196 tests
+    # verbatim in index form (`steps['guard'].outputs.exit`) with every test
     # green, while the dot form beside it went red. One module, two rules
     # reading the same language, and only one of them knew it had a spelling
     # problem: the fix for a class, applied to the cited instance only.
@@ -668,7 +668,7 @@ def _verdict_gating_problems(workflow: Path = GUARD_DEFAULTS) -> list[str]:
     # ⛔ …and the SAME event-narrowing analysis the upload rule got. This one
     # guards the merge signal and had none: adding `github.event_name ==
     # 'workflow_dispatch'` to a workflow that also accepts `pull_request` made
-    # the verdict skip on every PR — permanently green — with all 196 tests
+    # the verdict skip on every PR — permanently green — with every test
     # passing. The capability existed in this module the whole time; it had
     # simply never been pointed at the step that decides whether the job fails.
     doc = yaml.safe_load(workflow.read_text(encoding="utf-8"))

@@ -8,7 +8,7 @@
   4. Lambda replacement 正確性
 
 用法:
-  python3 -m pytest tests/test_bump_docs.py -v
+  python3 -m pytest tests/dx/test_bump_docs.py -v
 """
 
 import os

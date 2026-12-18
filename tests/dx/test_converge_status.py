@@ -327,7 +327,7 @@ def test_a_finding_spends_budget_whatever_its_tier_says(bad):
     The whole reason Round.findings exists apart from Round.verified: the
     budget must not depend on the tier parsing correctly, or a round escapes
     the cap by mislabelling. Measured before this test existed: moving the
-    increment inside the `tier == "verified"` branch left all 78 tests
+    increment inside the `tier == "verified"` branch left every test
     green, so the counter's stated purpose had nothing holding it up.
 
     tier=verified controls what crosses rounds. It does not control whether

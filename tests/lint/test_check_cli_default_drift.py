@@ -156,7 +156,7 @@ class TestRealRepo:
         """Which header shapes actually yield comparisons — pinned, not floored.
 
         ⛔ Measured: flipping the default-column index of one header shape from
-        1 to 2 left all 19 tests green. Those rows simply started reading the
+        1 to 2 left every test green. Those rows simply started reading the
         description cell, landed in `doc_prose`, and the global scored count
         stayed above any floor. A total cannot see one shape going blind; the
         set can.
@@ -350,7 +350,7 @@ class TestBlindIsNotClean:
         """⛔ The one line this entire PR exists for had NO test.
 
         Measured: rewriting `if findings and args.ci:` to `if findings and
-        False:` left all 24 tests green while the check still PRINTED
+        False:` left every test green while the check still PRINTED
         `[DRIFT] …` — stdout said drift, the exit code said fine. Every other
         planted-defect test asserts on `scan()`'s return value and never goes
         through `main()`.

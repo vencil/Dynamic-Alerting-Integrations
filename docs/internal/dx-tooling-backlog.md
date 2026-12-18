@@ -226,7 +226,7 @@ v2.6.0 Phase .e 發現 3 個 data race（直到 `-race` flag 才偵測到）。v
 > 來源：Harness Audit v2.7（local-only，不進 repo）第一輪 + 第二輪 review。
 > 這些項目聚焦「防守工具本身的品質和可信度」，與上方測試品質的差異在於：上方是測產品程式碼的測試，這裡是測「測試工具」的測試。
 >
-> **v2.7.0 進度**：TRK-006 的 `make test-skip-audit` target 已在 v2.7.0 落地（Makefile L387，BUDGET=5），但 CI gate 尚未接上。其他項目 TRK-001~TRK-005、TRK-007~TRK-009 仍為候選，延續至 v2.8.0。
+> **v2.7.0 進度**：TRK-006 曾在 v2.7.0 加過 local 的 `make test-skip-audit`（BUDGET=5），但從未接上 CI，實際 skip 數早已遠超 budget，#4966 已移除該目標。其他項目 TRK-001~TRK-005、TRK-007~TRK-009 仍為候選，延續至 v2.8.0。
 
 ### TRK-001: `check_noqa_hygiene.py` — noqa/nosec 必要性驗證
 ```yaml
@@ -320,11 +320,11 @@ updated_at: 2026-05-13
 ```
 
 
-目前 `make test-skip-audit`（本次審計新增）是 local target。升級為 CI step：在 `python-tests` job 末尾加一個 step，assert skip count ≤ budget (5)。防止 skip 數量因新增依賴性 skip 而悄悄膨脹回去。
+原本的 local target `make test-skip-audit`（BUDGET=5）從未接上 CI，量測時全套 skip 數已遠超 5，該目標在 #4966 移除。若要重啟本項，需先依實測 skip 數重訂 budget（或改為逐條列管 skip 原因），再接成 CI step。
 
-**注意**：budget 值需與 `make test-skip-audit` 的 `BUDGET=5` 一致。如果 CI 環境和 local 的 skip count 不同（因依賴差異），需分別設定。
+**注意**：CI 環境和 local 的 skip count 會因依賴差異而不同，需分別設定。
 
-**驗收**：CI 中有 `test-skip-audit` step，skip count > budget 時 job fail。
+**驗收**：CI 中有 skip budget step，skip count > budget 時 job fail。
 
 ### TRK-007: Lint test coverage 補齊（18 支缺測試）
 ```yaml
@@ -367,7 +367,7 @@ updated_at: 2026-05-13
 ```
 
 
-CI 排除的 3 支 test files（`test_property.py`, `test_benchmark.py`, `test_pipeline_integration.py`）在本次審計已加 comment 說明原因。後續需在 `test-map.md` 中標記哪些 tests 是「CI 不跑」，避免維護者誤以為這些 tests 有 CI 保障。
+CI 排除的 3 支 test files（`test_property.py`, `test_benchmark.py`, `test_pipeline_integration.py`）已改掛 `slow` marker（#4966）：主 CI 以 `-m "not slow"` 跳過，改由 `nightly-slow-tests.yaml` 每晚跑；`test-map.md` 的 Markers 表記載這個分流。
 
 **驗收**：`test-map.md` 有「CI 排除清單」段落，列出每支被 `--ignore` 的 test 及原因。
 

@@ -672,7 +672,7 @@ def _run_digest_path(tmp_path: Path, path: Path):
 
 def test_absent_digest_file_is_unreadable_not_checked(tmp_path: Path):
     """⛔ Added because the intentional-break pass found this hole: flipping the
-    FILE-READ failure branch to `checked` left all 40 other tests green. The
+    FILE-READ failure branch to `checked` left every other test green. The
     parse-failure path was covered; this one was not — and it is the higher
     stake of the two, because the caller DELETES the file on purpose when its
     own comparison could not be trusted. Reading that deliberate absence as a

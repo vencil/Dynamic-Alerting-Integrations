@@ -2360,7 +2360,7 @@ def test_docs_mirrored_block_pins_the_cli_default_image() -> None:
     ``da_tools_image`` in explicitly, and every test in this repo passes the
     same literal. Two of the ten argv tokens across the two hooks — the first
     of each — were therefore supplied by the test suite rather than derived.
-    Measured by flipping ``DA_TOOLS_IMAGE`` to another tag, which left 386
+    Measured by flipping ``DA_TOOLS_IMAGE`` to another tag, which left the
     tests passing across `tests/ops` while a default `da-tools init` started
     writing an image the page does not mention.
 

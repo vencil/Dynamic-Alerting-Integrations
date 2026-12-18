@@ -1390,7 +1390,7 @@ def _disarmed(node: dict) -> str | None:
     story. It is not: `continue-on-error: true` is the YAML spelling of
     `|| true`, and it leaves the step running, green, and unable to report
     anything. Measured on this workflow: adding `continue-on-error: true` to the
-    delivered-scope step AND `|| true` to its command left all 42 tests passing,
+    delivered-scope step AND `|| true` to its command left every test passing,
     while the only output that step has — pass/fail — was gone.
 
     Fail-closed on expressions: a `continue-on-error: ${{ ... }}` cannot be
@@ -1705,7 +1705,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
     """⛔ The drift guard pins the MATRIX; this pins the SCANNER to the matrix.
 
     Those are different contracts and only the first existed. Measured: changing
-    `scan-delivered`'s `image-ref` to a literal `alpine:3.20` left all 37 tests
+    `scan-delivered`'s `image-ref` to a literal `alpine:3.20` left every test
     green — and the runtime consequence is the worst available, because nothing
     degrades. Four jobs still run, four fragments are still written, so
     `missing = 4 - 4 = 0`, `problem=0`, and the tracking issue is AUTO-CLOSED
@@ -1746,8 +1746,8 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
         # the JSON at all — `summarize_trivy_cve.sh`'s downstream "defensive"
         # HIGH-or-CRITICAL re-filter cannot recover data Trivy never emitted.
         # The job stays green, the fragment is written, `missing=0`, and the
-        # tracking issue reports clean. Measured: that one-word edit left all 39
-        # tests passing. `exit-code: 0` is equally load-bearing in the other
+        # tracking issue reports clean. Measured: that one-word edit left every
+        # test passing. `exit-code: 0` is equally load-bearing in the other
         # direction — the design is capture-don't-gate, and a non-zero code
         # would turn every finding into a red nightly run.
         # The filter half is shared with release.yaml and the PR-time scan
@@ -1766,7 +1766,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
         # time — and `trivyignores`, `scanners`, `vuln-type` and `skip-dirs` all
         # narrow the scan through the same mechanism. Measured: adding
         # `trivyignores: components/recipe-preview/.trivyignore.yaml` to
-        # scan-delivered left all 42 tests passing, with the job green, the
+        # scan-delivered left every test passing, with the job green, the
         # fragment written, `missing=0`, and the tracking issue closing itself
         # as "all 4 customer-delivered images clean".
         #
@@ -1790,7 +1790,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
         # for recipe-preview's bundled promtool" — that sentence had nothing
         # enforcing it. Measured: rewriting the expression to an unconditional
         # `trivyignores: components/recipe-preview/.trivyignore.yaml` applied
-        # the waiver to all seven self-built images and left 43 tests passing.
+        # the waiver to all seven self-built images and left the tests passing.
         # The file filters by CVE id, not by image, so today that is probably a
         # no-op elsewhere — by coincidence, not by construction: one shared
         # base-image CVE landing in that list would silently eat a real finding
@@ -1829,7 +1829,7 @@ def test_every_scan_job_actually_scans_its_own_matrix() -> None:
             # over the waiver PATHS (one), never over the guard names (可以 N
             # 個), so an extra `|| matrix.name == 'other-image'` was invisible.
             # Measured: OR-ing `da-tools` into the condition applied
-            # recipe-preview's promtool waivers to it and left 44 passing.
+            # recipe-preview's promtool waivers to it and left the tests passing.
             # Set equality makes the guard say "these images and no others".
             assert guarded == owners, (
                 f"{job_name} gates its waiver on {sorted(guarded)} but the "
@@ -2245,7 +2245,7 @@ def _fake_pin_root(tmp_path, appended: str):
     # for. The first version of this test covered only the case above, so the
     # rollback could have been deleted entirely and stayed green (proved by
     # blind review: replacing the try/finally with straight-line statements left
-    # 53/53 passing).
+    # the tests passing).
     ("\n\nraise RuntimeError('boom during exec')\n", RuntimeError),
     # The SUCCESS path: nothing raises at all. State mutated after the guard has
     # run is invisible to both cases above.
@@ -2710,7 +2710,7 @@ def test_the_blank_pin_guard_still_lets_the_real_table_through(tmp_path) -> None
 def test_the_report_job_waits_for_every_bucket() -> None:
     """`report` must depend on all three scan jobs.
 
-    Measured: dropping `scan-delivered` from `needs:` left 39 tests passing.
+    Measured: dropping `scan-delivered` from `needs:` left the tests passing.
     The runtime effect is a false alarm rather than a silent miss — `report`
     can start downloading `cve-frag-dl-*` before those jobs finish, so
     `present < 4` and the run posts a "Scan degraded" banner plus a notifying
@@ -2792,7 +2792,7 @@ def test_no_nightly_scan_step_is_silently_gated_off() -> None:
     the three scan buckets — the commit that generalised `_disarmed` claimed to
     "reuse the same implementation across the whole nightly" and delivered only
     the disarm half. Measured: `if: false` on scan-delivered's Trivy step left
-    44 passing, and so did `if: matrix.name != 'grafana'` on scan-thirdparty's
+    the tests passing, and so did `if: matrix.name != 'grafana'` on scan-thirdparty's
     Summarize step.
 
     Same reuse discipline as the disarm test: this calls `_if_narrows` rather
@@ -2857,7 +2857,7 @@ def test_no_nightly_step_discards_its_own_failure() -> None:
     whose only output is pass/fail is worthless once its failure is discarded" —
     was never applied to the three scan buckets this module actually exists to
     protect. Measured: adding `continue-on-error: true` to scan-delivered's
-    Summarize step left all 43 tests passing.
+    Summarize step left every test passing.
 
     ⚠️ Honest severity: this is not the main detection chain. `file_cve_report.sh`
     computes `missing = EXPECTED - present` by counting artifacts on disk, not by
@@ -2905,8 +2905,8 @@ def test_the_report_job_still_runs_when_a_bucket_fails() -> None:
     dangerous half: GitHub skips a job whose `needs` dependency failed, so
     without a condition that survives failure, `report` is skipped exactly when
     a scan job goes red — and a scan job going red is the situation this bucket
-    exists for. Measured: deleting `if: always()` (keeping `needs:`) left all 42
-    tests passing.
+    exists for. Measured: deleting `if: always()` (keeping `needs:`) left every
+    test passing.
 
     What that costs at runtime is the whole degradation chain the workflow
     header advertises: a 404'd ref makes the Trivy step fail → no fragment is
@@ -2933,7 +2933,7 @@ def test_the_three_buckets_cannot_collect_each_others_fragments() -> None:
 
     The workflow comments state the `sb-`/`tp-`/`dl-` prefixes keep the report
     job's three downloads from cross-matching. Nothing checked it. Measured:
-    widening the delivered download to `pattern: cve-frag-*` left 37 tests
+    widening the delivered download to `pattern: cve-frag-*` left the tests
     green, and at runtime that bucket then collects all 26 fragments —
     `missing = 4 - 26 = -22`, so no degradation is reported, and the
     customer-delivered issue is filled with the repo's entire third-party CVE

@@ -8,6 +8,11 @@
     and never `bash -c`: a step with no `shell:` runs as `bash -e {0}`, so a
     bare non-zero exit ends it on the spot, and a test that starts after that
     line (or runs without `-e`) cannot see it (#3944, #3946).
+
+In a workflow's or composite action's `run:`, `$?` is read only as
+`cmd || rc=$?` (or `|| exit $?` / `|| return $?`) at the end of the same
+logical line, after `rc=0`: under errexit a `cmd` newline `rc=$?` never runs
+when `cmd` fails. tests/ops/test_workflow_status_reads.py holds that rule.
 """
 from __future__ import annotations
 

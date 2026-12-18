@@ -1,5 +1,5 @@
 """
-tests/test_offboard_deprecate.py — pytest style unit tests for offboard_tenant.py
+tests/ops/test_offboard_deprecate.py — pytest style unit tests for offboard_tenant.py
 and deprecate_rule.py pure logic (the filesystem-based lifecycle tools
 introduced in v0.6.0). validate_migration's comparison is in
 test_validate_migration_alert_set.py (#4227).

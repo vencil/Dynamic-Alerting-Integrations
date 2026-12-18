@@ -126,7 +126,7 @@ SOURCE_REL = "scripts/tools/ops/bench-canary/canary_test.go"
 # asserted `fragment in source`. Blind review broke that: `in` survives
 # SHORTENING, so a fragment could be quietly truncated to almost nothing and
 # the whole suite stayed green (measured: `TAIL` cut down to its last clause,
-# and `EYES` with one letter removed, both left 18 tests passing). A pin that
+# and `EYES` with one letter removed, both left the tests passing). A pin that
 # can be silently weakened is not a pin.
 #
 # So the fragments are cut out of `FULL` by index. There is nothing left to
