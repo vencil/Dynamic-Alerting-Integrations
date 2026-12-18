@@ -22,9 +22,8 @@ What a `required` entry must satisfy, all mechanically:
     `always()`, no matrix, no `continue-on-error` key;
   * `kind: job` — no step of the job can succeed over a failure: no
     step-level `continue-on-error` key, no shell spelling of it (`|| true`,
-    `|| :`, `set +e`, `set +o errexit`) unless the next command is
-    `exit 1..255`, and a shell that keeps errexit — local composite actions'
-    steps included. The rule is `_step_exit_rules.py`'s, shared with the
+    `|| :`, `set +e`, `set +o errexit`), and a shell that keeps errexit —
+    local composite actions' steps included. The rule is `_step_exit_rules.py`'s, shared with the
     aggregate-gate module (#4939).
 
 `advisory` entries are checks that deliberately do not block merge, each with
@@ -36,8 +35,8 @@ literal fragments only — the same rendering limit the aggregate-gate module
 documents. What the step rule does not see (synonyms of `true`, other shapes
 that end in success, a remote action's steps) is listed in
 `_step_exit_rules.py`. ⚠️ Its price is the aggregate module's too: a
-best-effort `|| true` (a teardown, a log dump) is refused unless an
-`exit 1..255` follows it.
+best-effort `|| true` (a teardown, a log dump) is refused; a log dump
+before `exit 1` needs none under errexit.
 """
 from __future__ import annotations
 
@@ -164,8 +163,8 @@ def step_problems(where: str, job: dict, workflow: dict) -> tuple[list[str], int
 
     The same rule an aggregate gate's decision path gets, from the same
     module (`_step_exit_rules`): no step-level `continue-on-error`; no
-    `|| true` / `|| :` / `set +e` / `set +o errexit` unless the next command
-    is `exit 1..255`; a shell that keeps errexit."""
+    `|| true` / `|| :` / `set +e` / `set +o errexit`; a shell that keeps
+    errexit."""
     steps = job.get("steps") or []
     problems = step_coe_problems(steps, where)
     scripts, missing = run_steps(steps, where, set(),

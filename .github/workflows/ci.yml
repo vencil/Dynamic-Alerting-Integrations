@@ -917,7 +917,7 @@ jobs:
             sleep 1
           done
           echo "vmsingle did not become healthy within 30s" >&2
-          cat "$RUNNER_TEMP/vmsingle.log" >&2 || true
+          cat "$RUNNER_TEMP/vmsingle.log" >&2
           exit 1
 
       - name: Reference validation outcome record
@@ -2602,7 +2602,7 @@ jobs:
             sleep 1
           done
           echo "Portal failed to start within 30 seconds"
-          curl -v http://localhost:8080/interactive/ 2>&1 || true
+          curl -v http://localhost:8080/interactive/ 2>&1
           exit 1
         timeout-minutes: 2
 

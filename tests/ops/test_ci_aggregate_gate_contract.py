@@ -53,8 +53,8 @@ compares that file with the settings (#3696).
 
 ⛔ The shell spellings of `continue-on-error` (`|| true`, `|| :`, `set +e`,
 `set +o errexit`) are refused on every `run:` step in a decision path,
-local composite actions' steps included, unless the next command is
-`exit 1..255` (`swallow_problems`), and such a step must run under a
+local composite actions' steps included, with no exception
+(`swallow_problems`), and such a step must run under a
 shell that keeps errexit (`shell_problems`: unset, `bash` or `sh`). The
 rule lives in `_step_exit_rules.py`, shared with the `kind: job` checks in
 test_required_checks_ssot.py (#4939); what it does NOT see — synonyms of

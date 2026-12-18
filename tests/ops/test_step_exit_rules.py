@@ -23,93 +23,48 @@ from _step_exit_rules import (  # noqa: E402
 _SWALLOW_SAMPLES = (
     ("pytest tests/ || true\n", True, "the shape the rule exists for"),
     ("pytest tests/ || :\n", True, "`:` is `true`"),
-    ("set +e\npytest tests/\n", True, "errexit off, no exit after"),
+    ("set +e\npytest tests/\n", True, "errexit off"),
     ("set +o errexit\npytest\n", True, "long spelling"),
     ("set +eu\npytest\n", True, "combined flags"),
-    ("cat log || true\nexit 0\n", True, "exit 0 is success"),
-    ("cat log || true\nexit 256\n", True, "256 wraps to 0"),
-    ('cat log || true\nexit "$rc"\n', True, "not a literal failure"),
-    ("cat log || true && exit 1\n", True, "&& is not the next command"),
-    ("cat log || true\necho done\nexit 1\n", True, "exit is not NEXT"),
-    ("if x; then\n  cat log || true\nfi\nexit 1\n", True, "`fi` comes first"),
-    ("cat log >&2 || true\nexit 1\n", False, "diagnostic then fail — ci.yml"),
-    ("cat log || true   # why\n\n  # more\n  exit 1\n", False,
-     "comments and blank lines between"),
-    ("cat log || true; exit 2\n", False, "same line, `;`"),
-    ("set +e\nexit 1\n", False, "degenerate but still fails"),
-    ('echo "a # || true here"\n', True, "fail-closed on a swallow-looking string"),
-    ("pytest  # || true\n", True,
-     "read as written: a swallow in a comment is refused (the cost of `views`)"),
-    ("pytest tests/\n", False, "plain"),
-    # Spellings that got past the first version of the pattern.
-    ("(pytest || true)\n", True, "subshell: `)` after `true`"),
-    ("x=$(pytest || true)\n", True, "command substitution"),
     ("set +Ee\npytest\n", True, "upper-case flag in the cluster"),
     ("set -u +e\npytest\n", True, "`+e` not the first argument"),
     ("cd x && set +e\npytest\n", True, "`set` after `&&`"),
     ("if y; then set +e; fi\npytest\n", True, "`set` after `then`"),
     ("set +o pipefail +o errexit\npytest\n", True, "second `+o`"),
+    ("(pytest || true)\n", True, "subshell: `)` after `true`"),
+    ("x=$(pytest || true)\n", True, "command substitution"),
+    # The exception that once let these through is gone (#4952): under
+    # errexit the swallow before `exit 1` changed only the exit code.
+    ("cat log >&2 || true\nexit 1\n", True, "no exception for a diagnostic"),
+    ("cat log || true; exit 2\n", True, "same line, `;`"),
+    ("false || true # note; exit 1\ntrue\n", True,
+     "an `exit` in a comment never satisfied anything (#4952 review)"),
+    ("true $( # )\nfalse || true\nexit 1\n)\n", True,
+     "a `)` in a comment does not close the substitution (#4952 review)"),
+    ("{ false || true; exit 1; } &\nwait\ntrue\n", True,
+     "a backgrounded group's exit ends the child only (#4952 review)"),
+    # Read as written: no comment or quote reading decides it.
+    ('echo "a # || true here"\n', True, "a swallow-looking string"),
+    ("pytest  # || true\n", True, "a swallow in a comment"),
+    ('echo "escape \\\\" # ; set +e\nfalse\n', True, "a `set +e` in a comment"),
+    ("set \\\n  +e\nfalse\n", True, "`set` continued onto the next line"),
+    ("pytest || \\\n  true\n", True, "`|| true` split by a continuation"),
+    ('msg="a\n#x" ; set +e\nfalse\n', True, "a quoted string spans lines"),
+    ("echo x\\\n#note; set \\\n+e\nfalse\n", True, "`x#note` is one word"),
+    ("pytest # why \\\nset +e\n", True, "a backslash ending a comment continues nothing"),
+    ("echo x\\ #note; set \\\n+o errexit\nfalse\n", True, "an escaped space"),
+    ("true $'\\' #'; set +e\nfalse\ntrue\n", True,
+     "`\\'` does not close an ANSI-C quote: `set +e` runs"),
+    ("true $'\\' #'; pytest || true\n", True, "same, `|| true`"),
+    ("# note \\\nset +o errexit\nfalse\n", True, "comment ending in a backslash"),
+    # Legal.
+    ("pytest tests/\n", False, "plain"),
+    ("cat log >&2\nexit 1\n", False, "the diagnostic, written without a swallow"),
     ("set +E\npytest\n", False, "errtrace, not errexit"),
     ("set -euo pipefail\n", False, "turns errexit ON"),
     ("set +o pipefail\n", False, "not errexit"),
     ("echo set +e\n", False, "an argument, not a `set` command"),
-    # A comment must not join two lines into one command.
-    ("echo setup # why\nset +e\nfalse\n", True, "`set` after a commented line"),
-    ("false || true # why\nexit 1\n", False, "comment right before the exit"),
-    # An `exit` that only leaves a child process is no verdict.
-    ('echo "$(false || true\nexit 1\n)"\necho done\n', True,
-     "exit inside command substitution"),
-    ("(false || true\nexit 1)\necho done\n", True, "exit inside a subshell"),
-    ("x=`false || true\nexit 1`\n", True, "exit inside backquotes"),
-    ("case $a in\n  b) false || true\n  exit 1;;\nesac\n", True,
-     "unsure nesting refuses (case pattern)"),
-    ("case x in\n  x) echo $(false || true\nexit 1\n);;\nesac\necho done\n",
-     True, "a `$(` after a case `)` must not read as back to top level"),
-    ("if x; then\n  cat log || true\n  exit 1\nfi\n", False,
-     "an `if` branch is the same shell"),
-    ("echo '(' ; cat log || true\nexit 1\n", False, "quoted paren ignored"),
-    ('echo "a \\\\"\ncat log || true\nexit 1\n', False,
-     "an escaped backslash does not escape the closing quote"),
-    ('echo \\( ; cat log || true\nexit 1\n', False, "escaped paren ignored"),
-    # #4952 review: each reproduced with `bash -e` reaching the end (rc 0).
-    ("set \\\n  +e\nfalse\n", True, "`set` continued onto the next line"),
-    ("pytest || \\\n  true\n", True, "`|| true` split by a continuation"),
-    ("echo 'a \\\n'\npytest\n", False, "no continuation inside single quotes"),
-    ("{ cat log || true\n  exit 1\n} | tee out\necho done\n", True,
-     "exit inside a piped brace group ends the child only"),
-    ("for f in a; do\n  cat $f || true\n  exit 1\ndone | tee out\n", True,
-     "exit inside a piped loop ends the child only"),
-    ("{ cat log || true\n  exit 1\n} >&2\n", False, "a redirected group is not piped"),
-    ('msg="a\n#x" ; set +e\nfalse\n', True,
-     "a quoted string spans lines: the `#` is not a comment"),
-    ("echo x\\\n#note; set \\\n+e\nfalse\n", True,
-     "continuation first: `x#note` is one word, not a comment"),
-    ("echo x\\\n#note; set \\\n+o errexit\nfalse\n", True,
-     "same, long spelling"),
-    ("pytest # why \\\nset +e\n", True,
-     "a backslash ending a comment continues nothing: `set` is a command"),
-    ("echo \\# ; cat log || true\nexit 1\n", False, "an escaped `#` is no comment"),
-    ('echo "escape \\\\" # ; set +e\nfalse\n', True,
-     "a `set +e` in a comment is refused too: no stripper decides it"),
-    ("{\n  false || true\n  exit 1\n} 2>/dev/null | cat\necho done\n", True,
-     "a redirection between the group and its pipe"),
-    ("echo x\\ #note; set \\\n+e\nfalse\n", True,
-     "an escaped space is part of the word: the `#` is no comment"),
-    ("echo x\\ #note; set \\\n+o errexit\nfalse\n", True, "same, long spelling"),
-    ("echo a;# c\nset +e\nfalse\n", True, "`#` after `;` opens a comment; `set` is next"),
-    ("echo \\ #note; set \\\n+e\nfalse\n", True,
-     "an escaped space starts a word that the `#` continues"),
-    # #4952 review, fifth round — fixed by reading raw text, not by modelling
-    # the construct; each reproduced with `bash -e` reaching the end.
-    ("true $'\\' #'; set +e\nfalse\ntrue\n", True,
-     "`\\'` does not close an ANSI-C quote: `set +e` runs"),
-    ("true $'\\' #'; set +o errexit\nfalse\ntrue\n", True, "same, long spelling"),
-    ("true $'\\' #'; pytest || true\n", True, "same, `|| true`"),
-    ("# note \\\nset +e\nfalse\n", True,
-     "a backslash ending a comment continues nothing"),
-    ("# note \\\nset +o errexit\nfalse\n", True, "same, long spelling"),
-    ("echo $'a'\ncat log || true\nexit 1\n", True,
-     "after an ANSI-C quote the exemption is refused (unmodelled, fail closed)"),
+    ("a || b\n", False, "`||` to something other than `true`/`:`"),
 )
 
 
@@ -135,14 +90,9 @@ def test_no_comment_reading_hides_a_swallow_or_a_command() -> None:
     assert rules.swallow_tokens("# note \\\nset +o errexit\nfalse\n")
     assert rules.swallow_tokens("set \\\n+e\n")
     assert "printenv" in rules.strip_comments("true $'\\' #'; printenv CI\n")
+    assert "printenv" in rules.strip_comments("true $\\\n'\\' #'; printenv CI\n"), \
+        "`$` + continuation + `'` is the same ANSI-C quote"
     assert "printenv" not in rules.strip_comments("true # printenv CI\n")
-
-
-def test_the_exit_lookahead_does_not_backtrack() -> None:
-    """CodeQL (#4952): overlapping repeated alternatives in `THEN_EXIT` were
-    exponential on `;` + many `\\t#\\n`. Linear now: a long run must still
-    answer, and say no (no `exit` at the end)."""
-    assert rules.THEN_EXIT.match(";" + "\t#\n" * 20000 + "echo") is None
 
 
 def test_a_composite_action_step_is_followed(tmp_path: Path,

@@ -15,9 +15,12 @@ The rule lives here so the two cannot drift: until #4939 the patterns sat in
 the aggregate module and the `kind: job` checks had no step rule at all.
 
 What a step may do:
-  * swallow an exit status only when the next command is `exit 1..255` at the
-    top level of the script (`swallow_problems`) — a diagnostic on the way to
-    failing is the one use that keeps the step's verdict;
+  * swallow no exit status at all (`swallow_problems`). ⛔ There used to be
+    one exception — a swallow whose next command is `exit 1..255` — and it
+    is gone (#4952): under errexit it buys nothing (`cat log >&2` failing
+    fails the step anyway, and `exit 1` follows otherwise), while deciding
+    "next command, top level, not piped, not backgrounded" took a bash
+    parser that review kept finding holes in;
   * run only under a shell that keeps errexit (`shell_problems`: unset,
     `bash` or `sh`);
   * for a local composite action (`uses: ./…`), the same, step by step
@@ -30,9 +33,9 @@ each of five rounds (quotes across lines, continuation order, escaped
 blanks, `$'…'`, a backslash ending a comment). Reading raw text cannot hide
 a command; its cost is that a swallow spelled inside a comment or a string
 is refused too — none of the repo's `run:` scripts had one when this
-changed. Bash grammar is modelled only where a mistake can at worst REFUSE
-the exemption (`at_top_level`), or for the gate's accept-set scanners,
-which still need comments gone (`lex`).
+changed. Bash grammar is modelled only for the gate's accept-set scanners,
+which still need comments gone (`lex`), and there it backs off to keeping
+text whenever it meets a construct it does not model.
 
 ⚠️ NOT covered — the pattern is four spellings, not a proof that a step's
 status survives:
@@ -69,15 +72,13 @@ def resolved_shell(workflow: dict, job: dict, step: dict) -> str | None:
     return None
 
 
-# ⛔ The shell spellings of `continue-on-error`. One pattern, three uses:
+# ⛔ The shell spellings of `continue-on-error`. One pattern, two uses:
 #   * on an aggregate GATE SCRIPT, banned outright
 #     (`_gate_script_problems` in the aggregate module) — a verdict has no
 #     best-effort work by construction;
 #   * on every other step in a gate's decision path, and on every step of a
-#     `kind: job` required check, banned unless the very next command is
-#     `exit 1..255` (`swallow_problems`): printing a diagnostic on the way to
-#     failing is the one use that keeps the step's verdict. The leg half
-#     used to be a documented gap, held open by a
+#     `kind: job` required check, banned too (`swallow_problems`). The leg
+#     half used to be a documented gap, held open by a
 #     best-effort `|| true` on `python-tests-run`'s "Install amtool" step;
 #     that went with #4917. Narrowing the rule to "steps that run tests"
 #     instead was tried twice and failed both times (`pytest tests/` names
@@ -138,7 +139,9 @@ def lex(script: str) -> tuple[str, list[int]]:
     is not modelled, and keeping text is the direction that cannot blind a
     check (#4952 review: `true $'\\' #'; set +e`).
     """
-    keep_comments = "$'" in script
+    # Checked on the continuation-joined text too: `$\\` + newline + `'…'`
+    # is the same ANSI-C quote (#4952 review).
+    keep_comments = "$'" in script or "$'" in script.replace("\\\n", "")
     kept: list[str] = []
     where: list[int] = []
     quote, index = "", 0
@@ -177,71 +180,6 @@ def lex(script: str) -> tuple[str, list[int]]:
     return "".join(kept), where
 
 
-# What may follow a swallow: the rest of the swallowing word (`set +eu`),
-# a comment, one separator, blank or comment lines, then `exit N`. It reads
-# raw text (`views`), so comments are skipped here; skipping one wrongly can
-# only grant the exemption to a swallow that `views` saw in the first place.
-# ⛔ The two repeated alternatives must not overlap: `\s*#…\n | \s` both took
-# blanks, which CodeQL flagged as exponential backtracking on `;` followed by
-# many `\t#\n` (#4952). `#` cannot start a `\s` match, so each character has
-# one way through.
-THEN_EXIT = re.compile(r"[^\s;&|]*[ \t]*(?:#[^\n]*)?(?:;|\n)"
-                       r"(?:#[^\n]*\n|\s)*exit[ \t]+(\d+)[ \t]*(?:;|\n|$|#)")
-
-
-def at_top_level(script: str, position: int) -> bool:
-    """Is `position` outside every subshell, command substitution and
-    backquote? An `exit` inside `$( … )` or `( … )` ends only that child
-    process, so the step goes on and can still succeed.
-
-    Counts unquoted and double-quoted `(`/`)` (a `$(` opens inside double
-    quotes too); single quotes hide everything. ⚠️ A `case` pattern's bare
-    `)` drives the count below zero, and once it has been below zero the
-    count is unsure for good — a later `$(` would bring it back to zero
-    inside a command substitution. Unsure is read as NOT top level: the
-    exemption is refused, never granted — and so is any position after an
-    ANSI-C quote (`$'…'`), whose escapes this count does not model.
-    """
-    if "$'" in script[:position]:
-        return False
-    depth, quote, backquote, unsure, escaped = 0, "", False, False, False
-    for char in script[:position]:
-        if quote == "'":
-            if char == "'":
-                quote = ""
-            continue
-        # A state, not a look-back: in `"a \\"` the second backslash is
-        # escaped by the first and the quote after it closes the string.
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\":
-            escaped = True
-            continue
-        if char == "'" and not quote:
-            quote = "'"
-        elif char == '"':
-            quote = "" if quote else '"'
-        elif char == "`":
-            backquote = not backquote
-        elif char == "(":
-            depth += 1
-        elif char == ")":
-            depth -= 1
-            unsure = unsure or depth < 0
-    return depth == 0 and not backquote and not quote and not unsure
-
-
-# A compound command whose output is piped runs in a subshell, so an `exit`
-# inside it ends only that child: `{ cat log || true; exit 1; } | tee x` goes
-# on, and under the unset shell (`bash -e`, no pipefail) the step succeeds
-# (#4952 review). ⛔ Fail-closed on ANY pipe after the `exit`, not on the
-# shapes `} |`, `fi |`, … — that list was beaten by `} 2>/dev/null | cat`
-# in the next review round. A pipe after the exemption's `exit`, enclosing it
-# or not, refuses the exemption; `||` is not a pipe.
-PIPE_AFTER = re.compile(r"(?<!\|)\|(?!\|)")
-
-
 def views(script: str) -> list[tuple[str, list[int]]]:
     """The script as written, and with every backslash-newline removed —
     blindly, in comments and quotes too — each with its map back to
@@ -261,55 +199,39 @@ def views(script: str) -> list[tuple[str, list[int]]]:
 
 
 def swallow_tokens(script: str) -> list[str]:
-    """Every swallow spelling in any of `views`, exemption or not."""
+    """Every swallow spelling in any of `views`."""
     return [m.group(0) for text, _ in views(script)
             for m in EXIT_SWALLOW.finditer(text)]
 
 
 def swallow_problems(script: str, label: str) -> list[str]:
-    """PURE. Every exit-status swallow in a step that is not a diagnostic on
-    the way to failing.
+    """PURE. Every exit-status swallow in a step, one problem per line.
 
-    The one shape allowed: the next command after the swallow is `exit N`
-    with N in 1..255 (`exit 256` is `exit 0`). Anything else — no `exit`,
-    `exit 0`, `exit "$rc"`, an `&&` chain, the `exit` inside a different
-    branch — is refused, because the step's status is then whatever the
-    commands after the swallow say rather than what the swallowed one did.
-    Both must also sit outside any subshell or command substitution
-    (`at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child;
-    and no pipe may follow the `exit` (`PIPE_AFTER`). Read on every one of
-    `views`; a swallow the exemption fails to cover in any of them is a
-    problem, reported once per line.
+    No exception: a diagnostic on the way to failing does not need one.
+    Under errexit `cat log >&2` + newline + `exit 1` fails the step whether
+    `cat` fails (errexit) or not (`exit 1`) — the `|| true` the old
+    exception allowed changed only which non-zero code was reported.
     """
     problems, lines_seen = [], set()
     for text, where in views(script):
         for match in EXIT_SWALLOW.finditer(text):
-            follow = THEN_EXIT.match(text, match.end())
-            if (follow and 1 <= int(follow.group(1)) <= 255
-                    and at_top_level(text, match.start())
-                    and not PIPE_AFTER.search(text, follow.end())):
-                continue
             start = where[match.start()] if match.start() < len(where) else len(script)
             line_no = script.count("\n", 0, start) + 1
             if line_no in lines_seen:
                 continue
             lines_seen.add(line_no)
-            problems.append(_swallow_message(script, label, line_no))
+            line = script.splitlines()[line_no - 1].strip()
+            problems.append(
+                f"{label}, line {line_no}: `{line}` swallows an exit status. "
+                "`|| true`, `|| :`, `set +e` and `set +o errexit` are the shell "
+                "spellings of `continue-on-error`, banned on this step for the "
+                "same reason: the step reports success, the job reports "
+                "success, and the required check goes green over a failure. A "
+                "diagnostic before failing needs no swallow: under errexit "
+                "`cat log >&2` then `exit 1` fails either way. The script is "
+                "read as written, so a swallow spelled in a comment or a string "
+                "counts too.")
     return problems
-
-
-def _swallow_message(script: str, label: str, line_no: int) -> str:
-    line = script.splitlines()[line_no - 1].strip()
-    return (
-        f"{label}, line {line_no}: `{line}` swallows an exit status and "
-        "the next command is not `exit 1..255`. `|| true`, `|| :` and "
-        "`set +e` are the shell spellings of `continue-on-error`, banned "
-        "on this step for the same reason: the step reports success, "
-        "the job reports success, and the required check goes green over "
-        "a failure. The one accepted use is printing a diagnostic on the "
-        "way out — `cat log >&2 || true` followed by `exit 1`. A swallow "
-        "spelled in a comment or a string counts too: the script is read as "
-        "written, so no misread comment can hide a real one.")
 
 
 def run_steps(steps: list, where: str, seen: set[str],
