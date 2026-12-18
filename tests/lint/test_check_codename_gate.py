@@ -543,14 +543,12 @@ def test_main_a_shipped_tool_it_cannot_parse_is_no_verdict(tmp_path, monkeypatch
 
 def test_the_exemption_scope_is_what_the_widest_scan_reads(tmp_path, monkeypatch):
     """#4887: an entry is in scope only for a file --scope full reads; binary
-    files and the glossary editions come back from Layer 1 but are skipped."""
+    files come back from Layer 1 but are skipped."""
     doc, png = tmp_path / "doc.md", tmp_path / "img.png"
-    glossary = mod.REPO_ROOT / "docs" / "glossary.md"
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
-    monkeypatch.setattr(mod, "GLOSSARY_SELF", {glossary.resolve()})
     asked = []
     monkeypatch.setattr(mod, "iter_files",
-                        lambda paths: asked.append(paths) or [doc, png, glossary])
+                        lambda paths: asked.append(paths) or [doc, png])
     mod._exemption_scope.cache_clear()
     try:
         assert [p.name for p in mod.gate_files(mod.FULL_SCAN_PATHS)] == ["doc.md"]
@@ -559,3 +557,12 @@ def test_the_exemption_scope_is_what_the_widest_scan_reads(tmp_path, monkeypatch
         assert asked[-1] == mod.FULL_SCAN_PATHS
     finally:
         mod._exemption_scope.cache_clear()
+
+
+def test_the_glossary_editions_are_not_read_through_layer_1_alone():
+    """#4941: the gate keeps no list of its own; the glossary editions stay out
+    because Layer 1's iter_files leaves CODENAME_SUBJECT_FILES out."""
+    read = {p.relative_to(mod.REPO_ROOT).as_posix()
+            for p in mod.gate_files(mod.FULL_SCAN_PATHS)}
+    assert "docs/glossary.md" not in read
+    assert "docs/glossary.en.md" not in read

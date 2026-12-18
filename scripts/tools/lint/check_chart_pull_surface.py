@@ -36,7 +36,9 @@ after it is a release-wrap step (github-release-playbook.md).
 Scanned surface: `git ls-files`, minus EXCLUDED_PREFIXES / EXCLUDED_FILES
 below — build output generated from sources that ARE scanned, test fixtures,
 and the changelogs, which record what was true then rather than instructing a
-reader now.
+reader now — and minus tracked symlinks: reading one reads its target, which
+is either scanned under its own path or excluded on purpose (#4941:
+`docs/CHANGELOG.md` read `CHANGELOG.md` back in past its exclusion).
 
 ⛔ `.github/workflows/release.yaml` is deliberately NOT excluded. Its header
 lists the artifacts a release produces, and #1352 case B is that list naming a
@@ -124,17 +126,24 @@ def _tracked_files(repo_root: Path = REPO_ROOT) -> List[str]:
     """Repo-relative paths of tracked files, minus the derived/historical ones."""
     try:
         out = subprocess.run(
-            ["git", "-C", str(repo_root), "ls-files", "-z"],
+            ["git", "-C", str(repo_root), "ls-files", "-s", "-z"],
             capture_output=True, check=True, timeout=120,
         ).stdout.decode("utf-8", errors="replace")
     except (OSError, subprocess.SubprocessError) as exc:
         raise CallerError(f"cannot list tracked files: {exc}") from exc
-    return [
-        rel for rel in out.split("\0")
-        if rel
-        and not rel.startswith(EXCLUDED_PREFIXES)
-        and rel not in EXCLUDED_FILES
-    ]
+    files = []
+    for record in out.split("\0"):
+        if not record:
+            continue
+        # "<mode> <object> <stage>\t<path>"; the mode is git's, so a checkout
+        # that materialises links as plain stubs still answers the same.
+        meta, _, rel = record.partition("\t")
+        if meta.split(" ", 1)[0] == "120000":
+            continue
+        if rel.startswith(EXCLUDED_PREFIXES) or rel in EXCLUDED_FILES:
+            continue
+        files.append(rel)
+    return files
 
 
 def taught_charts(repo_root: Path = REPO_ROOT) -> Dict[str, List[str]]:
