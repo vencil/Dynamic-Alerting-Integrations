@@ -246,7 +246,7 @@ func (w *Writer) checkStagedAsValidated(dir string, env []string, validated map[
 			}
 			rel = r
 		}
-		got, err := w.gitOutputEnv(dir, env, "cat-file", "blob", ":./"+filepath.ToSlash(rel))
+		got, err := w.git(gitOpts{dir: dir, env: env, readOnly: true, out: outStdout}, "cat-file", "blob", ":./"+filepath.ToSlash(rel))
 		if err != nil {
 			return fmt.Errorf("read a staged file back: %w", err)
 		}
@@ -302,7 +302,7 @@ func (e *normalizedRefusal) Unwrap() error { return e.err }
 // serving file is what the exporter and every later read see.
 // Caller holds w.mu.
 func (w *Writer) restoreFromHEAD(filePath string) error {
-	out, err := w.gitOutput(w.gitDir, "ls-tree", "--name-only", "HEAD", "--", filePath)
+	out, err := w.git(readAt(w.gitDir), "ls-tree", "--name-only", "HEAD", "--", filePath)
 	if err != nil {
 		return fmt.Errorf("read HEAD's entry: %w", err)
 	}
@@ -314,7 +314,7 @@ func (w *Writer) restoreFromHEAD(filePath string) error {
 	}
 	// restore takes no GIT_LITERAL_PATHSPECS (literalPathspecs' list is
 	// closed): the path is made literal itself.
-	rerr := w.gitIn(w.gitDir, "restore", "--source=HEAD", "--worktree", "--", literalPathspec(filePath))
+	_, rerr := w.git(writeAt(w.gitDir), "restore", "--source=HEAD", "--worktree", "--", literalPathspec(filePath))
 	if rerr == nil {
 		return nil
 	}
@@ -323,7 +323,7 @@ func (w *Writer) restoreFromHEAD(filePath string) error {
 	if err != nil {
 		return errors.Join(err, rerr)
 	}
-	blob, err := w.gitOutput(w.gitDir, "cat-file", "blob", "HEAD:./"+filepath.ToSlash(rel))
+	blob, err := w.git(readAt(w.gitDir), "cat-file", "blob", "HEAD:./"+filepath.ToSlash(rel))
 	if err != nil {
 		return errors.Join(fmt.Errorf("read HEAD's blob: %w", err), rerr)
 	}

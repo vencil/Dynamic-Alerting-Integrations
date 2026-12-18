@@ -97,7 +97,7 @@ func OutcomeOf(err error) WriteOutcome {
 // HEAD cannot be read afterwards — a HEAD that points somewhere else by
 // then names the wrong branch.
 func (w *Writer) headBranchRef() string {
-	out, err := w.gitOutput(w.gitDir, "symbolic-ref", "-q", "HEAD")
+	out, err := w.git(readAt(w.gitDir), "symbolic-ref", "-q", "HEAD")
 	if err != nil {
 		return ""
 	}
@@ -117,7 +117,7 @@ func (w *Writer) refAfterFailedUpdate(branchRef string) (string, error) {
 	if branchRef == "" {
 		return "", herr
 	}
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--verify", "-q", branchRef)
+	out, err := w.git(readAt(w.gitDir), "rev-parse", "--verify", "-q", branchRef)
 	if err != nil {
 		return "", errors.Join(herr, fmt.Errorf("read %s: %w", branchRef, err))
 	}

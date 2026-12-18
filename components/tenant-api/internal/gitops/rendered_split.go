@@ -212,7 +212,7 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 	if err := w.checkRenderedSplit(split); err != nil {
 		return nil, err
 	}
-	out, err := w.gitOutputEnv(dir, env, "rev-parse", "--show-toplevel")
+	out, err := w.git(gitOpts{dir: dir, env: env, readOnly: true, out: outStdout}, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, fmt.Errorf("locate the repository top level: %w", err)
 	}
@@ -220,7 +220,7 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 	if err := w.refuseFileAboveOutDir(top, env, split.OutDir); err != nil {
 		return nil, w.refuseSplit(err)
 	}
-	format, err := w.gitOutputEnv(top, env, "rev-parse", "--show-object-format")
+	format, err := w.git(gitOpts{dir: top, env: env, readOnly: true, out: outStdout}, "rev-parse", "--show-object-format")
 	if err != nil {
 		return nil, fmt.Errorf("read the repository's object format: %w", err)
 	}
@@ -264,11 +264,8 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 		rels = append(rels, f.Path)
 	}
 	if len(rels) > 0 {
-		cmd, ctx, cancel := w.gitIndexCmd(env, "-C", top, "update-index", "-z", "--index-info")
-		defer cancel()
-		cmd.Stdin = &in
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return nil, w.gitErr(ctx, "update-index", err, out)
+		if _, err := w.git(gitOpts{dir: top, env: env, stdin: &in}, "update-index", "-z", "--index-info"); err != nil {
+			return nil, err
 		}
 	}
 	if err := w.checkRenderedStaged(top, env, split, oids); err != nil {
@@ -297,7 +294,7 @@ func (w *Writer) refuseFileAboveOutDir(top string, env []string, outDir string) 
 	if len(ancestors) == 0 {
 		return nil
 	}
-	out, err := w.gitOutputEnv(top, env, args...)
+	out, err := w.git(gitOpts{dir: top, env: env, readOnly: true, out: outStdout}, args...)
 	if err != nil {
 		return fmt.Errorf("list out_dir's parent directories in the index: %w", err)
 	}
@@ -314,14 +311,10 @@ func (w *Writer) refuseFileAboveOutDir(top string, env []string, outDir string) 
 // hashBlob writes content as a blob, byte for byte (no attribute, filter or
 // eol conversion applies), and returns its object id.
 func (w *Writer) hashBlob(top string, env []string, content []byte) (string, error) {
-	cmd, ctx, cancel := w.gitIndexCmd(env, "-C", top, "hash-object", "-w", "--no-filters", "--stdin")
-	defer cancel()
-	cmd.Stdin = bytes.NewReader(content)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	out, err := w.git(gitOpts{dir: top, env: env, stdin: bytes.NewReader(content), out: outStdout},
+		"hash-object", "-w", "--no-filters", "--stdin")
 	if err != nil {
-		return "", w.gitErr(ctx, "hash-object", err, append(out, stderr.Bytes()...))
+		return "", err
 	}
 	return strings.TrimSpace(string(out)), nil
 }
@@ -329,7 +322,7 @@ func (w *Writer) hashBlob(top string, env []string, content []byte) (string, err
 // renderedEntries is every entry the index holds under outDir, by
 // top-level-relative path (all stages).
 func (w *Writer) renderedEntries(top string, env []string, outDir string) (map[string][]renderedEntry, error) {
-	out, err := w.gitOutputEnv(top, env, "ls-files", "-s", "-z", "--full-name", "--", outDir)
+	out, err := w.git(gitOpts{dir: top, env: env, readOnly: true, out: outStdout}, "ls-files", "-s", "-z", "--full-name", "--", outDir)
 	if err != nil {
 		return nil, fmt.Errorf("list the split's directory in the index: %w", err)
 	}
@@ -379,7 +372,8 @@ func (w *Writer) checkRenderedStaged(top string, env []string, split *RenderedSp
 		asked = append(asked, f)
 	}
 	if len(asked) > 0 {
-		out, err := w.gitBatch(top, env, "--batch", &in)
+		// A read whose failure carries git's stderr, not the blobs.
+		out, err := w.git(gitOpts{dir: top, env: env, stdin: &in, readOnly: true, out: outStdoutErrOnly}, "cat-file", "--batch")
 		if err != nil {
 			return err
 		}
@@ -399,21 +393,6 @@ func (w *Writer) checkRenderedStaged(top string, env []string, split *RenderedSp
 	}
 	sort.Strings(differ)
 	return w.refuseStaged(differ)
-}
-
-// gitBatch runs the read-only `cat-file <mode>` in top with in as its
-// requests and returns its answers; a failure carries git's stderr.
-func (w *Writer) gitBatch(top string, env []string, mode string, in *bytes.Buffer) ([]byte, error) {
-	cmd, ctx, cancel := w.gitIndexCmd(env, "--no-optional-locks", "-C", top, "cat-file", mode)
-	defer cancel()
-	cmd.Stdin = in
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, w.gitReadErr(ctx, "cat-file", err, stderr.Bytes())
-	}
-	return out, nil
 }
 
 // readBatchBlob reads one `cat-file --batch` answer ("<oid> <type>

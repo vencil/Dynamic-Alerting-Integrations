@@ -346,7 +346,7 @@ func guardTenantID(tenantID string) error {
 type OnWriteFunc func(tenantID string)
 
 // The per-command git timeout/kill-grace/fetch-timeout constants and the
-// low-level git command runner (gitCmd / gitExec / gitErr / clearStaleGitLocks)
+// low-level git command runner (Writer.git / gitErr / clearStaleGitLocks)
 // live in gitcmd.go.
 
 // Writer handles GitOps write-back operations.
@@ -662,7 +662,7 @@ var ErrTreeNotOnBase = errors.New("config worktree is not on the base branch")
 // are resolved (rev-parse --show-toplevel, EvalSymlinks) before comparing.
 //
 // ⛔ READ-ONLY, INCLUDING LOCKS. Every git call here runs with
-// --no-optional-locks and NEVER clears a lock on failure (gitOutput): this is
+// --no-optional-locks and NEVER clears a lock on failure (gitOpts.readOnly): this is
 // a reader, it took no lock, and a lock present in .git belongs to someone
 // else. #638's stale-lock sweep is for the writer's own killed commands only.
 func (w *Writer) TreeOnBase() error {
@@ -670,14 +670,14 @@ func (w *Writer) TreeOnBase() error {
 	if err := w.CheckGitDrivers(); err != nil {
 		return fmt.Errorf("%w: %w", ErrTreeNotOnBase, err)
 	}
-	out, err := w.gitOutput(w.gitDir, "symbolic-ref", "--short", "-q", "HEAD")
+	out, err := w.git(readAt(w.gitDir), "symbolic-ref", "--short", "-q", "HEAD")
 	if err != nil { // detached HEAD exits non-zero, as does a timeout
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
 	if branch := strings.TrimSpace(string(out)); branch != w.base() {
 		return fmt.Errorf("%w: HEAD is %q, base is %q", ErrTreeNotOnBase, branch, w.base())
 	}
-	out, err = w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	out, err = w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
@@ -692,7 +692,7 @@ func (w *Writer) TreeOnBase() error {
 	if err != nil {
 		return fmt.Errorf("%w: config dir: %v", ErrTreeNotOnBase, err)
 	}
-	out, err = w.gitOutput(top, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching")
+	out, err = w.git(readAt(top), "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching")
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
@@ -739,29 +739,6 @@ func loaderReads(confAbs, abs string) (string, bool) {
 		return nil
 	})
 	return found, found != ""
-}
-
-// gitOutput runs a READ-ONLY git command in dir and returns its stdout. It
-// passes --no-optional-locks (no opportunistic index lock), and on failure —
-// a deadline kill included — it reports the error WITHOUT touching any lock:
-// see gitReadErr.
-func (w *Writer) gitOutput(dir string, args ...string) ([]byte, error) {
-	return w.gitOutputEnv(dir, nil, args...)
-}
-
-// gitOutputEnv is gitOutput with env added to the command's environment —
-// a temporary index's GIT_INDEX_FILE (gitCommitOnto).
-func (w *Writer) gitOutputEnv(dir string, env []string, args ...string) ([]byte, error) {
-	fullArgs := append([]string{"--no-optional-locks", "-C", dir}, args...)
-	cmd, ctx, cancel := w.gitIndexCmd(env, fullArgs...)
-	defer cancel()
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return out, w.gitReadErr(ctx, args[0], err, append(out, stderr.Bytes()...))
-	}
-	return out, nil
 }
 
 // Write validates, persists, and commits a tenant's config YAML.
@@ -1646,13 +1623,12 @@ func (w *Writer) DiffTexts(tenantID, current string, exists bool, proposed strin
 	// program named only by config or the environment, which the driver
 	// check does not cover) from running for a preview; --no-textconv is a
 	// second layer behind that check's refusal of diff.*.textconv.
-	cmd, _, cancel := w.gitCmd("diff", "--no-index", "--no-ext-diff", "--no-textconv", "--", diffCurrentFile, diffProposedFile)
-	defer cancel()
-	cmd.Dir = dir
 	// git diff exits 1 when there are differences — that's expected, so the error
 	// is intentionally discarded. A deadline-killed diff likewise returns empty
-	// output here (this is a read-only advisory diff, not a write path).
-	out, _ := cmd.Output()
+	// output here (this is a read-only advisory diff, not a write path: a
+	// read, its failure clears no lock).
+	out, _ := w.git(gitOpts{cwd: dir, readOnly: true, out: outStdoutQuiet},
+		"diff", "--no-index", "--no-ext-diff", "--no-textconv", "--", diffCurrentFile, diffProposedFile)
 	return relabelDiffHeader(string(out), tenantID+".yaml"), nil
 }
 
@@ -1867,22 +1843,17 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 	return nil
 }
 
-// revParse resolves a git rev (e.g. "HEAD", "HEAD~1") to its commit hash.
-// Read-only (gitOutput): it runs outside w.mu too — a preview's base
+// currentHEAD returns the current HEAD commit hash of the git repository.
+// A read (gitOpts.readOnly): it runs outside w.mu too — a preview's base
 // (JudgePreview, under previewMu only) and the startup CheckHEAD — so a
 // timeout must not clear the write locks (clearStaleGitLocks) a concurrent
 // write holds.
-func (w *Writer) revParse(ref string) (string, error) {
-	out, err := w.gitOutput(w.gitDir, "rev-parse", ref)
+func (w *Writer) currentHEAD() (string, error) {
+	out, err := w.git(readAt(w.gitDir), "rev-parse", "HEAD")
 	if err != nil {
-		return "", fmt.Errorf("rev-parse %s: %w", ref, err)
+		return "", fmt.Errorf("rev-parse HEAD: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-// currentHEAD returns the current HEAD commit hash of the git repository.
-func (w *Writer) currentHEAD() (string, error) {
-	return w.revParse("HEAD")
 }
 
 // gitCommitPaths stages every path in paths and creates ONE commit with msg
@@ -1923,16 +1894,14 @@ func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail str
 	authorName, committerName, committerEmail := w.commitIdentity(authorEmail)
 	author := fmt.Sprintf("%s <%s>", authorName, authorEmail)
 
-	commitCmd, commitCtx, commitCancel := w.gitCmd("-C", dir,
+	if _, err := w.git(writeAt(dir),
 		"-c", "user.name="+committerName,
 		"-c", "user.email="+committerEmail,
 		"commit",
 		"--author="+author,
 		"-m", msg,
-	)
-	defer commitCancel()
-	if out, err := commitCmd.CombinedOutput(); err != nil {
-		return false, rendered, w.gitErr(commitCtx, "commit", err, out)
+	); err != nil {
+		return false, rendered, err
 	}
 	return true, rendered, nil
 }

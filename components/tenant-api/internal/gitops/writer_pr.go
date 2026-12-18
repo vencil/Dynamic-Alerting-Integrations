@@ -49,7 +49,7 @@ type PRWriteResult struct {
 // deletes a ref and runs no driver.
 func (w *Writer) abortFeatureBranch(base, branchName string) {
 	_ = w.checkoutBaseClean(base)
-	_ = w.gitExec("branch", "-D", branchName)
+	_, _ = w.git(writeAt(w.gitDir), "branch", "-D", branchName)
 }
 
 // baseRestoreAttempts is how many times restoreBase tries checkoutBaseClean
@@ -306,7 +306,7 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 	if err != nil {
 		return nil, err
 	}
-	if err := w.gitExec("checkout", "-b", branchName, "--no-track", branchPoint); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "checkout", "-b", branchName, "--no-track", branchPoint); err != nil {
 		return nil, fmt.Errorf("create branch: %w", err)
 	}
 	// #3175: on the feature branch an `includeIf "onbranch:…"` the check on
@@ -320,7 +320,7 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 		// checkout would run under the branch's config — skip it. HEAD stays
 		// on the feature branch, so the next write's check under the lock
 		// sees the same driver and refuses before any git runs on files.
-		if serr := w.gitExec("symbolic-ref", "HEAD", "refs/heads/"+base); serr != nil {
+		if _, serr := w.git(writeAt(w.gitDir), "symbolic-ref", "HEAD", "refs/heads/"+base); serr != nil {
 			slog.Error("PR-mode write: driver found on the feature branch and HEAD could not be pointed back at base; leaving the branch for the operator",
 				"branch", branchName, "base", base, "error", serr)
 			return nil, err
@@ -402,7 +402,7 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 	// timed out — FAILS the write (*PushError, #1724): the handler must not
 	// open a PR/MR on a head origin does not hold as this commit.
 	var pushErr error
-	if err := w.gitExec("push", "origin", branchName); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "push", "origin", branchName); err != nil {
 		slog.Warn("gitops: push branch failed — no PR/MR will be opened",
 			"branch", branchName, "error", err)
 		pushErr = &PushError{Branch: branchName, Cause: err}
@@ -430,7 +430,7 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 	// the same name collided with (`checkout -b` → 500). Must run AFTER step 7
 	// (can't -D the checked-out branch), and only when step 7 succeeded — a
 	// failed step 7 returns above.
-	if err := w.gitExec("branch", "-D", branchName); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "branch", "-D", branchName); err != nil {
 		slog.Warn("gitops: failed to delete local feature branch",
 			"branch", branchName, "pushed", pushed, "error", err)
 	}
@@ -602,7 +602,7 @@ func (w *Writer) refuseUntrackedNonRegular(filePath, tenantID string) error {
 	// tracked file and pass this entry as tracked. rel is relative to the top
 	// level, so the command runs there (pathspec magic such as `:(top)` is off
 	// under GIT_LITERAL_PATHSPECS).
-	tracked, err := w.gitOutput(top, "ls-files", "-z", "--",
+	tracked, err := w.git(readAt(top), "ls-files", "-z", "--",
 		filepath.ToSlash(filepath.Join(rel, filepath.Base(filePath))))
 	if err != nil {
 		return fmt.Errorf("check whether the tenant file is tracked: %w", err)
@@ -738,7 +738,7 @@ func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail 
 		w.closeStaging(st)
 		// The local branch never outlives the batch: pushed, it is on origin
 		// (#641); not pushed, a retry rebuilds the commit (#1724).
-		if err := w.gitExec("branch", "-D", branchName); err != nil {
+		if _, err := w.git(writeAt(w.gitDir), "branch", "-D", branchName); err != nil {
 			slog.Warn("gitops: failed to delete local batch branch", "branch", branchName, "error", err)
 		}
 	}()
@@ -756,7 +756,7 @@ func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail 
 		notices = append(notices, o.Notices...)
 	}
 
-	before, err := w.gitOutput(st.root, "rev-parse", "HEAD")
+	before, err := w.git(readAt(st.root), "rev-parse", "HEAD")
 	if err != nil {
 		return nil, fmt.Errorf("read batch base: %w", err)
 	}
@@ -783,7 +783,7 @@ func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail 
 
 	// A failed push fails the batch (#1724, as WritePRChecked's Step 6): no
 	// PR/MR, and the deferred cleanup drops the local branch.
-	if err := w.gitIn(st.root, "push", "origin", branchName); err != nil {
+	if _, err := w.git(writeAt(st.root), "push", "origin", branchName); err != nil {
 		slog.Warn("gitops: push batch branch failed — no PR/MR will be opened", "branch", branchName, "error", err)
 		return nil, &PushError{Branch: branchName, Cause: err}
 	}

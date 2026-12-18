@@ -73,7 +73,7 @@ func TestGitExecTimeout_HungGitReleasesLock(t *testing.T) {
 	w.gitWaitDelay = 500 * time.Millisecond
 
 	start := time.Now()
-	err := w.gitExec("push", "origin", "feature") // args are ignored by the stub
+	_, err := w.git(writeAt(w.gitDir), "push", "origin", "feature") // args are ignored by the stub
 	elapsed := time.Since(start)
 
 	if err == nil {
@@ -86,7 +86,7 @@ func TestGitExecTimeout_HungGitReleasesLock(t *testing.T) {
 	// the stub's 30s sleep. A generous 5s ceiling keeps the assert non-flaky on slow
 	// CI while still proving the lock isn't held for the full sleep.
 	if elapsed > 5*time.Second {
-		t.Errorf("gitExec blocked for %v — the deadline did not release the lock promptly", elapsed)
+		t.Errorf("Writer.git blocked for %v — the deadline did not release the lock promptly", elapsed)
 	}
 }
 
@@ -119,7 +119,7 @@ func TestGitExecTimeout_GrandchildHoldsPipe(t *testing.T) {
 	w.gitWaitDelay = 500 * time.Millisecond
 
 	start := time.Now()
-	err := w.gitExec("push", "origin", "feature")
+	_, err := w.git(writeAt(w.gitDir), "push", "origin", "feature")
 	elapsed := time.Since(start)
 
 	if err == nil {
@@ -131,7 +131,7 @@ func TestGitExecTimeout_GrandchildHoldsPipe(t *testing.T) {
 	// deadline (200ms) + WaitDelay (500ms) + slack. Without WaitDelay this would be
 	// ~10s (the grandchild holding the pipe), so a 3s ceiling is a real regression guard.
 	if elapsed > 3*time.Second {
-		t.Errorf("gitExec blocked for %v — WaitDelay did not release the lock despite a grandchild holding the pipe", elapsed)
+		t.Errorf("Writer.git blocked for %v — WaitDelay did not release the lock despite a grandchild holding the pipe", elapsed)
 	}
 }
 
@@ -151,7 +151,7 @@ func TestGitExecSucceedsUnderTimeout(t *testing.T) {
 	w.gitBinary = stub
 	w.gitTimeout = 5 * time.Second
 
-	if err := w.gitExec("status"); err != nil {
-		t.Errorf("gitExec on a fast git returned error: %v", err)
+	if _, err := w.git(writeAt(w.gitDir), "status"); err != nil {
+		t.Errorf("Writer.git on a fast git returned error: %v", err)
 	}
 }

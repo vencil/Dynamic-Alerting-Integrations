@@ -98,7 +98,7 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 	for _, p := range paths {
 		args = append(args, literalPathspec(p))
 	}
-	out, err := w.gitOutput(top, args...)
+	out, err := w.git(readAt(top), args...)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
@@ -107,7 +107,7 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 	}
 	// ls-files runs with GIT_LITERAL_PATHSPECS (literalPathspecs): the
 	// paths are given bare, a magic prefix would be taken literally.
-	out, err = w.gitOutput(top, append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
+	out, err = w.git(readAt(top), append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
@@ -164,7 +164,7 @@ func (w *Writer) cleanCheckPaths(filePath string) (top string, paths []string, e
 			candidates = append(candidates, c)
 		}
 	}
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	out, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
 	if err != nil {
 		return "", nil, err
 	}
@@ -314,7 +314,7 @@ func (w *Writer) rootPlatformCleanPaths(top string) ([]string, error) {
 	if rel != "." {
 		spec = filepath.ToSlash(rel) + "/"
 	}
-	listing, err := w.gitOutput(top, "ls-tree", "-z", "--name-only", "HEAD", "--", spec)
+	listing, err := w.git(readAt(top), "ls-tree", "-z", "--name-only", "HEAD", "--", spec)
 	if err != nil {
 		// Only a branch with no commit yet means "HEAD holds no file";
 		// any other git failure is an error, never a pass.
@@ -339,11 +339,11 @@ func (w *Writer) rootPlatformCleanPaths(top string) ([]string, error) {
 // one case in which HEAD has no tree to list. It is asked with commands
 // that succeed either way, so a git failure is an error, not an answer.
 func (w *Writer) headUnborn(top string) (bool, error) {
-	ref, err := w.gitOutput(top, "symbolic-ref", "-q", "HEAD")
+	ref, err := w.git(readAt(top), "symbolic-ref", "-q", "HEAD")
 	if err != nil {
 		return false, err // a detached HEAD names a commit; anything else failed
 	}
-	obj, err := w.gitOutput(top, "for-each-ref", "--format=%(objectname)", strings.TrimSpace(string(ref)))
+	obj, err := w.git(readAt(top), "for-each-ref", "--format=%(objectname)", strings.TrimSpace(string(ref)))
 	if err != nil {
 		return false, err
 	}
