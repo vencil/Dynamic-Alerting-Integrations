@@ -2063,7 +2063,7 @@ class TestValidateReceiverDomainsProperties:
             recv, "t", ["*.example.com"])
         assert len(warnings) == 1
         assert "not in allowed_domains" in warnings[0]
-        assert "evil.attacker.com" in warnings[0]
+        assert "host 'evil.attacker.com'" in warnings[0]
 
     def test_unknown_receiver_type_no_url_check(self):
         # Property: a receiver type not in RECEIVER_URL_FIELDS has no
