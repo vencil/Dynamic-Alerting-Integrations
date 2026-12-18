@@ -82,20 +82,27 @@ def scan_source(source: str, path: str) -> "list[Finding]":
     the line inside a multi-line literal is not recoverable from its value
     (escapes, a backslash after the opening quotes). Its text is the source
     line the occurrence is on: the n-th occurrence in the value is the n-th
-    in the literal's source lines. When the two disagree (a version spelled
-    across an escape) the occurrence is left unplaced (text ""), so no entry
-    can excuse it."""
+    in the literal's source lines. An occurrence is left unplaced (text ""),
+    so no entry can excuse it, when the two disagree (a version spelled
+    across an escape; a version outside the string on those lines: a
+    trailing comment, a second literal or an f-string's other text part) or
+    when its line holds another occurrence too: an entry's ``match`` names a
+    line, so it must name one occurrence. Unplaced is a false positive to
+    fix in the source, never a version let through."""
     lines = source.splitlines()
     found: list[Finding] = []
     for start, end, text in shipped_text_nodes(source):
         in_value = [m.group(0) for m in VERSION_RE.finditer(text)]
-        in_source = [(ln, m.group(0)) for ln in lines[start - 1:end]
-                     for m in VERSION_RE.finditer(ln)]
-        placed = ([ln for ln, _lit in in_source]
-                  if [lit for _ln, lit in in_source] == in_value
-                  else [""] * len(in_value))
+        in_source = [(i, m.group(0)) for i in range(start - 1, min(end, len(lines)))
+                     for m in VERSION_RE.finditer(lines[i])]
+        if [lit for _i, lit in in_source] == in_value:
+            per_line = [i for i, _lit in in_source]
+            placed = [lines[i].strip() if per_line.count(i) == 1 else ""
+                      for i in per_line]
+        else:
+            placed = [""] * len(in_value)
         for literal, line_text in zip(in_value, placed):
-            found.append(Finding(path, start, literal, line_text.strip()))
+            found.append(Finding(path, start, literal, line_text))
     return sorted(found)
 
 

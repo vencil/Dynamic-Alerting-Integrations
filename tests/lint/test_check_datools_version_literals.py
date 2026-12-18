@@ -84,6 +84,21 @@ def test_an_occurrence_spelled_across_an_escape_is_unplaced():
     assert _ex(("a.py", "x76")).exempt(f.path, f.text) is None
 
 
+def test_two_occurrences_on_one_line_are_unplaced():
+    """An entry names a line, so a line with two versions cannot be excused:
+    one entry would otherwise let the second through."""
+    src = 'A = ("keep v2.9.0 " "v2.9.0")\n'
+    fs = lint.scan_source(src, "a.py")
+    assert [f.text for f in fs] == ["", ""]
+    ex = _ex(("a.py", "keep v2.9.0"))
+    assert not any(ex.exempt(f.path, f.text) for f in fs)
+
+
+def test_main_a_second_occurrence_on_the_excused_line_is_reported(tmp_path, monkeypatch):
+    assert _main(tmp_path, monkeypatch, {"a.py": 'A = ("keep v2.9.0 " "v2.9.0")\n'},
+                 _entry("keep v2.9.0")) == 1
+
+
 def test_an_entry_excuses_its_line_only():
     src = 'A = "keep v2.9.0 here"\nB = "new v2.9.0 there"\n'
     keep, new = lint.scan_source(src, "a.py")
