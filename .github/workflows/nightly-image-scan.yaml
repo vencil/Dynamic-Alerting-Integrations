@@ -259,7 +259,7 @@ jobs:
           - name: prom-label-proxy # helm/federation-proxy/values.yaml
             ref: "prometheuscommunity/prom-label-proxy:v0.16.2@sha256:5709cd2e1add82a57bc613fe34f0f6864fdba84d77c13f87e2508fc0eaf71888"
           - name: mariadb # helm/mariadb-instance/values.yaml
-            ref: "mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24"
+            ref: "mariadb:11.8.10@sha256:2b25eed044d8a905fc485627cd479a424b44561ae5f5a39b63cc3e89edbb20d8"
           - name: mysqld-exporter # helm/mariadb-instance/values.yaml
             ref: "prom/mysqld-exporter:v0.21.0@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318"
           - name: grafana # k8s/03-monitoring/deployment-grafana.yaml

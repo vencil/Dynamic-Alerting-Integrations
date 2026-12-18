@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _LINT = REPO_ROOT / "scripts" / "tools" / "lint"
@@ -161,6 +162,33 @@ def test_excluded_carriers_do_not_fire(tmp_path: Path, rel: str) -> None:
         files={rel: "oci://ghcr.io/acme/charts/ghost\n"},
     )
     assert gate.check(repo) == []
+
+
+def test_a_symlink_to_an_excluded_file_does_not_read_it_back(tmp_path: Path) -> None:
+    """#4941: docs/CHANGELOG.md is a link to CHANGELOG.md. Read by its own
+    path it brought the excluded changelog back into the scan."""
+    repo = _make_repo(
+        tmp_path,
+        workflow_extra=_PUSH_LINE.format(name="widget"),
+        files={"CHANGELOG.md": "oci://ghcr.io/acme/charts/ghost\n"},
+    )
+    (repo / "docs").mkdir()
+    symlink_or_skip("../CHANGELOG.md", repo / "docs" / "CHANGELOG.md")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, timeout=60)
+    assert "docs/CHANGELOG.md" not in gate._tracked_files(repo)
+    assert gate.check(repo) == []
+
+
+def test_a_regular_file_is_still_read(tmp_path: Path) -> None:
+    """The symlink skip goes by git's mode, not by name: the same path as a
+    plain file is scanned."""
+    repo = _make_repo(
+        tmp_path,
+        workflow_extra=_PUSH_LINE.format(name="widget"),
+        files={"docs/CHANGELOG.md": "oci://ghcr.io/acme/charts/ghost\n"},
+    )
+    assert "docs/CHANGELOG.md" in gate._tracked_files(repo)
+    assert gate.check(repo) != []
 
 
 def test_release_yaml_is_deliberately_in_scope(tmp_path: Path) -> None:
