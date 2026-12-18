@@ -371,13 +371,15 @@ waitRunning:
 		t.Errorf("expected no error from Close, got %v", err)
 	}
 
-	// Verify the work channel is closed (sending to it should panic).
-	defer func() {
-		if r := recover(); r == nil {
-			t.Error("expected panic when sending to closed channel after Close")
-		}
-	}()
-	m.workCh <- workItem{taskID: "should-panic"}
+	// A Submit after Close is answered, not run: a failed task, and no
+	// panic (workCh is never closed — see Manager.closed).
+	late, err := m.Submit("after-close", "", fn)
+	if err != nil {
+		t.Fatalf("Submit after Close: %v", err)
+	}
+	if late.Status != TaskFailed {
+		t.Errorf("Submit after Close: status %q, want %q", late.Status, TaskFailed)
+	}
 }
 
 // TestContextCancellation verifies task functions respect context cancellation.

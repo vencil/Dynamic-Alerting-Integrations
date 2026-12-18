@@ -496,7 +496,7 @@ func main() {
 	versionProber := fedpolicy.NewVersionProber(*federationPrometheusURL)
 
 	// v2.6.0: Async task manager for batch operations
-	taskMgr := async.NewManager(4) // 4 worker goroutines
+	taskMgr := async.NewManager(async.DefaultWorkerCount)
 	// #2913: /metrics reads how many of its tasks panicked (recovered, failed).
 	handler.SetAsyncTaskSource(taskMgr)
 	// #2939 D3c: /metrics reads the store faults of the Writer's last conf.d walk.
