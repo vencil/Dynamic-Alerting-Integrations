@@ -35,8 +35,13 @@ Scope: .github/workflows/**, local composite actions
 and Dockerfiles. Manual/dev shell scripts under scripts/** are out of
 scope for now (they carry hint/NOTE text that reads like installs, and
 their few real installs are low-risk manual tools) — a documented v1
-boundary, not a silent gap. See BASELINE_ALLOWLIST for the handful of
-currently-accepted exceptions.
+boundary, not a silent gap.
+
+Exceptions: an accepted unpinned install is an entry for lint
+``unpinned-deps`` in ``lint-exemptions.toml`` (docs/internal/lint-policy.md
+§5): ``path`` the file, ``match`` text unique in it that is on the finding's
+logical line. The whole tree is read every run, so an entry that excused
+nothing fails it (stale), as does an unreadable exemption file (rc 2).
 
 Usage
 -----
@@ -44,8 +49,8 @@ Usage
 
 Exit codes (per scripts/tools/_lib_exitcodes.py):
   0  no unpinned install found (or advisory run without --ci)
-  1  at least one unpinned install found (--ci)
-  2  caller error (repo layout missing)
+  1  at least one unpinned install or stale exemption found (--ci)
+  2  caller error (repo layout missing, exemption file unreadable)
 """
 from __future__ import annotations
 
@@ -53,7 +58,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import List, NamedTuple
+from typing import List, NamedTuple, Optional
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
@@ -65,29 +70,11 @@ except Exception:  # pragma: no cover - compat shim optional
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
+sys.path.insert(0, _THIS_DIR)
+from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 
 _SKIP_DIRS = {".git", "node_modules", ".claude", "site", "__pycache__",
               ".mypy_cache", ".pytest_cache", "vendor"}
-
-# Currently-accepted exceptions, matched by (repo-relative file, substring).
-# Content-based so it survives line moves. Keep this list SHORT and each
-# entry justified — it is the baseline, not a dumping ground.
-class _Alw(NamedTuple):
-    file: str
-    contains: str
-    reason: str
-
-
-BASELINE_ALLOWLIST: List[_Alw] = [
-    _Alw("Makefile",
-         'benchstat@latest"',
-         "hint text inside an echo, not an install (the real benchstat "
-         "install in bench-gate-release.yaml is pinned)."),
-    _Alw(".github/workflows/docs-ci.yaml",
-         "npm install -g @mermaid-js/mermaid-cli",
-         "dev-tool global without a lockfile; pinning npm globals is a "
-         "documented #1158 follow-up."),
-]
 
 _PIP_RE = re.compile(r"\b(?:pip[0-9]?|python[0-9]?\s+-m\s+pip)\s+install\b(?P<rest>.*)")
 _GO_RE = re.compile(r"\bgo\s+install\s+(?P<mod>\S+?)@(?P<ver>latest|master|main|HEAD)\b")
@@ -207,18 +194,29 @@ def _logical_lines(text: str):
         i += 1
 
 
-def scan_file(path: Path, root: Path) -> List[Finding]:
+def in_exemption_scope(rel: str) -> bool:
+    """True when *rel* is a file this lint reads (every run reads them all):
+    an entry anywhere else can never excuse a finding
+    (``check_lint_exemptions.py`` refuses it)."""
+    root = _repo_root()
+    return rel in {p.relative_to(root).as_posix() for p in _target_files(root)}
+
+
+def scan_file(path: Path, root: Path,
+              exemptions: Optional[LintExemptions] = None) -> List[Finding]:
+    """Findings in *path*. A finding an entry of *exemptions* covers (same
+    file, ``match`` on its logical line) is dropped, and the entry recorded
+    as used."""
     rel = path.relative_to(root).as_posix()
     findings: List[Finding] = []
     text = path.read_text(encoding="utf-8", errors="replace")
     for lineno, logical in _logical_lines(text):
+        found: List[Finding] = []
         stripped = logical.strip()
         # Whole-line comment — incl. Makefile recipe comments that carry the
         # `@` silence prefix (`@# ...`), whose body is documentation only.
         comment_body = stripped[1:].lstrip() if stripped.startswith("@") else stripped
         if comment_body.startswith("#"):
-            continue
-        if any(a.file == rel and a.contains in logical for a in BASELINE_ALLOWLIST):
             continue
         # Scan EACH `&&`/`;`/`|`-separated command, so a chained second
         # `pip install bar` can't hide behind a pinned first one.
@@ -227,25 +225,29 @@ def scan_file(path: Path, root: Path) -> List[Finding]:
             if m:
                 bad = _pip_unpinned(m.group("rest"))
                 if bad:
-                    findings.append(Finding(rel, lineno, "pip",
-                                            f"unpinned package(s): {', '.join(bad)}", stripped))
+                    found.append(Finding(rel, lineno, "pip",
+                                         f"unpinned package(s): {', '.join(bad)}", stripped))
             gm = _GO_RE.search(seg)
             if gm:
-                findings.append(Finding(rel, lineno, "go",
-                                        f"`go install {gm.group('mod')}@{gm.group('ver')}`", stripped))
+                found.append(Finding(rel, lineno, "go",
+                                     f"`go install {gm.group('mod')}@{gm.group('ver')}`", stripped))
             nm = _NPM_RE.search(seg)
             if nm:
                 bad = _npm_unpinned(nm.group("rest"))
                 if bad:
-                    findings.append(Finding(rel, lineno, "npm",
-                                            f"unpinned package(s): {', '.join(bad)}", stripped))
+                    found.append(Finding(rel, lineno, "npm",
+                                         f"unpinned package(s): {', '.join(bad)}", stripped))
+        for f in found:
+            if exemptions is None or exemptions.exempt(rel, logical) is None:
+                findings.append(f)
     return findings
 
 
-def scan_repo(root: Path) -> List[Finding]:
+def scan_repo(root: Path,
+              exemptions: Optional[LintExemptions] = None) -> List[Finding]:
     findings: List[Finding] = []
     for path in _target_files(root):
-        findings.extend(scan_file(path, root))
+        findings.extend(scan_file(path, root, exemptions))
     return findings
 
 
@@ -265,17 +267,30 @@ def main() -> int:
         print(f"ERROR: does not look like the repo root: {root}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    findings = scan_repo(root)
+    try:
+        exemptions = LintExemptions("unpinned-deps", scope="full", root=root)
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
+    targets = _target_files(root)
+    findings = scan_repo(root, exemptions)
+    stale = exemptions.unmatched(p.relative_to(root).as_posix() for p in targets)
+    for ex in exemptions.used:
+        print(f"  EXEMPT {ex.describe()} — {ex.reason}")
     if findings:
         print("❌ unpinned dependency install(s) found "
-              "(pin via requirements/ci-constraints.txt or an explicit @version):")
+              "(pin via requirements/ci-constraints.txt or an explicit @version; "
+              "an accepted one is an entry in lint-exemptions.toml):")
         for f in findings:
             print(f"  - {f.file}:{f.lineno} [{f.kind}] {f.detail}")
             print(f"      {f.line}")
-    else:
+    if stale:
+        print(stale_message(stale))
+    if not findings and not stale:
         print("✅ no unpinned pip/go/npm installs in CI/build files.")
 
-    if findings and args.ci:
+    if (findings or stale) and args.ci:
         return EXIT_VIOLATION
     return EXIT_OK
 

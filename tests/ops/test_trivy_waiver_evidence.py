@@ -71,7 +71,10 @@ def _thirdparty_matrix() -> dict[str, str]:
 
 def test_the_register_discovery_is_not_vacuous() -> None:
     regs = [_rel(p).as_posix() for p in _registers()]
-    assert len(regs) >= 3, f"expected at least the recipe-preview, da-tools and mariadb registers, saw {regs}"
+    # A self-built register (components/<image>/) and a third-party one
+    # (.github/trivy-waivers/<name>/) must both be found: each kind has its own
+    # path, and a discovery that silently misses one leaves its evidence unchecked.
+    assert any(r.startswith("components/") for r in regs), regs
     assert any(Path(r).is_relative_to(_THIRD_PARTY_ROOT) for r in regs), regs
 
 
