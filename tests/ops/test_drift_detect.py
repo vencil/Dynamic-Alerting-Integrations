@@ -22,7 +22,6 @@ import pytest
 import drift_detect as dd  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402  (#3216)
     EXIT_CALLER_ERROR, CallerError, emit_result, encode_json)
-from _lib_confd import reset_warned_for_test  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -700,40 +699,65 @@ class TestManifestAcceptsBothSpellings:
         )
 
 
-class TestFlatScanSaysSoOutLoud:
-    """`compute_dir_manifest` is FLAT; on a hierarchical conf.d it must speak.
+class TestTheWholeTreeIsCompared:
+    """ADR-016 allows a conf.d in sub-directories and the exporter walks it
+    recursively, so the manifest is the whole tree, keyed by the path
+    relative to the directory. Before, only the top level was hashed: two
+    trees differing only below the root compared equal ("no drift"), and
+    the only signal was a line on stderr."""
 
-    ADR-016 allows nesting and the exporter walks it recursively, so a flat
-    manifest of a nested tree hashes only the top level — two trees that
-    differ ONLY below the root compare equal and this tool answers "no
-    drift". `warn_nested` does not change WHAT is hashed; it names what the
-    scan could not see (`_lib_confd`, #1911).
+    @staticmethod
+    def _tree(root, files):
+        for rel, text in files.items():
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+        return str(root)
 
-    ⚠️ Deliberately NOT covered here: making the scan recursive. That is a
-    selection change and belongs to its own blast radius.
-    """
+    def test_a_change_below_the_root_is_drift(self, tmp_path, capsys):
+        a = self._tree(tmp_path / "a", {"db-a.yaml": "tenants: {a: {v: 1}}",
+                                        "region-eu/db-n.yaml": "tenants: {n: {v: 1}}"})
+        b = self._tree(tmp_path / "b", {"db-a.yaml": "tenants: {a: {v: 1}}",
+                                        "region-eu/db-n.yaml": "tenants: {n: {v: 2}}"})
+        [report] = dd.analyze_drift([a, b])
+        assert [(i.filename, i.drift_type) for i in report.items] == [
+            ("region-eu/db-n.yaml", "modified")], (
+            "db-a.yaml is identical on both sides: the control that the "
+            "comparison runs at all")
+        assert capsys.readouterr().err == ""   # nothing is left out to name
 
-    def test_nested_tree_names_the_files_the_scan_cannot_see(self, tmp_path, capsys):
-        reset_warned_for_test()
-        d = tmp_path / "conf.d"
-        (d / "region-eu").mkdir(parents=True)
-        (d / "db-a.yaml").write_text("tenants: {a: {v: 1}}", encoding="utf-8")
-        (d / "region-eu" / "db-nested.yaml").write_text(
-            "tenants: {n: {v: 1}}", encoding="utf-8")
+    def test_the_same_name_in_two_sub_directories_is_two_files(self, tmp_path):
+        a = self._tree(tmp_path / "a", {"eu/t.yaml": "tenants: {e: {v: 1}}",
+                                        "us/t.yaml": "tenants: {u: {v: 1}}"})
+        b = self._tree(tmp_path / "b", {"eu/t.yaml": "tenants: {e: {v: 1}}",
+                                        "us/t.yaml": "tenants: {u: {v: 9}}"})
+        assert sorted(dd.compute_dir_manifest(a).files) == ["eu/t.yaml", "us/t.yaml"]
+        [report] = dd.analyze_drift([a, b])
+        assert [(i.filename, i.drift_type) for i in report.items] == [
+            ("us/t.yaml", "modified")]
 
-        dd.compute_dir_manifest(str(d))
-        err = capsys.readouterr().err
-        assert "db-nested.yaml" in err
+    def test_a_file_moved_between_sub_directories_is_removed_and_added(self, tmp_path):
+        a = self._tree(tmp_path / "a", {"eu/t.yaml": "tenants: {t: {v: 1}}"})
+        b = self._tree(tmp_path / "b", {"us/t.yaml": "tenants: {t: {v: 1}}"})
+        [report] = dd.analyze_drift([a, b])
+        assert sorted((i.filename, i.drift_type) for i in report.items) == [
+            ("eu/t.yaml", "removed"), ("us/t.yaml", "added")]
 
-    def test_flat_tree_stays_silent(self, tmp_path, capsys):
-        """必響對照組的反面：沒有巢狀檔就不准出聲，否則上面那格沒有鑑別力。"""
-        reset_warned_for_test()
-        d = tmp_path / "conf.d"
-        d.mkdir()
-        (d / "db-a.yaml").write_text("tenants: {a: {v: 1}}", encoding="utf-8")
+    def test_an_ignored_prefix_names_the_file_in_any_sub_directory(self, tmp_path):
+        a = self._tree(tmp_path / "a", {"eu/_cluster_x.yaml": "tenants: {x: {v: 1}}"})
+        b = self._tree(tmp_path / "b", {"eu/_cluster_x.yaml": "tenants: {x: {v: 2}}"})
+        [report] = dd.analyze_drift([a, b])
+        assert [(i.filename, i.expected) for i in report.items] == [
+            ("eu/_cluster_x.yaml", True)]
 
-        dd.compute_dir_manifest(str(d))
-        assert capsys.readouterr().err == ""
+    def test_the_copy_suggestion_makes_the_sub_directory_first(self):
+        item = dd.DriftItem(filename="eu/t.yaml", drift_type="removed",
+                            source_label="a", target_label="b")
+        assert dd.suggest_reconcile(item).endswith(
+            "mkdir -p b/eu && cp a/eu/t.yaml b/eu/t.yaml")
+        top = dd.DriftItem(filename="t.yaml", drift_type="added",
+                           source_label="a", target_label="b")
+        assert dd.suggest_reconcile(top).endswith(": cp b/t.yaml a/t.yaml")
 
 
 # ---------------------------------------------------------------------------
