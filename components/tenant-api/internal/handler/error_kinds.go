@@ -49,7 +49,7 @@ type KindSpec struct {
 	// does not read it.
 	Retryable bool
 	// ClientError: the failure is about the request — its own text is meant
-	// for the caller (writeErrorIsForClient), and a write entry with no more
+	// for the caller (isClientError, read by writeErrorText), and a write entry with no more
 	// specific answer for it answers 400 with that text (errkind.BadRequest).
 	// It is not "the text is shown": CONFLICT shows its text and is not the
 	// client's error. Nor is it part of the client contract: it decides how
