@@ -1688,7 +1688,7 @@ repos:
         entry: bash -c 'cd components/tenant-api && go run ./cmd/gen-error-contract --check'
         language: system
         pass_filenames: false
-        files: ^(components/tenant-api/(internal|cmd)/.*\.go|components/tenant-api/docs/(docs\.go|swagger\.(json|yaml))|tools/portal/src/interactive/tools/_common/data/tenant-api-errors\.json)$
+        files: ^(components/tenant-api/(internal|cmd)/.*\.go|components/tenant-api/docs/swagger\.(json|yaml)|tools/portal/src/interactive/tools/_common/data/tenant-api-errors\.json)$
         # tenant-api-errors.json is DERIVED from internal/errcode (the codes
         # and their remedies), the handler's kind table (internal/errkind's
         # kinds, their statuses) and the answers handlers and middleware write

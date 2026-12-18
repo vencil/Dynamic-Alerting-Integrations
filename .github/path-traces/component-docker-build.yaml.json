@@ -81,7 +81,6 @@
         "components/tenant-api/cmd/server/wire_state.go",
         "components/tenant-api/cmd/server/wire_state_test.go",
         "components/tenant-api/cmd/server/writemode_test.go",
-        "components/tenant-api/docs/docs.go",
         "components/tenant-api/internal/async/goleak_test.go",
         "components/tenant-api/internal/async/issue3123_test.go",
         "components/tenant-api/internal/async/taskmanager.go",

@@ -200,10 +200,9 @@ func TestExtra_Declarations(t *testing.T) {
 		if f.Ref != "" && f.Type != ExtraObject && f.Items != ExtraObject {
 			t.Errorf("extra field %q: Ref %q on a %s", f.Name, f.Ref, f.Type)
 		}
-		// The doc lands in the OpenAPI description and in swag's docs.go,
-		// a Go raw string rendered as a text/template.
-		if strings.TrimSpace(f.Doc) == "" || strings.ContainsAny(f.Doc, "`\n") || strings.Contains(f.Doc, "{{") {
-			t.Errorf("extra field %q: Doc %q must be one non-empty line without a backtick or {{", f.Name, f.Doc)
+		// The doc lands in the OpenAPI description, as one line.
+		if strings.TrimSpace(f.Doc) == "" || strings.Contains(f.Doc, "\n") {
+			t.Errorf("extra field %q: Doc %q must be one non-empty line", f.Name, f.Doc)
 		}
 	}
 	if !slices.IsSorted(names) {

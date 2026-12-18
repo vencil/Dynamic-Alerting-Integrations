@@ -22,10 +22,10 @@
 // strictjson refuses an unknown name at every level of a struct — and a
 // definition no body reaches is not.
 //
-// The pass works on the "paths" and "definitions" objects of both JSON files
-// swag writes — docs/swagger.json and docs/docs.go (the same JSON as a Go
-// template, whose info block is not JSON) — keeping every key's order and
-// re-indenting the way swag indents, so it is exact and idempotent.
+// The pass works on the "paths" and "definitions" objects of the JSON file
+// swag writes, docs/swagger.json (docs/swagger.yaml is converted from it),
+// keeping every key's order and re-indenting the way swag indents, so it is
+// exact and idempotent.
 //
 // Fail-closed: an operation of the document with no route, a route that takes
 // a body or query parameters with no operation, a body type with no definition
@@ -116,10 +116,6 @@ const objEnd = "\n    }"
 
 func objMarker(key string) string { return "\n    \"" + key + "\": " }
 
-// goBacktick is a backtick inside docs.go's template: a Go raw string cannot
-// hold one, so swag closes the string, adds one and opens it again.
-const goBacktick = "` + \"`\" + `"
-
 // region is where the top-level object key sits in doc.
 func region(doc []byte, key, file string) (start, end int, err error) {
 	m := []byte(objMarker(key))
@@ -134,11 +130,8 @@ func region(doc []byte, key, file string) (start, end int, err error) {
 	return start, start + n + len(objEnd), nil
 }
 
-func readRegion(doc []byte, start, end int, key, file string, goTemplate bool) ([]field, error) {
+func readRegion(doc []byte, start, end int, key, file string) ([]field, error) {
 	raw := doc[start:end]
-	if goTemplate {
-		raw = bytes.ReplaceAll(raw, []byte(goBacktick), []byte("`"))
-	}
 	if !json.Valid(raw) {
 		return nil, fmt.Errorf("%s: the %s object is not one JSON object", file, key)
 	}
@@ -149,22 +142,18 @@ func readRegion(doc []byte, start, end int, key, file string, goTemplate bool) (
 	return f, nil
 }
 
-func writeRegion(fields []field, goTemplate bool) ([]byte, error) {
+func writeRegion(fields []field) ([]byte, error) {
 	var indented bytes.Buffer
 	if err := json.Indent(&indented, encodeObject(fields), "    ", "    "); err != nil {
 		return nil, err
 	}
-	out := indented.Bytes()
-	if goTemplate {
-		out = bytes.ReplaceAll(out, []byte("`"), []byte(goBacktick))
-	}
-	return out, nil
+	return indented.Bytes(), nil
 }
 
-// Patch is doc (the content of swagger.json, or of docs.go when goTemplate;
-// file names it in errors) with every operation's request written from its
-// route's declaration: routes maps each operation to its route.
-func Patch(doc []byte, routes map[Op]Route, file string, goTemplate bool) ([]byte, error) {
+// Patch is doc (the content of swagger.json; file names it in errors) with
+// every operation's request written from its route's declaration: routes maps
+// each operation to its route.
+func Patch(doc []byte, routes map[Op]Route, file string) ([]byte, error) {
 	pStart, pEnd, err := region(doc, "paths", file)
 	if err != nil {
 		return nil, err
@@ -176,11 +165,11 @@ func Patch(doc []byte, routes map[Op]Route, file string, goTemplate bool) ([]byt
 	if dStart < pEnd {
 		return nil, fmt.Errorf("%s: definitions is not after paths, where swag writes it", file)
 	}
-	paths, err := readRegion(doc, pStart, pEnd, "paths", file, goTemplate)
+	paths, err := readRegion(doc, pStart, pEnd, "paths", file)
 	if err != nil {
 		return nil, err
 	}
-	defs, err := readRegion(doc, dStart, dEnd, "definitions", file, goTemplate)
+	defs, err := readRegion(doc, dStart, dEnd, "definitions", file)
 	if err != nil {
 		return nil, err
 	}
@@ -243,11 +232,11 @@ func Patch(doc []byte, routes map[Op]Route, file string, goTemplate bool) ([]byt
 	if err := closeObjects(defs, roots); err != nil {
 		return nil, fmt.Errorf("%s: definitions: %w", file, err)
 	}
-	newDefs, err := writeRegion(defs, goTemplate)
+	newDefs, err := writeRegion(defs)
 	if err != nil {
 		return nil, err
 	}
-	newPaths, err := writeRegion(kept, goTemplate)
+	newPaths, err := writeRegion(kept)
 	if err != nil {
 		return nil, err
 	}
