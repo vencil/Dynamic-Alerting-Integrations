@@ -185,14 +185,6 @@ func NewManager(path string, claimHeaders map[string]string) (*Manager, error) {
 	return &Manager{Watcher: w}, nil
 }
 
-// NewForTest returns a Manager pre-populated with cfg and no file
-// path. WatchLoop and Reload become no-ops; only the embedded
-// permission-check methods are exercised. Intended for unit tests
-// that drive permission logic against an in-memory snapshot.
-func NewForTest(cfg *RBACConfig) *Manager {
-	return &Manager{Watcher: configwatcher.NewForTest("rbac", cfg)}
-}
-
 func emptyConfig() *RBACConfig { return &RBACConfig{} }
 
 // parseConfig parses _rbac.yaml STRICTLY (yaml.Decoder.KnownFields): an
@@ -396,7 +388,7 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 
 // ── Principal-based evaluation core (ADR-027 §7) ──────────────────
 //
-// Allowed / MetadataAllowed / AccessibleEnvironmentsFor / AccessibleDomainsFor
+// Allowed / ScopeAllowed / AccessibleEnvironmentsFor / AccessibleDomainsFor
 // are the ONLY production authorization entry points. They take the request's
 // *VerifiedPrincipal so the shared rule-matching predicate (ruleMatches) can
 // see everything the trusted hop attested — groups today, named claims once
@@ -436,7 +428,7 @@ func subjectFor(p *VerifiedPrincipal) matchSubject {
 }
 
 // ruleMatches is THE single rule-matching predicate shared by Allowed,
-// MetadataAllowed, AccessibleEnvironmentsFor, AccessibleDomainsFor and
+// ScopeAllowed, AccessibleEnvironmentsFor, AccessibleDomainsFor and
 // RulesMatching (/me). Rule-matching semantics must never be implemented
 // anywhere else.
 //
@@ -456,7 +448,7 @@ func subjectFor(p *VerifiedPrincipal) matchSubject {
 //
 // An empty match block never matches. validateConfig already rejects it at
 // load; this evaluation-side check is defense-in-depth for snapshots
-// injected around the loader (Override / NewForTest), because the only
+// injected around the loader (Override / NewCandidate), because the only
 // wrong default for "empty match" in an enforcement layer is match-all.
 func (s matchSubject) ruleMatches(rule *GroupRule) bool {
 	m := rule.Match
@@ -797,15 +789,6 @@ func (m *Manager) allowedScopedOnAxes(p *VerifiedPrincipal, q scopeQuery, metaAx
 			"metadata", ev.metaBlocked, "org", ev.orgBlocked)
 	}
 	return false
-}
-
-// MetadataAllowed checks whether the caller p is granted access for a tenant
-// with the given environment and domain metadata, WITHOUT the org axis. It is
-// the org-less thin wrapper over ScopeAllowed (tenantOrgs=nil): with no
-// org-scoped rule the org axis does not restrict, and the result is the
-// metadata-only filter.
-func (m *Manager) MetadataAllowed(p *VerifiedPrincipal, tenantID, environment, domain string) bool {
-	return m.ScopeAllowed(p, tenantID, environment, domain, nil)
 }
 
 // ScopeAllowed is the single scope-filter decision for the tenant list: it

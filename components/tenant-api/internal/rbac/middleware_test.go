@@ -25,7 +25,7 @@ import (
 
 func TestMiddleware_MissingEmail(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -46,7 +46,7 @@ func TestMiddleware_MissingEmail(t *testing.T) {
 // authenticated read is refused with 403, and the handler never runs.
 func TestMiddleware_EmptyRuleSetDeniesRead(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{}) // empty rule set
+	m := NewCandidate(&RBACConfig{}) // empty rule set
 
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("handler reached under an empty rule set")
@@ -66,7 +66,7 @@ func TestMiddleware_EmptyRuleSetDeniesRead(t *testing.T) {
 
 func TestMiddleware_EmptyRuleSetDeniesWrite(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{}) // empty rule set
+	m := NewCandidate(&RBACConfig{}) // empty rule set
 
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -85,7 +85,7 @@ func TestMiddleware_EmptyRuleSetDeniesWrite(t *testing.T) {
 
 func TestMiddleware_WithTenantIDFn(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "db-ops", Tenants: []string{"db-a"}, Permissions: []Permission{PermWrite}},
 		},
@@ -110,7 +110,7 @@ func TestMiddleware_WithTenantIDFn(t *testing.T) {
 
 func TestMiddleware_DeniedForWrongTenant(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "db-ops", Tenants: []string{"db-a"}, Permissions: []Permission{PermWrite}},
 		},
@@ -135,7 +135,7 @@ func TestMiddleware_DeniedForWrongTenant(t *testing.T) {
 
 func TestMiddleware_GroupsParsing(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
@@ -143,7 +143,7 @@ func TestMiddleware_GroupsParsing(t *testing.T) {
 
 	var gotGroups []string
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		w.WriteHeader(http.StatusOK)
 	})
 	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
@@ -170,11 +170,11 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 	// MiddlewareAuthenticated attaches the identity without an RBAC decision,
 	// so the header parsing is observable even with an empty rule set (which
 	// grants nothing through Middleware — ADR-027 §7).
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 
 	var gotGroups []string
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		if email := RequestEmail(r); email != "test@example.com" {
 			t.Errorf("RequestEmail = %q, want %q", email, "test@example.com")
 		}
@@ -199,13 +199,12 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 
 // --- claims seam attachment (ADR-027 §7) ---
 // A resolver declaring claim headers must attach a principal whose
-// Claims are populated, while the legacy accessors (RequestEmail /
-// RequestGroups) stay byte-identical — the seam is additive, exactly like the
-// PR-1b-i principal seam it extends.
+// Claims are populated, while its email and groups stay byte-identical — the
+// seam is additive, exactly like the PR-1b-i principal seam it extends.
 
 func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
@@ -216,7 +215,7 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	var gotPrincipal *VerifiedPrincipal
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotEmail = RequestEmail(r)
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
@@ -240,12 +239,12 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	if !reflect.DeepEqual(gotPrincipal.Claims, wantClaims) {
 		t.Errorf("principal.Claims = %v, want %v", gotPrincipal.Claims, wantClaims)
 	}
-	// Unchanged: legacy accessors are untouched by the claims seam.
+	// Unchanged: email and groups are untouched by the claims seam.
 	if gotEmail != "test@example.com" {
 		t.Errorf("RequestEmail = %q, want test@example.com", gotEmail)
 	}
 	if len(gotGroups) != 2 || gotGroups[0] != "team-a" || gotGroups[1] != "team-b" {
-		t.Errorf("RequestGroups = %v, want [team-a team-b]", gotGroups)
+		t.Errorf("principal.Groups = %v, want [team-a team-b]", gotGroups)
 	}
 }
 
@@ -254,7 +253,7 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 // on the wire.
 func TestMiddleware_NoClaimConfig_PrincipalClaimsNil(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
@@ -330,15 +329,6 @@ func TestRequestEmail_NoContext(t *testing.T) {
 	email := RequestEmail(req)
 	if email != "" {
 		t.Errorf("expected empty email, got %q", email)
-	}
-}
-
-func TestRequestGroups_NoContext(t *testing.T) {
-	t.Parallel()
-	req := httptest.NewRequest("GET", "/", nil)
-	groups := RequestGroups(req)
-	if groups != nil {
-		t.Errorf("expected nil groups, got %v", groups)
 	}
 }
 
@@ -424,7 +414,7 @@ func TestWriteError_NilRequest(t *testing.T) {
 func TestWriteForbidden_EnvelopeShape(t *testing.T) {
 	t.Parallel()
 	w := httptest.NewRecorder()
-	NewForTest(&RBACConfig{}).writeForbidden(w, httptest.NewRequest("GET", "/", nil), "db-x", PermWrite)
+	NewCandidate(&RBACConfig{}).writeForbidden(w, httptest.NewRequest("GET", "/", nil), "db-x", PermWrite)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", w.Code)

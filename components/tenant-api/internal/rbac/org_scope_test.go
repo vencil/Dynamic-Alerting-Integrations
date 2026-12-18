@@ -71,7 +71,7 @@ func TestScopeAllowed_CrossRuleUnionNoLeak(t *testing.T) {
 		// Rule B: metadata-scoped (env=production), NO org restriction.
 		{Name: "prod-team", Tenants: []string{"*"}, Permissions: []Permission{PermRead}, Environments: []string{"production"}},
 	}}
-	m := NewForTest(cfg)
+	m := NewCandidate(cfg)
 	p := &VerifiedPrincipal{Groups: []string{"org-team", "prod-team"}, Claims: map[string]string{"org": "ORG-USER"}}
 
 	// Controls: each rule ALONE grants when its own axis passes — proves both
@@ -125,7 +125,7 @@ func TestScopeAllowed_OrgEvaluationMatrix(t *testing.T) {
 			}
 			p := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: claims}
 
-			m := NewForTest(cfg)
+			m := NewCandidate(cfg)
 			rec := newFakeScopeRecorder()
 			m.SetScopeAuditor(rec)
 			if got := m.ScopeAllowed(p, "db-org1", "", "", c.tenantOrgs); got != c.want {
@@ -155,7 +155,7 @@ func TestScopeAllowed_PerAxisScopeDeniedIndependent(t *testing.T) {
 	p := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: map[string]string{"org": "ORG-A"}}
 
 	t.Run("unlabeled org denies and records org only", func(t *testing.T) {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		// unlabeled org (nil), env irrelevant (this rule's env is wildcard).
@@ -168,7 +168,7 @@ func TestScopeAllowed_PerAxisScopeDeniedIndependent(t *testing.T) {
 	})
 
 	t.Run("unlabeled env denies and records metadata only", func(t *testing.T) {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		// unlabeled env (""), org axis absent on this rule.
@@ -181,7 +181,7 @@ func TestScopeAllowed_PerAxisScopeDeniedIndependent(t *testing.T) {
 	})
 
 	t.Run("both axes deny: each recorded exactly once (no double count)", func(t *testing.T) {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.ScopeAllowed(p, "db-both", "", "", nil) { // unlabeled env AND unlabeled org
@@ -193,7 +193,7 @@ func TestScopeAllowed_PerAxisScopeDeniedIndependent(t *testing.T) {
 	})
 
 	t.Run("labeled non-match denies and records org", func(t *testing.T) {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		// labeled tenant, caller not a member → denied by the org axis.
@@ -206,7 +206,7 @@ func TestScopeAllowed_PerAxisScopeDeniedIndependent(t *testing.T) {
 	})
 
 	t.Run("labeled in-scope tenant visible, records nothing", func(t *testing.T) {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if !m.ScopeAllowed(p, "db-both", "production", "", []string{"ORG-A"}) {
@@ -218,7 +218,7 @@ func TestScopeAllowed_PerAxisScopeDeniedIndependent(t *testing.T) {
 	})
 
 	t.Run("tenant no rule names records nothing", func(t *testing.T) {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.ScopeAllowed(p, "db-unnamed", "", "", nil) {
@@ -241,7 +241,7 @@ func TestScopeAllowed_AdminNotLockedOut(t *testing.T) {
 	// Cross-org admin: matches only the org-less admin rule, carries NO org claim.
 	admin := &VerifiedPrincipal{Groups: []string{"platform-admins"}}
 
-	m := NewForTest(cfg)
+	m := NewCandidate(cfg)
 	rec := newFakeScopeRecorder()
 	m.SetScopeAuditor(rec)
 	// Tenant belongs to some OTHER org, or none; admin still sees it (its rule
@@ -271,8 +271,8 @@ func TestScopeAllowed_DegeneratesToMetadata(t *testing.T) {
 	metaCases := []struct{ env, domain string }{
 		{"", ""}, {"production", "finance"}, {"production", ""}, {"staging", "finance"}, {"production", "ecommerce"},
 	}
-	oracle := NewForTest(equivConfig()) // no recorder → MetadataAllowed as truth
-	scoped := NewForTest(equivConfig())
+	oracle := NewCandidate(equivConfig()) // no recorder → MetadataAllowed as truth
+	scoped := NewCandidate(equivConfig())
 	rec := newFakeScopeRecorder()
 	scoped.SetScopeAuditor(rec)
 
@@ -298,7 +298,7 @@ func TestScopeAllowed_DegeneratesToMetadata(t *testing.T) {
 // nil orgs for every input (the two entry points cannot drift).
 func TestMetadataAllowed_EqualsScopeAllowedNilOrgs(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(equivConfig())
+	m := NewCandidate(equivConfig())
 	for _, groups := range equivGroupSets() {
 		p := &VerifiedPrincipal{Groups: groups}
 		for _, tenant := range equivTenants {
@@ -348,7 +348,7 @@ func TestAllowedInOrg_Matrix(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			for _, want := range []Permission{PermRead, PermWrite} {
-				m := NewForTest(orgWriteCfg())
+				m := NewCandidate(orgWriteCfg())
 				rec := newFakeScopeRecorder()
 				m.SetScopeAuditor(rec)
 				if got := m.AllowedInOrg(c.p, "db-a", want, c.tenantOrgs, "", ""); got != c.want {
@@ -365,7 +365,7 @@ func TestAllowedInOrg_Matrix(t *testing.T) {
 			// Admin exceeds the rule's write grant — denied whatever the org
 			// (org membership must never widen a permission grant), and the
 			// denial is the permission check's, not a scope axis's.
-			m := NewForTest(orgWriteCfg())
+			m := NewCandidate(orgWriteCfg())
 			rec := newFakeScopeRecorder()
 			m.SetScopeAuditor(rec)
 			if m.AllowedInOrg(c.p, "db-a", PermAdmin, c.tenantOrgs, "", "") {
@@ -411,8 +411,8 @@ func TestAllowedInOrg_Monotonic(t *testing.T) {
 		"multi":  {"ORG-B", "ORG-A"},
 	}
 	managers := map[string]*Manager{
-		"configured": NewForTest(cfg),
-		"empty":      NewForTest(&RBACConfig{}),
+		"configured": NewCandidate(cfg),
+		"empty":      NewCandidate(&RBACConfig{}),
 	}
 	for mode, m := range managers {
 		for pName, p := range principals {
@@ -446,7 +446,7 @@ func TestAllowedInOrg_Monotonic(t *testing.T) {
 // the org axis.
 func TestAllowed_OrgBlindUnderOrgScopedRule(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(orgWriteCfg())
+	m := NewCandidate(orgWriteCfg())
 	rec := newFakeScopeRecorder()
 	m.SetScopeAuditor(rec)
 	outsider := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: map[string]string{"org": "ORG-C"}}
@@ -483,7 +483,7 @@ func TestAllowedInOrg_CrossRuleUnionNoLeak(t *testing.T) {
 	p := &VerifiedPrincipal{Groups: []string{"org-writers", "viewers"}, Claims: map[string]string{"org": "ORG-USER"}}
 
 	for _, orgs := range [][]string{{"ORG-OTHER"}, nil} {
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		// Leak case: tenant labeled with a DIFFERENT org, or unlabeled → A
 		// fails org, B never grants write. MUST deny.
 		if m.AllowedInOrg(p, "db-x", PermWrite, orgs, "", "") {
@@ -496,7 +496,7 @@ func TestAllowedInOrg_CrossRuleUnionNoLeak(t *testing.T) {
 		}
 	}
 	// Control 1: A alone grants when the org matches (proves A is live).
-	if !NewForTest(cfg).AllowedInOrg(p, "db-x", PermWrite, []string{"ORG-USER"}, "", "") {
+	if !NewCandidate(cfg).AllowedInOrg(p, "db-x", PermWrite, []string{"ORG-USER"}, "", "") {
 		t.Error("control — same-org write via rule A must be granted")
 	}
 }
@@ -509,7 +509,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 
 	t.Run("unlabeled tenant denies and records org_write once", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(orgWriteCfg())
+		m := NewCandidate(orgWriteCfg())
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.AllowedInOrg(member, "db-a", PermWrite, nil, "", "") {
@@ -522,7 +522,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 
 	t.Run("labeled non-member denies and records org_write once", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(orgWriteCfg())
+		m := NewCandidate(orgWriteCfg())
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.AllowedInOrg(member, "db-a", PermWrite, []string{"ORG-OTHER"}, "", "") {
@@ -535,7 +535,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 
 	t.Run("member on labeled tenant allows and records nothing", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(orgWriteCfg())
+		m := NewCandidate(orgWriteCfg())
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if !m.AllowedInOrg(member, "db-a", PermWrite, []string{"ORG-A"}, "", "") {
@@ -548,7 +548,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 
 	t.Run("both axes deny: each write axis recorded once", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(&RBACConfig{Groups: []GroupRule{
+		m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 			{Name: "ops", Tenants: []string{"db-*"}, Permissions: []Permission{PermWrite}, OrgScope: "org", Environments: []string{"production"}},
 		}})
 		rec := newFakeScopeRecorder()
@@ -563,7 +563,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 
 	t.Run("Allowed never records", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(orgWriteCfg())
+		m := NewCandidate(orgWriteCfg())
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if !m.Allowed(member, "db-a", PermWrite) {
@@ -576,7 +576,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 
 	t.Run("list-plane ScopeAllowed records org, never org_write", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(orgWriteCfg())
+		m := NewCandidate(orgWriteCfg())
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.ScopeAllowed(member, "db-a", "", "", nil) {
@@ -600,7 +600,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 // executeBatchOps itself in Phase C).
 func TestAllowedInOrg_TenantorgSnapshotSwap(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(orgWriteCfg())
+	m := NewCandidate(orgWriteCfg())
 	p := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: map[string]string{"org": "ORG-A"}}
 
 	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{

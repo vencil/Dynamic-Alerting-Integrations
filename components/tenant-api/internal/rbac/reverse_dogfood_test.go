@@ -66,7 +66,7 @@ func dogfoodConfig() *RBACConfig {
 // singleRuleManager builds the Manager whose config holds ONLY rule — the
 // §5.1 isolation harness.
 func singleRuleManager(rule GroupRule) *Manager {
-	return NewForTest(&RBACConfig{Groups: []GroupRule{rule}})
+	return NewCandidate(&RBACConfig{Groups: []GroupRule{rule}})
 }
 
 // witnessMetadata returns tenant metadata that satisfies grant g's transcribed
@@ -127,7 +127,7 @@ func TestReverseReport_WitnessPositiveRuleIsolated(t *testing.T) {
 	for _, tc := range tenantCases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			m := NewForTest(cfg)
+			m := NewCandidate(cfg)
 			rep := m.ReverseAccessReport(tc.id, tc.orgs, tc.known, "h",
 				ReverseReportOptions{IncludeOrgValues: true})
 			if len(rep.Grants) == 0 {
@@ -266,7 +266,7 @@ func TestReverseReport_CompletenessProperty(t *testing.T) {
 	principals := seededPrincipals()
 
 	for _, fx := range fixtures {
-		m := NewForTest(fx.cfg)
+		m := NewCandidate(fx.cfg)
 		// Single-rule sub-managers, lazily built per rule index: the "does this
 		// grant explain the allow" question is answered by the SAME forward
 		// gate on the isolated rule — never by a re-implemented WHO matcher in
@@ -325,7 +325,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 
 	t.Run("unlabeled tenant renders org-scoped grants as fail_unlabeled", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(dogfoodConfig())
+		m := NewCandidate(dogfoodConfig())
 		rep := m.ReverseAccessReport("db-team-2", []string{}, true, "h",
 			ReverseReportOptions{IncludeOrgValues: true})
 		if rep.Tenant.OrgStatus != OrgStatusUnlabeled {
@@ -356,7 +356,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 		t.Parallel()
 		cfg := dogfoodConfig()
 		orgs := []string{"ORG-1", "ORG-9"}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rep := m.ReverseAccessReport("db-team-1", orgs, true, "h",
 			ReverseReportOptions{IncludeOrgValues: true})
 		g := rep.Grants[2] // org-ops: match block + org scope on a separate key
@@ -378,7 +378,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 
 	t.Run("empty match block (injected) is statically dead — never rendered as a grant", func(t *testing.T) {
 		t.Parallel()
-		// NewForTest injects around the loader; validateConfig would reject both
+		// NewCandidate injects around the loader; validateConfig would reject both
 		// dead shapes below. The report must NOT render them as grants: an empty
 		// WHO reads as "no conditions = everyone" — the fail-open inversion of
 		// ruleMatches' actual empty-match-never-matches defense.
@@ -387,7 +387,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 			{Name: "dead-empty-values", Match: &MatchBlock{Claims: map[string][]string{"org": {}}}, Tenants: []string{"db-*"}, Permissions: []Permission{PermRead}},
 			{Name: "live", Tenants: []string{"db-*"}, Permissions: []Permission{PermRead}},
 		}}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rep := m.ReverseAccessReport("db-team-1", nil, true, "h", ReverseReportOptions{})
 		if len(rep.Grants) != 1 || rep.Grants[0].Index != 2 || rep.Grants[0].Rule != "live" {
 			t.Fatalf("grants = %+v, want exactly the live rule at CONFIG index 2 (dead rules skipped, index preserved)", rep.Grants)
@@ -408,7 +408,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 		t.Parallel()
 		// Struct level: a nil *MatchBlock IS the legacy shape (indistinguishable
 		// by design) — the report must render legacy_group, not match_block.
-		m := NewForTest(&RBACConfig{Groups: []GroupRule{
+		m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 			{Name: "legacy-team", Match: nil, Tenants: []string{"db-*"}, Permissions: []Permission{PermRead}},
 		}})
 		rep := m.ReverseAccessReport("db-team-1", nil, true, "h", ReverseReportOptions{})
@@ -431,7 +431,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 			{Name: "mal-mid", Tenants: []string{"*a*"}, Permissions: []Permission{PermRead}},
 			{Name: "mixed", Tenants: []string{"**", "db-*"}, Permissions: []Permission{PermRead}},
 		}}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rep := m.ReverseAccessReport("db-team-1", nil, true, "h", ReverseReportOptions{})
 		if len(rep.Grants) != 1 || rep.Grants[0].Rule != "mixed" {
 			t.Fatalf("grants = %+v, want only the mixed rule (malformed patterns match nothing)", rep.Grants)
@@ -450,7 +450,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 
 	t.Run("platform wildcard rule renders platform_wide", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(dogfoodConfig())
+		m := NewCandidate(dogfoodConfig())
 		rep := m.ReverseAccessReport("db-team-1", nil, true, "h", ReverseReportOptions{})
 		g := rep.Grants[0]
 		if !g.PlatformWide || g.TenantPattern != "*" {
@@ -469,7 +469,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 		// first hit (the literal), but platform_wide is decided per RULE with
 		// the same tenantMatches(rule.Tenants,"*") borrow the endpoint bar runs
 		// — a "*" anywhere in the list makes the grant platform-wide.
-		m := NewForTest(&RBACConfig{Groups: []GroupRule{
+		m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 			{Name: "mixed-wide", Tenants: []string{"db-team-1", "*"}, Permissions: []Permission{PermRead}},
 		}})
 		rep := m.ReverseAccessReport("db-team-1", nil, true, "h", ReverseReportOptions{})
@@ -498,7 +498,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 		// the redacted view keeps only environments_count/domains_count. The
 		// smoke/golden fixtures carry empty env lists, so this NON-EMPTY case
 		// is the pin that verbatim strings never survive redaction.
-		m := NewForTest(&RBACConfig{Groups: []GroupRule{
+		m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 			{Name: "env-bound", Tenants: []string{"db-*"}, Permissions: []Permission{PermRead},
 				Environments: []string{"production", "staging"}, Domains: []string{"payments"}},
 		}})
@@ -544,7 +544,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 			{Name: "org-writers", Tenants: []string{"*"}, Permissions: []Permission{PermWrite}, OrgScope: "org"},
 			{Name: "viewers", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		}}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		tenantOrgs := []string{"ORG-OTHER"}
 		rep := m.ReverseAccessReport("db-x", tenantOrgs, true, "h",
 			ReverseReportOptions{IncludeOrgValues: true})
@@ -569,7 +569,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 
 	t.Run("org-scope × claims same key: intersection surfaces, empty marks unsatisfiable", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(dogfoodConfig())
+		m := NewCandidate(dogfoodConfig())
 		rep := m.ReverseAccessReport("db-team-1", []string{"ORG-1", "ORG-9"}, true, "h",
 			ReverseReportOptions{IncludeOrgValues: true})
 		gNon := rep.Grants[3] // org-pinned: {ORG-1,ORG-9} ∩ {ORG-1,ORG-2} = {ORG-1}
@@ -584,7 +584,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 
 	t.Run("same-name rules stay separate grants keyed by config index", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(dogfoodConfig())
+		m := NewCandidate(dogfoodConfig())
 		rep := m.ReverseAccessReport("db-team-1", nil, true, "h", ReverseReportOptions{})
 		var dups []ReverseGrant
 		for _, g := range rep.Grants {
@@ -610,7 +610,7 @@ func TestReverseReport_AdversarialCases(t *testing.T) {
 
 func TestPlatformAdminNonOrgScoped_MatchBlockShapes(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		// Match-block platform admin (WHO shape must not matter to the bar).
 		{Name: "platform-admins-label", Match: &MatchBlock{
 			Groups: []string{"platform-crew"},
@@ -724,7 +724,7 @@ const goldenSeedReport = `{
 
 func TestReverseReport_GoldenSeedShape(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "demo-admins", Tenants: []string{"*"}, Permissions: []Permission{PermRead, PermWrite, PermAdmin}},
 	}})
 	rep := m.ReverseAccessReport("db-team-1", nil, false, "", ReverseReportOptions{})
@@ -895,7 +895,7 @@ const goldenRedactedReport = `{
 
 func TestReverseReport_GoldenRedacted(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(smokeReverseConfig())
+	m := NewCandidate(smokeReverseConfig())
 	full := m.ReverseAccessReport("db-team-1", []string{"ORG-1", "ORG-9"}, true, "torgs-h",
 		ReverseReportOptions{IncludeOrgValues: true})
 	red := RedactReverseReport(full)

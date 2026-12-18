@@ -72,7 +72,7 @@ func makeFixtureDir(t *testing.T, n int, factory func(i int) (string, string)) s
 // from. Empty slice = no group claim. We wrap the handler in the
 // real `rbac.Middleware` (matching the production wiring in
 // cmd/server/main.go) so context-stored identity reaches the handler
-// — `rbac.RequestGroups()` reads from request context, not headers
+// — `rbac.RequestPrincipal()` reads from request context, not headers
 // directly. Without the middleware the context value is nil and
 // every test would silently see nothing regardless of the configured
 // groups.

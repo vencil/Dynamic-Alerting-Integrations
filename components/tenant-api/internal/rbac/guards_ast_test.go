@@ -38,7 +38,7 @@ import (
 //
 // The largest silent-failure surface of the principal refactor is a handler
 // hand-building a principal from parts — e.g.
-// &rbac.VerifiedPrincipal{Groups: rbac.RequestGroups(r)} — which compiles,
+// &rbac.VerifiedPrincipal{Email: rbac.RequestEmail(r)} — which compiles,
 // behaves identically today, and silently DROPS the verified claims the
 // moment they start participating in authorization. Production code must
 // obtain the principal only from a resolver (HeaderResolver.Resolve) or the

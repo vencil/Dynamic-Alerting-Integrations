@@ -49,30 +49,16 @@ type VerifiedPrincipal struct {
 }
 
 // Trust source constants. These name WHICH mechanism attested the principal.
-//
-// SourceHumanJWTA (the direct-IdP-JWT human path) is intentionally reserved
-// here but not implemented until PR-3.
 const (
 	SourceHumanHopB = "human-hop-B" // trusted oauth2-proxy hop (X-Forwarded-* headers)
-	SourceHumanJWTA = "human-jwt-A" // reserved: direct IdP JWT (PR-3)
 	// SourceDevBypass is the identity --dev-bypass-auth injects on the UDS
 	// plane when the request carried none (ADR-022, ADR-027 §3).
 	SourceDevBypass = "dev-bypass"
 )
 
-// Assurance-level constants: a two-level human scale (hop-attested <
-// idp-attested) that gates PR-3's stronger checks.
-const (
-	AssuranceHopAttested = "hop-attested" // attested only by the trusted proxy hop
-	AssuranceIdPAttested = "idp-attested" // reserved: attested by a verified IdP JWT (PR-3)
-)
-
-// IdentityResolver turns an HTTP request into a VerifiedPrincipal. A resolver
-// that cannot attest an identity returns a non-nil error (the header path then
-// answers 401).
-type IdentityResolver interface {
-	Resolve(r *http.Request) (*VerifiedPrincipal, error)
-}
+// AssuranceHopAttested is the assurance of every principal today: attested
+// only by the trusted proxy hop.
+const AssuranceHopAttested = "hop-attested"
 
 // ScopeAuditRecorder is the metric sink for scope-filter denials (ADR-027
 // §7). It is declared in package rbac (to avoid the handler→rbac import

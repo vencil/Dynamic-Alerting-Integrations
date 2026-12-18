@@ -152,11 +152,11 @@ func TestPermCovers(t *testing.T) {
 // (legacy_equiv_test.go).
 func TestAllowed_ExpectedValues(t *testing.T) {
 	t.Parallel()
-	configured := NewForTest(equivConfig())
-	empty := NewForTest(&RBACConfig{})
+	configured := NewCandidate(equivConfig())
+	empty := NewCandidate(&RBACConfig{})
 	// Two disjoint single-tenant grants: pins that a caller in BOTH groups gets
 	// each group's grant on its own tenant, and neither leaks across.
-	twoTeams := NewForTest(&RBACConfig{Groups: []GroupRule{
+	twoTeams := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "team-a", Tenants: []string{"db-a"}, Permissions: []Permission{PermRead}},
 		{Name: "team-b", Tenants: []string{"db-b"}, Permissions: []Permission{PermWrite}},
 	}})
@@ -198,7 +198,7 @@ func TestAllowed_ExpectedValues(t *testing.T) {
 
 func TestMatch_Evaluation_Exhaustive(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(matchEvalConfig())
+	m := NewCandidate(matchEvalConfig())
 
 	vp := func(groups []string, claims map[string]string) *VerifiedPrincipal {
 		return &VerifiedPrincipal{Groups: groups, Claims: claims}
@@ -272,7 +272,7 @@ func TestMatch_Evaluation_Exhaustive(t *testing.T) {
 // matched rule NAMES, including match-block hits, nothing else.
 func TestMatch_RulesMatching(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(matchEvalConfig())
+	m := NewCandidate(matchEvalConfig())
 
 	names := func(rules []GroupRule) []string {
 		var out []string
@@ -309,7 +309,7 @@ func TestMatch_RulesMatching(t *testing.T) {
 // environment/domain scope exactly like a name-matched one.
 func TestMatch_MetadataAndAccessibleSets(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "env-scoped-match", Match: &MatchBlock{Claims: map[string][]string{"org": {"ORG-A"}}},
 			Tenants: []string{"*"}, Permissions: []Permission{PermRead},
 			Environments: []string{"production"}, Domains: []string{"finance"}},
@@ -348,14 +348,14 @@ func TestMatch_MetadataAndAccessibleSets(t *testing.T) {
 }
 
 // TestMatch_EmptyMatchNeverMatches: validateConfig rejects an empty match at
-// load, but a snapshot injected around the loader (NewForTest / Override)
+// load, but a snapshot injected around the loader (NewCandidate / Override)
 // bypasses validation — the evaluator itself must fail closed, because the
 // only wrong default for "empty match" in an enforcement layer is match-all.
 // (The load-time rejection is the "empty match block" row of
 // invalidConfigTable in config_load_test.go — a deliberate double defense.)
 func TestMatch_EmptyMatchNeverMatches(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "trap", Match: &MatchBlock{}, Tenants: []string{"*"}, Permissions: []Permission{PermAdmin}},
 	}})
 
@@ -383,7 +383,7 @@ func TestAllowed_NilPrincipalContract(t *testing.T) {
 
 	t.Run("empty rule set denies anonymous entirely", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(&RBACConfig{})
+		m := NewCandidate(&RBACConfig{})
 		for _, tenant := range equivTenants {
 			for _, want := range equivPerms {
 				if m.Allowed(nil, tenant, want) {
@@ -395,7 +395,7 @@ func TestAllowed_NilPrincipalContract(t *testing.T) {
 
 	t.Run("configured mode never matches a rule for anonymous", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(equivConfig())
+		m := NewCandidate(equivConfig())
 		for _, tenant := range equivTenants {
 			for _, want := range equivPerms {
 				if m.Allowed(nil, tenant, want) {
@@ -424,11 +424,11 @@ func TestAllowed_NilPrincipalContract(t *testing.T) {
 
 	t.Run("MetadataAllowed nil principal", func(t *testing.T) {
 		t.Parallel()
-		empty := NewForTest(&RBACConfig{})
+		empty := NewCandidate(&RBACConfig{})
 		if empty.MetadataAllowed(nil, "t", "production", "finance") {
 			t.Error("empty rule set: MetadataAllowed(nil) must be false (no open mode)")
 		}
-		configured := NewForTest(equivConfig())
+		configured := NewCandidate(equivConfig())
 		if configured.MetadataAllowed(nil, "t", "production", "finance") {
 			t.Error("configured: MetadataAllowed(nil) must be false (no rule matches anonymous)")
 		}
@@ -436,14 +436,14 @@ func TestAllowed_NilPrincipalContract(t *testing.T) {
 
 	t.Run("Accessible sets for nil principal", func(t *testing.T) {
 		t.Parallel()
-		empty := NewForTest(&RBACConfig{})
+		empty := NewCandidate(&RBACConfig{})
 		if got := empty.AccessibleEnvironmentsFor(nil); got == nil || len(got) != 0 {
 			t.Errorf("empty rule set: AccessibleEnvironmentsFor(nil) = %v, want empty non-nil set (no access)", got)
 		}
 		if got := empty.AccessibleDomainsFor(nil); got == nil || len(got) != 0 {
 			t.Errorf("empty rule set: AccessibleDomainsFor(nil) = %v, want empty non-nil set (no access)", got)
 		}
-		configured := NewForTest(equivConfig())
+		configured := NewCandidate(equivConfig())
 		if got := configured.AccessibleEnvironmentsFor(nil); got == nil || len(got) != 0 {
 			t.Errorf("configured: AccessibleEnvironmentsFor(nil) = %v, want empty non-nil set", got)
 		}

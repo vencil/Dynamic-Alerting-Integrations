@@ -1,18 +1,13 @@
 package handler
 
-// ADR-027 §7 — /api/v1/me claims exposure + principal-first drift fix.
+// ADR-027 §7 — /api/v1/me claims exposure.
 //
 //	(a) claim-configured chain → response carries the claims;
 //	(b) no claims → the JSON body must not contain a "claims" key at all
-//	    (byte-level: omitempty keeps zero-config deployments byte-identical);
-//	(c) mutation-proof: the handler must read identity off the request
-//	    PRINCIPAL, not the legacy RequestEmail/RequestGroups context keys —
-//	    proven by mutating the principal after the middleware attached it
-//	    (the legacy keys keep the original values, so any drift back to
-//	    RequestGroups would surface the stale identity).
+//	    (byte-level: omitempty keeps zero-config deployments byte-identical).
 //
-// The pre-existing no-middleware tests (TestMeEmptyEmailDirect etc.) pin the
-// p == nil fallback path.
+// The no-middleware tests (TestMeEmptyEmailDirect etc.) pin the p == nil
+// path (401).
 
 import (
 	"encoding/json"
@@ -220,70 +215,5 @@ func TestMe_OrgClaimKeys_OmitemptyByteIdentity(t *testing.T) {
 	w := meOrgScopeRequest(t, meOrgScopeRBACYaml, meOrgScopeClaimHeaders, nil)
 	if strings.Contains(w.Body.String(), `"org_claim_keys"`) {
 		t.Errorf("body must not contain org_claim_keys when no matched org-scope claim is held; got: %s", w.Body.String())
-	}
-}
-
-// (c) Mutation-proof drift fix: Me must read email/groups/claims off the
-// request PRINCIPAL. An interposed handler mutates the principal AFTER the
-// middleware attached it — the legacy context keys still hold the original
-// header identity, so if Me ever drifted back to RequestEmail/RequestGroups
-// the response would show the stale values and this test would fail.
-func TestMe_ReadsPrincipalNotLegacyContext(t *testing.T) {
-	t.Parallel()
-	rbacMgr := newRBACManager(t, `
-groups:
-  - name: legacy-group
-    tenants: ["*"]
-    permissions: [read]
-`)
-	handler := Me(&Deps{RBAC: rbacMgr})
-
-	// Interposed between the middleware and Me: diverge the principal from
-	// the legacy context keys.
-	diverge := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p := rbac.RequestPrincipal(r)
-		if p == nil {
-			t.Fatal("RequestPrincipal = nil; middleware did not attach a principal")
-		}
-		p.Email = "principal@example.com"
-		p.Groups = []string{"principal-group"}
-		p.Claims = map[string]string{"org": "org-alpha"}
-		// Precondition: the legacy keys still carry the ORIGINAL header
-		// identity — the divergence this test depends on is established.
-		if got := rbac.RequestEmail(r); got != "legacy@example.com" {
-			t.Fatalf("precondition failed: RequestEmail = %q, want legacy@example.com", got)
-		}
-		if got := rbac.RequestGroups(r); len(got) != 1 || got[0] != "legacy-group" {
-			t.Fatalf("precondition failed: RequestGroups = %v, want [legacy-group]", got)
-		}
-		handler.ServeHTTP(w, r)
-	})
-
-	req := httptest.NewRequest("GET", "/api/v1/me", nil)
-	req.Header.Set("X-Forwarded-Email", "legacy@example.com")
-	req.Header.Set("X-Forwarded-Groups", "legacy-group")
-
-	w := httptest.NewRecorder()
-	wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(diverge))
-	wrapped.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
-	}
-	var resp MeResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("unmarshal response: %v", err)
-	}
-	if resp.Email != "principal@example.com" {
-		t.Errorf("Email = %q, want the principal's (drift back to RequestEmail?)", resp.Email)
-	}
-	if resp.User != "principal" {
-		t.Errorf("User = %q, want principal", resp.User)
-	}
-	if len(resp.Groups) != 1 || resp.Groups[0] != "principal-group" {
-		t.Errorf("Groups = %v, want [principal-group] (drift back to RequestGroups?)", resp.Groups)
-	}
-	if !reflect.DeepEqual(resp.Claims, map[string]string{"org": "org-alpha"}) {
-		t.Errorf("Claims = %v, want the principal's claims", resp.Claims)
 	}
 }

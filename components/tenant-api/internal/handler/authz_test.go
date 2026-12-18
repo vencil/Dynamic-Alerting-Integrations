@@ -430,8 +430,8 @@ func principalWithGroups(groups ...string) *rbac.VerifiedPrincipal {
 }
 
 // servePopulatingRBAC drives `inner` through the identity-only RBAC
-// middleware (MiddlewareAuthenticated: no grant required) so that `rbac.RequestEmail` and
-// `rbac.RequestGroups` see the values inside `inner` — the same way
+// middleware (MiddlewareAuthenticated: no grant required) so that
+// `rbac.RequestPrincipal` sees the caller inside `inner` — the same way
 // production handlers see them after the route-level RBAC middleware
 // runs. We cannot just `req.WithContext(rbacContextHelper(...))`
 // because chi URL params live on the request context too, and

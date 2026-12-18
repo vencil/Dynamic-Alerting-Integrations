@@ -73,7 +73,7 @@ func uniqSorted(in []string) []string {
 // rules nothing is visible (ADR-027 §7: there is no open mode).
 func listViaHTTP(t *testing.T, configDir string) []string {
 	t.Helper()
-	mgr := rbac.NewForTest(&rbac.RBACConfig{Groups: []rbac.GroupRule{{
+	mgr := rbac.NewCandidate(&rbac.RBACConfig{Groups: []rbac.GroupRule{{
 		Name: "readers", Tenants: []string{"*"}, Permissions: []rbac.Permission{rbac.PermRead},
 	}}})
 	w := httptest.NewRecorder()

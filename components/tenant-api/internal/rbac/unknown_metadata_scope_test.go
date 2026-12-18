@@ -13,7 +13,7 @@ import "testing"
 
 func TestScopeAllowedUnknownMetadata_EmptyRuleSet(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 	rec := newFakeScopeRecorder()
 	m.SetScopeAuditor(rec)
 	if m.ScopeAllowedUnknownMetadata(nil, "acme", nil) {
@@ -48,7 +48,7 @@ func TestScopeAllowedUnknownMetadata_MetadataAxis(t *testing.T) {
 	p := &VerifiedPrincipal{Groups: []string{"g"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			m := NewForTest(&RBACConfig{Groups: []GroupRule{c.rule}})
+			m := NewCandidate(&RBACConfig{Groups: []GroupRule{c.rule}})
 			if got := m.ScopeAllowedUnknownMetadata(p, "acme", nil); got != c.want {
 				t.Errorf("ScopeAllowedUnknownMetadata = %v, want %v", got, c.want)
 			}
@@ -56,7 +56,7 @@ func TestScopeAllowedUnknownMetadata_MetadataAxis(t *testing.T) {
 	}
 
 	// A caller the rule does not match sees nothing, even through a wildcard.
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{{Name: "g", Tenants: []string{"*"}, Permissions: []Permission{PermRead}}}})
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{{Name: "g", Tenants: []string{"*"}, Permissions: []Permission{PermRead}}}})
 	if m.ScopeAllowedUnknownMetadata(&VerifiedPrincipal{Groups: []string{"someone-else"}}, "acme", nil) {
 		t.Error("a caller no rule matches must not see the degraded row")
 	}
@@ -73,7 +73,7 @@ func TestScopeAllowedUnknownMetadata_UnknownIsNotLabeled(t *testing.T) {
 	cfg := &RBACConfig{Groups: []GroupRule{
 		{Name: "g", Tenants: []string{"*"}, Permissions: []Permission{PermRead}, Environments: []string{"staging"}},
 	}}
-	m := NewForTest(cfg)
+	m := NewCandidate(cfg)
 	p := &VerifiedPrincipal{Groups: []string{"g"}}
 	if !m.ScopeAllowed(p, "acme", "staging", "", nil) {
 		t.Fatal("precondition: a tenant labeled into the rule's environments is visible")
@@ -109,7 +109,7 @@ func TestScopeAllowedUnknownMetadata_OrgAxis(t *testing.T) {
 				claims = map[string]string{"org": c.claimOrg}
 			}
 			p := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: claims}
-			m := NewForTest(cfg)
+			m := NewCandidate(cfg)
 			if got := m.ScopeAllowedUnknownMetadata(p, "acme", c.tenantOrgs); got != c.want {
 				t.Errorf("got %v, want %v", got, c.want)
 			}
@@ -132,7 +132,7 @@ func TestScopeAllowedUnknownMetadata_CrossRuleNoLeak(t *testing.T) {
 		{Name: "b", Tenants: []string{"acme"}, Permissions: []Permission{PermRead}, Environments: []string{"production"}},
 	}}
 	p := &VerifiedPrincipal{Groups: []string{"a", "b"}}
-	if NewForTest(cfg).ScopeAllowedUnknownMetadata(p, "acme", nil) {
+	if NewCandidate(cfg).ScopeAllowedUnknownMetadata(p, "acme", nil) {
 		t.Error("cross-rule leak — rule A's wildcard metadata combined with rule B's tenant pattern")
 	}
 
@@ -144,7 +144,7 @@ func TestScopeAllowedUnknownMetadata_CrossRuleNoLeak(t *testing.T) {
 	}}
 	pOrg := &VerifiedPrincipal{Groups: []string{"a", "b"}, Claims: map[string]string{"org": "ORG-USER"}}
 	for _, orgs := range [][]string{{"ORG-OTHER"}, nil} {
-		if NewForTest(cfgOrg).ScopeAllowedUnknownMetadata(pOrg, "acme", orgs) {
+		if NewCandidate(cfgOrg).ScopeAllowedUnknownMetadata(pOrg, "acme", orgs) {
 			t.Errorf("orgs=%v: cross-rule leak — rule A's metadata wildcard combined with rule B's org pass", orgs)
 		}
 	}
@@ -180,7 +180,7 @@ func TestScopeAllowedUnknownMetadata_ScopeDeniedRecording(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			m := NewForTest(&RBACConfig{Groups: c.rules})
+			m := NewCandidate(&RBACConfig{Groups: c.rules})
 			rec := newFakeScopeRecorder()
 			m.SetScopeAuditor(rec)
 			p := &VerifiedPrincipal{Groups: []string{"g"}, Claims: map[string]string{"org": "ORG-A"}}
@@ -203,7 +203,7 @@ func TestScopeAllowedUnknownMetadata_ScopeDeniedRecording(t *testing.T) {
 	// metadata denial for the environment-restricted rule, so the zero
 	// metadata count above is a property of this decision, not a dead
 	// recorder.
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{envRule}})
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{envRule}})
 	rec := newFakeScopeRecorder()
 	m.SetScopeAuditor(rec)
 	if m.ScopeAllowed(&VerifiedPrincipal{Groups: []string{"g"}}, "acme", "", "", nil) {

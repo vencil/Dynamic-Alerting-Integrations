@@ -12,7 +12,7 @@ import (
 // groups or claims it carries, gets any access. The pre-§7 path-less
 // open-read degrade and the --rbac-empty-open escape hatch are gone.
 //
-// Each state is built through the real NewManager wiring (not NewForTest) so a
+// Each state is built through the real NewManager wiring (not NewCandidate) so a
 // regression that reintroduced a path-dependent bit would fail here.
 
 // emptyRuleSetManagers returns the zero-group states a deployment can reach.
@@ -33,7 +33,7 @@ func emptyRuleSetManagers(t *testing.T) map[string]*Manager {
 	return map[string]*Manager{
 		"no-path":          pathless,
 		"configured-empty": configured,
-		"for-test-empty":   NewForTest(&RBACConfig{}),
+		"for-test-empty":   NewCandidate(&RBACConfig{}),
 	}
 }
 
