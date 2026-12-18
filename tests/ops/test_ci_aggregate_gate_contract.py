@@ -1619,14 +1619,19 @@ def _at_top_level(script: str, position: int) -> bool:
     inside a command substitution. Unsure is read as NOT top level: the
     exemption is refused, never granted.
     """
-    depth, quote, backquote, unsure = 0, "", False, False
-    for index, char in enumerate(script[:position]):
-        escaped = index > 0 and script[index - 1] == "\\"
+    depth, quote, backquote, unsure, escaped = 0, "", False, False, False
+    for char in script[:position]:
         if quote == "'":
             if char == "'":
                 quote = ""
             continue
+        # A state, not a look-back: in `"a \\"` the second backslash is
+        # escaped by the first and the quote after it closes the string.
         if escaped:
+            escaped = False
+            continue
+        if char == "\\":
+            escaped = True
             continue
         if char == "'" and not quote:
             quote = "'"
@@ -2189,6 +2194,9 @@ _LEG_SWALLOW_SAMPLES = (
     ("if x; then\n  cat log || true\n  exit 1\nfi\n", False,
      "an `if` branch is the same shell"),
     ("echo '(' ; cat log || true\nexit 1\n", False, "quoted paren ignored"),
+    ('echo "a \\\\"\ncat log || true\nexit 1\n', False,
+     "an escaped backslash does not escape the closing quote"),
+    ('echo \\( ; cat log || true\nexit 1\n', False, "escaped paren ignored"),
 )
 
 
