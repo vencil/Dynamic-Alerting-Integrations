@@ -55,7 +55,7 @@ func (d *storeDoc) newerSchema() bool {
 	return d.SchemaVersion != "" && d.SchemaVersion != storeSchemaVersion
 }
 
-// configMapStore is a RecordStore backed by a single Kubernetes
+// ConfigMapStore is the persistence backend for token Records: a single Kubernetes
 // ConfigMap shared across tenant-api replicas (ADR-020 §Token).
 // tenant-api stays stateless — the ConfigMap is the only state.
 //
@@ -69,7 +69,7 @@ func (d *storeDoc) newerSchema() bool {
 // The ConfigMap MUST be pre-created by the Helm chart (sub-issue
 // IV-2m): RBAC then needs only get+update on this one resourceName and
 // never namespace-wide create.
-type configMapStore struct {
+type ConfigMapStore struct {
 	client    kubernetes.Interface
 	namespace string
 	name      string
@@ -108,11 +108,11 @@ type configMapStore struct {
 	expiredObserver atomic.Pointer[func([]Record)]
 }
 
-// NewConfigMapStore returns a RecordStore backed by the named ConfigMap
+// NewConfigMapStore returns a ConfigMapStore backed by the named ConfigMap
 // in namespace. It verifies the ConfigMap exists at construction — a
 // NotFound is fatal: the Helm chart is responsible for pre-creating it,
 // and tenant-api deliberately lacks the RBAC to create one.
-func NewConfigMapStore(client kubernetes.Interface, namespace, name string) (RecordStore, error) {
+func NewConfigMapStore(client kubernetes.Interface, namespace, name string) (*ConfigMapStore, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), k8sCallTimeout)
 	defer cancel()
 	if _, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, name, metav1.GetOptions{}); err != nil {
@@ -121,12 +121,12 @@ func NewConfigMapStore(client kubernetes.Interface, namespace, name string) (Rec
 		}
 		return nil, fmt.Errorf("federation: open ConfigMap store: %w", err)
 	}
-	return &configMapStore{client: client, namespace: namespace, name: name}, nil
+	return &ConfigMapStore{client: client, namespace: namespace, name: name}, nil
 }
 
 // log returns the store's logger, defaulting to slog.Default() in production
 // (where main.configureLogger has installed the JSON handler on stderr).
-func (s *configMapStore) log() *slog.Logger {
+func (s *ConfigMapStore) log() *slog.Logger {
 	if s.logger != nil {
 		return s.logger
 	}
@@ -135,7 +135,7 @@ func (s *configMapStore) log() *slog.Logger {
 
 // load fetches and parses the store ConfigMap. The raw *ConfigMap is
 // returned so a caller can write it back with its resourceVersion.
-func (s *configMapStore) load(ctx context.Context) (*corev1.ConfigMap, *storeDoc, error) {
+func (s *ConfigMapStore) load(ctx context.Context) (*corev1.ConfigMap, *storeDoc, error) {
 	cm, err := s.client.CoreV1().ConfigMaps(s.namespace).Get(ctx, s.name, metav1.GetOptions{})
 	if err != nil {
 		return nil, nil, err
@@ -227,7 +227,7 @@ func parseStoreDoc(raw string) (*storeDoc, error) {
 // caller passes them to reportExpired AFTER everything the write is for
 // (revoke's event included): nothing about the history runs inside this
 // closure or ahead of the revocation it would otherwise delay.
-func (s *configMapStore) mutate(apply func(*storeDoc) error) ([]Record, error) {
+func (s *ConfigMapStore) mutate(apply func(*storeDoc) error) ([]Record, error) {
 	var expired []Record
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		expired = nil // reset per attempt — RetryOnConflict may re-run this closure
@@ -274,7 +274,7 @@ func (s *configMapStore) mutate(apply func(*storeDoc) error) ([]Record, error) {
 
 // SetExpiredObserver installs fn as the receiver of expired-unrevoked records
 // (see mutate). Call it before the server serves; a later call replaces it.
-func (s *configMapStore) SetExpiredObserver(fn func([]Record)) {
+func (s *ConfigMapStore) SetExpiredObserver(fn func([]Record)) {
 	if fn == nil {
 		s.expiredObserver.Store(nil)
 		return
@@ -287,7 +287,7 @@ func (s *configMapStore) SetExpiredObserver(fn func([]Record)) {
 // recovered here so it can never reach put's or revoke's caller. (The
 // production observer, history.Recorder, is itself bounded and never fails —
 // this is the second wall, owned by the token store.)
-func (s *configMapStore) reportExpired(recs []Record) {
+func (s *ConfigMapStore) reportExpired(recs []Record) {
 	if len(recs) == 0 {
 		return
 	}
@@ -310,7 +310,7 @@ func (s *configMapStore) reportExpired(recs []Record) {
 // which across tenant-api replicas is a TOCTOU race that lets the cap
 // be overrun. pruneDoc has already dropped expired records, so every
 // doc.Records entry counted below is live.
-func (s *configMapStore) put(r Record) error {
+func (s *ConfigMapStore) put(r Record) error {
 	expired, err := s.mutate(func(doc *storeDoc) error {
 		live := 0
 		for i := range doc.Records {
@@ -335,7 +335,7 @@ func (s *configMapStore) put(r Record) error {
 	return nil
 }
 
-func (s *configMapStore) get(tokenID string) (Record, bool, error) {
+func (s *ConfigMapStore) get(tokenID string) (Record, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), k8sCallTimeout)
 	defer cancel()
 	_, doc, err := s.load(ctx)
@@ -350,7 +350,7 @@ func (s *configMapStore) get(tokenID string) (Record, bool, error) {
 	return Record{}, false, nil
 }
 
-func (s *configMapStore) list(tenantID string, now time.Time) ([]Record, error) {
+func (s *ConfigMapStore) list(tenantID string, now time.Time) ([]Record, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), k8sCallTimeout)
 	defer cancel()
 	_, doc, err := s.load(ctx)
@@ -369,7 +369,7 @@ func (s *configMapStore) list(tenantID string, now time.Time) ([]Record, error) 
 
 // listAll returns every non-expired Record across all tenants, oldest
 // first. Used by the OrphanDetector (#521).
-func (s *configMapStore) listAll(now time.Time) ([]Record, error) {
+func (s *ConfigMapStore) listAll(now time.Time) ([]Record, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), k8sCallTimeout)
 	defer cancel()
 	_, doc, err := s.load(ctx)
@@ -396,7 +396,11 @@ func (s *configMapStore) listAll(now time.Time) ([]Record, error) {
 // detect an un-revoke. The event is emitted AFTER mutate() commits — never
 // inside the RetryOnConflict closure, which may run several times — and only
 // when the token was not already revoked (an idempotent re-revoke emits nothing).
-func (s *configMapStore) revoke(tokenID string, expiresAt time.Time) (bool, error) {
+//
+// ⛔ PRECONDITION (#1235 / TRK-349): revoke accepts only a tokenID satisfying
+// validTokenID; anything else is refused with ErrInvalidTokenID and never
+// reaches the ConfigMap (revoked_contract_test.go pins it).
+func (s *ConfigMapStore) revoke(tokenID string, expiresAt time.Time) (bool, error) {
 	// Write-side charset guard (#1235 / TRK-349). revoked.txt is consumed
 	// by two independent readers whose agreement depends on every line
 	// being unambiguous, so a non-conforming id must never enter the store

@@ -2,19 +2,16 @@ package federation
 
 import (
 	"bytes"
-	"crypto/rand"
-	"crypto/rsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/federation/token"
+	"github.com/vencil/tenant-api/internal/federation/token/tokentest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -31,19 +28,11 @@ const fedViewerRBAC = `groups:
     permissions: [read]
 `
 
-// newTestFederation builds a token.Manager backed by a freshly
-// generated in-memory RSA key and a store under t.TempDir().
+// newTestFederation builds a token.Manager over a generated key and a fake
+// ConfigMap store (tokentest.NewManager).
 func newTestFederation(t *testing.T) *token.Manager {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
-	m, err := token.NewManagerForTest(key, filepath.Join(t.TempDir(), "fed-store.json"), time.Hour)
-	if err != nil {
-		t.Fatalf("NewManagerForTest: %v", err)
-	}
-	return m
+	return tokentest.NewManager(t)
 }
 
 // --- CreateFederationToken ---

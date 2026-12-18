@@ -157,8 +157,6 @@
         "components/tenant-api/internal/federation/token/mint_limiter_test.go",
         "components/tenant-api/internal/federation/token/records_sort.go",
         "components/tenant-api/internal/federation/token/revoked_contract_test.go",
-        "components/tenant-api/internal/federation/token/store.go",
-        "components/tenant-api/internal/federation/token/store_corruption_test.go",
         "components/tenant-api/internal/generator/client.go",
         "components/tenant-api/internal/generator/errors.go",
         "components/tenant-api/internal/generator/finding_kinds.go",

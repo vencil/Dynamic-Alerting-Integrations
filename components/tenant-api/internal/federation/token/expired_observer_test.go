@@ -1,14 +1,13 @@
 package token
 
 // The token history (#4828) learns of tokens that expired unrevoked from the
-// store's own prune. These tests pin the four properties that keep that
+// store's own prune. These tests pin the properties that keep that
 // side channel off the revocation path:
 //   - only records a COMMITTED write pruned are reported (a lost conflict
 //     attempt pruned nothing — the collection is reset per attempt);
 //   - nothing is reported for a write that failed;
 //   - a panicking observer changes nothing a caller of put / revoke sees,
-//     and the revocation event is emitted before the observer runs;
-//   - the JSON-file test store explicitly does not support it.
+//     and the revocation event is emitted before the observer runs.
 
 import (
 	"bytes"
@@ -82,7 +81,7 @@ func TestConfigMapStore_ReportsExpiredAfterCommit(t *testing.T) {
 		{TokenID: "ftk_11", TenantID: "tenant-a", IssuedAt: now, ExpiresAt: now.Add(time.Hour)},
 	}})
 	var o observed
-	st.(*configMapStore).SetExpiredObserver(o.fn)
+	st.SetExpiredObserver(o.fn)
 
 	if err := st.put(Record{TokenID: "ftk_4e", TenantID: "tenant-b", IssuedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatalf("put: %v", err)
@@ -109,7 +108,7 @@ func TestConfigMapStore_NoExpiredReportOnFailedWrite(t *testing.T) {
 	}
 	seedStoreDoc(t, client, &storeDoc{SchemaVersion: storeSchemaVersion, Records: recs})
 	var o observed
-	st.(*configMapStore).SetExpiredObserver(o.fn)
+	st.SetExpiredObserver(o.fn)
 
 	err := st.put(Record{TokenID: "ftk_0e", TenantID: "tenant-full", IssuedAt: now, ExpiresAt: now.Add(time.Hour)})
 	if !errors.Is(err, ErrTokenLimitReached) {
@@ -128,11 +127,10 @@ func TestConfigMapStore_ExpiredCollectionResetsPerAttempt(t *testing.T) {
 	now := time.Now()
 	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: testCMName, Namespace: testCMNamespace}, Data: map[string]string{}}
 	client := fake.NewSimpleClientset(cm)
-	stIface, err := NewConfigMapStore(client, testCMNamespace, testCMName)
+	st, err := NewConfigMapStore(client, testCMNamespace, testCMName)
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := stIface.(*configMapStore)
 	seedStoreDoc(t, client, &storeDoc{SchemaVersion: storeSchemaVersion, Records: []Record{
 		{TokenID: "ftk_0d", TenantID: "tenant-a", IssuedAt: now.Add(-5 * time.Hour), ExpiresAt: now.Add(-time.Hour)},
 	}})
@@ -177,8 +175,8 @@ func TestConfigMapStore_ExpiredCollectionResetsPerAttempt(t *testing.T) {
 // emitted BEFORE the observer ran.
 func TestConfigMapStore_ExpiredObserverPanicChangesNothing(t *testing.T) {
 	t.Parallel()
-	st, client := newFakeConfigMapStore(t)
-	cs := st.(*configMapStore)
+	cs, client := newFakeConfigMapStore(t)
+	st := cs
 	var buf bytes.Buffer
 	var mu sync.Mutex
 	cs.logger = slog.New(slog.NewJSONHandler(lockedWriter{&buf, &mu}, nil))
@@ -231,12 +229,4 @@ func (w lockedWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.b.Write(p)
-}
-
-func TestJSONStore_DoesNotSupportExpiredObserver(t *testing.T) {
-	t.Parallel()
-	m := &Manager{store: &store{recs: map[string]Record{}}}
-	if m.SetExpiredObserver(func([]Record) {}) {
-		t.Fatal("the JSON-file store claims to report expired records; RecordStore documents that it does not")
-	}
 }

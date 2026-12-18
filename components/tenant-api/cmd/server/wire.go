@@ -191,7 +191,7 @@ type federationFlags struct {
 }
 
 // wireFederation builds the federation-token Manager backed by the
-// ConfigMap RecordStore (ADR-020 §Token). It also returns the
+// ConfigMap store (ADR-020 §Token). It also returns the
 // resolved store namespace so the caller can log where the store
 // actually lives (it may have been derived, not passed explicitly).
 //
@@ -265,9 +265,7 @@ func wireFederationHistory(f federationHistoryFlags, namespace string, mgr *toke
 	}
 	lim := history.Limits{Retention: f.Retention, MaxRevoked: f.MaxRevoked, MaxExpired: f.MaxExpired}
 	rec := history.NewRecorder(history.NewConfigMapStore(client, namespace, f.ConfigMapName, lim, nil), history.WriteTimeoutFor(f.ServerWriteTimeout), nil)
-	if !mgr.SetExpiredObserver(func(recs []token.Record) { rec.Record("expired", history.Expired(recs)) }) {
-		slog.Warn("federation token history: the token store does not report expired tokens; only revocations are recorded")
-	}
+	mgr.SetExpiredObserver(func(recs []token.Record) { rec.Record("expired", history.Expired(recs)) })
 	slog.Info("federation token history enabled (best effort)",
 		"configmap", f.ConfigMapName, "namespace", namespace,
 		"retention", f.Retention, "max_revoked", f.MaxRevoked, "max_expired", f.MaxExpired,

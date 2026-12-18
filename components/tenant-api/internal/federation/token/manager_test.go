@@ -39,20 +39,17 @@ func writeTestKey(t *testing.T) (string, *rsa.PrivateKey) {
 	return path, key
 }
 
-// newJSONStore returns a fresh JSON-file RecordStore under t.TempDir().
-func newJSONStore(t *testing.T) RecordStore {
+// newTestStore returns a fresh ConfigMapStore over a fake clientset.
+func newTestStore(t *testing.T) *ConfigMapStore {
 	t.Helper()
-	st, err := newStore(filepath.Join(t.TempDir(), "store.json"))
-	if err != nil {
-		t.Fatalf("newStore: %v", err)
-	}
+	st, _ := newFakeConfigMapStore(t)
 	return st
 }
 
 func newTestManager(t *testing.T, ttl time.Duration) *Manager {
 	t.Helper()
 	keyPath, _ := writeTestKey(t)
-	m, err := NewManager(keyPath, newJSONStore(t), ttl)
+	m, err := NewManager(keyPath, newTestStore(t), ttl)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -93,7 +90,7 @@ func TestNewManager_AcceptsPKCS1Key(t *testing.T) {
 	if err := os.WriteFile(path, pemBytes, 0o600); err != nil {
 		t.Fatalf("write key: %v", err)
 	}
-	m, err := NewManager(path, newJSONStore(t), time.Hour)
+	m, err := NewManager(path, newTestStore(t), time.Hour)
 	if err != nil {
 		t.Fatalf("NewManager with PKCS#1 key: %v", err)
 	}
@@ -108,7 +105,7 @@ func TestNewManager_RejectsBadKey(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not a pem file"), 0o600); err != nil {
 		t.Fatalf("write file: %v", err)
 	}
-	if _, err := NewManager(path, newJSONStore(t), time.Hour); err == nil {
+	if _, err := NewManager(path, newTestStore(t), time.Hour); err == nil {
 		t.Fatal("expected an error for a malformed key file")
 	}
 }
@@ -128,7 +125,7 @@ func TestNewManager_RejectsWeakKey(t *testing.T) {
 	if err := os.WriteFile(path, pemBytes, 0o600); err != nil {
 		t.Fatalf("write key: %v", err)
 	}
-	if _, err := NewManager(path, newJSONStore(t), time.Hour); err == nil {
+	if _, err := NewManager(path, newTestStore(t), time.Hour); err == nil {
 		t.Fatal("expected an error for a sub-2048-bit RSA signing key")
 	}
 }
@@ -136,7 +133,7 @@ func TestNewManager_RejectsWeakKey(t *testing.T) {
 func TestIssue_SignsVerifiableJWT(t *testing.T) {
 	t.Parallel()
 	keyPath, key := writeTestKey(t)
-	m, err := NewManager(keyPath, newJSONStore(t), time.Hour)
+	m, err := NewManager(keyPath, newTestStore(t), time.Hour)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -202,7 +199,7 @@ func TestIssue_SignsVerifiableJWT(t *testing.T) {
 func TestIssueLogs_EmbedsAccountIDAndLogsAudience(t *testing.T) {
 	t.Parallel()
 	keyPath, key := writeTestKey(t)
-	m, err := NewManager(keyPath, newJSONStore(t), time.Hour)
+	m, err := NewManager(keyPath, newTestStore(t), time.Hour)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -243,7 +240,7 @@ func TestIssueLogs_EmbedsAccountIDAndLogsAudience(t *testing.T) {
 func TestIssueLogs_RejectsZeroAccountID(t *testing.T) {
 	t.Parallel()
 	keyPath, _ := writeTestKey(t)
-	m, err := NewManager(keyPath, newJSONStore(t), time.Hour)
+	m, err := NewManager(keyPath, newTestStore(t), time.Hour)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -258,7 +255,7 @@ func TestIssueLogs_RejectsZeroAccountID(t *testing.T) {
 func TestIssue_MetricsHasNoAccountIDAndMetricsAudience(t *testing.T) {
 	t.Parallel()
 	keyPath, key := writeTestKey(t)
-	m, err := NewManager(keyPath, newJSONStore(t), time.Hour)
+	m, err := NewManager(keyPath, newTestStore(t), time.Hour)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -305,7 +302,7 @@ func TestIssue_MetricsHasNoAccountIDAndMetricsAudience(t *testing.T) {
 func TestIssue_StampsKeyID(t *testing.T) {
 	t.Parallel()
 	keyPath, key := writeTestKey(t)
-	m, err := NewManager(keyPath, newJSONStore(t), time.Hour)
+	m, err := NewManager(keyPath, newTestStore(t), time.Hour)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -482,100 +479,5 @@ func TestIssue_EnforcesMintRateLimit(t *testing.T) {
 	// A different tenant has its own independent window.
 	if _, _, err := m.Issue("tenant-slow", "u@example.com", ""); err != nil {
 		t.Fatalf("Issue for a different tenant: %v", err)
-	}
-}
-
-func TestStore_ListExcludesExpiredButGetReturnsIt(t *testing.T) {
-	t.Parallel()
-	st, err := newStore(filepath.Join(t.TempDir(), "s.json"))
-	if err != nil {
-		t.Fatalf("newStore: %v", err)
-	}
-	now := time.Now()
-	live := Record{TokenID: "ftk_live", TenantID: "t", IssuedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour)}
-	dead := Record{TokenID: "ftk_dead", TenantID: "t", IssuedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(-time.Hour)}
-	if err := st.put(live); err != nil {
-		t.Fatalf("put live: %v", err)
-	}
-	if err := st.put(dead); err != nil {
-		t.Fatalf("put dead: %v", err)
-	}
-
-	got, err := st.list("t", now)
-	if err != nil {
-		t.Fatalf("list: %v", err)
-	}
-	if len(got) != 1 || got[0].TokenID != "ftk_live" {
-		t.Errorf("list = %v, want only ftk_live", got)
-	}
-	if _, ok, _ := st.get("ftk_dead"); !ok {
-		t.Error("get should still return an expired-but-unpruned record")
-	}
-}
-
-func TestStore_Persistence(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "s.json")
-	st1, err := newStore(path)
-	if err != nil {
-		t.Fatalf("newStore: %v", err)
-	}
-	now := time.Now()
-	rec := Record{TokenID: "ftk_persist", TenantID: "tenant-p", IssuedBy: "u@example.com", IssuedAt: now, ExpiresAt: now.Add(time.Hour)}
-	if err := st1.put(rec); err != nil {
-		t.Fatalf("put: %v", err)
-	}
-
-	st2, err := newStore(path)
-	if err != nil {
-		t.Fatalf("reopen store: %v", err)
-	}
-	got, ok, err := st2.get("ftk_persist")
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	if !ok {
-		t.Fatal("record was not reloaded from disk")
-	}
-	if got.TenantID != "tenant-p" || got.IssuedBy != "u@example.com" {
-		t.Errorf("reloaded record = %+v", got)
-	}
-}
-
-func TestStore_RevokeRemovesRecord(t *testing.T) {
-	t.Parallel()
-	st, err := newStore(filepath.Join(t.TempDir(), "s.json"))
-	if err != nil {
-		t.Fatalf("newStore: %v", err)
-	}
-	now := time.Now()
-	rec := Record{TokenID: "ftk_7e0", TenantID: "t", IssuedAt: now, ExpiresAt: now.Add(time.Hour)}
-	if err := st.put(rec); err != nil {
-		t.Fatalf("put: %v", err)
-	}
-	deleted, err := st.revoke("ftk_7e0", rec.ExpiresAt)
-	if err != nil || !deleted {
-		t.Fatalf("revoke = (%v, %v), want (true, nil)", deleted, err)
-	}
-	if _, ok, _ := st.get("ftk_7e0"); ok {
-		t.Error("record should be gone after revoke")
-	}
-	if deleted, _ := st.revoke("ftk_7e0", rec.ExpiresAt); deleted {
-		t.Error("second revoke of the same token reported a deletion")
-	}
-}
-
-func TestNewStore_RemovesStaleTempFile(t *testing.T) {
-	t.Parallel()
-	path := filepath.Join(t.TempDir(), "s.json")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte("[]"), 0o600); err != nil {
-		t.Fatalf("write stale tmp: %v", err)
-	}
-	if _, err := newStore(path); err != nil {
-		t.Fatalf("newStore: %v", err)
-	}
-	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
-		t.Errorf("stale .tmp file was not removed (stat err = %v)", err)
 	}
 }
