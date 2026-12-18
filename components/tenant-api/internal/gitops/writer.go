@@ -651,7 +651,8 @@ func (w *Writer) TryWithTreeLock(fn func()) bool {
 // ErrTreeNotOnBase reports that the git worktree is not on a clean base
 // branch — a PR branch checked out in it, or a change the loader would read
 // uncommitted. Readers must not treat such a tree as the configuration, and
-// a direct write that finds it on a PR branch refuses itself
+// until the tree is settled (at startup, or by the first check that
+// succeeds) a direct write that finds it on a PR branch refuses itself
 // (leavePRBranch).
 var ErrTreeNotOnBase = errors.New("config worktree is not on the base branch")
 

@@ -311,11 +311,10 @@ func TestBatchTenants_PRMode_RefusesFileExporterRejects(t *testing.T) {
 	}
 }
 
-// F2: the PR batch branches from the FRESH origin base, so the pre-flight —
-// which reads the local tree before checkout — must not refuse a tenant file
-// on the strength of that tree. Local copy broken, origin repaired → the PR
-// is opened. Origin still broken → the authoritative post-checkout pass
-// refuses it.
+// F2: the PR batch branches from the FRESH origin base and judges every
+// tenant file in the staging worktree cut from it, never on the strength of
+// the serving tree's local copy. Local copy broken, origin repaired → the PR
+// is opened. Origin still broken → the batch is refused.
 func TestBatchTenants_PRMode_NotLoadableJudgedOnFreshBase(t *testing.T) {
 	const repaired = "tenants:\n  db-a:\n    mysql_connections: \"70\"\n"
 	for _, c := range rejFiles[:3] {

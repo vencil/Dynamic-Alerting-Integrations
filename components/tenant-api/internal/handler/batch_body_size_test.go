@@ -6,8 +6,8 @@ package handler
 // json.NewDecoder(r.Body) — d.MaxBody() reaches only the handlers that call
 // readLimitedBody, and there is no body-size middleware, so this endpoint had
 // no cap at all. It is also the endpoint where an oversize body costs the most:
-// WritePRBatch takes the single-writer token BEFORE its pre-flight and
-// validates every op twice inside it.
+// WritePRBatch takes the single-writer token and then validates every op
+// inside it, in the staging worktree.
 
 import (
 	"bytes"
