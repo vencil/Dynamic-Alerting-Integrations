@@ -760,7 +760,7 @@ match:
 
 也就是說，想寫「所有租戶的告警」而順手寫成 `tenant=~".*"`，會**把平台告警一起吃進租戶通道**。這是 Alertmanager 的長期已知陷阱（[alertmanager#2102](https://github.com/prometheus/alertmanager/issues/2102)）。而換成 `tenant!=""` 只解決一半——它仍會撈到那 3 條 per-tenant 聚合的平台告警。自 #1273 起直接寫正向的 `alert_source="tenant"` 即可。
 
-⛔ **升級前請搜尋自己的設定**：#1273 以前本指南建議的「只要租戶告警」是 `tenant!=""` ＋ `alert_source=""`，平台出貨的 silent-mode `inhibit_rules` 也用 `alert_source=""`。這兩處在租戶告警帶上 `alert_source="tenant"` 之後**一則都匹配不到**：route 會收不到租戶告警，inhibit 會什麼都不抑制。改法：route 換成 `alert_source="tenant"`（或要連缺 label 的告警一起收時用 `alert_source!="platform"`）；inhibit 的 target 換成 `alert_source!="platform"`（出貨的 `configmap-alertmanager.yaml` 已改，從舊 base 重新產生的設定要自己改）。
+⛔ **升級前請搜尋自己的設定**：#1273 以前本指南建議的「只要租戶告警」是 `tenant!=""` ＋ `alert_source=""`，平台出貨的 silent-mode `inhibit_rules` 也用 `alert_source=""`。這兩處在租戶告警帶上 `alert_source="tenant"` 之後**一則都匹配不到**：route 會收不到租戶告警，inhibit 會什麼都不抑制。改法：route 換成 `alert_source="tenant"`（或要連缺 label 的告警一起收時用 `alert_source!="platform"`）；inhibit 的 target 換成 `alert_source!="platform"`（出貨的 `configmap-alertmanager.yaml` 已改，從舊 base 重新產生的設定要自己改）。 搜尋之外，`generate-routes` 也會替你找：`_routing_enforced.match` 裡的舊寫法報 `routing_enforced_match_alert_source`，`--output-configmap`／`--output-alertmanager`／`--apply` 組出的設定（你的 base，或叢集上的來源）裡 route 與 inhibit rule 的舊寫法報 `alert_source_matcher_stale`，兩者都是 WARN、不擋、照寫的輸出（[#4927](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4927)，見 [CLI 參考](../cli-reference.md)）。手開的 silence 不經產生器，仍要自己搜。⚠️ v2.9.0 映像不報這兩項 <!-- image-caveat: v2.9.0 -->
 
 ### ⛔ 誠實限制：一條 enforced route，`match` 內是 AND
 

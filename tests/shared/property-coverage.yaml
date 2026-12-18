@@ -504,6 +504,8 @@ modules:
       _side_atoms: "#3899 one side of a rule as (name, op, value) atoms, *_matchers and legacy *_match / *_match_re alike; covered by test_grar_dedup_rule_shape.py's legacy and multi-matcher cases"
       find_ungated_equal_label_inhibits: "#1132 ungated-equal-label finder; covered by TestEqualLabelGatedInvariant (gated/ungated/partial/legacy-map/malformed) + the committed-configmap regression guard"
       assert_equal_labels_gated: "Raises-wrapper over find_ungated_equal_label_inhibits; covered by TestEqualLabelGatedInvariant + the strict-raise/warn enforce test"
+      stale_alert_source_matcher: "#4927 two verdicts over _atom_matches at three values ('', tenant, platform); every verdict and the recommended spellings example-pinned by tests/ops/test_grar_alert_source_matcher.py::test_the_verdict"
+      stale_alert_source_text: "#4927 message helper (what a verdict means + the fix); no law to property-test"
       _atom_matches: "#4355 one (name, op, value) matcher against one value (unreadable regex reads as a match: fail closed); its operators example-pinned by test_generate_routes_migrated.py::test_a_source_must_exclude_migrated_alerts"
       is_routing_tree_error: "#2326 one-line prefix test on ROUTING_TREE_ERROR_PREFIX; example-pinned by test_generate_routes_nested_tree.py (validate-config routes row FAIL)"
       is_field_type_error: "#2906 one-line prefix test on FIELD_TYPE_ERROR_PREFIX; example-pinned by test_grar_field_types.py (validate-config routes row FAIL)"

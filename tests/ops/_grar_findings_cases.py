@@ -177,6 +177,18 @@ FIXTURES: dict[str, dict[str, str]] = {
             "  match: ['da_migrated=\"true\"']\n"),
         "alpha.yaml": _tenant("alpha"),
     },
+    # #4927: the enforced block in force matching alert_source as before
+    # #1273 (tenant alerts then carried no label) — a warning that names its
+    # file.
+    "enforced_alert_source": {
+        "_defaults.yaml": _DEFAULTS,
+        "_enforced.yaml": (
+            "_routing_enforced:\n"
+            "  enabled: true\n"
+            "  receiver: {type: webhook, url: 'https://noc.example.com/x'}\n"
+            "  match: ['alert_source!=\"\"']\n"),
+        "alpha.yaml": _tenant("alpha"),
+    },
     # Advisory lines: a mistyped key, an unknown profile, a clamped value.
     "advisory": {
         "_defaults.yaml": _DEFAULTS.replace(

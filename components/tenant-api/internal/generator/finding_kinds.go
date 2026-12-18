@@ -5,6 +5,7 @@ package generator
 // by a test. A kind missing here is logged as "other", never as the
 // container's text.
 var findingKinds = map[string]bool{
+	"alert_source_matcher_stale":          true,
 	"conflicting_override_matcher":        true,
 	"unknown_override_metric_group":       true,
 	"conflicting_receiver_field":          true,
@@ -45,6 +46,7 @@ var findingKinds = map[string]bool{
 	"routing_defaults_routes_ignored":     true,
 	"routing_enforced_below_root":         true,
 	"routing_enforced_enabled_invalid":    true,
+	"routing_enforced_match_alert_source": true,
 	"routing_enforced_match_invalid":      true,
 	"routing_enforced_match_migrated":     true,
 	"routing_group_by_invalid":            true,

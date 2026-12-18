@@ -167,6 +167,8 @@ from _grar_render import (  # noqa: E402
 )
 # #1211 gap 2: an assembled watchdog-heartbeat receiver that delivers nowhere.
 from _grar_render import watchdog_receiver_findings  # noqa: E402
+# #4927: the assembled config's matchers on alert_source left from before #1273.
+from _grar_render import stale_alert_source_findings  # noqa: E402
 # #3206 (ADR-036 §12): the emitted ConfigMap read back the consumers' way.
 from _grar_render import (  # noqa: E402
     AM_CONFIGMAP_KEY, ConsumerReadError, configmap_data_bytes, consumer_read_message,
@@ -1619,6 +1621,9 @@ def _assembled_judge(undelivered: list[UndeliveredCustomAlerts], *, strict: bool
                 findings=findings):
             reasons.append("page-mode custom alerts would notify no one")
         lines = watchdog_receiver_findings(am, strict=strict, real_base=real_base)
+        # #4927: the base's matchers on alert_source still written for tenant
+        # alerts without the label — a warning, never a reason to refuse.
+        lines += stale_alert_source_findings(am)
         for line in lines:
             print(safe_label(line), file=sys.stderr)
         findings.extend(lines)
