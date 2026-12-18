@@ -21,9 +21,11 @@
  *   requests go untouched (they fall through to the server or to a spec's
  *   own `page.route`).
  * - Records every `securitypolicyviolation` event (directive, blocked URI,
- *   where) and every console error Chromium logs for a CSP refusal (usually
- *   the same refusal again, in the browser's own words). Any record ⇒ the
- *   test fails after it ran, listing both.
+ *   where) and every console error Chromium logs about the CSP: a refusal
+ *   (usually the same one again, in the browser's own words) or a policy it
+ *   could not parse — an unknown or misspelt directive is dropped with only
+ *   a console error, no event. Any record ⇒ the test fails after it ran,
+ *   listing both.
  *
  * Who makes sure specs use it
  * ---------------------------
@@ -101,11 +103,15 @@ export interface CspViolation {
 export interface CspRecord {
   /** `securitypolicyviolation` events. */
   violations: CspViolation[];
-  /** Console errors about a CSP refusal, verbatim (`page — text`). */
+  /** Console errors about the CSP (refusal or unparsable policy), verbatim (`page — text`). */
   console: string[];
 }
 
 const BINDING = '__daCspViolation';
+// Chromium spells it with spaces in refusals ("…violates the following
+// Content Security Policy directive…") and with hyphens when the policy
+// itself is wrong ("Unrecognized Content-Security-Policy directive…").
+const CSP_CONSOLE = /Content[- ]Security[- ]Policy/;
 const RECORDS = new WeakMap<BrowserContext, CspRecord>();
 
 /** What the guard has recorded so far for a context `guardContext` set up. */
@@ -144,7 +150,7 @@ export async function guardContext(
     });
   }, BINDING);
   context.on('console', (msg) => {
-    if (msg.type() !== 'error' || !/Content Security Policy/.test(msg.text())) return;
+    if (msg.type() !== 'error' || !CSP_CONSOLE.test(msg.text())) return;
     record.console.push(`${msg.page()?.url() ?? '(worker)'} — ${msg.text()}`);
   });
 

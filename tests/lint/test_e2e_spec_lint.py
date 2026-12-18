@@ -1565,17 +1565,52 @@ def test_the_invocation_scan_leaves_plain_runs_alone(tmp_path):
     assert len(found) == 3 and not _overriding(found), found
 
 
-def test_the_csp_guard_reporter_is_on_every_config_branch():
-    """#4961: the reporter that fails a passing test which bypassed the
-    shipped-CSP fixture. The behavioural tests run only the CI branch."""
-    text = _PLAYWRIGHT_CONFIG.read_text(encoding="utf-8")
-    assert text.count("['./reporters/csp-guard.ts']") == 2, (
-        "./reporters/csp-guard.ts must be in BOTH reporter lists of "
-        "playwright.config.ts (the CI branch and the local one).")
+def _reporter_branches(config_text: str) -> tuple[str, str]:
+    """The CI and local reporter lists of playwright.config.ts, comments removed.
+
+    Counting the name in the whole file would still pass with one entry
+    commented out, or with both in one branch (CodeRabbit on #4968).
+    """
+    code = re.sub(r"/\*.*?\*/", "", config_text, flags=re.S)
+    code = re.sub(r"(?m)//.*$", "", code)
+    shape = ("playwright.config.ts no longer has the shape "
+             "`reporter: process.env.CI ? [...] : [...]`; update this reader")
+    m = re.search(r"reporter:\s*process\.env\.CI\s*\?\s*", code)
+    assert m, shape
+
+    def bracketed(at: int) -> tuple[str, int]:
+        assert code[at] == "[", shape
+        depth = 0
+        for i in range(at, len(code)):
+            depth += {"[": 1, "]": -1}.get(code[i], 0)
+            if depth == 0:
+                return code[at:i + 1], i + 1
+        raise AssertionError(shape)
+
+    ci, end = bracketed(m.end())
+    sep = re.match(r"\s*:\s*", code[end:])
+    assert sep, shape
+    local, _ = bracketed(end + sep.end())
+    return ci, local
 
 
-def test_the_parked_tests_reporter_is_on_every_config_branch():
-    text = _PLAYWRIGHT_CONFIG.read_text(encoding="utf-8")
-    assert text.count(f"['{_PARKED_REPORTER}']") == 2, (
-        f"{_PARKED_REPORTER} must be in BOTH reporter lists of "
-        "playwright.config.ts (the CI branch and the local one).")
+def test_the_reporter_branch_reader_sees_each_branch_separately():
+    ci, local = _reporter_branches(
+        "reporter: process.env.CI\n"
+        "  ? [['list'], ['./a.ts'], /* ['./b.ts'] */]\n"
+        "  : [['html'], ['./b.ts']],\n")
+    assert "./a.ts" in ci and "./b.ts" not in ci
+    assert "./b.ts" in local and "./a.ts" not in local
+
+
+@pytest.mark.parametrize("reporter", [_PARKED_REPORTER,
+                                      "./reporters/csp-guard.ts"])
+def test_each_runtime_reporter_is_on_both_config_branches(reporter: str):
+    """#1449 parked-tests and #4961 csp-guard judge what the runner did; the
+    behavioural tests run only the CI branch, so the local one is pinned here."""
+    ci, local = _reporter_branches(
+        _PLAYWRIGHT_CONFIG.read_text(encoding="utf-8"))
+    for name, branch in (("CI", ci), ("local", local)):
+        assert f"['{reporter}']" in branch, (
+            f"{reporter} is missing from the {name} reporter list of "
+            "playwright.config.ts")

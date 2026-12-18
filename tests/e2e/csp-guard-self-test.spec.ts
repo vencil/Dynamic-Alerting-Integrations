@@ -55,6 +55,24 @@ test.describe('CSP guard self-test (#4961)', () => {
     }
   });
 
+  test('records a directive the browser does not understand', async ({ browser }, testInfo) => {
+    // Chromium drops an unknown or malformed directive with a console error
+    // and no event; a typo in nginx.conf would otherwise switch a rule off
+    // without anything failing.
+    const typo = `${shippedCsp()}; worker-scr 'self'; frame-src: 'none'`;
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    try {
+      const record = await guardContext(context, typo);
+      const page = await context.newPage();
+      await page.goto('./');
+      await page.evaluate(() => 0);
+      expect(record.console.join('\n')).toContain("Unrecognized Content-Security-Policy directive 'worker-scr'");
+      expect(record.console.join('\n')).toContain("'frame-src:' contains one or more invalid characters");
+    } finally {
+      await context.close();
+    }
+  });
+
   // The two cases below go through the DEFAULT `page`, i.e. the fixture's
   // own `context` override, not a context made here.
   test('the default page gets the shipped header and its violations are recorded', async ({ page, context }) => {
