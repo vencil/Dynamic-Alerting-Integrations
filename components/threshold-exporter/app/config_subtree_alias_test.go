@@ -72,6 +72,7 @@ func TestARetiredSpellingInASubtreeIsNotRefused(t *testing.T) {
 // canonicalized view of their declaration surface, so both halves reach the
 // plane, and both belong here.
 func TestTheAliasRelationIsWalkedBothWays(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		root    string
@@ -92,6 +93,7 @@ func TestTheAliasRelationIsWalkedBothWays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			got, ev := classifyInheritedKey(t, tc.root, "  mysql_threads_running: 42\n", "mysql_threads_running")
 			if got != verdictDelivered {
 				t.Fatalf("the canonical spelling over %s: got %v, want delivered (%s)\n%s",

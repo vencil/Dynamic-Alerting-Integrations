@@ -58,7 +58,6 @@ func TestRatchet_ScheduledThresholdReadTheSame(t *testing.T) {
 			false},
 	}
 	for _, c := range cases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			v := judgeThreshold(t, head+c.base, head+c.cur)

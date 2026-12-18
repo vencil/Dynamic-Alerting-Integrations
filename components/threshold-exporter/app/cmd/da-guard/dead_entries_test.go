@@ -7,8 +7,6 @@ package main
 // windows cover the whole day. Tenant ids are fixture names (CLAUDE.md #9).
 
 import (
-	"bytes"
-	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -34,13 +32,9 @@ var (
 
 func runDoc(t *testing.T, args ...string) map[string]any {
 	t.Helper()
-	var out, errOut bytes.Buffer
-	if code := run(args, &out, &errOut); code != exitOK {
-		t.Fatalf("%v: exit %d: %s", args, code, errOut.String())
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
-		t.Fatal(err)
+	code, doc, stderr := runJSON[map[string]any](t, args...)
+	if code != exitOK || doc == nil {
+		t.Fatalf("%v: exit %d, no JSON document: %s", args, code, stderr)
 	}
 	return doc
 }

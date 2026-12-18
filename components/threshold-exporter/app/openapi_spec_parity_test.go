@@ -121,7 +121,7 @@ func openapiLoad(t *testing.T) *oaSpec {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	dec := yaml.NewDecoder(f)
 	dec.KnownFields(true)
 	var spec oaSpec
@@ -146,7 +146,7 @@ func openapiServe(t *testing.T, m *ConfigManager, method, target string) (*http.
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)

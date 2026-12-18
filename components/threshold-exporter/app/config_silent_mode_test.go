@@ -30,16 +30,22 @@ func TestResolveSilentModes(t *testing.T) {
 	}{
 		{"Default", map[string]map[string]ScheduledValue{"db-a": {"mysql_connections": SV("70")}}, 0, nil},
 		{"Warning", map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("warning")}}, 1, func(t *testing.T, r []ResolvedSilentMode) {
+			t.Helper()
+
 			if r[0].Tenant != "db-a" || r[0].TargetSeverity != "warning" {
 				t.Errorf("unexpected: %+v", r[0])
 			}
 		}},
 		{"Critical", map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("critical")}}, 1, func(t *testing.T, r []ResolvedSilentMode) {
+			t.Helper()
+
 			if r[0].TargetSeverity != "critical" {
 				t.Errorf("expected critical, got %s", r[0].TargetSeverity)
 			}
 		}},
 		{"All", map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("all")}}, 2, func(t *testing.T, r []ResolvedSilentMode) {
+			t.Helper()
+
 			sev := map[string]bool{}
 			for _, x := range r {
 				sev[x.TargetSeverity] = true
@@ -54,6 +60,8 @@ func TestResolveSilentModes(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := &ThresholdConfig{Tenants: tt.tenants}
 			result := cfg.ResolveSilentModesAt(fixedNow)
 			if len(result) != tt.expectedLen {
@@ -137,17 +145,23 @@ func TestResolveSeverityDedup(t *testing.T) {
 		validate    func(t *testing.T, r []ResolvedSeverityDedup)
 	}{
 		{"DefaultEnable", map[string]map[string]ScheduledValue{"db-a": {}}, 1, func(t *testing.T, r []ResolvedSeverityDedup) {
+			t.Helper()
+
 			if r[0].Tenant != "db-a" || r[0].Mode != "enable" {
 				t.Errorf("expected db-a/enable, got %s/%s", r[0].Tenant, r[0].Mode)
 			}
 		}},
 		{"ExplicitEnable", map[string]map[string]ScheduledValue{"db-a": {"_severity_dedup": SV("enable")}}, 1, func(t *testing.T, r []ResolvedSeverityDedup) {
+			t.Helper()
+
 			if r[0].Mode != "enable" {
 				t.Errorf("expected mode=enable, got %s", r[0].Mode)
 			}
 		}},
 		{"ExplicitDisable", map[string]map[string]ScheduledValue{"db-a": {"_severity_dedup": SV("disable")}}, 0, nil},
 		{"MultiTenant", map[string]map[string]ScheduledValue{"db-a": {}, "db-b": {"_severity_dedup": SV("disable")}, "db-c": {"_severity_dedup": SV("enable")}}, 2, func(t *testing.T, r []ResolvedSeverityDedup) {
+			t.Helper()
+
 			ten := map[string]bool{}
 			for _, x := range r {
 				ten[x.Tenant] = true
@@ -160,6 +174,8 @@ func TestResolveSeverityDedup(t *testing.T) {
 			}
 		}},
 		{"CaseInsensitive", map[string]map[string]ScheduledValue{"db-a": {"_severity_dedup": SV("DISABLE")}, "db-b": {"_severity_dedup": SV("Enable")}}, 1, func(t *testing.T, r []ResolvedSeverityDedup) {
+			t.Helper()
+
 			if r[0].Tenant != "db-b" {
 				t.Errorf("expected db-b, got %s", r[0].Tenant)
 			}
@@ -167,6 +183,8 @@ func TestResolveSeverityDedup(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := &ThresholdConfig{Tenants: tt.tenants}
 			resolved := cfg.ResolveSeverityDedup()
 			if len(resolved) != tt.expectedLen {
@@ -505,6 +523,8 @@ func TestCardinalityGuard(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := tt.cfg.ResolveAt(fixedNow)
 			if len(result) != tt.expected {
 				t.Errorf("expected %d metrics, got %d", tt.expected, len(result))
@@ -602,6 +622,8 @@ func TestResolveAtWithStats_PerTenantOverLimitMagnitude(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			res, _ := tt.cfg.Resolve(fixedNow, config.ResolveOptions{})
 			stats := res.Stats
 			if len(stats.PerTenantOverLimit) != len(tt.wantMag) {
@@ -706,6 +728,8 @@ func TestValidateTenantKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			// The pre-existing warning kinds all live on the
 			// Errors channel; these fixtures carry no deprecated aliases.
 			w := tt.cfg.ValidateTenantKeys().Errors
@@ -736,6 +760,8 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 		{"WithExpires_Active",
 			&ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("expires: " + future + "\nreason: Planned DB migration\ntarget: warning\n")}}},
 			1, func(t *testing.T, r []ResolvedSilentMode) {
+				t.Helper()
+
 				if r[0].Tenant != "db-a" || r[0].TargetSeverity != "warning" || r[0].Expired || r[0].Reason != "Planned DB migration" {
 					t.Errorf("unexpected: %+v", r[0])
 				}
@@ -743,6 +769,8 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 		{"WithExpires_Expired",
 			&ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("expires: " + past + "\nreason: DB migration done\ntarget: all\n")}}},
 			2, func(t *testing.T, r []ResolvedSilentMode) {
+				t.Helper()
+
 				for _, x := range r {
 					if !x.Expired {
 						t.Errorf("expected expired for %s", x.TargetSeverity)
@@ -752,6 +780,8 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 		{"StructuredNoExpires",
 			&ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("reason: Long-term silencing\ntarget: critical\n")}}},
 			1, func(t *testing.T, r []ResolvedSilentMode) {
+				t.Helper()
+
 				if r[0].Expired || r[0].Expires != (time.Time{}) {
 					t.Errorf("should not be expired, expires should be zero")
 				}
@@ -762,6 +792,8 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 		{"ScalarBackwardCompat",
 			&ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{"db-a": {"_silent_mode": SVYAML("warning")}, "db-b": {"_silent_mode": SVYAML("all")}}},
 			3, func(t *testing.T, r []ResolvedSilentMode) {
+				t.Helper()
+
 				for _, x := range r {
 					if x.Expired || !x.Expires.IsZero() {
 						t.Error("scalar should never be expired")
@@ -771,6 +803,8 @@ func TestResolveSilentModes_Structured(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := tt.cfg.ResolveSilentModesAt(fixedNow)
 			if len(result) != tt.wantLen {
 				t.Fatalf("expected %d, got %d", tt.wantLen, len(result))
@@ -809,6 +843,8 @@ func TestResolveMaintenanceExpiries(t *testing.T) {
 		{"StructuredActive",
 			&ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{"db-a": {"_state_maintenance": SVYAML("expires: " + future + "\nreason: Scheduled upgrade\ntarget: enable\n")}}},
 			1, func(t *testing.T, r []ResolvedMaintenanceExpiry) {
+				t.Helper()
+
 				if r[0].Expired || r[0].Reason != "Scheduled upgrade" {
 					t.Errorf("expected active with reason, got: %+v", r[0])
 				}
@@ -816,6 +852,8 @@ func TestResolveMaintenanceExpiries(t *testing.T) {
 		{"StructuredExpired",
 			&ThresholdConfig{Tenants: map[string]map[string]ScheduledValue{"db-a": {"_state_maintenance": SVYAML("expires: " + past + "\nreason: Upgrade complete\ntarget: enable\n")}}},
 			1, func(t *testing.T, r []ResolvedMaintenanceExpiry) {
+				t.Helper()
+
 				if !r[0].Expired {
 					t.Error("should be expired")
 				}
@@ -823,6 +861,8 @@ func TestResolveMaintenanceExpiries(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			result := tt.cfg.ResolveMaintenanceExpiriesAt(fixedNow)
 			if len(result) != tt.wantLen {
 				t.Fatalf("expected %d, got %d", tt.wantLen, len(result))

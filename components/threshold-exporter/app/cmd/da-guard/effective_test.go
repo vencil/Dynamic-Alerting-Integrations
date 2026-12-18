@@ -71,14 +71,7 @@ type effectiveExtra struct {
 
 func runEffectiveOn(t *testing.T, dir string) (int, effectiveOut, string) {
 	t.Helper()
-	code, stdout, stderr := runOnce(t, effectiveCmd, "--config-dir", dir)
-	var doc effectiveOut
-	if stdout != "" {
-		if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
-			t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
-		}
-	}
-	return code, doc, stderr
+	return runJSON[effectiveOut](t, effectiveCmd, "--config-dir", dir)
 }
 
 // assertMatchesResolveEffective: every tenant entry, minus the two fields

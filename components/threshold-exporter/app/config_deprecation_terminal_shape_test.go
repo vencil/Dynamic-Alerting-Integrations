@@ -100,7 +100,6 @@ func TestDeprecatedMetricTerminalShape_CarrierStillParses(t *testing.T) {
 	}
 
 	for _, a := range arms {
-		a := a
 		t.Run(a.name, func(t *testing.T) {
 			var logBuf bytes.Buffer
 			cfg, ok := config.ParsePartialConfig(
@@ -224,7 +223,6 @@ func TestDeprecatedMetricTerminalShape_WholeTreeReload(t *testing.T) {
 	}
 
 	for _, a := range arms {
-		a := a
 		t.Run(a.name, func(t *testing.T) {
 			dir := t.TempDir()
 			write := func(name string, body []byte) {
@@ -357,7 +355,6 @@ func assertDefaultRow(t *testing.T, name string, doc []byte, key string, want bo
 func TestDefaultsCarrierOracle(t *testing.T) {
 	seen := map[string]bool{}
 	for _, tc := range loadCarrierOracle(t) {
-		tc := tc
 		if seen[tc.Name] {
 			t.Fatalf("duplicate case name %q", tc.Name)
 		}

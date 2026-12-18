@@ -21,6 +21,7 @@ import (
 
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/vencil/threshold-exporter/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -79,7 +80,7 @@ func writeColdMergeFixture(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
 	for rel, content := range files {
-		writeFile(t, filepath.Join(root, filepath.FromSlash(rel)), content)
+		testutil.WriteFile(t, filepath.Join(root, filepath.FromSlash(rel)), content)
 	}
 	return root
 }
@@ -274,12 +275,12 @@ func TestColdMergedHashMatchesRecomputeOnEveryError(t *testing.T) {
 	good := filepath.Join(root, "_defaults.yaml")
 	bad := filepath.Join(root, "bad", "_defaults.yaml")
 	missing := filepath.Join(root, "gone", "_defaults.yaml")
-	writeFile(t, good, "defaults:\n  cpu: 80\n")
-	writeFile(t, bad, "defaults:\n  cpu: {unclosed\n")
+	testutil.WriteFile(t, good, "defaults:\n  cpu: 80\n")
+	testutil.WriteFile(t, bad, "defaults:\n  cpu: {unclosed\n")
 	okTenant := filepath.Join(root, "t.yaml")
 	brokenTenant := filepath.Join(root, "broken.yaml")
-	writeFile(t, okTenant, "tenants:\n  t1:\n    cpu: \"5\"\n")
-	writeFile(t, brokenTenant, "tenants:\n  t1: [unclosed\n")
+	testutil.WriteFile(t, okTenant, "tenants:\n  t1:\n    cpu: \"5\"\n")
+	testutil.WriteFile(t, brokenTenant, "tenants:\n  t1: [unclosed\n")
 
 	cases := []struct {
 		name   string
@@ -454,7 +455,7 @@ func TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount(t *testing.T) {
 	}
 
 	// Control: the file changes but stays valid.
-	writeFile(t, nested, "defaults:\n  mysql_connections: 65\n# still valid\n")
+	testutil.WriteFile(t, nested, "defaults:\n  mysql_connections: 65\n# still valid\n")
 	before := counter()
 	if err := watchReload(mgr); err != nil {
 		t.Fatalf("reload (valid edit): %v", err)
@@ -470,7 +471,7 @@ func TestReloadBrokenNestedDefaultsKeepsItsFlatPlaneCount(t *testing.T) {
 
 	// Break it.
 	buf.Reset()
-	writeFile(t, nested, "defaults: [this is not a map\n")
+	testutil.WriteFile(t, nested, "defaults: [this is not a map\n")
 	before = counter()
 	if err := watchReload(mgr); err != nil {
 		t.Fatalf("reload (broken edit): %v", err)

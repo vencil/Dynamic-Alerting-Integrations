@@ -43,7 +43,6 @@ func TestParseRefusedMatrix_MetricAndLog(t *testing.T) {
 	t.Parallel()
 	for _, s := range parseRefusedShapes {
 		for _, inDefaults := range []bool{false, true} {
-			s, inDefaults := s, inDefaults
 			broken := map[bool]string{false: "t1.yaml", true: "_defaults.yaml"}[inDefaults]
 			t.Run(s.name+"/"+broken, func(t *testing.T) {
 				t.Parallel()
@@ -118,7 +117,6 @@ func TestParseRefused_OnReload(t *testing.T) {
 		{"hierarchical, tenant file", true, "t1.yaml"},
 		{"hierarchical, _defaults.yaml", true, "_defaults.yaml"},
 	} {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()

@@ -19,6 +19,8 @@ import (
 // → two distinct rules, no silent overwrite). Same/omitted `for` → same id (1m
 // default), so O(M) vectorization still collapses shape-mates.
 func TestRecipeID_ForDivergence(t *testing.T) {
+	t.Parallel()
+
 	base := func(f string) CustomAlertSpec {
 		return CustomAlertSpec{Recipe: "threshold", Metric: "m", Op: ">", Window: "5m", For: f}
 	}
@@ -68,6 +70,8 @@ func findRecipeIDVectors(t *testing.T) string {
 // row and the compiled rules take it from one function, so a change
 // here renames every deployed rule and series: deliberate, never incidental.
 func TestRecipeID_GoldenVectors(t *testing.T) {
+	t.Parallel()
+
 	// JSON is a YAML subset → yaml.Unmarshal reads the file straight into specs
 	// using CustomAlertSpec's yaml tags (no separate json tags needed).
 	raw, err := os.ReadFile(findRecipeIDVectors(t))
@@ -99,6 +103,8 @@ func TestRecipeID_GoldenVectors(t *testing.T) {
 }
 
 func TestRecipeID_SelectorOrderIndependent(t *testing.T) {
+	t.Parallel()
+
 	a := CustomAlertSpec{Recipe: "threshold", Metric: "m", Op: ">", Window: "1m",
 		Selectors: map[string]string{"alpha": "2", "zeta": "1"}}
 	b := CustomAlertSpec{Recipe: "threshold", Metric: "m", Op: ">", Window: "1m",
@@ -130,6 +136,8 @@ func customAlertsConfig(t *testing.T, tenant, listYAML string) *ThresholdConfig 
 }
 
 func TestCustomAlert_ListParseSurvivesAndResolves(t *testing.T) {
+	t.Parallel()
+
 	cfg := customAlertsConfig(t, "shop-a",
 		"      - {recipe: rate, name: http_5xx, metric: http_requests_total, "+
 			"selectors_re: {status: \"5..\"}, op: \">\", window: 5m, threshold: \"50:warning\", mode: silent}\n")
@@ -160,6 +168,8 @@ func TestCustomAlert_ListParseSurvivesAndResolves(t *testing.T) {
 }
 
 func TestCustomAlert_ForecastResolves(t *testing.T) {
+	t.Parallel()
+
 	// ratio mode: horizon (not window) + capacity_metric → recipe_id carries
 	// h4h + den_cap; the floor (0.15) is the emitted user_threshold value.
 	cfg := customAlertsConfig(t, "shop-a",
@@ -178,6 +188,8 @@ func TestCustomAlert_ForecastResolves(t *testing.T) {
 }
 
 func TestCustomAlert_ModeDefaultsToPage(t *testing.T) {
+	t.Parallel()
+
 	cfg := customAlertsConfig(t, "t1",
 		"      - {recipe: threshold, name: q, metric: qd, op: \">\", window: 5m, threshold: \"1:warning\"}\n")
 	got, _, _ := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
@@ -187,6 +199,8 @@ func TestCustomAlert_ModeDefaultsToPage(t *testing.T) {
 }
 
 func TestCustomAlert_DisableSkipsCleanly(t *testing.T) {
+	t.Parallel()
+
 	// `threshold: "disable"` is schema-valid three-state: emit NO series, and
 	// crucially do NOT count it as a parse error (gauge must stay 0).
 	cfg := customAlertsConfig(t, "t1",
@@ -201,6 +215,8 @@ func TestCustomAlert_DisableSkipsCleanly(t *testing.T) {
 }
 
 func TestCustomAlert_ValidationNegatives(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]string{
 		"metric injection":          "      - {recipe: threshold, name: x, metric: \"m} or vector(1)\", op: \">\", window: 5m, threshold: \"1:warning\"}\n",
 		"reserved selector":         "      - {recipe: rate, name: x, metric: m, selectors: {tenant: foo}, op: \">\", window: 5m, threshold: \"1:warning\"}\n",
@@ -224,6 +240,8 @@ func TestCustomAlert_ValidationNegatives(t *testing.T) {
 	}
 	for name, listYAML := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := customAlertsConfig(t, "t1", listYAML)
 			got, _, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
 			if errs != 1 || len(got) != 0 {
@@ -234,6 +252,8 @@ func TestCustomAlert_ValidationNegatives(t *testing.T) {
 }
 
 func TestCustomAlert_ForecastRatioBelowBandResolves(t *testing.T) {
+	t.Parallel()
+
 	// A ratio-mode forecast floor below the current-state band resolves cleanly —
 	// guards the band guard against over-rejecting valid low disk-fill thresholds.
 	listYAML := "      - {recipe: forecast, name: disk, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.15:warning\"}\n"
@@ -245,6 +265,8 @@ func TestCustomAlert_ForecastRatioBelowBandResolves(t *testing.T) {
 }
 
 func TestCustomAlert_MalformedBlockCounted(t *testing.T) {
+	t.Parallel()
+
 	// _custom_alerts present but value is a scalar (not a list) → ScheduledValue
 	// stores it as Default; yaml.Unmarshal into []CustomAlertSpec fails → 1 error.
 	var cfg ThresholdConfig
@@ -263,6 +285,8 @@ func TestCustomAlert_MalformedBlockCounted(t *testing.T) {
 // panic — Gemini's 護身符二. (One shape and severity under ten names is not
 // ten rows: the exporter serves the first only.)
 func TestCustomAlert_OverflowDeterministic(t *testing.T) {
+	t.Parallel()
+
 	var list string
 	for i := 0; i < 10; i++ {
 		// one recipe, op, window and severity; only the metric and the name
@@ -300,6 +324,8 @@ func TestCustomAlert_OverflowDeterministic(t *testing.T) {
 // spec validity (reused from resolveOneCustomAlert) + within-tenant uniqueness +
 // own-recipe cap. (ADR-024 §5.)
 func TestValidateTenantCustomAlerts(t *testing.T) {
+	t.Parallel()
+
 	v := func(listYAML string, cap int) []string {
 		cfg := customAlertsConfig(t, "shop-a", listYAML)
 		return ValidateTenantCustomAlerts("shop-a", cfg.Tenants["shop-a"], cap)
@@ -352,6 +378,8 @@ func TestValidateTenantCustomAlerts(t *testing.T) {
 // drops (so CustomAlertRowCount does not count it) and the write check
 // counts and refuses.
 func TestCustomAlertRowCount_CountsAsTheWriteCheck(t *testing.T) {
+	t.Parallel()
+
 	thr := func(name, metric, threshold string) string {
 		return fmt.Sprintf("      - {recipe: threshold, name: %s, metric: %s, op: \">\", window: 5m, threshold: %q}\n",
 			name, metric, threshold)
@@ -381,6 +409,8 @@ func TestCustomAlertRowCount_CountsAsTheWriteCheck(t *testing.T) {
 		"a duplicate the exporter drops": {thr("a", "m1", "1:warning") + thr("b", "m1", "2:warning"), 1, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			overrides := customAlertsConfig(t, "t1", tc.list).Tenants["t1"]
 			if got := CustomAlertRowCount("t1", overrides); got != tc.rows {
 				t.Errorf("CustomAlertRowCount = %d, want %d", got, tc.rows)
@@ -415,6 +445,8 @@ func findFixture(t *testing.T, name string) string {
 // the accept / reject verdict tenant-api's preflight, the exporter and the
 // compiler all take from resolveOneCustomAlert. (ADR-024 §5.)
 func TestValidationContract_GoldenVectors(t *testing.T) {
+	t.Parallel()
+
 	raw, err := os.ReadFile(findFixture(t, "custom_alert_validation_vectors.json"))
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
@@ -449,6 +481,8 @@ func TestValidationContract_GoldenVectors(t *testing.T) {
 // critical carries the fast-burn threshold (M_fast × budget), warning the
 // slow-burn one (M_slow × budget) — for both slo_period variants.
 func TestSloBurnRate_FanOut(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name               string
 		extra              string // extra YAML fields on the declaration
@@ -461,6 +495,8 @@ func TestSloBurnRate_FanOut(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := customAlertsConfig(t, "t1",
 				"      - {recipe: slo_burn_rate, name: avail, metric: err_total, "+
 					"denominator_metric: req_total, objective: \"99.9\""+tc.extra+"}\n")
@@ -501,6 +537,8 @@ func TestSloBurnRate_FanOut(t *testing.T) {
 // tests/dx/test_compile_custom_alerts.py re-computes from the locked
 // multipliers bit-identically.
 func TestSloBurnRate_MultiplierVectors(t *testing.T) {
+	t.Parallel()
+
 	raw, err := os.ReadFile(findFixture(t, "slo_burn_multiplier_vectors.json"))
 	if err != nil {
 		t.Fatalf("read fixture: %v", err)
@@ -552,6 +590,8 @@ func TestSloBurnRate_MultiplierVectors(t *testing.T) {
 // strictInt deferred tag check at resolve time (never at unmarshal time — a
 // whole-block decode error would silently drop sibling declarations too).
 func TestSloBurnRate_ValidationNegatives(t *testing.T) {
+	t.Parallel()
+
 	base := "recipe: slo_burn_rate, name: avail, metric: err_total, denominator_metric: req_total"
 	cases := map[string]string{
 		"objective 100 (closed top)":    "      - {" + base + ", objective: \"100\"}\n",
@@ -575,6 +615,8 @@ func TestSloBurnRate_ValidationNegatives(t *testing.T) {
 	}
 	for name, listYAML := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := customAlertsConfig(t, "t1", listYAML)
 			rows, objs, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
 			if errs != 1 || len(rows) != 0 {
@@ -591,6 +633,8 @@ func TestSloBurnRate_ValidationNegatives(t *testing.T) {
 // tri-state opt-out (no rows, no objective, NOT an error), and an explicit
 // op:">" (the recipe's fixed op) is accepted — only a DIFFERENT op is rejected.
 func TestSloBurnRate_DisableAndExplicitGtOp(t *testing.T) {
+	t.Parallel()
+
 	base := "recipe: slo_burn_rate, name: avail, metric: err_total, denominator_metric: req_total"
 	cfg := customAlertsConfig(t, "t1", "      - {"+base+", objective: \"disable\"}\n")
 	rows, objs, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
@@ -610,6 +654,8 @@ func TestSloBurnRate_DisableAndExplicitGtOp(t *testing.T) {
 // still resolves. Previously the *int decode failed the whole
 // []CustomAlertSpec block, silently dropping every other declaration too.
 func TestSloBurnRate_DeferredTypeErrorKeepsSiblings(t *testing.T) {
+	t.Parallel()
+
 	list := "      - {recipe: threshold, name: ok, metric: m, op: \">\", window: 5m, threshold: \"1:warning\"}\n" +
 		"      - {recipe: slo_burn_rate, name: bad, metric: err_total, denominator_metric: req_total, objective: \"99.9\", min_events: 2.5}\n"
 	cfg := customAlertsConfig(t, "t1", list)
@@ -624,6 +670,8 @@ func TestSloBurnRate_DeferredTypeErrorKeepsSiblings(t *testing.T) {
 // ParseInt does too, so BOTH slug minev8 (never minev10/minev010). Pinning this
 // keeps the digit-only-raw rule from silently diverging from the schema's reading.
 func TestSloBurnRate_MinEventsLeadingZeroOctalParity(t *testing.T) {
+	t.Parallel()
+
 	cfg := customAlertsConfig(t, "t1",
 		"      - {recipe: slo_burn_rate, name: oct, metric: err_total, denominator_metric: req_total, objective: \"99.9\", min_events: 010}\n")
 	rows, _, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])
@@ -642,6 +690,8 @@ func TestSloBurnRate_MinEventsLeadingZeroOctalParity(t *testing.T) {
 // to plain digits first — so this is defense-in-depth for non-passthrough
 // callers, keeping ParseInt(base 0)'s wider accept-set fenced off.
 func TestSloBurnRate_MinEventsRawCharsetGate(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{"0o10", "0x10", "0b101", "1_000", "-3", "+5"} {
 		me := strictInt{raw: raw, tag: "!!int"}
 		spec := CustomAlertSpec{Recipe: "slo_burn_rate", Name: "avail", Metric: "err_total",
@@ -657,6 +707,8 @@ func TestSloBurnRate_MinEventsRawCharsetGate(t *testing.T) {
 // same "exceeds the maximum" error whether or not it also overflows the 32-bit
 // parse — 2^32+5 must not wrap to 5 and pass, nor read as an unparseable text.
 func TestSloBurnRate_MinEventsOverMaximum(t *testing.T) {
+	t.Parallel()
+
 	for _, raw := range []string{
 		strconv.FormatInt(sloMinEventsMax+1, 10),
 		strconv.FormatInt(math.MaxInt32+1, 10),
@@ -678,6 +730,8 @@ func TestSloBurnRate_MinEventsOverMaximum(t *testing.T) {
 // conversion cannot wrap; a schema maximum past int32 would make legal values
 // unparseable, so raising it that far must change the parse first.
 func TestSloMinEventsMaxFitsInt32(t *testing.T) {
+	t.Parallel()
+
 	if sloMinEventsMax > math.MaxInt32 {
 		t.Fatalf("min_events maximum %d exceeds int32; sloMinEvents parses at 32 bits", sloMinEventsMax)
 	}
@@ -686,6 +740,8 @@ func TestSloMinEventsMaxFitsInt32(t *testing.T) {
 // TestSloBurnRate_MinEventsDefaultSlug: omitted min_events materialises the
 // default into the slug (minev10) — identical to an explicit 10, distinct from 25.
 func TestSloBurnRate_MinEventsDefaultSlug(t *testing.T) {
+	t.Parallel()
+
 	spec := CustomAlertSpec{Recipe: "slo_burn_rate", Name: "avail", Metric: "err_total",
 		DenominatorMetric: "req_total", Objective: taggedScalar{value: "99.9", tag: "!!str"}}
 	idDefault := mustRecipeID(t, spec)
@@ -713,6 +769,8 @@ func TestSloBurnRate_MinEventsDefaultSlug(t *testing.T) {
 // truncationSortKey orders this tenant's custom rows by metric, so the
 // lexicographically-later slo rows (zzz_*) are the ones cut at limit=1.
 func TestSloBurnRate_ObjectiveGaugeFollowsTruncation(t *testing.T) {
+	t.Parallel()
+
 	list := "      - {recipe: threshold, name: keepme, metric: aaa_metric, op: \">\", window: 5m, threshold: \"1:warning\"}\n" +
 		"      - {recipe: slo_burn_rate, name: avail, metric: zzz_err_total, denominator_metric: zzz_req_total, objective: \"99.9\"}\n"
 
@@ -742,6 +800,8 @@ func TestSloBurnRate_ObjectiveGaugeFollowsTruncation(t *testing.T) {
 // fan-out is two data-plane rows), and two same-shape slo declarations collide
 // on BOTH severities.
 func TestValidateTenantCustomAlerts_SloBurnRate(t *testing.T) {
+	t.Parallel()
+
 	v := func(listYAML string, cap int) []string {
 		cfg := customAlertsConfig(t, "t1", listYAML)
 		return ValidateTenantCustomAlerts("t1", cfg.Tenants["t1"], cap)
@@ -780,6 +840,8 @@ func TestValidateTenantCustomAlerts_SloBurnRate(t *testing.T) {
 // resolveCustomAlertSpecs serves, and a disabled entry is one that switching
 // back on serves (same recipe_id), else it is rejected.
 func TestCustomAlertEntries(t *testing.T) {
+	t.Parallel()
+
 	list := "" +
 		"      - {recipe: threshold, name: a, metric: m1, op: \">\", window: 5m, threshold: \"80:critical\"}\n" + // 0 served
 		"      - {recipe: threshold, name: off, metric: m2, op: \">\", window: 5m, threshold: \"disable:critical\"}\n" + // 1 disabled
@@ -866,6 +928,8 @@ func TestCustomAlertEntries(t *testing.T) {
 // A block that does not decode (a mapping, not a list) has no entry, and
 // says why.
 func TestCustomAlertEntries_BlockError(t *testing.T) {
+	t.Parallel()
+
 	overrides := map[string]ScheduledValue{"_custom_alerts": valueAsWritten("{not: a list}")}
 	entries, blockErr := CustomAlertEntries("t1", overrides)
 	// The mapping's own decode error, not the scalar refusal.
@@ -882,6 +946,8 @@ func TestCustomAlertEntries_BlockError(t *testing.T) {
 // selector value is "true" and a null "" — the strings RecipeID slugs —
 // and min_events written as an integer stays one.
 func TestCustomAlertSpec_Fields(t *testing.T) {
+	t.Parallel()
+
 	list := "      - {recipe: slo_burn_rate, name: s, metric: e, denominator_metric: r, objective: \"99.9\", min_events: 20, selectors: {flag: true, a: ~}}\n"
 	specs := customAlertsConfig(t, "t1", list).Tenants["t1"]
 	entries, _ := CustomAlertEntries("t1", specs)
@@ -901,6 +967,8 @@ func TestCustomAlertSpec_Fields(t *testing.T) {
 // switched-off entry and a served one carry none. The rejection text is
 // unchanged.
 func TestCustomAlertEntries_ThresholdRefused(t *testing.T) {
+	t.Parallel()
+
 	const thr = "recipe: threshold, metric: m, op: \">\", window: 5m"
 	for _, tc := range []struct {
 		name, entry, status, refused, reason string
@@ -921,6 +989,8 @@ func TestCustomAlertEntries_ThresholdRefused(t *testing.T) {
 		{"forecast band", "{recipe: forecast, name: f, metric: avail, capacity_metric: cap, op: \"<\", horizon: 4h, threshold: \"0.9\"}", CustomAlertRejected, "", "must be in (0,"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			entries, blockErr := CustomAlertEntries("t1", customAlertsConfig(t, "t1", "      - "+tc.entry+"\n").Tenants["t1"])
 			if blockErr != "" || len(entries) != 1 {
 				t.Fatalf("entries %+v, blockErr %q", entries, blockErr)
@@ -940,11 +1010,15 @@ func TestCustomAlertEntries_ThresholdRefused(t *testing.T) {
 // For every spelling, the custom alert serves exactly what parseThresholdNumber
 // reads from the text, and refuses exactly what it refuses.
 func TestCustomAlert_ThresholdIsReadAsWritten(t *testing.T) {
+	t.Parallel()
+
 	for _, v := range thresholdLeafSpellings {
 		if strings.Contains(v, ":") {
 			continue // value:severity has its own tail; covered elsewhere
 		}
 		t.Run(v, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := customAlertsConfig(t, "t1",
 				"      - {recipe: threshold, name: q_high, metric: qd, op: \">\", window: 5m, threshold: "+v+"}\n")
 			got, _, errs := resolveTenantCustomAlerts("t1", cfg.Tenants["t1"])

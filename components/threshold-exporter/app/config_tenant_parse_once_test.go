@@ -21,6 +21,7 @@ import (
 
 	promtest "github.com/prometheus/client_golang/prometheus/testutil"
 
+	"github.com/vencil/threshold-exporter/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -306,12 +307,12 @@ func TestSharedTenantFileKeepsPerTenantErrors(t *testing.T) {
 	root := t.TempDir()
 	good := filepath.Join(root, "_defaults.yaml")
 	bad := filepath.Join(root, "bad", "_defaults.yaml")
-	writeFile(t, good, "defaults:\n  cpu: 80\n")
-	writeFile(t, bad, "defaults:\n  cpu: {unclosed\n")
+	testutil.WriteFile(t, good, "defaults:\n  cpu: 80\n")
+	testutil.WriteFile(t, bad, "defaults:\n  cpu: {unclosed\n")
 	broken := filepath.Join(root, "broken.yaml")
 	mixed := filepath.Join(root, "mixed.yaml")
-	writeFile(t, broken, "tenants:\n  t-1: [unclosed\n  t-2:\n")
-	writeFile(t, mixed, "tenants:\n  t-1:\n    cpu: \"1\"\n  t-2: 5\n  t-3:\n")
+	testutil.WriteFile(t, broken, "tenants:\n  t-1: [unclosed\n  t-2:\n")
+	testutil.WriteFile(t, mixed, "tenants:\n  t-1:\n    cpu: \"1\"\n  t-2: 5\n  t-3:\n")
 
 	cases := []struct {
 		name   string

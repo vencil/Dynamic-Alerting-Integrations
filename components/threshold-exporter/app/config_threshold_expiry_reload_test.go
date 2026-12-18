@@ -25,7 +25,6 @@ func TestThresholdExpiry_ExporterMergesAgainAtTheNextExpiry(t *testing.T) {
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	k := "redis_connected_clients"
 	for name, root := range map[string]string{"hierarchical": "defaults: {}\n", "flat": ""} {
-		root := root
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
@@ -198,20 +197,27 @@ func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
 	edge := float64(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC).Unix())
 	body := "tenants:\n  tx:\n    redis_connected_clients:\n      default: \"5\"\n      expires: \"2026-01-01T01:00:00Z\"\n"
 	for _, mode := range []string{"hierarchical", "flat", "single-file"} {
-		mode := mode
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			path := dir
 			switch mode {
 			case "hierarchical":
-				os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults: {}\n"), 0o600)
-				os.WriteFile(filepath.Join(dir, "t.yaml"), []byte(body), 0o600)
+				if err := os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults: {}\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "t.yaml"), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			case "flat":
-				os.WriteFile(filepath.Join(dir, "t.yaml"), []byte(body), 0o600)
+				if err := os.WriteFile(filepath.Join(dir, "t.yaml"), []byte(body), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			default:
 				path = filepath.Join(dir, "config.yaml")
-				os.WriteFile(path, []byte("defaults: {}\n"+body), 0o600)
+				if err := os.WriteFile(path, []byte("defaults: {}\n"+body), 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			fresh, _ := freshMetrics(t)
 			m := NewConfigManager(path, WithDebounce(0))
@@ -246,9 +252,13 @@ func TestThresholdExpiry_ValidUntilGaugeFollowsTheCommit(t *testing.T) {
 func TestThresholdExpiry_TheTickDoesNotStarveTheMerge(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults:\n  redis_connected_clients: 70\n"), 0o600)
-	os.WriteFile(filepath.Join(dir, "t.yaml"), []byte("tenants:\n  tx:\n    redis_connected_clients:\n"+
-		"      default: \"5\"\n      expires: \"2026-01-01T01:00:00Z\"\n"), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults:\n  redis_connected_clients: 70\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "t.yaml"), []byte("tenants:\n  tx:\n    redis_connected_clients:\n"+
+		"      default: \"5\"\n      expires: \"2026-01-01T01:00:00Z\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	m := NewConfigManager(dir, WithDebounce(60*time.Second))
 	t.Cleanup(m.Close)
 	fresh, _ := freshMetrics(t)
@@ -262,13 +272,13 @@ func TestThresholdExpiry_TheTickDoesNotStarveTheMerge(t *testing.T) {
 	for i := 0; i < 20; i++ { // 10 minutes of 30s ticks
 		fc.Advance(30 * time.Second)
 		m.tickOnce()
-		time.Sleep(5 * time.Millisecond)
-		expired := fc.Now().After(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))
-		if expired && m.GetConfig().ValidAt(fc.Now()) {
-			return
-		}
 	}
-	t.Errorf("10 minutes past the expires: the merge never committed (debounce fired %d times)", m.DebounceFiredCount())
+	// The fake clock stops here: a merge the ticks kept pushing out never
+	// fires, one they left alone has fired (its callback may still be
+	// running on its own goroutine, hence the wait).
+	if !waitFor(t, 5*time.Second, func() bool { return m.GetConfig().ValidAt(fc.Now()) }) {
+		t.Errorf("10 minutes past the expires: the merge never committed (debounce fired %d times)", m.DebounceFiredCount())
+	}
 }
 
 // In single-file mode the expiry timer reloads through

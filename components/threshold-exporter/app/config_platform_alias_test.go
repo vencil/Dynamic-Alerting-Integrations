@@ -71,18 +71,24 @@ func TestPlatformTenantAliasSurvivesReload(t *testing.T) {
 		want   *float64
 	}{
 		{"tenant-file-edit", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "tx.yaml"), "tenants:\n  tx:\n    mysql_cpu: \"91\"\n    redis_x: \"1\"\n")
 		}, f(91)},
 		{"platform-file-edit", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
 				"defaults:\n  mysql_threads_running: 30\ntenants:\n  tx:\n    mysql_threads_running: 75\n    redis_x: \"2\"\n")
 		}, f(91)},
 		{"tenant-drops-its-key", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "tx.yaml"), "tenants:\n  tx:\n    redis_x: \"1\"\n")
 		}, f(75)},
 	}
 	dir := t.TempDir()
-	writeOverlayTree(t, dir, overlayTree(m, t, "a1-alias-tenant-legacy-beats-platform-canonical"))
+	writeOverlayTree(t, dir, overlayTree(t, m, "a1-alias-tenant-legacy-beats-platform-canonical"))
 	mgr, _ := newOverlayManager(t, dir)
 	assertServedKey(t, mgr, "load", "tx", key, f(90))
 	for i, st := range steps {

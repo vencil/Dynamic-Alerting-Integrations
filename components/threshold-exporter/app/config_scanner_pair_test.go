@@ -130,7 +130,6 @@ func TestIncrementalLoadLandsWhereAFullLoadWould(t *testing.T) {
 			if base.flat && mut.touchesCarrier {
 				continue
 			}
-			base, mut := base, mut
 			t.Run(base.name+"/"+mut.name, func(t *testing.T) {
 				t.Parallel()
 				pairMutationAgrees(t, base.build, base.flat, mut)
@@ -141,6 +140,8 @@ func TestIncrementalLoadLandsWhereAFullLoadWould(t *testing.T) {
 
 // pairMutationAgrees is one cell of TestIncrementalLoadLandsWhereAFullLoadWould.
 func pairMutationAgrees(t *testing.T, build func(t *testing.T, dir string), flat bool, mut incrMutation) {
+	t.Helper()
+
 	// Path A: load the tree, mutate it, reload as the watch path does.
 	warm := t.TempDir()
 	build(t, warm)
@@ -580,10 +581,14 @@ func scannerPairTrees() []pairTree {
 	return []pairTree{
 		{"the full tree", buildPairBaseTree},
 		{"a flat tree with no subdirectory at all", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
 			writeTestYAML(t, filepath.Join(dir, "a.yaml"), "tenants:\n  t-a: {}\n")
 		}},
 		{"a tenant three levels down", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
 			deep := filepath.Join(dir, "a", "b", "c")
 			if err := os.MkdirAll(deep, 0o755); err != nil {
@@ -592,6 +597,8 @@ func scannerPairTrees() []pairTree {
 			writeTestYAML(t, filepath.Join(deep, "t.yaml"), "tenants:\n  t-deep: {}\n")
 		}},
 		{"an uppercase extension", func(t *testing.T, dir string) {
+			t.Helper()
+
 			// The two scanners' extension matching drifted once already:
 			// `UPPER.YAML` at the ROOT of a tree with no nesting reproduced
 			// this ticket's symptom exactly.
@@ -599,6 +606,8 @@ func scannerPairTrees() []pairTree {
 			writeTestYAML(t, filepath.Join(dir, "UPPER.YAML"), "tenants:\n  t-upper: {}\n")
 		}},
 		{"same basename at two depths", func(t *testing.T, dir string) {
+			t.Helper()
+
 			// Bare-filename map keys collided here and silently ate one tenant.
 			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
 			writeTestYAML(t, filepath.Join(dir, "x.yaml"), "tenants:\n  t-top: {}\n")
@@ -619,35 +628,49 @@ type incrMutation struct {
 func incrementalMutations() []incrMutation {
 	return []incrMutation{
 		{"edit a nested tenant file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "finance", "us-east", "t-use.yaml"),
 				"tenants:\n  t-use:\n    redis_evicted_keys: 123\n")
 		}, false},
 		{"edit a subtree defaults file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "finance", "_defaults.yaml"),
 				"defaults:\n  mysql_connections: 65\n  finance_only_key: 5\n")
 		}, true},
 		{"edit the root defaults file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"),
 				"defaults:\n  mysql_connections: 85\n  redis_evicted_keys: 10\n"+
 					"state_filters:\n  maintenance:\n    severity: warning\n")
 		}, true},
 		{"add a tenant in a brand new subdirectory", func(t *testing.T, dir string) {
+			t.Helper()
+
 			mkSub(t, dir, "ops")
 			writeTestYAML(t, filepath.Join(dir, "ops", "_defaults.yaml"),
 				"defaults:\n  mysql_connections: 40\n")
 			writeTestYAML(t, filepath.Join(dir, "ops", "t-ops.yaml"), "tenants:\n  t-ops: {}\n")
 		}, true},
 		{"delete a nested tenant file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			if err := os.Remove(filepath.Join(dir, "finance", "us-east", "t-use.yaml")); err != nil {
 				t.Fatalf("Remove: %v", err)
 			}
 		}, false},
 		{"delete a subtree defaults file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			if err := os.Remove(filepath.Join(dir, "finance", "us-east", "_defaults.yaml")); err != nil {
 				t.Fatalf("Remove: %v", err)
 			}
 		}, true},
 		{"add a subtree-only key that cannot be delivered", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "finance", "us-east", "_defaults.yaml"),
 				"defaults:\n  mysql_connections: 70\n  another_subtree_only_key: 7\n")
 		}, true},
@@ -660,27 +683,41 @@ func incrementalMutations() []incrMutation {
 		// Root-level mutations are what
 		// actually exercise the path.
 		{"edit a root tenant file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "root-tenant.yaml"),
 				"tenants:\n  t-root:\n    mysql_connections: 33\n")
 		}, false},
 		{"add a root tenant file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "root-tenant-2.yaml"), "tenants:\n  t-root-2: {}\n")
 		}, false},
 		{"delete a root tenant file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			if err := os.Remove(filepath.Join(dir, "root-tenant.yaml")); err != nil {
 				t.Fatalf("Remove: %v", err)
 			}
 		}, false},
 		{"remove a tenant from a root file that stays on disk", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "root-tenant.yaml"), "tenants: {}\n")
 		}, false},
 		{"rename a tenant inside a root file", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "root-tenant.yaml"), "tenants:\n  t-renamed: {}\n")
 		}, false},
 		{"edit an unrelated root yaml that declares nothing", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "notes.yaml"), "unrelated: false\n")
 		}, false},
 		{"a tenant starts authoring a key it used to inherit", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "finance", "us-east", "t-use.yaml"),
 				"tenants:\n  t-use:\n    redis_evicted_keys: 99\n    mysql_connections: 11\n")
 		}, false},

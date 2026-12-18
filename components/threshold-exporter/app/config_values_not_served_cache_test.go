@@ -85,6 +85,8 @@ func (c *cacheTree) tenantBody(id string) string {
 // tenant (re)writes id's file, in its current directory or a new one: a
 // move removes the old file in the same step, so no id is declared twice.
 func (c *cacheTree) tenant(t *testing.T, id string) {
+	t.Helper()
+
 	dir := c.where[id]
 	if dir == "" || c.r.Intn(4) == 0 {
 		if dir != "" {
@@ -97,6 +99,8 @@ func (c *cacheTree) tenant(t *testing.T, id string) {
 }
 
 func (c *cacheTree) root(t *testing.T) {
+	t.Helper()
+
 	body := "defaults:\n  mysql_connections: 80\n"
 	if c.r.Intn(2) == 0 {
 		body += "  mysql_threads_running: 30\n"
@@ -108,6 +112,8 @@ func (c *cacheTree) root(t *testing.T) {
 }
 
 func (c *cacheTree) subtree(t *testing.T, rel string) {
+	t.Helper()
+
 	switch c.r.Intn(3) {
 	case 0:
 		c.remove(t, rel)
@@ -131,6 +137,8 @@ func (c *cacheTree) clock(fc *clockwork.FakeClock) string {
 }
 
 func (c *cacheTree) step(t *testing.T, fc *clockwork.FakeClock) string {
+	t.Helper()
+
 	switch c.r.Intn(10) {
 	case 0, 1:
 		id := c.pick([]string{"tx", "ty", "tz"})

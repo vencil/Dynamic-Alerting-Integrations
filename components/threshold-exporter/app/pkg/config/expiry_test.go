@@ -133,7 +133,6 @@ func lapseCases() []lapseCase {
 func TestExpiry_ExpiredLineServesAsDeleted(t *testing.T) {
 	t.Parallel()
 	for _, c := range lapseCases() {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			got := tenantRows(loadTree(t, c.files(false)), "tx", expiryAt)
@@ -164,7 +163,6 @@ func TestExpiry_TenantAPIMergeReadsAsMetrics(t *testing.T) {
 		if c.place != "tenant" || c.beneath == "subtree" {
 			continue
 		}
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			files := c.files(false)
@@ -197,7 +195,6 @@ func TestExpiry_TenantAPIMergeReadsAsMetrics(t *testing.T) {
 func TestExpiry_EventAndWriteCheckFollowTheResolver(t *testing.T) {
 	t.Parallel()
 	for _, c := range lapseCases() {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			cfg := loadTree(t, c.files(false))

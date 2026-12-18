@@ -167,8 +167,9 @@ func TestGoldenParity_SourceHash(t *testing.T) {
 	root := goldenRepoRoot(t)
 
 	for _, g := range entries {
-		g := g
 		t.Run(fmt.Sprintf("%s_%s", g.Scenario, g.TenantID), func(t *testing.T) {
+			t.Parallel()
+
 			tenantPath := filepath.Join(root, "tests", "golden", "fixtures", g.FixtureDir, "conf.d", g.SourceFile)
 			data, err := os.ReadFile(tenantPath)
 			if err != nil {
@@ -191,8 +192,9 @@ func TestGoldenParity_MergedHash(t *testing.T) {
 	root := goldenRepoRoot(t)
 
 	for _, g := range entries {
-		g := g
 		t.Run(fmt.Sprintf("%s_%s", g.Scenario, g.TenantID), func(t *testing.T) {
+			t.Parallel()
+
 			confD := filepath.Join(root, "tests", "golden", "fixtures", g.FixtureDir, "conf.d")
 			tenantPath := filepath.Join(confD, g.SourceFile)
 			tenantBytes, err := os.ReadFile(tenantPath)
@@ -253,8 +255,9 @@ func TestGoldenParity_EffectiveConfig(t *testing.T) {
 	root := goldenRepoRoot(t)
 
 	for _, g := range entries {
-		g := g
 		t.Run(fmt.Sprintf("%s_%s", g.Scenario, g.TenantID), func(t *testing.T) {
+			t.Parallel()
+
 			confD := filepath.Join(root, "tests", "golden", "fixtures", g.FixtureDir, "conf.d")
 			scoped, err := config.ScopeEffective(confD, "", config.ScanOptions{}, fixedNow)
 			if err != nil {
@@ -322,8 +325,9 @@ func TestGoldenParity_ScannerChainOrder(t *testing.T) {
 	}
 
 	for _, grp := range groups {
-		grp := grp
 		t.Run(grp.dir, func(t *testing.T) {
+			t.Parallel()
+
 			confD := filepath.Join(root, "tests", "golden", "fixtures", grp.dir, "conf.d")
 			_, _, _, _, graph, err := scanDirHierarchical(confD, nil)
 			if err != nil {
@@ -384,8 +388,9 @@ func TestGoldenParity_ResolveEffective(t *testing.T) {
 	root := goldenRepoRoot(t)
 
 	for _, g := range entries {
-		g := g
 		t.Run(fmt.Sprintf("%s_%s", g.Scenario, g.TenantID), func(t *testing.T) {
+			t.Parallel()
+
 			confD := filepath.Join(root, "tests", "golden", "fixtures", g.FixtureDir, "conf.d")
 			got, err := config.ResolveEffective(confD, g.TenantID, fixedNow)
 			if err != nil {

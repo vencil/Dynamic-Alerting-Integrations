@@ -229,6 +229,8 @@ func benchTenantFile(tenants int) []byte {
 }
 
 func benchmarkParse(b *testing.B, tenants int, parse func([]byte) (ThresholdConfig, error)) {
+	b.Helper()
+
 	data := benchTenantFile(tenants)
 	b.SetBytes(int64(len(data)))
 	b.ReportAllocs()

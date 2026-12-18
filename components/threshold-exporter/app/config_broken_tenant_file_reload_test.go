@@ -167,7 +167,6 @@ func TestABrokenTenantFileDropsItsTenantsOnEveryReloadPath(t *testing.T) {
 		{"hierarchical (root _defaults.yaml)", true},
 	} {
 		for _, tc := range brokenFileCases {
-			tree, tc := tree, tc
 			t.Run(tree.name+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
 				// Nothing on the reload path recovers, so a panic (the

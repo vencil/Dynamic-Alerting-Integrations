@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/threshold-exporter/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -41,8 +42,8 @@ func loadCapFixture(t *testing.T, dir string) (*ConfigManager, *bytes.Buffer) {
 
 func TestRootDefaultsCapTakesEffectInDirectoryMode(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
-	writeFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
 
 	m, _ := loadCapFixture(t, dir)
 	cfg := m.GetConfig()
@@ -64,8 +65,8 @@ func TestWithoutTheKeyTheBuiltInCapStillApplies(t *testing.T) {
 	// Control for the test above: same tree minus the key → field stays 0,
 	// i.e. DefaultMaxMetricsPerTenant, and nobody is over the limit.
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), strings.Replace(rootDefaultsWithCap, "max_metrics_per_tenant: 2\n", "", 1))
-	writeFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), strings.Replace(rootDefaultsWithCap, "max_metrics_per_tenant: 2\n", "", 1))
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
 
 	m, _ := loadCapFixture(t, dir)
 	cfg := m.GetConfig()
@@ -79,10 +80,10 @@ func TestWithoutTheKeyTheBuiltInCapStillApplies(t *testing.T) {
 
 func TestATenantFileCannotRaiseItsOwnCap(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
 	// Top-level key in a TENANT file: raise the ceiling for everyone, or
 	// (negative) switch truncation off.
-	writeFile(t, filepath.Join(dir, "tenant-a.yaml"), "max_metrics_per_tenant: -1\ntenants:\n  t-a:\n    cap_a: \"5\"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-a.yaml"), "max_metrics_per_tenant: -1\ntenants:\n  t-a:\n    cap_a: \"5\"\n")
 
 	m, logs := loadCapFixture(t, dir)
 	if got := m.GetConfig().MaxMetricsPerTenant; got != 2 {
@@ -95,10 +96,10 @@ func TestATenantFileCannotRaiseItsOwnCap(t *testing.T) {
 
 func TestANonCarrierPlatformFileCannotSetTheCap(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
 	// `_profiles.yaml` sorts AFTER `_defaults.yaml`; were it merged, it would win.
-	writeFile(t, filepath.Join(dir, "_profiles.yaml"), "max_metrics_per_tenant: 9999\nprofiles:\n  gold:\n    cap_a: \"7\"\n")
-	writeFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_profiles.yaml"), "max_metrics_per_tenant: 9999\nprofiles:\n  gold:\n    cap_a: \"7\"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
 
 	m, logs := loadCapFixture(t, dir)
 	if got := m.GetConfig().MaxMetricsPerTenant; got != 2 {
@@ -111,13 +112,13 @@ func TestANonCarrierPlatformFileCannotSetTheCap(t *testing.T) {
 
 func TestANestedDefaultsCapIsIgnoredLoudly(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
 	sub := filepath.Join(dir, "team-x")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(sub, "_defaults.yaml"), "defaults:\n  cap_a: 4\nmax_metrics_per_tenant: 9999\n")
-	writeFile(t, filepath.Join(sub, "tenant-x.yaml"), "tenants:\n  t-x:\n    cap_b: \"6\"\n")
+	testutil.WriteFile(t, filepath.Join(sub, "_defaults.yaml"), "defaults:\n  cap_a: 4\nmax_metrics_per_tenant: 9999\n")
+	testutil.WriteFile(t, filepath.Join(sub, "tenant-x.yaml"), "tenants:\n  t-x:\n    cap_b: \"6\"\n")
 
 	m, logs := loadCapFixture(t, dir)
 	if got := m.GetConfig().MaxMetricsPerTenant; got != 2 {
@@ -141,16 +142,16 @@ func TestANestedDefaultsCapIsIgnoredLoudly(t *testing.T) {
 // it is free and keeps PatchTenants a pure "prev with tenants patched".
 func TestTheCapSurvivesATenantOnlyReload(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), rootDefaultsWithCap)
 	tenant := filepath.Join(dir, "tenant-a.yaml")
-	writeFile(t, tenant, "tenants:\n  t-a:\n    cap_a: \"5\"\n")
+	testutil.WriteFile(t, tenant, "tenants:\n  t-a:\n    cap_a: \"5\"\n")
 
 	m, _ := loadCapFixture(t, dir)
 	if got := m.GetConfig().MaxMetricsPerTenant; got != 2 {
 		t.Fatalf("premise: MaxMetricsPerTenant after Load = %d, want 2", got)
 	}
 
-	writeFile(t, tenant, "tenants:\n  t-a:\n    cap_a: \"6\"\n")
+	testutil.WriteFile(t, tenant, "tenants:\n  t-a:\n    cap_a: \"6\"\n")
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
@@ -166,11 +167,11 @@ func TestTheCapSurvivesATenantOnlyReload(t *testing.T) {
 func TestRemovingTheKeyRestoresTheBuiltInCap(t *testing.T) {
 	dir := t.TempDir()
 	defaults := filepath.Join(dir, "_defaults.yaml")
-	writeFile(t, defaults, rootDefaultsWithCap)
-	writeFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
+	testutil.WriteFile(t, defaults, rootDefaultsWithCap)
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    cap_a: \"5\"\n")
 
 	m, _ := loadCapFixture(t, dir)
-	writeFile(t, defaults, strings.Replace(rootDefaultsWithCap, "max_metrics_per_tenant: 2\n", "", 1))
+	testutil.WriteFile(t, defaults, strings.Replace(rootDefaultsWithCap, "max_metrics_per_tenant: 2\n", "", 1))
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload: %v", err)
 	}

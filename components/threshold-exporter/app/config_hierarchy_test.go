@@ -18,20 +18,13 @@ import (
 	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
-// writeFile is a thin wrapper kept for call-site brevity (23 callers in
-// this file); delegates to the shared testutil.WriteFile.
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	testutil.WriteFile(t, path, content)
-}
-
 // TestScanDirHierarchical_FlatMode covers the degenerate case of a conf.d/
 // with no _defaults.yaml and all tenant files at the root. This should
 // behave identically to flat-mode scanDirFileHashes for tenant discovery —
 // every tenant gets an empty defaults chain.
 func TestScanDirHierarchical_FlatMode(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "tenants.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "tenants.yaml"), `tenants:
   tenant-a:
     threshold:
       cpu: 80
@@ -71,11 +64,11 @@ func TestScanDirHierarchical_FlatMode(t *testing.T) {
 // be L0-first, leaf-last.
 func TestScanDirHierarchical_FullL0toL3(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  level: L0\n")
-	writeFile(t, filepath.Join(root, "db", "_defaults.yaml"), "defaults:\n  level: L1\n")
-	writeFile(t, filepath.Join(root, "db", "mariadb", "_defaults.yaml"), "defaults:\n  level: L2\n")
-	writeFile(t, filepath.Join(root, "db", "mariadb", "prod", "_defaults.yaml"), "defaults:\n  level: L3\n")
-	writeFile(t, filepath.Join(root, "db", "mariadb", "prod", "tenant-x.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  level: L0\n")
+	testutil.WriteFile(t, filepath.Join(root, "db", "_defaults.yaml"), "defaults:\n  level: L1\n")
+	testutil.WriteFile(t, filepath.Join(root, "db", "mariadb", "_defaults.yaml"), "defaults:\n  level: L2\n")
+	testutil.WriteFile(t, filepath.Join(root, "db", "mariadb", "prod", "_defaults.yaml"), "defaults:\n  level: L3\n")
+	testutil.WriteFile(t, filepath.Join(root, "db", "mariadb", "prod", "tenant-x.yaml"), `tenants:
   tenant-x:
     threshold:
       cpu: 95
@@ -137,14 +130,14 @@ func TestScanDirHierarchical_FullL0toL3(t *testing.T) {
 func TestScanDirHierarchical_MixedMode(t *testing.T) {
 	root := t.TempDir()
 	// Flat: tenant at root, no root _defaults
-	writeFile(t, filepath.Join(root, "flat-tenant.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "flat-tenant.yaml"), `tenants:
   tenant-flat:
     threshold:
       cpu: 55
 `)
 	// Hier: tenant in db/ with db/_defaults.yaml
-	writeFile(t, filepath.Join(root, "db", "_defaults.yaml"), "defaults:\n  threshold:\n    memory: 60\n")
-	writeFile(t, filepath.Join(root, "db", "hier-tenant.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "db", "_defaults.yaml"), "defaults:\n  threshold:\n    memory: 60\n")
+	testutil.WriteFile(t, filepath.Join(root, "db", "hier-tenant.yaml"), `tenants:
   tenant-hier:
     threshold:
       cpu: 88
@@ -178,11 +171,11 @@ func TestScanDirHierarchical_MixedMode(t *testing.T) {
 // would hide a config-management bug.
 func TestScanDirHierarchical_DuplicateTenant(t *testing.T) {
 	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "a.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "a.yaml"), `tenants:
   shared-tenant:
     threshold: {cpu: 80}
 `)
-	writeFile(t, filepath.Join(root, "sub", "b.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "sub", "b.yaml"), `tenants:
   shared-tenant:
     threshold: {cpu: 99}
 `)
@@ -205,8 +198,8 @@ func TestScanDirHierarchical_DuplicateTenant(t *testing.T) {
 func TestScanDirHierarchical_HiddenDirsPruned(t *testing.T) {
 	root := t.TempDir()
 	// Decoy file inside a .git-looking dir — must not be hashed.
-	writeFile(t, filepath.Join(root, ".git", "config.yaml"), "tenants:\n  decoy: {}\n")
-	writeFile(t, filepath.Join(root, "real.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, ".git", "config.yaml"), "tenants:\n  decoy: {}\n")
+	testutil.WriteFile(t, filepath.Join(root, "real.yaml"), `tenants:
   real-tenant:
     threshold: {cpu: 50}
 `)
@@ -312,9 +305,8 @@ func TestInheritanceGraph_DefaultsToTenantsOrder(t *testing.T) {
 // What this test pins: file-symlinks must work at any depth, and
 // dir-symlinks must NOT cause double-walk or infinite loops.
 //
-// The production scanner relies on this behavior but never asserts it.
-// Per Gemini R3 #1: invariant under-test → future Go stdlib change could
-// silently regress. This test nails it down.
+// The production scanner relies on this behavior but never asserts it, so a
+// change in the walk (or in the Go stdlib under it) would regress silently.
 //
 // ⚠️ It is ONE cold scan: it pins what the layout ENUMERATES, not whether a
 // `..data` swap is DETECTED on the next tick — reading it as the latter
@@ -340,15 +332,15 @@ func TestScanDirHierarchical_K8sSymlinkLayout(t *testing.T) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatalf("mkdir root: %v", err)
 	}
-	writeFile(t, filepath.Join(backing, "_defaults.yaml"), `defaults:
+	testutil.WriteFile(t, filepath.Join(backing, "_defaults.yaml"), `defaults:
   level: L0
 `)
-	writeFile(t, filepath.Join(backing, "tenant-a.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(backing, "tenant-a.yaml"), `tenants:
   tenant-a:
     threshold:
       cpu: 90
 `)
-	writeFile(t, filepath.Join(backing, "nested-only.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(backing, "nested-only.yaml"), `tenants:
   nested-only:
     threshold:
       cpu: 95
@@ -435,9 +427,9 @@ func TestScanDirHierarchical_K8sSymlinkLayout(t *testing.T) {
 // `da_config_parse_failure_total{file_basename=...}` is incremented
 // so ops can alert on persistently broken tenant files.
 //
-// Per Gemini R3 #3: per-file error-skip already exists in scanner
-// (config_hierarchy.go yaml.Unmarshal warn+return nil). This test nails
-// the behavior down AND exposes the observability hook.
+// The tree scan skips a tenant file it cannot parse and goes on, and counts
+// it through its config.ScanObserver (configMetrics.IncParseFailure); this
+// test pins both.
 func TestScanDirHierarchical_MixedValidInvalid(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -448,19 +440,19 @@ func TestScanDirHierarchical_MixedValidInvalid(t *testing.T) {
 	fresh, _ := freshMetrics(t)
 
 	// Valid sibling — must survive the broken neighbor.
-	writeFile(t, filepath.Join(root, "team-a", "t-good.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "team-a", "t-good.yaml"), `tenants:
   t-good:
     threshold:
       cpu: 80
 `)
 
 	// Poison pill — unclosed brace, YAML parser will error.
-	writeFile(t, filepath.Join(root, "team-a", "broken.yaml"),
+	testutil.WriteFile(t, filepath.Join(root, "team-a", "broken.yaml"),
 		"tenants:\n  broken-tenant:\n    threshold: {unclosed\n")
 
 	// Second valid sibling in a different directory — broken.yaml in
 	// team-a must not bleed into team-b scanning.
-	writeFile(t, filepath.Join(root, "team-b", "t-ok.yaml"), `tenants:
+	testutil.WriteFile(t, filepath.Join(root, "team-b", "t-ok.yaml"), `tenants:
   t-ok:
     threshold:
       cpu: 70
@@ -536,13 +528,13 @@ func TestRecomputeMergedHash_DefaultsParseFailureEmitsErrorAndMetric(t *testing.
 	testLogger, logBuf := newTestLogger()
 
 	// Poison-pill root _defaults.yaml.
-	writeFile(t, filepath.Join(root, "_defaults.yaml"),
+	testutil.WriteFile(t, filepath.Join(root, "_defaults.yaml"),
 		"defaults:\n  mysql_connections: {unclosed-brace\n")
 
 	// Two valid tenants that both depend on the broken root defaults.
-	writeFile(t, filepath.Join(root, "team-a", "t-a.yaml"),
+	testutil.WriteFile(t, filepath.Join(root, "team-a", "t-a.yaml"),
 		"tenants:\n  t-a:\n    threshold:\n      cpu: 80\n")
-	writeFile(t, filepath.Join(root, "team-b", "t-b.yaml"),
+	testutil.WriteFile(t, filepath.Join(root, "team-b", "t-b.yaml"),
 		"tenants:\n  t-b:\n    threshold:\n      cpu: 70\n")
 
 	mgr := NewConfigManager(root)

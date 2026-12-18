@@ -16,7 +16,7 @@
     "`severities` is config.ThresholdSeverities(); `trim_code_points` is every character",
     "Go's strings.TrimSpace trims (JavaScript's trim() and Python's strip() trim other sets).",
     "⛔ Never hand-edit those columns: add a row with only `value`, then run",
-    "`DA_REGEN_THRESHOLD_VALUE_MATRIX=1 go test ./pkg/config -run TestThresholdValueMatrix`",
+    "`UPDATE_GOLDEN=1 go test ./pkg/config -run TestThresholdValueMatrix`",
     "in components/threshold-exporter/app, which writes them from Go.",
     "Four readers are held to it. Go: pkg/config/threshold_value_parity_test.go (the file",
     "says what Go says; the row resolvers, custom alerts and the subtree overlay agree) and",

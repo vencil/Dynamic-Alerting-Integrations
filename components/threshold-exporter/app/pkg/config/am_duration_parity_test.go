@@ -8,7 +8,7 @@ package config
 // pinned in this module's go.mod. The matrix's `am_*` columns are what that
 // function says about each `value`; nobody types them by hand:
 //
-//	DA_REGEN_AM_DURATION_MATRIX=1 go test ./pkg/config -run TestAMDurationMatrix
+//	UPDATE_GOLDEN=1 go test ./pkg/config -run TestAMDurationMatrix
 //
 // rewrites them from the rows' `value`s (add a sample by adding a row with
 // only `value`, then regenerate). Without the variable the test asserts the
@@ -28,6 +28,8 @@ import (
 	"time"
 
 	"github.com/prometheus/common/model"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 type amDurationRow struct {
@@ -114,7 +116,7 @@ func TestAMDurationMatrix(t *testing.T) {
 		t.Fatal("matrix has no rows — a vacuous table passes nothing")
 	}
 
-	if os.Getenv("DA_REGEN_AM_DURATION_MATRIX") == "1" {
+	if testutil.UpdateGolden() {
 		for i, r := range m.Rows {
 			m.Rows[i] = amVerdict(r.Value)
 		}
@@ -125,7 +127,6 @@ func TestAMDurationMatrix(t *testing.T) {
 
 	seen := map[string]bool{}
 	for _, r := range m.Rows {
-		r := r
 		if seen[r.Value] {
 			t.Errorf("duplicate row %q", r.Value)
 		}
@@ -136,7 +137,7 @@ func TestAMDurationMatrix(t *testing.T) {
 			wantJSON, _ := json.Marshal(want)
 			if !bytes.Equal(gotJSON, wantJSON) {
 				t.Fatalf("matrix row is not what model.ParseDuration says (regenerate with "+
-					"DA_REGEN_AM_DURATION_MATRIX=1):\n  file: %s\n  go:   %s", gotJSON, wantJSON)
+					"UPDATE_GOLDEN=1):\n  file: %s\n  go:   %s", gotJSON, wantJSON)
 			}
 			// The exporter's clamp takes exactly what Alertmanager takes:
 			// an invalid value is dropped ("", WARN), a valid one renders.

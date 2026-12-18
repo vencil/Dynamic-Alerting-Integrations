@@ -10,15 +10,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 func TestLoad_WarnsCriticalTierDimensionBaseInBothModes(t *testing.T) {
 	t.Parallel()
 	const root = "defaults:\n  app_load: 10\ndimensions:\n  app_load_critical: [db]\n"
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), root)
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), root)
 	single := filepath.Join(t.TempDir(), "config.yaml")
-	writeFile(t, single, root)
+	testutil.WriteFile(t, single, root)
 	for name, path := range map[string]string{"directory": dir, "single file": single} {
 		var buf bytes.Buffer
 		m := NewConfigManager(path)

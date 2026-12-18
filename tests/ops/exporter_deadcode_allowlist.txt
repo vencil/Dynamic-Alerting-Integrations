@@ -84,17 +84,17 @@ pkg/strictquery removed.read
 [testutil] internal/testutil: helpers only _test.go files import
 internal/testutil AgeSymlink
 internal/testutil CapacitySize
-internal/testutil MkTempYAML
+internal/testutil MapFSCopy
 internal/testutil RepetitionShard
 internal/testutil RunUnprivileged
 internal/testutil SetSymlinkMtime
 internal/testutil SkipOrFail
+internal/testutil UpdateGolden
 internal/testutil WriteFile
 internal/testutil WriteFileMode
 internal/testutil WriteFilePathMode
 internal/testutil WriteHierarchicalTree
 internal/testutil WriteTree
-internal/testutil WriteYAML
 internal/testutil WriteYAMLBytes
 internal/testutil hierTenantDir
 internal/testutil repetitionCounts.next

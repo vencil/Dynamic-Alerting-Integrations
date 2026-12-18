@@ -20,6 +20,8 @@ func TestAnalyzeExpr_PortablePromQL(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			d, vmOnly, err := AnalyzeExpr(tc.expr)
 			if err != nil {
 				t.Fatalf("AnalyzeExpr error: %v", err)
@@ -51,6 +53,8 @@ func TestAnalyzeExpr_VMOnlyDialect(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			d, vmOnly, err := AnalyzeExpr(tc.expr)
 			if err != nil {
 				t.Fatalf("AnalyzeExpr error: %v", err)
@@ -239,6 +243,8 @@ func TestIsVMOnlyFunction_CaseInsensitive(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := IsVMOnlyFunction(tc.name); got != tc.want {
 				t.Errorf("IsVMOnlyFunction(%q) = %v, want %v", tc.name, got, tc.want)
 			}

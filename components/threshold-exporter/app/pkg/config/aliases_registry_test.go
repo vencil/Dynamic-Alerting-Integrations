@@ -125,6 +125,8 @@ func TestLegacySpellingForIsCanonicalKeyForsInverse(t *testing.T) {
 			{"dimensional", legacy + `{env="prod"}`, canonical + `{env="prod"}`},
 		} {
 			t.Run(shape.name+"/"+legacy, func(t *testing.T) {
+				t.Parallel()
+
 				gotCanon, wasAlias := CanonicalKeyFor(shape.l)
 				if !wasAlias || gotCanon != shape.c {
 					t.Fatalf("CanonicalKeyFor(%q) = %q,%v; want %q,true", shape.l, gotCanon, wasAlias, shape.c)

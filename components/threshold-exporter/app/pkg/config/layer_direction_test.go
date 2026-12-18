@@ -465,7 +465,7 @@ func readLayerUpwardEdges(t *testing.T, path string) map[string]bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fh.Close()
+	defer func() { _ = fh.Close() }()
 	out := map[string]bool{}
 	prev := ""
 	sc := bufio.NewScanner(fh)

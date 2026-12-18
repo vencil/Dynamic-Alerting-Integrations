@@ -37,6 +37,8 @@ func verdictBenchTree(b *testing.B) string {
 }
 
 func benchScanVerdict(b *testing.B, cached bool) {
+	b.Helper()
+
 	dir := verdictBenchTree(b)
 	discard := log.New(io.Discard, "", 0)
 	if _, err := ScanDirTree(dir, nil, nil, discard); err != nil {

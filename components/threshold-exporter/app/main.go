@@ -12,9 +12,7 @@ package main
 //                        shutdown the HTTP server with a 15s budget
 //
 // HTTP handlers live in handlers.go (read-only API) and
-// handler_simulate.go (POST /api/v1/tenants/simulate). resolveConfigPath
-// stays here because main_test.go binds to it directly via global
-// configDir / configPath.
+// handler_simulate.go (POST /api/v1/tenants/simulate).
 
 import (
 	"context"
@@ -210,23 +208,28 @@ func runUntilSignal(server *http.Server, stopCh chan struct{}, manager *ConfigMa
 	log.Println("Server stopped")
 }
 
-// resolveConfigPath determines the config path based on flags and auto-detection.
-// Priority: -config-dir > -config > auto-detect default paths.
-//
-// Reads package-level configDir / configPath globals — pinned by
-// main_test.go's resolveConfigPath unit tests, do not change shape.
+// Default config locations, used when neither -config-dir nor -config
+// (nor CONFIG_DIR / CONFIG_PATH) is given.
+const (
+	defaultConfigDir  = "/etc/threshold-exporter/conf.d"
+	defaultConfigFile = "/etc/threshold-exporter/config.yaml"
+)
+
+// resolveConfigPath determines the config path from the -config-dir /
+// -config flags (after loadEnvOverrides) and the default locations.
 func resolveConfigPath() string {
-	if configDir != "" {
-		return configDir
-	}
-	if configPath != "" {
-		return configPath
-	}
+	return pickConfigPath(configDir, configPath, defaultConfigDir, defaultConfigFile)
+}
 
-	// Auto-detect: check if default directory exists, otherwise fall back to file
-	defaultDir := "/etc/threshold-exporter/conf.d"
-	defaultFile := "/etc/threshold-exporter/config.yaml"
-
+// pickConfigPath is resolveConfigPath's rule, with its inputs as parameters:
+// dir > file > defaultDir when it exists as a directory > defaultFile.
+func pickConfigPath(dir, file, defaultDir, defaultFile string) string {
+	if dir != "" {
+		return dir
+	}
+	if file != "" {
+		return file
+	}
 	if info, err := os.Stat(defaultDir); err == nil && info.IsDir() {
 		log.Printf("Auto-detected config directory: %s", defaultDir)
 		return defaultDir

@@ -39,6 +39,8 @@ func one(n int, limit int) CheckInput {
 // a tenant whose merge carries many keys the exporter does not serve (a
 // subtree default the root does not declare) is judged on its rows.
 func TestCheckCardinality_CountsPredictedRowsNotEffectiveKeys(t *testing.T) {
+	t.Parallel()
+
 	in := one(1, 2)
 	for i := 0; i < 50; i++ {
 		in.EffectiveConfigs["t1"]["undeclared_"+strings.Repeat("x", i+1)] = 100
@@ -55,6 +57,8 @@ func TestCheckCardinality_CountsPredictedRowsNotEffectiveKeys(t *testing.T) {
 }
 
 func TestCheckCardinality_TenantWithoutPredictionCountsZero(t *testing.T) {
+	t.Parallel()
+
 	in := CheckInput{
 		EffectiveConfigs: map[string]map[string]any{"t1": {"m": 1}},
 		CardinalityLimit: 1,
@@ -65,6 +69,8 @@ func TestCheckCardinality_TenantWithoutPredictionCountsZero(t *testing.T) {
 }
 
 func TestCheckCardinality_OutOfScopeTenantIsNotReported(t *testing.T) {
+	t.Parallel()
+
 	in := one(0, 10)
 	in.PredictedRowCounts["elsewhere"] = 500
 	if got := checkCardinality(in); len(got) != 0 {
@@ -75,6 +81,8 @@ func TestCheckCardinality_OutOfScopeTenantIsNotReported(t *testing.T) {
 // --- checkCardinality dispatch -------------------------------------
 
 func TestCheckCardinality_NoOpWhenLimitZero(t *testing.T) {
+	t.Parallel()
+
 	got := checkCardinality(one(5000, 0)) // CardinalityLimit=0 → check disabled
 	if len(got) != 0 {
 		t.Errorf("got %d findings with CardinalityLimit=0, want 0 (check disabled)", len(got))
@@ -82,6 +90,8 @@ func TestCheckCardinality_NoOpWhenLimitZero(t *testing.T) {
 }
 
 func TestCheckCardinality_NoOpWhenLimitNegative(t *testing.T) {
+	t.Parallel()
+
 	got := checkCardinality(CheckInput{
 		EffectiveConfigs:   tenantsOf("t1"),
 		PredictedRowCounts: map[string]int{"t1": 100},
@@ -93,6 +103,8 @@ func TestCheckCardinality_NoOpWhenLimitNegative(t *testing.T) {
 }
 
 func TestCheckCardinality_BelowWarnFloorIsClean(t *testing.T) {
+	t.Parallel()
+
 	// Limit=100, ratio=0.8 → warn floor = 80. 50 metrics is well
 	// below; expect zero findings.
 	got := checkCardinality(CheckInput{
@@ -106,6 +118,8 @@ func TestCheckCardinality_BelowWarnFloorIsClean(t *testing.T) {
 }
 
 func TestCheckCardinality_AboveWarnFloorEmitsWarn(t *testing.T) {
+	t.Parallel()
+
 	// Limit=100, ratio=0.8 → warn floor=80. 90 metrics should warn.
 	got := checkCardinality(CheckInput{
 		EffectiveConfigs:   tenantsOf("t1"),
@@ -127,6 +141,8 @@ func TestCheckCardinality_AboveWarnFloorEmitsWarn(t *testing.T) {
 }
 
 func TestCheckCardinality_AboveLimitEmitsError(t *testing.T) {
+	t.Parallel()
+
 	got := checkCardinality(CheckInput{
 		EffectiveConfigs:   tenantsOf("t1"),
 		PredictedRowCounts: map[string]int{"t1": 101},
@@ -147,6 +163,8 @@ func TestCheckCardinality_AboveLimitEmitsError(t *testing.T) {
 }
 
 func TestCheckCardinality_ExactlyAtLimitIsCleanWarn(t *testing.T) {
+	t.Parallel()
+
 	// Boundary: count == limit. The error fires only when count >
 	// limit (strict), so count == limit emits a WARN (still above
 	// the warn floor 80) but not an error.
@@ -164,6 +182,8 @@ func TestCheckCardinality_ExactlyAtLimitIsCleanWarn(t *testing.T) {
 }
 
 func TestCheckCardinality_DefaultWarnRatioIs80(t *testing.T) {
+	t.Parallel()
+
 	// Limit=10, no explicit ratio → default 0.8 → floor 8.
 	// 8 metrics: at floor → no warn (warn fires at strictly >).
 	// 9 metrics: above floor → warn fires.
@@ -182,6 +202,8 @@ func TestCheckCardinality_DefaultWarnRatioIs80(t *testing.T) {
 }
 
 func TestCheckCardinality_CustomWarnRatio(t *testing.T) {
+	t.Parallel()
+
 	// Custom ratio 0.5 → floor 50 with limit 100. 60 metrics should
 	// emit a warning even though 60 < 80 (the default floor).
 	got := checkCardinality(CheckInput{
@@ -196,6 +218,8 @@ func TestCheckCardinality_CustomWarnRatio(t *testing.T) {
 }
 
 func TestCheckCardinality_RatioOutOfRangeFallsBackToDefault(t *testing.T) {
+	t.Parallel()
+
 	cases := []float64{-0.1, 0, 1.1, 99}
 	for _, ratio := range cases {
 		got := checkCardinality(CheckInput{
@@ -212,6 +236,8 @@ func TestCheckCardinality_RatioOutOfRangeFallsBackToDefault(t *testing.T) {
 }
 
 func TestCheckCardinality_RatioOne_DisablesWarnTier(t *testing.T) {
+	t.Parallel()
+
 	// Ratio = 1.0 means warn floor == limit → only counts strictly
 	// above limit ever fire (as errors). So 99/100 emits zero
 	// findings even though it's "almost full".
@@ -239,6 +265,8 @@ func TestCheckCardinality_RatioOne_DisablesWarnTier(t *testing.T) {
 // --- multi-tenant + integration ------------------------------------
 
 func TestCheckCardinality_PerTenantIndependence(t *testing.T) {
+	t.Parallel()
+
 	got := checkCardinality(CheckInput{
 		EffectiveConfigs: tenantsOf("safe", "warned", "errored"),
 		PredictedRowCounts: map[string]int{
@@ -267,6 +295,8 @@ func TestCheckCardinality_PerTenantIndependence(t *testing.T) {
 }
 
 func TestCheckCardinality_IntegratesWithCheckDefaultsImpact(t *testing.T) {
+	t.Parallel()
+
 	// Run via the public entry point to confirm the dispatch wires
 	// correctly + cardinality errors drop the tenant from
 	// PassedTenantCount (per run.go's failingTenants map).
@@ -291,6 +321,8 @@ func TestCheckCardinality_IntegratesWithCheckDefaultsImpact(t *testing.T) {
 // --- percentOf utility ---------------------------------------------
 
 func TestPercentOf_HappyPath(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct{ count, limit, want int }{
 		{0, 100, 0},
 		{50, 100, 50},
@@ -306,6 +338,8 @@ func TestPercentOf_HappyPath(t *testing.T) {
 }
 
 func TestPercentOf_ZeroLimitIsSafe(t *testing.T) {
+	t.Parallel()
+
 	// Defensive zero-divide guard — we don't expect callers to ever
 	// hit this (checkCardinality returns early when limit ≤ 0), but
 	// a panic in a Sprintf path would take down the whole report.
@@ -317,6 +351,8 @@ func TestPercentOf_ZeroLimitIsSafe(t *testing.T) {
 // The limit is a budget; whether the exporter truncates is its own
 // cap's call (ExporterRowCap), and the finding says which.
 func TestCheckCardinality_SaysWhetherTheExporterTruncates(t *testing.T) {
+	t.Parallel()
+
 	for _, tc := range []struct {
 		name               string
 		count, limit, xcap int
@@ -344,6 +380,8 @@ func TestCheckCardinality_SaysWhetherTheExporterTruncates(t *testing.T) {
 			"exceeds the per-tenant cardinality limit of 50", "max_metrics_per_tenant"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			in := one(tc.count, tc.limit)
 			in.ExporterRowCap = tc.xcap
 			got := checkCardinality(in)
@@ -360,6 +398,8 @@ func TestCheckCardinality_SaysWhetherTheExporterTruncates(t *testing.T) {
 // A raised limit with the count within the exporter's cap and below the warn
 // floor is no finding: the budget's rules, as before.
 func TestCheckCardinality_RaisedLimitWithinTheExportersCapIsClean(t *testing.T) {
+	t.Parallel()
+
 	in := one(100, 1000)
 	in.ExporterRowCap = 500
 	if got := checkCardinality(in); len(got) != 0 {

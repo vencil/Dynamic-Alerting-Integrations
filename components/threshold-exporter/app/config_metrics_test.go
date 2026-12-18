@@ -389,30 +389,25 @@ func TestSetLastReloadComplete_StoresUnixSeconds(t *testing.T) {
 	}
 }
 
-// TestSetLastScanComplete_MonotonicAdvance verifies that successive Set
-// calls move the gauge forward. The e2e harness depends on this — anchor
-// T1 must advance after every successful scan so the harness can detect
-// "scan completed since T0" by sampling the gauge.
-//
-// It asserts deltas / monotonic advance, not exact absolute
-// timing. Two `time.Now().Unix()` values across a 10ms sleep can be
-// equal IF the sleep happens to span no second boundary, so the
-// assertion is `>=` not `>`.
+// TestSetLastScanComplete_MonotonicAdvance verifies that a later Set moves
+// the gauge forward to the later instant. The e2e harness depends on this —
+// anchor T1 must advance after every successful scan so the harness can
+// detect "scan completed since T0" by sampling the gauge. The instants are
+// fixed and a second apart, so a gauge that kept the first value fails.
 func TestSetLastScanComplete_MonotonicAdvance(t *testing.T) {
 	t.Parallel()
 	fresh, _ := freshMetrics(t)
 
-	t1 := time.Now()
+	t1 := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 	fresh.SetLastScanComplete(t1)
 	got1 := testutil.ToFloat64(fresh.LastScanComplete)
 
-	time.Sleep(10 * time.Millisecond)
-	t2 := time.Now()
+	t2 := t1.Add(time.Second)
 	fresh.SetLastScanComplete(t2)
 	got2 := testutil.ToFloat64(fresh.LastScanComplete)
 
-	if got2 < got1 {
-		t.Errorf("expected monotonic advance: t1=%v t2=%v gauge1=%v gauge2=%v", t1.Unix(), t2.Unix(), got1, got2)
+	if int64(got1) != t1.Unix() || int64(got2) != t2.Unix() {
+		t.Errorf("gauge after two Sets = %v, %v; want %d, %d", got1, got2, t1.Unix(), t2.Unix())
 	}
 }
 

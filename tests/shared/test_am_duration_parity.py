@@ -77,7 +77,7 @@ def test_matrix_is_written_by_go_and_names_the_go_mod_version():
     rows = m["rows"]
     assert rows, "a vacuous table passes nothing"
     assert all({"value", "am_valid"} <= set(r) for r in rows), (
-        "a row without Go's verdict: regenerate with DA_REGEN_AM_DURATION_MATRIX=1")
+        "a row without Go's verdict: regenerate with UPDATE_GOLDEN=1")
     assert all(("am_ns" in r) == r["am_valid"] == ("am_error" not in r) for r in rows)
     values = [r["value"] for r in rows]
     assert len(values) == len(set(values))

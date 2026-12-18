@@ -2,19 +2,18 @@ package main
 
 // The fixture SHAPE matrix.
 //
-// ⛔ WHY SHAPE AND NOT MORE VALUES. Every round of this ticket had "boundary"
-// tests, and every round a reviewer found a defect anyway. Looking back at the
-// 25 findings, the boundaries those tests enumerated were VALUE variations —
-// disable, a schedule, an inline severity, an expiry — while the defects lived
-// in SHAPE: one level deeper, no root defaults file at all, two tenants under
-// one subtree, the key declared at the middle level instead of the top. A
-// single-level fixture with one tenant and a root `_defaults.yaml` cannot see
-// any of those, and that was the fixture almost every test used.
+// ⛔ WHY SHAPE AND NOT MORE VALUES. Boundary tests that vary VALUES —
+// disable, a schedule, an inline severity, an expiry — miss the defects that
+// live in SHAPE: one level deeper, no root defaults file at all, two tenants
+// under one subtree, the key declared at the middle level instead of the top.
+// A single-level fixture with one tenant and a root `_defaults.yaml` cannot
+// see any of those.
 //
-// So this file enumerates the shape space — 3 depths x {root defaults, none} x
-// 4 declaration patterns x {tenant authors, does not} x {1, 2} tenants per
-// level = 96 subtests — and asserts ONE property over all of it, the ticket's
-// own contract stated generically:
+// So this file enumerates the shape space — depths x {root defaults, none} x
+// declaration patterns x {tenant authors, does not} x tenants per level, one
+// subtest per combination (the loops in TestThePlanesAgreeOrTheReportSaysWhy
+// are the list) — and asserts ONE property over all of it, the subtree
+// overlay's contract stated generically:
 //
 //	for every tenant and every key: either the two planes agree on the value,
 //	or something NAMES the disagreement — the divergence report, or a WARN
@@ -27,13 +26,12 @@ package main
 // ⛔ WHAT THIS MATRIX DOES NOT COVER, stated because a reader will assume it
 // does: every shape here is a cold `Load()`. It never reloads,
 // so no defect on the reload fast path is visible to it — reverting the
-// orphan-value fix in `config.PatchTenants` leaves all 96 subtests green. That half
+// orphan-value fix in `config.PatchTenants` leaves every subtest green. That half
 // is `config_incremental_differential_test.go`'s job.
 //
-// ⚠️ THE WARN CHANNEL IS NOT A LOOPHOLE ADDED TO GET TO GREEN, and the order
-// matters: the property was written with the report as its only escape hatch,
-// it failed 24 of the 96 shapes, and only then was each failure MEASURED. All 24
-// were one shape — a tree with no root `_defaults.yaml` (`cfg.Defaults` empty,
+// ⚠️ THE WARN CHANNEL IS NOT A LOOPHOLE ADDED TO GET TO GREEN. With the report
+// as the only escape hatch, the shapes that fail are all one shape — a tree
+// with no root `_defaults.yaml` (`cfg.Defaults` empty,
 // which is also the state a tree lands in when its root defaults file fails to
 // parse) where a tenant authors a key nothing declares. `resolveBaseRows`
 // walks `cfg.Defaults`, so no row is built; `/effective` renders the authored
