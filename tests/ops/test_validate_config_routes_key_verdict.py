@@ -98,7 +98,7 @@ def test_a_profile_key_no_reader_reads_is_an_error_on_the_profile(tmp_path):
     assert _key_lines(r) == ["_profiles.yaml: error: unread `_unknown_thing` (unregistered) — tenant(s) ta"]
 
 
-_PROFILE_KEYS = ("profiles:\n  p1:\n    _unknown_thing: bad\n    _namespaces: [x]\n"
+_PROFILE_KEYS = ("profiles:\n  p1:\n    _unknown_thing: bad\n    _routing_migrated: active\n"
                  "    _profile: p2\n    _metadata: {owner: t}\n    _silent_mode: warning\n"
                  "  p2:\n    mysql_connection_usage_percent: 70\n")
 
@@ -106,7 +106,7 @@ _PROFILE_KEYS = ("profiles:\n  p1:\n    _unknown_thing: bad\n    _namespaces: [x
 @pytest.mark.parametrize("text", [
     pytest.param("tenants:\n  ta:\n    mysql_connection_usage_percent: 70\n", id="unbound"),
     pytest.param("tenants:\n  ta:\n    _profile: p1\n", id="bound"),
-    pytest.param("tenants:\n  ta:\n    _profile: p1\n    _namespaces: [own]\n", id="shadowed"),
+    pytest.param("tenants:\n  ta:\n    _profile: p1\n    _routing_migrated: active\n", id="shadowed"),
 ])
 def test_a_profile_key_is_judged_from_the_profile_layer_bound_or_not(tmp_path, text):
     """#3042: a `_` key no reader reads in a profile is reported on the
@@ -120,8 +120,8 @@ def test_a_profile_key_is_judged_from_the_profile_layer_bound_or_not(tmp_path, t
     who = "tenant(s) ta" if "_profile: p1" in text else "no tenant"
     got = [d for d in _key_lines(r) if d.startswith("_profiles.yaml:")]
     assert got == [
-        f"_profiles.yaml: error: unread `_namespaces` (not_read_in_profile) — {who}",
         f"_profiles.yaml: error: unread `_profile` (not_read_in_profile) — {who}",
+        f"_profiles.yaml: error: unread `_routing_migrated` (not_read_in_profile) — {who}",
         f"_profiles.yaml: error: unread `_unknown_thing` (unregistered) — {who}",
         # p2 is bound by no tenant: its threshold key is not judged (#3395).
         "_profiles.yaml: notice: profile_not_judged `mysql_connection_usage_percent` (profile_unbound) — no tenant",
@@ -230,15 +230,15 @@ def test_a_clean_nested_tree_passes_without_a_flat_read_caveat(tmp_path):
 
 
 def test_a_rule_naming_a_profile_key_no_tenant_gets_does_not_count(tmp_path):
-    """Policy-as-Code reads a tenant's view: a rule naming `_namespaces` reads
+    """Policy-as-Code reads a tenant's view: a rule naming `_routing_migrated` reads
     nothing from a profile no tenant binds, so the key is still reported."""
-    defaults = _DEFAULTS + ("_policies:\n  - {name: ns, target: _namespaces, operator: required,"
+    defaults = _DEFAULTS + ("_policies:\n  - {name: ns, target: _routing_migrated, operator: required,"
                             " severity: error}\n")
     r = vc.check_routes(_tree(tmp_path, {
         "_defaults.yaml": defaults,
-        "_profiles.yaml": "profiles:\n  p1:\n    _namespaces: [x]\n",
+        "_profiles.yaml": "profiles:\n  p1:\n    _routing_migrated: active\n",
         "ta.yaml": "tenants:\n  ta:\n    mysql_connection_usage_percent: 70\n"}))
-    assert "_profiles.yaml: error: unread `_namespaces` (not_read_in_profile) — no tenant" in _key_lines(r), r
+    assert "_profiles.yaml: error: unread `_routing_migrated` (not_read_in_profile) — no tenant" in _key_lines(r), r
 
 
 def test_the_exporters_key_checks_are_printed_from_their_fields(tmp_path):

@@ -352,7 +352,7 @@ func admissionMetrics(results []fedpolicy.AdmissionResult) []string {
 func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantID := handler.PathID(r)
-		subset, err := readFederationSubset(d, tenantID)
+		subset, err := readFederationSubset(r.Context(), d, tenantID)
 		switch {
 		case errors.Is(err, confd.ErrAmbiguousTenantFile):
 			// #1698: two files under _federation/ claim this tenant. Same
@@ -488,14 +488,14 @@ var ErrUnaddressableTenantID = errors.New("unaddressable tenant id: cannot name 
 // unreachable over HTTP, no test drives it through the handler, and
 // changing the status code at policy.go's GetTenantFederation would
 // turn nothing red.
-func readFederationSubset(d *handler.Deps, tenantID string) (*fedpolicy.Subset, error) {
+func readFederationSubset(ctx context.Context, d *handler.Deps, tenantID string) (*fedpolicy.Subset, error) {
 	if !confd.IsAddressableTenantID(tenantID) {
 		return nil, fmt.Errorf("%w: %q", ErrUnaddressableTenantID, tenantID)
 	}
 	if d.State == nil {
 		return nil, errors.New("tenant-api state store is not configured")
 	}
-	data, ok, err := d.State.Get(context.Background(), statestore.SubsetKey(tenantID))
+	data, ok, err := d.State.Get(ctx, statestore.SubsetKey(tenantID))
 	if err != nil {
 		return nil, err
 	}

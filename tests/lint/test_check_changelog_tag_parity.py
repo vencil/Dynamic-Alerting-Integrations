@@ -10,6 +10,7 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts" / "tools" / "lint"))
 sys.path.insert(0, str(REPO / "scripts" / "tools"))
 import check_changelog_tag_parity as ctp  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 V = lambda s: tuple(int(x) for x in s.lstrip("v").split("."))  # noqa: E731
 D = "2026-01-01"
@@ -31,8 +32,8 @@ def test_headings_read_release_headings_and_their_dates():
     text = ("## [Unreleased]\n\n## [v2.1.0] — x (2026-01-02)\n### Added\n"
             "## [v2.0.0] - y\n  ## [v9.9.9] indented is not a heading (2026-01-01)\n")
     assert ctp.headings(text, "A.md") == [
-        ctp.Heading(V("2.1.0"), "2026-01-02", "A.md"),
-        ctp.Heading(V("2.0.0"), None, "A.md"),
+        ctp.Heading(V("2.1.0"), "2026-01-02", "A.md", "## [v2.1.0] — x (2026-01-02)"),
+        ctp.Heading(V("2.0.0"), None, "A.md", "## [v2.0.0] - y"),
     ]
 
 
@@ -49,85 +50,88 @@ def test_final_tags_drop_prereleases_and_line_tags():
 
 def test_equal_sets_and_dates_have_no_finding():
     f = ctp.compare([H("2.1.0"), H("1.0.0", source="CHANGELOG-archive.md")],
-                    T("1.0.0", "2.1.0"), {})
+                    T("1.0.0", "2.1.0"))
     assert not f.always() and not f.on_change()
 
 
 def test_more_tags_than_headings_names_the_tag():
-    f = ctp.compare([H("2.9.0"), H("2.0.0")], T("2.0.0", "2.9.0", "2.9.1"), {})
+    f = ctp.compare([H("2.9.0"), H("2.0.0")], T("2.0.0", "2.9.0", "2.9.1"))
     assert f.missing_heading == [V("2.9.1")] and f.missing_tag == []
 
 
 def test_an_archive_tag_needs_a_heading_too():
     """No floor at the main file's oldest heading any more (#4396)."""
-    f = ctp.compare([H("2.0.0")], T("1.0.1", "2.0.0"), {})
+    f = ctp.compare([H("2.0.0")], T("1.0.1", "2.0.0"))
     assert f.missing_heading == [V("1.0.1")]
 
 
 def test_more_headings_than_tags_names_the_heading():
-    f = ctp.compare([H("2.2.0"), H("2.1.0"), H("2.0.0")], T("2.0.0", "2.2.0"), {})
+    f = ctp.compare([H("2.2.0"), H("2.1.0"), H("2.0.0")], T("2.0.0", "2.2.0"))
     assert f.missing_tag == [V("2.1.0")] and f.always()
 
 
 def test_the_newest_heading_may_wait_for_its_tag():
     """The CHANGELOG is distilled before the tag is pushed (vibe-release)."""
-    f = ctp.compare([H("2.10.0", "2099-01-01"), H("2.9.0")], T("2.9.0"), {})
+    f = ctp.compare([H("2.10.0", "2099-01-01"), H("2.9.0")], T("2.9.0"))
     assert not f.always() and not f.on_change()
 
 
 def test_the_newest_heading_below_a_tag_is_not_excused():
-    f = ctp.compare([H("2.5.0"), H("2.0.0")], T("2.0.0", "2.6.0"), {})
+    f = ctp.compare([H("2.5.0"), H("2.0.0")], T("2.0.0", "2.6.0"))
     assert V("2.5.0") in f.missing_tag
 
 
 def test_versions_compare_numerically_not_as_text():
-    f = ctp.compare([H("2.10.0"), H("2.9.0")], T("2.9.0", "2.10.0"), {})
+    f = ctp.compare([H("2.10.0"), H("2.9.0")], T("2.9.0", "2.10.0"))
     assert not f.always() and not f.on_change()
 
 
 def test_a_wrong_date_is_named_with_the_tag_date():
-    f = ctp.compare([H("2.9.0", "2026-06-06")], T(("2.9.0", "2026-06-09")), {})
+    f = ctp.compare([H("2.9.0", "2026-06-06")], T(("2.9.0", "2026-06-09")))
     assert [(h.version, h.date, day) for h, day in f.wrong_date] == \
         [(V("2.9.0"), "2026-06-06", "2026-06-09")]
 
 
 def test_a_tagged_heading_without_a_date_is_a_wrong_date():
-    f = ctp.compare([H("2.9.0", None)], T("2.9.0"), {})
+    f = ctp.compare([H("2.9.0", None)], T("2.9.0"))
     assert len(f.wrong_date) == 1
 
 
 def test_a_version_in_both_files_is_a_duplicate():
-    f = ctp.compare([H("2.0.0"), H("2.0.0", source="CHANGELOG-archive.md")], T("2.0.0"), {})
+    f = ctp.compare([H("2.0.0"), H("2.0.0", source="CHANGELOG-archive.md")], T("2.0.0"))
     assert f.duplicate == [V("2.0.0")] and f.always()
 
 
-def test_an_excepted_untagged_heading_passes():
-    f = ctp.compare([H("1.0.0"), H("0.13.0")], T("1.0.0"), {V("0.13.0"): "never tagged"})
-    assert not f.always()
+def test_an_excused_untagged_heading_passes():
+    asked = []
+    f = ctp.compare([H("1.0.0"), H("0.13.0")], T("1.0.0"),
+                    lambda h: asked.append(h.version) or h.version == V("0.13.0"))
+    assert not f.always() and f.missing_tag == []
+    assert asked == [V("0.13.0")]  # only an untagged heading is asked about
 
 
-@pytest.mark.parametrize("reason", ["", "   ", None])
-def test_an_exception_without_a_reason_is_a_finding(reason):
-    f = ctp.compare([H("1.0.0"), H("0.13.0")], T("1.0.0"), {V("0.13.0"): reason})
-    assert f.always() and "gives no reason" in f.bad_exception[0]
+def test_a_tagged_heading_is_never_offered_to_the_exemptions():
+    # So an entry for a version tagged since covers nothing and goes stale.
+    asked = []
+    ctp.compare([H("1.0.0"), H("0.13.0")], T("1.0.0", "0.13.0"),
+                lambda h: asked.append(h.version) or True)
+    assert asked == []
 
 
-def test_a_stale_exception_is_a_finding():
-    f = ctp.compare([H("1.0.0"), H("0.13.0")], T("1.0.0", "0.13.0"), {V("0.13.0"): "x"})
-    assert f.always() and "exists" in f.bad_exception[0]
-    f = ctp.compare([H("1.0.0")], T("1.0.0"), {V("0.13.0"): "x"})
-    assert f.always() and "no heading" in f.bad_exception[0]
-
-
-def test_the_shipped_exceptions_all_carry_a_reason():
-    assert ctp.UNTAGGED_HEADINGS and all(r.strip() for r in ctp.UNTAGGED_HEADINGS.values())
+def test_the_shipped_entry_excuses_the_v0_13_0_heading():
+    ex = ctp._exemptions()
+    archive = ctp.CHANGELOGS[1]
+    heads = ctp.headings(archive.read_text(encoding="utf-8"), archive.name)
+    (h,) = [h for h in heads if h.version == V("0.13.0")]
+    e = ex.exempt(h.source, h.text)
+    assert e is not None and e.reason.strip()
 
 
 # ── main ─────────────────────────────────────────────────────────────────────
 
 def _run(monkeypatch, tmp_path, capsys, tags, main_text, archive_text="",
          changed=True, exceptions=None, argv=("--ci",), head="2026-01-01",
-         shallow=False):
+         shallow=False, factory=None):
     main_p, arch_p = tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG-archive.md"
     main_p.write_text(main_text, encoding="utf-8")
     arch_p.write_text(archive_text, encoding="utf-8")
@@ -136,7 +140,11 @@ def _run(monkeypatch, tmp_path, capsys, tags, main_text, archive_text="",
     monkeypatch.setattr(ctp, "_head_date", lambda: head)
     monkeypatch.setattr(ctp, "_is_shallow", lambda: shallow)
     monkeypatch.setattr(ctp, "changelog_changed", lambda base: changed)
-    monkeypatch.setattr(ctp, "UNTAGGED_HEADINGS", {} if exceptions is None else exceptions)
+    entries = [_lint_exemptions.Exemption(
+        "changelog-tag-parity", "CHANGELOG-archive.md", reason, "## [%s]" % ctp._fmt(v))
+        for v, reason in (exceptions or {}).items()]
+    monkeypatch.setattr(ctp, "_exemptions", factory or (lambda: _lint_exemptions.LintExemptions(
+        "changelog-tag-parity", scope="full", entries=entries)))
     monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", *argv])
     rc = ctp.main()
     return rc, capsys.readouterr()
@@ -225,10 +233,21 @@ def test_a_duplicate_across_the_two_files_is_exit_1(run):
     assert rc == 1 and "more than once" in out.out
 
 
-def test_an_exception_without_a_reason_is_exit_1(run):
-    rc, out = run(T("1.0.0"), f"## [v1.0.0] — a ({D})\n", f"## [v0.13.0] - b ({D})\n",
-                  changed=False, exceptions={V("0.13.0"): " "})
-    assert rc == 1 and "gives no reason" in out.out
+@pytest.mark.parametrize("tags, archive", [
+    (T("1.0.0", "0.13.0"), f"## [v1.0.0] - a ({D})\n## [v0.13.0] - b ({D})\n"),
+    (T("1.0.0"), f"## [v1.0.0] - a ({D})\n"),
+], ids=["tagged-since", "no-heading"])
+def test_an_entry_that_excused_nothing_is_exit_1(run, tags, archive):
+    rc, out = run(tags, "", archive, changed=False,
+                  exceptions={V("0.13.0"): "never tagged"})
+    assert rc == 1 and "excused nothing" in out.out
+
+
+def test_an_unreadable_exemption_file_is_exit_2(run):
+    def boom():
+        raise _lint_exemptions.ExemptionFileError("lint-exemptions.toml: cannot read")
+    rc, out = run(T("1.0.0"), f"## [v1.0.0] — a ({D})\n", factory=boom)
+    assert rc == 2 and "cannot read" in out.err
 
 
 def test_an_exception_with_a_reason_is_exit_0(run):
@@ -275,13 +294,13 @@ def test_pre_tag_is_silent_when_the_date_matches_or_nothing_is_untagged(run):
 
 @pytest.mark.parametrize("nxt", ["3.0.0", "2.10.0", "2.9.2"])
 def test_the_next_major_minor_or_patch_may_wait_for_its_tag(nxt):
-    f = ctp.compare([H(nxt), H("2.9.1")], T("2.9.1"), {})
+    f = ctp.compare([H(nxt), H("2.9.1")], T("2.9.1"))
     assert f.missing_tag == []
 
 
 @pytest.mark.parametrize("far", ["99.0.0", "2.11.0", "2.9.3", "3.1.0"])
 def test_a_version_beyond_the_next_one_is_not_excused(far):
-    f = ctp.compare([H(far), H("2.9.1")], T("2.9.1"), {})
+    f = ctp.compare([H(far), H("2.9.1")], T("2.9.1"))
     assert f.missing_tag == [V(far)]
 
 
@@ -289,14 +308,14 @@ def test_an_archive_heading_above_every_tag_is_not_excused():
     """#4396 review: `## [v99.0.0]` at the bottom of the archive passed."""
     heads = [H("2.9.0"), H("1.0.0", source="CHANGELOG-archive.md"),
              H("99.0.0", source="CHANGELOG-archive.md")]
-    f = ctp.compare(heads, T("2.9.0", "1.0.0"), {})
+    f = ctp.compare(heads, T("2.9.0", "1.0.0"))
     assert f.missing_tag == [V("99.0.0")]
 
 
 def test_only_the_first_heading_of_the_main_file_is_excused():
-    f = ctp.compare([H("2.9.0"), H("2.10.0")], T("2.9.0"), {})
+    f = ctp.compare([H("2.9.0"), H("2.10.0")], T("2.9.0"))
     assert f.missing_tag == [V("2.10.0")]
-    f = ctp.compare([H("2.10.0", source="CHANGELOG-archive.md")], T("2.9.0"), {})
+    f = ctp.compare([H("2.10.0", source="CHANGELOG-archive.md")], T("2.9.0"))
     assert f.missing_tag == [V("2.10.0")]
 
 
@@ -395,5 +414,7 @@ def test_the_repository_headings_all_have_tags():
     if not tags:
         pytest.skip("no v* tags in this checkout")
     heads = [h for p in ctp.CHANGELOGS for h in ctp.headings(p.read_text(encoding="utf-8"), p.name)]
-    f = ctp.compare(heads, tags)
-    assert (f.missing_tag, f.duplicate, f.bad_exception) == ([], [], [])
+    ex = ctp._exemptions()
+    f = ctp.compare(heads, tags, lambda h: ex.exempt(h.source, h.text) is not None)
+    assert (f.missing_tag, f.duplicate) == ([], [])
+    assert ex.unmatched(p.name for p in ctp.CHANGELOGS) == []

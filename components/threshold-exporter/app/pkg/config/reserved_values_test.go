@@ -16,10 +16,14 @@ import (
 // the registry's retired threshold keys, listed by their base spelling.
 func TestBatchUnsettableKeys_EqualTheHandlerList(t *testing.T) {
 	t.Parallel()
-	// Every retired threshold key rides along, so the list grows with
-	// `retired_keys:`.
-	want := sortedCopy(append([]string{"_routing", "_routing_receiver_type"},
-		retiredThresholdKeyNames(retiredThresholdKeys)...))
+	// Every retired key rides along — a reserved one from the registry's
+	// `retired`, a threshold one from `retired_keys:` — so the list grows
+	// with either.
+	want := []string{"_routing"}
+	for _, r := range retiredReservedKeys {
+		want = append(want, r.key)
+	}
+	want = sortedCopy(append(want, retiredThresholdKeyNames(retiredThresholdKeys)...))
 	if got := BatchUnsettableKeys(); !reflect.DeepEqual(got, want) {
 		t.Errorf("BatchUnsettableKeys() = %v, want %v", got, want)
 	}
@@ -53,7 +57,7 @@ func TestSortedCopies_DoNotAliasTheTables(t *testing.T) {
 
 func TestPatchableAsString(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"_metadata", "_custom_alerts", "_namespaces"} {
+	for _, k := range []string{"_metadata", "_custom_alerts", "_expected_exporters"} {
 		ok, reason := PatchableAsString(k)
 		if ok || reason == "" || !strings.HasPrefix(reason, k+" is a ") {
 			t.Errorf("PatchableAsString(%q) = %v, %q; want false and a reason naming it", k, ok, reason)
@@ -71,8 +75,8 @@ func TestPatchableAsString(t *testing.T) {
 	if reason != want {
 		t.Errorf("_metadata reason = %q, want %q", reason, want)
 	}
-	if _, reason := PatchableAsString("_namespaces"); !strings.Contains(reason, "write it as a list") {
-		t.Errorf("_namespaces reason = %q", reason)
+	if _, reason := PatchableAsString("_expected_exporters"); !strings.Contains(reason, "write it as a list") {
+		t.Errorf("_expected_exporters reason = %q", reason)
 	}
 }
 

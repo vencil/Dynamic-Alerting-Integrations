@@ -127,8 +127,7 @@ func LayerValueProblems(scan *TreeScan, built *FlatBuild) []LayerValueProblem {
 // they read the `default` alone), in the file and layer that writes it —
 // LayerValueProblems' files and layers, sorted alike. A key judged is one
 // some reader reads in that layer (someReaderReadsIn) — not the exporter
-// alone: `_routing_profile` (the generator's) and `_namespaces` (the
-// annotation's) read the `default` alone too. A key no reader reads there
+// alone: `_routing_profile` (the generator's) is judged too. A key no reader reads there
 // is the verdict's unread finding, not this one. Problem is
 // scheduleProblem, the write gate's (newScheduleFinding); Reading the
 // schedule as written (ScheduleReading).

@@ -88,6 +88,13 @@ EXCEPTIONS: dict[tuple[str, str, str], tuple[int, str]] = {
         "match an ancestor of the repo. Not provable by the one-hop "
         "resolution because `p` is a comprehension variable over a "
         "subprocess string."),
+    ("scripts/tools/lint/check_cross_ns_url_consistency.py", "in_exemption_scope",
+     "(part in SKIP_DIR_PARTS for part in Path(rel).parts)"): (1,
+        "`rel` is the `path` of a lint-exemptions.toml entry, which "
+        "_lint_exemptions requires to be repo-relative (tracked, no leading "
+        "`/`); the checkout location never appears in it. Not provable by "
+        "the one-hop resolution because `rel` is a function parameter "
+        "(#4941)."),
     # (#3206: check_cross_ns_url_consistency's two sites became one, in
     # `check_repo._targets`, where `rel` has a single plain binding — the
     # one-hop resolution proves it, so its exception is gone.)

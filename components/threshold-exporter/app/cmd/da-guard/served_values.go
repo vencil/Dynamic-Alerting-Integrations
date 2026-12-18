@@ -1468,7 +1468,7 @@ func unservedOf(dst map[string]any, cfg *config.ThresholdConfig, overrides map[s
 	for k, v := range cfg.Defaults {
 		canon, _ := config.CanonicalKeyFor(k)
 		_, own := overrides[canon]
-		perTenant := strings.Contains(k, "{") || config.IsUnregisteredUnderscoreKey(k) || config.CriticalRowKey(k)
+		perTenant := strings.Contains(k, "{") || config.IsUnreadUnderscoreKey(k) || config.CriticalRowKey(k)
 		if _, refused := rootRefused[k]; refused {
 			// In Keys instead (addRootRefused): its value is no number to show.
 			continue

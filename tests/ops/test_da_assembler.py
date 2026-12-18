@@ -113,7 +113,7 @@ class TestRenderCrFiles:
     ])
     def test_a_field_no_reader_reads_is_refused(self, field, value, words):
         """#3671：`stateFilters` 只在根 `_defaults.yaml` 讀，`profile` 沒有地方
-        render——兩條路徑（controller 也是）都拒。會讓本測試轉紅的改動：拿掉
+        render——兩條路徑（`--once` 也是）都拒。會讓本測試轉紅的改動：拿掉
         `_unrendered_spec_error` 在 `_render_doc` 的呼叫。"""
         cr = _make_cr()
         cr["spec"][field] = value
@@ -146,7 +146,7 @@ class TestOutputFilename:
         pytest.param({"name": "a" * 254}, id="too-long"),
     ])
     def test_a_name_that_is_not_an_object_name_is_refused(self, metadata):
-        """#3206：路徑由 `<metadata.name>` 組成，兩條路徑（controller 也是）都先以
+        """#3206：路徑由 `<metadata.name>` 組成，兩條路徑（`--once` 也是）都先以
         DNS-1123 subdomain 驗，不合格就拒寫（先前缺 name 寫成 `unknown.yaml`）。
 
         會讓本測試轉紅的改動：拿掉 `_cr_name` 的檢查，或改用 ADR-035 的
@@ -243,10 +243,10 @@ class TestWriteRendered:
         assert write_rendered(tmp_path, render_entries(cr))[0]
         assert dest.stat().st_mode & 0o777 == 0o644
 
-    def test_the_controller_never_exits_on_a_refusal(self, tmp_path):
-        """controller（cli=False）走 write_all：拒寫是例外，不是 sys.exit——
+    def test_once_never_exits_on_a_refusal(self, tmp_path):
+        """`--once`（cli=False）走 write_all：拒寫是例外，不是 sys.exit——
         `--once` 接得住、記在 CR status、繼續下一個 CR。會讓本測試轉紅的改動：
-        controller 也改用 write_all_or_exit。"""
+        `--once` 也改用 write_all_or_exit。"""
         import _lib_confedit
         from _platform_fs import symlink_or_skip
         (tmp_path / "elsewhere.yaml").write_text("tenants: {}\n", encoding="utf-8")
@@ -2163,7 +2163,7 @@ class TestTheWatchModeIsGone:
 
     def test_no_mode_flag_is_a_usage_error(self, tmp_path, monkeypatch, capsys):
         monkeypatch.setattr(da_assembler, "HAS_K8S", True)
-        monkeypatch.setattr(da_assembler, "_controller_main",
+        monkeypatch.setattr(da_assembler, "_once_main",
                             lambda *a: pytest.fail("a cluster mode ran"))
         with mock.patch("sys.argv", ["da_assembler.py", "--config-dir", str(tmp_path)]):
             with pytest.raises(SystemExit) as exc:
@@ -2469,7 +2469,7 @@ class TestReconcileOne:
                 reconcile_one(cr, blocker / "config-dir", cli=True)
         assert exc.value.flag == "--config-dir"
 
-    def test_the_default_caller_is_the_controller_not_the_cli(self):
+    def test_the_default_caller_is_once_not_the_cli(self):
         """`cli` defaults to False, so only an explicit `cli=True` re-raises.
 
         A specific break that reddens this: put the re-raise back on
@@ -2481,8 +2481,8 @@ class TestReconcileOne:
             blocker.write_text("not a directory\n", encoding="utf-8")
             reconcile_one(cr, blocker / "config-dir")  # no api, no raise
 
-    def test_controller_path_still_only_logs_and_carries_on(self):
-        """The other half, pinned so the fix cannot spread to the controller.
+    def test_once_path_still_only_logs_and_carries_on(self):
+        """The other half, pinned so the fix cannot spread to `--once`.
 
         In `--once` a reconcile is ONE item in a loop over every CR in
         the cluster: an unwritable config-dir must land on that CR's status
@@ -2500,11 +2500,11 @@ class TestReconcileOne:
         status = mock_api.patch_namespaced_custom_object_status.call_args
         assert "Error" in str(status)
 
-    def test_the_controller_under_dry_run_also_only_logs(self):
+    def test_once_under_dry_run_also_only_logs(self):
         """⛔ The dry-run cell, which `api is None` got wrong.
 
         `run_once` passes `api=None` whenever `--dry-run` is set,
-        so keying the CLI branch off that inference put the CONTROLLER on it.
+        so keying the CLI branch off that inference put `--once` on it.
         The shape that reaches a raise under `--dry-run`: `write_rendered`'s
         idempotence read is wrapped and runs BEFORE the `if dry_run` early
         return, so a rendered path that is itself a DIRECTORY raises EISDIR
@@ -2522,10 +2522,10 @@ class TestReconcileOne:
             reconcile_one(cr, Path(d), dry_run=True, api=None)
 
     @pytest.mark.parametrize("dry_run", [False, True])
-    def test_controller_still_swallows_a_non_write_exception(self, dry_run):
-        """#2395 只改 `--render-cr`：controller 對非寫出例外的語意不變。
+    def test_once_still_swallows_a_non_write_exception(self, dry_run):
+        """#2395 只改 `--render-cr`：`--once` 對非寫出例外的語意不變。
 
-        一個 CR render 失敗時 controller 記 log、（非 dry-run 時）把 CR
+        一個 CR render 失敗時 `--once` 記 log、（非 dry-run 時）把 CR
         status 設成 Error，然後繼續——不往外丟，run_once 也照樣走完每個
         CR、回 rc 0。會讓本測試轉紅的改動：把重拋條件寫成不看 `cli`。
         """
@@ -2592,8 +2592,8 @@ class TestRunOnce:
     def test_dry_run_over_an_unreadable_target_still_visits_every_cr(self):
         """#1789 F1: the loop must not be aborted by one unusable path.
 
-        Under `--dry-run` the controller nulls `api`, which is what the first
-        version of the CLI/controller split keyed on. With that inference the
+        Under `--dry-run` `--once` nulls `api`, which is what the first
+        version of the `--render-cr`/`--once` split keyed on. With that inference the
         first CR raised OutputWriteError straight out of `run_once` and the
         second was never reached.
 
@@ -2605,7 +2605,7 @@ class TestRunOnce:
         mock_api.list_cluster_custom_object.return_value = {"items": crs}
 
         # ⚠️ Since #3206 a DIRECTORY at `first.yaml` (this test's old fixture)
-        # is a path Go names, so the shared refusal skips the cycle before
+        # is a path Go names, so the shared refusal skips the pass before
         # any write; the unusable target is the write failing instead.
         real_write = da_assembler.write_rendered
         failed, completed = [], []
@@ -2694,8 +2694,8 @@ class TestMain:
             assert rc == EXIT_CALLER_ERROR
 
 
-class TestControllerSharedRefusal:
-    """#3206：controller 寫進的 conf.d 先過共用拒絕——每次 reconcile 都重新
+class TestOnceSharedRefusal:
+    """#3206：`--once` 寫進的 conf.d 先過共用拒絕——每次 reconcile 都重新
     判（不是整個行程只判一次）；被拒時 ERROR 逐條點名、這次不寫、行程不結束。"""
 
     def test_each_reconcile_judges_the_tree_afresh(self, tmp_path, caplog):
@@ -2719,13 +2719,13 @@ class TestControllerSharedRefusal:
 
     def test_a_tree_judged_servable_once_is_judged_again(self, tmp_path):
         """No process-lifetime memo: a servable verdict does not carry over."""
-        assert da_assembler.controller_refusal(tmp_path) == []
+        assert da_assembler.once_refusal(tmp_path) == []
         (tmp_path / "x.yaml").mkdir()
-        lines = da_assembler.controller_refusal(tmp_path)
+        lines = da_assembler.once_refusal(tmp_path)
         assert any("x.yaml" in ln for ln in lines)
 
     def test_a_missing_config_dir_is_a_fresh_tree(self, tmp_path):
-        assert da_assembler.controller_refusal(tmp_path / "absent") == []
+        assert da_assembler.once_refusal(tmp_path / "absent") == []
 
     def test_render_cr_into_a_refused_tree_exits_2_and_writes_nothing(self, tmp_path, capsys):
         conf = tmp_path / "conf.d"
@@ -2742,7 +2742,7 @@ class TestControllerSharedRefusal:
         assert not (conf / "ctl-cli" / "ctl-cli.yaml").exists()
 
 
-class TestControllerJudgesOncePerCycle:
+class TestOnceJudgesTheTreeOncePerPass:
     """#3206：每次 `run_once` 只判一次樹（一次 tree mode），該次的每個 CR 共用；
     兩次執行之間不記憶。"""
 
@@ -2765,7 +2765,7 @@ class TestControllerJudgesOncePerCycle:
         assert da_assembler.run_once(api, tmp_path) == 0
         assert calls == [str(tmp_path)]
         assert all((tmp_path / f"cyc-{i}" / f"cyc-{i}.yaml").is_file() for i in range(3))
-        # The next cycle judges again: no process-lifetime memo.
+        # The next pass judges again: no process-lifetime memo.
         assert da_assembler.run_once(api, tmp_path) == 0
         assert calls == [str(tmp_path)] * 2
 
@@ -2781,7 +2781,7 @@ class TestControllerJudgesOncePerCycle:
             assert da_assembler.run_once(api, tmp_path) == EXIT_CALLER_ERROR
         assert calls == [str(tmp_path)]
         assert not any((tmp_path / f"cyc-{i}" / f"cyc-{i}.yaml").exists() for i in range(3))
-        assert caplog.text.count("broken.yaml") == 1  # named once per cycle
+        assert caplog.text.count("broken.yaml") == 1  # named once per pass
         phases = [c.kwargs["body"]["status"]["phase"]
                   for c in api.patch_namespaced_custom_object_status.call_args_list]
         assert phases == ["Error"] * 3
@@ -2792,7 +2792,7 @@ def _listing_api(crs):
     return api
 
 
-class TestControllerStartUp:
+class TestOnceStartUp:
     """`--once` 列不出 CR 時以 2 結束。"""
 
     @staticmethod
@@ -2803,16 +2803,16 @@ class TestControllerStartUp:
         monkeypatch.setattr(da_assembler, "client",
                             mock.MagicMock(CustomObjectsApi=lambda: api), raising=False)
         args = argparse.Namespace(kubeconfig="", once=True, dry_run=False, namespace="")
-        return da_assembler._controller_main(args, tmp_path)
+        return da_assembler._once_main(args, tmp_path)
 
-    def test_a_failed_list_ends_the_controller(self, tmp_path, monkeypatch):
+    def test_a_failed_list_ends_the_once_pass(self, tmp_path, monkeypatch):
         api = mock.MagicMock()
         api.list_cluster_custom_object.side_effect = RuntimeError("apiserver down")
         assert self._main(monkeypatch, tmp_path, api) == EXIT_CALLER_ERROR
 
 
-class TestControllerFailsClosed:
-    """#3206 F7：沒有可用的 da-guard 時 controller 拒絕（fail-closed），
+class TestOnceFailsClosed:
+    """#3206 F7：沒有可用的 da-guard 時 `--once` 拒絕（fail-closed），
     不是照寫。"""
 
     def test_no_da_guard_writes_nothing(self, tmp_path, monkeypatch, caplog):
@@ -2829,8 +2829,8 @@ class TestControllerFailsClosed:
         assert phase == "Error"
 
 
-class TestControllerWritesThroughDaGuard:
-    """#3206（ADR-036 §2）：controller 經 `da-guard write` 寫、刪；拒寫或失敗都
+class TestOnceWritesThroughDaGuard:
+    """#3206（ADR-036 §2）：`--once` 經 `da-guard write` 寫、刪；拒寫或失敗都
     記在 CR status／log，迴圈照走，行程不結束。"""
 
     def _status(self, api):
@@ -2854,7 +2854,7 @@ class TestControllerWritesThroughDaGuard:
         assert good_status["phase"] == "Rendered"
 
     def test_an_invalid_name_is_an_error_status(self, tmp_path):
-        """controller 路徑也驗 metadata.name（先前只有 --render-cr 驗）。"""
+        """`--once` 路徑也驗 metadata.name（先前只有 --render-cr 驗）。"""
         api = mock.MagicMock()
         reconcile_one(_make_cr(name="Not_A_Name", namespace="ns",
                                tenants={"t-one": {}}), tmp_path, api=api)

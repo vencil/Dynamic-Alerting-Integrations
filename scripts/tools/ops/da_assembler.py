@@ -56,8 +56,8 @@ Prerequisites:
     are a deleted CR's needs a record of what this tool wrote, and a
     header in the file is not one (a copied header, another namespace's CR
     or a `--render-cr` output looks the same).
-    The watch mode is gone (#3318): no controller runs this, and a
-    controller that only reacts to events misses the ones it was not there
+    The watch mode is gone (#3318): nothing runs this as a controller, and
+    a controller that only reacts to events misses the ones it was not there
     for (a CR deleted while it was down, an event skipped on a refused
     tree, a watch ended by 410 Gone). ADR-008 records what one would need.
 """
@@ -110,7 +110,7 @@ CRD_VERSION = "v1alpha1"
 CRD_PLURAL = "thresholdconfigs"
 
 # Signals. ⛔ Nothing is installed at import (#2529): `main` installs the
-# handler its mode needs. Installed at import, the controller's flag handler
+# handler its mode needs. Installed at import, `--once`'s flag handler
 # also took over SIGINT / SIGTERM in every process that imports this module
 # (the test suite included), and under `--render-cr` it only set a flag
 # nothing read: the run went on waiting for da-crdecode.
@@ -234,7 +234,7 @@ def render_cr_files(cr: dict) -> "dict[str, str]":
 
 def _unrendered_spec_error(spec: dict) -> str:
     """Why *spec* sets a field no reader would read once rendered, or ``""``
-    (#3671). ONE check for both paths (`--render-cr` and the controller),
+    (#3671). ONE check for both paths (`--render-cr` and `--once`),
     through `_render_doc`.
 
     ``spec.stateFilters``: the exporter reads ``state_filters`` from the root
@@ -547,8 +547,8 @@ def write_rendered(
     *cli* (``--render-cr``, a one-shot run) writes through
     `_lib_confedit.write_all_or_exit`: a refusal, a write that stopped
     part-way or no usable da-guard is named on stderr and the process exits
-    2 (a --config-dir it created is removed again). The controller (*cli*
-    False, `--once`) reconciles one CR among many, and the pass must
+    2 (a --config-dir it created is removed again). `--once` (*cli*
+    False) reconciles one CR among many, and the pass must
     outlive it — so it never exits here: `_lib_confedit.write_all`
     raises (EditsRefused, EditCallerError, PartialWrite, ParseTreeError),
     and `reconcile_one` logs it and sets the CR's status to Error.
@@ -630,8 +630,8 @@ def update_cr_status(
 
 # ── Reconcile loop ───────────────────────────────────────────────────
 
-def controller_refusal(config_dir: Path) -> list[str]:
-    """The controller's shared conf.d refusal (#3206): the tree under
+def once_refusal(config_dir: Path) -> list[str]:
+    """`--once`'s shared conf.d refusal (#3206): the tree under
     *config_dir*, judged by Go once per `run_once` and shared by every CR
     of it (`_lib_parse_cache.refusal_now`: one tree-mode run, never the
     once-per-process memo). [] when the directory does not exist yet or Go serves it;
@@ -671,16 +671,16 @@ def reconcile_one(
 ) -> None:
     """Reconcile a single ThresholdConfig CR.
 
-    *refusal* is the cycle's `controller_refusal` (the controller judges the
-    tree once per cycle and hands it to every CR of it); None judges here
+    *refusal* is the pass's `once_refusal` (`--once` judges the
+    tree once per pass and hands it to every CR of it); None judges here
     (a caller that reconciles one CR on its own).
 
     *cli* says which of the two callers this is: ``render_cr_file``
     (``--render-cr``, one CR, the rc is the operator's answer) or the
-    controller pass (``run_once``, one item among many).
-    ⛔ It is an EXPLICIT flag and not ``api is None``, because the controller
+    ``--once`` pass (``run_once``, one item among many).
+    ⛔ It is an EXPLICIT flag and not ``api is None``, because ``--once``
     passes ``api=None`` too whenever ``--dry-run`` is set — inferring the
-    caller from it made a dry-run controller re-raise, which aborts
+    caller from it made a dry-run ``--once`` pass re-raise, which aborts
     ``run_once`` after the first bad CR.
 
     Cost: each CR is one `da-guard write` run, the tree judged per run
@@ -704,7 +704,7 @@ def reconcile_one(
         # logged, this write skipped, the pass goes on.
         if cli:
             _lib_write_check.require_output_tree(config_dir)
-        elif (controller_refusal(config_dir) if refusal is None else refusal):
+        elif (once_refusal(config_dir) if refusal is None else refusal):
             if api and not dry_run:
                 update_cr_status(api, cr, "Error", message=(
                     "conf.d holds paths da-guard validation names; not written")[:200])
@@ -733,12 +733,12 @@ def reconcile_one(
         # so `main`'s decorator turns it into the standard one-line rc=2.
         #
         # ⛔ ONLY on the CLI path (`cli=True`, i.e. `--render-cr`). In the
-        # CONTROLLER path a reconcile is one item in a `--once` pass: a write
+        # `--once` path a reconcile is one item in the pass: a write
         # failure has to be reported on the CR's status and the loop has to
         # keep going, or one bad CR stops every other tenant from being
         # rendered. That path logs, sets the
         # Error status, still returns. ⚠️ `api is None` is NOT the test: the
-        # controller nulls `api` under `--dry-run`, so it would take this
+        # `--once` path nulls `api` under `--dry-run`, so it would take this
         # branch too (see the docstring).
         #
         # #2395: ANY exception on the CLI path, not only OutputWriteError —
@@ -747,7 +747,7 @@ def reconcile_one(
         #
         # ADR-036 §2 (#3206): the same split for `da-guard write`. The CLI
         # writes through `write_all_or_exit` (rc 2, every refused file named);
-        # the controller through `write_all`, whose refusal / caller error /
+        # `--once` through `write_all`, whose refusal / caller error /
         # PartialWrite / no-da-guard land here as exceptions — never a
         # `sys.exit`, which `except Exception` would not catch and which
         # would end the pass and every other CR's reconcile with it.
@@ -765,9 +765,9 @@ def _sync(
     dry_run: bool = False,
     namespace: str = "",
 ) -> "tuple[int, bool]":
-    """One reconcile cycle over the listed CRs: ``(rc, refused)``. rc is
+    """One reconcile pass over the listed CRs: ``(rc, refused)``. rc is
     EXIT_CALLER_ERROR when the list failed. The tree is judged once
-    (`controller_refusal`) for every CR of the cycle; refused, nothing is
+    (`once_refusal`) for every CR of the pass; refused, nothing is
     written."""
     try:
         if namespace:
@@ -784,7 +784,7 @@ def _sync(
     log.info("Found %d ThresholdConfig resource(s)", len(items))
 
     # Once per pass; not at all once a signal has arrived (nothing is written).
-    refusal = controller_refusal(config_dir) if items and _shutdown is None else []
+    refusal = once_refusal(config_dir) if items and _shutdown is None else []
     for done, cr in enumerate(items):
         if _shutdown is not None:
             log.warning("Stopped by signal %d: %d of %d ThresholdConfig "
@@ -939,7 +939,7 @@ def _log_crdecode_lines(lines: list[str], level: int) -> None:
 
 
 #: #2396: the formats the API server enforces on a ThresholdConfig, so the
-#: `--render-cr` path accepts the same names the controller path can ever
+#: `--render-cr` path accepts the same names the `--once` path can ever
 #: see. `metadata.name` becomes the output FILE NAME and both land in the
 #: header comment: unchecked, `../x` was written outside `--config-dir` and
 #: a newline split the header into a top-level key of the rendered file.
@@ -1111,7 +1111,7 @@ def render_cr_file(
     ``_profile`` — must read as the CR writes them, or the CR is refused: an
     unquoted ``010:`` tenant would otherwise be renamed. Whether they do is
     da-crdecode's answer (``differs_from_text``, #3206), and so is the key
-    order. What this path checks on top of the controller path is below; it
+    order. What this path checks on top of the `--once` path is below; it
     does not reproduce the API server's validation.
     """
     try:
@@ -1276,7 +1276,7 @@ def _spec_block_shape_error(spec: dict) -> str:
     (#3671). Tenant values below the tenant (``ScheduledValue``) are not
     checked. ``stateFilters`` never gets here: it is refused whole
     (`_unrendered_spec_error`).
-    Only ``--render-cr`` asks this; the controller path is unchanged.
+    Only ``--render-cr`` asks this; the ``--once`` path is unchanged.
     """
     for key in ("tenants", "defaults"):
         block = spec.get(key)
@@ -1390,13 +1390,13 @@ def main() -> int:
     global _shutdown
     _shutdown = None
     with _handling_signals(_signal_handler):
-        rc = _controller_main(args, config_dir)
+        rc = _once_main(args, config_dir)
     if _shutdown is not None:
         return _die_by_signal(_shutdown)
     return rc
 
 
-def _controller_main(args: argparse.Namespace, config_dir: Path) -> int:
+def _once_main(args: argparse.Namespace, config_dir: Path) -> int:
     """``--once`` (needs a Kubernetes client)."""
     if not HAS_K8S:
         log.error("kubernetes Python client is required.  "

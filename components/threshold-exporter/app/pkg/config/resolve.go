@@ -617,7 +617,7 @@ func (v FamilyView) SwitchedOffWithBase(key string, expiryAt, valueAt time.Time)
 // _state_ / _silent_ / _severity_dedup / _routing keys are read by
 // ResolveStateFiltersAt / ResolveSilentModesAt / ResolveSeverityDedup /
 // ResolveRouting(), the others by other readers or by nothing — so a `_`
-// key in a `defaults:` (`_myth: 5`, `_namespaces: 5`) is no threshold row
+// key in a `defaults:` (`_myth: 5`) is no threshold row
 // either. Named so the #1976 report (undeliverableThresholds) asks the row
 // generator itself which keys never become a base row.
 func baseRowsSkipKey(metricKey string) bool {
@@ -1975,10 +1975,13 @@ func (c *ThresholdConfig) validateOverrideKeys() KeyValidation {
 				}
 			}
 
-			// A `_` key the registry does not list is read in no layer;
-			// whether that refuses it is the shared key verdict's (ADR-038 §11),
-			// and none of the value checks below applies to it.
-			if IsUnregisteredUnderscoreKey(canonKey) {
+			// A `_` key the registry does not list, or lists as retired
+			// (`_namespaces`), is read in no layer; whether that refuses it
+			// is the shared key verdict's (ADR-038 §11: `unregistered`, or
+			// `retired` with the registry's hint), and none of the value
+			// checks below applies to it — a retired key is no threshold to
+			// "write a finite number" into.
+			if IsUnreadUnderscoreKey(canonKey) {
 				continue
 			}
 

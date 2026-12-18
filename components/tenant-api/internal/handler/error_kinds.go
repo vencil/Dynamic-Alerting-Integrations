@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
@@ -262,7 +263,7 @@ var kindRules = []kindRule{
 	typedKind(errkind.GitDriverConfigured, gitops.ErrGitDriverConfigured),
 	sentinelKind(errkind.GitConfigUnreadable, gitops.ErrGitConfigUnreadable),
 	sentinelKind(errkind.InvalidTenantID, gitops.ErrInvalidTenantID),
-	sentinelKind(errkind.WriteOverloaded, gitops.ErrWriteOverloaded),
+	sentinelKind(errkind.WriteOverloaded, gitops.ErrWriteOverloaded, async.ErrQueueFull),
 	sentinelKind(errkind.ForgeDegraded, gitops.ErrForgeDegraded),
 	sentinelKind(errkind.AmbiguousTenantFile, confd.ErrAmbiguousTenantFile),
 	typedKind(errkind.BatchCommitted),

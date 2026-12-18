@@ -12,8 +12,9 @@ This gate holds them equal, over the two files together:
   * every final platform tag (``vX.Y.Z``, no pre-release suffix) has exactly
     one ``## [vX.Y.Z]`` heading;
   * every heading has that tag — except a release being wrapped up (the
-    CHANGELOG is distilled before the tag is pushed), and the versions in
-    UNTAGGED_HEADINGS, each with the reason it stays. The wrap-up excuse is
+    CHANGELOG is distilled before the tag is pushed), and a heading excused in
+    lint-exemptions.toml (lint "changelog-tag-parity", ``match`` = the heading
+    line's ``## [vX.Y.Z]``, with the reason it stays; #4941). The wrap-up excuse is
     narrow: only the first release heading of CHANGELOG.md, and only when its
     version is the next major, minor or patch of the newest tag. It is
     computed from the tags alone (not from CLAUDE.md's platform version) so
@@ -31,12 +32,12 @@ The checks are enforced differently, so a tag pushed from a release branch
 cannot turn every unrelated pull request red:
 
   * a heading without its tag, a version with two headings, a malformed
-    heading and a malformed exception fail always — only an edit to the
-    CHANGELOG files adds them. ⚠️ Two tag-side events also land here, on
-    purpose (fail-closed): pushing a tag for an excepted version (v0.13.0)
-    makes its exception stale, and deleting a tag leaves its heading untagged;
-    either turns every pull request red until the CHANGELOG or the exception
-    is fixed;
+    heading and an exemption that excused nothing fail always — only an edit
+    to the CHANGELOG files or the exemption file adds them. ⚠️ Two tag-side
+    events also land here, on purpose (fail-closed): pushing a tag for an
+    excused version (v0.13.0) makes its exemption stale, and deleting a tag
+    leaves its heading untagged; either turns every pull request red until the
+    CHANGELOG or the exemption is fixed;
   * a tag without its heading and a heading date that is not its tag's date
     fail when a CHANGELOG file differs from the diff base
     (``_lint_helpers.resolve_diff_base``), and are a warning otherwise. A
@@ -71,7 +72,7 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
@@ -80,9 +81,11 @@ from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import workflow_command  # noqa: E402  (#4626)
 import _lint_helpers  # noqa: E402
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402  (#4941)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CHANGELOGS = (REPO_ROOT / "CHANGELOG.md", REPO_ROOT / "CHANGELOG-archive.md")
+_CHANGELOG_RELS = tuple(p.relative_to(REPO_ROOT).as_posix() for p in CHANGELOGS)
 _NUM = r"(0|[1-9]\d*)"
 HEADING_RE = re.compile(rf"^## \[v{_NUM}\.{_NUM}\.{_NUM}\]([^\n]*)$", re.MULTILINE)
 # Anything that looks like a release heading; one HEADING_RE does not take is
@@ -93,22 +96,21 @@ FINAL_TAG_RE = re.compile(rf"^v{_NUM}\.{_NUM}\.{_NUM}$")
 
 Version = tuple[int, int, int]
 
-# Headings that name a version no tag carries. A reason is required: an empty
-# one is a finding, so an entry cannot be added to silence the gate.
-UNTAGGED_HEADINGS: dict[Version, str] = {
-    (0, 13, 0): (
-        "committed as a release (8adec6471 'feat: v0.13.0 Enterprise DB Rule "
-        "Packs & Benchmark' bumped the version strings) but never tagged and "
-        "never given a GitHub Release; its content first shipped in tag "
-        "v1.0.0, whose section refers to the v0.12.0 -> v0.13.0 changes (#4396)"
-    ),
-}
+def in_exemption_scope(rel: str) -> bool:
+    """Whether this lint reads *rel* (lint-exemptions.toml's scope question)."""
+    return rel in _CHANGELOG_RELS
+
+
+def _exemptions() -> LintExemptions:
+    """Headings that name a version no tag carries, excused with a reason."""
+    return LintExemptions("changelog-tag-parity", scope="full", root=REPO_ROOT)
 
 
 class Heading(NamedTuple):
     version: Version
     date: str | None
     source: str
+    text: str = ""  # the heading line, what a lint-exemptions.toml match sees
 
 
 class Findings(NamedTuple):
@@ -128,9 +130,10 @@ class Findings(NamedTuple):
 def headings(text: str, source: str = "CHANGELOG.md") -> list[Heading]:
     """The ``## [vX.Y.Z]`` release headings of *text*, in file order."""
     out = []
-    for a, b, c, rest in HEADING_RE.findall(text):
+    for h in HEADING_RE.finditer(text):
+        a, b, c, rest = h.groups()
         m = DATE_RE.search(rest)
-        out.append(Heading((int(a), int(b), int(c)), m[1] if m else None, source))
+        out.append(Heading((int(a), int(b), int(c)), m[1] if m else None, source, h[0]))
     return out
 
 
@@ -155,35 +158,29 @@ def next_versions(v: Version) -> set[Version]:
 
 
 def compare(heads: list[Heading], tags: dict[Version, str],
-            exceptions: dict[Version, str] | None = None) -> Findings:
+            excused: Callable[[Heading], bool] | None = None) -> Findings:
     """Every difference between the headings and the tags (tag -> UTC date).
 
     *heads* in file order, CHANGELOG.md first: the wrap-up excuse goes only to
     the first heading of CHANGELOG.md, when it is the next version of the
-    newest tag."""
-    exceptions = UNTAGGED_HEADINGS if exceptions is None else exceptions
+    newest tag. *excused* is asked only about a heading without its tag (so a
+    lint-exemptions.toml entry is used only while its version stays untagged);
+    ``bad_exception`` is left for the caller's stale entries."""
     versions = Counter(h.version for h in heads)
     first = heads[0] if heads else None
     wrap_up = None
     if (first is not None and first.source == CHANGELOGS[0].name and tags
             and first.version in next_versions(max(tags))):
         wrap_up = first.version
-    bad = []
-    for v, reason in sorted(exceptions.items()):
-        if not str(reason or "").strip():
-            bad.append(f"{_fmt(v)}: the exception gives no reason")
-        elif v in tags:
-            bad.append(f"{_fmt(v)}: excepted as untagged, but tag {_fmt(v)} exists")
-        elif v not in versions:
-            bad.append(f"{_fmt(v)}: excepted as untagged, but no heading names it")
-    missing_tag = sorted(v for v in versions if v not in tags and v not in exceptions
-                         and v != wrap_up)
+    missing_tag = sorted({h.version for h in heads
+                          if h.version not in tags and h.version != wrap_up
+                          and not (excused is not None and excused(h))})
     wrong_date = [(h, tags[h.version]) for h in heads
                   if h.version in tags and h.date != tags[h.version]]
     return Findings(
         missing_tag=missing_tag,
         duplicate=sorted(v for v, n in versions.items() if n > 1),
-        bad_exception=bad,
+        bad_exception=[],
         missing_heading=sorted(set(tags) - set(versions)),
         wrong_date=sorted(wrong_date, key=lambda p: p[0].version, reverse=True),
     )
@@ -280,7 +277,18 @@ def main() -> int:
         print("ERROR: the CHANGELOG files have no `## [vX.Y.Z]` heading", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    found = compare(heads, tags)
+    try:
+        exemptions = _exemptions()
+    except ExemptionFileError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    found = compare(heads, tags,
+                    lambda h: exemptions.exempt(h.source, h.text) is not None)
+    stale = exemptions.unmatched(name for name, _ in texts)
+    found = found._replace(bad_exception=[
+        f"lint-exemptions.toml entry {e.describe()} excused nothing — the version "
+        f"is tagged now or no heading names it: delete the entry"
+        for e in stale])
     if found.missing_tag:
         try:
             shallow = _is_shallow()
@@ -316,7 +324,7 @@ def main() -> int:
         print(f"  `## [{_fmt(v)}]` is a heading more than once across "
               f"{' and '.join(p.name for p in CHANGELOGS)}")
     for line in found.bad_exception:
-        print(f"  UNTAGGED_HEADINGS {line}")
+        print(f"  {line}")
     for name, line in malformed:
         print(f"  {name}: `{line.strip()}` looks like a release heading but is not "
               "`## [vX.Y.Z] …` (no leading zeros, lowercase v, no suffix) — this gate "

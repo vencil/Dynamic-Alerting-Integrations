@@ -12,7 +12,6 @@
     "generator": "the Alertmanager route generator (generate_alertmanager_routes.py)",
     "custom_alert_compiler": "the custom-alert rule-pack compiler (compile_custom_alerts.py)",
     "policy_engine": "Policy-as-Code (evaluate-policy; validate-config's policy_dsl row). Listed here for `_policies`, which it reads by name; it also reads any key a deployment's rule names as `target`, which no registry can list: a verdict must count a key a rule names as read",
-    "annotation": "nothing on the alert path: a note for people and tools; not measured",
     "log_projection": "the tenant log projection generator (tenant-api log-projection): which tenants' logs Vector copies into their own log partition"
   },
   "keys": {
@@ -28,11 +27,6 @@
       },
       "description": "Whether a firing critical suppresses its warning twin.",
       "value": {"shape": "scalar", "check": "severity_dedup"}
-    },
-    "_namespaces": {
-      "read_by": {"annotation": ["tenant", "platform_tenants"]},
-      "description": "Kubernetes namespaces of the tenant, written by scaffold-tenant for N:1 tenant mapping tooling.",
-      "value": {"shape": "list"}
     },
     "_metadata": {
       "read_by": {"exporter": ["tenant", "platform_tenants", "profile"]},
@@ -115,6 +109,7 @@
     }
   },
   "retired": {
-    "_routing_receiver_type": "no longer read: set the receiver type as `_routing.receiver.type`"
+    "_routing_receiver_type": "no longer read: set the receiver type as `_routing.receiver.type`",
+    "_namespaces": "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key"
   }
 }

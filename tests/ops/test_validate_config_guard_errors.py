@@ -254,7 +254,7 @@ def test_root_carrier_shapes_that_must_stay_green(tmp_path, body):
     assert not any(k == "root_defaults_unwrapped" for k, _f, _t in _lines(r)), r
 
 
-@pytest.mark.parametrize("key", ["_namespaces", "_state_maintenance", "_severity_dedup"])
+@pytest.mark.parametrize("key", ["_expected_exporters", "_state_maintenance", "_severity_dedup"])
 def test_a_registered_reserved_key_under_root_defaults_fails(tmp_path, key):
     d = _tree(tmp_path, {"_defaults.yaml": f"defaults:\n  container_cpu: 80\n  {key}: 1\n",
                          "tenant-x.yaml": _TX})

@@ -38,7 +38,7 @@ v1.7.0–v2.0.0 新增大量企業功能，其測試覆蓋集中在 unit/integra
 | **Cardinality Guard** | 防止 tenant 配置爆炸 | `max_metrics_per_tenant` truncate、ERROR log |
 | **Schema Validation** | 偵測 typo/unknown key | Go + Python 雙端一致、warning 回報 |
 | **Onboard/Migration** | 企業無縫遷移 | AST engine、triage CSV、shadow mapping、prefix injection |
-| **N:1 Namespace Mapping** | 多 NS → 單 tenant | relabel snippet 產出、`_namespaces` 元資料 |
+| **N:1 Namespace Mapping** | 多 NS → 單 tenant | relabel snippet 產出、tenant YAML 不寫退役的 `_namespaces` |
 | **Shadow Monitoring Cutover** | 一鍵自動化切換 | readiness 消費、5 步驟執行、dry-run、timeout 處理 |
 | **Blind Spot Discovery** | 叢集盲區偵測 | targets 解析、segment 匹配、wrapped YAML 格式 |
 | **Config Diff** | 配置差異 blast radius | wrapped/flat 格式載入、變更分類、Markdown 產出 |

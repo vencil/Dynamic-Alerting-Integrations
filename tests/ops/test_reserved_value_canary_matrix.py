@@ -112,7 +112,6 @@ _EXPECTED: dict[str, "set[str] | dict[str, set[str]]"] = {
     "_severity_dedup": {"severity_dedup_invalid"} | _REFUSED,
     # Policy-as-Code refuses the rules, so no verdict is given.
     "_policies": {"key_verdict_incomplete"},
-    "_namespaces": set(),
     "_custom_alerts": set(),
     # #4358: the log projection's own reading (pkg/config LogProjectionOf).
     "_log_projection": _VALUE_UNREAD,
@@ -139,8 +138,6 @@ _EXPECTED: dict[str, "set[str] | dict[str, set[str]]"] = {
 #: The places the generator reports nothing about, each with why. `*`: every
 #: form. A place listed here that starts producing a finding fails its cell.
 _NOT_JUDGED = {
-    ("_namespaces", "*"): "an annotation: no reader on the alert path reads it, so none judges "
-                          "its value",
     ("_custom_alerts", "*"): "the generator reads the recipes the exporter serves (the #1211 "
                              "delivery check) and reports nothing about a list that serves none; "
                              "compile-custom-alerts is the tool that judges the list",

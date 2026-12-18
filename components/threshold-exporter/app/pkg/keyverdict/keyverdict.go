@@ -141,8 +141,8 @@ const (
 	// switches it off.
 	ReasonBaseDisabled = "base_disabled"
 	// ReasonRetired: a retired reserved key, or a retired threshold key (the
-	// threshold registry's `retired_keys:`) — the latter an error in
-	// every layer whatever reads it, with a Hint naming its replacement.
+	// threshold registry's `retired_keys:`) — an error in every layer
+	// whatever reads it, with the registry's Hint.
 	ReasonRetired = "retired"
 	// ReasonUnregistered: a `_` key the registry does not list.
 	ReasonUnregistered = "unregistered"
@@ -288,6 +288,7 @@ type Input struct {
 	RootDefaults *RootDefaultsKeys
 	// Retired: the hint for a retired threshold key, "" for any other
 	// key. nil: config.RetiredThresholdHint (the registry's `retired_keys:`).
+	// A retired reserved key's hint is the reserved-key registry's.
 	Retired func(key string) string
 	// Whole: Served and Effective hold every tenant of the tree (no
 	// `--tenant` subset, no file the load dropped, no tenant set aside) —
@@ -322,8 +323,8 @@ type KeyVerdict struct {
 	Severity *string  `json:"severity"`
 	Reason   *string  `json:"reason"`
 	Disable  *string  `json:"disable"`
-	// Hint: for a retired threshold key, what replaces it; nil
-	// otherwise.
+	// Hint: for a retired key, the registry's hint (what replaces it,
+	// or to delete it); nil otherwise.
 	Hint *string `json:"hint"`
 	// SwitchedOffWith: the base whose `disable` switches this key off in
 	// some part of the day; nil for none.
@@ -353,8 +354,8 @@ type Finding struct {
 	// file's top-level key, which is no tenant's.
 	Tenants []string `json:"tenants"`
 	Reason  *string  `json:"reason"`
-	// Hint: a retired threshold key's hint, naming what replaces
-	// it; nil for any other finding.
+	// Hint: a retired key's hint (what replaces it, or to delete it);
+	// nil for any other finding.
 	Hint *string `json:"hint"`
 	// Base: a disable_cascade's base, whose `disable` switches the key off;
 	// nil for any other kind.
@@ -575,11 +576,11 @@ func judgeKey(tenant, key string, sk ServedKey, hasSk bool, src config.KeySource
 		readBy["policy_engine"] = true
 	}
 
-	// A threshold key the registry retired is refused whatever reads
-	// it and wherever it is written — the exporter still serves a row for a
-	// retired key a `defaults:` declares, and only the registry knows no
-	// rule pack reads it any more.
-	hint := ""
+	// A key a registry retired is refused whatever reads it and wherever
+	// it is written, with the registry's hint — the exporter still serves a
+	// row for a retired threshold key a `defaults:` declares, and only the
+	// registry knows no rule pack reads it any more.
+	hint := config.RetiredHint(key)
 	if !reserved {
 		hint = retired(key)
 	}
@@ -863,11 +864,14 @@ func rootDefaultsFindings(rd RootDefaultsKeys, have []Finding) []Finding {
 			continue
 		}
 		reason := ReasonUnregistered
-		if config.IsMergeDroppedKey(key) {
+		switch {
+		case config.RetiredHint(key) != "":
+			reason = ReasonRetired
+		case config.IsMergeDroppedKey(key):
 			reason = ReasonMergeDropped
 		}
 		out = append(out, Finding{Severity: SeverityError, Kind: KindUnread, Key: key, File: optional(rd.File),
-			Tenants: []string{}, Reason: optional(reason)})
+			Tenants: []string{}, Reason: optional(reason), Hint: optional(config.RetiredHint(key))})
 	}
 	return out
 }
@@ -923,6 +927,9 @@ func subtreeReservedFindings(reserved map[string]map[string][]config.SubtreeRese
 	for at, who := range byAt {
 		out = append(out, Finding{Severity: SeverityError, Kind: KindUnread, Key: at[1], File: optional(at[0]),
 			Tenants: sortedKeys(who), Reason: optional(ReasonSubtreeDefaultReservedKey),
+			// A retired key keeps its hint here too: the reason names the
+			// layer, the hint what to do with the key.
+			Hint: optional(config.RetiredHint(at[1])),
 			// The very set da-guard's own finding reports.
 			GateKind: optional(findingkind.FindingSubtreeDefaultReservedKey.String())})
 	}
@@ -984,7 +991,7 @@ func profileLayerFindings(byFile map[string]map[string]any, effective map[string
 	for fk, f := range got {
 		file, reason := fk[0], f.reason
 		out = append(out, Finding{Severity: SeverityError, Kind: KindUnread, Key: fk[1], File: &file,
-			Tenants: sortedKeys(f.tenants), Reason: &reason})
+			Tenants: sortedKeys(f.tenants), Reason: &reason, Hint: optional(config.RetiredHint(fk[1]))})
 	}
 	return out
 }

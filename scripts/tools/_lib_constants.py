@@ -114,7 +114,6 @@ VALID_RESERVED_KEYS: Final[set[str]] = {
     "_expected_exporters",
     "_log_projection",
     "_metadata",
-    "_namespaces",
     "_partition_owners",
     "_profile",
     "_routing",
@@ -139,6 +138,8 @@ TOP_LEVEL_READ_ELSEWHERE: Final[frozenset[str]] = frozenset({
     "_routing_enforced",
 })
 RETIRED_RESERVED_KEYS: Final[dict[str, str]] = {
+    "_namespaces":
+        "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key",
     "_routing_receiver_type":
         "no longer read: set the receiver type as `_routing.receiver.type`",
 }
@@ -156,9 +157,6 @@ RESERVED_KEY_READERS: Final[dict[str, dict[str, tuple[str, ...]]]] = {
     },
     "_metadata": {
         "exporter": ("tenant", "platform_tenants", "profile"),
-    },
-    "_namespaces": {
-        "annotation": ("tenant", "platform_tenants"),
     },
     "_partition_owners": {
         "exporter": ("tenant", "platform_tenants"),
