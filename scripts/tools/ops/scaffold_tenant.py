@@ -1116,8 +1116,9 @@ def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_la
         return ""
 
     # Namespace names are DNS labels: nothing in them is special to RE2 but
-    # escape all the same, so the regex matches exactly these names.
-    ns_regex = "|".join(re.escape(ns) for ns in ns_list)
+    # escape all the same, so the regex matches exactly these names. A `-`
+    # outside a class is literal in RE2, so it stays readable as written.
+    ns_regex = "|".join(re.escape(ns).replace("\\-", "-") for ns in ns_list)
 
     relabel_config = {
         "relabel_configs": [
