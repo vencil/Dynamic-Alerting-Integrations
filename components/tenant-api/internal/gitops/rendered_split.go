@@ -100,11 +100,11 @@ func (w *Writer) refuseSplit(err error) error {
 	return err
 }
 
-// cleanRelPath reports whether p is a clean relative slash-separated path:
+// CleanRelPath reports whether p is a clean relative slash-separated path:
 // not empty, no leading /, no backslash, no control character (NUL, a line
 // break: the publish marker keeps one path per line), no empty, "." or ".."
-// segment.
-func cleanRelPath(p string) bool {
+// segment. The generator client holds a verdict's split to it too.
+func CleanRelPath(p string) bool {
 	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') ||
 		strings.IndexFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return false
@@ -140,9 +140,9 @@ func renderedSplitProblem(split *RenderedSplit, confRel string) error {
 		return fmt.Errorf("%w: "+format, append([]any{ErrRenderedSplitRefused}, a...)...)
 	}
 	switch {
-	case !cleanRelPath(split.OutDir):
+	case !CleanRelPath(split.OutDir):
 		return bad("out_dir %q is not a clean path relative to the repository's top level", split.OutDir)
-	case !cleanRelPath(split.RenderConfig):
+	case !CleanRelPath(split.RenderConfig):
 		return bad("render_config %q is not a clean path relative to the repository's top level", split.RenderConfig)
 	case hasGitSegment(split.OutDir):
 		return bad("out_dir %q is inside .git", split.OutDir)
@@ -160,7 +160,7 @@ func renderedSplitProblem(split *RenderedSplit, confRel string) error {
 	seen := make(map[string]bool, len(split.Files))
 	for _, f := range split.Files {
 		switch {
-		case !cleanRelPath(f.Path) || !strings.HasPrefix(f.Path, split.OutDir+"/"):
+		case !CleanRelPath(f.Path) || !strings.HasPrefix(f.Path, split.OutDir+"/"):
 			return bad("file %q is not a clean path below out_dir %q", f.Path, split.OutDir)
 		case hasGitSegment(f.Path):
 			return bad("file %q is inside a .git directory", f.Path)
