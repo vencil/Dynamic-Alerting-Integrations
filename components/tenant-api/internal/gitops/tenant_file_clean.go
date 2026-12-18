@@ -79,6 +79,13 @@ const maxSymlinkHops = 40
 // the file finally reached. What lies outside this repository is trusted
 // (see cleanCheckPaths for what that means).
 func (w *Writer) checkTenantFileClean(filePath string) error {
+	return w.checkTenantFileCleanWith(filePath, w.rootPlatformCleanPaths)
+}
+
+// checkTenantFileCleanWith is checkTenantFileClean with the root platform
+// paths taken from rootPaths (rootPlatformCleanPaths, or a batch's copy of
+// its answer: checkServingFileClean).
+func (w *Writer) checkTenantFileCleanWith(filePath string, rootPaths func(top string) ([]string, error)) error {
 	top, paths, err := w.cleanCheckPaths(filePath)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
@@ -86,11 +93,11 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 	// #3685: the root platform files too — the write's key checks read
 	// them from this worktree (LoadRootPlatform → RootPlatform.Merge), while the shared key verdict judges the HEAD the
 	// commit lands on.
-	rootPaths, err := w.rootPlatformCleanPaths(top)
+	roots, err := rootPaths(top)
 	if err != nil {
 		return fmt.Errorf("check the root platform files against HEAD: %w", err)
 	}
-	paths = append(paths, rootPaths...)
+	paths = append(paths, roots...)
 	if len(paths) == 0 {
 		return nil // nothing in this repository to compare (cleanCheckPaths)
 	}

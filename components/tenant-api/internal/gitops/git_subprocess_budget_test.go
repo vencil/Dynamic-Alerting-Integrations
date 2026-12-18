@@ -20,7 +20,7 @@ import (
 var gitSubprocessCeiling = map[string]int{
 	"WriteChecked/create":  18,
 	"WriteChecked/update":  18,
-	"WriteBatch/3 tenants": 32,
+	"WriteBatch/3 tenants": 30,
 }
 
 // TestGitSubprocessBudget runs each write path once against a counting git

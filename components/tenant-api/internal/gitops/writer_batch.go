@@ -203,6 +203,14 @@ type stagingTree struct {
 	// renderedRels: the top-level-relative paths committing rendered
 	// changed (commitStaging) — published with st.order (publishBatch).
 	renderedRels []string
+	// servingRoots and servingClean (direct mode, checkServingFileClean):
+	// the serving tree's root platform paths, asked once per batch, and
+	// the serving files already found clean. Neither HEAD nor the serving
+	// tree moves while the batch holds the lock: the ops write the staging
+	// copy.
+	servingRoots []string
+	rootsAsked   bool
+	servingClean map[string]bool
 }
 
 // stagingBatchMtime is the modification time a fresh staging checkout gets:
@@ -523,12 +531,35 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at
 
 // checkServingFileClean is checkTenantFileClean for the serving file a
 // direct-mode staging path (filePath, under st.configDir) mirrors.
+// A serving file found clean is not asked about again in the same batch,
+// and the root platform paths are listed once per batch (stagingTree).
 func (w *Writer) checkServingFileClean(st *stagingTree, filePath string) error {
 	rel, err := filepath.Rel(st.configDir, filePath)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
-	return w.checkTenantFileClean(filepath.Join(w.configDir, rel))
+	serving := filepath.Join(w.configDir, rel)
+	if st.servingClean[serving] {
+		return nil
+	}
+	err = w.checkTenantFileCleanWith(serving, func(top string) ([]string, error) {
+		if !st.rootsAsked {
+			roots, err := w.rootPlatformCleanPaths(top)
+			if err != nil {
+				return nil, err
+			}
+			st.servingRoots, st.rootsAsked = roots, true
+		}
+		return st.servingRoots, nil
+	})
+	if err != nil {
+		return err
+	}
+	if st.servingClean == nil {
+		st.servingClean = map[string]bool{}
+	}
+	st.servingClean[serving] = true
+	return nil
 }
 
 // applyBatch runs every op on the staging tree — every op is judged, even
