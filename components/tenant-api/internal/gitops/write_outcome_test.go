@@ -1158,7 +1158,7 @@ func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *test
 					winOutsideEdit(t, dir, winTenant, operator)
 				}
 			}
-			_, err := w.Write(context.Background(), winTenant, "alice@example.com", body)
+			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
 			if !errors.Is(err, ErrConflict) {
 				t.Fatalf("err = %v, want ErrConflict", err)
 			}
@@ -1183,7 +1183,7 @@ func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *test
 			}
 			w.beforeCASAdvance = nil
 			next := winBody(winTenant, "75", "")
-			if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
+			if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
 				t.Fatalf("next write: %v (want committed, not TENANT_FILE_DIRTY)", err)
 			}
 			if got := winServing(t, dir, winTenant); got != next {

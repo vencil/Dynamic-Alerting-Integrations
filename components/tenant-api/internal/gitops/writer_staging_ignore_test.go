@@ -16,7 +16,7 @@ import (
 func TestNewTenantFileIgnoredAboveConfD_IsRefusedByEveryWritePath(t *testing.T) {
 	t.Parallel()
 	const ignored = "tn-ign-new"
-	for _, mode := range append(append([]string{}, allWriteModes...), "WriteBatch") {
+	for _, mode := range allWriteModes {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			dir := seedTreeRepo(t, map[string]string{
@@ -50,7 +50,7 @@ func TestNewTenantFileIgnoredAboveConfD_IsRefusedByEveryWritePath(t *testing.T) 
 // file they do not exclude, in a PR write and a PR batch.
 func TestNewTenantFileNotIgnoredAboveConfD_PRWritesGoThrough(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{"WritePR", "WritePRBatch"} {
+	for _, mode := range []string{"PutPR", "WritePRBatch"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			dir := seedTreeRepo(t, map[string]string{
