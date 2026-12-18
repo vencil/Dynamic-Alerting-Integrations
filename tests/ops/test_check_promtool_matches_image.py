@@ -68,7 +68,10 @@ def _base_with_manifest(tmp_path: Path, old: str, new: str) -> str:
     """A commit that is HEAD with one edit to the manifest, built through a
     scratch index: the shallow checkout has no older manifest to diff against,
     and neither the work tree nor the real index is touched."""
-    env = dict(os.environ, GIT_INDEX_FILE=str(tmp_path / "index"))
+    # CI runners have no git identity: commit-tree refuses without one (rc 128).
+    who = {f"GIT_{r}_{k}": v for r in ("AUTHOR", "COMMITTER")
+           for k, v in (("NAME", "synthetic"), ("EMAIL", "synthetic@invalid"))}
+    env = dict(os.environ, GIT_INDEX_FILE=str(tmp_path / "index"), **who)
     text = _git("show", f"HEAD:{_MANIFEST}") + "\n"
     assert old in text, old
     blob = _git("hash-object", "-w", "--stdin", data=text.replace(old, new, 1))
