@@ -88,6 +88,8 @@ _SWALLOW_SAMPLES = (
     ("pytest # why \\\nset +e\n", True,
      "a backslash ending a comment continues nothing: `set` is a command"),
     ("echo \\# ; cat log || true\nexit 1\n", False, "an escaped `#` is no comment"),
+    ('echo "escape \\\\" # ; set +e\nfalse\n', False,
+     "an escaped backslash closes the quote: the `#` starts a real comment"),
 )
 
 
