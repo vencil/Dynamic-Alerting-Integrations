@@ -83,6 +83,8 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
         "dropped) — what allowed_domains names, so the operator can fix the list",
     ("_grar_render.py", "root_receiver_without_integration_warning", "!r", "safe_label(name)"):
         "a receiver name (generated, or the operator's --base-config), never a field value",
+    ("_grar_render.py", "stale_alert_source_findings", "!r", "safe_label(receiver)"):
+        "a receiver name (generated, or the operator's --base-config), never a field value",
     ("_grar_render.py", "custom_firehose_findings", "!r", "safe_label(u.tenant)"):
         "a tenant id, a key (ADR-035 DNS-1123 label)",
     ("_grar_render.py", "custom_firehose_findings", "!r", "CUSTOM_FIREHOSE_RECEIVER"):

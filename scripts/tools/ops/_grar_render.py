@@ -88,6 +88,8 @@ from _lib_kubectl import (  # noqa: E402  (#3539: the one place kubectl is start
     kubectl_run,
 )
 from _grar_validate import (  # noqa: E402
+    _quote_matcher_value,
+    _split_matcher_element,
     assert_watchdog_inhibit_immunity,
     assert_platform_alerts_not_tenant_silenceable,
     assert_equal_labels_gated,
@@ -96,6 +98,8 @@ from _grar_validate import (  # noqa: E402
     find_tenant_silenceable_platform_inhibits,
     find_ungated_equal_label_inhibits,
     find_watchdog_suppressing_inhibits,
+    stale_alert_source_matcher,
+    stale_alert_source_text,
 )
 
 
@@ -468,6 +472,77 @@ def watchdog_receiver_findings(am: object, *, strict: bool,
         f"goes unnoticed. Wire it to one: see {WATCHDOG_DOC}.",
         kind="watchdog_undelivered",
         blocks="strict" if real_base else "never")]
+
+
+def _route_atoms(route: dict) -> "list[tuple[str, tuple[str, str, str]]]":
+    """``(key, atom)`` per matcher one route entry carries: ``matchers[i]``
+    (an element may hold several), the legacy ``match`` / ``match_re`` maps.
+    An element ``_split_matcher_element`` cannot read is skipped."""
+    out: list[tuple[str, tuple[str, str, str]]] = []
+    matchers = route.get("matchers")
+    for i, element in enumerate(matchers if isinstance(matchers, list) else []):
+        if isinstance(element, str):
+            out.extend((f"matchers[{i}]", a) for a in _split_matcher_element(element) or [])
+    for key, op in (("match", "="), ("match_re", "=~")):
+        legacy = route.get(key)
+        if isinstance(legacy, dict):
+            out.extend((f"{key}.{k}", (str(k), op, str(v))) for k, v in legacy.items())
+    return out
+
+
+def stale_alert_source_findings(am: object) -> list[Finding]:
+    """One ``alert_source_matcher_stale`` WARN per route / inhibit-rule
+    matcher of an assembled config that ``stale_alert_source_matcher`` judges
+    stale (#4927): written for tenant alerts without ``alert_source``, which
+    carry ``alert_source="tenant"`` since #1273. Never blocks — the config is
+    written as the operator wrote it.
+
+    Judged on the config as written out: the generator writes no matcher on
+    ``alert_source`` except the enforced NOC route's (``_routing_enforced.match``,
+    judged where it is read — ``routing_enforced_match_alert_source``), so
+    those routes are skipped and every other finding is the base's own
+    (``--base-config``, or the cluster's source on ``--apply``). The root
+    route's own matchers are not judged: Alertmanager's root takes every alert.
+    """
+    if not isinstance(am, dict):
+        return []
+    hits: list[tuple[str, tuple[str, str, str], str, str]] = []
+
+    def judge_children(route: object, path: str) -> None:
+        if not isinstance(route, dict):
+            return
+        children = route.get("routes")
+        for i, child in enumerate(children if isinstance(children, list) else []):
+            if not isinstance(child, dict) or _is_enforced_route(child):
+                continue
+            where = f"{path}.routes[{i}]"
+            receiver = child.get("receiver")
+            note = f" (receiver {safe_label(receiver)!r})" if isinstance(receiver, str) else ""
+            for key, atom in _route_atoms(child):
+                verdict = stale_alert_source_matcher(atom)
+                if verdict and not any(h[0] == f"{where}.{key}" for h in hits):
+                    hits.append((f"{where}.{key}", atom, verdict, note))
+            judge_children(child, where)
+
+    judge_children(am.get("route"), "route")
+    rules = am.get("inhibit_rules")
+    for i, rule in enumerate(rules if isinstance(rules, list) else []):
+        if not isinstance(rule, dict):
+            continue
+        for side in ("source", "target"):
+            for key, atom in _route_atoms({
+                    "matchers": rule.get(f"{side}_matchers"),
+                    "match": rule.get(f"{side}_match"),
+                    "match_re": rule.get(f"{side}_match_re")}):
+                fld = f"inhibit_rules[{i}].{side}_{key}"
+                verdict = stale_alert_source_matcher(atom)
+                if verdict and not any(h[0] == fld for h in hits):
+                    hits.append((fld, atom, verdict, ""))
+    return [Finding(
+        f"  WARN: {fld}{note}: {atom[0]}{atom[1]}{_quote_matcher_value(atom[2])} "
+        + stale_alert_source_text(verdict) + " (#4927)",
+        kind="alert_source_matcher_stale", blocks="never", field=fld)
+        for fld, atom, verdict, note in hits]
 
 
 # ── §11.3 AM GitOps: --output-configmap / --output-alertmanager ────────────────────────────

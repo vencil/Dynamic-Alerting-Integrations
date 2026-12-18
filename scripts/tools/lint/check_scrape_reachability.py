@@ -221,7 +221,10 @@ NAMESPACE_META = "__meta_kubernetes_namespace"
 POD_NAME_META = "__meta_kubernetes_pod_name"
 #: The standard tail (#4883), defined once in _lib_metric_sources: each
 #: label a contract reads, with the meta label it is copied from — see
-#: copies() and _lib_metric_sources.standard_tail().
+#: copies() and _lib_metric_sources.standard_tail(). It has no entry in
+#: lint-exemptions.toml, and needs none: this gate reads only the repo's own
+#: PROM_CONFIGMAP, never a customer's Prometheus config, so an off-tail job
+#: here is fixed in that file, not exempted.
 RELABEL_COPIES: dict[str, str] = _lib_metric_sources.SCRAPE_LABEL_COPIES
 #: The one labelmap allowed to write a `__meta_`-free name from a meta label
 #: (copies() R4): Kubernetes label and annotation names start with an
