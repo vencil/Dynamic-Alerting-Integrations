@@ -1,11 +1,12 @@
 package customalerts
 
 import (
-	"bytes"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/vencil/threshold-exporter/pkg/confedit"
 )
 
 // The SPIKE GATE (ADR-024 §3): prove yaml.v3 yaml.Node surgery can replace
@@ -176,15 +177,12 @@ func TestMerge_MultilineStringIsALiteralBlock(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(out), &n); err != nil {
 		t.Fatal(err)
 	}
-	DropImplicitTags(&n)
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(&n); err != nil {
+	again, err := confedit.Encode(&n)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if buf.String() != out {
-		t.Errorf("the merged file does not re-encode unchanged:\n%s\n---\n%s", out, buf.String())
+	if string(again) != out {
+		t.Errorf("the merged file does not re-encode unchanged:\n%s\n---\n%s", out, again)
 	}
 }
 

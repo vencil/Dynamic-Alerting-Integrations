@@ -86,6 +86,18 @@ func TestTenantFileManagement(t *testing.T) {
 	}
 }
 
+// shapeVerdict is TenantFileManagement without the exporter's set: the
+// verdict of the node walk alone. It is what the differential tests below
+// hold against cfg.ParseTenantFile, which the union in TenantFileManagement
+// would otherwise make agree by construction.
+func shapeVerdict(data []byte, stem string) string {
+	ids, reason, stray := walkDeclaredIDs(data)
+	if reason != "" {
+		return reason
+	}
+	return strayTopLevelVerdict(declaredVerdict(ids, stem), stray)
+}
+
 // The node walk alone, held against the exporter shape by shape (#3064
 // review). TenantFileManagement unions cfg.ParseTenantFile's ids into the
 // walk's, so a property stated on it agrees with the exporter by

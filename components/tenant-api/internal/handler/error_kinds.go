@@ -294,9 +294,9 @@ var kindRules = []kindRule{
 }
 
 // carriesKind reports whether err's tree (Unwrap, both forms) holds an
-// error that says it is k. Unlike errkind.Of, which stops at the first
-// Kinded error, it asks every node: an error wrapping two typed refusals is
-// both kinds, and kindRules decides which wins.
+// error that says it is k. It asks every node rather than stopping at the
+// first Kinded error (errors.As order): an error wrapping two typed refusals
+// is both kinds, and kindRules decides which wins.
 func carriesKind(err error, k errkind.Kind) bool {
 	if err == nil {
 		return false

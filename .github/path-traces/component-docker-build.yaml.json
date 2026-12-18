@@ -116,7 +116,6 @@
         "components/tenant-api/internal/errcode/errcode_test.go",
         "components/tenant-api/internal/errcode/extra.go",
         "components/tenant-api/internal/errkind/errkind.go",
-        "components/tenant-api/internal/errkind/errkind_test.go",
         "components/tenant-api/internal/federation/account/allocator.go",
         "components/tenant-api/internal/federation/account/allocator_test.go",
         "components/tenant-api/internal/federation/account/highwater.go",
