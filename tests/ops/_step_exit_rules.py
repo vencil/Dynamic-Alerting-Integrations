@@ -114,10 +114,49 @@ def strip_comments(script: str) -> str:
                     kept.append("\n")
                 break
             kept.append(char)
+        # ⛔ No reset at the newline: a quoted string spans lines in bash.
+        # Resetting here read `msg="a` + `#x" ; set +e` as a comment on the
+        # second line and dropped the `set +e` (#4952 review). An unclosed
+        # quote only keeps text from being stripped, which can make a check
+        # stricter, never blind.
         out.append("".join(kept))
-        if not line.endswith("\\\n"):
-            quote = ""
     return "".join(out)
+
+
+def join_continuations(script: str) -> tuple[str, list[int]]:
+    """Remove backslash-newline outside single quotes, as bash does before
+    it splits commands, and map each kept character back to its index in
+    `script` (for line numbers).
+
+    ⛔ Without it `set \\` + newline + `+e` was not a `set` at a command
+    boundary and `|| \\` + newline + `true` was not `|| true` (#4952
+    review). Run it on comment-stripped text: a backslash at the end of a
+    comment continues nothing."""
+    kept, where, quote, index = [], [], "", 0
+    while index < len(script):
+        char = script[index]
+        if quote == "'":
+            quote = "" if char == "'" else quote
+        elif char == "\\":
+            if script.startswith("\\\n", index):
+                index += 2
+                continue
+            kept.append(char)
+            where.append(index)
+            index += 1
+            if index < len(script):   # the escaped character, whatever it is
+                kept.append(script[index])
+                where.append(index)
+                index += 1
+            continue
+        elif char == "'" and not quote:
+            quote = "'"
+        elif char == '"':
+            quote = "" if quote else '"'
+        kept.append(char)
+        where.append(index)
+        index += 1
+    return "".join(kept), where
 
 
 # What may follow a swallow: the rest of the swallowing word (`set +eu`),
@@ -165,6 +204,14 @@ def at_top_level(script: str, position: int) -> bool:
     return depth == 0 and not backquote and not quote and not unsure
 
 
+# A compound command whose output is piped runs in a subshell, so an `exit`
+# inside it ends only that child: `{ cat log || true; exit 1; } | tee x` goes
+# on, and under the unset shell (`bash -e`, no pipefail) the step succeeds
+# (#4952 review). Fail-closed: any such pipe after the `exit` refuses the
+# exemption, whether or not it encloses it.
+PIPED_COMPOUND = re.compile(r"(?:\}|\b(?:fi|done|esac))[ \t]*\|(?!\|)")
+
+
 def swallow_problems(script: str, label: str) -> list[str]:
     """PURE. Every exit-status swallow in a step that is not a diagnostic on
     the way to failing.
@@ -175,16 +222,20 @@ def swallow_problems(script: str, label: str) -> list[str]:
     branch — is refused, because the step's status is then whatever the
     commands after the swallow say rather than what the swallowed one did.
     Both must also sit outside any subshell or command substitution
-    (`at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child.
+    (`at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child;
+    and no piped compound command may follow (`PIPED_COMPOUND`).
     """
     stripped = strip_comments(script)
+    joined, where = join_continuations(stripped)
     problems = []
-    for match in EXIT_SWALLOW.finditer(stripped):
-        follow = THEN_EXIT.match(stripped, match.end())
+    for match in EXIT_SWALLOW.finditer(joined):
+        follow = THEN_EXIT.match(joined, match.end())
         if (follow and 1 <= int(follow.group(1)) <= 255
-                and at_top_level(stripped, match.start())):
+                and at_top_level(joined, match.start())
+                and not PIPED_COMPOUND.search(joined, follow.end())):
             continue
-        line_no = stripped.count("\n", 0, match.start()) + 1
+        start = where[match.start()] if match.start() < len(where) else len(stripped)
+        line_no = stripped.count("\n", 0, start) + 1
         line = stripped.splitlines()[line_no - 1].strip()
         problems.append(
             f"{label}, line {line_no}: `{line}` swallows an exit status and "

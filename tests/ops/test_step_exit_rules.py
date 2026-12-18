@@ -70,6 +70,17 @@ _SWALLOW_SAMPLES = (
     ('echo "a \\\\"\ncat log || true\nexit 1\n', False,
      "an escaped backslash does not escape the closing quote"),
     ('echo \\( ; cat log || true\nexit 1\n', False, "escaped paren ignored"),
+    # #4952 review: each reproduced with `bash -e` reaching the end (rc 0).
+    ("set \\\n  +e\nfalse\n", True, "`set` continued onto the next line"),
+    ("pytest || \\\n  true\n", True, "`|| true` split by a continuation"),
+    ("echo 'a \\\n'\npytest\n", False, "no continuation inside single quotes"),
+    ("{ cat log || true\n  exit 1\n} | tee out\necho done\n", True,
+     "exit inside a piped brace group ends the child only"),
+    ("for f in a; do\n  cat $f || true\n  exit 1\ndone | tee out\n", True,
+     "exit inside a piped loop ends the child only"),
+    ("{ cat log || true\n  exit 1\n} >&2\n", False, "a redirected group is not piped"),
+    ('msg="a\n#x" ; set +e\nfalse\n', True,
+     "a quoted string spans lines: the `#` is not a comment"),
 )
 
 
