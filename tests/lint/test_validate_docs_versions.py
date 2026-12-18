@@ -2805,3 +2805,17 @@ def test_an_issue_the_repair_cannot_handle_is_not_read(tmp_path, monkeypatch):
         signal.alarm(0)
         signal.signal(signal.SIGALRM, prev)
     assert got == []
+
+
+@pytest.mark.parametrize("name", sorted(mod.DOC_MAP_SKIP_NAMES))
+def test_each_doc_map_skip_name_skips_a_tracked_file_the_dirs_do_not(name):
+    """#4941: a name every tracked copy of which already sits under
+    DOC_MAP_SKIP_DIRS (or that names no tracked file) skips nothing and only
+    reads as if it did."""
+    out = subprocess.run(["git", "-C", str(REPO_ROOT), "ls-files", "-z", "docs"],
+                         capture_output=True, text=True, encoding="utf-8", check=True,
+                         timeout=60).stdout
+    live = [rel for rel in out.split("\0")
+            if rel and rel.rsplit("/", 1)[-1] == name
+            and not any(d in Path(rel).parts for d in mod.DOC_MAP_SKIP_DIRS)]
+    assert live, f"{name}: no tracked docs/ file outside DOC_MAP_SKIP_DIRS has this name"
