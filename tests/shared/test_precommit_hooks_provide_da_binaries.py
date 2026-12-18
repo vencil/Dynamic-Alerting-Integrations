@@ -23,7 +23,7 @@ import stat
 import subprocess
 from pathlib import Path
 
-import yaml
+from _workflow_steps import load_precommit
 
 REPO = Path(__file__).resolve().parents[2]
 WRAPPER = REPO / "scripts" / "ops" / "with_da_binaries.sh"
@@ -34,7 +34,7 @@ _BASH = shutil.which("bash") or "bash"
 
 
 def _local_hooks() -> list[dict]:
-    config = yaml.safe_load((REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    config = load_precommit(REPO / ".pre-commit-config.yaml")
     return [h for r in config["repos"] if r["repo"] == "local" for h in r["hooks"]]
 
 

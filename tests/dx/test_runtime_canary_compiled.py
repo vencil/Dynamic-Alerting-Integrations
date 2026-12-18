@@ -22,7 +22,6 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 _DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
 _LINT = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
@@ -31,6 +30,7 @@ for _p in (_DX, _LINT, _TOOLS):
     sys.path.insert(0, _p)
 
 import compile_custom_alerts as cc  # noqa: E402
+from _workflow_steps import load_precommit, load_workflow  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("da_guard_env")
 
@@ -119,7 +119,7 @@ def test_an_edit_the_rule_comparison_does_not_key_on_is_refused(label, edit, tmp
 
 
 def _precommit_entry(hook_id: str) -> str:
-    cfg = yaml.safe_load((_REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(_REPO / ".pre-commit-config.yaml")
     for repo in cfg["repos"]:
         for hook in repo.get("hooks", []):
             if hook.get("id") == hook_id:
@@ -128,7 +128,7 @@ def _precommit_entry(hook_id: str) -> str:
 
 
 def _ci_runs() -> list[str]:
-    wf = yaml.safe_load((_REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    wf = load_workflow(_REPO / ".github/workflows/ci.yml")
     return [step.get("run", "") for job in wf["jobs"].values()
             for step in job.get("steps", [])]
 

@@ -895,7 +895,7 @@ def test_unreadable_directories_are_named_even_when_underscored():
 # ── the hook's trigger must not be narrower than the script's selection ──
 
 import re  # noqa: E402
-import yaml  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 
 def _repo_root() -> Path:
@@ -927,9 +927,7 @@ class TestHookSelectsEverythingTheScriptScans:
 
     @staticmethod
     def _hook_files_regex() -> "re.Pattern[str]":
-        cfg = yaml.safe_load(
-            (_repo_root() / ".pre-commit-config.yaml").read_text(
-                encoding="utf-8"))
+        cfg = load_precommit(_repo_root() / ".pre-commit-config.yaml")
         hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])]
         hook = next(h for h in hooks
                     if h.get("id") == "path-metadata-consistency-check")

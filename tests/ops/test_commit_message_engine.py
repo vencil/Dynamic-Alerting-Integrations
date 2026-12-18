@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _workflow_steps import load_workflow
 
 REPO = Path(__file__).resolve().parents[2]
 WORKFLOW = REPO / ".github/workflows/commitlint.yaml"
@@ -81,7 +82,7 @@ def test_the_commit_msg_hook_runs_the_same_engine():
 
 def test_the_pass2_check_is_not_soft():
     """Blocking since #4224 A6: no continue-on-error anywhere in the job."""
-    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    doc = load_workflow(WORKFLOW)
     job = doc["jobs"]["commitlint"]
     assert not job.get("continue-on-error")
     assert not any(s.get("continue-on-error") for s in job["steps"])

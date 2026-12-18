@@ -15,9 +15,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import yaml
 
 from _tree import REPO_ROOT, repo_files
+from _workflow_steps import load_precommit
 
 _CLAIM = re.compile(r"已自動化於 hook[:：]\s*([^\]`\n]+)")
 _TEST_CLAIM = re.compile(r"已自動化於 test[:：]\s*([^\]`\n]+)")
@@ -26,7 +26,7 @@ _TRAILING_ETC = re.compile(r"\s*等$")
 
 
 def _hook_ids() -> set[str]:
-    cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     return {hook["id"] for repo in cfg["repos"] for hook in repo["hooks"]}
 
 

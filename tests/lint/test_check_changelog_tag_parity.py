@@ -9,6 +9,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 import check_changelog_tag_parity as ctp  # noqa: E402
 import _lint_exemptions  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 V = lambda s: tuple(int(x) for x in s.lstrip("v").split("."))  # noqa: E731
 D = "2026-01-01"
@@ -387,8 +388,7 @@ def test_the_hook_shows_its_warnings_on_a_pass():
     """A `::warning` is printed on an rc 0 run; pre-commit drops a passing
     hook's output unless the hook is verbose, and CI runs it through
     pre-commit (#4396 review)."""
-    import yaml
-    cfg = yaml.safe_load((REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO / ".pre-commit-config.yaml")
     hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])
              if h.get("id") == "changelog-tag-parity"]
     assert len(hooks) == 1 and hooks[0].get("verbose") is True

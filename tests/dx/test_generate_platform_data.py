@@ -20,6 +20,7 @@ import pytest
 import yaml
 
 from _go_refusal import assert_refused  # (#3206)
+from _workflow_steps import load_precommit
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DX_DIR = _REPO_ROOT / "scripts" / "tools" / "dx"
@@ -402,8 +403,7 @@ class TestThePortalOfflineFallbackIsGenerated:
         """
         import re
 
-        config = yaml.safe_load(
-            (_REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        config = load_precommit(_REPO_ROOT / ".pre-commit-config.yaml")
         hooks = [h for repo in config["repos"] for h in repo.get("hooks", [])
                  if h.get("id") == "platform-data-check"]
         assert len(hooks) == 1, "platform-data-check is not declared exactly once"

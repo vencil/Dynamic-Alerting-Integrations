@@ -111,6 +111,7 @@ from test_ci_path_filter_coverage import (  # noqa: E402
     _match_segments,
     reject_unmodelled_patterns,
 )
+from _workflow_steps import load_workflow  # noqa: E402
 
 
 def _hook() -> dict:
@@ -377,7 +378,7 @@ def _branches_that_carry_required_checks(event: str) -> list[str]:
     A literal `"main"` here would have been the same shape as the thing being
     checked: a name somebody typed, agreeing with itself after the repo moved.
     """
-    ci = yaml.safe_load(_CI_WORKFLOW.read_text(encoding="utf-8"))
+    ci = load_workflow(_CI_WORKFLOW)
     triggers = ci.get("on") or ci.get(True) or {}
     return (triggers.get(event) or {}).get("branches") or []
 

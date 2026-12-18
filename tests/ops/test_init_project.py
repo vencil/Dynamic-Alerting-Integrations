@@ -460,6 +460,7 @@ class TestGenTenantYaml:
 # ============================================================
 
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 
 # ============================================================
@@ -5031,8 +5032,7 @@ class TestRoundEightMutationSurvivors:
         # 兩個方向都要守：產出帶著 offset，且去掉之後那一步看得見。
         with tempfile.TemporaryDirectory() as tmpdir:
             sub, config, created, out = self._subdir_run(tmpdir)
-            gh = yaml.safe_load(
-                (sub / _init_layout._GH_WORKFLOW_REL).read_text(encoding='utf-8'))
+            gh = load_workflow(sub / _init_layout._GH_WORKFLOW_REL)
             assert gh['env']['CONFIG_DIR'] == 'alerting/conf.d', (
                 f"CONFIG_DIR 是 {gh['env']['CONFIG_DIR']!r}，沒吃到 offset——"
                 'docker 會建出一個空目錄，validate-config 解析 0 個檔然後 PASS')

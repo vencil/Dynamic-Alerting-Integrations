@@ -15,6 +15,7 @@ import pytest
 
 import check_env_bool_parsers as guard  # noqa: E402
 import _lint_exemptions  # noqa: E402
+from _workflow_steps import load_precommit
 
 # Verbatim from components/tenant-api/cmd/server/main.go before #1624.
 PRE_1624_ENVBOOL = '''\
@@ -213,11 +214,10 @@ def test_vendored_code_is_out_of_scope_and_out_of_the_hook():
     not, so an exemption entry there was accepted though no finding could come."""
     import re
 
-    import yaml
     vendored = guard.VENDORED_PREFIXES[0] + "decode.go"
     assert not guard.in_exemption_scope(vendored)
     assert guard.find_violations([vendored], "origin/main") == []
-    cfg = yaml.safe_load((guard.REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(guard.REPO_ROOT / ".pre-commit-config.yaml")
     (hook,) = [h for r in cfg["repos"] for h in r["hooks"] if h["id"] == "env-bool-parser-guard"]
     for prefix in guard.VENDORED_PREFIXES:
         assert re.search(hook["exclude"], prefix + "x.go"), prefix

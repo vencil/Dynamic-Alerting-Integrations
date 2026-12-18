@@ -24,7 +24,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/bench-workload-effect.yaml"
@@ -37,7 +37,7 @@ _SHA_MB = "b" * 40
 
 
 def _step(name: str) -> dict:
-    jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    jobs = load_workflow(WORKFLOW)["jobs"]
     steps = [s for s in jobs["workload-effect"]["steps"] if s.get("name") == name]
     assert len(steps) == 1, f"expected one step named {name!r}, found {len(steps)}"
     return steps[0]

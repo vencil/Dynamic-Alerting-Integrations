@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 
 import plan_race_shards as prs  # noqa: E402
 from parse_go_test_json import build_fragment  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 P = [f"m/p{i}" for i in range(8)]
 
@@ -418,9 +419,7 @@ def test_workflow_withholds_the_fragment_of_an_incomplete_module() -> None:
     The report then has no fragment for the module and files `no-result`
     (pinned by test_missing_fragment_reads_as_worse_not_clean).
     """
-    import yaml
-    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly-race.yaml")
-                        .read_text(encoding="utf-8"))
+    wf = load_workflow(ROOT / ".github" / "workflows" / "nightly-race.yaml")
     steps = wf["jobs"]["merge"]["steps"]
     gated = {"Extract failing tests", "Upload fragment", "Record per-package timings",
              "Upload per-package timings"}

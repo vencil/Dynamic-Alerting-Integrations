@@ -47,6 +47,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 import _registry_lib as registry_lib  # noqa: E402
 import scaffold_tenant as scaffold  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 # The marker each rendered face must carry — imported, never restated. Three
 # gates used to hand-copy a fragment of the renderer's sentence, which is the
@@ -281,8 +282,7 @@ def test_every_generated_surface_file_triggers_its_precommit_hook(doc):
     locally (blind review, #1344). Every future surface hits the same wall, so
     the assertion belongs here rather than one more path in the regex.
     """
-    cfg = yaml.safe_load(
-        (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     hook = next(
         h for repo in cfg["repos"] for h in repo.get("hooks", [])
         if h.get("id") == "threshold-registry-check")

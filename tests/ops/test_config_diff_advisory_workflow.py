@@ -40,9 +40,9 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 from _platform_fs import symlink_or_skip
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/config-diff-advisory.yml"
@@ -68,7 +68,7 @@ def _without_git_location(env) -> dict[str, str]:
 
 
 def _workflow() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _job() -> dict:
@@ -100,7 +100,7 @@ def test_the_trigger_names_exactly_the_tree_it_diffs() -> None:
     picks no file by glob), and the trigger's topic entry is that tree. The
     two are one value written twice; a moved tree must move both, and no
     other conf.d tree may start a run that diffs only this one."""
-    paths = _workflow()[True]["pull_request"]["paths"]
+    paths = _workflow()["on"]["pull_request"]["paths"]
     tree = f"{_conf_d()}/**"
     assert tree in paths, f"{tree} is not in on.pull_request.paths: a change to the tree it diffs does not start it"
     # Not the GENERATED entries (#3756): those are code the job was measured

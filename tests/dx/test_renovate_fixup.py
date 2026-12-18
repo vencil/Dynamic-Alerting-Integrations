@@ -20,6 +20,7 @@ import yaml
 
 
 import renovate_fixup as fx  # noqa: E402
+from _workflow_steps import load_workflow
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -104,7 +105,7 @@ def test_the_repo_needs_no_fixup(deployed, refs):
     go_mod = (_REPO / fx.PROXY_LIB_TESTS_DIR / "go.mod").read_text(encoding="utf-8")
     assert fx.proxy_library_version(go_mod) == fx.proxy_chart_tag(deployed)
     trylocal = yaml.safe_load((_REPO / fx.TRY_LOCAL_COMPOSE).read_text(encoding="utf-8"))
-    workflow = yaml.safe_load((_REPO / fx.SCAN_WORKFLOW).read_text(encoding="utf-8"))
+    workflow = load_workflow(_REPO / fx.SCAN_WORKFLOW)
     assert fx.trylocal_plan(trylocal, fx.scan_matrix_tags(workflow)) == {}
     images = json.loads((_REPO / fx.PLATFORM_DATA).read_text(encoding="utf-8"))["images"]
     _, changed = fx.set_image_mirror((_REPO / fx.IMAGES_JS).read_text(encoding="utf-8"), images)

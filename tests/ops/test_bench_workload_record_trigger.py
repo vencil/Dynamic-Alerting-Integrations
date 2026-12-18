@@ -23,6 +23,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN = ROOT / ".github" / "bench-reference.yaml"
@@ -44,7 +45,7 @@ def _expected_paths() -> set[str]:
 
 
 def _trigger_paths() -> list[str]:
-    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    wf = load_workflow(WORKFLOW)
     on = wf.get("on", wf.get(True))  # YAML 1.1 reads a bare `on` as True
     return list(on["pull_request"]["paths"])
 

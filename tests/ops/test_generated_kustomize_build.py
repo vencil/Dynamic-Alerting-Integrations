@@ -49,6 +49,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _workflow_steps import load_workflow
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INIT = REPO_ROOT / "scripts" / "tools" / "ops" / "init_project.py"
@@ -177,8 +178,7 @@ def _workflow_build_commands(out: Path) -> dict[str, list[str]]:
     at the first `>`/`|` so the shell redirection is not part of argv.
     """
     found: dict[str, list[list[str]]] = {"github": [], "gitlab": []}
-    gh = yaml.safe_load((out / ".github" / "workflows" /
-                         "dynamic-alerting.yaml").read_text(encoding="utf-8"))
+    gh = load_workflow(out / ".github" / "workflows" / "dynamic-alerting.yaml")
     for job in (gh.get("jobs") or {}).values():
         for step in job.get("steps") or []:
             for m in _BUILD_RE.finditer(str(step.get("run") or "")):

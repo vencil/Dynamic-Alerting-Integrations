@@ -54,6 +54,7 @@ from pathlib import Path
 
 import pytest
 from _pysource import parse_py
+from _workflow_steps import load_workflow
 
 REPO = Path(__file__).resolve().parents[2]
 TOOL = REPO / "scripts" / "tools" / "dx" / "analyze_probe.py"
@@ -1202,9 +1203,8 @@ def _workflow_doc():
     Parsing removes both evasions: a comment is not a list item, and the step's
     `run:` string is a different node from the trigger's `paths` list.
     """
-    import yaml
 
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _summarize_step(doc):

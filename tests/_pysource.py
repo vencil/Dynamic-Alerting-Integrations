@@ -13,8 +13,10 @@ that into a reported offender, never a silent skip.
 
 Scanning the repository's own tools: ``tool_modules()`` lists every
 ``scripts/tools/**/*.py`` once per process and ``parse_py_cached`` keeps each
-parsed tree, keyed by path, mtime and size (a file rewritten in the same
-session is read again). A full scan costs about a second; the many guards
+parsed tree of a file inside this checkout, keyed by path, mtime and size (a
+file rewritten in the same session is read again; one outside the checkout,
+under a test's ``tmp_path``, is parsed every time, since a rewrite there can
+land within one timestamp tick at the same size). A full scan costs about a second; the many guards
 that walk the same tree share one. ⛔ The cached tree is shared: a caller that
 transforms it (``NodeTransformer``, assigning ``tree.body``) uses ``parse_py``.
 """
@@ -44,6 +46,9 @@ def _parse_at(path: str, _mtime_ns: int, _size: int) -> ast.Module:
 def parse_py_cached(path: Path | str) -> ast.Module:
     """``parse_py(path)``, kept for the rest of the process. READ-ONLY: the
     tree is handed to every later caller (see the module docstring)."""
+    path = Path(path).resolve()
+    if not path.is_relative_to(REPO_ROOT):
+        return parse_py(path)
     st = os.stat(path)
     return _parse_at(str(path), st.st_mtime_ns, st.st_size)
 

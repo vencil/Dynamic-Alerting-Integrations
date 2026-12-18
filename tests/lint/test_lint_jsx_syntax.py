@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _workflow_steps import load_precommit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "lint_jsx_syntax.py"
@@ -323,8 +324,7 @@ def test_the_build_guard_sees_an_override(override):
 
 
 def test_one_hook_runs_each_jsx_check_in_its_strictest_mode():
-    import yaml
-    cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     hooks = {h["id"]: h for r in cfg["repos"] for h in r.get("hooks", [])}
     assert "jsx-babel-check" not in hooks
     syntax = hooks["jsx-syntax-check"]

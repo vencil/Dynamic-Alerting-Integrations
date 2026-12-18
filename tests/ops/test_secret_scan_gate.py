@@ -110,7 +110,7 @@ import re
 import subprocess
 from pathlib import Path
 
-import yaml
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 # ⛔ The two inputs are ALSO written out as literal repo-relative strings below
@@ -193,7 +193,7 @@ _MARKER_DOC_FILES = (
 
 
 def _wf() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _on_block() -> dict:

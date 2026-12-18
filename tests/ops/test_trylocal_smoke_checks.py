@@ -34,6 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from _workflow_steps import load_workflow
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Resolved, not bare: on Windows a bare "bash" is the WSL launcher (#2560).
@@ -467,10 +468,8 @@ def test_an_exited_service_is_only_excused_when_compose_says_restart_no(tmp_path
 
 def test_the_nightly_runs_this_wait_script_and_smoke():
     """The two scripts above only guard the nightly if it runs them."""
-    import yaml
 
-    wf = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "try-local-smoke.yaml")
-                        .read_text(encoding="utf-8"))
+    wf = load_workflow(REPO_ROOT / ".github" / "workflows" / "try-local-smoke.yaml")
     steps = wf["jobs"]["smoke"]["steps"]
     runs = [(s.get("working-directory"), s.get("run", "").strip()) for s in steps]
     assert ("try-local", "bash ../scripts/ops/trylocal_wait_ready.sh 300") in runs, runs

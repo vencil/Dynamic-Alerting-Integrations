@@ -83,16 +83,18 @@ def test_bytes_that_are_not_utf8_are_not_swallowed(tmp_path: Path) -> None:
         parse_py(latin)
 
 
-def test_the_cached_parse_reads_a_rewritten_file_again(tmp_path: Path) -> None:
-    """The cache is keyed by path, mtime and size: a file rewritten in the
-    same session is never answered from the old tree. Counterfactual: keying
-    on the path alone returns `A` for the second read."""
+def test_the_cached_parse_keeps_checkout_files_only(tmp_path: Path) -> None:
+    """A file of this checkout is parsed once; one under `tmp_path` every
+    time (a rewrite there can keep size and timestamp tick). Counterfactual:
+    caching every path makes the second `tmp_path` read return `A`."""
+    repo_file = TOOLS_DIR / "_lib_exitcodes.py"
+    assert parse_py_cached(repo_file) is parse_py_cached(repo_file)
     src = tmp_path / "m.py"
     src.write_text("A = 1\n", encoding="utf-8")
     first = parse_py_cached(src)
-    assert parse_py_cached(src) is first, "the second read was not cached"
-    src.write_text("BB = 22\n", encoding="utf-8")
-    os.utime(src, ns=(1, 1))
+    stamp = os.stat(src).st_mtime_ns
+    src.write_text("B = 2\n", encoding="utf-8")
+    os.utime(src, ns=(stamp, stamp))   # same size, same tick: the hard case
     assert ast.dump(parse_py_cached(src)) == ast.dump(parse_py(src))
     assert parse_py_cached(src) is not first
 

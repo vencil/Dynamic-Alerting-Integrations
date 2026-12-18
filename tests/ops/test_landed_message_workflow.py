@@ -16,9 +16,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 
 from _platform_fs import symlink_or_skip
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/main-commit-message.yaml"
@@ -28,7 +28,7 @@ GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
 
 
 def _step_scripts() -> list[str]:
-    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    doc = load_workflow(WORKFLOW)
     return [s["run"] for s in doc["jobs"]["check"]["steps"] if "run" in s]
 
 

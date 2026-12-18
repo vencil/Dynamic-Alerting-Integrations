@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _workflow_steps import REPO_ROOT, effective_shell, run_step
+from _workflow_steps import REPO_ROOT, effective_shell, load_workflow, run_step
 
 WORKFLOW = REPO_ROOT / ".github/workflows/required-checks-drift.yml"
 SCRIPT = REPO_ROOT / "scripts/ops/required_checks_drift.py"
@@ -37,7 +37,7 @@ TITLE = "[ci] required checks drift: .github/required-checks.yaml ≠ branch pro
 
 
 def _doc() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _job() -> dict:

@@ -24,11 +24,11 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "scripts" / "ops"))
 from paths_filter_glob import covers  # noqa: E402  (GitHub's glob, not fnmatch's)
+from _workflow_steps import load_workflow  # noqa: E402
 DOCKERFILE = REPO_ROOT / "components" / "recipe-preview" / "Dockerfile"
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "component-docker-build.yaml"
 
@@ -148,7 +148,7 @@ def test_app_imports_in_the_image_layout(tmp_path, da_guard_binary):
 
 
 def _path_filter() -> list[str]:
-    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    doc = load_workflow(WORKFLOW)
     on = doc.get("on", doc.get(True))   # PyYAML reads a bare `on:` as True
     return on["pull_request"]["paths"]
 

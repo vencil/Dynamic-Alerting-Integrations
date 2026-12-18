@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _workflow_steps import load_workflow
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "portal_nginx_load_check.sh"
@@ -124,7 +125,7 @@ def test_no_image_or_no_tool_is_exit_2(tmp_path: Path) -> None:
 
 
 def test_the_da_portal_leg_runs_it_after_the_build() -> None:
-    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    wf = load_workflow(WORKFLOW)
     steps = wf["jobs"]["build"]["steps"]
     names = [s.get("name", "") for s in steps]
     run_at = next(i for i, s in enumerate(steps) if "portal_nginx_load_check.sh" in str(s.get("run", "")))

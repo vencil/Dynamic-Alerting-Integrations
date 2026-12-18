@@ -171,6 +171,7 @@ from pathlib import Path
 from typing import Callable
 
 import pytest
+from _workflow_steps import load_workflow
 
 # #2115: blind_spot_discovery 與 analyze_rule_pack_gaps（目錄模式）的值來自
 # `da-guard served-values`；子行程經 `$DA_GUARD_BINARY` 找到本 repo 建出的 da-guard。
@@ -1603,8 +1604,7 @@ def test_ci_runs_the_exporter_cases_where_query_exporter_is_installed():
     """Python Tests has no query-exporter, so there the check_exporter_queries
     recipe only reaches its no-document side. The job that installs it must
     run this file's cases under QUERY_EXPORTER_REQUIRED=1 (#4206 §4)."""
-    import yaml
-    ci = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    ci = load_workflow(REPO_ROOT / ".github/workflows/ci.yml")
     this = Path(__file__).relative_to(REPO_ROOT).as_posix()
     for job in ci["jobs"].values():
         steps = job.get("steps") or []

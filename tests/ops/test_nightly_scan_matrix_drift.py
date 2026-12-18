@@ -122,7 +122,7 @@ TITLE_SUFFIX_BUDGET = 48
 
 
 def _workflow() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _matrix_include(job: str) -> list[dict]:
@@ -211,6 +211,7 @@ def test_every_trylocal_image_is_in_the_scan_matrix() -> None:
 import _lib_engine  # noqa: E402
 import check_iac_helm as _iac  # noqa: E402
 from check_image_pin_capability import iter_containers  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 
 def _extractor_module():
@@ -728,7 +729,7 @@ def _gha_path_matches(pattern: str, target: str) -> bool:
 
 
 def _resolve_workflow_paths() -> list[str]:
-    wf = yaml.safe_load((WORKFLOWS_DIR / "image-ref-resolve.yaml").read_text(encoding="utf-8"))
+    wf = load_workflow(WORKFLOWS_DIR / "image-ref-resolve.yaml")
     # PyYAML parses the bare `on:` key as the boolean True (YAML 1.1).
     triggers = wf.get("on") or wf.get(True)
     return triggers["pull_request"]["paths"]
@@ -1414,7 +1415,7 @@ def _workflow_argvs(name: str) -> tuple[list[list[str]], list[str]]:
     ("X sits behind a gate I cannot read" / "X's failure is swallowed") rather
     than the misleading "X is not invoked".
     """
-    wf = yaml.safe_load((WORKFLOWS_DIR / name).read_text(encoding="utf-8"))
+    wf = load_workflow(WORKFLOWS_DIR / name)
     argvs: list[list[str]] = []
     gated: list[str] = []
     for job_name, job in wf["jobs"].items():
@@ -1696,9 +1697,7 @@ _BUCKETS = tuple(_FRAG_PREFIXES)
 
 
 def _nightly() -> dict:
-    return yaml.safe_load(
-        (WORKFLOWS_DIR / "nightly-image-scan.yaml").read_text(encoding="utf-8")
-    )
+    return load_workflow(WORKFLOWS_DIR / "nightly-image-scan.yaml")
 
 
 def test_every_scan_job_actually_scans_its_own_matrix() -> None:
@@ -3487,9 +3486,7 @@ def test_the_three_selfbuilt_build_lists_agree() -> None:
         f"holds {floor} non-exempt image-build recipes — the matrix shrank"
     )
 
-    pr_wf = yaml.safe_load(
-        (WORKFLOWS_DIR / "component-docker-build.yaml").read_text(encoding="utf-8")
-    )
+    pr_wf = load_workflow(WORKFLOWS_DIR / "component-docker-build.yaml")
     pr = {
         (e["name"], e["context"], e["dockerfile"])
         for e in pr_wf["jobs"]["build"]["strategy"]["matrix"]["include"]
@@ -3543,9 +3540,7 @@ def test_pr_build_triggers_on_every_matrix_entrys_dockerfile() -> None:
     the two chart-shipped images this workflow is one of only two automated
     pre-merge build paths, so a silent miss here is not cosmetic.
     """
-    wf = yaml.safe_load(
-        (WORKFLOWS_DIR / "component-docker-build.yaml").read_text(encoding="utf-8")
-    )
+    wf = load_workflow(WORKFLOWS_DIR / "component-docker-build.yaml")
     # PyYAML parses the `on:` key as the boolean True (YAML 1.1) — the same trap
     # the Helm side of this repo documents. Accept either spelling.
     on = wf.get("on", wf.get(True))

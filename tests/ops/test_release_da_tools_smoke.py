@@ -36,7 +36,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
-import yaml
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yaml"
@@ -65,7 +65,7 @@ def _code(script: str) -> list[str]:
 
 
 def _load() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _command_map() -> list[str]:
