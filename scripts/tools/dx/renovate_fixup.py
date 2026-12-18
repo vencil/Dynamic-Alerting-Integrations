@@ -172,8 +172,10 @@ def parse_sha256sums(text: str, version: str) -> dict[str, str]:
 def fetch_sha256sums(version: str) -> dict[str, str]:
     import urllib.request  # noqa: PLC0415 — only a write run fetches
     url = PROMTOOL_SUMS_URL.format(v=version)
+    if not url.startswith("https://"):
+        raise FixupError(f"refusing a non-https sha256sums URL: {url}")
     try:
-        with urllib.request.urlopen(url, timeout=_SUMS_TIMEOUT_S) as resp:  # noqa: S310 — fixed https URL
+        with urllib.request.urlopen(url, timeout=_SUMS_TIMEOUT_S) as resp:  # nosec B310  # https-only, enforced above
             text = resp.read().decode("utf-8")
     except (OSError, ValueError) as exc:
         raise FixupError(f"cannot read {url}: {exc}") from exc
