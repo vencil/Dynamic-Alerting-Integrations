@@ -299,7 +299,7 @@ var redundancyLayers = []string{"tenant", "platform_tenants", "profile"}
 // exporter's reading of a scalar is the only effect of the line, and an
 // equal scalar read in its place has the same one. Not a key the route
 // generator reads (`_routing*` only it, `_severity_dedup` with the
-// exporter), the annotation (`_namespaces`) or the custom-alert compiler
+// exporter) or the custom-alert compiler
 // (`_custom_alerts`); not one the exporter skips in a layer it could come
 // from (`_profile` in a profile); not a mapping or list key (`_metadata`,
 // `_expected_exporters`). Taken from the registry, so a key added there is

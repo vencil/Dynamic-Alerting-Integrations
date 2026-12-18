@@ -822,8 +822,8 @@ func optionalOverridesCanDeclare(key string) bool {
 //  1. IsReservedKey(k) — the reserved keys the config model recognises
 //     (`_metadata`, `_profile`, `_state_*`, `_routing*`, …). Declaring one in
 //     the root `defaults:` is not a fix: it produces a meaningless or
-//     conflicting threshold row (measured: a root `_namespaces: 1` grows a
-//     user_threshold row, a root `_metadata` makes served-values fail), and
+//     conflicting threshold row (a root `_metadata` makes served-values
+//     fail), and
 //     declaring it in `optional_overrides:` silences the verdict while the
 //     subtree value still does not take effect. The overlay does
 //     not carry a reserved key at all (subtreeReservedUnsupported), so the
@@ -832,8 +832,8 @@ func optionalOverridesCanDeclare(key string) bool {
 //     (`--validate --strict`), so neither da-guard nor the exporter reports
 //     them.
 //  2. baseRowsSkipKey(k) — the keys resolveBaseRows itself never turns into a
-//     row: every `_` key, whether declared or not — `_silent_bogus`,
-//     `_myth2` or `_namespaces` declared at the root still serves nothing, so
+//     row: every `_` key, whether declared or not — `_silent_bogus`
+//     or `_myth2` declared at the root still serves nothing, so
 //     the advice cannot help. Reported by subtreeReservedKeys instead;
 //     like 1, the overlay no longer carries them, so a
 //     subtree `_myth: 5` never reaches this set.

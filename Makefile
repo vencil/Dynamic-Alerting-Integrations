@@ -627,6 +627,11 @@ SHARDED_OUTDIR := .build/config-dir
 # a tenant id that is already there). Never the same value as SHARDED_OUTDIR
 # (tests/ops/test_assemble_config_dir.py::TestAssemblerRenderHasItsOwnDirectory).
 ASSEMBLER_OUTDIR := .build/assembler-config-dir
+# The CR assembler-render renders when none is given (#4960): the repo's
+# example, so a bare `make assembler-render` renders something real instead
+# of handing --render-cr an empty string. The help line names the same path
+# (tests/ops/test_assemble_config_dir.py::TestAssemblerRenderDefaultCr).
+CR ?= k8s/crd/examples/example-thresholdconfig.yaml
 # Where configmap-assemble writes configmaps.yaml and values.yaml. Exported
 # for the same reason as CONFDIR: the recipe reads it as a shell variable.
 CONFIGMAP_OUTDIR := .build/threshold-config
@@ -645,7 +650,7 @@ configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片�
 	@bash scripts/ops/configmap_assemble.sh "$$CONFDIR" "$$CONFIGMAP_OUTDIR"
 
 .PHONY: assembler-render
-assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render CR=k8s/crd/example-thresholdconfig.yaml)
+assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render [CR=<CR 檔>]；預設 CR=k8s/crd/examples/example-thresholdconfig.yaml)
 	@mkdir -p $(ASSEMBLER_OUTDIR)
 	@# #2476: --render-cr 以 da-crdecode（Kubernetes client 的 YAML→JSON）解碼 CR
 	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-crdecode $(CURDIR)/.build/da-crdecode

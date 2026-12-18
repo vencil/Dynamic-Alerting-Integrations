@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-10
-updated_at: 2026-12-06
+updated_at: 2026-12-16
 ---
 
 # ADR-037: config-diff 改為比較渲染結果
@@ -246,7 +246,7 @@ served-values 每個租戶有一個與 `values` 同層的欄位 `state_filters`�
 - **v2.9.0 映像的 config-diff 仍是舊行為**：只比對每個租戶檔自己寫的值、不接受 `--at`；`da-tools init` 產生的 CI 會先探測映像支不支援 `--at` 才傳 <!-- image-caveat: v2.9.0 -->。
 - **變慢**：1000 個租戶的樹（`scripts/tools/dx/generate_tenant_fixture.py -n 1000` 產生，再在 `_defaults.yaml` 末尾加上 `_routing_defaults: {receiver: {type: webhook, url: "http://example.invalid/hook"}, group_wait: "30s"}`），改一個 `group_wait` 的整次比較約 19 秒（4 核機器，2026-11-24 量測）。
 - **既有報告的內容保留**：租戶閾值的 tighter／looser 分類、設定變更、custom alert 的比較，都改從 served-values 的值算出（`tests/ops/test_config_diff_served.py`）。
-- **exporter 不送出的鍵**（例如 `_namespaces`）：served-values 把它列在 `unserved` 之下，變更仍會列出，但沒有一份渲染結果能說出它對告警行為的效果。
+- **exporter 不送出的鍵**（例如 `_log_projection`）：served-values 把它列在 `unserved` 之下，變更仍會列出，但沒有一份渲染結果能說出它對告警行為的效果。
 - **matcher 完全相同的兄弟節點**：只能依出現順序對應。順序改變時，可能報成一刪一增。
 - **放寬或刪除規則看不出來**：`domain_policies`、`_policies` 寫在檢查會讀的位置時只列為提示，放寬或刪除一條規則不會被 CI 擋，報告也不會以結束碼標出；`severity: warning` 的 `_policies` 規則違反時，CI 也不會失敗。
 - **閾值 profile 裡寫的路由層鍵**（`_routing`、`_severity_dedup` 等）：兩個讀取端都不套用，報告把這種變更列為沒有效果（`no_effect`）；為什麼見 [`routing_in_unread_location`](../cli-reference.md#guard)。

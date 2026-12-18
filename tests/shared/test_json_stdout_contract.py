@@ -962,6 +962,12 @@ def _registry_without_blockers(tmp: Path) -> str:
     return str(f)
 
 
+def _no_tracked_exemptions(root: Path) -> None:
+    """An empty lint-exemptions.toml: the repo's own carries `tracking` entries
+    (#4941), and each would be a live GitHub lookup with the fake token."""
+    (root / "lint-exemptions.toml").write_text("", encoding="utf-8")
+
+
 def _broken_yaml_file(tmp: Path) -> str:
     return _write(tmp / "broken.yml", "route:\n  receiver: [\n")
 
@@ -1526,7 +1532,7 @@ RECIPES: list[Recipe] = [
     # path runs offline; without a token nothing is checked (rc 2).
     R("check_blocker_tracking_open", "no-blocker",
       lambda t, s: ["--registry", _registry_without_blockers(t), "--json"],
-      env=(("GH_TOKEN", "unused"),)),
+      env=(("GH_TOKEN", "unused"),), private_tree=_no_tracked_exemptions),
     R("check_blocker_tracking_open", "no-token",
       lambda t, s: ["--json"], env=(("GH_TOKEN", ""), ("GITHUB_TOKEN", "")),
       expect_caller_error=True, expect_document=False),

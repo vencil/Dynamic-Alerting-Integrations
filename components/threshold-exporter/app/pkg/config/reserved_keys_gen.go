@@ -12,7 +12,6 @@ var validReservedKeys = keySet(
 	"_expected_exporters",
 	"_log_projection",
 	"_metadata",
-	"_namespaces",
 	"_partition_owners",
 	"_profile",
 	"_routing",
@@ -53,6 +52,7 @@ var topLevelReadElsewhere = []string{
 // retiredReservedKeys are keys nothing reads any more, with the hint
 // printed when one is found.
 var retiredReservedKeys = []retiredKey{
+	{"_namespaces", "removed: nothing read it; diagnose takes a tenant's namespaces from the exporter series' `namespace` label. Delete the key"},
 	{"_routing_receiver_type", "no longer read: set the receiver type as `_routing.receiver.type`"},
 }
 
@@ -71,9 +71,6 @@ var reservedKeyReaders = map[string]map[string][]string{
 	},
 	"_metadata": {
 		"exporter": {"tenant", "platform_tenants", "profile"},
-	},
-	"_namespaces": {
-		"annotation": {"tenant", "platform_tenants"},
 	},
 	"_partition_owners": {
 		"exporter": {"tenant", "platform_tenants"},
@@ -122,7 +119,6 @@ var reservedValueShapes = map[string]string{
 	"_expected_exporters": "list",
 	"_log_projection":     "scalar",
 	"_metadata":           "mapping",
-	"_namespaces":         "list",
 	"_partition_owners":   "list",
 	"_policies":           "list",
 	"_profile":            "scalar",
@@ -158,6 +154,7 @@ var reservedPrefixValueChecks = map[string]string{
 // reads a retired key, and while it is on disk the write gate refuses
 // every other write to the tenant.
 var batchUnsettableKeys = []string{
+	"_namespaces",
 	"_routing",
 	"_routing_receiver_type",
 }

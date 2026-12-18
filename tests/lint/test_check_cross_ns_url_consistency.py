@@ -14,11 +14,12 @@ Pinned contracts
 4. **Parse, not grep**: YAML comments containing `tenant-api:8080` never fire.
 5. **Compose mode**: R1 only — bare names are legitimate on compose's single
    network; wrong-ns FQDN aliases still fire.
-6. **Exemptions**: a registered (path, substring) hit downgrades to INFO.
+6. **Exemptions**: a hit a lint-exemptions.toml entry covers downgrades to
+   INFO; an entry that covered nothing is a stale violation (#4941).
 7. **Live dogfood**: the real tree has 0 violations and exactly 1 exempt INFO
    (the compose legacy alias) — guards a regression of this very PR.
 8. **Config DATA is external + fail-closed** (#1004 Option D): the governed
-   map / chart contexts / exemptions load from an external YAML; a missing,
+   map / chart contexts load from an external YAML; a missing,
    malformed, or schema-invalid config is a caller-error (exit 2), NEVER a
    silent pass. The config file itself is outside every scan glob (self-scan
    guard).
@@ -39,6 +40,18 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_cross_ns_url_consistency as lint  # noqa: E402
+import _lint_exemptions  # noqa: E402
+
+_ALIAS = "tenant-api.monitoring.svc.cluster.local"
+
+
+def _exemptions(*matches):
+    """cross-ns-url entries for the compose file, one per *matches*."""
+    return _lint_exemptions.LintExemptions(
+        "cross-ns-url", scope="full", entries=[
+            _lint_exemptions.Exemption("cross-ns-url", lint._COMPOSE, "legacy alias", m,
+                                       tracking=4959)
+            for m in matches])
 
 _LINT_PY = Path(lint.__file__).resolve()
 
@@ -47,11 +60,11 @@ _LINT_PY = Path(lint.__file__).resolve()
 def restore_lint_config():
     """Snapshot + restore the module-level config globals so a test that calls
     _apply_config (which rebinds them) can't leak state into sibling tests."""
-    snap = (lint.GOVERNED_SERVICES, lint.CHART_CONTEXT_NS, lint.EXEMPTIONS,
+    snap = (lint.GOVERNED_SERVICES, lint.CHART_CONTEXT_NS,
             lint._SVC_ALT, lint._FQDN_RE, lint._BARE_SCHEME_RE,
             lint._BARE_HOSTPORT_RE)
     yield
-    (lint.GOVERNED_SERVICES, lint.CHART_CONTEXT_NS, lint.EXEMPTIONS,
+    (lint.GOVERNED_SERVICES, lint.CHART_CONTEXT_NS,
      lint._SVC_ALT, lint._FQDN_RE, lint._BARE_SCHEME_RE,
      lint._BARE_HOSTPORT_RE) = snap
 
@@ -64,11 +77,6 @@ _VALID_CONFIG = textwrap.dedent("""\
       tenant-api: tenant-api
       da-portal: monitoring
       mariadb-instance: null
-    exemptions:
-      - path: try-local/docker-compose.yaml
-        substring: tenant-api.monitoring.svc.cluster.local
-        rationale: legacy compose network alias
-        exit_condition: "remove when PORTAL_TAG is bumped past #1004"
 """)
 
 
@@ -171,6 +179,9 @@ def _write_repo(tmp_path, *, portal_url=_CLEAN_PORTAL_URL,
                 k8s_ns="monitoring", k8s_url=_CLEAN_PORTAL_URL,
                 nginx_upstream=_CLEAN_PORTAL_URL):
     (tmp_path / ".git").mkdir(exist_ok=True)
+    exemptions_file = tmp_path / "lint-exemptions.toml"
+    if not exemptions_file.exists():
+        exemptions_file.write_text("", encoding="utf-8")
     (tmp_path / "helm" / "da-portal").mkdir(parents=True, exist_ok=True)
     (tmp_path / "helm" / "da-portal" / "values.yaml").write_text(
         f'global:\n  tenantApiUrl: "{portal_url}"\n', encoding="utf-8")
@@ -245,12 +256,27 @@ def test_check_repo_yaml_comment_never_fires(tmp_path):
 
 def test_exemption_downgrades_to_info(tmp_path):
     # The registered compose legacy alias hits R1 but reports as INFO.
-    _write_repo(tmp_path,
-                compose_alias="tenant-api.monitoring.svc.cluster.local")
-    violations, infos, _ = lint.check_repo(tmp_path)
+    _write_repo(tmp_path, compose_alias=_ALIAS)
+    ex = _exemptions(_ALIAS)
+    violations, infos, _ = lint.check_repo(tmp_path, ex)
     assert violations == []
     assert len(infos) == 1 and "exempt" in infos[0]
-    assert "exit condition" in infos[0]
+    assert "tracking #4959" in infos[0]
+    assert len(ex.used) == 1
+
+
+def test_without_an_entry_the_alias_is_a_violation(tmp_path):
+    _write_repo(tmp_path, compose_alias=_ALIAS)
+    violations, infos, _ = lint.check_repo(tmp_path)
+    assert len(violations) == 1 and infos == []
+
+
+def test_an_entry_that_covered_nothing_is_stale(tmp_path):
+    _write_repo(tmp_path)  # the clean alias: nothing for the entry to cover
+    ex, scanned = _exemptions(_ALIAS), []
+    lint.check_repo(tmp_path, ex, scanned)
+    assert lint._COMPOSE in scanned
+    assert [e.match for e in ex.unmatched(scanned)] == [_ALIAS]
 
 
 def test_unexempted_compose_fqdn_drift_flagged(tmp_path):
@@ -258,7 +284,7 @@ def test_unexempted_compose_fqdn_drift_flagged(tmp_path):
     # violation (the exemption is substring-scoped, not file-wide).
     _write_repo(tmp_path,
                 compose_alias="tenant-api.default.svc.cluster.local")
-    violations, infos, _ = lint.check_repo(tmp_path)
+    violations, infos, _ = lint.check_repo(tmp_path, _exemptions(_ALIAS))
     assert len(violations) == 1 and infos == []
 
 
@@ -281,6 +307,51 @@ def test_main_exit_codes(tmp_path, monkeypatch):
     assert lint.main() == 0
 
 
+_ENTRY = (f'[[exemption]]\nlint = "cross-ns-url"\npath = "{lint._COMPOSE}"\n'
+          f'match = "{_ALIAS}"\nreason = "legacy alias"\n')
+
+
+def _main_in(tmp_path, monkeypatch):
+    monkeypatch.setattr(lint, "_THIS_DIR",
+                        str(tmp_path / "scripts" / "tools" / "lint"))
+    (tmp_path / "scripts" / "tools" / "lint").mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(sys, "argv",
+                        ["check_cross_ns_url_consistency.py", "--ci"])
+    return lint.main()
+
+
+def test_main_an_entry_excuses_the_alias(tmp_path, monkeypatch, capsys):
+    (tmp_path / "lint-exemptions.toml").write_text(_ENTRY, encoding="utf-8")
+    _write_repo(tmp_path, compose_alias=_ALIAS)
+    assert _main_in(tmp_path, monkeypatch) == 0
+    assert "[INFO]" in capsys.readouterr().out
+
+
+def test_main_a_stale_entry_is_exit_1(tmp_path, monkeypatch, capsys):
+    (tmp_path / "lint-exemptions.toml").write_text(_ENTRY, encoding="utf-8")
+    _write_repo(tmp_path)  # alias fixed, entry left behind
+    assert _main_in(tmp_path, monkeypatch) == 1
+    assert "no longer match any finding" in capsys.readouterr().out
+
+
+def test_main_an_unreadable_exemption_file_is_exit_2(tmp_path, monkeypatch):
+    (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
+    _write_repo(tmp_path)
+    assert _main_in(tmp_path, monkeypatch) == 2
+
+
+def test_in_exemption_scope_matches_the_scan_targets():
+    assert lint.in_exemption_scope(lint._COMPOSE)
+    assert lint.in_exemption_scope(lint._NGINX_CONF)
+    assert lint.in_exemption_scope("helm/tenant-api/values.yaml")
+    assert lint.in_exemption_scope("helm/tenant-api/values-pr.yml")
+    assert lint.in_exemption_scope("k8s/03-monitoring/a/b.yaml")
+    assert not lint.in_exemption_scope("helm/tenant-api/templates/values.yaml")
+    assert not lint.in_exemption_scope("helm/tenant-api/Chart.yaml")
+    assert not lint.in_exemption_scope("docs/x.yaml")
+    assert not lint.in_exemption_scope("k8s/node_modules/x.yaml")
+
+
 def test_main_missing_fixed_target_is_caller_error(tmp_path, monkeypatch):
     _write_repo(tmp_path)
     (tmp_path / "components" / "da-portal" / "nginx.conf").unlink()
@@ -295,8 +366,10 @@ def test_main_missing_fixed_target_is_caller_error(tmp_path, monkeypatch):
 # ── live dogfood ────────────────────────────────────────────────────────────
 def test_live_repo_is_consistent():
     repo = Path(__file__).resolve().parents[2]
-    violations, infos, _ = lint.check_repo(repo)
-    assert violations == []
+    ex, scanned = _lint_exemptions.LintExemptions(
+        "cross-ns-url", scope="full", root=repo), []
+    violations, infos, _ = lint.check_repo(repo, ex, scanned)
+    assert violations == [] and ex.unmatched(scanned) == []
     # exactly the one registered exemption: the compose legacy alias
     assert len(infos) == 1
     assert "tenant-api.monitoring.svc" in infos[0]
@@ -317,24 +390,29 @@ def test_module_constants_loaded_from_real_config():
     assert lint.CHART_CONTEXT_NS["mariadb-instance"] is None
     assert lint.CHART_CONTEXT_NS["da-portal"] == "monitoring"
     assert len(lint.CHART_CONTEXT_NS) == 10
-    key = (lint._COMPOSE, "tenant-api.monitoring.svc.cluster.local")
-    assert key in lint.EXEMPTIONS
-    rationale, exit_cond = lint.EXEMPTIONS[key]
-    assert "legacy compose network alias" in rationale
-    assert exit_cond  # non-empty exit condition preserved
 
 
 def test_load_config_valid_returns_expected_structures(tmp_path):
     cfg = _write_config(tmp_path, _VALID_CONFIG)
-    gov, charts, exemptions = lint.load_config(str(cfg))
+    gov, charts = lint.load_config(str(cfg))
     assert gov == {"tenant-api": "tenant-api", "recipe-preview": "monitoring"}
     assert charts == {"tenant-api": "tenant-api", "da-portal": "monitoring",
                       "mariadb-instance": None}
-    key = ("try-local/docker-compose.yaml",
-           "tenant-api.monitoring.svc.cluster.local")
-    assert exemptions[key] == (
-        "legacy compose network alias",
-        "remove when PORTAL_TAG is bumped past #1004")
+
+
+def test_load_config_refuses_an_exemptions_key(tmp_path):
+    # #4941: the registry moved to lint-exemptions.toml; data left behind in
+    # the config would be read by nothing, so it is refused, not ignored.
+    cfg = _write_config(tmp_path, _VALID_CONFIG + "exemptions: []\n")
+    with pytest.raises(lint.ConfigError) as exc:
+        lint.load_config(str(cfg))
+    assert "lint-exemptions.toml" in str(exc.value)
+
+
+def test_load_config_refuses_an_unknown_key(tmp_path):
+    cfg = _write_config(tmp_path, _VALID_CONFIG + "extra: 1\n")
+    with pytest.raises(lint.ConfigError):
+        lint.load_config(str(cfg))
 
 
 def test_load_config_missing_file_fails_closed(tmp_path):
@@ -350,8 +428,8 @@ def test_load_config_malformed_yaml_fails_closed(tmp_path):
 
 def test_load_config_missing_top_level_key_fails_closed(tmp_path):
     cfg = _write_config(tmp_path,
-                        "governed_services: {tenant-api: tenant-api}\n"
-                        "chart_context_ns: {}\n")  # no `exemptions`
+                        "governed_services: {tenant-api: tenant-api}\n")
+    # no `chart_context_ns`
     with pytest.raises(lint.ConfigError):
         lint.load_config(str(cfg))
 
@@ -359,36 +437,7 @@ def test_load_config_missing_top_level_key_fails_closed(tmp_path):
 def test_load_config_empty_governed_services_fails_closed(tmp_path):
     cfg = _write_config(tmp_path,
                         "governed_services: {}\n"
-                        "chart_context_ns: {}\nexemptions: []\n")
-    with pytest.raises(lint.ConfigError):
-        lint.load_config(str(cfg))
-
-
-def test_load_config_exemption_missing_exit_condition_rejected(tmp_path):
-    # HARD REQ #3: every exemption MUST carry a non-empty exit_condition.
-    cfg = _write_config(tmp_path, textwrap.dedent("""\
-        governed_services: {tenant-api: tenant-api}
-        chart_context_ns: {tenant-api: tenant-api}
-        exemptions:
-          - path: try-local/docker-compose.yaml
-            substring: tenant-api.monitoring.svc.cluster.local
-            rationale: some reason
-        """))  # no exit_condition
-    with pytest.raises(lint.ConfigError) as exc:
-        lint.load_config(str(cfg))
-    assert "exit_condition" in str(exc.value)
-
-
-def test_load_config_exemption_blank_exit_condition_rejected(tmp_path):
-    cfg = _write_config(tmp_path, textwrap.dedent("""\
-        governed_services: {tenant-api: tenant-api}
-        chart_context_ns: {tenant-api: tenant-api}
-        exemptions:
-          - path: p
-            substring: s
-            rationale: r
-            exit_condition: "   "
-        """))
+                        "chart_context_ns: {}\n")
     with pytest.raises(lint.ConfigError):
         lint.load_config(str(cfg))
 
@@ -396,8 +445,7 @@ def test_load_config_exemption_blank_exit_condition_rejected(tmp_path):
 def test_load_config_bad_chart_ns_type_fails_closed(tmp_path):
     cfg = _write_config(tmp_path,
                         "governed_services: {tenant-api: tenant-api}\n"
-                        "chart_context_ns: {da-portal: 123}\n"
-                        "exemptions: []\n")
+                        "chart_context_ns: {da-portal: 123}\n")
     with pytest.raises(lint.ConfigError):
         lint.load_config(str(cfg))
 
@@ -408,7 +456,6 @@ def test_apply_config_rebinds_regexes(tmp_path, restore_lint_config):
     cfg = _write_config(tmp_path, textwrap.dedent("""\
         governed_services: {only-svc: only-ns}
         chart_context_ns: {only-svc: only-ns}
-        exemptions: []
         """))
     lint._apply_config(str(cfg))
     # `only-svc` is now governed; `tenant-api` no longer is.
@@ -482,8 +529,7 @@ def test_config_file_is_not_a_scan_target():
         f"self-flag the governed strings it declares")
     # And its own governed strings really are present in the file (so the
     # guard above is meaningful, not vacuous).
-    assert "tenant-api.monitoring.svc.cluster.local" in cfg.read_text(
-        encoding="utf-8")
+    assert "tenant-api: tenant-api" in cfg.read_text(encoding="utf-8")
 
 
 def test_config_file_not_flagged_in_live_dogfood():

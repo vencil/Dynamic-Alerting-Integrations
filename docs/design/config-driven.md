@@ -224,7 +224,7 @@ conf.d/
 | Scalar / Map 深度合併 | 同 key 深度合併；child 覆蓋 parent | 大部分 defaults override |
 | Array 完整取代（non-merge） | Child array 完整替換 parent，不連接 | `state_filters.reasons` / `_routing.group_by` |
 | `null` 退出繼承（**分欄位**） | 只有 `_routing` 的 `group_by` / `group_wait` / `group_interval` / `repeat_interval` 四個欄位：child `key: null` 讓產出的 route 省略該欄位。**閾值 key 不適用**——null 不退出繼承，且 schema 會擋（與漏打不可分辨） | 退掉繼承來的通知節奏；**停用閾值請用 `"disable"`**（#1339） |
-| `_` 前綴保留 | `_silent_mode` / `_state_maintenance` / `_routing` / `_severity_dedup` / `_namespaces` 等 meta 欄位全程保留 | 租戶生命週期 meta |
+| `_` 前綴保留 | `_silent_mode` / `_state_maintenance` / `_routing` / `_severity_dedup` 等 meta 欄位全程保留 | 租戶生命週期 meta |
 
 **Dual-Hash 熱重載**
 
@@ -348,7 +348,7 @@ relabel_configs:
 
 共享 Namespace 時，磁碟、PVC、容器這類基礎設施指標仍以 `namespace` 歸給租戶（[ADR-006](../adr/006-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」），歸到的是 namespace 名，不是各租戶。
 
-**自動化工具**：`scaffold_tenant.py --namespaces ns1,ns2` 可自動產出 N:1 relabel_configs snippet，並在 tenant YAML 中寫入 `_namespaces` 元資料欄位供工具參考（不影響 metric 邏輯）。
+**自動化工具**：`scaffold_tenant.py --namespaces ns1,ns2` 可自動產出 N:1 relabel_configs snippet；tenant YAML 不記錄 namespace（退役的 `_namespaces` 沒有任何讀取端讀它）。
 
 **一個資料庫實例服務多個租戶**（[ADR-006](../adr/006-tenant-mapping-topologies.md) 的 1:N，例如一台 Oracle 的多個 schema）：Oracle 與 DB2 的 tablespace 使用率由實例擁有者在 `_partition_owners` 交給其他租戶，規則評估時移轉（見上方 `_partition_owners` 與 [ADR-040](../adr/040-partition-owner-join.md)）；實例層級的指標留給擁有者。其他帶分區 label 的指標**目前不支援**，請在抓取時自己寫 `metric_relabel_configs`，寫法見 ADR-006 的範例；同一批 tablespace 序列不要再用 relabel 改寫 `tenant`，宣告會對不上。每個 schema 各跑一個 exporter 行不通：平台附的 exporter 讀整台實例的視圖，每個 exporter 會送出同一份數字。
 

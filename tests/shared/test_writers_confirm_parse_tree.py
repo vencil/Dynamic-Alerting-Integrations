@@ -360,7 +360,7 @@ def test_da_assembler_rerun_replaces_its_own_file(tmp_path):
 
 def test_da_assembler_does_not_write_a_refused_file(tmp_path, capsys):
     # da-guard write refuses the destination (a symlink): rc 2 naming it,
-    # nothing written. The controller takes the same refusal as an
+    # nothing written. `--once` takes the same refusal as an
     # exception (tests/ops/test_da_assembler.py), never an exit.
     import da_assembler
     from _platform_fs import symlink_or_skip
@@ -385,7 +385,7 @@ def test_da_assembler_without_da_guard_is_exit_2(tmp_path, monkeypatch, capsys):
     out = tmp_path / "out"
     # #3671: da-guard is asked first what the CR's name makes its directory
     # (`_cr_name`); with none, that raises — `render_cr_file` turns it into
-    # rc 2 naming da-guard (test below), the controller into an Error status.
+    # rc 2 naming da-guard (test below), `--once` into an Error status.
     import _lib_parse_tree
     with pytest.raises(_lib_parse_tree.BinaryMissing):
         da_assembler.reconcile_one(_cr({"tenant-a": {"cpu": "70"}}), out, cli=True)

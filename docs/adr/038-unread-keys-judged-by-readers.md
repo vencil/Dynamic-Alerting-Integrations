@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-16
-updated_at: 2026-12-13
+updated_at: 2026-12-16
 ---
 
 # ADR-038: 沒有讀取端讀的鍵以實測判定，保留鍵由一份登錄表宣告
@@ -20,7 +20,7 @@ updated_at: 2026-12-13
 
 ✅ **Accepted**（2026-10-16 起草並由 owner 核可）。
 
-修訂：2026-10-16 至 2026-12-13 間依實作逐次修訂，內容都已併入括號所列的決定；被後來的修訂取代的做法不再列出。
+修訂：2026-10-16 至 2026-12-16 間依實作逐次修訂，內容都已併入括號所列的決定；被後來的修訂取代的做法不再列出。
 
 - 2026-10-16：讀取端多一類 `policy_engine`，層多一層子目錄 `_defaults.yaml`，探針雙向（決定 2、3、8）。
 - 2026-10-17：`_` 開頭的鍵不產生閾值列，登錄表沒有的 `_` 鍵判為 `unread`；自訂告警編譯器照 exporter 的讀法讀 `_custom_alerts`（決定 2、4、6）。
@@ -37,6 +37,7 @@ updated_at: 2026-12-13
 - 2026-11-18、19：決定 7 改為「沒讀到根平台檔的樹」；根 `defaults:` 裡沒有讀取端讀的 `_` 鍵判在那份檔上，`_metadata` 的原因是 `merge_dropped`（決定 4、5、6、7）。
 - 2026-11-22：exporter 不讀的 `_expected_exporters`，以及還寫著已移除的 `_metadata.db_type`，三層都是 error（決定 10）。
 - 2026-12-13：帶標籤的鍵只因標籤沒在根 `dimensions:` 宣告而沒有列時，原因是 `dimension_undeclared`，不再與拼錯的鍵同為 `no_row`（決定 1、11）。
+- 2026-12-16：讀取端類別拿掉 `annotation`：它唯一的鍵 `_namespaces` 沒有任何讀取端讀，改列為退役鍵；退役保留鍵的判決也帶登錄表的提示（決定 2、3、4）。
 
 ## 摘要
 
@@ -85,7 +86,7 @@ tenants:
     _routng: disable              # 拼錯，原意是停用路由
     redis_memory: disable         # 關掉這個告警
     redis_memory_critical: "90"
-    _namespaces: [prod-ns]        # 給工具看的標註
+    _namespaces: [prod-ns]        # 已退役的鍵，沒有讀取端讀
 ```
 
 在 2026-10-16 的 main 上，這份輸入得到的結果：
@@ -157,7 +158,7 @@ tenants:
 
 量不到的事實寫在一份 JSON 登錄表，放在 exporter 的 Go module 內（`components/threshold-exporter/app/pkg/config/`），內容限於頂層 `_` 命名空間：
 
-- 每個保留鍵與前綴（`_silent_mode`、`_routing`、`_state_` …）屬於哪個**讀取端類別**：`exporter`、`generator`、`custom_alert_compiler`、`policy_engine`（Policy-as-Code，讀根 `_defaults.yaml` 的 `_policies`）、`annotation`（只給人或工具看的標註，例如 `_namespaces`）。一個鍵可以屬於多個讀取端。
+- 每個保留鍵與前綴（`_silent_mode`、`_routing`、`_state_` …）屬於哪個**讀取端類別**：`exporter`、`generator`、`custom_alert_compiler`、`policy_engine`（Policy-as-Code，讀根 `_defaults.yaml` 的 `_policies`）、`log_projection`（Vector 的租戶日誌投影，讀 `_log_projection`）。一個鍵可以屬於多個讀取端。
 - 每個讀取端**在哪些層讀這個鍵**：租戶檔、根平台檔的 `tenants:`、profile、子目錄 `_defaults.yaml` 的 `defaults:`、根平台檔的頂層。同一個鍵，各讀取端讀的層可以不同：例如登錄表宣告子目錄 `_defaults.yaml` 的 `defaults:` 裡的 `_severity_dedup` 由 exporter 讀、產生器不讀。
 - **已退役的鍵**與給使用者的提示文字。
 - 說明文字（給 schema 的 description 與 explain 輸出）。
@@ -207,7 +208,7 @@ tenant-api 那條入口的 Go 鍵名段，要等 tenant-api 自己改成依共�
 
 這條分界讓讀者知道某個清單該去哪裡改：頂層保留鍵改登錄表，子鍵改讀取它的那支程式。
 
-**`_` 命名空間以登錄表為準**：登錄表的 `_` 鍵沒有一個是閾值，所以 `_` 開頭的鍵在任何一層、任何形狀（base、`_critical`、維度鍵）都不產生閾值列，根 defaults 宣告了也一樣；登錄表沒有的 `_` 鍵則沒有任何讀取端讀，與 JSON schema 一致。例如根 defaults 寫 `_myth: 5`、租戶寫 `_myth: "7"`，exporter 不為 `_myth`、`_myth_critical`、`_myth{x="a"}` 產生任何列；served-values 把它列進 `unserved`，原因是 `unregistered`，`da-guard effective` 的 `not_served` 也標 `unregistered`；tenant-api 的寫入依判決拒收；`expires:` 也不再為它發出過期事件。根 defaults 寫成數字的登錄表鍵（例如 `_namespaces: 5`）同樣不再成為閾值，判決照決定 4 判為 `unread`。這是 breaking change：依賴根 defaults 宣告這種鍵的部署，升級後少掉那些列；遷移方式是改用登錄表有的鍵，或拿掉 `_` 前綴讓它成為一般閾值鍵（[#3045](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3045)）。
+**`_` 命名空間以登錄表為準**：登錄表的 `_` 鍵沒有一個是閾值，所以 `_` 開頭的鍵在任何一層、任何形狀（base、`_critical`、維度鍵）都不產生閾值列，根 defaults 宣告了也一樣；登錄表沒有的 `_` 鍵則沒有任何讀取端讀，與 JSON schema 一致。例如根 defaults 寫 `_myth: 5`、租戶寫 `_myth: "7"`，exporter 不為 `_myth`、`_myth_critical`、`_myth{x="a"}` 產生任何列；served-values 把它列進 `unserved`，原因是 `unregistered`，`da-guard effective` 的 `not_served` 也標 `unregistered`；tenant-api 的寫入依判決拒收；`expires:` 也不再為它發出過期事件。根 defaults 寫成數字的登錄表鍵（例如 `_expected_exporters: 5`）同樣不再成為閾值，判決照決定 4 對繼承它的每個租戶判為 `unread`（原因 `not_served`）；沒有租戶繼承時，判決沒有這一列。這是 breaking change：依賴根 defaults 宣告這種鍵的部署，升級後少掉那些列；遷移方式是改用登錄表有的鍵，或拿掉 `_` 前綴讓它成為一般閾值鍵（[#3045](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3045)）。
 
 ### 3. 防止登錄表與程式漂移
 
@@ -215,7 +216,7 @@ tenant-api 那條入口的 Go 鍵名段，要等 tenant-api 自己改成依共�
 
 - 登錄表說「某讀取端在這一層讀這個鍵」→ 該讀取端的輸出必須改變。這能抓到「登錄了，但程式已經不讀」。
 - 登錄表沒說某讀取端在這一層讀 → 該讀取端的輸出不能改變。這能抓到「程式讀了，登錄表沒寫」；少寫一層，聯集判決就會把有人讀的鍵判成沒人讀。
-- 探針看不出「標註」與「沒人讀」的差別，也看不出「讀了但輸出不變」（例如產生器讀了 `_metadata` 卻沒用到）。這兩類在登錄表明確標註，不靠探針驗證。
+- 探針看不出「讀了但輸出不變」（例如產生器讀了 `_metadata` 卻沒用到）。這類在登錄表明確標註，不靠探針驗證。
 - Policy-as-Code 除了按名稱讀 `_policies`，還會讀部署端規則以 `target` 指名的任何鍵。這類讀取由規則決定，登錄表列不出來；探針的樹裡沒有指向該鍵的規則，所以對 Policy-as-Code 只驗它不會自己去讀鍵。共用判決因此要把規則指名的鍵算成有人讀。
 
 探針只看輸出，不看程式內部怎麼讀，所以讀取端改寫載入方式時不需要重做。
@@ -230,8 +231,8 @@ tenant-api 那條入口的 Go 鍵名段，要等 tenant-api 自己改成依共�
 
 | verdict | 意義 | 等級 |
 |---|---|---|
-| `read` | 至少一個讀取端讀它；登記為 `annotation` 的鍵也算 | — |
-| `unread` | 沒有任何讀取端讀它；登錄表沒有的 `_` 鍵一律是（原因 `unregistered`），已退役的 `_` 鍵也是（原因 `retired`）；閾值 registry `retired_keys:` 登記的退役閾值鍵也是（原因 `retired`），即使 exporter 仍為它送出一列——部署方根 `defaults:` 寫的也算；finding 的 `hint` 點名替代鍵；根 `defaults:` 裡的 `_metadata` 也是（原因 `merge_dropped`：defaults 合併每一層都丟掉它，根 `defaults:` 又只讀閾值），根 `defaults:` 的這類 `_` 鍵判在該檔上，沒有租戶繼承時也判 | error，不論寫在租戶檔、profile、子目錄 `_defaults.yaml`、根 `defaults:` 還是根平台檔的 `tenants:`；來自租戶檔以外的檔時指名那個檔。例外兩個：只因 `disable_noop` 而未讀：warning（見決定 8）；`_state_<filter>` 指向平台沒有宣告的 filter：notice（見決定 7） |
+| `read` | 至少一個讀取端讀它 | — |
+| `unread` | 沒有任何讀取端讀它；登錄表沒有的 `_` 鍵一律是（原因 `unregistered`），已退役的 `_` 鍵也是（原因 `retired`，`hint` 帶登錄表的提示，例如 `_namespaces` 的是刪掉這個鍵；寫在子目錄 `_defaults.yaml` 時原因是 `subtree_default_reserved_key`，`hint` 照帶）；閾值 registry `retired_keys:` 登記的退役閾值鍵也是（原因 `retired`），即使 exporter 仍為它送出一列——部署方根 `defaults:` 寫的也算；finding 的 `hint` 點名替代鍵；根 `defaults:` 裡的 `_metadata` 也是（原因 `merge_dropped`：defaults 合併每一層都丟掉它，根 `defaults:` 又只讀閾值），根 `defaults:` 的這類 `_` 鍵判在該檔上，沒有租戶繼承時也判 | error，不論寫在租戶檔、profile、子目錄 `_defaults.yaml`、根 `defaults:` 還是根平台檔的 `tenants:`；來自租戶檔以外的檔時指名那個檔。例外兩個：只因 `disable_noop` 而未讀：warning（見決定 8）；`_state_<filter>` 指向平台沒有宣告的 filter：notice（見決定 7） |
 
 同一個錯字來自平台檔時只報一次（依檔案與鍵去重），並列出受影響的租戶，不會變成每個租戶各一筆。
 
@@ -389,7 +390,7 @@ tenants:
 | `_metadata` 不認得的子鍵 | 以 Go 的 `TenantMetadata` 為準，判決報 `value_unread`；schema 的 `_metadata` 欄位表以 Go 測試與它雙向釘住 | 租戶檔：error；平台檔與 profile：notice |
 | 讀了但值無效（`_silent_mode: garbage`、`_severity_dedup: maybe`、`_profile` 指到不存在的 profile） | 由讀取它的程式判：登錄表 `value.check` 把鍵綁到讀取它的程式的讀取函式（多半是 exporter；`_log_projection` 是 log projection 產生器的），判決報 `value_unread`。兩個讀取端都讀的 `_severity_dedup`，產生器的接受字由測試釘成與 exporter 一致。只有產生器讀的 `_routing_profile` 由產生器自己擋 | 租戶檔：error；平台檔與 profile：notice |
 | 值讀不懂、後果是整批租戶無聲地失去缺席告警的兩種情形：`_expected_exporters` 的值 exporter 不讀（不是列表、不認得的種類、重複、`@` 後面不是叢集 ID、同一個種類既單獨寫又寫成 `種類@叢集`）；`_metadata` 還寫著已移除的 `db_type` | 同上，由 exporter 的讀取函式判，判決報 `value_unread`；讀取函式另外標明這種問題在每一層都算 error。`db_type` 的原因文字就是遷移指示（要改寫成哪一行） | **租戶檔、平台檔 `tenants:`、profile 三層都是 error**。在平台檔或 profile 只報 notice，等於讓該層餵到的每個租戶都不再被 `TenantExporterAbsent` 納管，卻沒有任何東西會響 |
-| 保留鍵寫成排程（`overrides:` 時窗，或 `{default: …, expires: …}` 形式的 `expires:`／`reason:`） | exporter 與 annotation 這些讀取端只讀 `default`，時窗與到期時間都不生效。判決報 `schedule_unread`，判在寫它的檔與層，規則與 `value_unread` 相同；涵蓋那一層有任何讀取端讀的鍵，不只 exporter 讀的（annotation 讀的 `_namespaces` 也只讀 `default`；產生器讀的 `_routing_profile` 寫成 mapping 時，產生器整棵樹拒收，`routing_profile_invalid`）；那一層沒有讀取端讀的鍵（例如 profile 裡的 `_severity_dedup`）只報那個鍵本身沒人讀。寫入閘門以寫下的原樣比對新舊，挪動時窗算新的；tenant-api 不因它另外拒收，沿用決定 12 的寫入檢查 | 租戶檔：error；平台檔與 profile：notice |
+| 保留鍵寫成排程（`overrides:` 時窗，或 `{default: …, expires: …}` 形式的 `expires:`／`reason:`） | exporter 這類讀取端只讀 `default`，時窗與到期時間都不生效。判決報 `schedule_unread`，判在寫它的檔與層，規則與 `value_unread` 相同；涵蓋那一層有任何讀取端讀的鍵，不只 exporter 讀的（產生器讀的 `_routing_profile` 寫成 mapping 時，產生器整棵樹拒收，`routing_profile_invalid`）；那一層沒有讀取端讀的鍵（例如 profile 裡的 `_severity_dedup`）只報那個鍵本身沒人讀。寫入閘門以寫下的原樣比對新舊，挪動時窗算新的；tenant-api 不因它另外拒收，沿用決定 12 的寫入檢查 | 租戶檔：error；平台檔與 profile：notice |
 | 子目錄 `_defaults.yaml` 的 defaults 寫了保留鍵，或寫了做不成閾值列的 `_` 鍵（例如 `_silent_mode: all`，也包括排程寫法） | 子目錄 defaults 不帶這些鍵，exporter 不論值為何都不套用。判決報 `unread`、原因 `subtree_default_reserved_key`，掛在子目錄檔，每個檔與鍵一筆，列出繼承它的租戶。這份集合與 da-guard 主檢查的同名 finding 共用一個函式，所以一邊報、另一邊一定也報。`da-guard write` 只列主檢查那一筆。路由鍵（`_routing`、`_routing_<…>`）由產生器自己判，不在此列 | error |
 
 值在寫它的那一份檔、那一層判，不在合併後的值上判。合併後的租戶設定已經帶著 profile 與根平台檔 `tenants:` 填進來的值；在那上面判，profile 裡一個錯字會算到每個選用它的租戶頭上，擋下它們與這個值無關的寫入，而它們沒辦法在自己的檔裡修。例如 profile `gold` 寫了 `_silent_mode: purple`，選用它的 `ta`、`tb` 只得到一筆掛在 profile 檔上的 notice，列出這兩個租戶：
@@ -460,7 +461,7 @@ db-a
   _routng                        db-a.yaml     —           unread   —        ← error
   redis_memory                   db-a.yaml     exporter    read     effective
   redis_memory_critical          db-a.yaml     exporter    read     —        ← warning：跟著 redis_memory 關掉（disable_cascade），不送
-  _namespaces                    db-a.yaml     annotation  read     —
+  _namespaces                    db-a.yaml     —           unread   —        ← error：已退役（retired），hint 說刪掉它
 ```
 
 輸入與今天的實測輸出見「背景」；這張表是本 ADR 規定的判決，各欄位依決定 1、4、8、9 產生。
@@ -494,7 +495,7 @@ db-a
 - **規則讀取以 repo 內的規則包為準**：客戶自己的規則讀了某個閾值，除非宣告為外部讀取端，否則會被報成「沒有規則讀」。這一項因此永遠只是建議。
 - **schema 比讀取端窄**：JSON schema 只是給編輯器的提示，判值的是讀取端。exporter 讀 `_silent_mode` 時不分大小寫、會去掉前後空白，也認得 `disabled`、`off`、`false` 等停用詞；schema 的列舉沒有這些寫法。YAML 未加引號的 `false`、`off` 在部分解析器裡是布林值，字串列舉表達不了。所以 schema 標錯的值不一定是錯的，以讀取端為準。
 - **沒變的錯值會一直留著**：決定 12 讓沒改過的錯值只報 notice，它會留在檔裡直到有人改這個鍵；期間它照樣什麼都不靜音。
-- **探針不涵蓋兩類**：標註類的鍵（`_namespaces`），以及讀了但輸出不變的鍵，靠登錄表的明確標註。
+- **探針不涵蓋讀了但輸出不變的鍵**：這類靠登錄表的明確標註。
 - **反事實重算的成本**：整棵樹時，重算的輪數等於單一租戶最多有幾個 `disable`，每輪是一次 served-values，所以不進入寫入檢查；寫入檢查只對被寫的租戶重算（決定 8）。
 - **`disable` 連帶關閉少了一種寫法**：「base 關掉、只對某個維度告警」（`X: disable` 加 `X{db="a"}: 5`）沒有替代寫法；要這麼做，得把 base 的門檻設成不會觸發的值。從舊語意升級時，`X: disable` 加 `X_critical: 90` 不再送出 critical；`X_critical` 寫在租戶自己檔裡時報 `disable_cascade` warning，寫在 profile 或子目錄時不報（決定 8 的遷移寫法）。根目錄 `defaults:` 自己給了 `X_critical` 的值時，它是每個租戶的 critical 預設值、屬於 `X` 這一族，根目錄的 `X: disable` 連帶關掉它（`root_disable_family_value` 報錯）。`disable_cascade` 有兩種情況報不出來：拿掉 base 的 `disable` 之後那個時段整份 `/metrics` 無法產生（例如兩個維度鍵送出同一條 series），該時段沒有證據；同一個 base 的兩種 #1231 拼法都寫 `disable` 時，拿掉其中一個，另一個仍關著整族。
 - **實測中發現、另案處理的問題**：

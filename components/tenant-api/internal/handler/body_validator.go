@@ -211,7 +211,7 @@ func validatePatchMap(patch map[string]string, fieldPrefix string) []Violation {
 		// key verdict refuses it (ADR-038 §11).
 		//
 		// A mapping or a list cannot be written from a string (`_metadata`,
-		// #2859; `_custom_alerts`, `_namespaces`).
+		// #2859; `_custom_alerts`, `_expected_exporters`).
 		if ok, reason := cfg.PatchableAsString(k); !ok {
 			violations = append(violations, Violation{
 				Field:  fmt.Sprintf("%s[%q]", fieldPrefix, k),

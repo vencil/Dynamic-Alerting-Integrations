@@ -79,7 +79,7 @@ class KeyVerdict(NamedTuple):
     severity: str | None           # ERROR / WARNING / NOTICE; None for READ
     reason: str | None             # the whole day's reason (never a value's, #3835), "disable_noop", or None
     disable: str | None            # "effective" / "noop" / None
-    hint: str | None               # #3829: a retired threshold key's replacement; None otherwise
+    hint: str | None               # #3829: a retired key's hint (its replacement, or delete it); None otherwise
     switched_off_with: str | None  # the base whose `disable` switches it off (#3046), or None
     # #3502: the entries of its schedule /metrics serves at no minute of the day
     dead_entries: "tuple[tv.DeadEntry, ...]"
@@ -103,8 +103,8 @@ class Finding(NamedTuple):
     # dead_entry (#3502): its entries, in the order written; None on any other
     # kind, as da-guard writes it (#4077)
     dead_entries: "tuple[tv.DeadEntry, ...] | None" = None
-    # #3829: a retired threshold key's hint (reason `retired`), naming the key
-    # that replaces it; None for any other finding.
+    # #3829: a retired key's hint (reason `retired`), naming what replaces
+    # it or saying to delete it; None for any other finding.
     hint: str | None = None
     # #3996: the kind of da-guard's own (main gate) finding that reports the
     # same fact, decided in Go where the verdict reads the gate's set; None

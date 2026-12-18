@@ -193,7 +193,7 @@ python3 scripts/tools/ops/scaffold_tenant.py \
   --tenant db-a --db postgresql --namespaces ns-prod,ns-staging
 ```
 
-產出的 YAML 包含 `_namespaces` 元資料欄位和對應的 `relabel_configs` snippet，直接貼入邊緣 Prometheus 的 scrape_configs 即可。詳見 `architecture-and-design.md` §2.3。
+產出的 `relabel_configs` snippet 直接貼入邊緣 Prometheus 的 scrape_configs 即可；tenant YAML 不記錄 namespace（`_namespaces` 已退役，沒有任何讀取端讀它）。詳見 `architecture-and-design.md` §2.3。
 
 ## 4. 中央叢集配置
 
