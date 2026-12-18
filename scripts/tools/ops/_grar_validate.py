@@ -463,18 +463,18 @@ PLATFORM_ALERT_SOURCE_VALUE = "platform"
 #: carried no ``alert_source`` at all (read by a matcher as ``""``).
 TENANT_ALERT_SOURCE_VALUE = "tenant"
 
-#: #4927: the two ways a matcher on ``alert_source`` written for the old
-#: tenant alerts (no label) misreads the new ones (``alert_source="tenant"``).
-#: ``tenant_dropped``: it matched the old tenant alerts and no longer matches
-#: the new ones (``alert_source=""``: a route receives none, an inhibit
-#: suppresses none). ``tenant_doubled``: it singled out the platform's alerts
-#: by the label's presence and now matches the tenants' too
-#: (``alert_source!=""`` / ``=~".+"``: a NOC route sends them twice).
-STALE_ALERT_SOURCE_VERDICTS = ("tenant_dropped", "tenant_doubled")
+# #4927: the two ways a matcher on ``alert_source`` written for the old
+# tenant alerts (no label) misreads the new ones (``alert_source="tenant"``),
+# the verdicts stale_alert_source_matcher returns.
+# ``tenant_dropped``: it matched the old tenant alerts and no longer matches
+# the new ones (``alert_source=""``: a route receives none, an inhibit
+# suppresses none). ``tenant_doubled``: it singled out the platform's alerts
+# by the label's presence and now matches the tenants' too
+# (``alert_source!=""`` / ``=~".+"``: a NOC route sends them twice).
 
 
 def stale_alert_source_matcher(atom: "tuple[str, str, str]") -> "str | None":
-    """The ``STALE_ALERT_SOURCE_VERDICTS`` entry for one ``(name, op, value)``
+    """The verdict (``tenant_dropped`` / ``tenant_doubled``) for one ``(name, op, value)``
     matcher (``_side_atoms`` / ``_split_matcher_element``), None for a matcher
     that reads the new tenant alerts as it read the old ones, one whose value
     names ``tenant`` (written for the new alerts: ``!="tenant"``), or one on
