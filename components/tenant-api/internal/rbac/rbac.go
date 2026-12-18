@@ -49,6 +49,21 @@ const (
 	PermAdmin Permission = "admin"
 )
 
+// KnownPermissions is the closed set of values a rule's permissions list may
+// hold. validateRule rejects anything else at load, and the `permissions`
+// enum in docs/schemas/rbac.schema.json must list exactly these values
+// (TestKnownPermissions_MatchSchemaEnum).
+var KnownPermissions = []Permission{PermRead, PermWrite, PermAdmin}
+
+func knownPermission(p Permission) bool {
+	for _, k := range KnownPermissions {
+		if p == k {
+			return true
+		}
+	}
+	return false
+}
+
 // GroupRule maps an IdP group to a set of tenants and permissions.
 //
 // v2.5.0: Added Environments and Domains for metadata-based filtering.
@@ -297,6 +312,9 @@ func detectNullMatchBlocks(data []byte) error {
 //   - Empty entries — a blank match.groups name, an empty match.claims
 //     value list, a blank claim value — are errors: they could only arise
 //     from an authoring mistake and would otherwise be silently unmatchable.
+//   - An absent, null or empty permissions list, or a value outside
+//     KnownPermissions, is an error: such a rule grants nothing, yet still
+//     matches the caller, so it would be a silently-dead rule.
 func validateConfig(cfg *RBACConfig, declaredClaimKeys map[string]string) error {
 	for i := range cfg.Groups {
 		if err := validateRule(&cfg.Groups[i], declaredClaimKeys); err != nil {
@@ -308,12 +326,20 @@ func validateConfig(cfg *RBACConfig, declaredClaimKeys map[string]string) error 
 
 // validateRule enforces the per-rule fail-closed guarantees of validateConfig
 // for a single rule (ADR-027 §7). It returns nil when THIS rule
-// passes every guard — tenant patterns, org-scope declaration, and (when
+// passes every guard — permissions, tenant patterns, org-scope declaration, and (when
 // present) the match block — and a fail-loud error otherwise. The guards and
 // their messages are byte-identical to the inline loop body they were
 // extracted from: the historical `continue` on a nil match block becomes a
 // `return nil` here (this rule is done, no error).
 func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
+	if len(rule.Permissions) == 0 {
+		return fmt.Errorf("rbac: rule %q: permissions is empty (a rule must grant at least one of read, write, admin)", rule.Name)
+	}
+	for _, p := range rule.Permissions {
+		if !knownPermission(p) {
+			return fmt.Errorf("rbac: rule %q: unknown permission %q (allowed: read, write, admin)", rule.Name, p)
+		}
+	}
 	// Tenant patterns are validated for EVERY rule (independently of the
 	// match block, exactly like org-scope below): a rule can be legacy
 	// name-matched AND still carry tenants. The grammar is "*" (full

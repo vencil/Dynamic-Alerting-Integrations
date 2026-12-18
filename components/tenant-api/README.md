@@ -353,6 +353,8 @@ groups:
     permissions: [read]
 ```
 
+每條規則的 `permissions` 至少要有一個值,且只能是 `read`、`write`、`admin`(大小寫須相符)。不寫、寫成 null 或空清單、或含其他值(例如 `readonly`)都是**載入錯誤**:啟動即 FATAL,hot-reload 則保留 last-good 並記 WARN。⚠️ **breaking**:先前這類規則照常載入、什麼都不授予,卻仍算命中呼叫者——列表端點會因此把該規則 `tenants` 涵蓋的租戶列給他,而以 id 讀取同一個租戶卻回 403。`docs/schemas/rbac.schema.json` 同樣拒收這些寫法。
+
 上例的 `db-operators` 只拿得到 `db-a-*`、`db-b-*` 兩組租戶:`/tenants`、`/groups`、`/prs`、`/events` 等列表端點的路由閘門只要求**至少對一個租戶**有讀取權([#2520](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2520);先前要求 `tenants: ["*"]`,這類規則一律 403),列表內容由 handler 逐租戶過濾。閘門只看呼叫者自己的規則:規則列了不存在的租戶也過得了、拿到空列表,所以 200 / 403 不透露租戶存在與否;帶 `org-scope` 的規則在呼叫者沒有該 claim 時不算數。沒有規則(或沒有 `_rbac.yaml`)時一律拒絕。仍要求 `"*"` 的:views、`PUT /federation/policy`、`POST /federation/accounts/backfill`、`/audit/...`,而且這幾支的 handler 都要求那條 `"*"` 規則不帶 `org-scope`([#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160))。`/me` 只要求身分、不看授權:它只回呼叫者自己命中的規則,沒有任何授權(含零條規則的 MED-8)也回 200 與空的授權摘要。
 
 支援以環境 / 域 metadata 做進一步過濾(細節見 `internal/rbac/` 註解)。三條範圍軸(metadata 讀、metadata 寫、org)**一律強制,沒有 shadow 模式**(ADR-027 §7):**沒標記該 metadata 的租戶**在限制該欄位的規則下**不可見、不可寫**;被擋下的決定計入 `tenant_api_scope_denied_total`。升級前以 `tenant-api config check` 對 `_rbac.yaml`、`_tenant_orgs.yaml` 與租戶設定樹列出「有範圍限制的規則 × 未標記的租戶」並補齊標記;它只讀設定、結果不依流量。
