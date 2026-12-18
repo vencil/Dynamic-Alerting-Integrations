@@ -229,15 +229,10 @@ function CustomAlertsModal(props) {
   // (replaces a hand-rolled Escape-only window listener). The hook owns
   // modalRef, auto-focuses the modal on open, and traps Tab within it —
   // the two a11y behaviors the hand-rolled version lacked. Its Esc path
-  // invokes the second arg, which we route through a ref so it always
-  // calls the LATEST requestClose and preserves the Reef 8 unsaved-changes
-  // confirm: the hook re-subscribes only when its first arg changes, and
-  // we pass a constant (the modal is always "open" while mounted), so a
-  // direct `requestClose` would freeze at mount (isDirty=false) and
-  // silently skip the guard. The ref sidesteps that stale closure.
-  const requestCloseRef = useRef(requestClose);
-  useEffect(() => { requestCloseRef.current = requestClose; });
-  const modalRef = useModalFocusTrap(true, () => requestCloseRef.current());
+  // calls the requestClose of the latest render (the hook reads it through
+  // a ref, #4928), so the Reef 8 unsaved-changes confirm sees the current
+  // isDirty even though the modal stays "open" for its whole life.
+  const modalRef = useModalFocusTrap(true, requestClose);
 
   // Reef 5: name-based mutation by ORIGINAL name (rename-safe).
   function handleRecipeSubmit(recipe, originalName) {
