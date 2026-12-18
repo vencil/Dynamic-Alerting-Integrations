@@ -20,12 +20,8 @@ npm test
 # Interactive UI mode (recommended for first run)
 npm run test:ui
 
-# Watch specific test
-npm run test:portal
-npm run test:tenant
-npm run test:group
-npm run test:auth
-npm run test:batch
+# One spec file
+npx playwright test tenant-manager.spec.ts
 ```
 
 ## 3. View Results
@@ -75,28 +71,15 @@ DEBUG=pw:api npm test
 ### CI Simulation
 
 ```bash
-# Run like CI (1 worker, with retry)
-npm test -- --workers=1 --retries=1
+# Run like CI (CI=true: 1 retry, 4 workers; the config starts the portal server)
+CI=true npm test
 ```
 
-## File Structure
+## What is there
 
-```
-tests/e2e/
-├── portal-home.spec.ts          # Portal loading & UI
-├── tenant-manager.spec.ts       # Filtering & data display
-├── group-management.spec.ts     # Group CRUD operations
-├── auth-flow.spec.ts            # OAuth2 & identity
-├── batch-operations.spec.ts     # Silent mode & batch ops
-├── playwright.config.ts         # Playwright config
-├── package.json                 # Dependencies & scripts
-├── tsconfig.json                # TypeScript config
-├── README.md                    # Full documentation
-├── QUICKSTART.md                # This file
-├── fixtures/
-│   ├── mock-data.ts             # Test data fixtures
-│   └── test-helpers.ts          # Helper functions
-└── .gitignore
+```bash
+npx playwright test --list       # every spec file and test
+ls fixtures/                     # shared helpers; what each one does: README.md "Fixture contracts"
 ```
 
 ## Key Commands
@@ -127,11 +110,9 @@ CI=true npm test
 ## Troubleshooting
 
 **Q: "Port 8080 in use"**
-```bash
-# Kill process using port 8080
-lsof -ti:8080 | xargs kill -9
-# Or change in playwright.config.ts webServer.url
-```
+
+A server already listening on 8080 is reused as the portal (`reuseExistingServer` in
+playwright.config.ts). If it is something else, stop it; the config then starts the portal.
 
 **Q: "Element not found"**
 ```bash
@@ -154,18 +135,15 @@ npx playwright test --timeout=60000
 
 **Q: "Can't connect to localhost:8080"**
 ```bash
-# Start portal manually
+# The config starts it with `npm run serve:portal`; run that alone to see why it fails
 npm run serve:portal
-
-# In another terminal
-npm test
 ```
 
 ## Next Steps
 
 1. Read [README.md](README.md) for full documentation
-2. Check [fixtures/test-helpers.ts](fixtures/test-helpers.ts) for available utilities
-3. Review [fixtures/mock-data.ts](fixtures/mock-data.ts) for test data
+2. Tool pages: start from `loadPortalTool` / `runToolSmokeChecks` ([fixtures/portal-tool-smoke.ts](fixtures/portal-tool-smoke.ts))
+3. tenant-manager: answer tenant-api with `mockTenantApi` ([fixtures/tenant-api.ts](fixtures/tenant-api.ts)); every answer is checked against the API spec
 4. Add `@critical` tag to mark tests for smoke suite
 5. Use `npm run test:ui` for interactive development
 

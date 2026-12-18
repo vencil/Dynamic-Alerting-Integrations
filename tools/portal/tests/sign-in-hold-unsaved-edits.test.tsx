@@ -13,11 +13,8 @@ import RecipeBuilder from '../src/interactive/tools/recipe-builder.jsx';
 import { apiFetch } from '../src/interactive/tools/_common/api/api-fetch.js';
 import { signInHeld } from '../src/interactive/tools/_common/auth/sign-in.js';
 import { apiFixture } from './helpers/api-fixture';
+import { wire } from './helpers/fetch-stub';
 
-const wire = (status: number, data: any = {}) => ({
-  ok: status >= 200 && status < 300, status, headers: new Headers(),
-  json: () => Promise.resolve(data),
-});
 
 let assign: ReturnType<typeof vi.fn>;
 beforeEach(() => {

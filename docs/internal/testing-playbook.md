@@ -534,7 +534,7 @@ Portal 工具卡片是從 `tool-registry.yaml` 動態產生的 `.cards a.card`�
 - **reporter 清單只寫在一處**：`playwright.config.ts` 是唯一列 reporter 的地方。命令列的 `--reporter` 會整份取代清單、把這道檢查拿掉，所以 CI 不帶這個參數，由 `tests/lint/test_e2e_spec_lint.py` 釘住。
 - **看不到的**：沒有被收進或沒有被執行的測試，包括被 `--grep`／`--grep-invert`、`testIgnore`（config 或 project 層）、`--shard`、`--last-failed`、`--only-changed` 排除的，以及直接刪掉的。也不檢查 issue 是否存在、是否還 open。
 - **只算最後一次結果**：retry 之後通過的測試不算停車。因為 hook 失敗而被連帶跳過的測試沒有 skip/fixme 標記，也不算。issue 必須寫在宣告裡；執行時才 push 的 annotation 不算，因為 `--list` 看不到它。
-- **執行點**：本機每次 `playwright test`，以及 CI 的 `Smoke Tests (Chromium)`。它是 main 的 required check，由 `ci.yml` 的 aggregate gate 回報，紅了會擋 merge（[#1428](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1428)）。
+- **執行點**：本機每次 `playwright test`，以及 CI 的 `Smoke Tests (Chromium)`。它是 main 的 required check，由 `ci.yml` 的 `smoke-tests-run` job 自己回報（#4224），紅了會擋 merge（[#1428](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1428)）。
 
 **仍是人類判斷的**：issue 有沒有在推進。reporter 只檢查有沒有掛 issue，不檢查那張票是否還 open。
 
@@ -748,7 +748,7 @@ Self-Review-Pass-2:
 
 **Cross-refs**：PR #172 §Pre-merge Self-Review Pass 1 check #4；CHANGELOG `[Unreleased] ### Changed` S#89 entry。
 
-### 9. JSX-loader Babel-standalone constraints (PR #182 case)
+### 9. JSX-loader 命名 export 約束（PR #182 案例；當時的 Babel-standalone 已移除，現況見本節末段）
 
 > **觸發**：S#92 PR #182 第一次 CI E2E run 失敗 — `routing-trace.jsx` 在 `computeTrace` 加了 `export function`（命名 export）。在 jsx-loader 的 Babel-standalone（**script mode**, not module mode）context，Babel 把命名 export 編譯成 `exports.computeTrace = ...`，runtime `ReferenceError: exports is not defined`（`exports` 在 script-mode 不是 global），React tree 不 mount，4 specs 全 fail。
 
@@ -1471,7 +1471,7 @@ esbuild 的 dep graph 強制 import-target 在 importer 之前 evaluate；這是
 - `html` 仍然產生 artifact 給深度 trace 看
 - 兩個 reporter 互補，沒有 trade-off
 
-`timeout-minutes` 是 cap，不是設計目標。192 specs 的 smoke suite 在 workers=4 + threaded server 下 1.5 min 跑完；CI cap 設 10 min 已經有 6× headroom。**不要再用「bump timeout」當第一反應**——先看是不是 server bottleneck（`python -m http.server` 是單執行緒）或 module-load race。
+`timeout-minutes` 是 cap，不是設計目標。smoke suite 在 workers=4 + threaded server 下 1.5 min 跑完；CI cap 設 10 min 已經有 6× headroom。**不要再用「bump timeout」當第一反應**——先看是不是 server bottleneck（`python -m http.server` 是單執行緒）或 module-load race。
 
 ### 適用範圍
 

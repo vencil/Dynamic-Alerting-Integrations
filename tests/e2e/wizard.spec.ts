@@ -29,9 +29,9 @@ test.describe('Getting Started wizard @critical', () => {
     await expect(page).toHaveURL(/goal=greenfield/);
     await expect(page.getByRole('heading', { level: 2 })).toContainText(/Deploy the platform from scratch|從零部署平台/);
     // The step list passes axe too, not only the landing step. The step bar
-    // animates its colours (transition-colors); let it settle so axe reads
-    // the final colours, not a mid-transition blend.
-    await page.waitForTimeout(400);
+    // animates its colours (transition-colors); wait until no transition is
+    // running so axe reads the final colours, not a mid-transition blend.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
     await runToolSmokeChecks(page, { allowedNonCriticalViolations: 0 });
 
     await page.getByTestId('gs-link-deployment-wizard').click();
@@ -40,7 +40,7 @@ test.describe('Getting Started wizard @critical', () => {
   });
 
   test('a tick survives a reload', async ({ page }) => {
-    await page.goto('../assets/jsx-loader.html?component=wizard&role=tenant&goal=routing');
+    await loadPortalTool(page, 'wizard', 'role=tenant&goal=routing');
     const box = page.getByRole('checkbox').first();
     await box.check();
     await page.reload();

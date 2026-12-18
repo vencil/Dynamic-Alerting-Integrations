@@ -6,8 +6,7 @@
  *   1. Smoke load via jsx-loader (no 404 / JS error)
  *   2. Default-seeded inputs auto-fire a simulate POST after debounce
  *      and render the success state (4 testid sections)
- *   3. URL `?tenant_id=<id>` pre-fills the Tenant ID input (S#94
- *      deep-link convention reuse)
+ *   3. URL `?tenant_id=<id>` pre-fill: tenant-manager-deeplink.spec.ts
  *   4. 4xx error response surfaces structured error banner
  *   5. The deployment's fixed 501 + `SIMULATE_NOT_PROVIDED` answer
  *      (#2125 — shipped nginx configs do not proxy simulate) renders
@@ -16,13 +15,9 @@
  *      error message
  *
  * Selector discipline (S#94 lesson): every interactive element is
- * pinned via `data-testid`. We avoid `page.getByDisplayValue` (an RTL
- * API that does NOT exist on Playwright `Page`). For input-value
- * assertions we use the `readAllInputValues` helper pattern from
- * `tenant-manager-deeplink.spec.ts` — `page.evaluate(...)` over the
- * DOM is the robust path for React-controlled inputs.
+ * pinned via `data-testid`.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import {
   loadPortalTool,
   runToolSmokeChecks,
@@ -31,14 +26,6 @@ import {
 // matcher used below for state-* assertions where the default
 // "element(s) not found" failure mode wastes a CI round-trip.
 import './fixtures/diagnostic-matchers';
-
-async function readAllInputValues(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    Array.from(document.querySelectorAll('input')).map(
-      (el) => (el as HTMLInputElement).value
-    )
-  );
-}
 
 const HAPPY_RESPONSE = {
   tenant_id: 'example-tenant',
@@ -129,35 +116,6 @@ test.describe('Simulate Preview Widget @critical', () => {
     expect(typeof lastBody.tenant_yaml).toBe('string');
     // Base64 alphabet: [A-Za-z0-9+/=] — non-empty + no whitespace.
     expect(lastBody.tenant_yaml).toMatch(/^[A-Za-z0-9+/=]+$/);
-  });
-
-  test('reads ?tenant_id= from URL and pre-fills the Tenant ID input', async ({
-    page,
-  }) => {
-    const TENANT_ID = 'pr95-deeplink-tenant';
-    await page.route('**/api/v1/tenants/simulate', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...HAPPY_RESPONSE, tenant_id: TENANT_ID }),
-      });
-    });
-
-    // Navigate via the same jsx-loader URL convention `loadPortalTool`
-    // uses, but with the deep-link query param appended.
-    await page.goto(`../assets/jsx-loader.html?component=simulate-preview&tenant_id=${TENANT_ID}`);
-    await page
-      .waitForFunction(
-        () => document.title.length > 0 && document.title !== 'Interactive Component',
-        { timeout: 15000 }
-      )
-      .catch(() => {});
-
-    await expect(page.getByTestId('simulate-preview-tenant-id')).toBeVisible({
-      timeout: 10000,
-    });
-    const values = await readAllInputValues(page);
-    expect(values).toContain(TENANT_ID);
   });
 
   test('surfaces structured error on 4xx response', async ({ page }) => {

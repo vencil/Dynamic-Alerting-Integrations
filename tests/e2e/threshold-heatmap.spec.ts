@@ -42,24 +42,11 @@ test.describe('Threshold Heatmap @critical', () => {
   });
 
   test('colorblind-safe severity symbols are rendered (ADR-012)', async ({ page }) => {
-    // Calibrated against ADR-012 colorblind hotfix — the heatmap emits
-    // `<span aria-hidden="true">✓</span>` (plus ⚠ / ❌) alongside the color
-    // cell, so the calibrated probe saw 106 occurrences on a loaded heatmap.
-    // We assert at least one ✓ (success) symbol is present, which is the most
-    // common state when seed data renders. If the heatmap is empty (no seed
-    // fixtures), fall back to asserting some severity symbol exists rather
-    // than requiring ✓ specifically.
+    // The heatmap emits `<span aria-hidden="true">✓</span>` (or ⚠ / ❌)
+    // beside each colour cell (ADR-012): the colour is never the only signal.
     await loadPortalTool(page, 'threshold-heatmap');
-
-    const successSymbol = page.getByText('✓', { exact: true });
-    const anySeverity = page.locator('span[aria-hidden="true"]').filter({ hasText: /[✓⚠❌]/ });
-
-    const successCount = await successSymbol.count();
-    if (successCount > 0) {
-      await expect(successSymbol.first()).toBeVisible({ timeout: 5000 });
-    } else {
-      // Heatmap loaded but without a ✓ — verify some other severity symbol.
-      expect(await anySeverity.count()).toBeGreaterThan(0);
-    }
+    await expect(
+      page.locator('span[aria-hidden="true"]').filter({ hasText: /^[✓⚠❌]$/ }).first()
+    ).toBeVisible();
   });
 });

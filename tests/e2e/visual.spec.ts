@@ -1,13 +1,9 @@
 /**
  * Visual regression — TRK-229 (#243)
  *
- * Playwright `toHaveScreenshot()` baselines for portal pages, captured
- * to `tests/e2e/__snapshots__/` and compared on every CI run.
- *
- * Scope (first batch):
- *   1. Tenant Manager landing — populated state with 2 mock tenants
- *   2. Saved Views panel populated
- *   3. Alert Builder step 1 (entry form)
+ * Playwright `toHaveScreenshot()` baselines for portal pages, one per
+ * test() below, stored in `visual.spec.ts-snapshots/` (Git LFS) and
+ * compared on every CI run (the smoke job runs this file too).
  *
  * Tolerance / determinism:
  *   - `maxDiffPixelRatio: 0.02` absorbs font hinting / sub-pixel drift
@@ -32,6 +28,8 @@
  *   - Commit the resulting PNGs in `tests/e2e/visual.spec.ts-snapshots/`.
  */
 import { test, expect, Page } from '@playwright/test';
+import { loadPortalTool } from './fixtures/portal-tool-smoke';
+import { loadTenantManager, mockTenantApi, raw } from './fixtures/tenant-api';
 
 const VIEWPORT = { width: 1280, height: 720 };
 
@@ -58,7 +56,16 @@ const SAVED_VIEWS_FIXTURE = [
     filters: { tier: 'tier-1', operational_mode: 'silent' } },
 ];
 
-async function mockMe(page: Page) {
+const ME = {
+  email: 'tester@example.com',
+  groups: [],
+  accessible_tenants: [],
+  accessible_environments: ['*'],
+  accessible_domains: ['*'],
+  permissions: { global: ['read', 'write'] },
+};
+
+async function mockBackend(page: Page, views: unknown) {
   // LD-6 P7 (#962): an authed /me now triggers a first-visit callout on
   // the tenant-manager surface. Pre-seed its dismissal flag so the frozen
   // PNG baselines stay callout-free (the callout has its own functional
@@ -66,30 +73,7 @@ async function mockMe(page: Page) {
   await page.addInitScript(() => {
     try { localStorage.setItem('da_tm_scope_callout_v1', '1'); } catch { /* ignore */ }
   });
-  await page.route('**/api/v1/me', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        email: 'tester@example.com',
-        groups: [],
-        accessible_tenants: [],
-        accessible_environments: ['*'],
-        accessible_domains: ['*'],
-        permissions: { global: ['read', 'write'] },
-      }),
-    }),
-  );
-}
-
-async function mockTenants(page: Page) {
-  await page.route('**/api/v1/tenants/search**', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(TWO_TENANT_FIXTURE),
-    }),
-  );
+  await mockTenantApi(page, { me: ME, tenants: { body: TWO_TENANT_FIXTURE }, views });
 }
 
 test.describe('Visual regression baselines @visual', () => {
@@ -98,14 +82,10 @@ test.describe('Visual regression baselines @visual', () => {
   });
 
   test('tenant-manager: landing populated', async ({ page }) => {
-    await mockMe(page);
-    await mockTenants(page);
-    // No views endpoint mocked → panel hides; baseline captures the
-    // canonical "tenant cards visible, no views panel" landing.
-    await page.route('**/api/v1/views', (r) => r.fulfill({ status: 404, body: 'not found' }));
-
-    await page.goto('../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    // Views answer 404 → panel hides; baseline captures the canonical
+    // "tenant cards visible, no views panel" landing.
+    await mockBackend(page, raw(404, 'not found'));
+    await loadTenantManager(page);
     // Wait for tenant cards to render before snapshotting.
     await page.locator('text=prod-mariadb-01').waitFor({ timeout: 10000 });
 
@@ -117,18 +97,8 @@ test.describe('Visual regression baselines @visual', () => {
   });
 
   test('tenant-manager: saved views panel populated', async ({ page }) => {
-    await mockMe(page);
-    await mockTenants(page);
-    await page.route('**/api/v1/views', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(SAVED_VIEWS_FIXTURE),
-      }),
-    );
-
-    await page.goto('../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await mockBackend(page, SAVED_VIEWS_FIXTURE);
+    await loadTenantManager(page);
     await page.locator('[data-testid="saved-views-panel"]').waitFor({ timeout: 10000 });
 
     await expect(page.locator('[data-testid="saved-views-panel"]')).toHaveScreenshot(
@@ -142,8 +112,7 @@ test.describe('Visual regression baselines @visual', () => {
 
   test('alert-builder: step 1 entry form', async ({ page }) => {
     // Alert builder is purely client-side — no /api/v1 deps. Just load.
-    await page.goto('../assets/jsx-loader.html?component=../interactive/tools/alert-builder.jsx');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await loadPortalTool(page, 'alert-builder');
     // Wait for any form input to confirm the page mounted.
     await page.locator('input, select').first().waitFor({ timeout: 10000 });
 
@@ -163,8 +132,7 @@ test.describe('Visual regression baselines @visual', () => {
 
   // ─── Onboarding ───
   test('wizard: role choice screen', async ({ page }) => {
-    await page.goto('../assets/jsx-loader.html?component=wizard');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await loadPortalTool(page, 'wizard');
     await page.getByTestId('gs-role-tenant').waitFor({ timeout: 10000 });
     await expect(page).toHaveScreenshot('wizard-landing.png', {
       fullPage: true, maxDiffPixelRatio: 0.02, animations: 'disabled',
@@ -173,8 +141,7 @@ test.describe('Visual regression baselines @visual', () => {
 
   // ─── Reference ───
   test('glossary: categorized list', async ({ page }) => {
-    await page.goto('../assets/jsx-loader.html?component=glossary');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await loadPortalTool(page, 'glossary');
     await page.locator('text=/Rule Pack|Tenant/').first().waitFor({ timeout: 10000 });
     await expect(page).toHaveScreenshot('glossary-list.png', {
       fullPage: true, maxDiffPixelRatio: 0.02, animations: 'disabled',
@@ -183,8 +150,7 @@ test.describe('Visual regression baselines @visual', () => {
 
   // ─── Calculator ───
   test('threshold-calculator: percentile sliders', async ({ page }) => {
-    await page.goto('../assets/jsx-loader.html?component=threshold-calculator');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await loadPortalTool(page, 'threshold-calculator');
     await page.locator('text=/Threshold|閾值/i').first().waitFor({ timeout: 10000 });
     await expect(page).toHaveScreenshot('threshold-calculator-sliders.png', {
       fullPage: true, maxDiffPixelRatio: 0.02, animations: 'disabled',
@@ -193,8 +159,7 @@ test.describe('Visual regression baselines @visual', () => {
 
   // ─── Wizard ───
   test('routing-trace: wizard step 1', async ({ page }) => {
-    await page.goto('../assets/jsx-loader.html?component=routing-trace');
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    await loadPortalTool(page, 'routing-trace');
     await page.locator('text=/Routing|路由/i').first().waitFor({ timeout: 10000 });
     await expect(page).toHaveScreenshot('routing-trace-step1.png', {
       fullPage: true, maxDiffPixelRatio: 0.02, animations: 'disabled',

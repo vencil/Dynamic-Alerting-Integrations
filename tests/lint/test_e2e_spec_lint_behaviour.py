@@ -318,15 +318,15 @@ def _run_playwright(root: Path, spec: str) -> subprocess.CompletedProcess[str]:
     """The real runner with the copied config's reporters, CI branch.
 
     ⛔ No `--reporter` flag: that would replace the config's list and drop the
-    reporter under test. CI=1 also turns off the config's webServer; none of
-    these specs open a page, so no browser is needed.
+    reporter under test. PW_WEBSERVER=off turns off the config's webServer;
+    none of these specs open a page, so no browser or server is needed.
     """
     e2e = root / "tests/e2e"
     return subprocess.run(
         [str(e2e / "node_modules" / ".bin" / "playwright"), "test", spec],
         cwd=e2e, stdin=subprocess.DEVNULL, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=180,
-        env=dict(os.environ, CI="1"))
+        env=dict(os.environ, CI="1", PW_WEBSERVER="off"))
 
 
 def test_the_reporter_accepts_parked_tests_that_name_their_issue(
@@ -382,7 +382,7 @@ def test_a_scratch_spec_is_neither_linted_nor_collected(tmp_path: Path) -> None:
         [str(e2e / "node_modules" / ".bin" / "playwright"), "test", "--list"],
         cwd=e2e, stdin=subprocess.DEVNULL, capture_output=True, text=True,
         encoding="utf-8", errors="replace", timeout=180,
-        env=dict(os.environ, CI="1"))
+        env=dict(os.environ, CI="1", PW_WEBSERVER="off"))
     assert result.returncode == 0, _report(result)
     assert "ok.spec.ts" in result.stdout, (
         "the listing did not show the control spec, so it proves nothing.\n"

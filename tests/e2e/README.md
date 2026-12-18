@@ -15,7 +15,7 @@ lang: zh
 ## 組成
 
 - chromium-only smoke + 互動
-- **fixtures**（`fixtures/`）：portal-tool-smoke / axe-helper / diagnostic-matchers / mock-data / test-helpers
+- **fixtures**（`fixtures/`）：各自做什麼見下方〈Fixture contracts〉；清單以 `ls fixtures/` 為準
 - **規範 tag**：`@critical` / `@visual`
 - **a11y 是預設 gate**：`runToolSmokeChecks` 預設 `allowedNonCriticalViolations: 0` + `skipA11y: false`
 
@@ -28,7 +28,7 @@ lang: zh
 | `@critical` | smoke + sanity 主要互動 + regression 防線；CI 必跑 | 工具的「載入 + 主要互動鏈路 + 回歸防線」 | `npm run test:critical` 或預設 `npm test` |
 | `@visual` | pixel-diff baseline | `toHaveScreenshot()` 比對；只能在 Linux baseline 平台跑 | `npm run test:visual`（基線更新 `test:visual:update`） |
 
-**沒被掛 tag 的 spec**會被 `npm test`（`--grep-invert @visual`）跑到，但不被 `test:critical` 篩到。寫新 spec 時：
+`npm test` 不篩 tag：`@critical`、`@visual` 與沒掛 tag 的 spec **全部**都跑（`package.json` 的 `test` 與 `playwright.config.ts` 都沒有 grep）；`test:critical`／`test:visual` 才只跑該 tag。寫新 spec 時：
 
 - portal 工具的 smoke + 主要互動 → **`@critical`**
 - 鎖視覺基線 → 寫進 `visual.spec.ts`（不要新開 file），`@visual` tag
@@ -46,8 +46,9 @@ lang: zh
 | `axe-helper.ts` | `checkA11y(page, opts)` | 跑 axe-core WCAG 2.1 AA scan，回傳 `violations` | 不自動 fail；caller 自己決定 budget |
 | | `waitForPageReady(page, sel?)` | 等 networkidle + 可選的 selector visible（CI Python http.server 慢需要） | 不等 React mount 完成 |
 | `diagnostic-matchers.ts` | `toBeVisibleWithDiagnostics()` Playwright matcher | element 找不到時 dump 所有 `[data-testid]` 與 `aria-label` 到失敗訊息（見 testing-playbook §LL §11 cold-start） | 不取代 `toBeVisible`；只在 cold-start 風險點用 |
-| `mock-data.ts` | `mockUser` / `mockTenants` / `mockGroups` / `mockAlerts` / `mockBatchOperationResponse` 等常數 | 提供共用 mock fixture | 不自動掛 `page.route` |
-| `test-helpers.ts` | `waitForPortalReady(page)` / `mockApiEndpoint(...)` 等 | portal 級操作（不專屬單一 portal 工具） | 不取代 `portal-tool-smoke` 的 navigate |
+| `tenant-api.ts` | `mockTenantApi(page, { tenants, me, views, groups })` | 代答 tenant-manager 掛載時的 GET（search / me / views / groups），每個答覆先經 `tools/portal/tests/helpers/api-fixture.ts` 以 swagger 驗證（與 Vitest 同一套）；回傳各端點收到的 URL | 不代答寫入端點：spec 自己 `page.route` + `fulfillApi(route, <definition>, reply)`（同樣驗證） |
+| | `loadTenantManager(page, query?)` | `loadPortalTool(page, 'tenant-manager', query)` 後等到離開載入畫面 | 不 mock API |
+| | `tenantSummary(id, overrides)` / `searchPage(items)` / `errorReply(status, code)` / `raw(status, body)` / `WRITER_ME` | 組答覆；`raw()` 是唯一不驗證的出口，留給「故意不是 tenant-api 的答覆」 | — |
 
 **選擇順位**：portal JSX 工具 spec → 先用 `loadPortalTool` + `runToolSmokeChecks`；只有需要 URL 參數 / 多步互動時再下放到 raw `page.goto`。
 
@@ -98,20 +99,17 @@ test.describe('<Tool Display Name> @critical', () => {
 
 ## Mocking 慣例
 
-- `page.route('**/api/v1/<endpoint>', ...)` 在 spec 開頭 `beforeEach` 或 navigate 前掛
-- mock data 優先放 `fixtures/mock-data.ts`；spec 專屬的 inline 即可
-- 預設**不 mock**——`@critical` 路徑與 deterministic 要求的 spec 才 stub
-- 沒用 `page.route` 的 spec 依賴 dev container 的 mock backend
+- tenant-api 的答覆一律經 `fixtures/tenant-api.ts`（`mockTenantApi` / `fulfillApi`），navigate 前掛；手寫的 `route.fulfill` 不經 swagger 驗證，形狀錯了測試照樣綠
+- 沒 mock 的端點打到靜態 server（404），tenant-manager 會當作「沒有 tenant-api」走離線資料
 
 ```typescript
-// 完整範例
-await page.route('**/api/v1/me', async (route) => {
-  await route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify({ email: 'test@example.com', permissions: { global: ['read'] } }),
-  });
+const api = await mockTenantApi(page, {
+  tenants: [tenantSummary('t-1')],
+  me: WRITER_ME,
+  groups: [{ id: 'dba', label: 'DBA', members: ['t-1'] }],
 });
+await loadTenantManager(page);
+expect(api.urls('tenants')[0].searchParams.get('page_size')).toBe('500');
 ```
 
 ## Setup
@@ -128,7 +126,7 @@ npx playwright install chromium
 完整指令清單看父 README 的 cheat sheet。本目錄局部：
 
 ```bash
-npm test                       # @critical + 未 tag spec（排除 @visual）
+npm test                       # 全部（含 @visual）
 npm run test:critical          # 只跑 @critical
 npm run test:visual            # 跑 @visual（需要 Linux baseline）
 npm run test:visual:update     # 更新 baseline（只能 Linux 或 dev container 跑）
@@ -143,12 +141,12 @@ npm run lint                   # eslint（A-13 fixme/skip guard）
 ```bash
 BASE_URL=http://my-portal.dev npm test   # 自訂 portal URL（預設 http://localhost:8080/interactive/）
 DEBUG=pw:api npm test                    # 開啟 debug log
-CI=true npm test                         # CI 模式（1 retry, 1 worker）
+CI=true npm test                         # CI 模式（1 retry、4 workers，見 playwright.config.ts）
 ```
 
 ## CI 對應
 
-GitHub Actions：`.github/workflows/ci.yml` 的 `smoke-tests-run` job，結果由 required check `Smoke Tests (Chromium)`（aggregate gate `smoke-tests`）回報。觸發：push to main 與每支 PR 都跑（[#3756](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3756) 起不設 path filter）；`smoke-tests-run` 不是 `success` 時 gate 判紅。spec lint（A-13）仍在 `.github/workflows/playwright.yml`。本目錄全部以 `--grep-invert @visual` 跑（`npm test`）；視覺基線由 `visual-baseline.yaml` 的 `workflow_dispatch` 手動更新。
+GitHub Actions：`.github/workflows/ci.yml` 的 `smoke-tests-run` job，它自己就是 required check `Smoke Tests (Chromium)`（`.github/required-checks.yaml` 的 `kind: job`：沒有 needs／if，不會被 skip）。觸發：push to main 與每支 PR 都跑（[#3756](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3756) 起不設 path filter）。spec lint（A-13）仍在 `.github/workflows/playwright.yml`。CI 跑 `npm test`，**含 `@visual`**（`visual.spec.ts` 每支 PR 都比對 baseline）；視覺基線由 `visual-baseline.yaml` 的 `workflow_dispatch` 手動更新。
 
 ## Debug
 

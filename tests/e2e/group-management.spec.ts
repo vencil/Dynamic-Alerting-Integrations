@@ -1,204 +1,111 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
+import { WRITER_ME, fulfillApi, loadTenantManager, mockTenantApi, tenantSummary } from './fixtures/tenant-api';
 
 /**
- * Group Management smoke tests
- * Tests: create group → sidebar display → member list
+ * tenant-manager group sidebar: groups from GET /api/v1/groups, a group's
+ * members, and creating a group with the selected tenants (one PUT).
  */
 
-async function setupTestContext(page: Page) {
-  // Navigate to portal
-  await page.goto('./');
-  await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
-}
+const TENANTS = [
+  tenantSummary('grp-tenant-a', { groups: ['dba'] }),
+  tenantSummary('grp-tenant-b', { groups: ['dba'] }),
+  tenantSummary('grp-tenant-c'),
+];
+const GROUPS = [
+  { id: 'dba', label: 'Database admins', description: '', members: ['grp-tenant-a', 'grp-tenant-b'] },
+];
 
 test.describe('Group Management @critical', () => {
-  test('should navigate to tenant-manager and display group section', async ({ page }) => {
-    await setupTestContext(page);
+  test('the sidebar lists the groups tenant-api returns', async ({ page }) => {
+    await mockTenantApi(page, { tenants: TENANTS, groups: GROUPS });
+    await loadTenantManager(page);
 
-    // Find tenant-manager link/button
-    const tenantLink = page.locator(':text-is("tenant-manager"), [data-tool="tenant-manager"]').first();
-    const linkExists = await tenantLink.count();
-
-    if (linkExists > 0) {
-      await tenantLink.click();
-      await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
-    }
-
-    // Verify page has loaded
-    const content = await page.locator('body').textContent();
-    expect(content).toBeTruthy();
+    const sidebar = page.getByRole('complementary', { name: 'Group management sidebar' });
+    await expect(sidebar).toContainText('Groups (1)');
+    await expect(sidebar.getByRole('button', { name: 'Select group: Database admins' })).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: 'All Tenants' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('should display or provide create group functionality', async ({ page }) => {
-    await setupTestContext(page);
+  test('selecting a group shows its members', async ({ page }) => {
+    await mockTenantApi(page, { tenants: TENANTS, groups: GROUPS });
+    await loadTenantManager(page);
 
-    // Look for "Create Group" button
-    const createButton = page.locator(
-      'button:has-text("Create Group"), button:has-text("New Group"), [data-testid="create-group"], [aria-label*="create group" i]'
-    ).first();
-
-    const buttonCount = await page.locator(
-      'button:has-text("Create Group"), button:has-text("New Group")'
-    ).count();
-
-    if (buttonCount > 0) {
-      // Verify button is visible and clickable
-      await expect(createButton).toBeVisible();
-      await expect(createButton).toBeEnabled();
-    }
+    const select = page.getByRole('button', { name: 'Select group: Database admins' });
+    await select.click();
+    await expect(select).toHaveAttribute('aria-pressed', 'true');
+    const detail = page.getByTestId('group-detail');
+    await expect(detail).toContainText('2 members');
+    await expect(detail.getByTestId('group-member-grp-tenant-a')).toBeVisible();
+    await expect(detail.getByTestId('group-member-grp-tenant-b')).toBeVisible();
+    await expect(detail.getByTestId('group-member-grp-tenant-c')).toHaveCount(0);
   });
 
-  test('should handle group creation flow with API isolation', async ({ page }) => {
-    await setupTestContext(page);
-
-    // Mock API responses for group operations
-    await page.route('**/api/v1/groups', async (route) => {
-      if (route.request().method() === 'POST') {
-        await route.abort('blockedbyclient');
-      } else {
-        await route.continue();
-      }
+  test('a read-only caller sees no create or member controls', async ({ page }) => {
+    await mockTenantApi(page, {
+      tenants: TENANTS,
+      groups: GROUPS,
+      me: { ...WRITER_ME, permissions: { 'platform-admins': ['read'] } },
     });
+    await loadTenantManager(page);
+    await expect(page.getByTestId('identity-strip')).toContainText('writer@example.com');
 
-    // Find create button
-    const createButton = page.locator('button:has-text("Create Group"), button:has-text("New Group")').first();
-    const exists = await createButton.count();
-
-    if (exists > 0) {
-      await createButton.click({ noWaitAfter: true });
-
-      // Wait for potential dialog/form to appear
-      await page.waitForLoadState('networkidle', { timeout: 1000 }).catch(() => {});
-
-      // Check for form fields: name input, description, etc.
-      const inputs = page.locator('input, textarea, [role="combobox"]');
-      const inputCount = await inputs.count();
-
-      // Form should have at least input field
-      if (inputCount > 0) {
-        expect(inputCount).toBeGreaterThanOrEqual(1);
-      }
-    }
+    await expect(page.getByRole('button', { name: 'Create new group' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Select group: Database admins' }).click();
+    await expect(page.getByTestId('group-detail')).toBeVisible();
+    await expect(page.getByTestId('group-add-selected')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Remove from group:/ })).toHaveCount(0);
   });
 
-  test('should display groups in sidebar', async ({ page }) => {
-    await setupTestContext(page);
-
-    // Look for sidebar section containing groups
-    const sidebar = page.locator('aside, [role="navigation"], .sidebar, .nav-sidebar').first();
-    const sidebarExists = await sidebar.count();
-
-    if (sidebarExists > 0) {
-      await expect(sidebar).toBeVisible();
-
-      // Look for group items in sidebar
-      const groupItems = sidebar.locator('[data-testid="group-item"], .group-item, li');
-      const itemCount = await groupItems.count();
-
-      // Sidebar should display some items or empty state
-      expect(itemCount).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  test('should allow adding members to group', async ({ page }) => {
-    await setupTestContext(page);
-
-    // Mock API for member operations
-    await page.route('**/api/v1/groups/*/members', async (route) => {
-      if (route.request().method() === 'POST') {
-        await route.abort('blockedbyclient');
-      } else {
-        await route.continue();
-      }
+  test('creating a group PUTs the selected tenants and selects the new group', async ({ page }) => {
+    await mockTenantApi(page, { tenants: TENANTS, groups: GROUPS, me: WRITER_ME });
+    const puts: { url: string; body: unknown }[] = [];
+    await page.route('**/api/v1/groups/*', async (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      puts.push({ url: route.request().url(), body: route.request().postDataJSON() });
+      await fulfillApi(route, 'PutGroupResponse', { body: { status: 'ok', group_id: 'on-call', source_hash: 'h1' } });
     });
+    await loadTenantManager(page);
 
-    // Look for member management interface
-    const memberSearch = page.locator(
-      'input[placeholder*="member" i], input[placeholder*="user" i], input[placeholder*="search" i], [data-testid="member-search"]'
-    ).first();
+    await page.getByRole('button', { name: 'Create new group' }).click();
+    // No tenant selected yet: the form says so and refuses to create.
+    await expect(page.getByTestId('new-group-no-members')).toBeVisible();
+    await page.getByLabel('Group ID').fill('on-call');
+    await page.getByLabel('Display Label').fill('On call');
+    await expect(page.getByRole('button', { name: 'Create Group', exact: true })).toBeDisabled();
 
-    const memberSearchCount = await page.locator(
-      'input[placeholder*="member" i], input[placeholder*="user" i]'
-    ).count();
+    await page.getByRole('checkbox', { name: 'Select grp-tenant-c' }).check();
+    await page.getByRole('button', { name: 'Create Group', exact: true }).click();
 
-    if (memberSearchCount > 0) {
-      // Verify search input works
-      await memberSearch.fill('test-user');
-      await expect(memberSearch).toHaveValue('test-user');
-
-      // Look for results dropdown
-      await page.waitForLoadState('networkidle', { timeout: 500 }).catch(() => {});
-      const results = page.locator('[role="option"], .search-result, .member-option');
-      const resultCount = await results.count();
-
-      // Results may be present
-      expect(resultCount).toBeGreaterThanOrEqual(0);
-    }
+    await expect(page.getByTestId('group-detail').getByTestId('group-member-grp-tenant-c')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Select group: On call' })).toHaveAttribute('aria-pressed', 'true');
+    expect(puts).toHaveLength(1);
+    expect(new URL(puts[0].url).pathname).toBe('/api/v1/groups/on-call');
+    expect(puts[0].body).toEqual({ label: 'On call', description: '', members: ['grp-tenant-c'] });
   });
 
-  test('should display member list correctly', async ({ page }) => {
-    await setupTestContext(page);
+  test('an id already listed is refused before any request', async ({ page }) => {
+    await mockTenantApi(page, { tenants: TENANTS, groups: GROUPS, me: WRITER_ME });
+    await loadTenantManager(page);
 
-    // Look for member list display
-    const memberList = page.locator(
-      '[data-testid="member-list"], .member-list, [role="list"] >> :text-is("Member")'
-    ).first();
-
-    const memberListCount = await page.locator('[data-testid="member-list"], .member-list').count();
-
-    if (memberListCount > 0) {
-      await expect(memberList).toBeVisible();
-
-      // Look for individual member items
-      const members = page.locator('[data-testid="member-item"], .member-item, [role="listitem"]');
-      const memberCount = await members.count();
-
-      // Member list should display items
-      expect(memberCount).toBeGreaterThanOrEqual(0);
-    }
+    await page.getByRole('checkbox', { name: 'Select grp-tenant-c' }).check();
+    await page.getByRole('button', { name: 'Create new group' }).click();
+    await page.getByLabel('Group ID').fill('dba');
+    await expect(page.getByTestId('new-group-id-taken')).toContainText('Group "dba" already exists');
+    await expect(page.getByRole('button', { name: 'Create Group', exact: true })).toBeDisabled();
   });
 
-  test('should support group selection from sidebar', async ({ page }) => {
-    await setupTestContext(page);
-
-    // Look for group items in sidebar
-    const groupItems = page.locator('[data-testid="group-item"], .group-item, .sidebar li');
-    const groupCount = await groupItems.count();
-
-    if (groupCount > 0) {
-      const firstGroup = groupItems.first();
-
-      // Click group to select
-      await firstGroup.click({ noWaitAfter: true });
-
-      // Wait for UI update
-      await page.waitForLoadState('networkidle', { timeout: 500 }).catch(() => {});
-
-      // Verify group details or member list appears
-      const details = page.locator('[data-testid="group-details"], .group-details, .member-list');
-      const detailsCount = await details.count();
-
-      expect(detailsCount).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  test('passes WCAG 2.1 AA accessibility checks', async ({ page }) => {
-    // Setup test context and navigate
-    await setupTestContext(page);
-    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+  test('passes WCAG 2.1 AA accessibility checks with a group open', async ({ page }) => {
+    await mockTenantApi(page, { tenants: TENANTS, groups: GROUPS, me: WRITER_ME });
+    await loadTenantManager(page);
+    await page.getByRole('button', { name: 'Select group: Database admins' }).click();
+    await expect(page.getByTestId('group-detail')).toBeVisible();
     await waitForPageReady(page);
 
-    // Run accessibility check
     const results = await checkA11y(page);
-
-    // Log violations before asserting so CI output contains diagnostics
     if (results.violations.length > 0) {
-      const violationDetails = formatA11yViolations(results.violations);
-      console.error(`Group management a11y violations:\n${violationDetails}`);
+      console.error(`Group management a11y violations:\n${formatA11yViolations(results.violations)}`);
     }
-
-    // Assert no violations
     expect(results.violations.length).toBe(0);
   });
 });

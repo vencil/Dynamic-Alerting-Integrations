@@ -221,17 +221,33 @@ def test_pages_deploy_builds_the_portal_before_mkdocs() -> None:
     ("visual-baseline.yaml", "regenerate-baselines"),
 ])
 def test_portal_server_serves_a_fresh_build(workflow: str, job: str) -> None:
+    """The server is playwright.config.ts's webServer: it starts with the step
+    that runs Playwright, which must come after the portal build."""
     wf = _load(workflow)
     steps = _steps(wf, job)
     _assert_job_fails_on_its_steps(wf, job)
-    serve = _index(steps, lambda s: "serve:portal" in _run(s),
-                   f"in {job} starts the portal server (npm run serve:portal)")
+    run = _index(steps, lambda s: re.search(r"\bnpm test\b|\bplaywright test\b", _run(s)) is not None,
+                 f"in {job} runs Playwright (npm test / npx playwright test)")
     build = _portal_build_index(steps, job)
     node = _setup_node_index(steps, job)
-    assert node < build < serve, (
+    assert node < build < run, (
         f"{workflow}:{job}: setup-node (step {node}) → portal build (step {build}) "
-        f"→ server start (step {serve}) is out of order; the server would serve "
-        f"the checkout's docs/assets/dist/")
+        f"→ Playwright run (step {run}) is out of order; the server it starts "
+        f"would serve the checkout's docs/assets/dist/")
+    assert "PW_WEBSERVER" not in str((steps[run].get("env") or {})), (
+        f"{workflow}:{job}: the Playwright step turns the config's webServer off; "
+        f"nothing would serve the portal")
+
+
+def test_playwright_config_starts_the_portal_server() -> None:
+    """The workflows above start no server of their own: the config does."""
+    config = (_REPO / "tests/e2e/playwright.config.ts").read_text(encoding="utf-8")
+    block = config[config.index("webServer:"):]
+    block = block[:block.index("},") + 2]
+    assert "command: 'npm run serve:portal'" in block, block
+    assert "process.env.CI" not in block, (
+        "playwright.config.ts webServer depends on CI again: CI runs would "
+        "start no portal server\n" + block)
 
 
 # ── da-portal image ─────────────────────────────────────────────────────────

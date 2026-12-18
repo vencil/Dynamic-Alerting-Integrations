@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
+import { loadPortalTool } from './fixtures/portal-tool-smoke';
 
 test.describe('Portal Home Page @critical', () => {
   test('should load portal home page and render tool list', async ({ page }) => {
@@ -56,27 +57,7 @@ test.describe('Portal Home Page @critical', () => {
 
     for (const phase of phases) {
       // Each phase has a section header with emoji + phase name + badge
-      const count = await page.locator(`.section-title:has-text("${phase}")`).count();
-      expect(count).toBeGreaterThanOrEqual(1);
-    }
-  });
-
-  test('should allow language switching', async ({ page }) => {
-    await page.goto('./');
-
-    // Look for language switcher button or dropdown using Playwright's .or() API
-    // Common patterns: data-testid="lang-switch", aria-label containing "language"
-    const langSwitcher = page.locator('[data-testid="lang-switch"]')
-      .or(page.locator('[aria-label*="language" i]'))
-      .or(page.locator('[aria-label*="Language" i]'));
-
-    // If language switcher exists, verify it's clickable
-    const switcherCount = await langSwitcher.count();
-    if (switcherCount > 0) {
-      await expect(langSwitcher.first()).toBeVisible({ timeout: 10000 });
-      // Verify it's interactive
-      const isEnabled = await langSwitcher.first().isEnabled();
-      expect(isEnabled).toBe(true);
+      await expect(page.locator(`.section-title:has-text("${phase}")`).first()).toBeVisible();
     }
   });
 
@@ -86,14 +67,6 @@ test.describe('Portal Home Page @critical', () => {
     // Relative to baseURL: page.url() before the first goto is about:blank,
     // which is where this test used to load (and pass, on an empty page).
     await page.goto('../assets/jsx-loader.html?component=cicd-setup-wizard');
-
-    // Should NOT show error message
-    const errorBox = page.locator('.error, [role="alert"]');
-    const hasError = await errorBox.count();
-    if (hasError > 0) {
-      const errorText = await errorBox.first().textContent();
-      expect(errorText).not.toContain('404');
-    }
 
     await expect(page.locator('body')).not.toContainText('Failed to load component', { timeout: 10000 });
     await expect(page.locator('#root > *').first()).toBeAttached({ timeout: 10000 });
@@ -105,10 +78,7 @@ test.describe('Portal Home Page @critical', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('./');
 
-    // Main container should be visible
-    const mainContent = page.locator('main, [role="main"]');
-    const mainCount = await mainContent.count();
-    expect(mainCount).toBeGreaterThanOrEqual(0); // May or may not have main tag
+    await expect(page.getByRole('main')).toBeVisible();
 
     // Page should not have horizontal scroll
     const bodyWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -119,7 +89,7 @@ test.describe('Portal Home Page @critical', () => {
   test('passes WCAG 2.1 AA accessibility checks', async ({ page }) => {
     // Navigate to portal home
     await page.goto('./');
-    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+    await expect(page.locator('.cards a.card').first()).toBeVisible();
     await waitForPageReady(page);
 
     // Run accessibility check
@@ -240,7 +210,7 @@ test.describe('Portal Home — role entries @critical', () => {
   });
 
   test('a tool page carries its language on <html> (zh-Hant / en), and the toggle changes it', async ({ page }) => {
-    await page.goto('../assets/jsx-loader.html?component=glossary&lang=zh');
+    await loadPortalTool(page, 'glossary', 'lang=zh');
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-Hant');
     await page.locator('#lang-toggle').click();
     await expect(page).toHaveURL(/lang=en/);

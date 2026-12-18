@@ -12,5 +12,5 @@
     "types": ["vitest/globals", "@testing-library/jest-dom"],
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["./*.ts", "./*.tsx", "../../tests/portal/**/*.ts", "../../tests/portal/**/*.tsx"]
+  "include": ["./*.ts", "./*.tsx", "tests/**/*.ts", "tests/**/*.tsx"]
 }

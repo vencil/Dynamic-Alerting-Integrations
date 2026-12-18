@@ -98,8 +98,13 @@ describe('Recipe Builder — ?tenant_id=', () => {
     const fm = fetchMetrics();
     render(<RecipeBuilder fetchMetrics={fm} />);
     expect(screen.getByTestId('recipe-bad-tenant-id').textContent).toContain('"Bad_ID" is not a tenant id');
-    fireEvent.change(screen.getByTestId('field-metric'), { target: { value: 'queue' } });
-    await new Promise((r) => setTimeout(r, 400));
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(screen.getByTestId('field-metric'), { target: { value: 'queue' } });
+      await vi.advanceTimersByTimeAsync(400); // past the suggestion debounce
+    } finally {
+      vi.useRealTimers();
+    }
     expect(fm).not.toHaveBeenCalled();
   });
 

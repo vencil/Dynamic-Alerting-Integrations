@@ -31,8 +31,7 @@ const enOnlyT = (_zh: string, en: string): string => en;
 // window.__t (e.g. to exercise the zh branch) can never leak the override into
 // a sibling test that module-loads a component — or reads window.__t at render
 // time — afterward. vitest `isolate: true` already scopes globals per test
-// FILE; this covers the within-file case. No override source exists today, so
-// this is purely a forward guard.
+// FILE; this covers the within-file case.
 afterEach(() => {
   (window as Window & { __t?: (zh: string, en: string) => string }).__t = enOnlyT;
 });

@@ -91,23 +91,16 @@ test.describe('Deployment Profile Wizard @critical', () => {
     await assertNoAbsoluteRootHrefs(page);
   });
 
-  test('tier selection advances progress indicator', async ({ page }) => {
+  test('choosing Tier 2 adds the authentication step, Tier 1 removes it', async ({ page }) => {
     await loadPortalTool(page, 'deployment-wizard');
+    const authStep = page.getByTestId('deployment-step-auth');
+    // The wizard starts on Tier 1, which has no authentication step.
+    await expect(page.getByTestId('deployment-step-tier')).toHaveAttribute('aria-current', 'step');
+    await expect(authStep).toHaveCount(0);
 
-    // Click the first visible tier card and verify the progress indicator
-    // responds. This is a lightweight interaction smoke — the goal is to
-    // catch total freeze/error after hydration, not to verify wizard logic.
-    const firstSelectable = page
-      .locator('button:has-text("Tier"), [role="button"]:has-text("Tier")')
-      .first();
-
-    if (await firstSelectable.count()) {
-      await firstSelectable.click({ trial: false }).catch(() => {});
-      // Progress readout lives in a "Progress"/"Step" label near the top of
-      // the wizard. We just check the page didn't produce a visible error.
-      const body = await page.locator('body').innerText();
-      expect(body, 'wizard should not display an error after tier click')
-        .not.toMatch(/TypeError|Cannot read|undefined is not/i);
-    }
+    await page.getByRole('button', { name: /Tier 2/ }).click();
+    await expect(authStep).toBeVisible();
+    await page.getByRole('button', { name: /Tier 1: Git-Native/ }).click();
+    await expect(authStep).toHaveCount(0);
   });
 });

@@ -1329,11 +1329,11 @@ coverage: ## 測試覆蓋率報告 (使用: make coverage ARGS="--html" 產生 H
 
 .PHONY: test-e2e
 # #3738：E2E 伺服的 docs/ 含 docs/assets/dist/，那是 build 產物、不在 git 裡，先從 source 建出來。
-test-e2e: portal-build ## Portal E2E 煙霧測試 (Playwright, 需 Node.js 24，與 CI 同版，排除 @visual)
+test-e2e: portal-build ## Portal E2E 煙霧測試 (Playwright, 需 Node.js 24，與 CI 同版；與 CI 一樣含 @visual)
 	@cd tests/e2e && npm test -- $(ARGS)
 
 .PHONY: test-e2e-visual
-test-e2e-visual: portal-build ## Visual regression test (TRK-229)，比對 baseline png；CI 不跑，需 baseline 已存在
+test-e2e-visual: portal-build ## 只跑 @visual (TRK-229)，比對 baseline png（CI 的 smoke job 也跑，含在 npm test）；baseline 走 Git LFS
 	@cd tests/e2e && npm run test:visual -- $(ARGS)
 
 .PHONY: test-e2e-visual-update
@@ -1374,7 +1374,7 @@ portal-build-watch: portal-deps ## Watch-mode portal build for dev iteration (TR
 	@cd tools/portal && npm run build:watch
 
 .PHONY: test-portal
-test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; tests in tests/portal/)
+test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; tests in tools/portal/tests/)
 	@cd tools/portal && npm run test
 
 .PHONY: portal-bundle-budget

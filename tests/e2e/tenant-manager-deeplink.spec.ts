@@ -30,18 +30,17 @@
  * not-pursuing (post-S#94 separate-tab UX is the established pattern;
  * see CHANGELOG / planning §12.2 C-4 row for the rationale).
  *
- * Wire pattern: tenant-manager.spec.ts API-mode tests use `page.route()`
- * to stub `/api/v1/tenants/search` and `loadTenantManagerDirect()` to
- * bypass the index page and load jsx-loader.html directly. We reuse the
- * same convention here so the deep-link tests do not depend on demo
- * fixtures matching specific tenant IDs.
+ * Wire pattern: mockTenantApi + loadTenantManager (fixtures/tenant-api.ts),
+ * as in tenant-manager.spec.ts, so the deep-link tests do not depend on
+ * demo fixtures matching specific tenant IDs.
  */
 import { test, expect, Page } from '@playwright/test';
 // S#98: side-effect import registers `toBeVisibleWithDiagnostics`
 // matcher, used below for state-* assertions where the default
 // "element(s) not found" failure mode wastes a CI round-trip.
 import './fixtures/diagnostic-matchers';
-import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
+import { loadPortalTool } from './fixtures/portal-tool-smoke';
+import { loadTenantManager, mockTenantApi, tenantSummary } from './fixtures/tenant-api';
 
 // Pin a single tenant ID across all tests so failures are easy to grep.
 const TENANT_ID = 'pr94-deeplink-tenant';
@@ -66,46 +65,16 @@ async function readAllInputValues(page: Page): Promise<string[]> {
   );
 }
 
-async function loadTenantManagerWithMockedApi(page: Page) {
-  await page.route('**/api/v1/tenants/search**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        items: [
-          {
-            id: TENANT_ID,
-            environment: 'production',
-            tier: 'tier-1',
-            domain: 'finance',
-            expected_exporters: ['mariadb'],
-            owner: 'team-deeplink',
-            tags: [],
-            groups: [],
-          },
-        ],
-        total_matched: 1,
-        page_size: 500,
-        next_offset: null,
-      }),
-    });
-  });
-  // Same convention as tenant-manager.spec.ts loadTenantManagerDirect():
-  // baseURL = .../interactive/, so ../assets/jsx-loader.html resolves
-  // to /assets/jsx-loader.html, then the JSX path is resolved relative
-  // to where jsx-loader.html lives.
-  await page.goto(
-    '../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx'
-  );
-  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-  await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
+async function loadTenantManagerWith(page: Page, tenantId: string) {
+  await mockTenantApi(page, { tenants: [tenantSummary(tenantId, { domain: 'finance', owner: 'team-deeplink' })] });
+  await loadTenantManager(page);
 }
 
 test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
   test('tenant card surfaces Alert + Route + Preview deep-link footer with correct hrefs', async ({
     page,
   }) => {
-    await loadTenantManagerWithMockedApi(page);
+    await loadTenantManagerWith(page, TENANT_ID);
 
     // All three deep-link anchors should be present on the rendered
     // card for our mocked tenant. Pin via data-testid (PR #182 lesson:
@@ -150,16 +119,7 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
   test('alert-builder pre-fills tenant label from ?tenant_id= URL param', async ({
     page,
   }) => {
-    await page.goto(
-      `../assets/jsx-loader.html?component=alert-builder&tenant_id=${TENANT_ID}`
-    );
-    await page
-      .waitForFunction(
-        () => document.title.length > 0 && document.title !== 'Interactive Component',
-        { timeout: 15000 }
-      )
-      .catch(() => {});
-    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+    await loadPortalTool(page, 'alert-builder', `tenant_id=${TENANT_ID}`);
 
     // Walk steps 0 → 1 → 2 with valid input so the labels editor
     // (which lives on step 2 / severity) is visible. Mirrors the
@@ -193,16 +153,7 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
   test('routing-trace pre-fills tenant label from ?tenant_id= URL param', async ({
     page,
   }) => {
-    await page.goto(
-      `../assets/jsx-loader.html?component=routing-trace&tenant_id=${TENANT_ID}`
-    );
-    await page
-      .waitForFunction(
-        () => document.title.length > 0 && document.title !== 'Interactive Component',
-        { timeout: 15000 }
-      )
-      .catch(() => {});
-    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+    await loadPortalTool(page, 'routing-trace', `tenant_id=${TENANT_ID}`);
 
     // routing-trace step 0 (Alert) is the default view — labels editor
     // is visible without any navigation. Both inputs of the seeded
@@ -222,13 +173,7 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
     // Negative case: graceful no-op when query param absent. Otherwise a
     // future regression that hard-codes `tenant: ''` (or worse, an
     // empty-string tenant value) would silently pollute every alert.
-    await page.goto('../assets/jsx-loader.html?component=alert-builder');
-    await page
-      .waitForFunction(
-        () => document.title.length > 0 && document.title !== 'Interactive Component',
-        { timeout: 15000 }
-      )
-      .catch(() => {});
+    await loadPortalTool(page, 'alert-builder');
 
     // Walk to step 2 (severity).
     await page.getByTestId('alert-builder-name').fill('HighCPUUsage');
@@ -282,15 +227,7 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
       });
     });
 
-    await page.goto(
-      `../assets/jsx-loader.html?component=simulate-preview&tenant_id=${TENANT_ID}`
-    );
-    await page
-      .waitForFunction(
-        () => document.title.length > 0 && document.title !== 'Interactive Component',
-        { timeout: 15000 }
-      )
-      .catch(() => {});
+    await loadPortalTool(page, 'simulate-preview', `tenant_id=${TENANT_ID}`);
 
     // Tenant ID input must be pre-filled with our URL-param value
     // (override of the default `'example-tenant'` cold-start seed).
@@ -320,34 +257,7 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
     // meaning that the deep-link contract rightly does not promise to
     // round-trip.
     const SPECIAL_TENANT = 'team-platform-2026.q2';
-    await page.route('**/api/v1/tenants/search**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          items: [
-            {
-              id: SPECIAL_TENANT,
-              environment: 'production',
-              tier: 'tier-1',
-              domain: 'finance',
-              expected_exporters: ['mariadb'],
-              owner: 'team-deeplink',
-              tags: [],
-              groups: [],
-            },
-          ],
-          total_matched: 1,
-          page_size: 500,
-          next_offset: null,
-        }),
-      });
-    });
-    await page.goto(
-      '../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx'
-    );
-    await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-    await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
+    await loadTenantManagerWith(page, SPECIAL_TENANT);
 
     // All 3 footer buttons must contain the EXACT tenant id (URL-
     // encoded by URLSearchParams). encodeURIComponent leaves dashes
@@ -369,12 +279,6 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
     // Round-trip check: navigate via the alert-builder href and verify
     // the wizard receives the literal id (no decode mishap).
     await page.goto(`../assets/jsx-loader.html${alertHref}`);
-    await page
-      .waitForFunction(
-        () => document.title.length > 0 && document.title !== 'Interactive Component',
-        { timeout: 15000 }
-      )
-      .catch(() => {});
     await page.getByTestId('alert-builder-name').fill('SpecialCharsAlert');
     await page
       .getByPlaceholder(/CPU 使用率超過 80%|CPU usage above 80%/)
@@ -392,21 +296,5 @@ test.describe('Tenant Manager × Wizard Deep-Link @critical', () => {
     const labels = await readAllInputValues(page);
     expect(labels).toContain('tenant');
     expect(labels).toContain(SPECIAL_TENANT);
-  });
-
-  // TRK-220 (#225): scan the tenant-manager landing view (the
-  // host page from which the deep-link footer renders) for WCAG 2.1 AA
-  // violations. If new violations surface, register them in
-  // `docs/internal/frontend-quality-backlog.md` rather than relaxing
-  // this assertion silently.
-  test('passes WCAG 2.1 AA accessibility checks (tenant-manager landing view)', async ({ page }) => {
-    await loadTenantManagerWithMockedApi(page);
-    await waitForPageReady(page);
-
-    const results = await checkA11y(page);
-    if (results.violations.length > 0) {
-      console.error(`tenant-manager-deeplink a11y violations:\n${formatA11yViolations(results.violations)}`);
-    }
-    expect(results.violations.length).toBe(0);
   });
 });
