@@ -459,6 +459,66 @@ def assert_watchdog_inhibit_immunity(inhibit_rules: list[dict] | None) -> None:
 # inhibit (source not tenant-gated) stays legal.
 PLATFORM_ALERT_SOURCE_LABEL = "alert_source"
 PLATFORM_ALERT_SOURCE_VALUE = "platform"
+#: #1273: what every shipped tenant alert carries since then — before, it
+#: carried no ``alert_source`` at all (read by a matcher as ``""``).
+TENANT_ALERT_SOURCE_VALUE = "tenant"
+
+#: #4927: the two ways a matcher on ``alert_source`` written for the old
+#: tenant alerts (no label) misreads the new ones (``alert_source="tenant"``).
+#: ``tenant_dropped``: it matched the old tenant alerts and no longer matches
+#: the new ones (``alert_source=""``: a route receives none, an inhibit
+#: suppresses none). ``tenant_doubled``: it singled out the platform's alerts
+#: by the label's presence and now matches the tenants' too
+#: (``alert_source!=""`` / ``=~".+"``: a NOC route sends them twice).
+STALE_ALERT_SOURCE_VERDICTS = ("tenant_dropped", "tenant_doubled")
+
+
+def stale_alert_source_matcher(atom: "tuple[str, str, str]") -> "str | None":
+    """The ``STALE_ALERT_SOURCE_VERDICTS`` entry for one ``(name, op, value)``
+    matcher (``_side_atoms`` / ``_split_matcher_element``), None for a matcher
+    that reads the new tenant alerts as it read the old ones, one whose value
+    names ``tenant`` (written for the new alerts: ``!="tenant"``), or one on
+    another label (#4927).
+
+    Judged by what it matches, not by its spelling: ``""`` (an old tenant
+    alert), ``tenant`` (a new one) and ``platform``. Matching ``""`` and not
+    ``tenant`` is ``tenant_dropped``; matching ``platform`` and ``tenant`` but
+    not ``""`` is ``tenant_doubled``. ``alert_source="tenant"`` and
+    ``alert_source!="platform"`` — the two spellings the migration note
+    recommends — are neither, nor is ``alert_source="platform"``. A regex
+    whose Go meaning Python cannot confirm reads as matching every value
+    (``_atom_matches``), so it is never judged stale: this is a warning,
+    and a guess is no finding."""
+    if atom[0] != PLATFORM_ALERT_SOURCE_LABEL or TENANT_ALERT_SOURCE_VALUE in atom[2]:
+        # A value naming the new spelling was written for the new alerts.
+        return None
+    empty = _atom_matches(atom, "")
+    tenant = _atom_matches(atom, TENANT_ALERT_SOURCE_VALUE)
+    if empty and not tenant:
+        return "tenant_dropped"
+    if not empty and tenant and _atom_matches(atom, PLATFORM_ALERT_SOURCE_VALUE):
+        return "tenant_doubled"
+    return None
+
+
+def stale_alert_source_text(verdict: str) -> str:
+    """What a ``stale_alert_source_matcher`` verdict means, and its fix — the
+    end of every #4927 WARN line."""
+    label = f'{PLATFORM_ALERT_SOURCE_LABEL}="{TENANT_ALERT_SOURCE_VALUE}"'
+    if verdict == "tenant_dropped":
+        what = (f"matches no tenant alert since they carry {label} (#1273): a route "
+                "receives none of them, an inhibit rule neither suppresses nor is "
+                "triggered by them")
+    else:
+        what = (f"matches the tenant alerts too since they carry {label} (#1273): a "
+                "route takes them as well (a second delivery with continue: true, "
+                "else ahead of the routes after it), an inhibit rule suppresses or is "
+                "triggered by them as well")
+    return (f"{what}. For tenant alerts only, write "
+            f'{PLATFORM_ALERT_SOURCE_LABEL}="{TENANT_ALERT_SOURCE_VALUE}"; for every '
+            "alert but the platform's (alerts with no label included), "
+            f'{PLATFORM_ALERT_SOURCE_LABEL}!="{PLATFORM_ALERT_SOURCE_VALUE}"; '
+            f'for the platform\'s, {PLATFORM_ALERT_SOURCE_LABEL}="{PLATFORM_ALERT_SOURCE_VALUE}"')
 
 # Representative label sets of the platform self-monitoring pack
 # (k8s/03-monitoring/configmap-rules-platform.yaml). Real alertnames are used so

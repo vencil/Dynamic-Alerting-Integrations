@@ -179,6 +179,18 @@ FINDING_KINDS: dict[str, str] = {
         "migrate-rule's alerts carry (#4368): rendered as written, it leaves "
         "the NOC route only cut-over tenants' migrated alerts or none of "
         "them. A warning; never blocks.",
+    "routing_enforced_match_alert_source":
+        "A _routing_enforced.match matcher on alert_source still written for "
+        "tenant alerts without the label (#4927): since #1273 they carry "
+        "alert_source=\"tenant\", so alert_source=\"\" receives none of them and "
+        "alert_source!=\"\" receives them as well as the platform's. Rendered as "
+        "written. A warning; never blocks.",
+    "alert_source_matcher_stale":
+        "A route or inhibit-rule matcher on alert_source in the assembled "
+        "config (the --base-config, or the cluster's source on --apply) still "
+        "written for tenant alerts without the label (#4927), as for "
+        "routing_enforced_match_alert_source. Written as is. A warning; never "
+        "blocks.",
     "routing_value_not_string":
         "A matcher value YAML does not read as a string (quote it).",
     "routing_group_by_invalid":

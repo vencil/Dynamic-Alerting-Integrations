@@ -95,6 +95,8 @@ from _grar_validate import (  # noqa: E402
 # #2503: the strict twin of the enforced routes' group_by render.
 from _grar_routes import (  # noqa: E402
     enforced_group_by_problems,
+    enforced_match_alert_source,
+    enforced_match_alert_source_text,
     enforced_match_invalid,
     enforced_match_invalid_text,
     enforced_match_migrated_label,
@@ -1954,6 +1956,15 @@ def load_tenant_tree(
             "  WARN: " + enforced_match_migrated_label_text(
                 f" in {shown_file(enforced_file)}", idx, op),
             kind="routing_enforced_match_migrated", blocks="never",
+            file=enforced_file, field=f"_routing_enforced.match[{idx}]"))
+    # #4927: a matcher of the same block on alert_source still written for
+    # tenant alerts without the label (#1273) — rendered as written, a
+    # warning in every mode that never blocks, as the one above.
+    for idx, op, value, verdict in enforced_match_alert_source(parsed["enforced_routing"]):
+        schema_warnings.append(Finding(
+            "  WARN: " + enforced_match_alert_source_text(
+                f" in {shown_file(enforced_file)}", idx, op, value, verdict),
+            kind="routing_enforced_match_alert_source", blocks="never",
             file=enforced_file, field=f"_routing_enforced.match[{idx}]"))
     # #2245: `_routing_defaults.routes` — dropped at parse, same blocking line.
     # #2904: routing written where nothing reads it (routing_in_unread_location)
