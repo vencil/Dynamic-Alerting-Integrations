@@ -16,7 +16,7 @@ package config
 // isDisabled's words and `disable_letters` the characters strings.ToLower
 // turns into each of their letters; nobody types them by hand:
 //
-//	DA_REGEN_THRESHOLD_VALUE_MATRIX=1 go test ./pkg/config -run TestThresholdValueMatrix
+//	UPDATE_GOLDEN=1 go test ./pkg/config -run TestThresholdValueMatrix
 //
 // rewrites them (add a sample by adding a row with only `value`, then
 // regenerate). Without the variable the test asserts the file still says what
@@ -40,6 +40,8 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 type thresholdValueRow struct {
@@ -200,7 +202,7 @@ func TestThresholdValueMatrix(t *testing.T) {
 		t.Fatal("matrix has no rows — a vacuous table passes nothing")
 	}
 
-	if os.Getenv("DA_REGEN_THRESHOLD_VALUE_MATRIX") == "1" {
+	if testutil.UpdateGolden() {
 		m.Severities = ThresholdSeverities()
 		m.TrimCodePoints = trimCodePoints()
 		m.DisableWords = disabledWords(t)
@@ -215,16 +217,16 @@ func TestThresholdValueMatrix(t *testing.T) {
 
 	if !reflect.DeepEqual(m.Severities, ThresholdSeverities()) {
 		t.Errorf("matrix severities %v, ThresholdSeverities() %v (regenerate with "+
-			"DA_REGEN_THRESHOLD_VALUE_MATRIX=1)", m.Severities, ThresholdSeverities())
+			"UPDATE_GOLDEN=1)", m.Severities, ThresholdSeverities())
 	}
 	if !reflect.DeepEqual(m.TrimCodePoints, trimCodePoints()) {
 		t.Errorf("matrix trim_code_points %v, strings.TrimSpace trims %v (regenerate with "+
-			"DA_REGEN_THRESHOLD_VALUE_MATRIX=1)", m.TrimCodePoints, trimCodePoints())
+			"UPDATE_GOLDEN=1)", m.TrimCodePoints, trimCodePoints())
 	}
 	if words := disabledWords(t); !reflect.DeepEqual(m.DisableWords, words) ||
 		!reflect.DeepEqual(m.DisableLetters, disableLetters(words)) {
 		t.Errorf("matrix disable_words %v / disable_letters %v, isDisabled's words %v with letters %v "+
-			"(regenerate with DA_REGEN_THRESHOLD_VALUE_MATRIX=1)", m.DisableWords, m.DisableLetters,
+			"(regenerate with UPDATE_GOLDEN=1)", m.DisableWords, m.DisableLetters,
 			words, disableLetters(words))
 	}
 	seen := map[string]bool{}
@@ -245,7 +247,7 @@ func TestThresholdValueMatrix(t *testing.T) {
 			wantJSON, _ := json.Marshal(want)
 			if !bytes.Equal(gotJSON, wantJSON) {
 				t.Fatalf("matrix row is not what splitThresholdSeverity says (regenerate with "+
-					"DA_REGEN_THRESHOLD_VALUE_MATRIX=1):\n  file: %s\n  go:   %s", gotJSON, wantJSON)
+					"UPDATE_GOLDEN=1):\n  file: %s\n  go:   %s", gotJSON, wantJSON)
 			}
 			// Every reader of the grammar agrees with it.
 			cv, cs, cerr := parseCustomAlertThreshold(r.Value)

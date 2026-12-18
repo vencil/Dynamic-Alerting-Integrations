@@ -14,8 +14,7 @@ import (
 // startWatchLoopWithFakeClock spins up m.WatchLoop on a fresh
 // clockwork.FakeClock and returns the clock + a stop function. The
 // stop function closes stopCh and waits for the WatchLoop goroutine
-// to exit, eliminating the goroutine-leak risk that the previous
-// time.Sleep-based pattern had.
+// to exit, so no WatchLoop goroutine outlives the test.
 //
 // Caller pattern (mirrors clockwork test idiom):
 //

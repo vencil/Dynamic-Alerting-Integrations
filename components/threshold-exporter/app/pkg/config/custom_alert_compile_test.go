@@ -57,6 +57,8 @@ const thrSpec = `- {recipe: threshold, name: q, metric: qd, op: ">", window: 5m,
 // Served and switched-off entries compile; rejected and duplicate ones do not.
 // A shape's severities are the union over every entry, in sorted order.
 func TestCompileCustomAlertPack_CompilesServedAndDisabledOnly(t *testing.T) {
+	t.Parallel()
+
 	served := caEntry(t, CustomAlertServed, []string{"warning"}, thrSpec)
 	off := caEntry(t, CustomAlertDisabled, []string{"critical"}, thrSpec)
 	rejected := caEntry(t, CustomAlertRejected, []string{"warning"},
@@ -107,6 +109,8 @@ func keys(m map[string]orderedMap) []string {
 // Two unequal shapes on one recipe_id would emit one shape's selectors for
 // both: refused.
 func TestCompileCustomAlertPack_RefusesARecipeIDTwoShapesShare(t *testing.T) {
+	t.Parallel()
+
 	a := caEntry(t, CustomAlertServed, []string{"warning"}, thrSpec)
 	b := caEntry(t, CustomAlertServed, []string{"warning"},
 		`- {recipe: threshold, name: q, metric: qd, op: ">", window: 10m, threshold: "1"}`)
@@ -126,6 +130,8 @@ func TestCompileCustomAlertPack_RefusesARecipeIDTwoShapesShare(t *testing.T) {
 // one recipe_id that differ only in a stray `op:` are one shape, not a
 // collision that would refuse the whole tree.
 func TestCompileCustomAlertPack_AbsenceOpIsNotPartOfTheShape(t *testing.T) {
+	t.Parallel()
+
 	a := caEntry(t, CustomAlertServed, []string{"warning"},
 		`- {recipe: absence, name: hb, metric: hb_total, window: 5m, threshold: "1"}`)
 	b := caEntry(t, CustomAlertServed, []string{"warning"},
@@ -140,6 +146,8 @@ func TestCompileCustomAlertPack_AbsenceOpIsNotPartOfTheShape(t *testing.T) {
 }
 
 func TestCompileCustomAlertPack_EmptyHasNoGroups(t *testing.T) {
+	t.Parallel()
+
 	p, err := CompileCustomAlertPack(nil)
 	if err != nil || len(p.Groups) != 0 || p.Shapes != 0 {
 		t.Fatalf("p = %+v, err = %v", p, err)
@@ -152,6 +160,8 @@ func TestCompileCustomAlertPack_EmptyHasNoGroups(t *testing.T) {
 // tests/rulepacks/rule-pack-custom-alerts-reload-skew_test.yaml; this pins the
 // shape and that the join key is spelled once.
 func TestThresholdRecordEmitsAKeyOnlyWhileReplicasAgree(t *testing.T) {
+	t.Parallel()
+
 	rec := thresholdRecord("rid", "m")
 	if got := rec.get("record"); got != "custom:threshold:rid" {
 		t.Fatalf("record = %v", got)
@@ -176,6 +186,8 @@ func TestThresholdRecordEmitsAKeyOnlyWhileReplicasAgree(t *testing.T) {
 // The emit-time invariant: a template action or backtick the platform did
 // not write fails the compile; the platform's own pass.
 func TestAssertTemplateSafe(t *testing.T) {
+	t.Parallel()
+
 	group := func(v string) []orderedMap {
 		return []orderedMap{{{"name", "g"}, {"rules", []any{orderedMap{
 			{"alert", "A"}, {"annotations", orderedMap{{"description", v}}}}}}}}
@@ -217,6 +229,8 @@ func TestAssertTemplateSafe(t *testing.T) {
 // Selector values are escaped for a PromQL double-quoted string: backslash
 // first, then the quote, then newlines.
 func TestSelectorEscaping(t *testing.T) {
+	t.Parallel()
+
 	sh, err := recipeShape(caSpec(t, `- {recipe: threshold, name: q, metric: m, window: 5m, threshold: "1", `+
 		`selectors: {p: 'C:\d"x', n: "a\nb"}, selectors_re: {s: 'api-.*'}}`))
 	if err != nil {
@@ -231,6 +245,8 @@ func TestSelectorEscaping(t *testing.T) {
 // HTML-escaped by the map itself (an encoder with SetEscapeHTML(false) keeps
 // it so; json.Marshal escapes any Marshaler's output again).
 func TestOrderedMapMarshal(t *testing.T) {
+	t.Parallel()
+
 	b, err := orderedMap{{"record", "r"}, {"expr", "a > b"}, {"labels", orderedMap{{"z", "1"}, {"a", "2"}}}}.MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
@@ -242,6 +258,8 @@ func TestOrderedMapMarshal(t *testing.T) {
 
 // recipeShape and RecipeID agree, and a shape's ID is its recipe_id.
 func TestRecipeShapeIDIsRecipeID(t *testing.T) {
+	t.Parallel()
+
 	for _, y := range []string{
 		thrSpec,
 		`- {recipe: forecast, name: f, metric: avail, horizon: 4h, capacity_metric: cap, threshold: "0.1", group_by: [persistentvolumeclaim]}`,
@@ -266,6 +284,8 @@ func TestRecipeShapeIDIsRecipeID(t *testing.T) {
 // The recurring-maintenance silences select on this label, so a compiled
 // alert without it would stop being muted in a recurring window.
 func TestCompileCustomAlertPack_MaintenanceLabelMatchesTheRule(t *testing.T) {
+	t.Parallel()
+
 	var tenants []TenantCustomAlerts
 	for i, y := range []string{
 		thrSpec,
@@ -326,6 +346,8 @@ func TestCompileCustomAlertPack_MaintenanceLabelMatchesTheRule(t *testing.T) {
 // same recipe would work on a central Prometheus and never fire — silently —
 // where each cluster evaluates its own rules.
 func TestCompiledAggregationKeysOnTenantMetricsAreReserved(t *testing.T) {
+	t.Parallel()
+
 	specs := []string{
 		`- {recipe: threshold, name: a, metric: m_thr, op: ">", window: 5m, threshold: "1"}`,
 		`- {recipe: threshold, name: b, metric: m_eq, op: "==", window: 5m, threshold: "1"}`,
@@ -417,6 +439,8 @@ func TestCompiledAggregationKeysOnTenantMetricsAreReserved(t *testing.T) {
 // grouping (or from one side of a ratio) fails here by name. The threshold
 // joins stay on(tenant[, version]): thresholds are one per tenant.
 func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, spec, rule string
 		want             []string
@@ -450,6 +474,8 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			e := caEntry(t, CustomAlertServed, []string{"warning", "critical"}, tc.spec)
 			p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
 			if err != nil {
@@ -489,6 +515,8 @@ func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 // branch of instanceAgg, not silently on max. The behaviour (two instances,
 // one crossing) is tests/dx/test_custom_alerts_instance_semantics.py's.
 func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
+	t.Parallel()
+
 	modes := []struct {
 		recipe, extra, rule, read string
 	}{
@@ -545,6 +573,8 @@ func TestInstanceAggFollowsDeclaredSemanticsAndOp(t *testing.T) {
 // inside the aggregation. The behaviour (a steady instance must not mask a
 // falling one) is tests/dx/test_custom_alerts_instance_semantics.py's.
 func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
+	t.Parallel()
+
 	for op, agg := range map[string]string{"<": "min", ">": "max"} {
 		spec := `- {recipe: forecast, name: a, metric: m_i, op: "` + op + `", horizon: 1h, threshold: "1"}`
 		e := caEntry(t, CustomAlertServed, []string{"warning"}, spec)
@@ -583,6 +613,8 @@ func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
 // the short gate and the bad-event floor. on(tenant) alone would let one
 // cluster's long window fire with another cluster's short window.
 func TestSloCorePairsItsWindowsPerCluster(t *testing.T) {
+	t.Parallel()
+
 	e := caEntry(t, CustomAlertServed, []string{"critical", "warning"},
 		`- {recipe: slo_burn_rate, name: a, metric: m_err, denominator_metric: m_req, objective: "99.9"}`)
 	p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
@@ -619,6 +651,8 @@ func TestSloCorePairsItsWindowsPerCluster(t *testing.T) {
 // (so one cannot be per cluster while the other is per tenant). A pack compiled
 // from a tenant's recipes is not in the tree check_metric_group_pairs.py reads.
 func TestSloSeverityPairSharesGroupAndClusterScope(t *testing.T) {
+	t.Parallel()
+
 	e := caEntry(t, CustomAlertServed, []string{"warning", "critical"},
 		`- {recipe: slo_burn_rate, name: a, metric: m_err, denominator_metric: m_req, objective: "99.9"}`)
 	p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
@@ -688,6 +722,8 @@ func TestSloSeverityPairSharesGroupAndClusterScope(t *testing.T) {
 // pack carries the declaration check_cluster_identity.py reads for exactly
 // the absence cores, and for nothing else.
 func TestAbsenceCoreIsDeclaredTenantWide(t *testing.T) {
+	t.Parallel()
+
 	abs := caEntry(t, CustomAlertServed, []string{"critical"},
 		`- {recipe: absence, name: f, metric: m_abs, window: 5m, threshold: "0:critical"}`)
 	thr := caEntry(t, CustomAlertServed, []string{"warning"}, thrSpec)
@@ -715,6 +751,8 @@ func TestAbsenceCoreIsDeclaredTenantWide(t *testing.T) {
 // it from `namespace` otherwise; a tenant exporter's metric is read as is
 // (TestCompiledRulesKeepTheClusterPerRecipe).
 func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
+	t.Parallel()
+
 	derived := func(read string) string {
 		return `(label_replace(` + strings.Replace(read, "SEL", `{tenant=""}`, 1) +
 			`, "tenant", "$1", "namespace", "(.+)") or ` + strings.Replace(read, "SEL", `{tenant!=""}`, 1) + `)`
@@ -750,6 +788,8 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			e := caEntry(t, CustomAlertServed, []string{"warning", "critical"}, tc.spec)
 			p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{e}}})
 			if err != nil {
@@ -777,6 +817,8 @@ func TestARecipeDerivesTheTenantOfANamespaceKeyedMetric(t *testing.T) {
 }
 
 func TestNamespaceKeyedPrefixesNameTheKubernetesFamilies(t *testing.T) {
+	t.Parallel()
+
 	for _, m := range []string{"container_fs_reads_total", "kubelet_volume_stats_available_bytes", "kube_pod_info"} {
 		if !namespaceKeyed(m) {
 			t.Errorf("%s is not namespace-keyed", m)

@@ -13,6 +13,15 @@ package main
 //     comment on the old name fails here instead of shipping a pointer to
 //     nothing. `Name*` names a family and resolves when a declared name
 //     starts with Name.
+//   - A Go file name in a comment (goFileRef) names a file of this module:
+//     a bare base name matches any file of that name, a path matches the
+//     file at that path (from the module root, or written from the repository
+//     root as components/threshold-exporter/app/… or app/…). A file outside
+//     this module is listed in testdata/comment_name_allowlist.txt with the
+//     name as the comment writes it.
+//   - A comment never points at a line (a file name, a colon and a line
+//     number; goFileLineRef): line numbers move with every edit above them.
+//     Name the function instead.
 //   - Delivery-history markers (deliveryMarker: pull-request sequence labels,
 //     dotted phase labels, planning-section references) are not
 //     written in comments at all: they say when something happened, which
@@ -54,6 +63,14 @@ var camelWord = regexp.MustCompile(`\b[a-z]+[A-Z][A-Za-z0-9]*\b|\b[A-Z][a-z][a-z
 // A sentence in a failure message that mentions a retired function must not
 // keep that name alive.
 
+// goFileRef matches a Go file name in a comment, with the directories written
+// before it. A name glued to a word, `*` or a path character on its left
+// (`_test.go`, `*_test.go`) is a pattern, not a file.
+var goFileRef = regexp.MustCompile(`(?:^|[^\w*/.-])((?:[A-Za-z0-9][A-Za-z0-9_.-]*/)*[A-Za-z0-9][A-Za-z0-9_-]*\.go)\b`)
+
+// goFileLineRef matches a file:line pointer.
+var goFileLineRef = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9_-]*\.go:[0-9]+`)
+
 // deliveryMarker matches the delivery-history markers no comment may carry.
 var deliveryMarker = regexp.MustCompile(`\bPR-[0-9A-Z]+\b|\bPhase \.[a-z]|planning §`)
 
@@ -71,6 +88,9 @@ const issueRefCeilingTest = 0
 type commentScan struct {
 	declared         map[string]bool
 	words            map[string][]string // camelCase word -> first positions
+	goFiles          map[string]bool     // module-relative slash path of every .go file
+	fileRefs         map[string][]string // Go file name as written -> first positions
+	lineRefs         []string
 	markers          []string
 	issueRefsNonTest int
 	issueRefsTest    int
@@ -78,7 +98,8 @@ type commentScan struct {
 
 func scanModuleComments(t *testing.T, root string) commentScan {
 	t.Helper()
-	s := commentScan{declared: map[string]bool{}, words: map[string][]string{}}
+	s := commentScan{declared: map[string]bool{}, words: map[string][]string{},
+		goFiles: map[string]bool{}, fileRefs: map[string][]string{}}
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -100,6 +121,7 @@ func scanModuleComments(t *testing.T, root string) commentScan {
 			return err
 		}
 		rel, _ := filepath.Rel(root, path)
+		s.goFiles[filepath.ToSlash(rel)] = true
 		vendored := strings.HasPrefix(filepath.ToSlash(rel), "third_party/")
 		s.declared[strings.TrimSuffix(filepath.Base(path), ".go")] = true
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -137,6 +159,14 @@ func scanModuleComments(t *testing.T, root string) commentScan {
 						s.words[w] = append(s.words[w], pos)
 					}
 				}
+				for _, m := range goFileRef.FindAllStringSubmatch(c.Text, -1) {
+					if len(s.fileRefs[m[1]]) < 3 {
+						s.fileRefs[m[1]] = append(s.fileRefs[m[1]], pos)
+					}
+				}
+				if m := goFileLineRef.FindString(c.Text); m != "" {
+					s.lineRefs = append(s.lineRefs, pos+": "+m)
+				}
 				if m := deliveryMarker.FindString(c.Text); m != "" {
 					s.markers = append(s.markers, pos+": "+m)
 				}
@@ -155,7 +185,26 @@ func scanModuleComments(t *testing.T, root string) commentScan {
 	if len(s.words) == 0 {
 		t.Fatal("harness: no camelCase word found in any comment; the walk read nothing")
 	}
+	if len(s.fileRefs) == 0 {
+		t.Fatal("harness: no Go file name found in any comment; goFileRef matches nothing")
+	}
 	return s
+}
+
+// fileResolves reports whether a Go file name written in a comment names a
+// file of this module.
+func (s commentScan) fileResolves(ref string) bool {
+	for _, prefix := range []string{"components/threshold-exporter/app/", "app/"} {
+		if rest, ok := strings.CutPrefix(ref, prefix); ok && s.goFiles[rest] {
+			return true
+		}
+	}
+	for f := range s.goFiles {
+		if f == ref || strings.HasSuffix(f, "/"+ref) {
+			return true
+		}
+	}
+	return false
 }
 
 // resolves reports whether a comment word names something this module
@@ -225,11 +274,44 @@ func TestCommentHygiene(t *testing.T) {
 		}
 	})
 
+	t.Run("file names resolve", func(t *testing.T) {
+		t.Parallel()
+		var missing []string
+		for ref, pos := range s.fileRefs {
+			if !s.fileResolves(ref) && !allow[ref] {
+				missing = append(missing, ref+" ("+strings.Join(pos, ", ")+")")
+			}
+		}
+		sort.Strings(missing)
+		for _, m := range missing {
+			t.Errorf("comment names the file %s, which this module does not have: "+
+				"point it at the current file, or list it in testdata/comment_name_allowlist.txt "+
+				"if it names a file outside this module", m)
+		}
+	})
+
+	t.Run("no file:line pointers", func(t *testing.T) {
+		t.Parallel()
+		for _, m := range s.lineRefs {
+			t.Errorf("%s: a comment points at a line number, which moves with every edit "+
+				"above it; name the function instead", m)
+		}
+	})
+
 	t.Run("allowlist is tight", func(t *testing.T) {
 		t.Parallel()
 
 		var stale []string
 		for w := range allow {
+			if strings.HasSuffix(w, ".go") {
+				switch {
+				case s.fileResolves(w):
+					stale = append(stale, w+": now a file of this module, so the entry is not needed")
+				case s.fileRefs[w] == nil:
+					stale = append(stale, w+": no comment names it any more")
+				}
+				continue
+			}
 			switch {
 			case s.resolves(w):
 				stale = append(stale, w+": now declared in this module, so the entry is not needed")

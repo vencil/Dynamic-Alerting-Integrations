@@ -32,6 +32,20 @@ func runOnce(t *testing.T, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
+// runJSON is runOnce that decodes stdout as a T when there is any; stdout
+// that is not JSON fails the test.
+func runJSON[T any](t *testing.T, args ...string) (int, T, string) {
+	t.Helper()
+	code, stdout, stderr := runOnce(t, args...)
+	var doc T
+	if stdout != "" {
+		if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
+			t.Fatalf("exit %d, stdout is not JSON (%v): %q; stderr=%q", code, err, stdout, stderr)
+		}
+	}
+	return code, doc, stderr
+}
+
 // --- happy path / clean tree --------------------------------------
 
 func TestRun_CleanTree_ExitsZero(t *testing.T) {
@@ -1074,15 +1088,7 @@ type jsonFinding struct {
 func writeParityTree(t *testing.T, files map[string]string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "conf.d")
-	for rel, content := range files {
-		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	testutil.WriteTree(t, dir, files)
 	return dir
 }
 

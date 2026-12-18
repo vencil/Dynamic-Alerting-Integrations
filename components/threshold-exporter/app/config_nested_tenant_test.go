@@ -448,19 +448,14 @@ func TestADisabledKeyIsNotRevivedByInheritance(t *testing.T) {
 }
 
 // TestTheDeepestSubtreeDefaultWins is the case the single-level fixtures above
-// are structurally blind to, and it caught a real defect in the overlay
-// (CodeRabbit).
+// are structurally blind to.
 //
-// ⛔ What was wrong: `DefaultsChain` is ROOT-FIRST, so the overlay walks
-// shallowest → deepest. Its "never touch what the tenant authored" guard asked
-// `overrides[key]`, which after the first subtree write can no longer tell the
+// ⛔ The trap: `DefaultsChain` is ROOT-FIRST, so the overlay walks
+// shallowest → deepest. A "never touch what the tenant authored" guard that
+// asks `overrides[key]` can no longer, after the first subtree write, tell the
 // tenant's own value from one the overlay itself put there a level ago — so
-// every deeper defaults file was skipped and the SHALLOWEST subtree won.
-//
-// Measured on this exact fixture before the fix: `/effective` reported 70 and
-// the series reported 60. That is this ticket's own defect — the two planes
-// disagreeing on one tenant's number — reintroduced one directory deeper by
-// its fix.
+// every deeper defaults file is skipped and the SHALLOWEST subtree wins, and
+// `/effective` and the series disagree on this fixture (70 against 60).
 //
 // ADR-016 documents `domain/region/env` as a supported layout, so three levels
 // is the shape a real deployment reaches, not a contrived one.

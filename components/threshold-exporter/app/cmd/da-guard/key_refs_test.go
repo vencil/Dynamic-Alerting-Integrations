@@ -4,7 +4,6 @@ package main
 // codes it shares with served-values / effective.
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -15,14 +14,7 @@ import (
 
 func runKeyRefsOn(t *testing.T, args ...string) (int, keyRefsDoc, string) {
 	t.Helper()
-	code, stdout, stderr := runOnce(t, append([]string{keyRefsCmd}, args...)...)
-	var doc keyRefsDoc
-	if stdout != "" {
-		if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
-			t.Fatalf("stdout is not JSON: %v\n%s", err, stdout)
-		}
-	}
-	return code, doc, stderr
+	return runJSON[keyRefsDoc](t, append([]string{keyRefsCmd}, args...)...)
 }
 
 // The alias shape: the tenant writes the retired

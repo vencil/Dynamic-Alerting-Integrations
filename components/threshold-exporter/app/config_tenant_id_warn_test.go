@@ -23,6 +23,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/vencil/threshold-exporter/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
 
@@ -133,8 +134,8 @@ func TestReload_InvalidTenantIDWarnsOncePerCommitAndStillExports(t *testing.T) {
 			write: func(t *testing.T, dir, okValue string) string {
 				t.Helper()
 
-				writeFile(t, filepath.Join(dir, "_defaults.yaml"), defaults)
-				writeFile(t, filepath.Join(dir, "tenants.yaml"), tenantIDWarnTenantsWith(okValue))
+				testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), defaults)
+				testutil.WriteFile(t, filepath.Join(dir, "tenants.yaml"), tenantIDWarnTenantsWith(okValue))
 				return dir
 			},
 			exports: true,
@@ -144,7 +145,7 @@ func TestReload_InvalidTenantIDWarnsOncePerCommitAndStillExports(t *testing.T) {
 			write: func(t *testing.T, dir, okValue string) string {
 				t.Helper()
 
-				writeFile(t, filepath.Join(dir, "tenants.yaml"), tenantIDWarnTenantsWith(okValue))
+				testutil.WriteFile(t, filepath.Join(dir, "tenants.yaml"), tenantIDWarnTenantsWith(okValue))
 				return dir
 			},
 			exports: false,
@@ -155,7 +156,7 @@ func TestReload_InvalidTenantIDWarnsOncePerCommitAndStillExports(t *testing.T) {
 				t.Helper()
 
 				p := filepath.Join(dir, "config.yaml")
-				writeFile(t, p, defaults+tenantIDWarnTenantsWith(okValue))
+				testutil.WriteFile(t, p, defaults+tenantIDWarnTenantsWith(okValue))
 				return p
 			},
 			exports: true,

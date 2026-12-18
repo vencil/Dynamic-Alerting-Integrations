@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -72,14 +71,7 @@ type compileDocForTest struct {
 
 func runCompile(t *testing.T, files map[string]string) (int, compileDocForTest, string) {
 	t.Helper()
-	code, stdout, stderr := runOnce(t, compileCustomAlertsCmd, "--config-dir", writeParityTree(t, files))
-	var doc compileDocForTest
-	if stdout != "" {
-		if err := json.Unmarshal([]byte(stdout), &doc); err != nil {
-			t.Fatalf("stdout is not JSON (%v): %q; stderr=%q", err, stdout, stderr)
-		}
-	}
-	return code, doc, stderr
+	return runJSON[compileDocForTest](t, compileCustomAlertsCmd, "--config-dir", writeParityTree(t, files))
 }
 
 const compileDefaults = "defaults:\n  cpu: 70\n"

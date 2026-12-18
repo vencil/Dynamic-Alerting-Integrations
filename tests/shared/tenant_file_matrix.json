@@ -3,7 +3,7 @@
     "#3999: whether the exporter serves a tenant file. `body` is a tenant's key map as the portal's simulator pages take it;",
     "`served` is ParseTenantFile's verdict on `tenants:\\n  t1:\\n` + body indented under t1 (served-values parse_failed when false).",
     "Written by components/threshold-exporter/app/pkg/config/tenant_file_matrix_test.go — do not edit `served` by hand:",
-    "DA_REGEN_TENANT_FILE_MATRIX=1 go test ./pkg/config -run TestTenantFileMatrix. Most rows are generated there;",
+    "UPDATE_GOLDEN=1 go test ./pkg/config -run TestTenantFileMatrix. Most rows are generated there;",
     "add a hand row with only `body`, then regenerate. `portal_divergence` is hand-written: why parseTenantYaml may judge the row otherwise.",
     "The portal's half: tools/portal/tests/tenant-file-matrix.test.ts."
   ],
