@@ -10,12 +10,8 @@ tag pull.
 from __future__ import annotations
 
 import re
-import sys
-from pathlib import Path
 
 import pytest
-
-_REPO = Path(__file__).resolve().parents[2]
 
 import check_pint  # noqa: E402
 import check_iac_helm  # noqa: E402
@@ -43,7 +39,6 @@ def test_k8s_manifests_inherits_pinned_kube_linter():
     # check_k8s_manifests.py locates kube-linter through check_iac_helm's
     # locate_kube_linter (#3611) — make sure its docker fallback is the
     # digest-pinned image (no separate mutable copy).
-    sys.path.insert(0, str(_REPO / "scripts" / "tools" / "lint"))
     import check_k8s_manifests  # noqa: E402
     assert check_k8s_manifests.locate_kube_linter is check_iac_helm.locate_kube_linter
     lib = check_k8s_manifests._lib_engine

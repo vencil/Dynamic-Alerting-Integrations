@@ -637,7 +637,6 @@ def test_a_finding_rebuilt_from_a_shown_file_keeps_it():
     `with_text` / a pickle rebuild hand the shown `file` back to it: the
     stand-in survives as it is, not a stand-in of a stand-in."""
     import pickle
-    sys.path.insert(0, str(OPS))
     from _grar_merge import Finding
 
     f = Finding("x", kind="k", blocks="never", file="ZqX DIR@y/db-x.yaml")

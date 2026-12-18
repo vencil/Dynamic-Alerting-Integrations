@@ -533,7 +533,6 @@ def test_backtest_baseline_side_is_wrapped_too(fx, monkeypatch, capsys):
     cannot decode): rc 2, the file named (the recipe scan reads
     ``--config-dir`` first, so the bad byte sits on the baseline side here
     on purpose)."""
-    sys.path.insert(0, str(OPS))
     import backtest_threshold as bt
     monkeypatch.setattr(bt, "prometheus_available", lambda _url: True)
     monkeypatch.setattr(sys, "argv", [
@@ -869,7 +868,6 @@ def test_onboard_rule_file_loop_still_isolates_per_file(tmp_path):
     continue` branch for a file it could not load; the entry-level rc-2
     wrapper must not make that branch unreachable. One bad rule file is one
     error line and the good file is still analysed."""
-    sys.path.insert(0, str(OPS))
     import onboard_platform as ob
     bad = tmp_path / "bad.yaml"
     bad.write_bytes(b"groups:\n  - name: \xff\n")
@@ -935,7 +933,6 @@ def test_onboard_rule_files_json_keeps_envelope_with_errors(tmp_path):
 def test_routing_lint_reports_the_bad_file_and_still_reads_the_rest(tmp_path):
     """A lint isolates per file (#1008): the unreadable file is one ERROR
     finding (rc 1) and the other control files are still collected."""
-    sys.path.insert(0, str(LINT))
     import check_routing_profiles as crp
     import _lib_parse_cache
     confd = tmp_path / "conf.d"

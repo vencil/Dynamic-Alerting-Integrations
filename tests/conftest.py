@@ -13,25 +13,26 @@ import tempfile
 
 import pytest
 
-# ── sys.path: scripts/tools + all subdirs ────────────────────────────
+# ── sys.path: scripts/tools + all subdirs, and the da-tools entrypoint ──
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _TOOLS_DIR = os.path.join(REPO_ROOT, "scripts", "tools")
+_DA_TOOLS_DIR = os.path.join(
+    REPO_ROOT, "components", "da-tools", "app",
+)  # for test_entrypoint.py
 
-for _path in [
+#: Every directory this file puts on sys.path, in insertion order. A test
+#: module inserting one of them again is a second copy of this list
+#: (tests/lint/test_test_source_shapes.py reads it).
+SYS_PATH_DIRS = (
     _TOOLS_DIR,
     os.path.join(_TOOLS_DIR, "ops"),
     os.path.join(_TOOLS_DIR, "dx"),
     os.path.join(_TOOLS_DIR, "lint"),
-]:
+    os.path.abspath(_DA_TOOLS_DIR),
+)
+for _path in SYS_PATH_DIRS:
     if _path not in sys.path:
         sys.path.insert(0, _path)
-
-# ── sys.path: da-tools entrypoint (for test_entrypoint.py) ──────────
-_DA_TOOLS_DIR = os.path.join(
-    REPO_ROOT, "components", "da-tools", "app",
-)
-if _DA_TOOLS_DIR not in sys.path:
-    sys.path.insert(0, os.path.abspath(_DA_TOOLS_DIR))
 
 # ── Local imports (factories helper) ──────────────────────────────────
 from factories import populate_routing_dir  # noqa: E402

@@ -469,7 +469,6 @@ TOO_LONG = os.strerror(errno.ENAMETOOLONG)
 
 
 def _dx(name):
-    sys.path.insert(0, str(REPO / "scripts" / "tools" / "dx"))
     return importlib.import_module(name)
 
 
@@ -1660,7 +1659,6 @@ def test_a_declared_document_given_as_empty_is_refused_not_skipped(tmp_path, dec
 #: says; this proves the declaration is the judged one — a new file input,
 #: or a changed format or top level, is an edit here, reviewed.
 def _report_schema():
-    sys.path.insert(0, str(REPO / "scripts" / "tools"))
     from _lib_shadow_report import REPORT_COLUMNS, REPORT_FORMATS
     return REPORT_COLUMNS, REPORT_FORMATS
 

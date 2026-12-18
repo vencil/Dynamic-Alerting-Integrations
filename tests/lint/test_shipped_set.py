@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_LINT_DIR = str(REPO_ROOT / "scripts" / "tools" / "lint")
 
 import _shipped_set as ss  # noqa: E402
 
@@ -376,7 +375,6 @@ class TestCLI:
 class TestRealTree:
 
     def test_it_computes_and_covers_every_command(self):
-        sys.path.insert(0, _LINT_DIR)
         from _lint_helpers import parse_command_map
         shipped = ss.compute_tree()
         missing = set(parse_command_map().values()) - shipped.basenames

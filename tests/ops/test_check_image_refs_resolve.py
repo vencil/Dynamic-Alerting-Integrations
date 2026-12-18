@@ -332,7 +332,6 @@ def test_rendered_scope_renders_every_deployment_shape_on_the_render_base(monkey
     import types
 
     import _lib_engine
-    sys.path.insert(0, str(SCRIPT.parents[1] / "tools" / "lint"))
     import check_iac_helm
 
     calls: list[list[str]] = []

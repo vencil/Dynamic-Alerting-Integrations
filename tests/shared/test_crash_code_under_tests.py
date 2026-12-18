@@ -71,7 +71,6 @@ def _run(script: Path, **kwargs) -> subprocess.CompletedProcess:
 
 def test_the_session_moves_the_crash_code_off_2(pytestconfig):
     assert os.environ.get(ENV) == str(SESSION_CODE)
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     assert ec.TEST_CRASH_EXIT_CODE_ENV == _crash_plugin(pytestconfig).TEST_CRASH_EXIT_CODE_ENV == ENV
     assert ec.effective_crash_exit_code() == SESSION_CODE
@@ -156,7 +155,6 @@ def test_it_wins_over_the_tools_own_crash_code(tmp_path, how):
     ("７０", None),  # full-width digits: isdigit() is True, isascii() is not
 ])
 def test_only_3_to_255_count(monkeypatch, raw, expected):
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     monkeypatch.setenv(ENV, raw)
     assert ec.crash_exit_code_from_env() == expected

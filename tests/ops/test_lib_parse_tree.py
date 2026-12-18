@@ -242,7 +242,6 @@ def test_a_tree_document_names_the_identity_the_exporter_reports(tmp_path) -> No
 
 
 def test_the_image_ships_the_module() -> None:
-    sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
     try:
         from _shipped_set import compute_tree
     finally:

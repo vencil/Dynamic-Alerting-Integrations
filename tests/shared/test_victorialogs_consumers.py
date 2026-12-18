@@ -304,7 +304,6 @@ def probe_reconciler(*extra: str) -> Observed:
     c = next(c for c in _pod_spec(next(d for d in docs if d["kind"] == "Deployment"))["containers"]
              if c["name"] == "reconciler")
     env_name = _the_password_env(c, "reconciler container")
-    sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
     import _federation_revocation_reconciler as rec  # noqa: PLC0415
     srv, url = _serve()
     old = dict(os.environ)

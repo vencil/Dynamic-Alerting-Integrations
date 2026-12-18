@@ -564,7 +564,6 @@ def test_the_grouping_helpers_read_the_tree():
 
 
 def test_the_identity_labels_are_the_lints():
-    sys.path.insert(0, str(_TOOLS / "lint"))
     import check_cluster_identity as cid
     assert mr._IDENTITY_LABELS == cid.IDENTITY_LABELS
 

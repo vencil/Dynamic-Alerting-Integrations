@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import sys
 from pathlib import Path
 
 import yaml
@@ -22,7 +21,6 @@ _VERIFY = ROOT / "scripts" / "ops" / "verify_multiarch.sh"
 
 
 def _platforms() -> tuple[str, ...]:
-    sys.path.insert(0, str(_PUBLISH.parent))
     spec = importlib.util.spec_from_file_location("_release_publish_platforms", _PUBLISH)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

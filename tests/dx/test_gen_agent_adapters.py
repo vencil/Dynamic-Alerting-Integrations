@@ -36,7 +36,7 @@ import pytest
 
 import gen_agent_adapters as gaa  # noqa: E402
 import _lib_output as gaa_output  # noqa: E402
-from _platform_fs import symlink_or_skip  # noqa: E402
+from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
 
 
 FM = b"---\nname: x\ndescription: d\n---\n"
@@ -648,12 +648,9 @@ def test_lf_and_crlf_frontmatter_agree_on_the_field_values():
 
 
 def _symlinks_work(tmp_path):
-    try:
-        symlink_or_skip(tmp_path, tmp_path / "_probe")
-    except (OSError, NotImplementedError):
-        return False
-    (tmp_path / "_probe").unlink()
-    return True
+    """The host's capability (`_platform_fs.can_symlink`): a refused symlink
+    for any other reason still raises where the test makes one."""
+    return can_symlink()
 
 
 def test_a_symlinked_ssot_file_is_refused(tmp_path, monkeypatch):

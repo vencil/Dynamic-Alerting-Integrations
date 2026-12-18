@@ -64,7 +64,6 @@ def test_reconfigure_helper_swallows_old_python():
     unavailable (Python < 3.7) or the stream is already closed (e.g. in
     some pytest capture modes). We fake both via monkeypatching."""
     # Dynamically import the helper without running main().
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "dx"))
     try:
         import importlib
         mod = importlib.import_module("generate_tool_map")

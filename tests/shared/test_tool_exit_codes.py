@@ -158,7 +158,6 @@ def test_invalid_args_exits_nonzero(tool_path):
 
 def test_lib_exitcodes_constants_are_canonical():
     """SSOT constants must be 0/1/2 (Go da-guard/da-parser mirror)."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     assert (ec.EXIT_OK, ec.EXIT_VIOLATION, ec.EXIT_CALLER_ERROR) == (0, 1, 2)
 
@@ -276,7 +275,6 @@ def test_interactive_is_the_interpreters_own_test(monkeypatch, interactive, insp
                                                   ps1, tty, expected):
     """#3237: `_interactive()` answers "does a prompt follow the script" the way
     CPython decides it, PYTHONINSPECT (flags.inspect alone) included."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec
     real = sys.flags
 
@@ -499,7 +497,6 @@ class TestCrashExitInProcess:
 
     @staticmethod
     def _ec(monkeypatch):
-        sys.path.insert(0, str(TOOLS_DIR))
         import _lib_exitcodes as ec  # noqa: E402
         # idempotent reset (not save-then-restore): every test starts from 2
         monkeypatch.setattr(ec, "_crash_exit_code", ec.EXIT_CALLER_ERROR)

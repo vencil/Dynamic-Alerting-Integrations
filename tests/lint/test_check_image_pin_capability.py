@@ -1187,8 +1187,6 @@ def test_v290_lacks_both_entry_points():
 
 def test_text_parsers_match_lib_lint_helpers_on_head(tmp_path):
     """The text-based parsers must not drift from _lint_helpers.py's file-based ones."""
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
     import _lint_helpers  # noqa: PLC0415
 
     entrypoint = (REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py")

@@ -59,5 +59,5 @@ def test_without_helm_it_skips_or_fails(monkeypatch) -> None:
 
 
 def test_argv_is_helm_template_release_chart_then_the_callers_args() -> None:
-    assert _helm.argv("c", "-f", "v.yaml") == ["helm", "template", "t", "c", "-f", "v.yaml"]
-    assert _helm.argv("c", release="r") == ["helm", "template", "r", "c"]
+    assert tuple(_helm.argv("c", "-f", "v.yaml")) == ("helm", "template", "t", "c", "-f", "v.yaml")
+    assert tuple(_helm.argv("c", release="r")) == ("helm", "template", "r", "c")

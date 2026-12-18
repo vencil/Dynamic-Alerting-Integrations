@@ -736,7 +736,6 @@ def test_a_library_reader_does_not_judge_a_declared_tree_again(tmp_path, monkeyp
     after its CLI's declaration had (generate-routes, explain-route,
     test-notification, validate-config). A tree no declaration named — a
     library caller — is still judged there."""
-    sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
     import _grar_parse
     import _lib_parse_cache
     seen = []

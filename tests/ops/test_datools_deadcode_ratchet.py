@@ -74,7 +74,6 @@ def shipped_files() -> list[Path]:
     """The Python files the da-tools image ships: the entrypoint plus the
     ``.py`` files of the shipped set build.sh copies
     (``scripts/tools/lint/_shipped_set.py``, never a copy of it)."""
-    sys.path.insert(0, str(TOOLS_DIR / "lint"))
     try:
         from _shipped_set import compute_tree
     finally:

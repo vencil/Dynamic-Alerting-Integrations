@@ -354,7 +354,7 @@ import _init_plan  # noqa: E402
 import _init_precommit  # noqa: E402
 import _init_summary  # noqa: E402
 from test_init_project import CI_DEPLOY_COMBINATIONS  # noqa: E402
-from _platform_fs import symlink_or_skip  # noqa: E402
+from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
 sys.path.insert(0, str(_TESTS_DIR))
 from _tree import repo_files  # noqa: E402
 from _pysource import parse_py  # noqa: E402
@@ -5724,14 +5724,7 @@ def _tenant_yaml(cpu: str, tenant: str = "db-a") -> str:
 
 def _symlinks_usable(tmp: Path) -> bool:
     """Can this host create a symlink at all? (Windows without privilege: no.)"""
-    probe = tmp / "_symlink_probe"
-    probe.mkdir(parents=True, exist_ok=True)
-    (probe / "target").write_text("x\n", encoding="utf-8", newline="\n")
-    try:
-        symlink_or_skip("target", probe / "link")
-    except (OSError, NotImplementedError):
-        return False
-    return (probe / "link").is_symlink()
+    return can_symlink()   # _platform_fs's probe: tried once, cached
 
 
 def _synthetic_repo(root: Path, *, base_has_config: bool,

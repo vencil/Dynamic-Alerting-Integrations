@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 from _child_signals import signals_to_default  # noqa: E402
-from _platform_fs import symlink_or_skip  # noqa: E402
+from _platform_fs import symlink_or_else, symlink_or_skip  # noqa: E402
 
 # Every test in this module invokes require_preflight_pass.sh via
 # `bash <script-path>`. Git Bash on Windows mangles `C:\path\file`
@@ -936,10 +936,8 @@ def test_git_missing_refuses_instead_of_allowing_silently(tmp_path: Path):
     for tool in ("bash", "sh", "cat", "basename"):
         src = shutil.which(tool)
         if src:
-            try:
-                symlink_or_skip(src, nogit / tool)
-            except OSError:
-                shutil.copy2(src, nogit / tool)
+            symlink_or_else(src, nogit / tool,
+                            lambda src=src, tool=tool: shutil.copy2(src, nogit / tool))
     gh = nogit / "gh"
     gh.write_text("#!/bin/sh\necho 1\n", encoding="utf-8")
     gh.chmod(0o755)

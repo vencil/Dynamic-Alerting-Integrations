@@ -507,7 +507,6 @@ def test_threshold_not_configured_joins_the_pack_on_tenant_outside_maintenance()
 
 def _shipped_state_filter_copies() -> dict[str, dict]:
     """Every place the platform ships `state_filters` from, as parsed."""
-    sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
     import _init_confd_content
     import scaffold_tenant  # noqa: PLC0415
 

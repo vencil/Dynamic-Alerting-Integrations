@@ -69,7 +69,6 @@ def _load() -> dict:
 
 
 def _command_map() -> list[str]:
-    sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
     from _lint_helpers import parse_command_table
     return list(parse_command_table(ENTRYPOINT))
 

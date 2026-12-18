@@ -169,7 +169,6 @@ def runtime_commands(manifest: dict) -> list[str]:
 def command_scripts() -> dict[str, str]:
     """da-tools command → its script, repo-relative: ``COMMAND_MAP`` gives
     the file name, the one file of that name under ``scripts/tools``."""
-    sys.path.insert(0, str(TOOLS / "lint"))
     try:
         from _lint_helpers import parse_command_map
     finally:

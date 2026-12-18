@@ -117,7 +117,6 @@ def test_the_candidates_evaluate_on_the_readback_grid():
     """Why a one-evaluation resolve shows as two stretches: the candidates are
     evaluated every 30s and read back every 30s. A group on another interval
     would hide short resolves (slower) or split stretches on grid jitter."""
-    sys.path.insert(0, str(_TOOLS))
     try:
         import _waveform_lib as wf
     finally:

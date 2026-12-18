@@ -507,7 +507,6 @@ def base_commit() -> str:
     was not made is not a comparison that passed. ``fetch-depth: 0`` does
     not guarantee an ``origin/<base>`` ref; the CI jobs that run this fetch
     it in a step of their own."""
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
     from _lint_helpers import DiffBaseMissingError, resolve_diff_base_ref
     try:
         _ref, commit = resolve_diff_base_ref()

@@ -271,14 +271,12 @@ _LEAK_PROBE = "DA_CALLER_CODE_LEAK_PROBE"
 
 @pytest.mark.skipif(not os.environ.get(_LEAK_PROBE), reason="driven by the test below")
 def test_probe_sets_the_caller_error_code():
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     ec.set_caller_error_code(1)
 
 
 @pytest.mark.skipif(not os.environ.get(_LEAK_PROBE), reason="driven by the test below")
 def test_probe_sees_the_default_caller_error_code():
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     assert ec.get_caller_error_code() == 2
 
@@ -295,7 +293,6 @@ def test_the_caller_error_code_does_not_leak_into_the_next_test():
 
 
 def test_set_caller_error_code_rejects_unusable_codes():
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     for bad in (0, -1, 256, True, "2", None):
         with pytest.raises(ValueError):
@@ -962,7 +959,6 @@ def test_the_entrypoint_binds_a_closed_stdin_too(tmp_path):
     """`da-tools <cmd> <&-`: the dispatcher's copy of sanitize binds it as
     well, before the tool (which may not import _lib_exitcodes) runs."""
     bash = shutil.which("bash") or pytest.skip("bash is not on PATH")
-    sys.path.insert(0, str(REPO_ROOT / "components" / "da-tools" / "app"))
     try:
         import entrypoint  # noqa: E402
     finally:
@@ -1027,7 +1023,6 @@ def test_a_lost_stdout_caught_by_the_tools_own_handler(tmp_path, exit_fn, buffer
 def test_or_die_writers_follow_the_caller_error_code(tmp_path, monkeypatch):
     """`write_operator_output_or_die` / `ensure_dir_or_die` default to the
     process caller-error code, like every other caller-error exit."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     import _lib_io  # noqa: E402
     monkeypatch.setattr(ec, "_caller_error_code", 1)
@@ -1191,7 +1186,6 @@ _STATE_PROBE = "DA_EXIT_STATE_PROBE"
 
 @pytest.mark.skipif(not os.environ.get(_STATE_PROBE), reason="driven by the test below")
 def test_probe_leaves_every_piece_of_exit_state_dirty(monkeypatch):
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     ec.set_crash_exit_code(70)
     ec.set_caller_error_code(1)
@@ -1203,7 +1197,6 @@ def test_probe_leaves_every_piece_of_exit_state_dirty(monkeypatch):
 
 @pytest.mark.skipif(not os.environ.get(_STATE_PROBE), reason="driven by the test below")
 def test_probe_sees_clean_exit_state():
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     assert (ec._failure_reported, ec._stderr_lost, ec._stdout_failure_line,
             ec._stdout_owner, ec.get_crash_exit_code(),
@@ -1283,7 +1276,6 @@ def test_a_tools_own_error_inside_a_broken_pipe_handler_keeps_its_line_and_code(
 def test_reset_restores_the_codes_this_module_was_imported_with(monkeypatch):
     """Not a hard-coded 2: a process whose import set other codes (#3092's
     crash code under tests) gets those back."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     monkeypatch.setattr(ec, "_IMPORT_CRASH_EXIT_CODE", 70)
     monkeypatch.setattr(ec, "_IMPORT_CALLER_ERROR_CODE", 3)
@@ -1887,7 +1879,6 @@ def test_a_builder_that_fails_leaves_the_shared_line(tmp_path, builder):
 
 
 def test_on_stdout_failure_must_be_callable():
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes
     with pytest.raises(TypeError):
         _lib_exitcodes.Report({}, on_stdout_failure="ERROR [X]")
@@ -1897,7 +1888,6 @@ def test_a_reports_stdout_failure_line_does_not_outlive_its_run(capsys):
     """#3450: the builder a Report set is cleared by the reset (tests that run
     tools in-process) and at the start of every run(), so a later run's
     stdout failure is not worded by an earlier run's tool."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
 
     def own(detail):

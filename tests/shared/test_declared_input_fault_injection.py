@@ -1593,7 +1593,6 @@ def test_one_directory_on_both_sides_of_config_diff_reads_alike(tmp_path, fresh_
     """#3965 review: config-diff walks --old-dir and --new-dir apart; when they
     name one directory, the second walk must read the first's tree."""
     from _lib_exitcodes import InputChanged
-    sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
     import config_diff as cd
     pc = fresh_declarations
     d = tmp_path / "d"

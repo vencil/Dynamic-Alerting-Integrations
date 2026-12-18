@@ -885,7 +885,6 @@ def test_the_real_repo_is_clean_and_reads_every_face():
 
 
 def test_the_real_spellings_cover_the_registry_and_its_aliases():
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
     import _registry_lib as lib
     doc = lib.load_registry()
     spellings = gate._registry_spellings(doc)

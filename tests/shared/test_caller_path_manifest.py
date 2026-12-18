@@ -293,7 +293,6 @@ def _test_exists(ref: str) -> bool:
 
 def _url_lib():
     """``_lib_validation`` — the URL judgement and its ``type=`` mark."""
-    sys.path.insert(0, str(TOOLS))
     try:
         import _lib_validation
     finally:
@@ -1060,7 +1059,6 @@ def test_url_problem_is_the_one_judgement():
         assert lib.url_problem(good) is None, good
     for bad in UNUSABLE_URLS + ("", "http://h:99999", "file:///etc/passwd"):
         assert lib.url_problem(bad), bad
-    sys.path.insert(0, str(TOOLS))
     try:
         import _lib_prometheus
     finally:

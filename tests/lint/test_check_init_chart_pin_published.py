@@ -152,7 +152,6 @@ def test_cli_exit_codes(repo: Path) -> None:
 
 
 def test_the_real_pin_is_the_one_init_uses() -> None:
-    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
     import _init_pins
     assert gate.read_pin(_REPO_ROOT) == _init_pins.THRESHOLD_EXPORTER_CHART_VERSION
 

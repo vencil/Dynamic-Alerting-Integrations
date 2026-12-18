@@ -229,7 +229,6 @@ def test_rule_tree_resolves_its_root_lazily(tmp_path):
 
 
 def test_rule_tree_resolves_this_checkout(monkeypatch):
-    sys.path.insert(0, str(TOOLS / "lint"))
     import _rule_tree  # noqa: PLC0415
     monkeypatch.setattr(_rule_tree, "_REPO_ROOT", None)
     assert os.path.samefile(_rule_tree._repo_root(), REPO)
@@ -376,7 +375,6 @@ def test_clone_owned_by_another_user_with_safe_directory_from_env(tmp_path):
 
 def _helper_with_fake_run(monkeypatch, tmp_path, fake):
     """The helper on a copied tree, in-process, with `subprocess.run` → *fake*."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_compat  # noqa: PLC0415
     tree = _copy_tree(tmp_path / "t")
     # The helper imports subprocess locally, so patch the module itself.
@@ -440,7 +438,6 @@ def test_git_that_cannot_run_is_a_named_refusal(monkeypatch, tmp_path, capsys, e
 def _helper_in_process(monkeypatch, **env: str):
     """The repo's helper, called in this process with *env* as the only git
     variables (the test may itself run under a git hook)."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_compat  # noqa: PLC0415
     for k in [k for k in os.environ if k.startswith("GIT_")]:
         monkeypatch.delenv(k)

@@ -235,15 +235,11 @@ def test_the_missing_query_admits_both_producers_and_the_others_do_not() -> None
     warnings mean "read it and could not use it", which needs an actual reload
     attempt the preflight never makes, so admitting the preflight there could
     only add a way to miscount."""
-    import sys
 
     # Same import shape tests/ops/test_federation_revocation_reconciler.py uses.
     # ⛔ NOT importlib.util.spec_from_file_location: the module defines frozen
     # dataclasses, and a module that is not registered in sys.modules makes
     # dataclasses' own type resolution fail with an unrelated AttributeError.
-    tools_dir = str(_REPO_ROOT / "scripts/tools/ops")
-    if tools_dir not in sys.path:
-        sys.path.insert(0, tools_dir)
     import _federation_revocation_reconciler as mod  # noqa: PLC0415
 
     missing = mod.build_missing_query(600, 60)
