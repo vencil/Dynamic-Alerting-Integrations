@@ -31,7 +31,6 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -142,11 +141,11 @@ const batchWorktreesSubdir = "batch-worktrees"
 
 // batchWorktreesDir returns <git-common-dir>/batch-worktrees, absolute.
 func (w *Writer) batchWorktreesDir() (string, error) {
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	loc, err := w.repo()
 	if err != nil {
 		return "", fmt.Errorf("locate git dir: %w", err)
 	}
-	return filepath.Join(strings.TrimSpace(string(out)), batchWorktreesSubdir), nil
+	return filepath.Join(loc.commonDir, batchWorktreesSubdir), nil
 }
 
 // confRel returns configDir relative to the repository's top level, as git
@@ -159,11 +158,11 @@ func (w *Writer) confRel() (string, error) {
 // confTopRel is confRel that also returns the top level it is relative to
 // (symlinks resolved): a command given rel as a pathspec runs there.
 func (w *Writer) confTopRel() (top, rel string, err error) {
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return "", "", fmt.Errorf("locate repository top level: %w", err)
 	}
-	top, err = filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+	top, err = filepath.EvalSymlinks(loc.top)
 	if err != nil {
 		return "", "", fmt.Errorf("repository top level: %w", err)
 	}
@@ -204,6 +203,14 @@ type stagingTree struct {
 	// renderedRels: the top-level-relative paths committing rendered
 	// changed (commitStaging) — published with st.order (publishBatch).
 	renderedRels []string
+	// servingRoots and servingClean (direct mode, checkServingFileClean):
+	// the serving tree's root platform paths, asked once per batch, and
+	// the serving files already found clean. Neither HEAD nor the serving
+	// tree moves while the batch holds the lock: the ops write the staging
+	// copy.
+	servingRoots []string
+	rootsAsked   bool
+	servingClean map[string]bool
 }
 
 // stagingBatchMtime is the modification time a fresh staging checkout gets:
@@ -242,7 +249,7 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 	} else {
 		args = append(args, "--detach")
 	}
-	if err := w.gitExec(append(args, root, rev)...); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), append(args, root, rev)...); err != nil {
 		_ = os.RemoveAll(root)
 		return nil, fmt.Errorf("add batch worktree: %w", err)
 	}
@@ -260,7 +267,7 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 		}
 		w.closeStaging(st)
 		if branch != "" {
-			if err := w.gitExec("branch", "-D", branch); err != nil {
+			if _, err := w.git(writeAt(w.gitDir), "branch", "-D", branch); err != nil {
 				slog.Warn("gitops: could not delete the branch of a batch worktree that failed to open", "branch", branch, "error", err)
 			}
 		}
@@ -273,7 +280,7 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 	if err := w.checkGitDriversIn(root); err != nil {
 		return nil, err
 	}
-	if err := w.gitIn(root, "reset", "-q"); err != nil {
+	if _, err := w.git(writeAt(root), "reset", "-q"); err != nil {
 		return nil, fmt.Errorf("populate batch worktree index: %w", err)
 	}
 	if err := os.MkdirAll(st.configDir, 0o755); err != nil {
@@ -284,14 +291,14 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 			return nil, fmt.Errorf("copy the serving conf.d into the batch worktree: %w", err)
 		}
 	} else {
-		tracked, err := w.gitOutput(root, "ls-files", "-z", "--", filepath.ToSlash(rel))
+		tracked, err := w.git(readAt(root), "ls-files", "-z", "--", filepath.ToSlash(rel))
 		if err != nil {
 			return nil, fmt.Errorf("list conf.d in the batch worktree: %w", err)
 		}
 		if len(tracked) > 0 { // an empty conf.d has nothing to check out
 			// literalPathspec: checkout runs post-checkout, so it gets no
 			// GIT_LITERAL_PATHSPECS (literalPathspecs).
-			if err := w.gitIn(root, "checkout", "--", literalPathspec(filepath.ToSlash(rel))); err != nil {
+			if _, err := w.git(writeAt(root), "checkout", "--", literalPathspec(filepath.ToSlash(rel))); err != nil {
 				return nil, fmt.Errorf("check out conf.d in the batch worktree: %w", err)
 			}
 		}
@@ -422,21 +429,11 @@ func linkServing(p, dst string) error {
 // closeStaging removes the staging worktree; best effort (startup's
 // PruneBatchWorktrees collects what this cannot).
 func (w *Writer) closeStaging(st *stagingTree) {
-	if err := w.gitExec("worktree", "remove", "--force", st.root); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "worktree", "remove", "--force", st.root); err != nil {
 		slog.Warn("gitops: could not remove a batch worktree; removing the directory", "path", st.root, "error", err)
 		_ = os.RemoveAll(st.root)
-		_ = w.gitExec("worktree", "prune")
+		_, _ = w.git(writeAt(w.gitDir), "worktree", "prune")
 	}
-}
-
-// gitIn runs a git command in dir (a staging worktree), bounded like gitExec.
-func (w *Writer) gitIn(dir string, args ...string) error {
-	cmd, ctx, cancel := w.gitCmd(append([]string{"-C", dir}, args...)...)
-	defer cancel()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return w.gitErr(ctx, args[0], err, out)
-	}
-	return nil
 }
 
 // PruneBatchWorktrees removes every staging worktree a previous process left
@@ -459,7 +456,8 @@ func (w *Writer) PruneBatchWorktrees() error {
 		}
 		slog.Warn("gitops: removed a batch worktree left by an earlier process", "path", p)
 	}
-	return w.gitExec("worktree", "prune")
+	_, err = w.git(writeAt(w.gitDir), "worktree", "prune")
+	return err
 }
 
 // scan is the staging tree's bounded placement walk, with its own prior.
@@ -533,12 +531,35 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at
 
 // checkServingFileClean is checkTenantFileClean for the serving file a
 // direct-mode staging path (filePath, under st.configDir) mirrors.
+// A serving file found clean is not asked about again in the same batch,
+// and the root platform paths are listed once per batch (stagingTree).
 func (w *Writer) checkServingFileClean(st *stagingTree, filePath string) error {
 	rel, err := filepath.Rel(st.configDir, filePath)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
-	return w.checkTenantFileClean(filepath.Join(w.configDir, rel))
+	serving := filepath.Join(w.configDir, rel)
+	if st.servingClean[serving] {
+		return nil
+	}
+	err = w.checkTenantFileCleanWith(serving, func(top string) ([]string, error) {
+		if !st.rootsAsked {
+			roots, err := w.rootPlatformCleanPaths(top)
+			if err != nil {
+				return nil, err
+			}
+			st.servingRoots, st.rootsAsked = roots, true
+		}
+		return st.servingRoots, nil
+	})
+	if err != nil {
+		return err
+	}
+	if st.servingClean == nil {
+		st.servingClean = map[string]bool{}
+	}
+	st.servingClean[serving] = true
+	return nil
 }
 
 // applyBatch runs every op on the staging tree — every op is judged, even
@@ -634,7 +655,7 @@ func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (str
 	}
 	committed, rendered, err := w.gitCommitPaths(st.root, st.order, batchCommitMessage(st.changed), authorEmail, st.validated, st.rendered)
 	st.renderedRels = rendered
-	head, herr := w.gitOutput(st.root, "rev-parse", "HEAD")
+	head, herr := w.git(readAt(st.root), "rev-parse", "HEAD")
 	if herr != nil {
 		if err == nil {
 			err = herr
@@ -776,7 +797,7 @@ func (w *Writer) publishBatch(st *stagingTree, headBefore, commit string) error 
 	if err := w.writePublishMarker(commit, rels, false); err != nil {
 		return fmt.Errorf("record the batch publish: %w", err)
 	}
-	if err := w.gitExec("update-ref", "-m", "tenant-api: batch", "HEAD", commit, headBefore); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "update-ref", "-m", "tenant-api: batch", "HEAD", commit, headBefore); err != nil {
 		now, herr := w.refAfterFailedUpdate(branchRef)
 		switch {
 		case herr == nil && now == commit:
@@ -883,12 +904,12 @@ func (w *Writer) removeRestoredMarker(recorded []string) {
 		return
 	}
 	if commit != "" {
-		top, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+		loc, err := w.repo()
 		if err != nil {
 			return
 		}
 		for _, rel := range rels {
-			serving := filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+			serving := filepath.Join(loc.top, filepath.FromSlash(rel))
 			pending, err := w.indexHoldsUnpublished(commit, rel, serving)
 			if err != nil || pending {
 				return
@@ -903,7 +924,7 @@ func (w *Writer) removeRestoredMarker(recorded []string) {
 // holds for rel while HEAD holds something else — gitCommitOnto's index
 // sync for a commit that was not published, left in place.
 func (w *Writer) indexHoldsUnpublished(commit, rel, serving string) (bool, error) {
-	ours, err := w.gitOutput(w.gitDir, "ls-tree", "-z", "--full-tree", commit, "--", rel)
+	ours, err := w.git(readAt(w.gitDir), "ls-tree", "-z", "--full-tree", commit, "--", rel)
 	if err != nil {
 		return false, fmt.Errorf("look up %s in %s: %w", rel, commit, err)
 	}
@@ -918,7 +939,7 @@ func (w *Writer) indexHoldsUnpublished(commit, rel, serving string) (bool, error
 	if indexEntryOID(entry) != oid {
 		return false, nil
 	}
-	head, err := w.gitOutput(w.gitDir, "ls-tree", "-z", "--full-tree", "HEAD", "--", rel)
+	head, err := w.git(readAt(w.gitDir), "ls-tree", "-z", "--full-tree", "HEAD", "--", rel)
 	if err != nil {
 		return false, fmt.Errorf("look up %s in HEAD: %w", rel, err)
 	}
@@ -969,19 +990,19 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 	if len(rels) == 0 {
 		return nil
 	}
-	top, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
 	serving := make([]string, len(rels))
 	for i, rel := range rels {
-		serving[i] = filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+		serving[i] = filepath.Join(loc.top, filepath.FromSlash(rel))
 		// ⛔ Only a POSITIVE "not in this commit" deletes: ls-tree exits 0
 		// with no output. Any failure (a missing object, a timeout, a lock)
 		// is an error — `cat-file -e` fails the same way for a corrupt tree
 		// as for an absent path, and deleting a committed file on a broken
 		// repository cannot be undone. The marker stays for the next try.
-		listed, err := w.gitOutput(w.gitDir, "ls-tree", "-z", "--full-tree", commit, "--", filepath.ToSlash(rel))
+		listed, err := w.git(readAt(w.gitDir), "ls-tree", "-z", "--full-tree", commit, "--", filepath.ToSlash(rel))
 		if err != nil {
 			return fmt.Errorf("look up %s in %s: %w", filepath.ToSlash(rel), commit, err)
 		}
@@ -991,7 +1012,7 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 			}
 			continue
 		}
-		content, err := w.gitOutput(w.gitDir, "show", commit+":"+filepath.ToSlash(rel))
+		content, err := w.git(readAt(w.gitDir), "show", commit+":"+filepath.ToSlash(rel))
 		if err == nil {
 			err = os.MkdirAll(filepath.Dir(serving[i]), 0o755)
 		}
@@ -1002,7 +1023,7 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 			return fmt.Errorf("update the serving worktree: %w", err)
 		}
 	}
-	if err := w.gitExec(append([]string{"reset", "-q", "--"}, serving...)...); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), append([]string{"reset", "-q", "--"}, serving...)...); err != nil {
 		return fmt.Errorf("update the serving index: %w", err)
 	}
 	return nil
@@ -1112,13 +1133,13 @@ func (w *Writer) RecoverBatchPublish() error {
 // index is not). Every git failure is an error — restoreFromHEAD's own
 // included, even when its raw-blob fallback wrote the file.
 func (w *Writer) restoreUnpublishedPaths(commit string, rels []string) error {
-	top, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
 	serving := make([]string, len(rels))
 	for i, rel := range rels {
-		serving[i] = filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+		serving[i] = filepath.Join(loc.top, filepath.FromSlash(rel))
 		if err := w.restoreFromHEAD(serving[i]); err != nil {
 			return fmt.Errorf("put %s back as HEAD has it: %w", rel, err)
 		}
@@ -1141,7 +1162,7 @@ func (w *Writer) restoreUnpublishedPaths(commit string, rels []string) error {
 	if len(reset) == 0 {
 		return nil
 	}
-	if err := w.gitExec(append([]string{"reset", "-q", "--"}, reset...)...); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), append([]string{"reset", "-q", "--"}, reset...)...); err != nil {
 		return fmt.Errorf("reset the serving index: %w", err)
 	}
 	return nil
@@ -1189,17 +1210,14 @@ func markerBlocksWrites(marker string, err error) error {
 // no; any other failure — a deadline kill, a missing object, a lock — is an
 // error, never a "no".
 func (w *Writer) isAncestor(commit, head string) (bool, error) {
-	cmd, ctx, cancel := w.gitCmd("--no-optional-locks", "-C", w.gitDir, "merge-base", "--is-ancestor", commit, head)
-	defer cancel()
-	out, err := cmd.CombinedOutput()
-	if err == nil {
+	_, err := w.git(gitOpts{dir: w.gitDir, readOnly: true, okExit: []int{1}}, "merge-base", "--is-ancestor", commit, head)
+	switch {
+	case err == nil:
 		return true, nil
-	}
-	var exit *exec.ExitError
-	if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1 {
+	case exitCode(err) == 1:
 		return false, nil
 	}
-	return false, w.gitReadErr(ctx, "merge-base", err, out)
+	return false, err
 }
 
 // batchCommitMessage is the message of a batch's single commit: the

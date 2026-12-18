@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/platform"
@@ -401,5 +402,64 @@ func TestNormalizeState(t *testing.T) {
 		if got := normalizeState(tt.input); got != tt.want {
 			t.Errorf("normalizeState(%q) = %q, want %q", tt.input, got, tt.want)
 		}
+	}
+}
+
+// TestListOpenPRs_PageLimit pins the pagination safety limit: a project whose
+// every page is full (100 MRs) is read for exactly platform.MaxListPages
+// pages, and what those pages held is returned.
+func TestListOpenPRs_PageLimit(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int(hits.Add(1))
+		mrs := make([]map[string]interface{}, 100)
+		for i := range mrs {
+			mrs[i] = map[string]interface{}{
+				"iid":           n*1000 + i,
+				"state":         "opened",
+				"source_branch": fmt.Sprintf("tenant-api/t%d-%d/20260406", n, i),
+			}
+		}
+		_ = json.NewEncoder(w).Encode(mrs)
+	}))
+	defer srv.Close()
+
+	c, _ := NewClient("token", "group/project", "main")
+	c.SetBaseURL(srv.URL)
+
+	mrs, err := c.ListOpenPRs()
+	if err != nil {
+		t.Fatalf("ListOpenPRs: %v", err)
+	}
+	if got := int(hits.Load()); got != platform.MaxListPages {
+		t.Errorf("pages fetched = %d, want platform.MaxListPages (%d)", got, platform.MaxListPages)
+	}
+	if len(mrs) != platform.MaxListPages*100 {
+		t.Errorf("MRs returned = %d, want %d", len(mrs), platform.MaxListPages*100)
+	}
+}
+
+// TestDoRequest_SendsGitLabAuthHeader pins the header the client's transport
+// Auth func sets on every request.
+func TestDoRequest_SendsGitLabAuthHeader(t *testing.T) {
+	t.Parallel()
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	c, _ := NewClient("tok-456", "group/project", "main")
+	c.SetBaseURL(srv.URL)
+	if err := c.ValidateToken(); err != nil {
+		t.Fatalf("ValidateToken: %v", err)
+	}
+	if v := got.Get("PRIVATE-TOKEN"); v != "tok-456" {
+		t.Errorf("PRIVATE-TOKEN = %q, want tok-456", v)
+	}
+	if v := got.Get("Authorization"); v != "" {
+		t.Errorf("Authorization = %q, want unset (GitLab authenticates via PRIVATE-TOKEN)", v)
 	}
 }

@@ -25,6 +25,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/gitops"
 )
 
 // ScrapeTimeout bounds every call made while /metrics is being scraped
@@ -166,33 +168,17 @@ type ValidateOptions struct {
 // that takes `render` (#4570; _gsvc_proto.CAPABILITIES).
 const CapabilityRender = "render"
 
-// cleanRel reports whether p is a clean relative POSIX path: not empty, no
-// leading /, no backslash, no control character (NUL, a line break), no
-// empty, "." or ".." segment.
-func cleanRel(p string) bool {
-	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsRune(p, '\\') ||
-		strings.IndexFunc(p, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
-		return false
-	}
-	for _, seg := range strings.Split(p, "/") {
-		if seg == "" || seg == "." || seg == ".." {
-			return false
-		}
-	}
-	return true
-}
-
 // renderedProblem is why r is not a split tenant-api may commit as is, or
-// "": RenderConfig and OutDir clean relative paths, every file a clean
+// "": RenderConfig and OutDir clean relative paths (gitops.CleanRelPath), every file a clean
 // relative path below OutDir, sorted, none twice, its sha256 that of its
 // content.
 func renderedProblem(r *Rendered) string {
-	if !cleanRel(r.RenderConfig) || !cleanRel(r.OutDir) {
+	if !gitops.CleanRelPath(r.RenderConfig) || !gitops.CleanRelPath(r.OutDir) {
 		return "a rendered render_config or out_dir that is not a clean relative path"
 	}
 	prev := ""
 	for i, f := range r.Files {
-		if !cleanRel(f.Path) || !strings.HasPrefix(f.Path, r.OutDir+"/") {
+		if !gitops.CleanRelPath(f.Path) || !strings.HasPrefix(f.Path, r.OutDir+"/") {
 			return "a rendered file path that is not a clean relative path below out_dir"
 		}
 		if i > 0 && f.Path <= prev {

@@ -89,7 +89,7 @@ func TestTreePrior_SecondScanReusesUnchangedFiles(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team", "rp-b.yaml"), tenantBody("rp-b"))
 	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults: {}\n")
 	ageTree(t, dir)
-	w := &Writer{configDir: dir}
+	w := NewWriter(dir, "")
 
 	first := mustScan(t, w)
 	for k, f := range first.Files {
@@ -194,7 +194,7 @@ func TestTreePrior_DeletedAndAddedFiles(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "da-gone.yaml"), tenantBody("da-gone"))
 	writeFile(t, filepath.Join(dir, "da-stay.yaml"), tenantBody("da-stay"))
 	ageTree(t, dir)
-	w := &Writer{configDir: dir}
+	w := NewWriter(dir, "")
 	wantLocated(t, mustScan(t, w), "da-gone", "da-gone.yaml")
 
 	if err := os.Remove(filepath.Join(dir, "da-gone.yaml")); err != nil {
@@ -253,7 +253,7 @@ func TestTreePrior_FailedWalkKeepsPrior(t *testing.T) {
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "conf.d")
 	writeFile(t, filepath.Join(dir, "fw-a.yaml"), tenantBody("fw-a"))
-	w := &Writer{configDir: dir}
+	w := NewWriter(dir, "")
 	good := mustScan(t, w)
 	if w.treePrior.Load() != good {
 		t.Fatalf("a completed walk did not become the prior")
@@ -278,7 +278,7 @@ func TestTreePrior_ConcurrentWalks(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "team", "cw-"+strings.Repeat("x", i+1)+".yaml"), tenantBody("cw-"+strings.Repeat("x", i+1)))
 	}
 	ageTree(t, dir)
-	w := &Writer{configDir: dir}
+	w := NewWriter(dir, "")
 	churn := filepath.Join(dir, "cw-churn.yaml")
 
 	var wg sync.WaitGroup

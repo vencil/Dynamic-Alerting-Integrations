@@ -64,10 +64,6 @@ func writeQueueDepthFromEnv() int32 {
 //  3. Microsecond gap: the token win and a ctx deadline can land in the same
 //     instant, so re-check ctx after acquiring the token but before w.mu.Lock().
 func (w *Writer) acquireWrite(ctx context.Context) error {
-	if w.writeExec == nil {
-		return nil // admission not configured (struct-literal Writer in older tests)
-	}
-
 	// Step 1: bounded admission — shed past the queue cap instead of piling up.
 	if w.writeInFlight.Add(1) > w.maxWriteAdmit {
 		w.writeInFlight.Add(-1)
@@ -95,9 +91,6 @@ func (w *Writer) acquireWrite(ctx context.Context) error {
 // via defer after a successful acquireWrite, AFTER the write (and w.mu.Unlock)
 // completes — so the token reflects "actually executing", not "about to".
 func (w *Writer) releaseWrite() {
-	if w.writeExec == nil {
-		return
-	}
 	w.writeExec <- struct{}{}
 	w.writeInFlight.Add(-1)
 }

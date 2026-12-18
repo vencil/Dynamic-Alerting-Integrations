@@ -79,6 +79,13 @@ const maxSymlinkHops = 40
 // the file finally reached. What lies outside this repository is trusted
 // (see cleanCheckPaths for what that means).
 func (w *Writer) checkTenantFileClean(filePath string) error {
+	return w.checkTenantFileCleanWith(filePath, w.rootPlatformCleanPaths)
+}
+
+// checkTenantFileCleanWith is checkTenantFileClean with the root platform
+// paths taken from rootPaths (rootPlatformCleanPaths, or a batch's copy of
+// its answer: checkServingFileClean).
+func (w *Writer) checkTenantFileCleanWith(filePath string, rootPaths func(top string) ([]string, error)) error {
 	top, paths, err := w.cleanCheckPaths(filePath)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
@@ -86,11 +93,11 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 	// #3685: the root platform files too — the write's key checks read
 	// them from this worktree (LoadRootPlatform → RootPlatform.Merge), while the shared key verdict judges the HEAD the
 	// commit lands on.
-	rootPaths, err := w.rootPlatformCleanPaths(top)
+	roots, err := rootPaths(top)
 	if err != nil {
 		return fmt.Errorf("check the root platform files against HEAD: %w", err)
 	}
-	paths = append(paths, rootPaths...)
+	paths = append(paths, roots...)
 	if len(paths) == 0 {
 		return nil // nothing in this repository to compare (cleanCheckPaths)
 	}
@@ -98,7 +105,7 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 	for _, p := range paths {
 		args = append(args, literalPathspec(p))
 	}
-	out, err := w.gitOutput(top, args...)
+	out, err := w.git(readAt(top), args...)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
@@ -107,7 +114,7 @@ func (w *Writer) checkTenantFileClean(filePath string) error {
 	}
 	// ls-files runs with GIT_LITERAL_PATHSPECS (literalPathspecs): the
 	// paths are given bare, a magic prefix would be taken literally.
-	out, err = w.gitOutput(top, append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
+	out, err = w.git(readAt(top), append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
 	if err != nil {
 		return fmt.Errorf("check the tenant file against HEAD: %w", err)
 	}
@@ -164,11 +171,11 @@ func (w *Writer) cleanCheckPaths(filePath string) (top string, paths []string, e
 			candidates = append(candidates, c)
 		}
 	}
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return "", nil, err
 	}
-	top = strings.TrimSpace(string(out))
+	top = loc.top
 	topReal, err := filepath.EvalSymlinks(top)
 	if err != nil {
 		return "", nil, err
@@ -314,7 +321,7 @@ func (w *Writer) rootPlatformCleanPaths(top string) ([]string, error) {
 	if rel != "." {
 		spec = filepath.ToSlash(rel) + "/"
 	}
-	listing, err := w.gitOutput(top, "ls-tree", "-z", "--name-only", "HEAD", "--", spec)
+	listing, err := w.git(readAt(top), "ls-tree", "-z", "--name-only", "HEAD", "--", spec)
 	if err != nil {
 		// Only a branch with no commit yet means "HEAD holds no file";
 		// any other git failure is an error, never a pass.
@@ -339,11 +346,11 @@ func (w *Writer) rootPlatformCleanPaths(top string) ([]string, error) {
 // one case in which HEAD has no tree to list. It is asked with commands
 // that succeed either way, so a git failure is an error, not an answer.
 func (w *Writer) headUnborn(top string) (bool, error) {
-	ref, err := w.gitOutput(top, "symbolic-ref", "-q", "HEAD")
+	ref, err := w.git(readAt(top), "symbolic-ref", "-q", "HEAD")
 	if err != nil {
 		return false, err // a detached HEAD names a commit; anything else failed
 	}
-	obj, err := w.gitOutput(top, "for-each-ref", "--format=%(objectname)", strings.TrimSpace(string(ref)))
+	obj, err := w.git(readAt(top), "for-each-ref", "--format=%(objectname)", strings.TrimSpace(string(ref)))
 	if err != nil {
 		return false, err
 	}

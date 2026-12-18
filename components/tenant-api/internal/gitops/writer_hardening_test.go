@@ -198,7 +198,7 @@ func TestGitExecTimeout_SelfHealsIndexLock(t *testing.T) {
 	w.gitTimeout = 200 * time.Millisecond
 	w.gitWaitDelay = 500 * time.Millisecond
 
-	if err := w.gitExec("status"); err == nil || !strings.Contains(err.Error(), "timed out") {
+	if _, err := w.git(writeAt(w.gitDir), "status"); err == nil || !strings.Contains(err.Error(), "timed out") {
 		t.Fatalf("expected a timeout error, got %v", err)
 	}
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {

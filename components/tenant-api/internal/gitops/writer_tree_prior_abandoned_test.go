@@ -15,7 +15,7 @@ import (
 func TestTreePrior_AbandonedWalkNeverBecomesPrior(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "ab-a.yaml"), tenantBody("ab-a"))
-	w := &Writer{configDir: dir, treeScanTimeout: 200 * time.Millisecond}
+	w := newScanWriter(dir, 200*time.Millisecond)
 	good := mustScan(t, w)
 
 	_, _, release := holdFirstWalk(t, w)

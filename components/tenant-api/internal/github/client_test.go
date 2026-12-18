@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/platform"
@@ -513,12 +514,12 @@ func TestDeleteBranch_NotFound(t *testing.T) {
 	}
 }
 
-// TestClient_CircuitBreakerTripsThroughDo is the integration test for #632/#645:
-// it drives the REAL client.do() path (not the platform.CircuitBreaker in
-// isolation) against an httptest server that always returns 503, and asserts
-// the breaker eventually fast-fails with platform.ErrCircuitOpen. Mirrors the
-// PR #653 lesson — unit-testing the breaker wrapper alone wouldn't catch a
-// wiring regression where do() bypassed the breaker.
+// TestClient_CircuitBreakerTripsThroughDo drives the REAL client path
+// (ListOpenPRs → platform.ForgeTransport.Do, not the breaker in isolation)
+// against an httptest server that always returns 503, and asserts the breaker
+// eventually fast-fails with platform.ErrCircuitOpen. Unit-testing the
+// transport alone wouldn't catch a wiring regression where the client
+// bypassed it.
 func TestClient_CircuitBreakerTripsThroughDo(t *testing.T) {
 	t.Parallel()
 	var hits int
@@ -532,7 +533,7 @@ func TestClient_CircuitBreakerTripsThroughDo(t *testing.T) {
 	c, _ := NewClient("token", "owner/repo", "main")
 	c.SetBaseURL(srv.URL)
 
-	// Hammer until the breaker opens. Each ListOpenPRs is one do() → one 503.
+	// Hammer until the breaker opens. Each ListOpenPRs is one request → one 503.
 	var sawCircuitOpen bool
 	for i := 0; i < 20; i++ {
 		_, err := c.ListOpenPRs()
@@ -542,7 +543,7 @@ func TestClient_CircuitBreakerTripsThroughDo(t *testing.T) {
 		}
 	}
 	if !sawCircuitOpen {
-		t.Fatal("breaker never fast-failed with ErrCircuitOpen after 20 consecutive 503s — do() may not be wired through the breaker")
+		t.Fatal("breaker never fast-failed with ErrCircuitOpen after 20 consecutive 503s — the client may not be wired through the transport")
 	}
 	// Once open, further calls must NOT reach the server: record the hit count
 	// at trip time, make another call, and confirm the server wasn't hit again.
@@ -553,5 +554,61 @@ func TestClient_CircuitBreakerTripsThroughDo(t *testing.T) {
 	}
 	if hits != hitsAtTrip {
 		t.Errorf("server hit again after breaker opened (%d → %d) — fast-fail not short-circuiting the round-trip", hitsAtTrip, hits)
+	}
+}
+
+// TestListOpenPRs_PageLimit pins the pagination safety limit: a forge that
+// advertises a rel="next" page on every response is read for exactly
+// platform.MaxListPages pages, and what those pages held is returned.
+func TestListOpenPRs_PageLimit(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := int(hits.Add(1))
+		w.Header().Set("Link", fmt.Sprintf(`<%s/repos/owner/repo/pulls?state=open&per_page=100&page=%d>; rel="next"`, srv.URL, n+1))
+		_ = json.NewEncoder(w).Encode(makePRPage(n, 1))
+	}))
+	defer srv.Close()
+
+	c, _ := NewClient("token", "owner/repo", "main")
+	c.SetBaseURL(srv.URL)
+
+	prs, err := c.ListOpenPRs()
+	if err != nil {
+		t.Fatalf("ListOpenPRs: %v", err)
+	}
+	if got := int(hits.Load()); got != platform.MaxListPages {
+		t.Errorf("pages fetched = %d, want platform.MaxListPages (%d)", got, platform.MaxListPages)
+	}
+	if len(prs) != platform.MaxListPages {
+		t.Errorf("PRs returned = %d, want %d (one per fetched page)", len(prs), platform.MaxListPages)
+	}
+}
+
+// TestDoRequest_SendsGitHubAuthHeaders pins the headers the client's
+// transport Auth func sets on every request.
+func TestDoRequest_SendsGitHubAuthHeaders(t *testing.T) {
+	t.Parallel()
+	var got http.Header
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Clone()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	c, _ := NewClient("tok-123", "owner/repo", "main")
+	c.SetBaseURL(srv.URL)
+	if err := c.ValidateToken(); err != nil {
+		t.Fatalf("ValidateToken: %v", err)
+	}
+	for k, want := range map[string]string{
+		"Authorization":        "Bearer tok-123",
+		"Accept":               "application/vnd.github+json",
+		"X-Github-Api-Version": "2022-11-28",
+	} {
+		if v := got.Get(k); v != want {
+			t.Errorf("%s = %q, want %q", k, v, want)
+		}
 	}
 }

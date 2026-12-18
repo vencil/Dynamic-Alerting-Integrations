@@ -22,7 +22,7 @@ import (
 
 // SetBaseBranch sets the PR-mode base branch the Writer branches from and returns
 // to (#638). Wired from the TA_GIT_BASE_BRANCH flag in cmd/server. An empty value
-// is ignored so the defaultBaseBranch fallback stands. Forge-neutral: this is the
+// is ignored so the defaultBaseBranch NewWriter set stands. Forge-neutral: this is the
 // LOCAL git base, independent of the forge's PR target branch.
 func (w *Writer) SetBaseBranch(b string) {
 	if b != "" {
@@ -30,12 +30,9 @@ func (w *Writer) SetBaseBranch(b string) {
 	}
 }
 
-// base returns the configured base branch, or defaultBaseBranch when unset — so a
-// zero-value Writer (e.g. constructed in tests via NewWriter) still has a base.
+// base returns the configured base branch (defaultBaseBranch unless
+// SetBaseBranch named another).
 func (w *Writer) base() string {
-	if w.baseBranch == "" {
-		return defaultBaseBranch
-	}
 	return w.baseBranch
 }
 
@@ -65,10 +62,10 @@ func (w *Writer) base() string {
 // runs; pointed back, that check would pass and every write would repeat
 // the move.
 func (w *Writer) checkoutBaseClean(base string) error {
-	if err := w.gitExec("reset", "--hard", "HEAD"); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "reset", "--hard", "HEAD"); err != nil {
 		return fmt.Errorf("reset to clean state: %w", err)
 	}
-	if err := w.gitExec("checkout", "-f", base); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "checkout", "-f", base); err != nil {
 		return fmt.Errorf("checkout base %q: %w", base, err)
 	}
 	if err := w.checkGitDriversIn(w.gitDir); err != nil {
@@ -79,8 +76,8 @@ func (w *Writer) checkoutBaseClean(base string) error {
 
 // leavePRBranch is the direct-commit guard (#1723). Caller MUST hold w.mu.
 // It runs in lockTreeOnBase, right after the lock is taken and before the
-// caller reads anything from the tree; commitFileChange repeats it as a
-// backstop.
+// caller reads anything from the tree; nothing later repeats it, so every
+// direct commit takes its lock there (commitFileChange).
 //
 // The hazard: WritePR / WritePRBatch return the worktree to base as their last
 // step, and when that fails twice (ErrBaseRestore) the tree stays on the
@@ -125,7 +122,7 @@ func (w *Writer) checkoutBaseClean(base string) error {
 // there would fail direct mode on a guess. The commit that follows still runs
 // under its own git timeout.
 func (w *Writer) leavePRBranch() error {
-	out, err := w.gitOutput(w.gitDir, "symbolic-ref", "--short", "-q", "HEAD")
+	out, err := w.git(readAt(w.gitDir), "symbolic-ref", "--short", "-q", "HEAD")
 	if err != nil {
 		return nil
 	}
@@ -213,10 +210,7 @@ func (w *Writer) resolveFreshBaseRef(base string) (string, error) {
 // non-deadline error is logged and swallowed (proceed on local base).
 func (w *Writer) fetchOriginBase(base string) error {
 	timeout := w.fetchTimeout
-	if timeout <= 0 {
-		timeout = defaultGitFetchTimeout
-	}
-	cmd, ctx, cancel := w.gitCmdWithTimeout(timeout, "-C", w.gitDir, "fetch", "--prune", "origin", base)
+	cmd, ctx, cancel := w.gitCommand(gitOpts{dir: w.gitDir, timeout: timeout}, "fetch", "--prune", "origin", base)
 	defer cancel()
 	out, err := cmd.CombinedOutput()
 	if err == nil {
@@ -239,11 +233,13 @@ func (w *Writer) fetchOriginBase(base string) error {
 // hasOriginRemote reports whether an "origin" remote is configured. Used to skip
 // the base fetch in dev/local/unit-test setups that have no forge.
 func (w *Writer) hasOriginRemote() bool {
-	return w.gitCheck("remote", "get-url", "origin")
+	_, err := w.git(readAt(w.gitDir), "remote", "get-url", "origin")
+	return err == nil
 }
 
 // originRefExists reports whether the remote-tracking ref refs/remotes/origin/<base>
 // exists locally (i.e. a successful fetch/clone has populated it at least once).
 func (w *Writer) originRefExists(base string) bool {
-	return w.gitCheck("rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+base)
+	_, err := w.git(readAt(w.gitDir), "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+base)
+	return err == nil
 }

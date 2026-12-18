@@ -15,13 +15,11 @@ package gitops
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
-	"os/exec"
 	pathpkg "path"
 	"path/filepath"
 	"regexp"
@@ -62,14 +60,6 @@ func (w *Writer) commitIdentity(authorEmail string) (authorName, committerName, 
 	return authorName, committerName, committerEmail
 }
 
-// gitIndexCmd is gitCmd with env added to the command's environment (nil:
-// none) — a temporary index's GIT_INDEX_FILE.
-func (w *Writer) gitIndexCmd(env []string, args ...string) (*exec.Cmd, context.Context, context.CancelFunc) {
-	cmd, ctx, cancel := w.gitCmd(args...)
-	cmd.Env = append(cmd.Env, env...)
-	return cmd, ctx, cancel
-}
-
 // stagePaths stages every path in paths in dir in one `git add` (so the
 // index never holds part of them for longer than this command), holds the
 // staged blobs to validated (checkStagedAsValidated; on a refusal the paths
@@ -78,29 +68,26 @@ func (w *Writer) gitIndexCmd(env []string, args ...string) (*exec.Cmd, context.C
 // passes nil (it stages in its own index), a direct write the temporary
 // index's GIT_INDEX_FILE (gitCommitOnto).
 func (w *Writer) stagePaths(dir string, env, paths []string, validated map[string][]byte, against string) (changed bool, err error) {
-	addCmd, addCtx, addCancel := w.gitIndexCmd(env, append([]string{"-C", dir, "add", "--"}, paths...)...)
-	defer addCancel()
-	if out, err := addCmd.CombinedOutput(); err != nil {
-		return false, w.gitErr(addCtx, "add", err, out)
+	index := gitOpts{dir: dir, env: env}
+	if _, err := w.git(index, append([]string{"add", "--"}, paths...)...); err != nil {
+		return false, err
 	}
 	if err := w.checkStagedAsValidated(dir, env, validated); err != nil {
-		resetCmd, resetCtx, resetCancel := w.gitIndexCmd(env, append([]string{"-C", dir, "reset", "-q", "--"}, paths...)...)
-		defer resetCancel()
-		if out, uerr := resetCmd.CombinedOutput(); uerr != nil {
-			slog.Warn("gitops: could not unstage a refused write", "error", w.gitErr(resetCtx, "reset", uerr, out))
+		if _, uerr := w.git(index, append([]string{"reset", "-q", "--"}, paths...)...); uerr != nil {
+			slog.Warn("gitops: could not unstage a refused write", "error", uerr)
 		}
 		return false, err
 	}
-	// Exit 0 means nothing is staged — nothing to commit.
+	// Exit 0 means nothing is staged — nothing to commit; any failure
+	// counts as something staged. A read: its failure clears no lock.
 	// --no-ext-diff / --no-textconv (#3175): no program from config or the
 	// environment runs here, whatever --quiet does with them.
-	diffArgs := []string{"-C", dir, "diff", "--cached", "--quiet", "--no-ext-diff", "--no-textconv"}
+	diffArgs := []string{"diff", "--cached", "--quiet", "--no-ext-diff", "--no-textconv"}
 	if against != "" {
 		diffArgs = append(diffArgs, against)
 	}
-	statusCmd, _, statusCancel := w.gitIndexCmd(env, diffArgs...)
-	defer statusCancel()
-	return statusCmd.Run() != nil, nil
+	_, derr := w.git(gitOpts{dir: dir, env: env, readOnly: true}, diffArgs...)
+	return derr != nil, nil
 }
 
 // tempIndexPrefix names a direct write's temporary index file, in the
@@ -124,11 +111,11 @@ var tempIndexName = regexp.MustCompile(`^` + regexp.QuoteMeta(tempIndexPrefix) +
 // the batches the common dir) for different writers, and neither's
 // failure should keep the other from running.
 func (w *Writer) PruneCommitIndexes() error {
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--absolute-git-dir")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the git dir: %w", err)
 	}
-	dir := strings.TrimSpace(string(out))
+	dir := loc.absGitDir
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read the git dir: %w", err)
@@ -199,11 +186,11 @@ func (w *Writer) PruneCommitIndexes() error {
 // real index — another file staged out of band — is neither read nor
 // written: it is still staged after the write, committed or not.
 func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated []byte, split *RenderedSplit, base string, trailer ...string) (committed bool, recorded []string, err error) {
-	gitDirOut, err := w.gitOutput(w.gitDir, "rev-parse", "--absolute-git-dir")
+	loc, err := w.repo()
 	if err != nil {
 		return false, nil, fmt.Errorf("locate the git dir: %w", err)
 	}
-	index := filepath.Join(strings.TrimSpace(string(gitDirOut)),
+	index := filepath.Join(loc.absGitDir,
 		fmt.Sprintf("%s%d-%d", tempIndexPrefix, os.Getpid(), time.Now().UnixNano()))
 	defer func() {
 		_ = os.Remove(index)
@@ -211,10 +198,8 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 	}()
 	env := []string{"GIT_INDEX_FILE=" + index}
 
-	readCmd, readCtx, readCancel := w.gitIndexCmd(env, "-C", w.gitDir, "read-tree", base)
-	defer readCancel()
-	if out, err := readCmd.CombinedOutput(); err != nil {
-		return false, nil, w.gitErr(readCtx, "read-tree", err, out)
+	if _, err := w.git(gitOpts{dir: w.gitDir, env: env}, "read-tree", base); err != nil {
+		return false, nil, err
 	}
 	changed, err := w.stagePaths(w.gitDir, env, []string{filePath}, map[string][]byte{filePath: validated}, base)
 	if err != nil || !changed {
@@ -225,23 +210,19 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 	if err != nil {
 		return false, nil, err
 	}
-	treeCmd, treeCtx, treeCancel := w.gitIndexCmd(env, "-C", w.gitDir, "write-tree")
-	defer treeCancel()
-	tree, err := treeCmd.Output()
+	tree, err := w.git(gitOpts{dir: w.gitDir, env: env, out: outStdoutQuiet}, "write-tree")
 	if err != nil {
-		return false, nil, w.gitErr(treeCtx, "write-tree", err, tree)
+		return false, nil, err
 	}
 
 	authorName, committerName, committerEmail := w.commitIdentity(authorEmail)
-	ctCmd, ctCtx, ctCancel := w.gitCmd("-C", w.gitDir, "commit-tree", strings.TrimSpace(string(tree)),
-		"-p", base, "-m", tenantCommitMessage(tenantID, trailer...))
-	defer ctCancel()
-	ctCmd.Env = append(ctCmd.Env, // keeps gitEnv: no inherited pathspec setting
-		"GIT_AUTHOR_NAME="+authorName, "GIT_AUTHOR_EMAIL="+authorEmail,
-		"GIT_COMMITTER_NAME="+committerName, "GIT_COMMITTER_EMAIL="+committerEmail)
-	out, err := ctCmd.Output()
+	out, err := w.git(gitOpts{dir: w.gitDir, out: outStdoutQuiet,
+		// added to gitEnv's: no inherited pathspec setting
+		env: []string{"GIT_AUTHOR_NAME=" + authorName, "GIT_AUTHOR_EMAIL=" + authorEmail,
+			"GIT_COMMITTER_NAME=" + committerName, "GIT_COMMITTER_EMAIL=" + committerEmail}},
+		"commit-tree", strings.TrimSpace(string(tree)), "-p", base, "-m", tenantCommitMessage(tenantID, trailer...))
 	if err != nil {
-		return false, nil, w.gitErr(ctCtx, "commit-tree", err, out)
+		return false, nil, err
 	}
 	commit := strings.TrimSpace(string(out))
 
@@ -291,7 +272,7 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated
 	if w.beforeCASAdvance != nil {
 		w.beforeCASAdvance()
 	}
-	if err := w.gitExec("update-ref", "-m", "tenant-api: tenant/"+tenantID, "HEAD", commit, base); err != nil {
+	if _, err := w.git(writeAt(w.gitDir), "update-ref", "-m", "tenant-api: tenant/"+tenantID, "HEAD", commit, base); err != nil {
 		// An error does not mean the ref did not move: git can be killed
 		// (the per-command timeout) after it wrote the ref. Where the branch
 		// is now decides (#3173), as in publishBatch: HEAD, or the branch
@@ -399,7 +380,7 @@ func (w *Writer) headHoldsEntry(idxPath string, entry []byte) bool {
 		return false
 	}
 	// HEAD:<path> names a path from the top level, as the index does.
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--verify", "-q", "HEAD:"+idxPath)
+	out, err := w.git(readAt(w.gitDir), "rev-parse", "--verify", "-q", "HEAD:"+idxPath)
 	return err == nil && strings.TrimSpace(string(out)) == fields[1]
 }
 
@@ -412,11 +393,11 @@ func (w *Writer) indexPath(filePath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("locate the index entry: %w", err)
 	}
-	prefix, err := w.gitOutput(w.gitDir, "rev-parse", "--show-prefix")
+	loc, err := w.repo()
 	if err != nil {
 		return "", fmt.Errorf("locate the index entry: %w", err)
 	}
-	return pathpkg.Clean(strings.TrimSpace(string(prefix)) + filepath.ToSlash(rel)), nil
+	return pathpkg.Clean(loc.prefix + filepath.ToSlash(rel)), nil
 }
 
 // indexEntries is every entry an index holds for filePath (env selects a
@@ -424,7 +405,7 @@ func (w *Writer) indexPath(filePath string) (string, error) {
 // top-level-relative names (--full-name) — the form setIndexEntries feeds
 // back to `update-index --index-info`, whatever directory git ran in.
 func (w *Writer) indexEntries(env []string, filePath string) ([]byte, error) {
-	return w.gitOutputEnv(w.gitDir, env, "ls-files", "-s", "-z", "--full-name", "--", filePath)
+	return w.git(gitOpts{dir: w.gitDir, env: env, readOnly: true, out: outStdout}, "ls-files", "-s", "-z", "--full-name", "--", filePath)
 }
 
 // setIndexEntries replaces every entry the real index holds for idxPath
@@ -437,11 +418,6 @@ func (w *Writer) setIndexEntries(idxPath, zeroOID string, entries []byte) error 
 	var in bytes.Buffer
 	in.WriteString("0 " + zeroOID + "\t" + idxPath + "\x00")
 	in.Write(entries)
-	cmd, ctx, cancel := w.gitCmd("-C", w.gitDir, "update-index", "-z", "--index-info")
-	defer cancel()
-	cmd.Stdin = &in
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return w.gitErr(ctx, "update-index", err, out)
-	}
-	return nil
+	_, err := w.git(gitOpts{dir: w.gitDir, stdin: &in}, "update-index", "-z", "--index-info")
+	return err
 }

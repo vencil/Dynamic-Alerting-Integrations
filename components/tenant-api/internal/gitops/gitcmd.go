@@ -12,14 +12,17 @@ package gitops
 // sweep together guarantee a stuck git fails loudly and releases the lock.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -99,36 +102,139 @@ func (w *Writer) SetGitTimeout(d time.Duration) {
 	}
 }
 
-// gitCmd builds a git *exec.Cmd bounded by the writer's per-command timeout
-// (#630). The caller MUST defer the returned cancel — it stops the deadline
-// timer and kills the child if it's still running. The context is returned so
-// callers can tell a deadline kill apart from an ordinary non-zero git exit.
-func (w *Writer) gitCmd(args ...string) (*exec.Cmd, context.Context, context.CancelFunc) {
-	return w.gitCmdWithTimeout(w.gitTimeout, args...)
+// gitOpts is how one git command runs (Writer.git): where, with what added
+// to its environment and stdin, under which deadline, and whether it is a
+// read.
+//
+// readOnly is a command that changes nothing in the repository. It gets
+// --no-optional-locks (no opportunistic index refresh, so it takes no
+// lock), and its failure — a deadline kill included — is rendered by
+// gitReadErr, which never clears a lock: a lock present when a reader
+// times out was taken by someone else (a concurrent write, an operator's
+// shell). Everything else is a write, run under w.mu (or at startup before
+// serving), and its failure goes through gitErr, whose deadline branch
+// sweeps the locks the killed command left (clearStaleGitLocks).
+type gitOpts struct {
+	dir      string        // `-C dir`; "" passes no -C
+	cwd      string        // the child's working directory; "" is the process's
+	env      []string      // added after gitEnv's variables (and gitTestEnv)
+	stdin    io.Reader     // nil: none
+	timeout  time.Duration // the command's deadline; 0 is w.gitTimeout
+	readOnly bool          // see above
+	okExit   []int         // non-zero exit codes that are answers: returned unrendered (exitCode)
+	out      outMode       // what is returned, and what a failure's message carries
 }
 
-// gitCmdWithTimeout is gitCmd with an explicit per-command deadline, so the
-// TRK-318 in-lock fetch can use its own aggressive TA_GIT_FETCH_TIMEOUT instead
-// of the regular git timeout. A non-positive timeout falls back to the regular
-// default (the same clamp gitCmd relied on).
-func (w *Writer) gitCmdWithTimeout(timeout time.Duration, args ...string) (*exec.Cmd, context.Context, context.CancelFunc) {
-	if timeout <= 0 {
-		timeout = defaultGitTimeout
+// outMode selects what Writer.git returns and what a failure's message
+// carries of git's output.
+type outMode int
+
+const (
+	// outCombined: stdout and stderr as they interleave, both returned and
+	// in the failure's message.
+	outCombined outMode = iota
+	// outStdout: stdout returned; the failure's message carries stdout,
+	// then stderr.
+	outStdout
+	// outStdoutQuiet: stdout returned; the failure's message carries stdout
+	// alone (stderr is dropped).
+	outStdoutQuiet
+	// outStdoutErrOnly: stdout returned; the failure's message carries
+	// stderr alone (stdout can be a batch of blobs).
+	outStdoutErrOnly
+)
+
+// readAt is a read-only command in dir: stdout returned, a failure
+// carrying stdout and stderr.
+func readAt(dir string) gitOpts { return gitOpts{dir: dir, readOnly: true, out: outStdout} }
+
+// writeAt is a command in dir that may change the repository, run under
+// w.mu: combined output, a failure rendered by gitErr.
+func writeAt(dir string) gitOpts { return gitOpts{dir: dir} }
+
+// git runs one git command as r describes and returns its output (r.out).
+// Every git command the Writer runs goes through here: gitFixedConfig in
+// front, --no-optional-locks for a read, `-C r.dir`, then args; gitEnv's
+// environment; the per-command deadline (#630). The failure's message
+// names the subcommand (gitSubcommand) and is rendered by gitErr, or by
+// gitReadErr for a read. An exit code listed in r.okExit, when the
+// deadline did not kill the command, returns the *exec.ExitError as it is
+// (exitCode reads it), with the output.
+func (w *Writer) git(r gitOpts, args ...string) ([]byte, error) {
+	cmd, ctx, cancel := w.gitCommand(r, args...)
+	defer cancel()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	if r.out == outCombined {
+		cmd.Stderr = &stdout
+	} else {
+		cmd.Stderr = &stderr
 	}
-	bin := w.gitBinary
-	if bin == "" {
-		bin = "git"
+	err := cmd.Run()
+	out := stdout.Bytes()
+	if err == nil {
+		return out, nil
+	}
+	if ctx.Err() == nil && slices.Contains(r.okExit, exitCode(err)) {
+		return out, err
+	}
+	msg := out
+	switch r.out {
+	case outStdout:
+		msg = append(append([]byte{}, out...), stderr.Bytes()...)
+	case outStdoutErrOnly:
+		msg = stderr.Bytes()
+	}
+	op, _ := gitSubcommand(args)
+	if op == "" && len(args) > 0 {
+		op = args[0]
+	}
+	if r.readOnly {
+		return out, w.gitReadErr(ctx, op, err, msg)
+	}
+	return out, w.gitErr(ctx, op, err, msg)
+}
+
+// exitCode is the exit code Writer.git returned unrendered (gitOpts.okExit),
+// -1 for any other error (nil and a rendered failure included).
+func exitCode(err error) int {
+	if exit, ok := err.(*exec.ExitError); ok {
+		return exit.ExitCode()
+	}
+	return -1
+}
+
+// gitCommand builds the *exec.Cmd Writer.git runs: gitFixedConfig, then
+// --no-optional-locks for a read, `-C r.dir`, then args; gitEnv's
+// environment plus gitTestEnv and r.env; r.cwd, r.stdin; bounded by
+// r.timeout (0: w.gitTimeout). The caller MUST defer the returned cancel —
+// it stops the deadline timer and kills the child if it's still running.
+// The context is returned so a deadline kill can be told apart from an
+// ordinary non-zero exit. Only Writer.git and fetchOriginBase (which
+// renders its own failure, ErrForgeDegraded) run what it builds.
+func (w *Writer) gitCommand(r gitOpts, args ...string) (*exec.Cmd, context.Context, context.CancelFunc) {
+	full := make([]string, 0, len(gitFixedConfig)+len(args)+3)
+	full = append(full, gitFixedConfig...)
+	if r.readOnly {
+		full = append(full, "--no-optional-locks")
+	}
+	if r.dir != "" {
+		full = append(full, "-C", r.dir)
+	}
+	full = append(full, args...)
+	timeout := r.timeout
+	if timeout == 0 {
+		timeout = w.gitTimeout
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	cmd := exec.CommandContext(ctx, bin, append(append([]string{}, gitFixedConfig...), args...)...)
-	cmd.Env = append(gitEnv(literalPathspecs(args)), w.gitTestEnv...)
+	cmd := exec.CommandContext(ctx, w.gitBinary, full...)
+	cmd.Env = append(append(gitEnv(literalPathspecs(full)), w.gitTestEnv...), r.env...)
+	cmd.Dir = r.cwd
+	cmd.Stdin = r.stdin
 	// Bound how long Wait blocks for pipe I/O after the deadline kill, so a
 	// surviving remote-helper grandchild holding stdout can't keep the writer
 	// mutex pinned past the deadline (see defaultGitKillGrace).
 	cmd.WaitDelay = w.gitWaitDelay
-	if cmd.WaitDelay <= 0 {
-		cmd.WaitDelay = defaultGitKillGrace
-	}
 	return cmd, ctx, cancel
 }
 
@@ -198,7 +304,7 @@ func isPathspecEnv(kv string) bool {
 	return false
 }
 
-// literalPathspecs reports whether a git command (args as gitCmd gets
+// literalPathspecs reports whether a git command (args as gitCommand gets
 // them, global options such as `-C dir` first) gets GIT_LITERAL_PATHSPECS:
 // only a command that takes pathspecs AND runs no hook that can change its
 // outcome. The list is closed on purpose — a subcommand added later gets no
@@ -315,12 +421,8 @@ func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) e
 		// Sweep them now so the released mutex hands the next write a clean repo
 		// instead of a permanent "index.lock: File exists" brick.
 		w.clearStaleGitLocks()
-		timeout := w.gitTimeout
-		if timeout <= 0 {
-			timeout = defaultGitTimeout
-		}
 		return fmt.Errorf("git %s timed out after %s — write lock released: %w — %s",
-			op, timeout, ErrGitTimeout, string(out))
+			op, w.gitTimeout, ErrGitTimeout, string(out))
 	}
 	// Lock CONTENTION (a live competitor holds index.lock right now), NOT the
 	// stale lock the timeout branch above sweeps: map to ErrWriteOverloaded so
@@ -335,7 +437,7 @@ func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) e
 	return fmt.Errorf("git %s: %w — %s", op, err, string(out))
 }
 
-// gitReadErr renders the failure of a read-only git command (gitOutput). It
+// gitReadErr renders the failure of a read-only git command (gitOpts.readOnly). It
 // is gitErr without the #638 sweep: a reader running with
 // --no-optional-locks takes no lock, so a lock present when it times out was
 // taken by someone else — a concurrent write, an operator's shell — and is
@@ -344,12 +446,8 @@ func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) e
 // gitErr's does.
 func (w *Writer) gitReadErr(ctx context.Context, op string, err error, out []byte) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		timeout := w.gitTimeout
-		if timeout <= 0 {
-			timeout = defaultGitTimeout
-		}
 		return fmt.Errorf("git %s (read-only) timed out after %s: %w — %s",
-			op, timeout, ErrGitTimeout, string(out))
+			op, w.gitTimeout, ErrGitTimeout, string(out))
 	}
 	return fmt.Errorf("git %s: %w — %s", op, err, string(out))
 }
@@ -379,7 +477,7 @@ func isGitLockContention(out []byte) bool {
 // under the lock and no legitimate concurrent git holds these. ⛔ So gitErr
 // (which calls this) is for git run under w.mu, or at startup before serving
 // (RecoverBatchPublish, PruneBatchWorktrees); a read-only command that can run
-// outside w.mu goes through gitOutput / gitReadErr, which never clear a lock. Best-effort:
+// outside w.mu runs as gitOpts.readOnly (gitReadErr), which never clears a lock. Best-effort:
 // failures are swallowed (the loud timeout error is returned regardless). No-op on
 // bare repos / worktrees / a non-git gitDir (where .git is a file or absent).
 func (w *Writer) clearStaleGitLocks() {
@@ -408,24 +506,4 @@ func (w *Writer) clearStaleGitLocks() {
 		}
 		return nil
 	})
-}
-
-// gitExec runs a git command in the git directory, bounded by the write timeout.
-func (w *Writer) gitExec(args ...string) error {
-	fullArgs := append([]string{"-C", w.gitDir}, args...)
-	cmd, ctx, cancel := w.gitCmd(fullArgs...)
-	defer cancel()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return w.gitErr(ctx, args[0], err, out)
-	}
-	return nil
-}
-
-// gitCheck runs a git command and reports only whether it succeeded.
-// Used for existence-style probes where output and error detail are irrelevant.
-func (w *Writer) gitCheck(args ...string) bool {
-	fullArgs := append([]string{"-C", w.gitDir}, args...)
-	cmd, _, cancel := w.gitCmd(fullArgs...)
-	defer cancel()
-	return cmd.Run() == nil
 }

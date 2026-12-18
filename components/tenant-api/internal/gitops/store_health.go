@@ -36,14 +36,13 @@ type storeScanCache struct {
 	counts map[string]int // that walk's StoreFaultCounts
 	stuck  atomic.Int32   // the gauge walk's own breaker
 
-	// minInterval and now are per-Writer TEST-ONLY seams: 0 / nil mean
-	// defaultStoreScanMinInterval and time.Now. A test sets a fake clock
-	// instead of sleeping through the interval.
+	// minInterval, now and scan are set by NewWriter
+	// (defaultStoreScanMinInterval, time.Now, scanStoreFaults). Tests
+	// replace them per Writer: a fake clock instead of sleeping through the
+	// interval, a walk that fails.
 	minInterval time.Duration
 	now         func() time.Time
-	// scan is a per-Writer TEST-ONLY seam replacing scanStoreFaults (nil in
-	// production), so a test can make the walk fail.
-	scan func() (map[string]int, error)
+	scan        func() (map[string]int, error)
 }
 
 // StoreScan is one answer of StoreUnreadable.
@@ -69,21 +68,9 @@ func (w *Writer) StoreUnreadable() StoreScan {
 	c := &w.storeScan
 	c.lock.Lock()
 	defer c.lock.Unlock()
-	now := time.Now
-	if c.now != nil {
-		now = c.now
-	}
-	interval := c.minInterval
-	if interval <= 0 {
-		interval = defaultStoreScanMinInterval
-	}
-	scan := w.scanStoreFaults
-	if c.scan != nil {
-		scan = c.scan
-	}
-	if c.at.IsZero() || now().Sub(c.at) >= interval {
-		if fresh, err := scan(); err == nil {
-			c.counts, c.at = fresh, now()
+	if c.at.IsZero() || c.now().Sub(c.at) >= c.minInterval {
+		if fresh, err := c.scan(); err == nil {
+			c.counts, c.at = fresh, c.now()
 		}
 	}
 	if c.at.IsZero() {
@@ -99,9 +86,6 @@ func (w *Writer) StoreUnreadable() StoreScan {
 // scanStoreFaults is the gauge's bounded, classification-only walk.
 func (w *Writer) scanStoreFaults() (map[string]int, error) {
 	timeout := w.treeScanTimeout
-	if timeout <= 0 {
-		timeout = defaultTreeScanTimeout
-	}
 	type result struct {
 		counts map[string]int
 		err    error

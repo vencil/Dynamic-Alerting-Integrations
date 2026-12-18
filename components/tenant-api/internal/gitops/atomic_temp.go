@@ -65,11 +65,11 @@ func (w *Writer) PruneAtomicTemps() error {
 }
 
 func (w *Writer) pruneWorktreeTemps() error {
-	out, err := w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
-	top := strings.TrimSpace(string(out))
+	top := loc.top
 	var found []string // relative to top, slash-separated
 	walkErr := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -112,7 +112,7 @@ func (w *Writer) pruneWorktreeTemps() error {
 	}
 	// ls-files runs with literal pathspecs (literalPathspecs): a name with
 	// glob characters names itself.
-	tracked, err := w.gitOutput(top, append([]string{"ls-files", "-z", "--"}, found...)...)
+	tracked, err := w.git(readAt(top), append([]string{"ls-files", "-z", "--"}, found...)...)
 	if err != nil {
 		return fmt.Errorf("ask git which leftover temp files it tracks, so none of them is removed: %w", err)
 	}

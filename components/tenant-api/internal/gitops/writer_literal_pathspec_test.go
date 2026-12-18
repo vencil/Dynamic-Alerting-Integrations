@@ -88,7 +88,7 @@ func TestGitEnv_LiteralPathspecs(t *testing.T) {
 	t.Setenv("GIT_ICASE_PATHSPECS", "1")
 	t.Setenv("GIT_NOGLOB_PATHSPECS", "1")
 	t.Setenv("GIT_LITERAL_PATHSPECS", "0")
-	cmd, _, cancel := newTestWriter(repo, repo).gitCmd("-C", repo, "ls-files", "--", litTarget)
+	cmd, _, cancel := newTestWriter(repo, repo).gitCommand(gitOpts{}, "-C", repo, "ls-files", "--", litTarget)
 	defer cancel()
 	if got := pathspecVars(cmd.Env); got != "GIT_LITERAL_PATHSPECS=1" {
 		t.Fatalf("pathspec settings in git's env = %q, want only GIT_LITERAL_PATHSPECS=1", got)
@@ -141,7 +141,7 @@ func TestLiteralPathspecs_OnlyCommandsThatRunNoHook(t *testing.T) {
 		{[]string{"-C", "d", "commit-tree", "t", "-p", "b", "-m", "m"}, false},
 		{[]string{"-C", "d", "branch", "-D", "b"}, false},
 	} {
-		cmd, _, cancel := w.gitCmd(c.args...)
+		cmd, _, cancel := w.gitCommand(gitOpts{}, c.args...)
 		cancel()
 		want := ""
 		if c.literal {

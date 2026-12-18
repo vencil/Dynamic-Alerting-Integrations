@@ -63,7 +63,7 @@ func TestResolveEffective_WarmEqualsColdAndReusesThePrior(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "sub", "t1.yaml"), effTenant("t1", "61"))
 	writeFile(t, filepath.Join(dir, "t2.yaml"), effTenant("t2", "62"))
 	ageTree(t, dir)
-	w := &Writer{configDir: dir, treeScanTimeout: time.Minute}
+	w := newScanWriter(dir, time.Minute)
 	for _, id := range []string{"t1", "t2", "t-absent"} {
 		want := effJSON(cfg.ResolveEffective(dir, id, effAt))
 		for i := 0; i < 2; i++ {
@@ -110,7 +110,7 @@ func TestResolveEffective_DoesNotJoinAReadWalkInFlight(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "t1.yaml"), effTenant("t1", "61"))
-	w := &Writer{configDir: dir, treeScanTimeout: time.Minute}
+	w := newScanWriter(dir, time.Minute)
 	walks, entered, release := holdFirstWalk(t, w)
 	joined := make(chan struct{}, 1)
 	w.onReadScanJoin = func() { joined <- struct{}{} }
@@ -181,7 +181,7 @@ func TestResolveEffective_StalePriorHashWalksCold(t *testing.T) {
 	p := filepath.Join(dir, "t1.yaml")
 	writeFile(t, p, effTenant("t1", "61"))
 	ageTree(t, dir)
-	w := &Writer{configDir: dir, treeScanTimeout: time.Minute}
+	w := newScanWriter(dir, time.Minute)
 	if got := effValue(t, w, "t1"); got != "61" {
 		t.Fatalf("first answer = %v", got)
 	}
@@ -211,7 +211,7 @@ func TestResolveEffective_StaleRetriesAreBounded(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "t1.yaml")
 	writeFile(t, p, effTenant("t1", "61"))
-	w := &Writer{configDir: dir, treeScanTimeout: time.Minute}
+	w := newScanWriter(dir, time.Minute)
 	var walks atomic.Int32
 	w.onTreeScan = func() { walks.Add(1) }
 	n := 0
@@ -261,7 +261,7 @@ func TestTenants_SeesAWriteThatReturnedAndDoesNotJoin(t *testing.T) {
 
 	held := t.TempDir()
 	writeFile(t, filepath.Join(held, "t1.yaml"), effTenant("t1", "61"))
-	hw := &Writer{configDir: held, treeScanTimeout: time.Minute}
+	hw := newScanWriter(held, time.Minute)
 	_, entered, release := holdFirstWalk(t, hw)
 	defer release()
 	joined := make(chan struct{}, 1)

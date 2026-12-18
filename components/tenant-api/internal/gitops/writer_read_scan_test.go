@@ -110,7 +110,7 @@ func TestReadScan_ConcurrentReadsShareOneWalk(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "rs-a.yaml"), tenantBody("rs-a"))
-	w := &Writer{configDir: dir, treeScanTimeout: time.Minute}
+	w := newScanWriter(dir, time.Minute)
 	walks, entered, release := holdFirstWalk(t, w)
 	joined := make(chan struct{}, 8)
 	w.onReadScanJoin = func() { joined <- struct{}{} }
@@ -232,7 +232,7 @@ func TestReadScan_StuckReadWalkFailsLaterReadsUntilItReturns(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "rs-b.yaml"), tenantBody("rs-b"))
-	w := &Writer{configDir: dir, treeScanTimeout: 100 * time.Millisecond}
+	w := newScanWriter(dir, 100*time.Millisecond)
 	walks, _, release := holdFirstWalk(t, w)
 
 	_, err := w.Diff("rs-b", tenantBody("rs-b"))

@@ -2,6 +2,7 @@ package gitops
 
 import (
 	"context"
+	"time"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -23,6 +24,14 @@ func (permissiveValidator) ValidateWrites(context.Context, string, []ProposedFil
 func newTestWriter(configDir, gitDir string) *Writer {
 	w := NewWriter(configDir, gitDir)
 	w.SetValidator(permissiveValidator{})
+	return w
+}
+
+// newScanWriter is a Writer over configDir whose conf.d walks are bounded
+// by treeScanTimeout, for the tests that only walk the tree.
+func newScanWriter(configDir string, treeScanTimeout time.Duration) *Writer {
+	w := NewWriter(configDir, "")
+	w.treeScanTimeout = treeScanTimeout
 	return w
 }
 

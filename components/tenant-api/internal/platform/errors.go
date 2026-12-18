@@ -20,7 +20,7 @@ var ErrForbidden = errors.New("insufficient forge permissions")
 // callers map forge failures onto appropriate HTTP statuses (403 → 403,
 // everything else → 503).
 //
-// RateLimited / RetryAfter (TRK-319) are set by the client's roundTrip when a
+// RateLimited / RetryAfter (TRK-319) are set by the forge transport (jsonRoundTrip) when a
 // non-2xx response is detected as a forge rate-limit / abuse rejection — GitHub
 // signals a *secondary* rate limit with a 403, GitLab with a 429, so the status
 // code ALONE can't distinguish "rate-limited" from "permission denied". These

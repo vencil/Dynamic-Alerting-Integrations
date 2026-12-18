@@ -123,7 +123,7 @@ func (w *Writer) CheckGitDrivers() error {
 // worktree after `worktree add --no-checkout`, before its index or files
 // are populated (openStaging).
 func (w *Writer) checkGitDriversIn(dir string) error {
-	out, err := w.gitOutput(dir, "config", "-z", "--show-scope", "--get-regexp", gitDriverKeyPattern)
+	out, err := w.git(readAt(dir), "config", "-z", "--show-scope", "--get-regexp", gitDriverKeyPattern)
 	if err != nil {
 		// Exit status 1: no key matched. Anything else — an unreadable or
 		// malformed config file, a missing directory, a timeout — is a

@@ -346,7 +346,7 @@ func guardTenantID(tenantID string) error {
 type OnWriteFunc func(tenantID string)
 
 // The per-command git timeout/kill-grace/fetch-timeout constants and the
-// low-level git command runner (gitCmd / gitExec / gitErr / clearStaleGitLocks)
+// low-level git command runner (Writer.git / gitErr / clearStaleGitLocks)
 // live in gitcmd.go.
 
 // Writer handles GitOps write-back operations.
@@ -358,12 +358,12 @@ type Writer struct {
 	committerEmail string        // cached from GIT_COMMITTER_EMAIL env var
 	onWrite        OnWriteFunc   // v2.6.0: callback for post-write notifications (e.g. SSE hub)
 	onTreeRelease  func()        // #1988: after EVERY w.mu section (success or error), post-unlock; see lockTree
-	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); 0 → defaultGitTimeout
-	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); 0 → defaultGitKillGrace
+	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); NewWriter: TENANT_API_GIT_TIMEOUT or defaultGitTimeout
+	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); NewWriter: defaultGitKillGrace
 	gitBinary      string        // git executable; "git" in prod, overridden in tests (timeout seam)
 	gitTestEnv     []string      // TEST-ONLY (#3175): added to every git command's environment, after the process's; nil in prod
-	baseBranch     string        // PR-mode base to branch from / return to (#638); "" → defaultBaseBranch
-	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); 0 → defaultGitFetchTimeout
+	baseBranch     string        // PR-mode base to branch from / return to (#638); NewWriter: defaultBaseBranch
+	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); NewWriter: TA_GIT_FETCH_TIMEOUT or defaultGitFetchTimeout
 
 	// validator is the generator's verdict every content-changing write asks
 	// for before it commits (#2903, write_validator.go). Required (#1535):
@@ -376,7 +376,7 @@ type Writer struct {
 	// with — a busy one is answered "not judged" instead.
 	previewMu sync.Mutex
 
-	// #2078 conf.d walk bound (see scanTree): 0 → defaultTreeScanTimeout.
+	// #2078 conf.d walk bound (see scanTree); NewWriter: defaultTreeScanTimeout.
 	// stuckTreeScans counts write-path walks that outlived it and are still
 	// running; stuckReadTreeScans does the same for the read path (#2153,
 	// see scanTreeForRead). Two counters so that a stuck read walk never
@@ -397,6 +397,9 @@ type Writer struct {
 	// atomic because walks run both under w.mu (scanTree) and without it
 	// (scanTreeForRead).
 	treePrior atomic.Pointer[cfg.TreeScan]
+
+	// repoLocs caches where the repository is (repo, repo_locs.go).
+	repoLocs repoLocCache
 
 	// storeScan is the tenant_api_store_unreadable_entries gauge's own
 	// conf.d walk, cached (StoreUnreadable, store_health.go).
@@ -480,7 +483,7 @@ type Writer struct {
 	// (handler → 503). Queueing for the token is ctx-aware, so a client that times
 	// out / disconnects WHILE QUEUED is released immediately instead of piling up
 	// a goroutine and then running an orphan write once its turn finally comes.
-	// nil writeExec (a struct-literal Writer in older tests) disables admission.
+	// NewWriter makes writeExec; every Writer is built by it.
 	writeExec     chan struct{}
 	writeInFlight atomic.Int32
 	maxWriteAdmit int32
@@ -497,15 +500,21 @@ func NewWriter(configDir, gitDir string) *Writer {
 		gitDir = configDir
 	}
 	w := &Writer{
-		configDir:      configDir,
-		gitDir:         gitDir,
-		committerName:  os.Getenv("GIT_COMMITTER_NAME"),
-		committerEmail: os.Getenv("GIT_COMMITTER_EMAIL"),
-		gitTimeout:     gitTimeoutFromEnv(),
-		fetchTimeout:   fetchTimeoutFromEnv(),
-		gitBinary:      "git",
-		maxWriteAdmit:  1 + writeQueueDepthFromEnv(), // 1 in-flight + N queued
+		configDir:       configDir,
+		gitDir:          gitDir,
+		committerName:   os.Getenv("GIT_COMMITTER_NAME"),
+		committerEmail:  os.Getenv("GIT_COMMITTER_EMAIL"),
+		gitTimeout:      gitTimeoutFromEnv(),
+		gitWaitDelay:    defaultGitKillGrace,
+		fetchTimeout:    fetchTimeoutFromEnv(),
+		gitBinary:       "git",
+		baseBranch:      defaultBaseBranch,
+		treeScanTimeout: defaultTreeScanTimeout,
+		maxWriteAdmit:   1 + writeQueueDepthFromEnv(), // 1 in-flight + N queued
 	}
+	w.storeScan.minInterval = defaultStoreScanMinInterval
+	w.storeScan.now = time.Now
+	w.storeScan.scan = w.scanStoreFaults
 	// Single execution token = single-writer serialisation in front of w.mu, but
 	// ctx-aware (TRK-320). Pre-loaded with one token.
 	w.writeExec = make(chan struct{}, 1)
@@ -656,7 +665,7 @@ var ErrTreeNotOnBase = errors.New("config worktree is not on the base branch")
 // are resolved (rev-parse --show-toplevel, EvalSymlinks) before comparing.
 //
 // ⛔ READ-ONLY, INCLUDING LOCKS. Every git call here runs with
-// --no-optional-locks and NEVER clears a lock on failure (gitOutput): this is
+// --no-optional-locks and NEVER clears a lock on failure (gitOpts.readOnly): this is
 // a reader, it took no lock, and a lock present in .git belongs to someone
 // else. #638's stale-lock sweep is for the writer's own killed commands only.
 func (w *Writer) TreeOnBase() error {
@@ -664,18 +673,18 @@ func (w *Writer) TreeOnBase() error {
 	if err := w.CheckGitDrivers(); err != nil {
 		return fmt.Errorf("%w: %w", ErrTreeNotOnBase, err)
 	}
-	out, err := w.gitOutput(w.gitDir, "symbolic-ref", "--short", "-q", "HEAD")
+	out, err := w.git(readAt(w.gitDir), "symbolic-ref", "--short", "-q", "HEAD")
 	if err != nil { // detached HEAD exits non-zero, as does a timeout
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
 	if branch := strings.TrimSpace(string(out)); branch != w.base() {
 		return fmt.Errorf("%w: HEAD is %q, base is %q", ErrTreeNotOnBase, branch, w.base())
 	}
-	out, err = w.gitOutput(w.gitDir, "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
-	top, err := filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+	top, err := filepath.EvalSymlinks(loc.top)
 	if err != nil {
 		return fmt.Errorf("%w: toplevel: %v", ErrTreeNotOnBase, err)
 	}
@@ -686,7 +695,7 @@ func (w *Writer) TreeOnBase() error {
 	if err != nil {
 		return fmt.Errorf("%w: config dir: %v", ErrTreeNotOnBase, err)
 	}
-	out, err = w.gitOutput(top, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching")
+	out, err = w.git(readAt(top), "status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching")
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
@@ -733,29 +742,6 @@ func loaderReads(confAbs, abs string) (string, bool) {
 		return nil
 	})
 	return found, found != ""
-}
-
-// gitOutput runs a READ-ONLY git command in dir and returns its stdout. It
-// passes --no-optional-locks (no opportunistic index lock), and on failure —
-// a deadline kill included — it reports the error WITHOUT touching any lock:
-// see gitReadErr.
-func (w *Writer) gitOutput(dir string, args ...string) ([]byte, error) {
-	return w.gitOutputEnv(dir, nil, args...)
-}
-
-// gitOutputEnv is gitOutput with env added to the command's environment —
-// a temporary index's GIT_INDEX_FILE (gitCommitOnto).
-func (w *Writer) gitOutputEnv(dir string, env []string, args ...string) ([]byte, error) {
-	fullArgs := append([]string{"--no-optional-locks", "-C", dir}, args...)
-	cmd, ctx, cancel := w.gitIndexCmd(env, fullArgs...)
-	defer cancel()
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return out, w.gitReadErr(ctx, args[0], err, append(out, stderr.Bytes()...))
-	}
-	return out, nil
 }
 
 // Write validates, persists, and commits a tenant's config YAML.
@@ -1303,9 +1289,6 @@ func (w *Writer) walkDir(root string, stuck *atomic.Int32, prior *cfg.TreeScan, 
 		return nil, errTreeScanStuck
 	}
 	timeout := w.treeScanTimeout
-	if timeout <= 0 {
-		timeout = defaultTreeScanTimeout
-	}
 	type result struct {
 		scan *cfg.TreeScan
 		err  error
@@ -1643,13 +1626,12 @@ func (w *Writer) DiffTexts(tenantID, current string, exists bool, proposed strin
 	// program named only by config or the environment, which the driver
 	// check does not cover) from running for a preview; --no-textconv is a
 	// second layer behind that check's refusal of diff.*.textconv.
-	cmd, _, cancel := w.gitCmd("diff", "--no-index", "--no-ext-diff", "--no-textconv", "--", diffCurrentFile, diffProposedFile)
-	defer cancel()
-	cmd.Dir = dir
 	// git diff exits 1 when there are differences — that's expected, so the error
 	// is intentionally discarded. A deadline-killed diff likewise returns empty
-	// output here (this is a read-only advisory diff, not a write path).
-	out, _ := cmd.Output()
+	// output here (this is a read-only advisory diff, not a write path: a
+	// read, its failure clears no lock).
+	out, _ := w.git(gitOpts{cwd: dir, readOnly: true, out: outStdoutQuiet},
+		"diff", "--no-index", "--no-ext-diff", "--no-textconv", "--", diffCurrentFile, diffProposedFile)
 	return relabelDiffHeader(string(out), tenantID+".yaml"), nil
 }
 
@@ -1749,8 +1731,9 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 // `commitTag` identifies what's being committed in log lines, the
 // commit message subject, and the onWrite callback argument: the tenant ID.
 //
-// Callers take the lock with lockTreeOnBase (#1723), which is where the
-// branch check that matters runs — before the caller's first read.
+// ⛔ Callers MUST take the lock with lockTreeOnBase (#1723) and keep it to
+// here: the branch check runs there, before the caller's first read, and
+// this function does not repeat it.
 //
 // judgedBase (#2903) is the commit the generator judged this write on
 // (validateTenantFile) — required (#1535: a Writer without a validator
@@ -1778,11 +1761,11 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 	if judgedBase == "" {
 		return fmt.Errorf("%w: no judged base for %s", ErrNoValidator, commitTag)
 	}
-	// #1723 backstop only. Every current caller already ran this check in
-	// lockTreeOnBase, so here it is one symbolic-ref that finds base. It
-	// stays so a future caller that takes plain lockTree still cannot commit
-	// onto a stranded PR branch — though such a caller's reads would already
-	// have answered for that branch; use lockTreeOnBase.
+	// #1723, asked again: lockTreeOnBase already ran this check, but it lets a
+	// symbolic-ref that fails pass (the branch is unknown, not wrong). The
+	// headBefore comparison below sees hashes only, not the branch, so this
+	// second read is what keeps a write off a stranded PR branch when that
+	// first read failed.
 	if err := w.leavePRBranch(); err != nil {
 		return err
 	}
@@ -1864,22 +1847,17 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 	return nil
 }
 
-// revParse resolves a git rev (e.g. "HEAD", "HEAD~1") to its commit hash.
-// Read-only (gitOutput): it runs outside w.mu too — a preview's base
+// currentHEAD returns the current HEAD commit hash of the git repository.
+// A read (gitOpts.readOnly): it runs outside w.mu too — a preview's base
 // (JudgePreview, under previewMu only) and the startup CheckHEAD — so a
 // timeout must not clear the write locks (clearStaleGitLocks) a concurrent
 // write holds.
-func (w *Writer) revParse(ref string) (string, error) {
-	out, err := w.gitOutput(w.gitDir, "rev-parse", ref)
+func (w *Writer) currentHEAD() (string, error) {
+	out, err := w.git(readAt(w.gitDir), "rev-parse", "HEAD")
 	if err != nil {
-		return "", fmt.Errorf("rev-parse %s: %w", ref, err)
+		return "", fmt.Errorf("rev-parse HEAD: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
-}
-
-// currentHEAD returns the current HEAD commit hash of the git repository.
-func (w *Writer) currentHEAD() (string, error) {
-	return w.revParse("HEAD")
 }
 
 // gitCommitPaths stages every path in paths and creates ONE commit with msg
@@ -1920,16 +1898,14 @@ func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail str
 	authorName, committerName, committerEmail := w.commitIdentity(authorEmail)
 	author := fmt.Sprintf("%s <%s>", authorName, authorEmail)
 
-	commitCmd, commitCtx, commitCancel := w.gitCmd("-C", dir,
+	if _, err := w.git(writeAt(dir),
 		"-c", "user.name="+committerName,
 		"-c", "user.email="+committerEmail,
 		"commit",
 		"--author="+author,
 		"-m", msg,
-	)
-	defer commitCancel()
-	if out, err := commitCmd.CombinedOutput(); err != nil {
-		return false, rendered, w.gitErr(commitCtx, "commit", err, out)
+	); err != nil {
+		return false, rendered, err
 	}
 	return true, rendered, nil
 }

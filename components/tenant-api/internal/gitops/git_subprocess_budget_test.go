@@ -18,9 +18,9 @@ import (
 // to make a change pass — a new git call on a write path is paid on every
 // write, under the writer lock (#4967 W0-3; the reduction is W4 G-D1/G-D2).
 var gitSubprocessCeiling = map[string]int{
-	"WriteChecked/create":  27,
-	"WriteChecked/update":  27,
-	"WriteBatch/3 tenants": 41,
+	"WriteChecked/create":  19,
+	"WriteChecked/update":  19,
+	"WriteBatch/3 tenants": 30,
 }
 
 // TestGitSubprocessBudget runs each write path once against a counting git
@@ -43,6 +43,12 @@ func TestGitSubprocessBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.gitBinary = wrapper
+	// The repository's locations are asked once per Writer, on first use
+	// (repo); ask before counting so each path is measured as every later
+	// write pays it.
+	if _, err := w.repo(); err != nil {
+		t.Fatal(err)
+	}
 
 	count := func(name string, run func() error) {
 		t.Helper()

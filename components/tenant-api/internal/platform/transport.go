@@ -42,10 +42,63 @@ func NewHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
-// JSONRoundTrip performs one authenticated JSON request against a forge REST API
-// and returns the response body and headers. It centralizes the transport policy
-// the GitHub and GitLab clients previously duplicated line-for-line in their own
-// roundTrip methods:
+// MaxListPages caps how many pages a forge client's open-PR/MR listing
+// fetches (× per_page=100 → at most 1000 entries), so a misbehaving forge
+// that keeps advertising another page cannot spin the loop indefinitely.
+// Both forge clients read this one constant.
+const MaxListPages = 10
+
+// forgeRequestTimeout is the per-request timeout of a forge transport's HTTP
+// client.
+const forgeRequestTimeout = 30 * time.Second
+
+// ForgeTransport is the HTTP chokepoint of a forge (GitHub/GitLab) REST
+// client: every request goes through Breaker, then through one authenticated
+// JSON round-trip (see jsonRoundTrip for the error contract).
+//
+// Name is the canonical provider name ("GitHub"/"GitLab") carried on APIError
+// and lowercased into the non-2xx log message. Auth sets the provider's
+// auth/Accept headers on each request. BaseURL has no trailing slash; request
+// paths start with "/".
+type ForgeTransport struct {
+	HTTP    *http.Client
+	Name    string
+	BaseURL string
+	Breaker *CircuitBreaker
+	Auth    func(http.Header)
+}
+
+// NewForgeTransport builds the transport a forge client uses: an isolated HTTP
+// client (NewHTTPClient) with a 30s timeout, and a circuit breaker registered
+// under strings.ToLower(name). The breaker's provider label must be the
+// lowercase tag the PollingTracker for the same forge uses ("github" /
+// "gitlab"), so the tenant_api_forge_circuit_state and
+// tenant_api_forge_pr_conflicts metrics carry the same {provider} value.
+func NewForgeTransport(name, baseURL string, auth func(http.Header)) *ForgeTransport {
+	return &ForgeTransport{
+		HTTP:    NewHTTPClient(forgeRequestTimeout),
+		Name:    name,
+		BaseURL: baseURL,
+		Breaker: NewCircuitBreaker(strings.ToLower(name)),
+		Auth:    auth,
+	}
+}
+
+// Do performs one request through the circuit breaker and returns the
+// response body and headers. When the breaker is open it returns
+// ErrCircuitOpen without dialing the forge, so a degraded forge yields an
+// immediate 503 instead of a 30s hang per request. A non-2xx response is a
+// *APIError carrying only the status code; 4xx responses (except a flagged
+// rate limit) do not trip the breaker (see isForgeDegradation). The headers of
+// a non-2xx response are returned alongside its error.
+func (t *ForgeTransport) Do(method, path string, body any) ([]byte, http.Header, error) {
+	return t.Breaker.Execute(func() ([]byte, http.Header, error) {
+		return jsonRoundTrip(t.HTTP, t.Name, t.BaseURL, method, path, body, t.Auth)
+	})
+}
+
+// jsonRoundTrip performs one authenticated JSON request against a forge REST
+// API and returns the response body and headers:
 //
 //   - JSON body marshaling (nil body → no body, no Content-Type).
 //   - The no-leak error contract: a non-2xx response becomes a *APIError carrying
@@ -56,10 +109,9 @@ func NewHTTPClient(timeout time.Duration) *http.Client {
 //
 // setAuth applies the provider-specific auth/Accept headers; provider is the
 // canonical forge name ("GitHub"/"GitLab") used in the APIError and the log line.
-// Callers keep their own circuit-breaker wrapping around this call (see the
-// clients' do/doRequest), so the breaker still sees ErrCircuitOpen vs APIError
-// exactly as before.
-func JSONRoundTrip(httpClient *http.Client, provider, baseURL, method, path string, body interface{}, setAuth func(http.Header)) ([]byte, http.Header, error) {
+// ForgeTransport.Do wraps this call in the circuit breaker, so the breaker sees
+// ErrCircuitOpen vs APIError as returned here.
+func jsonRoundTrip(httpClient *http.Client, provider, baseURL, method, path string, body any, setAuth func(http.Header)) ([]byte, http.Header, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		jsonBody, err := json.Marshal(body)
