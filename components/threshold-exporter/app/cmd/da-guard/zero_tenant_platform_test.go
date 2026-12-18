@@ -316,6 +316,14 @@ var zeroTenantRoutingCases = map[string]zeroTenantPlatformCase{
 			"\n  match: ['da_migrated=\"true\"']\n"},
 		was: "routing_enforced_match_migrated",
 	},
+	// A matcher on alert_source still written for tenant alerts without
+	// the label, the generator's warning routing_enforced_match_alert_source
+	// (never blocking; never a Go kind).
+	"enforced match on a stale alert_source": {
+		files: map[string]string{"_noc.yaml": "_routing_enforced:\n  enabled: true\n  receiver: " + webhookReceiver +
+			"\n  match: ['alert_source=\"\"']\n"},
+		was: "routing_enforced_match_alert_source",
+	},
 }
 
 // Every routing-tree problem on a scope with no tenant is undetermined —

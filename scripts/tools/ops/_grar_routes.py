@@ -60,11 +60,15 @@ from _grar_validate import (  # noqa: E402
     _atom_matches,
     _normalised_rule,
     _side_atoms,
+    _quote_matcher_value,
     _split_matcher_element,
+    PLATFORM_ALERT_SOURCE_LABEL,
     group_by_problem_text,
     group_by_problems,
     receiver_name_collisions,
     route_entry_matchers,
+    stale_alert_source_matcher,
+    stale_alert_source_text,
     validate_receiver_domains,
 )
 
@@ -1199,6 +1203,40 @@ def enforced_match_migrated_label_text(where: str, idx: int, op: str) -> str:
             f"takes them before this route, so it leaves the NOC route only a cut-over "
             f"tenant's migrated alerts, or none of them, where after cutover they "
             f"route as the tenant's other alerts (#4368); drop it from match")
+
+
+def enforced_match_alert_source(enforced_routing: object
+                                ) -> list[tuple[int, str, str, str]]:
+    """``(index, operator, value, verdict)`` per element of
+    ``_routing_enforced.match`` whose first stale matcher on ``alert_source``
+    (``stale_alert_source_matcher``) is one, in order; ``[]`` for none (#4927).
+
+    The enforced route is rendered as written, so a NOC route still written
+    for tenant alerts without the label (#1273) receives none of them
+    (``alert_source=""``) or receives them twice (``alert_source!=""``).
+    Judged as ``enforced_match_migrated_label`` judges: an element is one
+    Alertmanager matcher line, a ``match`` that ``enforced_match_invalid``
+    refuses is not judged. An element ``_split_matcher_element`` cannot read
+    is not judged either — its value is unknown (``--validate`` refuses it).
+    """
+    if not isinstance(enforced_routing, dict) or enforced_match_invalid(enforced_routing):
+        return []
+    out: list[tuple[int, str, str, str]] = []
+    for idx, element in enumerate(enforced_routing.get("match") or []):
+        for atom in _split_matcher_element(element) or []:
+            verdict = stale_alert_source_matcher(atom)
+            if verdict:
+                out.append((idx, atom[1], atom[2], verdict))
+                break
+    return out
+
+
+def enforced_match_alert_source_text(where: str, idx: int, op: str, value: str,
+                                     verdict: str) -> str:
+    """The WARN text (no prefix) for one ``enforced_match_alert_source`` row."""
+    return (f"_routing_enforced{where}: match[{idx}] "
+            f"({PLATFORM_ALERT_SOURCE_LABEL}{op}{_quote_matcher_value(value)}) "
+            + stale_alert_source_text(verdict) + " (#4927)")
 
 
 def _build_migrated_alert_routes(active_tenants: "Iterable[str]" = ()
