@@ -98,6 +98,11 @@ def strip_comments(script: str) -> str:
     return lex(script)[0]
 
 
+# Unquoted, unescaped characters after which a new word starts: blanks and
+# bash's metacharacters.
+_WORD_BREAKS = frozenset(" \t\n;&|()<>")
+
+
 def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
     """`script` as bash reads it before splitting commands — comments dropped,
     backslash-newline continuations removed — and, for each character kept,
@@ -124,6 +129,10 @@ def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
     kept: list[str] = []
     where: list[int] = []
     quote, index = "", 0
+    # A `#` opens a comment only at the start of a word. ⛔ Not "after a
+    # space": an escaped space (`x\\ #note`) belongs to the word, so that
+    # `#` is not a comment and the `set` after it runs (#4952 review).
+    word_start = True
     while index < len(script):
         char = script[index]
         if quote == "'":
@@ -136,18 +145,19 @@ def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
             kept += [char] + ([script[index + 1]] if index + 1 < len(script) else [])
             where += [index] + ([index + 1] if index + 1 < len(script) else [])
             index += 2
+            word_start = False
             continue
         elif char == '"':
             quote = "" if quote else '"'
         elif char == "'" and not quote:
             quote = "'"
-        elif (char == "#" and not quote and not keep_comments
-              and (not kept or kept[-1].isspace())):
+        elif char == "#" and not keep_comments and word_start:   # never in quotes
             newline = script.find("\n", index)
             if newline < 0:
                 break
             index = newline        # the comment goes; its newline stays
             continue
+        word_start = not quote and char in _WORD_BREAKS
         kept.append(char)
         where.append(index)
         index += 1
@@ -202,9 +212,11 @@ def at_top_level(script: str, position: int) -> bool:
 # A compound command whose output is piped runs in a subshell, so an `exit`
 # inside it ends only that child: `{ cat log || true; exit 1; } | tee x` goes
 # on, and under the unset shell (`bash -e`, no pipefail) the step succeeds
-# (#4952 review). Fail-closed: any such pipe after the `exit` refuses the
-# exemption, whether or not it encloses it.
-PIPED_COMPOUND = re.compile(r"(?:\}|\b(?:fi|done|esac))[ \t]*\|(?!\|)")
+# (#4952 review). ⛔ Fail-closed on ANY pipe after the `exit`, not on the
+# shapes `} |`, `fi |`, … — that list was beaten by `} 2>/dev/null | cat`
+# in the next review round. A pipe after the exemption's `exit`, enclosing it
+# or not, refuses the exemption; `||` is not a pipe.
+PIPE_AFTER = re.compile(r"(?<!\|)\|(?!\|)")
 
 
 def swallow_problems(script: str, label: str) -> list[str]:
@@ -218,7 +230,7 @@ def swallow_problems(script: str, label: str) -> list[str]:
     commands after the swallow say rather than what the swallowed one did.
     Both must also sit outside any subshell or command substitution
     (`at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child;
-    and no piped compound command may follow (`PIPED_COMPOUND`).
+    and no pipe may follow the `exit` (`PIPE_AFTER`).
     """
     joined, where = lex(script)
     problems = []
@@ -226,7 +238,7 @@ def swallow_problems(script: str, label: str) -> list[str]:
         follow = THEN_EXIT.match(joined, match.end())
         if (follow and 1 <= int(follow.group(1)) <= 255
                 and at_top_level(joined, match.start())
-                and not PIPED_COMPOUND.search(joined, follow.end())):
+                and not PIPE_AFTER.search(joined, follow.end())):
             continue
         start = where[match.start()] if match.start() < len(where) else len(script)
         line_no = script.count("\n", 0, start) + 1

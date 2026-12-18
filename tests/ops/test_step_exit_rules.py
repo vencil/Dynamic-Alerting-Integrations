@@ -90,6 +90,14 @@ _SWALLOW_SAMPLES = (
     ("echo \\# ; cat log || true\nexit 1\n", False, "an escaped `#` is no comment"),
     ('echo "escape \\\\" # ; set +e\nfalse\n', False,
      "an escaped backslash closes the quote: the `#` starts a real comment"),
+    ("{\n  false || true\n  exit 1\n} 2>/dev/null | cat\necho done\n", True,
+     "a redirection between the group and its pipe"),
+    ("echo x\\ #note; set \\\n+e\nfalse\n", True,
+     "an escaped space is part of the word: the `#` is no comment"),
+    ("echo x\\ #note; set \\\n+o errexit\nfalse\n", True, "same, long spelling"),
+    ("echo a;# c\nset +e\nfalse\n", True, "`#` after `;` opens a comment; `set` is next"),
+    ("echo \\ #note; set \\\n+e\nfalse\n", True,
+     "an escaped space starts a word that the `#` continues"),
 )
 
 
