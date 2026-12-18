@@ -5,7 +5,7 @@ fronts the Layer 3 proxy. It is the **compensating control** for issuing
 federation tokens without a server-side revocation list — a leaked 4h
 token is contained here by rate limiting and the revoked-set check.
 
-Built on **Envoy** (`envoyproxy/envoy:distroless-v1.38.0`).
+Built on **Envoy** (`envoyproxy/envoy`, distroless; the pinned tag and digest are `image.tag` / `image.digest` in `values.yaml`).
 
 Source issue: [#507](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/507) (IV-2b) ·
 Design: [ADR-020](../../docs/adr/020-tenant-federation.md) §Gateway 驗章、撤銷與限流.

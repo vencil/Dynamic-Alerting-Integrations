@@ -90,7 +90,7 @@ services:
   # has no shell/wget, so there is no compose healthcheck — the pytest
   # driver does its own end-to-end readiness probe.
   federation-gateway:
-    image: envoyproxy/envoy:distroless-v1.38.0@sha256:a7a56545102f7a682e0cafea2c9b8448af1b09ebb710eab688dfb931e3ec7ff6
+    image: envoyproxy/envoy:distroless-v1.38.9@sha256:92a08e5ffc45e64c435d921218081a23da47958ced81148227957f2f4ee56e09
     # --concurrency mirrors the chart (deployment.yaml passes
     # .Values.concurrency); without it Envoy picks one worker per HOST cpu,
     # which varies per machine. Pinned to 1 here because the revoked-set
