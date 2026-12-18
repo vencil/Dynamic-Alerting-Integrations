@@ -193,8 +193,8 @@ def _snippet_steps(snippet: str) -> list:
 def _repo_job_with(snippets: list, *, without_copies: bool = False):
     """The repo's prometheus.yml with each snippet's steps appended to the
     shared tenant job, as the snippet's header says; *without_copies* first
-    takes out the job's own `namespace` / `pod` copies (a customer job that
-    lacks them)."""
+    takes out the job's own `namespace` / `pod` copies and their keeps (a
+    customer job that lacks them)."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "check_scrape_reachability",
@@ -206,8 +206,10 @@ def _repo_job_with(snippets: list, *, without_copies: bool = False):
     job = next(j for j in cfg["scrape_configs"]
                if j["job_name"] == _lib_metric_sources.TENANT_EXPORTER_JOB)
     if without_copies:
-        job["relabel_configs"] = [rc for rc in job["relabel_configs"]
-                                  if rc.get("target_label") not in ("namespace", "pod")]
+        job["relabel_configs"] = [
+            rc for rc in job["relabel_configs"]
+            if rc.get("target_label") not in ("namespace", "pod")
+            and not (rc.get("action") == "keep" and rc.get("source_labels") in (["namespace"], ["pod"]))]
     for snip in snippets:
         job["relabel_configs"].extend(_snippet_steps(snip))
     return gate, yaml.safe_dump(cfg, sort_keys=False)
@@ -231,24 +233,33 @@ class TestRelabelSnippetKeepsTheScrapeContract:
         assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text), every_tenant_job=True) == []
 
     def test_two_tenants_in_one_job_keep_both(self):
-        """兩個租戶的範例併進同一個 job：契約照樣過，且各自 namespace 的
-        target 都留著、tenant 對到自己（由 Prometheus 自己的 relabel 執行）。"""
-        import _lib_consumer_read
-        import _lib_metric_sources
+        """兩個租戶的範例併進同一個 job：契約照樣過，各自的 tenant 對映只認
+        自己的 namespace（第二份不會改寫第一份的租戶）。"""
+        import re
         gate, text = _repo_job_with([
             generate_relabel_snippet("db-n1", "db-shared-a,db-shared-b"),
             generate_relabel_snippet("db-n2", "db-shared-c"),
         ])
         assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text), every_tenant_job=True) == []
-        want = {"db-shared-a": "db-n1", "db-shared-b": "db-n1", "db-shared-c": "db-n2",
-                "db-own": "db-own"}
-        for ns, tenant in want.items():
-            ran = _lib_consumer_read.prometheus_relabel(
-                text, {**gate.RELABEL_PROBE, gate.NAMESPACE_META: ns},
-                gate.RELABEL_PROBE_METRIC, ["tenant"])
-            job = next(r for r in ran if r["job_name"] == _lib_metric_sources.TENANT_EXPORTER_JOB)
-            assert job["series"]["tenant"] == tenant, (ns, job["series"])
-            assert job["series"]["namespace"] == ns
+        maps = [(s["regex"], s["replacement"]) for snip in (
+            generate_relabel_snippet("db-n1", "db-shared-a,db-shared-b"),
+            generate_relabel_snippet("db-n2", "db-shared-c"))
+            for s in _snippet_steps(snip) if s.get("target_label") == "tenant"]
+        for ns, tenant in {"db-shared-a": "db-n1", "db-shared-b": "db-n1",
+                           "db-shared-c": "db-n2", "db-own": None}.items():
+            hits = [t for regex, t in maps if re.fullmatch(regex, ns)]
+            assert hits == ([tenant] if tenant else []), (ns, hits)
+        # 第二份片段不得丟掉第一份的 target：唯一的過濾是標準尾段的非空 keep
+        import _lib_metric_sources
+        tails = [step for label in ("namespace", "pod")
+                 for step in _lib_metric_sources.standard_tail(label)]
+        for snip in (generate_relabel_snippet("db-n1", "db-shared-a,db-shared-b"),
+                     generate_relabel_snippet("db-n2", "db-shared-c")):
+            filters = [st for st in _snippet_steps(snip)
+                       if st.get("action", "replace") in ("keep", "drop", "keepequal", "dropequal")]
+            assert all(st in tails for st in filters), filters
+
+
 class TestGenerateRelabelSnippet:
     """generate_relabel_snippet() 測試。"""
 
@@ -275,13 +286,15 @@ class TestGenerateRelabelSnippet:
         snippet = generate_relabel_snippet("db-c", "ns1", tenant_label="instance")
         assert "instance" in snippet
 
-    def test_valid_yaml_that_keeps_and_drops_nothing(self):
-        """產生的 snippet 是合法 YAML，且沒有任何過濾步驟：貼進共用 job 不會
-        丟掉其他租戶的 target（#4890）。"""
+    def test_valid_yaml_that_filters_only_through_the_standard_tail(self):
+        """產生的 snippet 是合法 YAML；唯一的過濾是標準尾段的 keep（只丟沒有
+        namespace／Pod 的 target），沒有 namespace 名單：貼進共用 job 不會丟掉
+        其他租戶的 target（#4890、#4883）。"""
+        import _lib_metric_sources
         steps = _snippet_steps(generate_relabel_snippet("db-c", "ns1,ns2"))
-        assert len(steps) == 3
-        assert not [s for s in steps
-                    if s.get("action", "replace") in ("keep", "drop", "keepequal", "dropequal")]
+        assert steps[1:] == (_lib_metric_sources.standard_tail("namespace")
+                             + _lib_metric_sources.standard_tail("pod"))
+        assert steps[0].get("action", "replace") == "replace"
 
 
 # ============================================================

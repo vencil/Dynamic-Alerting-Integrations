@@ -219,22 +219,10 @@ SERVICE_NAME_META = "__meta_kubernetes_service_name"
 NAMESPACE_META = "__meta_kubernetes_namespace"
 #: The meta label kubernetes_sd sets to the target's Pod name (per-pod roles).
 POD_NAME_META = "__meta_kubernetes_pod_name"
-#: The standard tail (#4883): each label a contract reads off the samples,
-#: with the meta label it is copied from. A job carries it only when the
-#: LAST relabel step that may write or remove the label is
-#: ``{source_labels: [<meta>], target_label: <label>}`` (action replace,
-#: regex `(.*)`, replacement `$1`) and the very next step is
-#: ``{source_labels: [<label>], action: keep, regex: .+}`` — see copies().
-#: `job` ← the Service name (#1425: platform alerts select
-#: up{job="<service>"}); `namespace` ← the target's (#4488: the platform
-#: alerts group, join and annotate on it; #4763: where a tenant's exporters
-#: are); `pod` ← the target's Pod (#4763: which Pod in a shared namespace is
-#: the tenant's).
-RELABEL_COPIES: dict[str, str] = {
-    "namespace": NAMESPACE_META,
-    "pod": POD_NAME_META,
-    "job": SERVICE_NAME_META,
-}
+#: The standard tail (#4883), defined once in _lib_metric_sources: each
+#: label a contract reads, with the meta label it is copied from — see
+#: copies() and _lib_metric_sources.standard_tail().
+RELABEL_COPIES: dict[str, str] = _lib_metric_sources.SCRAPE_LABEL_COPIES
 #: The one labelmap allowed to write a `__meta_`-free name from a meta label
 #: (copies() R4): Kubernetes label and annotation names start with an
 #: alphanumeric character, so `$1` never spells `__meta_…`.
@@ -564,20 +552,24 @@ def _writes_meta(rc: dict) -> bool:
 
 
 def _is_copy(rc: dict, label: str) -> bool:
-    """Whether *rc* is the standard copy of *label* (RELABEL_COPIES)."""
+    """Whether *rc* is the standard copy of *label* (standard_tail()'s first
+    step; `regex: (.*)` and `replacement: $1` / `${1}` spelt out read the same)."""
+    want = _lib_metric_sources.standard_tail(label)[0]
     return (str(rc.get("action", "replace")).lower() == "replace"
-            and rc.get("target_label") == label
-            and rc.get("source_labels") == [RELABEL_COPIES[label]]
+            and rc.get("target_label") == want["target_label"]
+            and rc.get("source_labels") == want["source_labels"]
             and rc.get("regex", "(.*)") == "(.*)"
             and rc.get("replacement", "$1") in ("$1", "${1}"))
 
 
 def _is_keep(rc: dict | None, label: str) -> bool:
-    """Whether *rc* is the standard tail's keep of a non-empty *label*."""
+    """Whether *rc* is the standard tail's keep of a non-empty *label*
+    (standard_tail()'s second step)."""
+    want = _lib_metric_sources.standard_tail(label)[1]
     return (rc is not None
-            and str(rc.get("action", "replace")).lower() == "keep"
-            and rc.get("source_labels") == [label]
-            and rc.get("regex") == ".+")
+            and str(rc.get("action", "replace")).lower() == want["action"]
+            and rc.get("source_labels") == want["source_labels"]
+            and rc.get("regex") == want["regex"])
 
 
 def copies(job: dict, label: str) -> bool:

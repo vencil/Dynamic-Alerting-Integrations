@@ -46,7 +46,7 @@ import _lib_prompt  # noqa: E402  (the multi-pick question)
 from _lib_validation import is_valid_tenant_id, tenant_id_rule  # noqa: E402  (ADR-035)
 import _lib_confedit  # noqa: E402  (ADR-036 §2: the conf.d files go to da-guard write)
 import _lib_write_check  # noqa: E402  (the draft conf.d's name and layout check, #4014)
-import _lib_metric_sources  # noqa: E402  (the shared tenant scrape job's name, #4890)
+import _lib_metric_sources  # noqa: E402  (the shared tenant scrape job's name and the standard tail, #4890)
 
 # #1641: every path this tool writes descends from -o/--output-dir, so every
 # writer names that flag; an unusable path is rc=2 + one line, not a
@@ -852,7 +852,8 @@ def generate_report(tenant_name: str, selected_dbs: list[str], output_dir: str, 
             f"cat {output_dir}/{relabel_snippet_name(tenant_name)}",
             "```",
             "",
-            "The steps keep and drop nothing, so the job's other tenants stay scraped.",
+            "The steps drop only targets with no namespace or Pod, so the job's other "
+            "tenants stay scraped.",
         ])
 
     # ConfigMap patching
@@ -1087,12 +1088,14 @@ def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_la
 
     The steps go at the END of the shared `tenant-exporters` job
     (_lib_metric_sources.TENANT_EXPORTER_JOB): after its `tenant` <- namespace
-    step, since the last write wins. They keep and drop nothing — a `keep` in
-    the shared job would drop every other tenant's targets, and a second
-    tenant's snippet would drop the first's. The `namespace` and `pod` copies
-    are the scrape contract (TENANT-NAMESPACE / TENANT-POD in
-    check_scrape_reachability, which diagnose relies on to find the tenant's
-    Pods); repeating them where the job already has them changes nothing.
+    step, since the last write wins. They keep no namespace list — a
+    namespace `keep` in the shared job would drop every other tenant's
+    targets, and a second tenant's snippet would drop the first's. They end
+    with the standard tail for `namespace` and `pod`
+    (_lib_metric_sources.standard_tail, #4883: the scrape contract
+    TENANT-NAMESPACE / TENANT-POD that diagnose relies on to find the
+    tenant's Pods), whose keeps drop only a target with no namespace or Pod;
+    appended after the job's own tail, they are the last writers again.
     tests/ops/test_scaffold_tenant.py runs the snippet through that contract.
 
     Args:
@@ -1124,14 +1127,8 @@ def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_la
                 "target_label": tenant_label,
                 "replacement": tenant,
             },
-            {
-                "source_labels": ["__meta_kubernetes_namespace"],
-                "target_label": "namespace",
-            },
-            {
-                "source_labels": ["__meta_kubernetes_pod_name"],
-                "target_label": "pod",
-            },
+            *_lib_metric_sources.standard_tail("namespace"),
+            *_lib_metric_sources.standard_tail("pod"),
         ]
     }
 
@@ -1140,10 +1137,11 @@ def generate_relabel_snippet(tenant: str, namespaces: str | list[str], tenant_la
         f"# Prometheus relabel_configs for N:1 tenant mapping: tenant {tenant}",
         f"# Append these steps to the END of the `{job}` job's relabel_configs,",
         "# after its `tenant` <- __meta_kubernetes_namespace step (the last write wins).",
-        "# They keep and drop nothing, so the job's other tenants stay scraped; the",
-        "# job's own namespace keep must already admit these namespaces.",
-        "# The `namespace` and `pod` copies are the scrape contract diagnose relies on;",
-        "# where the job already has them, they change nothing.",
+        "# They keep no namespace list, so the job's other tenants stay scraped (only",
+        "# targets with no namespace or Pod are dropped); the job's own namespace keep",
+        "# must already admit these namespaces. Paste the list items, not the key.",
+        "# The `namespace` and `pod` copies, each followed by its keep, are the scrape",
+        "# contract's standard tail, which diagnose relies on: they must stay last.",
         "",
     ]
     yaml_lines.append(yaml.dump(relabel_config, default_flow_style=False, allow_unicode=True, sort_keys=False).rstrip())

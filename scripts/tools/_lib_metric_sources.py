@@ -261,6 +261,33 @@ CHART_SERVICEMONITOR_JOBS: dict[str, frozenset] = {
 #: tests/k8s/test_tenant_scrape_contract.py.
 TENANT_EXPORTER_JOB = "tenant-exporters"
 
+#: The standard tail (#4883): each label the scrape contracts read off the
+#: samples, with the meta label it is copied from. A job carries it only when
+#: the LAST relabel step that may write or remove the label is the copy
+#: standard_tail() spells, immediately followed by its keep
+#: (check_scrape_reachability.copies judges it; scaffold's N:1 snippet emits
+#: it, #4890). `job` ← the Service name (#1425: platform alerts select
+#: up{job="<service>"}); `namespace` ← the target's (#4488: the platform
+#: alerts group, join and annotate on it; #4763: where a tenant's exporters
+#: are); `pod` ← the target's Pod (#4763: which Pod in a shared namespace is
+#: the tenant's).
+SCRAPE_LABEL_COPIES: dict[str, str] = {
+    "namespace": "__meta_kubernetes_namespace",
+    "pod": "__meta_kubernetes_pod_name",
+    "job": "__meta_kubernetes_service_name",
+}
+
+
+def standard_tail(label: str) -> list[dict]:
+    """The two relabel steps that end *label*'s relabelling (#4883): the
+    verbatim copy from its meta label, then a keep of a non-empty value — a
+    target whose meta label is empty (an endpoint with no Pod) is dropped
+    rather than scraped with whatever the exporter writes."""
+    return [
+        {"source_labels": [SCRAPE_LABEL_COPIES[label]], "target_label": label},
+        {"source_labels": [label], "action": "keep", "regex": ".+"},
+    ]
+
 #: Series every scrape target yields with its target's labels and no others
 #: of its own (#4137): Prometheus' per-scrape series and the families the
 #: Prometheus client libraries register in every process. The platform's
