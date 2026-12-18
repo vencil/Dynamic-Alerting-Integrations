@@ -195,10 +195,16 @@ export const test = base.extend<{ cspGuard: void }>({
     await context.unrouteAll({ behavior: 'ignoreErrors' });
     // Let bindings still in flight from open pages arrive before judging. A
     // page mid-navigation has no context to evaluate in yet: bounded wait.
-    await Promise.all(context.pages().map((p) => Promise.race([
-      p.evaluate(() => 0).catch(() => 0),
-      new Promise((resolve) => setTimeout(resolve, 2000)),
-    ])));
+    await Promise.all(context.pages().map(async (p) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        p.evaluate(() => 0).catch(() => 0),
+        new Promise((resolve) => { timer = setTimeout(resolve, 2000); }),
+      ]);
+      clearTimeout(timer);
+    }));
+    // Judged even when the test already failed: Playwright lists this error
+    // after the test's own, and a blocked request is often why it failed.
     assertNoCspViolations(record);
   },
 });
