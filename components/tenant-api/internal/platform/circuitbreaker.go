@@ -19,7 +19,7 @@ import (
 var ErrCircuitOpen = errors.New("forge circuit breaker open")
 
 // circuit-breaker tuning. Deliberately conservative — this is defense-in-depth
-// (the gitExec write path already has its own timeout, #630), so the breaker
+// (git subprocesses on the write path already have their own timeout), so the breaker
 // should only trip on a genuinely sick forge, not on a transient blip.
 const (
 	// cbConsecutiveFailures is how many back-to-back degradation failures
