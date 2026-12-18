@@ -260,7 +260,7 @@ func TestLiteralPathspec_DirectWriteTouchesOnlyTarget(t *testing.T) {
 	}
 }
 
-// writer_batch.go syncServingPaths: `ls-tree <commit> -- <rel>` and
+// syncServingPaths: `ls-tree <commit> -- <rel>` and
 // `reset -q -- <serving paths>`.
 func TestLiteralPathspec_SyncServingPathsTouchesOnlyTarget(t *testing.T) {
 	repo, w := literalRepo(t)
