@@ -15,3 +15,15 @@
 # when an entry's lint consumes no exemptions, its path is not tracked, or its
 # match is no longer in the file; a lint that read the file whole also fails
 # on an entry that excused nothing.
+
+[[exemption]]
+lint = "unpinned-deps"
+path = ".github/workflows/docs-ci.yaml"
+match = "npm install -g @mermaid-js/mermaid-cli"
+reason = "dev-tool globals without a lockfile (mermaid-cli and puppeteer on the same line); pinning npm globals is a documented #1158 follow-up"
+
+[[exemption]]
+lint = "unpinned-deps"
+path = "Makefile"
+match = 'benchstat@latest"'
+reason = "hint text inside an echo, not an install; the real benchstat install in bench-gate-release.yaml is pinned"

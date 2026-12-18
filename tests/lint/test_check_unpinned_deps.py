@@ -11,12 +11,15 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 _TOOLS_DIR = os.path.join(
     os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
 )
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_unpinned_deps as gate  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 
 def _write(tmp_path: Path, name: str, content: str) -> Path:
@@ -32,7 +35,9 @@ class TestLiveRepoIsClean:
         Failure here means someone reintroduced the #1158 drift pattern (or a
         new one) without pinning it or baselining it — the regression target.
         """
-        findings = gate.scan_repo(gate._repo_root())
+        root = gate._repo_root()
+        findings = gate.scan_repo(
+            root, _lint_exemptions.LintExemptions("unpinned-deps", scope="full", root=root))
         assert findings == [], "unpinned installs found:\n" + "\n".join(
             f"  {f.file}:{f.lineno} [{f.kind}] {f.detail}" for f in findings
         )
@@ -149,7 +154,7 @@ class TestChainedAndContinuation:
         assert gate.scan_file(f, tmp_path) == []
 
 
-class TestCommentsAndAllowlist:
+class TestComments:
     def test_whole_line_and_makefile_at_comments_skipped(self, tmp_path):
         f = _write(
             tmp_path,
@@ -159,8 +164,72 @@ class TestCommentsAndAllowlist:
         )
         assert gate.scan_file(f, tmp_path) == []
 
-    def test_baseline_allowlist_has_justified_reasons(self):
-        # every baseline entry must carry a non-trivial reason (no silent skips)
-        assert gate.BASELINE_ALLOWLIST
-        for a in gate.BASELINE_ALLOWLIST:
-            assert a.file and a.contains and len(a.reason) > 20
+
+def _ex(path, match):
+    return _lint_exemptions.Exemption(lint="unpinned-deps", path=path,
+                                      reason="a reviewed reason", match=match)
+
+
+class TestExemptions:
+    """#4941: exceptions live in lint-exemptions.toml, read through
+    LintExemptions, not in a list inside this lint."""
+
+    def test_an_entry_excuses_the_finding_on_its_line_only(self, tmp_path):
+        f = _write(tmp_path, "Makefile",
+                   "\tnpm install -g foo\n\tnpm install -g bar\n")
+        ex = _lint_exemptions.LintExemptions(
+            "unpinned-deps", scope="full", entries=[_ex("Makefile", "-g foo")])
+        left = gate.scan_file(f, tmp_path, ex)
+        assert [x.line for x in left] == ["npm install -g bar"]
+        assert [e.match for e in ex.used] == ["-g foo"]
+
+    def test_text_on_a_line_without_a_finding_excuses_nothing(self, tmp_path):
+        """The entry is consulted per finding: a line that merely contains the
+        text, with no unpinned install on it, does not use it up."""
+        f = _write(tmp_path, "Makefile",
+                   "\techo foo\n\tpip install -c c.txt foo\n")
+        ex = _lint_exemptions.LintExemptions(
+            "unpinned-deps", scope="full", entries=[_ex("Makefile", "foo")])
+        assert gate.scan_file(f, tmp_path, ex) == []
+        assert [e.match for e in ex.unmatched(["Makefile"])] == ["foo"]
+
+    def test_an_entry_for_another_file_does_not_apply(self, tmp_path):
+        f = _write(tmp_path, "Makefile", "\tnpm install -g foo\n")
+        ex = _lint_exemptions.LintExemptions(
+            "unpinned-deps", scope="full", entries=[_ex("other/Makefile", "-g foo")])
+        assert len(gate.scan_file(f, tmp_path, ex)) == 1
+
+    def test_a_whole_file_entry_is_refused(self):
+        with pytest.raises(_lint_exemptions.ExemptionFileError):
+            _lint_exemptions.LintExemptions(
+                "unpinned-deps", scope="full", entries=[_ex("Makefile", None)])
+
+    def test_every_live_entry_is_used_and_in_scope(self):
+        """The real file: each unpinned-deps entry excuses a finding today and
+        names a file this lint reads."""
+        root = gate._repo_root()
+        ex = _lint_exemptions.LintExemptions("unpinned-deps", scope="full", root=root)
+        assert gate.scan_repo(root, ex) == []
+        targets = [p.relative_to(root).as_posix() for p in gate._target_files(root)]
+        assert ex.unmatched(targets) == []
+        assert ex.used, "no unpinned-deps entry in lint-exemptions.toml"
+        assert all(gate.in_exemption_scope(e.path) for e in ex.used)
+
+
+class TestMainExemptions:
+    def test_a_stale_entry_fails_ci(self, tmp_path, monkeypatch, capsys):
+        (tmp_path / ".github").mkdir()
+        _write(tmp_path, "Makefile", "\techo ok\n")
+        (tmp_path / "lint-exemptions.toml").write_text(
+            '[[exemption]]\nlint = "unpinned-deps"\npath = "Makefile"\n'
+            'match = "echo ok"\nreason = "a reviewed reason"\n', encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["check_unpinned_deps", "--root", str(tmp_path), "--ci"])
+        assert gate.main() == 1
+        assert "no longer match any finding" in capsys.readouterr().out
+
+    def test_an_unreadable_exemption_file_is_rc_2(self, tmp_path, monkeypatch):
+        (tmp_path / ".github").mkdir()
+        _write(tmp_path, "Makefile", "\techo ok\n")
+        (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["check_unpinned_deps", "--root", str(tmp_path), "--ci"])
+        assert gate.main() == 2
