@@ -17,6 +17,72 @@
 # on an entry that excused nothing.
 
 [[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_grar_render.py"
+match = "\"usually an older output passed back as the source (no output v2.9.0 \""
+reason = "names a released image whose output lacks the GENERATED marker: a fact about that release, not the current version"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_ci_github.py"
+match = "#       up to v2.9.0 compared top-level tenant files only."
+reason = "a comment in the generated workflow on what images up to that release did: a fact about released images"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_ci_github.py"
+match = "# config-diff lists --at: images up to v2.9.0 reject it, and"
+reason = "a comment in the generated workflow on what images up to that release did: a fact about released images"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_ci_github.py"
+match = "# directory. `validate-config` up to the v2.9.0 image parses zero"
+reason = "a comment in the generated workflow on what images up to that release did: a fact about released images"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_ci_github.py"
+match = "# images up to v2.9.0 did not). Measured, with CONFIG_DIR pointing at"
+reason = "a comment in the generated workflow on what images up to that release did: a fact about released images"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_ci_gitlab.py"
+match = "# Images up to v2.9.0 compared top-level tenant files only."
+reason = "a comment in the generated pipeline on what images up to that release did: a fact about released images"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/_init_ci_gitlab.py"
+match = "# v2.9.0 reject it."
+reason = "a comment in the generated pipeline on what images up to that release did: a fact about released images"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/rule_pack_diff.py"
+match = "\"  git show v1.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v1.yaml\\n\""
+reason = "an example rule-pack version in --help, not this project's version"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/rule_pack_diff.py"
+match = "\"  git show v2.0.0:rule-packs/rule-pack-mariadb.yaml > /tmp/v2.yaml\\n\""
+reason = "an example rule-pack version in --help, not this project's version"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/rule_pack_diff.py"
+match = "help=\"Path to the newer rule pack YAML (e.g. v2.0.0).\")"
+reason = "an example rule-pack version in --help, not this project's version"
+
+[[exemption]]
+lint = "datools-version-literals"
+path = "scripts/tools/ops/rule_pack_diff.py"
+match = "help=\"Path to the older rule pack YAML (e.g. v1.0.0).\")"
+reason = "an example rule-pack version in --help, not this project's version"
+
+[[exemption]]
 lint = "lint-toolchain-fit"
 path = "scripts/tools/lint/check_jsx_linecount.py"
 reason = "line-count caps over the .jsx tree (#152); a file-size guard, not a JS rule"
