@@ -279,7 +279,7 @@ func TestLiteralPathspec_SyncServingPathsTouchesOnlyTarget(t *testing.T) {
 	}
 }
 
-// writer_batch.go openStaging (PR mode, no mirror): `ls-files -- <conf.d>`
+// openStaging (PR mode, no mirror): `ls-files -- <conf.d>`
 // and `checkout -- <conf.d>`. The glob `conf[1]` reaches a tracked FILE
 // named conf1 (a directory conf1/ is not matched by it), so that is the
 // decoy here; only conf.d may appear in the staging worktree.

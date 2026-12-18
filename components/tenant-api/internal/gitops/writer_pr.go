@@ -4,7 +4,7 @@ package gitops
 // branch, PutPR / WritePRBatch cut a feature branch in a staging worktree,
 // commit there, and push so a handler can open a GitHub PR / GitLab MR. Both
 // are prWrite; the serving tree is only anchored on base, never written. The
-// base-branch helpers (writer_base.go) and the staging tree (writer_batch.go)
+// base-branch helpers (writer_base.go) and the staging tree (staging.go)
 // are shared with the direct writes.
 
 import (
