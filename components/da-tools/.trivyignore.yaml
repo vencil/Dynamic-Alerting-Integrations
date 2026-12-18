@@ -47,10 +47,6 @@
 # the action gains the input; the justification vocabulary is already aligned
 # so the migration is mechanical.
 
-# Empty since promtool 3.17.0 (#4702): CVE-2026-78661, the only entry, was
-# cleared by the re-pin (x/net v0.63.0 >= the fixed v0.62.0), its own stated
-# lever. Trivy 0.74.0 on the 3.17.0 binary reports no x/net/html finding.
-#
 # Evidence (1), govulncheck binary mode against the pinned binary, is committed
 # alongside as ./amtool.openvex.json. Regenerate after any Alertmanager re-pin:
 #   cid=$(docker create <the COPY --from ref in app/Dockerfile>)
