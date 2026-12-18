@@ -508,7 +508,7 @@ def stale_alert_source_findings(am: object) -> list[Finding]:
         return []
     hits: list[tuple[str, tuple[str, str, str], str, str]] = []
 
-    def walk(route: object, path: str) -> None:
+    def judge_children(route: object, path: str) -> None:
         if not isinstance(route, dict):
             return
         children = route.get("routes")
@@ -522,9 +522,9 @@ def stale_alert_source_findings(am: object) -> list[Finding]:
                 verdict = stale_alert_source_matcher(atom)
                 if verdict and not any(h[0] == f"{where}.{key}" for h in hits):
                     hits.append((f"{where}.{key}", atom, verdict, note))
-            walk(child, where)
+            judge_children(child, where)
 
-    walk(am.get("route"), "route")
+    judge_children(am.get("route"), "route")
     rules = am.get("inhibit_rules")
     for i, rule in enumerate(rules if isinstance(rules, list) else []):
         if not isinstance(rule, dict):
