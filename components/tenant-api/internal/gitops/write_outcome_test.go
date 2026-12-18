@@ -17,13 +17,15 @@ package gitops
 import (
 	"context"
 	"errors"
-	"github.com/vencil/tenant-api/internal/testutil"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const outcomeTimeout = 2 * time.Second
@@ -198,9 +200,9 @@ func TestGitTimeoutAtRefUpdate_Outcomes(t *testing.T) {
 			if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != newBody {
 				t.Fatalf("HEAD holds %q: the ref did not move", got)
 			}
-			// Single-tenant too (#3173): its index entry was put back to the
-			// old blob (unsyncIndexEntry could not see the branch) — a staged
-			// revert of the published write until recovery resets it.
+			// Single-tenant too (#3173): the serving file was never written
+			// (the write is not known to be published), so recovery writes
+			// it and resets its index entry to the branch.
 			if err := w.RecoverBatchPublish(); err != nil {
 				t.Fatalf("RecoverBatchPublish: %v", err)
 			}
@@ -415,8 +417,8 @@ func TestOutcomeOf(t *testing.T) {
 
 // What singleRefFailingGit makes unreadable once the ref update failed.
 const (
-	revParseHEAD  = iota // `rev-parse HEAD` only: restoreFromHEAD still works
-	allHEAD              // every command naming HEAD (ls-tree, restore, cat-file, HEAD:<path>), as a real unreadable HEAD
+	revParseHEAD  = iota // `rev-parse HEAD` only
+	allHEAD              // every command naming HEAD (ls-tree, cat-file, HEAD:<path>), as a real unreadable HEAD
 	headAndBranch        // allHEAD, and `rev-parse --verify -q refs/heads/…`
 )
 
@@ -458,13 +460,13 @@ func singleRefFailingGit(t *testing.T, ranFirst bool, unreadable int, failIndex 
 	return stub
 }
 
-// #3173 root fix: a single-tenant write whose update-ref fails while
-// neither HEAD nor the branch can be read keeps a publish marker that
-// names its commit and path, as a batch does. Before the fix the serving
-// file kept the write (restoreFromHEAD cannot read HEAD either) with no
-// record of it: when the commit had not landed, every later write to the
-// tenant was TENANT_FILE_DIRTY until an operator repaired the file by hand.
-// Known outcomes leave no marker.
+// #3173: a single-tenant write whose update-ref fails while neither HEAD
+// nor the branch can be read keeps a publish marker that names its commit
+// and path, as a batch does; the serving file is not written until the
+// outcome is known, so it holds the old bytes. Recovery, once HEAD can be
+// read, brings the file and its index entry up to the branch if the commit
+// landed, and resets an index entry still naming the unpublished blob if it
+// did not. Known outcomes leave no marker.
 func TestGitCommitOnto_RefFailsAndHeadUnreadable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -502,10 +504,10 @@ func TestGitCommitOnto_RefFailsAndHeadUnreadable(t *testing.T) {
 				if !tc.ranFirst && (err == nil || OutcomeOf(err) != WriteNotCommitted || errors.Is(err, ErrConflict)) {
 					t.Fatalf("err = %v, want a not-committed error", err)
 				}
-				// Not published: the marker goes only because restoreFromHEAD
-				// succeeded (rev-parse HEAD alone fails here).
+				// Not published: the index entry was put back, so the
+				// marker goes.
 				if markerExists(t, w) {
-					t.Error("publish marker left behind a known outcome whose serving file is back")
+					t.Error("publish marker left behind a known outcome")
 				}
 				if got := winServing(t, dir, winTenant); got != map[bool]string{true: body, false: oldBody}[tc.ranFirst] {
 					t.Errorf("serving file = %q", got)
@@ -520,9 +522,9 @@ func TestGitCommitOnto_RefFailsAndHeadUnreadable(t *testing.T) {
 			if !markerExists(t, w) {
 				t.Fatal("publish marker dropped on an unknown outcome")
 			}
-			// The defect's state: the serving file holds the write.
-			if got := winServing(t, dir, winTenant); got != body {
-				t.Fatalf("serving file = %q, want the written bytes before recovery (fault not as meant)", got)
+			// Not written while the outcome is unknown.
+			if got := winServing(t, dir, winTenant); got != oldBody {
+				t.Fatalf("serving file = %q, want the old bytes before recovery", got)
 			}
 
 			// While HEAD stays unreadable, recovery cannot decide: the
@@ -582,6 +584,15 @@ func TestGitCommitOnto_UnknownUnpublished_NextWriteRecovers(t *testing.T) {
 		t.Fatalf("err = %v, want an unknown outcome", err)
 	}
 	w.gitBinary = "git"
+	// While the outcome is unknown the real index is left as the sync made
+	// it (the commit's blob) and the serving file as it was: the marker
+	// decides both once HEAD can be read.
+	if got := gitT(t, dir, "show", ":"+winTenant+".yaml"); got != winBody(winTenant, "90", "") {
+		t.Errorf("index entry = %q, want the unpublished commit's blob, left for recovery", got)
+	}
+	if got := winServing(t, dir, winTenant); got != winBody(winTenant, "60", "") {
+		t.Errorf("serving file = %q, want the old bytes", got)
+	}
 	next := winBody(winTenant, "75", "")
 	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
 		t.Fatalf("next write: %v", err)
@@ -599,14 +610,14 @@ func TestGitCommitOnto_UnknownUnpublished_NextWriteRecovers(t *testing.T) {
 
 // Recovery of an unpublished single-tenant write resets the path's index
 // entry only while it names the unpublished commit's blob: an entry an
-// operator staged afterwards is theirs and stays staged. The serving file
-// is still put back as HEAD has it.
+// operator staged afterwards is theirs and stays staged — and so does the
+// serving file the operator wrote, which the unpublished write never
+// touched.
 func TestRecoverPublish_UnpublishedLeavesOperatorIndexEntry(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	w.gitBinary = singleRefFailingGit(t, false, headAndBranch, true)
-	oldBody := winBody(winTenant, "60", "")
 	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", "")); OutcomeOf(err) != WriteUnknown {
 		t.Fatalf("err = %v, want an unknown outcome", err)
 	}
@@ -619,8 +630,8 @@ func TestRecoverPublish_UnpublishedLeavesOperatorIndexEntry(t *testing.T) {
 	if err := w.RecoverBatchPublish(); err != nil {
 		t.Fatalf("RecoverBatchPublish: %v", err)
 	}
-	if got := winServing(t, dir, winTenant); got != oldBody {
-		t.Errorf("serving file = %q, want HEAD's", got)
+	if got := winServing(t, dir, winTenant); got != staged {
+		t.Errorf("serving file = %q, want the operator's", got)
 	}
 	if got := gitT(t, dir, "show", ":"+winTenant+".yaml"); got != staged {
 		t.Errorf("index holds %q, want the operator's staged bytes", got)
@@ -631,26 +642,26 @@ func TestRecoverPublish_UnpublishedLeavesOperatorIndexEntry(t *testing.T) {
 }
 
 // A marker is one format for both writers: the commit alone on the first
-// line is a batch's (as every marker from before #3173), the commit and
-// markerServingWritten a single-tenant write's, and any other first line is
-// an error that keeps the marker (never read as a batch's and dropped).
+// line. A legacy single-tenant marker (the commit, or legacyNoCommit, then
+// legacyServingWritten) is still read; any other first line is an error
+// that keeps the marker (never read as a batch's and dropped).
 func TestParsePublishMarker(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		raw            string
-		commit         string
-		rels           []string
-		servingWritten bool
-		wantErr        bool
+		raw     string
+		commit  string
+		rels    []string
+		legacy  bool
+		wantErr bool
 	}{
 		{raw: "abc\na.yaml\nb.yaml\n", commit: "abc", rels: []string{"a.yaml", "b.yaml"}},
-		{raw: "abc serving-written\nconf.d/a.yaml\n", commit: "abc", rels: []string{"conf.d/a.yaml"}, servingWritten: true},
+		{raw: "abc serving-written\nconf.d/a.yaml\n", commit: "abc", rels: []string{"conf.d/a.yaml"}, legacy: true},
 		{raw: "abc something-new\na.yaml\n", wantErr: true},
 		{raw: "\n", wantErr: true},
-		{raw: "- serving-written\nconf.d/a.yaml\n", commit: "", rels: []string{"conf.d/a.yaml"}, servingWritten: true},
+		{raw: "- serving-written\nconf.d/a.yaml\n", commit: "", rels: []string{"conf.d/a.yaml"}, legacy: true},
 		{raw: "-\na.yaml\n", wantErr: true},
 	} {
-		commit, rels, sw, err := parsePublishMarker([]byte(tc.raw))
+		commit, rels, legacy, err := parsePublishMarker([]byte(tc.raw))
 		if (err != nil) != tc.wantErr {
 			t.Errorf("%q: err = %v, wantErr %v", tc.raw, err, tc.wantErr)
 			continue
@@ -658,19 +669,36 @@ func TestParsePublishMarker(t *testing.T) {
 		if tc.wantErr {
 			continue
 		}
-		if commit != tc.commit || sw != tc.servingWritten || strings.Join(rels, ",") != strings.Join(tc.rels, ",") {
-			t.Errorf("%q: got (%q, %q, %v), want (%q, %q, %v)", tc.raw, commit, rels, sw, tc.commit, tc.rels, tc.servingWritten)
+		if commit != tc.commit || legacy != tc.legacy || strings.Join(rels, ",") != strings.Join(tc.rels, ",") {
+			t.Errorf("%q: got (%q, %q, %v), want (%q, %q, %v)", tc.raw, commit, rels, legacy, tc.commit, tc.rels, tc.legacy)
 		}
 	}
 }
 
-// HEAD unreadable but the branch ref readable: the ref update is positively
-// NOT published (a known outcome), yet commitFileChange's restoreFromHEAD
-// fails on the same unreadable HEAD. The marker follows the serving file,
-// not the outcome: it stays, and the next write's recovery puts the file
-// back — no TENANT_FILE_DIRTY. (Published with the same fault: the marker
-// goes, the write is a success.)
-func TestGitCommitOnto_NotPublishedRestoreFails_MarkerKept(t *testing.T) {
+// The marker a single-tenant write writes is the batch's shape: the commit
+// alone on the first line, then the tenant file's path.
+func TestGitCommitOnto_MarkerIsTheCommitAndItsPaths(t *testing.T) {
+	t.Parallel()
+	dir := winRepo(t)
+	w := newTestWriter(dir, dir)
+	var raw []byte
+	w.beforeCASAdvance = func() {
+		p, _ := w.publishMarkerPath()
+		raw, _ = os.ReadFile(p)
+	}
+	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", "")); err != nil {
+		t.Fatal(err)
+	}
+	if want := gitRevParse(t, dir, "HEAD") + "\n" + winTenant + ".yaml\n"; string(raw) != want {
+		t.Errorf("marker before the ref update = %q, want %q", raw, want)
+	}
+}
+
+// HEAD unreadable but the branch ref readable after a failed ref update:
+// positively NOT published (a known outcome) — the serving file was never
+// written, the index entry is put back, no marker stays and the next write
+// goes through. (Published with the same fault: a success, no marker.)
+func TestGitCommitOnto_NotPublishedHeadUnreadable_LeavesNothing(t *testing.T) {
 	t.Parallel()
 	for _, ranFirst := range []bool{false, true} {
 		name := "ref unmoved"
@@ -692,19 +720,24 @@ func TestGitCommitOnto_NotPublishedRestoreFails_MarkerKept(t *testing.T) {
 				if markerExists(t, w) {
 					t.Error("publish marker left behind a published write")
 				}
+				if got := winServing(t, dir, winTenant); got != body {
+					t.Errorf("serving file = %q, want the published bytes", got)
+				}
 				return
 			}
 			if err == nil || OutcomeOf(err) != WriteNotCommitted || errors.Is(err, ErrConflict) {
 				t.Fatalf("err = %v, want a not-committed error", err)
 			}
-			if got := winServing(t, dir, winTenant); got != body {
-				t.Fatalf("serving file = %q: restoreFromHEAD did not fail as meant", got)
+			if got := winServing(t, dir, winTenant); got != winBody(winTenant, "60", "") {
+				t.Fatalf("serving file = %q, want the old bytes", got)
 			}
-			if !markerExists(t, w) {
-				t.Fatal("publish marker dropped although the serving file still holds the unpublished write")
+			if markerExists(t, w) {
+				t.Fatal("publish marker left behind a write that did not publish")
 			}
-
 			w.gitBinary = "git"
+			if st := gitT(t, dir, "status", "--porcelain", "--", winTenant+".yaml"); st != "" {
+				t.Errorf("git status = %q, want clean", st)
+			}
 			next := winBody(winTenant, "75", "")
 			if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
 				t.Fatalf("next write: %v", err)
@@ -712,18 +745,12 @@ func TestGitCommitOnto_NotPublishedRestoreFails_MarkerKept(t *testing.T) {
 			if got := gitRevParse(t, dir, "HEAD~1"); got != base {
 				t.Errorf("HEAD~1 = %s, want the base %s", got, base)
 			}
-			if got := winServing(t, dir, winTenant); got != next {
-				t.Errorf("serving file = %q", got)
-			}
-			if markerExists(t, w) {
-				t.Error("publish marker left behind")
-			}
 		})
 	}
 }
 
-// A conflict (HEAD moved outside while the write ran) is not published;
-// its serving file is put back by restoreFromHEAD, so no marker is left.
+// A conflict (HEAD moved outside while the write ran) is not published:
+// the serving file was never written, so no marker is left.
 func TestGitCommitOnto_ConflictLeavesNoMarker(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
@@ -737,25 +764,95 @@ func TestGitCommitOnto_ConflictLeavesNoMarker(t *testing.T) {
 		t.Errorf("serving file = %q, want the old bytes", got)
 	}
 	if markerExists(t, w) {
-		t.Error("publish marker left behind a conflict whose serving file is back")
+		t.Error("publish marker left behind a conflict")
+	}
+}
+
+// ⛔ The serving file never holds what no commit holds (G-C3): a reader at
+// the last moment before the ref update — an exporter scan, a GET that
+// takes no lock — sees the old bytes, whether the compare-and-swap then
+// fails or succeeds; the new bytes appear only once HEAD holds them.
+// Before, the file was written ahead of the commit, and a write refused at
+// the compare-and-swap had served content that was never committed.
+func TestDirectWrite_ServingFileNeverHoldsUncommittedContent(t *testing.T) {
+	t.Parallel()
+	oldBody := winBody(winTenant, "60", "")
+	body := winBody(winTenant, "90", "")
+	for _, conflict := range []bool{true, false} {
+		dir := winRepo(t)
+		w := newTestWriter(dir, dir)
+		var seen string
+		w.beforeCASAdvance = func() {
+			seen = winServing(t, dir, winTenant)
+			if conflict {
+				outsideCommit(t, dir, "landed in the window")
+			}
+		}
+		_, err := w.Write(context.Background(), winTenant, "alice@example.com", body)
+		if conflict != errors.Is(err, ErrConflict) || (!conflict && err != nil) {
+			t.Fatalf("conflict=%v: err = %v", conflict, err)
+		}
+		if seen != oldBody {
+			t.Errorf("conflict=%v: a reader before the ref update saw %q, want the committed %q", conflict, seen, oldBody)
+		}
+		want := oldBody
+		if !conflict {
+			want = body
+		}
+		if got := winServing(t, dir, winTenant); got != want {
+			t.Errorf("conflict=%v: serving file = %q, want %q", conflict, got, want)
+		}
+	}
+}
+
+// A published write whose serving file cannot be written afterwards is a
+// success (HEAD holds it); the marker stays, and the next write's recovery
+// brings the file up to the branch. Before, the file was written first and
+// its failure was the write's ("write file").
+func TestDirectWrite_ServingSyncFailsAfterPublish(t *testing.T) {
+	t.Parallel()
+	dir := winRepo(t)
+	w := newTestWriter(dir, dir)
+	w.writeTenantFile = func(string, []byte, os.FileMode) error { return errors.New("injected") }
+	body := winBody(winTenant, "90", "")
+	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", body); err != nil {
+		t.Fatalf("err = %v, want nil: the write is published", err)
+	}
+	if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != body {
+		t.Fatalf("HEAD holds %q", got)
+	}
+	if got := winServing(t, dir, winTenant); got != winBody(winTenant, "60", "") {
+		t.Fatalf("serving file = %q: the fault did not fire", got)
+	}
+	if !markerExists(t, w) {
+		t.Fatal("publish marker dropped: nothing brings the serving file up")
+	}
+	w.writeTenantFile = nil
+	if err := w.RecoverBatchPublish(); err != nil {
+		t.Fatalf("RecoverBatchPublish: %v", err)
+	}
+	if got := winServing(t, dir, winTenant); got != body {
+		t.Errorf("serving file = %q after recovery", got)
+	}
+	if st := gitT(t, dir, "status", "--porcelain"); st != "" {
+		t.Errorf("git status after recovery: %q", st)
+	}
+	if markerExists(t, w) {
+		t.Error("publish marker still present after recovery")
 	}
 }
 
 // commitTreeFailingGit is a git stub whose `commit-tree` exits 1 — a
-// failure before the write has a commit — after which every command naming
-// HEAD exits 1 too, so commitFileChange's restoreFromHEAD fails.
+// failure before the write has a commit.
 func commitTreeFailingGit(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("sh stub; run on Linux")
 	}
-	d := t.TempDir()
-	flag := filepath.Join(d, "failed")
-	stub := filepath.Join(d, "git")
+	stub := filepath.Join(t.TempDir(), "git")
 	script := "#!/bin/sh\n" +
 		"case \"$*\" in\n" +
-		"  *commit-tree*) touch '" + flag + "'; exit 1 ;;\n" +
-		"  *HEAD*) [ -e '" + flag + "' ] && exit 1 ;;\n" +
+		"  *commit-tree*) exit 1 ;;\n" +
 		"esac\n" +
 		"exec git \"$@\"\n"
 	if err := testutil.WriteExecutable(stub, []byte(script), 0o755); err != nil {
@@ -764,48 +861,30 @@ func commitTreeFailingGit(t *testing.T) string {
 	return stub
 }
 
-// The marker's lifetime starts at the serving-file write, not at
-// commit-tree (#3173): a write that fails before it has a commit, and
-// whose restoreFromHEAD fails as well, leaves a commit-less marker; the
-// next write's recovery puts the file back (index untouched) — no
-// TENANT_FILE_DIRTY.
-func TestCommitFileChange_FailsBeforeCommit_RestoreFails_MarkerRecovers(t *testing.T) {
+// A write that fails before it has a commit has touched nothing: the
+// serving file and the index are as they were, no marker is written, and
+// the next write goes through.
+func TestCommitFileChange_FailsBeforeCommit_LeavesNothing(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	w.gitBinary = commitTreeFailingGit(t)
 	base := gitRevParse(t, dir, "HEAD")
-	body := winBody(winTenant, "90", "")
-	_, err := w.Write(context.Background(), winTenant, "alice@example.com", body)
+	indexBefore := gitT(t, dir, "ls-files", "-s", "--", winTenant+".yaml")
+	_, err := w.Write(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""))
 	if err == nil || OutcomeOf(err) != WriteNotCommitted {
 		t.Fatalf("err = %v, want a not-committed error", err)
 	}
-	if got := winServing(t, dir, winTenant); got != body {
-		t.Fatalf("serving file = %q: restoreFromHEAD did not fail as meant", got)
-	}
-	p, _ := w.publishMarkerPath()
-	raw, rerr := os.ReadFile(p)
-	if rerr != nil {
-		t.Fatalf("publish marker missing although the serving file holds an uncommitted write: %v", rerr)
-	}
-	if first, _, _ := strings.Cut(string(raw), "\n"); first != markerNoCommit+" "+markerServingWritten {
-		t.Errorf("marker first line = %q, want the commit-less form", first)
-	}
-	indexBefore := gitT(t, dir, "ls-files", "-s", "--", winTenant+".yaml")
-
-	w.gitBinary = "git"
-	if err := w.RecoverBatchPublish(); err != nil {
-		t.Fatalf("RecoverBatchPublish: %v", err)
-	}
 	if got := winServing(t, dir, winTenant); got != winBody(winTenant, "60", "") {
-		t.Errorf("serving file = %q after recovery, want HEAD's", got)
+		t.Errorf("serving file = %q, want the old bytes", got)
 	}
 	if got := gitT(t, dir, "ls-files", "-s", "--", winTenant+".yaml"); got != indexBefore {
-		t.Errorf("index entry %q changed by recovery (was %q): a commit-less marker must not touch it", got, indexBefore)
+		t.Errorf("index entry %q, was %q", got, indexBefore)
 	}
 	if markerExists(t, w) {
-		t.Error("publish marker still present after recovery")
+		t.Error("publish marker written by a write that never had a commit")
 	}
+	w.gitBinary = "git"
 	next := winBody(winTenant, "75", "")
 	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
 		t.Fatalf("next write: %v", err)
@@ -813,35 +892,77 @@ func TestCommitFileChange_FailsBeforeCommit_RestoreFails_MarkerRecovers(t *testi
 	if got := gitRevParse(t, dir, "HEAD~1"); got != base {
 		t.Errorf("HEAD~1 = %s, want the base %s", got, base)
 	}
-	if markerExists(t, w) {
-		t.Error("publish marker left behind a successful write")
-	}
 }
 
-// Same failure, recovered by the next write itself (lockTreeRecovered).
-func TestCommitFileChange_FailsBeforeCommit_NextWriteRecovers(t *testing.T) {
+// Markers an older version wrote for a single-tenant write that wrote the
+// serving file before its commit can be on the volume at upgrade. Recovery
+// still reads them: when not published, the serving file is put back as
+// HEAD has it (else the tenant stays TENANT_FILE_DIRTY), and an index
+// entry still naming the unpublished blob is reset; published, the paths
+// are brought up to the branch. The next write then goes through.
+func TestRecoverPublish_LegacySingleTenantMarkers(t *testing.T) {
 	t.Parallel()
-	dir := winRepo(t)
-	w := newTestWriter(dir, dir)
-	w.gitBinary = commitTreeFailingGit(t)
-	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", "")); err == nil {
-		t.Fatal("first write succeeded: the fault did not fire")
-	}
-	w.gitBinary = "git"
-	next := winBody(winTenant, "75", "")
-	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
-		t.Fatalf("next write: %v", err)
-	}
-	if got := winServing(t, dir, winTenant); got != next {
-		t.Errorf("serving file = %q", got)
-	}
-	if markerExists(t, w) {
-		t.Error("publish marker left behind")
+	oldBody := winBody(winTenant, "60", "")
+	body := winBody(winTenant, "90", "")
+	for _, tc := range []struct {
+		name string
+		// state leaves the repository as the older version did, and
+		// returns the marker's first line.
+		state func(t *testing.T, dir string) string
+		want  string
+	}{
+		{"no commit", func(t *testing.T, dir string) string {
+			winOutsideEdit(t, dir, winTenant, body) // the file written, never staged
+			return "- serving-written"
+		}, oldBody},
+		{"commit not published", func(t *testing.T, dir string) string {
+			winOutsideEdit(t, dir, winTenant, body)
+			gitT(t, dir, "commit", "-q", "-am", "unpublished")
+			c := gitRevParse(t, dir, "HEAD")
+			gitT(t, dir, "reset", "-q", "--soft", "HEAD~1") // index synced, HEAD not moved
+			return c + " serving-written"
+		}, oldBody},
+		{"commit published", func(t *testing.T, dir string) string {
+			winOutsideEdit(t, dir, winTenant, body)
+			gitT(t, dir, "commit", "-q", "-am", "published")
+			winOutsideEdit(t, dir, winTenant, oldBody) // the worktree behind
+			return gitRevParse(t, dir, "HEAD") + " serving-written"
+		}, body},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := winRepo(t)
+			w := newTestWriter(dir, dir)
+			first := tc.state(t, dir)
+			p, err := w.publishMarkerPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(first+"\n"+winTenant+".yaml\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.RecoverBatchPublish(); err != nil {
+				t.Fatalf("RecoverBatchPublish: %v", err)
+			}
+			if markerExists(t, w) {
+				t.Error("publish marker still present after recovery")
+			}
+			if got := winServing(t, dir, winTenant); got != tc.want {
+				t.Errorf("serving file = %q, want %q", got, tc.want)
+			}
+			if st := gitT(t, dir, "status", "--porcelain"); st != "" {
+				t.Errorf("git status after recovery: %q", st)
+			}
+			next := winBody(winTenant, "75", "")
+			if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
+				t.Fatalf("next write: %v", err)
+			}
+		})
 	}
 }
 
 // A successful write, and a write git finds unchanged (committed=false in
-// commitFileChange: the file was written, but equals HEAD), leave no marker.
+// commitFileChange), leave no marker.
 func TestCommitFileChange_SuccessAndNoChangeLeaveNoMarker(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
@@ -871,9 +992,47 @@ func TestCommitFileChange_SuccessAndNoChangeLeaveNoMarker(t *testing.T) {
 	}
 }
 
-// A not-published write whose serving file restoreFromHEAD put back, but
-// whose index entry unsyncIndexEntry could not put back: the file is clean,
-// the index is not, so the marker stays and recovery resets the entry.
+// A no-change write whose bytes differ from the serving file only as
+// .gitattributes allows (an LF body over an `eol=crlf` CRLF checkout of the
+// same LF blob) is a success with no commit, and leaves the serving file
+// holding the body — the committed blob's own bytes. When HEAD moved off
+// the judged base meanwhile, it is ErrConflict and nothing is written.
+func TestCommitFileChange_NoChangeOverANormalisedCheckout(t *testing.T) {
+	t.Parallel()
+	lf := winBody(winTenant, "60", "")
+	for _, moved := range []bool{false, true} {
+		dir, crlf := winCRLFRepo(t)
+		w := newTestWriter(dir, dir)
+		base := gitRevParse(t, dir, "HEAD")
+		if moved {
+			outsideCommit(t, dir, "landed meanwhile")
+		}
+		if err := w.lockTreeRecovered(); err != nil {
+			t.Fatal(err)
+		}
+		err := w.commitFileChange(filepath.Join(dir, winTenant+".yaml"), winTenant, "alice@example.com", []byte(lf), nil, base)
+		w.unlockTree()
+		want := lf
+		if moved {
+			want = crlf
+			if !errors.Is(err, ErrConflict) {
+				t.Errorf("moved: err = %v, want ErrConflict", err)
+			}
+		} else if err != nil {
+			t.Errorf("err = %v", err)
+		}
+		if got := winServing(t, dir, winTenant); got != want {
+			t.Errorf("moved=%v: serving file = %q, want %q", moved, got, want)
+		}
+		if markerExists(t, w) {
+			t.Errorf("moved=%v: marker left behind", moved)
+		}
+	}
+}
+
+// A not-published write whose index entry unsyncIndexEntry could not put
+// back: the serving file was never written, the index is not clean, so the
+// marker stays and recovery resets the entry.
 func TestGitCommitOnto_NotPublishedIndexNotPutBack_MarkerKept(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
@@ -884,7 +1043,7 @@ func TestGitCommitOnto_NotPublishedIndexNotPutBack_MarkerKept(t *testing.T) {
 		t.Fatalf("err = %v, want a not-committed error", err)
 	}
 	if got := winServing(t, dir, winTenant); got != winBody(winTenant, "60", "") {
-		t.Fatalf("serving file = %q: restoreFromHEAD did not succeed as meant", got)
+		t.Fatalf("serving file = %q, want the old bytes", got)
 	}
 	if st := gitT(t, dir, "status", "--porcelain", "--", winTenant+".yaml"); st == "" {
 		t.Fatal("index clean: the update-index fault did not fire")
@@ -899,5 +1058,137 @@ func TestGitCommitOnto_NotPublishedIndexNotPutBack_MarkerKept(t *testing.T) {
 	}
 	if markerExists(t, w) {
 		t.Error("publish marker left behind")
+	}
+}
+
+// A legacy marker's path that HEAD holds as a symbolic link — a dangling
+// one — comes back as that link, not as a regular file holding its target
+// (which git would report modified, leaving the tenant TENANT_FILE_DIRTY);
+// a path HEAD does not have is removed, a link there as well, not what it
+// points to.
+func TestRecoverPublish_LegacyMarkerKeepsASymlinkAndRemovesWhatHEADLacks(t *testing.T) {
+	t.Parallel()
+	const linkTarget = "../shared/missing.yaml" // never created: dangling
+	for _, published := range []bool{false, true} {
+		name := "no commit"
+		if published {
+			name = "commit not published"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, conf := symRepo(t)
+			link := filepath.Join(conf, "tn-link.yaml")
+			symLink(t, linkTarget, link)
+			keep := filepath.Join(repo, "shared", "keep.yaml")
+			symWrite(t, keep, symBody("tn-keep", "warning"))
+			gitT(t, repo, "add", "-A")
+			gitT(t, repo, "commit", "-q", "-m", "seed")
+			head := gitRevParse(t, repo, "HEAD")
+
+			// What the older version left: the link replaced by a regular
+			// file, and a new tenant file HEAD has no entry for (here a link
+			// pointing at a file that must survive).
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			symWrite(t, link, symBody("tn-link", "critical"))
+			fresh := filepath.Join(conf, "tn-new.yaml")
+			symLink(t, filepath.Join("..", "shared", "keep.yaml"), fresh)
+			first := "- serving-written"
+			if published {
+				gitT(t, repo, "add", "--", "conf.d/tn-link.yaml", "conf.d/tn-new.yaml")
+				gitT(t, repo, "commit", "-q", "-m", "unpublished")
+				first = gitRevParse(t, repo, "HEAD") + " serving-written"
+				gitT(t, repo, "reset", "-q", "--soft", head) // index synced, HEAD not moved
+			}
+
+			w := newTestWriter(conf, repo)
+			p, err := w.publishMarkerPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(first+"\nconf.d/tn-link.yaml\nconf.d/tn-new.yaml\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.RecoverBatchPublish(); err != nil {
+				t.Fatalf("RecoverBatchPublish: %v", err)
+			}
+			if markerExists(t, w) {
+				t.Error("publish marker still present after recovery")
+			}
+			if got, err := os.Readlink(link); err != nil || got != linkTarget {
+				t.Errorf("tn-link.yaml: Readlink = %q, %v; want the link to %q back", got, err, linkTarget)
+			}
+			if _, err := os.Lstat(fresh); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("tn-new.yaml: Lstat err = %v, want removed (HEAD has no such path)", err)
+			}
+			if got, err := os.ReadFile(keep); err != nil || string(got) != symBody("tn-keep", "warning") {
+				t.Errorf("the removed link's target = %q, %v; want it untouched", got, err)
+			}
+			if st := gitT(t, repo, "status", "--porcelain"); st != "" {
+				t.Errorf("git status after recovery: %q", st)
+			}
+		})
+	}
+}
+
+// HEAD moved outside tenant-api between the index sync and the
+// compare-and-swap onto a commit that holds the written blob (an outside
+// `git commit` took the synced real index): the write still answers
+// ErrConflict, but the serving file is brought up to HEAD — a later read
+// sees what HEAD holds and the next write is not TENANT_FILE_DIRTY. An
+// operator's edit of the serving file in the same window is kept.
+func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *testing.T) {
+	t.Parallel()
+	oldBody := winBody(winTenant, "60", "")
+	body := winBody(winTenant, "90", "")
+	operator := winBody(winTenant, "77", "")
+	for _, edited := range []bool{false, true} {
+		name := "serving file untouched"
+		if edited {
+			name = "serving file edited by an operator"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := winRepo(t)
+			w := newTestWriter(dir, dir)
+			w.beforeCASAdvance = func() {
+				gitT(t, dir, "commit", "-q", "-m", "outside commit of the synced index")
+				if edited {
+					winOutsideEdit(t, dir, winTenant, operator)
+				}
+			}
+			_, err := w.Write(context.Background(), winTenant, "alice@example.com", body)
+			if !errors.Is(err, ErrConflict) {
+				t.Fatalf("err = %v, want ErrConflict", err)
+			}
+			if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != body {
+				t.Fatalf("fixture: HEAD holds %q, want the written blob", got)
+			}
+			if markerExists(t, w) {
+				t.Error("publish marker left behind")
+			}
+			if edited {
+				if got := winServing(t, dir, winTenant); got != operator {
+					t.Errorf("serving file = %q, want the operator's edit kept", got)
+				}
+				return
+			}
+			got, ok, err := w.PreviewCurrent(winTenant)
+			if err != nil || !ok || string(got) != body {
+				t.Errorf("read after the conflict = %q, %v, %v; want HEAD's %q (was %q)", got, ok, err, body, oldBody)
+			}
+			if st := gitT(t, dir, "status", "--porcelain"); st != "" {
+				t.Errorf("git status = %q, want clean", st)
+			}
+			w.beforeCASAdvance = nil
+			next := winBody(winTenant, "75", "")
+			if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
+				t.Fatalf("next write: %v (want committed, not TENANT_FILE_DIRTY)", err)
+			}
+			if got := winServing(t, dir, winTenant); got != next {
+				t.Errorf("serving file after the next write = %q", got)
+			}
+		})
 	}
 }

@@ -368,20 +368,6 @@ func main() {
 	slog.Info("identity headers from the oauth2-proxy config", "config", *oauth2ProxyConfig,
 		"email", proxyIdentity.EmailHeader, "groups", proxyIdentity.GroupsHeader, "claims", formatClaimHeaders(claimHeaders))
 
-	rbacMgr, err := rbac.NewManager(*rbacPath, claimHeaders)
-	if err != nil {
-		log.Fatalf("FATAL: rbac init: %v", err)
-	}
-	if len(rbacMgr.Get().Groups) == 0 {
-		slog.Warn("_rbac.yaml is absent or has no rules: every request is denied (ADR-027 §7: there is no open mode)")
-	}
-
-	// ADR-027 §7: every scope axis (metadata read, metadata write, org) is
-	// enforced; there is no shadow mode. The recorder is wired unconditionally
-	// so tenant_api_scope_denied_total is always present (0-series) and counts
-	// decisions a scope axis denied.
-	rbacMgr.SetScopeAuditor(handler.NewScopeDeniedRecorder())
-
 	// v2.6.0: WebSocket/SSE hub for real-time config change notifications.
 	// #143: per-client liveness (heartbeat + per-write deadline) from TA_SSE_* env.
 	eventHub := ws.NewHubWithConfig(ws.Config{
@@ -411,34 +397,24 @@ func main() {
 	writer.SetValidator(generatorGate)
 	handler.SetGeneratorSource(generatorGate)
 	slog.Info("generator container configured (ADR-036 §3)", "socket", *generatorSocket, "deploy_policy", *deployPolicy)
-	// #2900: a batch runs in a staging worktree; one a killed process left
-	// behind is removed here, before serving and outside the writer lock. A
-	// publish the process was killed in (branch advanced, worktree not yet)
-	// is finished first: the worktree is brought up to the branch. #3173: a
-	// direct write whose outcome was unknown is settled here too.
-	if err := writer.RecoverBatchPublish(); err != nil {
-		slog.Warn("could not finish an interrupted publish", "error", err)
+	// #4967: the serving tree is settled (an interrupted publish finished, a
+	// stranded PR branch left) BEFORE _rbac.yaml is loaded: --rbac may name a
+	// file tracked in that tree, and loading it first would serve the policy
+	// of the old branch until the first watcher poll.
+	rbacMgr, err := settleTreeThenLoadRBAC(writer, *configDir, *gitDir, *rbacPath, claimHeaders)
+	if err != nil {
+		log.Fatalf("FATAL: rbac init: %v", err)
 	}
-	if err := writer.PruneBatchWorktrees(); err != nil {
-		slog.Warn("could not prune leftover batch worktrees", "error", err)
+	if len(rbacMgr.Get().Groups) == 0 {
+		slog.Warn("_rbac.yaml is absent or has no rules: every request is denied (ADR-027 §7: there is no open mode)")
 	}
-	// #1535: a direct write's temporary commit index a killed process left
-	// in the git dir — before serving, outside the writer lock, likewise.
-	if err := writer.PruneCommitIndexes(); err != nil {
-		slog.Warn("could not prune leftover temporary commit indexes", "error", err)
-	}
-	// #1070: writeFileAtomic's temp files a killed process left beside the
-	// files it was replacing — conf.d on a PVC keeps them across restarts.
-	if err := writer.PruneAtomicTemps(); err != nil {
-		slog.Warn("could not prune leftover temp files of interrupted writes", "error", err)
-	}
-	// #1535 item 6: every tenant write samples HEAD before it reads or
-	// judges anything, so without a readable HEAD every write fails with
-	// 500 — say so once at startup rather than only per request.
-	if err := writer.CheckHEAD(); err != nil {
-		slog.Warn("config dir has no readable git HEAD: every tenant write will fail with an internal error until it is a git repository with a commit",
-			"config_dir", *configDir, "git_dir", *gitDir, "error", err)
-	}
+
+	// ADR-027 §7: every scope axis (metadata read, metadata write, org) is
+	// enforced; there is no shadow mode. The recorder is wired unconditionally
+	// so tenant_api_scope_denied_total is always present (0-series) and counts
+	// decisions a scope axis denied.
+	rbacMgr.SetScopeAuditor(handler.NewScopeDeniedRecorder())
+
 	// v2.6.0: Register callback for real-time event broadcasting. #3123: the
 	// event is addressed to its tenant; EventStream delivers it only to
 	// subscribers who may read that tenant.
@@ -1134,4 +1110,57 @@ func wireConfigReloadObserver(obs configwatcher.ReloadObserver,
 	federationPolicyMgr.SetReloadObserver(obs)
 	groupMgr.SetReloadObserver(obs)
 	viewMgr.SetReloadObserver(obs)
+}
+
+// startupTree is the part of *gitops.Writer settleTreeThenLoadRBAC drives.
+type startupTree interface {
+	RecoverBatchPublish() error
+	LeavePRBranch() error
+	PruneBatchWorktrees() error
+	PruneCommitIndexes() error
+	PruneAtomicTemps() error
+	CheckHEAD() error
+}
+
+// settleTreeThenLoadRBAC runs the startup settling of the serving tree and
+// only then loads the RBAC policy (#4967): a --rbac path inside that tree
+// must be read as the base branch has it, not as an interrupted publish or
+// a stranded PR branch left it. Every settling step only warns on failure;
+// an RBAC load error is returned.
+func settleTreeThenLoadRBAC(writer startupTree, configDir, gitDir, rbacPath string, claimHeaders map[string]string) (*rbac.Manager, error) {
+	// #2900: a batch runs in a staging worktree; one a killed process left
+	// behind is removed here, before serving and outside the writer lock. A
+	// publish the process was killed in (branch advanced, worktree not yet)
+	// is finished first: the worktree is brought up to the branch. #3173: a
+	// direct write whose outcome was unknown is settled here too.
+	if err := writer.RecoverBatchPublish(); err != nil {
+		slog.Warn("could not finish an interrupted publish", "error", err)
+	}
+	// #1723: a serving tree a PR branch was left checked out in (by a
+	// version that wrote PR branches there) goes back on base once; on
+	// failure the first direct write tries again and refuses itself.
+	if err := writer.LeavePRBranch(); err != nil {
+		slog.Warn("could not return the config worktree from a PR branch to base", "error", err)
+	}
+	if err := writer.PruneBatchWorktrees(); err != nil {
+		slog.Warn("could not prune leftover batch worktrees", "error", err)
+	}
+	// #1535: a direct write's temporary commit index a killed process left
+	// in the git dir — before serving, outside the writer lock, likewise.
+	if err := writer.PruneCommitIndexes(); err != nil {
+		slog.Warn("could not prune leftover temporary commit indexes", "error", err)
+	}
+	// #1070: writeFileAtomic's temp files a killed process left beside the
+	// files it was replacing — conf.d on a PVC keeps them across restarts.
+	if err := writer.PruneAtomicTemps(); err != nil {
+		slog.Warn("could not prune leftover temp files of interrupted writes", "error", err)
+	}
+	// #1535 item 6: every tenant write samples HEAD before it reads or
+	// judges anything, so without a readable HEAD every write fails with
+	// 500 — say so once at startup rather than only per request.
+	if err := writer.CheckHEAD(); err != nil {
+		slog.Warn("config dir has no readable git HEAD: every tenant write will fail with an internal error until it is a git repository with a commit",
+			"config_dir", configDir, "git_dir", gitDir, "error", err)
+	}
+	return rbac.NewManager(rbacPath, claimHeaders)
 }

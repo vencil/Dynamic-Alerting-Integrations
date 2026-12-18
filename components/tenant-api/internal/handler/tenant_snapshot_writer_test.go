@@ -24,6 +24,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
+	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -318,29 +319,20 @@ func TestWireTenantSnapshots_NoSnapshotDuringAPushIsUnknown(t *testing.T) {
 	}
 }
 
-// Q4: a PR write whose return to base fails leaves the unmerged proposal
-// checked out after the lock is released. That tree must never be derived
-// from or cached. The failure is injected by holding the clone's index.lock
-// from the origin's pre-receive hook, so the post-push `reset --hard` fails.
+// Q4: a tree off base — a PR branch checked out in the serving tree, as an
+// older version's PR write left it when its way back failed, or an
+// operator's checkout — holds the unmerged proposal. That tree must never be
+// derived from or cached.
 func TestWireTenantSnapshots_TreeOffBaseIsNeverDerived(t *testing.T) {
 	t.Parallel()
-	work, bare := snapshotRepo(t)
-	lock := filepath.Join(work, ".git", "index.lock")
-	t.Cleanup(func() { _ = os.Remove(lock) })
+	work, _ := snapshotRepo(t)
+	gitIn(t, work, "checkout", "-b", platform.BranchPrefix+snapTenant+"/20260101-000000")
+	if err := os.WriteFile(filepath.Join(work, snapTenant+".yaml"), []byte(snapSilentYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, work, "commit", "-am", "proposal")
 	w := gitopstest.NewWriter(work, work)
 	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
-
-	done := startHeldPR(t, w, bare, "touch '"+lock+"'\n")
-	// #2070: the write now FAILS when both return-to-base attempts do (it used
-	// to warn and report success); the tree is still left off base, which is
-	// the state this test needs.
-	if err := <-done; !errors.Is(err, gitops.ErrBaseRestore) {
-		t.Fatalf("WritePR error = %v, want ErrBaseRestore", err)
-	}
-	out, _ := exec.Command("git", "-C", work, "symbolic-ref", "--short", "HEAD").Output()
-	if string(out) == "main\n" {
-		t.Fatalf("precondition: the injected reset failure should leave the tree off base")
-	}
 
 	for i := 0; i < 2; i++ { // twice: the off-base answer must not be cached either
 		got := listRaw(t, d)[snapTenant]

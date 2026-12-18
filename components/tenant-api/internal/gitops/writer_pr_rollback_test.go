@@ -132,24 +132,12 @@ func TestWritePRBatch_WriteFileFailureRollsBack(t *testing.T) {
 	assertCleanOnBase(t, repo, "main", "tenant-api/batch/")
 }
 
-// TestWritePR_CommitFailureRollsBack: the IN-REPO commit-failure arm — the
-// file write AND `git add` both succeed inside the repo, then the commit
+// TestWritePR_CommitFailureRollsBack: the commit-failure arm — the file
+// write AND `git add` both succeed in the staging worktree, then the commit
 // itself fails (empty author identity → git's "empty ident name" refusal,
-// which overrides repo-local config via the inline `-c user.name=`).
-//
-// Measured behavior this pins: the rollback IS fully clean here. gitCommitPaths'
-// `git add` runs before the failure, so the new file is STAGED — and
-// checkoutBaseClean's `reset --hard` removes staged-but-uncommitted files
-// from the working tree along with the index. The residue seam therefore
-// does NOT open on this in-process path.
-//
-// KNOWN SEAM (not exercisable in-process, documented for the record): a
-// process crash BETWEEN os.WriteFile and gitCommitPaths' `git add` leaves the
-// new file UNTRACKED — checkoutBaseClean has no `git clean`, so the next
-// write's re-anchor keeps it, and GET handlers (which read configDir
-// directly) can serve the residue of a write that never committed. Closing
-// it would need a `git clean` scoped to *.yaml in checkoutBaseClean — a
-// production decision, out of scope for this test-only pass.
+// which overrides repo-local config via the inline `-c user.name=`). The
+// staging worktree and the branch are removed; the serving tree was never
+// written, so it stays clean on base.
 func TestWritePR_CommitFailureRollsBack(t *testing.T) {
 	repo := initRepoOnMain(t)
 	w := newTestWriter(repo, repo)
@@ -161,13 +149,9 @@ func TestWritePR_CommitFailureRollsBack(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected WritePR to fail when the commit ident is empty, got nil")
 	}
-	if !strings.Contains(err.Error(), "git commit on branch") {
-		t.Errorf("error = %q, want the 'git commit on branch' failure semantics", err.Error())
+	if !strings.Contains(err.Error(), "commit on branch") {
+		t.Errorf("error = %q, want the 'commit on branch' failure semantics", err.Error())
 	}
-	// Full rollback contract, including a clean working tree: the staged
-	// file dies with the `reset --hard`. If this ever reports a dirty tree,
-	// the add-before-commit ordering (or the reset) changed — re-audit the
-	// crash-window seam note above alongside it.
 	assertCleanOnBase(t, repo, "main", "tenant-api/")
 }
 
@@ -183,10 +167,10 @@ func TestWritePRBatch_EmptyOps(t *testing.T) {
 	}
 }
 
-// TestWritePRBatch_SecondOpMergeFailureRollsBack: op 1 commits on the batch
-// branch, then op 2's merge fails UNDER THE LOCK (it passed pre-flight) — the
-// per-op rollback must drop the whole branch including op 1's commit, leave
-// the base untouched, and propagate the failure.
+// TestWritePRBatch_SecondOpMergeFailureRollsBack: op 1 is written on the
+// batch branch's staging tree, then op 2's merge fails under the lock — the
+// batch must drop the whole branch including op 1's change, leave the base
+// untouched, and propagate the failure.
 func TestWritePRBatch_SecondOpMergeFailureRollsBack(t *testing.T) {
 	dir := seedTenantRepo(t) // main: db-a.yaml + _defaults.yaml
 	w := newTestWriter(dir, dir)
@@ -195,16 +179,9 @@ func TestWritePRBatch_SecondOpMergeFailureRollsBack(t *testing.T) {
 	okMerge := func(existing []byte) (string, error) {
 		return string(existing) + "    _silent_mode: warning\n", nil
 	}
-	// Passes the pre-flight pass (call 1), fails under the lock (call 2) —
-	// e.g. the on-disk state changed shape between the two reads.
 	sentinel := errors.New("op2 merge blew up under the lock")
-	calls := 0
 	flakyMerge := func(existing []byte) (string, error) {
-		calls++
-		if calls >= 2 {
-			return "", sentinel
-		}
-		return "tenants:\n  db-b:\n    _silent_mode: \"warning\"\n", nil
+		return "", sentinel
 	}
 
 	_, err := w.WritePRBatch(context.Background(), []PRBatchOp{

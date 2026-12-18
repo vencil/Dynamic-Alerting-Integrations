@@ -65,7 +65,6 @@ func TestLogValuer_GitopsTypesLogNoText(t *testing.T) {
 // never hold what the generator, da-guard or a tenant's file said — each
 // with why. Every other error type must implement slog.LogValuer.
 var gitopsErrorTypesWithoutGeneratorText = map[string]string{
-	"BaseRestoreError":         "a branch name, a count and git's own error from restoring the base",
 	"BatchCommittedError":      "the commit id and git's own error after the commit was made",
 	"GitDriverError":           "the git config keys and scopes found (their values are never formatted)",
 	"GitManagedError":          "a tenant id and a fixed reason word",

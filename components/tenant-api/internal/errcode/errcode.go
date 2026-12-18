@@ -94,10 +94,6 @@ const (
 	// the problem is in the operator's config, and the text says what is
 	// wrong.
 	ConfigDecode Code = "CONFIG_DECODE_ERROR"
-	// BaseRestoreFailed marks a 500 from a PR-mode write whose worktree
-	// could not return to the base branch (#2070). Its text names the branch
-	// and whether it was pushed, so it is not INTERNAL_ERROR (#1700).
-	BaseRestoreFailed Code = "BASE_RESTORE_FAILED"
 	// StateFull marks an HTTP 507: the write would push tenant-api's state
 	// store past its size budget (#2856). Retrying does not help.
 	StateFull Code = "STATE_FULL"
@@ -155,7 +151,8 @@ const (
 	// off and retry.
 	WriteOverloaded Code = "WRITE_OVERLOADED"
 	// TreeNotOnBase marks an HTTP 503 from a direct commit that found the
-	// config worktree on a PR feature branch a failed PR-mode write left behind
+	// config worktree on a PR feature branch an older version's failed
+	// PR-mode write left behind and startup could not return to base
 	// (#1723, gitops.ErrTreeNotOnBase). The write is refused whether or not the
 	// tree could be returned to base, because the request was prepared on the
 	// branch. Nothing was committed or pushed, so a retry is safe — and once
@@ -429,7 +426,6 @@ var codeTable = []codeRow{
 	{CandidateInvalid, RemedyFixRequest},
 	{Internal, RemedyOperator},
 	{ConfigDecode, RemedyFixInRepo},
-	{BaseRestoreFailed, RemedyOperator},
 	{StateFull, RemedyOperator},
 	{StateReloadFailed, RemedyRefresh},
 	{GroupIDUnavailable, RemedyChooseOther},

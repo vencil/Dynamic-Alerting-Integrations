@@ -9,7 +9,7 @@ lang: en
 
 > **Language / 語言：** **English (Current)** | [中文](./011-pr-based-write-back.md)
 
-**Decision in brief**: besides committing directly, tenant-api offers an "open a PR" write-back mode, chosen at deployment time with `--write-mode` (or the `TA_WRITE_MODE` environment variable); the default is still a direct commit. In PR mode every write of tenant configuration creates a new branch, commits, pushes, and then opens a PR on GitHub or an MR on GitLab; the configuration only takes effect once the PR is merged. Between single writes, a tenant can have at most one pending PR at a time (batch writes are not covered; see the known limitations).
+**Decision in brief**: besides committing directly, tenant-api offers an "open a PR" write-back mode, chosen at deployment time with `--write-mode` (or the `TA_WRITE_MODE` environment variable); the default is still a direct commit. In PR mode every write of tenant configuration creates a new branch from the freshest base in a temporary git worktree, commits, pushes, and then opens a PR on GitHub or an MR on GitLab, while the serving working tree stays on base; the configuration only takes effect once the PR is merged. Between single writes, a tenant can have at most one pending PR at a time (batch writes are not covered; see the known limitations).
 
 ## Status
 
@@ -22,6 +22,8 @@ lang: en
 2026-10-11: groups (`_groups.yaml`), saved views (`_views.yaml`), the federation whitelist and subsets, and the AccountID registry moved out of conf.d/ into tenant-api's state store (the `tenant-api-state` ConfigMap on Kubernetes); their writes produce no commit and open no PR ([#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)). "Known limitations" and "Why not split `_groups.yaml` into several files?" below are updated to match.
 
 2026-10-20: branch names carry a random suffix after the UTC time, so two writes in the same second no longer collide; a write whose push fails answers 503 `GIT_PUSH_FAILED` and opens no PR ([#1724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1724)). The examples and "Known limitations" below are updated to match.
+
+2026-12-18: a single write, like a batch write, creates its branch, commits and pushes in a temporary worktree; the serving working tree no longer moves to a PR branch, so there is no longer a 500 for a write that could not return to base. A working tree an older version left on a PR branch is brought back to base once at startup. The decision summary and the known limitations below are updated accordingly.
 
 ## Terms
 
@@ -241,7 +243,7 @@ Group definitions do not go through a PR (see "Known limitations"), and concurre
 
 - **Groups, saved views and federation settings bypass PRs**: group definitions (`_groups.yaml`), saved views (`_views.yaml`), the federation whitelist and subsets, and the AccountID registry are tenant-api's own records, kept in the state store rather than the conf.d/ git tree. They are written directly in every write-back mode, so the four-eyes principle does not cover them; each write is audited by a structured `state_write` log event.
 - **Batch writes do not check for pending PRs**: the "one pending PR per tenant" check runs only for single writes; the PR path of batch writes (`POST /api/v1/tenants/batch`, `POST /api/v1/groups/{id}/batch`) does not perform it, and the branch it creates is named `tenant-api/batch/<UTC time>-<12 random hex digits>`. The single-write check does not see PRs opened by batch writes either: while a batch PR is unmerged, a single write can still open another PR for the same tenant.
-- **A failed push opens no PR, but may leave a branch on origin**: when the branch cannot be pushed to origin (rejected, unreachable, timed out), the write answers 503 `GIT_PUSH_FAILED` with `Retry-After`, opens no PR and deletes the local branch; a retry cuts a new branch. When a push times out after the remote did accept it, origin keeps a `tenant-api/` branch that no PR points to; tenant-api does not clean it up, an operator has to delete it.
+- **A failed push opens no PR, but may leave a branch on origin**: when the branch cannot be pushed to origin (rejected, unreachable, timed out), the write answers 503 `GIT_PUSH_FAILED` with `Retry-After`, opens no PR and deletes the local branch and the temporary worktree; a retry cuts a new branch. When a push times out after the remote did accept it, origin keeps a `tenant-api/` branch that no PR points to; tenant-api does not clean it up, an operator has to delete it.
 - **Single replica only**: the "one pending PR per tenant" check lives in the memory of a single process and is not coordinated across Pods, so more replicas can open duplicate PRs for the same tenant. The Helm chart refuses to render when `replicaCount` is greater than 1.
 
 ## Alternatives considered

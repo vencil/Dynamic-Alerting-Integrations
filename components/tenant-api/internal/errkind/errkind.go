@@ -87,9 +87,6 @@ const (
 	// GitPushFailed: a PR-mode write's feature branch did not reach origin
 	// (#1724).
 	GitPushFailed Kind = "git_push_failed"
-	// BaseRestoreFailed: a PR-mode write's worktree could not return to the
-	// base branch (#2070).
-	BaseRestoreFailed Kind = "base_restore_failed"
 	// TreeNotOnBase: a direct write found the worktree on a PR feature branch
 	// (#1723).
 	TreeNotOnBase Kind = "tree_not_on_base"

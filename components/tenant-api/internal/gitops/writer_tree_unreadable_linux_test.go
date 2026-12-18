@@ -384,13 +384,13 @@ func TestTreeUnreadable_PRModesJudgeTheGitBaseNotTheServingTree(t *testing.T) {
 	}
 }
 
-// #2972 review: the one entry of the serving tree a PR-mode write touches is
-// its own tenant file, which Step 4 replaces there. An untracked FIFO at that
-// path is not on the fresh base, so every verdict passes — and replacing it,
-// then returning to the base, would silently delete it. It is refused as
-// direct mode refuses such a tenant file (TargetUnreadableError,
-// TENANT_CONFIG_NOT_LOADABLE), and left in place; nothing is pushed.
-func TestWritePR_UntrackedNonRegularTargetIsRefusedAndKept(t *testing.T) {
+// An untracked FIFO in the serving tree at the path of the tenant's file is
+// not on the fresh base, and a PR-mode write never writes the serving tree:
+// the write is accepted on the base and pushed, and the FIFO stays where it
+// is. (A write that replaced the tenant file in the serving tree refused
+// this, TENANT_CONFIG_NOT_LOADABLE, since the way back to base would have
+// deleted the entry.)
+func TestWritePR_UntrackedNonRegularServingTargetIsKept(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{"prk-o.yaml": tenantBody("prk-o")})
 	target := filepath.Join(dir, "prk-t.yaml")
 	mkfifoReleased(t, target)
@@ -402,52 +402,15 @@ func TestWritePR_UntrackedNonRegularTargetIsRefusedAndKept(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("blocked")
 	}
-	var te *TargetUnreadableError
-	if !errors.As(err, &te) || !errors.Is(err, confd.ErrNotRegularFile) || te.RelKey != "prk-t.yaml" {
-		t.Fatalf("err = %v, want *TargetUnreadableError (not_regular_file) for prk-t.yaml", err)
+	if err != nil {
+		t.Fatalf("err = %v, want the write accepted on the fresh base", err)
 	}
 	if fi, lerr := os.Lstat(target); lerr != nil || fi.Mode()&os.ModeNamedPipe == 0 {
 		t.Errorf("the FIFO is gone or replaced (err=%v)", lerr)
 	}
-	if b := gitOut(t, dir, "ls-remote", "origin", "refs/heads/tenant-api/*"); b != "" {
-		t.Errorf("a refused write pushed a branch: %s", b)
+	if b := gitOut(t, dir, "ls-remote", "origin", "refs/heads/tenant-api/prk-t/*"); b == "" {
+		t.Error("the accepted write pushed no branch")
 	}
 	// git status does not list a FIFO, so the FIFO staying is checked above.
 	assertCleanOnBase(t, dir, "main", "tenant-api/")
-}
-
-// The tracked check takes conf.d's path literally: with conf.d at
-// `conf[1]`, the glob `conf[1]/prk-t.yaml` would match the tracked
-// `conf1/prk-t.yaml` and pass the untracked FIFO as tracked — and the write
-// would replace it.
-func TestWritePR_UntrackedNonRegularTargetTrackedCheckIsLiteral(t *testing.T) {
-	repo := seedTreeRepo(t, map[string]string{
-		"conf[1]/prk-o.yaml": tenantBody("prk-o"),
-		"conf1/prk-t.yaml":   tenantBody("prk-t"), // outside conf.d; matches the glob
-	})
-	confDir := filepath.Join(repo, "conf[1]")
-	target := filepath.Join(confDir, "prk-t.yaml")
-	mkfifoReleased(t, target)
-	if got := gitOut(t, repo, "ls-files", "--", "conf[1]/prk-t.yaml"); got != "conf1/prk-t.yaml" {
-		t.Fatalf("fixture: the glob does not reach the other tracked file (ls-files = %q)", got)
-	}
-	done := make(chan error, 1)
-	go func() { done <- writeVia(t, "WritePR", newTestWriter(confDir, repo), "prk-t") }()
-	var err error
-	select {
-	case err = <-done:
-	case <-time.After(30 * time.Second):
-		t.Fatal("blocked")
-	}
-	var te *TargetUnreadableError
-	if !errors.As(err, &te) || !errors.Is(err, confd.ErrNotRegularFile) {
-		t.Fatalf("err = %v, want *TargetUnreadableError (not_regular_file)", err)
-	}
-	if fi, lerr := os.Lstat(target); lerr != nil || fi.Mode()&os.ModeNamedPipe == 0 {
-		t.Errorf("the FIFO is gone or replaced (err=%v)", lerr)
-	}
-	if b := gitOut(t, repo, "ls-remote", "origin", "refs/heads/tenant-api/*"); b != "" {
-		t.Errorf("a refused write pushed a branch: %s", b)
-	}
-	assertCleanOnBase(t, repo, "main", "tenant-api/")
 }

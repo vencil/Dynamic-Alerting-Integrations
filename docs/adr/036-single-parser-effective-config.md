@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: platform
 created_at: 2026-10-09
-updated_at: 2026-11-24
+updated_at: 2026-12-18
 ---
 
 # ADR-036: conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判
@@ -34,6 +34,7 @@ updated_at: 2026-11-24
 - 2026-11-21：Python 讀 YAML 只有一種讀法，就是規格的嚴格讀法，客戶檔案也不例外（§12）。
 - 2026-11-22：文件範例多一種 fence 屬性 `{.quote src="…"}`（§7 步驟 11）。
 - 2026-11-24：改寫為現行行為。決策不變。
+- 2026-12-18：PR 模式的單筆寫入也和批次一樣，在暫存 worktree 裡套用、判定、commit、push，服務中的工作目錄不再切到 PR 分支；PR 批次不再先在本機樹上預檢，驗不過的那筆照其他拒收一樣逐筆回報（§3、§4）。
 
 ## 決策
 
@@ -236,7 +237,7 @@ tenant-api pod
 
 **取檔方式：產生器容器只從 git 物件取檔，不讀工作目錄。**
 
-- 唯讀掛載 tenant-api 用的同一個 repo，以 `git ls-tree` 與 `git cat-file` 依指定的 commit 取檔。不讀工作目錄：PR 模式會就地切換分支，可能讀到切換一半的狀態。不用 `git archive`：它會套用 `.gitattributes` 的匯出規則，客戶把 policy 檔標成不匯出時產生器就看不到。
+- 唯讀掛載 tenant-api 用的同一個 repo，以 `git ls-tree` 與 `git cat-file` 依指定的 commit 取檔。不讀工作目錄：寫入會就地改它（直寫模式寫檔、PR 模式把它重設回 base），可能讀到改到一半的狀態。不用 `git archive`：它會套用 `.gitattributes` 的匯出規則，客戶把 policy 檔標成不匯出時產生器就看不到。
 - 只取一般檔（mode 100644、100755）。symlink、gitlink（子模組）等其他項目判為 `not_regular_file`，擋下寫入：從 git 物件讀到的 symlink 只是連結文字，照它判結果取決於文字碰巧長什麼樣。隱藏路徑（某一段以 `.` 開頭）不判。這比從檔案系統讀的讀取端嚴：exporter 與客戶 CI 跟隨 symlink（ConfigMap 掛載後每個 key 都是 symlink），所以同一棵樹可能客戶 CI 綠、tenant-api 的寫入被拒；修法是換成內容相同的一般檔。
 - 兩個容器以同一個 uid 執行：git 拒絕讀別的 uid 擁有的 repo。repo 關閉自動垃圾回收（`gc.auto=0`），避免一邊 commit 一邊讀時物件被清掉。
 - git 為必要：不支援沒有 git 的部署。
@@ -254,7 +255,7 @@ tenant-api pod
   - `PUT …/custom-alerts` 以 409 拒收；批次裡是那一筆的 code，整批回 422。
   - 這條不變式另由離線差分測試（`components/tenant-api/internal/handler/batch_patch_diff_test.go`）對照產生器自己的讀法：一邊是 Go 合併後交給產生器讀，另一邊是產生器讀原檔再套同一個 patch，同一個檔裡的其他租戶也要比。
 - **驗的和寫的必須是同一份**：容器回傳它驗過的檔案路徑、內容 hash、base commit 與部署端 policy 檔的 hash；tenant-api 在寫入鎖之下核對。不一致就重驗一次，仍不一致就拒收（429 `mismatch`）。寫入的位元組必須和驗過的一模一樣。
-- **PR 模式驗的是分支起點**：驗的是 PR 分支所在的 base commit 加上這筆寫入。PR 合併進主幹後的結果不在 tenant-api 的判定範圍，由客戶 CI 或 merge queue 把關。
+- **PR 模式驗的是分支起點**：驗的是 PR 分支所在的 base commit 加上這筆寫入。單筆寫入與批次都在獨立的暫存 git worktree 裡，從最新的 base 切出 PR 分支、套用、判定、commit、push，服務中的工作目錄只被重設回 base、不會被寫，也不會停在 PR 分支上。批次裡驗不過的那筆，和其他拒收一樣逐筆回報、整批回 422。PR 合併進主幹後的結果不在 tenant-api 的判定範圍，由客戶 CI 或 merge queue 把關。
 
 **代價**：樹上任何地方有會擋下的問題，所有經 tenant-api 的寫入都會被拒，直到修好。問題在某個租戶檔、修好它就能讓整棵樹通過時，可以經 tenant-api 修；其他情況（平台檔、多個租戶同時違規）走 git。客戶 CI 用同一版 da-tools、帶同一份部署端 policy 檔時，會讓整棵樹變紅的改動進不了主幹，等於主幹永遠保持綠燈。
 

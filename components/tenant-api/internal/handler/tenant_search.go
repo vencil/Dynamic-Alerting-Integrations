@@ -498,8 +498,8 @@ const defaultLoadDeadline = 5 * time.Second
 //     panic in the load is recovered into an unknown answer as well;
 //   - in PR mode the load first checks the tree is on the base branch with
 //     nothing the loader would read uncommitted (gitops.TreeOnBase). A PR
-//     write whose return to base failed leaves its unmerged proposal
-//     checked out; that tree is never derived from.
+//     branch checked out in it holds an unmerged proposal; that tree is
+//     never derived from.
 //
 // The TTL bounds how long a change made OUTSIDE this API (a git pull, a
 // ConfigMap swap) can go unseen. tenant-api has no conf.d watcher.

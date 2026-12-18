@@ -17,7 +17,6 @@ definitions:
     - CANDIDATE_INVALID
     - INTERNAL_ERROR
     - CONFIG_DECODE_ERROR
-    - BASE_RESTORE_FAILED
     - STATE_FULL
     - STATE_RELOAD_FAILED
     - GROUP_ID_UNAVAILABLE
@@ -70,7 +69,6 @@ definitions:
     - CandidateInvalid
     - Internal
     - ConfigDecode
-    - BaseRestoreFailed
     - StateFull
     - StateReloadFailed
     - GroupIDUnavailable

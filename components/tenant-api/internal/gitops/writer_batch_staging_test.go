@@ -497,7 +497,7 @@ func TestRecoverBatchPublish_AncestryCheckFailureKeepsMarker(t *testing.T) {
 	}
 	w := newTestWriter(dir, dir)
 	missing := strings.Repeat("ab", 20) // well-formed, absent from the object store
-	if err := w.writePublishMarker(missing, []string{"s-a.yaml"}, false); err != nil {
+	if err := w.writePublishMarker(missing, []string{"s-a.yaml"}); err != nil {
 		t.Fatal(err)
 	}
 	marker, _ := w.publishMarkerPath()

@@ -405,3 +405,38 @@ func TestWriter_RefusesToWriteWithoutAValidator(t *testing.T) {
 		})
 	}
 }
+
+// A new tenant file at a path .gitignore covers is not committed, as `git
+// add` would not commit it: the write fails and leaves nothing. A tracked
+// file the same rule covers is written as any other.
+func TestDirectWrite_IgnoredNewPathIsRefused(t *testing.T) {
+	t.Parallel()
+	dir := oobRepo(t)
+	gitT(t, dir, "reset", "-q")
+	if err := os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("tn-oob-*.yaml\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitT(t, dir, "add", ".gitignore")
+	gitT(t, dir, "commit", "-q", "-m", "ignore", "--", ".gitignore")
+	gitT(t, dir, "checkout", "--", oobOther+".yaml")
+	w := newTestWriter(dir, dir)
+	head := gitRevParse(t, dir, "HEAD")
+	const fresh = "tn-oob-fresh"
+	_, err := w.Write(context.Background(), fresh, "alice@example.com", oobBody(fresh, "70"))
+	if err == nil || !strings.Contains(err.Error(), "ignored by .gitignore") {
+		t.Fatalf("new ignored file: err = %v, want the refusal", err)
+	}
+	if gitRevParse(t, dir, "HEAD") != head {
+		t.Error("HEAD moved")
+	}
+	if _, serr := os.Lstat(filepath.Join(dir, fresh+".yaml")); !os.IsNotExist(serr) {
+		t.Errorf("the refused file is in the serving tree (lstat err = %v)", serr)
+	}
+	body := oobBody(oobWritten, "70")
+	if _, err := w.Write(context.Background(), oobWritten, "alice@example.com", body); err != nil {
+		t.Fatalf("tracked file under the same rule: %v", err)
+	}
+	if got := gitT(t, dir, "show", "HEAD:"+oobWritten+".yaml"); got != body {
+		t.Errorf("HEAD holds %q", got)
+	}
+}

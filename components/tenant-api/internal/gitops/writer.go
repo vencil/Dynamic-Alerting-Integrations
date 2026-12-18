@@ -286,22 +286,6 @@ var ErrTenantDeclaredElsewhere = errors.New("tenant is already declared by anoth
 // with a fixed message.
 var ErrTenantTreeScan = errors.New("cannot scan conf.d to check where the tenant is declared")
 
-// ErrBaseRestore is returned by WritePR / WritePRBatch when, after the feature
-// branch was committed (and usually pushed), returning the worktree to a clean
-// base failed on both attempts (#2070). The tree is then left on the feature
-// branch, and every endpoint that reads conf.d would serve the un-merged
-// proposal as if it were the configuration — so the write must NOT report
-// success. The handler maps it to a generic 500.
-//
-// ⛔ Returned errors wrap ONLY this sentinel; the underlying git error is
-// rendered with %v, never %w. gitErr maps index.lock contention to
-// ErrWriteOverloaded, and that sentinel (like ErrForgeDegraded) makes the
-// handler answer 503 "retry" — but the push has already succeeded, so a retry
-// would cut and push a second branch for the same change. The message names
-// the branch and whether it was pushed, so an operator can find a branch that
-// is on origin with no PR/MR opened for it.
-var ErrBaseRestore = errors.New("failed to return the config worktree to the base branch after a PR-mode write")
-
 // yamlDecodeMessage is what a caller is told about a YAML decode error: what
 // failed and on which line, never the parser's own text (#2903). That text
 // quotes the value it choked on, and the file may be one several tenants
@@ -398,6 +382,12 @@ type Writer struct {
 	// (scanTreeForRead).
 	treePrior atomic.Pointer[cfg.TreeScan]
 
+	// prBranchSettled: the serving tree was found off the PR branch
+	// namespace, or put back on base, once (leavePRBranch). No PR-mode
+	// write leaves the tree on a feature branch, so it is not asked again.
+	// Guarded by mu.
+	prBranchSettled bool
+
 	// repoLocs caches where the repository is (repo, repo_locs.go).
 	repoLocs repoLocCache
 
@@ -408,8 +398,8 @@ type Writer struct {
 	// onTreeScan is a TEST-ONLY seam (#2153): walkTree calls it, when
 	// non-nil, once per walk it starts, on the walking goroutine inside the
 	// treeScanTimeout bound — so a test can hold a walk open, or make it
-	// outlive the bound, without a FIFO. Per-Writer for the same reason as
-	// beforeBaseRestore. Always nil in production.
+	// outlive the bound, without a FIFO. Per-Writer, so parallel tests cannot
+	// see each other's hooks. Always nil in production.
 	onTreeScan func()
 
 	// onReadScanJoin is a TEST-ONLY seam (#2153): scanTreeForRead calls it,
@@ -423,12 +413,6 @@ type Writer struct {
 	// in production.
 	onEffectiveWalked func()
 
-	// beforeBaseRestore is a TEST-ONLY seam (#2070): restoreBase calls it, when
-	// non-nil, right before each checkoutBaseClean attempt (attempt is 1-based).
-	// Per-Writer rather than package-level so parallel tests cannot see each
-	// other's hooks. Always nil in production.
-	beforeBaseRestore func(attempt int)
-
 	// beforeBatchSync is a TEST-ONLY seam (#2900): publishBatch calls it,
 	// when non-nil, after the serving branch was advanced to a batch's commit
 	// and before the serving worktree is brought up to it; an error it
@@ -437,15 +421,16 @@ type Writer struct {
 
 	// writeTenantFile is a TEST-ONLY seam (#2939): writeTenant calls it,
 	// when non-nil, instead of writeFileAtomic for the tenant file a PR-mode
-	// write or a batch op writes — so a test can fail that write (there is
-	// no structural way to make the rename fail under euid 0). Per-Writer,
-	// as beforeBaseRestore. Always nil in production.
+	// write, a batch op or a published direct write (gitCommitOnto) writes —
+	// so a test can fail that write (there is no structural way to make the
+	// rename fail under euid 0). Per-Writer, so parallel tests cannot see each
+	// other's hooks. Always nil in production.
 	writeTenantFile func(path string, content []byte, perm os.FileMode) error
 
 	// beforeCASAdvance is a TEST-ONLY seam (#2903): gitCommitOnto calls it,
-	// when non-nil, after the commit object is made and before HEAD is
-	// advanced onto it — where a commit from outside the process can still
-	// land. Always nil in production.
+	// when non-nil, after the commit object is made and the real index
+	// synced, and before HEAD is advanced onto it — where a commit from
+	// outside the process can still land. Always nil in production.
 	beforeCASAdvance func()
 
 	// afterBaseSample and afterTenantRead are TEST-ONLY seams (#1535 item
@@ -540,8 +525,8 @@ func (w *Writer) SetOnWrite(fn OnWriteFunc) {
 //
 // ⛔ WHY ON RELEASE AND NOT ON COMMIT. onWrite fires only after a successful
 // commit, but the tree changes earlier and more often than that: a PR-mode
-// write checks out a feature branch, writes, pushes and returns to base
-// without ever calling onWrite, and a direct write whose commit fails (or
+// write anchors the serving tree on base (checkoutBaseClean) without ever
+// calling onWrite, and a direct write whose commit fails (or
 // hits ErrConflict) has already replaced the file. A reader that caches what
 // it derived from the tree must drop that cache whenever ANY of these
 // sections ends — success, error or panic unwind alike — which a deferred
@@ -560,32 +545,53 @@ func (w *Writer) unlockTree() {
 }
 
 // lockTreeOnBase is lockTree for a direct-commit write (#1723): it takes the
-// writer lock and, before the caller reads anything from the tree, runs
-// leavePRBranch. On error the lock is already released and the caller returns
-// the error as is; on nil the caller holds the lock and must defer unlockTree.
+// writer lock and, until the serving tree has been found off the PR branch
+// namespace once (prBranchSettled), runs leavePRBranch before the caller
+// reads anything from the tree. On error the lock is already released and
+// the caller returns the error as is; on nil the caller holds the lock and
+// must defer unlockTree.
 //
 // ⛔ It must come BEFORE the first read of the tree, not merely before the
 // commit. Every read a direct write makes under the lock — which file the
 // tenant resolves to, the declared-elsewhere scan, validation's root defaults,
-// the base-hash comparison, WriteMerged's merge base — answers for whatever branch is checked out. With the check at
-// commit time, a read that REFUSED on a stranded tree (409 declared-elsewhere,
-// 409 precondition, a transform error) returned before the guard ran: the
-// caller got the branch's answer, and the tree stayed on the branch.
+// the base-hash comparison, WriteMerged's merge base — answers for whatever
+// branch is checked out.
 //
-// ⚠️ It covers reads under the lock only. A handler that reads the tree before
-// calling the Writer (custom-alerts' cheap hash comparison, authorization
-// lookups) can still answer from a stranded branch; the next write that
-// reaches the Writer moves the tree back.
-//
-// WritePR / WritePRBatch do not use it: they anchor on base themselves
+// The PR-mode writes do not use it: they anchor on base themselves
 // (checkoutBaseClean) as their first step under the lock.
 func (w *Writer) lockTreeOnBase() error {
 	if err := w.lockTreeRecovered(); err != nil {
 		return err
 	}
-	if err := w.leavePRBranch(); err != nil {
-		w.unlockTree()
+	if !w.prBranchSettled {
+		if err := w.leavePRBranch(); err != nil {
+			w.unlockTree()
+			return err
+		}
+	}
+	return nil
+}
+
+// LeavePRBranch puts a serving tree that is on a branch in the PR namespace
+// back on base, once, at startup (#1723): a version whose PR-mode writes
+// checked their feature branch out in the serving tree could leave it there
+// when the way back failed. Call it before serving, after
+// RecoverBatchPublish. It answers nil when the tree is not on such a branch
+// or is back on base; any error leaves the check to the first direct write
+// (lockTreeOnBase), which refuses itself with it.
+func (w *Writer) LeavePRBranch() error {
+	w.lockTree()
+	defer w.unlockTree()
+	if w.prBranchSettled {
+		return nil
+	}
+	moved, err := w.returnFromPRBranch()
+	if err != nil {
 		return err
+	}
+	if moved != "" {
+		slog.Warn("gitops: worktree was on a PR branch at startup — returned to base (#1723)",
+			"branch", moved, "base", w.base())
 	}
 	return nil
 }
@@ -629,9 +635,9 @@ func (w *Writer) SetOnTreeRelease(fn func()) {
 // push that may run until the git timeout.
 //
 // What it guarantees is only that fn does not run DURING a write section. It
-// does not guarantee the tree fn sees is the base branch: a PR write whose
-// return to base failed leaves the tree on its feature branch after the lock
-// is released (see TreeOnBase). fn may call TreeOnBase and nothing else on
+// does not guarantee the tree fn sees is the base branch: a PR branch may be
+// checked out in it (an operator's checkout, or one an older version's PR
+// write left behind; see TreeOnBase). fn may call TreeOnBase and nothing else on
 // the Writer.
 func (w *Writer) TryWithTreeLock(fn func()) bool {
 	if !w.mu.TryLock() {
@@ -643,8 +649,11 @@ func (w *Writer) TryWithTreeLock(fn func()) bool {
 }
 
 // ErrTreeNotOnBase reports that the git worktree is not on a clean base
-// branch — a state a PR-mode write leaves behind when its return to base
-// fails. Readers must not treat such a tree as the configuration.
+// branch — a PR branch checked out in it, or a change the loader would read
+// uncommitted. Readers must not treat such a tree as the configuration, and
+// until the tree is settled (at startup, or by the first check that
+// succeeds) a direct write that finds it on a PR branch refuses itself
+// (leavePRBranch).
 var ErrTreeNotOnBase = errors.New("config worktree is not on the base branch")
 
 // TreeOnBase reports nil when the git worktree is checked out on the base
@@ -746,7 +755,7 @@ func loaderReads(confAbs, abs string) (string, bool) {
 
 // Write validates, persists, and commits a tenant's config YAML.
 //
-// Flow (steps 6–9 live in commitFileChange):
+// Flow (steps 6–8 live in commitFileChange):
 //  1. Pre-flight: validateBodyOnly — body-shaped defects only, no tree read
 //  2. Admission (single-writer token), then lock the tree and, before any
 //     read of it, leave a stranded PR branch (lockTreeOnBase, #1723); then
@@ -757,11 +766,11 @@ func loaderReads(confAbs, abs string) (string, bool) {
 //  5. validate, under the lock — the authoritative verdict and the
 //     notices returned (#1681); then the generator's verdict on the judged
 //     base (validateTenantFile, #2903 — required, #1535)
-//  6. Check HEAD is still the judged base
-//  7. Write the file resolved in step 3
-//  8. Commit that path alone onto the judged base from a temporary index
-//     and advance HEAD by compare-and-swap (gitCommitOnto, #1535)
-//  9. onWrite callback (e.g. SSE broadcast)
+//  6. Commit the judged bytes at that path alone onto the judged base from
+//     a temporary index, sync the real index entry, advance HEAD by
+//     compare-and-swap, and only then write the file resolved in step 3
+//     (gitCommitOnto, #1535)
+//  7. onWrite callback (e.g. SSE broadcast)
 //
 // notices carries the advisory deprecation channel (#1231 1b): non-blocking
 // deprecated-key alias advisories from validate(), meaningful ONLY when err is
@@ -956,7 +965,7 @@ type MergeFunc func(existing []byte) (string, error)
 // from a tenant that does not exist, or that does not carry them (B2, #2341).
 // It is NOT a failure: WriteMerged returns success without writing,
 // WritePRBatch skips the op like a byte-identical merge (an all-no-op batch is
-// ErrNoChanges), and the pre-flight passes it. Needed because the existing
+// ErrNoChanges). Needed because the existing
 // byte-compare cannot express "nothing to write" for a file that does not
 // exist: any content written there creates the tenant. The existing file is
 // still validated for its notices, as a byte-identical merge is (#1231 F5).
@@ -964,17 +973,14 @@ var ErrMergeNoOp = errors.New("merge changes nothing")
 
 // ErrMergeBaseNotLoadable is what a MergeFunc's error wraps (errors.Is) when it
 // refuses the EXISTING file as its base because the file cannot be loaded as
-// a tenant config (#2373). It is a verdict on the file's content, so like
-// confd.ErrAmbiguousTenantFile it is only a verdict on the tree it was read
-// from: WritePRBatch's pre-flight reads the local tree before checkout and
-// tolerates it (see there); the post-checkout pass decides.
+// a tenant config (#2373). It is a verdict on the file's content, taken on
+// the tree the write lands on.
 var ErrMergeBaseNotLoadable = errors.New("merge base cannot be loaded as a tenant config")
 
-// errReadTenantFile wraps (errors.Is) readMerge's failure to read the tenant
-// file — a verdict on the tree it was read from, which WritePRBatch's
-// pre-flight tolerates (#2939: the fresh base decides, where judgeTree
-// refuses an unreadable tenant file with TargetUnreadableError). Its text is
-// the prefix readMerge always used.
+// errReadTenantFile wraps (errors.Is) readMerge's and resolvePut's failure
+// to read the tenant file (#2939: on the tree the write lands on, judgeTree
+// refuses an unreadable tenant file with TargetUnreadableError instead). Its
+// text is the prefix readMerge always used.
 var errReadTenantFile = errors.New("read current tenant file")
 
 // ErrMergeFailed wraps (errors.Is) every error a caller's MergeFunc returned,
@@ -1363,9 +1369,7 @@ func (w *Writer) ensureNotDeclaredElsewhere(walk func() (*cfg.TreeScan, error), 
 }
 
 // readMerge is the half of readMergeValidate that produces the content: read
-// the current file, hand it to the caller's merge. Split out so the pre-flight
-// and the authoritative pass can run the SAME read+merge under DIFFERENT
-// validators (#1718) without a second copy of either step.
+// the current file, hand it to the caller's merge.
 //
 // The read is readTenantFile: confd.ReadRegularFile — cfg.ReadConfFile with the refusal
 // mapped to confd.ErrNotRegularFile: a tenant file that is a FIFO (or a
@@ -1390,30 +1394,6 @@ func (w *Writer) readMerge(tenantID, filePath string, merge MergeFunc) (content 
 		return "", existing, fmt.Errorf("%w for %s: %w", ErrMergeFailed, tenantID, merr)
 	}
 	return content, existing, nil
-}
-
-// readMergeBodyOnly is the PRE-FLIGHT form: same read+merge, but the merged
-// content is judged by validateBodyOnly.
-//
-// ⚠️ THE MERGE BASE IS STILL THE CALLER'S CURRENT TREE, and that is fine here
-// precisely because nothing is decided on it: the authoritative pass re-reads,
-// re-merges and re-validates against the checked-out base. What this must not
-// do is REFUSE on tree-derived evidence, which is what validateBodyOnly rules
-// out structurally (it takes no path and no configDir).
-func (w *Writer) readMergeBodyOnly(tenantID, filePath string, merge MergeFunc) error {
-	content, existing, err := w.readMerge(tenantID, filePath, merge)
-	if errors.Is(err, ErrMergeNoOp) {
-		return nil // nothing to write, nothing to validate
-	}
-	if err != nil {
-		return err
-	}
-	// existing only takes refusals away (nonFiniteWrites): what the file
-	// already holds is not this write's.
-	if errs := validateBodyOnlyOver(tenantID, content, existing); len(errs) > 0 {
-		return fmt.Errorf("%w for %s: %s", ErrValidation, tenantID, strings.Join(errs, "; "))
-	}
-	return nil
 }
 
 // readMergeValidate is the shared read-merge-validate core behind both the
@@ -1714,8 +1694,9 @@ func writeFileAtomic(filePath string, content []byte, perm os.FileMode) error {
 	return nil
 }
 
-// writeTenant writes a tenant file for WritePR's Step 4 and a batch op
-// (applyBatchOp): writeFileAtomic, or the writeTenantFile test seam.
+// writeTenant writes a tenant file for WritePR's Step 4, a batch op
+// (applyBatchOp) and a published direct write (gitCommitOnto):
+// writeFileAtomic, or the writeTenantFile test seam.
 func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) error {
 	if w.writeTenantFile != nil {
 		return w.writeTenantFile(path, content, perm)
@@ -1723,8 +1704,8 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 	return writeFileAtomic(path, content, perm)
 }
 
-// commitFileChange is the write+commit+conflict-detect+notify flow of the
-// tenant writes. tenant-api's own records (groups, views, federation, the
+// commitFileChange is the commit+conflict-detect+notify flow of the tenant
+// writes. tenant-api's own records (groups, views, federation, the
 // AccountID registry) no longer come through here: they live in the state
 // store, outside git (#2856). Caller MUST hold w.mu before calling.
 //
@@ -1740,86 +1721,41 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 // refuses before it gets here, and there is no unjudged commit path). The
 // write commits only onto it: when HEAD is no longer judgedBase — a commit
 // made from outside this process while the generator judged — it returns
-// ErrConflict, before writing anything when that is visible already, else
-// from gitCommitOnto's compare-and-swap. The staged blob must also be
-// exactly content (checkStagedAsValidated); when git attributes rewrote
-// it, the write is refused. Whatever stops a write after its file was
-// written, the serving file is put back as HEAD has it (restoreFromHEAD);
-// the real index is gitCommitOnto's to keep (see there). The publish
-// marker (#3173) is written before the file and lives until the file is
-// back in a known state: gitCommitOnto removes it once published, this
-// function when nothing changed or once that restore succeeded — never on
-// an unknown outcome (*WriteOutcomeUnknownError: HEAD may hold the
-// commit). A marker left behind settles the file and its index entry on
-// the next write or at startup (RecoverBatchPublish).
+// ErrConflict from gitCommitOnto's compare-and-swap. The committed blob
+// must also be exactly content (hashJudged); when git attributes would
+// rewrite it, the write is refused.
+//
+// The serving worktree is written only once the commit is published
+// (gitCommitOnto): a write that does not publish leaves it untouched, so no
+// reader — locked or not — sees content no commit holds. The publish
+// marker (#3173) records a commit from just before the real index is
+// synced until the serving worktree is brought up to it; a marker left
+// behind settles both on the next write or at startup
+// (RecoverBatchPublish).
 //
 // split (#4570; nil: none) is the generator's split of the judged tree:
 // gitCommitOnto commits it with the file, and brings its paths up in the
-// serving worktree only once the commit is published — on every other
-// outcome the serving worktree and the real index hold none of it.
+// serving worktree only once the commit is published.
 func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, content []byte, split *RenderedSplit, judgedBase string, trailer ...string) error {
 	if judgedBase == "" {
 		return fmt.Errorf("%w: no judged base for %s", ErrNoValidator, commitTag)
 	}
-	// #1723, asked again: lockTreeOnBase already ran this check, but it lets a
-	// symbolic-ref that fails pass (the branch is unknown, not wrong). The
-	// headBefore comparison below sees hashes only, not the branch, so this
-	// second read is what keeps a write off a stranded PR branch when that
-	// first read failed.
-	if err := w.leavePRBranch(); err != nil {
-		return err
-	}
-	headBefore, err := w.currentHEAD()
-	if err != nil {
-		return fmt.Errorf("read HEAD before write: %w", err)
-	}
-	if headBefore != judgedBase {
-		// The verdict is on judgedBase; committing onto anything else would
-		// publish a tree nobody judged. Nothing is written yet. (The check
-		// that decides is gitCommitOnto's compare-and-swap; this one only
-		// spares writing the file when HEAD has visibly moved already.)
-		slog.Warn("gitops: HEAD moved while the generator judged the write",
-			"commit_tag", commitTag, "judged_base", judgedBase, "head", headBefore)
-		return ErrConflict
-	}
-
-	// #3173: the publish marker, before the serving file is written: from
-	// here until the file is seen back in a known state (published, equal
-	// to HEAD, or put back by restoreFromHEAD) it is the record that lets
-	// RecoverBatchPublish put it back on the next write or at startup. It
-	// has no commit yet; gitCommitOnto replaces it with one. Not recorded:
-	// nothing is written.
-	idxPath, err := w.indexPath(filePath)
-	if err != nil {
-		return err
-	}
-	if err := w.writePublishMarker("", []string{idxPath}, true); err != nil {
-		return fmt.Errorf("record the write: %w", err)
-	}
-	if err := writeFileAtomic(filePath, content, cfg.ConfDFileMode); err != nil {
-		// writeFileAtomic renames into place last: the file is untouched.
-		w.removePublishMarker()
-		return fmt.Errorf("write file: %w", err)
-	}
-
-	committed, recorded, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, split, judgedBase, trailer...)
-	if recorded == nil {
-		recorded = []string{idxPath} // the marker as written above
-	}
-	if err != nil {
-		// A judged write that did not commit leaves nothing behind (ADR-036
-		// §4: only a pass is written) — whatever stopped it: the refusals
-		// below, or git failing (index.lock, a timeout, update-ref).
-		var unknown *WriteOutcomeUnknownError
-		if rerr := w.restoreFromHEAD(filePath); rerr != nil {
-			slog.Error("gitops: could not put back a write that did not commit; the publish marker (if any) is kept for the next write",
-				"commit_tag", commitTag, "error", rerr)
-		} else if !errors.As(err, &unknown) {
-			// The serving file is HEAD's again: nothing left to recover —
-			// unless the real index still holds the unpublished blob
-			// (removeRestoredMarker keeps the marker then).
-			w.removeRestoredMarker(recorded)
+	// #1723, asked again until the tree is settled: lockTreeOnBase ran this
+	// check, but it lets a symbolic-ref that fails pass (the branch is
+	// unknown, not wrong), and the commit's CAS against judgedBase compares
+	// hashes only, not the branch — so this second read is what keeps a
+	// write off a stranded PR branch when that first read failed.
+	if !w.prBranchSettled {
+		if err := w.leavePRBranch(); err != nil {
+			return err
 		}
+	}
+	committed, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, split, judgedBase, trailer...)
+	if err != nil {
+		// A judged write that did not commit leaves nothing in the serving
+		// worktree (ADR-036 §4: only a pass is written) — whatever stopped
+		// it: the refusals below, or git failing (index.lock, a timeout,
+		// update-ref).
 		if w.stagedRefusal(err) || errors.Is(err, ErrConflict) {
 			return err
 		}
@@ -1827,12 +1763,24 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 		return fmt.Errorf("git commit: %w", err)
 	}
 
-	// Nothing differed from judgedBase — the file already held what the
-	// repository holds, so the caller's desired state is committed and no
-	// commit was created: an idempotent re-write, a success.
 	if !committed {
-		// git found the file equal to judgedBase (HEAD): nothing pending.
-		w.removePublishMarker()
+		// judgedBase already holds content at the path — the serving file
+		// differed from it only as .gitattributes normalisation allows
+		// (checkTenantFileClean passed): an idempotent re-write, a success
+		// with no commit, as long as HEAD is still judgedBase. The file is
+		// written with content, which IS the committed blob.
+		head, err := w.currentHEAD()
+		if err != nil {
+			return fmt.Errorf("read HEAD before write: %w", err)
+		}
+		if head != judgedBase {
+			slog.Warn("gitops: HEAD moved while the generator judged the write",
+				"commit_tag", commitTag, "judged_base", judgedBase, "head", head)
+			return ErrConflict
+		}
+		if err := writeFileAtomic(filePath, content, cfg.ConfDFileMode); err != nil {
+			return fmt.Errorf("write file: %w", err)
+		}
 		slog.Info("gitops: no changes to commit", "commit_tag", commitTag)
 		return nil
 	}
@@ -1862,9 +1810,8 @@ func (w *Writer) currentHEAD() (string, error) {
 
 // gitCommitPaths stages every path in paths and creates ONE commit with msg
 // in dir, the operator as author — the commit of a worktree whose index
-// holds nothing but what tenant-api put there: a batch's staging worktree
-// (#2900: a batch's files land in a single commit), or the serving tree on
-// a PR-mode feature branch just cut from a clean base (WritePRChecked).
+// holds nothing but what tenant-api put there: a staging worktree
+// (commitStaging: a direct batch, or a PR-mode write's feature branch).
 // committed is false when nothing was staged (HEAD is unmoved). A direct
 // write on the serving branch does NOT come here: it commits through
 // gitCommitOnto, which never commits the serving repository's own index.
@@ -1884,10 +1831,10 @@ func (w *Writer) currentHEAD() (string, error) {
 // staged after paths and before the commit (stageRendered), so the one
 // commit holds both; rendered is the paths it changed. Whether there is
 // anything to commit is decided by paths alone. On a refusal of the split
-// the index keeps what was staged: the caller throws it away (a staging
-// worktree) or resets it (abortFeatureBranch).
+// the index keeps what was staged: the caller throws the staging worktree
+// away.
 func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail string, validated map[string][]byte, split *RenderedSplit) (committed bool, rendered []string, err error) {
-	changed, err := w.stagePaths(dir, nil, paths, validated, "")
+	changed, err := w.stagePaths(dir, paths, validated)
 	if err != nil || !changed {
 		return false, nil, err
 	}
@@ -1971,8 +1918,8 @@ func TenantDocBytesFromEnv(envValue string) (n int64, malformed bool) {
 // handler-side symmetry test that measures a fixture against the cap.
 //
 // ⚠️ WHAT IT MEASURES DEPENDS ON THE CALLER, so the message must not assert one.
-// The merged document reaches it from exactly two places — readMergeBodyOnly and
-// readMergeValidate, i.e. the PATCH paths. Every other arrival carries the
+// The merged document reaches it from exactly one place — readMergeValidate,
+// i.e. the PATCH paths. Every other arrival carries the
 // caller's own bytes: Write / WriteIfUnchanged, BOTH of WritePR's validations
 // (it takes a yamlContent string, never a MergeFunc), and the dry-run endpoint.
 func CheckTenantDocSize(yamlContent string) []string {
@@ -2114,13 +2061,6 @@ func validateShape(tenantID, yamlContent string) (cfg.ThresholdConfig, []string)
 // against the tree the write lands on: every write path runs validate under
 // the lock before it commits.
 func validateBodyOnly(tenantID, yamlContent string) []string {
-	return validateBodyOnlyOver(tenantID, yamlContent, nil)
-}
-
-// validateBodyOnlyOver is validateBodyOnly for a document merged onto
-// carried, the file it replaces (nil: nothing is carried — a full body, or
-// a new file): see nonFiniteWrites.
-func validateBodyOnlyOver(tenantID, yamlContent string, carried []byte) []string {
 	tcfg, errs := validateShape(tenantID, yamlContent)
 	if len(errs) > 0 {
 		return errs
@@ -2129,7 +2069,7 @@ func validateBodyOnlyOver(tenantID, yamlContent string, carried []byte) []string
 	// belongs on this side of the line. So does a threshold written as a
 	// non-finite number (#3140): the exporter's own predicate, which da-guard's
 	// value_not_served refuses the tree over.
-	errs = nonFiniteWrites(tenantID, tcfg, carried)
+	errs = nonFiniteWrites(tenantID, tcfg, nil)
 	return append(errs, cfg.ValidateTenantCustomAlerts(tenantID, tcfg.Tenants[tenantID], cfg.MaxCustomRecipesDefault)...)
 }
 
@@ -2141,8 +2081,7 @@ func validateBodyOnlyOver(tenantID, yamlContent string, carried []byte) []string
 // ⛔ A MERGE IS JUDGED ON WHAT IT WRITES, NOT ON WHAT IT KEEPS. A batch
 // patch carries every key it did not name over from the file. A non-finite
 // value the file already holds is not this write's: refusing it would turn
-// a write to another key into a refusal it cannot fix (and, in the PR-mode
-// pre-flight, a verdict on a tree the write does not land on, #1718). The
+// a write to another key into a refusal it cannot fix. The
 // patch's own values are refused before this, with 400, by the handler's
 // patch check (validatePatchMap), on the same predicate. carried nil (a
 // full-body write, or no file yet) subtracts nothing; a carried file that

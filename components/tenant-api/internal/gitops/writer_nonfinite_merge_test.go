@@ -1,7 +1,7 @@
 package gitops
 
-// #3140: the merge paths (WriteMerged / WriteBatch's readMergeValidate and
-// WritePRBatch's pre-flight, readMergeBodyOnly) run the exporter's
+// #3140: the merge paths (readMergeValidate: WriteMerged, WriteBatch and
+// WritePRBatch) run the exporter's
 // non-finite predicate on what the merge WRITES — a value the file already
 // holds is carried over, not written, and does not refuse the write.
 // #3267: the predicate is every value the exporter refuses
@@ -52,14 +52,6 @@ func TestMergePaths_RefuseANonFiniteThresholdTheyWrite(t *testing.T) {
 			if got := gitOut(t, dir, "rev-parse", "HEAD"); got != head {
 				t.Errorf("WriteMerged %q committed %s", value, got)
 			}
-			// The pre-flight refuses a non-finite number (#3140, strict); the
-			// other refused values are judged against the file the write
-			// replaces (#3267's ratchet), which the pre-flight does not read.
-			path := filepath.Join(dir, "db-a.yaml")
-			err = w.readMergeBodyOnly("db-a", path, setKey(value))
-			if strict := want == "is not a finite number"; errors.Is(err, ErrValidation) != strict {
-				t.Errorf("readMergeBodyOnly %q: err = %v, want ErrValidation = %v", value, err, strict)
-			}
 		})
 	}
 }
@@ -70,9 +62,6 @@ func TestMergePaths_TakeAThresholdTheExporterReads(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			dir := seedTenantRepo(t)
 			w := newTestWriter(dir, dir)
-			if err := w.readMergeBodyOnly("db-a", filepath.Join(dir, "db-a.yaml"), setKey(value)); err != nil {
-				t.Errorf("readMergeBodyOnly %q: %v", value, err)
-			}
 			if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", setKey(value)); err != nil {
 				t.Errorf("WriteMerged %q: %v", value, err)
 			}
@@ -99,9 +88,6 @@ func mergeCarries(t *testing.T, held string) {
 	}
 	gitRun(t, dir, "commit", "-am", "the file already holds "+held)
 	w := newTestWriter(dir, dir)
-	if err := w.readMergeBodyOnly("db-a", path, addSilentMode); err != nil {
-		t.Errorf("readMergeBodyOnly refused a value the file already holds: %v", err)
-	}
 	if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", addSilentMode); err != nil {
 		t.Fatalf("WriteMerged refused a value the file already holds: %v", err)
 	}

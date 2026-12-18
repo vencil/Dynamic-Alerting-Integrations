@@ -200,6 +200,9 @@ type stagingTree struct {
 	// rendered (#4570): the generator's split of the judged tree
 	// (validateStaging), committed with the batch; nil: none.
 	rendered *RenderedSplit
+	// message is the commit message (commitStaging); "" is
+	// batchCommitMessage(changed). A PR-mode single write sets its own.
+	message string
 	// renderedRels: the top-level-relative paths committing rendered
 	// changed (commitStaging) — published with st.order (publishBatch).
 	renderedRels []string
@@ -303,6 +306,9 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 			}
 		}
 	}
+	if err := w.checkoutAncestorIgnores(root, rel); err != nil {
+		return nil, err
+	}
 	_ = filepath.WalkDir(st.configDir, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			_ = os.Chtimes(p, stagingBatchMtime, stagingBatchMtime)
@@ -314,6 +320,46 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 		w.onBatchStaging(st)
 	}
 	return st, nil
+}
+
+// checkoutAncestorIgnores checks out, in the staging worktree root, the
+// .gitignore of every directory above conf.d (rel, top-level-relative) that
+// rev tracks — the top level's included — so `git add` there applies the
+// rules a `git add` in the serving worktree applies: a new file a parent
+// directory's .gitignore excludes is refused, not committed. conf.d's own
+// (and those below it) came with conf.d itself. Nothing to do when conf.d
+// is the top level. The files are rev's, so they are unchanged in the
+// commit.
+func (w *Writer) checkoutAncestorIgnores(root, rel string) error {
+	if rel == "." || rel == "" {
+		return nil
+	}
+	var candidates []string
+	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
+		candidates = append(candidates, filepath.ToSlash(filepath.Join(dir, ".gitignore")))
+		if dir == "." {
+			break
+		}
+	}
+	tracked, err := w.git(readAt(root), append([]string{"ls-files", "-z", "--"}, candidates...)...)
+	if err != nil {
+		return fmt.Errorf("list the .gitignore files above conf.d in the batch worktree: %w", err)
+	}
+	var paths []string
+	for _, p := range bytes.Split(bytes.TrimSuffix(tracked, []byte{0}), []byte{0}) {
+		if len(p) > 0 {
+			// literalPathspec: checkout runs post-checkout, so it gets no
+			// GIT_LITERAL_PATHSPECS (literalPathspecs).
+			paths = append(paths, literalPathspec(string(p)))
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	if _, err := w.git(writeAt(root), append([]string{"checkout", "--"}, paths...)...); err != nil {
+		return fmt.Errorf("check out the .gitignore files above conf.d in the batch worktree: %w", err)
+	}
+	return nil
 }
 
 // mirrorServingConf copies the SERVING conf.d into the staging conf.d as it
@@ -653,7 +699,11 @@ func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (str
 	if len(st.order) == 0 {
 		return "", nil
 	}
-	committed, rendered, err := w.gitCommitPaths(st.root, st.order, batchCommitMessage(st.changed), authorEmail, st.validated, st.rendered)
+	msg := st.message
+	if msg == "" {
+		msg = batchCommitMessage(st.changed)
+	}
+	committed, rendered, err := w.gitCommitPaths(st.root, st.order, msg, authorEmail, st.validated, st.rendered)
 	st.renderedRels = rendered
 	head, herr := w.git(readAt(st.root), "rev-parse", "HEAD")
 	if herr != nil {
@@ -768,12 +818,13 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 	return outcomes, nil
 }
 
-// publishBatch makes a batch's commit the serving state, in this order
-// (ADR-036 §4): record the paths in the publish marker, advance the serving
-// branch from headBefore to commit with a compare-and-swap, THEN bring those
-// paths in the serving worktree up to it — atomically per file, as every
-// write does — reset their index entries, and drop the marker. The paths are
-// the batch's and the ones its split changed (st.renderedRels, #4570). Caller
+// publishBatch makes a batch's commit the serving state, in the order every
+// direct write publishes in (ADR-036 §4; gitCommitOnto): record the paths
+// in the publish marker, advance the serving branch from headBefore to
+// commit with a compare-and-swap (advanceHEAD), THEN bring those paths in
+// the serving worktree up to it — atomically per file, as every write does
+// — reset their index entries, and drop the marker. The paths are the
+// batch's and the ones its split changed (st.renderedRels, #4570). Caller
 // holds w.mu.
 //
 // ⚠️ THE GUARANTEE IS "NEVER UNCOMMITTED", NOT "NEVER MIXED". A reader never
@@ -784,40 +835,38 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 // writer (or startup, RecoverBatchPublish) reset those paths to the branch.
 //
 // A ref update that reports an error is decided by where the branch is
-// afterwards (#3173; refAfterFailedUpdate reads the branch ref itself when
-// HEAD cannot be read): at commit, published; at headBefore, nothing
+// afterwards (advanceHEAD): at commit, published; at headBefore, nothing
 // written (the marker goes; a timeout wraps ErrGitTimeout); elsewhere,
 // ErrConflict. When neither can be read, *WriteOutcomeUnknownError and the
 // marker STAYS: if the branch did move, the marker is the only record of
 // which serving paths are behind it, and RecoverBatchPublish (the next
 // write, or startup) decides once the branch can be read.
 func (w *Writer) publishBatch(st *stagingTree, headBefore, commit string) error {
-	branchRef := w.headBranchRef()
 	rels := append(append([]string(nil), st.order...), st.renderedRels...)
-	if err := w.writePublishMarker(commit, rels, false); err != nil {
+	if err := w.writePublishMarker(commit, rels); err != nil {
 		return fmt.Errorf("record the batch publish: %w", err)
 	}
-	if _, err := w.git(writeAt(w.gitDir), "update-ref", "-m", "tenant-api: batch", "HEAD", commit, headBefore); err != nil {
-		now, herr := w.refAfterFailedUpdate(branchRef)
-		switch {
-		case herr == nil && now == commit:
+	adv := w.advanceHEAD("tenant-api: batch", headBefore, commit)
+	switch adv.state {
+	case refPublished:
+		if adv.err != nil {
 			// The ref moved although git reported an error: it is published.
-			slog.Warn("gitops: batch ref update reported an error after it took effect", "commit", commit, "error", err)
-		case herr == nil && now == headBefore:
-			// The ref did not move: nothing written.
-			w.removePublishMarker()
-			return fmt.Errorf("advance the serving branch: %w", err)
-		case herr == nil:
-			w.removePublishMarker()
-			slog.Warn("gitops: serving branch moved outside tenant-api during a batch — nothing written",
-				"expected", headBefore, "actual", now)
-			return ErrConflict
-		default:
-			slog.Error("gitops: the serving branch cannot be read after a failed batch ref update; whether the batch was published is unknown — the publish marker is kept",
-				"commit", commit, "error", err, "read_error", herr)
-			return &WriteOutcomeUnknownError{Commit: commit,
-				Cause: fmt.Errorf("advance the serving branch: %w; read the branch back: %w", err, herr)}
+			slog.Warn("gitops: batch ref update reported an error after it took effect", "commit", commit, "error", adv.err)
 		}
+	case refUnmoved:
+		// The ref did not move: nothing written.
+		w.removePublishMarker()
+		return fmt.Errorf("advance the serving branch: %w", adv.err)
+	case refMoved:
+		w.removePublishMarker()
+		slog.Warn("gitops: serving branch moved outside tenant-api during a batch — nothing written",
+			"expected", headBefore, "actual", adv.now)
+		return ErrConflict
+	default:
+		slog.Error("gitops: the serving branch cannot be read after a failed batch ref update; whether the batch was published is unknown — the publish marker is kept",
+			"commit", commit, "error", adv.err, "read_error", adv.readErr)
+		return &WriteOutcomeUnknownError{Commit: commit,
+			Cause: fmt.Errorf("advance the serving branch: %w; read the branch back: %w", adv.err, adv.readErr)}
 	}
 	// From here on the batch IS committed; a failure leaves the marker, so the
 	// next write (or startup) brings the worktree up to the branch.
@@ -834,25 +883,25 @@ func (w *Writer) publishBatch(st *stagingTree, headBefore, commit string) error 
 }
 
 // publishMarkerName is the publish marker, in the common git dir: the commit
-// a write is publishing and its paths (relative to the top level), one per
-// line after the commit. The name predates the single-tenant write's use of
-// it (#3173) and stays, so a marker an older process left is still found.
+// a direct write is publishing on its first line, then its paths (relative
+// to the top level), one per line. It is written before anything outside
+// the commit is touched and removed once the serving repository agrees with
+// the outcome (gitCommitOnto, publishBatch). The name predates the
+// single-tenant write's use of it (#3173) and stays, so a marker an older
+// process left is still found.
 const publishMarkerName = "tenant-api-batch-publish"
 
-// markerServingWritten follows the commit on the marker's first line for a
-// single-tenant direct write (#3173): the marker then records that
-// tenant-api has written the serving file and not yet seen it back in a
-// known state. commitFileChange writes it before the file, with
-// markerNoCommit in the commit's place; gitCommitOnto replaces it with the
-// commit once there is one. A batch's marker (and every marker from before
-// #3173) has the commit alone: its serving worktree is not touched until
-// the branch has moved.
-const markerServingWritten = "serving-written"
-
-// markerNoCommit stands for the commit on a single-tenant marker written
-// before the commit exists. Never a commit id, and only valid with
-// markerServingWritten.
-const markerNoCommit = "-"
+// legacyServingWritten and legacyNoCommit are the first-line words of a
+// marker an older process left for a single-tenant write that wrote the
+// serving file BEFORE its commit: "<commit> serving-written", or
+// "- serving-written" when it stopped before it had a commit. Nothing
+// writes them any more; RecoverBatchPublish still reads them, because such
+// a marker can be on the volume at upgrade, and its serving file can hold a
+// write that was never published.
+const (
+	legacyServingWritten = "serving-written"
+	legacyNoCommit       = "-"
+)
 
 func (w *Writer) publishMarkerPath() (string, error) {
 	dir, err := w.batchWorktreesDir()
@@ -862,61 +911,12 @@ func (w *Writer) publishMarkerPath() (string, error) {
 	return filepath.Join(filepath.Dir(dir), publishMarkerName), nil
 }
 
-func (w *Writer) writePublishMarker(commit string, rels []string, servingWritten bool) error {
+func (w *Writer) writePublishMarker(commit string, rels []string) error {
 	p, err := w.publishMarkerPath()
 	if err != nil {
 		return err
 	}
-	head := commit
-	if head == "" {
-		head = markerNoCommit
-	}
-	if servingWritten {
-		head += " " + markerServingWritten
-	}
-	return writeFileAtomic(p, []byte(head+"\n"+strings.Join(rels, "\n")+"\n"), 0o644)
-}
-
-// removeRestoredMarker removes the publish marker after a single-tenant
-// write that did not publish put its file back as HEAD has it
-// (commitFileChange) — only a marker that write can have left: one with
-// markerServingWritten naming exactly recorded (top-level-relative, in
-// order: the tenant file's index path, then the paths of its split, #4570),
-// with or without its commit. A batch's marker, or one it cannot read, is
-// left for RecoverBatchPublish. With a commit, the marker is also kept
-// while a path's index entry still names the blob that commit holds for it
-// (and HEAD does not): gitCommitOnto synced the real index for the tenant
-// file and unsyncIndexEntry could not put it back, so the file is clean but
-// the index is not — recovery resets it (restoreUnpublishedPaths). (The
-// split's paths are never synced before the publish, so they do not keep
-// it.) Any git failure in that check keeps the marker. Caller holds w.mu.
-func (w *Writer) removeRestoredMarker(recorded []string) {
-	p, err := w.publishMarkerPath()
-	if err != nil {
-		return
-	}
-	raw, err := os.ReadFile(p)
-	if err != nil {
-		return // none (the write failed before writing it), or unreadable
-	}
-	commit, rels, servingWritten, err := parsePublishMarker(raw)
-	if err != nil || !servingWritten || len(rels) == 0 || strings.Join(rels, "\n") != strings.Join(recorded, "\n") {
-		return
-	}
-	if commit != "" {
-		loc, err := w.repo()
-		if err != nil {
-			return
-		}
-		for _, rel := range rels {
-			serving := filepath.Join(loc.top, filepath.FromSlash(rel))
-			pending, err := w.indexHoldsUnpublished(commit, rel, serving)
-			if err != nil || pending {
-				return
-			}
-		}
-	}
-	w.removePublishMarker()
+	return writeFileAtomic(p, []byte(commit+"\n"+strings.Join(rels, "\n")+"\n"), 0o644)
 }
 
 // indexHoldsUnpublished reports whether the real index's entry for rel
@@ -946,27 +946,28 @@ func (w *Writer) indexHoldsUnpublished(commit, rel, serving string) (bool, error
 	return treeEntryOID(head) != oid, nil
 }
 
-// parsePublishMarker reads a marker writePublishMarker wrote; commit is ""
-// for a single-tenant marker written before its commit existed
-// (markerNoCommit). An unknown word after the commit is an error, not a
-// batch: reading a marker from a newer format as a batch's would drop it
-// without putting anything back. So is markerNoCommit without
-// markerServingWritten.
-func parsePublishMarker(raw []byte) (commit string, rels []string, servingWritten bool, err error) {
+// parsePublishMarker reads a publish marker: the commit alone on the first
+// line (every marker this version writes, and a batch's from before), or a
+// legacy single-tenant one (legacyServingWritten: legacy is true; commit is
+// "" for legacyNoCommit). An unknown word after the commit is an error,
+// not a marker to drop: reading a marker from a newer format as a batch's
+// would drop it without putting anything back. So is legacyNoCommit
+// without legacyServingWritten.
+func parsePublishMarker(raw []byte) (commit string, rels []string, legacy bool, err error) {
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	fields := strings.Fields(lines[0])
 	switch {
-	case len(fields) == 1 && fields[0] != markerNoCommit:
-	case len(fields) == 2 && fields[1] == markerServingWritten:
-		servingWritten = true
+	case len(fields) == 1 && fields[0] != legacyNoCommit:
+	case len(fields) == 2 && fields[1] == legacyServingWritten:
+		legacy = true
 	default:
 		return "", nil, false, fmt.Errorf("unrecognised publish marker first line %q", lines[0])
 	}
 	commit = fields[0]
-	if commit == markerNoCommit {
+	if commit == legacyNoCommit {
 		commit = ""
 	}
-	return commit, lines[1:], servingWritten, nil
+	return commit, lines[1:], legacy, nil
 }
 
 func (w *Writer) removePublishMarker() {
@@ -978,21 +979,34 @@ func (w *Writer) removePublishMarker() {
 }
 
 // syncServingPaths writes each path's content at commit into the serving
-// worktree (writeFileAtomic, its directory created when missing — a split's
-// first shard, #4570) and resets its index entry to HEAD. A path commit
-// does not have — the branch moved on and deleted it after an interrupted
-// publish, or a split's shard the commit removed (#4570) — is removed from
-// the worktree, not treated as an error: otherwise the publish marker
-// naming it could never be cleared and every later write would fail on it.
-// An empty set is a no-op (a bare `git reset --` would reset the whole
-// index).
+// worktree (writeServingFiles) and resets its index entry to HEAD. An empty
+// set is a no-op (a bare `git reset --` would reset the whole index).
 func (w *Writer) syncServingPaths(commit string, rels []string) error {
+	serving, err := w.writeServingFiles(commit, rels)
+	if err != nil || len(serving) == 0 {
+		return err
+	}
+	if _, err := w.git(writeAt(w.gitDir), append([]string{"reset", "-q", "--"}, serving...)...); err != nil {
+		return fmt.Errorf("update the serving index: %w", err)
+	}
+	return nil
+}
+
+// writeServingFiles writes each path's content at commit into the serving
+// worktree (writeFileAtomic, its directory created when missing — a split's
+// first shard, #4570) and returns their absolute names; the index is not
+// touched. A path commit does not have — the branch moved on and deleted it
+// after an interrupted publish, or a split's shard the commit removed
+// (#4570) — is removed from the worktree, not treated as an error:
+// otherwise the publish marker naming it could never be cleared and every
+// later write would fail on it.
+func (w *Writer) writeServingFiles(commit string, rels []string) ([]string, error) {
 	if len(rels) == 0 {
-		return nil
+		return nil, nil
 	}
 	loc, err := w.repo()
 	if err != nil {
-		return fmt.Errorf("locate the serving worktree: %w", err)
+		return nil, fmt.Errorf("locate the serving worktree: %w", err)
 	}
 	serving := make([]string, len(rels))
 	for i, rel := range rels {
@@ -1004,11 +1018,11 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 		// repository cannot be undone. The marker stays for the next try.
 		listed, err := w.git(readAt(w.gitDir), "ls-tree", "-z", "--full-tree", commit, "--", filepath.ToSlash(rel))
 		if err != nil {
-			return fmt.Errorf("look up %s in %s: %w", filepath.ToSlash(rel), commit, err)
+			return nil, fmt.Errorf("look up %s in %s: %w", filepath.ToSlash(rel), commit, err)
 		}
 		if len(listed) == 0 {
 			if err := os.Remove(serving[i]); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return fmt.Errorf("update the serving worktree: %w", err)
+				return nil, fmt.Errorf("update the serving worktree: %w", err)
 			}
 			continue
 		}
@@ -1020,34 +1034,35 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 			err = writeFileAtomic(serving[i], content, cfg.ConfDFileMode)
 		}
 		if err != nil {
-			return fmt.Errorf("update the serving worktree: %w", err)
+			return nil, fmt.Errorf("update the serving worktree: %w", err)
 		}
 	}
-	if _, err := w.git(writeAt(w.gitDir), append([]string{"reset", "-q", "--"}, serving...)...); err != nil {
-		return fmt.Errorf("update the serving index: %w", err)
-	}
-	return nil
+	return serving, nil
 }
 
 // RecoverBatchPublish settles a publish the publish marker records as
-// unfinished — a batch's, or a single-tenant direct write's (#3173) —
-// once HEAD can be read:
+// unfinished — a batch's or a single-tenant direct write's — once HEAD can
+// be read:
 //
 //   - PUBLISHED (HEAD is the marker's commit or descends from it): the
-//     paths it names are reset to HEAD, worktree and index — a batch that a
+//     paths it names are reset to HEAD, worktree and index — a write that a
 //     crash (or a failed file sync) interrupted between the branch update
-//     and the worktree update, or a single-tenant write whose ref update
-//     took effect although neither HEAD nor the branch could be read back.
-//   - NOT PUBLISHED, batch: the worktree was never touched; only the
-//     marker is dropped.
-//   - NOT PUBLISHED, single-tenant (markerServingWritten): the serving file
-//     can still hold the write that never landed — the outcome was unknown,
-//     or the write's own restoreFromHEAD failed, or the process died before
-//     it ran — so it is put back as HEAD has it (restoreUnpublishedPaths);
-//     otherwise the tenant stays TENANT_FILE_DIRTY for every later write.
-//     A marker with no commit (markerNoCommit: the write stopped before
-//     commit-tree) is this case without the index: never synced, never
-//     touched.
+//     and the worktree update, or whose ref update took effect although
+//     neither HEAD nor the branch could be read back.
+//   - NOT PUBLISHED: the serving worktree was never touched. A path whose
+//     real-index entry still names the blob the commit holds for it (while
+//     HEAD does not: indexHoldsUnpublished) is reset to HEAD — a
+//     single-tenant write syncs the real index before its ref update
+//     (gitCommitOnto) and could not put it back; any other entry is an
+//     operator's and left as it is.
+//   - LEGACY (legacyServingWritten, left by an older version that wrote the
+//     serving file before its commit): when not published, the serving
+//     file can still hold the write, so each path is first put back as
+//     HEAD has it (restoreServingFromHEAD: a checkout of HEAD's entry, its
+//     type kept, or removed when HEAD has none; the index untouched);
+//     otherwise the tenant would stay
+//     TENANT_FILE_DIRTY for every later write. Without a commit
+//     (legacyNoCommit) the index was never synced and is not touched.
 //
 // ⛔ Only a POSITIVE answer decides, and any failure — HEAD still
 // unreadable, a failed ancestry check, a sync that fails — keeps the marker
@@ -1055,9 +1070,8 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 // the marker's own paths — the write's conf.d files and, when it committed
 // the generator's split (#4570), the split's paths beside conf.d — never an
 // uncommitted edit of any other file. Called at startup and, under the
-// writer lock, before every write's
-// first read of the tree (lockTreeRecovered); a no-op when there is no
-// marker.
+// writer lock, before every write's first read of the tree
+// (lockTreeRecovered); a no-op when there is no marker.
 func (w *Writer) RecoverBatchPublish() error {
 	p, err := w.publishMarkerPath()
 	if err != nil {
@@ -1070,15 +1084,15 @@ func (w *Writer) RecoverBatchPublish() error {
 	if err != nil {
 		return markerBlocksWrites(p, fmt.Errorf("read the publish marker: %w", err))
 	}
-	commit, rels, servingWritten, err := parsePublishMarker(raw)
+	commit, rels, legacy, err := parsePublishMarker(raw)
 	if err != nil {
 		return markerBlocksWrites(p, err)
 	}
 	if commit == "" {
-		// A single-tenant write stopped before it had a commit: nothing was
-		// published and the real index was never synced. Only the serving
-		// file is put back.
-		if err := w.restoreUnpublishedPaths("", rels); err != nil {
+		// A legacy single-tenant write stopped before it had a commit:
+		// nothing was published and the real index was never synced. Only
+		// the serving file is put back.
+		if err := w.restoreServingFromHEAD(rels); err != nil {
 			return markerBlocksWrites(p, fmt.Errorf("put back a write that was not committed: %w", err))
 		}
 		slog.Warn("gitops: put the serving worktree back to the branch after a write that stopped before its commit",
@@ -1099,64 +1113,91 @@ func (w *Writer) RecoverBatchPublish() error {
 			return markerBlocksWrites(p, fmt.Errorf("recover an interrupted publish: %w", err))
 		}
 	}
-	switch {
-	case published:
+	if published {
 		if err := w.syncServingPaths("HEAD", rels); err != nil {
 			return markerBlocksWrites(p, fmt.Errorf("recover an interrupted publish: %w", err))
 		}
 		slog.Warn("gitops: brought the serving worktree up to the branch after an interrupted publish",
 			"commit", commit, "paths", len(rels))
-	case servingWritten:
-		if err := w.restoreUnpublishedPaths(commit, rels); err != nil {
+		w.removePublishMarker()
+		return nil
+	}
+	if legacy {
+		if err := w.restoreServingFromHEAD(rels); err != nil {
 			return markerBlocksWrites(p, fmt.Errorf("put back a write that was not published: %w", err))
 		}
 		slog.Warn("gitops: put the serving worktree back to the branch after a write that was not published",
 			"commit", commit, "paths", len(rels))
 	}
+	if err := w.resetUnpublishedEntries(commit, rels); err != nil {
+		return markerBlocksWrites(p, fmt.Errorf("put back a write that was not published: %w", err))
+	}
 	w.removePublishMarker()
 	return nil
 }
 
-// restoreUnpublishedPaths undoes, for a single-tenant write whose commit
-// never reached the branch, what the write left in the serving repository:
-// each path the marker names — the tenant file and, with a split (#4570),
-// the split's paths, which a direct write only ever writes in the serving
-// worktree once published — has its serving file put back as HEAD has it
-// through
-// restoreFromHEAD (a checkout's bytes: smudge, eol; removed when HEAD has
-// no such file), and its index entry is reset to HEAD's ONLY while it
-// still names the blob commit holds for the path while HEAD does not
-// (indexHoldsUnpublished) — gitCommitOnto's sync, which unsyncIndexEntry
-// could not undo; with no commit (markerNoCommit) the index was never
-// synced and is not touched. Any other entry is an operator's
-// and left as it is (restoreFromHEAD's rule: the worktree is ours, the
-// index is not). Every git failure is an error — restoreFromHEAD's own
-// included, even when its raw-blob fallback wrote the file.
-func (w *Writer) restoreUnpublishedPaths(commit string, rels []string) error {
+// restoreServingFromHEAD puts each path in rels (top-level-relative) back
+// in the serving worktree as HEAD has it, the index untouched: `git restore
+// --source=HEAD --worktree` writes it as a checkout would, so an entry HEAD
+// holds as a symbolic link — a dangling one included — comes back as that
+// link, not as a regular file holding its target (writeServingFiles' raw
+// blob write), which git would then report modified. A path HEAD does not
+// have is removed (a link itself, not what it points to). ⛔ As in
+// writeServingFiles, only a POSITIVE "not in HEAD" (ls-tree exits 0 with no
+// output) deletes; every git failure is an error and keeps the marker.
+func (w *Writer) restoreServingFromHEAD(rels []string) error {
+	if len(rels) == 0 {
+		return nil
+	}
 	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
-	serving := make([]string, len(rels))
-	for i, rel := range rels {
-		serving[i] = filepath.Join(loc.top, filepath.FromSlash(rel))
-		if err := w.restoreFromHEAD(serving[i]); err != nil {
-			return fmt.Errorf("put %s back as HEAD has it: %w", rel, err)
+	var restore []string
+	for _, rel := range rels {
+		serving := filepath.Join(loc.top, filepath.FromSlash(rel))
+		listed, err := w.git(readAt(w.gitDir), "ls-tree", "-z", "--full-tree", "HEAD", "--", filepath.ToSlash(rel))
+		if err != nil {
+			return fmt.Errorf("look up %s in HEAD: %w", filepath.ToSlash(rel), err)
 		}
+		if len(listed) == 0 {
+			if err := os.Remove(serving); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("update the serving worktree: %w", err)
+			}
+			continue
+		}
+		// restore takes no GIT_LITERAL_PATHSPECS (literalPathspecs' list is
+		// closed): each path is made literal itself.
+		restore = append(restore, literalPathspec(serving))
 	}
-	if commit == "" {
-		// Written before its commit existed: the real index was never
-		// synced, so it is not touched.
+	if len(restore) == 0 {
 		return nil
 	}
+	if _, err := w.git(writeAt(w.gitDir), append([]string{"restore", "--source=HEAD", "--worktree", "--"}, restore...)...); err != nil {
+		return fmt.Errorf("restore the serving worktree from HEAD: %w", err)
+	}
+	return nil
+}
+
+// resetUnpublishedEntries resets to HEAD the real-index entry of each path
+// in rels (top-level-relative) that still names the blob commit — a write
+// that was not published — holds for it while HEAD does not
+// (indexHoldsUnpublished); every other entry is left as it is. Every git
+// failure is an error.
+func (w *Writer) resetUnpublishedEntries(commit string, rels []string) error {
+	loc, err := w.repo()
+	if err != nil {
+		return fmt.Errorf("locate the serving worktree: %w", err)
+	}
 	var reset []string
-	for i, rel := range rels {
-		pending, err := w.indexHoldsUnpublished(commit, rel, serving[i])
+	for _, rel := range rels {
+		serving := filepath.Join(loc.top, filepath.FromSlash(rel))
+		pending, err := w.indexHoldsUnpublished(commit, rel, serving)
 		if err != nil {
 			return err
 		}
 		if pending {
-			reset = append(reset, serving[i])
+			reset = append(reset, serving)
 		}
 	}
 	if len(reset) == 0 {

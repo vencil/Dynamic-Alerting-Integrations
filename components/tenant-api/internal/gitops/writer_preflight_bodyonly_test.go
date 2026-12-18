@@ -169,10 +169,9 @@ func TestWritePR_StaleTreeNoLongerOverRejects(t *testing.T) {
 	})
 }
 
-// #3064: the batch pre-flight on the stale tree tolerates a tenant that is
-// git-managed there (ErrTenantGitManaged, like ErrMergeBaseNotLoadable): the
-// fresh base decides — accepted where the file is the tenant's own, refused
-// where it is shared.
+// #3064: a tenant git-managed only on the stale tree is not refused there:
+// the fresh base decides — accepted where the file is the tenant's own,
+// refused where it is shared.
 func TestWritePRBatch_StaleTreeNoLongerOverRejects(t *testing.T) {
 	const ownOnlyFalse = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n"
 	const withOther = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n  other:\n    _silent_mode: \"false\"\n"
@@ -263,11 +262,10 @@ func TestWritePR_AmbiguousSpelling(t *testing.T) {
 
 // TestWritePRBatch_AmbiguousSpelling is the batch twin of the test above.
 //
-// Batch cannot drop the pre-flight resolution the way WritePR did — MergeFunc
-// needs the existing body — so it drops only the refusal. Without these arms
-// the two entry points disagree about the same tenant: WritePR accepts a write
-// whose duplicate spelling the fresh base already cleaned up, WritePRBatch
-// refuses it. Nothing detected that asymmetry before.
+// Both entry points resolve the tenant's file on the fresh base only; without
+// these arms they could disagree about the same tenant: WritePR accepting a
+// write whose duplicate spelling the fresh base already cleaned up,
+// WritePRBatch refusing it.
 func TestWritePRBatch_AmbiguousSpelling(t *testing.T) {
 	const seed = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n"
 	merge := func([]byte) (string, error) {
@@ -322,20 +320,18 @@ func TestWritePRBatch_AmbiguousSpelling(t *testing.T) {
 	})
 }
 
-// --- what the pre-flight used to buy, and must still buy ----------------------
+// --- a refusal on the fresh base leaves no branch -----------------------------
 
-// TestTreeDependentRefusalStillLeavesNoDanglingBranch pins the cost side of the
-// change. The pre-flight's second job (per WritePRBatch's own comment) was to
-// stop an invalid write from cutting a branch. A tree-dependent refusal now
-// happens AFTER the branch exists, so the rollback — not the pre-flight — is
-// what keeps that promise. If abortFeatureBranch ever stops running on this
-// path, the branch leaks silently and only this test says so.
+// TestTreeDependentRefusalStillLeavesNoDanglingBranch: a tree-dependent
+// refusal happens AFTER the branch exists (it is cut with the staging
+// worktree), so the cleanup of the branch is what keeps a refused write from
+// leaving one. If that cleanup ever stops running on this path, the branch
+// leaks silently and only this test says so.
 //
-// ⛔ IT ALSO PINS SOMETHING THIS CHANGE MADE LOAD-BEARING. Before the split, the
-// pre-flight ALSO ran the #1681 added-section gate, so deleting the post-checkout validate
-// would still have left the #1681 gate standing. It no longer would: for these
-// two entry points the authoritative pass is now the ONLY place the gate runs.
-// That is why this asserts the refusal itself and not just the branch cleanup.
+// ⛔ It also pins that the refusal happens: for these two entry points the
+// validate on the fresh base is the ONLY place the #1681 added-section gate
+// runs. That is why this asserts the refusal itself and not just the branch
+// cleanup.
 func TestTreeDependentRefusalStillLeavesNoDanglingBranch(t *testing.T) {
 	for _, tc := range []struct {
 		name string

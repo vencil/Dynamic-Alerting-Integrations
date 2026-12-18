@@ -692,7 +692,7 @@ func TestRendered_RecoveryBringsTheSplitUp(t *testing.T) {
 	gitRun(t, r.top, "update-index", "--add", "--cacheinfo",
 		"100644,"+gitOut(t, r.top, "rev-parse", r.base+":"+rsOut+"/stale.yaml")+","+rsOut+"/stale.yaml")
 	if err := w.writePublishMarker(gitRevParse(t, r.top, "HEAD"),
-		[]string{rsConf + "/t-a.yaml", rsOut + "/new.yaml", rsOut + "/stale.yaml"}, true); err != nil {
+		[]string{rsConf + "/t-a.yaml", rsOut + "/new.yaml", rsOut + "/stale.yaml"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.RecoverBatchPublish(); err != nil {
@@ -775,7 +775,7 @@ func TestRendered_TheWritesOwnMarkerRecoversTheSplit(t *testing.T) {
 				t.Fatal(err)
 			}
 			gitRun(t, r.top, "rm", "-q", "--cached", "--", rsOut+"/new.yaml")
-			if err := w.writePublishMarker(head, marked, true); err != nil {
+			if err := w.writePublishMarker(head, marked); err != nil {
 				t.Fatal(err)
 			}
 		}
