@@ -376,7 +376,10 @@ func isGitLockContention(out []byte) bool {
 // Safe to remove unconditionally ONLY because w.mu serializes all git access AND
 // conf.d/gitDir is owned by this single tenant-api replica (no sidecar/cronjob
 // touches it) — so when this runs, the just-killed op was the lone git process
-// under the lock and no legitimate concurrent git holds these. Best-effort:
+// under the lock and no legitimate concurrent git holds these. ⛔ So gitErr
+// (which calls this) is for git run under w.mu, or at startup before serving
+// (RecoverBatchPublish, PruneBatchWorktrees); a read-only command that can run
+// outside w.mu goes through gitOutput / gitReadErr, which never clear a lock. Best-effort:
 // failures are swallowed (the loud timeout error is returned regardless). No-op on
 // bare repos / worktrees / a non-git gitDir (where .git is a file or absent).
 func (w *Writer) clearStaleGitLocks() {

@@ -27,7 +27,8 @@ var counterLine = regexp.MustCompile(`(?m)^\+\s*([A-Za-z0-9_]+):\s*(\d+)\s*$`)
 // higher value it held before still lives in an older commit's diff — so an
 // allocator that floors its counter to this value can never re-issue an id a
 // reverted-away commit already handed out (the cross-tenant log-merge). It is
-// read-only (no mutex needed) and bounded by the regular git timeout.
+// read-only (gitOutput: no mutex needed, and a timeout clears no lock) and
+// bounded by the regular git timeout.
 //
 // FAIL-CLOSED: a genuine git failure returns an error so the caller refuses to
 // allocate against a history it cannot read.
@@ -40,11 +41,9 @@ func (w *Writer) HistoricalMaxUint(ctx context.Context, filename, field string) 
 	// later decrease, which only adds a lower value, never removes the higher one.
 	// --no-ext-diff / --no-textconv (#3175): the scan reads the blobs' own
 	// lines, and no program from config or the environment runs for it.
-	cmd, cctx, cancel := w.gitCmdWithTimeout(w.gitTimeout, "-C", w.gitDir, "log", "-p", "--no-ext-diff", "--no-textconv", "--format=", "--", base)
-	defer cancel()
-	out, err := cmd.CombinedOutput()
+	out, err := w.gitOutput(w.gitDir, "log", "-p", "--no-ext-diff", "--no-textconv", "--format=", "--", base)
 	if err != nil {
-		return 0, w.gitErr(cctx, "log", err, out)
+		return 0, err
 	}
 	var maxVal uint32
 	for _, m := range counterLine.FindAllSubmatch(out, -1) {
