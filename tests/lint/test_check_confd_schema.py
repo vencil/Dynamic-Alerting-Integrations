@@ -25,8 +25,6 @@ import yaml
 jsonschema = pytest.importorskip("jsonschema")
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools", "lint"))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
 
 from check_confd_schema import validate_dir  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402

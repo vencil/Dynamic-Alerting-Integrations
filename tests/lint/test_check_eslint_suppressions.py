@@ -23,13 +23,10 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-_LINT_DIR = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint"
-sys.path.insert(0, str(_LINT_DIR))
 
 import check_eslint_suppressions as cps  # noqa: E402
 

@@ -21,7 +21,6 @@ the dev container and any promtool-equipped environment.
 """
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -29,8 +28,6 @@ from pathlib import Path
 
 import pytest
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, _DX)
 import compile_custom_alerts as cc  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]

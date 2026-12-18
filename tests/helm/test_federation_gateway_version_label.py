@@ -10,7 +10,6 @@ Gated on the helm CLI (same split as test_federation_inflight_limit.py).
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,7 +19,7 @@ import yaml
 _CHART = "helm/federation-gateway"
 _LABEL = "app.kubernetes.io/version"
 
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="module")

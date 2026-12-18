@@ -8,12 +8,8 @@ document 是帶非空字串 `kind` 的物件（List 換成它的 items），讀�
 """
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_configmap_mount_completeness as lint  # noqa: E402
 

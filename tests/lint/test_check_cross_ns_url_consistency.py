@@ -26,7 +26,6 @@ Pinned contracts
 """
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import textwrap
@@ -34,10 +33,6 @@ from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_cross_ns_url_consistency as lint  # noqa: E402
 import _lint_exemptions  # noqa: E402

@@ -196,7 +196,7 @@ class TestGuardDetectsKnownViolations:
     """反例層：證明偵測器活著——對 hook 的實作跑。
 
     ⛔ 不要刪掉這個 class。沒有它，偵測器可以整個回傳空 list 而整份測試檔
-    仍然全綠（#1363 實測 250/250 pass）——那是「守衛存在但不會跑」的完全體。
+    仍然全綠（#1363 實測）——那是「守衛存在但不會跑」的完全體。
     """
 
     @pytest.mark.parametrize("name", sorted(VIOLATING_SAMPLES))
@@ -427,8 +427,9 @@ class TestSyncCountsEmitsLF:
         )
         return claude_md
 
-    def test_sync_counts_does_not_rewrite_file_as_crlf(self, patch_repo_root):
-        root = patch_repo_root(bump_docs)
+    def test_sync_counts_does_not_rewrite_file_as_crlf(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+        root = tmp_path
         claude_md = self._build_fixture_repo(root)
 
         before = claude_md.read_bytes()
@@ -469,7 +470,7 @@ class TestSyncCountsEmitsLF:
     # 這個前提對今天的閘門也不再成立；保留這段是為了記錄命名限制的由來。
     # ⛔ 仍然不要在註解裡把那個舊名字寫出來——字面值一旦重新出現，任何未停用
     # 該 detector 的掃描（例如上游或別的 repo）一樣會命中。
-    def test_sync_counts_touches_only_the_count_lines(self, patch_repo_root):
+    def test_sync_counts_touches_only_the_count_lines(self, monkeypatch, tmp_path):
         """順帶釘住：只改數字，不動其他行。
 
         CRLF 那個 bug 的傷害之所以隱形，正是因為「只有一行的 diff」與
@@ -481,7 +482,8 @@ class TestSyncCountsEmitsLF:
         存在、整檔被改寫成 CRLF，逐行比對仍然只會看到 2 行不同。原本的寫法正是
         如此，它掛在名為 `...EmitsLF` 的 class 底下卻對 LF 毫無鑑別力。
         """
-        root = patch_repo_root(bump_docs)
+        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+        root = tmp_path
         claude_md = self._build_fixture_repo(root)
         before_lines = claude_md.read_bytes().split(b"\n")
 

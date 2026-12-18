@@ -20,8 +20,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 # to the gate onto this module.
 _GATE = _REPO_ROOT / "scripts/tools/lint/check_init_chart_pin_published.py"
 
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools"))
 
 import check_init_chart_pin_published as gate  # noqa: E402
 

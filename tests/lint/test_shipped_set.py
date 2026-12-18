@@ -17,8 +17,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _LINT_DIR = str(REPO_ROOT / "scripts" / "tools" / "lint")
-if _LINT_DIR not in sys.path:
-    sys.path.insert(0, _LINT_DIR)
 
 import _shipped_set as ss  # noqa: E402
 

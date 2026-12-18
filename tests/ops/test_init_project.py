@@ -20,7 +20,6 @@ REPO_ROOT = os.path.dirname(TESTS_DIR)
 # Resolved on PATH, not passed bare (#2560, same as #2328): on Windows
 # CreateProcess searches System32 before PATH, so a bare "bash" is WSL's.
 _BASH = shutil.which("bash") or "bash"
-sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "tools", "ops"))
 
 import init_project as ip  # noqa: E402
 import _init_ci_github  # noqa: E402
@@ -461,8 +460,6 @@ class TestGenTenantYaml:
 # ============================================================
 
 from _platform_fs import symlink_or_skip  # noqa: E402
-
-
 
 
 # ============================================================
@@ -3669,15 +3666,12 @@ class TestShippedStageNumbersMatchTheDeclaredStages:
             f'到客戶 repo。\n{body}')
 
     @pytest.mark.parametrize('deploy', ['kustomize', 'helm'])
-    def test_the_number_is_derived_not_retyped(self, deploy):
+    def test_the_number_is_derived_not_retyped(self, deploy, monkeypatch):
         """反向釘：改動 `_GL_STAGES` 必須連帶改動印出來的編號。"""
         body_now = _init_ci_gitlab._build_gitlab_apply_stage(deploy, 'monitoring')
-        original = _init_ci_gitlab._GL_STAGES
-        try:
-            _init_ci_gitlab._GL_STAGES = original + ('extra',)
-            body_more = _init_ci_gitlab._build_gitlab_apply_stage(deploy, 'monitoring')
-        finally:
-            _init_ci_gitlab._GL_STAGES = original
+        monkeypatch.setattr(_init_ci_gitlab, '_GL_STAGES',
+                            _init_ci_gitlab._GL_STAGES + ('extra',))
+        body_more = _init_ci_gitlab._build_gitlab_apply_stage(deploy, 'monitoring')
         assert body_now != body_more, (
             f'{deploy}: 多宣告一個 stage 之後 apply 區段的編號沒有跟著動——'
             '那個數字是重打的，不是推導的')
@@ -5233,7 +5227,7 @@ class TestTheRetiredDeployMethodStaysRetired:
 
     _RETIRED = 'argocd'
 
-    def test_the_cli_refuses_the_retired_value(self):
+    def test_the_cli_refuses_the_retired_value(self, tmp_path):
         """argparse, through the real entrypoint — not `_parser_choices`.
 
         ⛔ Asked of a subprocess on purpose: a customer's script calls the CLI,
@@ -5248,7 +5242,7 @@ class TestTheRetiredDeployMethodStaysRetired:
             [sys.executable, str(Path(ip.__file__).resolve()),
              '--ci', 'github', '--deploy', self._RETIRED,
              '--tenants', 'db-a', '--rule-packs', 'mariadb',
-             '--non-interactive', '-o', tempfile.mkdtemp()],
+             '--non-interactive', '-o', str(tmp_path)],
             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         assert proc.returncode == 2, (proc.returncode, proc.stdout, proc.stderr)
         combined = proc.stdout + proc.stderr
@@ -6154,7 +6148,6 @@ class TestDuplicateKeyIsNamed:
         assert _init_ownership._read_ownership(str(out)).state == _init_ownership._OWN_LEDGER
         for rel in listed:
             assert (out / rel).exists(), rel
-
 
 
 # ── 重構 W2：互動多選不吞打錯的項目、不重複 ───────────────────────────

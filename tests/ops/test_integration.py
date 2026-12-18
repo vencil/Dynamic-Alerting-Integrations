@@ -11,10 +11,7 @@
 import os
 import shutil
 
-import pytest
 import yaml
-
-pytestmark = pytest.mark.integration
 
 from factories import make_am_config, make_am_receiver, write_yaml
 

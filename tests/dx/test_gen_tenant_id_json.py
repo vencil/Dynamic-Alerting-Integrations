@@ -9,14 +9,11 @@ pre-commit / CI drift gate enforces).
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 
 import pytest
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, _DX)
 
 import gen_tenant_id_json as gen  # noqa: E402
 

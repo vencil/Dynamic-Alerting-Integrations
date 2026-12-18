@@ -95,12 +95,8 @@ import json
 import os
 import random
 import re
-import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
 
 CORPUS_PATH = Path(__file__).parent / "merge_key_policy_corpus.json"
 SEED = 2677

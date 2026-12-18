@@ -9,7 +9,6 @@ Factory functions:
   - ``make_receiver()``: 產生 Alertmanager receiver dict
   - ``make_routing_config()``: 產生 routing config dict
   - ``make_tenant_yaml()``: 產生標準 tenant YAML 字串
-  - ``make_defaults_yaml()``: 產生 _defaults.yaml 字串
   - ``make_am_receiver()``: 產生 AM 原生格式 receiver dict
   - ``make_am_config()``: 產生完整 AM config dict
   - ``make_override()``: 產生 per-rule routing override dict
@@ -149,30 +148,6 @@ def make_tenant_yaml(tenant, keys=None, routing=None, severity_dedup=None,
     if metadata is not None:
         tenant_data["_metadata"] = metadata
     data = {"tenants": {tenant: tenant_data}}
-    return yaml.dump(data, default_flow_style=False)
-
-
-# ── Defaults factory ──────────────────────────────────────────────────
-
-def make_defaults_yaml(defaults=None, state_filters=None):
-    """產生 _defaults.yaml 字串。
-
-    Args:
-        defaults: 平台預設閾值 dict。預設提供 container_cpu/memory/restarts。
-        state_filters: 可選的 state_filters 區塊 dict。
-
-    Returns:
-        str — 可直接寫入 _defaults.yaml 的字串。
-    """
-    if defaults is None:
-        defaults = {
-            "container_cpu": 80,
-            "container_memory": 85,
-            "container_restarts": 5,
-        }
-    data = {"defaults": defaults}
-    if state_filters:
-        data["state_filters"] = state_filters
     return yaml.dump(data, default_flow_style=False)
 
 

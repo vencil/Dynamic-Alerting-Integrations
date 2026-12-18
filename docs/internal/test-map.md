@@ -25,7 +25,6 @@ tests/
 ├── e2e/                 # Playwright E2E 測試
 ├── fixtures/            # 共用測試資料
 ├── snapshots/           # 快照基線（JSON / snap）
-├── scenarios/           # Shell 場景腳本
 ├── alertmanager-inhibit/ # 手寫 AM config 與產生器 dedup 規則的抑制語意 gate（獨立 Go module）
 └── oauth2-proxy/        # tenant-api chart 的 oauth2-proxy 設定檔 gate（獨立 Go module）
 ```
@@ -119,8 +118,49 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/conftest.py` | sys.path 設定 + pytest fixtures（session + function scope）+ Hypothesis profile（見下）；`pytest_configure` 先從本 checkout 建 da-guard、da-crdecode、da-read（冷 cache 要數分鐘），CI 裡每個 pytest session 都要設 `VIBE_TEST_GO_BINARIES=build` 或 `skip`（`GITHUB_ACTIONS=true` 且未設定即 usage error；`test_workflow_pytest_declares_go_binaries.py` 在執行前檢查 workflow 步驟；其他值是 usage error） |
 | `tests/factories.py` | 所有 factory helpers + PipelineBuilder + mock_http_response（含完整 docstring） |
 | `pyproject.toml` | pytest markers + coverage config（`testpaths = ["tests"]` 自動遞迴） |
-| `tests/_workflow_steps.py` | 測 workflow 的 `run:` step 一律用 `run_step()`：把**整個** `run:` 交給 bash，旗標由該 step 生效的 `shell:` 決定（沒寫 → `bash -e`；`shell: bash` → `--noprofile --norc -eo pipefail`；其他值拒絕）。不要切一段出來跑、也不要用 `bash -c`：step 在 errexit 下跑，`指令` 換行 `rc=$?` 在指令失敗時根本到不了那一行。workflow 與 composite action 的 `run:` 裡，`$?` 只准寫成同一邏輯行結尾的 `指令 \|\| rc=$?`（或 `\|\| exit $?`／`\|\| return $?`），先 `rc=0`；由 `tests/ops/test_workflow_status_reads.py` 以純文字規則守，既有的裸讀取列在該檔的 `_BARE_READS`，只准縮短 |
-| `tests/_tree.py` | 掃「repo 裡有哪些檔」的測試一律用 `repo_files()`（`git ls-files`，fail-closed），不要 `REPO_ROOT.rglob`：後者會走進 `.claude/worktrees` 裡整份 repo 的副本與 `node_modules`，把副本當成本樹比對，而且在平行跑時慢上數個數量級 |
+
+### Helper 模組
+
+寫測試前先查這張表，不要在測試檔裡另寫一份（例：掃真實 repo 用 `tests/_tree.py` 的 `repo_files()`，不要 `REPO_ROOT.rglob`）。表由各模組 docstring 的第一段產生，新增或改 helper 後跑 `make test-infra-table`；pre-commit 的 `test-infra-table-check` 擋漂移。
+
+<!-- BEGIN GENERATED test-helpers (gen_test_infra_table.py; do not edit by hand) -->
+| 檔案 | 用途（取自模組 docstring 第一段） |
+|------|------|
+| `tests/_builtin_layer.py` | The built-in layer (#3832) as tests see it. |
+| `tests/_child_signals.py` | Signal dispositions for a child a test signals (#3249, #3297). |
+| `tests/_ci_lint_wiring.py` | Pin "the CI Lint job runs this pre-commit hook by name, and a failure fails it". |
+| `tests/_confd_name_table.py` | The conf.d name table's facts a test needs, read from the table (#3206). |
+| `tests/_encoding_gate.py` | Runtime gate: product code must not open text files without an encoding. |
+| `tests/_exporter_reading.py` | YAML text as the exporter reads it, for tests that check what a tool wrote (ADR-036 §12, #3206). |
+| `tests/_git_isolation.py` | A git config for the test session: the host's, with signing off (#3896). |
+| `tests/_go_build.py` | 測試自建 Go binary 的唯一入口（#3425）：組出呼叫 `scripts/ops/go_build.sh` 的 argv。 |
+| `tests/_go_refusal.py` | Go's answer to "does a conf.d tool refuse this tree", for tests (#3206). |
+| `tests/_helm_gate.py` | When a missing `helm` is a FAILURE instead of a skip (#1300, #2955). |
+| `tests/_kubectl_fake.py` | A stand-in for the kubectl that `_lib_kubectl.kubectl_run` starts. |
+| `tests/_platform_fs.py` | What the host's filesystem can do, and what it raises — per OS, by probing. |
+| `tests/_precommit_selection.py` | Config keys that take a pre-commit hook off its files without touching `files:`. |
+| `tests/_preflight_checks.py` | Stub every check in ``pr_preflight`` for tests that drive its ``main()``. |
+| `tests/_pysource.py` | Parse a Python source file the way the interpreter would read it. |
+| `tests/_shard.py` | Deterministic test sharding for CI (`pytest --shard=K/N`). |
+| `tests/_tree.py` | Repository-tree enumeration for tests that scan the *real* checkout. |
+| `tests/_trivy_contract.py` | The one Trivy scan filter every CI scan of our images uses (#3870). |
+| `tests/_vendored_go.py` | Go modules in this tree that are vendored upstream source, not this repo's code. |
+| `tests/_workflow_steps.py` | Reading and running workflow `run:` steps the way GitHub does (#3946). |
+| `tests/shared/_ast_refs.py` | Every name a module reaches, resolved to the module it came from — ONE resolver, shared by the AST gates that ask "who uses X". |
+| `tests/shared/_confd_population.py` | Which `scripts/tools` files read a tenant conf.d — ONE answer, shared. |
+| `tests/shared/_crash_runner.py` | Run a tool with an exception injected right after its arguments parse (#3094). |
+| `tests/shared/_gha_runner.py` | A port of the GitHub Actions runner's workflow-command parser, for tests that ask "would the runner act on this output?" (#4626). |
+| `tests/shared/_go_mutation_pilot.py` | Mutation-test pilot runner for Go-side pure functions across two modules |
+| `tests/shared/_json_refs.py` | References to one side of the json module, per file — ONE counter, shared by the two ledgers that ask "who reaches json's encoder / decoder by itself" |
+| `tests/shared/_mutation_pilot.py` | Mutation-test pilot runner for the audit's ④ "Better Methods" dimension. |
+| `tests/shared/_net_hook_runner.py` | Run an ops tool with an audit hook that logs its network use (#3215). |
+| `tests/shared/_nginx_conf.py` | _nginx_conf.py — the portal's nginx configs as nginx reads them (#4527, #4529). |
+| `tests/shared/_promql_text_flow.py` | Where PromQL text reaches a text scan under `scripts/tools/` (#4264) — the analysis behind `test_promql_text_boundary.py`. |
+| `tests/shared/_report_probe_runner.py` | Run a tool and log every Report it hands back to ``run()`` (#3558). |
+| `tests/shared/_stub_upstream.py` | An upstream that answers, for tests that measure something else. |
+| `tests/shared/_unfiltered_runner.py` | Run a tool with one of #4626's defences taken off, for the tests that show the tests of that defence are not green for want of a hazard (test_transport_errors_guard). |
+| `tests/shared/_yaml_reader_baseline.py` | The registered PyYAML reading points under `scripts/` — the baseline of `test_yaml_reader_boundary.py` (ADR-036 §12, step 12, #3206). |
+<!-- END GENERATED test-helpers -->
 
 ### Hypothesis deadline 慣例（property-based 測試）
 
@@ -128,18 +168,18 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 **為什麼**：Hypothesis 預設的 200ms per-example deadline，對**任何碰檔案系統的 example** 量到的是**宿主 I/O 排程**、不是待測性質，而每輪**第一個 example** 還要多付暖機成本；第一次超過門檻、重放時沒有，Hypothesis 就丟 `FlakyFailure: ... Falsified on the first call but did not on a subsequent one`——**時序假象，不是性質被推翻**。`TestFileSha256::test_same_content_same_hash` 斷言「相同內容產生相同 hash」（不可能被證偽）卻會間歇性紅，就是此症狀的證據（實測 290.92ms vs 200ms，重放 2.11ms）。
 
-> 📐 **比例要講清楚，別過度推論**：repo 內共 **116 個 `@given` property**，碰檔案系統或 YAML 的只有 **12 個（約 10%）**。所以「deadline 對本 repo 普遍無意義」是**錯的**——預設不設，是因為出問題的那 10% 沒辦法靠調數字解決，而不是因為多數測試都碰 I/O。
+> 📐 **比例要講清楚，別過度推論**：repo 內的 `@given` property 大多是純函式，碰檔案系統或 YAML 的只佔一小部分（要數：`git grep -c '@given' tests/`）。所以「deadline 對本 repo 普遍無意義」是**錯的**——預設不設，是因為出問題的那一小部分沒辦法靠調數字解決，而不是因為多數測試都碰 I/O。
 >
 > ⚠️ **重現性也要誠實**：此 flake **只在 Windows 開發機、且機器有負載時**重現；同一台機器閒置時曾連 **14 輪全綠**（原廠 deadline）。Linux 容器 5 輪安靜 + 3 輪 `-n 16` 壓力（各 7235 tests）全綠。**不要把它當成該測試的固定失敗率**。
 
-**deadline 仍然有意義的地方要自己寫上去**：顯式 `@settings(deadline=...)` **會覆蓋** profile（已實測）。`shared/test_property_tools.py` 就靠這點讓 82 個 property 中的 79 個保留 `deadline=500`（其中 75 個純函式、4 個是 `monkeypatch` 環境變數測試），deadline 在那裡表達的是「演算法退化」這個真實性質。
+**deadline 仍然有意義的地方要自己寫上去**：顯式 `@settings(deadline=...)` **會覆蓋** profile（已實測）。`shared/test_property_tools.py` 就靠這點讓純函式（與只用 `monkeypatch` 改環境變數的）property 保留 `deadline=500`，deadline 在那裡表達的是「演算法退化」這個真實性質。
 
 判準（**逐測試套用、不是逐檔案**）：
 
 - **碰 I/O** → 不要設 deadline（吃 profile 預設）
 - **純函式且想要效能 tripwire** → 顯式 `@settings(deadline=...)` opt-in
 
-⚠️ 注意這是「**預設不設、想要才 opt-in**」，不是「純函式一律要設」。`tests/ops/test_property_based.py` 的 19 個 property（含 15 個純函式）就**全部**吃預設、不設 deadline——那支檔案從來沒有為了效能而設 deadline 的需求。
+⚠️ 注意這是「**預設不設、想要才 opt-in**」，不是「純函式一律要設」。`tests/ops/test_property_based.py` 的 property（多數是純函式）就**全部**吃預設、不設 deadline——那支檔案從來沒有為了效能而設 deadline 的需求。
 
 ⚠️ `shared/test_property_tools.py` 的 `PILOT_SETTINGS`（`deadline=500`）原本是**整檔通用**，其中 3 個 property 其實會 `mktemp` + `write_text` + 讀回（`TestLoadYamlFileProperties::test_round_trip`、`TestIterYamlFilesProperties::test_output_sorted_by_filename`、`TestLatestVersionFromChangelogProperties::test_round_trip`），其中一個實測以 `DeadlineExceeded: Test took 916.75ms, which exceeds the deadline of 500.00ms` 紅過——**同一個根因，只是門檻從 200ms 換成 500ms**（916.75ms 是**單一次量測**，歸屬於該次紅的那一個；另兩個是 AST 掃描識別出的同類別）。這 3 個已改用同檔的 `PILOT_SETTINGS_IO`（`deadline=None`）。
 
@@ -147,7 +187,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 **臨時要抓時序問題**：`HYPOTHESIS_PROFILE=strict pytest ...` 還原原廠 200ms。
 
-> ⛔ **strict 只對「沒有顯式 deadline」的測試有效。** `test_property_tools.py` 的 82 個 property **全部**都設了 deadline，所以 strict 對該檔是 no-op——**別把該檔在 strict 下全綠讀成「沒有時序問題」**。
+> ⛔ **strict 只對「沒有顯式 deadline」的測試有效。** `test_property_tools.py` 的 property **全部**都設了 deadline，所以 strict 對該檔是 no-op——**別把該檔在 strict 下全綠讀成「沒有時序問題」**。
 >
 > 亂填 / 空字串的 `HYPOTHESIS_PROFILE` 會印警告並回退 `vibe`，不會打爛 collection（修正前會讓整棵 `tests/` 中止）。
 
@@ -163,7 +203,6 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `make_receiver()` | 產生 receiver dict（5 types） | factories.py |
 | `make_routing_config()` | 產生 routing config | factories.py |
 | `make_tenant_yaml()` | 產生 tenant YAML 字串 | factories.py |
-| `make_defaults_yaml()` | 產生 _defaults.yaml 字串 | factories.py |
 | `make_am_receiver()` | 產生 AM 原生格式 receiver | factories.py |
 | `make_am_config()` | 產生完整 AM config dict | factories.py |
 | `make_override()` | 產生 per-rule routing override | factories.py |
@@ -174,13 +213,12 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 ## Test Markers
 
+`pyproject.toml` 的 `addopts` 帶 `--strict-markers`：沒登記的 marker 是收集錯誤，新 marker 先登記在 `[tool.pytest.ini_options].markers`。外掛的 `timeout` 也在那裡登記一次，讓沒裝 pytest-timeout 的輕量 job 仍能收集。
+
 | Marker | 用途 | 選擇執行 |
 |--------|------|---------|
-| `slow` | 執行較慢（benchmark, property-based） | `pytest -m "not slow"` 跳過 |
-| `integration` | 跨模組整合測試 | `pytest -m integration` |
-| `benchmark` | 效能基線測試 | `pytest -m benchmark` |
-| `regression` | 已知 bug 回歸 | `pytest -m regression` |
-| `snapshot` | 輸出格式穩定性快照 | `pytest -m snapshot` |
+| `slow` | 慢測試（模組層 `pytestmark`）。CI 的 `Python Tests` 以 `-m "not slow"` 跳過，`nightly-slow-tests.yaml` 只跑這組（advisory），`make test` 全跑 | `pytest -m slow`；清單：`git grep -n "mark.slow" tests/` |
+| `needs_helm` | 需要 helm。沒有 helm 時 skip；`VIBE_REQUIRE_HELM=1` 或 remote session 下改為失敗（`tests/_helm_gate.py`）。⛔ 用 mark 而非 fixture：`tests/conftest.py` 的 `pytest_runtest_setup` 在任何 fixture 之前判定，module／session scope 的 fixture（`helm template`、Go 建置）不會先跑而把 skip 變成 ERROR | 註冊於 `pyproject.toml`；`git grep -n "mark.needs_helm" tests/` 列出全部 |
 | `real_crash_exit_code` | 這支測試釘的是**真正的** crash 結束碼（2，或工具自設的碼），本測試期間移除 `DA_TEST_CRASH_EXIT_CODE`（見下） | 註冊於 `pyproject.toml`、由 `tests/conftest.py` 執行；`grep -rn real_crash_exit_code tests/` 列出全部 |
 
 ### crash 在測試下不是 rc 2（#3092）
@@ -212,36 +250,36 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 
 | 測試檔案 | 測試目標 | 備註 |
 |---------|---------|------|
-| `ops/test_generate_alertmanager_routes.py` | routing / receiver / inhibit / enforced | 最大功能測試（Wave 13 去重 -13） |
-| `ops/test_scaffold_db.py` | RULE_PACKS catalogue / scaffold generation / YAML validation | parametrize 瘦身後 |
-| `ops/test_scaffold_tenant.py` | scaffold_tenant.py 核心功能與租戶建立 | 覆蓋率 49→62%；含 routing profile / topology |
+| `ops/test_generate_alertmanager_routes.py` | routing / receiver / inhibit / enforced | 最大功能測試 |
+| `ops/test_scaffold_db.py` | RULE_PACKS catalogue / scaffold generation / YAML validation | |
+| `ops/test_scaffold_tenant.py` | scaffold_tenant.py 核心功能與租戶建立 | 含 routing profile / topology |
 | `shared/test_lib_python.py` | _lib_python 共用函式庫 | |
-| `shared/test_entrypoint.py` | da-tools CLI entrypoint | monkeypatch 完成 |
+| `shared/test_entrypoint.py` | da-tools CLI entrypoint | |
 | `ops/test_onboard_platform.py` | 完整 onboard 管線 | parametrize receiver types |
-| `ops/test_integration.py` | 跨模組 routing + PipelineBuilder | integration marker |
+| `ops/test_integration.py` | 跨模組 routing + PipelineBuilder | |
 | `shared/test_help_contract.py` | 5 個 CLI `--help` 結構契約（flag 存在 / required / choices） | 取代全文 help 快照（py-version 無關） |
 | `ops/test_domain_policy.py` | webhook domain allowlist + fnmatch | |
 | `ops/test_error_consistency.py` | warning format 一致性 | |
 | `shared/test_mutation_guards.py` | 函式行為精確值 | |
-| `ops/test_regression.py` | 已知 bug 回歸 | regression marker |
-| `ops/test_validate_config.py` | validate_config.py 配置驗證 | Wave 12 unittest→pytest |
-| `ops/test_config_diff.py` | config_diff.py 差異偵測 | Wave 12 unittest→pytest |
-| `dx/test_bump_docs.py` | bump_docs.py 各版號線（`VERSION_LINE_SOURCES`）+ 計數同步 + 診斷 × gating mode | Wave 12 unittest→pytest；#1407 大幅擴充 |
+| `ops/test_regression.py` | 已知 bug 回歸 | |
+| `ops/test_validate_config.py` | validate_config.py 配置驗證 | |
+| `ops/test_config_diff.py` | config_diff.py 差異偵測 | |
+| `dx/test_bump_docs.py` | bump_docs.py 各版號線（`VERSION_LINE_SOURCES`）+ 計數同步 + 診斷 × gating mode | |
 | `ops/test_init_project.py` | `da-tools init` 產生器：GitLab root 五態分類、子目錄接線、summary 真話、CLI 契約 | #1357 |
 | `ops/test_generated_ci_artifacts.py` | 產出的 CI YAML 本身（可解析 / 可達 / image pin / 不含 `git`） | #1357 / #1358 / #1408 |
 | `dx/test_line_ending_policy.py` | 行尾政策：出貨/生產 Python（`scripts`+`components`+`helm`）的寫檔 site 必須明確表態 `newline=` | ⚠️ 判定器本身在 pre-commit `open-encoding-audit`（#1366）；本檔是正反例樣本（對 hook 實作跑，證明偵測器活著）／hook 範圍釘住＋CI Lint job 逐名跑該 hook 的接線斷言（#2539）／行為測試只在 Windows 具鑑別力 |
-| `ops/test_performance.py` | 效能曲線（scaling / load） | slow marker |
-| `ops/test_benchmark.py` | 效能基線 | benchmark + slow markers |
+| `ops/test_performance.py` | 效能曲線（scaling / load） | |
+| `ops/test_benchmark.py` | 效能基線 | slow marker |
 | `shared/test_property.py` | Hypothesis property-based | slow marker |
-| `ops/test_analyze_gaps.py` | analyze_rule_pack_gaps.py gap 分析 | Wave 15 unittest→pytest + 新增 |
-| `ops/test_assemble_config_dir.py` | assemble_config_dir.py 組裝工具 | Wave 15 unittest→pytest + 新增 |
-| `shared/test_validate_all.py` | validate_all.py 驗證入口 | Wave 16 覆蓋率攻略（14→41%） |
-| `ops/test_baseline_discovery.py` | baseline_discovery.py 基線觀測 | Wave 17 覆蓋率攻略（31→55%） |
-| `ops/test_backtest_threshold.py` | backtest_threshold.py 閾值回測 | Wave 17 覆蓋率攻略（32→70%）+ W18 parametrize |
-| `ops/test_batch_diagnose.py` | batch_diagnose.py 批次診斷 | Wave 17 覆蓋率攻略（49→71%） |
-| `ops/test_alert_quality.py` | alert_quality.py 警報品質評估 | v2.0.0 新功能，89.8% 覆蓋率 |
-| `ops/test_policy_engine.py` | policy_engine.py Policy-as-Code 引擎 | v2.0.0 新功能，94.0% 覆蓋率 |
-| `ops/test_cardinality_forecasting.py` | cardinality_forecasting.py 基數預測 | v2.0.0 新功能，93.5% 覆蓋率 |
+| `ops/test_analyze_gaps.py` | analyze_rule_pack_gaps.py gap 分析 | |
+| `ops/test_assemble_config_dir.py` | assemble_config_dir.py 組裝工具 | |
+| `shared/test_validate_all.py` | validate_all.py 驗證入口 | |
+| `ops/test_baseline_discovery.py` | baseline_discovery.py 基線觀測 | |
+| `ops/test_backtest_threshold.py` | backtest_threshold.py 閾值回測 | |
+| `ops/test_batch_diagnose.py` | batch_diagnose.py 批次診斷 | |
+| `ops/test_alert_quality.py` | alert_quality.py 警報品質評估 | |
+| `ops/test_policy_engine.py` | policy_engine.py Policy-as-Code 引擎 | |
+| `ops/test_cardinality_forecasting.py` | cardinality_forecasting.py 基數預測 | |
 | `shared/test_sast.py` | 全倉庫 SAST 合規掃描（6 類；dev-rules §5 第 4 條自 #1643 起改由 bandit B506 強制，不在本檔） | BOM + shell + chmod + credentials + dangerous functions + stderr routing（`open()` 的 encoding 由 pre-commit `open-encoding-audit` 守，不在本檔） |
 | `ops/test_migrate_rule.py` | migrate-rule 原樣遷移：注入租戶隔離、每種拒絕、輸出與自我 lint（#4226） | |
 | `ops/test_migrate_ast.py` | migrate_rule 讀 PromQL 的 helper（`parse_expr`、`guess_aggregation`；onboard-platform 也讀） | |
@@ -250,40 +288,39 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `ops/test_lint_custom_rules.py` | lint_custom_rules.py 規則 lint | |
 | `ops/test_offboard_deprecate.py` | offboard/deprecate 生命週期 | |
 | `ops/test_cutover_tenant.py` | cutover_tenant.py 自動切換 | |
-| `ops/test_patch_config.py` | patch_config.py 本機 conf.d 編輯（#4477 起不連叢集） | 全面改寫 |
+| `ops/test_patch_config.py` | patch_config.py 本機 conf.d 編輯（#4477 起不連叢集） | |
 | `ops/test_diagnose_inheritance.py` | diagnose 繼承鏈 | |
-| `ops/test_da_assembler.py` | da_assembler 組裝 | 覆蓋率 48→70% |
+| `ops/test_da_assembler.py` | da_assembler 組裝 | |
 | `shared/test_lib_helpers.py` | _lib 輔助函式 | |
-| `ops/test_alert_correlate.py` | alert_correlate.py 警報關聯分析 | v2.1.0 新功能 |
-| `lint/test_check_bilingual_content.py` | check_bilingual_content.py 雙語內容 lint | v2.1.0 新功能 |
-| `lint/test_check_cli_coverage.py` | check_cli_coverage.py CLI 覆蓋率 lint | v2.1.0 新功能 |
-| `lint/test_check_frontmatter_versions.py` | check_frontmatter_versions.py 版號 lint | v2.1.0 新功能 |
-| `dx/test_coverage_gap_analysis.py` | coverage_gap_analysis.py 覆蓋率差距分析 | v2.1.0 新功能 |
-| `ops/test_diagnose.py` | diagnose.py 租戶健康診斷 | 覆蓋率 40→88% |
-| `ops/test_drift_detect.py` | drift_detect.py 配置漂移偵測 | v2.1.0 新功能 |
-| `ops/test_notification_tester.py` | notification_tester.py 通知測試 | v2.1.0 新功能 |
-| `lint/test_snapshot_v2.py` | v2 snapshot 穩定性 | snapshot marker |
-| `ops/test_threshold_recommend.py` | threshold_recommend.py 閾值推薦 | v2.1.0 新功能 |
-| `ops/test_validate_migration.py` | validate_migration.py 遷移驗證 | 覆蓋率 22→99% |
-| `lint/test_check_routing_profiles.py` | check_routing_profiles.py 路由設定檔 lint | v2.1.0 ADR-007 |
-| `ops/test_explain_route.py` | explain_route.py 路由偵錯 | v2.1.0 ADR-007 |
-| `ops/test_e2e_routing_profile.py` | 路由設定檔 E2E 管線 | v2.1.0 ADR-007 integration |
-| `ops/test_parse_platform_config.py` | _parse_platform_config 解析器單元測試 | v2.1.0 refactor 驗證 |
-| `lint/test_check_structure.py` | check_structure.py 目錄結構驗證 | v2.1.0 |
-| `lint/test_lint_tool_consistency.py` | lint_tool_consistency.py 工具一致性驗證 | v2.1.0 |
-| `lint/test_check_bilingual_annotations.py` | check_bilingual_annotations.py 雙語標註驗證 | v2.1.0 |
-| `lint/test_check_includes_sync.py` | check_includes_sync.py 中英 include 同步 | v2.1.0 |
-| `lint/test_check_doc_links.py` | check_doc_links.py 文件交叉引用一致性 | v2.1.0 |
-| `ops/test_explain_route_trace.py` | explain_route.py --trace 路由追蹤模擬 | v2.1.0 ADR-007 |
-| `ops/test_byo_check.py` | byo_check.py BYO 整合前檢驗證 | v2.1.0 |
-| `ops/test_federation_check.py` | federation_check.py 聯邦式多叢集驗證 | v2.1.0 |
-| `lint/test_check_repo_name.py` | check_repo_name.py 倉庫名稱一致性 | v2.1.0 |
-| `ops/test_shadow_verify.py` | shadow_verify.py Shadow Monitoring 三階段驗證 | v2.1.0 |
-| `ops/test_offboard_tenant.py` | offboard_tenant.py 安全 Tenant 下架工具 | v2.1.0 |
+| `ops/test_alert_correlate.py` | alert_correlate.py 警報關聯分析 | |
+| `lint/test_check_bilingual_content.py` | check_bilingual_content.py 雙語內容 lint | |
+| `lint/test_check_cli_coverage.py` | check_cli_coverage.py CLI 覆蓋率 lint | |
+| `lint/test_check_frontmatter_versions.py` | check_frontmatter_versions.py 版號 lint | |
+| `dx/test_coverage_gap_analysis.py` | coverage_gap_analysis.py 覆蓋率差距分析 | |
+| `ops/test_diagnose.py` | diagnose.py 租戶健康診斷 | |
+| `ops/test_drift_detect.py` | drift_detect.py 配置漂移偵測 | |
+| `ops/test_notification_tester.py` | notification_tester.py 通知測試 | |
+| `lint/test_snapshot_v2.py` | v2 snapshot 穩定性 | |
+| `ops/test_threshold_recommend.py` | threshold_recommend.py 閾值推薦 | |
+| `lint/test_check_routing_profiles.py` | check_routing_profiles.py 路由設定檔 lint | ADR-007 |
+| `ops/test_explain_route.py` | explain_route.py 路由偵錯 | ADR-007 |
+| `ops/test_e2e_routing_profile.py` | 路由設定檔 E2E 管線 | ADR-007 |
+| `ops/test_parse_platform_config.py` | _parse_platform_config 解析器單元測試 | |
+| `lint/test_check_structure.py` | check_structure.py 目錄結構驗證 | |
+| `lint/test_lint_tool_consistency.py` | lint_tool_consistency.py 工具一致性驗證 | |
+| `lint/test_check_bilingual_annotations.py` | check_bilingual_annotations.py 雙語標註驗證 | |
+| `lint/test_check_includes_sync.py` | check_includes_sync.py 中英 include 同步 | |
+| `lint/test_check_doc_links.py` | check_doc_links.py 文件交叉引用一致性 | |
+| `ops/test_explain_route_trace.py` | explain_route.py --trace 路由追蹤模擬 | ADR-007 |
+| `ops/test_byo_check.py` | byo_check.py BYO 整合前檢驗證 | |
+| `ops/test_federation_check.py` | federation_check.py 聯邦式多叢集驗證 | |
+| `lint/test_check_repo_name.py` | check_repo_name.py 倉庫名稱一致性 | |
+| `ops/test_shadow_verify.py` | shadow_verify.py Shadow Monitoring 三階段驗證 | |
+| `ops/test_offboard_tenant.py` | offboard_tenant.py 安全 Tenant 下架工具 | |
 
 ## Import 慣例
 
-- Factory helpers：**直接** `from factories import make_receiver, ...`（Wave 13 統一）
+- Factory helpers：**直接** `from factories import make_receiver, ...`
 - conftest.py 只提供 pytest fixtures（session/function scope），不做 re-export
 - 測試檔案不應 `from conftest import` factory 函式
 
@@ -292,12 +329,11 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 JSON 快照位於 `tests/snapshots/*.json`。
 
 - 更新快照：`UPDATE_SNAPSHOTS=1 pytest tests/lint/test_snapshot_v2.py`
-- 結構化 diff：整合 deepdiff 顯示差異
 - CLI `--help` 已不用全文快照（churn 高、且 py-version 後綴在 CI py3.13 只會 auto-create+skip）；改用 `tests/shared/test_help_contract.py` 結構契約——新增 flag 時同步更新該檔 `HELP_CONTRACTS`
 
 ## Benchmark 基線
 
-使用 `pytest -m benchmark` 執行效能基線測試（需 pytest-benchmark）。
+`tests/ops/test_benchmark.py`（需 pytest-benchmark；標 `slow`，PR 不跑、nightly 跑）。單獨跑：`pytest tests/ops/test_benchmark.py --benchmark-only`（不要加 `-n`：xdist 下 pytest-benchmark 會關掉量測）。
 
 | 測試 | v2.0.0-preview.4 基線 | 說明 |
 |------|----------------------|------|
@@ -315,14 +351,12 @@ JSON 快照位於 `tests/snapshots/*.json`。
 ```bash
 make test                           # 全量測試（xdist -n $(PYTEST_WORKERS)，預設 auto；自動遞迴 ops/dx/lint/shared）
 make test-serial                    # 循序 + -v（pdb / 確定性順序 debug 用）
-make test ARGS="-m 'not slow'"     # 跳過慢速測試
+make test ARGS="-m 'not slow'"     # 跳過 slow 標記的測試（與 CI 的 Python Tests 同）
 pytest tests/ops/                   # 僅跑 ops 測試（單目錄小子集：serial 就好，見下）
 pytest tests/lint/                  # 僅跑 lint 測試
 pytest tests/dx/                    # 僅跑 dx 測試
 pytest tests/shared/                # 僅跑 shared 測試
 make coverage                       # 覆蓋率報告
-pytest -m integration              # 僅跑整合測試
-pytest -m regression               # 僅跑回歸測試
 ```
 
 ### 平行 vs 循序判斷規則（ROI r6 D 波）

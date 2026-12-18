@@ -46,13 +46,10 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 
 import pytest
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-_TOOLS_OPS = os.path.join(_REPO_ROOT, "scripts", "tools", "ops")
-sys.path.insert(0, _TOOLS_OPS)
 
 import _federation_revocation_reconciler as rec  # noqa: E402
 

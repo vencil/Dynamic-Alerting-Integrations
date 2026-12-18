@@ -31,8 +31,6 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 _TOOLS = _REPO / "scripts" / "tools"
 _SCRIPT = _TOOLS / "ops" / "migrate_rule.py"
-sys.path.insert(0, str(_TOOLS / "ops"))
-sys.path.insert(0, str(_TOOLS))
 
 import _lib_metric_sources  # noqa: E402
 import migrate_rule as mr  # noqa: E402
@@ -578,7 +576,7 @@ def test_the_identity_labels_are_the_lints():
 def test_another_tenants_series_does_not_fire_the_migrated_alert(tmp_path):
     exe = shutil.which("promtool")
     if exe is None:
-        pytest.skip("promtool is not on PATH (scripts/ops/install-promtool.sh installs it)")
+        pytest.skip("promtool is not on PATH (.devcontainer/install-promtool.sh installs it)")
     proc, out = run(tmp_path, one("High", "app_queue_length > 10", **{"for": "1m"}))
     assert proc.returncode == 0, proc.stderr
     test = {"rule_files": [str(out / mr.rules_rel(TENANT))], "evaluation_interval": "1m",
@@ -600,7 +598,7 @@ def test_another_tenants_series_does_not_fire_the_migrated_alert(tmp_path):
 def _promtool(tmp_path, rule_files, input_series, alert_tests):
     exe = shutil.which("promtool")
     if exe is None:
-        pytest.skip("promtool is not on PATH (scripts/ops/install-promtool.sh installs it)")
+        pytest.skip("promtool is not on PATH (.devcontainer/install-promtool.sh installs it)")
     test = {"rule_files": [str(f) for f in rule_files], "evaluation_interval": "1m",
             "tests": [{"interval": "1m", "input_series": input_series,
                        "alert_rule_test": alert_tests}]}

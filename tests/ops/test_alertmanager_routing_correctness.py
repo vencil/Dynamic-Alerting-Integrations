@@ -94,9 +94,31 @@ def test_docker_present_when_required() -> None:
             "routing-correctness + amtool validity layer silently skips (silent "
             "disarmament). Fix the runner/daemon instead of removing this guard.")
 
-# Live conf.d 的 tenant 集合：動態導出（dev-rule #2 tenant-agnostic——不
-# hardcode tenant id），conf.d 增刪租戶時所有 per-tenant 案例自動跟進。
-_LIVE_TENANTS = sorted(load_tenant_tree(_CONF_D).routing_configs.keys())
+
+def _live_tenants() -> list:
+    """Live conf.d 的 tenant 集合：動態導出（dev-rule #2 tenant-agnostic——不
+    hardcode tenant id），conf.d 增刪租戶時所有 per-tenant 案例自動跟進。
+
+    收集期就要讀（parametrize 要它），而讀 conf.d 經 da-guard。讀不到時工具以
+    SystemExit 結束；在模組層放任它，pytest 會把整場 session 當 INTERNALERROR
+    （rc 3），連帶其他模組一起不跑。所以：session 宣告了
+    ``VIBE_TEST_GO_BINARIES=skip`` 就只跳過本模組；其餘情況改拋一般例外，成為
+    本模組自己的收集錯誤（紅，不 skip）。
+    回歸測試：tests/shared/test_session_go_binaries_opt_out.py。
+    """
+    try:
+        return sorted(load_tenant_tree(_CONF_D).routing_configs.keys())
+    except SystemExit as exc:
+        if os.environ.get("VIBE_TEST_GO_BINARIES") == "skip":
+            pytest.skip("VIBE_TEST_GO_BINARIES=skip: the live conf.d is read "
+                        "through da-guard, which this session did not build",
+                        allow_module_level=True)
+        raise RuntimeError(
+            f"reading the live conf.d through da-guard failed (exit {exc.code}); "
+            "see the tool's message above") from exc
+
+
+_LIVE_TENANTS = _live_tenants()
 
 # 保證不存在於 conf.d 的 tenant 名（負向案例用）；模組載入時就驗證前提。
 _UNKNOWN_TENANT = "fixture-unrouted-tenant"

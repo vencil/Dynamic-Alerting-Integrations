@@ -693,7 +693,6 @@ def _expected_exit(legs: tuple[str, ...]) -> int:
 # Up to this many legs the leg axis is the FULL product (125 tuples at three).
 # Beyond it, a strength-3 covering array — see `_leg_tuples`.
 _FULL_PRODUCT_MAX_LEGS = 3
-_COVERING_STRENGTH = 3
 
 
 def _bush_orthogonal_array(q: int) -> list[tuple[int, ...]]:

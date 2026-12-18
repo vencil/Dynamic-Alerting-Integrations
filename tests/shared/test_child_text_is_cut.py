@@ -53,7 +53,6 @@ printable_stderr(out)``）、lambda 參數或 comprehension 變數與它同名�
 from __future__ import annotations
 
 import ast
-import sys
 from pathlib import Path
 from typing import Callable
 
@@ -61,7 +60,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS / "lint"))
 import _shipped_set  # noqa: E402  (what build.sh copies)
 
 _CHAIN = frozenset({"decode", "strip", "rstrip", "lstrip"})
@@ -322,8 +320,6 @@ def test_the_scan_leaves(src: str) -> None:
 # ── #4774: the exits the scan cannot see (a call wraps them) ────────────────
 # Each pinned by what it shows: one line, cut by `_lib_label`, the right end kept.
 
-sys.path.insert(0, str(TOOLS))
-sys.path.insert(0, str(TOOLS / "ops"))
 _LONG = "x" * 5000
 
 

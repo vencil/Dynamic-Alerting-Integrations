@@ -120,8 +120,8 @@ _CASES = [
      ["--policy", _MISSING]),
     # ⛔ The fifth carrier had NO case here for a whole round. Measured:
     # rewriting `if not os.path.isfile(policy_dsl_file)` to `if True` — so that
-    # a perfectly good DSL file is rejected as "not a file" — left all 464
-    # tests green. The commit that added the flag's fix claimed in CHANGELOG
+    # a perfectly good DSL file is rejected as "not a file" — left every
+    # test green. The commit that added the flag's fix claimed in CHANGELOG
     # that every row carried both controls; this row carried neither.
     ("validate-config --policy-dsl",
      "validate_config.py",

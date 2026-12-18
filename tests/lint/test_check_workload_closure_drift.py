@@ -38,7 +38,6 @@ import pytest
 _TOOLS_DIR = os.path.join(
     os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
 )
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_workload_closure_drift as guard  # noqa: E402
 

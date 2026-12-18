@@ -32,7 +32,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
 from _lib_confd import list_config_tree, unusable_reason  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
@@ -48,7 +47,6 @@ COMPILE = REPO / "scripts" / "tools" / "dx" / "compile_custom_alerts.py"
 SYMLINK_REASON = ("cannot be read as a config file (not_regular_file): a symlink "
                   "to a directory the walk does not follow — the config files under "
                   "it are NOT loaded")
-PT_SYMLINK_REASON = "a symlink to a directory the walk does not follow (not_regular_file)"
 # A key a shipped alert compares (#3591): validate-config's `no_alert` row
 # would make a made-up key's tree WARN, not PASS.
 TENANT = 'tenants:\n  t-sym:\n    mysql_connection_usage_percent: "70"\n'

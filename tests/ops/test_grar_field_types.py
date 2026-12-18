@@ -37,8 +37,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_parse import load_tenant_tree  # noqa: E402
 import generate_alertmanager_routes as gar  # noqa: E402
 import validate_config as vc  # noqa: E402

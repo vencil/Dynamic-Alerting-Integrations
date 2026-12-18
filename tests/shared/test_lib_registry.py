@@ -10,14 +10,11 @@ from __future__ import annotations
 import email.message
 import hashlib
 import json
-import sys
 import urllib.request
 
 import pytest
 
-from _tree import REPO_ROOT
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 import _lib_registry as R  # noqa: E402
 
 INDEX = "application/vnd.oci.image.index.v1+json"

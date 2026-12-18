@@ -30,8 +30,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS))
-sys.path.insert(0, str(TOOLS / "lint"))
 
 # (module, sub-directory) for every tool whose root is a `_repo_root()`.
 ROOT_FNS = [

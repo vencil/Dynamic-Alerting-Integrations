@@ -23,8 +23,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(REPO / "tests"))
 from _platform_fs import symlink_or_skip  # noqa: E402
 from _grar_merge import DEFAULT_MOUNT_ROOT, MOUNT_LIST_SCHEMA, required_mounts  # noqa: E402

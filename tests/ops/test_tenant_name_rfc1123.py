@@ -38,15 +38,9 @@ from __future__ import annotations
 # the discover-level tests that drove `discover_tenant_configs` are gone; the
 # remaining faces are init_project's and the shared rule itself.
 
-import os
-import sys
 
 import pytest
 
-_OPS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _OPS_DIR)
-sys.path.insert(0, os.path.join(_OPS_DIR, '..'))
 
 import _init_validate  # noqa: E402
 from _lib_validation import is_valid_tenant_id  # noqa: E402

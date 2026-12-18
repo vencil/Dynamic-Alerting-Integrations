@@ -27,7 +27,6 @@ to a specific destination workload.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -320,7 +319,7 @@ class TestNetworkPolicySymmetry:
                 f"{key} now resolves to a raw workload under k8s/ — delete it from "
                 "_HELM_RESIDENT_DESTINATIONS so the raw symmetry test covers it")
 
-    @pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+    @pytest.mark.needs_helm
     def test_helm_resident_destinations_are_symmetric(self):
         policies, workloads = _load()
         edges = _edges_by_key(policies, workloads)

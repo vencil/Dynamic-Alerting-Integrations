@@ -62,11 +62,6 @@ import _lib_prometheus as lp  # noqa: E402
 import _lib_godispatch as lgd  # noqa: E402
 import axe_lite_static as axe  # noqa: E402
 
-# check_flaky_registry lives under scripts/tools/lint, not on sys.path
-# above (which only includes tools/, ops/, dx/). Add lint here.
-_LINT_DIR = os.path.join(_REPO_ROOT, "scripts", "tools", "lint")
-if _LINT_DIR not in sys.path:
-    sys.path.insert(0, _LINT_DIR)
 import check_flaky_registry as cfr  # noqa: E402
 
 # Routing helpers (PR-3a split modules) — pure functions used by the
@@ -2068,7 +2063,7 @@ class TestValidateReceiverDomainsProperties:
             recv, "t", ["*.example.com"])
         assert len(warnings) == 1
         assert "not in allowed_domains" in warnings[0]
-        assert "evil.attacker.com" in warnings[0]
+        assert "host 'evil.attacker.com'" in warnings[0]
 
     def test_unknown_receiver_type_no_url_check(self):
         # Property: a receiver type not in RECEIVER_URL_FIELDS has no

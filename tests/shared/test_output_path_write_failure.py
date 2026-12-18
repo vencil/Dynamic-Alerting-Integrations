@@ -3317,6 +3317,13 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "it takes no path. A write that fails is held by "
         "tests/dx/test_shared_atomic_write_callers.py "
         "(test_a_failing_replace_is_rc2_one_line_naming_the_target).",
+    # #4966: the test-map helper table.
+    "dx/gen_test_infra_table.py":
+        "the default mode rewrites the generated block of "
+        "docs/internal/test-map.md, the one page the tool names; it takes no "
+        "path. A write that fails is held by "
+        "tests/dx/test_shared_atomic_write_callers.py "
+        "(test_a_failing_replace_is_rc2_one_line_naming_the_target).",
     # #3981, fourth batch: its `write_targets` is gen_recipe_contract's too.
     "dx/sync_schema.py":
         "`--update` rewrites the generated targets the tool names (and, "
@@ -3436,7 +3443,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 40  # #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 41  # #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

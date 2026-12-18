@@ -32,8 +32,6 @@ import yaml
 pytestmark = pytest.mark.usefixtures("judging_run")
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_parse import RECEIVER_SCAN_BLOCK_KEYS  # noqa: E402
 
 _GAR = REPO / "scripts" / "tools" / "ops" / "generate_alertmanager_routes.py"

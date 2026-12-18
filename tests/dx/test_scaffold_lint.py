@@ -31,10 +31,6 @@ from pathlib import Path
 import pytest
 from _platform_fs import symlink_or_skip  # noqa: E402
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import scaffold_lint as sl  # noqa: E402
 

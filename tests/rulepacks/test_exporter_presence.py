@@ -41,9 +41,6 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
 
 import _lib_exporter_presence as presence  # noqa: E402
 from _lib_consumer_read import RULE_PACKS  # noqa: E402

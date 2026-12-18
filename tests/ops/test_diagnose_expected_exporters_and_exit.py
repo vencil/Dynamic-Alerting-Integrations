@@ -23,7 +23,6 @@ from unittest import mock
 import pytest
 
 _OPS = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "ops"
-sys.path.insert(0, str(_OPS))
 import diagnose  # noqa: E402
 
 

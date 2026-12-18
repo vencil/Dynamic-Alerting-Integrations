@@ -56,6 +56,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 from _ast_refs import refs  # noqa: E402
 from _confd_population import parse  # noqa: E402
+from _tree import repo_files  # noqa: E402
 
 REPO = HERE.parents[1]
 SCRIPTS = REPO / "scripts"
@@ -83,14 +84,11 @@ LOADER = frozenset({
 #: The module it lived in (deleted with it).
 LOADER_MODULE = "_lib_yaml_keys"
 
-_SKIP_DIRS = frozenset({".git", "node_modules", "__pycache__", ".build", "site-packages",
-                        ".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache"})
-
 
 def _repo_python() -> "list[pathlib.Path]":
-    return sorted((p for p in REPO.rglob("*.py")
-                   if not _SKIP_DIRS.intersection(p.relative_to(REPO).parts[:-1])),
-                  key=lambda p: p.as_posix())
+    """The repository's Python files (tests/_tree.py: what git sees, not what
+    an rglob of the checkout finds — that also walks .claude/worktrees copies)."""
+    return sorted(repo_files(".py"), key=lambda p: p.as_posix())
 
 
 def _scripts_python() -> "list[pathlib.Path]":
@@ -241,9 +239,9 @@ DELETED_NAMES = re.compile(r"(?<![A-Za-z0-9])(?:_lib_)?yaml_keys(?![A-Za-z0-9])"
 def _infra_files() -> "list[pathlib.Path]":
     out = [REPO / ".pre-commit-config.yaml", REPO / "Makefile"]
     out += sorted((REPO / ".github" / "workflows").glob("*.y*ml"))
-    out += sorted((REPO / "components").rglob("Dockerfile"))
-    out += sorted((REPO / "components").rglob("build.sh"))
-    return [p for p in out if not _SKIP_DIRS.intersection(p.relative_to(REPO).parts[:-1])]
+    out += sorted(p for p in repo_files("Dockerfile", "build.sh")
+                  if p.is_relative_to(REPO / "components"))
+    return out
 
 
 def _uncommented(line: str) -> str:

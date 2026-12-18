@@ -37,7 +37,6 @@ import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 
 from _helm_gate import HAS_HELM, helm_required  # noqa: E402
 from _render_baseline import baseline_args  # noqa: E402

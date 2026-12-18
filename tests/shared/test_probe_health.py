@@ -7,18 +7,9 @@ scheme 驗證帶進探活路徑，本檔釘住這條新防線 + 雙態回傳契�
 """
 from __future__ import annotations
 
-import os
-import sys
 from unittest.mock import MagicMock, patch
 
-# ── sys.path: tools subdirs (mirrors conftest.py) ──────────────────
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))))
-_TOOLS_DIR = os.path.join(_REPO_ROOT, "scripts", "tools")
-if _TOOLS_DIR not in sys.path:
-    sys.path.insert(0, _TOOLS_DIR)
-
-import _lib_prometheus as lp  # noqa: E402
+import _lib_prometheus as lp
 
 
 def _mock_resp(body: bytes = b"OK") -> MagicMock:

@@ -2,18 +2,9 @@
 """Tests for check_cli_coverage.py — CLI command coverage lint."""
 
 import json
-import os
-import sys
 import textwrap
 
 import pytest
-
-# ---------------------------------------------------------------------------
-# Path setup (mirror conftest pattern)
-# ---------------------------------------------------------------------------
-TESTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO_ROOT = os.path.dirname(TESTS_DIR)
-sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "tools", "lint"))
 
 import check_cli_coverage as cc  # noqa: E402
 from _lint_helpers import parse_command_map_keys  # noqa: E402

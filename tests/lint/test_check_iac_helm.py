@@ -24,11 +24,6 @@ import sys
 
 import pytest
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _TOOLS_DIR)
-
 import check_iac_helm as helm  # noqa: E402
 
 
@@ -296,17 +291,12 @@ class TestRenderVariants:
         assert any("--set gitRepoUrl=" in x for x in f["INFO"]), f["INFO"]
 
     def test_the_renders_kube_linter_judges_reach_git_gc_off(self):
-        import shutil
-
         import yaml
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-        from _helm_gate import helm_required
+        from _helm_gate import skip_or_fail_without_helm
 
-        if shutil.which("helm") is None:
-            reason = helm_required()
-            assert reason is None, f"helm is required here ({reason}) but not on PATH"
-            pytest.skip("helm CLI not on PATH")
+        skip_or_fail_without_helm()
         names = set()
         for values_rel, sets in helm.render_variants("helm/tenant-api"):
             got = helm.helm_render("helm/tenant-api", values_rel, sets)
@@ -334,16 +324,12 @@ class TestRenderVariants:
         base gains, or a chart default that moves, makes the PR shape drift
         from "defaults + PR settings" and this turns red — when it changes the
         render; a key the PR mode ignores renders the same either way."""
-        import shutil
         import subprocess
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-        from _helm_gate import helm_required
+        from _helm_gate import skip_or_fail_without_helm
 
-        if shutil.which("helm") is None:
-            reason = helm_required()
-            assert reason is None, f"helm is required here ({reason}) but not on PATH"
-            pytest.skip("helm CLI not on PATH")
+        skip_or_fail_without_helm()
         (shape,) = helm.RENDER_EXTRA_SHAPES["tenant-api"]
         # writeBack.mode is a key of the base and a PR setting; every other
         # base key the shape sets is a restore of the chart default.

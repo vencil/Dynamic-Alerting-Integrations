@@ -22,7 +22,6 @@ would turn a parity guard red in Renovate's own PR.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -31,13 +30,12 @@ from pathlib import Path
 import pytest
 import yaml
 
+from _tree import repo_files
+
 REPO = Path(__file__).resolve().parents[2]
 RENOVATE_JSON = REPO / "renovate.json"
 
-# Directories never worth walking when resolving managerFilePatterns.
-_SKIP_DIRS = {".git", "node_modules", ".claude", "site", "__pycache__", ".mypy_cache", ".pytest_cache"}
-
-# The 15 third-party images #902 L2 pinned. depName == the registry/repo path carried
+# The third-party images #902 L2 pinned. depName == the registry/repo path carried
 # in the chart values, the k8s manifests, and the scan matrix. Pin a NEW third-party
 # image -> add it here AND ensure a customManager matches it (this set is the SSOT the
 # coverage test enforces against the config).
@@ -153,14 +151,10 @@ def _files_for_manager(mgr: dict) -> list[Path]:
     for p in _manager_file_patterns(mgr):
         assert p.startswith("/") and p.endswith("/"), f"expected regex-form pattern, got {p!r}"
         regexes.append(re.compile(p[1:-1]))
-    out: list[Path] = []
-    for root, dirs, files in os.walk(REPO):
-        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
-        for fn in files:
-            rel = (Path(root) / fn).relative_to(REPO).as_posix()
-            if any(rx.search(rel) for rx in regexes):
-                out.append(Path(root) / fn)
-    return out
+    # The repository's files (tests/_tree.py), which is what Renovate reads —
+    # not a walk of the checkout, which also finds build output and caches.
+    return [f for f in repo_files()
+            if any(rx.search(f.relative_to(REPO).as_posix()) for rx in regexes)]
 
 
 _TEMPLATE_FIELD = re.compile(r"\{\{\{?\s*(\w+)\s*\}?\}\}")
@@ -862,8 +856,8 @@ def test_tests_tree_is_out_of_renovates_reach():
     assert "docker-compose" not in cfg["enabledManagers"]
     ignored = set(cfg.get("ignorePaths", []))
     assert {"**/tests/**", "**/test/**"} <= ignored, sorted(ignored)
-    anchors = [p for p in (REPO / "tests").rglob("*")
-               if p.name == "Dockerfile" or p.name.startswith("docker-compose")]
+    anchors = [p for p in repo_files() if p.is_relative_to(REPO / "tests")
+               and (p.name == "Dockerfile" or p.name.startswith("docker-compose"))]
     assert anchors, "no Dockerfile / compose under tests/ — re-derive what this guards"
 
 
@@ -1047,8 +1041,9 @@ def test_every_renovate_edit_in_a_git_only_chart_is_under_its_bump_rule():
     # The dockerfile manager's default file names (Renovate 44
     # lib/modules/manager/dockerfile): bundled Dockerfiles ship in the chart.
     dockerfile = re.compile(r"(^|/|\.)([Dd]ocker|[Cc]ontainer)file$|(^|/)([Dd]ocker|[Cc]ontainer)file[^/]*$")
-    edited |= {f.relative_to(REPO).as_posix() for f in (REPO / "helm").rglob("*")
-               if f.is_file() and dockerfile.search(f.relative_to(REPO).as_posix())}
+    edited |= {f.relative_to(REPO).as_posix() for f in repo_files()
+               if f.is_relative_to(REPO / "helm")
+               and dockerfile.search(f.relative_to(REPO).as_posix())}
     for path in sorted(edited):
         parts = path.split("/")
         if parts[0] != "helm" or parts[1] not in rules:

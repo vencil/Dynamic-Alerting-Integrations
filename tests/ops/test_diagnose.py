@@ -9,7 +9,6 @@ import pytest
 from _go_refusal import refuses  # noqa: E402  (#3206: the shared refusal)
 import yaml
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops'))
 import diagnose  # noqa: E402
 import _lib_kubectl  # noqa: E402
 from _kubectl_fake import install as install_kubectl  # noqa: E402  (#3349)
@@ -1227,7 +1226,6 @@ class TestGivenConfigDirIsNeverSilent:
         with pytest.raises(TypeError):
             diagnose.check("db-a", "http://prom", config_dir=self._tree(tmp_path),
                            chain={})
-
 
 
 # ── 重構 W2：tenant 進 PromQL 前跳脫 label 值 ─────────────────────────

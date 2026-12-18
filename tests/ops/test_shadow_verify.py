@@ -3,8 +3,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
-import sys
 from datetime import datetime, timezone, timedelta
 from io import StringIO
 from types import SimpleNamespace
@@ -13,8 +11,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _TOOLS_DIR)
 
 import shadow_verify as sv  # noqa: E402
 import _lib_prometheus  # noqa: E402  (#3133: queries are read by the lib)

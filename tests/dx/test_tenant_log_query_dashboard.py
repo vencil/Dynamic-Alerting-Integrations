@@ -162,6 +162,7 @@ def test_dashboard_is_valid_grafana_shape():
     data = json.loads(_DASHBOARD.read_text(encoding="utf-8"))
     known_types = {"stat", "timeseries", "heatmap", "barchart", "table"}
     rects = []
+    assert data["panels"], "the dashboard has no panels: the loop checked nothing"
     for p in data["panels"]:
         assert p["type"] in known_types, f"unknown panel type {p['type']}"
         for tg in p.get("targets", []):

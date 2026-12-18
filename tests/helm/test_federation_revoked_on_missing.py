@@ -24,7 +24,6 @@ split as test_revoked_set_contract_guard.py).
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -35,8 +34,7 @@ _CHART = "helm/federation-gateway"
 _LUA = "helm/federation-gateway/files/revoked_check.lua"
 _MODES = ("keep", "deny", "allow")
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

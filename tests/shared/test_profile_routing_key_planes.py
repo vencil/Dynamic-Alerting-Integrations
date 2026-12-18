@@ -17,14 +17,10 @@ exporter 也不套用。
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
 import _lib_tenant_values as tv  # noqa: E402
 from _grar_parse import load_tenant_tree  # noqa: E402
 

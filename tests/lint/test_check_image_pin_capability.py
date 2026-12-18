@@ -25,13 +25,14 @@ entry point the workload runs. Each test pins one branch of that contract:
 from __future__ import annotations
 
 import importlib.util
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
+
+from _helm_gate import skip_or_fail_without_helm
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_image_pin_capability.py"
@@ -63,7 +64,11 @@ _CAPABLE = gate.Workload("k8s/90-synthetic/cronjob.yaml",
 
 @pytest.fixture(scope="module")
 def live():
-    """(workloads, errors) collected from the real repo."""
+    """(workloads, errors) collected from the real repo. Charts are read by
+    rendering them, so no helm is a skip (a failure where helm is required)
+    here, before anything is collected: without helm every chart lands in
+    `errors` and each test reading this fails on that instead."""
+    skip_or_fail_without_helm()
     errors: list[str] = []
     workloads = gate.union_workloads(
         gate.collect_k8s_workloads(errors) + gate.collect_helm_workloads(errors),
@@ -133,6 +138,7 @@ class TestLiveRepoIsClean:
         for key, rationale in gate.EXEMPTIONS.items():
             assert "EXIT:" in rationale, f"{key} has no exit condition"
 
+    @pytest.mark.needs_helm
     def test_cli_exits_zero(self):
         result = subprocess.run(
             [sys.executable, "-X", "utf8", str(_SCRIPT)],
@@ -964,10 +970,12 @@ def _bare_argv(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["check_image_pin_capability.py"])
 
 
+@pytest.mark.needs_helm
 def test_main_on_the_live_repo_exits_zero(_bare_argv):
     assert gate.main() == gate.EXIT_OK
 
 
+@pytest.mark.needs_helm
 def test_main_reports_an_orphaned_exemption_and_fails(_bare_argv, monkeypatch, capsys):
     ghost = ("helm/deleted-chart", "gone.py", "v2.9.0")
     monkeypatch.setattr(gate, "EXEMPTIONS",
@@ -1297,7 +1305,7 @@ def _verdict(tmp_path, monkeypatch, *, strip=True, render=True):
 # The render path needs helm; where helm is required (CI, a remote session)
 # its absence fails `test_helm_present_when_required` elsewhere, so a skip
 # here is never the only signal.
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="the render path needs helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @_needs_helm
@@ -1406,6 +1414,7 @@ def test_without_the_flag_exemptions_still_license(live):
     assert len(exempted) == len(_KNOWN_KEYS)
 
 
+@pytest.mark.needs_helm
 def test_release_gate_on_tenant_api_fails_naming_each_refused_exemption(monkeypatch, capsys):
     _argv(monkeypatch, "--chart", "helm/tenant-api", "--refuse-exemptions")
     assert gate.main() == gate.EXIT_VIOLATION
@@ -1419,6 +1428,7 @@ def test_release_gate_on_tenant_api_fails_naming_each_refused_exemption(monkeypa
     assert "EXEMPT " not in out
 
 
+@pytest.mark.needs_helm
 @pytest.mark.parametrize("dropped", [(_GENERATOR_KEY,), _TENANT_API_KEYS])
 def test_refuse_mode_never_advises_registering_an_exemption(monkeypatch, capsys, dropped):
     # Workloads whose exemption is dropped become ordinary violations (one
@@ -1435,6 +1445,7 @@ def test_refuse_mode_never_advises_registering_an_exemption(monkeypatch, capsys,
     assert "tools/v*" in out
 
 
+@pytest.mark.needs_helm
 def test_chart_scope_alone_still_honours_exemptions(monkeypatch, capsys):
     _argv(monkeypatch, "--chart", "helm/tenant-api")
     assert gate.main() == gate.EXIT_OK
@@ -1443,6 +1454,7 @@ def test_chart_scope_alone_still_honours_exemptions(monkeypatch, capsys):
     assert out.count("EXEMPT ") == len(_TENANT_API_KEYS)
 
 
+@pytest.mark.needs_helm
 def test_refusing_exemptions_repo_wide_fails_on_all_of_them(monkeypatch, capsys):
     _argv(monkeypatch, "--refuse-exemptions")
     assert gate.main() == gate.EXIT_VIOLATION

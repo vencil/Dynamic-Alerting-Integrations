@@ -19,10 +19,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-_LINT = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _DX)
-sys.path.insert(0, _LINT)
 
 import generate_rulepack_configmaps as gen  # noqa: E402
 import check_rulepack_sync as sync  # noqa: E402

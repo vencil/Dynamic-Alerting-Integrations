@@ -36,7 +36,6 @@ import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _lib_exitcodes as lib  # noqa: E402
 from _json_refs import ENCODE, json_counts  # noqa: E402

@@ -16,14 +16,11 @@ tests/shared/test_parse_tree_rendered_by.py 以實際渲染驗證。
 from __future__ import annotations
 
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import config_diff as cd  # noqa: E402
 import _render_diff as rd  # noqa: E402

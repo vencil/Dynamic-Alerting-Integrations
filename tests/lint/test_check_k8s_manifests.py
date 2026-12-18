@@ -19,15 +19,10 @@ Pinned contracts (engine integration is covered by the CI "Container SAST L4
 """
 from __future__ import annotations
 
-import os
 import sys
 
 import pytest
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_k8s_manifests as k8s  # noqa: E402
 

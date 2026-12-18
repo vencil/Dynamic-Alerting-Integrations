@@ -9,8 +9,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools"))
 
 import migrate_ssot_language as mig  # noqa: E402
 from _lib_output import OutputWriteError  # noqa: E402

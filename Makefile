@@ -4,7 +4,7 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-# ── pytest-xdist worker 數（make test / coverage / test-skip-audit 共用）──
+# ── pytest-xdist worker 數（make test / coverage 共用）──
 # ⚠️ 這個數字是效能參數，不是正確性參數。本 repo 的測試大量 spawn 子程序
 # （sys.executable、git）並各自帶 timeout=10~300；子程序被環境拖慢到超過
 # 那個 timeout 就是 subprocess.TimeoutExpired——Windows host 與 Linux 容器
@@ -1084,6 +1084,10 @@ tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tena
 tenant-id-json-check: ## 驗證兩份 committed tenant-id.json 與 schema 的 definitions.tenantId 同步（ADR-035 drift gate）
 	@python3 ./scripts/tools/dx/gen_tenant_id_json.py --check
 
+.PHONY: test-infra-table
+test-infra-table: ## 從 tests/_*.py、tests/shared/_*.py 的模組 docstring 生成 test-map.md 的 helper 表（#4966）
+	@python3 ./scripts/tools/dx/gen_test_infra_table.py
+
 .PHONY: am-duration-json
 am-duration-json: ## 從 tenant-config schema 的 definitions.duration 生成 portal 的 am-duration.json（#2711；committed artifact，比照 ADR-035）
 	@python3 ./scripts/tools/dx/gen_am_duration_json.py
@@ -1290,6 +1294,8 @@ bump-docs: ## 更新版號引用 (使用: make bump-docs PLATFORM=0.10.0 TOOLS=0
 test: ## 執行 Python 單元測試（pytest -n $(PYTEST_WORKERS) 平行；CI 同設定。debug → make test-serial）
 	## Parallel (xdist) IS the default（ROI r6 D 波實測：host 全套 serial
 	## vs -n auto 約 3.8x）。Matches CI's ci.yml (-n auto).
+	## 含 `slow` 標記的測試：CI 的 Python Tests 以 -m "not slow" 跳過、改由
+	## nightly-slow-tests.yaml 跑；本機這裡全跑（要跳過就 ARGS='-m "not slow"'）。
 	## 判斷規則：單檔 / 單目錄小子集 serial 反而快——xdist 啟動 ~2s 蓋過
 	## 收益，直接 `pytest tests/ops/` 或用 make test-serial。
 	## Worker 數走 PYTEST_WORKERS（定義與理由見檔頭；預設 auto、不分平台）。
@@ -1298,10 +1304,6 @@ test: ## 執行 Python 單元測試（pytest -n $(PYTEST_WORKERS) 平行；CI �
 .PHONY: test-serial
 test-serial: ## pytest 循序版（pdb / 確定性順序 / 單檔小子集 debug 用）
 	@python3 -m pytest tests/ --ignore=tests/federation-e2e -v --tb=short $(ARGS)
-
-.PHONY: test-fast
-test-fast: ## (alias) 同 make test——歷史名稱保留，肌肉記憶用
-	@$(MAKE) test ARGS="$(ARGS)"
 
 .PHONY: coverage
 coverage: ## 測試覆蓋率報告 (使用: make coverage ARGS="--html" 產生 HTML)
@@ -1364,21 +1366,6 @@ test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; te
 .PHONY: portal-bundle-budget
 portal-bundle-budget: portal-build ## Check portal dist bundle size budgets (TRK-232a; limits in check_portal_bundle_size.py)
 	@python3 scripts/tools/lint/check_portal_bundle_size.py --ci
-
-.PHONY: test-skip-audit
-test-skip-audit: ## 審計 skipped tests 數量（超過 budget 則失敗）
-	@echo "=== Test Skip Audit ==="
-	@SKIP_COUNT=$$(python3 -m pytest tests/ --ignore=tests/federation-e2e -n $(PYTEST_WORKERS) --tb=no -q 2>&1 \
-		| grep -Eo '[0-9]+ skipped' | grep -Eo '^[0-9]+' || echo 0); \
-	BUDGET=5; \
-	echo "  Skip count: $$SKIP_COUNT / budget: $$BUDGET"; \
-	if [ "$$SKIP_COUNT" -gt "$$BUDGET" ]; then \
-		echo "  ❌ FAIL: skip count ($$SKIP_COUNT) exceeds budget ($$BUDGET)"; \
-		echo "  Run: pytest -v --tb=no | grep SKIPPED  to see which tests are skipped"; \
-		exit 1; \
-	else \
-		echo "  ✅ PASS"; \
-	fi
 
 # ----------------------------------------------------------
 # verify-diff — diff-scoped Python 測試選擇（測試 ROI 第六輪 W6-E）

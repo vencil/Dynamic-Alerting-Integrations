@@ -33,8 +33,6 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _lib_validation import (  # noqa: E402
     FILE_REFERENCE_KEY_PATTERN,
     file_reference_paths,

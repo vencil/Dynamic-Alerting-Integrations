@@ -520,7 +520,9 @@ def test_the_go_dispatchers_dispatch_to_go():
     finally:
         del sys.path[:2]
     command_map = cli.parse_command_map()
-    for command in load_manifest()["dispatched_to_go"]:
+    dispatched = load_manifest()["dispatched_to_go"]
+    assert dispatched, "dispatched_to_go is empty: the loop checked nothing"
+    for command in dispatched:
         script = cli._resolve(command_map[command])
         assert script.name.endswith("_dispatch.py") and "_lib_godispatch" in \
             script.read_text(encoding="utf-8"), f"{command}: {script} is not a Go dispatcher"

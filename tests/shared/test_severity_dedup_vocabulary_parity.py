@@ -21,14 +21,12 @@ schema lint 讀 conf.d 的同一個 reader（`da-guard parse-tree` 的 yaml.v3 �
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import jsonschema
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
 import _lib_parse_cache  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402

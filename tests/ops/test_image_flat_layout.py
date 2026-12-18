@@ -53,10 +53,8 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-LINT_DIR = REPO_ROOT / "scripts" / "tools" / "lint"
 TOOLS_SRC = REPO_ROOT / "scripts" / "tools"
 
-sys.path.insert(0, str(LINT_DIR))
 from _shipped_set import compute_tree  # noqa: E402  (what build.sh copies)
 import _lib_consumer_read as cr  # noqa: E402  (#3471: the rule-source declaration)
 
@@ -385,7 +383,6 @@ def test_every_shipped_module_imports_under_the_image_layout(
         "is what the customer's `da-tools <cmd>` hits on the first line:\n"
         + "\n".join(f"  {n}: {e}" for n, e in real)
     )
-
 
 
 @pytest.mark.parametrize("plant,expect_shadowed,victim_name", [

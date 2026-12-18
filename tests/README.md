@@ -16,6 +16,8 @@ lang: zh
 
 ## 目錄結構（一張圖）
 
+只列寫測試時最常碰到的目錄，不是完整清單（完整的以 `ls tests/` 為準）。
+
 ```
 tests/
 ├── conftest.py / factories.py    # 全域 sys.path + factory helpers
@@ -28,8 +30,7 @@ tests/
 ├── e2e-bench/                    # Playwright E2E benchmark (有自己的 README)
 ├── fixtures/                     # Python 共用測試資料
 ├── golden/                       # Golden file 比對基準
-├── snapshots/                    # JSON 快照（help 全文 .snap 已改結構契約）
-└── scenarios/                    # 手動跑的 shell 工具腳本（bash 直接跑，無 make／CI 入口）
+└── snapshots/                    # JSON 快照（help 全文 .snap 已改結構契約）
 ```
 
 Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
@@ -49,7 +50,6 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 | 跑 Vitest portal 單元測試 | `make test-portal` |
 | Build portal ESM bundles | `make portal-build` |
 | 跑 Go 測試 | `make dc-go-test`（必須 dev container；host 端 Go 不可用） |
-| Skip 配額審計 | `make test-skip-audit`（budget=5） |
 
 **Cowork VM 限制**：Python tests 可直接跑；Go tests **只能在 dev container 內**（`make dc-go-test` 或 `docker exec vibe-dev-container go test ...`）。
 
@@ -57,18 +57,16 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 
 | Job (workflow) | 跑什麼 |
 |---------------|--------|
-| `Python Tests` (ci.yml) | 聚合 gate（恆回報的 required check 名）；實跑在 `Python Tests — run (K/N)` 這組平行分片（N 以 `ci.yml` 的 matrix 為準，`tests/ops/test_ci_pytest_shards.py` 守住）：`pytest tests/ --shard=K/N --cov`（`tests/_shard.py` 以 nodeid 的 crc32 分配，各片互斥且合起來是整棵樹），跳過 3 個 `@slow` 測試（見下）。coverage 走 `COVERAGE_CORE=sysmon`，與測試同一次執行；gate 判定各片都成功後合併 coverage、上傳 `coverage-python` 給 coverage-delta 留言，並套 `pyproject.toml` 的 `fail_under = 75`，低於門檻時必要檢查轉紅（[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）。每支 PR 都跑，不設 path gate |
+| `Python Tests` (ci.yml) | 聚合 gate（恆回報的 required check 名）；實跑在 `Python Tests — run (K/N)` 這組平行分片（N 以 `ci.yml` 的 matrix 為準，`tests/ops/test_ci_pytest_shards.py` 守住）：`pytest tests/ --shard=K/N --cov`（`tests/_shard.py` 以 nodeid 的 crc32 分配，各片互斥且合起來是整棵樹），以 `-m "not slow"` 跳過 `slow` 標記的測試（見下）。coverage 走 `COVERAGE_CORE=sysmon`，與測試同一次執行；gate 判定各片都成功後合併 coverage、上傳 `coverage-python` 給 coverage-delta 留言，並套 `pyproject.toml` 的 `fail_under`，低於門檻時必要檢查轉紅（[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）。每支 PR 都跑，不設 path gate |
 | `Go Tests` (ci.yml) | 聚合 gate（恆回報的 required check 名）；實跑拆成數條 `go-tests-*` leg，一個 module 一條（權威清單是 `ci.yml` 裡這個 gate 的 `needs:`，本表刻意不複述——舊版寫「三腿」時已經漏掉兩條），每支 PR 都跑、不設 path gate（[#3756](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3756)）；任一 leg 不是 `success` gate 就紅 |
 | `Smoke Tests (Chromium)` (ci.yml) | 必要檢查，由實跑 job `smoke-tests-run` 直接回報（#1428、[#4224](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4224)）：`tests/e2e/*.spec.ts`（含 `@visual`），每支 PR 都跑 |
 | `Portal Tests` (ci.yml) | `tools/portal/tests/*.test.{ts,tsx}` Vitest 單元測試（ESM Option C；monorepo restructure 後從 tests/portal/ 搬入） |
 | `Nightly Race Detector` (nightly-race.yaml) | Go `-race -count=10 -short`，advisory only（`-short` 讓窮舉矩陣跑縮小版；完整矩陣由 PR CI 的 `-race -count=1` 跑，#2977）。每個 module 依上一晚各 package 耗時分片平行跑，`merge` 合併後只解析一次；module 清單與片數在 `scripts/ops/plan_race_shards.py`（#3541） |
+| `Nightly Slow Tests` (nightly-slow-tests.yaml) | `pytest tests/ -m slow`，advisory only（schedule／dispatch，不擋 PR） |
 | `Lint Documentation` (ci.yml) | `make lint-docs`（含 changelog / link / structure check） |
 | `Visual Regression Baseline Update` (visual-baseline.yaml) | manual `workflow_dispatch`，重產 visual.spec.ts 基線（限 Ubuntu CI） |
 
-**CI 跳過的慢測試**（local 用 `make test` 會跑）：
-- `tests/shared/test_property.py` — Hypothesis property-based（`@slow`）
-- `tests/ops/test_benchmark.py` — 效能基準線（`@benchmark @slow`）
-- `tests/shared/test_pipeline_integration.py` — End-to-end pipeline
+**慢測試**：模組層 `pytestmark = pytest.mark.slow` 的測試不在 PR 的 `Python Tests` 跑，改由 `Nightly Slow Tests` 跑；`make test` 全跑。哪些測試是慢的由 marker 決定，不在 workflow 或本檔列路徑——要看清單：`git grep -n "mark.slow" tests/`。
 
 ## 我要寫新測試該擺哪？（決策樹）
 
@@ -98,13 +96,13 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 
 ## Test marker 速查
 
-```python
-@pytest.mark.slow         # local 跑，CI 跳過
-@pytest.mark.benchmark    # 效能測試，需要乾淨環境
-@pytest.mark.golden       # golden file 比對
-```
+marker 的權威清單是 `pyproject.toml` 的 `[tool.pytest.ini_options] markers`，且開了 `--strict-markers`：沒登記的 marker（含拼錯）是收集錯誤。常用的兩個：
 
-完整 marker 清單與用法 → [test-map.md §Test Markers](../docs/internal/test-map.md#test-markers)。
+```python
+pytestmark = pytest.mark.slow   # PR 的 Python Tests 跳過、nightly 跑、make test 全跑
+
+@pytest.mark.needs_helm         # 沒 helm 時 skip；CI／remote session 下改為失敗
+```
 
 ## 排錯起手式
 

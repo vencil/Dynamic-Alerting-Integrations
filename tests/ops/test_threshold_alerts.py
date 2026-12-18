@@ -9,16 +9,12 @@ config-diff 的 Affected Alerts 欄與 patch-config --diff 過去用 key 的拼�
      該 pack 的 key 會被報成「沒有告警讀它」，那是 fail-OPEN。
 """
 import os
-import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "lint"))
 
 import _threshold_alerts as ta  # noqa: E402
 

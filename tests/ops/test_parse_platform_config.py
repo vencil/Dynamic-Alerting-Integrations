@@ -5,8 +5,6 @@ verifying each branch and edge case of the refactored monolith.
 """
 from __future__ import annotations
 
-import os
-import sys
 
 import pytest
 
@@ -14,9 +12,6 @@ import pytest
 #: findings: their functions run as judges (`judging_run`, #3206).
 pytestmark = pytest.mark.usefixtures("judging_run")
 
-_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools", "ops"))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
 
 from generate_alertmanager_routes import (  # noqa: E402
     _parse_platform_config,
@@ -419,10 +414,7 @@ def test_parse_config_files_dangling_carrier_is_not_selected(tmp_path):
     drops it), so the readable `.yml` is the carrier."""
     (tmp_path / "_defaults.yml").write_text(
         "defaults:\n  yml_pct: 1\n", encoding="utf-8")
-    try:
-        symlink_or_skip(tmp_path / "missing.yaml", tmp_path / "_defaults.yaml")
-    except OSError as exc:
-        pytest.skip(f"symlinks unavailable here: {exc}")
+    symlink_or_skip(tmp_path / "missing.yaml", tmp_path / "_defaults.yaml")
     from generate_alertmanager_routes import _parse_config_files  # noqa: PLC0415
     result = _parse_config_files(str(tmp_path))
     assert result["defaults_keys"] == {"yml_pct"}

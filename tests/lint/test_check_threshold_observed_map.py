@@ -5,11 +5,6 @@
 """
 from __future__ import annotations
 
-import os
-import sys
-
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_threshold_observed_map as guard  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402

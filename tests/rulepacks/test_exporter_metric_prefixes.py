@@ -27,14 +27,11 @@ skipped capitalised names, so ClickHouse's reads were never seen.
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
 
 import _lib_consumer_read as cr  # noqa: E402
 import _lib_metric_sources as ms  # noqa: E402

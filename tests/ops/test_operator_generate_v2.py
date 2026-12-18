@@ -15,10 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-# Add scripts/tools to path
 _REPO_ROOT = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools"))
 
 import operator_generate as og
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
@@ -100,14 +97,10 @@ class TestHelmChartThresholdExporter:
         Rule Packs as PrometheusRule CRDs, but the exporter still reads its
         tenant thresholds from conf.d. Judged on the rendered Deployment, not
         on the template's text (the two modes share one volume definition)."""
-        import shutil  # noqa: PLC0415
         import subprocess  # noqa: PLC0415
         import yaml  # noqa: PLC0415
-        if shutil.which("helm") is None:
-            from _helm_gate import helm_required  # noqa: PLC0415
-            reason = helm_required()
-            assert not reason, f"{reason}: but no `helm` on PATH"
-            pytest.skip("helm CLI not on PATH")
+        from _helm_gate import skip_or_fail_without_helm  # noqa: PLC0415
+        skip_or_fail_without_helm()
         sys.path.insert(0, str(_REPO_ROOT / "tests" / "helm"))
         from _render_baseline import (  # noqa: PLC0415
             EXPORTER_BASELINE_CONFIGMAPS, baseline_args)

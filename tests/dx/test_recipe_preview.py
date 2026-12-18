@@ -7,15 +7,12 @@ skip, so the gating / error / synthetic-input tests still run everywhere
 The recipe is judged by da-guard (#3229), which every test here builds from
 this checkout (`da_guard_env`).
 """
-import os
 import shutil
 import sys
 
 import pytest
 import yaml
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, _DX)
 import _recipe_preview as rp  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("da_guard_env")
@@ -465,7 +462,6 @@ class TestWouldFire:
         assert out["states"][0]["state"] == "firing"
         assert out["states"][0]["severity"] == "critical"
         assert out["alertname"] == "Custom_absence__app_heartbeat_total__absent__w10m__for1m"
-
 
 
 # ── the two-group design against the real engine (needs promtool) ──

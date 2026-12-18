@@ -12,13 +12,9 @@ named — and the any-YAML reading (`any_yaml_*`) gives whatever the YAML is.
 from __future__ import annotations
 
 import os
-import sys
 
 import pytest
 
-_TOOLS = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools")
-if _TOOLS not in sys.path:
-    sys.path.insert(0, _TOOLS)
 import _lib_consumer_read as cr  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("da_crdecode_env")

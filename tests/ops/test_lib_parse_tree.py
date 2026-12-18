@@ -19,8 +19,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
 
 import _lib_parse_tree as lpt  # noqa: E402
 
@@ -252,7 +250,6 @@ def test_the_image_ships_the_module() -> None:
     assert "scripts/tools/_lib_parse_tree.py" in compute_tree().files, (
         "the da-tools image does not ship _lib_parse_tree.py: every conf.d tool "
         "in the image would ImportError")
-
 
 
 # ── loader API: Tree / to_python (ADR-036 step 4, #2906) ─────────────

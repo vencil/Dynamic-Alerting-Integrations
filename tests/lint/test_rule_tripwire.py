@@ -8,7 +8,6 @@ alarm whose answer is messages, which no reader may take files from.
 from __future__ import annotations
 
 import ast
-import sys
 import typing
 from pathlib import Path
 
@@ -17,8 +16,6 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS / "lint"))
-sys.path.insert(0, str(TOOLS))
 
 import _lib_consumer_read as cr  # noqa: E402
 import _rule_tree  # noqa: E402

@@ -48,15 +48,12 @@ named, so taking it out of the observed map is not a way round.
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/tools"))
-sys.path.insert(0, str(ROOT / "scripts/tools/lint"))
 
 import _lib_consumer_read  # noqa: E402  (rule packs as Prometheus reads them)
 import check_threshold_unit_sanity as unit_sanity  # noqa: E402

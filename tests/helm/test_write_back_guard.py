@@ -21,7 +21,7 @@ import yaml
 _CHART = "helm/tenant-api"
 _REPO_ROOT = Path(__file__).parent.parent.parent
 
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 _GITHUB = [
     "writeBack.mode=pr-github",

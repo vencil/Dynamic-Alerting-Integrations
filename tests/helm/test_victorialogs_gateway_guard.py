@@ -23,7 +23,6 @@ the helm CLI.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -34,8 +33,7 @@ _CHART = "helm/federation-gateway"
 _ENVOY_FILE = "helm/federation-gateway/files/envoy.yaml"
 _HELPERS = "helm/federation-gateway/templates/_helpers.tpl"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 # The catch-all 403 body — the one-line fingerprint of the default-deny route.
 _CATCHALL_403 = "endpoint not permitted for tenant log query"

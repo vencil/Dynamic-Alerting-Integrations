@@ -7,8 +7,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "lint"))
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 import check_changelog_tag_parity as ctp  # noqa: E402
 import _lint_exemptions  # noqa: E402
 

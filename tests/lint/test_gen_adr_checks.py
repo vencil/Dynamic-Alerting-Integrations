@@ -15,13 +15,10 @@ does not exist, a duplicate clause id, a marked ADR with no block, drift.
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import pytest
 
-_REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "dx"))
 
 import gen_adr_checks as gen  # noqa: E402
 

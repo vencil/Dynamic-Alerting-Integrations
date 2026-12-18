@@ -5,13 +5,9 @@ cannot read is refused whole, never partly used.
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_parse_tree as lpt  # noqa: E402
 

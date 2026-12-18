@@ -789,14 +789,6 @@ def test_pack_header_says_why_a_key_is_not_armed():
     assert "未啟用" not in crit_block
 
 
-def _synth_optional_doc():
-    """All three optional populations in one doc — `delta_conn` is the only
-    chart default, so delta carries flat + base-shipped + dormant at once."""
-    packs = _synth_optional_packs()
-    return lib.build_registry_doc(
-        packs, arming=_armed("delta_conn", packs=packs))
-
-
 def test_shipped_optional_predicate_excludes_critical_and_dimensional():
     """#1311: a `<base>_critical` in the list would be pure decoration —
     resolveDeclaredRows skips the suffix and resolveCriticalRows needs

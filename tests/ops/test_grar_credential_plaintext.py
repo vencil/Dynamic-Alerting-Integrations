@@ -25,8 +25,6 @@ import pytest
 pytestmark = pytest.mark.usefixtures("judging_run")
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 import generate_alertmanager_routes as gar  # noqa: E402
 import validate_config as vc  # noqa: E402
 from _grar_merge import CredentialRefusal  # noqa: E402
@@ -422,7 +420,6 @@ def test_no_message_quotes_a_credential_value(tmp_path, rtype, path, variant):
 # 走訪器不認得的方式包起來，每一種都要有 credential finding、`--validate` rc 1。
 
 _R = {"type": "slack", "api_url": f"https://hooks.slack.example.com/{CANARY}"}
-_TENANT_ONLY = "tenants:\n  t-a:\n    cpu_usage_percent: '85'\n"
 _WRAPS = [
     ("tenant_routing_list", {"t-a.yaml": {"tenants": {"t-a": {"_routing": [{"receiver": _R}]}}}}),
     ("receiver_as_string", {"_routing_profiles.yaml": {"routing_profiles": {"p": {

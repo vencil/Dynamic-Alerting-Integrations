@@ -11,7 +11,6 @@ import pytest
 import yaml
 
 _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'dx')
-sys.path.insert(0, _TOOLS_DIR)
 
 import migrate_conf_d as mcd  # noqa: E402
 

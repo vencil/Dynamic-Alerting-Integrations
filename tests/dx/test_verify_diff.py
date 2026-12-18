@@ -16,7 +16,6 @@ Coverage:
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,9 +23,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx",
-))
 import verify_diff as vd  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
 

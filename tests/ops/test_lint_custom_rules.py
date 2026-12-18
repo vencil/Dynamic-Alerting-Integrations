@@ -12,7 +12,7 @@
   8. Expiry / owner label 檢查
 
 用法:
-  python3 -m pytest tests/test_lint_custom_rules.py -v
+  python3 -m pytest tests/ops/test_lint_custom_rules.py -v
 """
 
 import itertools

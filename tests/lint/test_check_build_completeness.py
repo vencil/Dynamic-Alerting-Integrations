@@ -30,11 +30,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_build_completeness.py"
 
-# Add the lint dir to sys.path so the script's `from _lint_helpers import …`
-# works when we exec it via importlib.
-_LINT_DIR = str(REPO_ROOT / "scripts" / "tools" / "lint")
-if _LINT_DIR not in sys.path:
-    sys.path.insert(0, _LINT_DIR)
 
 _spec = importlib.util.spec_from_file_location("check_build_completeness", _SCRIPT)
 mod = importlib.util.module_from_spec(_spec)

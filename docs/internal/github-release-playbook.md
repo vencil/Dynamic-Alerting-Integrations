@@ -685,7 +685,7 @@ foreach ($r in $fails) {
     ```bash
     pre-commit run --all-files                           # auto stage
     pre-commit run --hook-stage manual --all-files        # manual stage
-    python -m pytest tests/ --ignore=tests/shared/test_property.py --ignore=tests/ops/test_benchmark.py -q
+    python -m pytest tests/ -m "not slow" --ignore=tests/federation-e2e -q   # 同 CI；slow 由 nightly-slow-tests.yaml 跑
     ```
 
 ### Phase 5: 收尾

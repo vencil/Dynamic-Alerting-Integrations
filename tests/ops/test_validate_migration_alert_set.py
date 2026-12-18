@@ -27,8 +27,6 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 _OPS = REPO / "scripts" / "tools" / "ops"
-sys.path.insert(0, str(_OPS))
-sys.path.insert(0, str(_OPS.parent))
 
 import validate_migration as vm  # noqa: E402
 import _lib_shadow_report as report  # noqa: E402

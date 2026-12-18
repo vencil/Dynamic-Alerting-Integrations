@@ -452,7 +452,9 @@ def test_every_pattern_of_the_checked_in_map_matches_at_least_one_tracked_path()
     tracked = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"],
                              cwd=str(_REPO_ROOT), capture_output=True,
                              text=True, encoding="utf-8", timeout=60, check=True).stdout.splitlines()
-    for entry in mod.load_map(_MAP):
+    entries = mod.load_map(_MAP)
+    assert entries, f"{_MAP} has no entry: the loop checked nothing"
+    for entry in entries:
         for pat in entry["paths"]:
             rx = mod.glob_to_regex(pat)
             assert any(rx.match(p) for p in tracked), f"{entry['id']}: {pat!r} matches no tracked file"

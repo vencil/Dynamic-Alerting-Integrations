@@ -1,18 +1,12 @@
 """Tests for generate_tool_map.py — Tool navigation auto-generation."""
 from __future__ import annotations
 
-import os
 import re
 import sys
 from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'dx')
-sys.path.insert(0, _TOOLS_DIR)
-# generate_tool_map imports `_lib_toolcount` from scripts/tools/, so that
-# directory has to be importable for the module under test to load at all.
-sys.path.insert(0, os.path.join(_TOOLS_DIR, '..'))
 
 import generate_tool_map as gtm  # noqa: E402
 from _platform_fs import DIR_WRITE_ERROR  # noqa: E402

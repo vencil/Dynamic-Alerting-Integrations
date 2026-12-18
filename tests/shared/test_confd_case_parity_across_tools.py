@@ -953,8 +953,6 @@ def test_tools_see_the_harness_kubectl_not_the_hosts(
 # called directly instead. (The custom-alert compiler's tree walk, the
 # other one, is gone with #3230: the compiler reads da-guard served-values.)
 
-sys.path.insert(0, str(TOOLS_DIR))
-
 
 def _pair_of_trees(tmp_path: pathlib.Path) -> tuple[pathlib.Path,
                                                     pathlib.Path]:

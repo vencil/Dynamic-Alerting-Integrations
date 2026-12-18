@@ -17,8 +17,6 @@ import time
 import pytest
 from unittest.mock import patch, MagicMock
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops"))
 
 import cardinality_forecasting as cf
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
@@ -424,7 +422,6 @@ class TestQueryPrometheus:
         mock_get.return_value = ({"status": "error", "error": "bad query"}, None)
         with pytest.raises(cf.QueryError, match="bad query"):
             cf.query_cardinality_range("http://prom:9090")
-
 
 
 class TestCLI:

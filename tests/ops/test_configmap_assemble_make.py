@@ -252,10 +252,7 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
 
     def test_a_symlink_to_the_sample_tree_is_refused(self, tmp_path):
         link = tmp_path / "conf.d"
-        try:
-            symlink_or_skip(SAMPLE_TREE, link, target_is_directory=True)
-        except (OSError, NotImplementedError):  # pragma: no cover
-            pytest.skip("this filesystem/user cannot create symlinks")
+        symlink_or_skip(SAMPLE_TREE, link, target_is_directory=True)
         r = _run(link, tmp_path / "out")
         assert r.returncode == 1, r.stdout + r.stderr
         assert "SAMPLE" in r.stderr, r.stderr
@@ -316,10 +313,7 @@ class TestTheSampleTreeBlockCannotBeWalkedAround:
     def test_a_dash_is_a_directory_named_dash_not_oldpwd(self, tmp_path):
         """`cd -- -` is `cd "$OLDPWD"`: read that way, the refusal would judge
         $OLDPWD while da-guard reads `./-`, a link to the sample tree."""
-        try:
-            symlink_or_skip(SAMPLE_TREE, tmp_path / "-", target_is_directory=True)
-        except (OSError, NotImplementedError):  # pragma: no cover
-            pytest.skip("this filesystem/user cannot create symlinks")
+        symlink_or_skip(SAMPLE_TREE, tmp_path / "-", target_is_directory=True)
         env = {k: v for k, v in os.environ.items() if k != "ALLOW_SAMPLE_CONFDIR"}
         env["OLDPWD"] = str(tmp_path / "elsewhere")
         (tmp_path / "elsewhere").mkdir()

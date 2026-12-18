@@ -1,11 +1,8 @@
 """Tests for coverage_gap_analysis.py — Per-file coverage ranking report."""
 import json
-import os
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx"))
 import coverage_gap_analysis as cga
 from _lib_exitcodes import EXIT_CALLER_ERROR, emit_result
 

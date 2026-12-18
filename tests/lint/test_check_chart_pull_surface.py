@@ -28,7 +28,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 _LINT = REPO_ROOT / "scripts" / "tools" / "lint"
 _SCRIPT = _LINT / "check_chart_pull_surface.py"
 
-sys.path.insert(0, str(_LINT))
 _spec = importlib.util.spec_from_file_location("check_chart_pull_surface", _SCRIPT)
 gate = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
@@ -413,7 +412,6 @@ def test_main_on_the_live_repo_in_process() -> None:
     assert gate.main([]) == gate.EXIT_OK
 
 
-
 # ── every chart is pushed XOR declared git-only (#1269) ────────────────────
 def test_live_repo_charts_are_all_decided() -> None:
     charts = gate.chart_names(REPO_ROOT)
@@ -466,7 +464,6 @@ def test_check_reports_distribution_violations(tmp_path: Path, monkeypatch) -> N
                       files={"helm/shipped/Chart.yaml": _chart("shipped"),
                              "helm/forgotten/Chart.yaml": _chart("forgotten")})
     assert any(v.startswith("forgotten (helm/forgotten)") for v in gate.check(repo))
-
 
 
 def test_an_unreleased_entry_without_a_push_site_is_red(tmp_path: Path) -> None:

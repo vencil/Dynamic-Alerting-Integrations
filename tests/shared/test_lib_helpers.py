@@ -1,5 +1,5 @@
 """
-tests/test_lib_helpers.py — pytest style unit tests for Python snippets used in scripts/_lib.sh
+tests/shared/test_lib_helpers.py — pytest style unit tests for Python snippets used in scripts/_lib.sh
 Tests the pure-Python logic embedded in shell functions:
   - url_encode (urllib.parse.quote via stdin)
   - prom_query_value response parsing

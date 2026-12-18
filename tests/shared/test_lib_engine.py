@@ -13,14 +13,11 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from _tree import REPO_ROOT
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 import _lib_engine as E  # noqa: E402
 
 _KL_CLEAN = '{"Checks":[],"Reports":null,"Summary":{"ChecksStatus":"Passed"}}'

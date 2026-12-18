@@ -19,7 +19,6 @@ tests in this directory; CI installs helm via setup-helm.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -28,8 +27,7 @@ import yaml
 from _render_baseline import baseline_args
 
 _CHARTS = ["helm/tenant-api"]
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

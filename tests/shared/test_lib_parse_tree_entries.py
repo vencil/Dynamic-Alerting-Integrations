@@ -20,14 +20,11 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_parse_tree as lpt  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402

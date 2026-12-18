@@ -8,14 +8,10 @@ Covers:
 """
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'lint')
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_devrules_size as cds  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402

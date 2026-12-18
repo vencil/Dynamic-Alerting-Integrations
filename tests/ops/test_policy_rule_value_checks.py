@@ -10,13 +10,9 @@ every tenant as violating. The four paths are evaluate-policy reading
 (the row FAILs, rc 1) or `--policy-dsl` (a caller error, rc 2).
 """
 import json
-import os
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops"))
 
 import policy_engine as pe  # noqa: E402
 import validate_config as vc  # noqa: E402

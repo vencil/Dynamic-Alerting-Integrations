@@ -14,7 +14,6 @@ every target the moment an operator moves one of them, so:
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -23,7 +22,7 @@ import yaml
 from _render_baseline import baseline_args
 
 _REPO = Path(__file__).resolve().parents[2]
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 def _render(chart: str, *args: str) -> subprocess.CompletedProcess:

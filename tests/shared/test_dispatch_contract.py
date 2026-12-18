@@ -1,13 +1,8 @@
 #!/usr/bin/env python3
 """test_dispatch_contract.py — dispatcher shim 佈線契約（parametrized over shims）。
 
-取代原本近乎逐行鏡像的 per-shim 測試檔：
-
-  tests/ops/test_guard_dispatch.py     (16 cases)
-  tests/ops/test_parser_dispatch.py    (22 cases)
-
-各 shim（guard_dispatch / parser_dispatch）自 v2.8.0 PR-2
-起都是「純 config + 委派給 _lib_godispatch.GoBinaryDispatcher」的薄殼；
+各 shim（guard_dispatch / parser_dispatch）都是「純 config + 委派給
+_lib_godispatch.GoBinaryDispatcher」的薄殼；
 library 本身的契約由 tests/shared/test_lib_godispatch.py 用假 dispatcher 釘住。
 本檔釘的是 **每個 shim 的實際佈線**（subcommand 集合、binary 名 / flag / env var、
 pass_subcommand 方向、usage 文案），對每個 shim 跑同一組契約 case：

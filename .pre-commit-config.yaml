@@ -1683,6 +1683,17 @@ repos:
         # Edit the rule but forget to regenerate → this fails before CI. Fix:
         # `make am-duration-json`.
 
+      - id: test-infra-table-check
+        name: "#4966: test-map's test-helper table must match the helpers' module docstrings"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_test_infra_table.py --check
+        language: python
+        pass_filenames: false
+        files: ^(tests/_[^/]*\.py|tests/shared/_[^/]*\.py|docs/internal/test-map\.md|scripts/tools/dx/gen_test_infra_table\.py)$
+        # The table of test helpers in docs/internal/test-map.md is DERIVED
+        # from each helper's module docstring (first paragraph). Add or
+        # reword a helper without regenerating → this fails. Fix:
+        # `make test-infra-table`.
+
       - id: error-contract-check
         name: "#3202/#3272: tenant-api-errors.json and the swagger ErrorResponse must match tenant-api's errcode, kind table and direct answers"
         entry: bash -c 'cd components/tenant-api && go run ./cmd/gen-error-contract --check'

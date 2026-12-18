@@ -57,7 +57,6 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 TOOLS = REPO / "scripts" / "tools"
 OPS = TOOLS / "ops"
-sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(REPO / "tests"))
 import _grar_findings_cases as cases  # noqa: E402

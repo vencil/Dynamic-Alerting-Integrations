@@ -12,14 +12,11 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
 import diagnose  # noqa: E402
 from _registry_lib import DEPRECATED_KEY_ALIASES  # noqa: E402  (the authored table)
 from _lib_tenant_values import key_spellings  # noqa: E402  (#3556: the exporter's rule)

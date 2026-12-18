@@ -33,8 +33,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
-if str(TOOLS) not in sys.path:
-    sys.path.insert(0, str(TOOLS))
 import _lib_doc_yaml_inventory as inv  # noqa: E402
 
 DRIFT = REPO / "scripts" / "tools" / "lint" / "check_md_yaml_drift.py"

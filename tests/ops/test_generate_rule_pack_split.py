@@ -18,8 +18,6 @@ from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _TOOLS_DIR)
 
 import generate_rule_pack_split as grps  # noqa: E402
 

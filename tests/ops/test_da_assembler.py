@@ -36,11 +36,6 @@ from da_assembler import (  # noqa: E402
 )
 
 
-def _tf(name: str) -> str:
-    """The tenant file a CR named *name* renders to (#3671: its own directory)."""
-    return f"{name}/{name}.yaml"
-
-
 @pytest.fixture(autouse=True)
 def _crdecode(da_crdecode_env):
     """`--render-cr` 以 da-crdecode 解碼 CR（#2476）；本檔每支測試都可用。"""
@@ -1150,7 +1145,6 @@ NULL_KEY_ACCEPTED = [
     ("null-value", "x: {k: null, j: ~}\nmetadata: {name: ok}\n", None),
     ("nUll-is-a-string", "x: {nUll: 1}\nmetadata: {name: ok}\n", None),
 ]
-
 
 
 def _json_depth_this_python_cannot_read() -> int:

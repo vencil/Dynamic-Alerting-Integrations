@@ -16,7 +16,6 @@ from unittest.mock import MagicMock
 import pytest
 
 _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _TOOLS_DIR)
 
 import operator_check as oc  # noqa: E402
 import _lib_prometheus  # noqa: E402  (#3133: the targets are read by the lib)

@@ -17,7 +17,6 @@ import sys
 from pathlib import Path
 
 _LINT_DIR = str(Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "lint")
-sys.path.insert(0, _LINT_DIR)
 
 import check_lint_toolchain_fit as fit  # noqa: E402
 

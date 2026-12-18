@@ -17,8 +17,6 @@ import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 sys.path.insert(0, str(_REPO / "tests"))
 
 import _lib_tenant_values as tv  # noqa: E402

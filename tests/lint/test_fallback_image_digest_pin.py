@@ -16,8 +16,6 @@ from pathlib import Path
 import pytest
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "lint"))
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 
 import check_pint  # noqa: E402
 import check_iac_helm  # noqa: E402

@@ -50,7 +50,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "nightly-race.yaml"
 REPORT_PY = ROOT / "scripts" / "ops" / "file_race_report.py"
-PARSER_PY = ROOT / "scripts" / "ops" / "parse_go_test_json.py"
 
 sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 

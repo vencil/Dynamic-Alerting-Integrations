@@ -11,7 +11,6 @@ helm/federation-gateway restricts egress to its upstream's namespace, read from
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,7 +24,7 @@ GATEWAY = REPO / "helm" / "federation-gateway"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import render_base_file  # noqa: E402
 BASELINE = render_base_file("victorialogs")
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 
 def _helm(chart: Path, *args: str, ns: str = "monitoring") -> subprocess.CompletedProcess:

@@ -35,7 +35,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS))
 
 import _lib_write_check  # noqa: E402
 

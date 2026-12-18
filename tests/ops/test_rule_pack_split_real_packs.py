@@ -33,8 +33,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _RULE_PACKS = _REPO_ROOT / "rule-packs"
 _TOOL = _REPO_ROOT / "scripts" / "tools" / "ops" / "generate_rule_pack_split.py"
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops")
-sys.path.insert(0, _TOOLS_DIR)
 
 import generate_rule_pack_split as grps  # noqa: E402
 import _lib_consumer_read as cr  # noqa: E402  (#3471: the rule-source declaration)

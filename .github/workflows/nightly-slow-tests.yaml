@@ -1,0 +1,60 @@
+name: Nightly Slow Tests
+
+# The pytest tests marked `slow` (pyproject.toml [tool.pytest.ini_options]
+# markers). ci.yml's Python Tests deselects them with -m "not slow" to keep the
+# required path short; this workflow runs exactly that set, so they still run
+# somewhere other than a developer's `make test` (which runs everything).
+#
+# Which tests are slow is decided by the marker, not by a path list here or in
+# ci.yml: a module opts in with `pytestmark = pytest.mark.slow`.
+#
+# Advisory: schedule / dispatch only, never a PR check. GitHub notifies the
+# owner when a scheduled workflow fails.
+
+on:
+  schedule:
+    # 18:23 UTC: after the race and mutation nightlies, off the hour.
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-slow-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  slow-tests:
+    name: Slow Python tests (-m slow)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # tests/shared/test_pipeline_integration.py runs da-guard, which the
+      # pytest session builds up front (tests/conftest.py); see
+      # tests/lint/test_workflow_pytest_declares_go_binaries.py.
+      VIBE_TEST_GO_BINARIES: build
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+          cache: "pip"
+
+      - name: Set up Go
+        uses: ./.github/actions/go-build-cache
+
+      - name: Install dependencies
+        # The same set as ci.yml's Python Tests: -m selects AFTER collection,
+        # so every test module under tests/ is imported here too, and one that
+        # cannot import is a collection error. Plus pytest-benchmark:
+        # tests/ops/test_benchmark.py skips its whole module without it, which
+        # would leave this job green without running them.
+        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist pytest-benchmark hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+
+      - name: Run slow tests
+        # Serial on purpose: pytest-benchmark turns itself off under xdist.
+        run: python -m pytest tests/ -m slow --ignore=tests/federation-e2e --tb=short --timeout=600 -rs

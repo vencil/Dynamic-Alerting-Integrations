@@ -24,8 +24,6 @@ import sys
 import pytest
 import yaml
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_percent_render_pinned as prp  # noqa: E402
 

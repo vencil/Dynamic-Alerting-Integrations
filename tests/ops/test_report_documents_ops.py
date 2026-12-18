@@ -30,7 +30,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS))
 from _lib_exitcodes import encode_json  # noqa: E402
 
 CONF_D = REPO / "components" / "threshold-exporter" / "config" / "conf.d"
@@ -169,7 +168,6 @@ def test_a_nan_in_the_document_is_named_and_none_of_it_printed(tree, tool, argv,
 # exit for both); now the --json one rides on the Report, so it is pinned
 # here, in-process, the step run() takes (`emit_result`).
 
-sys.path.insert(0, str(TOOLS / "ops"))
 from _lib_exitcodes import CallerError, emit_result, exit_on_crash  # noqa: E402
 import byo_check  # noqa: E402
 import cutover_tenant  # noqa: E402

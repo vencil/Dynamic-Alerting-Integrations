@@ -13,8 +13,6 @@ describe-tenant reads `da-guard effective` since #2906.)
 """
 from __future__ import annotations
 
-import os
-import sys
 import tempfile
 import hashlib
 import yaml as yaml_lib
@@ -26,17 +24,11 @@ import pytest
 from hypothesis import given, assume, settings, HealthCheck
 from hypothesis import strategies as st
 
-# Setup paths for imports
-_OPS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _OPS_DIR)
-sys.path.insert(0, os.path.join(_OPS_DIR, '..'))
-
 # Import functions to test
 # #3572: migrate_to_operator reads no tenant ids any more; the one rule (ADR-035).
 from _lib_validation import is_valid_tenant_id as validate_tenant_name  # noqa: E402
 from drift_detect import _file_sha256, compare_manifests, FileManifest  # noqa: E402
 from operator_generate import build_kustomization  # noqa: E402
-
 
 
 # ─────────────────────────────────────────────────────────────────────────────

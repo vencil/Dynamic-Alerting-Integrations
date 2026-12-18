@@ -14,7 +14,6 @@ PATH (matches the openssl-gating pattern in test_federation_keygen.py).
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -30,8 +29,7 @@ def repo_root() -> Path:
     return Path(__file__).parent.parent.parent
 
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 # Charts that refuse to render under bare defaults by design get their render

@@ -19,13 +19,11 @@ from __future__ import annotations
 import io
 import json
 import os
-import sys
 
 import pytest
 import yaml
 
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_ROOT, "scripts", "tools", "lint"))
 
 import check_threshold_unit_sanity as gate  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)

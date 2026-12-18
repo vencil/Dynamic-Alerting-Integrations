@@ -10,16 +10,12 @@ run by the real Prometheus engine (promtool) against a two-replica fixture.
 """
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
-import sys
 
 import pytest
 import yaml
 
-_OPS = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops")
-sys.path.insert(0, _OPS)
 
 import byo_check as bc  # noqa: E402
 import cutover_tenant as ct  # noqa: E402

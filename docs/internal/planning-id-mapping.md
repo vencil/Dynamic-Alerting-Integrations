@@ -55,7 +55,7 @@ SOT 在 [`dx-tooling-backlog.md`](dx-tooling-backlog.md)。
 | HA-3 | TRK-003 | Pre-commit hook CI gate |
 | HA-4 | TRK-004 | Lint tool self-test framework（negative fixtures）|
 | HA-5 | TRK-005 | `check_test_isolation.py` 測試隔離驗證 |
-| HA-6 | TRK-006 | Skip budget CI gate（`make test-skip-audit`）|
+| HA-6 | TRK-006 | Skip budget CI gate |
 | HA-7 | TRK-007 | Lint test coverage 補齊 |
 | HA-8 | TRK-008 | CI ignore 文件化與 test-map 更新 |
 | HA-9 | TRK-009 | Coverage source 一致性 lint |

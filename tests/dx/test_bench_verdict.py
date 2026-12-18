@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 import bench_verdict as bv
+from _tree import repo_files
 
 FIX = Path(__file__).parent / "fixtures" / "bench_verdict"
 REPO = Path(__file__).resolve().parents[2]
@@ -432,7 +433,10 @@ def _benchmarks_in_tree() -> dict[str, int]:
     import re
     from collections import Counter
     names: Counter[str] = Counter()
-    for p in (REPO / "components/threshold-exporter/app").rglob("*_test.go"):
+    for p in repo_files(".go"):
+        if not (p.is_relative_to(REPO / "components/threshold-exporter/app")
+                and p.name.endswith("_test.go")):
+            continue
         names.update(re.findall(r"^func (Benchmark\w+)\(", p.read_text(encoding="utf-8"),
                                 re.MULTILINE))
     return dict(names)

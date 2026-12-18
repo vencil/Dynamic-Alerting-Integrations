@@ -8,13 +8,11 @@ moved or renamed script go away.
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"))
 
 import _lint_exemptions  # noqa: E402
 import check_ad_hoc_git_scripts as adhoc  # noqa: E402

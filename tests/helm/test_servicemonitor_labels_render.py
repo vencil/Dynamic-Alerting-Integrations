@@ -16,7 +16,6 @@ Helm-gated like its siblings; CI installs helm via setup-helm.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -26,7 +25,7 @@ from _render_baseline import baseline_args
 
 _CHART = "helm/threshold-exporter"
 _BASE = {"app": "threshold-exporter", "app.kubernetes.io/part-of": "dynamic-alerting"}
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

@@ -22,7 +22,6 @@ Two layers:
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -41,8 +40,7 @@ _DERIVE_RE = re.compile(
     r"\.Values\.image\.tag\s*\|\s*default\s*\(printf\s+\"v%s\"\s+\.Chart\.AppVersion\)"
 )
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

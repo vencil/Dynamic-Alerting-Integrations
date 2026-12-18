@@ -10,12 +10,9 @@ the comment above each. Not measured against a running Prometheus.
 """
 from __future__ import annotations
 
-import os
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools"))
 
 import _lib_cluster_identity as lib  # noqa: E402
 

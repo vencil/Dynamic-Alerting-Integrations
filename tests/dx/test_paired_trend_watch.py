@@ -87,7 +87,6 @@ from _pysource import parse_py
 
 _REPO = Path(__file__).resolve().parents[2]
 _TOOLS_DIR = _REPO / "scripts" / "tools" / "dx"
-sys.path.insert(0, str(_TOOLS_DIR))
 
 import paired_trend_watch as ptw  # noqa: E402
 
@@ -2453,7 +2452,6 @@ def test_the_pinned_defaults_still_produce_the_anchor_verdict():
     assert proc.returncode == ptw.EXIT_OK
     assert "**FINDINGS**" in proc.stdout
     assert "`MergePartialConfigs_1000`@08-17" in proc.stdout
-
 
 
 def test_a_night_whose_date_looks_like_an_ordinal_is_still_a_night():

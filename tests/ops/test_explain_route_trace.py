@@ -12,8 +12,6 @@ import pytest
 import yaml
 
 _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _TOOLS_DIR)
-sys.path.insert(0, os.path.join(_TOOLS_DIR, '..'))
 
 import explain_route as er  # noqa: E402
 import _lib_exitcodes  # noqa: E402

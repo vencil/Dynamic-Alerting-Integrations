@@ -25,7 +25,6 @@ from pathlib import Path
 import pytest
 
 _TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import _lint_helpers  # noqa: E402
 import check_ad_hoc_git_scripts as adhoc  # noqa: E402

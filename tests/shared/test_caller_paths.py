@@ -29,7 +29,6 @@ import pytest
 from _platform_fs import symlink_or_skip, unprivileged_sandbox  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 from _lib_paths import classify_path  # noqa: E402  (#3276)
 
 DENIED = os.strerror(errno.EACCES)
@@ -716,7 +715,6 @@ def test_the_judgement_runs_without_pyyaml_or_the_crash_hook():
                           encoding="utf-8", timeout=60)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == "CallerError dir_not_found", proc.stdout
-
 
 
 @pytest.mark.parametrize("kind, name, detail", [

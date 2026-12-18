@@ -338,10 +338,6 @@ def test_custom_alert_no_longer_served_is_removed_with_the_note(tmp_path, da_gua
     assert entry["change"] == "removed" and entry["note"] == note
 
 
-def _two_rows(tmp_path, da_guard, old, new):
-    return _ca(tmp_path, da_guard, old, new)
-
-
 def test_custom_alert_change_in_a_second_row_of_the_same_name_is_seen(tmp_path, da_guard):
     """同名的兩條 recipe：改第二條的 mode／metric 也要報（不是只看第一列）。"""
     a, b2 = _recipe(), _recipe(metric="m2")

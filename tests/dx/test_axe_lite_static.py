@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'dx')
-sys.path.insert(0, _TOOLS_DIR)
 
 import axe_lite_static as axe  # noqa: E402
 

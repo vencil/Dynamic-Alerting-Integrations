@@ -275,7 +275,9 @@ def test_migrating_the_shipped_configmaps_gives_operator_generates_objects(gener
 
 
 def test_every_prometheus_rule_carries_both_selector_labels(generated):
-    for f in sorted(generated.iterdir()):
+    files = sorted(generated.iterdir())
+    assert files, f"nothing generated under {generated}: the loop checked nothing"
+    for f in files:
         labels = yaml.safe_load(f.read_text(encoding="utf-8"))["metadata"]["labels"]
         missing = {k: v for k, v in _SELECTOR_LABELS.items() if labels.get(k) != v}
         assert not missing, f"{f.name}: lacks {missing} (has {labels})"

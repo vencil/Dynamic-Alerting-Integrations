@@ -10,13 +10,13 @@ python_functions = ["test_*"]
 # forcing deselect-enumeration loops to attribute multi-failure runs
 # (burned in dx-tool CI sweeps). Fail-fast is opt-in per invocation now
 # (`pytest -x`); CI keeps its own explicit flags on the command line.
-addopts = "--tb=short"
+# --strict-markers：未登記的 marker 是收集錯誤，不是 warning——`slow` 拼錯時
+# 測試會悄悄回到 PR 路徑（#4966）。新 marker 先登記在下面。
+addopts = "--tb=short --strict-markers"
 markers = [
-    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-    "integration: 跨模組整合測試",
-    "benchmark: 效能基線測試（需 pytest-benchmark）",
-    "regression: 已知 bug 回歸測試",
-    "snapshot: 輸出格式穩定性快照測試",
+    "slow: 慢測試；CI 的 Python Tests 以 -m \"not slow\" 跳過、nightly-slow-tests.yaml 只跑這組，make test 全跑",
+    "needs_helm: 需要 helm；沒有 helm 時 skip，VIBE_REQUIRE_HELM=1 或 remote session 下改為失敗（tests/_helm_gate.py；tests/conftest.py 的 pytest_runtest_setup 在任何 fixture 之前判定）",
+    "timeout: pytest-timeout 的逐測試上限。外掛自己也會登記；在這裡再登記一次，是讓沒裝 pytest-timeout 的輕量 CI job 在 --strict-markers 下仍能收集",
     "real_crash_exit_code: 本測試釘的是真正的 crash 結束碼，期間移除 DA_TEST_CRASH_EXIT_CODE（#3092；tests/conftest.py）",
 ]
 
@@ -49,17 +49,26 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 75
+# ⛔ 只升不降（#4966 owner 裁決）。值是設定當時實測總覆蓋率（約 93%）往下取整：
+# 量法同 CI（`pytest tests/ -m "not slow" --ignore=tests/federation-e2e --cov`，
+# COVERAGE_CORE=sysmon），不是目標值。先前的 75 是早已過時的下限，跳升不是
+# exclude 規則改動造成的（同一份資料新舊規則只差約 0.01 個百分點）。覆蓋率掉到
+# 門檻以下，修測試或補測試，不要調低這個數字；實測長期高出一個整數以上時再往上調。
+fail_under = 92
 show_missing = true
 skip_covered = true
 skip_empty = true
 precision = 1
-exclude_lines = [
-    "pragma: no cover",
-    "if __name__ == .__main__.",
-    "if TYPE_CHECKING:",
-    "pass",
-    "raise NotImplementedError",
+# exclude_also, not exclude_lines: exclude_lines REPLACES coverage's defaults
+# (which include `pragma: no cover`), exclude_also adds to them. Each entry is a
+# regex searched anywhere in the line, and a matching line that opens a block
+# excludes the whole block — so a bare "pass" used to drop every `def f(password)`,
+# `class Bypass…` and `== "passed"` block from measurement. Anchor the patterns.
+exclude_also = [
+    "^\\s*if __name__ == .__main__.:",
+    "^\\s*if TYPE_CHECKING:",
+    "^\\s*pass\\s*$",
+    "^\\s*raise NotImplementedError\\b",
 ]
 
 [tool.coverage.html]

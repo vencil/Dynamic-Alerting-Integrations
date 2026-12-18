@@ -13,7 +13,6 @@ access logger in every mode.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -24,8 +23,7 @@ _CHART = "helm/federation-gateway"
 _ENVOY_FILE = "helm/federation-gateway/files/envoy.yaml"
 _FORMATTER = "envoy.formatter.req_without_query"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

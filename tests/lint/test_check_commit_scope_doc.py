@@ -17,13 +17,9 @@ Covers:
 from __future__ import annotations
 
 import json
-import os
-import sys
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_commit_scope_doc as ccs  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)

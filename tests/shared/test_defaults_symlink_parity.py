@@ -119,10 +119,7 @@ def test_describe_tenant_matches_the_pinned_go_answer(tree, tmp_path: Path, da_g
     for link, target in tree["symlinks"].items():
         # `target_is_directory` only matters on Windows; a dangling target
         # (created later in this loop) is fine on POSIX.
-        try:
-            symlink_or_skip(target, tmp_path / link, target_is_directory=(tmp_path / link).parent.joinpath(target).is_dir())
-        except (OSError, NotImplementedError) as exc:
-            pytest.skip(f"symlinks unavailable here: {exc}")
+        symlink_or_skip(target, tmp_path / link, target_is_directory=(tmp_path / link).parent.joinpath(target).is_dir())
     # #1967: `conf_d` (optional) names the directory handed over as conf.d,
     # so a tree can hold link targets outside it. Absent = the tree root.
     conf_d = tmp_path / tree.get("conf_d", ".")

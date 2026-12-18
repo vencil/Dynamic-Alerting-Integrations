@@ -24,7 +24,6 @@ import argparse
 import base64
 import importlib.util
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -246,7 +245,6 @@ def test_missing_tree_is_exit_2_and_creates_nothing(monkeypatch, tmp_path, capsy
     assert rc == mjb.EXIT_NOT_MEASURED
     assert "--tree" in capsys.readouterr().err
     assert not work.exists()
-
 
 
 # ── a dynamically linked (cgo) binary is not measured (#4535) ────────────
@@ -769,9 +767,7 @@ def test_an_importer_whose_argv0_is_another_program_gets_no_recorder():
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"),
                     reason="the tool pins CPUs and reads /proc: Linux only")
-@pytest.mark.skipif(shutil.which("helm") is None,
-                    reason="the limits are read from the rendered chart; helm's absence in CI "
-                           "is failed closed by test_helm_present_when_required")
+@pytest.mark.needs_helm
 @pytest.mark.usefixtures("da_read_env")
 def test_a_small_tree_is_measured_end_to_end(tmp_path, da_guard_binary):
     """The tool is run by hand, so nothing ran it while the container's
@@ -792,9 +788,7 @@ def test_a_small_tree_is_measured_end_to_end(tmp_path, da_guard_binary):
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"),
                     reason="the tool pins CPUs and reads /proc: Linux only")
-@pytest.mark.skipif(shutil.which("helm") is None,
-                    reason="the limits are read from the rendered chart; helm's absence in CI "
-                           "is failed closed by test_helm_present_when_required")
+@pytest.mark.needs_helm
 @pytest.mark.usefixtures("da_read_env")
 def test_a_small_tree_is_measured_against_the_supported_size_criteria(tmp_path, da_guard_binary):
     """`--criteria support` end to end, the weekly workflow's command on a

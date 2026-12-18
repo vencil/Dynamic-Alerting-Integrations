@@ -31,7 +31,6 @@ from pathlib import Path
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "lint"))
 sys.path.insert(0, str(_REPO / "tests"))
 from check_iac_helm import RENDER_BASE_VALUES  # noqa: E402
 from _tree import REPO_ROOT, repo_files  # noqa: E402

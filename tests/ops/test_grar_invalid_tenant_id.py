@@ -27,8 +27,6 @@ import pytest
 pytestmark = pytest.mark.usefixtures("judging_run")
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_parse import load_tenant_tree  # noqa: E402
 from _lib_validation import shown_key  # noqa: E402  (#3703: how a message names the id)
 import validate_config as vc  # noqa: E402

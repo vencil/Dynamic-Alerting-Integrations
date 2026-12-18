@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_site_pages  # noqa: E402
 from _platform_fs import require_posix_modes, symlink_or_skip  # noqa: E402

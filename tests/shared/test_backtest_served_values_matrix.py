@@ -36,7 +36,6 @@ import _lib_tenant_values as tv
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKTEST = REPO_ROOT / "scripts" / "tools" / "ops" / "backtest_threshold.py"
-sys.path.insert(0, str(BACKTEST.parent))
 import backtest_threshold as bt  # noqa: E402
 from _go_refusal import assert_refused  # noqa: E402  (#3206)
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)

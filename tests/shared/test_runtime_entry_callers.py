@@ -46,7 +46,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
 sys.path.insert(0, str(REPO_ROOT / "tests"))
-sys.path.insert(0, str(TOOLS))
 
 from _tree import repo_files  # noqa: E402
 

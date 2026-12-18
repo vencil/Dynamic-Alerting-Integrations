@@ -16,7 +16,6 @@ second oauth2-proxy with the same flags; ADR-027 §5 removed it.)
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -26,8 +25,7 @@ from _render_baseline import baseline_args
 
 _TENANT_API = "helm/tenant-api"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 @pytest.fixture(scope="session")
 def repo_root() -> Path:

@@ -56,15 +56,12 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 import check_cluster_identity as cci  # noqa: E402
 import _lib_consumer_read  # noqa: E402
 

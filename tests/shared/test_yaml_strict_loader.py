@@ -120,18 +120,16 @@ def test_single_document_load_still_refuses_a_second_document():
         strict_safe_load("a: 1\n---\nb: 2\n")
 
 
-def test_the_walk_visits_each_node_once_under_alias_fan_out():
+def test_the_walk_visits_each_node_once_under_alias_fan_out(monkeypatch):
     """Billion-laughs shaped input: 10**6 paths, a handful of nodes."""
     levels = ["l0: &l0 {a: x, b: x}"] + [
         f"l{i}: &l{i} [{', '.join([f'*l{i - 1}'] * 10)}]" for i in range(1, 7)]
     root = yaml.compose("\n".join(levels) + "\n")
     calls = []
     real = _lib_yaml_strict.duplicate_in_mapping
-    try:
-        _lib_yaml_strict.duplicate_in_mapping = lambda n: calls.append(id(n)) or real(n)
-        assert find_duplicate_key(root) is None
-    finally:
-        _lib_yaml_strict.duplicate_in_mapping = real
+    monkeypatch.setattr(_lib_yaml_strict, "duplicate_in_mapping",
+                        lambda n: calls.append(id(n)) or real(n))
+    assert find_duplicate_key(root) is None
     assert len(calls) == len(set(calls)) == 2  # the root mapping + l0
 
 

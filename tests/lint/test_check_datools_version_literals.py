@@ -9,7 +9,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_datools_version_literals.py"
-sys.path.insert(0, str(SCRIPT.parent))
 
 import check_datools_version_literals as lint  # noqa: E402
 

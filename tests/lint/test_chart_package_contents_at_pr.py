@@ -9,18 +9,15 @@ way release does and runs the same check, so the PR goes red instead.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "lint"))
 from check_chart_package_contents import DECLARED_SUBTREES, check_archive  # noqa: E402
 
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 
 @pytest.mark.parametrize("chart", sorted(DECLARED_SUBTREES))

@@ -13,8 +13,6 @@ import sys
 import pytest
 
 REPO = os.path.join(os.path.dirname(__file__), "..", "..")
-sys.path.insert(0, os.path.join(REPO, "scripts", "tools"))
-sys.path.insert(0, os.path.join(REPO, "scripts", "tools", "ops"))
 
 import _grar_validate as gv  # noqa: E402
 from _grar_merge import IgnoredKeyWarning  # noqa: E402

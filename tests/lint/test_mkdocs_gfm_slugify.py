@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import sys
 from pathlib import Path
 
 import markdown
@@ -25,7 +24,6 @@ import pytest
 
 from _tree import REPO_ROOT, repo_files
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
 from check_doc_links import _GfmSlugger  # noqa: E402
 
 _HOOK = REPO_ROOT / "scripts" / "mkdocs" / "gfm_slugify.py"

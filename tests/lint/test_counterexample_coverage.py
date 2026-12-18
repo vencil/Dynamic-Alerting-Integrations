@@ -36,7 +36,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 from pathlib import Path
 
 from _tree import repo_files
@@ -45,7 +44,6 @@ import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
 
 import _registry_lib as registry_lib  # noqa: E402
 import scaffold_tenant as scaffold  # noqa: E402
