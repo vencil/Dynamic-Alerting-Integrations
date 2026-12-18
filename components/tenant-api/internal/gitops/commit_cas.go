@@ -74,6 +74,12 @@ func (w *Writer) commitIdentity(authorEmail string) (authorName, committerName, 
 // the serving repository's own index (gitCommitOnto).
 func (w *Writer) stagePaths(dir string, paths []string, validated map[string][]byte) (changed bool, err error) {
 	if _, err := w.git(writeAt(dir), append([]string{"add", "--"}, paths...)...); err != nil {
+		// git add refuses a new path a .gitignore excludes (the staging
+		// worktree has the ones above conf.d, checkoutAncestorIgnores):
+		// answered as the single direct write answers it (refuseIgnored).
+		if ierr := w.refuseIgnoredIn(dir, paths); ierr != nil {
+			return false, ierr
+		}
 		return false, err
 	}
 	if err := w.checkStagedAsValidated(dir, validated); err != nil {
@@ -437,6 +443,27 @@ func (w *Writer) refuseIgnored(loc repoLocs, idxPath string) error {
 		return nil
 	}
 	return err
+}
+
+// refuseIgnoredIn is refuseIgnored for the paths `git add` was given in
+// the worktree dir: the refusal for the first of them a .gitignore there
+// excludes (a tracked path never is), nil when none is or it cannot tell.
+// Asked only after `git add` failed, so a write that stages costs nothing.
+func (w *Writer) refuseIgnoredIn(dir string, paths []string) error {
+	var in bytes.Buffer
+	for _, p := range paths {
+		in.WriteString(p + "\x00")
+	}
+	out, err := w.git(gitOpts{dir: dir, readOnly: true, okExit: []int{1}, out: outStdout, stdin: &in},
+		"check-ignore", "-z", "--stdin")
+	if err != nil {
+		return nil
+	}
+	first, _, _ := bytes.Cut(out, []byte{0})
+	if len(first) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s is ignored by .gitignore: a new file there is not committed", first)
 }
 
 // blobOID is the id git gives a blob of content, unconverted, in a

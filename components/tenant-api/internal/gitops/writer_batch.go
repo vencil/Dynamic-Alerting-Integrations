@@ -306,6 +306,9 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 			}
 		}
 	}
+	if err := w.checkoutAncestorIgnores(root, rel); err != nil {
+		return nil, err
+	}
 	_ = filepath.WalkDir(st.configDir, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			_ = os.Chtimes(p, stagingBatchMtime, stagingBatchMtime)
@@ -317,6 +320,46 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 		w.onBatchStaging(st)
 	}
 	return st, nil
+}
+
+// checkoutAncestorIgnores checks out, in the staging worktree root, the
+// .gitignore of every directory above conf.d (rel, top-level-relative) that
+// rev tracks — the top level's included — so `git add` there applies the
+// rules a `git add` in the serving worktree applies: a new file a parent
+// directory's .gitignore excludes is refused, not committed. conf.d's own
+// (and those below it) came with conf.d itself. Nothing to do when conf.d
+// is the top level. The files are rev's, so they are unchanged in the
+// commit.
+func (w *Writer) checkoutAncestorIgnores(root, rel string) error {
+	if rel == "." || rel == "" {
+		return nil
+	}
+	var candidates []string
+	for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
+		candidates = append(candidates, filepath.ToSlash(filepath.Join(dir, ".gitignore")))
+		if dir == "." {
+			break
+		}
+	}
+	tracked, err := w.git(readAt(root), append([]string{"ls-files", "-z", "--"}, candidates...)...)
+	if err != nil {
+		return fmt.Errorf("list the .gitignore files above conf.d in the batch worktree: %w", err)
+	}
+	var paths []string
+	for _, p := range bytes.Split(bytes.TrimSuffix(tracked, []byte{0}), []byte{0}) {
+		if len(p) > 0 {
+			// literalPathspec: checkout runs post-checkout, so it gets no
+			// GIT_LITERAL_PATHSPECS (literalPathspecs).
+			paths = append(paths, literalPathspec(string(p)))
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	if _, err := w.git(writeAt(root), append([]string{"checkout", "--"}, paths...)...); err != nil {
+		return fmt.Errorf("check out the .gitignore files above conf.d in the batch worktree: %w", err)
+	}
+	return nil
 }
 
 // mirrorServingConf copies the SERVING conf.d into the staging conf.d as it
