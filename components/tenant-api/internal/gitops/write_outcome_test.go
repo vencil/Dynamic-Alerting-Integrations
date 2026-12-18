@@ -17,13 +17,15 @@ package gitops
 import (
 	"context"
 	"errors"
-	"github.com/vencil/tenant-api/internal/testutil"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const outcomeTimeout = 2 * time.Second
@@ -1056,5 +1058,76 @@ func TestGitCommitOnto_NotPublishedIndexNotPutBack_MarkerKept(t *testing.T) {
 	}
 	if markerExists(t, w) {
 		t.Error("publish marker left behind")
+	}
+}
+
+// A legacy marker's path that HEAD holds as a symbolic link — a dangling
+// one — comes back as that link, not as a regular file holding its target
+// (which git would report modified, leaving the tenant TENANT_FILE_DIRTY);
+// a path HEAD does not have is removed, a link there as well, not what it
+// points to.
+func TestRecoverPublish_LegacyMarkerKeepsASymlinkAndRemovesWhatHEADLacks(t *testing.T) {
+	t.Parallel()
+	const linkTarget = "../shared/missing.yaml" // never created: dangling
+	for _, published := range []bool{false, true} {
+		name := "no commit"
+		if published {
+			name = "commit not published"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, conf := symRepo(t)
+			link := filepath.Join(conf, "tn-link.yaml")
+			symLink(t, linkTarget, link)
+			keep := filepath.Join(repo, "shared", "keep.yaml")
+			symWrite(t, keep, symBody("tn-keep", "warning"))
+			gitT(t, repo, "add", "-A")
+			gitT(t, repo, "commit", "-q", "-m", "seed")
+			head := gitRevParse(t, repo, "HEAD")
+
+			// What the older version left: the link replaced by a regular
+			// file, and a new tenant file HEAD has no entry for (here a link
+			// pointing at a file that must survive).
+			if err := os.Remove(link); err != nil {
+				t.Fatal(err)
+			}
+			symWrite(t, link, symBody("tn-link", "critical"))
+			fresh := filepath.Join(conf, "tn-new.yaml")
+			symLink(t, filepath.Join("..", "shared", "keep.yaml"), fresh)
+			first := "- serving-written"
+			if published {
+				gitT(t, repo, "add", "--", "conf.d/tn-link.yaml", "conf.d/tn-new.yaml")
+				gitT(t, repo, "commit", "-q", "-m", "unpublished")
+				first = gitRevParse(t, repo, "HEAD") + " serving-written"
+				gitT(t, repo, "reset", "-q", "--soft", head) // index synced, HEAD not moved
+			}
+
+			w := newTestWriter(conf, repo)
+			p, err := w.publishMarkerPath()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(first+"\nconf.d/tn-link.yaml\nconf.d/tn-new.yaml\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.RecoverBatchPublish(); err != nil {
+				t.Fatalf("RecoverBatchPublish: %v", err)
+			}
+			if markerExists(t, w) {
+				t.Error("publish marker still present after recovery")
+			}
+			if got, err := os.Readlink(link); err != nil || got != linkTarget {
+				t.Errorf("tn-link.yaml: Readlink = %q, %v; want the link to %q back", got, err, linkTarget)
+			}
+			if _, err := os.Lstat(fresh); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("tn-new.yaml: Lstat err = %v, want removed (HEAD has no such path)", err)
+			}
+			if got, err := os.ReadFile(keep); err != nil || string(got) != symBody("tn-keep", "warning") {
+				t.Errorf("the removed link's target = %q, %v; want it untouched", got, err)
+			}
+			if st := gitT(t, repo, "status", "--porcelain"); st != "" {
+				t.Errorf("git status after recovery: %q", st)
+			}
+		})
 	}
 }

@@ -1015,8 +1015,9 @@ func (w *Writer) writeServingFiles(commit string, rels []string) ([]string, erro
 //   - LEGACY (legacyServingWritten, left by an older version that wrote the
 //     serving file before its commit): when not published, the serving
 //     file can still hold the write, so each path is first put back as
-//     HEAD has it (writeServingFiles: HEAD's blob, or removed when HEAD has
-//     none; the index untouched); otherwise the tenant would stay
+//     HEAD has it (restoreServingFromHEAD: a checkout of HEAD's entry, its
+//     type kept, or removed when HEAD has none; the index untouched);
+//     otherwise the tenant would stay
 //     TENANT_FILE_DIRTY for every later write. Without a commit
 //     (legacyNoCommit) the index was never synced and is not touched.
 //
@@ -1048,7 +1049,7 @@ func (w *Writer) RecoverBatchPublish() error {
 		// A legacy single-tenant write stopped before it had a commit:
 		// nothing was published and the real index was never synced. Only
 		// the serving file is put back.
-		if _, err := w.writeServingFiles("HEAD", rels); err != nil {
+		if err := w.restoreServingFromHEAD(rels); err != nil {
 			return markerBlocksWrites(p, fmt.Errorf("put back a write that was not committed: %w", err))
 		}
 		slog.Warn("gitops: put the serving worktree back to the branch after a write that stopped before its commit",
@@ -1079,7 +1080,7 @@ func (w *Writer) RecoverBatchPublish() error {
 		return nil
 	}
 	if legacy {
-		if _, err := w.writeServingFiles("HEAD", rels); err != nil {
+		if err := w.restoreServingFromHEAD(rels); err != nil {
 			return markerBlocksWrites(p, fmt.Errorf("put back a write that was not published: %w", err))
 		}
 		slog.Warn("gitops: put the serving worktree back to the branch after a write that was not published",
@@ -1089,6 +1090,49 @@ func (w *Writer) RecoverBatchPublish() error {
 		return markerBlocksWrites(p, fmt.Errorf("put back a write that was not published: %w", err))
 	}
 	w.removePublishMarker()
+	return nil
+}
+
+// restoreServingFromHEAD puts each path in rels (top-level-relative) back
+// in the serving worktree as HEAD has it, the index untouched: `git restore
+// --source=HEAD --worktree` writes it as a checkout would, so an entry HEAD
+// holds as a symbolic link — a dangling one included — comes back as that
+// link, not as a regular file holding its target (writeServingFiles' raw
+// blob write), which git would then report modified. A path HEAD does not
+// have is removed (a link itself, not what it points to). ⛔ As in
+// writeServingFiles, only a POSITIVE "not in HEAD" (ls-tree exits 0 with no
+// output) deletes; every git failure is an error and keeps the marker.
+func (w *Writer) restoreServingFromHEAD(rels []string) error {
+	if len(rels) == 0 {
+		return nil
+	}
+	loc, err := w.repo()
+	if err != nil {
+		return fmt.Errorf("locate the serving worktree: %w", err)
+	}
+	var restore []string
+	for _, rel := range rels {
+		serving := filepath.Join(loc.top, filepath.FromSlash(rel))
+		listed, err := w.git(readAt(w.gitDir), "ls-tree", "-z", "--full-tree", "HEAD", "--", filepath.ToSlash(rel))
+		if err != nil {
+			return fmt.Errorf("look up %s in HEAD: %w", filepath.ToSlash(rel), err)
+		}
+		if len(listed) == 0 {
+			if err := os.Remove(serving); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("update the serving worktree: %w", err)
+			}
+			continue
+		}
+		// restore takes no GIT_LITERAL_PATHSPECS (literalPathspecs' list is
+		// closed): each path is made literal itself.
+		restore = append(restore, literalPathspec(serving))
+	}
+	if len(restore) == 0 {
+		return nil
+	}
+	if _, err := w.git(writeAt(w.gitDir), append([]string{"restore", "--source=HEAD", "--worktree", "--"}, restore...)...); err != nil {
+		return fmt.Errorf("restore the serving worktree from HEAD: %w", err)
+	}
 	return nil
 }
 
