@@ -55,13 +55,14 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test as base, type BrowserContext } from '@playwright/test';
 
 export * from '@playwright/test';
 
 /** nginx.conf, located from this file so the working directory does not matter. */
 export const NGINX_CONF = path.resolve(
-  __dirname, '..', '..', '..', 'components', 'da-portal', 'nginx.conf');
+  path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'components', 'da-portal', 'nginx.conf');
 
 const BLOCK = 'security-headers';
 const CSP_DIRECTIVE = /^\s*add_header\s+Content-Security-Policy\s+"([^"]*)"\s+always\s*;/gm;

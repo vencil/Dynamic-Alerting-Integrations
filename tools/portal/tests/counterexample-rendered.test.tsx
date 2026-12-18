@@ -14,6 +14,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stubFetch, wire } from './helpers/fetch-stub';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoFile = (rel: string) => readFileSync(resolve(__dirname, '../../../', rel), 'utf8');
@@ -47,6 +48,8 @@ function defaultsCounterexamples(): Array<[string, string, any]> {
 // test that inherits the ambient locale asserts the wrong string and hangs on
 // `findBy*`. Passed alone, failed in the full run; that difference was the bug.
 const EN = (_zh: string, en: string) => en;
+
+afterEach(() => { vi.unstubAllGlobals(); });
 const ZH = (zh: string, _en: string) => zh;
 
 describe('multi-tenant comparison — rendered output', () => {
@@ -257,8 +260,7 @@ describe('config template gallery — what the Copy button actually gets', () =>
       configurable: true,
       value: { writeText: (t: string) => { copied.push(t); return Promise.resolve(); } },
     });
-    (globalThis as any).fetch = () =>
-      Promise.resolve({ ok: true, json: () => Promise.resolve(templateData) });
+    stubFetch(() => wire(200, templateData));
 
     render(<TemplateGallery />);
     // The gallery opens on `scenarios`; the measured keys ship in the

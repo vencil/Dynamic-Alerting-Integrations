@@ -5,6 +5,7 @@ import { CustomAlertsModal } from '../src/interactive/tools/tenant-manager/compo
 import { apiFixture } from './helpers/api-fixture';
 import { renderInShell, answerConfirm } from './helpers/in-shell';
 import { useReportCapability } from '../src/interactive/tools/_common/shell/shell-context.js';
+import { wire } from './helpers/fetch-stub';
 
 const mockMetrics = (catalog: string[]) =>
   vi.fn((_t: string, q: string) => Promise.resolve(catalog.filter((m) => m.startsWith(q || ''))));
@@ -643,10 +644,7 @@ describe('CustomAlertsModal', () => {
 // tenant-api refuses a body base_hash as an unknown field.
 describe('CustomAlertsModal default save', () => {
   it('sends X-DA-Base-Hash and a body without base_hash', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve({
-      ok: true, status: 200, headers: new Headers(),
-      json: () => Promise.resolve(apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' })),
-    }));
+    const fetchMock = vi.fn(() => Promise.resolve(wire(200, apiFixture('PutCustomAlertsResponse', { source_hash: 'h2' }))));
     vi.stubGlobal('fetch', fetchMock);
     try {
       const ft = fetchTenant([{ recipe: 'threshold', name: 'a', metric: 'm', threshold: '1', window: '5m' }], 'h1');
@@ -671,9 +669,7 @@ describe('CustomAlertsModal — a load that fails', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
   it('an HTTP answer: says what could not be read, the status as detail, and what to do — as an alert', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
-      ok: false, status: 404, headers: new Headers(), json: () => Promise.resolve({ error: 'not found' }),
-    })));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(wire(404, { error: 'not found' }))));
     render(<CustomAlertsModal tenantId="t-x" onClose={() => {}} fetchMetrics={mockMetrics([])} />);
     const err = await screen.findByTestId('load-error');
     expect(err).toHaveAttribute('role', 'alert');
@@ -776,12 +772,9 @@ describe('CustomAlertsModal — unchanged, discard, conflict, committed-but-not-
   });
 
   it('a 503 STATE_RELOAD_FAILED with committed: true reads as saved, not as a failure', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve({
-      ok: false, status: 503, headers: new Headers(),
-      json: () => Promise.resolve(apiFixture('ErrorResponse', {
+    const fetchMock = vi.fn(() => Promise.resolve(wire(503, apiFixture('ErrorResponse', {
         error: 'the change was saved, but this server could not load it yet', code: 'STATE_RELOAD_FAILED', committed: true,
-      })),
-    }));
+      }))));
     vi.stubGlobal('fetch', fetchMock);
     try {
       render(<CustomAlertsModal tenantId="db-a" onClose={() => {}} fetchTenant={fetchTenant([rec('a')])} fetchMetrics={mockMetrics([])} />);

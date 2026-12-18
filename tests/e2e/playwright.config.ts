@@ -70,13 +70,17 @@ export default defineConfig({
     // },
   ],
 
-  /* Run your local dev server before starting the tests */
-  webServer: process.env.CI
+  /* The portal server, here and in CI alike (the workflows start no server
+   * of their own; tests/ops/test_portal_dist_consumers_build.py pins that the
+   * portal is built before the step that runs Playwright). A server already
+   * on the port is used as is. PW_WEBSERVER=off: no server, for runs that
+   * open no page (tests/lint/test_e2e_spec_lint_behaviour.py). */
+  webServer: process.env.PW_WEBSERVER === 'off'
     ? undefined
     : {
         command: 'npm run serve:portal',
         url: 'http://localhost:8080/interactive/',
-        reuseExistingServer: !process.env.CI,
+        reuseExistingServer: true,
         timeout: 120 * 1000,
       },
 

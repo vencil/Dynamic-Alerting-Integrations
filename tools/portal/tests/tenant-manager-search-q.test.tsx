@@ -7,6 +7,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useTenantData } from '../src/interactive/tools/tenant-manager/hooks/useTenantData.js';
 import { apiFixture } from './helpers/api-fixture';
+import { wire } from './helpers/fetch-stub';
 
 const searchBody = apiFixture('SearchResponse', {
   items: [{ id: 't-one', environment: 'prod' }],
@@ -23,7 +24,7 @@ afterEach(() => {
 async function searchURL(q: string): Promise<string> {
   const fetchMock = vi.fn((url: string) => {
     if (String(url).startsWith('/api/v1/tenants/search')) {
-      return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(searchBody) });
+      return Promise.resolve(wire(200, searchBody));
     }
     return Promise.reject(new Error('offline test'));
   });

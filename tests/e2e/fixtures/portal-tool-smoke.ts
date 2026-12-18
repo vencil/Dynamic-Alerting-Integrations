@@ -47,8 +47,9 @@ export interface ToolSmokeOptions {
  *
  * @param page     Playwright Page
  * @param toolKey  Tool registry key (e.g. "wizard", "deployment-wizard")
+ * @param query    Extra loader query string, appended as is (e.g. "q=prod")
  */
-export async function loadPortalTool(page: Page, toolKey: string): Promise<void> {
+export async function loadPortalTool(page: Page, toolKey: string, query = ''): Promise<void> {
   let errors = pageErrors.get(page);
   if (!errors) {
     errors = [];
@@ -58,7 +59,7 @@ export async function loadPortalTool(page: Page, toolKey: string): Promise<void>
   // Reset per load so a second loadPortalTool() on the same page only
   // reports errors from its own navigation.
   errors.length = 0;
-  await page.goto(`../assets/jsx-loader.html?component=${toolKey}`);
+  await page.goto(`../assets/jsx-loader.html?component=${toolKey}${query ? `&${query}` : ''}`);
   // jsx-loader sets document.title once the component mounts. Wait for that
   // signal with a fallback to networkidle so we don't hang on slow CI.
   await page
@@ -119,7 +120,7 @@ export async function runToolSmokeChecks(
 
   // Page-level error sentinel — catches loader failures that render a red banner
   // rather than the expected component (common failure mode in CI).
-  const bodyText = await page.locator('body').innerText().catch(() => '');
+  const bodyText = await page.locator('body').innerText();
   // The loader's own error banner (#error) names the tool, not its file
   // (#4828), so its wording is matched too.
   expect(bodyText, 'page body should not carry a load-failure message').not.toMatch(

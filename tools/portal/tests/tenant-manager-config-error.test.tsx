@@ -16,6 +16,7 @@ import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
 import { useTenantData } from '../src/interactive/tools/tenant-manager/hooks/useTenantData.js';
 import { TenantCard } from '../src/interactive/tools/tenant-manager/components/TenantCard.jsx';
 import { apiFixture } from './helpers/api-fixture';
+import { wire } from './helpers/fetch-stub';
 
 // GET /api/v1/tenants/search's body, held to the swagger spec (#2833).
 const searchBody = apiFixture('SearchResponse', {
@@ -34,7 +35,7 @@ function stubSearch(body: unknown) {
   apiFixture('SearchResponse', body);
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     if (String(url).startsWith('/api/v1/tenants/search')) {
-      return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(body) });
+      return Promise.resolve(wire(200, body));
     }
     return Promise.reject(new Error('offline test'));
   }));

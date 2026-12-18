@@ -25,6 +25,7 @@ import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
 import { DEMO_TENANTS, DEMO_GROUPS } from '../src/interactive/tools/tenant-manager/fixtures/demo-tenants.js';
 import { apiFixture } from './helpers/api-fixture';
 import { renderInShell } from './helpers/in-shell';
+import { wire } from './helpers/fetch-stub';
 
 // useTenantData ESM-imports DEMO_TENANTS / DEMO_GROUPS (TRK-230z Wave 2 — the
 // former window.__DEMO_* registration is gone). Mock the fixtures module so the
@@ -256,14 +257,11 @@ describe('TenantManager — LD-7 IdentityStrip', () => {
       vi.fn((url: string) => {
         const u = String(url);
         if (u.includes('/api/v1/me')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve(meBody),
-          } as any);
+          return Promise.resolve(wire(200, meBody) as any);
         }
         if (u.startsWith('/api/v1/tenants/search')) {
           // #3306: write controls appear only over live data.
-          return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(LIVE_SEARCH) } as any);
+          return Promise.resolve(wire(200, LIVE_SEARCH) as any);
         }
         return Promise.reject(new Error('offline test'));
       })
@@ -382,14 +380,11 @@ describe('TenantManager — LD-6 P7 org badges / access scope / callout', () => 
       vi.fn((url: string) => {
         const u = String(url);
         if (u.includes('/api/v1/me')) {
-          return Promise.resolve({
-            ok: true,
-            json: () => Promise.resolve(meBody),
-          } as any);
+          return Promise.resolve(wire(200, meBody) as any);
         }
         if (u.startsWith('/api/v1/tenants/search')) {
           // #3306: write controls appear only over live data.
-          return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(LIVE_SEARCH) } as any);
+          return Promise.resolve(wire(200, LIVE_SEARCH) as any);
         }
         return Promise.reject(new Error('offline test'));
       })
@@ -688,11 +683,7 @@ describe('TenantManager — P7c /me access posture (#962 follow-up #6)', () => {
       vi.fn((url: string) => {
         const u = String(url);
         if (u.includes('/api/v1/me')) {
-          return Promise.resolve({
-            ok: false,
-            status,
-            json: () => Promise.resolve({}),
-          } as any);
+          return Promise.resolve(wire(status, {}));
         }
         return Promise.reject(new Error('offline test'));
       })
@@ -771,7 +762,7 @@ describe('TenantManager — pending PRs link to web_url (#2833)', () => {
       'fetch',
       vi.fn((url: string) => {
         if (String(url).includes('/api/v1/prs')) {
-          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(PRS) } as any);
+          return Promise.resolve(wire(200, PRS) as any);
         }
         return Promise.reject(new Error('offline test'));
       }),
@@ -813,18 +804,14 @@ describe('TenantManager — group write errors follow the code\'s remedy (#3202)
       vi.fn((url: string, opts?: any) => {
         const u = String(url);
         if (u.includes('/api/v1/me')) {
-          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(ME) } as any);
+          return Promise.resolve(wire(200, ME) as any);
         }
         if (u.startsWith('/api/v1/tenants/search')) {
           // #3306: write controls appear only over live data.
-          return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(LIVE_SEARCH) } as any);
+          return Promise.resolve(wire(200, LIVE_SEARCH) as any);
         }
         if (u.includes('/api/v1/groups/') && opts?.method === 'PUT') {
-          return Promise.resolve({
-            ok: false, status: groupStatus,
-            headers: { get: () => null },
-            json: () => Promise.resolve(groupBody),
-          } as any);
+          return Promise.resolve(wire(groupStatus, groupBody));
         }
         return Promise.reject(new Error('offline test'));
       }),
@@ -897,13 +884,13 @@ describe('TenantManager — federation tokens entry point', () => {
     const fetchMock = vi.fn((url: string) => {
       const u = String(url);
       if (u.includes('/api/v1/me')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(ME) } as any);
+        return Promise.resolve(wire(200, ME) as any);
       }
       if (u.startsWith('/api/v1/tenants/search')) {
-        return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(LIVE_SEARCH) } as any);
+        return Promise.resolve(wire(200, LIVE_SEARCH) as any);
       }
       if (u.startsWith('/api/v1/federation/tokens')) {
-        return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve([]) } as any);
+        return Promise.resolve(wire(200, []) as any);
       }
       return Promise.reject(new Error('offline test'));
     });
@@ -924,7 +911,7 @@ describe('TenantManager — federation tokens entry point', () => {
     apiFixture('MeResponse', ME);
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (String(url).includes('/api/v1/me')) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(ME) } as any);
+        return Promise.resolve(wire(200, ME) as any);
       }
       return Promise.reject(new Error('offline test'));
     }));

@@ -6,17 +6,8 @@ import { dirname, resolve } from 'node:path';
 import { registryDefines } from './registry-entries.mjs';
 
 /**
- * Vitest config for portal unit tests — TRK-242 monorepo restructure.
- *
- * After the restructure, source / tests / config all live under
- * `tools/portal/`. The path-alias maze that bridged the old 3-way
- * split (config in tools/portal/, source in docs/interactive/, tests
- * in tests/portal/) is gone.
- *
- * Layout:
- *   tools/portal/src/           — JSX source
- *   tools/portal/tests/         — Vitest specs
- *   tools/portal/node_modules/  — npm deps
+ * Vitest config for portal unit tests: source in `src/`, specs in
+ * `tests/` (the `include` below), both under tools/portal/.
  *
  * Frontmatter strip plugin replicates jsx-loader.html behavior so
  * `import { X } from '<...>.jsx'` works regardless of YAML preamble.

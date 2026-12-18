@@ -4,7 +4,7 @@
  * the `{{name:arg}}` shape fails loudly, and the gallery never shows or
  * copies the raw token.
  */
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { load } from 'js-yaml';
 import { resolvePlaceholders, resolveTemplateData } from '../src/interactive/tools/template-gallery/placeholders.js';
 import TemplateGallery from '../src/interactive/tools/template-gallery.jsx';
+import { stubFetch, wire } from './helpers/fetch-stub';
 
 const NOW = new Date('2026-09-25T10:00:00.123Z');
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -57,7 +58,10 @@ describe('resolvePlaceholders', () => {
 
 describe('gallery shows and copies resolved times', () => {
   beforeEach(() => {
-    (globalThis as any).fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve(RAW) });
+    stubFetch(() => wire(200, RAW));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('the maintenance template preview and clipboard carry a timestamp after now, no placeholder', async () => {
@@ -90,7 +94,7 @@ describe('gallery shows and copies resolved times', () => {
 
   it('a bad placeholder shows the load error instead of the raw token', async () => {
     const bad = { ...RAW, templates: [{ ...RAW.templates[0], yaml: 'x: "{{expires:someday}}"' }] };
-    (globalThis as any).fetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve(bad) });
+    stubFetch(() => wire(200, bad));
     const err = console.error;
     console.error = () => {};
     try {

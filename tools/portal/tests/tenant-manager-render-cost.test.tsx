@@ -12,9 +12,9 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
 import { TenantCard } from '../src/interactive/tools/tenant-manager/components/TenantCard.jsx';
 import { apiFixture } from './helpers/api-fixture';
+import { wire } from './helpers/fetch-stub';
 
-const json = (body: any, status = 200) =>
-  Promise.resolve({ ok: status >= 200 && status < 300, status, headers: new Headers(), json: () => Promise.resolve(body) } as any);
+const json = (body: any, status = 200) => Promise.resolve(wire(status, body));
 
 const SEARCH = apiFixture('SearchResponse', {
   items: [{ id: 'live-1', environment: 'production', tier: 'tier-1', domain: 'finance', owner: 'team-a' }],
@@ -44,7 +44,8 @@ describe('TenantManager — hover is CSS', () => {
     );
     await waitFor(() => expect(screen.getByLabelText('Search')).toBeInTheDocument());
     const card = screen.getAllByRole('article')[0];
-    // Let the load settle (debounce, /me, /prs) before counting.
+    // Let the load settle (debounce, /me, /prs) before counting: quiet for
+    // a real-time window is the thing measured, so this one waits on a clock.
     await new Promise((r) => setTimeout(r, 500));
     const settled = commits;
     await new Promise((r) => setTimeout(r, 100));
@@ -54,6 +55,8 @@ describe('TenantManager — hover is CSS', () => {
     fireEvent.mouseLeave(card);
     fireEvent.focus(card);
     fireEvent.blur(card);
+    // fireEvent runs inside act(), so a render it causes directly has already
+    // committed; the window also catches one a handler defers to a timer.
     await new Promise((r) => setTimeout(r, 20));
     expect(commits).toBe(0);
   });

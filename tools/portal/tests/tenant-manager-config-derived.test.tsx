@@ -16,6 +16,7 @@ import {
   derivationNoticeFromSearch,
 } from '../src/interactive/tools/tenant-manager/utils/operational-mode.js';
 import { apiFixture } from './helpers/api-fixture';
+import { wire } from './helpers/fetch-stub';
 
 // GET /api/v1/tenants/search's body, held to the swagger spec (#2833).
 const searchBody = apiFixture('SearchResponse', {
@@ -78,7 +79,7 @@ describe('TenantManager — API mode renders the derived mode', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (String(url).startsWith('/api/v1/tenants/search')) {
-        return Promise.resolve({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(searchBody) });
+        return Promise.resolve(wire(200, searchBody));
       }
       return Promise.reject(new Error('offline test'));
     }));

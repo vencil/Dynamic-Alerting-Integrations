@@ -24,6 +24,7 @@ import { render, screen, waitFor, within, fireEvent, act } from '@testing-librar
 import TenantManager from '../src/interactive/tools/tenant-manager.jsx';
 import { apiFixture } from './helpers/api-fixture';
 import { renderInShell, answerConfirm } from './helpers/in-shell';
+import { wire } from './helpers/fetch-stub';
 
 const ME = apiFixture('MeResponse', {
   email: 'alice@example.com',
@@ -50,13 +51,7 @@ const EXISTING_GROUPS = apiFixture('GroupResponse[]', [
 
 type Route = (url: string, opts?: any) => Promise<any> | undefined;
 
-const json = (body: any, status = 200) =>
-  Promise.resolve({
-    ok: status >= 200 && status < 300,
-    status,
-    headers: new Headers(),
-    json: () => Promise.resolve(body),
-  } as any);
+const json = (body: any, status = 200) => Promise.resolve(wire(status, body));
 
 /** fetch stub: /me 200, search → `searchBody`, GET /groups → EXISTING_GROUPS;
  *  `extra` answers first when it returns a promise. */
@@ -138,7 +133,7 @@ describe('TenantManager — group create waits for tenant-api', () => {
     expect(JSON.parse(putCalls(fetchMock)[0][1].body).members).toEqual(['t-1']);
     // not yet confirmed → not listed
     expect(within(sidebar).queryByRole('button', { name: /Select group: Fresh/ })).toBeNull();
-    await act(async () => { answer({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve({}) }); });
+    await act(async () => { answer(wire(200, {})); });
     expect(await within(sidebar).findByRole('button', { name: /Select group: Fresh/ })).toBeInTheDocument();
   });
 
@@ -278,12 +273,12 @@ describe('TenantManager — search over live data', () => {
     });
     await renderLive();
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'old' } });
+    // answerOld is set once the q=old request is in flight
     await waitFor(() => expect(answerOld).not.toBe(undefined), { timeout: 3000 });
-    await new Promise((r) => setTimeout(r, 400)); // the q=old request is in flight
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'new' } });
     expect(await screen.findByText('t-new', {}, { timeout: 3000 })).toBeInTheDocument();
     await act(async () => {
-      answerOld({ ok: true, status: 200, headers: new Headers(), json: () => Promise.resolve(search(['t-old'])) });
+      answerOld(wire(200, search(['t-old'])));
     });
     expect(screen.queryByText('t-old')).toBeNull();
     expect(screen.getByText('t-new')).toBeInTheDocument();
@@ -292,10 +287,7 @@ describe('TenantManager — search over live data', () => {
   it('a search aborted while it waits out a 429 does not leave the "retrying" notice up', async () => {
     stubLive((u) => {
       if (u.includes('q=old')) {
-        return Promise.resolve({
-          ok: false, status: 429, headers: new Headers({ 'Retry-After': '2' }),
-          json: () => Promise.resolve({ error: 'rate limited' }),
-        } as any);
+        return Promise.resolve(wire(429, { error: 'rate limited' }, { 'Retry-After': '2' }));
       }
       if (u.includes('q=new')) return json(search(['t-new']));
       return undefined;
