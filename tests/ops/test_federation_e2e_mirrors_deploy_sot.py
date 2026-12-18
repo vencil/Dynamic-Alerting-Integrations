@@ -135,6 +135,40 @@ def test_every_compose_service_is_classified() -> None:
     )
 
 
+# The VictoriaLogs-mode stack (#1243) runs the same gateway image. It was
+# digest-checked only, so a gateway bump left it on the old Envoy unseen.
+LOGS_COMPOSE = COMPOSE.with_name("victorialogs-compose.yml")
+LOGS_MIRRORED = {
+    "federation-gateway-logs": lambda: _chart_image(GATEWAY_CHART_VALUES),
+}
+# `mock-logstore` is a python stand-in for VictoriaLogs, not a deployed image.
+LOGS_NO_DEPLOY_COUNTERPART = {"mock-logstore"}
+
+
+def _logs_compose_services() -> dict:
+    return yaml.safe_load(LOGS_COMPOSE.read_text(encoding="utf-8"))["services"]
+
+
+@pytest.mark.parametrize("service", sorted(LOGS_MIRRORED))
+def test_logs_compose_image_matches_deploy_sot(service: str) -> None:
+    expected = LOGS_MIRRORED[service]()
+    actual = _logs_compose_services()[service]["image"]
+    assert actual == expected, (
+        f"{LOGS_COMPOSE.name} runs a different {service} than we deploy.\n"
+        f"  deploy SoT: {expected}\n"
+        f"  compose:    {actual}\n"
+        "Bump the compose ref (`make renovate-fixup` writes it).")
+
+
+def test_every_logs_compose_service_is_classified() -> None:
+    imaged = {name for name, svc in _logs_compose_services().items() if "image" in svc}
+    unclassified = imaged - set(LOGS_MIRRORED) - LOGS_NO_DEPLOY_COUNTERPART
+    assert not unclassified, (
+        f"unclassified {LOGS_COMPOSE.name} service(s): {sorted(unclassified)} — add each to "
+        "LOGS_MIRRORED (with its deploy SoT) or to LOGS_NO_DEPLOY_COUNTERPART (with why).")
+    assert not (LOGS_NO_DEPLOY_COUNTERPART - imaged), "stale LOGS_NO_DEPLOY_COUNTERPART entry"
+
+
 # --------------------------------------------------------------------------
 # federation-proxy only: the compose ALSO hand-copies the chart's args.
 # --------------------------------------------------------------------------

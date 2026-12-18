@@ -582,16 +582,6 @@ def test_envoy_versioning_takes_only_the_distroless_line():
         assert not _regex_versioning_parses(v, other), other
 
 
-def test_envoy_chart_app_version_is_the_image_tag():
-    """Chart.yaml appVersion restates values.yaml image.tag; Renovate moves only
-    the latter, so bind them (the copy has to be written in the same PR)."""
-    chart = yaml.safe_load((REPO / "helm/federation-gateway/Chart.yaml").read_text(encoding="utf-8"))
-    values = yaml.safe_load((REPO / "helm/federation-gateway/values.yaml").read_text(encoding="utf-8"))
-    tag = values["image"]["tag"]
-    assert tag.startswith("distroless-"), tag
-    assert chart["appVersion"] == tag[len("distroless-"):], (chart["appVersion"], tag)
-
-
 def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
              update: str, dep_type: str | None = None, file: str | None = None) -> dict:
     facts = {

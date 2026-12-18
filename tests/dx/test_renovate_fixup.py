@@ -64,6 +64,18 @@ def test_federation_plan_moves_every_service_the_guard_checks(refs):
     assert set(fx.federation_plan(compose, refs)) == set(guard.MIRRORED)
 
 
+def test_logs_compose_plan_moves_every_service_its_guard_checks(refs):
+    """#1243: the VictoriaLogs-mode stack is rewritten by the same planner, and
+    the services it moves are exactly the ones its guard compares."""
+    guard = _load_test_module("tests/ops/test_federation_e2e_mirrors_deploy_sot.py")
+    logs = yaml.safe_load((_REPO / fx.FEDERATION_LOGS_COMPOSE).read_text(encoding="utf-8"))
+    stale = {name: ({**svc, "image": svc["image"].replace("sha256:", "sha256:0")}
+                    if "image" in svc else svc)
+             for name, svc in logs["services"].items()}
+    assert set(fx.federation_plan({"services": stale}, refs)) == set(guard.LOGS_MIRRORED)
+    assert fx.FEDERATION_LOGS_COMPOSE == guard.LOGS_COMPOSE.relative_to(_REPO).as_posix()
+
+
 def test_federation_plan_moves_a_ref_whose_digest_alone_is_stale(refs):
     """The tag is right and the digest is not: still a stale copy (#4917)."""
     image, ref = "prom/prometheus", refs["prom/prometheus"]
@@ -89,6 +101,8 @@ def test_the_repo_needs_no_fixup(deployed, refs):
     """On a tree whose guards are green, every planner is a no-op."""
     fed = yaml.safe_load((_REPO / fx.FEDERATION_COMPOSE).read_text(encoding="utf-8"))
     assert fx.federation_plan(fed, refs) == {}
+    logs = yaml.safe_load((_REPO / fx.FEDERATION_LOGS_COMPOSE).read_text(encoding="utf-8"))
+    assert fx.federation_plan(logs, refs) == {}
     go_mod = (_REPO / fx.PROXY_LIB_TESTS_DIR / "go.mod").read_text(encoding="utf-8")
     assert fx.proxy_library_version(go_mod) == fx.proxy_chart_tag(deployed)
     trylocal = yaml.safe_load((_REPO / fx.TRY_LOCAL_COMPOSE).read_text(encoding="utf-8"))
@@ -212,7 +226,7 @@ def test_proxy_library_version_reads_only_a_direct_require():
 def test_dry_run_writes_nothing(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py", "--dry-run"])
     before = {rel: (_REPO / rel).read_bytes() for rel in (
-        fx.FEDERATION_COMPOSE, fx.TRY_LOCAL_COMPOSE, fx.IMAGES_JS,
+        fx.FEDERATION_COMPOSE, fx.FEDERATION_LOGS_COMPOSE, fx.TRY_LOCAL_COMPOSE, fx.IMAGES_JS,
         f"{fx.PROXY_LIB_TESTS_DIR}/go.mod", f"{fx.DA_READ_DIR}/go.sum")}
     assert fx.main() == 0
     assert "nothing was written" in capsys.readouterr().out
