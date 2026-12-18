@@ -22,7 +22,7 @@ import (
 
 // adminRBAC returns an RBAC manager whose "admins" group has write on all
 // tenants — paired with the X-Forwarded-Email/Groups headers below so the
-// middleware injects an operator identity (WritePR's git commit author).
+// middleware injects an operator identity (PutPR's git commit author).
 func adminRBAC(t *testing.T) *rbac.Manager {
 	return newRBACManager(t, `groups:
   - name: admins
@@ -32,7 +32,7 @@ func adminRBAC(t *testing.T) *rbac.Manager {
 }
 
 // initGitConfigDir creates a temp dir that is a git repo with one commit and
-// an empty bare origin, so Writer.WritePR can create a feature branch,
+// an empty bare origin, so Writer.PutPR can create a feature branch,
 // commit and push it (a failed push fails the write, #1724) — the
 // PR-creation step is exercised via the mock platform client.
 func initGitConfigDir(t *testing.T) string {
@@ -43,7 +43,7 @@ func initGitConfigDir(t *testing.T) string {
 		{"config", "user.email", "test@test.com"},
 		{"config", "user.name", "Test"},
 		{"commit", "--allow-empty", "-m", "initial"},
-		{"branch", "-M", "main"}, // #638: WritePR now checks out the base ("main") branch
+		{"branch", "-M", "main"}, // #638: PutPR now checks out the base ("main") branch
 	} {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -493,7 +493,7 @@ func TestPutTenant_PRMode_HappyPath(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	// WritePR requires git, so in test env it will fail at git operations.
+	// PutPR requires git, so in test env it will fail at git operations.
 	// We verify the handler correctly routes to PR mode (not direct mode).
 	// If it returns 500 with "PR write failed", it means PR routing worked.
 	switch w.Code {
@@ -544,7 +544,7 @@ func TestPutTenant_GitLabMode_HappyPath(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	// In test env, WritePR will fail on git operations. We verify the routing.
+	// In test env, PutPR will fail on git operations. We verify the routing.
 	if w.Code == http.StatusInternalServerError {
 		// #1700: the PR path's unexpected git failure is an INTERNAL_ERROR
 		// whose text is withheld; the direct path never answers this way
@@ -755,7 +755,7 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 
 // TestPutTenant_PRMode_MalformedYAMLReturns400 is the #795 F1 guard: in PR mode a
 // malformed/invalid tenant body is a CLIENT error → HTTP 400 (matching the
-// direct-write path), not a 500. Before the fix WritePR's validation failure was
+// direct-write path), not a 500. Before the fix PutPR's validation failure was
 // mapped to 500 by the PR handler. The body declares the wrong tenant section so
 // validate() fails (gitops.ErrValidation) before any forge call.
 func TestPutTenant_PRMode_MalformedYAMLReturns400(t *testing.T) {

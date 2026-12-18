@@ -441,7 +441,7 @@ var ErrUnaddressableTenantID = errors.New("unaddressable tenant id: cannot name 
 // same tenant (the #1698 ambiguity of the directory layout).
 //
 // The confd predicate below is the read-side twin of guardTenantID's
-// sink-side check on the write path (internal/gitops/writer.go) — the
+// sink-side check on the write path (internal/gitops/validate.go) — the
 // same predicate, so the two _federation/ join sites answer every id
 // alike.
 //

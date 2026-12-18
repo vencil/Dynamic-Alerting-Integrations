@@ -4,7 +4,7 @@ package gitops
 // must be UPDATED IN PLACE, not shadowed by a freshly created `<id>.yaml`.
 //
 // Before the shared resolver, every writer site joined a hardcoded
-// `<id>.yaml`: readMergeValidate read a file that did not exist, concluded
+// `<id>.yaml`: readMergeValidateIn read a file that did not exist, concluded
 // "new tenant", and commitFileChange wrote a second file next to the real one.
 // The listing plane then reported the tenant twice — with two different sets
 // of metadata — and the next whole-file PUT silently dropped whichever file
@@ -38,7 +38,7 @@ func TestWrite_YmlTenantIsUpdatedInPlace(t *testing.T) {
 
 	w := newTestWriter(dir, dir)
 	const updated = "tenants:\n  " + tenant + ":\n    mysql_threads_running: \"90\"\n"
-	if _, err := w.Write(context.Background(), tenant, "op@example.com", updated); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: tenant, Author: "op@example.com", Body: updated}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 
@@ -63,7 +63,7 @@ func TestWrite_AmbiguousSpellingIsRefused(t *testing.T) {
 	seedCommitted(t, dir, tenant+".yaml", body)
 
 	w := newTestWriter(dir, dir)
-	_, err := w.Write(context.Background(), tenant, "op@example.com", body)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: tenant, Author: "op@example.com", Body: body})
 	if !errors.Is(err, confd.ErrAmbiguousTenantFile) {
 		t.Fatalf("Write err = %v, want confd.ErrAmbiguousTenantFile", err)
 	}
@@ -76,9 +76,9 @@ func TestDiff_ReadsTheTenantsActualFile(t *testing.T) {
 	seedCommitted(t, dir, tenant+".yml", "tenants:\n  "+tenant+":\n    mysql_threads_running: \"70\"\n")
 
 	w := newTestWriter(dir, dir)
-	diff, err := w.Diff(tenant, "tenants:\n  "+tenant+":\n    mysql_threads_running: \"90\"\n")
+	diff, err := previewDiff(w, tenant, "tenants:\n  "+tenant+":\n    mysql_threads_running: \"90\"\n")
 	if err != nil {
-		t.Fatalf("Diff: %v", err)
+		t.Fatalf("previewDiff: %v", err)
 	}
 	// A non-empty diff is NOT enough: when Diff reads a nonexistent <id>.yaml it
 	// reports the whole proposal as a new file (all `+` lines), which is also
@@ -89,7 +89,7 @@ func TestDiff_ReadsTheTenantsActualFile(t *testing.T) {
 	}
 }
 
-// CodeRabbit finding on PR #1682: WritePR resolved the tenant's file BEFORE
+// CodeRabbit finding on PR #1682: PutPR resolved the tenant's file BEFORE
 // checkoutBaseClean + resolveFreshBaseRef, then wrote that pre-checkout path
 // after the branch was cut. When the fresh base carries a rename, the write
 // recreates the OLD spelling beside the new one — the exact duplicate #1673
@@ -98,7 +98,7 @@ func TestDiff_ReadsTheTenantsActualFile(t *testing.T) {
 // Scenario: the tenant ships as `db-a.yml`; upstream renames it to
 // `db-a.yaml` and merges; the writer's long-lived clone is still on the stale
 // base when the PR is opened.
-func TestWritePR_ReResolvesAfterFreshBaseRename(t *testing.T) {
+func TestPutPR_ReResolvesAfterFreshBaseRename(t *testing.T) {
 	remoteDir := initBareRemoteOnMain(t)
 
 	authorDir := t.TempDir()
@@ -123,10 +123,10 @@ func TestWritePR_ReResolvesAfterFreshBaseRename(t *testing.T) {
 	gitRun(t, authorDir, "push", "origin", "main")
 
 	w := newTestWriter(dir, dir)
-	res, err := w.WritePR(context.Background(), "db-a", "bob@example.com",
-		"tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"})
+
 	if err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 
 	// The branch must carry ONE file for this tenant — the fresh base's
@@ -136,7 +136,7 @@ func TestWritePR_ReResolvesAfterFreshBaseRename(t *testing.T) {
 		t.Errorf("branch does not contain db-a.yaml; tree = %q", files)
 	}
 	if strings.Contains(files, "db-a.yml\n") || strings.HasSuffix(files, "db-a.yml") {
-		t.Errorf("branch resurrected the pre-rename db-a.yml — WritePR wrote a stale path; tree = %q", files)
+		t.Errorf("branch resurrected the pre-rename db-a.yml — PutPR wrote a stale path; tree = %q", files)
 	}
 	// And the only delta vs the fresh base is that one file.
 	diff := gitOut(t, dir, "diff", "--name-only", "origin/main", "refs/remotes/origin/"+res.BranchName)

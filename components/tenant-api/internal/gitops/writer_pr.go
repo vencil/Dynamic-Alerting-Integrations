@@ -1,10 +1,10 @@
 package gitops
 
 // PR-mode write-back (ADR-011): instead of committing tenant config to the base
-// branch, WritePR / WritePRBatch cut a feature branch in a staging worktree,
+// branch, PutPR / WritePRBatch cut a feature branch in a staging worktree,
 // commit there, and push so a handler can open a GitHub PR / GitLab MR. Both
 // are prWrite; the serving tree is only anchored on base, never written. The
-// base-branch helpers (writer_base.go) and the staging tree (writer_batch.go)
+// base-branch helpers (writer_base.go) and the staging tree (staging.go)
 // are shared with the direct writes.
 
 import (
@@ -76,12 +76,12 @@ const prBranchSuffixBytes = 6
 // prefix, so the suffix does not change which tenant a branch names.
 func (w *Writer) prBranchName(prefix string) (string, error) {
 	now := time.Now
-	if w.prBranchClock != nil {
-		now = w.prBranchClock
+	if w.hooks.prBranchClock != nil {
+		now = w.hooks.prBranchClock
 	}
 	var suffix string
-	if w.prBranchSuffix != nil {
-		suffix = w.prBranchSuffix()
+	if w.hooks.prBranchSuffix != nil {
+		suffix = w.hooks.prBranchSuffix()
 	} else {
 		b := make([]byte, prBranchSuffixBytes)
 		if _, err := rand.Read(b); err != nil {
@@ -92,28 +92,19 @@ func (w *Writer) prBranchName(prefix string) (string, error) {
 	return prefix + now().UTC().Format("20060102-150405") + "-" + suffix, nil
 }
 
-// WritePR validates and writes a tenant config to a feature branch for PR creation.
-//
-// Unlike Write(), this method:
-//  1. Cuts a feature branch from the freshest base in a staging worktree
-//  2. Writes the file and commits there
-//  3. Pushes the branch to origin
-//  4. Returns the branch name (the caller creates the PR)
-//
-// The serving tree is not touched. The caller (handler) is responsible for
-// creating the GitHub PR using the returned branch name.
-func (w *Writer) WritePR(ctx context.Context, tenantID, authorEmail, yamlContent string) (*PRWriteResult, error) {
-	return w.WritePRChecked(ctx, tenantID, authorEmail, yamlContent, nil)
-}
+// errPRBaseHash refuses a PR-mode PutRequest that asks for a base-hash
+// precondition, which PR mode does not implement: honouring the request
+// without it would be the unconditional overwrite the caller asked not to get.
+var errPRBaseHash = errors.New("PR-mode write takes no base-hash precondition")
 
 // TreeCheck is the caller's verdict on a write, taken under the writer lock
 // on the tree the write lands on, after the tenant's file is resolved there
 // and before anything of the write is on it. configDir is that tree's conf.d:
 //
-//   - PR mode (WritePRChecked): the FRESH base the feature branch is cut
+//   - PR mode (PutPR): the FRESH base the feature branch is cut
 //     from, as git holds it (openFreshBase, #2972 — not the serving tree,
 //     whose uncommitted entries the PR does not carry);
-//   - direct mode (WriteChecked): the serving tree, which no other write can
+//   - direct mode (Put): the serving tree, which no other write can
 //     change until this one has committed.
 //
 // A caller's checks outside the lock read a tree another write may change
@@ -123,18 +114,33 @@ func (w *Writer) WritePR(ctx context.Context, tenantID, authorEmail, yamlContent
 // PR mode the branch is dropped — and is returned to the caller unchanged.
 type TreeCheck func(configDir string) error
 
-// WritePRChecked is WritePR plus check, run under the writer lock on the
-// fresh base the branch is cut from, after the tenant's file is resolved
-// there and before the body is validated and written. PUT passes its
-// authoritative check here — the metadata write scope (#2857) — because its
-// pre-check reads the pod's local tree, which may lag the base. A nil check
-// is WritePR.
+// PutPR validates and writes a tenant config to a feature branch for PR
+// creation (PR mode). Unlike Put, it:
+//  1. Cuts a feature branch from the freshest base in a staging worktree
+//  2. Writes the file and commits there
+//  3. Pushes the branch to origin
+//  4. Returns the branch name (the caller creates the PR)
+//
+// The serving tree is not touched.
+//
+// req.Check, when not nil, runs under the writer lock on the fresh base the
+// branch is cut from, after the tenant's file is resolved there and before
+// the body is validated and written. PUT passes its authoritative check
+// here — the metadata write scope (#2857) — because its pre-check reads the
+// pod's local tree, which may lag the base. PR mode has no base-hash
+// precondition: a request carrying req.BaseHash or req.RequireBase is
+// refused before anything runs (the PUT handler refuses a base hash in PR
+// mode with 501 before it gets here).
 //
 // It is prWrite with one op: the body replaces the tenant's file in the
 // staging worktree, whatever its spelling there, never a second file beside
 // it. A body byte-identical to the base commits nothing and returns
 // ErrNoChanges with the notices (#1102).
-func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yamlContent string, check TreeCheck) (*PRWriteResult, error) {
+func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, error) {
+	if req.BaseHash != "" || req.RequireBase {
+		return nil, errPRBaseHash
+	}
+	tenantID, authorEmail, yamlContent, check := req.TenantID, req.Author, req.Body, req.Check
 	// Reserved-id backstop (defense-in-depth; see guardTenantID).
 	if err := guardTenantID(tenantID); err != nil {
 		return nil, err
@@ -178,7 +184,7 @@ func (w *Writer) WritePRChecked(ctx context.Context, tenantID, authorEmail, yaml
 	return res, err
 }
 
-// prPutOnBase is WritePRChecked's op on the staging tree st (the fresh
+// prPutOnBase is PutPR's op on the staging tree st (the fresh
 // base): resolve the tenant's file there, run the caller's check, the
 // authoritative validate, and write the body over the file. It returns the
 // tenant's file named in the serving tree — the same conf.d-relative name as

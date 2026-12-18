@@ -45,9 +45,9 @@ func notIn(a, b []string) []string {
 	return extra
 }
 
-// TestWritePR_ReValidatesAgainstTheFreshBase is the #1681 timing half.
+// TestPutPR_ReValidatesAgainstTheFreshBase is the #1681 timing half.
 //
-// ⛔ THE GATE AND THE WRITE READ DIFFERENT TREES. `WritePR` validates at Step 1
+// ⛔ THE GATE AND THE WRITE READ DIFFERENT TREES. `PutPR` validates at Step 1
 // against the tree as it is BEFORE `checkoutBaseClean` + `resolveFreshBaseRef`,
 // and the gate (the #1681 added-section baseline then, since #3064 the
 // API-managed verdict) read the tenant file on THAT tree.
@@ -65,14 +65,14 @@ func notIn(a, b []string) []string {
 // declare a tenant the base it lands on did not. A fix that re-validates and a
 // fix that re-computes the baseline both satisfy it; a fix that only re-resolves
 // the path does not.
-func TestWritePR_ReValidatesAgainstTheFreshBase(t *testing.T) {
+func TestPutPR_ReValidatesAgainstTheFreshBase(t *testing.T) {
 	// ownOnlyFalse mirrors `grandfathered` minus the foreign section, so the two
 	// trees differ ONLY in whether `other` is declared inside db-a.yaml.
 	const ownOnlyFalse = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n"
 	const otherOwnFile = "tenants:\n  other:\n    _silent_mode: \"false\"\n"
 	// body is what the tenant PUTs, and it is IDENTICAL in both arms — the two
 	// arms differ only in the fresh base. It edits db-a's own value so the write
-	// is a real change: a body byte-identical to the base takes WritePR's no-op
+	// is a real change: a body byte-identical to the base takes PutPR's no-op
 	// short-circuit and never reaches the gate at all, which would make the
 	// control arm pass without exercising anything (measured).
 	const body = "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n  other:\n    _silent_mode: \"false\"\n"
@@ -97,7 +97,7 @@ func TestWritePR_ReValidatesAgainstTheFreshBase(t *testing.T) {
 		// base that still declares `other`, accepted as a grandfathered edit
 		// — is gone: a body declaring two tenants is refused outright (it is
 		// not API-shaped), and a base declaring both is git-managed.
-		// TestWritePR_StaleTreeNoLongerOverRejects pins that a legitimate
+		// TestPutPR_StaleTreeNoLongerOverRejects pins that a legitimate
 		// write is not over-rejected on a stale tree.
 
 		// ⚠️ THE MIRROR DIRECTION IS NOT COVERED HERE, AND IS NOT FIXED.
@@ -124,7 +124,7 @@ func TestWritePR_ReValidatesAgainstTheFreshBase(t *testing.T) {
 			gitRun(t, authorDir, "push", "origin", "main")
 
 			// The tenant-api's long-lived clone: fetched once ("pod startup"),
-			// never again until the in-lock fetch inside WritePR.
+			// never again until the in-lock fetch inside PutPR.
 			dir := t.TempDir()
 			gitClone(t, remoteDir, dir)
 			gitRun(t, dir, "config", "user.email", "t@t.com")
@@ -148,8 +148,8 @@ func TestWritePR_ReValidatesAgainstTheFreshBase(t *testing.T) {
 			gitRun(t, authorDir, "push", "origin", "main")
 
 			// The body still declares `other` — accepted against the stale base.
-			res, err := newTestWriter(dir, dir).WritePR(
-				context.Background(), "db-a", "bob@example.com", body)
+			res, err := newTestWriter(dir, dir).PutPR(
+				context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: body})
 
 			if tc.wantErr {
 				if err == nil {
@@ -159,7 +159,7 @@ func TestWritePR_ReValidatesAgainstTheFreshBase(t *testing.T) {
 						"refs/remotes/origin/"+res.BranchName+":db-a.yaml")
 					base := gitOut(t, dir, "show", "origin/main:db-a.yaml")
 					added := notIn(declaredTenants(t, branch), declaredTenants(t, base))
-					t.Fatalf("WritePR accepted a body that ADDS tenant section(s) %v to the "+
+					t.Fatalf("PutPR accepted a body that ADDS tenant section(s) %v to the "+
 						"base it landed on — the gate read the pre-checkout tree (#1681 timing half).\n"+
 						"branch db-a.yaml:\n%s\nfresh base db-a.yaml:\n%s", added, branch, base)
 				}

@@ -61,7 +61,7 @@ func TestDirectWrite_CRLFAlreadyInBaseIsStoredAsIs(t *testing.T) {
 				_, err = w.WriteBatch(context.Background(), []BatchOp{{TenantID: winTenant,
 					Merge: func([]byte) (string, error) { return body, nil }}}, "alice@example.com")
 			} else {
-				_, err = w.Write(context.Background(), winTenant, "alice@example.com", body)
+				_, err = w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
 			}
 			if err != nil {
 				t.Errorf("autocrlf=%v batch=%v: err = %v, want committed", autocrlf, batch, err)
@@ -96,7 +96,7 @@ func TestDirectWrite_FileModeFalseKeepsTheEntryMode(t *testing.T) {
 	}
 	w := newTestWriter(dir, dir)
 	body := winBody(winTenant, "90", "")
-	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Fields(gitT(t, dir, "ls-tree", "HEAD", "--", winTenant+".yaml")); len(got) == 0 || got[0] != "100755" {

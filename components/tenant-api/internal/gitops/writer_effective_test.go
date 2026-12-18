@@ -94,7 +94,7 @@ func TestResolveEffective_SeesAWriteThatReturned(t *testing.T) {
 		t.Fatalf("before the write: %v", got)
 	}
 	for _, v := range []string{"62", "61", "63"} {
-		if _, err := w.Write(context.Background(), "t1", "op@example.com", effTenant("t1", v)); err != nil {
+		if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: effTenant("t1", v)}); err != nil {
 			t.Fatalf("write %s: %v", v, err)
 		}
 		if got := effValue(t, w, "t1"); got != v {
@@ -113,7 +113,7 @@ func TestResolveEffective_DoesNotJoinAReadWalkInFlight(t *testing.T) {
 	w := newScanWriter(dir, time.Minute)
 	walks, entered, release := holdFirstWalk(t, w)
 	joined := make(chan struct{}, 1)
-	w.onReadScanJoin = func() { joined <- struct{}{} }
+	w.hooks.onReadScanJoin = func() { joined <- struct{}{} }
 	go func() { _, _ = w.scanTreeForRead() }()
 	awaitSignal(t, entered, "the read walk to start")
 
@@ -155,7 +155,7 @@ func TestResolveEffective_StuckWalkFailsReadsNotWrites(t *testing.T) {
 		t.Errorf("stuckReadTreeScans = %d, want 1", n)
 	}
 	w.treeScanTimeout = time.Minute
-	if _, err := w.Write(context.Background(), "t1", "op@example.com", effTenant("t1", "62")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: effTenant("t1", "62")}); err != nil {
 		t.Fatalf("write while an /effective walk is stuck: %v", err)
 	}
 	if n := w.stuckTreeScans.Load(); n != 0 {
@@ -213,9 +213,9 @@ func TestResolveEffective_StaleRetriesAreBounded(t *testing.T) {
 	writeFile(t, p, effTenant("t1", "61"))
 	w := newScanWriter(dir, time.Minute)
 	var walks atomic.Int32
-	w.onTreeScan = func() { walks.Add(1) }
+	w.hooks.onTreeScan = func() { walks.Add(1) }
 	n := 0
-	w.onEffectiveWalked = func() { // a different body after every walk
+	w.hooks.onEffectiveWalked = func() { // a different body after every walk
 		n++
 		// Not writeFile: this runs off the test goroutine, where t.Fatal
 		// must not be called. A failed write leaves the bytes the walk
@@ -252,7 +252,7 @@ func TestTenants_SeesAWriteThatReturnedAndDoesNotJoin(t *testing.T) {
 	if err != nil || fmt.Sprint(set.IDs) != "[t1]" {
 		t.Fatalf("before the write: %v, %v", set.IDs, err)
 	}
-	if _, err := w.Write(context.Background(), "t2", "op@example.com", effTenant("t2", "70")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t2", Author: "op@example.com", Body: effTenant("t2", "70")}); err != nil {
 		t.Fatalf("write t2: %v", err)
 	}
 	if set, err = w.Tenants(); err != nil || fmt.Sprint(set.IDs) != "[t1 t2]" {
@@ -265,7 +265,7 @@ func TestTenants_SeesAWriteThatReturnedAndDoesNotJoin(t *testing.T) {
 	_, entered, release := holdFirstWalk(t, hw)
 	defer release()
 	joined := make(chan struct{}, 1)
-	hw.onReadScanJoin = func() { joined <- struct{}{} }
+	hw.hooks.onReadScanJoin = func() { joined <- struct{}{} }
 	go func() { _, _ = hw.scanTreeForRead() }()
 	awaitSignal(t, entered, "the read walk to start")
 	answer := make(chan string, 1)

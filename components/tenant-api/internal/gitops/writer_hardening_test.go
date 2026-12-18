@@ -54,11 +54,11 @@ func initRepoOnMain(t *testing.T) string {
 	return dir
 }
 
-// TestWritePR_BranchesFromBaseNotStuckBranch is the #638 item-2 regression: even
+// TestPutPR_BranchesFromBaseNotStuckBranch is the #638 item-2 regression: even
 // when a prior write left the working tree stranded on another tenant's feature
-// branch (with un-pushed commits), WritePR must branch the new tenant's PR from the
+// branch (with un-pushed commits), PutPR must branch the new tenant's PR from the
 // BASE — never from the stuck branch — so PRs can't cross-contaminate.
-func TestWritePR_BranchesFromBaseNotStuckBranch(t *testing.T) {
+func TestPutPR_BranchesFromBaseNotStuckBranch(t *testing.T) {
 	dir := initRepoOnMain(t)
 	w := newTestWriter(dir, dir) // baseBranch defaults to "main"
 	addBareRemote(t, dir)        // the push must succeed (#1724)
@@ -69,9 +69,9 @@ func TestWritePR_BranchesFromBaseNotStuckBranch(t *testing.T) {
 	gitRun(t, dir, "checkout", "-b", "tenant-api/other/stuck")
 	gitRun(t, dir, "commit", "--allow-empty", "-m", "other tenant's unpushed work")
 
-	res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	if err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 
 	// The feature branch's parent MUST be main's tip, NOT the stuck branch's.
@@ -80,30 +80,30 @@ func TestWritePR_BranchesFromBaseNotStuckBranch(t *testing.T) {
 	}
 	// And the tree must be returned to main (explicit anchor), not left on the feature branch.
 	if cur := gitOut(t, dir, "rev-parse", "--abbrev-ref", "HEAD"); cur != "main" {
-		t.Errorf("after WritePR, HEAD on %q, want main", cur)
+		t.Errorf("after PutPR, HEAD on %q, want main", cur)
 	}
 }
 
-// TestWritePR_AbortsWhenBaseMissing: if the configured base branch doesn't exist,
-// WritePR aborts (rather than branching from an unknown ref) — the safe failure.
-func TestWritePR_AbortsWhenBaseMissing(t *testing.T) {
+// TestPutPR_AbortsWhenBaseMissing: if the configured base branch doesn't exist,
+// PutPR aborts (rather than branching from an unknown ref) — the safe failure.
+func TestPutPR_AbortsWhenBaseMissing(t *testing.T) {
 	dir := initRepoOnMain(t)
 	w := newTestWriter(dir, dir)
 	w.SetBaseBranch("nonexistent-base")
 
-	if _, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML); err == nil {
-		t.Fatal("expected WritePR to abort when the base branch is missing, got nil error")
+	if _, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML}); err == nil {
+		t.Fatal("expected PutPR to abort when the base branch is missing, got nil error")
 	} else if !strings.Contains(err.Error(), "checkout base") {
 		t.Errorf("error = %q, want it to mention 'checkout base'", err.Error())
 	}
 }
 
-// TestWritePR_RecoversFromDirtyTree is the dirty-tree wedge (#638, caught in
+// TestPutPR_RecoversFromDirtyTree is the dirty-tree wedge (#638, caught in
 // review): a write killed AFTER os.WriteFile but BEFORE its commit leaves a
 // modified-uncommitted tracked file, on which a PLAIN `git checkout <base>`
 // REFUSES ("local changes would be overwritten") — wedging every subsequent PR
 // write. The ironclad checkoutBaseClean (reset --hard + checkout -f) must recover.
-func TestWritePR_RecoversFromDirtyTree(t *testing.T) {
+func TestPutPR_RecoversFromDirtyTree(t *testing.T) {
 	dir := initRepoOnMain(t)
 	addBareRemote(t, dir) // the push must succeed (#1724)
 	w := newTestWriter(dir, dir)
@@ -127,16 +127,16 @@ func TestWritePR_RecoversFromDirtyTree(t *testing.T) {
 	gitRun(t, dir, "commit", "-am", "v2")
 	write("info") // v3, uncommitted → dirty tree that blocks a plain checkout
 
-	// WritePR must recover (reset --hard + checkout -f) and branch db-b from main.
-	res, err := w.WritePR(context.Background(), "db-b", "alice@example.com", "tenants:\n  db-b:\n    _silent_mode: \"warning\"\n")
+	// PutPR must recover (reset --hard + checkout -f) and branch db-b from main.
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-b", Author: "alice@example.com", Body: "tenants:\n  db-b:\n    _silent_mode: \"warning\"\n"})
 	if err != nil {
-		t.Fatalf("WritePR did not recover from a dirty tree: %v", err)
+		t.Fatalf("PutPR did not recover from a dirty tree: %v", err)
 	}
 	if parent := gitOut(t, dir, "rev-parse", originRef(res.BranchName)+"~1"); parent != mainHead {
 		t.Errorf("feature branch parent = %s, want main %s", parent, mainHead)
 	}
 	if cur := gitOut(t, dir, "rev-parse", "--abbrev-ref", "HEAD"); cur != "main" {
-		t.Errorf("after WritePR, HEAD on %q, want main", cur)
+		t.Errorf("after PutPR, HEAD on %q, want main", cur)
 	}
 }
 
@@ -224,18 +224,18 @@ func addBareRemote(t *testing.T, repoDir string) {
 	gitRun(t, repoDir, "remote", "add", "origin", remoteDir)
 }
 
-// TestWritePR_DeletesLocalBranchAfterConfirmedPush is the #641 regression: after
+// TestPutPR_DeletesLocalBranchAfterConfirmedPush is the #641 regression: after
 // a successful push, the local feature branch must be DROPPED (it's safely on
 // origin and the PR is created from origin/<branch> — the local ref would just
 // leak forever on this single long-lived replica). The REMOTE branch must remain.
-func TestWritePR_DeletesLocalBranchAfterConfirmedPush(t *testing.T) {
+func TestPutPR_DeletesLocalBranchAfterConfirmedPush(t *testing.T) {
 	dir := initRepoOnMain(t)
 	addBareRemote(t, dir)
 	w := newTestWriter(dir, dir)
 
-	res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	if err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 
 	// Local branch must be GONE.
@@ -246,20 +246,20 @@ func TestWritePR_DeletesLocalBranchAfterConfirmedPush(t *testing.T) {
 	gitOut(t, dir, "rev-parse", "--verify", "refs/remotes/origin/"+res.BranchName)
 }
 
-// TestWritePR_PushFailureFailsAndDropsBranch (#1724): when the push FAILS (no
+// TestPutPR_PushFailureFailsAndDropsBranch (#1724): when the push FAILS (no
 // remote here) the write fails with *PushError — it used to log a WARN and
 // return success, so the handler opened a PR/MR on a head origin did not
 // hold — and the local feature branch is DROPPED, with the tree back on a
 // clean base. #641 kept the branch as "the only copy of the commit"; a retry
 // rebuilds the commit, and the kept branch is what a same-named later write
 // collided with.
-func TestWritePR_PushFailureFailsAndDropsBranch(t *testing.T) {
+func TestPutPR_PushFailureFailsAndDropsBranch(t *testing.T) {
 	dir := initRepoOnMain(t)
 	// NO remote configured → push fails.
 	w := newTestWriter(dir, dir)
 	mainHead := gitOut(t, dir, "rev-parse", "main")
 
-	res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	if res != nil {
 		t.Errorf("result = %+v, want nil on a failed push", res)
 	}

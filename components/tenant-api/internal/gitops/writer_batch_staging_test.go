@@ -195,7 +195,7 @@ func TestWriteBatchR2_ReportMatchesRepositoryOnExternalCommit(t *testing.T) {
 func TestWriteBatchR2_FailureAfterPublishIsReportedCommitted(t *testing.T) {
 	dir := seedTreeRepo(t, baseFiles())
 	w := newTestWriter(dir, dir)
-	w.beforeBatchSync = func() error { return errors.New("injected after the ref moved") }
+	w.hooks.beforeBatchSync = func() error { return errors.New("injected after the ref moved") }
 	outcomes, err := w.WriteBatch(context.Background(), []BatchOp{setOp("s-a", silentBody("s-a", "critical"))}, "op@example.com")
 	var committed *BatchCommittedError
 	if !errors.As(err, &committed) || !errors.Is(err, ErrConflict) {
@@ -278,7 +278,7 @@ func TestWriteBatchR2_InterruptedPublishIsRecovered(t *testing.T) {
 	for _, via := range []string{"startup", "next write"} {
 		dir := seedTreeRepo(t, baseFiles())
 		w := newTestWriter(dir, dir)
-		w.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
+		w.hooks.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
 		_, err := w.WriteBatch(context.Background(), []BatchOp{
 			setOp("s-a", silentBody("s-a", "critical")),
 			setOp("s-new", silentBody("s-new", "warning")),
@@ -298,7 +298,7 @@ func TestWriteBatchR2_InterruptedPublishIsRecovered(t *testing.T) {
 				t.Fatalf("RecoverBatchPublish: %v", err)
 			}
 		default:
-			if _, err := w2.Write(context.Background(), "s-b", "op@example.com", silentBody("s-b", "critical")); err != nil {
+			if _, err := w2.Put(context.Background(), PutRequest{TenantID: "s-b", Author: "op@example.com", Body: silentBody("s-b", "critical")}); err != nil {
 				t.Fatalf("next write: %v", err)
 			}
 		}
@@ -324,7 +324,7 @@ func TestRecoverBatchPublish_PathGoneFromHead(t *testing.T) {
 	for _, via := range []string{"startup", "next write"} {
 		dir := seedTreeRepo(t, baseFiles())
 		w := newTestWriter(dir, dir)
-		w.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
+		w.hooks.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
 		if _, err := w.WriteBatch(context.Background(), []BatchOp{
 			setOp("s-a", silentBody("s-a", "critical")),
 			setOp("s-new", silentBody("s-new", "warning")),
@@ -339,7 +339,7 @@ func TestRecoverBatchPublish_PathGoneFromHead(t *testing.T) {
 		if via == "startup" {
 			err = w2.RecoverBatchPublish()
 		} else {
-			_, err = w2.Write(context.Background(), "s-b", "op@example.com", silentBody("s-b", "critical"))
+			_, err = w2.Put(context.Background(), PutRequest{TenantID: "s-b", Author: "op@example.com", Body: silentBody("s-b", "critical")})
 		}
 		if err != nil {
 			t.Fatalf("%s: %v", via, err)
@@ -410,11 +410,11 @@ func TestWriteBatch_RelativeSymlinkOutsideConfDir(t *testing.T) {
 	}
 	w := newTestWriter(conf, repo)
 	// The single write only reads (its merge result is discarded by a no-op).
-	if _, err := w.WriteMerged(context.Background(), "ln-t", "op@example.com", func(existing []byte) (string, error) {
+	if _, err := writeOneMerge(context.Background(), w, "ln-t", "op@example.com", func(existing []byte) (string, error) {
 		single = append([]byte(nil), existing...)
 		return "", ErrMergeNoOp
 	}); err != nil {
-		t.Fatalf("WriteMerged: %v", err)
+		t.Fatalf("one-op batch: %v", err)
 	}
 	if _, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: "ln-t", Merge: capture(&batch)}}, "op@example.com"); err != nil {
 		t.Fatalf("WriteBatch: %v", err)
@@ -460,7 +460,7 @@ func fileExists(p string) bool {
 func TestRecoverBatchPublish_BrokenTreeDeletesNothing(t *testing.T) {
 	dir := seedTreeRepo(t, baseFiles())
 	w := newTestWriter(dir, dir)
-	w.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
+	w.hooks.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
 	if _, err := w.WriteBatch(context.Background(), []BatchOp{
 		setOp("s-a", silentBody("s-a", "critical")),
 	}, "op@example.com"); err == nil {

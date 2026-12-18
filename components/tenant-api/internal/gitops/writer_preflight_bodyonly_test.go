@@ -117,7 +117,7 @@ func seedStaleAndFresh(t *testing.T, stale, fresh map[string]string) string {
 	return dir
 }
 
-func TestWritePR_StaleTreeNoLongerOverRejects(t *testing.T) {
+func TestPutPR_StaleTreeNoLongerOverRejects(t *testing.T) {
 	const ownOnlyFalse = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n"
 	const withOther = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n  other:\n    _silent_mode: \"false\"\n"
 	body := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
@@ -129,7 +129,7 @@ func TestWritePR_StaleTreeNoLongerOverRejects(t *testing.T) {
 		dir := seedStaleAndFresh(t,
 			map[string]string{"db-a.yaml": withOther},
 			map[string]string{"db-a.yaml": ownOnlyFalse, "other.yaml": "tenants:\n  other:\n    _silent_mode: \"false\"\n"})
-		if _, err := newTestWriter(dir, dir).WritePR(context.Background(), "db-a", "b@example.com", body); err != nil {
+		if _, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}); err != nil {
 			t.Fatalf("legitimate write refused on the STALE tree: %v", err)
 		}
 	})
@@ -141,7 +141,7 @@ func TestWritePR_StaleTreeNoLongerOverRejects(t *testing.T) {
 		dir := seedStaleAndFresh(t,
 			map[string]string{"db-a.yaml": ownOnlyFalse},
 			map[string]string{"db-a.yaml": withOther})
-		_, err := newTestWriter(dir, dir).WritePR(context.Background(), "db-a", "b@example.com", body)
+		_, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})
 		if !errors.Is(err, ErrTenantGitManaged) {
 			t.Fatalf("err = %v, want the git-managed refusal judged on the fresh base", err)
 		}
@@ -163,7 +163,7 @@ func TestWritePR_StaleTreeNoLongerOverRejects(t *testing.T) {
 				"_defaults.yaml": "defaults:\n  mysql_connections: 100\n  mysql_threads_running: 30\n",
 			})
 		body := "tenants:\n  db-a:\n    mysql_connections: \"120\"\n    mysql_threads_running: \"45\"\n"
-		if _, err := newTestWriter(dir, dir).WritePR(context.Background(), "db-a", "b@example.com", body); err != nil {
+		if _, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}); err != nil {
 			t.Fatalf("write using a key the FRESH defaults declare was refused: %v", err)
 		}
 	})
@@ -196,19 +196,19 @@ func TestWritePRBatch_StaleTreeNoLongerOverRejects(t *testing.T) {
 	}
 }
 
-// TestWritePR_AmbiguousSpelling covers the resolution that moved out of the
+// TestPutPR_AmbiguousSpelling covers the resolution that moved out of the
 // pre-flight with the same reasoning as the validators.
 //
-// tenantFilePath walks configDir (confd.ResolveTenantFile → os.ReadDir), so its
+// resolveTenantFilePath walks configDir (confd.ResolveTenantFile → os.ReadDir), so its
 // errors are tree-derived too — which is why Step 1 no longer calls it. The two
 // arms are the two halves of that: the refusal must survive, and the refusal
 // must stop being issued on evidence from a tree the write does not land on.
 //
-// ⚠️ Nothing pinned WritePR's ambiguity refusal before this: the pre-existing
-// TestWrite_AmbiguousSpellingIsRefused drives Write, not WritePR. So "no test
+// ⚠️ Nothing pinned PutPR's ambiguity refusal before this: the pre-existing
+// TestWrite_AmbiguousSpellingIsRefused drives Put, not PutPR. So "no test
 // broke when Step 1 stopped resolving" was NOT evidence that nothing changed —
 // this is what makes it evidence.
-func TestWritePR_AmbiguousSpelling(t *testing.T) {
+func TestPutPR_AmbiguousSpelling(t *testing.T) {
 	const body = "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
 	const seed = "tenants:\n  db-a:\n    _silent_mode: \"false\"\n"
 
@@ -219,9 +219,9 @@ func TestWritePR_AmbiguousSpelling(t *testing.T) {
 		gitRun(t, dir, "add", "-A")
 		gitRun(t, dir, "commit", "-m", "two spellings")
 
-		_, err := newTestWriter(dir, dir).WritePR(context.Background(), "db-a", "b@example.com", body)
+		_, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body})
 		if err == nil {
-			t.Fatal("WritePR accepted a tenant claimed by two files — it would pick one arbitrarily")
+			t.Fatal("PutPR accepted a tenant claimed by two files — it would pick one arbitrarily")
 		}
 		if b := gitOut(t, dir, "branch", "--format=%(refname:short)"); strings.Contains(b, "tenant-api/") {
 			t.Errorf("refused write left a dangling feature branch:\n%s", b)
@@ -253,8 +253,8 @@ func TestWritePR_AmbiguousSpelling(t *testing.T) {
 		gitRun(t, authorDir, "commit", "-m", "clean up the duplicate spelling")
 		gitRun(t, authorDir, "push", "origin", "main")
 
-		if _, err := newTestWriter(dir, dir).WritePR(
-			context.Background(), "db-a", "b@example.com", body); err != nil {
+		if _, err := newTestWriter(dir, dir).PutPR(
+			context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: body}); err != nil {
 			t.Fatalf("write refused over an ambiguity the FRESH base no longer has: %v", err)
 		}
 	})
@@ -263,7 +263,7 @@ func TestWritePR_AmbiguousSpelling(t *testing.T) {
 // TestWritePRBatch_AmbiguousSpelling is the batch twin of the test above.
 //
 // Both entry points resolve the tenant's file on the fresh base only; without
-// these arms they could disagree about the same tenant: WritePR accepting a
+// these arms they could disagree about the same tenant: PutPR accepting a
 // write whose duplicate spelling the fresh base already cleaned up,
 // WritePRBatch refusing it.
 func TestWritePRBatch_AmbiguousSpelling(t *testing.T) {
@@ -337,8 +337,8 @@ func TestTreeDependentRefusalStillLeavesNoDanglingBranch(t *testing.T) {
 		name string
 		call func(w *Writer) error
 	}{
-		{"WritePR", func(w *Writer) error {
-			_, err := w.WritePR(context.Background(), "db-a", "b@example.com", smuggled)
+		{"PutPR", func(w *Writer) error {
+			_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "b@example.com", Body: smuggled})
 			return err
 		}},
 		{"WritePRBatch", func(w *Writer) error {

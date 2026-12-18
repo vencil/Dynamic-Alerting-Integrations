@@ -714,7 +714,7 @@ Linux 容器裡的 git 認不得 `C:` 開頭，會當成**相對路徑**接在 c
 fatal: not a git repository: /workspaces/vibe-k8s-lab/.claude/worktrees/<name>/C:/Users/vencs/.../worktrees/<name>
 ```
 
-實例（2026-08-01，PR #1306 撞到）：`tenant-api` 的 `TestDiffTenant_RawYAML`。`gitops.Writer.Diff`（`writer.go:331-337`）用 `git diff --no-index` 產 unified diff，且**刻意丟棄 error**（`out, _ := cmd.Output()`，因為 `--no-index` 有差異時本來就 exit 1）。在 worktree 內 git 直接 exit 128、輸出為空 → `Diff` 回空字串 → `HasDiff=false` → 測試紅。主 worktree 同一支測試 rc=1、正常綠。
+實例（2026-08-01，PR #1306 撞到）：`tenant-api` 的 `TestDiffTenant_RawYAML`。`gitops.Writer.Diff`（當時的寫法；今日對應 `Writer.DiffTexts`）用 `git diff --no-index` 產 unified diff，且**刻意丟棄 error**（`out, _ := cmd.Output()`，因為 `--no-index` 有差異時本來就 exit 1）。在 worktree 內 git 直接 exit 128、輸出為空 → `Diff` 回空字串 → `HasDiff=false` → 測試紅。主 worktree 同一支測試 rc=1、正常綠。
 
 **判別法（別靠猜，兩步就能定案）**：
 

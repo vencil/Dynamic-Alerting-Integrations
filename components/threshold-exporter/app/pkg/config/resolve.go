@@ -1756,7 +1756,7 @@ func tenantMetadataOf(tenant string, overrides map[string]ScheduledValue, logf f
 
 // KeyValidation is the two-channel result of ValidateTenantKeys (#1231 c2).
 //
-// Errors carries everything that gates a tenant-api write (gitops/writer.go
+// Errors carries everything that gates a tenant-api write (gitops/validate.go
 // turns any entry into ErrValidation). Notices carries advisory,
 // never-blocking messages (deprecated-key alias notices, and a reserved
 // value a write left as it was — see Ratchet), so a tenant whose config
@@ -2157,7 +2157,7 @@ const unknownProfileSentence = "references a profile that is not defined under t
 // spelling, which custom / regex were parsed from. It returns one KeyCheck
 // per violation, whose Message rides KeyValidation.Errors; the actual
 // consumers are (1) the exporter's config-load log (logConfigStats), (2) the
-// tenant-api write path — gitops/writer.go treats any Errors entry as
+// tenant-api write path — gitops/validate.go treats any Errors entry as
 // ErrValidation, so a bad version label is hard-rejected at the write
 // boundary — and (3) the CI readers, through da-guard's key_checks
 // (ADR-038 §11), which print the record's structured fields and Reason.

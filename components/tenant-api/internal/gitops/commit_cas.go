@@ -320,8 +320,8 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 	}
 
 	// Step 5.
-	if w.beforeCASAdvance != nil {
-		w.beforeCASAdvance()
+	if w.hooks.beforeCASAdvance != nil {
+		w.hooks.beforeCASAdvance()
 	}
 	adv := w.advanceHEAD("tenant-api: tenant/"+tenantID, base, commit)
 	switch adv.state {

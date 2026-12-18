@@ -9,7 +9,7 @@ package handler
 //
 // gitops.Writer is a concrete type (no fake-writer seam), so each sentinel is
 // induced through the real machinery:
-//   - overload: TA_WRITE_QUEUE_DEPTH=0 + a WriteMerged parked inside its
+//   - overload: TA_WRITE_QUEUE_DEPTH=0 + a one-op WriteBatch parked inside its
 //     MergeFunc holds the single admission token; the next applyPatch sheds.
 //   - conflict: a pre-commit hook advances the serving branch while the batch
 //     commits in its staging worktree, so the compare-and-swap publish finds
@@ -17,12 +17,14 @@ package handler
 
 import (
 	"context"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // runGit runs a git command in dir, failing the test on error.
@@ -69,9 +71,9 @@ func TestApplyPatch_WriteOverloadedMapsToRetryMessage(t *testing.T) {
 	// anything else sheds immediately with ErrWriteOverloaded. (t.Setenv —
 	// no t.Parallel.)
 	t.Setenv("TA_WRITE_QUEUE_DEPTH", "0")
-	// A repository: WriteMerged samples HEAD before it reads the tenant file
-	// (#1535 item 6), so in a plain directory it would return before the
-	// merge parks it and this test would wait forever.
+	// A repository: WriteBatch reads HEAD and opens its staging tree before
+	// it merges, so in a plain directory it would return before the merge
+	// parks it and this test would wait forever.
 	configDir := seedGitTree(t, map[string]string{"_defaults.yaml": "defaults:\n  mysql_connections: 80\n"})
 	gw := newTestWriter(configDir) // reads the env at construction
 
@@ -82,12 +84,12 @@ func TestApplyPatch_WriteOverloadedMapsToRetryMessage(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = gw.WriteMerged(context.Background(), "db-a", "op@example.com",
-			func(existing []byte) (string, error) {
+		_, _ = gw.WriteBatch(context.Background(), []gitops.BatchOp{{TenantID: "db-a",
+			Merge: func(existing []byte) (string, error) {
 				close(started)
 				<-release
 				return "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n", nil
-			})
+			}}}, "op@example.com")
 	}()
 	<-started
 

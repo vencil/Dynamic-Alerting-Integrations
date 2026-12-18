@@ -34,7 +34,7 @@ func seedBase(t *testing.T, dir, name, body string) {
 	}
 }
 
-// TestWriteRefusesTenantSectionsItWouldAdd drives the real Write, not validate:
+// TestWriteRefusesTenantSectionsItWouldAdd drives the real Put, not validate:
 // the gate has to hold at the call site that reaches disk.
 func TestWriteRefusesTenantSectionsItWouldAdd(t *testing.T) {
 	for _, tc := range []struct {
@@ -68,7 +68,7 @@ func TestWriteRefusesTenantSectionsItWouldAdd(t *testing.T) {
 			}
 			before, _ := os.ReadFile(filepath.Join(dir, "db-a.yaml"))
 
-			_, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", tc.body)
+			_, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: tc.body})
 			if err == nil {
 				t.Fatal("Write accepted a body adding a tenant section it does not address")
 			}
@@ -95,7 +95,7 @@ func TestWriteRefusesAGrandfatheredSharedFile(t *testing.T) {
 	// Committed (seedCommitted): a direct write refuses a tenant file that
 	// differs from HEAD (ErrTenantFileDirty, #1535 item 6) first.
 	seedCommitted(t, dir, "db-a.yaml", grandfathered)
-	_, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", ownOnly)
+	_, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: ownOnly})
 	if !errors.Is(err, ErrTenantGitManaged) {
 		t.Fatalf("err = %v, want the git-managed refusal", err)
 	}
@@ -107,7 +107,7 @@ func TestWriteRefusesAGrandfatheredSharedFile(t *testing.T) {
 
 func TestWriteStillAcceptsABodyThatOnlyDeclaresItsOwnID(t *testing.T) {
 	dir := initRepoOnMain(t)
-	if _, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", ownOnly); err != nil {
+	if _, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: ownOnly}); err != nil {
 		t.Fatalf("gate rejected a legitimate single-tenant write: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "db-a.yaml")); err != nil {
@@ -115,12 +115,12 @@ func TestWriteStillAcceptsABodyThatOnlyDeclaresItsOwnID(t *testing.T) {
 	}
 }
 
-// WritePR is a second, independent caller of validate (writer_pr.go), so the
+// PutPR is a second, independent caller of validate (writer_pr.go), so the
 // gate is asserted there rather than assumed to be shared.
 func TestWritePRRefusesTenantSectionsItWouldAdd(t *testing.T) {
 	dir := initRepoOnMain(t)
-	if _, err := newW(dir).WritePR(context.Background(), "db-a", "a@example.com", smuggled); err == nil {
-		t.Fatal("WritePR accepted a smuggled tenant section")
+	if _, err := newW(dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: smuggled}); err == nil {
+		t.Fatal("PutPR accepted a smuggled tenant section")
 	} else if !errors.Is(err, ErrValidation) {
 		t.Errorf("want ErrValidation, got %v", err)
 	}
@@ -150,7 +150,7 @@ func TestAnAcceptedWriteNeverWidensTheContentPlane(t *testing.T) {
 		before := tenantKeysOnDisk(t, dir)
 
 		for _, body := range []string{ownOnly, smuggled, plusThird} {
-			if _, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", body); err != nil {
+			if _, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: body}); err != nil {
 				continue // rejected: it never reaches disk, so it cannot widen anything
 			}
 			after := tenantKeysOnDisk(t, dir)
@@ -212,7 +212,7 @@ func TestWriteRefusesContentAfterTheFirstDocument(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := initRepoOnMain(t)
-			_, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", tc.body)
+			_, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: tc.body})
 			if err == nil {
 				t.Fatal("Write committed a document nothing validated")
 			}
@@ -229,8 +229,8 @@ func TestWriteRefusesContentAfterTheFirstDocument(t *testing.T) {
 
 func TestWritePRRefusesContentAfterTheFirstDocument(t *testing.T) {
 	dir := initRepoOnMain(t)
-	if _, err := newW(dir).WritePR(context.Background(), "db-a", "a@example.com", smuggledDoc2); err == nil {
-		t.Fatal("WritePR committed a document nothing validated")
+	if _, err := newW(dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: smuggledDoc2}); err == nil {
+		t.Fatal("PutPR committed a document nothing validated")
 	} else if !errors.Is(err, ErrValidation) {
 		t.Errorf("want ErrValidation, got %v", err)
 	}
@@ -336,7 +336,7 @@ func TestValidateShape_RefusalNamesNoValue(t *testing.T) {
 func TestWriteRefusesAnEmptyTrailingDocument(t *testing.T) {
 	dir := initRepoOnMain(t)
 	before := gitHead(t, dir)
-	_, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", ownOnly+"---\n")
+	_, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: ownOnly + "---\n"})
 	if !errors.Is(err, ErrValidation) || !strings.Contains(err.Error(), "kind multiple_documents") {
 		t.Fatalf("want a multiple_documents ErrValidation, got %v", err)
 	}
@@ -389,7 +389,7 @@ func TestSharedFileIsGitManagedInEitherSpelling(t *testing.T) {
 			dir := initRepoOnMain(t)
 			seedCommitted(t, dir, spelling, grandfathered)
 
-			if _, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", ownOnly); !errors.Is(err, ErrTenantGitManaged) {
+			if _, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: ownOnly}); !errors.Is(err, ErrTenantGitManaged) {
 				t.Fatalf("err = %v, want the git-managed refusal for %s", err, spelling)
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, spelling))

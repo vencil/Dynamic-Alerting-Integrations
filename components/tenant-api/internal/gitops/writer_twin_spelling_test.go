@@ -25,12 +25,12 @@ func TestTwinSpelling_AWriteThatPutsBothSpellingsIsRefused(t *testing.T) {
 	dir := seedTenantRepo(t)
 	w := newTestWriter(dir, dir)
 	head := gitOut(t, dir, "rev-parse", "HEAD")
-	_, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", addRetiredThreads)
+	_, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", addRetiredThreads)
 	if !errors.Is(err, ErrValidation) || !strings.Contains(err.Error(), "are one threshold (#1231 rename)") {
-		t.Fatalf("WriteMerged: err = %v, want the ErrValidation naming both spellings", err)
+		t.Fatalf("one-op batch: err = %v, want the ErrValidation naming both spellings", err)
 	}
 	if got := gitOut(t, dir, "rev-parse", "HEAD"); got != head {
-		t.Errorf("WriteMerged committed %s", got)
+		t.Errorf("one-op batch committed %s", got)
 	}
 }
 
@@ -47,7 +47,7 @@ func TestTwinSpelling_APairTheFileHoldsDoesNotBlockAnotherEdit(t *testing.T) {
 	}
 	gitRun(t, dir, "commit", "-am", "the file already holds both spellings")
 	w := newTestWriter(dir, dir)
-	if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", addSilentMode); err != nil {
-		t.Fatalf("WriteMerged refused an edit of a tenant whose file already holds both spellings: %v", err)
+	if _, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", addSilentMode); err != nil {
+		t.Fatalf("one-op batch refused an edit of a tenant whose file already holds both spellings: %v", err)
 	}
 }

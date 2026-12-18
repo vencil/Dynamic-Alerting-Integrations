@@ -63,8 +63,4 @@ internal/ws Hub.ServeHTTP
 internal/ws NewHub
 
 [writer-test-only] exported gitops.Writer methods no production code uses (deadcode counts every Writer method reachable, because the type is converted to an interface; components/tenant-api/internal/gitops/writer_surface_test.go resolves the uses with go/types instead) — to be removed with the gitops rework (#4967 PR-B)
-internal/gitops Writer.Diff
 internal/gitops Writer.SetGitTimeout
-internal/gitops Writer.Write
-internal/gitops Writer.WriteMerged
-internal/gitops Writer.WritePR

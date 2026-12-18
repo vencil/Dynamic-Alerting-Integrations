@@ -1,6 +1,6 @@
 package gitops
 
-// #2486: WritePRChecked runs the caller's check on the FRESH base — the
+// #2486: PutPR runs the caller's check on the FRESH base — the
 // working tree checked out at the feature branch cut from origin/<base> —
 // before anything of the write is on it. PUT uses it for the domain-policy
 // check, whose first pass read the pod's local tree. A refusal drops the
@@ -54,7 +54,7 @@ func tenantAPIBranches(t *testing.T, dirs ...string) string {
 	return strings.Join(out, ",")
 }
 
-func TestWritePRChecked_CheckSeesFreshBaseAndRefusalDropsBranch(t *testing.T) {
+func TestPutPR_CheckSeesFreshBaseAndRefusalDropsBranch(t *testing.T) {
 	dir, remote := staleClone(t)
 	if _, err := os.Stat(filepath.Join(dir, "_marker.yaml")); !os.IsNotExist(err) {
 		t.Fatalf("fixture: the clone already has the remote's new file (err=%v)", err)
@@ -62,14 +62,14 @@ func TestWritePRChecked_CheckSeesFreshBaseAndRefusalDropsBranch(t *testing.T) {
 	mainBefore := gitOut(t, remote, "rev-parse", "main")
 	refused := errors.New("refused by check")
 	var sawMarker, sawBody bool
-	_, err := newTestWriter(dir, dir).WritePRChecked(context.Background(), "db-a", "bob@example.com", validTenantYAML,
-		func(configDir string) error {
-			_, statErr := os.Stat(filepath.Join(configDir, "_marker.yaml"))
-			sawMarker = statErr == nil
-			cur, _ := os.ReadFile(filepath.Join(configDir, "db-a.yaml"))
-			sawBody = string(cur) == validTenantYAML
-			return refused
-		})
+	_, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: validTenantYAML, Check: func(configDir string) error {
+		_, statErr := os.Stat(filepath.Join(configDir, "_marker.yaml"))
+		sawMarker = statErr == nil
+		cur, _ := os.ReadFile(filepath.Join(configDir, "db-a.yaml"))
+		sawBody = string(cur) == validTenantYAML
+		return refused
+	}})
+
 	if !errors.Is(err, refused) {
 		t.Fatalf("err = %v, want the check's error unchanged", err)
 	}
@@ -93,11 +93,11 @@ func TestWritePRChecked_CheckSeesFreshBaseAndRefusalDropsBranch(t *testing.T) {
 	}
 }
 
-func TestWritePRChecked_PassingCheckWrites(t *testing.T) {
+func TestPutPR_PassingCheckWrites(t *testing.T) {
 	dir, remote := staleClone(t)
 	calls := 0
-	res, err := newTestWriter(dir, dir).WritePRChecked(context.Background(), "db-a", "bob@example.com", validTenantYAML,
-		func(string) error { calls++; return nil })
+	res, err := newTestWriter(dir, dir).PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "bob@example.com", Body: validTenantYAML, Check: func(string) error { calls++; return nil }})
+
 	if err != nil || calls != 1 {
 		t.Fatalf("err = %v, check calls = %d; want nil and 1", err, calls)
 	}

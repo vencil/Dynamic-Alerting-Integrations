@@ -468,7 +468,8 @@ func putGroup(d *Deps) *BodyRoute {
 		// of the state ConfigMap before the next reload, or a concurrent edit
 		// to a different group (or a member added to this one, #4839).
 		// Reading the base inside the store's compare-and-swap removes both —
-		// the same fix WriteMerged made for the tenant batch path (#1097).
+		// the same fix the tenant batch path makes by merging under the writer
+		// lock (#1097).
 		var written groups.Group
 		var currentHash string
 		var forbiddenInRequest []string

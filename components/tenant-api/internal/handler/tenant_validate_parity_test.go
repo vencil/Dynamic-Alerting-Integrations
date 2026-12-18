@@ -35,7 +35,7 @@ func dryRunAnswerFor(werr error) string {
 }
 
 // TestValidateTenant_VerdictMatchesWrite pins #2124: for the SAME body against
-// the SAME tree, POST /{id}/validate says valid exactly when Writer.Write
+// the SAME tree, POST /{id}/validate says valid exactly when Writer.Put
 // accepts it — and carries the same advisory notices.
 //
 // The dry-run used to hand-copy the write path's checks, so every refusal it
@@ -128,7 +128,7 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 			}
 			vresp := got[0]
 
-			notices, werr := wr.Write(context.Background(), tid, "op@example.com", c.body)
+			notices, werr := wr.Put(context.Background(), gitops.PutRequest{TenantID: tid, Author: "op@example.com", Body: c.body})
 			if vresp.Valid != (werr == nil) {
 				t.Fatalf("dry-run and write disagree: validate.valid=%v warnings=%q, write err=%v",
 					vresp.Valid, vresp.Warnings, werr)

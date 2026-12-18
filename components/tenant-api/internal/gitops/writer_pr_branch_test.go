@@ -29,7 +29,7 @@ import (
 // fixedSecond pins prBranchName's clock to one instant.
 func fixedSecond(w *Writer) {
 	at := time.Date(2026, 10, 20, 14, 10, 27, 0, time.UTC)
-	w.prBranchClock = func() time.Time { return at }
+	w.hooks.prBranchClock = func() time.Time { return at }
 }
 
 func TestPRBranchName_Shape(t *testing.T) {
@@ -67,7 +67,7 @@ func TestPRBranchName_Shape(t *testing.T) {
 
 // Two writes of the same tenant in the same second both succeed, on two
 // branches, and origin holds each one's content.
-func TestWritePR_SameSecondSameTenant_TwoBranches(t *testing.T) {
+func TestPutPR_SameSecondSameTenant_TwoBranches(t *testing.T) {
 	t.Parallel()
 	dir := initRepoOnMain(t)
 	addBareRemote(t, dir)
@@ -80,7 +80,7 @@ func TestWritePR_SameSecondSameTenant_TwoBranches(t *testing.T) {
 	}
 	var branches []string
 	for i, body := range bodies {
-		res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", body)
+		res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: body})
 		if err != nil {
 			t.Fatalf("write %d: %v", i+1, err)
 		}
@@ -130,21 +130,21 @@ func TestWritePRBatch_SameSecond_TwoBranches(t *testing.T) {
 // carrying the first write's branch — leaves no local branch behind, and
 // origin keeps the first write's content. A third write, with its own name,
 // then succeeds: nothing of the failed one is in its way.
-func TestWritePR_SameNameSecondPushFails(t *testing.T) {
+func TestPutPR_SameNameSecondPushFails(t *testing.T) {
 	t.Parallel()
 	dir := initRepoOnMain(t)
 	addBareRemote(t, dir)
 	w := newTestWriter(dir, dir)
 	fixedSecond(w)
 	suffix := "000000000000"
-	w.prBranchSuffix = func() string { return suffix }
+	w.hooks.prBranchSuffix = func() string { return suffix }
 
 	first := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", first)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: first})
 	if err != nil {
 		t.Fatalf("first write: %v", err)
 	}
-	res2, err := w.WritePR(context.Background(), "db-a", "alice@example.com", "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
+	res2, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"})
 	var pe *PushError
 	if !errors.As(err, &pe) {
 		t.Fatalf("second write = (%+v, %v), want a *PushError", res2, err)
@@ -163,7 +163,7 @@ func TestWritePR_SameNameSecondPushFails(t *testing.T) {
 	}
 
 	suffix = "111111111111"
-	if _, err := w.WritePR(context.Background(), "db-a", "alice@example.com", "tenants:\n  db-a:\n    _silent_mode: \"all\"\n"); err != nil {
+	if _, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: "tenants:\n  db-a:\n    _silent_mode: \"all\"\n"}); err != nil {
 		t.Fatalf("third write after the failed one: %v", err)
 	}
 }
@@ -206,7 +206,7 @@ func TestWritePRBatch_PushFailureFailsAndDropsBranch(t *testing.T) {
 // unwrap to ErrGitTimeout (nor context.DeadlineExceeded) — the handler
 // answers it as GIT_PUSH_FAILED, not as the "nothing written" 503 of a git
 // timeout (#3173) — while the cause still records the timeout for the log.
-func TestWritePR_PushTimeoutIsPushError(t *testing.T) {
+func TestPutPR_PushTimeoutIsPushError(t *testing.T) {
 	t.Parallel()
 	dir := initRepoOnMain(t)
 	addBareRemote(t, dir)
@@ -219,7 +219,7 @@ func TestWritePR_PushTimeoutIsPushError(t *testing.T) {
 	w.gitTimeout = 2 * time.Second
 	w.gitWaitDelay = 200 * time.Millisecond
 
-	_, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	var pe *PushError
 	if !errors.As(err, &pe) {
 		t.Fatalf("err = %v, want a *PushError", err)

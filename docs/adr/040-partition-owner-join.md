@@ -159,7 +159,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - 資料庫名稱：`rule-packs/exporters/oracle.yaml`、`db2.yaml` 的 tablespace 查詢；CI 檢查：`scripts/tools/lint/check_exporter_queries.py`（`identity_findings`）。
 - 讀取與判定：`components/threshold-exporter/app/pkg/config/partition_owners.go`；登錄：`pkg/config/reserved_keys.json`。
 - 送出：`components/threshold-exporter/app/internal/scrape/collector.go`（`collectPartitionOwners`）。
-- tenant-api 寫入檢查：`components/tenant-api/internal/gitops/writer.go`（`keyChecks` 讀整棵樹的租戶清單）。
+- tenant-api 寫入檢查：`components/tenant-api/internal/gitops/validate.go`（`keyChecks` 讀整棵樹的租戶清單）。
 - 規則運算式產生器：`scripts/tools/_lib_partition_owner.py`；規則：`rule-packs/rule-pack-oracle.yaml`、`rule-pack-db2.yaml`、`rule-pack-liveness.yaml`（`partition-owner` 群組）。
 - 行為測試：`tests/rulepacks/rule-pack-partition-owner_test.yaml`（promtool）、`tests/rulepacks/test_partition_owner.py`。
 

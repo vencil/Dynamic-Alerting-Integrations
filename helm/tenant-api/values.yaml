@@ -168,7 +168,7 @@ tenantApi:
   # malformed values back to the default and logs WARN at startup).
   server:
     timeouts:
-      # Long-tail writes (PR-mode batch with N tenants × WritePR
+      # Long-tail writes (PR-mode batch with N tenants × per-tenant
       # commit latency) brushed up against 30s pre-PR-11; raise if
       # your deployment commits large batches.
       read: "15s"

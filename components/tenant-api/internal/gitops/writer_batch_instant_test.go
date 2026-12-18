@@ -49,7 +49,7 @@ func TestWriteBatch_EveryOpIsJudgedAtTheBatchsOneInstant(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{"i-a.yaml": silentBody("i-a", "warning")})
 	w := newTestWriter(dir, dir)
 	rec := &instantRecorder{}
-	w.onMergeInstant = rec.record
+	w.hooks.onMergeInstant = rec.record
 	if _, err := w.WriteBatch(context.Background(), []BatchOp{
 		setOp("i-a", silentBody("i-a", "critical")),
 		setOp("i-b", silentBody("i-b", "warning")),
@@ -69,7 +69,7 @@ func TestWritePRBatch_EveryOpIsJudgedAtTheBatchsOneInstant(t *testing.T) {
 	}
 	w := newTestWriter(dir, dir)
 	rec := &instantRecorder{}
-	w.onMergeInstant = rec.record
+	w.hooks.onMergeInstant = rec.record
 	op := func(id, mode string) PRBatchOp {
 		return PRBatchOp{TenantID: id, Merge: func([]byte) (string, error) { return silentBody(id, mode), nil }}
 	}

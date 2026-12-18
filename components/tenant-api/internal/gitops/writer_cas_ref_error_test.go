@@ -51,7 +51,7 @@ func TestDirectWrite_RefUpdateErrorAfterRefMoved_IsCommitted(t *testing.T) {
 	base := gitRevParse(t, dir, "HEAD")
 	body := oobBody(oobWritten, "70")
 
-	if _, err := w.Write(context.Background(), oobWritten, "alice@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}); err != nil {
 		t.Fatalf("write = %v, want committed (HEAD moved off the base: %v)", err, gitRevParse(t, dir, "HEAD") != base)
 	}
 	if gitRevParse(t, dir, "HEAD") == base || gitRevParse(t, dir, "HEAD~1") != base {
@@ -83,7 +83,7 @@ func TestDirectWrite_RefUpdateErrorRefUnmoved_WritesNothing(t *testing.T) {
 	w.gitBinary = updateRefFailingGit(t, false)
 	base := gitRevParse(t, dir, "HEAD")
 
-	_, err := w.Write(context.Background(), oobWritten, "alice@example.com", oobBody(oobWritten, "70"))
+	_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: oobBody(oobWritten, "70")})
 	if err == nil || errors.Is(err, ErrConflict) {
 		t.Fatalf("write = %v, want the ref-update failure (not ErrConflict)", err)
 	}

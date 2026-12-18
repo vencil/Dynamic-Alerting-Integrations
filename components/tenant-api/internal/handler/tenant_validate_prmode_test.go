@@ -11,17 +11,19 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/gitops"
 )
 
 // TestValidateTenant_PRMode_VerdictMatchesWritePR pins the PR-mode half of
-// #2124: in PR mode the dry-run must answer what WritePR answers BEFORE it has
+// #2124: in PR mode the dry-run must answer what PutPR answers BEFORE it has
 // the fresh base — its body-only pre-flight — and not judge the local tree,
 // which in PR mode is only synced at pod start and may lag the base (#1718).
 //
 // The stale-tree arm is the reviewer's reproduction: at "pod start" the tenant
 // lives in shared.yaml; the remote then moves it to its own file. Judged on the
 // local tree, the tenant is "declared elsewhere" and the dry-run said invalid —
-// while WritePR, which resolves on the fresh base, accepts. That verdict never
+// while PutPR, which resolves on the fresh base, accepts. That verdict never
 // self-heals until the pod restarts.
 func TestValidateTenant_PRMode_VerdictMatchesWritePR(t *testing.T) {
 	t.Parallel()
@@ -91,9 +93,9 @@ func TestValidateTenant_PRMode_VerdictMatchesWritePR(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			_, werr := wr.WritePR(context.Background(), tid, "op@example.com", c.body)
+			_, werr := wr.PutPR(context.Background(), gitops.PutRequest{TenantID: tid, Author: "op@example.com", Body: c.body})
 			if vresp.Valid != (werr == nil) {
-				t.Fatalf("PR-mode dry-run and WritePR disagree: validate.valid=%v warnings=%q, WritePR err=%v",
+				t.Fatalf("PR-mode dry-run and PutPR disagree: validate.valid=%v warnings=%q, PutPR err=%v",
 					vresp.Valid, vresp.Warnings, werr)
 			}
 			if vresp.Valid != c.wantValid {

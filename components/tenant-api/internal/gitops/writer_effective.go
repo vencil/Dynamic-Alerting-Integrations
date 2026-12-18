@@ -59,8 +59,8 @@ func (w *Writer) ResolveEffective(tenantID string, now time.Time) (*cfg.Effectiv
 		if err != nil {
 			return nil, fmt.Errorf("conf.d walk for tenant %s: %w", tenantID, err)
 		}
-		if w.onEffectiveWalked != nil {
-			w.onEffectiveWalked()
+		if w.hooks.onEffectiveWalked != nil {
+			w.hooks.onEffectiveWalked()
 		}
 		ec, err := cfg.ResolveEffectiveFromScan(scan, tenantID, now)
 		if errors.Is(err, cfg.ErrScanStale) && attempt < effectiveResolveAttempts {

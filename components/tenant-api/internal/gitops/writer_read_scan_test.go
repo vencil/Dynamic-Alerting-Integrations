@@ -1,6 +1,6 @@
 package gitops
 
-// #2153: the preview callers (Diff, DryRunValidate) take no lock, so their
+// #2153: the preview callers (PreviewCurrent, DryRunValidate) take no lock, so their
 // #2078 walks go through scanTreeForRead — one shared in-flight walk, bounded
 // by a breaker of its own. These tests pin both halves and the line between
 // them: readers share, a stuck read walk fails later reads only, and the
@@ -35,7 +35,7 @@ func holdFirstWalk(t *testing.T, w *Writer) (walks *atomic.Int32, entered <-chan
 	var once sync.Once
 	release = func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(release)
-	w.onTreeScan = func() {
+	w.hooks.onTreeScan = func() {
 		if walks.Add(1) == 1 {
 			close(in)
 			<-gate
@@ -77,7 +77,7 @@ func TestReadScan_StuckReadWalkDoesNotFailWrites(t *testing.T) {
 	w.treeScanTimeout = 100 * time.Millisecond
 	walks, _, release := holdFirstWalk(t, w)
 
-	_, err := w.Diff("rs-w", tenantBody("rs-w"))
+	_, err := previewDiff(w, "rs-w", tenantBody("rs-w"))
 	if !errors.Is(err, ErrTenantTreeScan) || !errors.Is(err, errTreeScanTimeout) {
 		t.Fatalf("read over a held walk: err = %v, want ErrTenantTreeScan wrapping the timeout", err)
 	}
@@ -88,8 +88,8 @@ func TestReadScan_StuckReadWalkDoesNotFailWrites(t *testing.T) {
 	// race it. The held walk's goroutine never reads this field.
 	w.treeScanTimeout = time.Minute
 
-	if _, err := w.WriteMerged(context.Background(), "rs-w", "op@example.com",
-		func([]byte) (string, error) { return "tenants:\n  rs-w:\n    _silent_mode: \"critical\"\n", nil }); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "rs-w", Author: "op@example.com",
+		Body: "tenants:\n  rs-w:\n    _silent_mode: \"critical\"\n"}); err != nil {
 		t.Fatalf("write while a read walk is stuck: %v", err)
 	}
 	if n := walks.Load(); n != 2 {
@@ -113,7 +113,7 @@ func TestReadScan_ConcurrentReadsShareOneWalk(t *testing.T) {
 	w := newScanWriter(dir, time.Minute)
 	walks, entered, release := holdFirstWalk(t, w)
 	joined := make(chan struct{}, 8)
-	w.onReadScanJoin = func() { joined <- struct{}{} }
+	w.hooks.onReadScanJoin = func() { joined <- struct{}{} }
 
 	type got struct {
 		scan *cfg.TreeScan
@@ -139,7 +139,7 @@ func TestReadScan_ConcurrentReadsShareOneWalk(t *testing.T) {
 	}
 	var diffErr, dryErr error
 	wg.Add(2)
-	go func() { defer wg.Done(); _, diffErr = w.Diff("rs-a", tenantBody("rs-a")) }()
+	go func() { defer wg.Done(); _, diffErr = previewDiff(w, "rs-a", tenantBody("rs-a")) }()
 	go func() {
 		defer wg.Done()
 		_, _, dryErr = previewDryRun(context.Background(), w, "rs-a", tenantBody("rs-a"))
@@ -189,19 +189,19 @@ func TestReadScan_WriteDoesNotJoinReadWalk(t *testing.T) {
 	w.treeScanTimeout = time.Minute
 	walks, entered, release := holdFirstWalk(t, w)
 	var joins atomic.Int32
-	w.onReadScanJoin = func() { joins.Add(1) }
+	w.hooks.onReadScanJoin = func() { joins.Add(1) }
 
 	readDone := make(chan error, 1)
 	go func() {
-		_, err := w.Diff("rs-j", tenantBody("rs-j"))
+		_, err := previewDiff(w, "rs-j", tenantBody("rs-j"))
 		readDone <- err
 	}()
 	awaitSignal(t, entered, "the read walk to start")
 
 	writeDone := make(chan error, 1)
 	go func() {
-		_, err := w.WriteMerged(context.Background(), "rs-j", "op@example.com",
-			func([]byte) (string, error) { return "tenants:\n  rs-j:\n    _silent_mode: \"critical\"\n", nil })
+		_, err := w.Put(context.Background(), PutRequest{TenantID: "rs-j", Author: "op@example.com",
+			Body: "tenants:\n  rs-j:\n    _silent_mode: \"critical\"\n"})
 		writeDone <- err
 	}()
 	select {
@@ -235,7 +235,7 @@ func TestReadScan_StuckReadWalkFailsLaterReadsUntilItReturns(t *testing.T) {
 	w := newScanWriter(dir, 100*time.Millisecond)
 	walks, _, release := holdFirstWalk(t, w)
 
-	_, err := w.Diff("rs-b", tenantBody("rs-b"))
+	_, err := previewDiff(w, "rs-b", tenantBody("rs-b"))
 	if !errors.Is(err, ErrTenantTreeScan) || !errors.Is(err, errTreeScanTimeout) {
 		t.Fatalf("first read: err = %v, want ErrTenantTreeScan wrapping the timeout", err)
 	}
@@ -248,7 +248,7 @@ func TestReadScan_StuckReadWalkFailsLaterReadsUntilItReturns(t *testing.T) {
 	reads := make(chan [2]error, 1)
 	go func() {
 		_, _, dryErr := previewDryRun(context.Background(), w, "rs-b", tenantBody("rs-b"))
-		_, diffErr := w.Diff("rs-b", tenantBody("rs-b"))
+		_, diffErr := previewDiff(w, "rs-b", tenantBody("rs-b"))
 		reads <- [2]error{dryErr, diffErr}
 	}()
 	var errs [2]error
@@ -271,7 +271,7 @@ func TestReadScan_StuckReadWalkFailsLaterReadsUntilItReturns(t *testing.T) {
 	release()
 	waitDrained(t, &w.stuckReadTreeScans)
 	w.treeScanTimeout = time.Minute // the recovery walk must not race the bound
-	if _, err := w.Diff("rs-b", tenantBody("rs-b")); err != nil {
+	if _, err := previewDiff(w, "rs-b", tenantBody("rs-b")); err != nil {
 		t.Fatalf("read after the stuck walk returned: %v", err)
 	}
 	if n := walks.Load(); n != 2 {

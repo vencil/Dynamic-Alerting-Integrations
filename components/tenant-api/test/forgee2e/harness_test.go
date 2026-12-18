@@ -29,7 +29,7 @@ import (
 )
 
 // branchPrefix mirrors the prefix the production write path uses
-// (gitops.WritePR → "tenant-api/<tenant>/<ts>"); ListOpenPRs filters on it,
+// (gitops.PutPR → "tenant-api/<tenant>/<ts>"); ListOpenPRs filters on it,
 // so E2E resources MUST carry it to be seen by the tracker logic under test.
 const branchPrefix = "tenant-api/"
 

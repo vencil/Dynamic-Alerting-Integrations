@@ -78,7 +78,7 @@ const (
 	WriteUnknown
 )
 
-// OutcomeOf classifies the error a direct write (Write, WriteMerged,
+// OutcomeOf classifies the error a direct write (Put,
 // WriteBatch, …) returned. A PR-mode write publishes nothing to the
 // serving branch, so every error it returns is WriteNotCommitted here — its
 // push failure has its own type (PushError).

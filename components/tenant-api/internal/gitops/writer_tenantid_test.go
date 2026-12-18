@@ -23,23 +23,23 @@ func TestWriterRejectsInvalidTenantID(t *testing.T) {
 		name string
 		call func(w *Writer, id string) error
 	}{
-		{"Write", func(w *Writer, id string) error {
-			_, err := w.Write(ctx, id, "op@example.com", body(id))
+		{"Put", func(w *Writer, id string) error {
+			_, err := w.Put(ctx, PutRequest{TenantID: id, Author: "op@example.com", Body: body(id)})
 			return err
 		}},
-		{"WriteIfUnchanged", func(w *Writer, id string) error {
+		{"Put/RequireBase", func(w *Writer, id string) error {
 			// A non-empty base: an empty one is refused before the guard.
-			_, err := w.WriteIfUnchanged(ctx, id, "op@example.com", body(id), "any-base-hash")
+			_, err := w.Put(ctx, PutRequest{TenantID: id, Author: "op@example.com", Body: body(id), BaseHash: "any-base-hash", RequireBase: true})
 			return err
 		}},
-		{"WriteMerged", func(w *Writer, id string) error {
-			_, err := w.WriteMerged(ctx, id, "op@example.com", func([]byte) (string, error) {
+		{"WriteBatch", func(w *Writer, id string) error {
+			_, err := w.WriteBatch(ctx, []BatchOp{{TenantID: id, Merge: func([]byte) (string, error) {
 				return body(id), nil
-			})
+			}}}, "op@example.com")
 			return err
 		}},
-		{"WritePR", func(w *Writer, id string) error {
-			_, err := w.WritePR(ctx, id, "op@example.com", body(id))
+		{"PutPR", func(w *Writer, id string) error {
+			_, err := w.PutPR(ctx, PutRequest{TenantID: id, Author: "op@example.com", Body: body(id)})
 			return err
 		}},
 		{"WritePRBatch", func(w *Writer, id string) error {
@@ -63,6 +63,9 @@ func TestWriterRejectsInvalidTenantID(t *testing.T) {
 			t.Run(tc.name+"/"+id, func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
+				if tc.name == "WriteBatch" {
+					initGitRepo(t, dir) // it reads HEAD before it judges an op
+				}
 				w := newTestWriter(dir, dir)
 				err := tc.call(w, id)
 				if !errors.Is(err, ErrInvalidTenantID) {

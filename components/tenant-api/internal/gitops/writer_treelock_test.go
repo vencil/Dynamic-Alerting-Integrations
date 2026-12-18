@@ -55,18 +55,18 @@ func TestTreeLock_OnlyTheHelpersLockDirectly(t *testing.T) {
 	}
 }
 
-// A failed write still releases through the hook: WritePR into a missing
+// A failed write still releases through the hook: PutPR into a missing
 // config dir fails after the feature branch was cut.
 func TestTreeLock_ReleaseHookFiresOnFailure(t *testing.T) {
 	repo := initRepoOnMain(t)
 	w := newTestWriter(filepath.Join(repo, "missing"), repo)
 	var fired atomic.Int32
 	w.SetOnTreeRelease(func() { fired.Add(1) })
-	if _, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML); err == nil {
-		t.Fatal("expected WritePR to fail")
+	if _, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML}); err == nil {
+		t.Fatal("expected PutPR to fail")
 	}
 	if fired.Load() != 1 {
-		t.Errorf("onTreeRelease fired %d times after a failed WritePR, want 1", fired.Load())
+		t.Errorf("onTreeRelease fired %d times after a failed PutPR, want 1", fired.Load())
 	}
 	_ = os.Remove(filepath.Join(repo, "missing"))
 }

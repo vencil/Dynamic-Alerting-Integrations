@@ -75,13 +75,14 @@ func TestDirectWrite_CommitsOnlyItsOwnPath(t *testing.T) {
 	t.Parallel()
 	body := oobBody(oobWritten, "70")
 	for name, run := range map[string]func(*Writer) error{
-		"Write": func(w *Writer) error {
-			_, err := w.Write(context.Background(), oobWritten, "alice@example.com", body)
+		"Put": func(w *Writer) error {
+			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
 			return err
 		},
-		"WriteMerged": func(w *Writer) error {
-			_, err := w.WriteMerged(context.Background(), oobWritten, "alice@example.com",
+		"WriteBatch": func(w *Writer) error {
+			_, err := writeOneMerge(context.Background(), w, oobWritten, "alice@example.com",
 				func([]byte) (string, error) { return body, nil })
+
 			return err
 		},
 	} {
@@ -137,7 +138,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 		"HEAD moved while judged": {
 			setup: func(t *testing.T, dir string, w *Writer) {
 				w.SetValidator(&recordingValidator{})
-				w.beforeCASAdvance = func() {
+				w.hooks.beforeCASAdvance = func() {
 					// git commit takes the staged operator change into this
 					// outside commit too, so commit-tree an unrelated one.
 					tree := strings.TrimSpace(gitT(t, dir, "rev-parse", "HEAD^{tree}"))
@@ -163,7 +164,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 				}
 				head := gitRevParse(t, dir, "HEAD")
 				t.Cleanup(func() { _ = os.Remove(lock) })
-				w.beforeCASAdvance = func() { t.Error("reached the ref update with the index locked") }
+				w.hooks.beforeCASAdvance = func() { t.Error("reached the ref update with the index locked") }
 				w.SetOnWrite(func(string) {
 					if gitRevParse(t, dir, "HEAD") != head {
 						t.Error("published with the index locked")
@@ -180,7 +181,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 			setup: func(t *testing.T, dir string, w *Writer) {
 				w.SetValidator(&recordingValidator{})
 				lock := filepath.Join(dir, ".git", "refs", "heads", "main.lock")
-				w.beforeCASAdvance = func() {
+				w.hooks.beforeCASAdvance = func() {
 					if err := os.WriteFile(lock, nil, 0o644); err != nil {
 						t.Errorf("create ref lock: %v", err)
 					}
@@ -199,7 +200,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 			dir := oobRepo(t)
 			w := newTestWriter(dir, dir)
 			tc.setup(t, dir, w)
-			_, err := w.Write(context.Background(), oobWritten, "alice@example.com", body)
+			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
 			tc.check(t, err)
 			assertOOBStillStaged(t, dir)
 			got, rerr := os.ReadFile(filepath.Join(dir, oobWritten+".yaml"))
@@ -241,7 +242,7 @@ func TestDirectWrite_SamePathStagedEntry(t *testing.T) {
 	v := &recordingValidator{}
 	w.SetValidator(v)
 	head := gitRevParse(t, dir, "HEAD")
-	_, err := w.Write(context.Background(), oobWritten, "alice@example.com", oobBody(oobWritten, "70"))
+	_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: oobBody(oobWritten, "70")})
 	if !errors.Is(err, ErrTenantFileDirty) {
 		t.Fatalf("err = %v, want ErrTenantFileDirty", err)
 	}
@@ -290,7 +291,7 @@ func TestPruneCommitIndexes_RemovesOnlyLeftoverTempIndexes(t *testing.T) {
 	gitDir := filepath.Join(dir, ".git")
 	w := newTestWriter(dir, dir)
 	var made []string
-	w.beforeCASAdvance = func() {
+	w.hooks.beforeCASAdvance = func() {
 		entries, err := os.ReadDir(gitDir)
 		if err != nil {
 			t.Fatal(err)
@@ -301,7 +302,7 @@ func TestPruneCommitIndexes_RemovesOnlyLeftoverTempIndexes(t *testing.T) {
 			}
 		}
 	}
-	if _, err := w.Write(context.Background(), oobWritten, "alice@example.com", oobBody(oobWritten, "70")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: oobBody(oobWritten, "70")}); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	if len(made) != 1 {
@@ -358,20 +359,16 @@ func TestWriter_RefusesToWriteWithoutAValidator(t *testing.T) {
 	body := oobBody(oobWritten, "70")
 	merge := func([]byte) (string, error) { return body, nil }
 	for name, run := range map[string]func(*Writer) error{
-		"Write": func(w *Writer) error {
-			_, err := w.Write(context.Background(), oobWritten, "alice@example.com", body)
-			return err
-		},
-		"WriteMerged": func(w *Writer) error {
-			_, err := w.WriteMerged(context.Background(), oobWritten, "alice@example.com", merge)
+		"Put": func(w *Writer) error {
+			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
 			return err
 		},
 		"WriteBatch": func(w *Writer) error {
 			_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: oobWritten, Merge: merge}}, "alice@example.com")
 			return err
 		},
-		"WritePR": func(w *Writer) error {
-			_, err := w.WritePR(context.Background(), oobWritten, "alice@example.com", body)
+		"PutPR": func(w *Writer) error {
+			_, err := w.PutPR(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
 			return err
 		},
 		"WritePRBatch": func(w *Writer) error {
@@ -422,7 +419,7 @@ func TestDirectWrite_IgnoredNewPathIsRefused(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	head := gitRevParse(t, dir, "HEAD")
 	const fresh = "tn-oob-fresh"
-	_, err := w.Write(context.Background(), fresh, "alice@example.com", oobBody(fresh, "70"))
+	_, err := w.Put(context.Background(), PutRequest{TenantID: fresh, Author: "alice@example.com", Body: oobBody(fresh, "70")})
 	if err == nil || !strings.Contains(err.Error(), "ignored by .gitignore") {
 		t.Fatalf("new ignored file: err = %v, want the refusal", err)
 	}
@@ -433,7 +430,7 @@ func TestDirectWrite_IgnoredNewPathIsRefused(t *testing.T) {
 		t.Errorf("the refused file is in the serving tree (lstat err = %v)", serr)
 	}
 	body := oobBody(oobWritten, "70")
-	if _, err := w.Write(context.Background(), oobWritten, "alice@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body}); err != nil {
 		t.Fatalf("tracked file under the same rule: %v", err)
 	}
 	if got := gitT(t, dir, "show", "HEAD:"+oobWritten+".yaml"); got != body {

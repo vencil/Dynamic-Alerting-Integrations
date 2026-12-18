@@ -4,7 +4,7 @@ package gitops
 // something outside tenant-api changes the serving repository —
 //
 //   - in the old window between the single-tenant write reading the tenant
-//     file (the base_hash precondition, the merge base) and sampling HEAD
+//     file (the base_hash precondition) and sampling HEAD
 //     as the judged base — injected through afterTenantRead; and in the gap
 //     left between the sample and the read (afterBaseSample);
 //   - after the judged base is sampled (inside the validator, or at the
@@ -113,23 +113,23 @@ func (v *winHookValidator) ValidateWrites(context.Context, string, []ProposedFil
 
 // --- the window: read → HEAD sample ------------------------------------
 
-// W1: WriteIfUnchanged's base_hash matched the file it read; an outside
+// W1: Put's BaseHash matched the file it read; an outside
 // commit of that file lands after the read, where HEAD used to be sampled.
 //
 // FIXED(#1535-6): before the fix — success, committed onto the
 // outside commit (the outside change overwritten with 200). The judged base
 // is now sampled before the read, so the outside commit moves HEAD off it:
 // ErrConflict (409), the outside commit kept, nothing written.
-func TestWindow_WriteIfUnchanged_OutsideCommitAfterRead(t *testing.T) {
+func TestWindow_PutBaseHash_OutsideCommitAfterRead(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	orig := winBody(winTenant, "60", "")
 	outside := winBody(winTenant, "60", "75")
 	var extHead string
-	w.afterTenantRead = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
+	w.hooks.afterTenantRead = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
 
-	_, err := w.WriteIfUnchanged(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""), winSourceHash(orig))
+	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig), RequireBase: true})
 	if extHead == "" {
 		t.Fatal("the seam did not fire")
 	}
@@ -139,51 +139,16 @@ func TestWindow_WriteIfUnchanged_OutsideCommitAfterRead(t *testing.T) {
 // W1b: the gap the fix leaves — an outside commit between the sample and
 // the read. The read sees the outside bytes: the base_hash no longer
 // matches (ErrPrecondition, 409), nothing written.
-func TestWindow_WriteIfUnchanged_OutsideCommitBeforeRead(t *testing.T) {
+func TestWindow_PutBaseHash_OutsideCommitBeforeRead(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	outside := winBody(winTenant, "60", "75")
 	var extHead string
-	w.afterBaseSample = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
+	w.hooks.afterBaseSample = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
 
-	_, err := w.WriteIfUnchanged(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""), winSourceHash(winBody(winTenant, "60", "")))
+	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", "")), RequireBase: true})
 	wantOutsideKept(t, dir, err, extHead, outside, ErrPrecondition)
-}
-
-// W2: WriteMerged read its merge base; an outside commit adds a key to the
-// same file after the read.
-//
-// FIXED(#1535-6): before the fix — success, the merge (computed
-// on the pre-commit bytes) committed onto the outside commit and the key it
-// added dropped. Now ErrConflict, the outside commit kept, nothing written.
-func TestWindow_WriteMerged_OutsideCommitAfterRead(t *testing.T) {
-	t.Parallel()
-	dir := winRepo(t)
-	w := newTestWriter(dir, dir)
-	outside := winBody(winTenant, "60", "75")
-	var extHead string
-	w.afterTenantRead = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
-
-	_, err := w.WriteMerged(context.Background(), winTenant, "alice@example.com", bump90)
-	if extHead == "" {
-		t.Fatal("the seam did not fire")
-	}
-	wantOutsideKept(t, dir, err, extHead, outside, ErrConflict)
-}
-
-// W2b: an outside commit between the sample and the merge read: the merge
-// is computed on the outside bytes, and the CAS refuses (ErrConflict).
-func TestWindow_WriteMerged_OutsideCommitBeforeRead(t *testing.T) {
-	t.Parallel()
-	dir := winRepo(t)
-	w := newTestWriter(dir, dir)
-	outside := winBody(winTenant, "60", "75")
-	var extHead string
-	w.afterBaseSample = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
-
-	_, err := w.WriteMerged(context.Background(), winTenant, "alice@example.com", bump90)
-	wantOutsideKept(t, dir, err, extHead, outside, ErrConflict)
 }
 
 // bump90 is a merge that sets mysql_threads_running to 90, keeping the rest.
@@ -214,17 +179,17 @@ func wantOutsideKept(t *testing.T, dir string, err error, extHead, outside strin
 // guarantee (tenant_file_clean.go): the write replaces the serving file, as
 // any write does once its precondition passed; the edit is gone from the
 // worktree and was never in a commit. Pinned as the documented limit.
-func TestWindow_WriteIfUnchanged_UncommittedEditAfterRead(t *testing.T) {
+func TestWindow_PutBaseHash_UncommittedEditAfterRead(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	orig := winBody(winTenant, "60", "")
 	base := gitRevParse(t, dir, "HEAD")
-	w.afterTenantRead = winOnce(func() { winOutsideEdit(t, dir, winTenant, winBody(winTenant, "60", "75")) })
+	w.hooks.afterTenantRead = winOnce(func() { winOutsideEdit(t, dir, winTenant, winBody(winTenant, "60", "75")) })
 
 	body := winBody(winTenant, "90", "")
-	if _, err := w.WriteIfUnchanged(context.Background(), winTenant, "alice@example.com", body, winSourceHash(orig)); err != nil {
-		t.Fatalf("WriteIfUnchanged = %v", err)
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body, BaseHash: winSourceHash(orig), RequireBase: true}); err != nil {
+		t.Fatalf("Put = %v", err)
 	}
 	if gitRevParse(t, dir, "HEAD~1") != base {
 		t.Fatal("not committed onto the base")
@@ -247,7 +212,7 @@ func TestWindow_Control_OutsideCommitWhileJudged(t *testing.T) {
 	var extHead string
 	w.SetValidator(&winHookValidator{fn: func() { extHead = winOutsideCommit(t, dir, winTenant, outside) }})
 
-	_, err := w.WriteIfUnchanged(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""), winSourceHash(orig))
+	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig), RequireBase: true})
 	wantOutsideKept(t, dir, err, extHead, outside, ErrConflict)
 }
 
@@ -268,11 +233,11 @@ func TestWindow_Control_UnrelatedOutsideCommit(t *testing.T) {
 			var extHead string
 			commit := func() { extHead = winOutsideCommit(t, dir, winOther, winBody(winOther, "61", "")) }
 			if where == "after read" {
-				w.afterTenantRead = winOnce(commit)
+				w.hooks.afterTenantRead = winOnce(commit)
 			} else {
 				w.SetValidator(&winHookValidator{fn: commit})
 			}
-			_, err := w.WriteIfUnchanged(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""), winSourceHash(winBody(winTenant, "60", "")))
+			_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", "")), RequireBase: true})
 			if !errors.Is(err, ErrConflict) || gitRevParse(t, dir, "HEAD") != extHead {
 				t.Fatalf("err = %v; want ErrConflict with HEAD at the outside commit", err)
 			}
@@ -294,7 +259,7 @@ func TestWindow_Batch_OutsideCommitAfterStaging(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	outside := winBody(winTenant, "60", "75")
 	var extHead string
-	w.onBatchStaging = func(*stagingTree) { extHead = winOutsideCommit(t, dir, winTenant, outside) }
+	w.hooks.onBatchStaging = func(*stagingTree) { extHead = winOutsideCommit(t, dir, winTenant, outside) }
 
 	_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: winTenant,
 		Merge: func([]byte) (string, error) { return winBody(winTenant, "90", ""), nil }}}, "alice@example.com")
@@ -315,7 +280,7 @@ func TestWindow_Batch_UncommittedEditAfterStaging(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	head := gitRevParse(t, dir, "HEAD")
 	edit := winBody(winTenant, "60", "75")
-	w.onBatchStaging = func(*stagingTree) { winOutsideEdit(t, dir, winTenant, edit) }
+	w.hooks.onBatchStaging = func(*stagingTree) { winOutsideEdit(t, dir, winTenant, edit) }
 	_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: winTenant,
 		Merge: func([]byte) (string, error) { return winBody(winTenant, "90", ""), nil }}}, "alice@example.com")
 	wantDirty(t, dir, err, head, edit)
@@ -326,7 +291,7 @@ func TestWindow_Batch_UncommittedEditAfterStaging(t *testing.T) {
 // FIXED(#1535-6): before the fix every case below read the uncommitted
 // state as the base — a batch op equal to it was a NoOp with nothing
 // committed, an unset-only op on an uncommitted removal was a no-op with
-// HEAD still holding the key, WriteMerged committed an outside edit under
+// HEAD still holding the key, a merged write committed an outside edit under
 // the caller's name. Now git compares the tenant file with HEAD first, and
 // a difference is ErrTenantFileDirty: nothing written, HEAD unmoved, the
 // worktree left as it was.
@@ -352,7 +317,7 @@ func wantDirty(t *testing.T, dir string, err error, head, serving string) {
 }
 
 // winWriters runs fn with each direct write path on a fresh repository
-// from setup: a batch op (merge), WriteMerged (merge), and Write (body).
+// from setup: a batch op (merge) and Put (body).
 func winWriters(t *testing.T, setup func(t *testing.T) string, merge MergeFunc, body string, fn func(t *testing.T, dir string, err error)) {
 	t.Helper()
 	run := func(name string, write func(w *Writer) error) {
@@ -367,12 +332,8 @@ func winWriters(t *testing.T, setup func(t *testing.T) string, merge MergeFunc, 
 		_, err := w.WriteBatch(ctx, []BatchOp{{TenantID: winTenant, Merge: merge}}, "alice@example.com")
 		return err
 	})
-	run("merged", func(w *Writer) error {
-		_, err := w.WriteMerged(ctx, winTenant, "alice@example.com", merge)
-		return err
-	})
 	run("write", func(w *Writer) error {
-		_, err := w.Write(ctx, winTenant, "alice@example.com", body)
+		_, err := w.Put(ctx, PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body})
 		return err
 	})
 }
@@ -470,7 +431,7 @@ func TestDirty_DeletedTenantFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := gitRevParse(t, dir, "HEAD")
-	_, err := newTestWriter(dir, dir).Write(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""))
+	_, err := newTestWriter(dir, dir).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
 	if !errors.Is(err, ErrTenantFileDirty) || gitRevParse(t, dir, "HEAD") != head {
 		t.Fatalf("err = %v; want ErrTenantFileDirty with HEAD unmoved", err)
 	}
@@ -491,11 +452,8 @@ func TestDirty_CleanFileKeepsTheNoOpAndMergeRules(t *testing.T) {
 	if err != nil || len(out) != 1 || !out[0].NoOp || gitRevParse(t, dir, "HEAD") != head {
 		t.Fatalf("batch = %+v, %v; want a no-op with HEAD unmoved", out, err)
 	}
-	if _, err := w.WriteMerged(context.Background(), winTenant, "alice@example.com", winUnsetCPU); err != nil || gitRevParse(t, dir, "HEAD") != head {
-		t.Fatalf("WriteMerged = %v; want a no-op with HEAD unmoved", err)
-	}
-	if _, err := w.WriteMerged(context.Background(), winTenant, "alice@example.com", bump90); err != nil {
-		t.Fatalf("WriteMerged = %v", err)
+	if _, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: winTenant, Merge: bump90}}, "alice@example.com"); err != nil {
+		t.Fatalf("batch = %v", err)
 	}
 	if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != winBody(winTenant, "90", "") || gitRevParse(t, dir, "HEAD~1") != head {
 		t.Fatalf("HEAD's file = %q, want the merge committed onto the old HEAD", got)
@@ -548,7 +506,7 @@ func TestDirty_GitAttributesNormalisedFileIsClean(t *testing.T) {
 		t.Parallel()
 		dir, crlf := winCRLFRepo(t)
 		head := gitRevParse(t, dir, "HEAD")
-		if _, err := newTestWriter(dir, dir).Write(context.Background(), winTenant, "alice@example.com", crlf); err != nil || gitRevParse(t, dir, "HEAD") != head {
+		if _, err := newTestWriter(dir, dir).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: crlf}); err != nil || gitRevParse(t, dir, "HEAD") != head {
 			t.Fatalf("Write = %v; want a no-op with HEAD unmoved", err)
 		}
 	})
@@ -608,7 +566,7 @@ func TestDirty_SymlinkTargetInRepo(t *testing.T) {
 			symWrite(t, target, symBody(tn, "critical"))
 		}
 		head := gitRevParse(t, repo, "HEAD")
-		_, err := newTestWriter(conf, repo).Write(context.Background(), tn, "alice@example.com", symBody(tn, "disabled"))
+		_, err := newTestWriter(conf, repo).Put(context.Background(), PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")})
 		if !dirtyTarget {
 			if err != nil {
 				t.Fatalf("clean link: Write = %v", err)
@@ -637,7 +595,7 @@ func TestDirty_SymlinkTargetOutsideRepoIsTrusted(t *testing.T) {
 	gitT(t, repo, "add", "-A")
 	gitT(t, repo, "commit", "-q", "-m", "seed")
 	symWrite(t, outside, symBody(tn, "critical"))
-	if _, err := newTestWriter(conf, repo).Write(context.Background(), tn, "alice@example.com", symBody(tn, "disabled")); err != nil {
+	if _, err := newTestWriter(conf, repo).Put(context.Background(), PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")}); err != nil {
 		t.Fatalf("Write = %v; want accepted (target outside the repository is trusted)", err)
 	}
 }
@@ -708,7 +666,7 @@ func TestDirty_IndexMarksHidingAnEdit(t *testing.T) {
 				t.Fatalf("setup: status reports %q; the mark should hide the edit", st)
 			}
 			head := gitRevParse(t, dir, "HEAD")
-			_, err := newTestWriter(dir, dir).Write(context.Background(), winTenant, "alice@example.com", winBody(winTenant, "90", ""))
+			_, err := newTestWriter(dir, dir).Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
 			wantDirty(t, dir, err, head, edit)
 		})
 	}
@@ -844,7 +802,7 @@ func TestDirty_SymlinkLoopIsBounded(t *testing.T) {
 	if err := check(); err != nil {
 		t.Fatalf("committed loop link: err = %v, want clean", err)
 	}
-	if _, err := w.Write(context.Background(), tn, "alice@example.com", symBody(tn, "disabled")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: tn, Author: "alice@example.com", Body: symBody(tn, "disabled")}); err != nil {
 		t.Fatalf("Write over the committed loop = %v, want the repair path", err)
 	}
 	if fi, err := os.Lstat(link); err != nil || !fi.Mode().IsRegular() {
@@ -876,7 +834,7 @@ func TestDirty_GitignoredTenantFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := gitRevParse(t, dir, "HEAD")
-	_, err := w.Write(context.Background(), tn, "alice@example.com", body)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: tn, Author: "alice@example.com", Body: body})
 	if !errors.Is(err, ErrTenantFileDirty) || gitRevParse(t, dir, "HEAD") != head {
 		t.Fatalf("same-body PUT over an ignored file: err = %v; want ErrTenantFileDirty with HEAD unmoved", err)
 	}

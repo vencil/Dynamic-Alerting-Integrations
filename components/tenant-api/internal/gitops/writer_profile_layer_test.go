@@ -46,11 +46,11 @@ func TestProfileLayerProblemsNeverBlockTheTenant(t *testing.T) {
 			assertProfileNotice(t, "DryRunValidate", notices, tc.wantNotice)
 
 			body := "tenants:\n  tx:\n    _profile: strict\n    mysql_connections: \"91\"\n"
-			notices, err = w.Write(context.Background(), "tx", "op@example.com", body)
+			notices, err = w.Put(context.Background(), PutRequest{TenantID: "tx", Author: "op@example.com", Body: body})
 			if err != nil {
-				t.Fatalf("a profile problem blocks Writer.Write: %v", err)
+				t.Fatalf("a profile problem blocks Writer.Put: %v", err)
 			}
-			assertProfileNotice(t, "Write", notices, tc.wantNotice)
+			assertProfileNotice(t, "Put", notices, tc.wantNotice)
 			if got, rerr := os.ReadFile(filepath.Join(dir, "tx.yaml")); rerr != nil || string(got) != body {
 				t.Errorf("tx.yaml after the write = %q (%v), want the body", got, rerr)
 			}

@@ -71,7 +71,7 @@ func TestValidate_PartitionOwners(t *testing.T) {
 // the ownership walk is held open through the onTreeScan seam: the write must
 // fail closed within the bound, the next write fail at once on the breaker,
 // and once the walk returns a valid assignment is written again.
-func TestWriteMerged_PartitionOwnersWalkIsBounded(t *testing.T) {
+func TestPut_PartitionOwnersWalkIsBounded(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{
 		"po-owner.yaml": tenantBody("po-owner"),
 		"po-a.yaml":     tenantBody("po-a"),
@@ -83,17 +83,17 @@ func TestWriteMerged_PartitionOwnersWalkIsBounded(t *testing.T) {
 	var once sync.Once
 	release := func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(release)
-	w.onTreeScan = func() {
+	w.hooks.onTreeScan = func() {
 		if walks.Add(1) == 2 {
 			<-gate
 		}
 	}
 	body := "tenants:\n  po-owner:\n    _partition_owners:\n" +
 		"      - {db_name: ORCL, label: tablespace, value: A, tenant: po-a}\n"
-	merge := func([]byte) (string, error) { return body, nil }
+	put := PutRequest{TenantID: "po-owner", Author: "op@example.com", Body: body}
 
 	start := time.Now()
-	_, err := w.WriteMerged(context.Background(), "po-owner", "op@example.com", merge)
+	_, err := w.Put(context.Background(), put)
 	if err == nil || !strings.Contains(err.Error(), errTreeScanTimeout.Error()) {
 		t.Fatalf("first write err = %v, want a refusal naming the walk's timeout (walks=%d)", err, walks.Load())
 	}
@@ -106,7 +106,7 @@ func TestWriteMerged_PartitionOwnersWalkIsBounded(t *testing.T) {
 
 	release()
 	waitDrained(t, &w.stuckTreeScans)
-	if _, err := w.WriteMerged(context.Background(), "po-owner", "op@example.com", merge); err != nil {
+	if _, err := w.Put(context.Background(), put); err != nil {
 		t.Fatalf("write after the walk recovered: %v", err)
 	}
 }

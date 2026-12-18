@@ -137,7 +137,7 @@ func TestWrite_ValidationFailure(t *testing.T) {
 	w := newTestWriter(dir, dir)
 
 	// Invalid YAML should fail validation before touching disk
-	_, err := w.Write(context.Background(), "db-a", "test@example.com", "{{invalid yaml")
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: "{{invalid yaml"})
 	if err == nil {
 		t.Error("expected error for invalid YAML")
 	}
@@ -157,7 +157,7 @@ func TestWrite_MissingTenantSection(t *testing.T) {
 	dir := t.TempDir()
 	w := newTestWriter(dir, dir)
 
-	_, err := w.Write(context.Background(), "db-a", "test@example.com", "tenants:\n  db-b:\n    cpu: \"80\"\n")
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: "tenants:\n  db-b:\n    cpu: \"80\"\n"})
 	if err == nil {
 		t.Error("expected error for missing tenant section")
 	}
@@ -167,7 +167,7 @@ func TestWrite_MissingTenantSection(t *testing.T) {
 }
 
 // TestValidationFailuresWrapErrValidation is the #795 F1 guard at the gitops
-// layer: Write / WritePR must wrap validation failures so callers can
+// layer: Put / PutPR must wrap validation failures so callers can
 // errors.Is(err, ErrValidation) and map them to HTTP 400 (not 500). Both
 // validate the body BEFORE any git/disk work, so a plain temp dir (no git
 // repo) suffices. WritePRBatch judges its merged bodies on the fresh base
@@ -179,24 +179,24 @@ func TestValidationFailuresWrapErrValidation(t *testing.T) {
 	ctx := context.Background()
 	const bad = "{{invalid yaml"
 
-	if _, err := w.Write(ctx, "db-a", "e@x.com", bad); !errors.Is(err, ErrValidation) {
+	if _, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "e@x.com", Body: bad}); !errors.Is(err, ErrValidation) {
 		t.Errorf("Write: errors.Is(err, ErrValidation) = false; err = %v", err)
 	}
-	if _, err := w.WritePR(ctx, "db-a", "e@x.com", bad); !errors.Is(err, ErrValidation) {
-		t.Errorf("WritePR: errors.Is(err, ErrValidation) = false; err = %v", err)
+	if _, err := w.PutPR(ctx, PutRequest{TenantID: "db-a", Author: "e@x.com", Body: bad}); !errors.Is(err, ErrValidation) {
+		t.Errorf("PutPR: errors.Is(err, ErrValidation) = false; err = %v", err)
 	}
 }
 
-// --- Diff extended tests ---
+// --- preview diff (PreviewCurrent + DiffTexts) tests ---
 
 func TestDiff_NewFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	w := newTestWriter(dir, "")
 
-	diff, err := w.Diff("new-tenant", "line1\nline2\n")
+	diff, err := previewDiff(w, "new-tenant", "line1\nline2\n")
 	if err != nil {
-		t.Fatalf("Diff returned error: %v", err)
+		t.Fatalf("previewDiff returned error: %v", err)
 	}
 	if !strings.Contains(diff, "+line1") {
 		t.Errorf("expected '+line1' in diff, got: %s", diff)
@@ -213,9 +213,9 @@ func TestDiff_IdenticalContent(t *testing.T) {
 	testutil.WriteYAML(t, dir, "db-a.yaml", content)
 
 	w := newTestWriter(dir, "")
-	diff, err := w.Diff("db-a", content)
+	diff, err := previewDiff(w, "db-a", content)
 	if err != nil {
-		t.Fatalf("Diff returned error: %v", err)
+		t.Fatalf("previewDiff returned error: %v", err)
 	}
 	if diff != "" {
 		t.Errorf("expected empty diff for identical content, got: %s", diff)
@@ -230,9 +230,9 @@ func TestDiff_ModifiedContent(t *testing.T) {
 
 	w := newTestWriter(dir, "")
 	proposed := "tenants:\n  db-a:\n    cpu: \"90\"\n"
-	diff, err := w.Diff("db-a", proposed)
+	diff, err := previewDiff(w, "db-a", proposed)
 	if err != nil {
-		t.Fatalf("Diff returned error: %v", err)
+		t.Fatalf("previewDiff returned error: %v", err)
 	}
 	if diff == "" {
 		t.Error("expected non-empty diff for modified content")
@@ -245,9 +245,9 @@ func TestDiff_EmptyProposed(t *testing.T) {
 	w := newTestWriter(dir, "")
 
 	// New file with empty content
-	diff, err := w.Diff("empty-tenant", "")
+	diff, err := previewDiff(w, "empty-tenant", "")
 	if err != nil {
-		t.Fatalf("Diff returned error: %v", err)
+		t.Fatalf("previewDiff returned error: %v", err)
 	}
 	// Should show a single "+" for the empty string split
 	if !strings.Contains(diff, "+") {
@@ -281,7 +281,7 @@ func TestWrite_InGitRepo(t *testing.T) {
 	w := newTestWriter(dir, dir)
 
 	yamlContent := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	_, err := w.Write(context.Background(), "db-a", "test@example.com", yamlContent)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yamlContent})
 	if err != nil {
 		t.Fatalf("Write returned error: %v", err)
 	}
@@ -305,13 +305,13 @@ func TestWrite_UpdateExistingInGitRepo(t *testing.T) {
 
 	// First write
 	yaml1 := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "test@example.com", yaml1); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yaml1}); err != nil {
 		t.Fatalf("first Write: %v", err)
 	}
 
 	// Second write (update)
 	yaml2 := "tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "test@example.com", yaml2); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "test@example.com", Body: yaml2}); err != nil {
 		t.Fatalf("second Write: %v", err)
 	}
 
@@ -332,12 +332,12 @@ func TestWrite_DifferentTenants(t *testing.T) {
 	w := newTestWriter(dir, dir)
 
 	yaml1 := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "alice@example.com", yaml1); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: yaml1}); err != nil {
 		t.Fatalf("Write db-a: %v", err)
 	}
 
 	yaml2 := "tenants:\n  db-b:\n    _silent_mode: \"critical\"\n"
-	if _, err := w.Write(context.Background(), "db-b", "bob@example.com", yaml2); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-b", Author: "bob@example.com", Body: yaml2}); err != nil {
 		t.Fatalf("Write db-b: %v", err)
 	}
 
@@ -357,7 +357,7 @@ func TestWrite_AuthorEmailParsing(t *testing.T) {
 
 	// Email with @ should extract name from prefix
 	yaml := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	_, err := w.Write(context.Background(), "db-a", "alice.smith@example.com", yaml)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "alice.smith@example.com", Body: yaml})
 	if err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestWrite_CommitterFromEnv(t *testing.T) {
 	w := newTestWriter(dir, dir)
 
 	yaml := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "operator@example.com", yaml); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "operator@example.com", Body: yaml}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 

@@ -108,7 +108,7 @@ func TestAcquireWrite_CtxCancelledWhileQueued(t *testing.T) {
 }
 
 // TestWrite_CancelledCtxDoesNotWrite is the end-to-end orphan-write guard: a
-// Write whose ctx is already done while another write holds the token must NOT
+// Put whose ctx is already done while another write holds the token must NOT
 // execute (no file created), proving admission is enforced before the critical
 // section.
 func TestWrite_CancelledCtxDoesNotWrite(t *testing.T) {
@@ -126,7 +126,7 @@ func TestWrite_CancelledCtxDoesNotWrite(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // already done before the call
 
-	_, err := w.Write(ctx, "db-a", "alice@example.com", "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n")
+	_, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("Write with cancelled ctx = %v, want context.Canceled", err)
 	}

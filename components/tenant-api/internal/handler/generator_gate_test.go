@@ -5,11 +5,10 @@ package handler
 // here against a fake service on a Unix socket (testutil.FakeGenerator);
 // generator_real_test.go runs the real one.
 //
-// The write paths (gitops/write_validator.go lists them; WriteMerged has no
-// handler and is covered in package gitops):
+// The write paths (gitops/write_validator.go lists them):
 //
-//	PUT /tenants/{id}                 direct (Write, WriteIfUnchanged) and PR (WritePRChecked)
-//	PUT /tenants/{id}/custom-alerts   direct (WriteIfUnchanged)
+//	PUT /tenants/{id}                 direct (Put) and PR (PutPR)
+//	PUT /tenants/{id}/custom-alerts   direct (Put with RequireBase)
 //	POST /tenants/batch               direct sync, direct async (WriteBatch), PR (WritePRBatch)
 //	POST /groups/{id}/batch           direct sync, direct async (WriteBatch), PR (WritePRBatch)
 
@@ -500,7 +499,7 @@ func TestGeneratorGate_BatchRefusalShape(t *testing.T) {
 // #3175 a clean filter cannot get that far: a filter driver in the git
 // config refuses every path before the generator is asked (500, nothing
 // written, no PR/MR), so the rewrite here is `text eol=lf` on a CRLF PUT
-// body. (Package gitops covers the normalized refusal of Write and
+// body. (Package gitops covers the normalized refusal of Put and
 // WriteBatch under `text eol=lf`, writer_validator_bind_test.go.)
 func TestGeneratorGate_NormalizedByGitAttributesIsRefused(t *testing.T) {
 	t.Parallel()

@@ -66,7 +66,7 @@ func TestJudgePreview_TheWritesJudgementWithoutTheLock(t *testing.T) {
 	}
 
 	// The body the file already holds: nothing to judge.
-	if _, err := w.Write(context.Background(), "db-a", "op@example.com", body); err == nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err == nil {
 		v.calls = nil
 		v.verdict = nil
 		if _, err := w.JudgePreview(context.Background(), "db-a", previewOf(t, w, "db-a", body)); !errors.Is(err, ErrPreviewUnchanged) ||

@@ -2,7 +2,7 @@ package gitops
 
 // #2078: the declared-elsewhere guard walks conf.d on every tenant write. A
 // walk that never returns (a hung mount) would hang the write, inside the
-// single-writer lock on the WriteMerged / PR paths. The walk is bounded
+// single-writer lock. The walk is bounded
 // (scanTree): past the bound the write fails closed with ErrTenantTreeScan,
 // later writes fail at once while that walk is still stuck, and writes
 // recover once it returns.
@@ -24,10 +24,10 @@ func TestTenantWrite_BlockedTreeScanFailsClosedAndRecovers(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	w.treeScanTimeout = 200 * time.Millisecond
 	walks, _, release := holdFirstWalk(t, w)
-	merge := func([]byte) (string, error) { return tenantBody("stuck-t"), nil }
+	put := PutRequest{TenantID: "stuck-t", Author: "op@example.com", Body: tenantBody("stuck-t")}
 
 	start := time.Now()
-	_, err := w.WriteMerged(context.Background(), "stuck-t", "op@example.com", merge)
+	_, err := w.Put(context.Background(), put)
 	if !errors.Is(err, ErrTenantTreeScan) || !errors.Is(err, errTreeScanTimeout) {
 		t.Fatalf("first write err = %v, want ErrTenantTreeScan wrapping the timeout", err)
 	}
@@ -44,7 +44,7 @@ func TestTenantWrite_BlockedTreeScanFailsClosedAndRecovers(t *testing.T) {
 	w.treeScanTimeout = time.Hour
 	second := make(chan error, 1)
 	go func() {
-		_, err := w.WriteMerged(context.Background(), "stuck-t", "op@example.com", merge)
+		_, err := w.Put(context.Background(), put)
 		second <- err
 	}()
 	select {
@@ -64,8 +64,8 @@ func TestTenantWrite_BlockedTreeScanFailsClosedAndRecovers(t *testing.T) {
 	// walks the tree and goes through.
 	release()
 	waitDrained(t, &w.stuckTreeScans)
-	if _, err := w.WriteMerged(context.Background(), "stuck-t", "op@example.com",
-		func([]byte) (string, error) { return "tenants:\n  stuck-t:\n    _silent_mode: \"critical\"\n", nil }); err != nil {
+	put.Body = "tenants:\n  stuck-t:\n    _silent_mode: \"critical\"\n"
+	if _, err := w.Put(context.Background(), put); err != nil {
 		t.Fatalf("write after the walk recovered: %v", err)
 	}
 }

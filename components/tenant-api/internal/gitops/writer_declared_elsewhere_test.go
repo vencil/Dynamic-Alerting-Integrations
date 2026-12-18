@@ -2,11 +2,11 @@ package gitops
 
 // #2078: a tenant write must not CREATE `<id>.yaml` for an id another conf.d
 // file already declares. confd.TenantFilePathForWrite only looks at the top
-// level for `<id>.yaml|.yml`, so without the guard in tenantFilePath the write
+// level for `<id>.yaml|.yml`, so without the guard in resolveTenantFilePath the write
 // "succeeds" and leaves one id in two files — the exporter keeps the old value
 // while running and refuses the tree (`mixed-mode duplicate tenant`) on the
-// next restart. Every write entry point (Write, WriteMerged, WritePR,
-// WritePRBatch) resolves through tenantFilePath, so each is exercised here.
+// next restart. Every write entry point (Put, WriteBatch, PutPR, WritePRBatch) runs the
+// guard, so each is exercised here.
 
 import (
 	"context"
@@ -54,12 +54,12 @@ func writeVia(t *testing.T, mode string, w *Writer, tenantID string) error {
 	merge := func([]byte) (string, error) { return body, nil }
 	var err error
 	switch mode {
-	case "Write":
-		_, err = w.Write(ctx, tenantID, "op@example.com", body)
-	case "WriteMerged":
-		_, err = w.WriteMerged(ctx, tenantID, "op@example.com", merge)
-	case "WritePR":
-		_, err = w.WritePR(ctx, tenantID, "op@example.com", body)
+	case "Put":
+		_, err = w.Put(ctx, PutRequest{TenantID: tenantID, Author: "op@example.com", Body: body})
+	case "WriteBatch":
+		_, err = writeOneMerge(ctx, w, tenantID, "op@example.com", merge)
+	case "PutPR":
+		_, err = w.PutPR(ctx, PutRequest{TenantID: tenantID, Author: "op@example.com", Body: body})
 	case "WritePRBatch":
 		_, err = w.WritePRBatch(ctx, []PRBatchOp{{TenantID: tenantID, Merge: merge}}, "op@example.com")
 	default:
@@ -68,7 +68,7 @@ func writeVia(t *testing.T, mode string, w *Writer, tenantID string) error {
 	return err
 }
 
-var allWriteModes = []string{"Write", "WriteMerged", "WritePR", "WritePRBatch"}
+var allWriteModes = []string{"Put", "WriteBatch", "PutPR", "WritePRBatch"}
 
 func TestTenantWrite_RefusesIDDeclaredElsewhere(t *testing.T) {
 	cases := []struct {
@@ -189,7 +189,7 @@ func TestTenantWrite_PlatformFileTenantsBlockIsNotADeclaration(t *testing.T) {
 			if err := writeVia(t, mode, w, "pt"); err != nil {
 				t.Fatalf("%s(pt): %v", mode, err)
 			}
-			if mode == "Write" || mode == "WriteMerged" {
+			if mode == "Put" || mode == "WriteBatch" {
 				if _, err := os.Stat(filepath.Join(dir, "pt.yaml")); err != nil {
 					t.Fatalf("pt.yaml not written: %v", err)
 				}
@@ -226,7 +226,7 @@ func TestTenantWrite_NewAndExistingTenantsStillWrite(t *testing.T) {
 	// The "existing file plus a declaration elsewhere" row of
 	// TestTenantWrite_RefusesIDDeclaredElsewhere is the refused counterpart.
 	t.Run("existing file is updated", func(t *testing.T) {
-		for _, mode := range []string{"Write", "WriteMerged"} {
+		for _, mode := range []string{"Put", "WriteBatch"} {
 			t.Run(mode, func(t *testing.T) {
 				dir := seedTreeRepo(t, map[string]string{
 					"upd-t.yaml":            tenantBody("upd-t"),
@@ -235,11 +235,12 @@ func TestTenantWrite_NewAndExistingTenantsStillWrite(t *testing.T) {
 				w := newTestWriter(dir, dir)
 				body := "tenants:\n  upd-t:\n    _silent_mode: \"critical\"\n"
 				var err error
-				if mode == "Write" {
-					_, err = w.Write(context.Background(), "upd-t", "op@example.com", body)
+				if mode == "Put" {
+					_, err = w.Put(context.Background(), PutRequest{TenantID: "upd-t", Author: "op@example.com", Body: body})
 				} else {
-					_, err = w.WriteMerged(context.Background(), "upd-t", "op@example.com",
+					_, err = writeOneMerge(context.Background(), w, "upd-t", "op@example.com",
 						func([]byte) (string, error) { return body, nil })
+
 				}
 				if err != nil {
 					t.Fatalf("%s(upd-t): %v", mode, err)
@@ -339,8 +340,8 @@ func TestEnsureNotDeclaredElsewhere_ScanFailureFailsClosed(t *testing.T) {
 	// the walk failing to run.
 	repo := initRepoOnMain(t)
 	w := newTestWriter(filepath.Join(repo, "conf.d-does-not-exist"), repo)
-	if _, err := w.WritePR(context.Background(), "fresh-t", "op@example.com", tenantBody("fresh-t")); !errors.Is(err, ErrTenantTreeScan) {
-		t.Fatalf("WritePR err = %v, want ErrTenantTreeScan", err)
+	if _, err := w.PutPR(context.Background(), PutRequest{TenantID: "fresh-t", Author: "op@example.com", Body: tenantBody("fresh-t")}); !errors.Is(err, ErrTenantTreeScan) {
+		t.Fatalf("PutPR err = %v, want ErrTenantTreeScan", err)
 	}
 	assertCleanOnBase(t, repo, "main", "tenant-api/")
 }

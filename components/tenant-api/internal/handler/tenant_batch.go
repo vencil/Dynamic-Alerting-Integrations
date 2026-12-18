@@ -437,7 +437,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		// non-nil result — it carries the per-op deprecation notices, and the
 		// no-changes 200 must keep that migration signal (the file still
 		// carries the deprecated spelling whether or not this patch changed
-		// bytes; same invariant as WriteMerged's no-op path).
+		// bytes; same invariant as the direct batch's no-op ops).
 		var warnings []string
 		if result != nil {
 			warnings = result.Notices

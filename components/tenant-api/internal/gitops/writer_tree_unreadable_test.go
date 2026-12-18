@@ -21,11 +21,11 @@ import (
 
 // treeVerdictModes are the write and preview entry points that judge the
 // tree, each run for tenantID with a valid body; a refusal is their error.
-var treeVerdictModes = []string{"Write", "WriteMerged", "WritePR", "WritePRBatch", "WriteBatch", "DryRunValidate", "Diff"}
+var treeVerdictModes = []string{"Put", "PutPR", "WritePRBatch", "WriteBatch", "DryRunValidate", "PreviewDiff"}
 
 // directTreeModes leave out the PR modes, which judge the base as git holds
 // it (a fixture's untracked entry is not there).
-var directTreeModes = []string{"Write", "WriteMerged", "WriteBatch", "DryRunValidate", "Diff"}
+var directTreeModes = []string{"Put", "WriteBatch", "DryRunValidate", "PreviewDiff"}
 
 // treeVerdictVia runs mode for tenantID with a valid body and returns its
 // refusal. For WriteBatch / WritePRBatch the refusal is the op's own
@@ -56,8 +56,8 @@ func treeVerdictVia(t *testing.T, mode string, w *Writer, tenantID string) error
 			return fmt.Errorf("DryRunValidate: validation errors %q", errs)
 		}
 		return err
-	case "Diff":
-		_, err := w.Diff(tenantID, body)
+	case "PreviewDiff":
+		_, err := previewDiff(w, tenantID, body)
 		return err
 	}
 	return writeVia(t, mode, w, tenantID)
@@ -113,7 +113,7 @@ func TestTreeUnreadable_DanglingSymlinkElsewhereRefusesEveryPath(t *testing.T) {
 // modes included. The link points OUTSIDE conf.d, so a write that followed
 // it (os.WriteFile) would create a file there instead of repairing conf.d.
 func TestTreeUnreadable_DanglingTargetIsTheRepairPath(t *testing.T) {
-	for _, mode := range append(append([]string{}, directTreeModes...), "WritePR", "WritePRBatch") {
+	for _, mode := range append(append([]string{}, directTreeModes...), "PutPR", "WritePRBatch") {
 		t.Run(mode, func(t *testing.T) {
 			dir := seedTreeRepo(t, map[string]string{"other-t.yaml": tenantBody("other-t")})
 			outside := filepath.Join(t.TempDir(), "gone.yaml")
@@ -121,7 +121,7 @@ func TestTreeUnreadable_DanglingTargetIsTheRepairPath(t *testing.T) {
 			if err := os.Symlink(outside, target); err != nil {
 				t.Skipf("symlink: %v", err)
 			}
-			pr := mode == "WritePR" || mode == "WritePRBatch"
+			pr := mode == "PutPR" || mode == "WritePRBatch"
 			// Committed in every mode: a direct write refuses an uncommitted
 			// tenant file (ErrTenantFileDirty, #1535 item 6); the repair path is
 			// for a broken link git holds.
@@ -132,10 +132,10 @@ func TestTreeUnreadable_DanglingTargetIsTheRepairPath(t *testing.T) {
 			ctx := context.Background()
 			body := tenantBody("fix-t")
 			switch mode {
-			case "WritePR":
-				res, err := w.WritePR(ctx, "fix-t", "op@example.com", body)
+			case "PutPR":
+				res, err := w.PutPR(ctx, PutRequest{TenantID: "fix-t", Author: "op@example.com", Body: body})
 				if err != nil {
-					t.Fatalf("WritePR: %v, want accepted", err)
+					t.Fatalf("PutPR: %v, want accepted", err)
 				}
 				branch = res.BranchName
 			case "WritePRBatch":
@@ -153,7 +153,7 @@ func TestTreeUnreadable_DanglingTargetIsTheRepairPath(t *testing.T) {
 			if _, err := os.Lstat(outside); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("%s wrote through the link, outside conf.d: Lstat(%s) = %v", mode, outside, err)
 			}
-			if mode == "DryRunValidate" || mode == "Diff" {
+			if mode == "DryRunValidate" || mode == "PreviewDiff" {
 				return
 			}
 			if pr {
@@ -232,7 +232,7 @@ func TestTreeUnreadable_PreviewMatchesWrite(t *testing.T) {
 			gitRun(t, dir, "commit", "-m", "dangling link")
 			w := newTestWriter(dir, dir)
 			verdicts := map[string]error{}
-			for _, mode := range []string{"DryRunValidate", "Diff", "Write"} { // previews first: Write changes the tree
+			for _, mode := range []string{"DryRunValidate", "PreviewDiff", "Put"} { // previews first: Write changes the tree
 				verdicts[mode] = treeVerdictVia(t, mode, w, c.tenant)
 			}
 			for mode, err := range verdicts {
@@ -297,14 +297,14 @@ func TestTreeUnreadable_UnresolvableLinksElsewhereAreGitFixable(t *testing.T) {
 // every mode: the write replaces the link with a regular file holding the
 // body (on the branch, in the PR modes) and nothing reads through it.
 func TestTreeUnreadable_SelfLoopTargetIsTheRepairPath(t *testing.T) {
-	for _, mode := range append(append([]string{}, directTreeModes...), "WritePR", "WritePRBatch") {
+	for _, mode := range append(append([]string{}, directTreeModes...), "PutPR", "WritePRBatch") {
 		t.Run(mode, func(t *testing.T) {
 			dir := seedTreeRepo(t, map[string]string{"other-t.yaml": tenantBody("other-t")})
 			target := filepath.Join(dir, "loop-t.yaml")
 			if err := os.Symlink("loop-t.yaml", target); err != nil {
 				t.Skipf("symlink: %v", err)
 			}
-			pr := mode == "WritePR" || mode == "WritePRBatch"
+			pr := mode == "PutPR" || mode == "WritePRBatch"
 			// Committed in every mode: a direct write refuses an uncommitted
 			// tenant file (ErrTenantFileDirty, #1535 item 6); the repair path is
 			// for a broken link git holds.
@@ -314,10 +314,10 @@ func TestTreeUnreadable_SelfLoopTargetIsTheRepairPath(t *testing.T) {
 			body := tenantBody("loop-t")
 			var branch string
 			switch mode {
-			case "WritePR":
-				res, err := w.WritePR(context.Background(), "loop-t", "op@example.com", body)
+			case "PutPR":
+				res, err := w.PutPR(context.Background(), PutRequest{TenantID: "loop-t", Author: "op@example.com", Body: body})
 				if err != nil {
-					t.Fatalf("WritePR: %v", err)
+					t.Fatalf("PutPR: %v", err)
 				}
 				branch = res.BranchName
 			case "WritePRBatch":
@@ -333,7 +333,7 @@ func TestTreeUnreadable_SelfLoopTargetIsTheRepairPath(t *testing.T) {
 				}
 			}
 			switch {
-			case mode == "DryRunValidate" || mode == "Diff":
+			case mode == "DryRunValidate" || mode == "PreviewDiff":
 			case pr:
 				remote := gitOut(t, dir, "remote", "get-url", "origin")
 				if ls := gitOut(t, remote, "ls-tree", branch, "loop-t.yaml"); !strings.HasPrefix(ls, "100644 blob ") {

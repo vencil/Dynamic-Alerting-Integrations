@@ -6,8 +6,8 @@ package handler
 // read 0 however much tenant-api wrote.
 //
 // What one attempt is: one write action against the config repository or the
-// forge — one call of a gitops.Writer write (Write, WriteIfUnchanged,
-// WritePRChecked, WritePRBatch, WriteBatch) together with, in PR write-back
+// forge — one call of a gitops.Writer write (Put, PutPR,
+// WritePRBatch, WriteBatch) together with, in PR write-back
 // mode, the PR/MR it opens. A batch is ONE attempt however many tenants it
 // names (it is one commit, or one PR/MR with one commit). Where they are
 // counted:
