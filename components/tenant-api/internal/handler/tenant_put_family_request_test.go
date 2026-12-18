@@ -16,6 +16,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	gh "github.com/vencil/tenant-api/internal/github"
+	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -180,7 +181,7 @@ func TestPutFamily_BaseHashInPRModeIs501(t *testing.T) {
 			cleanupForgeMetricsRegistries(t)
 			ghClient, _ := gh.NewClient("token", "owner/repo", "main")
 			h := mk(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModePR,
-				PRClient: ghClient, PRTracker: gh.NewTracker(ghClient, 1<<30)})
+				PRClient: ghClient, PRTracker: platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)})
 			req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(baseHashUpdate))
 			req.Header.Set("X-Forwarded-Email", "op@example.com")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(baseHashSeed)))

@@ -108,7 +108,7 @@ func TestAtTheCapIsStillAccepted(t *testing.T) {
 	t.Parallel()
 	// ⛔ The ENFORCED value, not the compiled-in default. validateShape checks
 	// against maxTenantDocBytes, so sizing the fixture from
-	// DefaultTenantDocBytes() tests a boundary the code does not enforce
+	// defaultMaxTenantDocBytes tests a boundary the code does not enforce
 	// whenever TA_MAX_TENANT_DOC_BYTES is set: measured at 32768 the old form
 	// went RED on an inclusive limit, and at 131072 it passed with a fixture far
 	// under the cap, detecting nothing. Reading the enforced value keeps the
@@ -267,7 +267,7 @@ func worstBytesPerRecipe(t *testing.T) (path string, perRecipe int64) {
 func TestRealTenantFilesAreNowhereNearTheCap(t *testing.T) {
 	t.Parallel()
 	largestPath, largest := largestRealTenantConfig(t)
-	cap := DefaultTenantDocBytes()
+	cap := defaultMaxTenantDocBytes
 	t.Logf("largest tenant config in the repo (examples and fixtures included): "+
 		"%s = %d bytes; cap = %d (%.1fx)",
 		largestPath, largest, cap, float64(cap)/float64(largest))
@@ -313,7 +313,7 @@ func TestCapClearsTheRecipeCeiling(t *testing.T) {
 	t.Parallel()
 	path, perRecipe := worstBytesPerRecipe(t)
 	projected := perRecipe * int64(cfg.MaxCustomRecipesDefault)
-	cap := DefaultTenantDocBytes()
+	cap := defaultMaxTenantDocBytes
 	t.Logf("densest-per-recipe real config %s: %d B/recipe; at the %d-recipe "+
 		"ceiling that projects to %d bytes; cap = %d (%.1fx)",
 		path, perRecipe, cfg.MaxCustomRecipesDefault, projected, cap,

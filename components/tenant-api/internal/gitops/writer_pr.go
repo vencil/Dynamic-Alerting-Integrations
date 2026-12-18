@@ -738,13 +738,10 @@ func (w *Writer) WritePRBatch(ctx context.Context, ops []PRBatchOp, authorEmail 
 		w.closeStaging(st)
 		// The local branch never outlives the batch: pushed, it is on origin
 		// (#641); not pushed, a retry rebuilds the commit (#1724).
-		if st.branchUnneeded {
-			if err := w.gitExec("branch", "-D", branchName); err != nil {
-				slog.Warn("gitops: failed to delete local batch branch", "branch", branchName, "error", err)
-			}
+		if err := w.gitExec("branch", "-D", branchName); err != nil {
+			slog.Warn("gitops: failed to delete local batch branch", "branch", branchName, "error", err)
 		}
 	}()
-	st.branchUnneeded = true
 
 	batch := make([]BatchOp, len(ops))
 	for i, op := range ops {

@@ -19,6 +19,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	gh "github.com/vencil/tenant-api/internal/github"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
+	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -192,7 +193,7 @@ func TestPutTenant_BaseHashRejectedInPRMode(t *testing.T) {
 	writer := newTestWriter(configDir)
 	cleanupForgeMetricsRegistries(t)
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
-	tracker := gh.NewTracker(ghClient, 1<<30)
+	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR,
 		PRClient: ghClient, PRTracker: tracker})

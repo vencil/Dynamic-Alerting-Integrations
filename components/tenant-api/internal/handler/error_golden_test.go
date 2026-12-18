@@ -94,7 +94,6 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 		{"gitops.ErrForgeDegraded", gitops.ErrForgeDegraded},
 		{"gitops.ErrTreeNotOnBase", gitops.ErrTreeNotOnBase},
 		{"gitops.ErrConflict", gitops.ErrConflict},
-		{"gitops.ErrPendingPR", gitops.ErrPendingPR},
 		{"gitops.ErrPrecondition", gitops.ErrPrecondition},
 		{"gitops.ErrValidation", gitops.ErrValidation},
 		{"gitops.ErrNoChanges", gitops.ErrNoChanges},

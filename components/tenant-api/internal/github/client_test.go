@@ -315,7 +315,7 @@ func TestCreatePR_Forbidden(t *testing.T) {
 
 // TestClient_BreakerProviderLabelIsLowercase pins the circuit-breaker provider
 // label to lowercase "github" so it matches the PollingTracker's provider tag
-// (NewTracker passes "github"). If these drift, tenant_api_forge_circuit_state
+// (wirePRBackend passes "github" to platform.NewPollingTracker). If these drift, tenant_api_forge_circuit_state
 // and tenant_api_forge_pr_conflicts would carry different {provider} label
 // values and could not be joined/filtered together on a dashboard (#632 review
 // round 3 — Gemini caught the original GitHub/github casing mismatch).
@@ -326,7 +326,7 @@ func TestClient_BreakerProviderLabelIsLowercase(t *testing.T) {
 	}
 	snap := platform.CircuitSnapshot()
 	if _, ok := snap["github"]; !ok {
-		t.Errorf("breaker registered under %v, want lowercase key \"github\" (must match NewTracker's provider tag)", keysOf(snap))
+		t.Errorf("breaker registered under %v, want lowercase key \"github\" (must match the PollingTracker's provider tag)", keysOf(snap))
 	}
 	if _, ok := snap["GitHub"]; ok {
 		t.Error("breaker registered under TitleCase \"GitHub\" — drifts from the tracker's lowercase \"github\" provider label")

@@ -75,7 +75,7 @@ func cleanupForgeMetricsRegistries(t *testing.T) {
 	t.Cleanup(platform.ResetMetricsRegistriesForTest)
 }
 
-func newTestTracker(t *testing.T, prs []platform.PRInfo) *gh.Tracker {
+func newTestTracker(t *testing.T, prs []platform.PRInfo) *platform.PollingTracker {
 	t.Helper()
 	cleanupForgeMetricsRegistries(t)
 	apiPRs := make([]map[string]interface{}, len(prs))
@@ -99,7 +99,7 @@ func newTestTracker(t *testing.T, prs []platform.PRInfo) *gh.Tracker {
 	c, _ := gh.NewClient("token", "owner/repo", "main")
 	c.SetBaseURL(srv.URL)
 
-	tracker := gh.NewTracker(c, 1<<30) // very long interval, we sync manually
+	tracker := platform.NewPollingTracker(c.ListOpenPRs, "github", 1<<30) // very long interval, we sync manually
 	return tracker
 }
 
@@ -271,7 +271,7 @@ func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
 	ghClient.SetBaseURL(ghSrv.URL)
 
-	tracker := gh.NewTracker(ghClient, 1<<30)
+	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 	// Register an existing pending PR for db-a
 	tracker.RegisterPR(platform.PRInfo{
 		Number:   99,
@@ -324,7 +324,7 @@ func TestPutTenant_PRMode_InvalidTenantID(t *testing.T) {
 	cleanupForgeMetricsRegistries(t)
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
 	ghClient.SetBaseURL(ghSrv.URL)
-	tracker := gh.NewTracker(ghClient, 1<<30)
+	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
 	h := AcceptPathID(TenantWrite)(PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: ghClient, PRTracker: tracker})).ServeHTTP
 	body := bytes.NewBufferString("content")
@@ -356,7 +356,7 @@ func TestPutTenant_GitLabMode_PendingMRConflict(t *testing.T) {
 	cleanupForgeMetricsRegistries(t)
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
 	ghClient.SetBaseURL(glSrv.URL)
-	tracker := gh.NewTracker(ghClient, 1<<30)
+	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
 	// Register an existing pending MR for db-a
 	tracker.RegisterPR(platform.PRInfo{
@@ -394,10 +394,6 @@ type mockPlatformClient struct {
 	createPRFunc func(title, body, headBranch string, labels []string) (*platform.PRInfo, error)
 }
 
-func (m *mockPlatformClient) ValidateToken() error                 { return nil }
-func (m *mockPlatformClient) CreateBranch(branchName string) error { return nil }
-func (m *mockPlatformClient) DeleteBranch(branchName string) error { return nil }
-func (m *mockPlatformClient) SetBaseURL(url string)                {}
 func (m *mockPlatformClient) CreatePR(title, body, headBranch string, labels []string) (*platform.PRInfo, error) {
 	if m.createPRFunc != nil {
 		return m.createPRFunc(title, body, headBranch, labels)
@@ -410,7 +406,6 @@ func (m *mockPlatformClient) CreatePR(title, body, headBranch string, labels []s
 		HeadRef: headBranch,
 	}, nil
 }
-func (m *mockPlatformClient) ListOpenPRs() ([]platform.PRInfo, error) { return nil, nil }
 func (m *mockPlatformClient) ProviderName() string {
 	if m.providerName != "" {
 		return m.providerName
@@ -895,7 +890,7 @@ func TestPutTenant_PRMode_ConcurrentSameTenant(t *testing.T) {
 	// Real tracker (thread-safe). Long interval + no WatchLoop → no polling.
 	cleanupForgeMetricsRegistries(t)
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
-	tracker := gh.NewTracker(ghClient, 1<<30)
+	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: tracker, RBAC: rbacMgr})

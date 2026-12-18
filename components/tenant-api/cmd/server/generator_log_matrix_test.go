@@ -155,12 +155,7 @@ type matrixFixture struct {
 // matrixPRClient / matrixTracker: a forge that opens every PR asked.
 type matrixPRClient struct{}
 
-func (matrixPRClient) ValidateToken() error                    { return nil }
-func (matrixPRClient) CreateBranch(string) error               { return nil }
-func (matrixPRClient) DeleteBranch(string) error               { return nil }
-func (matrixPRClient) SetBaseURL(string)                       {}
-func (matrixPRClient) ProviderName() string                    { return "github" }
-func (matrixPRClient) ListOpenPRs() ([]platform.PRInfo, error) { return nil, nil }
+func (matrixPRClient) ProviderName() string { return "github" }
 func (matrixPRClient) CreatePR(string, string, string, []string) (*platform.PRInfo, error) {
 	return &platform.PRInfo{Number: 7, WebURL: "https://example/pr/7", State: "open"}, nil
 }

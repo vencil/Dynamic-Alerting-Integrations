@@ -194,9 +194,6 @@ type stagingTree struct {
 	// → its tenant — the files the batch replaces, which the #2939
 	// whole-tree verdict (judgeTree, in applyBatch) judges as targets.
 	targets map[string]string
-	// branchUnneeded (PR mode): the staging branch may be deleted with the
-	// worktree — it carries nothing worth keeping.
-	branchUnneeded bool
 	// validated: the bytes the generator judged, by path in order
 	// (validateStaging); commitStaging commits only those bytes. Required
 	// for a commit (#1535): nil only while nothing changed.
@@ -495,7 +492,7 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at
 	if err == nil {
 		target = confRelKey(st.configDir, filePath)
 		st.targets[target] = op.TenantID
-		err = w.ensureNotDeclaredElsewhereIn(w.stagingScan(st), op.TenantID, filePath)
+		err = w.ensureNotDeclaredElsewhere(w.stagingScan(st), op.TenantID, filePath)
 	}
 	if err == nil && st.mirror {
 		// #1535 item 6: the op's merge base is the copy of the serving

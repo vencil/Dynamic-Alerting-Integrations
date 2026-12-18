@@ -278,12 +278,7 @@ func (c *Client) do(method, path string, body interface{}) ([]byte, http.Header,
 	// breaker is open this returns platform.ErrCircuitOpen without dialing the
 	// forge, turning a 30s-per-request hang against a degraded on-prem GitHub
 	// into an immediate 503. 4xx responses propagate normally and do NOT trip
-	// the breaker (see platform.isForgeDegradation). Backward-compatible: a
-	// Client built via struct literal (older tests) has a nil breaker and
-	// falls through to the raw round-trip.
-	if c.breaker == nil {
-		return c.roundTrip(method, path, body)
-	}
+	// the breaker (see platform.isForgeDegradation).
 	return c.breaker.Execute(func() ([]byte, http.Header, error) {
 		return c.roundTrip(method, path, body)
 	})

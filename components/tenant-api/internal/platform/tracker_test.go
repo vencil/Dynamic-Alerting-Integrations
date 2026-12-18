@@ -1,5 +1,5 @@
-// Tests for PollingTracker — the shared cache+poll engine that github.Tracker
-// and gitlab.Tracker both wrap. Audit §5 listed PollingTracker as the #1 Go
+// Tests for PollingTracker — the shared cache+poll engine that the GitHub and
+// GitLab PR modes both use. Audit §5 listed PollingTracker as the #1 Go
 // critical-path coverage gap: race conditions or stale-cache bugs hit BOTH
 // providers at once. The provider-specific tracker_test.go files exercise
 // these paths transitively, but this file pins the contract directly.

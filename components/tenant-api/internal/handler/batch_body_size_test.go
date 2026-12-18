@@ -504,9 +504,13 @@ func TestShippedConfigLiteralsMatchTheCode(t *testing.T) {
 		t.Errorf("helm values maxBatchBodyBytes=%d but DefaultMaxBatchBodyBytes=%d — "+
 			"the deployed default and the code have diverged", got, DefaultMaxBatchBodyBytes)
 	}
-	if got := vals.TenantAPI.Server.MaxTenantDocBytes; got != gitops.DefaultTenantDocBytes() {
+	// The compiled-in default, not MaxTenantDocBytes(): helm and the README
+	// document what the binary ships, not whatever TA_MAX_TENANT_DOC_BYTES is
+	// set to in the shell running the tests.
+	defaultDocBytes, _ := gitops.TenantDocBytesFromEnv("")
+	if got := vals.TenantAPI.Server.MaxTenantDocBytes; got != defaultDocBytes {
 		t.Errorf("helm values maxTenantDocBytes=%d but the code's default is %d — "+
-			"the deployed default and the code have diverged", got, gitops.DefaultTenantDocBytes())
+			"the deployed default and the code have diverged", got, defaultDocBytes)
 	}
 
 	// README — BOTH tables. The limits table quotes KiB, the env-var table quotes
@@ -523,7 +527,7 @@ func TestShippedConfigLiteralsMatchTheCode(t *testing.T) {
 		want int64
 	}{
 		{"TA_MAX_BATCH_BODY_BYTES", DefaultMaxBatchBodyBytes},
-		{"TA_MAX_TENANT_DOC_BYTES", gitops.DefaultTenantDocBytes()},
+		{"TA_MAX_TENANT_DOC_BYTES", defaultDocBytes},
 	} {
 		assertReadmeDocumentsBytes(t, string(readme), tc.knob, tc.want)
 	}

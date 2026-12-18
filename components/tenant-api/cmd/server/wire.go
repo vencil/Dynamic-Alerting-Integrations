@@ -144,7 +144,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 			slog.Warn("github token validation failed", "error", err, "note", "PR operations may fail")
 		}
 		slog.Info("github PR write-back mode enabled", "repo", f.GitHubRepo, "base", f.GitHubBase)
-		return ghClient, gh.NewTracker(ghClient, f.ReloadInterval), wm
+		return ghClient, platform.NewPollingTracker(ghClient.ListOpenPRs, "github", f.ReloadInterval), wm
 
 	case handler.WriteModePRGitLab:
 		glToken := os.Getenv("TA_GITLAB_TOKEN")
@@ -165,7 +165,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 			slog.Warn("gitlab token validation failed", "error", err, "note", "MR operations may fail")
 		}
 		slog.Info("gitlab MR write-back mode enabled", "project", f.GitLabProject, "target", f.GitLabBranch)
-		return glClient, gl.NewTracker(glClient, f.ReloadInterval), wm
+		return glClient, platform.NewPollingTracker(glClient.ListOpenPRs, "gitlab", f.ReloadInterval), wm
 
 	case handler.WriteModeDirect:
 		slog.Info("direct write mode (commit-on-write)")
