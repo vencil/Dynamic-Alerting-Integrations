@@ -123,7 +123,7 @@ hadolint 遇到解析不了的設定檔會丟掉整份設定、照預設等級�
 
 跑法：`python3 scripts/tools/lint/check_iac_helm.py`（CI job「Container SAST L2 (Helm)」；本地 on-demand：`pre-commit run iac-helm-sast-check --hook-stage manual --all-files`）。引擎：**單一 kube-linter**（render-then-lint；render 集合由 `render_variants()` 決定＝chart 預設值＋各 `values-*.yaml`＋`RENDER_EXTRA_SHAPES` 列出的其他部署形狀，例如 tenant-api 的 PR 模式，#4734；`ci/` 不在內；每次 render 都以 `RENDER_BASE_VALUES` 的 render 基準檔當第一個 `-f`，其餘 lint 與 `tests/helm` 共用同一份，#4735）+ Mode A 源碼掃描 + wrapper `capabilities.add` 規則。**trivy-config 不採用**（與 kube-linter 對 K8s misconfig 高度重疊、雙引擎會 desync；trivy 仍是既有的 image-CVE scan，不同關注點——**且它在 release 是阻擋的**，見上方 AC 5 勘誤）。
 
-**例外採中央註冊表**（`check_iac_helm.py` 的 `EXEMPTIONS` dict，非 in-chart 註解——`helm template` 會剝掉註解，且集中式給 SecOps 單一稽核面）鍵是 `(chart, check)`（整個 chart）或 `(chart, check, container)`（只豁免 kube-linter 訊息點名的那個容器；#4734 起 tenant-api 用這種）。同一次 render 裡，不同容器犯同一項檢查各算一筆 finding。
+**例外採中央註冊表**（`check_iac_helm.py` 的 `EXEMPTIONS` dict，非 in-chart 註解——`helm template` 會剝掉註解，且集中式給 SecOps 單一稽核面）鍵是 `(chart, check)`（整個 chart）或 `(chart, check, container)`（只豁免 kube-linter 訊息點名的那個容器；#4734 起 tenant-api 用這種）。同一次 render 裡，不同容器犯同一項檢查各算一筆 finding。**沒用到的登記也擋**（[#4941](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4941)）：某 chart 的每個 render 都跑完 lint、卻沒有任何 finding 用到某筆登記，或登記指名的 chart 已不存在，該筆即為過期登記、BLOCK——修法是刪掉它，否則下一次回歸會被它悄悄放行。有 render 或 lint 失敗的 chart 不判過期（沒跑完不等於沒命中）。
 
 **Baseline 截至 2026-05-23**：9 個 chart × values variants，**0 Critical** ✅ / 5 baseline-High（中央豁免）/ 3 INFO。
 

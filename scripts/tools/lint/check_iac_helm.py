@@ -24,6 +24,8 @@ Severity -> action (the unified table is finalised in TRK-314; L2 uses this):
               unset-memory-requirements / capabilities-add (wrapper rule).
               An unregistered HIGH finding BLOCKS (forces a deliberate, audited
               registry entry — same governance as L1's DOCKERFILE_CONTEXTS).
+              A registry entry no finding used BLOCKS too (#4941): stale once
+              every render of its chart was linted, or its chart is gone.
   LOW      -> INFO, non-blocking (every other kube-linter check).
 
 Why a central registry instead of in-chart `# rationale:` comments: `helm
@@ -130,6 +132,11 @@ DANGEROUS_SOURCE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 # tenant-api's main-container exemption swallow its git init containers).
 # CRITICAL is never exemptable here. Adding an entry is a deliberate, reviewable
 # act — the single audit surface for "what privileges has the platform opened".
+# An entry no finding used in a run that rendered every variant of its chart,
+# or one naming a chart that no longer exists, is STALE and BLOCKS (#4941): an
+# exemption the chart outgrew would otherwise silently admit the next
+# regression. It lives here, not in lint-exemptions.toml, because a finding
+# names a chart and container, not a line of a file (lint-policy.md §5).
 EXEMPTIONS: dict[tuple[str, ...], str] = {
     # ("mariadb-instance", "run-as-non-root") was DE-REGISTERED by #1018: the
     # chart now pins pod-level runAsNonRoot + runAsUser/Group 999 (PSS
@@ -377,7 +384,9 @@ def kube_linter_lint(rendered_yaml: str) -> "_lib_engine.Result":
 # ---------------------------------------------------------------------------
 def collect_findings(charts: list[str]) -> dict[str, list[str]]:
     findings: dict[str, list[str]] = {
-        "BLOCK": [], "WARN": [], "INFO": [], "CALLER_ERROR": []}
+        "BLOCK": [], "WARN": [], "INFO": [], "CALLER_ERROR": [], "STALE": []}
+    used: set[tuple[str, ...]] = set()
+    judged: set[str] = set()
 
     # --- Mode A: source text scan (always runs; no engines needed) ---
     for fp in helm_source_files():
@@ -405,6 +414,7 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
 
     for chart_dir in charts:
         cname = chart_name(chart_dir)
+        complete = True
         for values_rel, extra_sets in render_variants(chart_dir):
             variant = variant_label(values_rel, extra_sets)
             render = helm_render(chart_dir, values_rel, extra_sets)
@@ -414,6 +424,7 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
                 findings["CALLER_ERROR"].append(
                     f"{chart_dir} [{variant}] [render] {render.reason}")
                 findings["__caller_error__"] = ["1"]
+                complete = False
                 continue
             rendered = render.data
             lint = kube_linter_lint(rendered)
@@ -421,18 +432,29 @@ def collect_findings(charts: list[str]) -> dict[str, list[str]]:
                 findings["CALLER_ERROR"].append(
                     f"{chart_dir} [{variant}] [engine] {lint.reason}")
                 findings["__caller_error__"] = ["1"]
+                complete = False
                 continue
             seen: set[tuple[str, str, str]] = set()
             for r in lint.data:
                 check = r.get("Check", "?")
                 msg = (r.get("Diagnostic", {}) or {}).get("Message", "")
-                _emit(findings, cname, chart_dir, variant, check, msg, seen)
+                _emit(findings, cname, chart_dir, variant, check, msg, seen, used)
             # wrapper rule: capabilities.add
             for caps in find_capabilities_add(rendered):
                 _emit(findings, cname, chart_dir, variant, "capabilities-add",
-                      f"adds capability: {caps}", seen)
+                      f"adds capability: {caps}", seen, used)
+        if complete:
+            judged.add(cname)
 
+    names = {chart_name(c) for c in charts}
+    for key in stale_exemptions(judged, used, names):
+        findings["STALE"].append(_stale_line(key))
     return findings
+
+
+def _stale_line(key: tuple[str, ...]) -> str:
+    return (f"EXEMPTIONS{key!r} covered no finding — the chart no longer needs it "
+            f"(or is gone): delete the entry so the next regression BLOCKS")
 
 
 _CONTAINER_IN_MESSAGE = re.compile(r'container "([^"]+)"')
@@ -444,16 +466,31 @@ def finding_container(msg: str) -> str:
     return m.group(1) if m else ""
 
 
-def exemption_for(cname: str, check: str, container: str) -> str | None:
-    """The registered rationale for this finding: a container-scoped entry
+def exemption_key(cname: str, check: str, container: str) -> tuple[str, ...] | None:
+    """The EXEMPTIONS key covering this finding: a container-scoped entry
     first, then a chart-wide one; None when it is not exempt."""
     if container and (cname, check, container) in EXEMPTIONS:
-        return EXEMPTIONS[(cname, check, container)]
-    return EXEMPTIONS.get((cname, check))
+        return (cname, check, container)
+    return (cname, check) if (cname, check) in EXEMPTIONS else None
 
 
-def _emit(findings, cname, chart_dir, variant, check, msg, seen):
-    """Classify one finding, apply the exemption registry, route to a bucket."""
+def exemption_for(cname: str, check: str, container: str) -> str | None:
+    """The registered rationale for this finding, or None."""
+    key = exemption_key(cname, check, container)
+    return None if key is None else EXEMPTIONS[key]
+
+
+def stale_exemptions(judged_charts: set[str], used: set[tuple[str, ...]],
+                     all_charts: set[str] | None = None) -> list[tuple[str, ...]]:
+    """EXEMPTIONS keys that covered no finding although every render of their
+    chart was judged, plus (given *all_charts*) keys naming no chart at all."""
+    return sorted(k for k in EXEMPTIONS if k not in used and (
+        k[0] in judged_charts or (all_charts is not None and k[0] not in all_charts)))
+
+
+def _emit(findings, cname, chart_dir, variant, check, msg, seen, used=None):
+    """Classify one finding, apply the exemption registry, route to a bucket.
+    The EXEMPTIONS key that covered it is added to *used*."""
     sev = classify_check(check)
     container = finding_container(msg)
     key = (cname, check, container)
@@ -466,10 +503,12 @@ def _emit(findings, cname, chart_dir, variant, check, msg, seen):
     if sev == "CRITICAL":
         findings["BLOCK"].append(f"{loc} CRITICAL (no escape): {msg[:80]}")
     elif sev == "HIGH":
-        rationale = exemption_for(cname, check, container)
-        if rationale is not None:
+        ekey = exemption_key(cname, check, container)
+        if ekey is not None:
+            if used is not None:
+                used.add(ekey)
             findings["WARN"].append(
-                f"{loc} High — baseline-exempt: {rationale}")
+                f"{loc} High — baseline-exempt: {EXEMPTIONS[ekey]}")
         else:
             findings["BLOCK"].append(
                 f"{loc} High UNREGISTERED — fix it OR register in "
@@ -502,6 +541,7 @@ def main() -> int:
     findings = collect_findings(charts)
     engine_error = findings.pop("__engine_error__", None)
     caller_error = findings.pop("__caller_error__", None)
+    findings["BLOCK"] += findings.pop("STALE")
 
     for action in ("BLOCK", "WARN", "INFO", "CALLER_ERROR"):
         for line in findings[action]:
@@ -541,7 +581,7 @@ def main() -> int:
         f"baseline-High / {n_info} INFO.\n"
         f"   修法：Critical（privileged/hostNetwork/hostPID…）必修無 escape；\n"
         f"   未登記 High → 修掉它，或於 check_iac_helm.py EXEMPTIONS 加 "
-        f"(chart, check): rationale；\n"
+        f"(chart, check): rationale；沒用到的 EXEMPTIONS 條目請刪掉；\n"
         f"   ModeA 危險值（ALLOW_EMPTY/INSECURE）必修；render 失敗請修 chart。\n"
         f"   詳見 epic #448 / TRK-312 與 docs/internal/iac-lint-baseline.md。"
     )
