@@ -51,19 +51,17 @@ It cannot check that these names are actually configured as required checks
 `.github/required-checks.yaml`, and `required-checks-drift.yml` is what
 compares that file with the settings (#3696).
 
-⛔ The biggest thing it does NOT cover, named because it is adjacent enough to
-be mistaken for covered: `run: pytest … || true` on a test leg is the shell
-spelling of `continue-on-error`, achieves exactly the same thing, sits in the
-same decision path, and nothing forbids it ON A ci.yml TEST LEG — the
-existing `|| true` guards are scoped to other workflows
-(`tests/ops/test_guard_defaults_scopes.py`,
-`tests/ops/test_nightly_scan_matrix_drift.py`, and
-`tests/ops/test_secret_scan_gate.py`, which also bans `set +e`, `; exit 0`
-and a trailing `exit 0` on any step whose exit code is load-bearing). It is
-banned in the gate scripts here (see `_EXIT_SWALLOW`) and deliberately not on
-the legs, because `python-tests-run` has a live and legitimate `|| true` on
-its "Install amtool" step (a grep guard followed by an explicit empty-value
-check). Candidate ticket, not a silent omission.
+⛔ The shell spellings of `continue-on-error` (`|| true`, `|| :`, `set +e`,
+`set +o errexit`) are refused on every `run:` step in a decision path,
+local composite actions' steps included, with no exception
+(`swallow_problems`), and such a step must run under a
+shell that keeps errexit (`shell_problems`: unset, `bash` or `sh`). The
+rule lives in `_step_exit_rules.py`, shared with the `kind: job` checks in
+test_required_checks_ssot.py (#4939); what it does NOT see — synonyms of
+`true`, other shapes that end in success, a remote action's steps — is
+listed there. ⚠️ The price: a best-effort teardown (`kind delete cluster
+|| true`) is refused on a leg too, even though the leg is already red by
+then.
 
 ⛔ The anchoring rule has no baseline, so it cannot see a job CHANGING
 anchor. Three moves stay green, each of them a visible edit rather than a
@@ -98,7 +96,8 @@ inputs checked here (`runs-on`, `container`, `shell` and `defaults` are
 asserted, but the runner's own behaviour is not observed), and it says
 nothing about the required checks that are `kind: job` in
 `.github/required-checks.yaml` — those report directly, and
-`tests/ops/test_required_checks_ssot.py` holds their "cannot be skipped" rule.
+`tests/ops/test_required_checks_ssot.py` holds their "cannot be skipped" and
+step rules.
 
 ## How a gate is FOUND (derived, not a list of job ids)
 
@@ -176,6 +175,11 @@ WORKFLOW_DIR = ROOT / ".github/workflows"
 _WPF_SOURCE = ROOT / "scripts/ops/workflow_path_filter.py"
 sys.path.append(str(_WPF_SOURCE.parent))
 import workflow_path_filter as _WPF  # noqa: E402  (scripts/ops, appended above)
+# The step rules shared with test_required_checks_ssot.py's `kind: job` checks.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _step_exit_rules import (  # noqa: E402  (tests/ops, inserted above)
+    EXIT_SWALLOW, resolved_shell, run_steps, shell_problems,
+    step_coe_problems, strip_comments, swallow_problems, swallow_tokens)
 
 BASH = shutil.which("bash")
 # ⛔ Per-test, never `pytestmark`: everything except the three bash-backed
@@ -356,16 +360,6 @@ class Gate:
         return f"{self.workflow}::{self.job_id}"
 
 
-def _resolved_shell(workflow: dict, job: dict, step: dict) -> str | None:
-    """step > job `defaults.run` > workflow `defaults.run` > unspecified."""
-    for holder in (step,
-                   (job.get("defaults") or {}).get("run") or {},
-                   (workflow.get("defaults") or {}).get("run") or {}):
-        if "shell" in holder:
-            return str(holder["shell"])
-    return None
-
-
 def _gates(path: Path) -> tuple[Gate, ...]:
     """Every aggregate gate in one workflow, derived from `env:` bindings."""
     gates: list[Gate] = []
@@ -385,7 +379,7 @@ def _gates(path: Path) -> tuple[Gate, ...]:
                 "earlier one already decided. Merge them, or model the "
                 "sequence.")
         index, step, bindings = hits[0]
-        shell = _resolved_shell(_load(path), job, step)
+        shell = resolved_shell(_load(path), job, step)
         if shell not in _SHELL_ARGV:
             raise AssertionError(
                 f"{path.name}::{job_id} resolves to `shell: {shell!r}`. This "
@@ -1413,22 +1407,6 @@ _IDENT = re.compile(r"[A-Za-z_]\w*")
 # Command substitution, excluding `$((`. A gate that shells out can read
 # anything the runner exported without naming it in `env:` at all.
 _COMMAND_SUB = re.compile(r"\$\((?!\()|`")
-# ⛔ The shell spellings of `continue-on-error`. Enforced on the GATE SCRIPT
-# only, and the narrowness is deliberate rather than lazy: `python-tests-run`
-# has a live, legitimate `|| true` on its "Install amtool" step (grep guard +
-# explicit empty check; the mtail one retired in #1278 D1), so the same
-# rule applied across the decision path would red an existing best-effort
-# install. Narrowing it to "steps that run tests" was tried twice and
-# failed both times — `pytest tests/` resolves to no
-# tracked file, so the obvious predicate excludes every leg whose primary
-# test step names a directory. A gate job has no best-effort work by
-# construction, so the rule is exact there and the leg half is recorded as a
-# gap instead of shipped as a guess. → the `|| true` entry in the module
-# docstring's gap list.
-_EXIT_SWALLOW = re.compile(r"\|\|\s*(?:true|:)(?=\s|$|;|&)"
-    r"|(?m:^\s*set\s+\+[a-z]*e)"
-    r"|(?m:^\s*set\s+\+o\s+errexit)")
-
 # Shell keywords carry no external state; they are not commands to allowlist.
 _SHELL_KEYWORDS = frozenset({
     "if", "then", "elif", "else", "fi", "for", "in", "do", "done", "while",
@@ -1463,35 +1441,6 @@ _TEST_OPERATORS = re.compile(r"(?<![\w-])(-[A-Za-z]{1,2})(?![\w-])")
 # target is a file descriptor or a word, and the only word a verdict has any
 # business naming is one of its own modelled bindings.
 _REDIRECT = re.compile(r"(?:^|[\s;&|])\d*(?:<<?|>>?)\s*(\S+)")
-def _strip_comments(script: str) -> str:
-    """Drop bash comments — and ONLY bash comments.
-
-    ⛔ This was `re.sub(r"(?m)#.*$", "", script)`, which also eats a `#` inside
-    a quoted string. bash does not. One extra character in an existing echo —
-    `echo "… #"; if printenv CI; then :; fi` — blinded BOTH scanners that run
-    on the stripped text (`_TEST_OPERATORS` and `_command_words`) and put
-    every rejected spelling back on the table: `[ -v CI ]`, `printenv`, the
-    file tests. The command accept-set was introduced as the answer to "the
-    ways to reach runner state have no last member"; it was bypassable with
-    one character. Quote state is tracked here rather than pattern-matched,
-    because that is the thing the previous version guessed at.
-    """
-    out, quote = [], ""
-    for line in script.splitlines(keepends=True):
-        kept = []
-        for index, char in enumerate(line):
-            if quote:
-                if char == quote and (index == 0 or line[index - 1] != "\\"):
-                    quote = ""
-            elif char in "\"'":
-                quote = char
-            elif char == "#" and (not kept or kept[-1].isspace()):
-                break
-            kept.append(char)
-        out.append("".join(kept))
-        if not line.endswith("\\\n"):
-            quote = ""
-    return "".join(out)
 _FRAGMENT = re.compile(r"\|\||&&|[;|&]|\n")
 
 
@@ -1508,7 +1457,7 @@ def _gate_script_problems(script: str, bound: set[str],
     reason, as `_matrix_violations` and `_unwatched_ledger_problems`.
     """
     problems: list[str] = []
-    stripped = _strip_comments(script)
+    stripped = strip_comments(script)
 
     redirects = sorted({
         target for target in _REDIRECT.findall(script)
@@ -1551,7 +1500,8 @@ def _gate_script_problems(script: str, bound: set[str],
             "to reach runner state has no last member; the set of commands a "
             "verdict needs does.")
 
-    swallowed = _EXIT_SWALLOW.findall(script)
+    # Continuations joined: `set \` + newline + `+e` is `set +e` to bash.
+    swallowed = swallow_tokens(script)
     if swallowed:
         problems.append(
             f"{label}: the gate script swallows an exit status ({swallowed}). "
@@ -1602,7 +1552,7 @@ def _command_words(script: str) -> set[str]:
     holes happened.
     """
     words: set[str] = set()
-    for fragment in _FRAGMENT.split(_strip_comments(script)):
+    for fragment in _FRAGMENT.split(strip_comments(script)):
         tokens = fragment.split()
         # ⛔ `for X in …` and `while …` are NOT the same shape, and treating
         # them as one skipped a whole fragment: `while printenv CI; do exit 0;
@@ -1945,13 +1895,9 @@ def test_nothing_in_a_gate_decision_path_may_continue_on_error() -> None:
                     f"{gate.workflow}::{job_id} (decision path of {gate}) sets "
                     f"job-level `continue-on-error: "
                     f"{job['continue-on-error']!r}`")
-            for step in (job.get("steps") or []):
-                if "continue-on-error" in step:
-                    problems.append(
-                        f"{gate.workflow}::{job_id} step "
-                        f"{step.get('name', step.get('uses'))!r} (decision "
-                        f"path of {gate}) sets `continue-on-error: "
-                        f"{step['continue-on-error']!r}`")
+            problems += step_coe_problems(
+                job.get("steps") or [],
+                f"{gate.workflow}::{job_id} (decision path of {gate})")
     assert not problems, "\n  ".join([""] + problems)
 
     # Anti-vacuity, scoped to what this assertion is actually about: every
@@ -1962,6 +1908,40 @@ def test_nothing_in_a_gate_decision_path_may_continue_on_error() -> None:
     assert not missing, (
         f"{sorted(missing)} never entered any gate's decision path, so this "
         "assertion never looked at them.")
+
+
+def test_no_step_in_a_gate_decision_path_swallows_an_exit_status() -> None:
+    """The shell half of the `continue-on-error` ban above, on the legs.
+
+    The gate itself is not looked at here: `_gate_script_problems` bans the
+    same spellings there with no exception at all.
+    """
+    problems: list[str] = []
+    examined: set[tuple[str, str]] = set()
+    read = 0
+    for gate in _gates_or_fail():
+        workflow = _load(_workflow_of(gate))
+        jobs = workflow["jobs"]
+        for job_id in sorted(_decision_path(jobs, gate)):
+            if (gate.workflow, job_id) in examined:
+                continue
+            examined.add((gate.workflow, job_id))
+            scripts, missing = run_steps(
+                jobs[job_id].get("steps") or [], f"{gate.workflow}::{job_id}",
+                set(), resolved_shell(workflow, jobs[job_id], {}))
+            problems += missing
+            read += len(scripts)
+            for label, script, shell in scripts:
+                problems += swallow_problems(script, label)
+                problems += shell_problems(shell, label)
+    assert not problems, "\n  ".join([""] + problems)
+    assert read, "no `run:` step was read in any decision path"
+
+    legs = {(gate.workflow, job_id) for gate in _gates_or_fail()
+            for _name, job_id in gate.bindings.legs}
+    assert legs and legs <= examined, (
+        f"{sorted(legs - examined)} were never examined, so this assertion "
+        "says nothing about them.")
 
 
 @needs_bash
@@ -2580,7 +2560,7 @@ def test_a_script_that_never_ran_is_not_mistaken_for_a_verdict(
 # ⚠️ STILL UNCONTROLLED, stated rather than left to be discovered. The
 # fail-closed REFUSAL clauses can each be made permissive with the suite
 # green: the multi-step and unknown-shell raises in `_gates`,
-# `_resolved_shell`, and the `_TICKET` pattern's shape. (The `_MENTIONS_NEEDS`
+# `resolved_shell`, and the `_TICKET` pattern's shape. (The `_MENTIONS_NEEDS`
 # raise IS controlled, by
 # `test_an_unparsable_needs_binding_refuses_rather_than_absorbs` and
 # `test_a_gate_that_binds_a_job_output_is_refused`.) A refusal that stops
@@ -2633,6 +2613,8 @@ def test_the_environment_differential_can_actually_fail(tmp_path: Path) -> None:
 # (script, must the script-level checks reject it?) — the enumeration layers
 # that four consecutive rounds of review each defeated, each with an input.
 _SCRIPT_SAMPLES = (
+    ('echo ok # why\nif printenv CI; then exit 0; fi\n', True,
+     "a comment must not hide the next line's command"),
     ('if [ -v CI ]; then exit 0; fi\n', True, "test operator reads env"),
     ('if [ -d /home/runner/work ]; then exit 0; fi\n', True, "file test"),
     ('if [ "${0#/home/runner}" != "$0" ]; then exit 0; fi\n', True, "$0"),
@@ -2651,6 +2633,9 @@ _SCRIPT_SAMPLES = (
     ('echo "x #"; if printenv CI; then exit 0; fi\n', True,
      "a # inside quotes used to blind the comment-stripping scanners"),
     ('echo "x #"; [ -v CI ] && exit 0\n', True, "same, hiding an operator"),
+    ("echo $'x' # note \\\nif printenv CI; then exit 0; fi\n", True,
+     "a comment's trailing backslash does not join the next line, ANSI-C "
+     "quote or not (#4952 review)"),
     ('if : 2>/dev/null < /home/runner/.bashrc; then exit 0; fi\n', True,
      "redirection probes the filesystem with no $, command or operator"),
     ('echo hi > /tmp/zq\n', True, "redirect to a literal path"),
@@ -2675,7 +2660,7 @@ def test_the_script_level_checks_reject_what_defeated_them(
         tmp_path: Path) -> None:
     """Both directions over every spelling that has ever got through.
 
-    ⛔ `_TEST_OPERATORS`, `_command_words`, `_COMMAND_SUB`, `_EXIT_SWALLOW` and
+    ⛔ `_TEST_OPERATORS`, `_command_words`, `_COMMAND_SUB`, `EXIT_SWALLOW` and
     the `$0` half of `_shell_reads` appeared ZERO times below the
     negative-controls divider. Each could be made to never match with the
     whole suite green — including the `0-9` in `_shell_reads`, added one

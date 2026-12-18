@@ -1,0 +1,16 @@
+{
+  "description": "Names of the browser APIs that send a request to a URL: the single list read by tools/portal/tests/network-calls-only-in-api-fetch.test.ts (no bundled portal file but apiFetch may name any of them) and tests/shared/test_portal_third_party_origins.py (an absolute URL given as the first argument of one whose url_first_argument is true must be on the allowlist; the others take their URL elsewhere, xhr.open() or an RTCPeerConnection's iceServers, which that scan does not read). Written by hand: no machine-readable source says which APIs send a request (#4907). governed_by is the CSP directive the browser checks the request against.",
+  "names": [
+    {"name": "fetch", "governed_by": "connect-src", "url_first_argument": true},
+    {"name": "fetchLater", "governed_by": "connect-src", "url_first_argument": true},
+    {"name": "XMLHttpRequest", "governed_by": "connect-src", "url_first_argument": false},
+    {"name": "EventSource", "governed_by": "connect-src", "url_first_argument": true},
+    {"name": "WebSocket", "governed_by": "connect-src", "url_first_argument": true},
+    {"name": "WebTransport", "governed_by": "connect-src", "url_first_argument": true},
+    {"name": "sendBeacon", "governed_by": "connect-src", "url_first_argument": true},
+    {"name": "RTCPeerConnection", "governed_by": "webrtc", "url_first_argument": false},
+    {"name": "Worker", "governed_by": "worker-src", "url_first_argument": true},
+    {"name": "SharedWorker", "governed_by": "worker-src", "url_first_argument": true},
+    {"name": "importScripts", "governed_by": "script-src", "url_first_argument": true}
+  ]
+}

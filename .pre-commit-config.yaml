@@ -134,8 +134,8 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_iac_vibe_rules.py --ci
         language: python
         pass_filenames: false
-        files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$'
-        additional_dependencies: ['pathspec', 'cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
+        files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|lint/_lint_exemptions|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$|^lint-exemptions\.toml$'
+        additional_dependencies: ['pathspec']
 
       # --- Container/k8s IaC SAST Layer 2 (#448 / TRK-312) ---
       # Helm template security: `helm template <chart> | kube-linter` (Mode B)
@@ -167,13 +167,11 @@ repos:
       # diff-only (lint-policy.md §3). Complements #445 trufflehog (entropy);
       # this catches the YAML *shape* regardless of entropy. Ships at 0 (every
       # current match is whitelisted: empty / ${VAR} / {{ .Values }} /
-      # placeholder / bool / duration / k8s-ref). Bypass via PR body.
+      # placeholder / bool / duration / k8s-ref). Exemptions: lint-exemptions.toml.
       - id: helm-values-secrets-check
         name: "Container SAST L3: Helm values secret-shape (diff-only)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_helm_values_secrets.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         # Any helm YAML (values + ALL templates incl ConfigMaps + top-level
         # overlays) + raw k8s/ manifests — the wrapper scopes precisely; this
@@ -220,7 +218,7 @@ repos:
       # second case study is envBool (#1599 / #1624): a homegrown truthy switch
       # that made a typo byte-identical to a deliberate opt-out on three
       # authorization/audit switches. This keeps that shape from coming back.
-      # (b) class per lint-policy.md: diff-only scan, PR-body bypass tag.
+      # (b) class per lint-policy.md: diff-only scan, exemptions in lint-exemptions.toml.
       # ⚠️ Narrow by construction — it matches two single-line shapes, not every
       # possible hand-rolled parser; ADR-034 records that limit rather than
       # claiming the rule is now mechanically guaranteed. Baseline at
@@ -230,8 +228,6 @@ repos:
         name: "ADR-034: forbid hand-rolled env-to-bool parsers in Go"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_env_bool_parsers.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         files: '\.go$'
         # Vendored upstream gopkg.in/yaml.v3 (#2681) is not this repo's code: it
         # must stay byte-identical to go.yaml.in/yaml/v3 v3.0.5 + one pinned hunk
@@ -286,6 +282,10 @@ repos:
         name: "lint-exemptions.toml: every entry names a consuming lint, a tracked file and text still in it (#4887)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_lint_exemptions.py --ci
         language: python
+        # The checker imports each consuming lint to ask in_exemption_scope, so
+        # it needs what those modules import at the top: pyyaml for
+        # check_threshold_reachability.py (#4941).
+        additional_dependencies: ['pyyaml']
         pass_filenames: false
         # An entry goes stale when ITS file is edited, renamed or deleted, or
         # when a lint stops consuming the name — none of which a path regex on
@@ -296,8 +296,6 @@ repos:
         name: "Guard: no ad-hoc _*.bat / _*.ps1 outside scripts/ops/"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ad_hoc_git_scripts.py
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: \.(?i:bat|ps1|cmd)$
 
@@ -305,8 +303,6 @@ repos:
         name: "Guard: scripts/ops/*.bat must be ASCII + CRLF + no-BOM (pitfall #45)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_bat_ascii_purity.py
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: true
         files: ^scripts/ops/.*\.(?i:bat)$
 
@@ -608,16 +604,13 @@ repos:
 
       # #4292 / #4404: no rule's suppressions may rise against the diff base
       # (stops `--suppress-rule` from absorbing new reports); renames map to
-      # their old key. More reports of a rule under disable directives than
-      # the base (or a new reason) also fail, unless the PR body ($PR_BODY)
-      # carries that rule's `bypass-lint:` name from ratchet-rules.json
-      # (lint-policy §4; #4435).
+      # their old key. Every report a disable directive exempts must match
+      # tools/portal/eslint-directive-baseline.json exactly (both ways;
+      # `make eslint-suppressions` rewrites it) — #4887; no PR-body bypass.
       - id: eslint-suppressions-diff
         name: Portal ESLint suppressions never rise against the diff base
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_eslint_suppressions.py
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(tools/portal/(?!node_modules/|tests/).*\.([cm]?jsx?|[cm]?tsx?|json)|scripts/tools/lint/check_eslint_suppressions\.py)$
 
@@ -700,19 +693,16 @@ repos:
         name: Repo name guard (no vibe-k8s-lab in GitHub URLs)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
-        files: \.(md|yaml|yml|py|jsx|html|json)$
+        # = check_repo_name.SCAN_EXTENSIONS, so a change it would scan runs it.
+        files: \.(md|yaml|yml|py|jsx|html|json|toml|cfg|ini|sh|bash)$
 
       - id: codename-leak-check
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser;
         # pyyaml reads the tool registry's published text (#4850)
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0',
-                                  'pyyaml']
+        additional_dependencies: ['pyyaml']
         pass_filenames: false
         # Re-run only when a file the script scans changes, so unrelated
         # commits don't pay the cost (the portal parse starts node). The
@@ -895,7 +885,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_lint_toolchain_fit.py --ci
         language: python
         pass_filenames: false
-        files: ^scripts/tools/lint/.*\.py$
+        files: ^(scripts/tools/lint/.*\.py|lint-exemptions\.toml)$
 
       - id: doc-links-check
         name: Documentation link validation
@@ -1064,7 +1054,7 @@ repos:
         # Every .py under scripts/tools, not only the shipped ones: whether a
         # file ships is computed from the imports of the others, so the commit
         # that makes a file ship may touch only its importer.
-        files: ^(components/da-tools/app/entrypoint\.py|scripts/tools/.*\.py)$
+        files: ^(components/da-tools/app/entrypoint\.py|scripts/tools/.*\.py|lint-exemptions\.toml)$
 
       - id: cli-coverage-check
         name: CLI command coverage (cheat-sheet ↔ cli-reference ↔ component README ↔ COMMAND_MAP)
@@ -1100,7 +1090,7 @@ repos:
         # The lint itself is in scope: editing its `_EXEMPT` registry must re-run
         # the reachability + dead-exemption self-check, else a dead exemption could
         # be added by a commit touching nothing else and the hook would stay silent.
-        files: ^(Makefile|scripts/tools/dx/.*\.py|scripts/tools/lint/check_makefile_targets\.py|\.pre-commit-config\.yaml)$
+        files: ^(Makefile|scripts/tools/dx/.*\.py|scripts/tools/lint/(check_makefile_targets|_lint_exemptions)\.py|lint-exemptions\.toml|\.pre-commit-config\.yaml)$
 
       # --- v2.7.0 Harness Audit: 啟用原本未掛入的防守工具 ---
       - id: bilingual-content-check
@@ -1247,10 +1237,8 @@ repos:
         name: Codename gate Layer 2 (glossary-driven, internal-leak blocking)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser;
         # pyyaml reads the tool registry's published text (#4850)
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0',
-                                  'pyyaml']
+        additional_dependencies: ['pyyaml']
         pass_filenames: false
         # The script scans Layer 1's scope (#4402, #4457): the same files:
         # and exclude: as codename-leak-check; both are held equal to the
@@ -1796,8 +1784,6 @@ repos:
         name: Detect TBD/TODO placeholders in CHANGELOG (Self-review Gap A.c)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_changelog_no_tbd.py --ci
         language: python
-        # parse_bypass_tag (#4442) reads the PR body with a CommonMark parser
-        additional_dependencies: ['cmarkgfm==2025.10.22', 'cffi==2.1.1', 'pycparser==3.0']
         pass_filenames: false
         files: ^(CHANGELOG\.md|CHANGELOG-archive\.md|changelog\.d/.*\.md)$
         # Auto-stage, FATAL on findings (default for new lints when
@@ -1914,7 +1900,7 @@ repos:
         # `migrate_rule` and six more `_lib_*` modules — loaded on every run via
         # onboard_platform / scaffold_tenant / check_confd_schema — joined this
         # list: all seven were read by the gate and none fired it.
-        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|helm/threshold-exporter/values\.yaml|environments/[^/]+/threshold-exporter\.yaml|(.*/)?(?i:_defaults[^/]*\.ya?ml)|scripts/tools/ops/(scaffold_tenant|_rule_packs_generated|_observed_map_lib|_init_confd_content|_registry_lib|onboard_platform|migrate_rule|guard_dispatch)\.py|scripts/tools/_lib_(atomic_write|compat|confd|confedit|constants|consumer_read|engine|exitcodes|godispatch|i18n|io|kubectl|label|output|parse_cache|parse_tree|paths|prometheus|prompt|python|validation|write_check|yaml_strict)\.py|scripts/ops/(guard_defaults_scopes\.py|with_da_binaries\.sh)|scripts/tools/lint/check_(threshold_reachability|confd_schema)\.py|docs/schemas/platform-defaults\.schema\.json|components/threshold-exporter/app/.*)$
+        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|helm/threshold-exporter/values\.yaml|environments/[^/]+/threshold-exporter\.yaml|(.*/)?(?i:_defaults[^/]*\.ya?ml)|scripts/tools/ops/(scaffold_tenant|_rule_packs_generated|_observed_map_lib|_init_confd_content|_registry_lib|onboard_platform|migrate_rule|guard_dispatch)\.py|scripts/tools/_lib_(atomic_write|compat|confd|confedit|constants|consumer_read|engine|exitcodes|godispatch|i18n|io|kubectl|label|metric_sources|output|parse_cache|parse_tree|paths|prometheus|prompt|python|validation|write_check|yaml_strict)\.py|scripts/ops/(guard_defaults_scopes\.py|with_da_binaries\.sh)|scripts/tools/lint/(check_(threshold_reachability|confd_schema)|_lint_exemptions)\.py|lint-exemptions\.toml|docs/schemas/platform-defaults\.schema\.json|components/threshold-exporter/app/.*)$
 
       - id: threshold-registry-check
         name: "threshold registry SoT — schema + fixed point + generated-surface freshness + prose membership (TRK-339 WS1a / #1200)"
@@ -2413,14 +2399,14 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_unpinned_deps.py --ci
         language: python
         pass_filenames: false
-        files: ^(\.github/workflows/.*\.ya?ml|\.github/actions/[^/]+/action\.ya?ml|Makefile|\.devcontainer/devcontainer\.json|(.*/)?Dockerfile|requirements/ci-constraints\.txt|scripts/tools/lint/check_unpinned_deps\.py)$
+        files: ^(\.github/workflows/.*\.ya?ml|\.github/actions/[^/]+/action\.ya?ml|Makefile|\.devcontainer/devcontainer\.json|(.*/)?Dockerfile|requirements/ci-constraints\.txt|scripts/tools/lint/(check_unpinned_deps|_lint_exemptions)\.py|lint-exemptions\.toml)$
         # #1158 root-solve: `pip install <pkg>` / `go install <mod>@latest`
         # with no version tracks *latest* on every CI run — the schemathesis
         # `filter_too_much` seed-flake was one instance of ~24. CI Python deps
         # are pinned in requirements/ci-constraints.txt (applied via pip -c);
         # go tools are pinned to an explicit @version. This gate blocks a NEW
         # unpinned install from silently reintroducing the drift. Exceptions
-        # are the BASELINE_ALLOWLIST in the script (a short, justified list).
+        # are lint-exemptions.toml entries for lint unpinned-deps (#4941).
 
   # --- GHA workflow linter (actionlint; #1021 follow-up) ---
   # Hybrid policy (lint-policy / iac-lint-baseline): official OSS engine via

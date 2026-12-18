@@ -149,6 +149,7 @@ groups:
         labels:
           severity: critical
           maintenance: page
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "PostgreSQL instance {{ $labels.instance }} is DOWN"
@@ -172,6 +173,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "pg_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -199,6 +201,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "pg_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -225,6 +228,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "pg_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -252,6 +256,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "pg_replication_lag"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -285,6 +290,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "Deadlocks detected on {{ $labels.tenant }}"
@@ -307,6 +313,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "High rollback ratio on {{ $labels.tenant }}"
@@ -328,6 +335,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.instance }} restarted recently"

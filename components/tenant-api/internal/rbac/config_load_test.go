@@ -69,6 +69,11 @@ var invalidConfigTable = []struct {
 	{"tenant pattern: empty entry", tenantPatternYAML(`""`), "invalid tenant pattern"},
 	{"tenant pattern: whitespace-only entry", tenantPatternYAML(`"   "`), "invalid tenant pattern"},
 	{"tenant pattern: one bad entry among good ones", tenantPatternYAML(`"db-a-*", "**"`), "invalid tenant pattern"},
+	// A literal "*" metadata value (#962): environments / domains are
+	// exact-match, so "*" is a silently-dead restriction, and it would
+	// collide with /me's ["*"] = "no restriction" wire value.
+	{"environments: literal star", "groups:\n  - name: r\n    tenants: [\"*\"]\n    environments: [production, \"*\"]\n    permissions: [read]\n", `environments contains "*"`},
+	{"domains: literal star", "groups:\n  - name: r\n    tenants: [\"*\"]\n    domains: [\"*\"]\n    permissions: [read]\n", `domains contains "*"`},
 	// Unparseable YAML.
 	{"malformed YAML", "{{not valid yaml", ""},
 	// parse-tree's verdict (ADR-036 §7 step 7, #3206): yaml.v3 alone reads

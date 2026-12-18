@@ -29,6 +29,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 REPO = Path(__file__).resolve().parents[2]
 RENOVATE_JSON = REPO / "renovate.json"
@@ -499,6 +500,86 @@ _EMULATED_MATCHERS = {
     # the cases below are about rules that do not look at it).
     "matchFileNames",
 }
+
+
+# Renovate's `docker` versioning, ported from
+# lib/modules/versioning/docker/index.ts (`_parse`): an optional leading `v` is
+# dropped, the text up to the first `-` must be `\d+(.\d+)*\w*`, and a 7-40
+# char hex string that is not all digits is a commit hash, not a version.
+_DOCKER_VERSION = re.compile(r"\d+(?:\.\d+)*\w*")
+_COMMIT_HASH = re.compile(r"[a-f0-9]{7,40}")
+
+
+def _docker_versioning_parses(tag: str) -> bool:
+    if not tag or (_COMMIT_HASH.fullmatch(tag) and not tag.isdigit()):
+        return False
+    return bool(_DOCKER_VERSION.fullmatch(re.sub(r"^v", "", tag).split("-")[0]))
+
+
+def _regex_versioning_parses(template: str, tag: str) -> bool:
+    m = _py_regex(template[len("regex:"):]).match(tag)
+    return bool(m) and {"major", "minor", "patch"} <= {k for k, v in m.groupdict().items() if v}
+
+
+# Floating tags pinned on purpose: Renovate keeps only their digest fresh, and
+# no tag update is wanted. Each entry names the tag it expects, so a re-pin to a
+# versioned tag makes the entry stale (and this test says so).
+_DIGEST_ONLY_TAGS = {
+    # distroless publishes no versioned python3 tags; `nonroot` is the line.
+    "gcr.io/distroless/python3-debian13": "nonroot",
+}
+
+
+def test_every_image_tag_parses_under_its_versioning():
+    """A tag the effective versioning cannot parse is skipped by Renovate with no
+    warning: the dep keeps getting digest refreshes and never a tag update.
+    Envoy sat on distroless-v1.38.0 nine patches behind that way (#1243): docker
+    versioning reads `distroless-v1.38.0` as no version at all."""
+    cfg = _load_config()
+    bad, used_floating = [], set()
+    for mgr in _image_managers(cfg):
+        for dep in _extract(mgr):
+            name, tag = dep["depName"], dep.get("currentValue", "")
+            got = _resolve(cfg, manager="custom.regex", dep=name, datasource="docker",
+                           update="patch", file=dep["file"])
+            versioning = got.get("versioning") or mgr.get("versioningTemplate", "")
+            if _DIGEST_ONLY_TAGS.get(name) == tag:
+                used_floating.add(name)
+                continue
+            if versioning == "docker":
+                ok = _docker_versioning_parses(tag)
+            elif versioning.startswith("regex:"):
+                ok = _regex_versioning_parses(versioning, tag)
+            else:
+                ok = False
+            if not ok:
+                bad.append(f"{dep['file']}: {name}:{tag} under {versioning or 'no versioning'}")
+    assert not bad, (
+        "Renovate cannot version these tags, so it will never propose a tag update for them; "
+        "give the dep a regex versioning in packageRules, or list a floating tag in "
+        f"_DIGEST_ONLY_TAGS:\n  " + "\n  ".join(bad))
+    assert used_floating == set(_DIGEST_ONLY_TAGS), (
+        f"stale _DIGEST_ONLY_TAGS entries (no dep carries that tag any more): "
+        f"{sorted(set(_DIGEST_ONLY_TAGS) - used_floating)}")
+
+
+@pytest.mark.parametrize("tag,ok", [
+    ("distroless-v1.38.0", False), ("1.38.0", True), ("v2.56.1", True),
+    ("0.64.0-distroless-libc", True), ("nonroot", False), ("abcdef1", False), ("1234567", True),
+])
+def test_the_docker_versioning_port_agrees_with_renovate(tag, ok):
+    """Measured against renovate 43.288.0's docker versioning `isValid`."""
+    assert _docker_versioning_parses(tag) is ok
+
+
+def test_envoy_versioning_takes_only_the_distroless_line():
+    cfg = _load_config()
+    v = _resolve(cfg, manager="custom.regex", dep="envoyproxy/envoy", datasource="docker",
+                 update="patch").get("versioning", "")
+    assert v.startswith("regex:"), v
+    assert _regex_versioning_parses(v, "distroless-v1.38.9")
+    for other in ("v1.38.9", "distroless-dev", "distroless-v1.38.9-dev", "dev-abc"):
+        assert not _regex_versioning_parses(v, other), other
 
 
 def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,

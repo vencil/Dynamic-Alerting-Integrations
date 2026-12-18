@@ -49,7 +49,7 @@ import tsParser from '@typescript-eslint/parser';
 import eslintComments from '@eslint-community/eslint-plugin-eslint-comments';
 import da, { loadRatchetRules } from './eslint-rules/index.js';
 
-const ratchet = Object.fromEntries(Object.keys(loadRatchetRules()).map((r) => [r, 'error']));
+const ratchet = Object.fromEntries(loadRatchetRules().map((r) => [r, 'error']));
 
 const NO_CONFIRM = 'Use useConfirm() from _common/shell/shell-context.js, not the browser confirm() dialog.';
 

@@ -223,6 +223,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "ClickHouse query rate exceeds threshold"
@@ -249,6 +250,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           metric_group: "clickhouse_active_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -276,6 +278,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           metric_group: "clickhouse_active_connections"
           tenant: "{{ $labels.tenant }}"
         annotations:
@@ -303,6 +306,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "ClickHouse max part count per partition exceeds threshold (merge pressure)"
@@ -329,6 +333,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "ClickHouse replication queue size exceeds threshold"
@@ -363,6 +368,7 @@ groups:
         labels:
           severity: warning
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "ClickHouse failed query rate > 10/s"
@@ -382,6 +388,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "ClickHouse refusing connections on {{ $labels.tenant }}"
@@ -402,6 +409,7 @@ groups:
         labels:
           severity: critical
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "ClickHouse rejecting inserts on {{ $labels.tenant }}"
@@ -442,6 +450,7 @@ groups:
         labels:
           severity: info
           maintenance: mute
+          alert_source: tenant
           tenant: "{{ $labels.tenant }}"
         annotations:
           summary: "{{ $labels.key }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent"

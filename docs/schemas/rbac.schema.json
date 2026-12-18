@@ -41,14 +41,14 @@
         "environments": {
           "type": ["array", "null"],
           "title": "Environments",
-          "description": "Empty / absent = all environments.",
-          "items": { "type": "string", "minLength": 1 }
+          "description": "Empty / absent = all environments. A literal \"*\" is rejected (#962): values are exact-match, so \"all\" is spelled by omitting the field.",
+          "items": { "type": "string", "minLength": 1, "not": { "const": "*" } }
         },
         "domains": {
           "type": ["array", "null"],
           "title": "Domains",
-          "description": "Empty / absent = all domains.",
-          "items": { "type": "string", "minLength": 1 }
+          "description": "Empty / absent = all domains. A literal \"*\" is rejected (#962): values are exact-match, so \"all\" is spelled by omitting the field.",
+          "items": { "type": "string", "minLength": 1, "not": { "const": "*" } }
         },
         "org-scope": {
           "type": ["string", "null"],

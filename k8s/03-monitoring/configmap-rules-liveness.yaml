@@ -77,26 +77,26 @@ data:
     n    or label_replace(jvm_memory_used_bytes{job=\\\"tenant-exporters\\\"}, \\\"\
     pack\\\", \\\"jvm\\\", \\\"\\\", \\\"\\\")\\n    or label_replace(nginx_up{job=\\\
     \"tenant-exporters\\\"}, \\\"pack\\\", \\\"nginx\\\", \\\"\\\", \\\"\\\")\\n \
-    \ )\\n)\\n\"\n    for: 3m\n    labels:\n      maintenance: page\n      severity:\
-    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ 'No {{ $labels.pack }} exporter of tenant {{ $labels.tenant }} has answered\
-    \ a scrape under job=\"tenant-exporters\" for 3m (its presence metric is absent;\
-    \ other exporter kinds of the tenant may still be up). Either the exporter pod\
-    \ is down (up=0, Service alive) or the tenant''s scrape target was removed (series\
-    \ absent). If the tenant no longer runs {{ $labels.pack }}, remove it from _expected_exporters;\
-    \ if the tenant was de-provisioned, remove its conf.d entry too (otherwise this\
-    \ is a stale-config false positive).{{ with $labels.da_cluster }} This alert carries\
-    \ da_cluster={{ . }}. For a kind declared per cluster ({{ $labels.pack }}@{{ .\
-    \ }} in _expected_exporters) that is the declared cluster no exporter answers\
-    \ from; the kind may be healthy in the tenant''s other clusters. If {{ . }} is\
-    \ not a cluster the tenant runs in (a misspelt cluster id, or a cluster it left),\
-    \ correct or remove that entry. For a kind declared alone the label only names\
-    \ the Prometheus the declaration came through: no cluster has one answering.{{\
-    \ end }}'\n      description_zh: 租戶 {{ $labels.tenant }} 沒有任何 {{ $labels.pack\
-    \ }} exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的 exporter\
-    \ 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除 (series\
-    \ 缺席)。若租戶已不再使用 {{ $labels.pack }}，請從 _expected_exporters 移除；若租戶已退租，請確認 conf.d\
-    \ 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。{{ with $labels.da_cluster }}本告警帶 da_cluster={{\
+    \ )\\n)\\n\"\n    for: 3m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ page\n      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'No {{ $labels.pack }} exporter of tenant {{ $labels.tenant\
+    \ }} has answered a scrape under job=\"tenant-exporters\" for 3m (its presence\
+    \ metric is absent; other exporter kinds of the tenant may still be up). Either\
+    \ the exporter pod is down (up=0, Service alive) or the tenant''s scrape target\
+    \ was removed (series absent). If the tenant no longer runs {{ $labels.pack }},\
+    \ remove it from _expected_exporters; if the tenant was de-provisioned, remove\
+    \ its conf.d entry too (otherwise this is a stale-config false positive).{{ with\
+    \ $labels.da_cluster }} This alert carries da_cluster={{ . }}. For a kind declared\
+    \ per cluster ({{ $labels.pack }}@{{ . }} in _expected_exporters) that is the\
+    \ declared cluster no exporter answers from; the kind may be healthy in the tenant''s\
+    \ other clusters. If {{ . }} is not a cluster the tenant runs in (a misspelt cluster\
+    \ id, or a cluster it left), correct or remove that entry. For a kind declared\
+    \ alone the label only names the Prometheus the declaration came through: no cluster\
+    \ has one answering.{{ end }}'\n      description_zh: 租戶 {{ $labels.tenant }}\
+    \ 沒有任何 {{ $labels.pack }} exporter 在 3 分鐘內於 job=\"tenant-exporters\" 下回應 scrape（它的存在指標缺席；同租戶其他種類的\
+    \ exporter 可能仍正常）。可能是 exporter pod 掛了 (up=0、Service 還在) 或租戶的 scrape target 被移除\
+    \ (series 缺席)。若租戶已不再使用 {{ $labels.pack }}，請從 _expected_exporters 移除；若租戶已退租，請確認\
+    \ conf.d 裡它的設定也一併移除 (否則這是殘留組態造成的假陽性)。{{ with $labels.da_cluster }}本告警帶 da_cluster={{\
     \ . }}。逐叢集宣告的 kind（_expected_exporters 裡的 {{ $labels.pack }}@{{ . }}）：這就是沒有 exporter\
     \ 回應的那個宣告叢集，同租戶其他叢集的這一種 exporter 可能仍正常；若 {{ . }} 不是租戶所在的叢集（叢集 ID 打錯，或已撤出），請更正或移除該條目。只寫\
     \ kind 的宣告：這個 label 只代表宣告經過的是哪一台 Prometheus，意思是沒有任何叢集有這一種 exporter 在回應。{{ end\
@@ -122,21 +122,21 @@ data:
     tenant-exporters\"} == 0) and on(tenant) (up{job=\"tenant-exporters\"} == 1)\n\
     \n      and on(tenant) group by(tenant) (tenant_expected_exporter)\n\n      unless\
     \ on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n   \
-    \   '\n    for: 10m\n    labels:\n      maintenance: mute\n      severity: warning\n\
-    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Target\
-    \ {{ $labels.instance }}{{ with $labels.pod }} (pod {{ . }}){{ end }} of tenant\
-    \ {{ $labels.tenant }} has read up=0 for 10m while at least one other up{job=\"\
-    tenant-exporters\"} target of the same tenant reads up=1. That target may belong\
-    \ to a different Service: if {{ with $labels.service }}Service {{ . }}{{ else\
-    \ }}its Service{{ end }} has no other replica, its metrics are no longer scraped\
-    \ at all. When it was the only exporter of one of the kinds the tenant declares\
-    \ in _expected_exporters, TenantExporterAbsent (critical) fires for that kind\
-    \ as well; when another Service of the same kind is still up, this warning is\
-    \ the only signal. If every target of the tenant goes down, this alert resolves\
-    \ and TenantExporterAbsent takes over. Only tenants that declare _expected_exporters\
-    \ get this alert; an undeclared tenant gets TenantExporterUndeclared instead.'\n\
-    \      description_zh: 租戶 {{ $labels.tenant }} 的 target {{ $labels.instance }}{{\
-    \ with $labels.pod }}（pod {{ . }}）{{ end }}已 10 分鐘 up=0，同時同租戶仍有至少一個 up{job=\"\
+    \   '\n    for: 10m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Target {{ $labels.instance }}{{ with $labels.pod }} (pod\
+    \ {{ . }}){{ end }} of tenant {{ $labels.tenant }} has read up=0 for 10m while\
+    \ at least one other up{job=\"tenant-exporters\"} target of the same tenant reads\
+    \ up=1. That target may belong to a different Service: if {{ with $labels.service\
+    \ }}Service {{ . }}{{ else }}its Service{{ end }} has no other replica, its metrics\
+    \ are no longer scraped at all. When it was the only exporter of one of the kinds\
+    \ the tenant declares in _expected_exporters, TenantExporterAbsent (critical)\
+    \ fires for that kind as well; when another Service of the same kind is still\
+    \ up, this warning is the only signal. If every target of the tenant goes down,\
+    \ this alert resolves and TenantExporterAbsent takes over. Only tenants that declare\
+    \ _expected_exporters get this alert; an undeclared tenant gets TenantExporterUndeclared\
+    \ instead.'\n      description_zh: 租戶 {{ $labels.tenant }} 的 target {{ $labels.instance\
+    \ }}{{ with $labels.pod }}（pod {{ . }}）{{ end }}已 10 分鐘 up=0，同時同租戶仍有至少一個 up{job=\"\
     tenant-exporters\"} target 為 up=1。那個 target 可能屬於別的 Service：若{{ with $labels.service\
     \ }} Service {{ . }} {{ else }}該 Service {{ end }}沒有其他副本，它的指標已完全沒被抓取。它若是租戶在 _expected_exporters\
     \ 宣告的某個 kind 唯一的 exporter，TenantExporterAbsent（critical）也會對那個 kind 響；同一個 kind\
@@ -183,32 +183,33 @@ data:
     \"\\\"}),\\n    \\\"da_cluster\\\", \\\"$1\\\", \\\"expected_cluster\\\", \\\"\
     (.+)\\\")\\n  or group by(tenant, pack) (tenant_expected_exporter{expected_cluster!=\\\
     \"\\\"})\\n)\\nand on(tenant) tenant_metadata_info\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'A {{ $labels.pack }} exporter of tenant {{ $labels.tenant\
-    \ }} has answered under job=\"tenant-exporters\"{{ with $labels.da_cluster }}\
-    \ in cluster {{ . }}{{ end }} within the last hour, and no entry of the tenant''s\
-    \ _expected_exporters covers it{{ with $labels.da_cluster }} in that cluster{{\
-    \ end }}, so TenantExporterAbsent does not cover that exporter: if it stops answering,\
-    \ nothing pages. What to add to the tenant''s top-level _expected_exporters list\
-    \ depends on what the list already holds for {{ $labels.pack }}; one kind is never\
-    \ written in both forms (the whole list is then not read). If the list has no\
-    \ {{ $labels.pack }} entry at all, add {{ $labels.pack }} (for example _expected_exporters:\
-    \ [mariadb, redis]){{ with $labels.da_cluster }}; written alone, {{ $labels.pack\
-    \ }} covers every cluster but is satisfied by an exporter in any one of them.\
-    \ If the list already declares {{ $labels.pack }} per cluster, what to do depends\
-    \ on the cluster ID: when it is 1 to 63 characters of ASCII letters, digits, ''.'',\
-    \ ''_'' and ''-'', the first and the last a letter or a digit, add {{ $labels.pack\
-    \ }}@{{ . }}; a cluster whose ID does not match that format cannot be declared\
-    \ per cluster, so replace every {{ $labels.pack }}@… entry of the list with {{\
-    \ $labels.pack }} written alone{{ end }}.'\n      description_zh: '租戶 {{ $labels.tenant\
-    \ }} 的 {{ $labels.pack }} exporter 最近一小時內在 job=\"tenant-exporters\" 下{{ with $labels.da_cluster\
-    \ }}（叢集 {{ . }}）{{ end }}回應過，但 _expected_exporters 裡沒有任何條目涵蓋{{ with $labels.da_cluster\
-    \ }}叢集 {{ . }} 的{{ end }}這個 exporter，所以 TenantExporterAbsent 不涵蓋它：它停止回應時不會有任何告警。要在租戶頂層的\
-    \ _expected_exporters 列表補什麼，看列表裡 {{ $labels.pack }} 現在怎麼寫；同一個 kind 絕不能兩種寫法並存（整個列表會不被讀取）。列表裡完全沒有\
-    \ {{ $labels.pack }} 的條目：補 {{ $labels.pack }}（例如 _expected_exporters: [mariadb,\
-    \ redis]）{{ with $labels.da_cluster }}；單獨寫的 {{ $labels.pack }} 涵蓋所有叢集，但任何一個叢集有\
-    \ exporter 回應就算存在。列表已經逐叢集宣告 {{ $labels.pack }}：看叢集 ID——是 1 到 63 個英文字母、數字、''.''、''_''、''-''，且頭尾是字母或數字時，改補\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'A {{ $labels.pack\
+    \ }} exporter of tenant {{ $labels.tenant }} has answered under job=\"tenant-exporters\"\
+    {{ with $labels.da_cluster }} in cluster {{ . }}{{ end }} within the last hour,\
+    \ and no entry of the tenant''s _expected_exporters covers it{{ with $labels.da_cluster\
+    \ }} in that cluster{{ end }}, so TenantExporterAbsent does not cover that exporter:\
+    \ if it stops answering, nothing pages. What to add to the tenant''s top-level\
+    \ _expected_exporters list depends on what the list already holds for {{ $labels.pack\
+    \ }}; one kind is never written in both forms (the whole list is then not read).\
+    \ If the list has no {{ $labels.pack }} entry at all, add {{ $labels.pack }} (for\
+    \ example _expected_exporters: [mariadb, redis]){{ with $labels.da_cluster }};\
+    \ written alone, {{ $labels.pack }} covers every cluster but is satisfied by an\
+    \ exporter in any one of them. If the list already declares {{ $labels.pack }}\
+    \ per cluster, what to do depends on the cluster ID: when it is 1 to 63 characters\
+    \ of ASCII letters, digits, ''.'', ''_'' and ''-'', the first and the last a letter\
+    \ or a digit, add {{ $labels.pack }}@{{ . }}; a cluster whose ID does not match\
+    \ that format cannot be declared per cluster, so replace every {{ $labels.pack\
+    \ }}@… entry of the list with {{ $labels.pack }} written alone{{ end }}.'\n  \
+    \    description_zh: '租戶 {{ $labels.tenant }} 的 {{ $labels.pack }} exporter 最近一小時內在\
+    \ job=\"tenant-exporters\" 下{{ with $labels.da_cluster }}（叢集 {{ . }}）{{ end }}回應過，但\
+    \ _expected_exporters 裡沒有任何條目涵蓋{{ with $labels.da_cluster }}叢集 {{ . }} 的{{ end\
+    \ }}這個 exporter，所以 TenantExporterAbsent 不涵蓋它：它停止回應時不會有任何告警。要在租戶頂層的 _expected_exporters\
+    \ 列表補什麼，看列表裡 {{ $labels.pack }} 現在怎麼寫；同一個 kind 絕不能兩種寫法並存（整個列表會不被讀取）。列表裡完全沒有 {{\
+    \ $labels.pack }} 的條目：補 {{ $labels.pack }}（例如 _expected_exporters: [mariadb, redis]）{{\
+    \ with $labels.da_cluster }}；單獨寫的 {{ $labels.pack }} 涵蓋所有叢集，但任何一個叢集有 exporter\
+    \ 回應就算存在。列表已經逐叢集宣告 {{ $labels.pack }}：看叢集 ID——是 1 到 63 個英文字母、數字、''.''、''_''、''-''，且頭尾是字母或數字時，改補\
     \ {{ $labels.pack }}@{{ . }}；ID 不符合這個格式的叢集無法逐叢集宣告，要把列表裡所有 {{ $labels.pack }}@…\
     \ 的條目換成單獨寫的 {{ $labels.pack }}{{ end }}。'\n      owner: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
@@ -236,24 +237,24 @@ data:
     \    expr: \"count by(tenant, db_name, tablespace) (\\n  max by(tenant, db_name,\
     \ tablespace, partition_tenant) (da_partition_owner)\\n) > 1\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 10m\n   \
-    \ labels:\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: The da_partition_owner\
-    \ series of tenant {{ $labels.tenant }} hand tablespace {{ $labels.tablespace\
-    \ }} of database {{ $labels.db_name }} to {{ $value }} tenants at once. The tablespace\
-    \ rules still evaluate, but which of those tenants gets the partition is not defined.\
-    \ A conf.d tree that writes one partition twice is refused, so look for threshold-exporter\
-    \ replicas serving different versions of the owner's _partition_owners (a reload\
-    \ that did not finish on every replica) or clusters whose copies of it differ.\n\
-    \      description_zh: 租戶 {{ $labels.tenant }} 的 da_partition_owner 序列把資料庫 {{\
-    \ $labels.db_name }} 的 tablespace {{ $labels.tablespace }} 同時交給 {{ $value }} 個租戶。tablespace\
-    \ 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的 conf.d 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的\
-    \ _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
-    \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ one partition handed to more than one tenant in _partition_owners — check every\
-    \ threshold-exporter replica finished the reload'\n      platform_summary_zh:\
+    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ The da_partition_owner series of tenant {{ $labels.tenant }} hand tablespace\
+    \ {{ $labels.tablespace }} of database {{ $labels.db_name }} to {{ $value }} tenants\
+    \ at once. The tablespace rules still evaluate, but which of those tenants gets\
+    \ the partition is not defined. A conf.d tree that writes one partition twice\
+    \ is refused, so look for threshold-exporter replicas serving different versions\
+    \ of the owner's _partition_owners (a reload that did not finish on every replica)\
+    \ or clusters whose copies of it differ.\n      description_zh: 租戶 {{ $labels.tenant\
+    \ }} 的 da_partition_owner 序列把資料庫 {{ $labels.db_name }} 的 tablespace {{ $labels.tablespace\
+    \ }} 同時交給 {{ $value }} 個租戶。tablespace 規則照樣評估，但這個分區算給其中哪一個租戶沒有定義。同一個分區寫兩次的 conf.d\
+    \ 會被拒收，所以請查 threshold-exporter 各副本是否讀到不同版本的 _partition_owners（重載沒有在每個副本完成），或各叢集的副本內容不同。\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: one partition handed to more than one tenant in _partition_owners\
+    \ — check every threshold-exporter replica finished the reload'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：_partition_owners 把同一個分區同時交給多個租戶 — 確認每個 threshold-exporter 副本都完成重載'\n   \
@@ -269,29 +270,30 @@ data:
     \ tablespace)\\n      (oracledb_tablespace_used_percent or db2_tablespace_used_percent)\\\
     n    )\\n    and on(tenant, db_name)\\n    max by(tenant, db_name) (oracledb_tablespace_used_percent\
     \ or db2_tablespace_used_percent)\\n  )\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'An entry of tenant {{ $labels.tenant }}''s _partition_owners\
-    \ hands tablespace {{ $labels.tablespace }} of database {{ $labels.db_name }}\
-    \ to {{ $labels.partition_tenant }}, and that database serves tablespace series\
-    \ of tenant {{ $labels.tenant }}, but none with that tablespace. {{ $labels.partition_tenant\
-    \ }} gets no alert for it until one does. Compare the entry''s tablespace with\
-    \ the tablespace labels of the exporter series whose db_name is {{ $labels.db_name\
-    \ }}. Remove the entry if the tablespace was dropped. A DB2 SMS or temporary tablespace\
-    \ is never served as db2_tablespace_used_percent, so an entry for one never matches:\
-    \ remove it.'\n      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners\
-    \ 有一個條目把資料庫 {{ $labels.db_name }} 的 tablespace {{ $labels.tablespace }} 交給 {{\
-    \ $labels.partition_tenant }}，這個資料庫也送出了租戶 {{ $labels.tenant }} 的 tablespace 序列，就是沒有這個\
-    \ tablespace。在對上之前，{{ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目的 tablespace\
-    \ 和 db_name 為 {{ $labels.db_name }} 的 exporter 序列的 tablespace label 比對。tablespace\
-    \ 已經刪除的話，移除這個條目。DB2 的 SMS 與暫存 tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
-    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: a _partition_owners tablespace its database does not serve\
-    \ — compare it with the exporter series'' tablespace labels'\n      platform_summary_zh:\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30m\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
+    \ $labels.tenant }}'\n    annotations:\n      description: 'An entry of tenant\
+    \ {{ $labels.tenant }}''s _partition_owners hands tablespace {{ $labels.tablespace\
+    \ }} of database {{ $labels.db_name }} to {{ $labels.partition_tenant }}, and\
+    \ that database serves tablespace series of tenant {{ $labels.tenant }}, but none\
+    \ with that tablespace. {{ $labels.partition_tenant }} gets no alert for it until\
+    \ one does. Compare the entry''s tablespace with the tablespace labels of the\
+    \ exporter series whose db_name is {{ $labels.db_name }}. Remove the entry if\
+    \ the tablespace was dropped. A DB2 SMS or temporary tablespace is never served\
+    \ as db2_tablespace_used_percent, so an entry for one never matches: remove it.'\n\
+    \      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners 有一個條目把資料庫 {{\
+    \ $labels.db_name }} 的 tablespace {{ $labels.tablespace }} 交給 {{ $labels.partition_tenant\
+    \ }}，這個資料庫也送出了租戶 {{ $labels.tenant }} 的 tablespace 序列，就是沒有這個 tablespace。在對上之前，{{\
+    \ $labels.partition_tenant }} 收不到這個分區的告警。請拿條目的 tablespace 和 db_name 為 {{ $labels.db_name\
+    \ }} 的 exporter 序列的 tablespace label 比對。tablespace 已經刪除的話，移除這個條目。DB2 的 SMS 與暫存\
+    \ tablespace 不會送出 db2_tablespace_used_percent，這種條目永遠對不上：移除它。\n      owner: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: a _partition_owners tablespace its database does not serve — compare it\
+    \ with the exporter series'' tablespace labels'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}：_partition_owners 的條目寫的 tablespace 在該資料庫沒有序列 — 拿它和 exporter 序列的 tablespace\
     \ label 比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
@@ -322,51 +324,52 @@ data:
     \"db2_liveness\\\", job=\\\"tenant-exporters\\\"}[1h])) and on(tenant) group by(tenant)\
     \ (tenant_expected_exporter{pack=\\\"db2\\\"})))\\n    )\\n  )\\n)\\nunless on(tenant)\\\
     n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30m\n   \
-    \ labels:\n      maintenance: mute\n      severity: warning\n      tenant: '{{\
-    \ $labels.tenant }}'\n    annotations:\n      description: 'Tenant {{ $labels.tenant\
-    \ }}''s _partition_owners hands partitions of database {{ $labels.db_name }},\
-    \ but no tablespace series of tenant {{ $labels.tenant }} carries db_name {{ $labels.db_name\
-    \ }}, and no exporter that served it within the hour is down or has a database\
-    \ that does not answer. The tenants it hands them to get no alert for any partition\
-    \ of it. Compare the entry''s db_name with the db_name labels the exporter''s\
-    \ series carry: look for a typing mistake or a renamed database. An exporter whose\
-    \ series carry no db_name at all runs a queries file from before db_name was added:\
-    \ deploy the current rule-packs/exporters/<pack>.yaml.'\n      description_zh:\
-    \ 租戶 {{ $labels.tenant }} 的 _partition_owners 交出了資料庫 {{ $labels.db_name }} 的分區，但租戶\
-    \ {{ $labels.tenant }} 沒有任何 tablespace 序列帶 db_name {{ $labels.db_name }}，一小時內送過它的\
-    \ exporter 也沒有停機、資料庫也都有回應。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter 序列的 db_name\
-    \ label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name 之前的查詢檔：請換上目前的\
-    \ rule-packs/exporters/<pack>.yaml。\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: a _partition_owners db_name no exporter\
-    \ series carries — compare it with the exporter series'' db_name label'\n    \
-    \  platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}：_partition_owners 寫的 db_name 不在任何 exporter 序列上 — 拿它和 exporter\
-    \ 序列的 db_name label 比對'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Tenant {{ $labels.tenant }} hands partitions of database\
-    \ {{ $labels.db_name }}, but none of its exporters serves that database\n    \
-    \  summary_zh: 租戶 {{ $labels.tenant }} 交出了資料庫 {{ $labels.db_name }} 的分區，但它的 exporter\
-    \ 都沒有送出這個資料庫\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ labels:\n      alert_source: tenant\n      maintenance: mute\n      severity:\
+    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'Tenant {{ $labels.tenant }}''s _partition_owners hands partitions of database\
+    \ {{ $labels.db_name }}, but no tablespace series of tenant {{ $labels.tenant\
+    \ }} carries db_name {{ $labels.db_name }}, and no exporter that served it within\
+    \ the hour is down or has a database that does not answer. The tenants it hands\
+    \ them to get no alert for any partition of it. Compare the entry''s db_name with\
+    \ the db_name labels the exporter''s series carry: look for a typing mistake or\
+    \ a renamed database. An exporter whose series carry no db_name at all runs a\
+    \ queries file from before db_name was added: deploy the current rule-packs/exporters/<pack>.yaml.'\n\
+    \      description_zh: 租戶 {{ $labels.tenant }} 的 _partition_owners 交出了資料庫 {{ $labels.db_name\
+    \ }} 的分區，但租戶 {{ $labels.tenant }} 沒有任何 tablespace 序列帶 db_name {{ $labels.db_name\
+    \ }}，一小時內送過它的 exporter 也沒有停機、資料庫也都有回應。拿到這些分區的租戶收不到其中任何一個的告警。請拿條目的 db_name 和 exporter\
+    \ 序列的 db_name label 比對：查是否打錯，或資料庫改了名。exporter 的序列完全沒有 db_name 時，它用的是加入 db_name\
+    \ 之前的查詢檔：請換上目前的 rule-packs/exporters/<pack>.yaml。\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: a _partition_owners db_name no exporter series carries — compare it with\
+    \ the exporter series'' db_name label'\n      platform_summary_zh: '[{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}：_partition_owners\
+    \ 寫的 db_name 不在任何 exporter 序列上 — 拿它和 exporter 序列的 db_name label 比對'\n      runbook_url:\
+    \ '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Tenant {{ $labels.tenant }} hands partitions of database {{ $labels.db_name\
+    \ }}, but none of its exporters serves that database\n      summary_zh: 租戶 {{\
+    \ $labels.tenant }} 交出了資料庫 {{ $labels.db_name }} 的分區，但它的 exporter 都沒有送出這個資料庫\n\
+    \      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
     \  - alert: PartitionOwnerDatabaseAmbiguous\n    expr: \"count by(tenant, db_name)\
     \ (\\n  max by(tenant, db_name, dbid) (oracledb_tablespace_used_percent)\\n) >\
     \ 1\\nand on(tenant, db_name)\\n(\\n  max by(tenant, db_name) (da_partition_owner{tablespace!=\\\
     \"\\\"})\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\
-    \"} == 1)\\n\"\n    for: 15m\n    labels:\n      maintenance: mute\n      severity:\
-    \ warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ Tablespace series of tenant {{ $labels.tenant }} carry db_name {{ $labels.db_name\
-    \ }} with {{ $value }} different database ids (Oracle DBID), so {{ $labels.db_name\
-    \ }} names more than one database, and each _partition_owners entry for it moves\
-    \ the matching tablespaces of all of them. Give the databases distinct names (DB_NAME,\
-    \ or the PDB name), or stop handing out partitions of that name.\n      description_zh:\
-    \ 租戶 {{ $labels.tenant }} 的 tablespace 序列以 db_name {{ $labels.db_name }} 帶著 {{\
-    \ $value }} 個不同的資料庫 id（Oracle DBID），所以 {{ $labels.db_name }} 指到不只一個資料庫，每個寫它的 _partition_owners\
-    \ 條目都會把所有這些資料庫裡相符的 tablespace 一起移走。請讓這些資料庫名稱不同（DB_NAME 或 PDB 名稱），或不要再交出這個名稱的分區。\n\
-    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \"} == 1)\\n\"\n    for: 15m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: Tablespace series of tenant {{ $labels.tenant }} carry db_name\
+    \ {{ $labels.db_name }} with {{ $value }} different database ids (Oracle DBID),\
+    \ so {{ $labels.db_name }} names more than one database, and each _partition_owners\
+    \ entry for it moves the matching tablespaces of all of them. Give the databases\
+    \ distinct names (DB_NAME, or the PDB name), or stop handing out partitions of\
+    \ that name.\n      description_zh: 租戶 {{ $labels.tenant }} 的 tablespace 序列以 db_name\
+    \ {{ $labels.db_name }} 帶著 {{ $value }} 個不同的資料庫 id（Oracle DBID），所以 {{ $labels.db_name\
+    \ }} 指到不只一個資料庫，每個寫它的 _partition_owners 條目都會把所有這些資料庫裡相符的 tablespace 一起移走。請讓這些資料庫名稱不同（DB_NAME\
+    \ 或 PDB 名稱），或不要再交出這個名稱的分區。\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\

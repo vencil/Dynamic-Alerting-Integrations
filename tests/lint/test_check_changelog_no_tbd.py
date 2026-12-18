@@ -39,7 +39,6 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_changelog_no_tbd as lint  # noqa: E402
-from _bypass_shapes import SHAPES, issue_table  # noqa: E402
 
 
 def _scan(source: str, fake_path: str = "CHANGELOG.md"):
@@ -312,8 +311,9 @@ class TestDiffAware:
         assert "does not resolve" in err
 
     @pytest.mark.timeout(15)
-    def test_bypass_tag_downgrades_to_warning(self, tmp_path, capsys, monkeypatch):
-        """Bypass tag in PR body → exit 0 with audit-trail warning."""
+    def test_a_pr_body_bypass_no_longer_excuses(self, tmp_path, capsys, monkeypatch):
+        """#4887: the PR-description bypass is gone; the in-file ignore marker
+        is the only way to keep an intentional placeholder."""
         dirty = tmp_path / "CHANGELOG.md"
         dirty.write_text("## v1.0.0\n- Feature (TBD)\n", encoding="utf-8")
         monkeypatch.setenv(
@@ -321,51 +321,13 @@ class TestDiffAware:
             "bypass-lint: changelog-no-tbd\n"
             "reason: This TBD intentional during release-prep window for accuracy here.\n",
         )
-
-        rc = lint.main(["--ci", "--full-scan", str(dirty)])
-        assert rc == 0  # bypass wins
-        err = capsys.readouterr().err
-        assert "BYPASSED" in err
-
-    @pytest.mark.timeout(15)
-    @pytest.mark.parametrize("shape", SHAPES)
-    def test_hidden_or_malformed_bypass_does_not_match(self, tmp_path, monkeypatch, shape):
-        """#4442: the shared parser's four loose shapes keep this lint red."""
-        dirty = tmp_path / "CHANGELOG.md"
-        dirty.write_text("- (TBD) entry\n", encoding="utf-8")
-        monkeypatch.setenv("PR_BODY", issue_table("changelog-no-tbd")[shape])
         assert lint.main(["--ci", "--full-scan", str(dirty)]) == 1
+        assert "BYPASSED" not in capsys.readouterr().err
 
     @pytest.mark.timeout(15)
-    def test_bypass_for_other_lint_does_not_match(self, tmp_path, capsys, monkeypatch):
-        """Bypass tag for a different lint name must NOT trigger."""
-        dirty = tmp_path / "CHANGELOG.md"
-        dirty.write_text("- (TBD) entry\n", encoding="utf-8")
-        monkeypatch.setenv(
-            "PR_BODY",
-            "bypass-lint: codename-leak\nreason: For a different lint entirely.\n",
-        )
-        rc = lint.main(["--ci", "--full-scan", str(dirty)])
-        assert rc == 1  # No match → still fails
-
-    @pytest.mark.timeout(15)
-    def test_pr_body_file_overrides_env(self, tmp_path, capsys, monkeypatch):
-        """--pr-body-file takes priority over $PR_BODY env var for bypass."""
-        dirty = tmp_path / "CHANGELOG.md"
-        dirty.write_text("- (TBD) entry\n", encoding="utf-8")
-
-        body_file = tmp_path / "pr_body.txt"
-        body_file.write_text(
-            "bypass-lint: changelog-no-tbd\n"
-            "reason: From the file rather than the env, testing precedence path.\n",
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("PR_BODY", "no bypass here")
-
-        rc = lint.main([
-            "--ci", "--full-scan", str(dirty),
-            "--pr-body-file", str(body_file),
-        ])
-        assert rc == 0
-        err = capsys.readouterr().err
-        assert "BYPASSED" in err
+    def test_the_pr_body_file_flag_is_gone(self, tmp_path):
+        clean = tmp_path / "CHANGELOG.md"
+        clean.write_text("## v1.0.0\n- Real feature\n", encoding="utf-8")
+        with pytest.raises(SystemExit) as exc:
+            lint.main(["--ci", "--full-scan", str(clean), "--pr-body-file", str(clean)])
+        assert exc.value.code == 2

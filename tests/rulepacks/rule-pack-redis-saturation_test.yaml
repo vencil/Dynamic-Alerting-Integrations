@@ -70,6 +70,7 @@ tests:
         alertname: RedisConnectionSaturation
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-config"
@@ -84,6 +85,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-fire"
@@ -158,6 +160,7 @@ tests:
         alertname: RedisMemoryNearMaxmemory
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-fire"
@@ -268,6 +271,7 @@ tests:
         alertname: RedisRejectedConnections
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               tenant: "t-fire"
@@ -285,6 +289,7 @@ tests:
         alertname: RedisOOMRejectingWrites
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               tenant: "t-fire"
@@ -299,6 +304,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               tenant: "t-first"

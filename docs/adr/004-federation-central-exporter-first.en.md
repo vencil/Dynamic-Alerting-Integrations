@@ -73,10 +73,19 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [job]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
 
   - job_name: "federation-edge-asia-1"
     honor_labels: true

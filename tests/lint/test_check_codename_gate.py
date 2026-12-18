@@ -34,7 +34,7 @@ sys.modules["check_codename_gate"] = mod
 _spec.loader.exec_module(mod)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _bypass_shapes import SHAPES, issue_table  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 
 # ============================================================
@@ -364,7 +364,8 @@ def test_zh_en_internal_table_parity():
 # always-exit-0 and ship green. main() hard-codes repo paths, so we monkeypatch
 # REPO_ROOT + load_glossary + iter_files to inject a controlled fixture.
 
-def _drive_main(monkeypatch, tmp_path, doc_text, *, argv, internal, approved=frozenset(), pr_body=None):
+def _drive_main(monkeypatch, tmp_path, doc_text, *, argv, internal, approved=frozenset(),
+                exemptions=""):
     doc = tmp_path / "doc.md"
     doc.write_text(doc_text, encoding="utf-8")
     monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
@@ -374,11 +375,14 @@ def _drive_main(monkeypatch, tmp_path, doc_text, *, argv, internal, approved=fro
     )
     monkeypatch.setattr(mod, "iter_files", lambda _paths: [doc])
     monkeypatch.setattr(sys, "argv", ["check_codename_gate.py", *argv])
-    if pr_body is None:
-        monkeypatch.delenv("PR_BODY", raising=False)
-    else:
-        monkeypatch.setenv("PR_BODY", pr_body)
+    monkeypatch.setattr(_lint_exemptions, "load_exemptions",
+                        lambda root: _lint_exemptions.parse_exemptions(exemptions))
     return mod.main()
+
+
+def _exemption(match: str, path: str = "doc.md") -> str:
+    return (f'[[exemption]]\nlint = "codename-gate"\npath = "{path}"\n'
+            f'match = "{match}"\nreason = "quoted as history"\n')
 
 
 def test_main_ci_blocks_on_internal_leak(tmp_path, monkeypatch):
@@ -393,23 +397,48 @@ def test_main_ci_passes_on_clean_tree(tmp_path, monkeypatch):
     assert rc == 0
 
 
-def test_main_ci_bypass_flips_leak_to_pass(tmp_path, monkeypatch):
-    body = (
-        "bypass-lint: codename-gate\n"
-        "reason: this file is the internal planning archive deliberately quoting "
-        "the TD-42 ticket id as documented subject matter and is reviewed as such.\n"
-    )
+def test_main_ci_an_exemption_excuses_the_leak(tmp_path, monkeypatch, capsys):
     rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally",
-                     argv=["--ci"], internal=["TD-{N}"], pr_body=body)
-    assert rc == 0  # author-acknowledged bypass turns hard-fail into exit 0
+                     argv=["--ci"], internal=["TD-{N}"], exemptions=_exemption("TD-42"))
+    assert rc == 0
+    assert "doc.md:1: 'TD-42' — quoted as history" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("shape", SHAPES)
-def test_main_ci_hidden_or_malformed_bypass_keeps_leak_red(tmp_path, monkeypatch, shape):
-    """#4442: the shared parser's four loose shapes do not waive the gate."""
+def test_main_ci_an_exemption_for_another_file_keeps_the_leak_red(tmp_path, monkeypatch):
     rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally",
                      argv=["--ci"], internal=["TD-{N}"],
-                     pr_body=issue_table("codename-gate")[shape])
+                     exemptions=_exemption("TD-42 intentionally", path="other.md"))
+    assert rc == 1
+
+
+def test_main_ci_an_exemption_covers_its_own_line_only(tmp_path, monkeypatch):
+    # The entry's text is on line 1; the leak on line 2 is not excused by it.
+    rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally\nand TD-43 too",
+                     argv=["--ci"], internal=["TD-{N}"],
+                     exemptions=_exemption("TD-42 intentionally"))
+    assert rc == 1
+
+
+def test_main_ci_an_exemption_that_excuses_nothing_is_stale(tmp_path, monkeypatch, capsys):
+    """The gate reads every file whole: an entry with no finding left fails."""
+    rc = _drive_main(monkeypatch, tmp_path, "a clean line; TD was renamed",
+                     argv=["--ci"], internal=["TD-{N}"], exemptions=_exemption("TD was"))
+    assert rc == 1
+    assert "no longer match any finding" in capsys.readouterr().out
+
+
+def test_main_an_invalid_exemption_file_is_rc2(tmp_path, monkeypatch, capsys):
+    rc = _drive_main(monkeypatch, tmp_path, "clean", argv=["--ci"], internal=["TD-{N}"],
+                     exemptions='[[exemption]]\nlint = "codename-gate"\n')
+    assert rc == 2
+    assert "missing required" in capsys.readouterr().err
+
+
+def test_main_ci_ignores_a_pr_body_bypass(tmp_path, monkeypatch):
+    """#4887: the PR-description bypass is gone; only the exemption file excuses."""
+    monkeypatch.setenv("PR_BODY", "bypass-lint: codename-gate\nreason: legacy block\n")
+    rc = _drive_main(monkeypatch, tmp_path, "mentions TD-42 intentionally",
+                     argv=["--ci"], internal=["TD-{N}"])
     assert rc == 1
 
 
@@ -426,6 +455,17 @@ def test_main_ci_non_strict_ignores_unregistered(tmp_path, monkeypatch):
     rc = _drive_main(monkeypatch, tmp_path, "the Quantum Sync subsystem",
                      argv=["--ci"], internal=["TD-{N}"])
     assert rc == 0
+
+
+@pytest.mark.parametrize("argv", [["--ci", "--strict"], ["--ci"]])
+def test_an_unregistered_token_is_not_exemptable(tmp_path, monkeypatch, argv):
+    # The hook runs --ci without --strict and skips discovery, so an entry for
+    # an unregistered token could never be consumed there: it is refused in
+    # both modes (--strict still blocks, plain --ci calls the entry stale).
+    rc = _drive_main(monkeypatch, tmp_path, "the Quantum Sync subsystem",
+                     argv=argv, internal=["TD-{N}"],
+                     exemptions=_exemption("Quantum Sync"))
+    assert rc == 1
 
 
 def test_main_returns_2_on_empty_internal(tmp_path, monkeypatch):
@@ -499,3 +539,30 @@ def test_main_a_shipped_tool_it_cannot_parse_is_no_verdict(tmp_path, monkeypatch
     assert rc == 2
     assert out.err.startswith("ERROR: ") and "some_tool.py" in out.err, out.err
     assert "help text was not read" in out.err, out.err
+
+
+def test_the_exemption_scope_is_what_the_widest_scan_reads(tmp_path, monkeypatch):
+    """#4887: an entry is in scope only for a file --scope full reads; binary
+    files come back from Layer 1 but are skipped."""
+    doc, png = tmp_path / "doc.md", tmp_path / "img.png"
+    monkeypatch.setattr(mod, "REPO_ROOT", tmp_path)
+    asked = []
+    monkeypatch.setattr(mod, "iter_files",
+                        lambda paths: asked.append(paths) or [doc, png])
+    mod._exemption_scope.cache_clear()
+    try:
+        assert [p.name for p in mod.gate_files(mod.FULL_SCAN_PATHS)] == ["doc.md"]
+        assert mod.in_exemption_scope("doc.md")
+        assert not mod.in_exemption_scope("img.png")
+        assert asked[-1] == mod.FULL_SCAN_PATHS
+    finally:
+        mod._exemption_scope.cache_clear()
+
+
+def test_the_glossary_editions_are_not_read_through_layer_1_alone():
+    """#4941: the gate keeps no list of its own; the glossary editions stay out
+    because Layer 1's iter_files leaves CODENAME_SUBJECT_FILES out."""
+    read = {p.relative_to(mod.REPO_ROOT).as_posix()
+            for p in mod.gate_files(mod.FULL_SCAN_PATHS)}
+    assert "docs/glossary.md" not in read
+    assert "docs/glossary.en.md" not in read

@@ -49,7 +49,7 @@
     },
     {
       "customType": "regex",
-      "description": "#902 L3 — the scan-thirdparty matrix 'ref:' entries in nightly-image-scan.yaml. Renovate updates these in the SAME branch as the deploy ref (identical depName) so the drift-guard test (matrix == deploy refs) stays green; a missed sync turns the drift-guard RED in the Renovate PR's own CI. #4653: recursive, so only the scan-thirdparty job's block is read (from its key to the next job key): the scan-delivered rows also carry @sha256 and belong to the delivered manager, in another PR.",
+      "description": "#902 L3 — the scan-thirdparty matrix 'ref:' entries in nightly-image-scan.yaml. Renovate updates these in the SAME branch as the deploy ref (identical depName) so the drift-guard test (matrix == deploy refs) stays green; a missed sync turns the drift-guard RED in the Renovate PR's own CI. #4653: recursive, so only the scan-thirdparty job's block is read (from its key to the next job key): the scan-delivered rows also carry @sha256 and belong to the delivered manager, in another PR. #1243: a mariadb digest move is EXPECTED to stay red even when both refs move together: tests/ops/test_trivy_waiver_evidence.py requires .github/trivy-waivers/mariadb/.trivyignore.yaml to name the pinned ref it was measured against, and only re-running govulncheck on the new image's gosu can rewrite that line. Do not push to the Renovate branch: open a separate PR that re-pins and regenerates the evidence (the register header gives the commands), then close the Renovate PR.",
       "managerFilePatterns": ["/^\\.github/workflows/nightly-image-scan\\.yaml$/"],
       "matchStringsStrategy": "recursive",
       "matchStrings": [
@@ -197,6 +197,13 @@
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["timberio/vector"],
       "groupName": "Vector"
+    },
+    {
+      "description": "#1243 — Envoy's production tags are `distroless-vX.Y.Z`. Renovate's docker versioning drops a tag that has text before the version (it reads `distroless-v1.38.0` as no version at all), so with no rule the envoy refs got digest refreshes but never a tag update, and nothing warned: the pin sat 9 patches behind. This regex parses only the distroless line, so the plain `vX.Y.Z` and `-dev` tags are never proposed. tests/ops/test_renovate_config.py::test_every_image_tag_parses_under_its_versioning fails any image whose current tag its effective versioning cannot parse.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["envoyproxy/envoy"],
+      "versioning": "regex:^distroless-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
     },
     {
       "description": "#902 L3 — MAJOR upgrades can break (grafana/prometheus/mariadb majors carry config/schema changes). Require an explicit tick on the Dependency Dashboard before Renovate opens the PR, rather than auto-flooding a breaking bump.",

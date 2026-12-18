@@ -175,6 +175,7 @@ tests:
         alertname: PartitionOwnerConflict
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-owner"
@@ -218,6 +219,7 @@ tests:
         alertname: PartitionOwnerUnmatched
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-owner"
@@ -284,6 +286,7 @@ tests:
         alertname: PartitionOwnerDatabaseUnseen
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-owner"
@@ -299,6 +302,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-owner"
@@ -503,6 +507,7 @@ tests:
         alertname: PartitionOwnerDatabaseAmbiguous
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-owner"

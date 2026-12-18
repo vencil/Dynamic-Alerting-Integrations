@@ -25,7 +25,7 @@ import stat
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Dict, List, Optional, Tuple
 
 # ---------------------------------------------------------------------------
@@ -39,7 +39,6 @@ from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
 import _lib_input  # noqa: E402
 from _lib_kubectl import KubectlError, kubectl_list, printable_stderr  # noqa: E402  (#3539)
@@ -61,8 +60,8 @@ _HELP: Dict[str, Dict[str, str]] = {
         "en": "Labels for each directory (default: dir-1,dir-2,...)",
     },
     "ignore_prefix": {
-        "zh": "忽略此前綴的檔案 (預設: _cluster_)",
-        "en": "Ignore files with this prefix (default: _cluster_)",
+        "zh": "以逗號分隔、視為預期漂移的檔名前綴，任何層級都算 (預設: _cluster_,_local_)",
+        "en": "Comma-separated file-name prefixes whose drift is expected, at any depth (default: _cluster_,_local_)",
     },
     "mode": {
         "zh": "執行模式: configmap (多目錄比對) 或 operator (叢集 CRD vs 本地)",
@@ -146,8 +145,10 @@ def _file_sha256(path: Path) -> str:
 
 
 def compute_dir_manifest(dir_path: str, label: str = "") -> FileManifest:
-    """Build a SHA-256 manifest for the top-level config files of a
-    directory, as da-guard lists them (the exporter's walk).
+    """Build a SHA-256 manifest for every config file of a directory tree,
+    as da-guard lists them (the exporter's walk), keyed by the POSIX path
+    relative to the directory: `a/t.yaml` and `b/t.yaml` are two files, and a
+    tenant file moved between sub-directories is one removed and one added.
 
     ⛔ #3751: "is it there" is never asked again here — `main` judged
     ``--dirs`` once (`_lib_parse_cache.declared_trees`). An ``is_dir`` of its
@@ -160,14 +161,13 @@ def compute_dir_manifest(dir_path: str, label: str = "") -> FileManifest:
         path=str(p.resolve()),
     )
 
-    # Flat: top-level files only; `warn_nested` names the files below the
-    # root this manifest leaves out. #3206: which files there are is
-    # da-guard's listing, one reader per directory — a tree Go names paths
-    # on ends the run there, every such path named, exit 2.
+    # The whole tree, as the exporter reads it (ADR-016 mixed mode). #3206:
+    # which files there are is da-guard's listing, one reader per
+    # directory — a tree Go names paths on ends the run there, every such
+    # path named, exit 2.
     listing = _lib_parse_cache.reader_for(p).listing()
-    warn_nested(p, tool="drift_detect", listing=listing)
-    for f in [p / e.path for e in listing.config_files() if e.depth == 0]:
-        manifest.files[f.name] = _file_sha256(f)
+    for e in listing.config_files():
+        manifest.files[e.path] = _file_sha256(p / e.path)
 
     return manifest
 
@@ -191,7 +191,9 @@ def compare_manifests(
     for filename in all_files:
         in_source = filename in source.files
         in_target = filename in target.files
-        is_expected = any(filename.startswith(p) for p in ignore_prefixes)
+        # A prefix names a file, wherever in the tree it is.
+        is_expected = any(PurePosixPath(filename).name.startswith(p)
+                          for p in ignore_prefixes)
 
         if in_source and not in_target:
             report.items.append(DriftItem(
@@ -254,6 +256,15 @@ def analyze_drift(
     return reports
 
 
+def _copy_command(src: str, dst: str, path: str) -> str:
+    """`cp` of *path* (relative to each side) from *src* to *dst*; a file
+    in a sub-directory may land where the other side has no such directory
+    yet, so that one is made first."""
+    parent = PurePosixPath(path).parent
+    mkdir = f"mkdir -p {dst}/{parent} && " if str(parent) != "." else ""
+    return f"{mkdir}cp {src}/{path} {dst}/{path}"
+
+
 def suggest_reconcile(item: DriftItem, is_operator: bool = False) -> str:
     """Generate a reconciliation suggestion for a drift item."""
     if is_operator:
@@ -265,16 +276,14 @@ def suggest_reconcile(item: DriftItem, is_operator: bool = False) -> str:
             f"Copy {item.filename} from {item.target_label} to "
             f"{item.source_label}, or remove from {item.target_label} "
             f"if unintended: "
-            f"cp {item.target_label}/{item.filename} "
-            f"{item.source_label}/{item.filename}"
+            f"{_copy_command(item.target_label, item.source_label, item.filename)}"
         )
     elif item.drift_type == "removed":
         return (
             f"Copy {item.filename} from {item.source_label} to "
             f"{item.target_label}, or remove from {item.source_label} "
             f"if deprecated: "
-            f"cp {item.source_label}/{item.filename} "
-            f"{item.target_label}/{item.filename}"
+            f"{_copy_command(item.source_label, item.target_label, item.filename)}"
         )
     else:  # modified
         return (

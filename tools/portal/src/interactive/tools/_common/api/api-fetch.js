@@ -17,8 +17,8 @@
  *   - fetchPageData(name): a data file next to the page (a bare `.json` /
  *     `.yaml` file name), never anything under /api/.
  *
- * No other source file names fetch, XMLHttpRequest, EventSource, WebSocket
- * or sendBeacon: tests/network-calls-only-in-api-fetch.test.ts.
+ * No other source file names a way to send a request (the names are in
+ * tests/network-names.json): tests/network-calls-only-in-api-fetch.test.ts.
  */
 import { redirectToSignIn, leavingForSignIn } from '../auth/sign-in.js';
 

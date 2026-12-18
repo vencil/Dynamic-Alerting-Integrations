@@ -62,6 +62,8 @@ ALLOWED = {
         (1, "frontmatter of the repo's rule and memory markdown; read only by this audit"),
     ('scripts/ops/audit_rules_drift.py', 'load_hooks'):
         (1, '.pre-commit-config.yaml, read only by pre-commit (Python)'),
+    ('scripts/ops/ci_image_mirror.py', '_load'):
+        (1, "rule-packs/threshold-registry.yaml (read only by Python tools) and the federation-e2e docker compose files (read by compose-go); no Go consumer in this repo. The deployed refs it also needs come from discover_refs (da-crdecode)"),
     ('scripts/ops/ci_flake_retry.py', 'load_registry'):
         (1, 'the flaky-test registry, a repo data file read only by CI scripts'),
     ('scripts/ops/main_red_report.py', 'watched_workflows'):
@@ -187,6 +189,8 @@ ALLOWED = {
         (1, "the history index beside --config-dir (.da-history/history.json), read by _lib_input.decode_bytes as JSON (#4694): no YAML is parsed"),
     ('scripts/tools/ops/config_history.py', '_snapshot_copy'):
         (1, "a snapshot's copy of a conf.d file, read by _lib_input.decode_bytes as text (#4694) to diff its lines: no YAML is parsed"),
+    ('scripts/tools/lint/check_eslint_suppressions.py', 'read_baseline'):
+        (1, "the portal ESLint directive baseline (tools/portal/eslint-directive-baseline.json), read by _lib_input.decode_bytes as JSON (#4887): no YAML is parsed"),
     ('scripts/tools/ops/lint_custom_rules.py', 'main'):
         (1, "the custom-rule lint policy (--policy), this tool's own input"),
     ('scripts/tools/ops/rule_pack_diff.py', 'main'):

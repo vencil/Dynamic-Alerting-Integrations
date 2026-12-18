@@ -51,6 +51,7 @@ tests:
         alertname: MongoDBConnectionSaturation
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               severity: "warning"
               maintenance: "mute"
               tenant: "t-fire"

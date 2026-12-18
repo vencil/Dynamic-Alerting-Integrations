@@ -51,7 +51,10 @@ def repo(tmp_path: Path) -> Path:
     _git(r, "config", "user.name", "t")
     _git(r, "config", "commit.gpgsign", "false")
     (r / "README.md").write_text("base\n", encoding="utf-8", newline="\n")
-    _git(r, "add", "README.md")
+    # ad_hoc reads the exemption file of the tree it lints (the cwd's): an
+    # empty one, as a repo with nothing excused has (#4887).
+    (r / "lint-exemptions.toml").write_text("", encoding="utf-8")
+    _git(r, "add", "README.md", "lint-exemptions.toml")
     _git(r, "commit", "-q", "-m", "base")
     return r
 

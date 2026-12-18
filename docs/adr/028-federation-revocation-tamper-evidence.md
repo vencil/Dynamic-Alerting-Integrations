@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-07-04
-updated_at: 2026-12-14
+updated_at: 2026-12-15
 ---
 # ADR-028: 偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主
 
@@ -19,6 +19,7 @@ updated_at: 2026-12-14
 
 - 2026-11-07 修訂：日誌庫前方的 vmauth 預設強制授權，只有 Vector 能寫入日誌庫；偽造證據的門檻因此移到 Vector 的輸入面（見「後果與已知限制」）。
 - 2026-12-14 修訂：tenant-api 另存一份已結束 token 的歷史（已撤銷、已過期），保留期內可由 `token_id` 查回租戶；這份歷史與撤銷集同一個寫入者，**不是證據，事件處理不得以它判定 un-revoke**，事件本身仍不帶租戶識別碼（見「事件不帶租戶識別碼」）。
+- 2026-12-15 修訂：撤銷清單檔案消失時，gateway 預設保留最後一份載入成功的撤銷集，不再清空；新增 opt-in 的冷啟動拒絕模式（見「相鄰破口」）。
 
 > 依語言政策，ADR 自 ADR-019 起不另製 `.en.md`。
 
@@ -28,7 +29,7 @@ updated_at: 2026-12-14
 
 1. **主要防線是偵測，不是阻止。** 每次撤銷都另外寫一筆結構化日誌，送進 ConfigMap 以外、只能追加的日誌庫（VictoriaLogs）。一支常駐的對帳程式（reconciler）定期比對「日誌說撤銷過、還沒過期的 token」與「ConfigMap 裡現存的撤銷集」，缺一個就發 critical 告警。
 2. **不在 ConfigMap 內放校驗碼當主要防線。** 有寫入權的人改了內容可以順手重算校驗碼。
-3. **gateway 讀不到撤銷清單時放行（fail-open），是明說的風險接受**，配上偵測告警；讀不到就擋（fail-closed）的降級另案設計。
+3. **gateway 讀不到撤銷清單時沿用最後一份載入成功的撤銷集**（last-known-good），檔案被刪也一樣；從沒載入過的 worker 才放行（fail-open），這是明說的風險接受，配上偵測告警。要讓這種 worker 改成拒絕請求（fail-closed），可自行開啟。
 
 這是「讓竄改看得見」（tamper-evident），不是「讓竄改做不到」（tamper-proof）。
 
@@ -192,15 +193,21 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 |---|---|---|
 | 讀取中途出錯 | 沿用前一份，仍在擋 | `federation_gateway_revocation_load_errors` → `FederationGatewayRevocationLoadFailure`（warning） |
 | 內容違反契約 | 沿用前一份，仍在擋 | `federation_gateway_revoked_set_reload_rejected` → `FederationGatewayRevokedSetReloadRejected`（critical） |
-| 檔案不存在 | **變成空集合，所有已撤銷的 token 都放行到到期** | `federation_gateway_revoked_set_missing` → `FederationGatewayRevokedSetMissing`（critical） |
+| 檔案不存在 | 依 chart 的 `revokedSet.onMissing`，見下表 | `federation_gateway_revoked_set_missing` → `FederationGatewayRevokedSetMissing`（critical） |
 
-三句警告的文字互不為子字串，reconciler 才能分開計數。把其中兩種讀成同一個訊號，事件處理會對「現在有沒有在放行」得出相反結論。首次載入就失敗的 worker 沒有前一份可沿用，什麼都不擋。
+三句警告的開頭文字互不為子字串，reconciler 才能分開計數。把其中兩種讀成同一個訊號，事件處理會對「現在有沒有在放行」得出相反結論。
 
-攻擊者封不住儲存、也偽造不了撤銷時，下一步會是弄壞防線本身：刪掉或卸載 volume 裡的 `revoked.txt`，讓 gateway 放行所有已撤銷的 token，最長到 token 效期結束（4 小時）。
+攻擊者封不住儲存、也偽造不了撤銷時，下一步會是弄壞防線本身：刪掉或卸載 volume 裡的 `revoked.txt`。所以檔案不存在時，預設做法與另外兩種錯誤一致——沿用最後一份載入成功的撤銷集（last-known-good，同 OPA bundle 下載失敗時保留上一份已啟用的 bundle、Envoy 設定更新失敗時保留上一份設定）：
 
-**判定：接受這個風險，配偵測，不趕做 fail-closed。** 撤銷檢查套用在全部聯邦流量上，天真的 fail-closed 會讓任何 ConfigMap 同步抖動、新 pod 首次載入前、volume 重新掛載都變成整個聯邦斷線。同一支 Lua 對另一件事是 fail-closed 的：VictoriaLogs 模式下 token 缺少合法的租戶帳號 claim 就拒絕，因為那裡的失敗後果是跨租戶外洩。可見這裡的 fail-open 是針對「撤銷最多晚 4 小時生效可以接受」的局部選擇。
+| `revokedSet.onMissing` | 曾載入過撤銷集的 worker | 從沒載入過的 worker（pod 啟動時檔案就不在） |
+|---|---|---|
+| `keep`（預設） | 沿用最後一份，仍在擋；之後發出的撤銷要等檔案回來才生效 | 空集合，已撤銷的 token 放行到到期 |
+| `deny` | 同 `keep` | 每個請求回 503 |
+| `allow`（相容用） | 清成空集合，已撤銷的 token 放行到到期 | 空集合，同上 |
 
-真正的 fail-closed 降級（區分「不存在」與「空」、界定降級範圍、測抖動邊界）是另一份設計，追蹤於 [#996](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/996)。
+三種模式都照樣發「檔案不存在」那句警告，告警照樣觸發；警告後半句寫出當下是哪一種狀態。`deny` 的拒絕涵蓋首次載入失敗的全部三種原因（不存在、讀取出錯、違反契約），只開一種等於留一個洞。回 503 而不是 403：token 本身沒被判定，是 gateway 暫時缺判定所需的資料，最多一個重讀間隔後重試（同一支 Lua 在日誌庫帳密讀不到時也回 503）。
+
+**判定：從沒載入過的 worker 仍預設放行，配偵測；要擋的部署自行開 `deny`。** 撤銷檢查套用在全部聯邦流量上，預設就擋會讓撤銷清單掛載出錯（例如 ConfigMap 不在 gateway 自己的 namespace）變成整個聯邦 API 斷線，而不只是撤銷檢查失效。同一支 Lua 對另一件事是 fail-closed 的：VictoriaLogs 模式下 token 缺少合法的租戶帳號 claim 就拒絕，因為那裡的失敗後果是跨租戶外洩。可見這裡的 fail-open 是針對「撤銷最多晚 4 小時生效可以接受」的局部選擇。
 
 ## 後果與已知限制
 
@@ -212,6 +219,9 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 - **寫入與日誌之間的縫隙。** 撤銷寫進 ConfigMap 之後才寫日誌；若 pod 剛好在兩者之間被強制終止，這筆撤銷生效但沒有日誌，之後針對它的 un-revoke 抓不到。要封住得用 outbox 模式（先寫一份待送清單，另一個程序負責送出），對 4 小時效期的撤銷是過度設計。接受此風險：需要「剛好在縫隙崩潰」且「攻擊者剛好針對那個 token」兩件事同時發生。
 - **大量撤銷事件可能讓 reconciler 記憶體不足。** 每輪把 24 小時窗的事件整包讀進記憶體。大量撤銷會讓 pod 因記憶體不足被終止，結果是 `ReconcileStale` 觸發，被打瞎會立即告警，不會靜默。
 - **事件格式漂移會靜默縮小覆蓋。** 帶撤銷事件標記但缺欄位或時間無法解析的列會被丟掉，數量記在 `federation_revocation_events_dropped`。全部列都解析不了時，對帳結果是零事件、看似健康；目前沒有對應的告警，只有這個指標。
+- **沿用的撤銷集會凍結。** 檔案不存在期間，gateway 擋的是最後一次載入時的清單；之後的撤銷要等檔案回來才生效。這段期間若有 pod 重啟或擴容，新 worker 沒有東西可沿用，回到空集合（`keep`）或拒絕請求（`deny`）。撤銷集是每個 Envoy worker 各存一份，沒有跨 worker 或跨 pod 共享。
+- **`deny` 的冷啟動拒絕要等下一次重讀才解除。** 檔案回來後，最長一個重讀間隔（預設 30 秒）內那個 worker 仍回 503。
+- **pod 啟動時的掛載預檢訊息沒有區分模式。** 它一律說這個 workload 會執行空的撤銷集；`deny` 下實際是拒絕請求。
 - **閒置的 gateway worker 不會重讀。** 重讀掛在請求上，收不到流量的 worker 既不更新撤銷集，也不產生任何警告。
 - **兩端讀的是同一份 ConfigMap 的不同 volume、時間點也不同。** 所以「reconciler 這邊乾淨」不等於「gateway 載入了」；兩個拒絕指標縮小這個落差，但不消除它。
 - **目前 chart 釘的映像跑不了 reconciler。** `helm/federation-reconciler` 釘 `da-tools:v2.9.0`，而那個映像不含 `_federation_revocation_reconciler.py`；部署後 `ReconcileStale` 會觸發，直到下一個 `tools/v*` 版本更新釘版。`check_image_pin_capability.py` 列管這個例外，釘版一變就要求移除。
@@ -235,7 +245,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 | Merkle 樹或透明度日誌 | 客戶要求密碼學上不可否認的證明；或 token 效期調到遠超 4 小時 |
 | 帶金鑰的訊息驗證碼 | 威脅模型擴大到「攻擊者也能改 VictoriaLogs」 |
 | 叢集外不可變留存（寫入後不可改的儲存，或外部的安全事件分析平台） | PCI、SOC 等稽核要求叢集外不可變留存 |
-| gateway fail-closed 降級（[#996](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/996)） | 沒有多副本備援的單實例部署，或高合規客戶要求讀不到撤銷清單就阻斷 |
+| 把 `revokedSet.onMissing` 預設改成 `deny`（opt-in 已提供；[#996](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/996)） | 沒有多副本備援的單實例部署成為主要部署形態；高合規客戶要求讀不到撤銷清單就阻斷；或檔案不存在的偵測告警在現場觸發過 |
 | 事件驅動的偵測（[#1322](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1322)） | 出現一次真實的 un-revoke；token 效期大幅下修；平台開始收集 API server 稽核日誌；或相關 namespace 引入 admission control |
 | reconciler 逐行解析或調高記憶體 | reconciler 實務上反覆因記憶體不足重啟，或正常撤銷量逼近 24 小時窗的記憶體上限 |
 | 事件格式漂移的專屬告警 | `federation_revocation_events_dropped` 在實務上持續大於 0 |
@@ -253,7 +263,7 @@ gateway 讀 `revoked.txt` 失敗時不回 500，依失敗方式有三種結果�
 | 撤銷寫入、事件、`token_id` 檢查、載入時計數 | `components/tenant-api/internal/federation/token/configmap_store.go`、`manager.go` |
 | 心跳 | `components/tenant-api/internal/federation/token/heartbeat.go` |
 | 已結束 token 的歷史（輔助查詢，不是證據） | `components/tenant-api/internal/federation/history/`、`components/tenant-api/internal/handler/federation/history.go`、`helm/tenant-api/templates/configmap-federation-history.yaml` |
-| gateway 重讀與三種警告 | `helm/federation-gateway/files/revoked_check.lua` |
+| gateway 重讀、三種警告與檔案不存在時的模式 | `helm/federation-gateway/files/revoked_check.lua`、`helm/federation-gateway/values.yaml`（`revokedSet.onMissing`） |
 | reconciler | `scripts/tools/ops/_federation_revocation_reconciler.py`、`helm/federation-reconciler/` |
 | 證據通道 | `helm/vector/values.yaml`（`evidenceChannel`）、`helm/vector/templates/configmap.yaml` |
 | 告警 | `rule-packs/rule-pack-platform.yaml` |

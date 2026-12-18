@@ -3,13 +3,20 @@
   exact version and checked by the browser against its hash (Subresource
   Integrity), so a changed or swapped file does not run. Material for MkDocs
   uses this mermaid when it is already defined, instead of loading its own.
-  Known limit: when this file fails its hash or does not load, Material loads
-  its own mermaid@11 from unpkg (major only, no hash).
+
+  The stub right after it (#4918) keeps `mermaid` defined when this file fails
+  its hash or does not load. Without it Material would load its own mermaid@11
+  from unpkg (major only, no hash), undoing the hash check. With it a diagram
+  stays as its source text and the rest of the page (search, palette) works.
+  Its condition is Material's own: `mermaid` undefined, or an element whose
+  id is "mermaid" (which the browser exposes as window.mermaid).
 
   To upgrade: take dist/mermaid.min.js from the npm tarball
   (`npm pack mermaid@<version>`), and set the version and
   "sha384-" + base64(sha384(file)) below in one change.
   tests/shared/test_docs_third_party_scripts.py checks the shape;
+  scripts/tools/lint/check_docs_site_loads.py checks the built site (every
+  external load pinned and hashed, the stub after this script on every page);
   docs/internal/toolchain-versions.md lists this file as the version's SSOT.
 -#}
 {% extends "base.html" %}
@@ -19,4 +26,12 @@
   <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js"
     integrity="sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO"
     crossorigin="anonymous"></script>
+  <script id="mermaid-fallback-stub">
+    if (typeof mermaid === "undefined" || mermaid instanceof Element) {
+      window.mermaid = {
+        initialize() {},
+        render() { return Promise.reject(new Error("mermaid did not load")); },
+      };
+    }
+  </script>
 {% endblock %}

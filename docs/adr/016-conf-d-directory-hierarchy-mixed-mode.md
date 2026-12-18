@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-04-18
-updated_at: 2026-12-12
+updated_at: 2026-12-18
 ---
 # ADR-016: conf.d/ 目錄分層 + 混合模式 + 遷移策略
 
@@ -32,6 +32,10 @@ updated_at: 2026-12-12
 2026-12-11 修訂：`--deploy kustomize` 的 base 改為提交切好的 ConfigMap，pipeline 重切比對（見「後果」）。
 
 2026-12-12 修訂：以 Helm chart 部署到 Kubernetes 時，設定是 [ADR-042](042-immutable-configmap-shards.md) 的不可變切片，換設定是滾動重啟；自己掛載可變的目錄或 ConfigMap 時仍就地熱重載（決策 5、「後果」）。
+
+2026-12-17 修訂：`drift-detect` 改為遞迴比對整棵樹（見「支援邊界」）。
+
+2026-12-18 修訂：`config-history` 改為快照整棵樹（見「支援邊界」）。
 
 ## 決策
 
@@ -152,6 +156,8 @@ Run with --apply to move them. (1 files will be moved)
 | 路由生成器（`generate_alertmanager_routes.py`） | ✅ 讀整棵樹的租戶與路由層 |
 | da-guard | 不判路由：樹上有路由內容時列為未判定（結束碼 4），交給路由生成器（[ADR-036](036-single-parser-effective-config.md) §9） |
 | tenant-api | 只服務根目錄的租戶檔，不自己讀路由層；寫入由產生器對整棵樹判定（[ADR-036](036-single-parser-effective-config.md) §4） |
+| `drift-detect` | ✅ 遞迴；以相對於目錄的路徑比對，`a/t.yaml` 與 `b/t.yaml` 是兩個檔 |
+| `config-history` | ✅ 遞迴；快照以相對於目錄的路徑記每個檔，副本放在快照目錄下同一個路徑 |
 | 其餘 Python 工具 | 平面，但會列出被略過的檔案並指回本節 |
 
 「平面就要出聲」由 `tests/shared/test_confd_enumeration_contract.py` 強制：一支新工具平面讀取設定目錄、又不列出略過的檔案，就會被擋下。成員是從工具實際的呼叫推導出來的，不是名單。共用的列舉層在 `scripts/tools/_lib_confd.py`。

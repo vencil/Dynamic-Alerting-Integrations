@@ -1974,7 +1974,6 @@ def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) 
 # was written for, as Trivy reports it for an image scan (no leading slash).
 # Keyed by register so a new register has to be argued here.
 _WAIVER_BINARY = {
-    "components/recipe-preview/.trivyignore.yaml": "usr/local/bin/promtool",
     "components/da-tools/.trivyignore.yaml": "usr/local/bin/amtool",
     # Third-party: the official mariadb image's pre-compiled gosu (#1243). No
     # components/ directory exists for an image we do not build, so the
@@ -2742,7 +2741,7 @@ _TRIVY_NEUTRAL_KEYS = NEUTRAL_KEYS  # SSOT: tests/_trivy_contract.py (#3870)
 # Vetted exceptions, per bucket, with the reason. `scan` and `scan-thirdparty`
 # legitimately carry a waiver file, but ONLY conditionally and ONLY for an image
 # that bundles a pre-compiled upstream binary and owns a register on disk
-# (recipe-preview's promtool, da-tools' amtool; mariadb's gosu in the
+# (da-tools' amtool; mariadb's gosu in the
 # third-party bucket, #1243): the expression evaluates to '' for every other
 # image in that matrix, so it is a no-op there, and every entry is scoped by
 # `paths:` to that one binary (_WAIVER_BINARY). `scan-delivered` has no waiver
@@ -3040,9 +3039,9 @@ _IAC_RULES = ROOT / "scripts" / "tools" / "lint" / "check_iac_vibe_rules.py"
 #   (a) the upstream discovery is `rglob("Dockerfile*")` + a name filter, so
 #       `logrotate.Dockerfile` / `Containerfile` are invisible to it — an image
 #       could ship in a chart while being in NO list and NO exemption; and
-#   (b) the upstream BLOCK on an unregistered Dockerfile is waivable from the PR
-#       body (`bypass-lint: iac-vibe-rules`), so "cannot enter the tree without
-#       being registered" was never true in the strong sense.
+#   (b) the upstream BLOCK on an unregistered Dockerfile was waivable from the
+#       PR body then (#4887 has since made it not exemptable), so "cannot enter
+#       the tree without being registered" was not true in the strong sense.
 # So this module re-derives the inventory from the filesystem with a WIDER net
 # than upstream uses, and a test cannot be waived by a PR-body tag.
 # ⛔ The separator set is load-bearing, and getting it wrong is how the FIRST cut

@@ -35,6 +35,7 @@ tests:
         eval_time: 2m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t1
               severity: critical
               maintenance: mute
@@ -50,6 +51,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               tenant: t2
               severity: critical
               maintenance: mute
@@ -89,6 +91,7 @@ tests:
         eval_time: 2m
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               tenant: t1
               severity: critical
               maintenance: mute
@@ -103,6 +106,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               tenant: t2
               severity: critical
               maintenance: mute

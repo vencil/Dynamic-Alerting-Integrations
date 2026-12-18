@@ -12,14 +12,22 @@ autofix, brittle parsing.
 
 A checklist in a doc is not enforcement — authors forget. This meta-lint makes
 the decision gate *automated*: it scans the lint directory and FAILS when a
-lint file targets JS-toolchain-reachable content unless that file is in the
-grandfather ALLOWLIST below (each entry carries a one-line justification).
+lint file targets JS-toolchain-reachable content unless lint-exemptions.toml
+grandfathers it: an entry with ``lint = "lint-toolchain-fit"`` and the lint's
+path, without ``match`` (``whole_file=True``: the finding is the file), whose
+reason says why. A reason starting ``Migratable=YES`` marks one that could move
+to ESLint someday (lint-policy.md §8).
 
 To add a NEW lint that parses JS/JSX/CSS you must either:
   (a) implement it as an ESLint/stylelint rule instead (preferred), OR
-  (b) add it to ALLOWLIST with a reason ESLint/stylelint genuinely can't cover
-      (e.g. cross-file registry parity, bilingual semantics, diff-only + PR
-      bypass plumbing that off-the-shelf engines don't model).
+  (b) add such an entry with a reason ESLint/stylelint genuinely can't cover
+      (e.g. cross-file registry parity, bilingual semantics, a container build
+      the engines can't see).
+
+An entry whose lint no longer matches the detector excuses nothing and is
+reported stale (rc 1), as is one whose file is gone (check_lint_exemptions.py).
+Exit: 0 ok / 1 unjustified lint or stale entry / 2 lint dir missing or
+lint-exemptions.toml unreadable or invalid.
 
 Lint class (lint-policy.md §2): (b) convention — fail = policy violation.
 Scan scope: full-scan of scripts/tools/lint/ (the population is tiny + the
@@ -51,6 +59,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -75,38 +84,25 @@ _TARGET_EXT_RE = re.compile(
     """
 )
 
-# Grandfathered DIY lints that parse JS/JSX/CSS content. Each MUST carry a
-# reason. Migratable=YES → tracked in lint-policy.md §8 quarterly list for
-# eventual natural replacement; Migratable=NO → genuinely needs Python.
-ALLOWLIST: dict[str, str] = {
-    # --- genuinely Python (registry / filesystem / toolchain) — Migratable=NO
-    "check_tool_registry_jsx_parity.py":
-        "registry↔filesystem parity (YAML SSOT vs .jsx existence), not a JS lint",
-    "check_jsx_loader_compat.py":
-        "validates against the custom JSX loader allowlist + babel; toolchain-coupled",
-    "lint_jsx_syntax.py":
-        "runs the portal's own esbuild (lockfile) to parse every source as the build does; IS the toolchain",
-    "check_jsx_linecount.py":
-        "line-count caps over the .jsx tree (#152); a file-size guard, not a JS rule",
-    "lint_tool_consistency.py":
-        "cross-checks tool-registry.yaml ↔ JSX ↔ markdown; registry-graph lint, not single-file JS",
-    "check_portal_asset_shipping.py":
-        "asserts against the da-portal Dockerfile COPY set — the JSX side is "
-        "only where the URL is read; ESLint cannot see a container build",
-    "validate_docs_versions.py":
-        "version-literal consistency across many file types incl .jsx; version governance, not a JS rule",
-    # --- migratable to ESLint someday (lint-policy.md §8) — Migratable=YES
-    "check_jsx_i18n.py":
-        "Migratable=YES(§8): window.__t dup-param + language-toggle "
-        "same-value detection in jsx-loader.html",
-    "check_window_x_no_fallback.py":
-        "Migratable=YES(§8): module-scope `const X = window.__X` AST pattern",
-    "check_undefined_tokens.py":
-        "Migratable=YES(§8): --da-* token refs not defined in design-tokens.css",
-}
-
 # This meta-lint itself contains the extension regex above → would self-flag.
 _SELF = "check_lint_toolchain_fit.py"
+
+
+def _scanned(lint_dir: Path) -> list[Path]:
+    """The lint files this meta-lint reads: every public *.py but itself."""
+    return [py for py in sorted(lint_dir.glob("*.py"))
+            if py.name != _SELF and not py.name.startswith("_")]
+
+
+def _rel(py: Path) -> str:
+    return f"scripts/tools/lint/{py.name}"
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """A lint-exemptions.toml path this lint can report: a scanned lint file."""
+    parent, _, name = rel.rpartition("/")
+    return (parent == "scripts/tools/lint" and name.endswith(".py")
+            and name != _SELF and not name.startswith("_"))
 
 
 def targets_js_toolchain(path: Path) -> bool:
@@ -114,7 +110,6 @@ def targets_js_toolchain(path: Path) -> bool:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-    # Ignore matches that appear only inside the ALLOWLIST/comment of THIS file.
     return bool(_TARGET_EXT_RE.search(text))
 
 
@@ -134,31 +129,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: lint dir not found: {LINT_DIR}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    try:
+        exemptions = LintExemptions("lint-toolchain-fit", scope="full", whole_file=True,
+                                    root=REPO_ROOT)
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
+    scanned = _scanned(LINT_DIR)
+    hits = [py for py in scanned if targets_js_toolchain(py)]
+
     if args.list:
-        for py in sorted(LINT_DIR.glob("*.py")):
-            if py.name == _SELF or py.name.startswith("_"):
-                continue
-            if targets_js_toolchain(py):
-                tag = "allowlisted" if py.name in ALLOWLIST else "UNJUSTIFIED"
-                print(f"  [{tag}] {py.name}")
+        for py in hits:
+            tag = "allowlisted" if exemptions.exempt(_rel(py)) else "UNJUSTIFIED"
+            print(f"  [{tag}] {py.name}")
         return EXIT_OK
 
-    offenders: list[str] = []
-    for py in sorted(LINT_DIR.glob("*.py")):
-        name = py.name
-        if name == _SELF or name.startswith("_"):
-            continue
-        if not targets_js_toolchain(py):
-            continue
-        if name not in ALLOWLIST:
-            offenders.append(name)
-
-    # Also surface allowlist entries whose file vanished (keeps list honest).
-    stale = [n for n in ALLOWLIST if not (LINT_DIR / n).exists()]
+    offenders = [py.name for py in hits if not exemptions.exempt(_rel(py))]
+    stale = exemptions.unmatched(_rel(py) for py in scanned)
 
     if not offenders and not stale:
         print(
-            f"OK: {len(ALLOWLIST)} grandfathered JS-targeting lints; "
+            f"OK: {len(exemptions.used)} grandfathered JS-targeting lints; "
             f"no new un-justified reinvented-wheel lints."
         )
         return EXIT_OK
@@ -170,14 +162,12 @@ def main(argv: list[str] | None = None) -> int:
         print(
             "\nPer lint-policy.md §7: a lint whose TARGET is JS/JSX/TSX/CSS should\n"
             "default to an ESLint/stylelint rule (parser + autofix + editor support\n"
-            "already exist). Either implement it there, OR add it to ALLOWLIST in\n"
-            "scripts/tools/lint/check_lint_toolchain_fit.py with a one-line reason\n"
-            "ESLint/stylelint genuinely cannot cover."
+            "already exist). Either implement it there, OR add an entry to\n"
+            'lint-exemptions.toml (lint = "lint-toolchain-fit", the lint\'s path, no\n'
+            "match) with a one-line reason ESLint/stylelint genuinely cannot cover."
         )
     if stale:
-        print("\nFAIL: ALLOWLIST entries point at missing files (remove them):")
-        for s in stale:
-            print(f"  - {s}")
+        print("\nFAIL: " + stale_message(stale))
     return EXIT_VIOLATION
 
 

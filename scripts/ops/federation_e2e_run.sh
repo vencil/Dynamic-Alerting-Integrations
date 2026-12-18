@@ -29,9 +29,13 @@ E2E_DIR="$REPO_ROOT/tests/federation-e2e"
 RENDERED="$E2E_DIR/rendered"
 GATEWAY_CHART="$REPO_ROOT/helm/federation-gateway"
 STORE_CHART="$REPO_ROOT/helm/victorialogs"
-# The victorialogs stack is the static compose file plus the vmauth service
-# rendered from helm/victorialogs (Step 2b). Every compose call names both.
-VL_COMPOSE=(-p fedvl -f victorialogs-compose.yml -f rendered/victorialogs/vmauth.compose.yml)
+# Each stack is its static compose file plus an override setting every image to
+# the one CI pulls (its GHCR mirror copy when CI_IMAGE_MIRROR is set, #4917;
+# no change otherwise), written in Step 2b. The victorialogs stack adds the
+# vmauth service rendered from helm/victorialogs. Every compose call names them.
+METRICS_COMPOSE=(-f docker-compose.yml -f rendered/mirror/docker-compose.yml)
+VL_COMPOSE=(-p fedvl -f victorialogs-compose.yml -f rendered/mirror/victorialogs-compose.yml
+            -f rendered/victorialogs/vmauth.compose.yml)
 VENV="$E2E_DIR/.venv"
 PY="$VENV/bin/python"
 
@@ -133,7 +137,11 @@ PYEOF
 # this mode). upstream points at the mock log store. Generous rate limits —
 # the victorialogs scenarios are isolation/spoofing, not rate-limit, tests.
 # ---------------------------------------------------------------------------
-mkdir -p "$RENDERED/victorialogs"
+mkdir -p "$RENDERED/victorialogs" "$RENDERED/mirror"
+for compose in docker-compose.yml victorialogs-compose.yml; do
+    "$PY" "$REPO_ROOT/scripts/ops/ci_image_mirror.py" compose-override \
+        "$E2E_DIR/$compose" "$RENDERED/mirror/$compose"
+done
 # The store side first (#1295): a real vmauth in enforce mode, rendered from
 # helm/victorialogs, in front of the mock store. Its listen port is where the
 # gateway forwards; the backend port is where the mock listens (it shares
@@ -189,13 +197,15 @@ PYEOF
 "$PY" "$E2E_DIR/gen_keys.py" "$RENDERED"
 
 # ---------------------------------------------------------------------------
-# Step 4: empty revoked set (S4 rewrites it in place) + the audit-log
-# dir. The latter is a 0777 bind-mount target: the gateway runs as the
+# Step 4: empty revoked set (S4 rewrites it in place; it lives in its own
+# directory because the gateway mounts the directory — S12 removes the
+# file from it) + the audit-log dir. The latter is a 0777 bind-mount target: the gateway runs as the
 # distroless Envoy image's non-root uid (65532) and must be able to
 # create the access-log file there; the audit-metrics sidecar reads
 # it. A docker named volume would be root-owned and break that write.
 # ---------------------------------------------------------------------------
-: > "$RENDERED/revoked.txt"
+mkdir -p "$RENDERED/revoked"
+: > "$RENDERED/revoked/revoked.txt"
 mkdir -p "$RENDERED/audit-log"
 chmod 0777 "$RENDERED/audit-log"
 
@@ -208,9 +218,9 @@ chmod 0777 "$RENDERED/audit-log"
 # inside `up` fails on a registry hiccup exactly as a broken stack would.
 # `|| exit` keeps the function's 2 (set -e would also stop here, but with
 # whatever code the last command had).
-compose_pull_with_retry metrics || exit "$?"
+compose_pull_with_retry metrics "${METRICS_COMPOSE[@]}" || exit "$?"
 echo "[fed-e2e] docker compose up (metrics stack)..."
-docker compose up -d --build
+docker compose "${METRICS_COMPOSE[@]}" up -d --build
 
 # ---------------------------------------------------------------------------
 # Step 6: run the metrics-plane pytest driver (S1–S9). Each test module is
@@ -224,12 +234,12 @@ set -e
 
 if [[ "$rc" -ne 0 ]]; then
     echo "[fed-e2e] ===== metrics scenario failure — container logs ====="
-    docker compose logs --tail=100 || true
+    docker compose "${METRICS_COMPOSE[@]}" logs --tail=100 || true
 fi
 
 # Tear the metrics stack down before the victorialogs stack comes up (frees the
 # gateway port; keeps the two stacks from sharing resources).
-docker compose down -v
+docker compose "${METRICS_COMPOSE[@]}" down -v
 
 # ---------------------------------------------------------------------------
 # Step 6b: victorialogs-mode stack (ADR-021 #609 PR-5). Separate compose

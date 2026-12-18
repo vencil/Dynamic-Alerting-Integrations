@@ -48,7 +48,7 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_iac_vibe_rules as iac  # noqa: E402
-from _bypass_shapes import issue_table  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -715,9 +715,7 @@ def test_v4_leaves_other_lines_alone(line):
     assert iac.lint_directive_lines(f"FROM a:1\n{line}\nRUN true\n") == []
 
 
-def test_v4_is_a_block_finding_and_rc_1(monkeypatch, tmp_path):
-    """A repo-content problem (rc 1), waived like any other BLOCK by the PR
-    body's bypass tag — not a no-verdict."""
+def _v4_tree(monkeypatch, tmp_path, exemptions=""):
     df = "app/Dockerfile"
     (tmp_path / "app").mkdir()
     (tmp_path / df).write_text(
@@ -728,17 +726,78 @@ def test_v4_is_a_block_finding_and_rc_1(monkeypatch, tmp_path):
     monkeypatch.setattr(iac, "DOCKERFILE_CONTEXTS", {df: "."})
     monkeypatch.setattr(iac, "find_dockerfiles", lambda: [df])
     monkeypatch.setattr(iac, "run_hadolint", lambda dfs: _ran([]))
+    monkeypatch.setattr(_lint_exemptions, "load_exemptions",
+                        lambda root: _lint_exemptions.parse_exemptions(exemptions))
     _no_warn_baseline(monkeypatch, tmp_path)
+    monkeypatch.setattr(sys, "argv", ["prog", "--ci"])
+    return df
+
+
+_V4_EXEMPTION = ('[[exemption]]\nlint = "iac-vibe-rules"\npath = "app/Dockerfile"\n'
+                 'match = "hadolint shell=pwsh"\nreason = "V4: the image runs pwsh"\n')
+
+
+def test_v4_is_a_block_finding_and_rc_1(monkeypatch, tmp_path):
+    """A repo-content problem (rc 1), excused like any other line-level BLOCK
+    by lint-exemptions.toml — not a no-verdict. The PR body no longer waives."""
+    df = _v4_tree(monkeypatch, tmp_path)
     blocks = iac.collect_findings([df])["BLOCK"]
     assert len(blocks) == 1 and "app/Dockerfile:1 [V4 lint-directive]" in blocks[0], blocks
-    monkeypatch.setattr(sys, "argv", ["prog", "--ci"])
-    monkeypatch.delenv("PR_BODY", raising=False)
-    assert iac.main() == 1
-    for shape, body in issue_table("iac-vibe-rules").items():  # #4442
-        monkeypatch.setenv("PR_BODY", body)
-        assert iac.main() == 1, shape
     monkeypatch.setenv("PR_BODY", "bypass-lint: iac-vibe-rules\nreason: " + "word " * 31)
+    assert iac.main() == 1
+
+
+def test_an_exemption_on_the_source_line_excuses_the_block(monkeypatch, tmp_path, capsys):
+    _v4_tree(monkeypatch, tmp_path, _V4_EXEMPTION)
     assert iac.main() == 0
+    out = capsys.readouterr().out
+    assert "[EXEMPT] app/Dockerfile:1 [V4 lint-directive]" in out and "the image runs pwsh" in out
+
+
+def test_an_exemption_that_excuses_nothing_is_stale(monkeypatch, tmp_path, capsys):
+    df = _v4_tree(monkeypatch, tmp_path, _V4_EXEMPTION.replace(
+        "hadolint shell=pwsh", "FROM gcr.io/distroless/static"))
+    assert iac.collect_findings([df])["BLOCK"]   # the V4 line is not covered
+    assert iac.main() == 1
+    assert "no longer match any finding" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ci, rc", [(True, 1), (False, 0)])
+def test_a_stale_entry_alone_fails_only_under_ci(monkeypatch, tmp_path, ci, rc):
+    # No BLOCK left: the stale entry is the only problem, so it alone decides rc.
+    df = _v4_tree(monkeypatch, tmp_path, _V4_EXEMPTION.replace(
+        "hadolint shell=pwsh", "FROM gcr.io/distroless/static"))
+    (tmp_path / df).write_text("FROM gcr.io/distroless/static\n", encoding="utf-8")
+    if not ci:
+        monkeypatch.setattr(sys, "argv", ["prog"])
+    assert iac.collect_findings([df])["BLOCK"] == []
+    assert iac.main() == rc
+
+
+def test_a_hadolint_block_is_matched_on_its_source_line(monkeypatch, tmp_path):
+    df = _v4_tree(monkeypatch, tmp_path, _V4_EXEMPTION.replace(
+        "hadolint shell=pwsh", "FROM gcr.io/distroless/static"))
+    (tmp_path / df).write_text("FROM gcr.io/distroless/static\n", encoding="utf-8")
+    monkeypatch.setattr(iac, "run_hadolint", lambda dfs: _ran([
+        {"file": df, "line": 1, "code": "DL3007", "level": "error", "message": "no :latest"}]))
+    assert iac.main() == 0
+    # A second finding on line 2 is not covered: the entry stays used (line 1),
+    # so rc 1 comes from the uncovered BLOCK, not from staleness.
+    (tmp_path / df).write_text("FROM gcr.io/distroless/static\nFROM gcr.io/distroless/base\n",
+                               encoding="utf-8")
+    monkeypatch.setattr(iac, "run_hadolint", lambda dfs: _ran([
+        {"file": df, "line": n, "code": "DL3007", "level": "error", "message": "no :latest"}
+        for n in (1, 2)]))
+    findings = iac.collect_findings([df], exemptions=_lint_exemptions.LintExemptions(
+        "iac-vibe-rules", scope="full"))
+    assert len(findings["EXEMPT"]) == 1 and len(findings["BLOCK"]) == 1, findings
+    assert iac.main() == 1
+
+
+def test_an_invalid_exemption_file_is_rc_2(monkeypatch, tmp_path, capsys):
+    _v4_tree(monkeypatch, tmp_path, '[[exemption]]\nlint = "iac-vibe-rules"\n')
+    assert iac.main() == 2
+    assert "missing required" in capsys.readouterr().err
 
 
 def _engine_verdict(tree, text):
@@ -806,3 +865,12 @@ def test_the_hook_s_files_pattern_covers_what_the_wrapper_reads():
     assert not sorted(p for p in read if not fires(p))
     assert not [p for p in ("x/Dockerfiles/a.txt", "x/notDockerfile", "docs/Dockerfile.md/x",
                             ".hadolint.yaml") if fires(p)]
+
+
+def test_the_exemption_scope_is_the_registered_dockerfiles(monkeypatch):
+    """#4887: only a registered Dockerfile's lines can carry an excusable BLOCK."""
+    monkeypatch.setattr(iac, "find_dockerfiles", lambda: ["a/Dockerfile", "b/Dockerfile"])
+    monkeypatch.setattr(iac, "DOCKERFILE_CONTEXTS", {"a/Dockerfile": "a"})
+    assert iac.in_exemption_scope("a/Dockerfile")
+    assert not iac.in_exemption_scope("b/Dockerfile")   # unregistered: V0 only
+    assert not iac.in_exemption_scope("c/Dockerfile")   # not in the tree

@@ -154,6 +154,13 @@ type Deps struct {
 	// in which case DiscoverMetrics returns HTTP 503.
 	MetricDiscoverer *fedpolicy.MetricDiscoverer
 
+	// VersionProber backs GET /tenants/{id}/versions — whether the tenant's
+	// version-aware thresholds can take effect (ADR-024 §1–§2, #716).
+	// Optional — nil when --federation-prometheus-url is unset (same
+	// backend as MetricDiscoverer), in which case TenantVersions returns
+	// HTTP 503.
+	VersionProber *fedpolicy.VersionProber
+
 	// Tasks runs async batch operations behind a goroutine pool.
 	Tasks *async.Manager
 

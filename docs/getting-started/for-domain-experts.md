@@ -77,6 +77,7 @@ threshold-exporter 發射租戶閾值時，會在 key 的第一個 `_` 拆開：
   labels:
     severity: warning
     maintenance: mute
+    alert_source: tenant
     metric_group: "mysql_connection_usage_percent"
     tenant: "{{ $labels.tenant }}"
   annotations:

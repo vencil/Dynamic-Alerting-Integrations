@@ -101,7 +101,7 @@ jobs:
           # Fail FAST with a direct signal instead of leaving a dead VM for the
           # pytest step to trip over less legibly.
           echo "vmsingle did not become healthy within 30s" >&2
-          docker logs vm-replay || true
+          docker logs vm-replay
           exit 1
 
       - name: Set up Python
@@ -119,7 +119,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-promtool-3.15.1
+          key: ${{ runner.os }}-vibe-dl-promtool-3.17.0
 
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -130,10 +130,10 @@ jobs:
       - name: Install promtool
         run: |
           set -euo pipefail
-          PROM_VERSION=3.15.1
-          # Pinned SHA-256 of prometheus-3.15.1.linux-amd64.tar.gz (upstream
+          PROM_VERSION=3.17.0
+          # Pinned SHA-256 of prometheus-3.17.0.linux-amd64.tar.gz (upstream
           # sha256sums.txt) — keep in sync with ci.yml when re-pinning.
-          PROM_SHA256=6a726885328ad9efebbf36e876ce2fb6225468a71fd1e7ce3ba666d5f4d97a84
+          PROM_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
           DL="$HOME/.cache/vibe-ci-downloads"
           mkdir -p "$DL"
           if [ ! -f "$DL/prometheus-${PROM_VERSION}.tgz" ]; then

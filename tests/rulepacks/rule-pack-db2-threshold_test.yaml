@@ -71,6 +71,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "db2_connections_active"
@@ -120,6 +121,7 @@ tests:
         exp_alerts:
           # only t-fire; t-quiet is above warning but below critical.
           - exp_labels:
+              alert_source: tenant
               severity: "critical"
               maintenance: "mute"
               metric_group: "db2_lock_wait_time"

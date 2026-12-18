@@ -24,7 +24,7 @@
 | `federation_revocation_heartbeats_seen` | gauge | 窗內心跳筆數（除錯 / chaos 驗證用；健康時約 5-6＝5m 週期落進 30m 窗）。**告警訊號是 `channel_up`，不是這個**；這個用來看「衰減中」vs「已斷」|
 | `federation_revocation_live_set_rejected_lines` | gauge | **執行面凍結——成因側**（#1235 / TRK-349）：掛載的 `revoked.txt` 中違反 token-id 行契約的行數，以**本行程讀到的檔案**為準。非零＝gateway 正在**拒載整份**撤銷集。只計數，**永不**回報行內容（ADR-028 §事件不帶租戶識別碼）|
 | `federation_gateway_revoked_set_reload_rejected` | gauge | **執行面凍結——gateway 自述**（#1235 / TRK-349）：近窗（~10m）從 **gateway 自己的 log stream** 讀回的拒載 warn 數（查詢以 `log_type:"gateway_operational"` 限定串流）。與上一列**觀測不同平面**（兩端讀的是同一份 ConfigMap 的不同 kubelet 投影、時間點也不同），故**兩者皆需要**、任一可單獨非零 |
-| `federation_gateway_revoked_set_missing` | gauge | **執行面空集合**（#1236 / TRK-350）：近窗（~10m）gateway 自報「撤銷清單檔案不存在」的 warn 數。**兩個產生者**（#1316）：Envoy 容器（請求路徑觸發，無流量就不發）與 `federation-store-preflight` init container（**每次 pod 啟動發一次**，訊息帶要修的 namespace）。⚠️ 後者是單發訊號 ⇒ 鎖存窗過後告警會**自行 resolve 而問題仍在**。⛔ **與上面兩列不同族**：那兩列是「凍結在舊集合」（stale but enforcing），這一列是 gateway **手上什麼都沒有**——每個已撤銷 token 都被放行至 TTL。這是 ADR-028 §相鄰破口 點名的攻擊形態（刪／卸載 projected key），也是 namespace 錯配的長相（#1313）|
+| `federation_gateway_revoked_set_missing` | gauge | **撤銷清單檔案不見了**（#1236 / TRK-350）：近窗（~10m）gateway 自報「撤銷清單檔案不存在」的 warn 數。**兩個產生者**（#1316）：Envoy 容器（請求路徑觸發，無流量就不發）與 `federation-store-preflight` init container（**每次 pod 啟動發一次**，訊息帶要修的 namespace）。⚠️ 後者是單發訊號 ⇒ 鎖存窗過後告警會**自行 resolve 而問題仍在**。⛔ 預設（`revokedSet.onMissing: keep`，#996）下曾載入過的 worker 沿用最後一份撤銷集，與上面兩列同屬「凍結在舊集合」；從沒載入過的 worker 或 `onMissing: allow` 則手上什麼都沒有——每個已撤銷 token 都被放行至 TTL。分辨看 warn 後半句（見 `FederationGatewayRevokedSetMissing` 一節）。這是 ADR-028 §相鄰破口 點名的攻擊形態（刪／卸載 projected key），也是 namespace 錯配的長相（#1313）|
 
 ## 告警與 IR
 
@@ -75,12 +75,21 @@
 
 ### `FederationGatewayRevokedSetMissing`（critical；#1236 / TRK-350）
 
-**意義**：gateway 自報撤銷清單檔案**不存在**。⛔ 這是三條 gateway 告警中**唯一「執行面為空集合」**的：另外兩條都保留了前一份撤銷集（stale but enforcing），這一條代表 gateway 手上什麼都沒有——**每個已撤銷 token 都被放行至 TTL（≤4h）**。因此是 critical 而非 warning。
+**意義**：gateway 自報撤銷清單檔案**不存在**——ADR-028 §相鄰破口 點名的攻擊形態（刪／卸載 projected key），也是 namespace 錯配的長相（#1313），因此是 critical。gateway 當下擋什麼取決於 chart 的 `revokedSet.onMissing`（#996），**看 warn 的後半句**分辨：
+
+| warn 後半句 | 狀態 |
+|---|---|
+| `keeping the last loaded set (onMissing=keep) — revocations made after that load are NOT in force`（`deny` 時括號內是 `onMissing=deny`） | 預設。這個 worker 沿用最後一份撤銷集，仍在擋；之後發出的撤銷在檔案回來前不生效（stale but enforcing） |
+| `no set was ever loaded, so enforcing an EMPTY set (onMissing=keep) — …` | worker 啟動時檔案就不在，沒有東西可沿用：**每個已撤銷 token 都被放行至 TTL（≤4h）** |
+| `no set was ever loaded, so every request is refused with 503 (onMissing=deny)` | 同上但 fail-closed：這個 worker 對所有聯邦請求回 503 |
+| `enforcing an EMPTY set (onMissing=allow) — …` | 相容模式：撤銷集被清空，**每個已撤銷 token 都被放行至 TTL** |
+
+⛔ 檔案不見期間若有 pod 重啟或擴容，新起的 worker 落在第二（或第三）列——即使舊 worker 還在第一列。
 
 **長相**：這句 warn 有**兩個產生者**（#1316 起），先分清是哪一個，因為它們的時間語意完全不同：
 
-- **Envoy 容器**（`app:"envoy"`）：`federation: revoked-set missing: /etc/revoked/revoked.txt is absent; enforcing an EMPTY set — every revoked token is honoured until its TTL`。由 Lua 在**請求路徑**上發出（reload 掛在 `envoy_on_request` 內）⇒ **沒有流量就永遠不會出現**。
-- **`federation-store-preflight` init container**（`app:"federation-store-preflight"`）：同一句 phrase 開頭，接的是 `… resolved to an EMPTY directory at startup, so this workload would enforce an EMPTY revoked set …`，後面**列出兩種它無法區分的成因（a) CM 不在該 namespace／(b) CM 在但還沒被寫過**）並附上分辨用的 `kubectl`。它在 **pod 啟動時發一次**，補的正是「錯配但閒置的 gateway 一句話都不發」那個洞。⛔ 它**刻意不宣告是哪一種**——從 pod 內部看不出來（見下方警語）。
+- **Envoy 容器**（`app:"envoy"`）：`federation: revoked-set missing: /etc/revoked/revoked.txt is absent; <後半句見上表>`。由 Lua 在**請求路徑**上發出（reload 掛在 `envoy_on_request` 內）⇒ **沒有流量就永遠不會出現**。
+- **`federation-store-preflight` init container**（`app:"federation-store-preflight"`）：同一句 phrase 開頭，接的是 `… resolved to an EMPTY directory at startup, so this workload would enforce an EMPTY revoked set …`（`onMissing=deny` 的 gateway 實際是拒絕請求，這句訊息不分模式），後面**列出兩種它無法區分的成因（a) CM 不在該 namespace／(b) CM 在但還沒被寫過**）並附上分辨用的 `kubectl`。它在 **pod 啟動時發一次**，補的正是「錯配但閒置的 gateway 一句話都不發」那個洞。⛔ 它**刻意不宣告是哪一種**——從 pod 內部看不出來（見下方警語）。
 
 手查：`log_type:"gateway_operational" AND (app:"envoy" OR app:"federation-store-preflight") AND "federation: revoked-set missing"`（來源限定的誠實邊界同 §fail-open 那條）。
 
@@ -145,7 +154,7 @@ tamper-**evident** 非 proof。錨定 tenant-api 範圍威脅（偷 SA / RCE）�
 
 promtool 是理論契約；推正式前在 `vibe-k8s-lab` 實驗叢集實地驗一輪，確認真實 scrape interval 下的收斂時間與有無拍頻（beat frequency）：
 
-1. **檔案 missing（`GatewayRevokedSetMissing`，#1236）**：手動刪 / 卸載 gateway 的 `revoked.txt` projected key → 觀察 **`federation_gateway_revoked_set_missing`** 在近窗上升、告警於 `for:5m` 後觸發 critical、復原後回落。⚠️ **這一步在 #1236 之前是一份跑不通的驗收程序**：原文要求觀察 `federation_gateway_revocation_load_errors`，但刪 key 走的是 Lua 的 missing 分支——它在 pcall 內正常 return，兩個既有 warn 都不發射，所以那個 gauge 恆 0、告警永不觸發。對應本注入的是這條新 gauge。
+1. **檔案 missing（`GatewayRevokedSetMissing`，#1236）**：手動刪 / 卸載 gateway 的 `revoked.txt` projected key → 觀察 **`federation_gateway_revoked_set_missing`** 在近窗上升、告警於 `for:5m` 後觸發 critical、復原後回落；同時確認刪 key 前已撤銷的 token 仍回 403（預設 `keep`），而刪 key 後才重啟的 pod 依 `onMissing` 放行（`keep`）或回 503（`deny`）。⚠️ **這一步在 #1236 之前是一份跑不通的驗收程序**：原文要求觀察 `federation_gateway_revocation_load_errors`，但刪 key 走的是 Lua 的 missing 分支——它在 pcall 內正常 return，兩個既有 warn 都不發射，所以那個 gauge 恆 0、告警永不觸發。對應本注入的是這條新 gauge。
 1b. **fail-open（`GatewayRevocationLoadFailure`）**：這條要用**讀取中途失敗**（而非檔案不存在）才觸發，例如在 gateway 讀取期間抽換 projected volume 的 inode。若只是要驗告警鏈路本身，直接對該 gauge 灌值比構造真實 I/O 失敗實際得多。
 2. **fail-closed（`ReconcileStale`）**：暫停 VictoriaLogs Service（或 NetworkPolicy 擋 egress）→ 觀察 `reconcile_errors_total` 上升、`last_reconcile_ts` 停滯、`ReconcileStale` 於 `for:10m` 後觸發（絕不誤報 all-clear）。
 3. **schema-drift（`events_dropped`）**：注入缺欄位的 `federation_token_revoked` 測試事件 → 觀察 `events_dropped` 上升而非靜默。

@@ -10,7 +10,7 @@ PR-1 合成期導出、PR-3 scorer 直接消費）。
 
 輸出紀錄（--json / --out）每筆至少含：
   signature_index / fault_class / metric / variant / series(fanout) / expects /
-  fired / alerts[{alertname, fire_offset_s, resolve_offset_s, labels}]。
+  fired / alerts[{alertname, fire_offset_s, resolve_offset_s, firing_runs, labels}]。
 offset 一律相對注入原點（window start == 波形 index 0），跨 run 可比。
 pack schema 沒有 expected-alert 欄位（盲寫治理：SME 不知規則）——期望語義只有
 ``expects``（must_detect / informational / probe），配對哪條 alert 是 PR-3 的事。
@@ -357,17 +357,26 @@ def summarize_alert_series(metric_labels: dict, offsets: list[int],
                            span_s: int, step_s: int) -> dict:
     """一條 ALERTS(firing) series → 摘要。offset 相對注入原點（讀回樣本網格
     = STEP 精度；非 30s group 有網格偏差，見 module docstring）；
-    resolve_offset_s = 最後一個 firing 樣本 + step；窗尾仍在 firing → None。"""
+    resolve_offset_s = 最後一個 firing 樣本 + step；窗尾仍在 firing → None。
+    firing_runs = 連續 firing 樣本段 ``[起, 末樣本 + step]``（相鄰樣本差 > step
+    即斷段：中間至少缺一個讀回樣本 = 解除後重響）。"""
     labels = {k: v for k, v in metric_labels.items()
               if k not in ("__name__", "alertstate")}
     first, last = offsets[0], offsets[-1]
     resolved = last + step_s <= span_s
+    runs = [[first, first + step_s]]
+    for prev, cur in zip(offsets, offsets[1:]):
+        if cur - prev > step_s:
+            runs.append([cur, cur + step_s])
+        else:
+            runs[-1][1] = cur + step_s
     return {
         "alertname": labels.get("alertname", ""),
         "fire_offset_s": first,
         "last_fire_offset_s": last,
         "resolve_offset_s": (last + step_s) if resolved else None,
         "firing_sample_count": len(offsets),
+        "firing_runs": runs,
         "labels": labels,
     }
 

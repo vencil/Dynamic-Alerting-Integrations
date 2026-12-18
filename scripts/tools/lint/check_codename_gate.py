@@ -61,21 +61,29 @@ Usage:
     # Wider exploratory scope (also the other files under helm/, tests/)
     python3 scripts/tools/lint/check_codename_gate.py --scope full
 
-Bypass (per lint-policy.md §4): add to PR body
-    bypass-lint: codename-gate
-    reason: <why this is legitimate, on this same line>
+Exemptions (lint-policy.md §5): a legitimate finding is excused by an entry in
+lint-exemptions.toml with ``lint = "codename-gate"``, the file's path, and a
+``match`` that is a substring of the reported line (the whole line, as read:
+for portal files the visible text, for da-tools the help text). The scan reads
+every file whole, so an entry for a scanned file that excuses nothing is stale
+and fails the run. Entries cover internal-pattern leaks only: an unregistered
+shape token is answered by registering it in the glossary, and the hook's
+``--ci`` run (no ``--strict``) skips discovery, so an entry written for one
+would read as stale there.
 
 Exit codes:
-    0  no hard violations (or bypass matched with audit-trail warning)
+    0  no hard violations
     1  hard violation(s) found (with --ci): internal leak, or — with --strict —
-       any unregistered shape token
-    2  glossary registries empty — glossary.md missing or section renamed;
+       any unregistered shape token; or a stale exemption
+    2  lint-exemptions.toml unreadable or invalid; glossary registries empty —
+       glossary.md missing or section renamed;
        or the portal could not be read (its bundle's inputs could not be
        listed, or a shipped file could not be parsed)
 """
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import sys
@@ -92,7 +100,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lint_helpers import bypass_template, parse_bypass_tag  # noqa: E402
+from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 
 # Reuse Layer 1's scope + hygiene infrastructure verbatim so the two gates can
 # never drift apart on *which* files count as customer-facing.
@@ -110,12 +118,9 @@ from check_codename_leak import (  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GLOSSARY_PATH = REPO_ROOT / "docs" / "glossary.md"
-# Both glossary editions legitimately enumerate the codenames (they ARE the
-# catalog) — never scan them for leaks.
-GLOSSARY_SELF = {
-    (REPO_ROOT / "docs" / "glossary.md").resolve(),
-    (REPO_ROOT / "docs" / "glossary.en.md").resolve(),
-}
+# Both glossary editions list the codenames (they ARE the catalog), so they
+# are never scanned: iter_files leaves out Layer 1's CODENAME_SUBJECT_FILES,
+# and this gate reads only what iter_files returns (#4941: no second list).
 
 # Heading text (ZH) that opens the Internal-codename table. Matched on the
 # CJK title; the EN edition (glossary.en.md) is the bilingual mirror and is not
@@ -351,6 +356,28 @@ def portal_lines(nodes: list[tuple]) -> list[tuple[int, str]]:
     return out
 
 
+def gate_files(scan_paths: list[str]) -> list[Path]:
+    """The files this gate reads under *scan_paths*: Layer 1's, less binary
+    files. The glossary editions are not among Layer 1's.
+    Raises :class:`ScopeUnavailable` as :func:`iter_files` does."""
+    return [fp for fp in iter_files(scan_paths)
+            if fp.suffix.lower() not in SKIP_EXT]
+
+
+@functools.cache
+def _exemption_scope() -> frozenset[str]:
+    return frozenset(fp.relative_to(REPO_ROOT).as_posix()
+                     for fp in gate_files(FULL_SCAN_PATHS))
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """True when *rel* is a file this gate reads in its widest scope
+    (``--scope full``): an entry anywhere else can never cover a finding
+    (``check_lint_exemptions.py`` refuses it). Raises
+    :class:`ScopeUnavailable` when that scope cannot be listed."""
+    return rel in _exemption_scope()
+
+
 def main() -> int:
     parser = ToolArgumentParser(
         description=__doc__.strip().splitlines()[0],
@@ -368,9 +395,14 @@ def main() -> int:
         default="default",
         help="default: Layer 1's scope. full: also the other files under helm/ and tests/.",
     )
-    parser.add_argument("--pr-body-file", default=None, help="PR body file for bypass tag check")
     parser.add_argument("--verbose", action="store_true", help="List every finding's file:line")
     args = parser.parse_args()
+
+    try:
+        exemptions = LintExemptions("codename-gate", scope="full")
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     approved, internal = load_glossary()
     if not internal:
@@ -383,14 +415,14 @@ def main() -> int:
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
     try:
-        files = iter_files(scan_paths)
+        files = gate_files(scan_paths)
         # The shipped portal files, read through Layer 1's parser: only the
         # text a user sees (#4402). Line by line, every comment would count.
         # A YAML scalar folded over two lines is judged with this glossary's
         # templates, not Layer 1's PATTERNS: a name only the glossary knows,
         # split by the fold, is in no single line (#4880).
         portal_text = extract_visible_text(
-            [fp for fp in files if is_portal_file(fp) and fp.resolve() not in GLOSSARY_SELF],
+            [fp for fp in files if is_portal_file(fp)],
             scan=lambda text: set(scan_line(text, internal, approved, discover=False)[0]))
     except ScopeUnavailable as e:
         print(f"ERROR: {e}", file=sys.stderr)
@@ -405,13 +437,10 @@ def main() -> int:
     internal_findings: list[tuple[str, int, str, str, str]] = []
     unregistered_counts: dict[str, int] = {}
     unregistered_findings: list[tuple[str, int, str, str]] = []
+    exempted: list[tuple[str, int, str, str]] = []
+    read_whole: set[str] = set()
 
     for fp in files:
-        if fp.suffix.lower() in SKIP_EXT:
-            continue
-        # Don't scan the glossary editions — they legitimately list codenames.
-        if fp.resolve() in GLOSSARY_SELF:
-            continue
         rel = fp.relative_to(REPO_ROOT).as_posix()
         if is_portal_file(fp):
             lines = portal_lines(portal_text.get(fp, []))
@@ -431,23 +460,19 @@ def main() -> int:
             suffix = fp.suffix.lower()
             lines = [(i, line) for i, line in enumerate(text.splitlines(), 1)
                      if not _is_code_comment(line, suffix)]
+        read_whole.add(rel)
         for i, line in lines:
             hits, unreg = scan_line(line, internal, approved, discover=discover)
             for tmpl, match in hits:
-                internal_findings.append((rel, i, tmpl, match, line.rstrip()[:120]))
+                ex = exemptions.exempt(rel, line)
+                if ex:
+                    exempted.append((rel, i, match, ex.reason))
+                else:
+                    internal_findings.append((rel, i, tmpl, match, line.rstrip()[:120]))
             for token in unreg:
                 unregistered_counts[token] = unregistered_counts.get(token, 0) + 1
                 unregistered_findings.append((rel, i, token, line.rstrip()[:120]))
-
-    # Bypass check (lint-policy.md §4)
-    pr_body = None
-    if args.pr_body_file:
-        try:
-            pr_body = Path(args.pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError):
-            pass
-    pr_body = pr_body or os.environ.get("PR_BODY")
-    bypass_reason = parse_bypass_tag(pr_body, "codename-gate")
+    stale = exemptions.unmatched(read_whole)
 
     # ── Report ────────────────────────────────────────────────────────────
     print("=" * 68)
@@ -488,27 +513,35 @@ def main() -> int:
         )
         print()
 
+    if exempted:
+        print(f"EXEMPTED via lint-exemptions.toml ({len(exempted)}):")
+        for rel, line_no, match, reason in exempted:
+            print(f"  - {rel}:{line_no}: '{match}' — {reason}")
+        print()
+
+    if stale:
+        print(stale_message(stale))
+        print()
+
     hard = len(internal_findings) + (len(unregistered_findings) if args.strict else 0)
 
-    if hard == 0:
+    if hard == 0 and not stale:
         print("OK no codename-gate violations.")
         return EXIT_OK
 
-    if bypass_reason:
+    if hard:
         print(
-            f"⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {hard} hard finding(s) above are author-acknowledged intentional."
+            f"FAIL {hard} hard violation(s).\n"
+            "  Internal codenames belong in CHANGELOG.md / docs/internal/** only.\n"
+            "  Register new proper nouns in docs/glossary.md (see section header).\n"
+            "  Intentional? add an entry to lint-exemptions.toml:\n"
+            '    [[exemption]]\n    lint = "codename-gate"\n    path = "<file>"\n'
+            '    match = "<text from the reported line, unique in the file>"\n'
+            '    reason = "<why this is legitimate>"\n'
+            "  See docs/internal/lint-policy.md §5."
         )
-        return EXIT_OK
-
-    print(
-        f"FAIL {hard} hard violation(s).\n"
-        "  Internal codenames belong in CHANGELOG.md / docs/internal/** only.\n"
-        "  Register new proper nouns in docs/glossary.md (see section header).\n"
-        "  Intentional? add to PR body:"
-        + bypass_template("codename-gate", "why this is legitimate, on this same line")
-        + "  See docs/internal/lint-policy.md §4."
-    )
+    else:
+        print("FAIL stale exemption(s) in lint-exemptions.toml (see above).")
     return EXIT_VIOLATION if args.ci else EXIT_OK
 
 

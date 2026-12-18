@@ -12,37 +12,36 @@ unnoticed). Now:
   an exact version (``@X.Y.Z/`` in the path), an SRI hash and
   ``crossorigin="anonymous"``, so the browser refuses a file that is not the
   one pinned. No stylesheet under docs/ imports from another origin.
-
-Not covered: what the theme itself loads. Material's own templates load
-Google Fonts (``theme.font``; the CSS varies by browser, so it cannot carry a
-hash), and its bundle falls back to mermaid@11 from unpkg (major only, no
-hash) when ours did not load. docs/internal/toolchain-versions.md lists both.
 * The version is written once, in docs/overrides/main.html, and
-  docs/internal/toolchain-versions.md names that file as its SSOT.
+  docs/internal/toolchain-versions.md names that file as its SSOT; the
+  fallback stub follows the script there (#4918).
+
+These read the sources. What the theme writes into each page (Google Fonts,
+polyfills, analytics) and the stub on every built page are checked on the
+built site by scripts/tools/lint/check_docs_site_loads.py, which
+mkdocs_strict_check.sh runs (tests/shared/test_docs_site_loads.py).
 """
 from __future__ import annotations
 
+import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
 from _tree import repo_files
+from check_docs_site_loads import external_loads, problems, stub_problems
 
 REPO = Path(__file__).resolve().parents[2]
 MKDOCS = REPO / "mkdocs.yml"
 OVERRIDES = REPO / "docs" / "overrides"
 MAIN = OVERRIDES / "main.html"
 TOOLCHAIN = REPO / "docs" / "internal" / "toolchain-versions.md"
-# A quoted value may hold ">", so the tag ends at the first ">" outside quotes.
-_TAG = re.compile(r"""<(script|link)\b(?:"[^"]*"|'[^']*'|[^'">])*>""", re.I | re.S)
-_ATTR = re.compile(r"""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.S)
-_EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:)?//", re.I)
-# In the path: a version in the query string pins nothing.
-_EXACT = re.compile(r"^[^?#]*@\d+\.\d+\.\d+/")
 _CSS_EXTERNAL = re.compile(r"""(?:@import\s+|url\(\s*)["']?\s*(?:[a-z][a-z0-9+.-]*:)?//""", re.I)
-_SRI = re.compile(r"^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}$")
-_SRI_LEN = {"sha256": 44, "sha384": 64, "sha512": 88}
+_EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:)?//", re.I)
 
 
 class _AnyTag(yaml.SafeLoader):
@@ -58,31 +57,6 @@ def _mkdocs() -> dict:
 
 def _entry_path(entry: object) -> str:
     return entry.get("path", "") if isinstance(entry, dict) else str(entry)
-
-
-def external_loads(text: str) -> list[dict[str, str]]:
-    """Attributes of every <script src> / <link href> tag naming another origin."""
-    out = []
-    for m in _TAG.finditer(text):
-        attrs = {k.lower(): a or b or c for k, a, b, c in _ATTR.findall(m.group(0))}
-        url = attrs.get("src" if m.group(1).lower() == "script" else "href", "")
-        if _EXTERNAL.match(url.strip()):
-            out.append({**attrs, "_url": url.strip(), "_tag": m.group(0)})
-    return out
-
-
-def problems(load: dict[str, str]) -> list[str]:
-    """What keeps one external load from being pinned and hash-checked."""
-    out = []
-    if not _EXACT.search(load["_url"]):
-        out.append("no exact @X.Y.Z version in the URL")
-    sri = load.get("integrity", "").strip()
-    algo = sri.split("-", 1)[0]
-    if not _SRI.match(sri) or len(sri) - len(algo) - 1 != _SRI_LEN.get(algo, -1):
-        out.append("no sha256/384/512 integrity hash of the right length")
-    if load.get("crossorigin", "").strip() != "anonymous":
-        out.append('no crossorigin="anonymous"')
-    return out
 
 
 def _sources(*suffixes: str) -> list[Path]:
@@ -156,6 +130,59 @@ def test_mermaid_is_loaded_pinned_once() -> None:
     loads = [ld for ld in external_loads(MAIN.read_text(encoding="utf-8")) if "/mermaid@" in ld["_url"]]
     assert len(loads) == 1, loads
     assert problems(loads[0]) == []
+
+
+# Runs the stub as the browser would after the mermaid script: Material's
+# bundle loads mermaid@11 from unpkg when `typeof mermaid == "undefined" ||
+# mermaid instanceof Element` (an element with id="mermaid" is window.mermaid),
+# and otherwise calls only mermaid.initialize() and mermaid.render().
+_STUB_RUN = r'''
+const vm = require("vm");
+const stub = require("fs").readFileSync(0, "utf8");
+class Element {}
+const real = { initialize() {}, render() { return Promise.resolve("ok"); } };
+const cases = { undefined: undefined, element: new Element(), loaded: real };
+(async () => {
+  const out = {};
+  for (const [name, value] of Object.entries(cases)) {
+    const win = { Element, Promise, Error };
+    if (value !== undefined) win.mermaid = value;
+    win.window = win;
+    vm.runInNewContext(stub, win);
+    const m = win.mermaid;
+    const fallback = typeof m == "undefined" || m instanceof Element;
+    let rendered;
+    try { await m.render("x", "graph TD"); rendered = "resolved"; } catch (e) { rendered = "rejected"; }
+    out[name] = { fallback, kept: m === value, init: typeof m.initialize, rendered };
+  }
+  console.log(JSON.stringify(out));
+})();
+'''
+
+
+def test_the_stub_stops_the_fallback_and_rejects_render() -> None:
+    node = shutil.which("node")
+    if node is None:
+        if os.environ.get("VIBE_REQUIRE_NODE") == "1":
+            pytest.fail("VIBE_REQUIRE_NODE=1 but no `node` on PATH: the stub was never run")
+        pytest.skip("node is not installed")
+    m = re.search(r'<script id="mermaid-fallback-stub">(.*?)</script>', MAIN.read_text(encoding="utf-8"), re.S)
+    assert m, "docs/overrides/main.html has no mermaid-fallback-stub script"
+    run = subprocess.run([node, "-e", _STUB_RUN], input=m.group(1), capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert run.returncode == 0, run.stderr
+    got = json.loads(run.stdout)
+    for name in ("undefined", "element"):
+        # Material sees mermaid as loaded, so it never takes the unpkg fallback,
+        # and the diagrams stay as source.
+        assert got[name] == {"fallback": False, "kept": False, "init": "function",
+                             "rendered": "rejected"}, (name, got)
+    # A mermaid that did load is left alone.
+    assert got["loaded"] == {"fallback": False, "kept": True, "init": "function",
+                             "rendered": "resolved"}, got
+
+
+def test_the_override_puts_the_fallback_stub_right_after_mermaid() -> None:
+    assert stub_problems(MAIN.read_text(encoding="utf-8")) == []
 
 
 def test_toolchain_versions_names_the_ssot() -> None:

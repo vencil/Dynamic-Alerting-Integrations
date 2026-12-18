@@ -91,13 +91,13 @@ def test_a_newer_push_to_a_pr_still_cancels_its_older_run(rel) -> None:
 
 @pytest.mark.parametrize("rel", WORKFLOWS)
 def test_no_level_sets_a_push_time_diff_base(rel) -> None:
-    """Diff-aware lints are PR checks: their exemptions are read from the PR
-    body (PR_BODY), which a push to main does not have. A push-time
-    LINT_DIFF_BASE (e.g. `github.event.before`) would make them re-judge a
-    merged change without its exemption and redden main for a change the PR
-    deliberately exempted (independent review, measured with
-    `bypass-lint: codename-leak`). Unset, they resolve to an empty diff on a
-    push (tests/lint/test_diff_scan_failure.py)."""
+    """Diff-aware lints are PR checks. A push-time LINT_DIFF_BASE (e.g.
+    `github.event.before`) would make them re-judge a change the PR already
+    passed: with exemptions in the repo since #4887 that verdict should
+    match, so a second one buys nothing, and a lint tightened in between
+    would redden main for code that was green when it merged. Unset, they
+    resolve to an empty diff on a push
+    (tests/lint/test_diff_scan_failure.py)."""
     wf = _load(rel)
     found = ["env"] if "LINT_DIFF_BASE" in (wf.get("env") or {}) else []
     for name, job in (wf.get("jobs") or {}).items():

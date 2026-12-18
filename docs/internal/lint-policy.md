@@ -8,7 +8,7 @@ lang: zh
 
 # Lint Policy — lint 工具的治理規範
 
-> 對 [`scripts/tools/lint/`](../../scripts/tools/lint/) 下 lint 工具的分類、scope、bypass 機制、allowlist 治理。
+> 對 [`scripts/tools/lint/`](../../scripts/tools/lint/) 下 lint 工具的分類、scope、豁免機制、allowlist 治理。
 > 觸發來自 PR #375 retrospective 對 (b)/(c) class lint anti-pattern 的識別。
 >
 > **EN mirror**：本文件仍在 outline 階段；待 [ADR-019](../adr/019-planning-ssot.md) Accepted 後與 lint-policy 一併 ship `lint-policy.en.md`。
@@ -97,13 +97,13 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 
 ### 代號 lint 的 Markdown 範圍：預設全掃、只列例外類別（#4457）
 
-兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `PER_FILE_ALLOWLIST` 照舊（ADR-019 與 glossary 兩版，它們本來就在講代號）。
+兩支代號 lint 對 Markdown 的範圍**不是**手寫的檔案清單：repo 內所有受追蹤的 Markdown 檔（`git ls-files`，含 `.en.md`）預設都掃，只有 `check_codename_leak.py` 的 `MARKDOWN_EXCLUDES` 列的類別不掃，每條都附理由：`docs/internal/**`、`changelog.d/`、檔名 `CHANGELOG*`（含 `docs/CHANGELOG.md`）、`.github/`、`.agents/`、`.claude/`、`.cursor/`、任何目錄下的 `CLAUDE` 與 `AGENTS`、`tests/`、`third_party` 目錄。另外 `CODENAME_SUBJECT_FILES` 列的檔不掃（ADR-019 與 glossary 兩版，它們本來就在講代號），每筆附理由、須是 tracked 檔，由測試守；這是範圍規則，不是豁免，第二層 gate 也只讀 `iter_files` 給的檔，不另列一份（#4941）。
 
 - **什麼算 Markdown**：mkdocs 自己的副檔名清單（`mkdocs.utils.markdown_extensions`：`.md`、`.markdown`、`.mdown`、`.mkdn`、`.mkd`），而且**不分大小寫**——`README.MD` 在 GitHub 上一樣會被渲染。程式裡的 `MARKDOWN_SUFFIXES` 由測試釘住與已安裝的 mkdocs 相同；`git ls-files` 用 `:(icase)` pathspec，目錄走訪跳過 Markdown 的條件與它同一套。
 - **`docs/internal/**` 排除的前提**：internal 頁面照樣會被 mkdocs 建置（連到它的連結仍可用），但**不在公開 nav 裡**，不會被當成網站內容提供給讀者。這個前提由 `tests/lint/test_mkdocs_nav_no_internal.py` 把關：`mkdocs.yml` 的 nav 只要有任何項目指向 `internal/` 就紅（`not_in_nav` 不會把頁面移出 nav，mkdocs 也不會警告兩者重疊）。要讓某份 internal 文件進公開 nav，先把它移出 `docs/internal/` 並清掉代號。
 - **`.github/` 的代價**：例外的理由是貢獻者文件，但其中的 issue／PR 範本文字會顯示給外部回報者；排除它等於這幾份範本不受代號檢查，這是接受的取捨，不是遺漏。
 
-- **新增的 md 自動進範圍**（fail-closed）：不用改任何清單。要把一份 md 排除，只能歸進某個既有類別，或新增一個有理由的類別；不接受為單一檔案開例外（那是 `PER_FILE_ALLOWLIST`，而且要求的是「這份文件的主題就是代號」）。
+- **新增的 md 自動進範圍**（fail-closed）：不用改任何清單。要把一份 md 排除，只能歸進某個既有類別，或新增一個有理由的類別；不接受為單一檔案開例外（那是 `CODENAME_SUBJECT_FILES`，而且要求的是「這份文件的主題就是代號」）。
 - **取不到清單就是結束碼 2**：不在 git 工作樹、`git ls-files` 失敗，或一份 md 都沒列出。
 - **為什麼不用 frontmatter `audience` 或 mkdocs 發布集合推範圍**：`audience` 回答「誰會讀」，不是「能不能含代號」，且只有少數 md 有標、詞彙不一；`docs/internal/` 只在 mkdocs 的 `not_in_nav`，照樣發布，發布集合分不出內外。
 - **hook 的 `files:` 與 `exclude:`**：`codename-leak-check` 與 `codename-gate-check` 用同一組，`exclude:` 就是 `MARKDOWN_EXCLUDES` 的 regex 版本；由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對，並另在一個放滿怪檔名（大小寫、各種副檔名、例外類別）的暫存 repo 上直接比對 `iter_files` 的實際輸出，不是比對測試自己寫的模型。改例外類別時兩邊一起改。
@@ -126,67 +126,22 @@ Lint 以 PR 目標分支當下 head 為 base；rebase 後 base 變動可能需 r
 - **已知邊界：跳脫寫法不在範圍**。比對的是字面值的原始碼片段，不是解碼後的值，所以 `"PR-\u0031"`、JSX entity `PR-&#49;2` 這類寫法不會命中；字串拼接、由變數組字也一樣。這些屬於刻意規避，靜態掃描本來就擋不了，目前不處理。日後要處理，做法是改掃解碼後的值，並另外維護解碼後文字與原始行號的對應。
 - **parity 的副作用**：兩支 hook 的 `files:`／`exclude:` 由 `tests/lint/test_check_codename_leak_portal.py` 對全部受追蹤檔雙向比對，portal 部分以實際 inputs 加上 `fetchPageData` 讀的資料檔計（hook 裡那幾個 `docs/assets/*.json` 檔名因此會被比對，新增一個 `fetchPageData` 呼叫要同步補上）。決定範圍、但本身不掃的頁面（`is_scope_page`：`docs/assets/**/*.html` 與 `docs/interactive/**/*.html`，與 `scan_files` 讀的 HTML 對帳）也列在 `files:` 裡——改頁面的載入點會改變範圍，hook 必須觸發。`tools/portal/entries/` 或 `src/` 底下出現沒有被任何 entry import 的受追蹤 js／jsx／ts／tsx／json 時，Python Tests 會轉紅：要嘛縮窄 `files:`，要嘛刪掉那個死檔。
 
-## 4. Bypass 機制（PR-level，僅限 (b) class）
+## 4. PR 描述 bypass（已移除）
 
-### 為什麼要 bypass
+lint 曾經接受 PR 描述裡的 `bypass-lint: <lint-name>` 加下一行 `reason: <理由>` 放行。#4887 拿掉了這條路：例外寫進 repo（§5；portal ESLint ratchet 的豁免指令見 §7 的〈Design-token migration 準則〉），跟著程式碼走、在 diff 裡審，main 上的 push 也看得到。PR 描述從來不進 git 歷史，要靠 Markdown 解析器猜頁面上看得到什麼，重跑 CI 讀到的又是觸發事件當時的描述。
 
-(b) class lint 偶會擋下作者明確認定的合法用法。例如新加的 ADR 引用一個內部代號作 historical context（必要的）。沒 bypass 機制 → 作者只能 `--no-verify` 跳整個 pre-commit + CI 紅燈，反而失去 lint 的監控意義。
+現在設定 `PR_BODY` 或在描述裡寫這種區塊，不會讓任何 lint 通過；`tests/lint/test_no_pr_body_exemption.py` 在 `scripts/`、workflow、pre-commit 設定、Makefile 與 da-tools 裡搜尋已知的讀法（`PR_BODY`、`pull_request.body`、`--pr-body-file`、`bypass-lint` 等字串），出現就紅；它比對的是字串，換個名字或改用 `gh pr view --json body` 讀進來就攔不到，這類改動靠 review。
 
-### Bypass spec
-
-**位置**：PR description body（**不**是 commit message — squash merge 會丟失）
-
-**格式**：
-
-```markdown
-bypass-lint: <lint-name>
-reason: <解釋為何此例外合法，寫在同一行>
-issue: #<NN>  (optional — 若需後續追蹤)
-```
-
-**怎樣才算**（實作在 `scripts/tools/lint/_lint_helpers.py` 的 `parse_bypass_tag()`，各 lint 共用，測試在 `tests/lint/test_parse_bypass_tag.py`；#4442）：
-
-- 判斷「看得到」用的是 GitHub 自己的 Markdown 函式庫：PR 描述先以 cmark-gfm（`cmarkgfm`；GFM 表格、刪除線、自動連結、tagfilter、task list，加上註腳，保留原始 HTML）轉成 HTML，再以 HTML 解析器讀出畫面上的文字。不另寫一套近似 GitHub 的解析器，因為兩套解析器之間的歧異沒有盡頭。
-- 只認**頂層段落**：區塊必須是某個最外層 `<p>` 裡相鄰的兩行，外層只容許 `<details>`（點開就看得到，`<details>` 與 `</details>` 之間以空行隔開的段落照算）。以下都不算：fenced code 與縮排 4 格以上的 code block、`<pre>`、HTML 註解、HTML 屬性值與 `<img alt>`、`<script>`／`<style>`／`<template>`／`<textarea>`／`<title>` 的內容、帶 `hidden` 屬性的元素、刪除線（`~~`、`<del>`、`<s>`、`<strike>`）、註腳（有無引用都一樣）、包在 `<div>` 等其他元素裡的段落、清單項目與 task list、引用（`>`，含 `> [!NOTE]`）、表格、標題（含緊接 `---` 而變成標題的兩行）、連結文字。註解與隱藏內容在 PR 頁面上看不到，reviewer 無從對照；code block 是引用的範例；清單、引用與表格裡的文字是引述或摘要，放行要寫成作者自己的一段話。
-- **HTML 解析不乾淨就整份不放行**：轉出的 HTML 在結尾仍有沒收尾的註解或屬性引號、有沒關閉的元素，或出現對不上的結束標籤時，哪些文字看得到無法確定，PR 描述裡任何 bypass 都不算，並在 stderr 印出原因。`<changeme>` 這種沒有關閉的角括號字也算在內，要寫字面值請用反引號包住。
-- 段落裡某一行恰好是 `bypass-lint: <name>`，緊接的下一行是 `reason: <理由>`，理由寫在同一行、只取這一行。換行可以是一般換行、硬換行（行尾兩個空白或 `\`）或 `<br>`。`xbypass-lint:`、寫在同一行的 `bypass-lint: <name> — 理由`、空的 `reason:`、`reason:` 在前、中間隔空行，都不算。標籤、名稱與 `reason:` 不分大小寫。
-- 標籤那一行只能是純文字（可整行或部分加粗、斜體）；`reason:` 必須出現在該行開頭的純文字裡。行內 HTML（含 `<br>`）、圖片、連結、code span、註解夾在中間的不算：文字不會跨過畫面上不顯示或另成一塊的元素拼接起來。
-- 理由要有**看得到的字**，判斷用允許清單而不是列舉隱形字元：先去掉 Unicode 格式字元（類別 Cf：零寬字元、軟連字號、雙向控制字元等），再去掉反引號、頭尾空白與結尾標點，剩下的至少要有一個字母、數字、標點或符號（類別 L\*、N\*、P\*、S\*），且不是字型畫成空白的那幾個（U+115F、U+1160、U+3164、U+FFA0 諺文填充字，U+2800 空白點字）；沒有就不算。只剩一個角括號佔位字（`<why ...>`、`<理由>`、`` `<why>` ``、`<why>.` 這類範本），就不算；提到 `` `<changeme>` `` 之類字面值的理由照算。取到的理由是 PR 頁面上看得到的文字。
-- **段落裡有 `$` 就整段不算**：GitHub 會把 PR 描述裡的 `$…$`、`$$…$$` 排成數學式（例如 `$$\phantom{…}$$` 讓區塊在頁面上消失），cmark-gfm 不知道這件事，畫面上剩下什麼無從確定。判斷看的是該段落的文字（含 code span 與隱藏元素裡的字）與 HTML 註解，`$` 出現一次就略過整段並在 stderr 印出原因；理由要提金額請改寫，或把區塊與含 `$` 的文字以空行分成不同段落。限制：GitHub 的數學式是否會跨空行配對未實測，只依段落判斷。
-- 工具失敗訊息印的範本頂格、前後有空行，照貼後只要把 `<...>` 換成理由即可。
-- 依賴是 `cmarkgfm`（與它的 `cffi`、`pycparser`，版號都釘在 `requirements/ci-constraints.txt`；讀 PR 描述的 pre-commit hook 在 `additional_dependencies` 釘同一組版本，由 `tests/shared/test_toolchain_pin_parity.py` 檢查）。import 不到時一律不放行，並在 stderr 印出原因。
-- 理由不設最低長度。字數在中英文之間沒有一致的量法，`"word " * 31` 這種湊數也擋不住；把關的是 reviewer 對照 lint 列出的每一筆確認理由站得住。
-- CRLF 換行（GitHub 網頁編輯器送出的格式）與單獨的 CR 照常解析。
-
-**已註冊的 bypass lint-name**（lint-name 即各 lint 傳給 `parse_bypass_tag()` 的字串；本清單與 `scripts/` 下的呼叫點由 `tests/lint/test_parse_bypass_tag.py` 雙向比對，不一致就紅）：
-
-- `ad-hoc-git-scripts` — `check_ad_hoc_git_scripts.py`
-- `bat-ascii-purity` — `check_bat_ascii_purity.py`
-- `changelog-no-tbd` — `check_changelog_no_tbd.py`
-- `codename-gate` — `check_codename_gate.py`（Layer 2 glossary-driven，`--ci` blocking 後尤其需要此逃生門，#710 Phase B）
-- `codename-leak` — `check_codename_leak.py`（Layer 1）
-- `env-bool-parsers` — `check_env_bool_parsers.py`
-- `helm-values-secrets` — `check_helm_values_secrets.py`
-- `iac-vibe-rules` — `check_iac_vibe_rules.py`（基線的未登記、過期登記、漂移不吃 bypass，見 `iac-lint-baseline.md`）
-- `repo-name` — `check_repo_name.py`
-- portal ESLint ratchet 的各規則名稱 — `check_eslint_suppressions.py`：每條規則一個，名單與對照只記在 `tools/portal/eslint-rules/ratchet-rules.json` 各規則的 `bypass`。某檔被 `eslint-disable-next-line da/<規則>` 壓住的報告數上升或出現新理由時放行，一個名稱只放行一條規則；把規則移出或改名也要 base 那份 json 給它的名稱；只放行豁免，suppressions 計數上升照擋（#4435、#4404）。這些名稱與上面的名稱不得重複，同一個測試檢查。
-
-**CI 邏輯**：
-
-1. CI 的 step 把 `${{ github.event.pull_request.body }}` 放進環境變數 `PR_BODY`（部分工具另收 `--pr-body-file`）；本地跑 pre-commit 或腳本時同樣以 `PR_BODY='…'` 帶入。
-2. lint 照常列出所有發現，再用 `parse_bypass_tag()` 找自己的 lint-name。
-3. 找到有效區塊 → 印出 `⚠️  BYPASSED via PR body: <理由>`，結束碼 0，check 是**綠燈**（GitHub check 沒有黃燈狀態），理由只在 CI log 裡；reviewer 對照 PR 描述與 log 確認。上面註明不吃 bypass 的情況照樣紅。
-4. CI 讀的是觸發事件 payload 裡的 `github.event.pull_request.body`，主 `CI` workflow 也不吃 `edited` 事件：改了描述之後要再 push 一個 commit；重跑 job 沿用原事件的 payload，讀不到新的描述。
-5. PR template 自動 link 到本文件 §4
-
-### Bypass 不適用 (a) / (c)
+### 豁免不適用 (a) / (c)
 
 - (a) class：違反就是違反政策，沒有「合法例外」一說
-- (c) class：本來就 soft-warn，不擋 merge，無需 bypass
+- (c) class：本來就 soft-warn，不擋 merge，無需豁免
 
 ## 5. 豁免檔 `lint-exemptions.toml`（針對 (b) class；#4887）
 
-lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代 §4 的 PR 描述放行：例外跟著程式碼走，main 上的 push 也看得到；§4 的機制會在 #4887 後續 PR 移除，各 lint 逐支改讀豁免檔。
+lint 擋下的發現若是合法用法、且能以「一個檔＋該檔中唯一的一段文字」（或整個檔）指出來，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。指不出檔與文字的發現，例外留在 lint 自己的登記表，清單見下方〈留在程式碼裡的例外〉。這取代原本的 PR 描述放行（§4）：例外跟著程式碼走，main 上的 push 也看得到。portal ESLint ratchet 的豁免指令另記在它自己的 baseline，見 §7 的〈Design-token migration 準則〉。
+
+不讀豁免檔的 lint：`bat-ascii-purity`（cmd.exe 讀錯的位元組不管誰核准都會讓腳本壞掉，沒有合法例外）、`changelog-no-tbd`（例外寫在檔案本身，該行上方 3 行內加 `<!-- changelog-no-tbd: ignore -->`，同樣在 diff 裡審）。
 
 ### 一筆豁免
 
@@ -200,7 +155,7 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 ```
 
 - **比對**：同一支 lint、發現所在檔案的路徑與 `path` 完全相同、`match` 是該 lint 回報文字（行、片段或 token，各 lint 的 docstring 寫明是哪一個）的子字串。不收 glob：pattern 會一直放行沒人審過的新檔。省略 `match` 的整檔豁免給「發現就是那個檔本身」的 lint 用（比照 ruff 的 `per-file-ignores`）。
-- **讀取器**：`scripts/tools/lint/_lint_exemptions.py`。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值：`scope="full"` 是完整讀檔的 lint，必須呼叫 `.unmatched(...)`；`scope="diff"` 是只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
+- **讀取器**：`scripts/tools/lint/_lint_exemptions.py`。每支 lint 以 `LintExemptions("<lint 名稱>", scope="full"|"diff", whole_file=False)` 宣告自己，三個參數都寫字面值，並在同一個模組頂層定義 `in_exemption_scope(rel) -> bool`：回答這支 lint 會不會掃到這個路徑，內容只能轉交給該 lint 自己挑檔用的那段邏輯（範圍常數、glob、述詞），不另抄一份名單：`scope="full"` 是每種模式都完整讀某些檔的 lint，必須呼叫 `.unmatched(...)` 並只傳入那些檔（codename-leak 的 diff 模式仍整檔讀 portal 與 help，就宣告 `full`、diff 模式只傳那部分）；`scope="diff"` 是預設模式下一個檔都不整檔讀、只看新增行的 lint；只有發現就是檔案本身的 lint 宣告 `whole_file=True`，其他 lint 的整檔條目一律拒收（那等於永久關掉該檔的這支 lint）。檔案讀不了或違反 schema 時 lint 回 rc 2，不會讀成「沒有豁免」或「全部豁免」。
 
 ### 怎麼守住不飄
 
@@ -209,13 +164,34 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 | 層 | 檢查 | 何時 |
 |---|---|---|
 | schema | 鍵只能是上面五個；`reason` 要有看得到的字、不能是 `<...>` 佔位；`path` 是單一檔案路徑；`match` 單行；不重複；同一檔不能同時有整檔與帶 `match` 的條目；依 (lint, path, match) 排序 | 每支讀它的 lint、`lint-exemptions-check` |
-| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂就 rc 2）；`path` 是 tracked 檔；`match` 在檔案裡**恰好出現一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過。不分 `scope`：同時有 diff 與 `--full-scan` 模式的 lint 在 pre-commit 跑 diff，`.unmatched` 那層看不到檔案 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
-| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 只確認它的檔案有呼叫 `.unmatched(`，傳什麼進去由 reviewer 看）；有 diff 模式的 lint 一律宣告 `scope="diff"`，合併後就看不到那一行，這層量不到，靠「對樹」那層的「恰好一次」 |
+| 對樹 | `lint` 是某支 lint 真的在讀的名稱，`scope`／`whole_file` 照它的宣告（從 `LintExemptions(...)` 呼叫點以 AST 收集，不另建名單；呼叫點讀不懂、或模組沒有頂層的 `in_exemption_scope` 就 rc 2）；`path` 是 tracked 檔，且是該 lint 的 `in_exemption_scope` 回答會掃的檔（只對有條目的 lint import 它的模組來問；問不出答案就 rc 2）；`match` 在檔案裡**恰好出現一次**——只出現一次才指得是一個位置，否則日後新增一行同樣文字的發現會被舊條目放過。不分 `scope`：同時有 diff 與 `--full-scan` 模式的 lint 在 pre-commit 跑 diff，`.unmatched` 那層看不到檔案 | `lint-exemptions-check`（pre-commit 每次 commit、CI Lint） |
+| 對發現 | 該次執行完整讀過的檔上，沒比對到任何發現的條目算過期（比照 PHPStan baseline 的 `reportUnmatchedIgnoredErrors`） | 宣告 `scope="full"` 的 lint（`lint-exemptions-check` 只確認它的檔案有呼叫 `.unmatched(`，傳什麼進去由 reviewer 看）；宣告 `scope="diff"` 的 lint 合併後就看不到那一行，這層量不到，靠「對樹」那層的「恰好一次」與「在掃描範圍內」 |
 | 票的狀態 | `tracking` 指的票必須開著；關了而豁免還在 ⇒ 暫時變永久，沒人審過 | `check_blocker_tracking_open.py` 排程（票的開關發生在 repo 外，PR 閘門看不到） |
 
 **寫不出唯一的 `match` 時**（同一檔有兩行完全相同的發現，或被擋的那行是另一行的子字串）：一處一筆、各自把 `match` 加長到唯一；加長不了就改寫那段文字讓它可以區分，而不是改成整檔豁免。殘留的縫：原本那行刪掉、別處新增一行同樣文字，次數仍是 1，條目會改指新行——這要靠 reviewer 看豁免檔所在檔案的 diff。
 
 不設理由最低長度與過期日：字數擋不住湊數，日期到了沒人處理只會變成定期紅燈；把關的是 reviewer 在 diff 裡讀理由，以及上面這幾層讓沒用的條目留不住。
+
+### 留在程式碼裡的例外（#4941）
+
+以下登記表的發現不是「檔案裡的一行字」，寫不成上面的條目，所以留在各自的 lint 裡。新增一支這樣的登記表要列進這張表，並說明它怎麼判過期；判不了過期的要寫明。
+
+| 登記表 | 鍵 | 為何不進豁免檔 | 過期怎麼抓 |
+|---|---|---|---|
+| `check_iac_helm.py` `EXEMPTIONS` | (chart, check[, container]) | 發現指的是 render 後的 chart 與容器，不是原始檔的一行 | 該 chart 每個 render 都跑完 lint 卻沒被用到、或 chart 已不存在 → BLOCK |
+| `check_k8s_manifests.py` `EXEMPTIONS` | (manifest 路徑, check) | kube-linter 回報的是物件，check 名稱不在檔裡 | ⚠️ 沒有過期檢查；目前 0 筆，新增第一筆時要一併補上 |
+| `check_image_pin_capability.py` `EXEMPTIONS` | (chart 目錄或 raw manifest 路徑, 入口, 釘的版號) | 發現是「這個釘版缺某能力」，不在任何一行 | 沒有工作負載對得上的登記（釘版改了、工作負載移除、入口改變）算孤兒；釘的版號已具備能力時算過期——兩者都回 1 |
+| `_iac_warn_baseline.py` `REGISTER` | (Dockerfile, hadolint 規則碼) | 欄位比豁免檔多（摘要、退場條件），並產生 `iac-lint-baseline.md` 的表 | 沒有 WARN 用到 → `--ci` 紅（#3863） |
+| `check_portal_asset_shipping.py` `EXEMPTIONS` | `路徑::JS 表達式` | 發現以 JS 表達式為鍵，寫不出在檔中唯一的字面字串 | 沒比對到任何載入點 → FAIL |
+| `check_orphan_recordings.py` `EXEMPT_ORPHANS` | recording 名稱 | 發現只帶 record 名，而同名定義在規則檔裡不只一處 | ⚠️ 只查名稱還有定義，不查還是不是孤兒 |
+| `check_critical_tier_twins.py` `FOR_EXCEPTIONS` | warning 告警名稱 → (W 的 `for`, C 的 `for`) | 值帶資料，且告警名稱在規則檔裡不只一處 | 兩個 `for` 已相等、值對不上、或那組告警已不存在 → 錯誤；只准刪不准增 |
+| `check_changelog_tag_parity.py` `UNTAGGED_HEADINGS` | 版號 | 發現是「這個版號沒有 tag」；但唯一的一筆在 `CHANGELOG-archive.md` 的標題 `## [v0.13.0]` 是唯一文字，可以改寫成豁免檔條目——待裁決 | tag 已存在、沒有標題指名它、或理由空白 → 錯誤 |
+| `check_exporter_capture.py` `COVERED_ELSEWHERE` | rule pack 名稱 | 發現是「這個 pack 沒對真的 exporter 驗過」，以 pack 為鍵 | 不是登記中的 pack、沒有理由、或其實也驗過了 → 錯誤 |
+| `check_orphan_lint.py` `ALLOWLIST` | lint 檔名 | — | ⚠️ 沒有過期檢查；目前 0 筆。發現就是那支檔本身，新增第一筆時改寫成豁免檔的整檔條目 |
+
+**範圍規則不是例外**：指名檔案的範圍排除（例如 datools-version-literals 的 `GENERATED_FILES`、codename-leak 的 `CODENAME_SUBJECT_FILES`）說的是「這支 lint 不看這個檔」，屬於該 lint 的掃描範圍，寫在程式碼裡；`in_exemption_scope` 對這些檔答否，所以豁免檔裡寫不進指向它們的條目。它們不列在上表。
+
+**lint 檔外的清單檔**另有一批（`.sed-damage-allowlist`、各種 `*_baseline.*`、`.trivyignore.yaml` 等），多半是逐步收斂用的 baseline，不在本節範圍。⚠️ 其中 `scripts/tools/lint/cross_ns_url_lint.config.yaml` 的 `exemptions` 是以「路徑＋子字串」定位的例外，沒有過期檢查；形狀與豁免檔相近，但每筆另有必填的退場條件欄位，豁免檔沒有對應欄位——是否併入待裁決。
 
 ### 業界對照
 
@@ -236,7 +212,7 @@ PR 新增 lint 須在 PR description 答：
 - [ ] (b)：grammar 邊界明確嗎？allowlist 預期成長速度？
 - [ ] (c)：為什麼不用 (a)/(b)？是否真需要 lint，還是 PR review checklist 即可？
 - [ ] scan scope 對應 §3？
-- [ ] 是否需要 bypass 機制？
+- [ ] 是否需要豁免？（寫進 `lint-exemptions.toml`，§5）
 - [ ] 對 reviewer / contributor 的 friction 評估
 - [ ] 這件事的本質是不是 parser？要追狀態機／巢狀／跳脫層級 ⇒ 那不是一條規則，停手找現成 engine（並先讀它的規則清單，確認它真的說得出你要的那個述詞）
 - [ ] `language: python` 的 hook 用到第三方套件（如 pyyaml）嗎？→ 在該 hook 加 `additional_dependencies`；hook 跑在自己的 isolated venv，吃不到系統直譯器的套件
@@ -258,13 +234,14 @@ Python 掃描是重造輪子。repo 已有 ESLint toolchain（`tests/e2e/eslint.
 自寫的部分只剩比對 suppressions JSON 的 diff 檢查。
 
 **自動強制**（不靠人腦記 checklist）：`scripts/tools/lint/check_lint_toolchain_fit.py`
-（pre-commit `lint-toolchain-fit`，於任何 `scripts/tools/lint/*.py` 變更觸發）偵測
-「以 `glob`/`rglob` 掃 `*.jsx`/`*.tsx`/`*.css`/`*.scss` 內容」的 lint；新增且未列入
-`ALLOWLIST` 者 → **BLOCK**。逃生門（同 (b) class bypass 精神）：ESLint/stylelint
-確實無法覆蓋者（cross-file registry parity、雙語語意、diff-only + PR-body bypass
-plumbing），在該 script 的 `ALLOWLIST` 加一行 justification 即放行。既有的
+（pre-commit `lint-toolchain-fit`，於任何 `scripts/tools/lint/*.py` 或 `lint-exemptions.toml`
+變更觸發）偵測「以 `glob`/`rglob` 掃 `*.jsx`/`*.tsx`/`*.css`/`*.scss` 內容」的 lint；
+沒有豁免條目者 → **BLOCK**。逃生門（同 (b) class 豁免精神）：ESLint/stylelint
+確實無法覆蓋者（cross-file registry parity、雙語語意、diff-only
+plumbing），在 `lint-exemptions.toml` 加一筆 `lint = "lint-toolchain-fit"`、該 lint 的路徑、
+不寫 `match` 的條目，reason 寫一行 justification 即放行；偵測不再命中的條目會被報成過期。既有的
 JS-targeting DIY lint 已 grandfather（**不做 retroactive migration**，符合 §2 +
-lint-adoption hybrid policy）。逃生門用過的例子：`check_portal_asset_shipping.py` 的斷言對象是 **da-portal Dockerfile 的 COPY
+lint-adoption hybrid policy）。判準的例子：`check_portal_asset_shipping.py` 的斷言對象是 **da-portal Dockerfile 的 COPY
 集合**，JSX 只是「URL 被讀出來的地方」——ESLint 看不見 container build，屬上述
 cross-file parity 類別。判準是**斷言對象**而非**掃描對象**：掃到 JSX 不等於它是
 JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
@@ -289,12 +266,12 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 2. **fontSize px → `--da-font-size-*`**；**spacing px → `--da-space-*`**（若 scale 有對應）。
 3. **layout 尺寸 px**（`maxWidth`/`minWidth`/一次性版面值）通常無語意 token →
    上一行加 `// eslint-disable-next-line da/no-hardcoded-px -- <why>`（JSX 裡用
-   `{/* … */}` 包起來；認可的豁免，非技術債；新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱）。
+   `{/* … */}` 包起來；認可的豁免，非技術債；新增時跑 `make eslint-suppressions`，把 `tools/portal/eslint-directive-baseline.json` 多出的那幾行一起 commit）。
 4. **`var(--token, #fallback)` 的 CSS fallback**：design-tokens.css 是 SSOT 且有
    `check_undefined_tokens` 護著，fallback 是冗餘 → 移除只留 `var(--token)`。**注意**
    fallback 常暴露語意 bug（同 token 配不同 fallback ⇒ 原作者其實要不同色），趁機修正。
 5. **完全無語意對應的一次性色**：保留原值，上一行加
-   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時 PR 描述帶該規則在 `ratchet-rules.json` 的 bypass 名稱），
+   `// eslint-disable-next-line da/no-hardcoded-hex -- no token match`（新增時同樣更新 directive baseline），
    **不要**為單一用途硬塞語意不明的新 token；若是成套的領域分類色（如 dependency-graph
    的節點類型），才在 design-tokens.css 新設一組 token（見 §3.6 of design-system-guide，#726）。
 6. **豁免精確語法**：只有 `// eslint-disable-next-line da/<規則> -- <理由>`（理由必填）；
@@ -306,6 +283,8 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 > 讓既有違規留在原地、任一檔任一規則的計數上升就擋，進度也看得到（#4404）。改動過的檔另外
 > 逐則比對報告訊息：同檔同規則刪一個舊的、加一個不同值的，計數不變也擋；同一個值換位置擋不到，
 > 靠 review。規則本身放寬造成的上升，base 內容在新規則下已有那麼多報告時只列說明（#4476，ADR-013）。
+> 豁免指令壓住的每一則報告，依檔案、規則與訊息記在 `tools/portal/eslint-directive-baseline.json`
+> （`make eslint-suppressions` 重寫）；整棵樹要與它完全一致，多一則、少一則、換了值都擋（#4887）。
 
 ## 8. 季度治理 cadence
 
@@ -317,17 +296,17 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 4. **JS-toolchain-migratable sweep**（§7 gate 的 grandfather 集）：檢查標了
    `Migratable=YES` 的 DIY lint 是否有可隨手改寫為 ESLint/stylelint rule 者
    （不強制遷移，僅作為該檔需大改 / 前端 toolchain 演進時的路標）。清單的 SoT 是
-   `check_lint_toolchain_fit.py` 的 `ALLOWLIST`：可遷移的那幾條，理由以 `Migratable=YES` 開頭；
-   `--list` 印出實際命中集。本文件不另列一份。
+   `lint-exemptions.toml` 裡 `lint = "lint-toolchain-fit"` 的條目：可遷移的那幾條，reason 以
+   `Migratable=YES` 開頭；`check_lint_toolchain_fit.py --list` 印出實際命中集。本文件不另列一份。
+   ⚠️ 只列偵測命中的 lint：不以 `glob`/`rglob` 掃 JS 內容的 DIY lint 不在清單上，也就不在這個 sweep 裡。
 
 ## Future Work
 
 - 自動化 SOT-driven allowlist 同步：例如 `check_commit_scope_doc.py` 從 `.commitlintrc.yaml` 自動 sync，無需手動更新 lint
-- bypass tag 與 `check_planning_status_sync.py` 整合：bypass 動作自動產生 backlog entry 追蹤
 - (c) class 替代方案 RFC：LLM-augmented review（用 Claude/Gemini 跑 PR review 補位 lint 無法處理的模糊語義）
 
 ## 關聯
 
 - 本文件與 [ADR-019](../adr/019-planning-ssot.md) 同 PR ship；ADR-019 的 `check_planning_status_sync.py` 是新 (b) class lint
 - 與 [dev-rules.md #4 Doc-as-Code](dev-rules.md) 配合：dev-rules 規範作者該做什麼，本文件規範自動化該擋什麼
-- bypass 機制觸發來自 PR #375 對 lint hard-block + full-file scan 的 collateral damage 識別
+- 豁免機制的起點是 PR #375 對 lint hard-block + full-file scan 的 collateral damage 識別

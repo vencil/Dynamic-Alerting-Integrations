@@ -133,8 +133,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_ci_aggregate_gate_contract import (  # noqa: E402
     _SHELL_ARGV,
     BASH,
-    _resolved_shell,
 )
+from _step_exit_rules import resolved_shell  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 GUARD_DEFAULTS = ROOT / ".github/workflows/guard-defaults-impact.yml"
@@ -197,7 +197,7 @@ class Step:
         self.condition = raw.get("if")
         self.env = {k: str(v) for k, v in (raw.get("env") or {}).items()}
         self.script = raw.get("run") or ""
-        self.shell = _resolved_shell(doc, job, raw)
+        self.shell = resolved_shell(doc, job, raw)
 
     @property
     def argv_prefix(self) -> tuple[str, ...]:

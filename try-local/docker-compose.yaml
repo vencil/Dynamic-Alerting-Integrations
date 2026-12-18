@@ -124,8 +124,11 @@ services:
     volumes:
       - ./seed/conf.d:/conf.d:rw
       - tenant-api-state:/state
-      - generator-sock:/run/da-generator
-      - preview-sock:/run/recipe-preview
+      # Client ends (tenant-api dials both sockets): read-only, as in the
+      # chart. tests/helm/test_trylocal_socket_topology_parity.py holds the
+      # whole socket topology to the chart's.
+      - generator-sock:/run/da-generator:ro
+      - preview-sock:/run/recipe-preview:ro
       # Demo state records + state-seed.sh (#2885). Directory mount, not
       # single-file (the WSL2 single-file bind-mount landmine).
       - ./seed:/seed:ro
@@ -141,9 +144,7 @@ services:
     depends_on:
       seed-git:
         condition: service_completed_successfully
-      # healthy = the generator's socket answers (the image's HEALTHCHECK);
-      # the generator also mounts the socket volume first, so it is created
-      # with the generator image's ownership (uid 10001).
+      # healthy = the generator's socket answers (the image's HEALTHCHECK).
       generator:
         condition: service_healthy
     restart: unless-stopped
@@ -172,7 +173,8 @@ services:
       - --cookie-secure=false
     volumes:
       - ./oauth2-proxy:/etc/oauth2-proxy:ro
-      - human-sock:/run/ta-human
+      # It only dials the socket: read-only, as in the chart.
+      - human-sock:/run/ta-human:ro
     ports:
       # Loopback-only: dev-bypass injects an ADMIN identity for every request,
       # so exposing this on 0.0.0.0 would hand anyone on the LAN write/commit
@@ -225,6 +227,10 @@ services:
       context: ..
       dockerfile: try-local/generator/Dockerfile
     image: da-try-local/generator:source
+    # The image's own uid, said here too: the socket topology test
+    # (tests/helm/test_trylocal_socket_topology_parity.py) reads the uid of
+    # each end from this file, not from an image.
+    user: "10001:10001"
     command:
       - --socket=/run/da-generator/generator.sock
       - --repo=/conf.d
@@ -305,7 +311,7 @@ services:
     # service_started; the seed's curl --retry-connrefused covers listen lag.
 
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       # No --web.enable-lifecycle: it opens POST /-/quit and /-/reload with no
@@ -355,7 +361,7 @@ services:
     # "Act 2" after the MariaDB red light (see README). Pinned to the SAME image
     # tag as the k8s Deployment (k8s/03-monitoring/deployment-grafana.yaml) so
     # what you see here matches prod.
-    image: grafana/grafana:12.4.16
+    image: grafana/grafana:12.4.17
     environment:
       # Anonymous VIEWER + no login form: a one-command laptop demo shouldn't
       # ask for a password, and the demo only reads dashboards. Not Admin: a
@@ -443,7 +449,7 @@ services:
 
   seed-metrics:
     # Push the synthetic high-connections metric so the headline critical fires.
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     entrypoint: ["/bin/sh"]
     command: ["/seed/push-metrics.sh"]
     environment:
@@ -466,7 +472,7 @@ services:
     # a live green sawtooth. (Full rationale in push-federation-metrics.sh.)
     # restart: unless-stopped so the freshness signal survives a pushgateway
     # bounce (re-push repopulates the memory-only gateway).
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     entrypoint: ["/bin/sh"]
     command: ["/seed/push-federation-metrics.sh"]
     environment:
@@ -488,8 +494,13 @@ networks:
 volumes:
   # tenant-api state store (#2856); see the tenant-api service above.
   tenant-api-state:
-  # The generator's socket directory (#2903); see the generator service.
+  # The generator's socket directory (#2903), shared with tenant-api; tmpfs
+  # like the chart's memory emptyDir, owned by the uid both run as.
   generator-sock:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=10001,gid=10001,mode=0770"
   # recipe-preview's socket directory (ADR-027 §5), shared with tenant-api;
   # owned by the uid both run as.
   preview-sock:

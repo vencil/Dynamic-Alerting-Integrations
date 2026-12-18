@@ -20,7 +20,8 @@ var selectorValueCorpus = []string{
 	"a\x00b", "a\u2028b", `a"b`, `a\\b`, "naïve", "日本",
 	// refused by the regex constructor (`=~` only)
 	"(unclosed", "unopened)", "[z-a]", "a**", "a{1001}", "(a{1000}){1000}",
-	`\8`, `\C`, `\pX`, "(?P<>a)", "x{2,1}", "[[:bogus:]]", "*a", "(?<x", `\`,
+	`\8`, `\C`, `\pX`, `\pc`, // lowercase class: the standard library accepts it since Go 1.25, grafana/regexp does not
+	"(?P<>a)", "x{2,1}", "[[:bogus:]]", "*a", "(?<x", `\`,
 	// refused by the lexer (both ops)
 	"\uFFFD", "a\uFFFDb", "\xff", "a\xc3",
 }
@@ -55,6 +56,42 @@ func TestSelectorValues_MatchPrometheusParser(t *testing.T) {
 	if refused["="] < 4 || refused["=~"] < 15 {
 		t.Fatalf("corpus refusals = %v, want >= 4 for = and >= 15 for =~ (corpus undershot)", refused)
 	}
+}
+
+// FuzzSelectorValues extends TestSelectorValues_MatchPrometheusParser past its
+// fixed corpus: for any value, on either op, the gate accepts it exactly when
+// Prometheus's parser loads the selector the compiler emits; a value the gate
+// lets through and the rule manager refuses stops the whole pack from loading.
+// The corpus seeds it; the
+// weekly fuzz workflow runs every Fuzz function of this package.
+func FuzzSelectorValues(f *testing.F) {
+	for _, v := range selectorValueCorpus {
+		f.Add(v, false)
+		f.Add(v, true)
+	}
+	promParser := parser.NewParser(parser.Options{})
+	f.Fuzz(func(t *testing.T, v string, regex bool) {
+		spec := CustomAlertSpec{}
+		op := "="
+		if regex {
+			op = "=~"
+			spec.SelectorsRe = map[string]string{"job": v}
+		} else {
+			spec.Selectors = map[string]string{"job": v}
+		}
+		_, gateErr := selectorItems(spec)
+		if rejectTemplateMetachars(v, "job") != nil {
+			// The gate refuses template metacharacters for a reason of its own
+			// (annotation-template injection) that Prometheus has no opinion on:
+			// not this property.
+			return
+		}
+		emitted := "m" + customAlertShape{Items: []selectorItem{{op, "job", v}}}.selector()
+		_, parseErr := promParser.ParseExpr(emitted)
+		if (gateErr == nil) != (parseErr == nil) {
+			t.Errorf("%s %q: emitted %s; parser err=%v, gate err=%v", op, v, emitted, parseErr, gateErr)
+		}
+	})
 }
 
 const badRegexEntry = "      - {recipe: rate, name: r, metric: http_requests_total, " +

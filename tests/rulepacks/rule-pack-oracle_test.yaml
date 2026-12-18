@@ -63,6 +63,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-c
@@ -86,6 +87,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-c
@@ -102,6 +104,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-a
@@ -115,6 +118,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-c
@@ -131,6 +135,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-a
@@ -144,6 +149,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-c
@@ -399,6 +405,7 @@ tests:
         exp_alerts:
           # db-a: enriched (branch A) — carries runbook_url/owner/tier.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: oracle_sessions_active
@@ -415,6 +422,7 @@ tests:
               tier: gold
           # db-b: VACUUM-FIRE (branch B) — fires WITHOUT enrichment labels.
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: oracle_sessions_active
@@ -439,6 +447,7 @@ tests:
         alertname: OracleTablespaceAlmostFull
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: oracle_tablespace_used_percent
@@ -454,6 +463,7 @@ tests:
               owner: team-a
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               metric_group: oracle_tablespace_used_percent
@@ -479,6 +489,7 @@ tests:
         alertname: OracleHighWaitTime
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -493,6 +504,7 @@ tests:
               owner: team-a
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -516,6 +528,7 @@ tests:
         alertname: OracleHighProcessCount
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -530,6 +543,7 @@ tests:
               owner: team-a
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -553,6 +567,7 @@ tests:
         alertname: OracleHighPGAUsage
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -567,6 +582,7 @@ tests:
               owner: team-a
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -593,6 +609,7 @@ tests:
         alertname: OracleHighSessionUtilization
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -607,6 +624,7 @@ tests:
               owner: team-a
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -672,6 +690,7 @@ tests:
         alertname: OracleQueryStalled
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-r
@@ -691,6 +710,7 @@ tests:
         alertname: OracleQueryStalled
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-r
@@ -710,6 +730,7 @@ tests:
         alertname: OracleQueryStalled
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-q
@@ -726,6 +747,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-r
@@ -759,6 +781,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-u
@@ -786,6 +809,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-x
@@ -802,6 +826,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-x
@@ -818,6 +843,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-x
@@ -855,6 +881,7 @@ tests:
         alertname: OracleDatabaseDown
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: page
               severity: critical
               tenant: db-n
@@ -920,6 +947,7 @@ tests:
         alertname: OraclePGALimitNotSet
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               instance: a1
               maintenance: mute
               severity: info
@@ -935,6 +963,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               instance: m1
               maintenance: mute
               severity: info
@@ -1043,6 +1072,7 @@ tests:
         alertname: OracleHighHardParseTime
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-storm
@@ -1057,6 +1087,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-diluted
@@ -1071,6 +1102,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-floorhi
@@ -1085,6 +1117,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-multi
@@ -1136,6 +1169,7 @@ tests:
         alertname: OracleHighHardParseTime
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-t21
@@ -1154,6 +1188,7 @@ tests:
         alertname: OracleHighHardParseTime
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-late
@@ -1168,6 +1203,7 @@ tests:
               owner: ""
               tier: ""
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: hp-t21

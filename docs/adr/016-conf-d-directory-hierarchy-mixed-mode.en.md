@@ -28,6 +28,10 @@ Revised 2026-12-11: the `--deploy kustomize` base commits conf.d already split i
 
 Revised 2026-12-12: deployed to Kubernetes with the Helm chart, the configuration is [ADR-042](042-immutable-configmap-shards.en.md)'s immutable shards and a config change is a rolling restart; a mutable directory or ConfigMap you mount yourself still hot-reloads in place (decision 5, the consequences).
 
+Revised 2026-12-17: `drift-detect` compares the whole tree recursively (see the support boundary).
+
+Revised 2026-12-18: `config-history` snapshots the whole tree (see the support boundary).
+
 ## Decision
 
 **`conf.d/` accepts both a flat and a hierarchical layout, and does not force a migration.** Tenant files can all sit at the root (flat) or in subdirectories of any depth, and the two can be mixed in one tree.
@@ -147,6 +151,8 @@ A hierarchical layout solves the first two: the directory is the scope, and a `_
 | route generator (`generate_alertmanager_routes.py`) | ✅ reads the whole tree's tenants and routing layers |
 | da-guard | does not judge routing: routing content in the tree is listed as undetermined (exit code 4) and left to the route generator ([ADR-036](036-single-parser-effective-config.en.md) §9) |
 | tenant-api | serves only the tenant files at the root and does not read routing layers itself; a write is judged by the generator over the whole tree ([ADR-036](036-single-parser-effective-config.en.md) §4) |
+| `drift-detect` | ✅ recursive; compares by the path relative to the directory, so `a/t.yaml` and `b/t.yaml` are two files |
+| `config-history` | ✅ recursive; a snapshot records each file by its path relative to the directory, and keeps its copy at the same path in the snapshot directory |
 | other Python tools | flat, but they list the files they skip and point back to this section |
 
 "Flat must say so" is enforced by `tests/shared/test_confd_enumeration_contract.py`: a new tool that reads a config directory flat without listing the files it skips is refused. Membership is derived from the calls the tool actually makes, not from a list. The shared enumeration layer is `scripts/tools/_lib_confd.py`.

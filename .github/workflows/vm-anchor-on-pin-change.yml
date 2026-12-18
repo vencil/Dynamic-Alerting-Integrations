@@ -108,7 +108,7 @@ jobs:
           # Fail FAST with a direct signal instead of leaving a dead VM for the pytest step
           # to trip over less legibly (CodeRabbit #959).
           echo "vmsingle did not become healthy within 30s" >&2
-          docker logs vm-anchor || true
+          docker logs vm-anchor
           exit 1
       - name: Set up Python
         if: steps.scope.outputs.run == 'true'

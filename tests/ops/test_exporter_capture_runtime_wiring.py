@@ -63,7 +63,9 @@ _SCRIPT_NAME = SCRIPT.name
 sys.path.insert(0, str(ROOT / "scripts/tools/lint"))
 sys.path.insert(0, str(ROOT / "scripts/tools/ops"))
 sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "scripts/ops"))
 import _registry_lib as registry_lib  # noqa: E402
+import ci_image_mirror  # noqa: E402
 import check_exporter_capture as cec  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
 
@@ -331,7 +333,9 @@ def stubbed(tmp_path):
     def run(pack: str, path: "str | None" = None, script: Path = SCRIPT, **extra):
         env = {**os.environ, "PATH": path or f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
                "REC": str(rec), "PYTHON": str(bin_dir / "pystub"), "HOME": str(tmp_path / "home"),
-               "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "", **extra}
+               "REAL_PYTHON": sys.executable, "SCRAPE": _up(pack) if pack in PACKS else "",
+               # The CI job's mirror (#4917) is a case of its own, below.
+               "CI_IMAGE_MIRROR": None, **extra}
         env = {k: v for k, v in env.items() if v is not None}   # None unsets
         proc = subprocess.run([BASH, str(script), pack], capture_output=True, text=True,
                               encoding="utf-8", timeout=180, env=env, cwd=tmp_path)
@@ -341,6 +345,30 @@ def stubbed(tmp_path):
         return proc, read
     run.bin_dir = bin_dir
     return run
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("pack", PACKS)
+def test_in_ci_every_image_is_pulled_and_run_from_the_mirror(stubbed, pack) -> None:
+    """With CI_IMAGE_MIRROR set (#4917) each Docker Hub image is pulled and
+    started as its mirror copy — the same digest — and nothing is pulled by
+    its Docker Hub name: in CI, Docker Hub is blocked for these jobs."""
+    mirror = "ghcr.io/example/ci-mirror"
+    proc, read = stubbed(pack, CI_IMAGE_MIRROR=mirror)
+    assert proc.returncode == 0, proc.stderr
+    argv = read("argv").splitlines()
+    pulled = [line.split()[-1] for line in argv if line.startswith("pull ")]
+    want = set()
+    for e in registry_lib.pack_exporters(DOC)[pack]:
+        for entry in (e, e.get("server")):
+            if entry:
+                want.add(ci_image_mirror.mirror_ref(registry_lib.image_ref(entry), mirror))
+    assert set(pulled) == want, (pulled, want)
+    runs = [line for line in argv if line.startswith("run ")]
+    for ref in want:
+        assert any(f" {ref}" in line for line in runs), f"no container of {ref}"
+    for ref in pulled:
+        assert ref.startswith(f"{mirror}/") or not ci_image_mirror.on_docker_hub(ref), ref
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")

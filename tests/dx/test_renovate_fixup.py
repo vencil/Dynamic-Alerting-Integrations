@@ -36,26 +36,52 @@ def _load_test_module(rel: str):
 # ── binding to the guards ───────────────────────────────────────────────────
 
 @pytest.fixture(scope="module")
-def deployed() -> dict[str, str]:
-    return fx.deployed_tags(_REPO)
+def refs() -> dict[str, str]:
+    return fx.deployed_refs(_REPO)
 
 
-def test_every_federation_mirror_the_guard_checks_is_planned_from_the_deploy_refs(deployed):
+@pytest.fixture(scope="module")
+def deployed(refs) -> dict[str, str]:
+    return {image: ref.split("@", 1)[0] for image, ref in refs.items()}
+
+
+def test_every_federation_mirror_the_guard_checks_is_planned_from_the_deploy_refs(refs):
     """For each service the guard binds, the fixup's deploy reading gives the
     guard's own expected ref — so a fixup run leaves that guard green."""
     guard = _load_test_module("tests/ops/test_federation_e2e_mirrors_deploy_sot.py")
     for svc, read in guard.MIRRORED.items():
-        image, _, tag = read().rpartition(":")
-        assert deployed.get(image) == tag, (
-            f"{svc}: the guard expects {image}:{tag}; renovate_fixup reads "
-            f"{image}:{deployed.get(image)} from the deploy refs")
+        expected = read()
+        image = expected.split("@", 1)[0].rpartition(":")[0]
+        assert f"{image}:{refs.get(image)}" == expected, (
+            f"{svc}: the guard expects {expected}; renovate_fixup reads "
+            f"{image}:{refs.get(image)} from the deploy refs")
 
 
-def test_federation_plan_moves_every_service_the_guard_checks(deployed):
+def test_federation_plan_moves_every_service_the_guard_checks(refs):
     guard = _load_test_module("tests/ops/test_federation_e2e_mirrors_deploy_sot.py")
-    compose = {"services": {svc: {"image": read().rpartition(":")[0] + ":v0-stale"}
+    compose = {"services": {svc: {"image": read().split("@", 1)[0].rpartition(":")[0] + ":v0-stale"}
                             for svc, read in guard.MIRRORED.items()}}
-    assert set(fx.federation_plan(compose, deployed)) == set(guard.MIRRORED)
+    assert set(fx.federation_plan(compose, refs)) == set(guard.MIRRORED)
+
+
+def test_logs_compose_plan_moves_every_service_its_guard_checks(refs):
+    """#1243: the VictoriaLogs-mode stack is rewritten by the same planner, and
+    the services it moves are exactly the ones its guard compares."""
+    guard = _load_test_module("tests/ops/test_federation_e2e_mirrors_deploy_sot.py")
+    logs = yaml.safe_load((_REPO / fx.FEDERATION_LOGS_COMPOSE).read_text(encoding="utf-8"))
+    stale = {name: ({**svc, "image": svc["image"].replace("sha256:", "sha256:0")}
+                    if "image" in svc else svc)
+             for name, svc in logs["services"].items()}
+    assert set(fx.federation_plan({"services": stale}, refs)) == set(guard.LOGS_MIRRORED)
+    assert fx.FEDERATION_LOGS_COMPOSE == guard.LOGS_COMPOSE.relative_to(_REPO).as_posix()
+
+
+def test_federation_plan_moves_a_ref_whose_digest_alone_is_stale(refs):
+    """The tag is right and the digest is not: still a stale copy (#4917)."""
+    image, ref = "prom/prometheus", refs["prom/prometheus"]
+    stale = f"{image}:{ref.split('@')[0]}@sha256:{'0' * 64}"
+    assert fx.federation_plan({"services": {"p": {"image": stale}}}, refs) == {
+        "p": (stale, f"{image}:{ref}")}
 
 
 def test_proxy_tag_is_what_the_go_guard_reads(deployed):
@@ -71,10 +97,12 @@ def test_trylocal_rule_is_the_guards():
     assert fx.TRY_LOCAL_COMPOSE == guard.TRY_LOCAL_COMPOSE.relative_to(_REPO).as_posix()
 
 
-def test_the_repo_needs_no_fixup(deployed):
+def test_the_repo_needs_no_fixup(deployed, refs):
     """On a tree whose guards are green, every planner is a no-op."""
     fed = yaml.safe_load((_REPO / fx.FEDERATION_COMPOSE).read_text(encoding="utf-8"))
-    assert fx.federation_plan(fed, deployed) == {}
+    assert fx.federation_plan(fed, refs) == {}
+    logs = yaml.safe_load((_REPO / fx.FEDERATION_LOGS_COMPOSE).read_text(encoding="utf-8"))
+    assert fx.federation_plan(logs, refs) == {}
     go_mod = (_REPO / fx.PROXY_LIB_TESTS_DIR / "go.mod").read_text(encoding="utf-8")
     assert fx.proxy_library_version(go_mod) == fx.proxy_chart_tag(deployed)
     trylocal = yaml.safe_load((_REPO / fx.TRY_LOCAL_COMPOSE).read_text(encoding="utf-8"))
@@ -86,10 +114,11 @@ def test_the_repo_needs_no_fixup(deployed):
 
 
 def test_federation_plan_leaves_images_the_platform_does_not_deploy():
+    digest = "sha256:" + "a" * 64
     compose = {"services": {"double": {"image": "nginx:1.27-alpine"},
                             "prom": {"image": "prom/prometheus:v3.15.1"}}}
-    assert fx.federation_plan(compose, {"prom/prometheus": "v3.16.0"}) == {
-        "prom": ("prom/prometheus:v3.15.1", "prom/prometheus:v3.16.0")}
+    assert fx.federation_plan(compose, {"prom/prometheus": f"v3.16.0@{digest}"}) == {
+        "prom": ("prom/prometheus:v3.15.1", f"prom/prometheus:v3.16.0@{digest}")}
 
 
 # ── set_compose_image ───────────────────────────────────────────────────────
@@ -197,7 +226,7 @@ def test_proxy_library_version_reads_only_a_direct_require():
 def test_dry_run_writes_nothing(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py", "--dry-run"])
     before = {rel: (_REPO / rel).read_bytes() for rel in (
-        fx.FEDERATION_COMPOSE, fx.TRY_LOCAL_COMPOSE, fx.IMAGES_JS,
+        fx.FEDERATION_COMPOSE, fx.FEDERATION_LOGS_COMPOSE, fx.TRY_LOCAL_COMPOSE, fx.IMAGES_JS,
         f"{fx.PROXY_LIB_TESTS_DIR}/go.mod", f"{fx.DA_READ_DIR}/go.sum")}
     assert fx.main() == 0
     assert "nothing was written" in capsys.readouterr().out
@@ -231,8 +260,8 @@ def test_a_refused_target_is_rc2_one_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(fx, "_repo_root", lambda: repo)
     monkeypatch.setattr(fx.shutil, "which", lambda tool: "/bin/true")
     monkeypatch.setattr(fx, "_run", lambda *a, **k: None)
-    for step in ("deployed_tags", "fix_proxy_library", "fix_federation_compose",
-                 "fix_trylocal_compose"):
+    monkeypatch.setattr(fx, "deployed_refs", lambda *a, **k: {})
+    for step in ("fix_proxy_library", "fix_federation_compose", "fix_trylocal_compose"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py"])
     before = (repo / fx.IMAGES_JS).read_bytes()
@@ -281,7 +310,8 @@ def _stub_the_run(monkeypatch, repo):
     monkeypatch.setattr(fx, "_repo_root", lambda: repo)
     monkeypatch.setattr(fx.shutil, "which", lambda tool: "/bin/true")
     monkeypatch.setattr(fx, "_run", lambda cmd, *a, **k: ran.append(cmd))
-    for step in ("deployed_tags", "fix_proxy_library", "fix_image_mirror"):
+    monkeypatch.setattr(fx, "deployed_refs", lambda *a, **k: {})
+    for step in ("fix_proxy_library", "fix_image_mirror"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py"])
     return ran
@@ -295,14 +325,20 @@ def test_both_compose_files_are_computed_before_either_is_written(tmp_path, monk
     fed = repo / fx.FEDERATION_COMPOSE
     fed.parent.mkdir(parents=True, exist_ok=True)
     fed.write_text("old\n", encoding="utf-8")
+    logs = repo / fx.FEDERATION_LOGS_COMPOSE
+    logs.write_text("old\n", encoding="utf-8")
     tl = repo / fx.TRY_LOCAL_COMPOSE
     tl.parent.mkdir(parents=True, exist_ok=True)
     tl.write_bytes(b"\xff\xfe")
     _stub_the_run(monkeypatch, repo)
-    monkeypatch.setattr(fx, "fix_federation_compose", lambda *a, **k: (fed, "new\n"))
+    monkeypatch.setattr(
+        fx, "fix_federation_compose",
+        lambda repo_, deployed, dry_run, rel=fx.FEDERATION_COMPOSE: (repo_ / rel, "new\n"),
+    )
     assert fx.main() == 2
     assert "not UTF-8" in capsys.readouterr().err
     assert fed.read_text(encoding="utf-8") == "old\n"
+    assert logs.read_text(encoding="utf-8") == "old\n"
 
 
 def test_a_refused_target_stops_the_run_before_its_first_step(tmp_path, monkeypatch, capsys):

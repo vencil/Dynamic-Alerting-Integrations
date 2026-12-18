@@ -124,9 +124,11 @@ theme:
         icon: material/brightness-4
         name: 淺色模式
 
-  font:
-    text: Roboto
-    code: Roboto Mono
+  # No web font (#4918): with one set, Material loads it from Google Fonts on
+  # every page, a request that can carry no integrity hash. The system font is
+  # used instead (Roboto never covered CJK, so zh pages already did).
+  # scripts/tools/lint/check_docs_site_loads.py fails the built site otherwise.
+  font: false
 
   # Icon customizations
   icon:
@@ -276,7 +278,9 @@ extra:
       lang: en
       link: /Dynamic-Alerting-Integrations/en/
 
-  # Analytics (uncomment and configure for your provider)
+  # Analytics (uncomment and configure for your provider). Enabling it fails
+  # scripts/tools/lint/check_docs_site_loads.py: Material's snippet loads the
+  # provider's script with no version pin or integrity hash (#4918).
   # analytics:
   #   provider: google
   #   property: G-XXXXXXXXXX

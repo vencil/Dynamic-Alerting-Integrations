@@ -9,7 +9,7 @@ confuse external readers who have no access to the planning context.
 Scope (#4457): every tracked Markdown file (``git ls-files``, ``.en.md``
 included; mkdocs' suffixes, any case: MARKDOWN_SUFFIXES) is scanned unless it belongs to a category in MARKDOWN_EXCLUDES
 (docs/internal/**, changelog.d/, CHANGELOG*, agent instructions, tests/,
-third_party, ...), each listed with its reason, or is in PER_FILE_ALLOWLIST.
+third_party, ...), each listed with its reason, or is in CODENAME_SUBJECT_FILES.
 A new ``.md`` is in scope the moment it is staged: nothing to add to a list.
 Beside the Markdown: the da-tools entrypoint's --help, the help text of the
 tools the da-tools image ships (below), the other files under the doc
@@ -33,11 +33,12 @@ Usage:
     # Wider exploratory scope (also the non-Markdown files under helm/, tests/)
     python3 scripts/tools/lint/check_codename_leak.py --scope full
 
-Bypass (per lint-policy.md §4): if a finding is intentional, add to PR body:
-    bypass-lint: codename-leak
-    reason: <why this is legitimate, on this same line>
-CI passes ${{ github.event.pull_request.body }} via $PR_BODY env var or
---pr-body-file <path>; matched bypass turns hard-fail into warning + exit 0.
+Exemptions (lint-policy.md §5): an intentional finding is excused by an entry
+in lint-exemptions.toml with ``lint = "codename-leak"``, the file's path, and
+a ``match`` that is a substring of the reported text (the Markdown line; for
+portal files the visible text node; for da-tools the help segment). Portal and
+help files are read whole in every mode, and Markdown under ``--full-scan``:
+an entry for such a file that excuses nothing fails the run.
 
 Portal (#4369, #4402): the portal is scanned as the files its production
 bundle ships, as esbuild's metafile lists them (``node
@@ -149,6 +150,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -175,10 +177,9 @@ import check_portal_asset_shipping as _asset_shipping  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
     get_diff_added_lines,
-    bypass_template,
-    parse_bypass_tag,
     resolve_diff_base_labeled,
 )
+from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -186,7 +187,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 #: (``git ls-files``, ``.en.md`` included) outside MARKDOWN_EXCLUDES (#4457).
 #: A new Markdown file is in scope the moment it is added: only a stable
 #: category of internal files is left out, never a file by name (that is
-#: PER_FILE_ALLOWLIST, below).
+#: CODENAME_SUBJECT_FILES, below).
 MARKDOWN_ROOT = "*.md"
 
 #: What a Markdown file is: mkdocs' own list (``mkdocs.utils.markdown_extensions``,
@@ -352,19 +353,21 @@ SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".pdf", ".zip"}
 # planning content even though it lives under docs/. The long-term fix is to
 # move the file to docs/internal/, but the move requires updating mkdocs nav
 # and cross-refs across the repo, which is out of scope for v2.8.0 #462.
-PER_FILE_ALLOWLIST = (
-    # ADR-019 documents the TRK-NNN planning-id namespace system itself.
-    # Migration tables (TD-022 → TRK-222, HA-11 → TRK-011) and regex spec
-    # examples ("Resolves TD-30 → TD-30") are core content, not leakage.
-    "docs/adr/019-planning-ssot.md",
-    # The glossary's "內部代號 — 禁止用於對外文件" section is the SSOT for the
-    # Layer 2 codename gate (#469): it deliberately enumerates the forbidden
-    # codenames (B-1 / Phase .a / Track A / Wave 3 / …) as the catalog. Same
-    # rationale as ADR-019 — the codenames ARE the documented subject matter.
-    # The Layer 2 gate (check_codename_gate.py) likewise never scans these.
-    "docs/glossary.md",
-    "docs/glossary.en.md",
-)
+#
+# A scope rule, not an exemption (#4941): these files are never read, by this
+# lint or by the Layer 2 gate, which takes its files from iter_files. An
+# exemption for a finding goes in lint-exemptions.toml. Each key is a tracked
+# file (tests/lint/test_check_codename_leak.py holds that).
+CODENAME_SUBJECT_FILES: dict[str, str] = {
+    "docs/adr/019-planning-ssot.md":
+        "documents the TRK-NNN planning-id namespace itself: its migration "
+        "tables (TD-022 → TRK-222) and regex examples are the content",
+    "docs/glossary.md":
+        "its 內部代號 section is the catalog the Layer 2 gate reads "
+        "(GLOSSARY_PATH): the codenames are what it lists",
+    "docs/glossary.en.md":
+        "the English edition of that catalog",
+}
 
 # Pure code-comment lines (not user-visible). These are skipped because
 # codenames in source-level comments are legitimate dev annotations — only
@@ -737,6 +740,20 @@ _SHIPPED: frozenset[Path] = frozenset()
 PORTAL_PAGE_DIR = "docs/assets"
 #: fetchPageData's own check on *name* (api-fetch.js ``PAGE_DATA``).
 _PAGE_DATA_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:json|ya?ml)$")
+
+
+@functools.cache
+def _exemption_scope() -> frozenset[str]:
+    return frozenset(fp.relative_to(REPO_ROOT).as_posix()
+                     for fp in iter_files(FULL_SCAN_PATHS))
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """True when *rel* is a file this lint reads in its widest scope
+    (``--scope full``): an entry anywhere else can never cover a finding
+    (``check_lint_exemptions.py`` refuses it). Raises
+    :class:`ScopeUnavailable` when that scope cannot be listed."""
+    return rel in _exemption_scope()
 
 
 def is_portal_file(path: Path) -> bool:
@@ -1504,7 +1521,7 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
     (:func:`tracked_markdown`); a directory entry adds its other files. Raises
     :class:`ScopeUnavailable` when either list cannot be had."""
     global _SHIPPED, _HELP_FILES
-    allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in PER_FILE_ALLOWLIST}
+    allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in CODENAME_SUBJECT_FILES}
     # First, so a shipped file elsewhere in the repo is not also read as a
     # line-by-line file by another entry.
     if any(e.rstrip("/") == PORTAL_ROOT for e in scan_paths):
@@ -1621,16 +1638,6 @@ def scan_file_diff(path: Path, base: str) -> list[tuple[int, str, str, str]]:
     return out
 
 
-def _read_pr_body(pr_body_file: str | None) -> str | None:
-    """Read PR body from --pr-body-file or $PR_BODY env var."""
-    if pr_body_file:
-        try:
-            return Path(pr_body_file).read_text(encoding="utf-8")
-        except (FileNotFoundError, PermissionError) as e:
-            print(f"WARN: cannot read --pr-body-file {pr_body_file}: {e}", file=sys.stderr)
-    return os.environ.get("PR_BODY") or None
-
-
 def main() -> int:
     parser = ToolArgumentParser(
         description=__doc__.strip().splitlines()[0],
@@ -1656,12 +1663,13 @@ def main() -> int:
         default=None,
         help="Override diff base (default: $LINT_DIFF_BASE env or origin/main).",
     )
-    parser.add_argument(
-        "--pr-body-file",
-        default=None,
-        help="Path to file containing PR body for bypass tag check.",
-    )
     args = parser.parse_args()
+
+    try:
+        exemptions = LintExemptions("codename-leak", scope="full")
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     scan_paths = FULL_SCAN_PATHS if args.scope == "full" else DEFAULT_SCAN_PATHS
     try:
@@ -1697,8 +1705,12 @@ def main() -> int:
 
     # Collect findings
     findings: list[tuple[str, int, str, str, str]] = []
+    exempted: list[tuple[str, int, str, str]] = []
+    read_whole: set[str] = set()
     for fp in files:
         rel = fp.relative_to(REPO_ROOT).as_posix()
+        if is_portal_file(fp) or is_help_file(fp) or args.full_scan:
+            read_whole.add(rel)
         if is_portal_file(fp):
             hits = scan_nodes(portal_nodes[fp])
         elif is_help_file(fp):
@@ -1712,31 +1724,31 @@ def main() -> int:
         else:
             hits = scanner(fp)
         for line_no, label, match, snippet in hits:
-            findings.append((rel, line_no, label, match, snippet))
-
-    # Bypass check (lint-policy.md §4)
-    pr_body = _read_pr_body(args.pr_body_file)
-    bypass_reason = parse_bypass_tag(pr_body, "codename-leak")
+            ex = exemptions.exempt(rel, snippet)
+            if ex:
+                exempted.append((rel, line_no, match, ex.reason))
+            else:
+                findings.append((rel, line_no, label, match, snippet))
+    stale = exemptions.unmatched(read_whole)
 
     # Emit
     for rel, line_no, label, match, snippet in findings:
         print(f"  {rel}:{line_no}: [{label}] '{match}' — {snippet[:120]}")
+    for rel, line_no, match, reason in exempted:
+        print(f"  EXEMPTED {rel}:{line_no}: '{match}' — {reason}")
+    if stale:
+        print(stale_message(stale))
 
     total = len(findings)
-    if total == 0:
+    if total == 0 and not stale:
         print(
             f"OK no codename leaks in {len(files)} file(s) "
             f"(mode={scan_mode}, scope={args.scope})."
         )
         return EXIT_OK
-
-    if bypass_reason:
-        print(
-            f"\n⚠️  BYPASSED via PR body: {bypass_reason}\n"
-            f"   {total} finding(s) above are author-acknowledged intentional.\n"
-            f"   This PR retains audit trail; reviewer must confirm bypass is justified."
-        )
-        return EXIT_OK
+    if total == 0:
+        print("\nFAIL stale exemption(s) in lint-exemptions.toml (see above).")
+        return EXIT_VIOLATION if args.ci else EXIT_OK
 
     print(
         f"\nFAIL {total} codename leak(s) (mode={scan_mode}, scope={args.scope}).\n"
@@ -1746,9 +1758,9 @@ def main() -> int:
         f"  surfaces. Replace with feature names\n"
         f"  or version labels.\n"
         f"\n"
-        f"  If a finding is intentional, add to PR description:"
-        + bypass_template("codename-leak", "why this is legitimate, on this same line")
-        + "  See docs/internal/lint-policy.md §4 for bypass spec."
+        f"  If a finding is intentional, add an entry to lint-exemptions.toml\n"
+        f"  (lint = \"codename-leak\", path, match = text from the reported line that\n"
+        f"  is unique in the file, reason). See docs/internal/lint-policy.md §5."
         + (
             "\n\n  A portal hit is reported whatever this PR changed: every file the\n"
             "  portal bundle ships is checked whole, in diff mode too (a file first\n"

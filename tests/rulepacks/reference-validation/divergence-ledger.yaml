@@ -123,14 +123,6 @@ absent_from_candidate:
       tracking: "#1177"
     - alert: TenantHAReplicasDegraded
       reason: KSM replica gauge 的 vanish 偵測（#875/#888），波形庫無 replica-degradation signature。
-    - alert: NodeReadinessFlapping
-      reason: >-
-        節點就緒狀態反覆變動（#1177；15 分鐘內 Ready=true gauge 變動超過 2 次、持續
-        15 分鐘）。波形庫的 node-notready signature 是單次 step（1 → 0 維持 20 分鐘），
-        只有一次變動；沒有反覆 NotReady 的 signature（anti-circularity：不回頭照規則
-        補寫），規則放進 candidate 也永遠 inert。出貨規則由
-        rule-pack-kubernetes-node-flapping_test.yaml 對真規則測。
-      tracking: "#1177"
 
 # ---------------------------------------------------------------------
 # 單條 alert 的欄位級分歧（field: for / keep_firing_for / severity / predicate_structure）
@@ -162,9 +154,18 @@ alert_divergence:
       divergence: 出貨的 keep_firing_for 未重現——candidate 在節點恢復的下一輪就解除
       reason: >-
         keep_firing_for 只延長已觸發的告警，不改變 signature 是否被接到、也不改變
-        首次觸發時間（for 3m 不變）；波形庫的 node-notready 是單次 step，沒有需要它
-        橋接的間隙。觸發重審：波形庫新增反覆 NotReady 的 signature，或開始量測告警
-        解除時間時（#1177）。
+        首次觸發時間（for 3m 不變）。node-notready 是單次 step，沒有需要它橋接的間隙；
+        反覆 NotReady 的 node-readiness-flap-pleg（#4875）每段 NotReady 都短於 for 3m，
+        告警從未觸發，keep_firing_for 也就無從生效。觸發重審：波形庫新增 NotReady
+        長於 3m 又反覆恢復的 signature，或開始量測告警解除時間時（#1177）。
+    - alert: NodeReadinessFlapping
+      field: predicate_structure
+      divergence: 出貨的租戶歸屬 join（tenant:node_owner:info and on(node) …）與 max by(node, da_cluster) 未重現——candidate 對任何就緒狀態反覆變動的節點開火
+      reason: >-
+        同 NodeNotReady：節點歸屬是租戶 plumbing（波形庫未注入 kube_pod_info）；
+        max by(node, da_cluster) 只在多個 kube-state-metrics replica 時合併重複序列，
+        波形庫每個節點只注入一條序列。對單節點 library signature 而言 fire/no-fire 等價。
+      shipped_evidence: "rule_pack_kubernetes:node_readiness_flapping:core"
     - alert: ContainerCrashLoop
       field: predicate_structure
       divergence: 重啟那一臂的計數倒退守衛與 state filter gate 未重現

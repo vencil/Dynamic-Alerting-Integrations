@@ -34,57 +34,59 @@ data:
   kafka-alert.yml: "groups:\n- name: kafka-alerts\n  rules:\n  - alert: KafkaHighConsumerLag\n\
     \    expr: \"(\\n  tenant:kafka_consumer_lag:max\\n  > on(tenant) group_left\\\
     n  tenant:alert_threshold:kafka_consumer_lag\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      maintenance: mute\n\
-    \      metric_group: kafka_consumer_lag\n      severity: warning\n      tenant:\
-    \ '{{ $labels.tenant }}'\n    annotations:\n      description: 'Consumer lag:\
-    \ {{ $value | printf \"%.0f\" }} (warning threshold exceeded)'\n      description_zh:\
-    \ '消費者延遲: {{ $value | printf \"%.0f\" }} (超過警告閾值)'\n      owner: '{{ with query\
-    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: consumer lag elevated — consumer capacity review'\n      platform_summary_zh:\
-    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
-    \ }}: 消費者延遲提升 — 請檢查消費者容量'\n      runbook_url: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
-    \ }}{{ end }}{{ end }}'\n      summary: High Kafka consumer lag on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 Kafka 消費者延遲過高'\n      tier: '{{\
-    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: KafkaHighConsumerLagCritical\n\
-    \    expr: \"(\\n  tenant:kafka_consumer_lag:max\\n  > on(tenant) group_left\\\
-    n  tenant:alert_threshold:kafka_consumer_lag_critical\\n)\\nunless on(tenant)\\\
-    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n    for: 30s\n   \
-    \ labels:\n      maintenance: mute\n      metric_group: kafka_consumer_lag\n \
-    \     severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Consumer lag: {{ $value | printf \"%.0f\" }} (critical threshold\
-    \ exceeded)'\n      description_zh: '消費者延遲: {{ $value | printf \"%.0f\" }} (超過嚴重閾值)'\n\
+    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      alert_source:\
+    \ tenant\n      maintenance: mute\n      metric_group: kafka_consumer_lag\n  \
+    \    severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: 'Consumer lag: {{ $value | printf \"%.0f\" }} (warning threshold\
+    \ exceeded)'\n      description_zh: '消費者延遲: {{ $value | printf \"%.0f\" }} (超過警告閾值)'\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: critical consumer lag — immediate consumer scaling needed'\n\
-    \      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ {{ $labels.tenant }}: consumer lag elevated — consumer capacity review'\n  \
+    \    platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: 消費者延遲嚴重 — 需要立即擴展消費者'\n      runbook_url: '{{ with query\
+    \ {{ $labels.tenant }}: 消費者延遲提升 — 請檢查消費者容量'\n      runbook_url: '{{ with query\
     \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
-    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: Critical\
+    \ index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: High\
     \ Kafka consumer lag on {{ $labels.tenant }}\n      summary_zh: '{{ $labels.tenant\
-    \ }} 的 Kafka 消費者延遲嚴重'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ }} 的 Kafka 消費者延遲過高'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n\
-    \  - alert: KafkaUnderReplicatedPartitions\n    expr: \"(\\n  tenant:kafka_under_replicated_partitions:sum\\\
-    n  > on(tenant) group_left\\n  tenant:alert_threshold:kafka_under_replicated_partitions\\\
+    \  - alert: KafkaHighConsumerLagCritical\n    expr: \"(\\n  tenant:kafka_consumer_lag:max\\\
+    n  > on(tenant) group_left\\n  tenant:alert_threshold:kafka_consumer_lag_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: kafka_under_replicated_partitions\n\
-    \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Under-replicated partitions: {{ $value | printf \"%.0f\"\
-    \ }} (warning threshold exceeded)'\n      description_zh: '複製不足的分割區數: {{ $value\
-    \ | printf \"%.0f\" }} (超過警告閾值)'\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: under-replicated partitions — broker\
-    \ health check'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    n\"\n    for: 30s\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: kafka_consumer_lag\n      severity: critical\n   \
+    \   tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Consumer\
+    \ lag: {{ $value | printf \"%.0f\" }} (critical threshold exceeded)'\n      description_zh:\
+    \ '消費者延遲: {{ $value | printf \"%.0f\" }} (超過嚴重閾值)'\n      owner: '{{ with query\
+    \ (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with\
+    \ index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: critical consumer lag — immediate consumer scaling needed'\n      platform_summary_zh:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: 消費者延遲嚴重 — 需要立即擴展消費者'\n      runbook_url: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url\
+    \ }}{{ end }}{{ end }}'\n      summary: Critical Kafka consumer lag on {{ $labels.tenant\
+    \ }}\n      summary_zh: '{{ $labels.tenant }} 的 Kafka 消費者延遲嚴重'\n      tier: '{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: KafkaUnderReplicatedPartitions\n\
+    \    expr: \"(\\n  tenant:kafka_under_replicated_partitions:sum\\n  > on(tenant)\
+    \ group_left\\n  tenant:alert_threshold:kafka_under_replicated_partitions\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
+    \      metric_group: kafka_under_replicated_partitions\n      severity: warning\n\
+    \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: 'Under-replicated\
+    \ partitions: {{ $value | printf \"%.0f\" }} (warning threshold exceeded)'\n \
+    \     description_zh: '複製不足的分割區數: {{ $value | printf \"%.0f\" }} (超過警告閾值)'\n \
+    \     owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: under-replicated partitions — broker health check'\n \
+    \     platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
     \ {{ $labels.tenant }}: 複製不足分割區 — 請檢查 broker 健康狀態'\n      runbook_url: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
@@ -96,27 +98,28 @@ data:
     \   expr: \"(\\n  tenant:kafka_under_replicated_partitions:sum\\n  > on(tenant)\
     \ group_left\\n  tenant:alert_threshold:kafka_under_replicated_partitions_critical\\\
     n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\\
-    n\"\n    for: 5m\n    labels:\n      maintenance: mute\n      metric_group: kafka_under_replicated_partitions\n\
-    \      severity: critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
-    \      description: 'Under-replicated partitions: {{ $value | printf \"%.0f\"\
-    \ }} (critical threshold exceeded)'\n      description_zh: '複製不足的分割區數: {{ $value\
-    \ | printf \"%.0f\" }} (超過嚴重閾值)'\n      owner: '{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner\
-    \ }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with query (printf `topk(1,\
-    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
-    \ }}{{ end }}{{ end }}] {{ $labels.tenant }}: critical under-replication — data\
-    \ durability at risk, escalate'\n      platform_summary_zh: '[{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 複製不足情況嚴重 — 資料耐久性有風險，請上報'\n\
-    \      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
-    \ }}'\n      summary: Critical under-replicated partitions on {{ $labels.tenant\
-    \ }}\n      summary_zh: '{{ $labels.tenant }} 的複製不足分割區情況嚴重'\n      tier: '{{ with\
+    n\"\n    for: 5m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      metric_group: kafka_under_replicated_partitions\n      severity:\
+    \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
+    \ 'Under-replicated partitions: {{ $value | printf \"%.0f\" }} (critical threshold\
+    \ exceeded)'\n      description_zh: '複製不足的分割區數: {{ $value | printf \"%.0f\" }}\
+    \ (超過嚴重閾值)'\n      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: critical under-replication — data durability at risk,\
+    \ escalate'\n      platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
+    \ {{ $labels.tenant }}: 複製不足情況嚴重 — 資料耐久性有風險，請上報'\n      runbook_url: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n  - alert: KafkaLowBrokerCount\n\
-    \    expr: \"(\\n  tenant:kafka_broker_count:max\\n  < on(tenant) group_left\\\
-    n  tenant:alert_threshold:kafka_broker_count\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\
-    \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    labels:\n      maintenance: mute\n\
+    \ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary:\
+    \ Critical under-replicated partitions on {{ $labels.tenant }}\n      summary_zh:\
+    \ '{{ $labels.tenant }} 的複製不足分割區情況嚴重'\n      tier: '{{ with query (printf `topk(1,\
+    \ tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier\
+    \ }}{{ end }}{{ end }}'\n  - alert: KafkaLowBrokerCount\n    expr: \"(\\n  tenant:kafka_broker_count:max\\\
+    n  < on(tenant) group_left\\n  tenant:alert_threshold:kafka_broker_count\\n)\\\
+    nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\
+    \n    for: 30s\n    labels:\n      alert_source: tenant\n      maintenance: mute\n\
     \      severity: warning\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
     \      description: 'Active brokers: {{ $value | printf \"%.0f\" }} (below minimum\
     \ threshold)'\n      description_zh: '活躍的 broker: {{ $value | printf \"%.0f\"\
@@ -137,19 +140,19 @@ data:
     \    expr: \"(\\n  max without(instance, pod) (user_threshold_unset{pack=\\\"\
     kafka\\\"})\\n  and on(tenant)\\n  (kafka_brokers{job=\\\"tenant-exporters\\\"\
     })\\n)\\nunless on(tenant)\\n(user_state_filter{filter=\\\"maintenance\\\"} ==\
-    \ 1)\\n\"\n    for: 30m\n    labels:\n      maintenance: mute\n      severity:\
-    \ info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ No threshold is served for {{ $labels.key }}, so the {{ $labels.pack }} alert\
-    \ that reads it never fires. Write a threshold to arm it, or \"disable\" to keep\
-    \ it off and end this notice.\n      description_zh: '{{ $labels.key }} 沒有送出任何門檻值，{{\
-    \ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n     \
-    \ owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
-    \ '{{ $labels.key }}: no threshold, so its alert never fires'\n      platform_summary_zh:\
-    \ '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n      runbook_url: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}'\n      summary: '{{ $labels.key\
-    \ }} has no threshold for {{ $labels.tenant }}: the alert on it stays silent'\n\
-    \      summary_zh: '{{ $labels.tenant }} 沒有設定 {{ $labels.key }}：讀它的告警不會響'\n  \
-    \    tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
-    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"
+    \ 1)\\n\"\n    for: 30m\n    labels:\n      alert_source: tenant\n      maintenance:\
+    \ mute\n      severity: info\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n\
+    \      description: No threshold is served for {{ $labels.key }}, so the {{ $labels.pack\
+    \ }} alert that reads it never fires. Write a threshold to arm it, or \"disable\"\
+    \ to keep it off and end this notice.\n      description_zh: '{{ $labels.key }}\
+    \ 沒有送出任何門檻值，{{ $labels.pack }} 讀它的告警因此永遠不會響。寫一個門檻值就會啟用；寫 \"disable\" 則維持關閉並結束這則提醒。'\n\
+    \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
+    \      platform_summary: '{{ $labels.key }}: no threshold, so its alert never\
+    \ fires'\n      platform_summary_zh: '{{ $labels.key }}：沒有門檻值，讀它的告警不會響'\n    \
+    \  runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
+    \ }}'\n      summary: '{{ $labels.key }} has no threshold for {{ $labels.tenant\
+    \ }}: the alert on it stays silent'\n      summary_zh: '{{ $labels.tenant }} 沒有設定\
+    \ {{ $labels.key }}：讀它的告警不會響'\n      tier: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
+    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n"

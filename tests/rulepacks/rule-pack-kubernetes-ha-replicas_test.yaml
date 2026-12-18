@@ -74,6 +74,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -89,6 +90,7 @@ tests:
               owner: team-a
               tier: gold
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -154,6 +156,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -243,6 +246,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-f
@@ -356,6 +360,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-b
@@ -419,6 +424,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -437,6 +443,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -482,6 +489,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -500,6 +508,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a
@@ -518,6 +527,7 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts:
           - exp_labels:
+              alert_source: tenant
               maintenance: mute
               severity: warning
               tenant: db-a

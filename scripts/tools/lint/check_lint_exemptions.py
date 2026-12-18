@@ -12,6 +12,14 @@ violation when
 * it has no ``match`` but its lint did not declare ``whole_file=True`` (the
   entry would switch the lint off for that file);
 * its ``path`` is not a tracked file (deleted, renamed, or never added);
+* its ``path`` is outside what its lint scans: every module that calls
+  ``LintExemptions`` defines ``in_exemption_scope(rel) -> bool`` delegating to
+  the scope logic the lint itself selects files with (no second list), and
+  an entry for a path it answers False for can never cover a finding. Without
+  this an entry on a path the lint never reads would sit there for good:
+  nothing would ever report it unmatched. The module is imported, and the
+  function called, only for a lint that has entries (codename-leak's scope
+  needs node to list the portal's shipped files);
 * its ``match`` no longer occurs in that file's text, or occurs more than
   once, so it no longer names one place and would excuse a new line that
   merely shares the text. This holds whatever ``scope`` a lint declares: a
@@ -25,7 +33,9 @@ such a lint then reports "no lint reads exemptions" — fail-closed).
 
 A call site that cannot be read (non-literal arguments, no ``scope``, the
 class passed around instead of called, a ``scope="full"`` lint whose file
-never calls ``.unmatched(``) is rc 2.
+never calls ``.unmatched(``, a file with no top-level
+``def in_exemption_scope``) is rc 2, as is a scope that cannot be computed
+(the module does not import, or its function raises).
 
 The last two are what make an entry for a diff-only lint go away: such a lint
 never sees a merged line again, so "the entry matched no finding" cannot be
@@ -48,6 +58,7 @@ Exit:
 from __future__ import annotations
 
 import ast
+import importlib.util
 import os
 from dataclasses import dataclass
 import subprocess  # nosec B404  # fixed argv, no shell
@@ -70,6 +81,11 @@ from _lint_exemptions import (  # noqa: E402
 
 LINT_DIR = Path("scripts") / "tools" / "lint"
 CONSUMER_CLASS = "LintExemptions"
+SCOPE_FUNCTION = "in_exemption_scope"
+
+
+class ScopeError(Exception):
+    """A lint's exemption scope could not be computed (rc 2)."""
 
 
 @dataclass(frozen=True)
@@ -117,6 +133,9 @@ def scan_consumers(sources: dict[str, str]) -> tuple[dict[str, Consumer], list[s
         calls_unmatched = any(
             isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
             and n.func.attr == "unmatched" for n in ast.walk(tree))
+        defines_scope = any(
+            isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.name == SCOPE_FUNCTION for n in tree.body)
         call_funcs = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
         # A type annotation names the class without hiding a call site.
         annotations = {id(sub) for n in ast.walk(tree)
@@ -157,6 +176,11 @@ def scan_consumers(sources: dict[str, str]) -> tuple[dict[str, Consumer], list[s
                 errors.append(f"{where}: {lint} declares scope=\"full\" but {rel} never "
                               "calls .unmatched(...): stale entries would go unreported")
                 continue
+            if not defines_scope:
+                errors.append(f"{where}: {rel} reads exemptions for {lint} but defines no "
+                              f"top-level {SCOPE_FUNCTION}(rel) -> bool: an entry on a path "
+                              "it never scans could not be told apart")
+                continue
             prev = found.get(lint)
             if prev and (prev.scope, prev.whole_file) != (scope, whole):
                 errors.append(f"{where}: {lint} is declared differently in "
@@ -186,9 +210,43 @@ def tracked_files(root: Path) -> set[str]:
     return {p for p in res.stdout.decode("utf-8", "surrogateescape").split("\0") if p}
 
 
+def module_scope(root: Path):
+    """``in_scope(rel_module, rel_path) -> bool``: imports the lint module at
+    *root*/*rel_module* once and asks its :data:`SCOPE_FUNCTION`. Any failure
+    to import or to answer is :class:`ScopeError`."""
+    cache: dict[str, object] = {}
+
+    def in_scope(module_rel: str, path: str) -> bool:
+        fn = cache.get(module_rel)
+        if fn is None:
+            name = "_lint_exemption_scope_" + Path(module_rel).stem
+            try:
+                spec = importlib.util.spec_from_file_location(name, root / module_rel)
+                mod = importlib.util.module_from_spec(spec)
+                sys.modules[name] = mod
+                spec.loader.exec_module(mod)
+                fn = cache[module_rel] = getattr(mod, SCOPE_FUNCTION)
+            except Exception as exc:  # noqa: BLE001 — any failure is "no verdict"
+                raise ScopeError(f"{module_rel}: cannot import to ask "
+                                 f"{SCOPE_FUNCTION}: {exc}") from exc
+        try:
+            answer = fn(path)
+        except Exception as exc:  # noqa: BLE001
+            raise ScopeError(f"{module_rel}: {SCOPE_FUNCTION}({path!r}) failed: "
+                             f"{exc}") from exc
+        if not isinstance(answer, bool):
+            raise ScopeError(f"{module_rel}: {SCOPE_FUNCTION}({path!r}) returned "
+                             f"{answer!r}, not a bool")
+        return answer
+
+    return in_scope
+
+
 def problems(entries: tuple[Exemption, ...], consumers: dict[str, Consumer],
-             tracked: set[str], read) -> list[str]:
-    """Violations, one line each. *read(path)* returns the file's text."""
+             tracked: set[str], read, in_scope) -> list[str]:
+    """Violations, one line each. *read(path)* returns the file's text;
+    *in_scope(module, path)* asks that lint module whether it scans *path*
+    (may raise :class:`ScopeError`)."""
     out = []
     for e in entries:
         c = consumers.get(e.lint)
@@ -204,6 +262,11 @@ def problems(entries: tuple[Exemption, ...], consumers: dict[str, Consumer],
         if e.path not in tracked:
             out.append(f"{e.describe()}: path is not a tracked file — delete the entry "
                        "or point it at the file's new path")
+            continue
+        if not any(in_scope(m, e.path) for m in c.files):
+            out.append(f"{e.describe()}: {e.lint} does not scan this path "
+                       f"({SCOPE_FUNCTION} in {', '.join(c.files)}), so the entry can "
+                       "never cover a finding — delete it")
             continue
         if e.match is None:
             continue
@@ -252,11 +315,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {line}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    found = problems(entries, consumers, tracked,
-                     lambda rel: (root / rel).read_text(encoding="utf-8"))
+    try:
+        found = problems(entries, consumers, tracked,
+                         lambda rel: (root / rel).read_text(encoding="utf-8"),
+                         module_scope(root))
+    except ScopeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
     if not found:
         print(f"OK: {len(entries)} exemption(s) in {EXEMPTIONS_FILE}, each naming a "
-              "consuming lint, a tracked file and text still in it.")
+              "consuming lint, a tracked file it scans and text still in it.")
         return EXIT_OK
     print(f"FAIL: {len(found)} stale or unknown exemption(s) in {EXEMPTIONS_FILE}:")
     for line in found:

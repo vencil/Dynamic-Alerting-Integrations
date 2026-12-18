@@ -17,6 +17,10 @@ const PR = {
   web_url: 'https://git.example.com/org/repo/pull/7',
 };
 
+// #962: /me always sends both metadata axes (["*"] = all, [] = none), so the
+// spec marks them required and every MeResponse fixture must carry them.
+const ME_REQUIRED = { accessible_environments: ['*'], accessible_domains: ['*'] };
+
 describe('apiFixture — closes every object the spec leaves open', () => {
   it('accepts a PRInfo in the shape the API sends', () => {
     expect(apiFixture('PRInfo', PR)).toBe(PR);
@@ -43,8 +47,13 @@ describe('apiFixture — closes every object the spec leaves open', () => {
   });
 
   it('keeps a map the spec declares open (MeResponse.permissions)', () => {
-    expect(apiFixtureErrors('MeResponse', { permissions: { 'any-group': ['read'] } })).toEqual([]);
-    expect(apiFixtureErrors('MeResponse', { permissions: { 'any-group': 'read' } })).not.toEqual([]);
+    expect(apiFixtureErrors('MeResponse', { ...ME_REQUIRED, permissions: { 'any-group': ['read'] } })).toEqual([]);
+    expect(apiFixtureErrors('MeResponse', { ...ME_REQUIRED, permissions: { 'any-group': 'read' } })).not.toEqual([]);
+  });
+
+  it('refuses a MeResponse without the #962 required metadata axes', () => {
+    const errs = apiFixtureErrors('MeResponse', { permissions: {} });
+    expect(errs.map(e => e.keyword)).toContain('required');
   });
 
   it('honours x-nullable (SearchResponse.next_offset) and only there', () => {

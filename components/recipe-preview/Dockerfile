@@ -15,7 +15,7 @@
 # The builder's Go version MUST equal the module's go.mod `go` directive
 # (tests/ops/test_go_toolchain_parity.py): Trivy reads the toolchain the
 # shipped binary was compiled with. This stage is discarded.
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.23 AS gobuild
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.25 AS gobuild
 
 WORKDIR /src
 COPY components/threshold-exporter/app/go.mod components/threshold-exporter/app/go.sum ./
@@ -58,9 +58,9 @@ RUN pip install --no-cache-dir -c /tmp/ci-constraints.txt PyYAML \
 # injects TARGETARCH (amd64 / arm64) per platform; pick the matching tarball +
 # its OWN pinned digest. busybox wget/sha256sum/tar (no apk add).
 ARG TARGETARCH
-ARG PROM_VERSION=3.15.1
-ARG PROM_SHA256_amd64=6a726885328ad9efebbf36e876ce2fb6225468a71fd1e7ce3ba666d5f4d97a84
-ARG PROM_SHA256_arm64=ceb6d21493c37ca0b4513b147642797c68cf39a0f50a444d50e1e80c74f21b26
+ARG PROM_VERSION=3.17.0
+ARG PROM_SHA256_amd64=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+ARG PROM_SHA256_arm64=149efa3659ecb9b656f49ed1c3f6527e5d069730a0f7f54e072afa8f2377ae04
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) PROM_SHA256="${PROM_SHA256_amd64}" ;; \

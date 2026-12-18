@@ -230,7 +230,8 @@ class TestNamespaceMapping:
         )
         data = yaml.safe_load(yaml_content)
         assert "relabel_configs" in data
-        assert len(data["relabel_configs"]) == 2
+        # the tenant mapping, then the namespace and pod standard tails (#4890)
+        assert len(data["relabel_configs"]) == 5
 
     def test_relabel_snippet_custom_tenant_label(self):
         """generate_relabel_snippet supports custom tenant_label."""

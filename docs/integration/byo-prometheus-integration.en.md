@@ -114,14 +114,22 @@ scrape_configs:
       # #4763: the namespace the tenant's exporter runs in (diagnose finds its Pods by it, also when tenant is rewritten)
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       # Which Service and pod a series came from; leave instance as Prometheus sets it (<pod IP>:<port>)
       - source_labels: [__meta_kubernetes_service_name]
         target_label: service
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
 ```
 
-> **Prerequisites (per-pod scrape)**: Prometheus ≥ 2.41 (`keepequal`), and its ServiceAccount needs list/watch on `endpointslices` in `discovery.k8s.io` (without it service discovery is empty and `TenantExporterJobAbsent` fires). A Service's `prometheus.io/port` must name the port **the pod listens on**; a Service without that annotation is not scraped. `instance` is `<pod IP>:<port>`: silences or dashboards written against `instance=<namespace>` must use `tenant` instead.
+> **The standard tail** ([#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)): the `namespace`, `pod` and `job` labels the scrape contract reads have one fixed spelling. The last step that writes the label is a verbatim copy from its meta label (`source_labels: [__meta_kubernetes_…]` → `target_label`, no `regex` or `replacement`), immediately followed by a `keep` requiring it non-empty. Nothing may rewrite it afterwards (`metric_relabel_configs` included), the job may not set `honor_labels: true`, and no step may write a `__meta_*` label (except a `labelmap` of Kubernetes labels or annotations onto their own names). A target whose meta label is empty (an endpoint with no Pod, say) is therefore dropped rather than scraped with the exporter's own `pod`. `check_scrape_reachability` judges any other spelling red, even one with the same result.
+
+> **Prerequisites (per-pod scrape)**: Prometheus ≥ 2.42 (the scrape config uses `keepequal`, the rule packs use `keep_firing_for`), and its ServiceAccount needs list/watch on `endpointslices` in `discovery.k8s.io` (without it service discovery is empty and `TenantExporterJobAbsent` fires). A Service's `prometheus.io/port` must name the port **the pod listens on**; a Service without that annotation is not scraped. `instance` is `<pod IP>:<port>`: silences or dashboards written against `instance=<namespace>` must use `tenant` instead.
 
 **Option B — Use custom Label as tenant name** (For architectures where multiple tenants share a namespace)
 
@@ -205,16 +213,25 @@ scrape_configs:
       # ⛔ job from the Service name: the platform alerts select up{job="threshold-exporter"}, the final job label
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [job]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       # The platform alerts group and join on namespace, as a ServiceMonitor writes it
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
 ```
 
 > **Do not scrape the Service address statically**: `static_configs` with `threshold-exporter.monitoring.svc…:8080` is one target, and each scrape lands on whichever replica the Service picks. A dead replica never reads `up 0`, and `ThresholdExporterTooFewReplicas` (fewer than 2 replicas with `up == 1`) keeps firing for a healthy pair. The job above has one target per pod; both replicas serve the same thresholds, and the rules aggregate them away.
 
-> **Prerequisites**: as in Step 1, Prometheus ≥ 2.41 (`keepequal`) and `endpointslices` list/watch for its ServiceAccount.
+> **Prerequisites**: as in Step 1, Prometheus ≥ 2.42 and `endpointslices` list/watch for its ServiceAccount.
 
 > **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels); both must be non-empty, or the chart refuses to render.
 
