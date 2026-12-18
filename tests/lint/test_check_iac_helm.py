@@ -374,6 +374,73 @@ class TestRenderVariants:
 # ---------------------------------------------------------------------------
 # main() exit codes
 # ---------------------------------------------------------------------------
+class TestStaleExemptions:
+    """#4941: an EXEMPTIONS entry no finding used — on a chart whose every
+    variant was judged, or naming a chart that is gone — BLOCKS."""
+
+    REG = {("vector", "run-as-non-root"): "why",
+           ("vector", "no-read-only-root-fs", "vector"): "why"}
+
+    def _run(self, monkeypatch, reports, charts=("helm/vector",)):
+        _stub_engines(monkeypatch, reports)
+        monkeypatch.setattr(helm, "EXEMPTIONS", dict(self.REG))
+        return helm.collect_findings(list(charts))
+
+    def test_unused_entries_on_a_judged_chart_are_stale(self, monkeypatch):
+        f = self._run(monkeypatch, [])
+        assert len(f["STALE"]) == 2
+
+    def test_used_entries_are_not_stale(self, monkeypatch):
+        f = self._run(monkeypatch, [
+            {"Check": "run-as-non-root", "Diagnostic": {"Message": "root"}},
+            {"Check": "no-read-only-root-fs", "Diagnostic": {
+                "Message": 'container "vector" does not have a read-only root file system'}}])
+        assert f["STALE"] == []
+        assert f["WARN"] and not f["BLOCK"]
+
+    def test_a_sibling_container_does_not_use_the_scoped_entry(self, monkeypatch):
+        f = self._run(monkeypatch, [
+            {"Check": "run-as-non-root", "Diagnostic": {"Message": "root"}},
+            {"Check": "no-read-only-root-fs", "Diagnostic": {
+                "Message": 'container "init" does not have a read-only root file system'}}])
+        assert len(f["STALE"]) == 1 and "no-read-only-root-fs" in f["STALE"][0]
+
+    def test_entry_for_a_gone_chart_is_stale(self, monkeypatch):
+        f = self._run(monkeypatch, [], charts=("helm/other",))
+        assert len(f["STALE"]) == 2
+
+    def test_unjudged_chart_is_not_called_stale(self, monkeypatch):
+        # render failed => nothing was judged; silence is not evidence.
+        monkeypatch.setattr(helm, "helm_source_files", lambda: [])
+        _engines_present(monkeypatch)
+        monkeypatch.setattr(helm, "helm_render", lambda c, v, s=(): _no_verdict("boom"))
+        monkeypatch.setattr(helm, "EXEMPTIONS", dict(self.REG))
+        assert helm.collect_findings(["helm/vector"])["STALE"] == []
+
+    def test_kube_linter_without_verdict_is_not_called_stale(self, monkeypatch):
+        f = self._run(monkeypatch, None)
+        assert f["STALE"] == []
+
+    def test_one_failed_variant_keeps_the_chart_unjudged(self, monkeypatch):
+        # values.yaml lints clean but values-projection.yaml failed to render:
+        # the finding may live in the variant that did not run.
+        _stub_engines(monkeypatch, [])
+        monkeypatch.setattr(helm, "EXEMPTIONS", dict(self.REG))
+        monkeypatch.setattr(helm, "helm_render", lambda c, v, s=(): (
+            _no_verdict("boom") if v and v.endswith("values-projection.yaml")
+            else _ran("kind: Deployment\n")))
+        assert len(helm.render_variants("helm/vector")) > 1
+        assert helm.collect_findings(["helm/vector"])["STALE"] == []
+
+    def test_main_blocks_on_stale(self, monkeypatch, capsys):
+        _stub_engines(monkeypatch, [])
+        monkeypatch.setattr(helm, "EXEMPTIONS", dict(self.REG))
+        monkeypatch.setattr(helm, "find_charts", lambda: ["helm/vector"])
+        monkeypatch.setattr(sys, "argv", ["prog", "--ci"])
+        assert helm.main() == 1
+        assert "covered no finding" in capsys.readouterr().out
+
+
 class TestMainExitCodes:
     def test_list(self, monkeypatch):
         monkeypatch.setattr(sys, "argv", ["prog", "--list"])
@@ -381,6 +448,7 @@ class TestMainExitCodes:
 
     def test_clean_zero(self, monkeypatch):
         _stub_engines(monkeypatch, [])
+        monkeypatch.setattr(helm, "EXEMPTIONS", {})
         monkeypatch.setattr(helm, "find_charts", lambda: ["helm/vector"])
         monkeypatch.setattr(sys, "argv", ["prog", "--ci"])
         assert helm.main() == 0
