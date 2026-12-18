@@ -24,19 +24,17 @@ CI runs `--config-test` in the pinned image (ADR-027 §9 item 9).
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
+from _helm_gate import skip_or_fail_without_helm
 from _render_baseline import baseline_args
+import _helm
 
 _REPO = Path(__file__).resolve().parents[2]
 _CHART = _REPO / "helm" / "tenant-api"
-_HAS_HELM = shutil.which("helm") is not None
-_REQUIRE_HELM = helm_required()
 
 #: oauth2-proxy flags the config file replaces; with --alpha-config each one
 #: stops oauth2-proxy ("unknown flag").
@@ -46,14 +44,11 @@ LEGACY_FLAGS = ("--provider", "--oidc-issuer-url", "--scope", "--gitlab-group", 
 
 
 def _helm_or_skip() -> None:
-    if not _HAS_HELM:
-        if _REQUIRE_HELM:
-            pytest.fail("helm is required in this environment but not on PATH")
-        pytest.skip("helm CLI not on PATH")
+    skip_or_fail_without_helm()
 
 
 def _render(*set_args: str) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(_CHART), *baseline_args(_CHART)]
+    cmd = _helm.argv(_CHART, *baseline_args(_CHART))
     for kv in set_args:
         cmd += ["--set", kv]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",

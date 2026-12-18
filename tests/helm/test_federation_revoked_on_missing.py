@@ -29,6 +29,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _CHART = "helm/federation-gateway"
 _LUA = "helm/federation-gateway/files/revoked_check.lua"
@@ -69,10 +70,8 @@ def test_only_allow_clears_the_set(repo_root: Path):
 
 # ── render layer (helm-gated) ────────────────────────────────────────────────
 def _render(repo_root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["helm", "template", "fed", str(repo_root / _CHART),
-         "--show-only", "templates/configmap-envoy.yaml", *args],
-        capture_output=True, text=True, encoding="utf-8", timeout=60)
+    return _helm.render(repo_root / _CHART, "--show-only", "templates/configmap-envoy.yaml",
+                        *args, release="fed", timeout=60)
 
 
 def _rendered_lua(proc: subprocess.CompletedProcess) -> str:
@@ -121,9 +120,7 @@ def test_a_value_outside_the_enum_aborts_the_render(repo_root: Path, args):
 def test_the_guard_is_reachable_without_the_envoy_configmap(repo_root: Path):
     """The validators run from configmap-envoy.yaml; a full render must fail
     the same way, so no template path ships an unchecked value."""
-    proc = subprocess.run(
-        ["helm", "template", "fed", str(repo_root / _CHART),
-         "--set", "revokedSet.onMissing=dney"],
-        capture_output=True, text=True, encoding="utf-8", timeout=60)
+    proc = _helm.render(repo_root / _CHART, "--set", "revokedSet.onMissing=dney", release="fed",
+                        timeout=60)
     assert proc.returncode != 0
     assert "revokedSet.onMissing must be" in proc.stderr

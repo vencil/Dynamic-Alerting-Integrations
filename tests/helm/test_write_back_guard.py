@@ -48,13 +48,13 @@ def _url_with_password(scheme: str) -> str:
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import baseline_args  # noqa: E402
+import _helm  # noqa: E402
 
 
 def _render(*set_args: str, base: bool = False) -> subprocess.CompletedProcess:
     """Without the render base by default: these tests are about the refusals
     it exists to satisfy. *base* renders on it (baseline_args)."""
-    cmd = ["helm", "template", "t", str(_REPO_ROOT / _CHART),
-           *(baseline_args(_REPO_ROOT / _CHART) if base else [])]
+    cmd = _helm.argv(_REPO_ROOT / _CHART, *(baseline_args(_REPO_ROOT / _CHART) if base else []))
     for kv in set_args:
         cmd += ["--set", kv]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
@@ -128,8 +128,7 @@ def test_direct_acknowledgement_is_the_boolean_true_only(tmp_path, ack):
     """A quoted "false" is a non-empty string, truthy to a bare template `if`."""
     vf = tmp_path / "v.yaml"
     vf.write_text(f"writeBack:\n  mode: direct\n  directAcknowledgeNotDelivered: {ack}\n", encoding="utf-8")
-    res = subprocess.run(["helm", "template", "t", str(_REPO_ROOT / _CHART), "-f", str(vf)],
-                         capture_output=True, text=True, encoding="utf-8", timeout=60)
+    res = _helm.render(_REPO_ROOT / _CHART, "-f", str(vf), timeout=60)
     assert res.returncode != 0, ack
     assert "directAcknowledgeNotDelivered" in res.stderr, res.stderr
 
@@ -211,8 +210,7 @@ def test_a_numeric_gitlab_project_id_from_a_values_file_stays_an_integer(tmp_pat
     vf.write_text("writeBack:\n  mode: pr-gitlab\n  gitlab:\n    project: 45678901\n"
                   "  token:\n    secretName: vcs\ngitRepoUrl: https://gitlab.example/a/b.git\n",
                   encoding="utf-8")
-    res = subprocess.run(["helm", "template", "t", str(_REPO_ROOT / _CHART), "-f", str(vf)],
-                         capture_output=True, text=True, encoding="utf-8", timeout=60)
+    res = _helm.render(_REPO_ROOT / _CHART, "-f", str(vf), timeout=60)
     assert res.returncode == 0, res.stderr
     assert _env(_containers(res.stdout)["tenant-api"])["TA_GITLAB_PROJECT"]["value"] == "45678901"
 

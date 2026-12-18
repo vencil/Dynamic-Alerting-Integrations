@@ -44,6 +44,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _HAS_HELM = shutil.which("helm") is not None
 _HAS_VECTOR = shutil.which("vector") is not None
@@ -89,15 +90,13 @@ class _Capture(BaseHTTPRequestHandler):
 
 
 def _render_template(port: int) -> str:
-    out = subprocess.run(
-        ["helm", "template", "t", str(REPO / "helm/vector"), "-n", "monitoring",
-         "--set", "logProjection.enabled=true",
-         "--set", "logProjection.state.namespace=tenant-api",
-         "--set", "logProjection.confd.namespace=monitoring",
-         "--set", "logProjection.generator.image.tag=v9.9.9",
-         "--set", "victorialogs.host=127.0.0.1",
-         "--set", f"victorialogs.port={port}"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=60).stdout
+    out = _helm.render(REPO / "helm/vector", "-n", "monitoring",
+                       "--set", "logProjection.enabled=true",
+                       "--set", "logProjection.state.namespace=tenant-api",
+                       "--set", "logProjection.confd.namespace=monitoring",
+                       "--set", "logProjection.generator.image.tag=v9.9.9",
+                       "--set", "victorialogs.host=127.0.0.1",
+                       "--set", f"victorialogs.port={port}", check=True, timeout=60).stdout
     for d in yaml.safe_load_all(out):
         if d and d.get("kind") == "ConfigMap" and "vector-template.yaml" in (d.get("data") or {}):
             return d["data"]["vector-template.yaml"]

@@ -25,6 +25,7 @@ import sys
 import pytest
 
 import check_iac_helm as helm  # noqa: E402
+import _helm
 
 
 # ---------------------------------------------------------------------------
@@ -324,7 +325,6 @@ class TestRenderVariants:
         base gains, or a chart default that moves, makes the PR shape drift
         from "defaults + PR settings" and this turns red — when it changes the
         render; a key the PR mode ignores renders the same either way."""
-        import subprocess
 
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
         from _helm_gate import skip_or_fail_without_helm
@@ -347,8 +347,7 @@ class TestRenderVariants:
         chart = str(helm.REPO_ROOT / "helm/tenant-api")
 
         def render(*args: str) -> str:
-            proc = subprocess.run(["helm", "template", "r", chart, *args], capture_output=True,
-                                  text=True, encoding="utf-8", timeout=120, check=False)
+            proc = _helm.render(chart, *args, release="r")
             assert proc.returncode == 0, proc.stderr
             return proc.stdout
 

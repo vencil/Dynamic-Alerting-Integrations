@@ -47,13 +47,13 @@ TWO = ("--set-json", TWO_CONSUMERS, "--set-json", TWO_SECRETS)
 # (one Secret per consumer). `--set` after `-f` still overrides it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import render_base_file  # noqa: E402
+import _helm as _helm_cli  # noqa: E402
 BASELINE = render_base_file("victorialogs")
 
 
 def _helm(*args: str, baseline: bool = True) -> subprocess.CompletedProcess:
     base = ["-f", str(BASELINE)] if baseline else []
-    return subprocess.run(["helm", "template", "t", str(CHART), "-n", "monitoring", *base, *args],
-                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    return _helm_cli.render(CHART, "-n", "monitoring", *base, *args)
 
 
 def _render(*args: str, baseline: bool = True) -> list[dict]:
@@ -329,8 +329,7 @@ def _probe(tmp_path: Path, template: str, values: dict) -> str:
     (chart / "templates" / "probe.yaml").write_text(template, encoding="utf-8")
     values_file = tmp_path / "v.yaml"
     values_file.write_text(yaml.safe_dump(values), encoding="utf-8")
-    out = subprocess.run(["helm", "template", "p", str(chart), "-f", str(values_file)],
-                         capture_output=True, text=True, encoding="utf-8", timeout=60, check=True)
+    out = _helm_cli.render(chart, "-f", str(values_file), release="p", timeout=60, check=True)
     return yaml.safe_load(out.stdout.split("---", 1)[1].split("\n", 2)[2])["problems"]
 
 

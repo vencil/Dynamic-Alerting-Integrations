@@ -33,6 +33,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _CHART = "helm/federation-gateway"
 _HELPERS = "helm/federation-gateway/templates/_helpers.tpl"
@@ -76,7 +77,7 @@ def test_the_shipped_default_is_expressible_as_a_lua_pattern(repo_root: Path):
 
 # ── render layer (helm-gated) ────────────────────────────────────────────────
 def _render(repo_root: Path, pattern: str | None) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(repo_root / _CHART)]
+    cmd = _helm.argv(repo_root / _CHART)
     if pattern is not None:
         # -f, not --set: --set applies its own escaping rules to the very
         # characters under test, so a --set-based case can pass for the wrong

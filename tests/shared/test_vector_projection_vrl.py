@@ -35,7 +35,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
 
 
 # ── Fixtures / gating ────────────────────────────────────────────────────────
@@ -47,14 +46,13 @@ def repo_root() -> Path:
 
 _HAS_HELM = shutil.which("helm") is not None
 _HAS_VECTOR = shutil.which("vector") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 _needs_vector = pytest.mark.skipif(
     not (_HAS_HELM and _HAS_VECTOR), reason="helm+vector CLIs not on PATH"
 )
 # Set to "1" by the CI job that installs these (ci.yml python-tests-run ``env:``).
 # When set, a missing binary is a FAILURE, not a skip — see the two guards below.
 _REQUIRE_VECTOR = os.environ.get("VIBE_REQUIRE_VECTOR") == "1"
-_REQUIRE_HELM = helm_required()  # tests/_helm_gate.py: CI or a remote session
 
 
 def test_vector_present_when_required() -> None:
@@ -76,20 +74,6 @@ def test_vector_present_when_required() -> None:
             "VRL behaviour gate would silently skip. Restore the install step."
         )
 
-
-def test_helm_present_when_required() -> None:
-    """Same fail-closed guard for helm. Many test files gate on
-    ``shutil.which("helm")``; every rendered-manifest assertion in them
-    (values.schema.json rejection, the NetworkPolicy consumer set, the egress
-    allowlist, and every render test in this file) skips silently without it, so
-    a broken ``azure/setup-helm`` step would fail OPEN across all of them."""
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but `helm` is not on PATH — in CI the 'Set up Helm' "
-            "step (ci.yml python-tests-run job) is missing or broke; in a remote "
-            "session the session-start hook did not install it. Every helm-gated "
-            "render assertion would silently skip."
-        )
 
 # Projection on. Which tenants are projected is not a value any more: the
 # log-projection sidecar fills the template from tenant-api's ledger and conf.d.
@@ -148,11 +132,12 @@ def _generate(template: str, *, confd: Path = _FIXTURE / "conf.d",
 # Applied before any --set.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helm"))
 from _render_baseline import baseline_args  # noqa: E402
+import _helm  # noqa: E402
 
 
 def _render(chart_dir: Path, *, sets: dict[str, str] | None = None) -> list[dict]:
-    cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
-           *baseline_args(chart_dir)]
+    cmd = _helm.argv(chart_dir, "-n", "monitoring", *baseline_args(chart_dir),
+                     release="test-release")
     for k, v in (sets or {}).items():
         cmd += ["--set", f"{k}={v}"]
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=30)
@@ -184,8 +169,8 @@ def _render_result(chart_dir: Path, *, sets: dict[str, str] | None = None,
                    files: list[Path] | None = None) -> subprocess.CompletedProcess:
     """helm template WITHOUT check=True — for asserting a render-time {{ fail }}
     guard or a values.schema.json rejection (the success path uses _render)."""
-    cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
-           *baseline_args(chart_dir)]
+    cmd = _helm.argv(chart_dir, "-n", "monitoring", *baseline_args(chart_dir),
+                     release="test-release")
     for f in files or []:
         cmd += ["-f", str(f)]
     for k, v in (sets or {}).items():
@@ -423,8 +408,7 @@ class TestProjectionEnabledShape:
         assert "tenantProjectionBufferMaxEvents was removed" in r.stderr, r.stderr
         assert "tenantProjectionBufferTotalEvents" in r.stderr, r.stderr
         # Projection off: the leftover is not read.
-        r = subprocess.run(["helm", "template", "t", str(chart), "-f", str(old)],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        r = _helm.render(chart, "-f", str(old), timeout=30)
         assert r.returncode == 0, r.stderr
 
     @_needs_helm
@@ -475,8 +459,7 @@ class TestProjectionEnabledShape:
         # renders.
         leftover = tmp_path / "old-values.yaml"
         leftover.write_text("tenantProjections: []\n", encoding="utf-8")
-        r = subprocess.run(["helm", "template", "t", str(repo_root / "helm/vector"), "-f", str(leftover)],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+        r = _helm.render(repo_root / "helm/vector", "-f", str(leftover), timeout=30)
         assert r.returncode == 0, r.stderr
 
     @_needs_helm
@@ -1142,10 +1125,8 @@ class TestFederationEvidenceChannel:
         with tempfile.TemporaryDirectory() as d:
             vf = Path(d) / "empty-events.yaml"
             vf.write_text("evidenceChannel:\n  events: []\n", encoding="utf-8")
-            r = subprocess.run(
-                ["helm", "template", "t", str(repo_root / "helm/vector"),
-                 "-n", "monitoring", "-f", str(vf)],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+            r = _helm.render(repo_root / "helm/vector", "-n", "monitoring", "-f", str(vf),
+                             timeout=30)
         assert r.returncode != 0, "an empty evidence allowlist must fail render"
         assert "evidenceChannel.events must list at least one" in r.stderr
 

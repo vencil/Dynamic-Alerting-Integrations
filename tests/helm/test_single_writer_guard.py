@@ -14,11 +14,11 @@ Two layers, mirroring test_image_tag_derivation.py (#682):
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
 from _render_baseline import baseline_args
+import _helm
 
 _CHART = "helm/tenant-api"
 _TEMPLATE = "helm/tenant-api/templates/deployment.yaml"
@@ -49,11 +49,8 @@ def test_template_pins_recreate(repo_root: Path):
 
 # ── render layer (helm-gated) ───────────────────────────────────────────────
 def _helm_template(repo_root: Path, replica_count: int):
-    return subprocess.run(
-        ["helm", "template", "t", str(repo_root / _CHART), *baseline_args(_CHART),
-         "--set", f"replicaCount={replica_count}"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-    )
+    return _helm.render(repo_root / _CHART, *baseline_args(_CHART),
+                        "--set", f"replicaCount={replica_count}", timeout=60)
 
 
 @_needs_helm

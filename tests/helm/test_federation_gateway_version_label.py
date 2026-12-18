@@ -10,11 +10,11 @@ Gated on the helm CLI (same split as test_federation_inflight_limit.py).
 """
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _CHART = "helm/federation-gateway"
 _LABEL = "app.kubernetes.io/version"
@@ -28,11 +28,7 @@ def repo_root() -> Path:
 
 
 def _labels(repo_root: Path, *extra: str) -> list[str]:
-    out = subprocess.run(
-        ["helm", "template", "t", _CHART, *extra],
-        cwd=repo_root, capture_output=True, text=True, encoding="utf-8",
-        timeout=120, check=True,
-    ).stdout
+    out = _helm.render(_CHART, *extra, cwd=repo_root, check=True).stdout
     found = []
     for doc in yaml.safe_load_all(out):
         if not doc:

@@ -42,14 +42,13 @@ that "helpfully" moved with the Role would grant nothing at all.
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
 from _render_baseline import baseline_args
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ Keep this as ONE literal "helm/tenant-api" string, not `/ "helm" / "tenant-api"`.
@@ -62,28 +61,15 @@ _CHART = _REPO_ROOT / "helm/tenant-api"
 _RELEASE_NS = "tenant-api"
 _CONSUMER_NS = "monitoring"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 # Set to "1" by the CI job that installs helm (ci.yml python-tests-run ``env:``).
 # When set, a missing binary is a FAILURE, not a skip — a broken setup-helm step
 # would otherwise turn every assertion here into a green no-op (#1300 precedent).
-_REQUIRE_HELM = helm_required()  # tests/_helm_gate.py: CI or a remote session
-
-
-def test_helm_present_when_required() -> None:
-    """Fail-closed guard against silent disarmament."""
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — the render assertions in "
-            "this file would have skipped silently"
-        )
 
 
 def _render(*, store_namespace: str | None) -> list[dict]:
-    cmd = [
-        "helm", "template", "ta", str(_CHART), *baseline_args(_CHART), "-n", _RELEASE_NS,
-        "--set", "federation.enabled=true",
-    ]
+    cmd = _helm.argv(_CHART, *baseline_args(_CHART), "-n", _RELEASE_NS,
+                     "--set", "federation.enabled=true", release="ta")
     if store_namespace is not None:
         cmd += ["--set", f"federation.store.namespace={store_namespace}"]
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=60)

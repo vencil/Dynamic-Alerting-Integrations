@@ -21,19 +21,17 @@ comments in a template that explain the old topology are not configuration.
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
+from _helm_gate import skip_or_fail_without_helm
 from _render_baseline import baseline_args
 from _tree import repo_files
+import _helm
 
 _REPO = Path(__file__).resolve().parents[2]
-_HAS_HELM = shutil.which("helm") is not None
-_REQUIRE_HELM = helm_required()
 
 _CHARTS = sorted(p.parent for p in (_REPO / "helm").glob("*/Chart.yaml"))
 _WORKLOAD_KINDS = {"Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "Pod"}
@@ -62,14 +60,11 @@ _FIXED_FAMILY = (
 
 
 def _helm_or_skip() -> None:
-    if not _HAS_HELM:
-        if _REQUIRE_HELM:
-            pytest.fail("helm is required in this environment but not on PATH")
-        pytest.skip("helm CLI not on PATH")
+    skip_or_fail_without_helm()
 
 
 def _render(chart: Path, values: Path | None, *sets: str) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(chart), *baseline_args(chart)]
+    cmd = _helm.argv(chart, *baseline_args(chart))
     if values is not None:
         cmd += ["-f", str(values)]
     for kv in sets:

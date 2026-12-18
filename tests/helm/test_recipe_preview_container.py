@@ -39,8 +39,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
 from _render_baseline import baseline_args
+import _helm as _helm_cli
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ One literal path string per chart (verify_diff.py text_map, #1313).
@@ -48,9 +48,7 @@ _CHART = _REPO_ROOT / "helm/tenant-api"
 _APP = _REPO_ROOT / "components/recipe-preview/app.py"
 _CLIENT_GO = _REPO_ROOT / "components/tenant-api/internal/recipepreview/client.go"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
-_REQUIRE_HELM = helm_required()  # tests/_helm_gate.py: CI or a remote session
+_needs_helm = pytest.mark.needs_helm
 
 _ON = ("gitRepoUrl=https://git.example.com/org/conf.git",)
 _EVERYTHING = (*_ON, "federation.enabled=true",
@@ -59,16 +57,9 @@ _SA_TOKEN_PATH = "/var/run/secrets/kubernetes.io/serviceaccount"
 _SOCK_VOLUME = "recipe-preview-sock"
 
 
-def test_helm_present_when_required() -> None:
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — every render assertion "
-            "in this file would have skipped silently")
-
-
 # ── helpers ──────────────────────────────────────────────────────────────────
 def _helm(*overrides: str, values: Path | None = None) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(_CHART), *baseline_args(_CHART)]
+    cmd = _helm_cli.argv(_CHART, *baseline_args(_CHART))
     if values is not None:
         cmd += ["-f", str(values)]
     for o in overrides:

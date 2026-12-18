@@ -28,7 +28,6 @@ empty glob cannot pass):
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -38,9 +37,9 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM, helm_required  # noqa: E402
 from _render_baseline import baseline_args  # noqa: E402
 import _lib_metric_sources as ms  # noqa: E402
+import _helm  # noqa: E402
 
 _LABEL = "dynamic-alerting.io/scrape"
 _SERVICE_KIND = re.compile(r"^kind:\s*Service\s*$", re.MULTILINE)
@@ -75,14 +74,7 @@ _EXPECTED_CHARTS = {
     "helm/federation-gateway", "helm/federation-reconciler",
 }
 
-_needs_helm = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
-
-
-def test_helm_present_when_required() -> None:
-    """Fail closed: without helm every render assertion below would skip."""
-    reason = helm_required()
-    if reason:
-        assert HAS_HELM, f"{reason}: but `helm` is not on PATH"
+_needs_helm = pytest.mark.needs_helm
 
 
 def _derived_charts() -> set[str]:
@@ -96,11 +88,8 @@ def _derived_charts() -> set[str]:
 
 
 def _render(chart: str, args: list[str]) -> list[dict]:
-    out = subprocess.run(
-        ["helm", "template", "t", str(_REPO / chart), *baseline_args(_REPO / chart),
-         "-n", "some-ns", *args],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        check=True, timeout=60)
+    out = _helm.render(_REPO / chart, *baseline_args(_REPO / chart), "-n", "some-ns", *args,
+                       check=True, timeout=60)
     return [d for d in yaml.safe_load_all(out.stdout) if d]
 
 
@@ -232,10 +221,9 @@ def test_selector_label_defaults_and_overrides(chart: str) -> None:
     dropped = next(d for d in _render(chart, _ENABLE[chart] + ["--set", "serviceMonitor.labels.release=null"])
                    if d.get("kind") == "ServiceMonitor")["metadata"]["labels"]
     assert "release" not in dropped, dropped
-    res = subprocess.run(
-        ["helm", "template", "t", str(_REPO / chart), *baseline_args(_REPO / chart), *_ENABLE[chart],
-         "--set", "serviceMonitor.labels.app\\.kubernetes\\.io/name=x"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    res = _helm.render(_REPO / chart, *baseline_args(_REPO / chart), *_ENABLE[chart],
+                       "--set", "serviceMonitor.labels.app\\.kubernetes\\.io/name=x",
+                       timeout=60)
     assert res.returncode != 0 and "must not set" in res.stderr, res.stderr[-400:]
 
 
@@ -373,10 +361,8 @@ def test_reconciler_victorialogs_egress_does_not_follow_the_scrape_namespace(scr
 
 @_needs_helm
 def test_reconciler_victorialogs_namespace_must_not_be_empty():
-    res = subprocess.run(
-        ["helm", "template", "t", str(_REPO / "helm/federation-reconciler"),
-         "--set", "networkPolicy.victorialogsNamespaceLabel=null"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    res = _helm.render(_REPO / "helm/federation-reconciler",
+                       "--set", "networkPolicy.victorialogsNamespaceLabel=null", timeout=60)
     assert res.returncode != 0 and "victorialogsNamespaceLabel" in res.stderr, res.stderr[-400:]
 
 

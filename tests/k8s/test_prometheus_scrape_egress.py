@@ -36,7 +36,6 @@ cluster's own default-deny in the Vector namespace is outside this repo.
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -46,9 +45,9 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "tests"))
 
-from _helm_gate import HAS_HELM, helm_required  # noqa: E402
 sys.path.insert(0, str(_REPO_ROOT / "tests" / "helm"))
 from _render_baseline import baseline_args  # noqa: E402
+import _helm  # noqa: E402
 
 _NETPOL = _REPO_ROOT / "k8s" / "03-monitoring" / "network-policies.yaml"
 _POLICY = "allow-prometheus-egress"
@@ -86,14 +85,7 @@ _EXPECTED = {
     ("helm/federation-reconciler", "federation-reconciler", 9099),
 }
 
-_needs_helm = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
-
-
-def test_helm_present_when_required() -> None:
-    """Fail closed: without helm every render assertion below would skip."""
-    reason = helm_required()
-    if reason:
-        assert HAS_HELM, f"{reason}: but `helm` is not on PATH"
+_needs_helm = pytest.mark.needs_helm
 
 
 _SOURCE = re.compile(r"^# Source: [^/]+/(.+)$", re.MULTILINE)
@@ -106,11 +98,8 @@ def _render(chart: str, extra: list[str]) -> list[dict]:
     Taken from the `# Source:` comment helm writes above every document (the
     first path segment is the chart NAME, so it is swapped for the chart dir).
     """
-    out = subprocess.run(
-        ["helm", "template", "t", str(_REPO_ROOT / chart), *baseline_args(_REPO_ROOT / chart),
-         "-n", "some-ns", *extra],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        check=True, timeout=60)
+    out = _helm.render(_REPO_ROOT / chart, *baseline_args(_REPO_ROOT / chart), "-n", "some-ns",
+                       *extra, check=True, timeout=60)
     docs = []
     for chunk in re.split(r"^---\s*$", out.stdout, flags=re.MULTILINE):
         d = yaml.safe_load(chunk)

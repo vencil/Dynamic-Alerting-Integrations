@@ -55,6 +55,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _tree import repo_files  # noqa: E402
+import _helm  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 HELM = REPO / "helm"
@@ -163,7 +164,7 @@ class Observed:
 
 
 def _render(chart: str, *sets: str) -> list[dict]:
-    args = ["helm", "template", "t", str(HELM / chart), "-n", "monitoring"]
+    args = _helm.argv(HELM / chart, "-n", "monitoring")
     for s in sets:
         args += ["--set", s]
     out = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
@@ -450,7 +451,6 @@ def test_without_a_secret_no_credential_is_rendered(chart: str, sets: list[str])
 
 @pytest.mark.needs_helm
 def test_gateway_refuses_a_secret_outside_victorialogs_mode() -> None:
-    out = subprocess.run(["helm", "template", "t", str(HELM / "federation-gateway"),
-                          "--set", f"victorialogs.auth.existingSecret={SECRET}"],
-                         capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    out = _helm.render(HELM / "federation-gateway",
+                       "--set", f"victorialogs.auth.existingSecret={SECRET}")
     assert out.returncode != 0 and "only used in mode=victorialogs" in out.stderr, out.stderr

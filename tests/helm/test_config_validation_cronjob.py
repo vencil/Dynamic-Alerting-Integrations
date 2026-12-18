@@ -20,28 +20,23 @@ Helm-gated like its siblings; CI installs helm via setup-helm.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
 
-from _helm_gate import helm_required
 from _render_baseline import baseline_args
+import _helm
 
 _CHART = "helm/threshold-exporter"
 _REPO = Path(__file__).resolve().parent.parent.parent
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("helm") is None and helm_required() is None, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 
 def _render(*args: str) -> subprocess.CompletedProcess:
-    assert shutil.which("helm"), f"helm is required here: {helm_required()}"
-    return subprocess.run(["helm", "template", "t", str(_REPO / _CHART),
-                           *baseline_args(_REPO / _CHART), *args],
-                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+    return _helm.render(_REPO / _CHART, *baseline_args(_REPO / _CHART), *args, timeout=60)
 
 
 def _docs(*args: str) -> list[dict]:

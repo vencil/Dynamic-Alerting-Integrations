@@ -14,38 +14,22 @@ helm is missing.
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
 from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
-_REQUIRE_HELM = helm_required()
-
-
-def test_helm_present_when_required() -> None:
-    """Fail-closed guard against silent disarmament."""
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — every render assertion "
-            "in this file would have skipped silently"
-        )
+_needs_helm = pytest.mark.needs_helm
 
 
 def _render(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["helm", "template", "t", str(_CHART), *baseline_args(_CHART), *args],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=120,
-    )
+    return _helm.render(_CHART, *baseline_args(_CHART), *args)
 
 
 def _docs(*args: str) -> list[dict]:

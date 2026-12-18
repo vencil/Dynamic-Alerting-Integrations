@@ -27,11 +27,11 @@ to a specific destination workload.
 """
 from __future__ import annotations
 
-import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _K8S_DIR = _REPO_ROOT / "k8s"
@@ -331,9 +331,7 @@ class TestNetworkPolicySymmetry:
     @staticmethod
     def _assert_helm_edge_symmetric(edge, policy, ns, chart, extra):
         assert edge["sources"], f"{policy}: no raw source workload resolved"
-        out = subprocess.run(
-            ["helm", "template", "t", str(_REPO_ROOT / chart), "-n", ns, *extra],
-            capture_output=True, text=True, encoding="utf-8", timeout=120)
+        out = _helm.render(_REPO_ROOT / chart, "-n", ns, *extra)
         assert out.returncode == 0, out.stderr
         docs = [d for d in yaml.safe_load_all(out.stdout) if isinstance(d, dict)]
         r_policies = [(Path(chart), d) for d in docs if d.get("kind") == "NetworkPolicy"]

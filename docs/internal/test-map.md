@@ -135,6 +135,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/_git_isolation.py` | A git config for the test session: the host's, with signing off (#3896). |
 | `tests/_go_build.py` | 測試自建 Go binary 的唯一入口（#3425）：組出呼叫 `scripts/ops/go_build.sh` 的 argv。 |
 | `tests/_go_refusal.py` | Go's answer to "does a conf.d tool refuse this tree", for tests (#3206). |
+| `tests/_helm.py` | Rendering a chart in a test: the one place `helm template` is spelled (#4966). |
 | `tests/_helm_gate.py` | When a missing `helm` is a FAILURE instead of a skip (#1300, #2955). |
 | `tests/_kubectl_fake.py` | A stand-in for the kubectl that `_lib_kubectl.kubectl_run` starts. |
 | `tests/_platform_fs.py` | What the host's filesystem can do, and what it raises — per OS, by probing. |

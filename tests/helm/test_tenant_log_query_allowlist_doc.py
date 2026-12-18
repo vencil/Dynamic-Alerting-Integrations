@@ -19,11 +19,11 @@ NOT COVERED: the prose around the table.
 from __future__ import annotations
 
 import re
-import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _CHART = "helm/federation-gateway"
 _VALUES = "helm/federation-gateway/values.yaml"
@@ -78,11 +78,8 @@ def test_doc_unsupported_paths_are_not_allowed(repo_root: Path, allowed: list[st
 
 @_needs_helm
 def test_rendered_routes_match_exact_path_only(repo_root: Path, allowed: list[str]):
-    out = subprocess.run(
-        ["helm", "template", "t", str(repo_root / _CHART),
-         "--set", "mode=victorialogs", "--set", "jwt.audience=tenant-federation-logs"],
-        capture_output=True, text=True, encoding="utf-8", timeout=120, check=False,
-    )
+    out = _helm.render(repo_root / _CHART, "--set", "mode=victorialogs",
+                       "--set", "jwt.audience=tenant-federation-logs")
     assert out.returncode == 0, out.stderr
     regexes = re.findall(r'regex: "(\^/select/logsql/[^"]*)"', out.stdout)
     for ep in allowed:

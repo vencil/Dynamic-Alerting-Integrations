@@ -27,7 +27,6 @@ The chart default covers one release; this test checks the defaults only.
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -38,6 +37,7 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
 from _helm_gate import HAS_HELM  # noqa: E402
+import _helm  # noqa: E402
 
 _WINDOW_SECS = 60
 
@@ -67,13 +67,10 @@ def test_default_cap_is_at_least_the_gateway_per_tenant_admission() -> None:
 
 @pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
 def test_rendered_throttle_uses_the_window_the_formula_assumes() -> None:
-    out = subprocess.run(
-        ["helm", "template", "t", str(_REPO / "helm/vector"), "-n", "x",
-         "--set", "logProjection.enabled=true",
-         "--set", "logProjection.state.namespace=a",
-         "--set", "logProjection.confd.namespace=b",
-         "--set", "logProjection.generator.image.tag=v9.9.9"],
-        check=True, capture_output=True, text=True, encoding="utf-8", timeout=120).stdout
+    out = _helm.render(_REPO / "helm/vector", "-n", "x", "--set", "logProjection.enabled=true",
+                       "--set", "logProjection.state.namespace=a",
+                       "--set", "logProjection.confd.namespace=b",
+                       "--set", "logProjection.generator.image.tag=v9.9.9", check=True).stdout
     cm = next(d for d in yaml.safe_load_all(out)
               if d and d["kind"] == "ConfigMap" and "vector-template.yaml" in (d.get("data") or {}))
     tf = yaml.safe_load(cm["data"]["vector-template.yaml"])["transforms"]["tenant_fair"]

@@ -55,6 +55,7 @@ from check_admin_config_schema import (  # noqa: E402
     validate_file,
 )
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+import _helm  # noqa: E402
 
 _SCRIPT = os.path.join(_REPO, "scripts", "tools", "lint", "check_admin_config_schema.py")
 _SCHEMA_DIR = os.path.join(_REPO, "docs", "schemas")
@@ -283,8 +284,8 @@ class TestClaimDeclaration:
         chart = os.path.join(_REPO, "helm", "tenant-api")
         from check_iac_helm import RENDER_BASE_VALUES
         baseline = os.path.join(_REPO, RENDER_BASE_VALUES["tenant-api"])
-        cmd = ["helm", "template", "t", chart, "-f", baseline, "--show-only",
-               "templates/configmap-oauth2-proxy.yaml"]
+        cmd = _helm.argv(chart, "-f", baseline,
+                         "--show-only", "templates/configmap-oauth2-proxy.yaml")
         for k, v in claims.items():
             cmd += ["--set", f"oauth2Proxy.claimHeaders.{k}={v}"]
         out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",

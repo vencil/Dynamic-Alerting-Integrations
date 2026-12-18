@@ -19,6 +19,7 @@ _REPO_ROOT = Path(__file__).parent.parent.parent
 
 import operator_generate as og
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
+import _helm  # noqa: E402
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -97,19 +98,13 @@ class TestHelmChartThresholdExporter:
         Rule Packs as PrometheusRule CRDs, but the exporter still reads its
         tenant thresholds from conf.d. Judged on the rendered Deployment, not
         on the template's text (the two modes share one volume definition)."""
-        import subprocess  # noqa: PLC0415
         import yaml  # noqa: PLC0415
         from _helm_gate import skip_or_fail_without_helm  # noqa: PLC0415
         skip_or_fail_without_helm()
         sys.path.insert(0, str(_REPO_ROOT / "tests" / "helm"))
         from _render_baseline import (  # noqa: PLC0415
             EXPORTER_BASELINE_CONFIGMAPS, baseline_args)
-        proc = subprocess.run(
-            ["helm", "template", "t", str(chart_dir), *baseline_args(chart_dir),
-             "--set", f"rules.mode={mode}"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=120,
-        )
+        proc = _helm.render(chart_dir, *baseline_args(chart_dir), "--set", f"rules.mode={mode}")
         assert proc.returncode == 0, proc.stderr
         (dep,) = [d for d in yaml.safe_load_all(proc.stdout)
                   if d and d.get("kind") == "Deployment"]
