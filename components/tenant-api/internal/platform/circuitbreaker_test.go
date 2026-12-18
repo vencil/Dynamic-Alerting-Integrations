@@ -166,7 +166,7 @@ func TestCircuitBreaker_RateLimitTripsBreaker(t *testing.T) {
 	t.Parallel()
 	cb := NewCircuitBreaker("test-ratelimit-trip")
 
-	// 403 with the RateLimited flag set (as the client roundTrip would set it),
+	// 403 with the RateLimited flag set (as jsonRoundTrip would set it),
 	// but NO RetryAfter — so the gate doesn't arm and we can observe the pure
 	// failure-counting path open the breaker at exactly cbConsecutiveFailures.
 	rateLimited := func() ([]byte, http.Header, error) {

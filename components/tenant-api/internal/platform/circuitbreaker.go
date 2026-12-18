@@ -15,7 +15,7 @@ import (
 // it to HTTP 503 — same bucket as a 5xx APIError — so a degraded on-prem forge
 // produces a fast, explicit "service unavailable" instead of a 30s hang per
 // request (#632 / #645). errors.Is reaches it through the fmt.Errorf wrapping
-// the client `do()` paths apply.
+// the forge clients apply around ForgeTransport.Do.
 var ErrCircuitOpen = errors.New("forge circuit breaker open")
 
 // circuit-breaker tuning. Deliberately conservative — this is defense-in-depth
@@ -33,7 +33,7 @@ const (
 	cbOpenTimeout = 60 * time.Second
 )
 
-// httpResult bundles the two non-error return values of a forge `do()` call so
+// httpResult bundles the two non-error return values of a ForgeTransport.Do call so
 // they can pass through gobreaker's single-value generic Execute.
 type httpResult struct {
 	body   []byte

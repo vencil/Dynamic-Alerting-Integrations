@@ -14,15 +14,9 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/vencil/tenant-api/internal/platform"
 )
-
-// maxPRPages caps ListOpenPRs pagination at 1000 PRs (10 × per_page=100).
-// Mirrors the gitlab client's safety limit so a misbehaving forge that
-// keeps returning a "next" link can't spin the loop indefinitely.
-const maxPRPages = 10
 
 // Compile-time interface assertion: *Client implements platform.Client.
 var _ platform.Client = (*Client)(nil)
@@ -30,13 +24,12 @@ var _ platform.Client = (*Client)(nil)
 // Client wraps the GitHub REST API for PR operations.
 // Implements platform.Client.
 type Client struct {
-	token      string
 	owner      string
 	repo       string
 	baseBranch string
-	httpClient *http.Client
-	baseURL    string // defaults to "https://api.github.com", configurable for GHE
-	breaker    *platform.CircuitBreaker
+	// transport's BaseURL defaults to "https://api.github.com", configurable
+	// for GHE via SetBaseURL.
+	transport *platform.ForgeTransport
 }
 
 // NewClient creates a GitHub API client.
@@ -52,19 +45,20 @@ func NewClient(token, repoFullName, baseBranch string) (*Client, error) {
 		baseBranch = "main"
 	}
 	return &Client{
-		token:      token,
 		owner:      parts[0],
 		repo:       parts[1],
 		baseBranch: baseBranch,
-		httpClient: platform.NewHTTPClient(30 * time.Second),
-		baseURL:    "https://api.github.com",
-		breaker:    platform.NewCircuitBreaker("github"),
+		transport: platform.NewForgeTransport("GitHub", "https://api.github.com", func(h http.Header) {
+			h.Set("Authorization", "Bearer "+token)
+			h.Set("Accept", "application/vnd.github+json")
+			h.Set("X-GitHub-Api-Version", "2022-11-28")
+		}),
 	}, nil
 }
 
 // SetBaseURL overrides the GitHub API base URL (for GitHub Enterprise Server).
 func (c *Client) SetBaseURL(url string) {
-	c.baseURL = strings.TrimRight(url, "/")
+	c.transport.BaseURL = strings.TrimRight(url, "/")
 }
 
 // ProviderName returns "GitHub".
@@ -176,7 +170,7 @@ func (c *Client) ListOpenPRs() ([]platform.PRInfo, error) {
 
 	path := fmt.Sprintf("/repos/%s/%s/pulls?state=open&per_page=100", c.owner, c.repo)
 	for page := 1; ; page++ {
-		body, headers, err := c.do("GET", path, nil)
+		body, headers, err := c.transport.Do("GET", path, nil)
 		if err != nil {
 			return nil, fmt.Errorf("list PRs: %w", err)
 		}
@@ -217,7 +211,7 @@ func (c *Client) ListOpenPRs() ([]platform.PRInfo, error) {
 		if next == "" {
 			break
 		}
-		if page >= maxPRPages {
+		if page >= platform.MaxListPages {
 			slog.Warn("github PR pagination hit safety limit",
 				"page", page, "collected", len(result))
 			break
@@ -230,7 +224,7 @@ func (c *Client) ListOpenPRs() ([]platform.PRInfo, error) {
 
 // nextPagePath extracts the rel="next" target from a GitHub Link header and
 // returns it as a base-URL-relative path+query (host stripped). Returning a
-// relative path lets doRequest re-attach the configured baseURL, so
+// relative path lets the transport re-attach the configured base URL, so
 // pagination keeps hitting the same host (works for api.github.com, GHE, and
 // httptest alike). Returns "" when there is no next page.
 func nextPagePath(link string) string {
@@ -260,40 +254,17 @@ func nextPagePath(link string) string {
 	return ""
 }
 
-// doRequest performs an authenticated GitHub API request, discarding
-// response headers. Use do() directly when the Link header is needed.
-func (c *Client) doRequest(method, path string, body interface{}) ([]byte, error) {
-	respBody, _, err := c.do(method, path, body)
-	return respBody, err
-}
-
-// do performs an authenticated GitHub API request and returns the response
-// body and headers. Non-2xx responses become a *platform.APIError carrying
-// only the status code — the upstream body is logged for debugging but never
-// surfaced to callers, so GitHub error details don't leak through the API.
+// doRequest performs an authenticated GitHub API request through the shared
+// forge transport (circuit breaker + no-leak error contract, see
+// platform.ForgeTransport), discarding response headers. ListOpenPRs calls
+// the transport directly because it needs the Link header.
+//
 // A 403 matches errors.Is(err, platform.ErrForbidden) so handlers can map a
-// missing-write-scope token to a clean HTTP 403 instead of a 500.
-func (c *Client) do(method, path string, body interface{}) ([]byte, http.Header, error) {
-	// Wrap the HTTP round-trip in the circuit breaker (#632 / #645). When the
-	// breaker is open this returns platform.ErrCircuitOpen without dialing the
-	// forge, turning a 30s-per-request hang against a degraded on-prem GitHub
-	// into an immediate 503. 4xx responses propagate normally and do NOT trip
-	// the breaker (see platform.isForgeDegradation).
-	return c.breaker.Execute(func() ([]byte, http.Header, error) {
-		return c.roundTrip(method, path, body)
-	})
-}
-
-// roundTrip performs the actual authenticated GitHub request via the shared
-// platform.JSONRoundTrip transport (no-leak error contract + TRK-319 rate-limit
-// detection live there). Split out of do() so the circuit breaker can wrap it
-// (#632). A GitHub secondary rate limit (a 403 indistinguishable from a
-// permission 403 by status alone) is flagged inside JSONRoundTrip so the breaker
-// treats it as forge degradation.
-func (c *Client) roundTrip(method, path string, body interface{}) ([]byte, http.Header, error) {
-	return platform.JSONRoundTrip(c.httpClient, "GitHub", c.baseURL, method, path, body, func(h http.Header) {
-		h.Set("Authorization", "Bearer "+c.token)
-		h.Set("Accept", "application/vnd.github+json")
-		h.Set("X-GitHub-Api-Version", "2022-11-28")
-	})
+// missing-write-scope token to a clean HTTP 403 instead of a 500. A GitHub
+// secondary rate limit (a 403 indistinguishable from a permission 403 by
+// status alone) is flagged by the transport so the breaker treats it as forge
+// degradation.
+func (c *Client) doRequest(method, path string, body any) ([]byte, error) {
+	respBody, _, err := c.transport.Do(method, path, body)
+	return respBody, err
 }

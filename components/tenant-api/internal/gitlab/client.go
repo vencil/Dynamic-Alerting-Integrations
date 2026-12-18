@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/vencil/tenant-api/internal/platform"
 )
@@ -24,12 +23,11 @@ var _ platform.Client = (*Client)(nil)
 
 // Client wraps the GitLab REST API v4 for MR operations.
 type Client struct {
-	token        string
 	projectPath  string // URL-encoded project path or numeric ID
 	targetBranch string
-	httpClient   *http.Client
-	baseURL      string // defaults to "https://gitlab.com", configurable for self-hosted
-	breaker      *platform.CircuitBreaker
+	// transport's BaseURL defaults to "https://gitlab.com", configurable for
+	// self-hosted GitLab via SetBaseURL.
+	transport *platform.ForgeTransport
 }
 
 // NewClient creates a GitLab API client.
@@ -44,18 +42,17 @@ func NewClient(token, projectPath, targetBranch string) (*Client, error) {
 		targetBranch = "main"
 	}
 	return &Client{
-		token:        token,
 		projectPath:  projectPath,
 		targetBranch: targetBranch,
-		httpClient:   platform.NewHTTPClient(30 * time.Second),
-		baseURL:      "https://gitlab.com",
-		breaker:      platform.NewCircuitBreaker("gitlab"),
+		transport: platform.NewForgeTransport("GitLab", "https://gitlab.com", func(h http.Header) {
+			h.Set("PRIVATE-TOKEN", token)
+		}),
 	}, nil
 }
 
 // SetBaseURL overrides the GitLab instance URL (for self-hosted GitLab).
 func (c *Client) SetBaseURL(u string) {
-	c.baseURL = strings.TrimRight(u, "/")
+	c.transport.BaseURL = strings.TrimRight(u, "/")
 }
 
 // ProviderName returns "GitLab".
@@ -185,8 +182,8 @@ func (c *Client) ListOpenPRs() ([]platform.PRInfo, error) {
 		}
 		page++
 
-		// Safety limit: 10 pages = 1000 MRs max
-		if page > 10 {
+		// Safety limit: platform.MaxListPages pages × 100 MRs.
+		if page > platform.MaxListPages {
 			slog.Warn("gitlab MR pagination hit safety limit",
 				"page", page, "collected", len(result))
 			break
@@ -240,26 +237,12 @@ func mergeableFromGitLab(detailed string) platform.MergeableState {
 	}
 }
 
-// doRequest performs an authenticated GitLab API request, wrapped in the
-// circuit breaker (#632 / #645). When the breaker is open this fast-fails with
-// platform.ErrCircuitOpen instead of dialing a degraded on-prem GitLab. 4xx
-// responses propagate normally and do NOT trip the breaker.
-func (c *Client) doRequest(method, path string, body interface{}) ([]byte, error) {
-	b, _, err := c.breaker.Execute(func() ([]byte, http.Header, error) {
-		return c.roundTrip(method, path, body)
-	})
+// doRequest performs an authenticated GitLab API request through the shared
+// forge transport (circuit breaker + no-leak error contract, see
+// platform.ForgeTransport). A 403 matches errors.Is(err, platform.ErrForbidden)
+// so handlers can map a missing-api-scope token to a clean 403. Response
+// headers are unused: GitLab pagination counts entries, not Link headers.
+func (c *Client) doRequest(method, path string, body any) ([]byte, error) {
+	b, _, err := c.transport.Do(method, path, body)
 	return b, err
-}
-
-// roundTrip performs the actual authenticated GitLab request via the shared
-// platform.JSONRoundTrip transport (no-leak error contract + TRK-319 rate-limit
-// detection live there; a 403 becomes a platform.ErrForbidden-matching APIError
-// so handlers can map a missing-api-scope token to a clean 403). Split out of
-// doRequest so the circuit breaker can wrap it (#632). The http.Header return is
-// unused by GitLab callers (no Link-header pagination) but matches the breaker's
-// Execute signature.
-func (c *Client) roundTrip(method, path string, body interface{}) ([]byte, http.Header, error) {
-	return platform.JSONRoundTrip(c.httpClient, "GitLab", c.baseURL, method, path, body, func(h http.Header) {
-		h.Set("PRIVATE-TOKEN", c.token)
-	})
 }

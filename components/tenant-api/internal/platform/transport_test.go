@@ -1,7 +1,8 @@
 package platform
 
-// Tests for JSONRoundTrip — the shared forge transport. The main target
-// is the TRK-319 rate-limit branch (transport.go:101-104): a 429/403
+// Tests for the shared forge transport: jsonRoundTrip (one request) and
+// ForgeTransport (the breaker-wrapped chokepoint both forge clients use).
+// The main jsonRoundTrip target is the TRK-319 rate-limit branch: a 429/403
 // rate-limit response must come back as an *APIError whose RateLimited /
 // RetryAfter fields feed the circuit breaker's degradation signal
 // (isForgeDegradation), while a plain permission 403 stays a
@@ -13,16 +14,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// roundTrip runs JSONRoundTrip against srv with a recognizable auth stamp.
-func roundTrip(t *testing.T, srv *httptest.Server, method string, body interface{}) ([]byte, http.Header, error) {
+// roundTrip runs jsonRoundTrip against srv with a recognizable auth stamp.
+func roundTrip(t *testing.T, srv *httptest.Server, method string, body any) ([]byte, http.Header, error) {
 	t.Helper()
 	client := NewHTTPClient(5 * time.Second)
 	defer client.Transport.(*http.Transport).CloseIdleConnections()
-	return JSONRoundTrip(client, "GitHub", srv.URL, method, "/repos/o/r/pulls", body, func(h http.Header) {
+	return jsonRoundTrip(client, "GitHub", srv.URL, method, "/repos/o/r/pulls", body, func(h http.Header) {
 		h.Set("Authorization", "Bearer test-token")
 	})
 }
@@ -40,7 +42,7 @@ func TestJSONRoundTrip_Success(t *testing.T) {
 
 	body, headers, err := roundTrip(t, srv, "POST", map[string]string{"k": "v"})
 	if err != nil {
-		t.Fatalf("JSONRoundTrip: %v", err)
+		t.Fatalf("jsonRoundTrip: %v", err)
 	}
 	if string(body) != `{"ok":true}` {
 		t.Errorf("body = %q", body)
@@ -69,7 +71,7 @@ func TestJSONRoundTrip_NilBodyNoContentType(t *testing.T) {
 	defer srv.Close()
 
 	if _, _, err := roundTrip(t, srv, "GET", nil); err != nil {
-		t.Fatalf("JSONRoundTrip: %v", err)
+		t.Fatalf("jsonRoundTrip: %v", err)
 	}
 	if gotContentType != "" || hadBody {
 		t.Errorf("nil body sent Content-Type %q / body=%v, want neither", gotContentType, hadBody)
@@ -202,5 +204,134 @@ func TestJSONRoundTrip_TransportError(t *testing.T) {
 	}
 	if !isForgeDegradation(err) {
 		t.Error("isForgeDegradation = false for a transport error, want true")
+	}
+}
+
+// newTestForgeTransport builds a ForgeTransport against srv with its own
+// breaker (registered under the unique breakerName) and a recognizable auth
+// stamp.
+func newTestForgeTransport(t *testing.T, srv *httptest.Server, breakerName string) *ForgeTransport {
+	t.Helper()
+	client := NewHTTPClient(5 * time.Second)
+	t.Cleanup(client.Transport.(*http.Transport).CloseIdleConnections)
+	return &ForgeTransport{
+		HTTP:    client,
+		Name:    "GitLab",
+		BaseURL: srv.URL,
+		Breaker: NewCircuitBreaker(breakerName),
+		Auth:    func(h http.Header) { h.Set("PRIVATE-TOKEN", "test-token") },
+	}
+}
+
+// Do injects the Auth headers, joins BaseURL+path, and returns the response
+// body and headers of a 2xx.
+func TestForgeTransport_DoInjectsAuthAndReturnsHeaders(t *testing.T) {
+	t.Parallel()
+	var gotToken, gotPath, gotMethod string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotToken, gotPath, gotMethod = r.Header.Get("PRIVATE-TOKEN"), r.URL.Path, r.Method
+		w.Header().Set("Link", `<x>; rel="next"`)
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+
+	tr := newTestForgeTransport(t, srv, "test-forge-transport-auth")
+	body, headers, err := tr.Do("GET", "/api/v4/user", nil)
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	if gotToken != "test-token" {
+		t.Errorf("PRIVATE-TOKEN = %q, want the Auth func's value", gotToken)
+	}
+	if gotMethod != "GET" || gotPath != "/api/v4/user" {
+		t.Errorf("request = %s %s, want GET /api/v4/user", gotMethod, gotPath)
+	}
+	if string(body) != `[]` {
+		t.Errorf("body = %q, want []", body)
+	}
+	if headers.Get("Link") == "" {
+		t.Error("response headers not returned (Link missing)")
+	}
+}
+
+// A non-2xx is an *APIError carrying the transport's Name and the status
+// code only (no upstream body); a 4xx does not trip the breaker.
+func TestForgeTransport_Non2xxIsAPIErrorAndClientErrorsDoNotTrip(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"message":"upstream-secret-detail"}`))
+	}))
+	defer srv.Close()
+
+	tr := newTestForgeTransport(t, srv, "test-forge-transport-4xx")
+	const calls = cbConsecutiveFailures + 3
+	for i := 0; i < calls; i++ {
+		_, _, err := tr.Do("GET", "/x", nil)
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) {
+			t.Fatalf("call %d: err = %v, want *APIError", i, err)
+		}
+		if apiErr.Provider != "GitLab" || apiErr.StatusCode != http.StatusNotFound {
+			t.Errorf("call %d: APIError = %+v, want Provider GitLab, StatusCode 404", i, apiErr)
+		}
+		if strings.Contains(err.Error(), "upstream-secret-detail") {
+			t.Fatalf("call %d: error leaked upstream body: %v", i, err)
+		}
+	}
+	if hits.Load() != calls {
+		t.Errorf("server hits = %d, want %d (4xx must not trip the breaker)", hits.Load(), calls)
+	}
+	if got := tr.Breaker.State(); got != "closed" {
+		t.Errorf("breaker state = %q after only 4xx responses, want closed", got)
+	}
+}
+
+// Consecutive 5xx trip the breaker; once open, Do returns ErrCircuitOpen
+// without dialing the forge.
+func TestForgeTransport_BreakerOpenFastFails(t *testing.T) {
+	t.Parallel()
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	tr := newTestForgeTransport(t, srv, "test-forge-transport-open")
+	for i := 0; i < cbConsecutiveFailures; i++ {
+		if _, _, err := tr.Do("GET", "/x", nil); errors.Is(err, ErrCircuitOpen) {
+			t.Fatalf("call %d: breaker open before %d failures", i, cbConsecutiveFailures)
+		}
+	}
+	hitsAtTrip := hits.Load()
+	_, _, err := tr.Do("GET", "/x", nil)
+	if !errors.Is(err, ErrCircuitOpen) {
+		t.Fatalf("err = %v after %d consecutive 503s, want ErrCircuitOpen", err, cbConsecutiveFailures)
+	}
+	if hits.Load() != hitsAtTrip {
+		t.Errorf("server hit while breaker open (%d → %d)", hitsAtTrip, hits.Load())
+	}
+}
+
+// NewForgeTransport registers its breaker under the lowercased Name (the
+// PollingTracker's provider tag) and keeps Name as given for APIError.
+func TestNewForgeTransport_BreakerLabelIsLowercaseName(t *testing.T) {
+	// Not parallel: reads the package-level breaker registry.
+	tr := NewForgeTransport("ForgeTransportTest", "https://forge.example", func(http.Header) {})
+	if tr.Name != "ForgeTransportTest" || tr.BaseURL != "https://forge.example" {
+		t.Errorf("Name/BaseURL = %q/%q, want them as given", tr.Name, tr.BaseURL)
+	}
+	if tr.HTTP == nil || tr.HTTP.Timeout != forgeRequestTimeout {
+		t.Errorf("HTTP client = %+v, want timeout %v", tr.HTTP, forgeRequestTimeout)
+	}
+	snap := CircuitSnapshot()
+	if _, ok := snap["forgetransporttest"]; !ok {
+		t.Errorf("breaker not registered under lowercase name; registry keys: %v", snap)
+	}
+	if _, ok := snap["ForgeTransportTest"]; ok {
+		t.Error("breaker registered under the unlowered name")
 	}
 }
