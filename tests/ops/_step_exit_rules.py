@@ -84,16 +84,20 @@ def resolved_shell(workflow: dict, job: dict, step: dict) -> str | None:
 #     instead was tried twice and failed both times (`pytest tests/` names
 #     no tracked file), which is why the scope is every step, not a guess at
 #     which steps matter.
-# `set` is matched at any command boundary, with the `+…e` cluster or
+# `set` is matched as a word ANYWHERE, with the `+…e` cluster or
 # `+o errexit` anywhere in its arguments: `cd x && set +e`, `then set +e`,
-# `set -u +e`, `set +Ee` and `set +o pipefail +o errexit` all switch errexit
-# off and were all missed when the pattern wanted `set +e` at line start.
-SET_AT_BOUNDARY = r"(?:^|[;&|({]|\b(?:then|do|else)\b)[ \t]*set\b[^\n;&|)]*?[ \t]"
+# `if set +e; then`, `set -u +e`, `set +Ee` and `set +o pipefail +o errexit`
+# all switch errexit off. ⛔ Not "at a command boundary": that was a list of
+# the words that may precede a command (`then`, `do`, `else`…), and each
+# review found one it lacked (`if`/`elif`/`while`/`until`, #4952). Matching
+# the word wherever it stands also refuses `echo set +e` — the same stance
+# as a swallow spelled in a comment or a string: reword the literal.
+SET_WORD = r"\bset\b[^\n;&|)]*?[ \t]"
 # `true`/`:` end at any bash metacharacter, not only blank/;/&/): `|| true>/dev/null`
 # and `|| true|cat` swallow too, and were missed (#4952 review).
 EXIT_SWALLOW = re.compile(r"\|\|\s*(?:true|:)(?=[\s;&|()<>]|$)"
-    rf"|(?m:{SET_AT_BOUNDARY}\+[A-Za-z]*e)"
-    rf"|(?m:{SET_AT_BOUNDARY}\+o[ \t]+errexit)")
+    rf"|(?m:{SET_WORD}\+[A-Za-z]*e)"
+    rf"|(?m:{SET_WORD}\+o[ \t]+errexit)")
 
 
 def strip_comments(script: str) -> str:

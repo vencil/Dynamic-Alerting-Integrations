@@ -68,7 +68,11 @@ _SWALLOW_SAMPLES = (
     ("set +E\npytest\n", False, "errtrace, not errexit"),
     ("set -euo pipefail\n", False, "turns errexit ON"),
     ("set +o pipefail\n", False, "not errexit"),
-    ("echo set +e\n", False, "an argument, not a `set` command"),
+    ("echo set +e\n", True, "refused like a swallow in a string: reword the literal"),
+    ("if set +e; then pytest; fi\n", True, "`set` in a condition (#4952 review)"),
+    ("while set +o errexit; do break; done\n", True, "long form in a loop condition"),
+    ("! set +e\npytest\n", True, "negated"),
+    ("offset +e\n", False, "`set` inside another word is not `set`"),
     ("a || b\n", False, "`||` to something other than `true`/`:`"),
 )
 
