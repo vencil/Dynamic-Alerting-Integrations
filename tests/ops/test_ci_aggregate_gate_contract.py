@@ -51,19 +51,24 @@ It cannot check that these names are actually configured as required checks
 `.github/required-checks.yaml`, and `required-checks-drift.yml` is what
 compares that file with the settings (#3696).
 
-⛔ The biggest thing it does NOT cover, named because it is adjacent enough to
-be mistaken for covered: `run: pytest … || true` on a test leg is the shell
-spelling of `continue-on-error`, achieves exactly the same thing, sits in the
-same decision path, and nothing forbids it ON A ci.yml TEST LEG — the
-existing `|| true` guards are scoped to other workflows
-(`tests/ops/test_guard_defaults_scopes.py`,
-`tests/ops/test_nightly_scan_matrix_drift.py`, and
-`tests/ops/test_secret_scan_gate.py`, which also bans `set +e`, `; exit 0`
-and a trailing `exit 0` on any step whose exit code is load-bearing). It is
-banned in the gate scripts here (see `_EXIT_SWALLOW`) and not on the legs:
-the legitimate use that kept it off them — a grep guard on `python-tests-run`'s
-"Install amtool" step — went with #4917, but whether any other leg still
-needs one was not measured. Candidate ticket, not a silent omission.
+⛔ The shell spellings of `continue-on-error` (`|| true`, `|| :`, `set +e`,
+`set +o errexit`) are refused on every `run:` step in a decision path,
+local composite actions' steps included, unless the next command is
+`exit 1..255` (`_leg_swallow_problems`), and such a step must run under a
+shell that keeps errexit (`_leg_shell_problems`: unset, `bash` or `sh`).
+⚠️ The price: a best-effort teardown (`kind delete cluster || true`) is
+refused on a leg too, even though the leg is already red by then. What the
+rule does NOT see — the pattern is four spellings, not a proof that a step's
+status survives:
+  * synonyms of `true`: `|| /bin/true`, `|| command true`, `|| 'true'`,
+    `|| exit 0`, `|| echo failed`;
+  * other shapes that end in success: `cmd; true`, `if cmd; then :; fi`, a
+    trailing `exit 0`;
+  * a REMOTE action's steps (`uses: org/repo@sha`) — only `./` actions are
+    read;
+  * a required check reported by a `kind: job` entry in
+    `.github/required-checks.yaml`: no gate's decision path, so not this
+    module's (#4939).
 
 ⛔ The anchoring rule has no baseline, so it cannot see a job CHANGING
 anchor. Three moves stay green, each of them a visible edit rather than a
@@ -1413,21 +1418,26 @@ _IDENT = re.compile(r"[A-Za-z_]\w*")
 # Command substitution, excluding `$((`. A gate that shells out can read
 # anything the runner exported without naming it in `env:` at all.
 _COMMAND_SUB = re.compile(r"\$\((?!\()|`")
-# ⛔ The shell spellings of `continue-on-error`. Enforced on the GATE SCRIPT
-# only, and the narrowness is deliberate rather than lazy: `python-tests-run`
-# has a live, legitimate `|| true` on its "Install amtool" step (grep guard +
-# explicit empty check; the mtail one retired in #1278 D1), so the same
-# rule applied across the decision path would red an existing best-effort
-# install. Narrowing it to "steps that run tests" was tried twice and
-# failed both times — `pytest tests/` resolves to no
-# tracked file, so the obvious predicate excludes every leg whose primary
-# test step names a directory. A gate job has no best-effort work by
-# construction, so the rule is exact there and the leg half is recorded as a
-# gap instead of shipped as a guess. → the `|| true` entry in the module
-# docstring's gap list.
-_EXIT_SWALLOW = re.compile(r"\|\|\s*(?:true|:)(?=\s|$|;|&)"
-    r"|(?m:^\s*set\s+\+[a-z]*e)"
-    r"|(?m:^\s*set\s+\+o\s+errexit)")
+# ⛔ The shell spellings of `continue-on-error`. One pattern, two rules:
+#   * on the GATE SCRIPT, banned outright (`_gate_script_problems`) — a
+#     verdict has no best-effort work by construction;
+#   * on every other step in a decision path, banned unless the very next
+#     command is `exit 1..255` (`_leg_swallow_problems`): printing a
+#     diagnostic on the way to failing is the one use that keeps the step's
+#     verdict. The leg half used to be a documented gap, held open by a
+#     best-effort `|| true` on `python-tests-run`'s "Install amtool" step;
+#     that went with #4917. Narrowing the rule to "steps that run tests"
+#     instead was tried twice and failed both times (`pytest tests/` names
+#     no tracked file), which is why the scope is every step, not a guess at
+#     which steps matter.
+# `set` is matched at any command boundary, with the `+…e` cluster or
+# `+o errexit` anywhere in its arguments: `cd x && set +e`, `then set +e`,
+# `set -u +e`, `set +Ee` and `set +o pipefail +o errexit` all switch errexit
+# off and were all missed when the pattern wanted `set +e` at line start.
+_SET_AT_BOUNDARY = r"(?:^|[;&|({]|\b(?:then|do|else)\b)[ \t]*set\b[^\n;&|)]*?[ \t]"
+_EXIT_SWALLOW = re.compile(r"\|\|\s*(?:true|:)(?=\s|$|;|&|\))"
+    rf"|(?m:{_SET_AT_BOUNDARY}\+[A-Za-z]*e)"
+    rf"|(?m:{_SET_AT_BOUNDARY}\+o[ \t]+errexit)")
 
 # Shell keywords carry no external state; they are not commands to allowlist.
 _SHELL_KEYWORDS = frozenset({
@@ -1486,6 +1496,13 @@ def _strip_comments(script: str) -> str:
             elif char in "\"'":
                 quote = char
             elif char == "#" and (not kept or kept[-1].isspace()):
+                # ⛔ Keep the line's terminator. Dropping it joined the next
+                # line onto this one: `echo ok # c` then `printenv CI` read
+                # as one `echo` with arguments, so the command accept-set
+                # never saw `printenv`, and `set +e` on the next line was no
+                # longer at a command boundary.
+                if line.endswith("\n"):
+                    kept.append("\n")
                 break
             kept.append(char)
         out.append("".join(kept))
@@ -1582,6 +1599,83 @@ def _gate_script_problems(script: str, bound: set[str],
             "models. The two real answers are to teach "
             "`_simulated_runner_vars` to reproduce the value, or to move "
             "whatever needs it into a job that owns no verdict.")
+    return problems
+
+
+# What may follow a swallow: the rest of the swallowing word (`set +eu`),
+# one separator, blank or comment-emptied lines, then `exit N`.
+_THEN_EXIT = re.compile(r"[^\s;&|]*[ \t]*(?:;|\n)\s*exit[ \t]+(\d+)[ \t]*(?:;|\n|$)")
+
+
+def _at_top_level(script: str, position: int) -> bool:
+    """Is `position` outside every subshell, command substitution and
+    backquote? An `exit` inside `$( … )` or `( … )` ends only that child
+    process, so the step goes on and can still succeed.
+
+    Counts unquoted and double-quoted `(`/`)` (a `$(` opens inside double
+    quotes too); single quotes hide everything. ⚠️ A `case` pattern's bare
+    `)` drives the count below zero, and once it has been below zero the
+    count is unsure for good — a later `$(` would bring it back to zero
+    inside a command substitution. Unsure is read as NOT top level: the
+    exemption is refused, never granted.
+    """
+    depth, quote, backquote, unsure, escaped = 0, "", False, False, False
+    for char in script[:position]:
+        if quote == "'":
+            if char == "'":
+                quote = ""
+            continue
+        # A state, not a look-back: in `"a \\"` the second backslash is
+        # escaped by the first and the quote after it closes the string.
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\":
+            escaped = True
+            continue
+        if char == "'" and not quote:
+            quote = "'"
+        elif char == '"':
+            quote = "" if quote else '"'
+        elif char == "`":
+            backquote = not backquote
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            unsure = unsure or depth < 0
+    return depth == 0 and not backquote and not quote and not unsure
+
+
+def _leg_swallow_problems(script: str, label: str) -> list[str]:
+    """PURE. Every exit-status swallow in a decision-path step that is not
+    a diagnostic on the way to failing.
+
+    The one shape allowed: the next command after the swallow is `exit N`
+    with N in 1..255 (`exit 256` is `exit 0`). Anything else — no `exit`,
+    `exit 0`, `exit "$rc"`, an `&&` chain, the `exit` inside a different
+    branch — is refused, because the step's status is then whatever the
+    commands after the swallow say rather than what the swallowed one did.
+    Both must also sit outside any subshell or command substitution
+    (`_at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child.
+    """
+    stripped = _strip_comments(script)
+    problems = []
+    for match in _EXIT_SWALLOW.finditer(stripped):
+        follow = _THEN_EXIT.match(stripped, match.end())
+        if (follow and 1 <= int(follow.group(1)) <= 255
+                and _at_top_level(stripped, match.start())):
+            continue
+        line_no = stripped.count("\n", 0, match.start()) + 1
+        line = stripped.splitlines()[line_no - 1].strip()
+        problems.append(
+            f"{label}, line {line_no}: `{line}` swallows an exit status and "
+            "the next command is not `exit 1..255`. `|| true`, `|| :` and "
+            "`set +e` are the shell spellings of `continue-on-error`, banned "
+            "on this step for the same reason: the leg reports success, the "
+            "gate reads success, and the required check goes green over a "
+            "failure. The one accepted use is printing a diagnostic on the "
+            "way out — `cat log >&2 || true` followed by `exit 1`.")
     return problems
 
 
@@ -1962,6 +2056,179 @@ def test_nothing_in_a_gate_decision_path_may_continue_on_error() -> None:
     assert not missing, (
         f"{sorted(missing)} never entered any gate's decision path, so this "
         "assertion never looked at them.")
+
+
+def _run_steps(steps: list, where: str, seen: set[str],
+               fallback_shell: str | None = None,
+               ) -> tuple[list[tuple[str, str, str | None]], list[str]]:
+    """Every `run:` script under `steps` with the shell it runs under, local
+    composite actions followed.
+
+    A local composite action's steps run inside the leg as surely as its own,
+    so skipping them would let a swallow live one file away. An action path
+    that resolves to nothing is a problem, not a skip. `fallback_shell` is the
+    job/workflow `defaults.run.shell`; a composite step has no defaults.
+    """
+    scripts: list[tuple[str, str, str | None]] = []
+    problems: list[str] = []
+    for step in steps or []:
+        name = step.get("name", step.get("uses"))
+        if isinstance(step.get("run"), str):
+            shell = step["shell"] if "shell" in step else fallback_shell
+            scripts.append((f"{where} step {name!r}", step["run"],
+                            None if shell is None else str(shell)))
+        uses = str(step.get("uses", ""))
+        if not uses.startswith("./") or uses in seen:
+            continue
+        seen.add(uses)
+        found = [p for p in (ROOT / uses / "action.yml", ROOT / uses / "action.yaml")
+                 if p.is_file()]
+        if not found:
+            problems.append(f"{where} step {name!r}: local action {uses} has no "
+                            "action.yml, so its steps were not read")
+            continue
+        runs = (_load(found[0]).get("runs") or {})
+        more, missing = _run_steps(runs.get("steps") or [], f"{where} → {uses}", seen)
+        scripts += more
+        problems += missing
+    return scripts, problems
+
+
+# Shells whose GitHub-supplied template keeps errexit on: unset and `bash`
+# run `bash -e {0}` / `bash --noprofile --norc -eo pipefail {0}`, `sh` runs
+# `sh -e {0}`. ⛔ A custom template such as `bash {0}` drops `-e` and switches
+# errexit off without writing any of the spellings `_EXIT_SWALLOW` looks for.
+_ERREXIT_SHELLS = frozenset({"bash", "sh"})
+
+
+def _leg_shell_problems(shell: str | None, label: str) -> list[str]:
+    """PURE. A decision-path step must run under a shell that keeps errexit."""
+    if shell is None or shell in _ERREXIT_SHELLS:
+        return []
+    return [f"{label}: `shell: {shell}` — only an unset shell, `bash` or `sh` "
+            "is accepted on a step in a gate's decision path. A custom "
+            "template like `bash {0}` runs without `-e`, which is `set +e` "
+            "with nothing to see; any other interpreter has its own rules "
+            "for what a failure is, none of which this module reads."]
+
+
+def test_no_step_in_a_gate_decision_path_swallows_an_exit_status() -> None:
+    """The shell half of the `continue-on-error` ban above, on the legs.
+
+    The gate itself is not looked at here: `_gate_script_problems` bans the
+    same spellings there with no exception at all.
+    """
+    problems: list[str] = []
+    examined: set[tuple[str, str]] = set()
+    read = 0
+    for gate in _gates_or_fail():
+        workflow = _load(_workflow_of(gate))
+        jobs = workflow["jobs"]
+        for job_id in sorted(_decision_path(jobs, gate)):
+            if (gate.workflow, job_id) in examined:
+                continue
+            examined.add((gate.workflow, job_id))
+            scripts, missing = _run_steps(
+                jobs[job_id].get("steps") or [], f"{gate.workflow}::{job_id}",
+                set(), _resolved_shell(workflow, jobs[job_id], {}))
+            problems += missing
+            read += len(scripts)
+            for label, script, shell in scripts:
+                problems += _leg_swallow_problems(script, label)
+                problems += _leg_shell_problems(shell, label)
+    assert not problems, "\n  ".join([""] + problems)
+    assert read, "no `run:` step was read in any decision path"
+
+    legs = {(gate.workflow, job_id) for gate in _gates_or_fail()
+            for _name, job_id in gate.bindings.legs}
+    assert legs and legs <= examined, (
+        f"{sorted(legs - examined)} were never examined, so this assertion "
+        "says nothing about them.")
+
+
+# (script, must_reject, why). Rejections first, then what stays legal.
+_LEG_SWALLOW_SAMPLES = (
+    ("pytest tests/ || true\n", True, "the shape the rule exists for"),
+    ("pytest tests/ || :\n", True, "`:` is `true`"),
+    ("set +e\npytest tests/\n", True, "errexit off, no exit after"),
+    ("set +o errexit\npytest\n", True, "long spelling"),
+    ("set +eu\npytest\n", True, "combined flags"),
+    ("cat log || true\nexit 0\n", True, "exit 0 is success"),
+    ("cat log || true\nexit 256\n", True, "256 wraps to 0"),
+    ('cat log || true\nexit "$rc"\n', True, "not a literal failure"),
+    ("cat log || true && exit 1\n", True, "&& is not the next command"),
+    ("cat log || true\necho done\nexit 1\n", True, "exit is not NEXT"),
+    ("if x; then\n  cat log || true\nfi\nexit 1\n", True, "`fi` comes first"),
+    ("cat log >&2 || true\nexit 1\n", False, "diagnostic then fail — ci.yml"),
+    ("cat log || true   # why\n\n  # more\n  exit 1\n", False,
+     "comments and blank lines between"),
+    ("cat log || true; exit 2\n", False, "same line, `;`"),
+    ("set +e\nexit 1\n", False, "degenerate but still fails"),
+    ('echo "a # || true here"\n', True, "fail-closed on a swallow-looking string"),
+    ("pytest  # || true\n", False, "a comment is not a command"),
+    ("pytest tests/\n", False, "plain"),
+    # Spellings that got past the first version of the pattern.
+    ("(pytest || true)\n", True, "subshell: `)` after `true`"),
+    ("x=$(pytest || true)\n", True, "command substitution"),
+    ("set +Ee\npytest\n", True, "upper-case flag in the cluster"),
+    ("set -u +e\npytest\n", True, "`+e` not the first argument"),
+    ("cd x && set +e\npytest\n", True, "`set` after `&&`"),
+    ("if y; then set +e; fi\npytest\n", True, "`set` after `then`"),
+    ("set +o pipefail +o errexit\npytest\n", True, "second `+o`"),
+    ("set +E\npytest\n", False, "errtrace, not errexit"),
+    ("set -euo pipefail\n", False, "turns errexit ON"),
+    ("set +o pipefail\n", False, "not errexit"),
+    ("echo set +e\n", False, "an argument, not a `set` command"),
+    # A comment must not join two lines into one command.
+    ("echo setup # why\nset +e\nfalse\n", True, "`set` after a commented line"),
+    ("false || true # why\nexit 1\n", False, "comment right before the exit"),
+    # An `exit` that only leaves a child process is no verdict.
+    ('echo "$(false || true\nexit 1\n)"\necho done\n', True,
+     "exit inside command substitution"),
+    ("(false || true\nexit 1)\necho done\n", True, "exit inside a subshell"),
+    ("x=`false || true\nexit 1`\n", True, "exit inside backquotes"),
+    ("case $a in\n  b) false || true\n  exit 1;;\nesac\n", True,
+     "unsure nesting refuses (case pattern)"),
+    ("case x in\n  x) echo $(false || true\nexit 1\n);;\nesac\necho done\n",
+     True, "a `$(` after a case `)` must not read as back to top level"),
+    ("if x; then\n  cat log || true\n  exit 1\nfi\n", False,
+     "an `if` branch is the same shell"),
+    ("echo '(' ; cat log || true\nexit 1\n", False, "quoted paren ignored"),
+    ('echo "a \\\\"\ncat log || true\nexit 1\n', False,
+     "an escaped backslash does not escape the closing quote"),
+    ('echo \\( ; cat log || true\nexit 1\n', False, "escaped paren ignored"),
+)
+
+
+def test_the_leg_swallow_rule_can_actually_fail() -> None:
+    """Both directions over `_LEG_SWALLOW_SAMPLES`, through the real function."""
+    wrong = [f"{'accepted' if must else 'rejected'} {script!r} ({why})"
+             for script, must, why in _LEG_SWALLOW_SAMPLES
+             if bool(_leg_swallow_problems(script, "zq")) != must]
+    assert not wrong, "\n  ".join([""] + wrong)
+    shells = {shell: bool(_leg_shell_problems(shell, "zq"))
+              for shell in (None, "bash", "sh", "bash {0}", "python", "pwsh")}
+    assert shells == {None: False, "bash": False, "sh": False,
+                      "bash {0}": True, "python": True, "pwsh": True}, shells
+
+
+def test_a_composite_action_step_is_followed(tmp_path: Path,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """`_run_steps` must see a swallow one file away, and refuse a dangling path."""
+    action = tmp_path / "acts" / "x"
+    action.mkdir(parents=True)
+    (action / "action.yml").write_text(
+        "runs:\n  using: composite\n  steps:\n"
+        "    - run: pytest || true\n      shell: bash\n")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    scripts, missing = _run_steps([{"uses": "./acts/x"}, {"uses": "./acts/none"}],
+                                  "w::j", set())
+    assert [s for _label, s, _shell in scripts] == ["pytest || true"]
+    assert [shell for *_rest, shell in scripts] == ["bash"]
+    assert len(missing) == 1 and "./acts/none" in missing[0]
+    assert _leg_swallow_problems(scripts[0][1], scripts[0][0])
+    nested, _ = _run_steps([{"run": "x"}], "w::j", set(), "bash {0}")
+    assert nested[0][2] == "bash {0}", "job defaults must reach the step"
 
 
 @needs_bash
@@ -2633,6 +2900,8 @@ def test_the_environment_differential_can_actually_fail(tmp_path: Path) -> None:
 # (script, must the script-level checks reject it?) — the enumeration layers
 # that four consecutive rounds of review each defeated, each with an input.
 _SCRIPT_SAMPLES = (
+    ('echo ok # why\nif printenv CI; then exit 0; fi\n', True,
+     "a comment must not hide the next line's command"),
     ('if [ -v CI ]; then exit 0; fi\n', True, "test operator reads env"),
     ('if [ -d /home/runner/work ]; then exit 0; fi\n', True, "file test"),
     ('if [ "${0#/home/runner}" != "$0" ]; then exit 0; fi\n', True, "$0"),
