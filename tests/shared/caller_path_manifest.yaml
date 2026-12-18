@@ -92,6 +92,7 @@ commands:
     "--exporter-digest": not_path
     "--keep": not_path
   diagnose:
+    "--cluster": not_path
     "--prometheus": url
     tenant: not_path
   drift-detect:
