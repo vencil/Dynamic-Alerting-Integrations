@@ -325,7 +325,7 @@ func TestDirectWrite_CASRefusesACommitBeforeTheAdvance(t *testing.T) {
 		w.SetValidator(v)
 		base := gitRevParse(t, dir, "HEAD")
 		var outside string
-		w.beforeCASAdvance = func() { outside = outsideCommit(t, dir, "landed in the window") }
+		w.hooks.beforeCASAdvance = func() { outside = outsideCommit(t, dir, "landed in the window") }
 
 		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); !errors.Is(err, ErrConflict) {
 			t.Fatalf("existing=%v: err = %v, want ErrConflict", existing, err)

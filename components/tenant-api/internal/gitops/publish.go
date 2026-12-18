@@ -65,8 +65,8 @@ func (w *Writer) publishBatch(st *stagingTree, headBefore, commit string) error 
 	}
 	// From here on the batch IS committed; a failure leaves the marker, so the
 	// next write (or startup) brings the worktree up to the branch.
-	if w.beforeBatchSync != nil {
-		if err := w.beforeBatchSync(); err != nil {
+	if w.hooks.beforeBatchSync != nil {
+		if err := w.hooks.beforeBatchSync(); err != nil {
 			return &BatchCommittedError{Commit: commit, Cause: err}
 		}
 	}

@@ -143,8 +143,8 @@ func (w *Writer) readMerge(tenantID, filePath string, merge MergeFunc) (content 
 // validations below use it, and every op of a batch gets the same one.
 func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge MergeFunc, names TenantNames,
 	walk func() (*cfg.TreeScan, error), at time.Time) (content string, existing []byte, notices []string, err error) {
-	if w.onMergeInstant != nil {
-		w.onMergeInstant(tenantID, at)
+	if w.hooks.onMergeInstant != nil {
+		w.hooks.onMergeInstant(tenantID, at)
 	}
 	content, existing, err = w.readMerge(tenantID, filePath, merge)
 	if errors.Is(err, ErrMergeNoOp) && len(bytes.TrimSpace(existing)) > 0 {

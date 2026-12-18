@@ -29,7 +29,7 @@ import (
 // fixedSecond pins prBranchName's clock to one instant.
 func fixedSecond(w *Writer) {
 	at := time.Date(2026, 10, 20, 14, 10, 27, 0, time.UTC)
-	w.prBranchClock = func() time.Time { return at }
+	w.hooks.prBranchClock = func() time.Time { return at }
 }
 
 func TestPRBranchName_Shape(t *testing.T) {
@@ -137,7 +137,7 @@ func TestPutPR_SameNameSecondPushFails(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	fixedSecond(w)
 	suffix := "000000000000"
-	w.prBranchSuffix = func() string { return suffix }
+	w.hooks.prBranchSuffix = func() string { return suffix }
 
 	first := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
 	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: first})

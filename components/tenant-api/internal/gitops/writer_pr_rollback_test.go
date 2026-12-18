@@ -90,7 +90,7 @@ var errInjectedWrite = errors.New("injected: no space left on device")
 
 // failTenantWrite makes w's tenant-file writes fail (writeTenantFile seam).
 func failTenantWrite(w *Writer) {
-	w.writeTenantFile = func(string, []byte, os.FileMode) error { return errInjectedWrite }
+	w.hooks.writeTenantFile = func(string, []byte, os.FileMode) error { return errInjectedWrite }
 }
 
 // TestPutPR_WriteFileFailureRollsBack: the tenant-file write fails AFTER

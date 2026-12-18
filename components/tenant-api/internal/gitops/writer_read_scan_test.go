@@ -35,7 +35,7 @@ func holdFirstWalk(t *testing.T, w *Writer) (walks *atomic.Int32, entered <-chan
 	var once sync.Once
 	release = func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(release)
-	w.onTreeScan = func() {
+	w.hooks.onTreeScan = func() {
 		if walks.Add(1) == 1 {
 			close(in)
 			<-gate
@@ -113,7 +113,7 @@ func TestReadScan_ConcurrentReadsShareOneWalk(t *testing.T) {
 	w := newScanWriter(dir, time.Minute)
 	walks, entered, release := holdFirstWalk(t, w)
 	joined := make(chan struct{}, 8)
-	w.onReadScanJoin = func() { joined <- struct{}{} }
+	w.hooks.onReadScanJoin = func() { joined <- struct{}{} }
 
 	type got struct {
 		scan *cfg.TreeScan
@@ -189,7 +189,7 @@ func TestReadScan_WriteDoesNotJoinReadWalk(t *testing.T) {
 	w.treeScanTimeout = time.Minute
 	walks, entered, release := holdFirstWalk(t, w)
 	var joins atomic.Int32
-	w.onReadScanJoin = func() { joins.Add(1) }
+	w.hooks.onReadScanJoin = func() { joins.Add(1) }
 
 	readDone := make(chan error, 1)
 	go func() {

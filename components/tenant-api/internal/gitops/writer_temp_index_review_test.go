@@ -66,7 +66,7 @@ func TestDirectWrite_SubdirGitDirKeepsTheRealIndexExact(t *testing.T) {
 		w := newTestWriter(conf, "") // git rooted at conf.d, as with --git-dir unset
 		lock := filepath.Join(top, ".git", "refs", "heads", "main.lock")
 		if fail {
-			w.beforeCASAdvance = func() {
+			w.hooks.beforeCASAdvance = func() {
 				if err := os.WriteFile(lock, nil, 0o644); err != nil {
 					t.Errorf("create ref lock: %v", err)
 				}
@@ -109,7 +109,7 @@ func TestDirectWrite_SubdirGitDirNewFileCASFailureLeavesNoEntry(t *testing.T) {
 	top, conf := subdirRepo(t)
 	w := newTestWriter(conf, "")
 	lock := filepath.Join(top, ".git", "refs", "heads", "main.lock")
-	w.beforeCASAdvance = func() {
+	w.hooks.beforeCASAdvance = func() {
 		if err := os.WriteFile(lock, nil, 0o644); err != nil {
 			t.Errorf("create ref lock: %v", err)
 		}
@@ -168,7 +168,7 @@ func TestDirectWrite_CASFailureLeavesAnEntryChangedFromOutside(t *testing.T) {
 			dir := oobRepo(t)
 			gitT(t, dir, "reset", "-q") // no other staged change here
 			w := newTestWriter(dir, dir)
-			w.beforeCASAdvance = func() { tc.window(t, dir) }
+			w.hooks.beforeCASAdvance = func() { tc.window(t, dir) }
 			t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, ".git", "refs", "heads", "main.lock")) })
 			_, err := w.Put(context.Background(), PutRequest{TenantID: oobWritten, Author: "alice@example.com", Body: body})
 			if err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {

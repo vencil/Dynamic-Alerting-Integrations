@@ -340,7 +340,7 @@ func TestTreePriorBatch_LaterOpsWalkFromPrior(t *testing.T) {
 	})
 	w := newTestWriter(dir, dir)
 	var st *stagingTree
-	w.onBatchStaging = func(s *stagingTree) { st = s }
+	w.hooks.onBatchStaging = func(s *stagingTree) { st = s }
 	// onTreeScan runs as walk n starts, when the staging prior is walk n-1.
 	// Walk 1 is the cold one; every later walk must carry the untouched file.
 	var walks atomic.Int32
@@ -349,7 +349,7 @@ func TestTreePriorBatch_LaterOpsWalkFromPrior(t *testing.T) {
 		f := st.prior.Files["team/lo-bystander.yaml"]
 		return f == nil || f.Parsed
 	}
-	w.onTreeScan = func() {
+	w.hooks.onTreeScan = func() {
 		if n := walks.Add(1); n >= 3 && bystanderParsed() {
 			parsedAgain = append(parsedAgain, n-1)
 		}

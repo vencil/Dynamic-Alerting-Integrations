@@ -38,7 +38,6 @@ type Writer struct {
 	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); NewWriter: TENANT_API_GIT_TIMEOUT or defaultGitTimeout
 	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); NewWriter: defaultGitKillGrace
 	gitBinary      string        // git executable; "git" in prod, overridden in tests (timeout seam)
-	gitTestEnv     []string      // TEST-ONLY (#3175): added to every git command's environment, after the process's; nil in prod
 	baseBranch     string        // PR-mode base to branch from / return to (#638); NewWriter: defaultBaseBranch
 	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); NewWriter: TA_GIT_FETCH_TIMEOUT or defaultGitFetchTimeout
 
@@ -88,71 +87,9 @@ type Writer struct {
 	// conf.d walk, cached (StoreUnreadable, store_health.go).
 	storeScan storeScanCache
 
-	// onTreeScan is a TEST-ONLY seam (#2153): walkTree calls it, when
-	// non-nil, once per walk it starts, on the walking goroutine inside the
-	// treeScanTimeout bound — so a test can hold a walk open, or make it
-	// outlive the bound, without a FIFO. Per-Writer, so parallel tests cannot
-	// see each other's hooks. Always nil in production.
-	onTreeScan func()
-
-	// onReadScanJoin is a TEST-ONLY seam (#2153): scanTreeForRead calls it,
-	// when non-nil, each time a caller joins a read walk already in flight
-	// instead of starting one. Always nil in production.
-	onReadScanJoin func()
-
-	// onEffectiveWalked is a TEST-ONLY seam (#1977): ResolveEffective calls
-	// it, when non-nil, after each walk returns and before the resolve reads
-	// the files — so a test can change the tree between the two. Always nil
-	// in production.
-	onEffectiveWalked func()
-
-	// beforeBatchSync is a TEST-ONLY seam (#2900): publishBatch calls it,
-	// when non-nil, after the serving branch was advanced to a batch's commit
-	// and before the serving worktree is brought up to it; an error it
-	// returns is a failure after the commit landed. Always nil in production.
-	beforeBatchSync func() error
-
-	// writeTenantFile is a TEST-ONLY seam (#2939): writeTenant calls it,
-	// when non-nil, instead of writeFileAtomic for the tenant file a PR-mode
-	// write, a batch op or a published direct write (gitCommitOnto) writes —
-	// so a test can fail that write (there is no structural way to make the
-	// rename fail under euid 0). Per-Writer, so parallel tests cannot see each
-	// other's hooks. Always nil in production.
-	writeTenantFile func(path string, content []byte, perm os.FileMode) error
-
-	// beforeCASAdvance is a TEST-ONLY seam (#2903): gitCommitOnto calls it,
-	// when non-nil, after the commit object is made and the real index
-	// synced, and before HEAD is advanced onto it — where a commit from
-	// outside the process can still land. Always nil in production.
-	beforeCASAdvance func()
-
-	// afterBaseSample and afterTenantRead are TEST-ONLY seams (#1535 item
-	// 6): sampleJudgedBase calls afterBaseSample, when non-nil, right after
-	// it sampled HEAD as the judged base and before the write reads the
-	// tenant file; validateTenantFile calls afterTenantRead, when non-nil,
-	// after the reads (base_hash precondition, merge base) and before the
-	// generator judges — where HEAD used to be sampled. Always nil in
-	// production.
-	afterBaseSample func()
-	afterTenantRead func()
-
-	// prBranchClock and prBranchSuffix are TEST-ONLY seams (#1724):
-	// prBranchName takes the time from prBranchClock and the random suffix
-	// from prBranchSuffix when they are non-nil, so a test can put two writes
-	// in the same second, or give them the same name. Always nil in
-	// production (time.Now, crypto/rand).
-	prBranchClock  func() time.Time
-	prBranchSuffix func() string
-
-	// onBatchStaging is a TEST-ONLY seam (#2900): openStaging calls it, when
-	// non-nil, with each staging tree it opened. Always nil in production.
-	onBatchStaging func(*stagingTree)
-
-	// onMergeInstant is a TEST-ONLY seam (#4458): readMergeValidateIn calls
-	// it, when non-nil, with each op's tenant and the instant its merge is
-	// judged at — so a test can see that a batch's ops share one. Always
-	// nil in production.
-	onMergeInstant func(tenantID string, at time.Time)
+	// hooks are the TEST-ONLY seams (testHooks). Per-Writer, so parallel
+	// tests cannot see each other's hooks; the zero value is production.
+	hooks testHooks
 
 	// Load-shedding admission control (TRK-320). Before taking w.mu, every write
 	// passes through acquireWrite(ctx): a single execution token (writeExec, cap 1)
@@ -165,6 +102,70 @@ type Writer struct {
 	writeExec     chan struct{}
 	writeInFlight atomic.Int32
 	maxWriteAdmit int32
+}
+
+// testHooks are the Writer's TEST-ONLY seams. Every field is nil in
+// production; a caller checks for nil before calling one, so the zero value
+// changes nothing.
+type testHooks struct {
+	// gitTestEnv is added to every git command's environment, after the
+	// process's.
+	gitTestEnv []string
+
+	// onTreeScan: walkTree calls it, when non-nil, once per walk it starts,
+	// on the walking goroutine inside the treeScanTimeout bound — so a test
+	// can hold a walk open, or make it outlive the bound, without a FIFO.
+	onTreeScan func()
+
+	// onReadScanJoin: scanTreeForRead calls it, when non-nil, each time a
+	// caller joins a read walk already in flight instead of starting one.
+	onReadScanJoin func()
+
+	// onEffectiveWalked: ResolveEffective calls it, when non-nil, after each
+	// walk returns and before the resolve reads the files — so a test can
+	// change the tree between the two.
+	onEffectiveWalked func()
+
+	// beforeBatchSync: publishBatch calls it, when non-nil, after the serving
+	// branch was advanced to a batch's commit and before the serving worktree
+	// is brought up to it; an error it returns is a failure after the commit
+	// landed.
+	beforeBatchSync func() error
+
+	// writeTenantFile: writeTenant calls it, when non-nil, instead of
+	// writeFileAtomic for the tenant file a PR-mode write, a batch op or a
+	// published direct write (gitCommitOnto) writes — so a test can fail that
+	// write (there is no structural way to make the rename fail under euid 0).
+	writeTenantFile func(path string, content []byte, perm os.FileMode) error
+
+	// beforeCASAdvance: gitCommitOnto calls it, when non-nil, after the commit
+	// object is made and the real index synced, and before HEAD is advanced
+	// onto it — where a commit from outside the process can still land.
+	beforeCASAdvance func()
+
+	// afterBaseSample: sampleJudgedBase calls it, when non-nil, right after it
+	// sampled HEAD as the judged base and before the write reads the tenant
+	// file. afterTenantRead: validateTenantFile calls it, when non-nil, after
+	// the reads (base_hash precondition, merge base) and before the generator
+	// judges.
+	afterBaseSample func()
+	afterTenantRead func()
+
+	// prBranchClock and prBranchSuffix: prBranchName takes the time from
+	// prBranchClock and the random suffix from prBranchSuffix when they are
+	// non-nil (otherwise time.Now and crypto/rand), so a test can put two
+	// writes in the same second, or give them the same name.
+	prBranchClock  func() time.Time
+	prBranchSuffix func() string
+
+	// onBatchStaging: openStaging calls it, when non-nil, with each staging
+	// tree it opened.
+	onBatchStaging func(*stagingTree)
+
+	// onMergeInstant: readMergeValidateIn calls it, when non-nil, with each
+	// op's tenant and the instant its merge is judged at — so a test can see
+	// that a batch's ops share one.
+	onMergeInstant func(tenantID string, at time.Time)
 }
 
 // defaultBaseBranch is the PR-mode base branch when none is configured (#638).

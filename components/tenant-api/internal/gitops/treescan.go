@@ -260,8 +260,8 @@ func (w *Writer) scanTreeForRead() (*cfg.TreeScan, error) {
 	w.readScanMu.Lock()
 	if f := w.readScan; f != nil {
 		w.readScanMu.Unlock()
-		if w.onReadScanJoin != nil {
-			w.onReadScanJoin()
+		if w.hooks.onReadScanJoin != nil {
+			w.hooks.onReadScanJoin()
 		}
 		<-f.done
 		return f.scan, f.err
@@ -318,8 +318,8 @@ func (w *Writer) walkDir(root string, stuck *atomic.Int32, prior *cfg.TreeScan, 
 	// not abandoned) — so an errored, panicked or late walk never becomes the
 	// prior.
 	r, err := boundedcall.RunCommit(timeout, stuck, func() result {
-		if w.onTreeScan != nil {
-			w.onTreeScan()
+		if w.hooks.onTreeScan != nil {
+			w.hooks.onTreeScan()
 		}
 		// obs is a literal nil interface on purpose — see cfg.ScanObserver's
 		// typed-nil trap.

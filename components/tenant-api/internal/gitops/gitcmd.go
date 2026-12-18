@@ -117,7 +117,7 @@ func (w *Writer) SetGitTimeout(d time.Duration) {
 type gitOpts struct {
 	dir      string        // `-C dir`; "" passes no -C
 	cwd      string        // the child's working directory; "" is the process's
-	env      []string      // added after gitEnv's variables (and gitTestEnv)
+	env      []string      // added after gitEnv's variables (and hooks.gitTestEnv)
 	stdin    io.Reader     // nil: none
 	timeout  time.Duration // the command's deadline; 0 is w.gitTimeout
 	readOnly bool          // see above
@@ -206,7 +206,7 @@ func exitCode(err error) int {
 
 // gitCommand builds the *exec.Cmd Writer.git runs: gitFixedConfig, then
 // --no-optional-locks for a read, `-C r.dir`, then args; gitEnv's
-// environment plus gitTestEnv and r.env; r.cwd, r.stdin; bounded by
+// environment plus hooks.gitTestEnv and r.env; r.cwd, r.stdin; bounded by
 // r.timeout (0: w.gitTimeout). The caller MUST defer the returned cancel —
 // it stops the deadline timer and kills the child if it's still running.
 // The context is returned so a deadline kill can be told apart from an
@@ -228,7 +228,7 @@ func (w *Writer) gitCommand(r gitOpts, args ...string) (*exec.Cmd, context.Conte
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	cmd := exec.CommandContext(ctx, w.gitBinary, full...)
-	cmd.Env = append(append(gitEnv(literalPathspecs(full)), w.gitTestEnv...), r.env...)
+	cmd.Env = append(append(gitEnv(literalPathspecs(full)), w.hooks.gitTestEnv...), r.env...)
 	cmd.Dir = r.cwd
 	cmd.Stdin = r.stdin
 	// Bound how long Wait blocks for pipe I/O after the deadline kill, so a

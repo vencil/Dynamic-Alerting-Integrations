@@ -197,8 +197,8 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 		return nil
 	})
 	opened = true
-	if w.onBatchStaging != nil {
-		w.onBatchStaging(st)
+	if w.hooks.onBatchStaging != nil {
+		w.hooks.onBatchStaging(st)
 	}
 	return st, nil
 }

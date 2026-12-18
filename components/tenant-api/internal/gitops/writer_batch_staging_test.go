@@ -195,7 +195,7 @@ func TestWriteBatchR2_ReportMatchesRepositoryOnExternalCommit(t *testing.T) {
 func TestWriteBatchR2_FailureAfterPublishIsReportedCommitted(t *testing.T) {
 	dir := seedTreeRepo(t, baseFiles())
 	w := newTestWriter(dir, dir)
-	w.beforeBatchSync = func() error { return errors.New("injected after the ref moved") }
+	w.hooks.beforeBatchSync = func() error { return errors.New("injected after the ref moved") }
 	outcomes, err := w.WriteBatch(context.Background(), []BatchOp{setOp("s-a", silentBody("s-a", "critical"))}, "op@example.com")
 	var committed *BatchCommittedError
 	if !errors.As(err, &committed) || !errors.Is(err, ErrConflict) {
@@ -278,7 +278,7 @@ func TestWriteBatchR2_InterruptedPublishIsRecovered(t *testing.T) {
 	for _, via := range []string{"startup", "next write"} {
 		dir := seedTreeRepo(t, baseFiles())
 		w := newTestWriter(dir, dir)
-		w.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
+		w.hooks.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
 		_, err := w.WriteBatch(context.Background(), []BatchOp{
 			setOp("s-a", silentBody("s-a", "critical")),
 			setOp("s-new", silentBody("s-new", "warning")),
@@ -324,7 +324,7 @@ func TestRecoverBatchPublish_PathGoneFromHead(t *testing.T) {
 	for _, via := range []string{"startup", "next write"} {
 		dir := seedTreeRepo(t, baseFiles())
 		w := newTestWriter(dir, dir)
-		w.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
+		w.hooks.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
 		if _, err := w.WriteBatch(context.Background(), []BatchOp{
 			setOp("s-a", silentBody("s-a", "critical")),
 			setOp("s-new", silentBody("s-new", "warning")),
@@ -460,7 +460,7 @@ func fileExists(p string) bool {
 func TestRecoverBatchPublish_BrokenTreeDeletesNothing(t *testing.T) {
 	dir := seedTreeRepo(t, baseFiles())
 	w := newTestWriter(dir, dir)
-	w.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
+	w.hooks.beforeBatchSync = func() error { return errors.New("killed after the ref update") }
 	if _, err := w.WriteBatch(context.Background(), []BatchOp{
 		setOp("s-a", silentBody("s-a", "critical")),
 	}, "op@example.com"); err == nil {

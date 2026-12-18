@@ -83,7 +83,7 @@ func TestPut_PartitionOwnersWalkIsBounded(t *testing.T) {
 	var once sync.Once
 	release := func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(release)
-	w.onTreeScan = func() {
+	w.hooks.onTreeScan = func() {
 		if walks.Add(1) == 2 {
 			<-gate
 		}

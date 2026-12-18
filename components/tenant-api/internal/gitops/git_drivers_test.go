@@ -61,7 +61,7 @@ func TestCheckGitDrivers_RefusesEveryKeyFromEveryScope(t *testing.T) {
 			gitRun(t, repo, "config", key, value)
 		}},
 		{"global config", "global", func(t *testing.T, _ string, w *Writer, key, value string) {
-			w.gitTestEnv = []string{"GIT_CONFIG_GLOBAL=" + writeConf(t, key, value)}
+			w.hooks.gitTestEnv = []string{"GIT_CONFIG_GLOBAL=" + writeConf(t, key, value)}
 		}},
 		{"include.path", "local", func(t *testing.T, repo string, _ *Writer, key, value string) {
 			gitRun(t, repo, "config", "include.path", writeConf(t, key, value))
@@ -70,7 +70,7 @@ func TestCheckGitDrivers_RefusesEveryKeyFromEveryScope(t *testing.T) {
 			gitRun(t, repo, "config", "includeIf.gitdir:"+repo+"/.path", writeConf(t, key, value))
 		}},
 		{"GIT_CONFIG_COUNT", "command", func(_ *testing.T, _ string, w *Writer, key, value string) {
-			w.gitTestEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=" + key, "GIT_CONFIG_VALUE_0=" + value}
+			w.hooks.gitTestEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=" + key, "GIT_CONFIG_VALUE_0=" + value}
 		}},
 	}
 	for _, src := range sources {
@@ -115,7 +115,7 @@ func TestCheckGitDrivers_PassesKeysThatRunNothing(t *testing.T) {
 		gitRun(t, repo, "config", kv[0], kv[1])
 	}
 	w := newTestWriter(repo, repo)
-	w.gitTestEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=filter.y.required", "GIT_CONFIG_VALUE_0=false"}
+	w.hooks.gitTestEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=filter.y.required", "GIT_CONFIG_VALUE_0=false"}
 	if err := w.CheckGitDrivers(); err != nil {
 		t.Fatalf("CheckGitDrivers() = %v, want nil", err)
 	}
@@ -343,7 +343,7 @@ func TestDiffPreview_RunsNoExternalDiff(t *testing.T) {
 				env = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=diff.external", "GIT_CONFIG_VALUE_0=" + prog}
 			}
 			w := newTestWriter(repo, repo)
-			w.gitTestEnv = env
+			w.hooks.gitTestEnv = env
 
 			// Control: the fixture's program runs for a plain diff.
 			ctl := t.TempDir()
@@ -468,7 +468,7 @@ func TestHistoricalMax_RunsNoTextconv(t *testing.T) {
 	gitRun(t, repo, "commit", "-qam", "bump")
 	mark := filepath.Join(t.TempDir(), "textconv-ran")
 	w := newTestWriter(repo, repo)
-	w.gitTestEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=diff.t.textconv",
+	w.hooks.gitTestEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=diff.t.textconv",
 		"GIT_CONFIG_VALUE_0=touch '" + mark + "'; cat"}
 
 	got, err := w.HistoricalMaxUint(context.Background(), "_reg.yaml", "next_id")

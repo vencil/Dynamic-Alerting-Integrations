@@ -140,8 +140,8 @@ func (w *Writer) sampleJudgedBase() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", errValidatorBase, err)
 	}
-	if w.afterBaseSample != nil {
-		w.afterBaseSample()
+	if w.hooks.afterBaseSample != nil {
+		w.hooks.afterBaseSample()
 	}
 	return base, nil
 }
@@ -155,8 +155,8 @@ func (w *Writer) sampleJudgedBase() (string, error) {
 // while HEAD is still base: w.mu keeps every in-process write out, but not a
 // commit made from outside the process since the sample.
 func (w *Writer) validateTenantFile(ctx context.Context, base, filePath, tenantID string, content []byte) ([]string, *RenderedSplit, error) {
-	if w.afterTenantRead != nil {
-		w.afterTenantRead()
+	if w.hooks.afterTenantRead != nil {
+		w.hooks.afterTenantRead()
 	}
 	if w.validator == nil {
 		return nil, nil, ErrNoValidator

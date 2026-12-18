@@ -76,12 +76,12 @@ const prBranchSuffixBytes = 6
 // prefix, so the suffix does not change which tenant a branch names.
 func (w *Writer) prBranchName(prefix string) (string, error) {
 	now := time.Now
-	if w.prBranchClock != nil {
-		now = w.prBranchClock
+	if w.hooks.prBranchClock != nil {
+		now = w.hooks.prBranchClock
 	}
 	var suffix string
-	if w.prBranchSuffix != nil {
-		suffix = w.prBranchSuffix()
+	if w.hooks.prBranchSuffix != nil {
+		suffix = w.hooks.prBranchSuffix()
 	} else {
 		b := make([]byte, prBranchSuffixBytes)
 		if _, err := rand.Read(b); err != nil {

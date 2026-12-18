@@ -113,7 +113,7 @@ func TestResolveEffective_DoesNotJoinAReadWalkInFlight(t *testing.T) {
 	w := newScanWriter(dir, time.Minute)
 	walks, entered, release := holdFirstWalk(t, w)
 	joined := make(chan struct{}, 1)
-	w.onReadScanJoin = func() { joined <- struct{}{} }
+	w.hooks.onReadScanJoin = func() { joined <- struct{}{} }
 	go func() { _, _ = w.scanTreeForRead() }()
 	awaitSignal(t, entered, "the read walk to start")
 
@@ -213,9 +213,9 @@ func TestResolveEffective_StaleRetriesAreBounded(t *testing.T) {
 	writeFile(t, p, effTenant("t1", "61"))
 	w := newScanWriter(dir, time.Minute)
 	var walks atomic.Int32
-	w.onTreeScan = func() { walks.Add(1) }
+	w.hooks.onTreeScan = func() { walks.Add(1) }
 	n := 0
-	w.onEffectiveWalked = func() { // a different body after every walk
+	w.hooks.onEffectiveWalked = func() { // a different body after every walk
 		n++
 		// Not writeFile: this runs off the test goroutine, where t.Fatal
 		// must not be called. A failed write leaves the bytes the walk
@@ -265,7 +265,7 @@ func TestTenants_SeesAWriteThatReturnedAndDoesNotJoin(t *testing.T) {
 	_, entered, release := holdFirstWalk(t, hw)
 	defer release()
 	joined := make(chan struct{}, 1)
-	hw.onReadScanJoin = func() { joined <- struct{}{} }
+	hw.hooks.onReadScanJoin = func() { joined <- struct{}{} }
 	go func() { _, _ = hw.scanTreeForRead() }()
 	awaitSignal(t, entered, "the read walk to start")
 	answer := make(chan string, 1)

@@ -682,7 +682,7 @@ func TestGitCommitOnto_MarkerIsTheCommitAndItsPaths(t *testing.T) {
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
 	var raw []byte
-	w.beforeCASAdvance = func() {
+	w.hooks.beforeCASAdvance = func() {
 		p, _ := w.publishMarkerPath()
 		raw, _ = os.ReadFile(p)
 	}
@@ -755,7 +755,7 @@ func TestGitCommitOnto_ConflictLeavesNoMarker(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
-	w.beforeCASAdvance = func() { outsideCommit(t, dir, "landed in the window") }
+	w.hooks.beforeCASAdvance = func() { outsideCommit(t, dir, "landed in the window") }
 	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", "")})
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v, want ErrConflict", err)
@@ -782,7 +782,7 @@ func TestDirectWrite_ServingFileNeverHoldsUncommittedContent(t *testing.T) {
 		dir := winRepo(t)
 		w := newTestWriter(dir, dir)
 		var seen string
-		w.beforeCASAdvance = func() {
+		w.hooks.beforeCASAdvance = func() {
 			seen = winServing(t, dir, winTenant)
 			if conflict {
 				outsideCommit(t, dir, "landed in the window")
@@ -813,7 +813,7 @@ func TestDirectWrite_ServingSyncFailsAfterPublish(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
 	w := newTestWriter(dir, dir)
-	w.writeTenantFile = func(string, []byte, os.FileMode) error { return errors.New("injected") }
+	w.hooks.writeTenantFile = func(string, []byte, os.FileMode) error { return errors.New("injected") }
 	body := winBody(winTenant, "90", "")
 	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body}); err != nil {
 		t.Fatalf("err = %v, want nil: the write is published", err)
@@ -827,7 +827,7 @@ func TestDirectWrite_ServingSyncFailsAfterPublish(t *testing.T) {
 	if !markerExists(t, w) {
 		t.Fatal("publish marker dropped: nothing brings the serving file up")
 	}
-	w.writeTenantFile = nil
+	w.hooks.writeTenantFile = nil
 	if err := w.RecoverBatchPublish(); err != nil {
 		t.Fatalf("RecoverBatchPublish: %v", err)
 	}
@@ -1152,7 +1152,7 @@ func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *test
 			t.Parallel()
 			dir := winRepo(t)
 			w := newTestWriter(dir, dir)
-			w.beforeCASAdvance = func() {
+			w.hooks.beforeCASAdvance = func() {
 				gitT(t, dir, "commit", "-q", "-m", "outside commit of the synced index")
 				if edited {
 					winOutsideEdit(t, dir, winTenant, operator)
@@ -1181,7 +1181,7 @@ func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *test
 			if st := gitT(t, dir, "status", "--porcelain"); st != "" {
 				t.Errorf("git status = %q, want clean", st)
 			}
-			w.beforeCASAdvance = nil
+			w.hooks.beforeCASAdvance = nil
 			next := winBody(winTenant, "75", "")
 			if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: next}); err != nil {
 				t.Fatalf("next write: %v (want committed, not TENANT_FILE_DIRTY)", err)

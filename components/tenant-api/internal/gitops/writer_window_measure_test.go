@@ -127,7 +127,7 @@ func TestWindow_PutBaseHash_OutsideCommitAfterRead(t *testing.T) {
 	orig := winBody(winTenant, "60", "")
 	outside := winBody(winTenant, "60", "75")
 	var extHead string
-	w.afterTenantRead = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
+	w.hooks.afterTenantRead = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
 
 	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(orig), RequireBase: true})
 	if extHead == "" {
@@ -145,7 +145,7 @@ func TestWindow_PutBaseHash_OutsideCommitBeforeRead(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	outside := winBody(winTenant, "60", "75")
 	var extHead string
-	w.afterBaseSample = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
+	w.hooks.afterBaseSample = winOnce(func() { extHead = winOutsideCommit(t, dir, winTenant, outside) })
 
 	_, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: winBody(winTenant, "90", ""), BaseHash: winSourceHash(winBody(winTenant, "60", "")), RequireBase: true})
 	wantOutsideKept(t, dir, err, extHead, outside, ErrPrecondition)
@@ -185,7 +185,7 @@ func TestWindow_PutBaseHash_UncommittedEditAfterRead(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	orig := winBody(winTenant, "60", "")
 	base := gitRevParse(t, dir, "HEAD")
-	w.afterTenantRead = winOnce(func() { winOutsideEdit(t, dir, winTenant, winBody(winTenant, "60", "75")) })
+	w.hooks.afterTenantRead = winOnce(func() { winOutsideEdit(t, dir, winTenant, winBody(winTenant, "60", "75")) })
 
 	body := winBody(winTenant, "90", "")
 	if _, err := w.Put(context.Background(), PutRequest{TenantID: winTenant, Author: "alice@example.com", Body: body, BaseHash: winSourceHash(orig), RequireBase: true}); err != nil {
@@ -233,7 +233,7 @@ func TestWindow_Control_UnrelatedOutsideCommit(t *testing.T) {
 			var extHead string
 			commit := func() { extHead = winOutsideCommit(t, dir, winOther, winBody(winOther, "61", "")) }
 			if where == "after read" {
-				w.afterTenantRead = winOnce(commit)
+				w.hooks.afterTenantRead = winOnce(commit)
 			} else {
 				w.SetValidator(&winHookValidator{fn: commit})
 			}
@@ -259,7 +259,7 @@ func TestWindow_Batch_OutsideCommitAfterStaging(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	outside := winBody(winTenant, "60", "75")
 	var extHead string
-	w.onBatchStaging = func(*stagingTree) { extHead = winOutsideCommit(t, dir, winTenant, outside) }
+	w.hooks.onBatchStaging = func(*stagingTree) { extHead = winOutsideCommit(t, dir, winTenant, outside) }
 
 	_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: winTenant,
 		Merge: func([]byte) (string, error) { return winBody(winTenant, "90", ""), nil }}}, "alice@example.com")
@@ -280,7 +280,7 @@ func TestWindow_Batch_UncommittedEditAfterStaging(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	head := gitRevParse(t, dir, "HEAD")
 	edit := winBody(winTenant, "60", "75")
-	w.onBatchStaging = func(*stagingTree) { winOutsideEdit(t, dir, winTenant, edit) }
+	w.hooks.onBatchStaging = func(*stagingTree) { winOutsideEdit(t, dir, winTenant, edit) }
 	_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: winTenant,
 		Merge: func([]byte) (string, error) { return winBody(winTenant, "90", ""), nil }}}, "alice@example.com")
 	wantDirty(t, dir, err, head, edit)

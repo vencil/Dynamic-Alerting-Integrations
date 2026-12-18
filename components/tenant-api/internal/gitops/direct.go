@@ -271,8 +271,8 @@ func writeFileAtomic(filePath string, content []byte, perm os.FileMode) error {
 // (applyBatchOp) and a published direct write (gitCommitOnto):
 // writeFileAtomic, or the writeTenantFile test seam.
 func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) error {
-	if w.writeTenantFile != nil {
-		return w.writeTenantFile(path, content, perm)
+	if w.hooks.writeTenantFile != nil {
+		return w.hooks.writeTenantFile(path, content, perm)
 	}
 	return writeFileAtomic(path, content, perm)
 }

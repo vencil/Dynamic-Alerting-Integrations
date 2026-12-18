@@ -138,7 +138,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 		"HEAD moved while judged": {
 			setup: func(t *testing.T, dir string, w *Writer) {
 				w.SetValidator(&recordingValidator{})
-				w.beforeCASAdvance = func() {
+				w.hooks.beforeCASAdvance = func() {
 					// git commit takes the staged operator change into this
 					// outside commit too, so commit-tree an unrelated one.
 					tree := strings.TrimSpace(gitT(t, dir, "rev-parse", "HEAD^{tree}"))
@@ -164,7 +164,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 				}
 				head := gitRevParse(t, dir, "HEAD")
 				t.Cleanup(func() { _ = os.Remove(lock) })
-				w.beforeCASAdvance = func() { t.Error("reached the ref update with the index locked") }
+				w.hooks.beforeCASAdvance = func() { t.Error("reached the ref update with the index locked") }
 				w.SetOnWrite(func(string) {
 					if gitRevParse(t, dir, "HEAD") != head {
 						t.Error("published with the index locked")
@@ -181,7 +181,7 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 			setup: func(t *testing.T, dir string, w *Writer) {
 				w.SetValidator(&recordingValidator{})
 				lock := filepath.Join(dir, ".git", "refs", "heads", "main.lock")
-				w.beforeCASAdvance = func() {
+				w.hooks.beforeCASAdvance = func() {
 					if err := os.WriteFile(lock, nil, 0o644); err != nil {
 						t.Errorf("create ref lock: %v", err)
 					}
@@ -291,7 +291,7 @@ func TestPruneCommitIndexes_RemovesOnlyLeftoverTempIndexes(t *testing.T) {
 	gitDir := filepath.Join(dir, ".git")
 	w := newTestWriter(dir, dir)
 	var made []string
-	w.beforeCASAdvance = func() {
+	w.hooks.beforeCASAdvance = func() {
 		entries, err := os.ReadDir(gitDir)
 		if err != nil {
 			t.Fatal(err)

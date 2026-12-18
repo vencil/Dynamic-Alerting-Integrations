@@ -354,7 +354,7 @@ func TestRendered_DirectSingleConflictLeavesNothing(t *testing.T) {
 	w := r.writer(t, nil)
 	before := readServingState(t, r)
 	var moved string
-	w.beforeCASAdvance = func() { moved = externalCommit(t, r) }
+	w.hooks.beforeCASAdvance = func() { moved = externalCommit(t, r) }
 	if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v, want ErrConflict", err)
 	}
@@ -749,14 +749,14 @@ func TestRendered_TheWritesOwnMarkerRecoversTheSplit(t *testing.T) {
 		w := r.writer(t, nil)
 		var marked []string
 		if batch {
-			w.beforeBatchSync = func() error { marked = readMarker(t, w); return errors.New("sync interrupted") }
+			w.hooks.beforeBatchSync = func() error { marked = readMarker(t, w); return errors.New("sync interrupted") }
 			_, err := w.WriteBatch(context.Background(), []BatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
 			var committed *BatchCommittedError
 			if !errors.As(err, &committed) {
 				t.Fatalf("batch: err = %v, want *BatchCommittedError", err)
 			}
 		} else {
-			w.beforeCASAdvance = func() { marked = readMarker(t, w) }
+			w.hooks.beforeCASAdvance = func() { marked = readMarker(t, w) }
 			if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); err != nil {
 				t.Fatal(err)
 			}
