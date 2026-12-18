@@ -23,6 +23,17 @@ What a step may do:
   * for a local composite action (`uses: ./…`), the same, step by step
     (`run_steps` follows it).
 
+⛔ The swallow scans read the script as written (`views`), never through a
+comment stripper. A stripper that guesses one bash construct wrong deletes
+the `set +e` after it, and the #4952 review found a new such construct in
+each of five rounds (quotes across lines, continuation order, escaped
+blanks, `$'…'`, a backslash ending a comment). Reading raw text cannot hide
+a command; its cost is that a swallow spelled inside a comment or a string
+is refused too — none of the repo's `run:` scripts had one when this
+changed. Bash grammar is modelled only where a mistake can at worst REFUSE
+the exemption (`at_top_level`), or for the gate's accept-set scanners,
+which still need comments gone (`lex`).
+
 ⚠️ NOT covered — the pattern is four spellings, not a proof that a step's
 status survives:
   * synonyms of `true`: `|| /bin/true`, `|| command true`, `|| 'true'`,
@@ -103,7 +114,7 @@ def strip_comments(script: str) -> str:
 _WORD_BREAKS = frozenset(" \t\n;&|()<>")
 
 
-def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
+def lex(script: str) -> tuple[str, list[int]]:
     """`script` as bash reads it before splitting commands — comments dropped,
     backslash-newline continuations removed — and, for each character kept,
     its index in `script` (so a problem can name the original line).
@@ -122,10 +133,12 @@ def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
     outside quotes, unescaped, at the start of a word; the newline that ends
     the comment is kept, so the next line stays a separate command. An
     unclosed quote only keeps text from being stripped, which can make a
-    check stricter, never blind. `keep_comments` joins continuations only,
-    for a check that reads comments too, to fail closed (the gate script's
-    outright ban).
+    check stricter, never blind. ⛔ A script with an ANSI-C quote (`$'…'`,
+    where `\\'` does NOT close the string) keeps its comments: that state
+    is not modelled, and keeping text is the direction that cannot blind a
+    check (#4952 review: `true $'\\' #'; set +e`).
     """
+    keep_comments = "$'" in script
     kept: list[str] = []
     where: list[int] = []
     quote, index = "", 0
@@ -165,8 +178,11 @@ def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
 
 
 # What may follow a swallow: the rest of the swallowing word (`set +eu`),
-# one separator, blank or comment-emptied lines, then `exit N`.
-THEN_EXIT = re.compile(r"[^\s;&|]*[ \t]*(?:;|\n)\s*exit[ \t]+(\d+)[ \t]*(?:;|\n|$)")
+# a comment, one separator, blank or comment lines, then `exit N`. It reads
+# raw text (`views`), so comments are skipped here; skipping one wrongly can
+# only grant the exemption to a swallow that `views` saw in the first place.
+THEN_EXIT = re.compile(r"[^\s;&|]*[ \t]*(?:#[^\n]*)?(?:;|\n)"
+                       r"(?:\s*#[^\n]*\n|\s)*exit[ \t]+(\d+)[ \t]*(?:;|\n|$|#)")
 
 
 def at_top_level(script: str, position: int) -> bool:
@@ -179,8 +195,11 @@ def at_top_level(script: str, position: int) -> bool:
     `)` drives the count below zero, and once it has been below zero the
     count is unsure for good — a later `$(` would bring it back to zero
     inside a command substitution. Unsure is read as NOT top level: the
-    exemption is refused, never granted.
+    exemption is refused, never granted — and so is any position after an
+    ANSI-C quote (`$'…'`), whose escapes this count does not model.
     """
+    if "$'" in script[:position]:
+        return False
     depth, quote, backquote, unsure, escaped = 0, "", False, False, False
     for char in script[:position]:
         if quote == "'":
@@ -219,6 +238,30 @@ def at_top_level(script: str, position: int) -> bool:
 PIPE_AFTER = re.compile(r"(?<!\|)\|(?!\|)")
 
 
+def views(script: str) -> list[tuple[str, list[int]]]:
+    """The script as written, and with every backslash-newline removed —
+    blindly, in comments and quotes too — each with its map back to
+    `script`. A swallow in EITHER is a swallow: the first sees `set +e` on a
+    line a stripper might have joined into a comment, the second sees
+    `set \\` + newline + `+e` as bash does. Neither drops a character
+    another reading would keep, so neither can hide a command."""
+    joined, where, index = [], [], 0
+    while index < len(script):
+        if script.startswith("\\\n", index):
+            index += 2
+            continue
+        joined.append(script[index])
+        where.append(index)
+        index += 1
+    return [(script, list(range(len(script)))), ("".join(joined), where)]
+
+
+def swallow_tokens(script: str) -> list[str]:
+    """Every swallow spelling in any of `views`, exemption or not."""
+    return [m.group(0) for text, _ in views(script)
+            for m in EXIT_SWALLOW.finditer(text)]
+
+
 def swallow_problems(script: str, label: str) -> list[str]:
     """PURE. Every exit-status swallow in a step that is not a diagnostic on
     the way to failing.
@@ -230,28 +273,39 @@ def swallow_problems(script: str, label: str) -> list[str]:
     commands after the swallow say rather than what the swallowed one did.
     Both must also sit outside any subshell or command substitution
     (`at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child;
-    and no pipe may follow the `exit` (`PIPE_AFTER`).
+    and no pipe may follow the `exit` (`PIPE_AFTER`). Read on every one of
+    `views`; a swallow the exemption fails to cover in any of them is a
+    problem, reported once per line.
     """
-    joined, where = lex(script)
-    problems = []
-    for match in EXIT_SWALLOW.finditer(joined):
-        follow = THEN_EXIT.match(joined, match.end())
-        if (follow and 1 <= int(follow.group(1)) <= 255
-                and at_top_level(joined, match.start())
-                and not PIPE_AFTER.search(joined, follow.end())):
-            continue
-        start = where[match.start()] if match.start() < len(where) else len(script)
-        line_no = script.count("\n", 0, start) + 1
-        line = script.splitlines()[line_no - 1].strip()
-        problems.append(
-            f"{label}, line {line_no}: `{line}` swallows an exit status and "
-            "the next command is not `exit 1..255`. `|| true`, `|| :` and "
-            "`set +e` are the shell spellings of `continue-on-error`, banned "
-            "on this step for the same reason: the step reports success, "
-            "the job reports success, and the required check goes green over "
-            "a failure. The one accepted use is printing a diagnostic on the "
-            "way out — `cat log >&2 || true` followed by `exit 1`.")
+    problems, lines_seen = [], set()
+    for text, where in views(script):
+        for match in EXIT_SWALLOW.finditer(text):
+            follow = THEN_EXIT.match(text, match.end())
+            if (follow and 1 <= int(follow.group(1)) <= 255
+                    and at_top_level(text, match.start())
+                    and not PIPE_AFTER.search(text, follow.end())):
+                continue
+            start = where[match.start()] if match.start() < len(where) else len(script)
+            line_no = script.count("\n", 0, start) + 1
+            if line_no in lines_seen:
+                continue
+            lines_seen.add(line_no)
+            problems.append(_swallow_message(script, label, line_no))
     return problems
+
+
+def _swallow_message(script: str, label: str, line_no: int) -> str:
+    line = script.splitlines()[line_no - 1].strip()
+    return (
+        f"{label}, line {line_no}: `{line}` swallows an exit status and "
+        "the next command is not `exit 1..255`. `|| true`, `|| :` and "
+        "`set +e` are the shell spellings of `continue-on-error`, banned "
+        "on this step for the same reason: the step reports success, "
+        "the job reports success, and the required check goes green over "
+        "a failure. The one accepted use is printing a diagnostic on the "
+        "way out — `cat log >&2 || true` followed by `exit 1`. A swallow "
+        "spelled in a comment or a string counts too: the script is read as "
+        "written, so no misread comment can hide a real one.")
 
 
 def run_steps(steps: list, where: str, seen: set[str],

@@ -178,8 +178,8 @@ import workflow_path_filter as _WPF  # noqa: E402  (scripts/ops, appended above)
 # The step rules shared with test_required_checks_ssot.py's `kind: job` checks.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _step_exit_rules import (  # noqa: E402  (tests/ops, inserted above)
-    EXIT_SWALLOW, lex, resolved_shell, run_steps, shell_problems,
-    step_coe_problems, strip_comments, swallow_problems)
+    EXIT_SWALLOW, resolved_shell, run_steps, shell_problems,
+    step_coe_problems, strip_comments, swallow_problems, swallow_tokens)
 
 BASH = shutil.which("bash")
 # ⛔ Per-test, never `pytestmark`: everything except the three bash-backed
@@ -1501,7 +1501,7 @@ def _gate_script_problems(script: str, bound: set[str],
             "verdict needs does.")
 
     # Continuations joined: `set \` + newline + `+e` is `set +e` to bash.
-    swallowed = EXIT_SWALLOW.findall(lex(script, keep_comments=True)[0])
+    swallowed = swallow_tokens(script)
     if swallowed:
         problems.append(
             f"{label}: the gate script swallows an exit status ({swallowed}). "

@@ -38,7 +38,8 @@ _SWALLOW_SAMPLES = (
     ("cat log || true; exit 2\n", False, "same line, `;`"),
     ("set +e\nexit 1\n", False, "degenerate but still fails"),
     ('echo "a # || true here"\n', True, "fail-closed on a swallow-looking string"),
-    ("pytest  # || true\n", False, "a comment is not a command"),
+    ("pytest  # || true\n", True,
+     "read as written: a swallow in a comment is refused (the cost of `views`)"),
     ("pytest tests/\n", False, "plain"),
     # Spellings that got past the first version of the pattern.
     ("(pytest || true)\n", True, "subshell: `)` after `true`"),
@@ -88,8 +89,8 @@ _SWALLOW_SAMPLES = (
     ("pytest # why \\\nset +e\n", True,
      "a backslash ending a comment continues nothing: `set` is a command"),
     ("echo \\# ; cat log || true\nexit 1\n", False, "an escaped `#` is no comment"),
-    ('echo "escape \\\\" # ; set +e\nfalse\n', False,
-     "an escaped backslash closes the quote: the `#` starts a real comment"),
+    ('echo "escape \\\\" # ; set +e\nfalse\n', True,
+     "a `set +e` in a comment is refused too: no stripper decides it"),
     ("{\n  false || true\n  exit 1\n} 2>/dev/null | cat\necho done\n", True,
      "a redirection between the group and its pipe"),
     ("echo x\\ #note; set \\\n+e\nfalse\n", True,
@@ -98,6 +99,17 @@ _SWALLOW_SAMPLES = (
     ("echo a;# c\nset +e\nfalse\n", True, "`#` after `;` opens a comment; `set` is next"),
     ("echo \\ #note; set \\\n+e\nfalse\n", True,
      "an escaped space starts a word that the `#` continues"),
+    # #4952 review, fifth round — fixed by reading raw text, not by modelling
+    # the construct; each reproduced with `bash -e` reaching the end.
+    ("true $'\\' #'; set +e\nfalse\ntrue\n", True,
+     "`\\'` does not close an ANSI-C quote: `set +e` runs"),
+    ("true $'\\' #'; set +o errexit\nfalse\ntrue\n", True, "same, long spelling"),
+    ("true $'\\' #'; pytest || true\n", True, "same, `|| true`"),
+    ("# note \\\nset +e\nfalse\n", True,
+     "a backslash ending a comment continues nothing"),
+    ("# note \\\nset +o errexit\nfalse\n", True, "same, long spelling"),
+    ("echo $'a'\ncat log || true\nexit 1\n", True,
+     "after an ANSI-C quote the exemption is refused (unmodelled, fail closed)"),
 )
 
 
@@ -111,6 +123,19 @@ def test_the_swallow_rule_can_actually_fail() -> None:
               for shell in (None, "bash", "sh", "bash {0}", "python", "pwsh")}
     assert shells == {None: False, "bash": False, "sh": False,
                       "bash {0}": True, "python": True, "pwsh": True}, shells
+
+
+def test_no_comment_reading_hides_a_swallow_or_a_command() -> None:
+    """The gate script's outright ban reads `swallow_tokens` (raw text), and
+    the accept-set scanners' stripper keeps the comments of a script it
+    cannot model. #4952 review, fifth round: `keep_comments=True` still
+    joined a comment's trailing backslash onto `set +e`, and `$'\\''` read
+    as a closed quote let `#` eat `printenv`."""
+    assert rules.swallow_tokens("# note \\\nset +e\nfalse\n")
+    assert rules.swallow_tokens("# note \\\nset +o errexit\nfalse\n")
+    assert rules.swallow_tokens("set \\\n+e\n")
+    assert "printenv" in rules.strip_comments("true $'\\' #'; printenv CI\n")
+    assert "printenv" not in rules.strip_comments("true # printenv CI\n")
 
 
 def test_a_composite_action_step_is_followed(tmp_path: Path,
