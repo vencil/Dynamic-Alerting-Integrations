@@ -534,3 +534,24 @@ def test_the_exemption_scope_is_what_the_widest_scan_reads(monkeypatch):
         assert asked == [ccl.FULL_SCAN_PATHS]
     finally:
         ccl._exemption_scope.cache_clear()
+
+
+# ---------------------------------------------------------------------------
+# CODENAME_SUBJECT_FILES: a scope rule with a reason per file (#4941)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("rel", sorted(ccl.CODENAME_SUBJECT_FILES))
+def test_each_codename_subject_file_is_tracked_and_has_a_reason(rel):
+    """A name that matches no tracked file excludes nothing and only reads as
+    if it did; an entry without a reason cannot be reviewed."""
+    tracked = subprocess.run(
+        ["git", "-C", str(ccl.REPO_ROOT), "ls-files", "--error-unmatch", "--", rel],
+        capture_output=True, text=True, encoding="utf-8", timeout=60,
+    )
+    assert tracked.returncode == 0, f"{rel} is not a tracked file"
+    assert ccl.CODENAME_SUBJECT_FILES[rel].strip(), f"{rel} has no reason"
+
+
+def test_codename_subject_files_are_left_out_of_the_scan():
+    scanned = {p.relative_to(ccl.REPO_ROOT.resolve()).as_posix()
+               for p in ccl.iter_files(ccl.FULL_SCAN_PATHS)}
+    assert not scanned & set(ccl.CODENAME_SUBJECT_FILES)

@@ -9,7 +9,7 @@ confuse external readers who have no access to the planning context.
 Scope (#4457): every tracked Markdown file (``git ls-files``, ``.en.md``
 included; mkdocs' suffixes, any case: MARKDOWN_SUFFIXES) is scanned unless it belongs to a category in MARKDOWN_EXCLUDES
 (docs/internal/**, changelog.d/, CHANGELOG*, agent instructions, tests/,
-third_party, ...), each listed with its reason, or is in PER_FILE_ALLOWLIST.
+third_party, ...), each listed with its reason, or is in CODENAME_SUBJECT_FILES.
 A new ``.md`` is in scope the moment it is staged: nothing to add to a list.
 Beside the Markdown: the da-tools entrypoint's --help, the help text of the
 tools the da-tools image ships (below), the other files under the doc
@@ -187,7 +187,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 #: (``git ls-files``, ``.en.md`` included) outside MARKDOWN_EXCLUDES (#4457).
 #: A new Markdown file is in scope the moment it is added: only a stable
 #: category of internal files is left out, never a file by name (that is
-#: PER_FILE_ALLOWLIST, below).
+#: CODENAME_SUBJECT_FILES, below).
 MARKDOWN_ROOT = "*.md"
 
 #: What a Markdown file is: mkdocs' own list (``mkdocs.utils.markdown_extensions``,
@@ -353,19 +353,21 @@ SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".pdf", ".zip"}
 # planning content even though it lives under docs/. The long-term fix is to
 # move the file to docs/internal/, but the move requires updating mkdocs nav
 # and cross-refs across the repo, which is out of scope for v2.8.0 #462.
-PER_FILE_ALLOWLIST = (
-    # ADR-019 documents the TRK-NNN planning-id namespace system itself.
-    # Migration tables (TD-022 → TRK-222, HA-11 → TRK-011) and regex spec
-    # examples ("Resolves TD-30 → TD-30") are core content, not leakage.
-    "docs/adr/019-planning-ssot.md",
-    # The glossary's "內部代號 — 禁止用於對外文件" section is the SSOT for the
-    # Layer 2 codename gate (#469): it deliberately enumerates the forbidden
-    # codenames (B-1 / Phase .a / Track A / Wave 3 / …) as the catalog. Same
-    # rationale as ADR-019 — the codenames ARE the documented subject matter.
-    # The Layer 2 gate (check_codename_gate.py) likewise never scans these.
-    "docs/glossary.md",
-    "docs/glossary.en.md",
-)
+#
+# A scope rule, not an exemption (#4941): these files are never read, by this
+# lint or by the Layer 2 gate, which takes its files from iter_files. An
+# exemption for a finding goes in lint-exemptions.toml. Each key is a tracked
+# file (tests/lint/test_check_codename_leak.py holds that).
+CODENAME_SUBJECT_FILES: dict[str, str] = {
+    "docs/adr/019-planning-ssot.md":
+        "documents the TRK-NNN planning-id namespace itself: its migration "
+        "tables (TD-022 → TRK-222) and regex examples are the content",
+    "docs/glossary.md":
+        "its 內部代號 section is the catalog the Layer 2 gate reads "
+        "(GLOSSARY_PATH): the codenames are what it lists",
+    "docs/glossary.en.md":
+        "the English edition of that catalog",
+}
 
 # Pure code-comment lines (not user-visible). These are skipped because
 # codenames in source-level comments are legitimate dev annotations — only
@@ -1519,7 +1521,7 @@ def iter_files(scan_paths: list[str]) -> list[Path]:
     (:func:`tracked_markdown`); a directory entry adds its other files. Raises
     :class:`ScopeUnavailable` when either list cannot be had."""
     global _SHIPPED, _HELP_FILES
-    allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in PER_FILE_ALLOWLIST}
+    allowlist_paths = {(REPO_ROOT / rel).resolve() for rel in CODENAME_SUBJECT_FILES}
     # First, so a shipped file elsewhere in the repo is not also read as a
     # line-by-line file by another entry.
     if any(e.rstrip("/") == PORTAL_ROOT for e in scan_paths):

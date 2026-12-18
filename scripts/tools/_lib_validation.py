@@ -1376,9 +1376,10 @@ def re2_fullmatch(pattern: str, value: str) -> "bool | None":
     Alertmanager match it (Go ``regexp``, RE2 syntax), or None when Python
     ``re`` cannot tell the way RE2 would: a POSIX class (``[[:alpha:]]``,
     which Python reads as another set) or a pattern Python cannot compile
-    (``\\pL``). Other RE2 / ``re`` differences in a regex both accept are not
-    modelled. A caller asking whether a matcher CAN match takes None as yes."""
-    if "[:" in pattern:
+    (``\\pL``), or a ``{,n}`` (Python reads 0 to n repetitions, RE2 the
+    literal text). Other RE2 / ``re`` differences in a regex both accept are
+    not modelled. A caller asking whether a matcher CAN match takes None as yes."""
+    if "[:" in pattern or "{," in pattern:
         return None
     try:
         return re.fullmatch(pattern, value) is not None

@@ -49,7 +49,7 @@
     },
     {
       "customType": "regex",
-      "description": "#902 L3 — the scan-thirdparty matrix 'ref:' entries in nightly-image-scan.yaml. Renovate updates these in the SAME branch as the deploy ref (identical depName) so the drift-guard test (matrix == deploy refs) stays green; a missed sync turns the drift-guard RED in the Renovate PR's own CI. #4653: recursive, so only the scan-thirdparty job's block is read (from its key to the next job key): the scan-delivered rows also carry @sha256 and belong to the delivered manager, in another PR.",
+      "description": "#902 L3 — the scan-thirdparty matrix 'ref:' entries in nightly-image-scan.yaml. Renovate updates these in the SAME branch as the deploy ref (identical depName) so the drift-guard test (matrix == deploy refs) stays green; a missed sync turns the drift-guard RED in the Renovate PR's own CI. #4653: recursive, so only the scan-thirdparty job's block is read (from its key to the next job key): the scan-delivered rows also carry @sha256 and belong to the delivered manager, in another PR. #1243: a mariadb digest move is EXPECTED to stay red even when both refs move together: tests/ops/test_trivy_waiver_evidence.py requires .github/trivy-waivers/mariadb/.trivyignore.yaml to name the pinned ref it was measured against, and only re-running govulncheck on the new image's gosu can rewrite that line. Do not push to the Renovate branch: open a separate PR that re-pins and regenerates the evidence (the register header gives the commands), then close the Renovate PR.",
       "managerFilePatterns": ["/^\\.github/workflows/nightly-image-scan\\.yaml$/"],
       "matchStringsStrategy": "recursive",
       "matchStrings": [

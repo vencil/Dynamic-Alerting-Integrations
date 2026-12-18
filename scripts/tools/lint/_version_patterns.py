@@ -345,9 +345,11 @@ SKIP_BILINGUAL_NUMBER_FILES = {"benchmarks.md"} | DOCS_TREE_SYMLINK_ALIASES
 # drift (the v2.8.0-{planning-archive,tech-debt-decomposition}.md cases
 # observed during PR #72 review).
 DOC_MAP_SKIP_DIRS = {"includes", "adr", "design-reviews", "internal"}
-DOC_MAP_SKIP_NAMES = {"tags.md", "CHANGELOG.md", "README-root.md",
-                      "doc-map.md", "tool-map.md",
-                      "known-regressions.md"}
+# Names only for files OUTSIDE the skipped dirs: a name every copy of which
+# sits under DOC_MAP_SKIP_DIRS skips nothing more (#4941 removed doc-map.md,
+# tool-map.md and known-regressions.md, all under docs/internal/).
+# tests/lint/test_validate_docs_versions.py holds that.
+DOC_MAP_SKIP_NAMES = {"tags.md", "CHANGELOG.md", "README-root.md"}
 
 # doc-map coverage also skips gitignored planning / draft files (see .gitignore).
 # These patterns match filenames (not full paths) to keep the lint fast.

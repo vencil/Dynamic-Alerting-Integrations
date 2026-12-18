@@ -1329,7 +1329,7 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     """Against the script's own output, not a model of it: over a repo of
     awkward names (any-case and other mkdocs Markdown suffixes, excluded
     categories, a walked directory), a tracked file fires the hook iff
-    iter_files scans it, PER_FILE_ALLOWLIST aside (the hook fires on those
+    iter_files scans it, CODENAME_SUBJECT_FILES aside (the hook fires on those
     and the script skips them, by design)."""
     names = ["README.md", "docs/adr/UPPER.MD", "docs/getting-started/Mixed.Md",
              "docs/x.markdown", "docs/y.mdown", "a/b.MKDN", "a/c.mkd", "CHANGELOG.Md",
@@ -1357,7 +1357,7 @@ def test_the_hook_matches_exactly_what_iter_files_scans(tmp_path, monkeypatch):
     # The hook also fires on a tool that does not ship (yet): whether it
     # ships is decided by the imports of others.
     unshipped = {"scripts/tools/ops/unshipped.py"}
-    allow = set(ccl.PER_FILE_ALLOWLIST)
+    allow = set(ccl.CODENAME_SUBJECT_FILES)
     # The pages whose loads decide the portal's runtime data: the HTML
     # check_portal_asset_shipping.scan_files reads, by its own output.
     pages = {p.relative_to(root).as_posix() for p in ccl._asset_shipping.scan_files(root)
