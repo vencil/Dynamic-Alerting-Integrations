@@ -95,7 +95,8 @@ const (
 	// TreeNotOnBase: a direct write found the worktree on a PR feature branch
 	// (#1723).
 	TreeNotOnBase Kind = "tree_not_on_base"
-	// WriteOverloaded: the write plane's admission queue is full (TRK-320).
+	// WriteOverloaded: the write plane's admission queue is full (TRK-320),
+	// or the async task queue an ?async=true batch is submitted to.
 	WriteOverloaded Kind = "write_overloaded"
 	// ForgeDegraded: the in-lock base fetch timed out (TRK-318).
 	ForgeDegraded Kind = "forge_degraded"

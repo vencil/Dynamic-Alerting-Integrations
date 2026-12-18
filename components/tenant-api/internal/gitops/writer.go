@@ -1872,12 +1872,14 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 }
 
 // revParse resolves a git rev (e.g. "HEAD", "HEAD~1") to its commit hash.
+// Read-only (gitOutput): it runs outside w.mu too — a preview's base
+// (JudgePreview, under previewMu only) and the startup CheckHEAD — so a
+// timeout must not clear the write locks (clearStaleGitLocks) a concurrent
+// write holds.
 func (w *Writer) revParse(ref string) (string, error) {
-	cmd, ctx, cancel := w.gitCmd("-C", w.gitDir, "rev-parse", ref)
-	defer cancel()
-	out, err := cmd.Output()
+	out, err := w.gitOutput(w.gitDir, "rev-parse", ref)
 	if err != nil {
-		return "", w.gitErr(ctx, "rev-parse "+ref, err, out)
+		return "", fmt.Errorf("rev-parse %s: %w", ref, err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }

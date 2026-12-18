@@ -3,6 +3,7 @@
 package federation
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -51,7 +52,7 @@ func TestReadFederationSubset_RejectsBeforeTouchingDisk(t *testing.T) {
 	d := &handler.Deps{ConfigDir: configDir}
 	done := make(chan error, 1)
 	go func() {
-		_, err := readFederationSubset(d, escaping)
+		_, err := readFederationSubset(context.Background(), d, escaping)
 		done <- err
 	}()
 

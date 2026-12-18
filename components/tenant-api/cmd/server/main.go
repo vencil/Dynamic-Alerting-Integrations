@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"log/slog"
 	"net"
@@ -68,30 +69,65 @@ func configureLogger() {
 	case "error":
 		level = slog.LevelError
 	}
-	h := slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})
-	slog.SetDefault(slog.New(h))
-	// Bridge the legacy `log` package so any remaining log.Printf
-	// (including from third-party libs) goes through slog at INFO.
-	// log.Fatalf is preserved as a separate path — startup-fatal
-	// errors should keep using log to retain the immediate exit
-	// behavior; their messages still land on stderr.
+	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	slog.SetDefault(logger)
+	// Bridge the stdlib `log` package (the startup log.Fatalf calls, and any
+	// third-party log.Printf) into the same JSON pipeline. ⛔ The stdlib log
+	// has no levels, and log.Fatalf exits right after its Write: the bridge
+	// must not drop that line, or TA_LOG_LEVEL=warn|error turns every
+	// refusal to start into a silent exit 1. slogLogWriter reads the level
+	// from the line's own prefix (logLineLevel).
 	log.SetFlags(0)
-	log.SetOutput(slogLogWriter{})
+	log.SetOutput(slogLogWriter{logger: logger})
 }
 
-// slogLogWriter implements io.Writer by forwarding each Write to
-// slog.Default().Info, stripping the trailing newline so the
-// JSON `msg` field doesn't carry "\n". Used to bridge stdlib log
-// callers (chi internals, log.Fatalf at startup) to the structured
-// pipeline.
-type slogLogWriter struct{}
+// logLinePrefixes maps the prefix a stdlib log line of this binary starts
+// with to the slog level the bridge emits it at. FATAL and BUG lines are
+// log.Fatalf's (the process exits right after): they map to LevelError,
+// the highest level TA_LOG_LEVEL can filter at, so no setting hides them.
+// TestFatalLogCallsCarryAnErrorPrefix holds every log.Fatal* call of this
+// package to a prefix mapped to LevelError. The "http: " entry is not this
+// binary's prefix but net/http's.
+var logLinePrefixes = []struct {
+	prefix string
+	level  slog.Level
+}{
+	{"FATAL:", slog.LevelError},
+	{"BUG:", slog.LevelError},
+	{"ERROR:", slog.LevelError},
+	{"WARN:", slog.LevelWarn},
+	{"INFO:", slog.LevelInfo},
+	// net/http's own error lines (http.Server.ErrorLog is unset, so they
+	// come through this bridge): "http: panic serving …", "http: Accept
+	// error …", "http: TLS handshake error …". Without this entry they are
+	// unprefixed INFO and TA_LOG_LEVEL=warn hides a handler panic.
+	{"http: ", slog.LevelWarn},
+}
 
-func (slogLogWriter) Write(p []byte) (int, error) {
-	msg := string(p)
-	for len(msg) > 0 && (msg[len(msg)-1] == '\n' || msg[len(msg)-1] == '\r') {
-		msg = msg[:len(msg)-1]
+// logLineLevel is the level of one stdlib log line: its prefix's
+// (logLinePrefixes), or LevelInfo for a line with none (a third-party
+// library's log.Printf).
+func logLineLevel(msg string) slog.Level {
+	for _, p := range logLinePrefixes {
+		if strings.HasPrefix(msg, p.prefix) {
+			return p.level
+		}
 	}
-	slog.Info(msg)
+	return slog.LevelInfo
+}
+
+// slogLogWriter implements io.Writer by forwarding each Write to logger at
+// the line's level (logLineLevel), stripping the trailing newline so the
+// JSON `msg` field doesn't carry "\n". Used to bridge stdlib log callers
+// (log.Fatalf at startup, third-party log.Printf) to the structured
+// pipeline.
+type slogLogWriter struct {
+	logger *slog.Logger
+}
+
+func (w slogLogWriter) Write(p []byte) (int, error) {
+	msg := strings.TrimRight(string(p), "\r\n")
+	w.logger.Log(context.Background(), logLineLevel(msg), msg)
 	return len(p), nil
 }
 
@@ -278,6 +314,13 @@ func main() {
 	if !checkTAEnv(os.Environ(), os.Stderr) {
 		os.Exit(2)
 	}
+	// A non-positive --reload-interval is a usage error, exit 2 like a flag
+	// value the flag package rejects: every WatchLoop below hands it to
+	// time.NewTicker, which panics on it.
+	if err := checkReloadInterval(*reloadInterval); err != nil {
+		fmt.Fprintf(os.Stderr, "tenant-api: %v\n", err)
+		os.Exit(2)
+	}
 	if err := checkRBACFlag(flagExplicit(flag.CommandLine, "rbac"), *rbacPath); err != nil {
 		log.Fatalf("FATAL: %v (#2491)", err)
 	}
@@ -322,14 +365,15 @@ func main() {
 		log.Fatalf("FATAL: --oauth2-proxy-config: %v", err)
 	}
 	claimHeaders := proxyIdentity.ClaimHeaders
-	log.Printf("INFO: identity headers from %s: email=%s groups=%s claims=%s", *oauth2ProxyConfig, proxyIdentity.EmailHeader, proxyIdentity.GroupsHeader, formatClaimHeaders(claimHeaders))
+	slog.Info("identity headers from the oauth2-proxy config", "config", *oauth2ProxyConfig,
+		"email", proxyIdentity.EmailHeader, "groups", proxyIdentity.GroupsHeader, "claims", formatClaimHeaders(claimHeaders))
 
 	rbacMgr, err := rbac.NewManager(*rbacPath, claimHeaders)
 	if err != nil {
 		log.Fatalf("FATAL: rbac init: %v", err)
 	}
 	if len(rbacMgr.Get().Groups) == 0 {
-		log.Printf("WARN: _rbac.yaml is absent or has no rules: every request is denied (ADR-027 §7: there is no open mode)")
+		slog.Warn("_rbac.yaml is absent or has no rules: every request is denied (ADR-027 §7: there is no open mode)")
 	}
 
 	// ADR-027 §7: every scope axis (metadata read, metadata write, org) is
@@ -496,7 +540,7 @@ func main() {
 	versionProber := fedpolicy.NewVersionProber(*federationPrometheusURL)
 
 	// v2.6.0: Async task manager for batch operations
-	taskMgr := async.NewManager(4) // 4 worker goroutines
+	taskMgr := async.NewManager(async.DefaultWorkerCount)
 	// #2913: /metrics reads how many of its tasks panicked (recovered, failed).
 	handler.SetAsyncTaskSource(taskMgr)
 	// #2939 D3c: /metrics reads the store faults of the Writer's last conf.d walk.
@@ -919,6 +963,16 @@ var errRBACFlagEmpty = errors.New("--rbac was given an empty path; give it the p
 func checkRBACFlag(explicit bool, v string) error {
 	if explicit && strings.TrimSpace(v) == "" {
 		return errRBACFlagEmpty
+	}
+	return nil
+}
+
+// checkReloadInterval refuses a --reload-interval that is not positive: the
+// managers' WatchLoops and the PR tracker tick on it (time.NewTicker panics
+// on a non-positive duration), and there is no "never reload" setting.
+func checkReloadInterval(d time.Duration) error {
+	if d <= 0 {
+		return fmt.Errorf("invalid value %q for flag -reload-interval: must be a positive duration (e.g. 30s)", d)
 	}
 	return nil
 }

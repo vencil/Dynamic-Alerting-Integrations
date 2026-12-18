@@ -411,7 +411,7 @@ func TestPutTenantFederation_Success(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200, body: %s", w.Code, w.Body.String())
 	}
-	subset, err := readFederationSubset(d, "db-a")
+	subset, err := readFederationSubset(context.Background(), d, "db-a")
 	if err != nil {
 		t.Fatalf("readFederationSubset: %v", err)
 	}
@@ -547,7 +547,7 @@ func TestReadFederationSubset_SinkGuard(t *testing.T) {
 	for _, tc := range federationJoinIDs {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			subset, err := readFederationSubset(d, tc.id)
+			subset, err := readFederationSubset(context.Background(), d, tc.id)
 			want := markers[tc.id]
 
 			if !tc.unaddressable {
@@ -573,7 +573,7 @@ func TestReadFederationSubset_SinkGuard(t *testing.T) {
 
 	t.Run("absent subset stays an empty subset, not an error", func(t *testing.T) {
 		t.Parallel()
-		subset, err := readFederationSubset(d, "tenant-with-no-subset-yet")
+		subset, err := readFederationSubset(context.Background(), d, "tenant-with-no-subset-yet")
 		if err != nil {
 			t.Fatalf("readFederationSubset: %v", err)
 		}
@@ -609,7 +609,7 @@ func TestFederationJoinSites_AgreeOnEveryID(t *testing.T) {
 
 	for _, tc := range federationJoinIDs {
 		t.Run(tc.name, func(t *testing.T) {
-			_, readErr := readFederationSubset(d, tc.id)
+			_, readErr := readFederationSubset(context.Background(), d, tc.id)
 			// The write site: PutTenantFederation refuses an id before it
 			// names any record, then writes SubsetKey(id).
 			var writeErr error

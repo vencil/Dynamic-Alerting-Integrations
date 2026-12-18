@@ -5,6 +5,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
@@ -100,12 +101,17 @@ func taskOwnedBy(task *async.Task, p *rbac.VerifiedPrincipal) bool {
 	return owner != "" && task.Owner == owner
 }
 
-// submitTask submits fn under a fresh random id owned by p and answers the 202,
-// or a 500 when the manager refuses it (a duplicate id, which a 128-bit random
-// id makes practically impossible).
+// submitTask submits fn under a fresh random id owned by p and answers the 202;
+// a full task queue (async.ErrQueueFull) the retryable 503 WRITE_OVERLOADED,
+// with Retry-After, as the write plane's own load shedding; and any other
+// refusal a 500 (a duplicate id, which a 128-bit random id makes practically
+// impossible).
 func submitTask(w http.ResponseWriter, r *http.Request, d *Deps, taskID string, p *rbac.VerifiedPrincipal, fn async.TaskFunc) {
 	task, err := d.Tasks.Submit(taskID, taskOwner(p), fn)
 	if err != nil {
+		if handled, _ := writeErr(w, r, d, err, errCtx{accept: kindsOf(errkind.WriteOverloaded)}); handled {
+			return
+		}
 		WriteJSONError(w, r, http.StatusInternalServerError, err.Error())
 		return
 	}

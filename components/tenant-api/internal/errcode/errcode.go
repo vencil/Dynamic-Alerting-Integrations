@@ -150,8 +150,9 @@ const (
 	// FORBIDDEN).
 	ForgeForbidden Code = "FORGE_FORBIDDEN"
 	// WriteOverloaded marks an HTTP 503 from the write-plane load-shedding
-	// admission queue being full (TRK-320). The client should back off and
-	// retry.
+	// admission queue being full (TRK-320), or from the async task queue an
+	// ?async=true batch is submitted to being full. The client should back
+	// off and retry.
 	WriteOverloaded Code = "WRITE_OVERLOADED"
 	// TreeNotOnBase marks an HTTP 503 from a direct commit that found the
 	// config worktree on a PR feature branch a failed PR-mode write left behind
