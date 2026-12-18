@@ -1565,6 +1565,15 @@ def test_the_invocation_scan_leaves_plain_runs_alone(tmp_path):
     assert len(found) == 3 and not _overriding(found), found
 
 
+def test_the_csp_guard_reporter_is_on_every_config_branch():
+    """#4961: the reporter that fails a passing test which bypassed the
+    shipped-CSP fixture. The behavioural tests run only the CI branch."""
+    text = _PLAYWRIGHT_CONFIG.read_text(encoding="utf-8")
+    assert text.count("['./reporters/csp-guard.ts']") == 2, (
+        "./reporters/csp-guard.ts must be in BOTH reporter lists of "
+        "playwright.config.ts (the CI branch and the local one).")
+
+
 def test_the_parked_tests_reporter_is_on_every_config_branch():
     text = _PLAYWRIGHT_CONFIG.read_text(encoding="utf-8")
     assert text.count(f"['{_PARKED_REPORTER}']") == 2, (

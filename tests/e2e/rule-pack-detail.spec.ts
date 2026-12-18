@@ -8,7 +8,7 @@
  * Setting skipA11y: true upfront and revisiting if the verification
  * run shows this tool is clean (then we'd remove the skip).
  */
-import { test } from '@playwright/test';
+import { test } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

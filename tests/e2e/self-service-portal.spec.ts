@@ -8,7 +8,7 @@
  * module load and never rendered, which the pre-hardening smoke
  * checks could not detect.
  */
-import { test } from '@playwright/test';
+import { test } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

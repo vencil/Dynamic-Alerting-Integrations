@@ -445,6 +445,10 @@ tenant-api 的 PR/MR write-back（`internal/github` / `internal/gitlab`）除了
 | `auth-flow.spec.ts` | Dev 模式、OAuth2 redirect、/api/v1/me mock、401 處理、session 過期 |
 | `batch-operations.spec.ts` | 群組選取、批次選單、silent mode、確認對話框、API payload |
 
+### 出貨 CSP 下執行（#4961）
+
+每支 spec 的 `test` 都來自 `tests/e2e/fixtures/portal-test.ts`：頁面套上 `components/da-portal/nginx.conf` 出貨的 CSP，有任何違規，該測試就失敗。開發用的 server（`serve_threaded.py`、mkdocs）不送這個標頭，所以這是唯一在瀏覽器裡套用它的地方。直接 import `@playwright/test` 的 spec 會被 `reporters/csp-guard.ts` 判整輪失敗。偵測器本身由 `csp-guard-self-test.spec.ts` 故意製造違規來驗證。契約見 [`tests/e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/e2e/README.md) 的 fixture 表。
+
 ### 本地執行
 
 ```bash
@@ -928,7 +932,7 @@ test('renders success state', async ({ page }) => {
 
 ```ts
 // At top of spec file using state-* assertions:
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import './fixtures/diagnostic-matchers';
 
 test('renders ready after fill', async ({ page }) => {

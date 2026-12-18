@@ -22,7 +22,7 @@
  * `tenant-manager-deeplink.spec.ts` — `page.evaluate(...)` over the
  * DOM is the robust path for React-controlled inputs.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

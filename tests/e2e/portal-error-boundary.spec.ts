@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 
 /**
  * Portal Error Boundary — E2E (PR-portal-2 → TRK-230z)

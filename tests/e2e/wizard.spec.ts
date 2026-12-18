@@ -4,7 +4,7 @@
  * tool: a `<tool>.html` link would land on the Hub without a word, so the
  * test follows a link and checks the tool that opens.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

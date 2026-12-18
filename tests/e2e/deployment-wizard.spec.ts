@@ -40,7 +40,7 @@
  *     (Day 5 runtime finding: step indicator --da-color-tag-bg + --da-color-muted
  *      pair fails AA contrast → TRK-203, tracked in known-regressions.md)
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,
