@@ -49,11 +49,10 @@ WHAT THIS DOES **NOT** CHECK (deliberately):
   - Helm templates / docs prose — values*.yaml are the URL SSOT in this repo
     (templates reference `.Values.*`); doc drift is cheap to fix and noisy to
     gate. An unmapped NEW chart gets context None → R2 fires conservatively,
-    forcing a deliberate CHART_CONTEXT_NS entry (same governance as L2's
-    EXEMPTIONS registry).
+    forcing a deliberate CHART_CONTEXT_NS entry.
 
 DATA vs POLICY (#1004, Option D — "separate policy from data"): the governed
-services, chart deploy-contract namespaces and the exemption registry are DATA
+services and chart deploy-contract namespaces are DATA
 and live in an external YAML file (cross_ns_url_lint.config.yaml, co-located
 with this script). A non-Python contributor edits the YAML, never this code;
 the LOGIC (regexes, scan, verdict) stays here. The config is loaded at import
@@ -63,10 +62,13 @@ config file is co-located under scripts/tools/lint/ specifically so it is
 OUTSIDE every scan glob (helm/*/values*.yaml, k8s/**/*.yaml) and both fixed
 targets — the lint never scans its own data.
 
-EXEMPTIONS: central registry in the config file (path + substring + rationale
-+ exit condition; every entry MUST carry a non-empty exit_condition, enforced
-at load). A matched hit is reported as INFO, not a violation — same reporting
-style as L2/L4 baseline exemptions.
+EXEMPTIONS: a legitimate hit is excused in lint-exemptions.toml (lint
+"cross-ns-url"; `match` = a literal piece of the offending scalar, unique in
+its file; a temporary one carries `tracking` = the open issue that removes it;
+docs/internal/lint-policy.md §5). A matched hit is reported as INFO, not a
+violation; an entry that excused no finding this run is a violation (stale).
+Until #4941 the registry lived in the config file with a required
+exit_condition; a config that still has an `exemptions` key is refused.
 
 Exit codes:
     0  every service URL agrees with the canonical namespaces
@@ -83,6 +85,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import os
 import re
 import sys
@@ -104,6 +107,9 @@ from _lib_yaml_strict import strict_safe_load, strict_safe_load_all  # noqa: E40
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
+from _lint_exemptions import (  # noqa: E402  (#4941)
+    ExemptionFileError, LintExemptions, stale_message,
+)
 # ADR-036 §12 (#3206): values files and manifests, read Helm's / kubectl's way.
 import _lib_consumer_read  # noqa: E402
 
@@ -134,8 +140,7 @@ def load_config(path: str = DEFAULT_CONFIG_PATH):
     structures the rest of the module uses:
 
         (GOVERNED_SERVICES: dict[str, str],
-         CHART_CONTEXT_NS:   dict[str, Optional[str]],
-         EXEMPTIONS:         dict[tuple[str, str], tuple[str, str]])
+         CHART_CONTEXT_NS:   dict[str, Optional[str]])
 
     FAILS CLOSED: any missing file / parse error / schema violation raises
     ConfigError (never returns partial data), which main() reports as
@@ -162,7 +167,17 @@ def load_config(path: str = DEFAULT_CONFIG_PATH):
             f"got {type(data).__name__}."
         )
 
-    for key in ("governed_services", "chart_context_ns", "exemptions"):
+    if "exemptions" in data:
+        raise ConfigError(
+            f"config {path}: `exemptions` no longer lives here — excuse a hit "
+            f"in lint-exemptions.toml (lint = \"cross-ns-url\"; #4941)."
+        )
+    unknown = sorted(set(data) - {"governed_services", "chart_context_ns"})
+    if unknown:
+        raise ConfigError(
+            f"config {path}: unknown top-level key(s) {unknown}."
+        )
+    for key in ("governed_services", "chart_context_ns"):
         if key not in data:
             raise ConfigError(
                 f"config data file {path} is missing required top-level key "
@@ -207,33 +222,7 @@ def load_config(path: str = DEFAULT_CONFIG_PATH):
             )
     chart_context_ns: dict[str, Optional[str]] = dict(charts)
 
-    # exemptions: list of mappings, each with non-empty path / substring /
-    # rationale / exit_condition. Rebuilt into the (path, substring) ->
-    # (rationale, exit_condition) shape the rest of the code already expects.
-    exemptions_raw = data["exemptions"]
-    if not isinstance(exemptions_raw, list):
-        raise ConfigError(
-            f"config {path}: `exemptions` must be a list (may be empty)."
-        )
-    exemptions: dict[tuple[str, str], tuple[str, str]] = {}
-    for i, entry in enumerate(exemptions_raw):
-        if not isinstance(entry, dict):
-            raise ConfigError(
-                f"config {path}: exemptions[{i}] must be a mapping."
-            )
-        for field in ("path", "substring", "rationale", "exit_condition"):
-            val = entry.get(field)
-            if not isinstance(val, str) or not val.strip():
-                raise ConfigError(
-                    f"config {path}: exemptions[{i}] is missing a non-empty "
-                    f"`{field}` (every exemption MUST carry a non-empty "
-                    f"exit_condition and identifying path/substring/rationale)."
-                )
-        exemptions[(entry["path"], entry["substring"])] = (
-            entry["rationale"], entry["exit_condition"]
-        )
-
-    return governed_services, chart_context_ns, exemptions
+    return governed_services, chart_context_ns
 
 
 def _build_matchers(governed_services: dict[str, str]):
@@ -272,10 +261,9 @@ def _build_matchers(governed_services: dict[str, str]):
 # data and silently pass.
 GOVERNED_SERVICES: dict[str, str] = {}
 CHART_CONTEXT_NS: dict[str, Optional[str]] = {}
-EXEMPTIONS: dict[tuple[str, str], tuple[str, str]] = {}
 _CONFIG_LOAD_ERROR: Optional[ConfigError] = None
 try:
-    GOVERNED_SERVICES, CHART_CONTEXT_NS, EXEMPTIONS = load_config()
+    GOVERNED_SERVICES, CHART_CONTEXT_NS = load_config()
 except ConfigError as _exc:  # pragma: no cover - exercised via reload in tests
     _CONFIG_LOAD_ERROR = _exc
 
@@ -421,16 +409,29 @@ def scan_nginx_conf(path: Path, rel: str,
     return findings
 
 
-def match_exemption(rel: str, scalar: str) -> Optional[Tuple[str, str, str]]:
-    """(substring, rationale, exit-condition) if the hit is registered."""
-    for (path, sub), (rationale, exit_cond) in EXEMPTIONS.items():
-        if rel == path and sub in scalar:
-            return (sub, rationale, exit_cond)
-    return None
+_VALUES_GLOBS = ("helm/*/values*.yaml", "helm/*/values*.yml")
+_MANIFEST_GLOBS = ("k8s/**/*.yaml", "k8s/**/*.yml")
 
 
-def check_repo(repo: Path) -> Tuple[List[str], List[str], int]:
+def in_exemption_scope(rel: str) -> bool:
+    """Whether this lint scans *rel* (lint-exemptions.toml's scope question):
+    the same globs and fixed targets check_repo reads."""
+    if any(part in SKIP_DIR_PARTS for part in Path(rel).parts):
+        return False
+    if rel in _FIXED_TARGETS:
+        return True
+    parts = Path(rel).parts
+    if len(parts) == 3 and parts[0] == "helm":
+        return any(fnmatch.fnmatchcase(parts[2], g.rsplit("/", 1)[1])
+                   for g in _VALUES_GLOBS)
+    return parts[:1] == ("k8s",) and rel.endswith((".yaml", ".yml"))
+
+
+def check_repo(repo: Path, exemptions: Optional[LintExemptions] = None,
+               scanned: Optional[List[str]] = None) -> Tuple[List[str], List[str], int]:
     """Run all scans. Returns (violation_lines, exempt_info_lines, n_files).
+    A finding *exemptions* covers (lint-exemptions.toml) is an INFO line; the
+    repo-relative paths read are appended to *scanned* (for the stale check).
     Raises ConsumerReadError when a values file or manifest cannot be read
     the way Helm / kubectl read it, yaml.YAMLError on an unparseable compose
     file (both caller-error in main)."""
@@ -449,9 +450,9 @@ def check_repo(repo: Path) -> Tuple[List[str], List[str], int]:
         return out
 
     # 1. helm/*/values*.yaml (+ .yml for hook-scope parity, cf. L3)
-    values = _targets(("helm/*/values*.yaml", "helm/*/values*.yml"), files_only=False)
+    values = _targets(_VALUES_GLOBS, files_only=False)
     # 2. k8s/**/*.yaml — raw manifests, per-doc metadata.namespace context
-    manifests = _targets(("k8s/**/*.yaml", "k8s/**/*.yml"), files_only=True)
+    manifests = _targets(_MANIFEST_GLOBS, files_only=True)
     # ADR-036 §12 (#3206): read as Helm / kubectl read them (da-crdecode), all
     # files of a kind in one batch so the per-file runs overlap; a values
     # file with no object shape, a manifest as kubectl applies it (#3426).
@@ -464,25 +465,29 @@ def check_repo(repo: Path) -> Tuple[List[str], List[str], int]:
         findings.extend(scan_k8s_manifest(p, rel, docs=read[str(p)]))
 
     # 3 + 4. fixed targets (existence pre-checked in main)
+    read_rels = [rel for _, rel in values] + [rel for _, rel in manifests]
     nginx = repo / _NGINX_CONF
     if nginx.exists():
         n_files += 1
+        read_rels.append(_NGINX_CONF)
         findings.extend(scan_nginx_conf(nginx, _NGINX_CONF))
     compose = repo / _COMPOSE
     if compose.exists():
         n_files += 1
+        read_rels.append(_COMPOSE)
         findings.extend(scan_compose(compose, _COMPOSE))
+    if scanned is not None:
+        scanned.extend(read_rels)
 
     violations: List[str] = []
     infos: List[str] = []
     for rel, line, keypath, frag, scalar, msg in findings:
         loc = f"{rel}:{line}" if line is not None else f"{rel} ({keypath})"
         what = f"{keypath}: {msg}" if keypath else msg
-        ex = match_exemption(rel, scalar)
+        ex = exemptions.exempt(rel, scalar) if exemptions is not None else None
         if ex:
-            sub, rationale, exit_cond = ex
-            infos.append(f"{loc} — exempt `{frag}` — {rationale} "
-                         f"(exit condition: {exit_cond})")
+            track = f" (tracking #{ex.tracking})" if ex.tracking else ""
+            infos.append(f"{loc} — exempt `{frag}` — {ex.reason}{track}")
         else:
             violations.append(f"{loc} — {what}")
     return violations, infos, n_files
@@ -490,11 +495,11 @@ def check_repo(repo: Path) -> Tuple[List[str], List[str], int]:
 
 def _apply_config(path: str) -> None:
     """Load *path* and rebind the module-level constants + regexes so the pure
-    functions (scan_scalar / _expected / match_exemption) pick up this data.
+    functions (scan_scalar / _expected) pick up this data.
     Raises ConfigError (fail-closed) on any problem."""
-    global GOVERNED_SERVICES, CHART_CONTEXT_NS, EXEMPTIONS
+    global GOVERNED_SERVICES, CHART_CONTEXT_NS
     global _SVC_ALT, _FQDN_RE, _BARE_SCHEME_RE, _BARE_HOSTPORT_RE
-    GOVERNED_SERVICES, CHART_CONTEXT_NS, EXEMPTIONS = load_config(path)
+    GOVERNED_SERVICES, CHART_CONTEXT_NS = load_config(path)
     _SVC_ALT, _FQDN_RE, _BARE_SCHEME_RE, _BARE_HOSTPORT_RE = _build_matchers(
         GOVERNED_SERVICES
     )
@@ -536,7 +541,14 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     try:
-        violations, infos, n_files = check_repo(repo)
+        exemptions = LintExemptions("cross-ns-url", scope="full", root=repo)
+    except ExemptionFileError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
+    scanned: List[str] = []
+    try:
+        violations, infos, n_files = check_repo(repo, exemptions, scanned)
     except _lib_consumer_read.ConsumerReadError as exc:
         print(f"ERROR: cannot read a values file or manifest the way Helm / kubectl "
               f"do: {exc}", file=sys.stderr)
@@ -547,32 +559,36 @@ def main() -> int:
         print(f"ERROR: YAML parse failure: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    stale = exemptions.unmatched(scanned)
     for line in violations:
         print(f"  [VIOLATION] {line}")
     for line in infos:
         print(f"  [INFO] {line}")
+    if stale:
+        print(stale_message(stale))
 
-    if not violations:
+    if not violations and not stale:
         print(
             f"OK cross-namespace service-URL consistency (#1004) — "
             f"0 violations / {len(infos)} exempt-INFO across {n_files} "
             f"file(s).\n"
             f"   服務 URL namespace 一致：tenant-api → 專屬 `tenant-api` ns"
             f"（受管清單見 cross_ns_url_lint.config.yaml）；FQDN 與 bare-name 皆符合 "
-            f"canonical（豁免登記於 EXEMPTIONS，含退場條件）。"
+            f"canonical（豁免登記於 lint-exemptions.toml）。"
         )
         return EXIT_OK
 
     print(
         f"\nFAIL cross-namespace service-URL consistency (#1004) — "
-        f"{len(violations)} violation(s) / {len(infos)} exempt-INFO.\n"
+        f"{len(violations)} violation(s) / {len(stale)} stale exemption(s) / "
+        f"{len(infos)} exempt-INFO.\n"
         f"   修法：tenant-api 一律 `tenant-api.tenant-api.svc.cluster.local`"
         f"（其餘受管服務見 cross_ns_url_lint.config.yaml）；\n"
         f"   跨 namespace 呼叫禁用 bare service name"
         f"（`http://tenant-api:8080` 只在 canonical ns 內可解析）。\n"
-        f"   合法例外請登記 check_cross_ns_url_consistency.py 的 EXEMPTIONS"
-        f"（path + substring + rationale + 退場條件），"
-        f"並同步 docs/internal/iac-lint-baseline.md。"
+        f"   合法例外寫進 lint-exemptions.toml（lint = \"cross-ns-url\"，"
+        f"暫時性的填 tracking；docs/internal/lint-policy.md §5）；"
+        f"沒用到的條目請刪掉。"
     )
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

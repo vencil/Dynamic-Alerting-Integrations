@@ -59,7 +59,10 @@ import check_cross_ns_url_consistency as _cross_ns  # noqa: E402
 import check_single_writer_invariant as _single_writer  # noqa: E402
 
 WHOLE_RUN = {
-    "check_cross_ns_url_consistency": [str(p) for p in _cross_ns._FIXED_TARGETS],
+    # lint-exemptions.toml: the lint reads it from the same root (#4941), and
+    # its cross-ns-url entry names a fixed target — absent, that is rc 2 too.
+    "check_cross_ns_url_consistency": [*(str(p) for p in _cross_ns._FIXED_TARGETS),
+                                       "lint-exemptions.toml"],
     "check_single_writer_invariant": [str(p) for p in _single_writer._TARGETS],
 }
 # What each prints when its inputs are missing — matched exactly, because a
