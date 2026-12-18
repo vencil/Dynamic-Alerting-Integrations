@@ -94,15 +94,24 @@ func (w *Writer) stagePaths(dir string, paths []string, validated map[string][]b
 // serving worktree's git dir (gitCommitOnto).
 const tempIndexPrefix = "tenant-api-commit-index-"
 
+// tempWorkSuffix names stageJudged's scratch work tree: the temporary
+// index's name followed by it, a directory beside the index.
+const tempWorkSuffix = ".work"
+
 // tempIndexName matches exactly the names gitCommitOnto gives a temporary
 // index (tempIndexPrefix<pid>-<unix nanos>) and git's lock file beside it.
 var tempIndexName = regexp.MustCompile(`^` + regexp.QuoteMeta(tempIndexPrefix) + `[0-9]+-[0-9]+(\.lock)?$`)
 
+// tempWorkName matches exactly the names of stageJudged's scratch work
+// trees (a temporary index's name and tempWorkSuffix).
+var tempWorkName = regexp.MustCompile(`^` + regexp.QuoteMeta(tempIndexPrefix) + `[0-9]+-[0-9]+` + regexp.QuoteMeta(tempWorkSuffix) + `$`)
+
 // PruneCommitIndexes removes the temporary index files (and their .lock)
-// a previous process left in the serving worktree's git dir when it was
-// killed during a direct write: gitCommitOnto removes its own with a defer,
-// which a kill skips. Only regular files whose whole name is one
-// gitCommitOnto makes are removed; nothing else in the git dir is touched.
+// and scratch work trees a previous process left in the serving worktree's
+// git dir when it was killed during a direct write: gitCommitOnto removes
+// its own with a defer, which a kill skips. Only regular files, and
+// directories, whose whole name is one gitCommitOnto makes for that kind
+// are removed; nothing else in the git dir is touched.
 // Call it once at startup, before serving and outside the writer lock, as
 // PruneBatchWorktrees: a live write's index would match too.
 //
@@ -122,11 +131,13 @@ func (w *Writer) PruneCommitIndexes() error {
 	}
 	var errs []error
 	for _, e := range entries {
-		if !e.Type().IsRegular() || !tempIndexName.MatchString(e.Name()) {
+		file := e.Type().IsRegular() && tempIndexName.MatchString(e.Name())
+		work := e.IsDir() && tempWorkName.MatchString(e.Name())
+		if !file && !work {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := os.RemoveAll(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, err)
 			continue
 		}
@@ -144,14 +155,16 @@ func (w *Writer) PruneCommitIndexes() error {
 // only once the commit is published, in this order — a batch's
 // (publishBatch), with the real index before the ref update:
 //
-//  1. The blob: `hash-object -w --path=<path> --stdin` of content. --path
-//     applies the path's .gitattributes as `git add` would (never
-//     --no-filters); when they would store other bytes than content, the
-//     write is refused (refuseStaged). So the commit holds exactly the
-//     judged bytes, and they are what the serving file gets in step 6.
-//  2. The commit, built in a TEMPORARY index (GIT_INDEX_FILE): base's tree
-//     read into it, the blob set at the path, and the generator's split of
-//     the judged tree when it answered one (stageRendered, #4570).
+//  1. The commit, built in a TEMPORARY index (GIT_INDEX_FILE): base's tree
+//     read into it, then content staged at the path by `git add` itself
+//     (stageJudged), so git stores it exactly as a `git add` on base would
+//     — .gitattributes, core.autocrlf with its "CRLF already in the index
+//     stays" rule, the kept mode under core.fileMode=false, .gitignore for
+//     a new file. When git would store other bytes than content, the write
+//     is refused (refuseStaged): the commit holds exactly the judged bytes,
+//     and they are what the serving file gets in step 6. Then the
+//     generator's split of the judged tree when it answered one
+//     (stageRendered, #4570).
 //     ⛔ It holds this path and the split, nothing else (#1535):
 //     `write-tree` on the serving repository's own index writes the WHOLE
 //     index, so a file an operator `git add`-ed there by hand would ride
@@ -207,8 +220,7 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 			return false, err
 		}
 	}
-	oid, err := w.hashJudged(loc, idxPath, filePath, content)
-	if err != nil {
+	if err := refuseBeyondSymlink(loc.top, idxPath); err != nil {
 		return false, err
 	}
 
@@ -222,10 +234,8 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 	if _, err := w.git(gitOpts{dir: w.gitDir, env: env}, "read-tree", base); err != nil {
 		return false, err
 	}
-	// --add without --replace: a path below one base holds as a file (a
-	// symlinked directory) is refused, as `git add` refuses it, instead of
-	// that file being replaced by a directory in the commit.
-	if _, err := w.git(gitOpts{dir: loc.top, env: env}, "update-index", "--add", "--cacheinfo", "100644,"+oid+","+idxPath); err != nil {
+	committedEntry, err := w.stageJudged(loc, env, index, idxPath, filePath, content)
+	if err != nil {
 		return false, err
 	}
 	// Exit 0 means nothing differs from base — nothing to commit; any
@@ -262,9 +272,8 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 		return false, fmt.Errorf("record the publish: %w", err)
 	}
 
-	// Step 4. The entry the commit has for the path is the one set in the
-	// temporary index above, in `ls-files -s -z --full-name` form.
-	committedEntry := []byte("100644 " + oid + " 0\t" + idxPath + "\x00")
+	// Step 4: committedEntry is the path's entry in the temporary index,
+	// in `ls-files -s -z --full-name` form.
 	zeroOID := strings.Repeat("0", len(commit))
 	priorEntries, err := w.indexEntries(nil, filePath)
 	if err != nil {
@@ -326,32 +335,78 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 	return true, nil
 }
 
-// hashJudged writes content as the blob git stores at idxPath (filePath as
-// the index names it) and returns its id: `hash-object -w --path`, so the
-// path's .gitattributes apply as they would to `git add`. When they would
-// store other bytes than content — an eol rule, a clean filter — the write
-// is refused (refuseStaged, naming filePath relative to w.gitDir): the blob
-// must be the judged bytes themselves. Caller holds w.mu.
-func (w *Writer) hashJudged(loc repoLocs, idxPath, filePath string, content []byte) (string, error) {
-	out, err := w.git(gitOpts{dir: loc.top, stdin: bytes.NewReader(content), out: outStdout},
-		"hash-object", "-w", "--path="+idxPath, "--stdin")
-	if err != nil {
-		return "", err
+// stageJudged stages content at idxPath (filePath as the index names it)
+// in the temporary index (env; index its file, already holding base) with
+// `git add` itself, and returns the entry it made (`ls-files -s -z
+// --full-name`). content is written to a scratch work tree beside the
+// index (<index>.work, mirroring the top level; removed on return) and
+// added from there with --work-tree, so the serving worktree is not
+// touched while git applies every rule it applies to `git add`: the
+// path's .gitattributes (read from the index — base's — since the scratch
+// tree has none), core.autocrlf, an index entry that already holds CRLF
+// (stored as it is), core.fileMode=false (the entry's mode kept). When the
+// blob is not content itself, the write is refused (refuseStaged, naming
+// filePath relative to w.gitDir). Caller holds w.mu.
+func (w *Writer) stageJudged(loc repoLocs, env []string, index, idxPath, filePath string, content []byte) ([]byte, error) {
+	work := index + tempWorkSuffix
+	defer func() { _ = os.RemoveAll(work) }()
+	scratch := filepath.Join(work, filepath.FromSlash(idxPath))
+	if err := os.MkdirAll(filepath.Dir(scratch), 0o700); err != nil {
+		return nil, fmt.Errorf("prepare the scratch work tree: %w", err)
 	}
-	oid := strings.TrimSpace(string(out))
+	if err := writeFileAtomic(scratch, content, cfg.ConfDFileMode); err != nil {
+		return nil, fmt.Errorf("prepare the scratch work tree: %w", err)
+	}
+	if _, err := w.git(gitOpts{dir: work, env: env},
+		"--git-dir="+loc.absGitDir, "--work-tree="+work, "add", "--", idxPath); err != nil {
+		return nil, err
+	}
+	entry, err := w.indexEntries(env, filePath)
+	if err != nil {
+		return nil, fmt.Errorf("read the staged entry: %w", err)
+	}
+	oid := indexEntryOID(entry)
+	if oid == "" {
+		return nil, fmt.Errorf("the staged entry of %s is not one file: %q", idxPath, entry)
+	}
 	if oid == blobOID(loc.objectFormat, content) {
-		return oid, nil
+		return entry, nil
 	}
 	rel, err := filepath.Rel(w.gitDir, filePath)
 	if err != nil {
-		return "", fmt.Errorf("locate a staged file: %w", err)
+		return nil, fmt.Errorf("locate a staged file: %w", err)
 	}
-	return "", w.refuseStaged([]string{filepath.ToSlash(rel)})
+	return nil, w.refuseStaged([]string{filepath.ToSlash(rel)})
+}
+
+// refuseBeyondSymlink refuses idxPath (top-level-relative) when a
+// directory on the way to it is a symlink in the serving worktree under
+// top, as `git add` refuses a path beyond a symbolic link: staged from the
+// scratch work tree (stageJudged), where that directory is a real one, it
+// would replace the link in the commit with a directory.
+func refuseBeyondSymlink(top, idxPath string) error {
+	dir := top
+	parts := strings.Split(idxPath, "/")
+	for _, part := range parts[:len(parts)-1] {
+		dir = filepath.Join(dir, part)
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("check the path to %s: %w", idxPath, err)
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%s is beyond a symbolic link", idxPath)
+		}
+	}
+	return nil
 }
 
 // refuseIgnored refuses a new tenant file at idxPath (top-level-relative)
-// when .gitignore covers it, as `git add` refuses one: the blob is set in
-// the commit's index directly (gitCommitOnto), which no ignore rule stops.
+// when the serving worktree's .gitignore covers it, as `git add` there
+// refuses one: stageJudged adds from a scratch work tree, which holds no
+// .gitignore of the serving worktree's.
 func (w *Writer) refuseIgnored(loc repoLocs, idxPath string) error {
 	_, err := w.git(gitOpts{dir: loc.top, readOnly: true, okExit: []int{1}}, "check-ignore", "-q", "--", idxPath)
 	switch {

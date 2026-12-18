@@ -232,9 +232,9 @@ func TestLiteralPathspec_RefusalUnstagesOnlyTarget(t *testing.T) {
 	}
 }
 
-// commit_cas.go gitCommitOnto: `hash-object --path`, `update-index
-// --cacheinfo`, `ls-files -- <file>` and the index sync name the target
-// alone — none of them takes a pattern. The commit holds the target only,
+// commit_cas.go gitCommitOnto: the scratch-tree `add -- <file>`,
+// `ls-files -- <file>` and the index sync name the target alone — none of
+// them takes a pattern. The commit holds the target only,
 // the decoy's staged change stays staged, and the serving worktree gets the
 // target only once the commit is published.
 func TestLiteralPathspec_DirectWriteTouchesOnlyTarget(t *testing.T) {
