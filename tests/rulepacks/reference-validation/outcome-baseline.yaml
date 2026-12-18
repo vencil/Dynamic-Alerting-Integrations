@@ -10,8 +10,11 @@
 #
 # libraries.<file>.rules  — the candidate rules its engine is replayed with
 # cases                   — one per injected series: fault class, occurrence
-#                           in that class, variant, series; fired; first fire
-#                           offset (s) of each alert; must_detect hit / fn
+#                           in that class, variant, series; fired; per alert
+#                           name: first fire offset (s), firing stretches
+#                           (runs; resolved and fired again runs - 1 times)
+#                           and the longest stretch (s), read back on the 30s
+#                           grid; must_detect hit / fn
 # known_false_negatives   — every (library, fault class) with a must_detect
 #                           miss, and why the candidate does not catch it
 # inert_alerts            — candidate alerts that fire in no library of their
@@ -20,99 +23,99 @@ libraries:
   db2-reference-n2.yaml:
     rules: candidate-db2.rules.yaml
     cases:
-    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}, status: hit}
-    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}, status: hit}
-    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}, status: hit}
-    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}, status: hit}
-    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}, status: hit}
-    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}, status: hit}
-    - {fault_class: etl-sort-overflow, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: 1380}, status: hit}
-    - {fault_class: etl-sort-overflow, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: 1380}, status: hit}
-    - {fault_class: etl-sort-overflow, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: 1380}, status: hit}
-    - {fault_class: etl-sort-overflow, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: 1380}, status: hit}
-    - {fault_class: etl-sort-overflow, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: 1380}, status: hit}
-    - {fault_class: etl-sort-overflow, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: 1380}, status: hit}
+    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: bufferpool-thrash-fullscan, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: etl-sort-overflow, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: {first: 1380, runs: 1, longest: 3420}}, status: hit}
+    - {fault_class: etl-sort-overflow, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: {first: 1380, runs: 1, longest: 3420}}, status: hit}
+    - {fault_class: etl-sort-overflow, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: {first: 1380, runs: 1, longest: 3420}}, status: hit}
+    - {fault_class: etl-sort-overflow, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: {first: 1380, runs: 1, longest: 3420}}, status: hit}
+    - {fault_class: etl-sort-overflow, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: {first: 1380, runs: 1, longest: 3420}}, status: hit}
+    - {fault_class: etl-sort-overflow, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2HighSortOverflow: {first: 1380, runs: 1, longest: 3420}}, status: hit}
     - {fault_class: exporter-staleness-connection-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: exporter-staleness-connection-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: exporter-staleness-connection-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: exporter-staleness-connection-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: exporter-staleness-connection-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: exporter-staleness-connection-leak, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 720}, status: hit}
-    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 720}, status: hit}
-    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 720}, status: hit}
-    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 720}, status: hit}
-    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 720}, status: hit}
-    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 720}, status: hit}
-    - {fault_class: instance-crash-recovery, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: instance-crash-recovery, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: instance-crash-recovery, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: instance-crash-recovery, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: instance-crash-recovery, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: instance-crash-recovery, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2DatabaseDown: 390}}
-    - {fault_class: long-txn-log-fill, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 5460}, status: hit}
-    - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 5610}, status: hit}
-    - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 5520}, status: hit}
-    - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 5430}, status: hit}
-    - {fault_class: long-txn-log-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 5550}, status: hit}
-    - {fault_class: long-txn-log-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLogUsage: 5460}}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 450}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 450}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 450}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 450}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 450}, status: hit}
-    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: 450}}
-    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}}
-    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}}
-    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}}
-    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}}
-    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}}
-    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2LowBufferpoolHitRatio: 990}}
+    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 720, runs: 1, longest: 1200}}, status: hit}
+    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 720, runs: 1, longest: 1200}}, status: hit}
+    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 720, runs: 1, longest: 1200}}, status: hit}
+    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 720, runs: 1, longest: 1200}}, status: hit}
+    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 720, runs: 1, longest: 1200}}, status: hit}
+    - {fault_class: hot-row-lock-contention, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 720, runs: 1, longest: 1200}}, status: hit}
+    - {fault_class: instance-crash-recovery, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 870}}, status: hit}
+    - {fault_class: instance-crash-recovery, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 870}}, status: hit}
+    - {fault_class: instance-crash-recovery, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 870}}, status: hit}
+    - {fault_class: instance-crash-recovery, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 870}}, status: hit}
+    - {fault_class: instance-crash-recovery, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 870}}, status: hit}
+    - {fault_class: instance-crash-recovery, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 90}}}
+    - {fault_class: long-txn-log-fill, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5460, runs: 1, longest: 15180}}, status: hit}
+    - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5610, runs: 1, longest: 15030}}, status: hit}
+    - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5520, runs: 1, longest: 15030}}, status: hit}
+    - {fault_class: long-txn-log-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5430, runs: 1, longest: 14970}}, status: hit}
+    - {fault_class: long-txn-log-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 5550, runs: 1, longest: 15030}}, status: hit}
+    - {fault_class: long-txn-log-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLogUsage: {first: 5460, runs: 2, longest: 2190}}}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}, status: hit}
+    - {fault_class: month-end-deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: {first: 450, runs: 1, longest: 1320}}}
+    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
+    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
+    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
+    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
+    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
+    - {fault_class: reorg-maintenance-blip, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 990, runs: 1, longest: 390}}}
   db2-reference.yaml:
     rules: candidate-db2.rules.yaml
     cases:
-    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 900}, status: hit}
-    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 900}, status: hit}
-    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 900}, status: hit}
-    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 900}, status: hit}
-    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: 900}, status: hit}
-    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2LowBufferpoolHitRatio: 900}}
-    - {fault_class: connection-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighConnections: 1260}, status: hit}
-    - {fault_class: connection-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighConnections: 1260}, status: hit}
-    - {fault_class: connection-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighConnections: 1260}, status: hit}
-    - {fault_class: connection-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighConnections: 1290}, status: hit}
-    - {fault_class: connection-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighConnections: 1260}, status: hit}
-    - {fault_class: connection-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighConnections: 1260}}
-    - {fault_class: database-down, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: database-down, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: database-down, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: database-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: database-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: 390}, status: hit}
-    - {fault_class: database-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2DatabaseDown: 390}}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 300}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 270}, status: fn, fn_reason: fired_outside_window}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 300}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 300}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: 330}, status: hit}
-    - {fault_class: deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: 300}}
-    - {fault_class: lock-wait-burst, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 690}, status: hit}
-    - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 690}, status: hit}
-    - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 690}, status: hit}
-    - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 690}, status: hit}
-    - {fault_class: lock-wait-burst, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 690}, status: hit}
-    - {fault_class: lock-wait-burst, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: 690}, status: hit}
-    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2HighSortOverflow: 2670}}
-    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2HighSortOverflow: 2700}}
-    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2HighSortOverflow: 2700}}
-    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2HighSortOverflow: 2670}}
-    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2HighSortOverflow: 2670}}
-    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighSortOverflow: 2670}}
-    - {fault_class: transaction-log-full, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 1050}, status: hit}
-    - {fault_class: transaction-log-full, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 1020}, status: hit}
-    - {fault_class: transaction-log-full, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 1050}, status: hit}
-    - {fault_class: transaction-log-full, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 1050}, status: hit}
-    - {fault_class: transaction-log-full, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: 1020}, status: hit}
-    - {fault_class: transaction-log-full, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLogUsage: 1050}}
+    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 900, runs: 1, longest: 5130}}, status: hit}
+    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 900, runs: 1, longest: 5130}}, status: hit}
+    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 900, runs: 1, longest: 5130}}, status: hit}
+    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 900, runs: 1, longest: 5130}}, status: hit}
+    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 900, runs: 1, longest: 5130}}, status: hit}
+    - {fault_class: bufferpool-hit-ratio-collapse, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2LowBufferpoolHitRatio: {first: 900, runs: 1, longest: 5130}}}
+    - {fault_class: connection-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighConnections: {first: 1260, runs: 1, longest: 6780}}, status: hit}
+    - {fault_class: connection-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighConnections: {first: 1260, runs: 1, longest: 6720}}, status: hit}
+    - {fault_class: connection-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighConnections: {first: 1260, runs: 1, longest: 6750}}, status: hit}
+    - {fault_class: connection-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighConnections: {first: 1290, runs: 1, longest: 6690}}, status: hit}
+    - {fault_class: connection-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighConnections: {first: 1260, runs: 1, longest: 6810}}, status: hit}
+    - {fault_class: connection-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighConnections: {first: 1260, runs: 2, longest: 1590}}}
+    - {fault_class: database-down, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
+    - {fault_class: database-down, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
+    - {fault_class: database-down, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
+    - {fault_class: database-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
+    - {fault_class: database-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 1170}}, status: hit}
+    - {fault_class: database-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2DatabaseDown: {first: 390, runs: 1, longest: 90}}}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2280}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 270, runs: 1, longest: 2310}}, status: fn, fn_reason: fired_outside_window}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2280}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2340}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighDeadlockRate: {first: 330, runs: 1, longest: 2280}}, status: hit}
+    - {fault_class: deadlock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighDeadlockRate: {first: 300, runs: 1, longest: 2280}}}
+    - {fault_class: lock-wait-burst, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: lock-wait-burst, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: lock-wait-burst, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: lock-wait-burst, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {DB2HighLockWaitTime: {first: 690, runs: 1, longest: 3390}}, status: hit}
+    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2HighSortOverflow: {first: 2670, runs: 1, longest: 21330}}}
+    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2HighSortOverflow: {first: 2700, runs: 1, longest: 21270}}}
+    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2HighSortOverflow: {first: 2700, runs: 1, longest: 21300}}}
+    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2HighSortOverflow: {first: 2670, runs: 1, longest: 21330}}}
+    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2HighSortOverflow: {first: 2670, runs: 1, longest: 21360}}}
+    - {fault_class: sort-overflow-pressure, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighSortOverflow: {first: 2670, runs: 1, longest: 21330}}}
+    - {fault_class: transaction-log-full, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 1050, runs: 1, longest: 2550}}, status: hit}
+    - {fault_class: transaction-log-full, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 1020, runs: 1, longest: 2580}}, status: hit}
+    - {fault_class: transaction-log-full, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 1050, runs: 1, longest: 2550}}, status: hit}
+    - {fault_class: transaction-log-full, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 1050, runs: 1, longest: 2550}}, status: hit}
+    - {fault_class: transaction-log-full, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {DB2HighLogUsage: {first: 1020, runs: 1, longest: 2580}}, status: hit}
+    - {fault_class: transaction-log-full, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLogUsage: {first: 1050, runs: 1, longest: 120}}}
   k8s-linux-reference.yaml:
     rules: candidate-k8s.rules.yaml
     cases:
@@ -128,63 +131,63 @@ libraries:
     - {fault_class: cadvisor-scrape-stale, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: cadvisor-scrape-stale, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: cadvisor-scrape-stale, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: 630}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: 630}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: 630}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: 630}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: 630}, status: hit}
-    - {fault_class: container-cpu-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighCPU: 660}}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: 1590}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: 1590}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: 1620}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: 1620}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: 1590}, status: hit}
-    - {fault_class: container-memory-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighMemory: 1590}}
-    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: 1350}, status: hit}
-    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: 1350}, status: hit}
-    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: 1350}, status: hit}
-    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: 1350}, status: hit}
-    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: 1350}, status: hit}
-    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerCPUThrottled: 1350}}
-    - {fault_class: node-notready, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
-    - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
-    - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
-    - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeNotReady: 480}, status: hit}
-    - {fault_class: node-notready, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighCPU: {first: 630, runs: 1, longest: 3510}}, status: hit}
+    - {fault_class: container-cpu-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighCPU: {first: 660, runs: 1, longest: 150}}}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3270}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3270}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1620, runs: 1, longest: 3240}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1620, runs: 1, longest: 3240}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3270}}, status: hit}
+    - {fault_class: container-memory-saturation, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerHighMemory: {first: 1590, runs: 1, longest: 3360}}}
+    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
+    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
+    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
+    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
+    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}, status: hit}
+    - {fault_class: cpu-cfs-throttling, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {PodContainerCPUThrottled: {first: 1350, runs: 1, longest: 1830}}}
+    - {fault_class: node-notready, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {NodeNotReady: {first: 480, runs: 1, longest: 1080}}, status: hit}
+    - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {NodeNotReady: {first: 480, runs: 1, longest: 1080}}, status: hit}
+    - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {NodeNotReady: {first: 480, runs: 1, longest: 1080}}, status: hit}
+    - {fault_class: node-notready, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeNotReady: {first: 480, runs: 1, longest: 1080}}, status: hit}
+    - {fault_class: node-notready, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1260, runs: 1, longest: 1110}}, status: hit}
     - {fault_class: node-notready, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
-    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
-    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
-    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1260}, status: hit}
-    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: 1230}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1260, runs: 1, longest: 1950}}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1260, runs: 1, longest: 1950}}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1260, runs: 1, longest: 1950}}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1260, runs: 1, longest: 1950}}, status: hit}
+    - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1230, runs: 1, longest: 2310}}, status: hit}
     - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 450}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: 450}}
-    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
-    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
-    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
-    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
-    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 330}, status: hit}
-    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: 330}}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: 3450}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}}
+    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
+    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
+    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
+    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
+    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 60}}, status: hit}
+    - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 60}}}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 450}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 450}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 450}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 450}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 450}}, status: hit}
     - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
   negative-db2.yaml:
     rules: candidate-db2.rules.yaml
     cases:
-    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: 750}}
-    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: 750}}
-    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: 750}}
-    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: 750}}
-    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: 750}}
-    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLockWaitTime: 750}}
+    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: {first: 750, runs: 1, longest: 180}}}
+    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: {first: 750, runs: 1, longest: 180}}}
+    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: {first: 750, runs: 1, longest: 180}}}
+    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: {first: 750, runs: 1, longest: 180}}}
+    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2HighLockWaitTime: {first: 750, runs: 1, longest: 180}}}
+    - {fault_class: batch-lock-wait-transient, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighLockWaitTime: {first: 750, runs: 1, longest: 120}}}
     - {fault_class: benign-occasional-deadlock, occurrence: 0, variant: base, series: null, expects: informational, fired: false, alerts: {}}
     - {fault_class: benign-occasional-deadlock, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: false, alerts: {}}
     - {fault_class: benign-occasional-deadlock, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: false, alerts: {}}
@@ -203,12 +206,12 @@ libraries:
     - {fault_class: healthy-bufferpool-hit-ratio, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: false, alerts: {}}
     - {fault_class: healthy-bufferpool-hit-ratio, occurrence: 0, variant: noise, series: null, expects: informational, fired: false, alerts: {}}
     - {fault_class: healthy-bufferpool-hit-ratio, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2HighConnections: 2040}}
-    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2HighConnections: 2100}}
-    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2HighConnections: 2070}}
-    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2HighConnections: 2160}}
-    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2HighConnections: 2010}}
-    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighConnections: 2040}}
+    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: base, series: null, expects: informational, fired: true, alerts: {DB2HighConnections: {first: 2040, runs: 1, longest: 18420}}}
+    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: true, alerts: {DB2HighConnections: {first: 2100, runs: 1, longest: 18210}}}
+    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: true, alerts: {DB2HighConnections: {first: 2070, runs: 1, longest: 18360}}}
+    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: true, alerts: {DB2HighConnections: {first: 2160, runs: 1, longest: 18270}}}
+    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: noise, series: null, expects: informational, fired: true, alerts: {DB2HighConnections: {first: 2010, runs: 1, longest: 18300}}}
+    - {fault_class: peak-hour-connections-busy, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {DB2HighConnections: {first: 2040, runs: 2, longest: 2010}}}
     - {fault_class: planned-reorg-log-usage, occurrence: 0, variant: base, series: null, expects: informational, fired: false, alerts: {}}
     - {fault_class: planned-reorg-log-usage, occurrence: 0, variant: fanout, series: f01, expects: informational, fired: false, alerts: {}}
     - {fault_class: planned-reorg-log-usage, occurrence: 0, variant: fanout, series: f02, expects: informational, fired: false, alerts: {}}
@@ -281,48 +284,48 @@ libraries:
     - {fault_class: deploy-restart-blip, occurrence: 0, variant: fanout, series: f03, expects: informational, fired: false, alerts: {}}
     - {fault_class: deploy-restart-blip, occurrence: 0, variant: noise, series: null, expects: informational, fired: false, alerts: {}}
     - {fault_class: deploy-restart-blip, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: 1950}, status: hit}
-    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: 1980}, status: hit}
-    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: 1980}, status: hit}
-    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: 1980}, status: hit}
-    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: 1980}, status: hit}
+    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: {first: 1950, runs: 1, longest: 600}}, status: hit}
+    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: {first: 1980, runs: 1, longest: 540}}, status: hit}
+    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: {first: 1980, runs: 1, longest: 540}}, status: hit}
+    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: {first: 1980, runs: 1, longest: 570}}, status: hit}
+    - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighActiveSessions: {first: 1980, runs: 1, longest: 570}}, status: hit}
     - {fault_class: exporter-staleness-session-leak, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: instance-down, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleDatabaseDown: 390}}
+    - {fault_class: instance-down, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 90}}}
     - {fault_class: pga-runaway-query, occurrence: 0, variant: base, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-runaway-query, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-runaway-query, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-runaway-query, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-runaway-query, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-runaway-query, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
-    - {fault_class: pq-process-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 211710}, status: hit}
-    - {fault_class: pq-process-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 212550}, status: hit}
-    - {fault_class: pq-process-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 213600}, status: hit}
-    - {fault_class: pq-process-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 213210}, status: hit}
-    - {fault_class: pq-process-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 213480}, status: hit}
-    - {fault_class: pq-process-leak, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighProcessCount: 211710}}
-    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 1560}, status: hit}
-    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 1560}, status: hit}
-    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 1560}, status: hit}
-    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 1560}, status: hit}
-    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 1560}, status: hit}
-    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighSessionUtilization: 1560}}
-    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 1050}, status: hit}
-    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 1020}, status: hit}
-    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 1050}, status: hit}
-    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 1050}, status: hit}
-    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 1050}, status: hit}
-    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 1050}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13260}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13620}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13170}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13710}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13620}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleTablespaceAlmostFull: 13260}}
+    - {fault_class: pq-process-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 211710, runs: 1, longest: 139080}}, status: hit}
+    - {fault_class: pq-process-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 212550, runs: 5, longest: 133110}}, status: hit}
+    - {fault_class: pq-process-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 213600, runs: 4, longest: 133740}}, status: hit}
+    - {fault_class: pq-process-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 213210, runs: 4, longest: 133380}}, status: hit}
+    - {fault_class: pq-process-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 213480, runs: 4, longest: 133290}}, status: hit}
+    - {fault_class: pq-process-leak, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighProcessCount: {first: 211710, runs: 2, longest: 47940}}}
+    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 1560, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 1560, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 1560, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 1560, runs: 1, longest: 2880}}, status: hit}
+    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 1560, runs: 1, longest: 2850}}, status: hit}
+    - {fault_class: session-limit-exhaustion, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighSessionUtilization: {first: 1560, runs: 1, longest: 90}}}
+    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 1050, runs: 1, longest: 5550}}, status: hit}
+    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 1020, runs: 1, longest: 5580}}, status: hit}
+    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 1050, runs: 1, longest: 5550}}, status: hit}
+    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 1050, runs: 1, longest: 5550}}, status: hit}
+    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 1050, runs: 1, longest: 5550}}, status: hit}
+    - {fault_class: storage-latency-wait-surge, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 1050, runs: 1, longest: 5550}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13260, runs: 1, longest: 31980}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13620, runs: 1, longest: 31350}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13170, runs: 3, longest: 30960}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13710, runs: 1, longest: 31230}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13620, runs: 1, longest: 31260}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13260, runs: 2, longest: 8790}}}
   oracle-reference.yaml:
     rules: candidate-oracle.rules.yaml
     cases:
@@ -332,48 +335,48 @@ libraries:
     - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
-    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
-    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
-    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
-    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: 720}, status: hit}
-    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighWaitTime: 720}}
-    - {fault_class: hard-parse-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: 1080}, status: hit}
-    - {fault_class: hard-parse-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: 1080}, status: hit}
-    - {fault_class: hard-parse-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: 1080}, status: hit}
-    - {fault_class: hard-parse-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: 1080}, status: hit}
-    - {fault_class: hard-parse-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: 1080}, status: hit}
-    - {fault_class: hard-parse-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighHardParseTime: 1080}}
-    - {fault_class: instance-down, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: 390}, status: hit}
-    - {fault_class: instance-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleDatabaseDown: 390}}
-    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 990}, status: hit}
-    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 960}, status: hit}
-    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 990}, status: hit}
-    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 990}, status: hit}
-    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 990}, status: hit}
-    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: 990}, status: hit}
+    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
+    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
+    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
+    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
+    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
+    - {fault_class: enqueue-lock-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}}
+    - {fault_class: hard-parse-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: {first: 1080, runs: 1, longest: 2400}}, status: hit}
+    - {fault_class: hard-parse-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: {first: 1080, runs: 1, longest: 2400}}, status: hit}
+    - {fault_class: hard-parse-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: {first: 1080, runs: 1, longest: 2400}}, status: hit}
+    - {fault_class: hard-parse-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: {first: 1080, runs: 1, longest: 2400}}, status: hit}
+    - {fault_class: hard-parse-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighHardParseTime: {first: 1080, runs: 1, longest: 2400}}, status: hit}
+    - {fault_class: hard-parse-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleHighHardParseTime: {first: 1080, runs: 1, longest: 2400}}}
+    - {fault_class: instance-down, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 1470}}, status: hit}
+    - {fault_class: instance-down, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleDatabaseDown: {first: 390, runs: 1, longest: 90}}}
+    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 990, runs: 1, longest: 3150}}, status: hit}
+    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 960, runs: 1, longest: 3180}}, status: hit}
+    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 990, runs: 1, longest: 3150}}, status: hit}
+    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 990, runs: 1, longest: 3150}}, status: hit}
+    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 990, runs: 1, longest: 3150}}, status: hit}
+    - {fault_class: parallel-process-exhaustion, occurrence: 0, variant: oscillation, series: null, expects: must_detect, fired: true, alerts: {OracleHighProcessCount: {first: 990, runs: 6, longest: 360}}, status: hit}
     - {fault_class: pga-bloat-exporter-starved, occurrence: 0, variant: base, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-bloat-exporter-starved, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-bloat-exporter-starved, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-bloat-exporter-starved, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-bloat-exporter-starved, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: pga-bloat-exporter-starved, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: session-pool-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 3120}, status: hit}
-    - {fault_class: session-pool-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 3120}, status: hit}
-    - {fault_class: session-pool-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 3120}, status: hit}
-    - {fault_class: session-pool-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 3120}, status: hit}
-    - {fault_class: session-pool-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: 3120}, status: hit}
+    - {fault_class: session-pool-leak, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 3120, runs: 1, longest: 3660}}, status: hit}
+    - {fault_class: session-pool-leak, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 3120, runs: 1, longest: 3690}}, status: hit}
+    - {fault_class: session-pool-leak, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 3120, runs: 1, longest: 3660}}, status: hit}
+    - {fault_class: session-pool-leak, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 3120, runs: 1, longest: 3690}}, status: hit}
+    - {fault_class: session-pool-leak, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighSessionUtilization: {first: 3120, runs: 1, longest: 3690}}, status: hit}
     - {fault_class: session-pool-leak, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13260}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13230}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13380}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13320}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: 13260}, status: hit}
-    - {fault_class: tablespace-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleTablespaceAlmostFull: 13260}}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13260, runs: 1, longest: 24780}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13230, runs: 1, longest: 24840}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13380, runs: 1, longest: 24570}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13320, runs: 1, longest: 24540}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13260, runs: 1, longest: 24720}}, status: hit}
+    - {fault_class: tablespace-fill, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {OracleTablespaceAlmostFull: {first: 13260, runs: 2, longest: 8790}}}
 known_false_negatives:
 - library: db2-reference-n2.yaml
   fault_class: exporter-staleness-connection-leak

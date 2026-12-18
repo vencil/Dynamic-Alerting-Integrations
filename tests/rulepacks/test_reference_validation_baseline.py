@@ -6,17 +6,28 @@ it (``inject_waveform.py``, seed 1); must_detect cases are scored
 (``waveform_score.py``). ``outcome-baseline.yaml`` records the outcome of
 every injected series:
 
-* whether anything fired, which alerts, and each one's first fire offset;
+* whether anything fired, which alerts, and for each alert name: its first
+  fire offset (``first``), how many separate firing stretches it has
+  (``runs``: resolved and fired again ``runs - 1`` times) and the longest
+  stretch in seconds (``longest``);
 * for must_detect series, hit or false negative (and why).
 
 Any difference from the record is red — a new or vanished alert, a fire
-earlier or later, a case healed or broken — and the message names each case.
-A catch rate cannot do this: it is diluted as cases are added and says
-nothing about which case changed.
+earlier or later, an alert that starts or stops resolving between fires, a
+stretch that gets longer or shorter, a case healed or broken — and the
+message names each case. A catch rate cannot do this: it is diluted as cases
+are added and says nothing about which case changed.
 
-Not recorded, so not compared: when an alert resolves or fires again after
-its first fire, its labels, and how many instances of one alert name a series
-raises (only the earliest fire of each name).
+The stretches are read back on the injection grid (30s, ``_waveform_lib.STEP``):
+a stretch runs from its first firing sample to its last plus one step, and two
+stretches are separate when at least one sample between them is not firing.
+Every candidate group evaluates on that same 30s (asserted below), so a
+resolve lasting one evaluation is seen. An alert name raised by several
+instances of one series counts the union of their stretches.
+
+Not recorded, so not compared: an alert's labels, how many instances of one
+alert name a series raises, and when each stretch starts and ends past the
+first fire.
 
 Alongside the outcomes the record declares what is known and why:
 
@@ -102,6 +113,20 @@ def test_the_candidates_have_no_recording_rules():
         assert records == [], f"{rules}: {records}"
 
 
+def test_the_candidates_evaluate_on_the_readback_grid():
+    """Why a one-evaluation resolve shows as two stretches: the candidates are
+    evaluated every 30s and read back every 30s. A group on another interval
+    would hide short resolves (slower) or split stretches on grid jitter."""
+    sys.path.insert(0, str(_TOOLS))
+    try:
+        import _waveform_lib as wf
+    finally:
+        sys.path.remove(str(_TOOLS))
+    for rules in sorted({lib["rules"] for lib in _baseline()["libraries"].values()}):
+        intervals = {g["name"]: g.get("interval") for g in _load(_DIR / rules)["groups"]}
+        assert set(intervals.values()) == {f"{wf.STEP}s"}, f"{rules}: {intervals}"
+
+
 def test_the_record_is_in_the_form_the_test_writes():
     """A hand edit that reflows the file would make the next regenerated
     diff unreadable; what the test writes is the only form."""
@@ -133,11 +158,21 @@ def test_the_record_compared_with_itself_differs_nowhere():
     assert _declared(record, libs) == []
 
 
+def _each_alert(c, field, delta):
+    for a in c["alerts"].values():
+        a[field] += delta
+
+
 @pytest.mark.parametrize("change, word", [
-    (lambda c: c["alerts"].update({n: t + 30 for n, t in c["alerts"].items()}), "slower"),
-    (lambda c: c["alerts"].update({n: t - 30 for n, t in c["alerts"].items()}), "faster"),
+    (lambda c: _each_alert(c, "first", 30), "slower"),
+    (lambda c: _each_alert(c, "first", -30), "faster"),
+    (lambda c: _each_alert(c, "runs", 1), "fires again more"),
+    (lambda c: _each_alert(c, "runs", -1), "fires again less"),
+    (lambda c: _each_alert(c, "longest", 30), "longest stretch"),
+    (lambda c: _each_alert(c, "longest", -30), "longest stretch"),
     (lambda c: c["alerts"].clear(), "vanished"),
-    (lambda c: c["alerts"].update({"SomethingElse": 60}), "new"),
+    (lambda c: c["alerts"].update({"SomethingElse": {"first": 60, "runs": 1, "longest": 30}}),
+     "new"),
     (lambda c: c.update(status="fn", fn_reason="no_fire"), "broken"),
     (lambda c: c.update(status="indeterminate"), "broken"),
 ])
@@ -195,7 +230,7 @@ def test_a_miss_without_a_reason_and_a_stale_inert_entry_are_named():
 
 def test_an_alert_that_stops_firing_everywhere_must_be_declared_inert():
     record = _baseline()
-    libs = {lib: [dict(c, alerts={n: t for n, t in c["alerts"].items()
+    libs = {lib: [dict(c, alerts={n: a for n, a in c["alerts"].items()
                                   if n != "DB2HighDeadlockRate"}) for c in v["cases"]]
             for lib, v in record["libraries"].items()}
     assert any("DB2HighDeadlockRate: fires in no library" in ln
@@ -224,6 +259,19 @@ def _run_library(name: str, rules: str, tmp: Path) -> "tuple[dict, dict | None]"
     return report, json.loads(proc.stdout)
 
 
+def _summary(runs: "list[list[int]]") -> dict:
+    """The firing stretches of one alert name, its instances' merged:
+    first fire, how many stretches, the longest (seconds)."""
+    merged: "list[list[int]]" = []
+    for start, end in sorted(runs):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return {"first": merged[0][0], "runs": len(merged),
+            "longest": max(end - start for start, end in merged)}
+
+
 def _case_key(rec: dict, occurrence: "dict[int, int]") -> tuple:
     return (rec["fault_class"], occurrence[rec["signature_index"]], rec["variant"],
             rec.get("series"))
@@ -243,13 +291,12 @@ def _outcomes(report: dict, score: "dict | None") -> "list[dict]":
     out = []
     for rec in report["records"]:
         key = _case_key(rec, occurrence)
-        first: "dict[str, int]" = {}
+        stretches: "dict[str, list[list[int]]]" = {}
         for alert in rec["alerts"]:
-            name = alert["alertname"]
-            first[name] = min(first.get(name, alert["fire_offset_s"]), alert["fire_offset_s"])
+            stretches.setdefault(alert["alertname"], []).extend(alert["firing_runs"])
         entry = {"fault_class": key[0], "occurrence": key[1], "variant": key[2],
                  "series": key[3], "expects": rec["expects"], "fired": bool(rec["fired"]),
-                 "alerts": dict(sorted(first.items()))}
+                 "alerts": {name: _summary(runs) for name, runs in sorted(stretches.items())}}
         if rec["expects"] == "must_detect":
             case = scored.get(key)
             assert case is not None, f"no score for must_detect case {key}"
@@ -282,14 +329,22 @@ def _differences(library: str, was: "list[dict]", now: "list[dict]") -> "list[st
         elif a.get("fn_reason") != b.get("fn_reason"):
             lines.append(f"{library} {k}: miss reason {a.get('fn_reason')} → {b.get('fn_reason')}")
         for name in sorted(a["alerts"].keys() - b["alerts"].keys()):
-            lines.append(f"{library} {k}: {name} vanished (fired at {a['alerts'][name]}s)")
+            lines.append(f"{library} {k}: {name} vanished "
+                         f"(fired at {a['alerts'][name]['first']}s)")
         for name in sorted(b["alerts"].keys() - a["alerts"].keys()):
-            lines.append(f"{library} {k}: {name} new (fires at {b['alerts'][name]}s)")
+            lines.append(f"{library} {k}: {name} new (fires at {b['alerts'][name]['first']}s)")
         for name in sorted(a["alerts"].keys() & b["alerts"].keys()):
-            if a["alerts"][name] != b["alerts"][name]:
-                word = "slower" if b["alerts"][name] > a["alerts"][name] else "faster"
-                lines.append(f"{library} {k}: {name} {word} "
-                             f"({a['alerts'][name]}s → {b['alerts'][name]}s)")
+            x, y = a["alerts"][name], b["alerts"][name]
+            if x["first"] != y["first"]:
+                word = "slower" if y["first"] > x["first"] else "faster"
+                lines.append(f"{library} {k}: {name} {word} ({x['first']}s → {y['first']}s)")
+            if x["runs"] != y["runs"]:
+                word = "more" if y["runs"] > x["runs"] else "less"
+                lines.append(f"{library} {k}: {name} fires again {word} often "
+                             f"({x['runs']} → {y['runs']} firing stretches)")
+            if x["longest"] != y["longest"]:
+                lines.append(f"{library} {k}: {name} longest stretch "
+                             f"{x['longest']}s → {y['longest']}s")
         if a["fired"] != b["fired"] or a["expects"] != b["expects"]:
             lines.append(f"{library} {k}: fired/expects {a['fired']}/{a['expects']} → "
                          f"{b['fired']}/{b['expects']}")

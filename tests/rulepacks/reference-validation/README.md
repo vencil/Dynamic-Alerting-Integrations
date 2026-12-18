@@ -91,9 +91,18 @@ candidate 的 `for:` / severity / raw-metric selector 與出貨 pack **逐條鎖
 每支 PR 都跑：CI 的 Lint Rule Packs job 把下列每個函式庫注入 vmsingle、以該引擎的
 candidate 重播、評分，逐筆與 [`outcome-baseline.yaml`](outcome-baseline.yaml) 比對
 （[`test_reference_validation_baseline.py`](../test_reference_validation_baseline.py)，
-#1182）。紀錄的是每條注入序列的結果：有沒有響、響了哪些告警、各自第一次開火的時間、
-must_detect 是命中還是漏接——任何一筆不同都紅，訊息點名是哪一筆、怎麼變的（新的、
-消失、提早、延後、痊癒、壞掉）。每個漏接與每條在本引擎所有函式庫都不響的 candidate
+#1182）。紀錄的是每條注入序列的結果：有沒有響、響了哪些告警；每個告警名稱記三個數
+——第一次開火的時間（`first`）、分成幾段響（`runs`，即解除後又重響 `runs - 1` 次）、
+最長一段響了幾秒（`longest`）；以及 must_detect 是命中還是漏接——任何一筆不同都紅，
+訊息點名是哪一筆、怎麼變的（新的、消失、提早、延後、重響變多或變少、最長一段變長或
+變短、痊癒、壞掉）。
+
+「一段」以讀回網格（30 秒）切：從第一個 firing 樣本到最後一個樣本再加 30 秒；兩段
+之間至少有一個樣本不在 firing 才算分開。candidate 每個 group 都以 30 秒評估（測試
+斷言這一點），所以只解除一次評估也看得到。同一條 series 有多個同名告警實例時，取各
+實例響鈴區間的聯集。例：k8s 的 `slow-leak-oomkill-cycle`，`ContainerCrashLoop` 記
+`{first: 3450, runs: 3, longest: 450}`——每輪響 450 秒就解除，下一次重啟再響
+（[#4900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4900)）。每個漏接與每條在本引擎所有函式庫都不響的 candidate
 告警，都要在同一檔寫明原因（`known_false_negatives`／`inert_alerts`）；原因不再成立
 的條目也紅。
 
