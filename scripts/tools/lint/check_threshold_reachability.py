@@ -791,7 +791,8 @@ _DEFAULTS_FACE_MODULES = frozenset({
 # the shape safe (a refusal at its input boundary, a projection, a read), not a
 # judgement — tests/lint/test_check_threshold_reachability.py pins that. An
 # entry whose module no longer matches the census, or became a face, covers
-# nothing and is reported STALE-EXEMPTION.
+# nothing and is reported STALE-EXEMPTION. An entry whose module was deleted is
+# never scanned here; check_lint_exemptions.py fails it (path not tracked).
 _CENSUS_REL = _DEFAULTS_CENSUS_ROOT.relative_to(PROJECT_ROOT).as_posix()
 
 

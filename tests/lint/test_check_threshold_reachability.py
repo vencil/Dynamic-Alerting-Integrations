@@ -670,6 +670,17 @@ def test_without_its_entry_the_exempt_writer_is_uncovered(tmp_path, monkeypatch)
     assert [e for e in errors if "UNCOVERED-DEFAULTS-WRITER" in e], errors
 
 
+def test_an_unreadable_exemption_file_is_a_caller_error(tmp_path, monkeypatch, capsys):
+    """A broken lint-exemptions.toml is rc 2 and named, not a "crashed" check."""
+    (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
+    monkeypatch.setattr(gate, "run_check", lambda: gate._report_defaults_writer_census(
+        [], exemptions=gate.LintExemptions("threshold-reachability", scope="full",
+                                           whole_file=True, root=tmp_path)))
+    assert gate.main(["--ci"]) == 2
+    err = capsys.readouterr().err
+    assert "lint-exemptions.toml" in err and "crashed" not in err, err
+
+
 def test_live_census_uses_every_entry_and_each_is_in_scope():
     """Every live entry excuses a real census hit (none stale), on a census path."""
     ex = gate.census_exemptions()
