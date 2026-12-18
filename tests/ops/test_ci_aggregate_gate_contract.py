@@ -1614,10 +1614,12 @@ def _at_top_level(script: str, position: int) -> bool:
 
     Counts unquoted and double-quoted `(`/`)` (a `$(` opens inside double
     quotes too); single quotes hide everything. ⚠️ A `case` pattern's bare
-    `)` drives the count below zero, which is read as NOT top level — the
-    exemption is refused, never granted, when the count is unsure.
+    `)` drives the count below zero, and once it has been below zero the
+    count is unsure for good — a later `$(` would bring it back to zero
+    inside a command substitution. Unsure is read as NOT top level: the
+    exemption is refused, never granted.
     """
-    depth, quote, backquote = 0, "", False
+    depth, quote, backquote, unsure = 0, "", False, False
     for index, char in enumerate(script[:position]):
         escaped = index > 0 and script[index - 1] == "\\"
         if quote == "'":
@@ -1636,7 +1638,8 @@ def _at_top_level(script: str, position: int) -> bool:
             depth += 1
         elif char == ")":
             depth -= 1
-    return depth == 0 and not backquote and not quote
+            unsure = unsure or depth < 0
+    return depth == 0 and not backquote and not quote and not unsure
 
 
 def _leg_swallow_problems(script: str, label: str) -> list[str]:
@@ -2181,6 +2184,8 @@ _LEG_SWALLOW_SAMPLES = (
     ("x=`false || true\nexit 1`\n", True, "exit inside backquotes"),
     ("case $a in\n  b) false || true\n  exit 1;;\nesac\n", True,
      "unsure nesting refuses (case pattern)"),
+    ("case x in\n  x) echo $(false || true\nexit 1\n);;\nesac\necho done\n",
+     True, "a `$(` after a case `)` must not read as back to top level"),
     ("if x; then\n  cat log || true\n  exit 1\nfi\n", False,
      "an `if` branch is the same shell"),
     ("echo '(' ; cat log || true\nexit 1\n", False, "quoted paren ignored"),
