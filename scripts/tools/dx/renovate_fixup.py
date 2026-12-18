@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finish a Renovate third-party image PR: write the follow-on edits it cannot (#3799).
+"""Finish a Renovate third-party image or Prometheus PR: write the follow-on edits it cannot (#3799).
 
 Renovate's "third-party container images" group PR bumps the deploy refs
 (helm/, k8s/, the nightly scan matrix) and the da-read go.mod requires. Several
@@ -21,13 +21,20 @@ until someone writes them by hand (#3713 was the last instance):
   4. docs/assets/platform-data.json, the portal's hand-kept IMAGE_MIRROR in
      _common/data/images.js (images-fallback-drift.test.ts) and the committed
      docs/assets/dist bundles that embed it.
+  5. every promtool pin — version and tarball sha256 in ci.yml, docs-ci.yaml,
+     nightly-vm-replay.yaml, .devcontainer/install-promtool.sh and the
+     recipe-preview Dockerfile (its arm64 digest too) — must be the release of
+     the deployed prom/prometheus (tests/preview/test_promtool_pin_parity.py,
+     #4958). The digests are read from upstream's sha256sums.txt for that
+     release; a dry run reads nothing from the network and prints only the
+     version it would move to.
 
 The deployed refs are read the way platform-data and the nightly scan read
 them: check_image_refs_resolve.discover_refs(), through da-crdecode
 (DA_CRDECODE_BINARY; `make renovate-fixup` builds .build/da-crdecode).
 
-This program writes 1-4 from the refs already on the branch, in that order
-(platform-data needs a da-read that builds). It does NOT fix an upstream API
+This program writes 1-5 from the refs already on the branch (platform-data
+needs a da-read that builds; 5 is written with 3). It does NOT fix an upstream API
 change that the bump exposes (prometheus v0.316.0 dropping a parser option was
 #3713's): once 1 is done such a change shows up as an ordinary compile error,
 which is the point of running this first.
@@ -76,6 +83,21 @@ SCAN_WORKFLOW = ".github/workflows/nightly-image-scan.yaml"
 _FIRST_PARTY_PREFIX = "ghcr.io/vencil/"
 PLATFORM_DATA = "docs/assets/platform-data.json"
 IMAGES_JS = "tools/portal/src/interactive/tools/_common/data/images.js"
+PROMETHEUS_IMAGE = "prom/prometheus"
+PROMTOOL_SUMS_URL = "https://github.com/prometheus/prometheus/releases/download/v{v}/sha256sums.txt"
+_SUMS_TIMEOUT_S = 60
+# Each promtool pin: file -> (assignment prefix, value kind). Every prefix is
+# anchored at a line start and must occur exactly once in its file.
+_V, _AMD64, _ARM64 = "version", "linux-amd64", "linux-arm64"
+PROMTOOL_PINS: dict[str, tuple[tuple[str, str], ...]] = {
+    ".github/workflows/ci.yml": (("PROM_VERSION=", _V), ("PROM_SHA256=", _AMD64)),
+    ".github/workflows/nightly-vm-replay.yaml": (("PROM_VERSION=", _V), ("PROM_SHA256=", _AMD64)),
+    ".github/workflows/docs-ci.yaml": (("PROMTOOL_VERSION=", _V), ("PROMTOOL_SHA256=", _AMD64)),
+    ".devcontainer/install-promtool.sh": (("PROM_VERSION=", _V), ("PROM_SHA256=", _AMD64)),
+    "components/recipe-preview/Dockerfile": (("ARG PROM_VERSION=", _V),
+                                             ("ARG PROM_SHA256_amd64=", _AMD64),
+                                             ("ARG PROM_SHA256_arm64=", _ARM64)),
+}
 
 # One `go` invocation can download a module graph; a stuck proxy must not hang
 # the run forever.
@@ -114,6 +136,82 @@ def _yaml(path: Path):
         return strict_safe_load(_read(path))
     except yaml.YAMLError as exc:
         raise FixupError(f"{path}: not YAML: {exc}") from exc
+
+
+# ── promtool pins (#4958) ───────────────────────────────────────────────────
+
+def _pin_line(prefix: str) -> re.Pattern:
+    return re.compile(r"(?m)^([ \t]*" + re.escape(prefix) + r")(\S+)$")
+
+
+def promtool_pin_version(text: str, rel: str) -> str:
+    """The promtool version *rel* pins (its one version assignment)."""
+    (prefix,) = [p for p, kind in PROMTOOL_PINS[rel] if kind == _V]
+    found = _pin_line(prefix).findall(text)
+    if len(found) != 1:
+        raise FixupError(f"{rel}: expected one `{prefix}` line, found {len(found)}")
+    return found[0][1]
+
+
+def parse_sha256sums(text: str, version: str) -> dict[str, str]:
+    """{linux-amd64 / linux-arm64: sha256} of the prometheus tarballs in a
+    release's sha256sums.txt; both must be there."""
+    out = {}
+    for line in text.splitlines():
+        parts = line.split()
+        for arch in (_AMD64, _ARM64):
+            if (len(parts) == 2 and parts[1] == f"prometheus-{version}.{arch}.tar.gz"
+                    and re.fullmatch(r"[0-9a-f]{64}", parts[0])):
+                out[arch] = parts[0]
+    missing = {_AMD64, _ARM64} - set(out)
+    if missing:
+        raise FixupError(f"sha256sums.txt of v{version} has no digest for {sorted(missing)}")
+    return out
+
+
+def fetch_sha256sums(version: str) -> dict[str, str]:
+    import urllib.request  # noqa: PLC0415 — only a write run fetches
+    url = PROMTOOL_SUMS_URL.format(v=version)
+    try:
+        with urllib.request.urlopen(url, timeout=_SUMS_TIMEOUT_S) as resp:  # noqa: S310 — fixed https URL
+            text = resp.read().decode("utf-8")
+    except (OSError, ValueError) as exc:
+        raise FixupError(f"cannot read {url}: {exc}") from exc
+    return parse_sha256sums(text, version)
+
+
+def set_promtool_pins(text: str, rel: str, version: str, sums: dict[str, str]) -> str:
+    """*text* of *rel* with each of its promtool pins set to *version* / *sums*."""
+    want = {_V: version, **sums}
+    for prefix, kind in PROMTOOL_PINS[rel]:
+        text, n = _pin_line(prefix).subn(lambda m, v=want[kind]: m.group(1) + v, text)
+        if n != 1:
+            raise FixupError(f"{rel}: expected one `{prefix}` line, found {n}")
+    return text
+
+
+def fix_promtool_pins(repo: Path, deployed: dict[str, str], dry_run: bool,
+                      fetch=fetch_sha256sums) -> "list[tuple[Path, str]]":
+    """The promtool rewrites as ``(path, text)``, none when every pin is the
+    deployed Prometheus release already (or on a dry run)."""
+    tag = deployed.get(PROMETHEUS_IMAGE, "")
+    m = re.fullmatch(r"v(\d+\.\d+\.\d+)", tag)
+    if m is None:
+        raise FixupError(f"{PROMETHEUS_IMAGE} is deployed at {tag!r}, not a vX.Y.Z release")
+    want = m.group(1)
+    have = {rel: promtool_pin_version(_read(repo / rel), rel) for rel in PROMTOOL_PINS}
+    stale = sorted(rel for rel, v in have.items() if v != want)
+    if not stale:
+        print(f"OK:   promtool pins: {want} is the deployed {PROMETHEUS_IMAGE}")
+        return []
+    for rel in stale:
+        print(f"PLAN: {rel}: promtool {have[rel]} -> {want}")
+    if dry_run:
+        print(f"PLAN: promtool sha256 from {PROMTOOL_SUMS_URL.format(v=want)} (not read on a dry run)")
+        return []
+    sums = fetch(want)
+    return [(repo / rel, set_promtool_pins(_read(repo / rel), rel, want, sums))
+            for rel in PROMTOOL_PINS]
 
 
 # ── deploy SoT ──────────────────────────────────────────────────────────────
@@ -374,7 +472,8 @@ def fix_image_mirror(repo: Path, dry_run: bool) -> None:
 def main() -> int:
     from _lib_exitcodes import ToolArgumentParser  # noqa: PLC0415  (#4056)
     parser = ToolArgumentParser(
-        description="Write the follow-on edits a Renovate third-party image PR cannot (#3799)")
+        description="Write the follow-on edits a Renovate third-party image or Prometheus PR "
+                    "cannot (#3799, #4958)")
     parser.add_argument("--dry-run", action="store_true",
                         help="print the edits read from files already on disk; run no go/make "
                              "(the IMAGE_MIRROR plan is against the CURRENT platform-data.json)")
@@ -391,7 +490,8 @@ def main() -> int:
         # #3981: every file this run rewrites is judged before STEP 1, so a
         # refused one (a FIFO, a directory, this process's stdout) stops the
         # run before anything is changed.
-        for rel in (FEDERATION_COMPOSE, FEDERATION_LOGS_COMPOSE, TRY_LOCAL_COMPOSE, IMAGES_JS):
+        for rel in (FEDERATION_COMPOSE, FEDERATION_LOGS_COMPOSE, TRY_LOCAL_COMPOSE, IMAGES_JS,
+                    *PROMTOOL_PINS):
             check_repo_artifact(repo / rel)
     try:
         print(f"STEP 1/5: {DA_READ_DIR} go mod tidy")
@@ -401,13 +501,15 @@ def main() -> int:
         deployed = {image: ref.split("@", 1)[0] for image, ref in refs.items()}
         print("STEP 2/5: oauth2-proxy library = deployed oauth2-proxy image")
         fix_proxy_library(repo, deployed, args.dry_run)
-        print("STEP 3/5: federation-e2e compose = deployed images; try-local = scan matrix tags")
+        print("STEP 3/5: federation-e2e compose = deployed images; try-local = scan matrix tags; "
+              "promtool pins = deployed Prometheus")
         # Both compose files are computed before either is written (#3981),
         # and both judged writable before the first is (#4250): a read-only
         # try-local compose no longer leaves the federation one rewritten.
         writes = [fix_federation_compose(repo, refs, args.dry_run),
                   fix_federation_compose(repo, refs, args.dry_run, FEDERATION_LOGS_COMPOSE),
                   fix_trylocal_compose(repo, args.dry_run)]
+        writes += fix_promtool_pins(repo, deployed, args.dry_run)
         write_repo_artifacts([w for w in writes if w is not None])
         print("STEP 4/5: make platform-data")
         if not args.dry_run:

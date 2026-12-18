@@ -54,7 +54,9 @@ RUN pip install --no-cache-dir -c /tmp/ci-constraints.txt PyYAML \
 # verify every downloaded release binary before use). PROM_VERSION + the amd64
 # digest must equal ci.yml's promtool gate — the firing/inactive verdict format
 # is version-bound, so a skew would silently misclassify; the equality is
-# CI-enforced (tests/preview/test_promtool_pin_parity.py). Multi-arch: buildx
+# CI-enforced (tests/preview/test_promtool_pin_parity.py), and so is ci.yml's
+# pin being the deployed Prometheus release (#4958): `make renovate-fixup`
+# rewrites version and both digests on the bump PR. Multi-arch: buildx
 # injects TARGETARCH (amd64 / arm64) per platform; pick the matching tarball +
 # its OWN pinned digest. busybox wget/sha256sum/tar (no apk add).
 ARG TARGETARCH

@@ -16,6 +16,8 @@ that already pin them, every one by digest —
                                        the database and query-exporter images
                                        (Lint Rule Packs, Exporter Queries Runtime)
   the deployed prom/alertmanager      for amtool (Python Tests)
+  the deployed prom/prometheus        its /bin/promtool, compared on a bump PR
+                                       (Lint Rule Packs, #4958)
   tests/federation-e2e/*compose.yml and the deployed victoriametrics/vmauth
                                        (Federation E2E)
 
@@ -34,6 +36,7 @@ Subcommands:
                           $CI_IMAGE_MIRROR/<path>:<tag>@<digest>, the same digest,
                           so what is pulled is still checked against the pin
   am-image                the deployed prom/alertmanager ref
+  prom-image              the deployed prom/prometheus ref
   compose-override COMPOSE OUT
                           a compose override for one federation compose file,
                           setting each of its services' image to its mirror-ref;
@@ -120,6 +123,10 @@ def am_image() -> str:
     return _deployed("prom/alertmanager")
 
 
+def prom_image() -> str:
+    return _deployed("prom/prometheus")
+
+
 def _compose_services() -> dict[str, dict]:
     """{(file name, service): service} of both federation compose files."""
     services = {}
@@ -143,7 +150,8 @@ def on_docker_hub(ref: str) -> bool:
 
 
 def refs() -> list[str]:
-    every = _registry_refs() + _queries_runtime_refs() + [am_image()] + _compose_refs()
+    every = (_registry_refs() + _queries_runtime_refs() + [am_image(), prom_image()]
+             + _compose_refs())
     return sorted({r for r in every if on_docker_hub(r)})
 
 
@@ -221,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("mirror-ref")
     p.add_argument("ref")
     sub.add_parser("am-image")
+    sub.add_parser("prom-image")
     p = sub.add_parser("compose-override")
     p.add_argument("compose", type=Path)
     p.add_argument("out", type=Path)
@@ -233,6 +242,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "am-image":
             print(am_image())
+            return 0
+        if args.cmd == "prom-image":
+            print(prom_image())
             return 0
         if args.cmd == "compose-override":
             import yaml  # noqa: PLC0415

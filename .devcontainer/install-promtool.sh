@@ -10,9 +10,10 @@
 # this skew). One pinned install point kills the divergence.
 #
 # Pin sync: PROM_VERSION + PROM_SHA256 below MUST equal ci.yml's (the rule-pack
-# gate) — enforced by tests/preview/test_promtool_pin_parity.py; bump every
-# copy that test names together. docs-ci.yaml's PROMTOOL_VERSION is a separate
-# pin with its own purpose (#1949).
+# gate), which is the release of the deployed Prometheus
+# (k8s/03-monitoring/deployment-prometheus.yaml, #4958) — enforced by
+# tests/preview/test_promtool_pin_parity.py. Do not bump by hand: on the
+# Prometheus bump PR, `make renovate-fixup` rewrites every copy that test names.
 set -euo pipefail
 
 PROM_VERSION=3.17.0
