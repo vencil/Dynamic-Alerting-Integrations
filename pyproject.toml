@@ -45,7 +45,11 @@ omit = [
 ]
 
 [tool.coverage.report]
-fail_under = 75
+# ⛔ 只升不降（#4966 owner 裁決）。值是修正 exclude 後實測總覆蓋率的整數下限：
+# 量法同 CI（`pytest tests/ -m "not slow" --ignore=tests/federation-e2e --cov`，
+# COVERAGE_CORE=sysmon），不是目標值。覆蓋率掉到門檻以下，修測試或補測試，
+# 不要調低這個數字；實測長期高出一個整數以上時再往上調。
+fail_under = 92
 show_missing = true
 skip_covered = true
 skip_empty = true

@@ -326,7 +326,7 @@ class TestJudgedByTheExporter:
 #: <xml> <test>` writes the report MODE names: which of the `fires` / `quiet`
 #: groups fail (shapes as promtool 3.15.1 writes them).
 _STAND_IN = f"""#!{sys.executable}
-import sys
+import os, sys
 mode = os.environ["STAND_IN_MODE"]
 if sys.argv[1:3] == ["check", "rules"]:
     sys.exit(int(os.environ.get("CHECK_RC", "0")))

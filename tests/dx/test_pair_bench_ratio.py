@@ -445,8 +445,8 @@ _REC = (("reference", "config_bench_test.go", "a" * 64),
 # actually untested (the subprocess cases below walk every state, and the
 # intentional-break pass turned 6/6 red), but a subprocess is opaque to
 # coverage, so the gap is invisible to anyone reading the report — and no gate
-# catches it either, because the repo-wide floor (fail_under = 75) stays green
-# at 83.7%.
+# catches it either, because the repo-wide `fail_under` floor is a total and
+# cannot see one file's gap.
 #
 # The second half of that convention matters just as much: when one of these
 # fails it names the state that broke, where the subprocess version hands back

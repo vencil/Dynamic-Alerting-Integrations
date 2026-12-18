@@ -208,6 +208,15 @@ def _setup_schema_json(mod, mp, root, target):
     return _argv_runner(mod, mp, [f"{mod.__name__}.py"])
 
 
+def _setup_test_infra_table(mod, mp, root, target):
+    """gen_test_infra_table: the one page it names, at *target*."""
+    mp.setattr(mod, "_repo_root", lambda: root)
+    mp.setattr(mod, "DOC_REL", target.relative_to(root).as_posix())
+    mp.setattr(mod, "render", lambda repo: "")
+    mp.setattr(mod, "splice", lambda page, table: NEW)
+    return _argv_runner(mod, mp, ["gen_test_infra_table.py"])
+
+
 def _setup_reserved_key_lists(mod, mp, root, target):
     """sync_schema --update: one generated target, named by its absolute
     path (so the message names it as the other callers do)."""
@@ -234,6 +243,9 @@ CALLERS: dict[str, Caller] = {
     "am_duration_json": Caller(
         "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:137",
         None, _setup_schema_json),
+    "test_infra_table": Caller(
+        "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:125",
+        None, _setup_test_infra_table),
     "rule_pack_readme": Caller(
         "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:361",
         None, _setup_rule_pack_readme),
@@ -774,8 +786,9 @@ def test_the_caller_table_is_the_surveyed_population():
     output now and left the table (seven of the eight remain). #3981, second
     batch: five more sites that rewrote a tracked file with a bare write;
     third batch: two generators of committed copies of a schema definition;
-    fourth batch: sync_schema and gen_recipe_contract."""
-    assert len(CALLERS) == 16
+    fourth batch: sync_schema and gen_recipe_contract. #4966: the generated
+    test-map helper table."""
+    assert len(CALLERS) == 17
     for caller in CALLERS.values():
         rel, line = caller.site.rsplit(":", 1)
         src = (REPO_ROOT / rel).read_text(encoding="utf-8").splitlines()
