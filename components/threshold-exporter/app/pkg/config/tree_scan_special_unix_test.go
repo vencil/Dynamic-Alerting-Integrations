@@ -194,7 +194,7 @@ func TestReadConfFile(t *testing.T) {
 	}
 	special := map[string]string{"fifo": fifo, "link to fifo": link, "char device": os.DevNull}
 	// A unix socket fails already at open (ENXIO); short path, sun_path is small.
-	if sdir, err := os.MkdirTemp("", "rcf"); err == nil {
+	if sdir, err := os.MkdirTemp("", "rcf"); err == nil { //nolint:usetesting // a short path: sun_path is small and t.TempDir's is long
 		t.Cleanup(func() { _ = os.RemoveAll(sdir) })
 		sock := filepath.Join(sdir, "s.yaml")
 		if l, lerr := net.Listen("unix", sock); lerr == nil {

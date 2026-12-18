@@ -28,6 +28,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const leakyText = "read federation subset: read /srv/conf.d/_federation/t.yaml: is a directory"
@@ -149,7 +150,7 @@ func TestWriteErrorIsForClient(t *testing.T) {
 		fmt.Errorf("%w: %s", confd.ErrNotRegularFile, "t.yaml"),
 	}
 	for _, err := range forClient {
-		if !writeErrorIsForClient(err) {
+		if !isClientError(err) {
 			t.Errorf("%v: want it shown to the client", err)
 		}
 	}
@@ -159,7 +160,7 @@ func TestWriteErrorIsForClient(t *testing.T) {
 		fmt.Errorf("git commit: %w", errors.New("exit status 128")),
 	}
 	for _, err := range notForClient {
-		if writeErrorIsForClient(err) {
+		if isClientError(err) {
 			t.Errorf("%v: a server-side failure must not be shown", err)
 		}
 		if got := writeErrorText(nil, err); got != msgWriteFailed {
@@ -305,7 +306,7 @@ func TestPutGroup_UnparseableGroupsFileIsConfigDecodeError(t *testing.T) {
 	configDir := setupConfigDir(t, map[string]string{"_groups.yaml": "grops:\n  g-a:\n    label: a\n"})
 	initGitRepo(t, configDir)
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
-	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: groups.NewDirManager(configDir), RBAC: rbacMgr}
+	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: groups.NewManager(testutil.DirStore(configDir)), RBAC: rbacMgr}
 	body, _ := json.Marshal(PutGroupRequest{Label: "gx", Members: []string{"t-owned"}})
 	req := newRequestWithChiParam("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")

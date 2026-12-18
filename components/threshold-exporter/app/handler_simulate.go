@@ -6,7 +6,7 @@ package main
 //
 // Thin transport wrapper over SimulateEffective. All semantic
 // decisions (validation, merge rules, error taxonomy) live in
-// config_simulate.go; this file only translates HTTP ↔ Go types.
+// pkg/config/simulate.go; this file only translates HTTP ↔ Go types.
 //
 // Contract (chosen to mirror /effective so reviewers can diff
 // the two endpoints field-for-field):

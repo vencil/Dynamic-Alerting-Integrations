@@ -33,6 +33,8 @@ func buildPlatformBenchTree(b *testing.B, entries int) string {
 }
 
 func benchPlatformMerge(b *testing.B, entries int, uncached bool) {
+	b.Helper()
+
 	// The decode cache is package-global: a benchmark that leaves a
 	// 1000/10000-entry parse in it inflates the live heap every later
 	// benchmark in the same binary runs against. The PR bench gate selects

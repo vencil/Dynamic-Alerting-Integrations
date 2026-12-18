@@ -506,7 +506,7 @@ func assertWalkerAgreesWithMetrics(t *testing.T, tree, tenant, key string, w *ov
 	}
 }
 
-func overlayTree(m overlayMatrix, t *testing.T, name string) map[string]string {
+func overlayTree(t *testing.T, m overlayMatrix, name string) map[string]string {
 	t.Helper()
 	for _, tree := range m.Trees {
 		if tree.Name == name {
@@ -524,7 +524,7 @@ func TestPlatformFileOrphanTenantIsNamed(t *testing.T) {
 	t.Run("orphan", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		writeOverlayTree(t, dir, overlayTree(m, t, "c1-declared-only-in-profiles-file"))
+		writeOverlayTree(t, dir, overlayTree(t, m, "c1-declared-only-in-profiles-file"))
 		_, buf := newOverlayManager(t, dir)
 		assertLogLineWith(t, buf.String(), orphanAnchor, "WARN:", "_profiles.yaml", `"tx"`, "already exists")
 	})
@@ -533,7 +533,7 @@ func TestPlatformFileOrphanTenantIsNamed(t *testing.T) {
 	t.Run("control-tenant-exists", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		writeOverlayTree(t, dir, overlayTree(m, t, "c2-c5-platform-only-keys-tenant-file-TX.yaml"))
+		writeOverlayTree(t, dir, overlayTree(t, m, "c2-c5-platform-only-keys-tenant-file-TX.yaml"))
 		_, buf := newOverlayManager(t, dir)
 		if lines := logLinesWith(buf.String(), orphanAnchor); len(lines) != 0 {
 			t.Errorf("tenant exists, yet: %q", lines)
@@ -548,7 +548,7 @@ func TestNestedPlatformFileTenantsBlockIsNamed(t *testing.T) {
 	t.Run("nested-tenants-block", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		writeOverlayTree(t, dir, overlayTree(m, t, "c4-nested-platform-file-tenants-block"))
+		writeOverlayTree(t, dir, overlayTree(t, m, "c4-nested-platform-file-tenants-block"))
 		_, buf := newOverlayManager(t, dir)
 		assertLogLineWith(t, buf.String(), nestedAnchor,
 			"WARN:", filepath.Join("sub", "_defaults.yaml"), `"tx", "ty"`, "not read by any plane")
@@ -629,18 +629,26 @@ func overlaySurvivesReload(t *testing.T, tree overlayReloadTree, f func(float64)
 		orphan bool // the reload names tx as an orphan of _defaults.yaml
 	}{
 		{"tenant-file-edit", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "TX.yaml"),
 				"tenants:\n  tx:\n    mysql_connections: \"70\"\n    redis_memory_used_bytes: \"1\"\n")
 		}, f(70), false},
 		{"platform-file-edit", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, tree.platformFile), platform+"    redis_memory_used_bytes: \"2\"\n")
 		}, f(70), false},
 		{"tenant-file-removed", func(t *testing.T, dir string) {
+			t.Helper()
+
 			if err := os.Remove(filepath.Join(dir, "TX.yaml")); err != nil {
 				t.Fatal(err)
 			}
 		}, nil, true},
 		{"tenant-file-back-silent", func(t *testing.T, dir string) {
+			t.Helper()
+
 			writeTestYAML(t, filepath.Join(dir, "0tx.yaml"), "tenants:\n  tx: {}\n")
 		}, f(60), false},
 	}
@@ -723,7 +731,6 @@ func TestPlatformTenantOverlayReloadMatchesFreshLoad(t *testing.T) {
 		{"tenant-emptied-again", "tenants: {}\n"},
 	}
 	for _, tree := range overlayReloadTrees() {
-		tree := tree
 		rname := tree.name
 		t.Run(rname, func(t *testing.T) {
 			t.Parallel()

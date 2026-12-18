@@ -110,7 +110,7 @@ func routesFor() map[Op]Route {
 }
 
 func TestPatch(t *testing.T) {
-	out, err := Patch([]byte(swagDoc), routesFor(), "swagger.json", false)
+	out, err := Patch([]byte(swagDoc), routesFor(), "swagger.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestPatch(t *testing.T) {
 	}
 
 	// Idempotent: the drift check re-patches the committed document.
-	again, err := Patch(out, routesFor(), "swagger.json", false)
+	again, err := Patch(out, routesFor(), "swagger.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,18 +162,18 @@ func TestPatch(t *testing.T) {
 func TestPatch_FailsClosed(t *testing.T) {
 	routes := routesFor()
 	delete(routes, Op{Method: "get", Path: "/thing/{id}"})
-	if _, err := Patch([]byte(swagDoc), routes, "f", false); err == nil || !strings.Contains(err.Error(), "has no route") {
+	if _, err := Patch([]byte(swagDoc), routes, "f"); err == nil || !strings.Contains(err.Error(), "has no route") {
 		t.Errorf("an operation without a route: %v", err)
 	}
 	routes = routesFor()
 	routes[Op{Method: "post", Path: "/other"}] = Route{Body: Body{Kind: RawBody, MediaType: "application/yaml"}}
-	if _, err := Patch([]byte(swagDoc), routes, "f", false); err == nil || !strings.Contains(err.Error(), "POST /other") {
+	if _, err := Patch([]byte(swagDoc), routes, "f"); err == nil || !strings.Contains(err.Error(), "POST /other") {
 		t.Errorf("a route with a body and no operation: %v", err)
 	}
 	routes = routesFor()
 	type Missing struct{}
 	routes[Op{Method: "put", Path: "/thing/{id}"}] = Route{Body: Body{Kind: JSONBody, Type: reflect.TypeFor[Missing](), MediaType: "application/json"}}
-	if _, err := Patch([]byte(swagDoc), routes, "f", false); err == nil || !strings.Contains(err.Error(), "has no definition") {
+	if _, err := Patch([]byte(swagDoc), routes, "f"); err == nil || !strings.Contains(err.Error(), "has no definition") {
 		t.Errorf("a body type without a definition: %v", err)
 	}
 }

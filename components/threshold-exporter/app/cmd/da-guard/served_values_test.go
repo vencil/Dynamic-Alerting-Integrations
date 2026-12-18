@@ -278,6 +278,8 @@ func TestServedValues_ParseFailedFile_ExitsThreeAndNamesIt(t *testing.T) {
 		"nested defaults (syntax)":             {"sub/_defaults.yaml", "defaults: [oops\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			files := map[string]string{
 				"_defaults.yaml": defaultsOnly,
 				"tenant-a.yaml":  "tenants:\n  tenant-a:\n    mysql_connections: 70\n",
@@ -641,6 +643,8 @@ func TestServedValues_MatchesResolveAt(t *testing.T) {
 	t.Parallel()
 	for _, at := range []string{"2026-07-01T03:00:00Z", "2026-07-01T12:00:00Z", "2026-05-01T12:00:00Z"} {
 		t.Run(at, func(t *testing.T) {
+			t.Parallel()
+
 			code, doc, dir, stderr := served(t, consistencyTree, at)
 			mustOK(t, code, stderr)
 			now, _ := time.Parse(time.RFC3339, at)

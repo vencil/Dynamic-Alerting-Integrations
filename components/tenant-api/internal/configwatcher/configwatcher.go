@@ -449,9 +449,6 @@ func (w *Watcher[T]) readSource() (data []byte, exists bool, err error) {
 	return data, true, nil
 }
 
-// Path returns the configured file path (for tests / diagnostics).
-func (w *Watcher[T]) Path() string { return w.path }
-
 // LastHash returns the SHA-256 of the bytes the current snapshot is the
 // full parse of (empty string before any successful load, and after a
 // missing-file or partial-snapshot store). Intended for

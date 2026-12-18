@@ -28,6 +28,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // partialWriterRBAC: read everywhere (so the route middleware admits the
@@ -58,7 +59,7 @@ func TestDeleteGroup_AuthorizesStoredMembersNotSnapshot(t *testing.T) {
 
 	// The snapshot is loaded from a version whose only member the caller owns.
 	writeAndCommit("groups:\n  g-x:\n    label: gx\n    members:\n      - t-owned\n", "seed")
-	gm := groups.NewDirManager(configDir)
+	gm := groups.NewManager(testutil.DirStore(configDir))
 
 	// The file then gains a member the caller may NOT write. The snapshot has
 	// no way to learn this.
@@ -114,7 +115,7 @@ func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
-		Groups: groups.NewDirManager(configDir),
+		Groups: groups.NewManager(testutil.DirStore(configDir)),
 		RBAC:   rbacMgr,
 	}
 	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
@@ -149,7 +150,7 @@ func TestDeleteGroup_InvalidStoredMembersDoNotBlockTheOwner(t *testing.T) {
 	configDir := setupConfigDir(t, map[string]string{
 		"_groups.yaml": "groups:\n  g-x:\n    label: gx\n    members:\n      - t-owned\n      - ../x\n      - _defaults\n      - t-owned\n",
 	})
-	gm := groups.NewDirManager(configDir)
+	gm := groups.NewManager(testutil.DirStore(configDir))
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
 	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: gm, RBAC: rbacMgr}
 	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)

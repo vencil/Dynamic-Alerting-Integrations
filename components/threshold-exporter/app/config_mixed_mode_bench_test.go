@@ -61,7 +61,7 @@ func buildDirConfigMixed(b *testing.B, flatTenants, hierTenants int) string {
 	mixedFixtureCacheMu.Unlock()
 
 	once, _ := mixedFixtureCacheGen.LoadOrStore(key, &sync.Once{})
-	root, err := os.MkdirTemp("", fmt.Sprintf("mixed-bench-%d-%d-", flatTenants, hierTenants))
+	root, err := os.MkdirTemp("", fmt.Sprintf("mixed-bench-%d-%d-", flatTenants, hierTenants)) //nolint:usetesting // cached across benchmarks; b.TempDir would delete it
 	if err != nil {
 		b.Fatalf("mkdir mixed bench tempdir: %v", err)
 	}

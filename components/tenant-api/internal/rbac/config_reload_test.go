@@ -192,9 +192,9 @@ func TestReload_UndeclaredOrgScopeKeepsLastGoodOrgEvaluation(t *testing.T) {
 
 func TestWatchLoop_EmptyPath(t *testing.T) {
 	t.Parallel()
-	// NewForTest constructs a Manager with empty path → WatchLoop
+	// NewCandidate constructs a Manager with empty path → WatchLoop
 	// is a no-op (returns immediately) per the configwatcher contract.
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 
 	stopCh := make(chan struct{})
 	done := make(chan struct{})
@@ -243,13 +243,13 @@ func TestWatchLoop_StopsOnClose(t *testing.T) {
 func TestGet_EmptyConfig(t *testing.T) {
 	t.Parallel()
 	// PR-8/11: with the configwatcher embed, a Manager constructed
-	// via NewForTest(&RBACConfig{}) is the canonical empty config
+	// via NewCandidate(&RBACConfig{}) is the canonical empty config
 	// shape (which grants nothing — ADR-027 §7). Pre-PR-8 this test exercised the
 	// uninitialized-Manager case (`&Manager{}`); that's no longer
 	// constructible without panic since Get is promoted through
 	// a possibly-nil Watcher pointer. The behavior under test
 	// (Get returns a non-nil empty-Groups config) is preserved.
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 	cfg := m.Get()
 	if cfg == nil {
 		t.Fatal("Get returned nil")

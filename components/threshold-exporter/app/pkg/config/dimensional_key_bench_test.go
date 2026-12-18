@@ -26,6 +26,8 @@ func dimensionalTenantsFile(n int, respelled bool) []byte {
 }
 
 func benchParseDimensional(b *testing.B, respelled bool) {
+	b.Helper()
+
 	data := dimensionalTenantsFile(1000, respelled)
 	b.ReportAllocs()
 	b.ResetTimer()

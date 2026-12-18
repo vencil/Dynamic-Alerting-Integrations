@@ -10,7 +10,7 @@ import (
 )
 
 // TestParseWriteModeContract pins what the legal-value check accepts and what
-// it rejects, including the normalization the accepted values go through.
+// it rejects.
 //
 // The rows marked pre1559Direct are the exact inputs measured against the
 // unfixed wirePRBackend: every one of them resolved to WriteModeDirect and
@@ -36,8 +36,7 @@ func TestParseWriteModeContract(t *testing.T) {
 
 		// #1594: "pr" was a fourth input spelling of GitHub PR mode. The Helm
 		// chart (the only deployment source) never wired it, so the input set
-		// is now exactly what the chart offers; "pr" survives only as the
-		// INTERNAL value pr-github normalizes to.
+		// is now exactly what the chart offers.
 		{raw: "pr", wantErr: true, why: "the retired alias of pr-github (#1594 SSOT)"},
 		{raw: " pr ", wantErr: true, why: "the retired alias, padded — trimming must not revive it"},
 

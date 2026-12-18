@@ -263,7 +263,7 @@ func parityServe(t *testing.T, c parityCase, pr bool, ep putEndpoint) *httptest.
 	d := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: mgr, WriteMode: WriteModeDirect,
 		MaxBodyBytes: c.maxBody}
 	if pr {
-		d.WriteMode, d.PRClient, d.PRTracker = WriteModePR, &mockPlatformClient{}, &mockPlatformTracker{}
+		d.WriteMode, d.PRClient, d.PRTracker = WriteModePRGitHub, &mockPlatformClient{}, &mockPlatformTracker{}
 	}
 	var h http.HandlerFunc
 	method, path, perm := "POST", "/api/v1/tenants/"+parityIn, rbac.PermRead

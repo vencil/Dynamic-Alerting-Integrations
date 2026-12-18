@@ -385,17 +385,12 @@ func runWith(args []string, stdout, stderr io.Writer, scan func(mod string) ([]d
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 2
 	}
-	goDoc, err := os.ReadFile(filepath.Join(docsDir, swaggerGo))
+	wantDocs, err := patchedDocs(jsonDoc, errcode.ExtraFields(), specs, fixed)
 	if err != nil {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 2
 	}
-	wantDocs, err := patchedDocs(jsonDoc, goDoc, errcode.ExtraFields(), specs, fixed)
-	if err != nil {
-		fmt.Fprintf(stderr, "ERROR: %v\n", err)
-		return 2
-	}
-	docNames := []string{swaggerJSON, swaggerGo, swaggerYAML}
+	docNames := []string{swaggerJSON, swaggerYAML}
 	if *check {
 		rc := 0
 		got, err := os.ReadFile(path)

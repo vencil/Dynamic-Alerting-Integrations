@@ -243,14 +243,8 @@ func mergeableFromGitLab(detailed string) platform.MergeableState {
 // doRequest performs an authenticated GitLab API request, wrapped in the
 // circuit breaker (#632 / #645). When the breaker is open this fast-fails with
 // platform.ErrCircuitOpen instead of dialing a degraded on-prem GitLab. 4xx
-// responses propagate normally and do NOT trip the breaker. Backward-
-// compatible: a nil breaker (struct-literal-built test client) falls through
-// to the raw round-trip.
+// responses propagate normally and do NOT trip the breaker.
 func (c *Client) doRequest(method, path string, body interface{}) ([]byte, error) {
-	if c.breaker == nil {
-		b, _, err := c.roundTrip(method, path, body)
-		return b, err
-	}
 	b, _, err := c.breaker.Execute(func() ([]byte, http.Header, error) {
 		return c.roundTrip(method, path, body)
 	})

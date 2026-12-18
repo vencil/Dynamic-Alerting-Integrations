@@ -16,6 +16,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -74,22 +75,14 @@ func newRBACManager(t *testing.T, yaml string) *rbac.Manager {
 // newRBACManagerWithClaims mirrors newRBACManager but declares identity
 // claim headers at construction — the production wiring shape (ADR-027 /
 // LD-6 P3): the declared claim keys feed both match.claims validation and
-// the middleware's claim loading.
+// the claim loading of the resolver rbactest.Identity returns for it.
 func newRBACManagerWithClaims(t *testing.T, yaml string, claimHeaders map[string]string) *rbac.Manager {
 	t.Helper()
 	if yaml == "" {
-		mgr, err := rbac.NewManager("", claimHeaders)
-		if err != nil {
-			t.Fatalf("rbac.NewManager: %v", err)
-		}
-		return mgr
+		return rbactest.NewManager(t, "", claimHeaders)
 	}
 	_, rbacFile := testutil.MkTempYAML(t, "_rbac.yaml", yaml)
-	mgr, err := rbac.NewManager(rbacFile, claimHeaders)
-	if err != nil {
-		t.Fatalf("rbac.NewManager: %v", err)
-	}
-	return mgr
+	return rbactest.NewManager(t, rbacFile, claimHeaders)
 }
 
 // unrestrictedGroup is the IdP group unrestrictedRBAC's one rule names.
@@ -124,7 +117,7 @@ func asUnrestricted(mgr *rbac.Manager, h http.Handler) http.HandlerFunc {
 			r.Header.Set("X-Forwarded-Email", "platform-unrestricted@example.com")
 		}
 		r.Header.Set("X-Forwarded-Groups", unrestrictedGroup)
-		rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, r)
+		rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, r)
 	})
 }
 
@@ -136,10 +129,10 @@ func asUnrestrictedOn(t *testing.T, h func(*Deps) http.HandlerFunc, d *Deps) htt
 	return asUnrestricted(d.RBAC, h(d))
 }
 
-// wrapWithRBACMiddleware wraps a handler with the RBAC middleware, setting
-// identity headers on the request.
+// wrapWithRBACMiddleware wraps a handler with the RBAC middleware behind the
+// identity resolver for the claim headers mgr was built with.
 func wrapWithRBACMiddleware(handler http.HandlerFunc, mgr *rbac.Manager, perm rbac.Permission, tenantIDFn func(*http.Request) string) http.Handler {
-	return rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(perm, tenantIDFn)(handler))
+	return rbac.ResolveIdentity(rbactest.Identity(mgr))(mgr.Middleware(perm, tenantIDFn)(handler))
 }
 
 // --- Health / Ready tests ---
@@ -1051,7 +1044,7 @@ func TestBuildPatchYAML_MultipleKeys(t *testing.T) {
 	}
 }
 
-// --- loadMergedConfig tests ---
+// --- mergeOver tests (the merge Deps.loadMergedConfig returns) ---
 //
 // The merge's maps are not exported (cfg.TenantMerge); these read what GET
 // reads from it, the resolved rows. That the root carrier's Defaults and
@@ -1070,24 +1063,24 @@ func mergedRowValue(rows []cfg.ResolvedThreshold, tenant, component, metric stri
 	return 0, false
 }
 
-func TestLoadMergedConfig_NoDefaults(t *testing.T) {
+func TestMergeOver_NoDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
+	merged := mergeOver(cfg.LoadRootPlatform(configDir), tenantData, fixedLoadAt)
 
 	if v, ok := mergedRowValue(merged.ResolveAt(fixedLoadAt), "db-a", "mysql", "threads_running"); !ok || v != 70 {
 		t.Errorf("expected db-a mysql_threads_running=70 in the merge, got %v (present=%v)", v, ok)
 	}
 }
 
-func TestLoadMergedConfig_WithDefaults(t *testing.T) {
+func TestMergeOver_WithDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 	})
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
+	merged := mergeOver(cfg.LoadRootPlatform(configDir), tenantData, fixedLoadAt)
 	rows := merged.ResolveAt(fixedLoadAt)
 
 	// A key the tenant does not write resolves to the root default.
@@ -1164,7 +1157,7 @@ func TestFullRouter_GetTenant(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
+	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
@@ -1191,7 +1184,7 @@ func TestFullRouter_GetTenant_Unauthorized(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
+	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	// No identity headers
@@ -1217,7 +1210,7 @@ func TestFullRouter_GetTenant_Forbidden(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
+	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
 		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
@@ -1244,7 +1237,7 @@ func TestFullRouter_ListTenants(t *testing.T) {
 `)
 
 	r := chi.NewRouter()
-	r.With(rbac.ResolveIdentity(rbacMgr.HeaderResolver()), rbacMgr.Middleware(rbac.PermRead, nil)).
+	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), rbacMgr.Middleware(rbac.PermRead, nil)).
 		Get("/api/v1/tenants", asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir}))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
@@ -1336,7 +1329,7 @@ groups:
 
 			// Wrap with RBAC middleware to inject identity into context
 			w := httptest.NewRecorder()
-			wrapped := rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(handler))
+			wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(handler))
 			wrapped.ServeHTTP(w, req)
 
 			if w.Code != tt.expectStatus {
@@ -1372,7 +1365,7 @@ func TestMe_EmptyGroupsRendersAsArray(t *testing.T) {
 	w := httptest.NewRecorder()
 	// /me's production gate is identity-only (MiddlewareAuthenticated): a
 	// caller with no grant still reaches it.
-	wrapped := rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.MiddlewareAuthenticated()(handler))
+	wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.MiddlewareAuthenticated()(handler))
 	wrapped.ServeHTTP(w, req)
 
 	if w.Code != http.StatusOK {
@@ -1434,7 +1427,7 @@ groups:
 			req.Header.Set("X-Forwarded-Email", "u@example.com")
 			req.Header.Set("X-Forwarded-Groups", tt.groups)
 			w := httptest.NewRecorder()
-			wrapped := rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.MiddlewareAuthenticated()(Me(&Deps{RBAC: rbacMgr})))
+			wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.MiddlewareAuthenticated()(Me(&Deps{RBAC: rbacMgr})))
 			wrapped.ServeHTTP(w, req)
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
@@ -1460,7 +1453,7 @@ func TestMeMissingIdentity(t *testing.T) {
 	// Intentionally omit X-Forwarded-Email
 
 	w := httptest.NewRecorder()
-	wrapped := rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(handler))
+	wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(handler))
 	wrapped.ServeHTTP(w, req)
 
 	if w.Code != http.StatusUnauthorized {
@@ -1476,7 +1469,7 @@ func TestMeEmptyEmailDirect(t *testing.T) {
 
 	handler := Me(&Deps{RBAC: rbacMgr})
 	req := httptest.NewRequest("GET", "/api/v1/me", nil)
-	// No middleware — RequestEmail(r) returns "" from empty context
+	// No middleware — no principal on the context
 
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)

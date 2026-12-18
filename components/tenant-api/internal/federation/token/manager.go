@@ -12,8 +12,7 @@
 //   - Token Records are operational state — machine-written on every
 //     issuance, high churn. The production store is a shared Kubernetes
 //     ConfigMap (configmap_store.go) so tenant-api stays stateless and
-//     can run multi-replica. The JSON-file store (store.go) is retained
-//     only as the unit-test backend.
+//     can run multi-replica. Tests run it over a fake clientset.
 //   - DELETE is a real revocation: the token id is written to a revoked
 //     set that the API gateway consults (sub-issue IV-2b). A revoked
 //     token is rejected within the ConfigMap projected-volume sync
@@ -153,8 +152,8 @@ const minRSAKeyBits = 2048
 // maxTokensPerTenant caps the live federation tokens one tenant may
 // hold. A tenant with this many live 4h tokens is almost certainly
 // misbehaving (an issuance loop, or never letting old tokens expire).
-// The cap is enforced inside the store's write transaction (see the
-// RecordStore.put implementations), so it holds even under concurrent
+// The cap is enforced inside the store's write transaction (see
+// ConfigMapStore.put), so it holds even under concurrent
 // issuance across replicas — not as a best-effort check in the caller.
 const maxTokensPerTenant = 16
 
@@ -226,35 +225,6 @@ type Record struct {
 // expired reports whether the record is past its expiry as of now.
 func (r Record) expired(now time.Time) bool { return now.After(r.ExpiresAt) }
 
-// RecordStore is the persistence backend for token Records. Two
-// implementations exist: the production ConfigMap-backed store
-// (configmap_store.go) and the JSON-file store (store.go, unit tests
-// only). Every method may touch a network-backed store, so all may
-// fail. The interface methods are unexported — it is implemented only
-// within this package.
-// ⛔ PRECONDITION ON revoke (#1235 / TRK-349), declared HERE on purpose.
-// `revoke` accepts only a tokenID satisfying validTokenID; anything else
-// MUST be refused with ErrInvalidTokenID and MUST NOT reach the store.
-// Until this was written down, the production implementation enforced a
-// precondition the interface never stated — which makes an implementation
-// that does not enforce it look compliant, and is how two implementations
-// of one interface drift apart. Both implementations are covered by the
-// same table-driven conformance test (revoked_contract_test.go); a third
-// must be added to it, not merely written.
-//
-// Expired-record reporting (the token history, #4828) is NOT part of this
-// interface: only the ConfigMap store implements it (expiredObservable), and
-// Manager.SetExpiredObserver reports whether the store took the observer. The
-// JSON-file store does not support it — it is the unit-test backend, and its
-// prune is not a committed write anyone else could observe.
-type RecordStore interface {
-	put(r Record) error
-	get(tokenID string) (Record, bool, error)
-	list(tenantID string, now time.Time) ([]Record, error)
-	listAll(now time.Time) ([]Record, error)
-	revoke(tokenID string, expiresAt time.Time) (bool, error)
-}
-
 // Manager signs federation tokens and tracks issued-token Records.
 // It is safe for concurrent use: the signing key is immutable after
 // construction and the store guards its own state.
@@ -262,20 +232,19 @@ type Manager struct {
 	key   *rsa.PrivateKey
 	kid   string // RFC 7638 thumbprint of the public key; the JWT `kid`.
 	ttl   time.Duration
-	store RecordStore
+	store *ConfigMapStore
 	mints *mintLimiter
 }
 
 // NewManager loads the RS256 signing key from keyPath (a PEM file,
-// PKCS#1 or PKCS#8) and builds a Manager around the given RecordStore.
-// A non-positive ttl falls back to DefaultTTL. The caller constructs
-// the store — NewConfigMapStore in production.
+// PKCS#1 or PKCS#8) and builds a Manager around store (NewManagerWithKey).
+// A non-positive ttl falls back to DefaultTTL.
 //
 // When keyPath is empty NewManager returns (nil, nil): the federation
 // feature is then disabled and the caller leaves the /federation
 // routes unregistered — the same optional-dependency pattern main.go
 // uses for the PR tracker.
-func NewManager(keyPath string, store RecordStore, ttl time.Duration) (*Manager, error) {
+func NewManager(keyPath string, store *ConfigMapStore, ttl time.Duration) (*Manager, error) {
 	if keyPath == "" {
 		return nil, nil
 	}
@@ -283,25 +252,17 @@ func NewManager(keyPath string, store RecordStore, ttl time.Duration) (*Manager,
 	if err != nil {
 		return nil, fmt.Errorf("federation: load signing key: %w", err)
 	}
-	if ttl <= 0 {
-		ttl = DefaultTTL
-	}
-	return &Manager{key: key, kid: keyID(&key.PublicKey), ttl: ttl, store: store, mints: newMintLimiter()}, nil
+	return NewManagerWithKey(key, store, ttl), nil
 }
 
-// NewManagerForTest builds a Manager around an in-memory signing key,
-// skipping PEM file loading. The Record store is created at storePath;
-// a non-positive ttl falls back to DefaultTTL. Intended for unit tests
-// of this package and of the HTTP handlers that depend on it.
-func NewManagerForTest(key *rsa.PrivateKey, storePath string, ttl time.Duration) (*Manager, error) {
+// NewManagerWithKey builds a Manager that signs with key and keeps its
+// Records in store. A non-positive ttl falls back to DefaultTTL. NewManager
+// is this after loading the key from its PEM file; tests pass a generated key.
+func NewManagerWithKey(key *rsa.PrivateKey, store *ConfigMapStore, ttl time.Duration) *Manager {
 	if ttl <= 0 {
 		ttl = DefaultTTL
 	}
-	st, err := newStore(storePath)
-	if err != nil {
-		return nil, err
-	}
-	return &Manager{key: key, kid: keyID(&key.PublicKey), ttl: ttl, store: st, mints: newMintLimiter()}, nil
+	return &Manager{key: key, kid: keyID(&key.PublicKey), ttl: ttl, store: store, mints: newMintLimiter()}
 }
 
 // TTL returns the configured token lifetime.
@@ -427,24 +388,12 @@ func (m *Manager) Delete(tokenID string, expiresAt time.Time) (bool, error) {
 	return m.store.revoke(tokenID, expiresAt)
 }
 
-// expiredObservable is a RecordStore that can report the records its
-// committed writes pruned as expired (configMapStore).
-type expiredObservable interface {
-	SetExpiredObserver(fn func([]Record))
-}
-
 // SetExpiredObserver makes the store report, after each committed write, the
 // records that write pruned because they expired unrevoked. fn runs after the
 // write (and after a revocation's event); a panic in it is recovered by the
-// store. Reports whether the store supports it (the JSON-file store does not).
-// Call it before the server serves.
-func (m *Manager) SetExpiredObserver(fn func([]Record)) bool {
-	o, ok := m.store.(expiredObservable)
-	if !ok {
-		return false
-	}
-	o.SetExpiredObserver(fn)
-	return true
+// store. Call it before the server serves.
+func (m *Manager) SetExpiredObserver(fn func([]Record)) {
+	m.store.SetExpiredObserver(fn)
 }
 
 // newTokenID returns a fresh public token handle: tokenIDPrefix plus
@@ -530,7 +479,7 @@ func keyID(pub *rsa.PublicKey) string {
 // logs-plane record in s (#2884): the ids handed out that a token still
 // vouches for. A record is kept only until its token expires, so an id
 // whose tokens have all expired is not among them.
-func LiveLogsAccounts(s RecordStore, now time.Time) ([]Record, error) {
+func LiveLogsAccounts(s *ConfigMapStore, now time.Time) ([]Record, error) {
 	recs, err := s.listAll(now)
 	if err != nil {
 		return nil, err

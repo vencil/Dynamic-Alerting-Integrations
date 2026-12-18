@@ -18,9 +18,7 @@ package main
 import (
 	"io"
 	"log"
-	"os"
 	"path"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"testing"
@@ -28,6 +26,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/vencil/threshold-exporter/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -36,19 +35,6 @@ import (
 type operationalView struct {
 	States          map[string]config.TenantOperationalState
 	ExpiredSilences []string // "tenant/target_severity/reason", sorted
-}
-
-func writeConfTree(t *testing.T, dir string, files map[string]string) {
-	t.Helper()
-	for name, body := range files {
-		p := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
 }
 
 // scrapedView loads dir through ConfigManager and reads the view off a Gather.
@@ -172,7 +158,7 @@ func TestLoadDirOperationalStatesMatchTheScrape(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			writeConfTree(t, dir, operationalFixture(stateFilters))
+			testutil.WriteTree(t, dir, operationalFixture(stateFilters))
 
 			scraped, managerCfg := scrapedView(t, dir)
 			shared, loadedCfg := sharedView(t, dir)
@@ -225,7 +211,7 @@ func TestLoadDirParseFailuresMatchTheExporterCounter(t *testing.T) {
 	files["t-broken-shape.yaml"] = "tenants:\n  - t-broken-shape\n"
 	files["_profiles.yaml"] = "profiles:\n  quiet: {unclosed\n"
 	files["team/_defaults.yaml"] = "defaults: [unclosed\n"
-	writeConfTree(t, dir, files)
+	testutil.WriteTree(t, dir, files)
 
 	mgr := NewConfigManager(dir, WithDebounce(0))
 	// The instant LoadDirAt below builds for: the two configs are

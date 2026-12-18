@@ -123,21 +123,20 @@ func collectDocDefaultsSamples(t *testing.T) []docYAMLBlock {
 	return samples
 }
 
-// TestDocsDefaultsGateCoversADRs exit-locks the docs/adr/** scope (see the walk
-// comment in collectDocDefaultsSamples).
+// TestDocsDefaultsGateCoversADRs exit-locks the docs/adr/** scope (see
+// collectDocDefaultsSamples).
 //
-// Without it, re-adding a SkipDir shrinks this gate back with NO other symptom:
-// every remaining sample still decodes, so the suite stays green while the ADR
-// samples quietly stop being checked. That is the same "gate exists but covers
-// less than it claims" shape the original exclusion already cost once — the
-// defect it was hiding (ADR-017's `_routing:` nested under `defaults:`) sat
-// there until someone went looking.
+// Without it, an inventory that stops reading docs/adr/ (an excluded
+// directory, a changed root) shrinks this gate with NO other symptom: every
+// remaining sample still decodes, so the suite stays green while the ADR
+// samples quietly stop being checked.
 //
 // ⚠️ This asserts SCOPE, not that ADRs must forever carry samples. If the ADRs
 // legitimately stop documenting `_defaults.yaml` (superseded, archived, sample
 // removed), delete this test in the SAME commit and say so in the message —
 // do not narrow the walk to make it pass.
 func TestDocsDefaultsGateCoversADRs(t *testing.T) {
+	t.Parallel()
 	samples := collectDocDefaultsSamples(t)
 	adr := 0
 	for _, s := range samples {
@@ -161,6 +160,7 @@ func TestDocsDefaultsGateCoversADRs(t *testing.T) {
 // `_routing_enforced` are indented under `defaults:` instead of being its
 // top-level siblings (`!!map into float64`).
 func TestDocsDefaultsSamplesDecode(t *testing.T) {
+	t.Parallel()
 	for _, s := range collectDocDefaultsSamples(t) {
 		var cfg ThresholdConfig
 		if err := yaml.Unmarshal([]byte(s.body), &cfg); err != nil {
@@ -189,6 +189,7 @@ func TestDocsDefaultsSamplesDecode(t *testing.T) {
 // not write it (TestRootDimensionalDefault_IsTheLabelledSeries), served once
 // `dimensions:` declares its labels.
 func TestDocsDefaultsSamplesHaveNoTenantOnlyKeys(t *testing.T) {
+	t.Parallel()
 	for _, s := range collectDocDefaultsSamples(t) {
 		var cfg ThresholdConfig
 		if err := yaml.Unmarshal([]byte(s.body), &cfg); err != nil {

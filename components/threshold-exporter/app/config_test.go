@@ -233,8 +233,7 @@ tenants:
 	}
 
 	// FakeClock + helper handles deterministic ticker registration AND
-	// clean goroutine shutdown. Replaces the previous wall-clock
-	// time.NewTicker poll loop + time.Sleep(200ms) tail (#4c-F).
+	// clean goroutine shutdown.
 	fakeClock, stop := startWatchLoopWithFakeClock(t, mgr, 100*time.Millisecond)
 	defer stop()
 

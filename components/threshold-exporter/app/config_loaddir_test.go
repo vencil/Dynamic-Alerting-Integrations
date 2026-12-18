@@ -319,7 +319,9 @@ tenants:
 	// scanner walks the backing directory and emits a second copy of every
 	// tenant under a `..2026_*/…` key while the hierarchical scanner emits one.
 	hiddenDir := filepath.Join(dir, ".data")
-	os.MkdirAll(hiddenDir, 0700)
+	if err := os.MkdirAll(hiddenDir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	writeTestFile(t, hiddenDir, "shadow.yaml", `
 tenants:
   db-shadow:
@@ -327,7 +329,9 @@ tenants:
 `)
 
 	subdir := filepath.Join(dir, "subdir")
-	os.MkdirAll(subdir, 0700)
+	if err := os.MkdirAll(subdir, 0700); err != nil {
+		t.Fatal(err)
+	}
 	writeTestFile(t, subdir, "extra.yaml", `
 tenants:
   db-c:

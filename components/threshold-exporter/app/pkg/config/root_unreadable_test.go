@@ -22,6 +22,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 func skipIfRoot(t *testing.T) {
@@ -37,16 +39,6 @@ func chmodRestore(t *testing.T, p string, mode, restore os.FileMode) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(p, restore) })
-}
-
-func writeFileT(t *testing.T, p, body string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 const rootUnreadableTenant = "tenants:\n  tenant-t:\n    mysql_connections: 70\n"
@@ -72,7 +64,7 @@ func TestErrNoYAMLFiles_WrappedByEveryRefusal(t *testing.T) {
 func TestStatErrIsWrongPath(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFileT(t, filepath.Join(dir, "f"), "x")
+	testutil.WriteFile(t, filepath.Join(dir, "f"), "x")
 	loop := filepath.Join(dir, "loop")
 	symlinkOrSkip(t, "loop", loop)
 	stat := func(p string) error { _, err := os.Stat(p); return err }
@@ -102,7 +94,7 @@ func TestRootUnlistable_NamedAsRootUnreadable(t *testing.T) {
 	t.Parallel()
 	skipIfRoot(t)
 	dir := t.TempDir()
-	writeFileT(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
+	testutil.WriteFile(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
 	chmodRestore(t, dir, 0, 0o755)
 
 	for name, f := range map[string]func() (*ScopedTenants, error){
@@ -143,7 +135,7 @@ func TestRootStatDenied_NamedAsRootStatUnreadable(t *testing.T) {
 	skipIfRoot(t)
 	parent := t.TempDir()
 	dir := filepath.Join(parent, "conf.d")
-	writeFileT(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
+	testutil.WriteFile(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
 	chmodRestore(t, parent, 0, 0o755)
 
 	for name, f := range map[string]func() (*ScopedTenants, error){
@@ -175,8 +167,8 @@ func TestScopeStatDenied_Unreadable(t *testing.T) {
 	t.Parallel()
 	skipIfRoot(t)
 	dir := t.TempDir()
-	writeFileT(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
-	writeFileT(t, filepath.Join(dir, "locked", "inner", "t.yaml"), "tenants:\n  tenant-l: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
+	testutil.WriteFile(t, filepath.Join(dir, "locked", "inner", "t.yaml"), "tenants:\n  tenant-l: {}\n")
 	chmodRestore(t, filepath.Join(dir, "locked"), 0, 0o755)
 
 	st, err := ScopeEffective(dir, "locked/inner", ScanOptions{}, fixedNow)
@@ -201,9 +193,9 @@ func TestScopeThroughSymlink_OutsideStaysOutside(t *testing.T) {
 	skipIfRoot(t)
 	base := t.TempDir()
 	dir := filepath.Join(base, "conf.d")
-	writeFileT(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
-	writeFileT(t, filepath.Join(dir, "locked", "b", "t.yaml"), "tenants:\n  tenant-l: {}\n")
-	writeFileT(t, filepath.Join(base, "outside", "locked", "b", "t.yaml"), "tenants:\n  tenant-o: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "t.yaml"), rootUnreadableTenant)
+	testutil.WriteFile(t, filepath.Join(dir, "locked", "b", "t.yaml"), "tenants:\n  tenant-l: {}\n")
+	testutil.WriteFile(t, filepath.Join(base, "outside", "locked", "b", "t.yaml"), "tenants:\n  tenant-o: {}\n")
 	symlinkOrSkip(t, filepath.Join(base, "outside", "locked"), filepath.Join(dir, "a"))
 	symlinkOrSkip(t, filepath.Join(dir, "locked"), filepath.Join(dir, "in"))
 	chmodRestore(t, filepath.Join(base, "outside", "locked"), 0, 0o755)

@@ -73,17 +73,6 @@ func NewManager(s statestore.Store) *Manager {
 	return &Manager{Watcher: w}
 }
 
-// NewDirManager is NewManager over a directory store at dir — tests and
-// tools that hold the record as dir/_groups.yaml.
-func NewDirManager(dir string) *Manager {
-	s, err := statestore.NewDir(dir, nil)
-	if err != nil {
-		slog.Warn("groups: state directory", "error", err)
-		return &Manager{Watcher: configwatcher.NewForTest("groups", emptyConfig())}
-	}
-	return NewManager(s)
-}
-
 // emptyConfig returns the empty fallback config used when the file
 // is missing or initial load fails.
 func emptyConfig() *GroupsConfig {

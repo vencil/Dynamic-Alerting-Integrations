@@ -81,6 +81,8 @@ func buildEffectiveBenchTree(b *testing.B, withPlatform bool) (string, string) {
 }
 
 func benchResolveEffective(b *testing.B, withPlatform bool) {
+	b.Helper()
+
 	root, tid := buildEffectiveBenchTree(b, withPlatform)
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -95,6 +97,8 @@ func benchResolveEffective(b *testing.B, withPlatform bool) {
 var benchNow = time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
 
 func benchScopeEffective(b *testing.B, withPlatform bool) {
+	b.Helper()
+
 	root, _ := buildEffectiveBenchTree(b, withPlatform)
 	b.ReportAllocs()
 	b.ResetTimer()

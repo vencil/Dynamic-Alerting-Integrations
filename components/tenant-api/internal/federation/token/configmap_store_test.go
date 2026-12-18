@@ -23,10 +23,10 @@ const (
 	testCMName      = "tenant-federation-store"
 )
 
-// newFakeConfigMapStore returns a configMapStore backed by a fake
+// newFakeConfigMapStore returns a ConfigMapStore backed by a fake
 // Kubernetes client whose store ConfigMap has been pre-created (the
 // Helm chart's job in production).
-func newFakeConfigMapStore(t *testing.T) (RecordStore, kubernetes.Interface) {
+func newFakeConfigMapStore(t *testing.T) (*ConfigMapStore, kubernetes.Interface) {
 	t.Helper()
 	cm := &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{Name: testCMName, Namespace: testCMNamespace},
@@ -83,6 +83,9 @@ func TestConfigMapStore_PutGetListRevoke(t *testing.T) {
 	}
 	if _, ok, _ := st.get("ftk_1"); ok {
 		t.Error("ftk_1 should be gone after revoke")
+	}
+	if deleted, err := st.revoke("ftk_1", r1.ExpiresAt); err != nil || deleted {
+		t.Errorf("second revoke(ftk_1) = (%v, %v), want (false, nil)", deleted, err)
 	}
 
 	// revoked.txt is the derived, gateway-facing key.
@@ -213,7 +216,7 @@ func TestConfigMapStore_RevokeEmitsEvent(t *testing.T) {
 	t.Parallel()
 	st, _ := newFakeConfigMapStore(t)
 	var buf bytes.Buffer
-	st.(*configMapStore).logger = slog.New(slog.NewJSONHandler(&buf, nil))
+	st.logger = slog.New(slog.NewJSONHandler(&buf, nil))
 
 	exp := time.Now().Add(90 * time.Minute).UTC()
 	if _, err := st.revoke("ftk_e71", exp); err != nil {

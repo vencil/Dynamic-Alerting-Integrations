@@ -30,7 +30,7 @@ func TestEdit_AnOwnerItCannotSetIsAWarning(t *testing.T) {
 			// file another user owns, which a CI runner is not.
 			t.Skip("the fixture is a file another user owns: preparing it needs uid 0")
 		}
-		box, err := os.MkdirTemp("/var/tmp", "vibe-chown-")
+		box, err := os.MkdirTemp("/var/tmp", "vibe-chown-") //nolint:usetesting // uid 65534 must reach it; t.TempDir sits under the 0700 build dir
 		if err != nil {
 			testutil.SkipOrFail(t, "cannot make a directory under /var/tmp: "+err.Error())
 			return

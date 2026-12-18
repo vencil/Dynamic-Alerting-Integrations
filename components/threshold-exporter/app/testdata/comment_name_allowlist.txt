@@ -28,7 +28,7 @@ decodeToList                    # k8s apimachinery internal
 DefaultRegisterer               # client_golang
 dominantField                   # stdlib (encoding/json internal)
 dP8                             # placeholder (base64 fragment)
-ensureNotDeclaredElsewhereIn    # tenant-api
+ensureNotDeclaredElsewhere      # tenant-api
 eP4                             # placeholder (base64 fragment)
 eP8                             # placeholder (base64 fragment)
 ErrorHandling                   # client_golang (promhttp.HandlerOpts field)
@@ -108,3 +108,17 @@ vX                              # placeholder (version)
 walkTree                        # tenant-api
 wholeLog                        # placeholder
 XxxOpts                         # placeholder
+# Go file names outside this module, as the comment writes them (the
+# "file names resolve" rule of comment_hygiene_test.go).
+detector.go                     # tenant-api (internal/federation/orphan)
+gitops/writer.go                # tenant-api
+internal/confd/resolve.go       # tenant-api
+internal/handler/batch_common.go # tenant-api
+non-_test.go                    # word (a file that is not a test)
+pkg/resource/metadata_decoder.go # k8s apimachinery
+pkg/util/yaml/decoder.go        # k8s apimachinery
+probe.go                        # placeholder (docattach_guard_test fixture)
+sub/x.go                        # placeholder (example path)
+tenant_list.go                  # tenant-api (internal/handler)
+unstructured/helpers.go         # k8s apimachinery
+validation.go                   # k8s apimachinery

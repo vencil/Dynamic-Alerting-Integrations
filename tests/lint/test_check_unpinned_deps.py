@@ -93,6 +93,42 @@ class TestGoDetection:
             "go install golang.org/x/perf/cmd/benchstat@v0.0.0-20260709024250-82a0b07e230d"
         )
 
+    def test_go_run_latest_flagged(self):
+        assert gate._GO_RE.search('go run "github.com/swaggo/swag/cmd/swag@latest" init')
+
+    def test_go_run_pinned_not_flagged(self):
+        assert not gate._GO_RE.search("go run github.com/swaggo/swag/cmd/swag@v1.16.6 init")
+
+    def test_version_from_a_variable_flagged(self):
+        # #4967: what a variable holds is not checked, so it is no pin
+        assert gate._GO_RE.search('go run "github.com/swaggo/swag/cmd/swag@${SWAG_VERSION}" init')
+        assert gate._GO_RE.search("go install example.com/tool@$V")
+
+    def test_go_run_of_a_local_package_not_flagged(self):
+        assert not gate._GO_RE.search("go run ./cmd/gen-error-contract --check")
+
+
+class TestOpsScriptsGoOnly:
+    """scripts/ops/*.sh are read for go installs alone (#4967): their pip
+    lines are hint text, never flagged."""
+
+    def test_ops_script_go_checked_pip_not(self, tmp_path):
+        ops = tmp_path / "scripts" / "ops"
+        ops.mkdir(parents=True)
+        (ops / "gen.sh").write_text(
+            'go run "example.com/tool@${V}" init\n'
+            'echo "pip install mkdocs-material"\n'
+            "npm install -g something\n",
+            encoding="utf-8")
+        assert ops / "gen.sh" in gate._target_files(tmp_path)
+        assert [f.kind for f in gate.scan_repo(tmp_path)] == ["go"]
+
+    def test_other_scripts_not_read(self, tmp_path):
+        tools = tmp_path / "scripts" / "tools"
+        tools.mkdir(parents=True)
+        (tools / "x.sh").write_text("go install example.com/tool@latest\n", encoding="utf-8")
+        assert gate.scan_repo(tmp_path) == []
+
 
 class TestNpmDetection:
     # _npm_unpinned receives the text AFTER the install/i/add keyword

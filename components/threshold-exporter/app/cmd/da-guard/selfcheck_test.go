@@ -9,7 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/fstest"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 // updateSelfCheck rewrites the answers built in from what this build
@@ -102,24 +103,6 @@ func TestSelfCheckRefusesATreePlaceholderItCannotReplace(t *testing.T) {
 	}
 }
 
-// fixturesCopy is the fixtures built in, as a MapFS a test may change.
-func fixturesCopy(t *testing.T) fstest.MapFS {
-	t.Helper()
-	m := fstest.MapFS{}
-	err := fs.WalkDir(selfCheckFixtures, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		data, err := fs.ReadFile(selfCheckFixtures, path)
-		m[path] = &fstest.MapFile{Data: data}
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return m
-}
-
 // assertSelfCheckFails runs the self-check over *dispatch*, *cases* and
 // *fixtures* and wants it to fail naming *name*, with the failed document.
 func assertSelfCheckFails(t *testing.T, dispatch []string, cases []selfCheckCase, fixtures fs.FS, name string) {
@@ -138,10 +121,9 @@ func assertSelfCheckFails(t *testing.T, dispatch []string, cases []selfCheckCase
 func TestSelfCheckFailsOnAChangedAnswer(t *testing.T) {
 	t.Parallel()
 	for _, c := range selfCheckCases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			fixtures := fixturesCopy(t)
+			fixtures := testutil.MapFSCopy(t, selfCheckFixtures)
 			want := fixtures["selfcheck/"+c.name+".want"]
 			want.Data = append(append([]byte(nil), want.Data[:len(want.Data)-1]...), ' ', '\n')
 			assertSelfCheckFails(t, dispatchNames(), selfCheckCases, fixtures, c.name)
@@ -153,7 +135,7 @@ func TestSelfCheckFailsOnAChangedAnswer(t *testing.T) {
 // fixtures that read it.
 func TestSelfCheckFailsOnAChangedTree(t *testing.T) {
 	t.Parallel()
-	fixtures := fixturesCopy(t)
+	fixtures := testutil.MapFSCopy(t, selfCheckFixtures)
 	fixtures["selfcheck/conf.d/_defaults.yaml"].Data = []byte("defaults:\n  mysql_connection_usage_percent: 81\n  mysql_slave_lag: 30\n")
 	var errOut bytes.Buffer
 	if failed := selfCheck(dispatchNames(), selfCheckCases, fixtures, &errOut); len(failed) == 0 {

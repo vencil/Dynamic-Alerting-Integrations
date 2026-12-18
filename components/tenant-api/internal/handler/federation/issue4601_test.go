@@ -43,7 +43,7 @@ func issue4601Mint(t *testing.T, d *handler.Deps, rbacMgr *rbac.Manager, group, 
 	req.Header.Set("X-Forwarded-Groups", group)
 	w := httptest.NewRecorder()
 	// identity only: the handler's own per-tenant admin bar decides, as on the route.
-	rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.MiddlewareAuthenticated()(CreateFederationToken(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.MiddlewareAuthenticated()(CreateFederationToken(d))).ServeHTTP(w, req)
 	return w
 }
 

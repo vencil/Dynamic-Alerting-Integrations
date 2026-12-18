@@ -50,6 +50,8 @@ func TestRun_HelpFlagsExitClean(t *testing.T) {
 	t.Parallel()
 	for _, arg := range []string{"-h", "--help", "help"} {
 		t.Run(arg, func(t *testing.T) {
+			t.Parallel()
+
 			code, _, _ := runWith([]string{arg})
 			if code != exitOK {
 				t.Errorf("code = %d, want %d", code, exitOK)
@@ -62,6 +64,8 @@ func TestRun_VersionFlagsPrintBinaryName(t *testing.T) {
 	t.Parallel()
 	for _, arg := range []string{"-V", "--version", "version"} {
 		t.Run(arg, func(t *testing.T) {
+			t.Parallel()
+
 			code, out, _ := runWith([]string{arg})
 			if code != exitOK {
 				t.Errorf("code = %d, want %d", code, exitOK)
@@ -327,7 +331,9 @@ func TestReadInputBytes_StdinPath(t *testing.T) {
 	if _, err := w.WriteString(sample); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	w.Close()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
 	saved := os.Stdin
 	os.Stdin = r
 	defer func() { os.Stdin = saved }()
@@ -350,6 +356,8 @@ func TestRun_SubcommandHelpPrintsUsage(t *testing.T) {
 	for _, sub := range []string{cmdImport, cmdAllowlist} {
 		for _, arg := range []string{"-h", "--help"} {
 			t.Run(sub+" "+arg, func(t *testing.T) {
+				t.Parallel()
+
 				code, _, errOut := runWith([]string{sub, arg})
 				if code != exitOK {
 					t.Errorf("code = %d, want %d", code, exitOK)
@@ -372,6 +380,8 @@ func TestRun_SubcommandRejectsPositionalArgs(t *testing.T) {
 		"allowlist": {cmdAllowlist, "extra"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			code, out, errOut := runWith(args)
 			if code != exitCallerErr {
 				t.Errorf("code = %d, want %d", code, exitCallerErr)

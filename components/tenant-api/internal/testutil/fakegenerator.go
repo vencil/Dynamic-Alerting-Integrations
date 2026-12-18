@@ -113,7 +113,7 @@ func (f *FakeGenerator) SetMetrics(fn func() (int, string)) {
 // PassVerdict is the service's 200 `pass` naming exactly req's base, writes
 // and policySHA (nil: no deployment policy file).
 func PassVerdict(req FakeValidateRequest, policySHA *string) map[string]any {
-	v := Verdict("pass", req, policySHA)
+	v := verdict("pass", req, policySHA)
 	v["rc"] = 0
 	// The service's pass carries a key verdict (ADR-038 decision 5): here a
 	// complete one with nothing found. A test of the verdict replaces it.
@@ -145,7 +145,7 @@ func FakeRendered(renderConfig, outDir string, files map[string][]byte) map[stri
 // the --findings-json entry shape) and configDir as the document's
 // config_dir.
 func FindingsVerdict(req FakeValidateRequest, configDir string, findings ...map[string]any) map[string]any {
-	v := Verdict("findings", req, nil)
+	v := verdict("findings", req, nil)
 	v["rc"] = 1
 	if findings == nil {
 		findings = []map[string]any{}
@@ -161,8 +161,8 @@ func RejectedVerdict(reason string) map[string]any {
 		"rc": nil, "findings": nil, "validated": nil, "rendered": nil}
 }
 
-// Verdict is a 200 body with result and a `validated` naming req.
-func Verdict(result string, req FakeValidateRequest, policySHA *string) map[string]any {
+// verdict is a 200 body with result and a `validated` naming req.
+func verdict(result string, req FakeValidateRequest, policySHA *string) map[string]any {
 	files := make([]map[string]any, 0, len(req.Writes))
 	for _, w := range req.Writes {
 		sum := sha256.Sum256(w.Content)

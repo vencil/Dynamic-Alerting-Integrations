@@ -11,7 +11,7 @@ package parsetree
 // another kind, a refused row that is read, or a read row that is refused,
 // is red. The merge_key_policy_corpus.json rows' categories are a snapshot
 // (parse_tree_merge_key_categories.json) this test writes with
-// UPDATE_PARSE_TREE_CATEGORIES=1; a change shows as a reviewed diff.
+// UPDATE_GOLDEN=1; a change shows as a reviewed diff.
 
 import (
 	"crypto/sha256"
@@ -22,6 +22,8 @@ import (
 	"sort"
 	"testing"
 	"unicode/utf16"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 type corpusRow struct {
@@ -184,7 +186,7 @@ func TestCorpusCategories(t *testing.T) {
 }
 
 // TestMergeKeyCorpusCategories: the same over every merge_key_policy_corpus
-// row, against the snapshot of categories (UPDATE_PARSE_TREE_CATEGORIES=1
+// row, against the snapshot of categories (UPDATE_GOLDEN=1
 // rewrites it from parse-tree — review the diff).
 func TestMergeKeyCorpusCategories(t *testing.T) {
 	t.Parallel()
@@ -199,11 +201,11 @@ func TestMergeKeyCorpusCategories(t *testing.T) {
 		got[r.ID] = category(fileBytes(t, "merge_key row "+r.ID, r), r.Generator)
 	}
 	path := filepath.Join(root, "tests", "shared", categoriesFile)
-	if os.Getenv("UPDATE_PARSE_TREE_CATEGORIES") != "" {
+	if testutil.UpdateGolden() {
 		b, err := json.MarshalIndent(map[string]any{
 			"_comment": "parse-tree's category for each merge_key_policy_corpus.json row (by id). " +
 				"Written by pkg/parsetree's TestMergeKeyCorpusCategories with " +
-				"UPDATE_PARSE_TREE_CATEGORIES=1; checked against the generator verdict by " +
+				"UPDATE_GOLDEN=1; checked against the generator verdict by " +
 				"tests/shared/test_parse_tree_corpus.py. Never edit by hand.",
 			"categories": got,
 		}, "", "  ")

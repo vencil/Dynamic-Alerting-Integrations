@@ -64,8 +64,13 @@ describe('SimulatePreview error attribution (#2125)', () => {
     const box = await screen.findByTestId('simulate-preview-state-not-provided', {}, WAIT);
     expect(box.textContent).toMatch(/Auto-simulate is off/);
     expect((screen.getByTestId('simulate-preview-auto-toggle') as HTMLInputElement).checked).toBe(false);
-    fireEvent.change(screen.getByTestId('simulate-preview-tenant-yaml'), { target: { value: 'tenants:\n  x: {}\n' } });
-    await new Promise((r) => setTimeout(r, 900)); // past the 500ms debounce
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(screen.getByTestId('simulate-preview-tenant-yaml'), { target: { value: 'tenants:\n  x: {}\n' } });
+      await vi.advanceTimersByTimeAsync(900); // past the 500ms debounce
+    } finally {
+      vi.useRealTimers();
+    }
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

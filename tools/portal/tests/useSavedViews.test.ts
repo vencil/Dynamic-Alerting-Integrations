@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useSavedViews } from '../src/interactive/tools/tenant-manager/hooks/useSavedViews.js';
 import { apiFixture } from './helpers/api-fixture';
+import { stubFetch } from './helpers/fetch-stub';
 
 // Built outside the fetch stubs on purpose: a fixture that does not fit
 // must throw in the test body, not inside fetch (where the hook would
@@ -26,10 +27,10 @@ type FetchCall = { method: string; url: string };
 /** Stubs fetch and returns the list of calls it receives, as `{ method, url }`. */
 function mockFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>): FetchCall[] {
   const calls: FetchCall[] = [];
-  globalThis.fetch = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-    calls.push({ method: init?.method || 'GET', url: String(url) });
-    return handler(String(url), init);
-  }) as unknown as typeof fetch;
+  stubFetch((url, init) => {
+    calls.push({ method: init?.method || 'GET', url });
+    return handler(url, init);
+  });
   return calls;
 }
 
@@ -40,6 +41,7 @@ describe('useSavedViews', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('initial load: fetches /api/v1/views and exposes returned views', async () => {

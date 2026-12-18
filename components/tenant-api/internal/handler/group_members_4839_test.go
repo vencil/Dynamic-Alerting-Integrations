@@ -26,6 +26,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // newRequestWithChiParams is newRequestWithChiParam with several path
@@ -89,7 +90,7 @@ func newMembers4839Fixture(t *testing.T) members4839Fixture {
 	t.Helper()
 	dir := setupConfigDir(t, nil)
 	setupGroupsFile(t, dir, members4839Groups)
-	mgr := groups.NewDirManager(dir)
+	mgr := groups.NewManager(testutil.DirStore(dir))
 	rb := newRBACManager(t, members4839RBAC)
 	return members4839Fixture{dir: dir, mgr: mgr, rbac: rb, deps: &Deps{State: mustDirState(dir), Groups: mgr, RBAC: rb}}
 }
@@ -99,7 +100,7 @@ func (f members4839Fixture) serve(h http.Handler, req *http.Request) *httptest.R
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "owners,readers")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(f.rbac.HeaderResolver())(f.rbac.MiddlewareAuthenticated()(h)).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(f.rbac.MiddlewareAuthenticated()(h)).ServeHTTP(w, req)
 	return w
 }
 
@@ -230,7 +231,7 @@ func TestPutGroupMember(t *testing.T) {
 		}
 		setupGroupsFile(t, dir, b.String())
 		rb := newRBACManager(t, members4839RBAC)
-		f := members4839Fixture{dir: dir, rbac: rb, deps: &Deps{State: mustDirState(dir), Groups: groups.NewDirManager(dir), RBAC: rb}}
+		f := members4839Fixture{dir: dir, rbac: rb, deps: &Deps{State: mustDirState(dir), Groups: groups.NewManager(testutil.DirStore(dir)), RBAC: rb}}
 		if w := f.member(t, http.MethodPut, "g-full", mineB); w.Code != http.StatusBadRequest {
 			t.Fatalf("status %d body %s, want 400", w.Code, w.Body.String())
 		}

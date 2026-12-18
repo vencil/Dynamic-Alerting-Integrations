@@ -733,7 +733,7 @@ jobs:
           pip install pytest -c requirements/ci-constraints.txt
           python -m pytest tests/dx/test_recipe_preview.py tests/preview/ -q
 
-      # CI blind-spot fix (CI-ROI wave): these 5 modules are promtool-gated
+      # CI blind-spot fix (CI-ROI wave): the modules this step runs are promtool-gated
       # (`pytest.mark.skipif(shutil.which("promtool") is None)` or a
       # per-test promtool skip), and the "Python Tests" job has no promtool
       # — so until now they silently SKIPPED on every CI run and only the
@@ -2125,9 +2125,9 @@ jobs:
           go-version-file: components/tenant-api/go.mod
 
       - name: Cache Go modules + build cache
-        # path expanded to include ~/.cache/go-build so `go install swag@latest`
-        # below benefits from a warm build cache on cache-hit runs (saves ~5-8s
-        # on the swag CLI install step). Module cache (~/go/pkg/mod) is the
+        # path expanded to include ~/.cache/go-build so the swag build in the
+        # api-docs step below benefits from a warm build cache on cache-hit
+        # runs (saves ~5-8s). Module cache (~/go/pkg/mod) is the
         # primary key; build cache rides along. Own per-module key (#3541) so
         # what this job's tests build in-test (generator_real_test.go builds
         # da-guard, da-crdecode and da-read) is what gets saved, and nightly
@@ -2155,8 +2155,8 @@ jobs:
       # no workflow keeps its own copy of that list (#3343).
       - name: Run tenant-api tests with race detector
         working-directory: components/tenant-api
-        # Exclude ./docs: swag-generated package that imports github.com/swaggo/swag
-        # (not a go.mod dependency). Only cmd/... and internal/... contain testable code.
+        # Only cmd/... and internal/... contain testable code (test/forgee2e is
+        # build-tag gated: compile-checked in its own step below).
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
             go test ./cmd/... ./internal/... -race -count=1 -coverprofile=coverage.out
@@ -2187,29 +2187,12 @@ jobs:
       # TRK-221 (#226): Verify generated OpenAPI spec is in sync
       # with the swag annotations in handler/*. Drift = annotation
       # changed but `make api-docs` not run + committed.
-      - name: Install swag CLI
-        # Pinned (was @latest) — swag generates swagger.json, which feeds
-        # both the api-docs drift check AND the schemathesis contract test;
-        # a swag bump could silently drift the spec (#1158). Keep in sync
-        # with the Makefile api-docs target's pin (check_unpinned_deps gate).
-        run: go install github.com/swaggo/swag/cmd/swag@v1.16.6
-
       - name: Generate OpenAPI spec from swag annotations
-        working-directory: components/tenant-api
-        # #3272: swag does not write the ErrorResponse Extra fields declared in
-        # internal/errcode; gen-error-contract adds them (as `make api-docs`).
-        # #4802 / #4821: nor the request (query, body, consumes,
-        # X-DA-Base-Hash) — the routes declare those, and the cmd/server test
-        # that walks the router writes them; its first run writes the body
-        # types' anchor files for swag, removed once swag has run. Keep in
-        # step with the Makefile api-docs target.
-        run: |
-          trap 'find internal cmd -name zz_apidoc_body_anchor.go -delete' EXIT
-          TENANT_API_WRITE_API_DOCS=anchors go test ./cmd/server -run '^TestAPIDocsRequests$' -count=1
-          swag init -g cmd/server/main.go -o ./docs --parseInternal --parseDependency
-          find internal cmd -name zz_apidoc_body_anchor.go -delete
-          go run ./cmd/gen-error-contract
-          TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run '^TestAPIDocsRequests$' -count=1
+        # The same script as `make api-docs`: swag (pinned there, #1158 — the
+        # spec also feeds the schemathesis contract test), then the request
+        # and the ErrorResponse Extra fields swag does not write (#4802 /
+        # #4821, #3272).
+        run: bash scripts/ops/gen_tenant_api_docs.sh
 
       - name: Verify OpenAPI spec is up-to-date (drift check)
         run: |
@@ -2539,7 +2522,7 @@ jobs:
     # line goes to the step summary (#3756), not to a PR comment.
     permissions:
       contents: read
-    # TRK-233: workers=4 runs the 192 specs in ~1.5 min; 10 min is ~6x
+    # TRK-233: workers=4 runs the suite in ~1.5 min; 10 min is ~6x
     # headroom (history in playwright.yml before #1428).
     timeout-minutes: 10
     steps:
@@ -2576,9 +2559,10 @@ jobs:
         working-directory: tests/e2e
         run: npx playwright install chromium
 
-      # #3738: the portal server below serves docs/assets/dist/, which is
-      # build output and not in git, so build it from source. Pinned by
-      # tests/ops/test_portal_dist_consumers_build.py (before the server starts).
+      # #3738: the portal server (started by playwright.config.ts webServer
+      # when the tests run) serves docs/assets/dist/, which is build output
+      # and not in git, so build it from source. Pinned by
+      # tests/ops/test_portal_dist_consumers_build.py (before the run step).
       - name: Install portal build dependencies
         working-directory: tools/portal
         run: npm ci
@@ -2586,24 +2570,6 @@ jobs:
       - name: Build portal bundles (docs/assets/dist/)
         working-directory: tools/portal
         run: npm run build
-
-      - name: Start Portal server
-        working-directory: tests/e2e
-        run: |
-          npm run serve:portal &
-          echo "Portal server started with PID: $!"
-          for attempt in $(seq 1 30); do
-            echo "Checking Portal readiness (attempt $attempt/30)..."
-            if curl -sf http://localhost:8080/interactive/ > /dev/null 2>&1; then
-              echo "Portal is ready (HTTP 200)"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Portal failed to start within 30 seconds"
-          curl -v http://localhost:8080/interactive/ 2>&1
-          exit 1
-        timeout-minutes: 2
 
       - name: Run Playwright smoke tests
         working-directory: tests/e2e

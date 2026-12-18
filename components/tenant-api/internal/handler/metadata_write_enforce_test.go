@@ -47,6 +47,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -151,8 +152,8 @@ func (f *metaEnfFixture) deps() *Deps {
 		State:     mustDirState(f.configDir),
 		Writer:    f.writer,
 		RBAC:      f.rbacMgr,
-		Groups:    groups.NewDirManager(f.configDir),
-		Views:     views.NewDirManager(f.configDir),
+		Groups:    groups.NewManager(testutil.DirStore(f.configDir)),
+		Views:     views.NewManager(testutil.DirStore(f.configDir)),
 		WriteMode: WriteModeDirect,
 	}
 }
@@ -286,7 +287,7 @@ func TestMetadataWriteEnforce_EndToEnd_GateRunsBeforeHeaderParsing(t *testing.T)
 
 // The relabel shape, end-to-end, once per half of the axis. The pre-state gate
 // passes (the tenant is in scope today, on both halves), so this 403 can only
-// come from RequireOrgWriteProposed — which makes these the only assertions
+// come from requireOrgWriteProposedAt — which makes these the only assertions
 // that prove the post-state gate is wired into the routed PUT rather than
 // merely unit-tested.
 func TestMetadataWriteEnforce_EndToEnd_RelabelOutOfScopeDenied(t *testing.T) {

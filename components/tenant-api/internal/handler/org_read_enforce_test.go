@@ -28,6 +28,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
@@ -66,10 +67,10 @@ const orgReadPlainRBACYAML = `groups:
 func newOrgReadManager(t *testing.T, yaml string) (*rbac.Manager, *tenantorg.Manager, *ScopeDeniedMetrics) {
 	t.Helper()
 	mgr := newRBACManagerWithClaims(t, yaml, map[string]string{"org": orgReadClaimHeader})
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		orgReadTenantIn:  {orgReadMemberOrg},
 		orgReadTenantOut: {orgReadOutsiderOrg},
-	}})
+	}})}
 	mgr.SetOrgResolver(func(tid string) []string { orgs, _ := torg.OrgsForTenant(tid); return orgs })
 	rec := &ScopeDeniedMetrics{}
 	mgr.SetScopeAuditor(rec)

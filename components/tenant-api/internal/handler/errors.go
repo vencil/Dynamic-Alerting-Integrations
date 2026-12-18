@@ -387,32 +387,6 @@ const msgWriteFailed = "the write failed; the server log has the details under t
 // request_id, so its log line is found by tenant and time instead.
 const msgBatchOpFailed = "the write failed; the server log has the details"
 
-// writeErrorIsForClient reports whether a tenant-write error's own text is
-// meant for the caller: a validation verdict on the body, an unusable tenant
-// id, (batch) a merge error describing the patch against the file, or a
-// conf.d layout problem the operator must fix (two files claim the tenant, its
-// file is not a regular file, or it is git-managed — all name basenames
-// only). Any other error out of a write is the server's — reading the file,
-// the temp file, git — and its text carries server paths (#1700). The kinds
-// are the ones kindTable marks ClientError.
-func writeErrorIsForClient(err error) bool {
-	return isClientError(err)
-}
-
-// writeTenantWriteFailure answers a tenant-write error that no more specific
-// mapping claimed, and reports whether the failure is the server's (#3054).
-// The status follows the same line as the text (#1535): a write stopped
-// before it committed, or whose outcome the writer could not determine
-// (#3173), is the 503 a batch answers for it (kindsOutcome); an error that is
-// about the request (writeErrorIsForClient) is the caller's 400 with its own
-// text; anything else — the commit stage failing, the temp file, reading the
-// tenant file — is the server's, a 500 INTERNAL_ERROR with msgWriteFailed and
-// the detail in the log under the request_id (fallbackWrite).
-func writeTenantWriteFailure(w http.ResponseWriter, r *http.Request, err error) (fault bool) {
-	_, fault = writeErr(w, r, nil, err, errCtx{accept: kindsOutcome, fallback: fallbackWrite})
-	return fault
-}
-
 // msgWriteCancelled is the text of a write — one tenant or a whole batch —
 // stopped before anything of it was committed (#1535, #3173): its request's
 // (or async task's) context was cancelled or reached its deadline, or a git
@@ -432,9 +406,16 @@ const msgWriteOutcomeUnknown = "the write failed while it was being committed an
 	"it may have been committed — refresh to see whether it was before retrying"
 
 // writeErrorText is the text a tenant-write failure shows the client: its own
-// when writeErrorIsForClient, else msgWriteFailed with the original logged.
+// when the error is meant for the caller, else msgWriteFailed with the
+// original logged. An error is the caller's when it is a validation verdict on
+// the body, an unusable tenant id, (batch) a merge error describing the patch
+// against the file, or a conf.d layout problem the operator must fix (two
+// files claim the tenant, its file is not a regular file, or it is git-managed
+// — all name basenames only). Any other error out of a write is the server's —
+// reading the file, the temp file, git — and its text carries server paths
+// (#1700). The kinds are the ones kindTable marks ClientError (isClientError).
 func writeErrorText(r *http.Request, err error) string {
-	if writeErrorIsForClient(err) {
+	if isClientError(err) {
 		return err.Error()
 	}
 	var reqID string
@@ -665,8 +646,8 @@ const msgGitPushFailed = "pushing the change to the config repository failed; no
 //   - anything else                 → 500 INTERNAL_ERROR (its text goes to the log
 //     only — WriteErrorEnvelope, #1700)
 //
-// The tenant write paths have their own fallback, writeTenantWriteFailure
-// (400 for an error about the request, else 500, #1535); this helper is ONLY
+// The tenant write paths have their own fallback, fallbackWrite (400 for an
+// error about the request, else 500, #1535); this helper is ONLY
 // for the views/groups writers — do not route the tenant write paths through
 // it.
 func writeConfigFileError(w http.ResponseWriter, r *http.Request, err error) {

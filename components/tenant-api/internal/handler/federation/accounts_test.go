@@ -2,8 +2,6 @@ package federation
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +16,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/federation/account"
-	"github.com/vencil/tenant-api/internal/federation/token"
+	"github.com/vencil/tenant-api/internal/federation/token/tokentest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/statestore"
 )
@@ -41,14 +39,7 @@ func newLogsFederationDeps(t *testing.T, rbacYAML string, tenantFiles map[string
 	initGitRepo(t, configDir)
 	writer := newTestWriter(configDir)
 
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
-	fed, err := token.NewManagerForTest(key, filepath.Join(t.TempDir(), "fed-store.json"), time.Hour)
-	if err != nil {
-		t.Fatalf("NewManagerForTest: %v", err)
-	}
+	fed := tokentest.NewManager(t)
 
 	st := newDirState(t, configDir)
 	d := &handler.Deps{
@@ -277,14 +268,7 @@ func TestBackfillAccounts_TheExportersTenants(t *testing.T) {
 // other error to 500 — it never mints a token without an allocated id.
 func TestCreateFederationToken_LogsAllocatorErrorMapping(t *testing.T) {
 	t.Parallel()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
-	fed, err := token.NewManagerForTest(key, filepath.Join(t.TempDir(), "fed-store.json"), time.Hour)
-	if err != nil {
-		t.Fatalf("NewManagerForTest: %v", err)
-	}
+	fed := tokentest.NewManager(t)
 	cases := []struct {
 		name string
 		err  error

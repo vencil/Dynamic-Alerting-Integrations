@@ -56,7 +56,7 @@ func wmServe(d *Deps, h http.HandlerFunc, req *http.Request) *httptest.ResponseR
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(d.RBAC.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
 	return w
 }
 
@@ -78,7 +78,7 @@ func wmBatch(d *Deps, query string) *httptest.ResponseRecorder {
 func wmPRDeps(t *testing.T, dir string, createPR func() (*platform.PRInfo, error)) *Deps {
 	t.Helper()
 	return &Deps{
-		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModePR,
+		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModePRGitHub,
 		PRClient: &mockPlatformClient{providerName: "github", createPRFunc: func(string, string, string, []string) (*platform.PRInfo, error) {
 			return createPR()
 		}},
@@ -287,7 +287,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 	})
 	t.Run("PR mode: refused by the route generator (422) is not counted", func(t *testing.T) {
 		t.Parallel()
-		f := newAONFixture(t, WriteModePR)
+		f := newAONFixture(t, WriteModePRGitHub)
 		f.deps.WriteResults = &WriteResults{}
 		withFakeGenerator(t, f).SetValidate(func(_ int, req testutil.FakeValidateRequest) (int, any) {
 			return 200, testutil.FindingsVerdict(req, "/w", testutil.Finding("receiver_invalid", "t-a", "", "refused by the fake"))
@@ -316,7 +316,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 
 func TestWriteResults_GroupBatch(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []WriteMode{WriteModeDirect, WriteModePR} {
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
 			f := newGroupBatchFixture(t, mode)

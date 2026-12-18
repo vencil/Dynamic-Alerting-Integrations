@@ -155,12 +155,7 @@ type matrixFixture struct {
 // matrixPRClient / matrixTracker: a forge that opens every PR asked.
 type matrixPRClient struct{}
 
-func (matrixPRClient) ValidateToken() error                    { return nil }
-func (matrixPRClient) CreateBranch(string) error               { return nil }
-func (matrixPRClient) DeleteBranch(string) error               { return nil }
-func (matrixPRClient) SetBaseURL(string)                       {}
-func (matrixPRClient) ProviderName() string                    { return "github" }
-func (matrixPRClient) ListOpenPRs() ([]platform.PRInfo, error) { return nil, nil }
+func (matrixPRClient) ProviderName() string { return "github" }
 func (matrixPRClient) CreatePR(string, string, string, []string) (*platform.PRInfo, error) {
 	return &platform.PRInfo{Number: 7, WebURL: "https://example/pr/7", State: "open"}, nil
 }
@@ -210,13 +205,13 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 	writer := gitopstest.NewWriter(dir, "")
 	writer.SetValidator(generator.NewGate(generator.NewClient(fake.Socket), ""))
 	deps := &handler.Deps{ConfigDir: dir, Writer: writer, State: state, RBAC: rbacMgr,
-		Groups: groups.NewDirManager(dir), Tasks: tasks, WriteMode: mode,
+		Groups: groups.NewManager(testutil.DirStore(dir)), Tasks: tasks, WriteMode: mode,
 		WriteTimeoutDur: 20 * time.Second}
-	if mode == handler.WriteModePR {
+	if mode == handler.WriteModePRGitHub {
 		deps.PRClient = matrixPRClient{}
 		deps.PRTracker = matrixTracker{}
 	}
-	router := buildRouter(routerDeps{Deps: deps, RBAC: rbacMgr, Identity: rbacMgr.HeaderResolver(),
+	router := buildRouter(routerDeps{Deps: deps, RBAC: rbacMgr, Identity: rbac.HeaderResolver{},
 		Events:    func(http.ResponseWriter, *http.Request) {},
 		RateLimit: func(next http.Handler) http.Handler { return next }})
 	return &matrixFixture{dir: dir, deps: deps, router: router, fake: fake}
@@ -318,9 +313,9 @@ func logMatrixPaths() []matrixPath {
 			func(t *testing.T, f *matrixFixture, caller string) (int, string) {
 				return f.send(t, "POST", "/api/v1/tenants/t-a/validate", put, caller)
 			}},
-		{"pr/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModePR, false, putRun},
-		{"pr/tenant batch", "POST /api/v1/tenants/batch", handler.WriteModePR, false, tenantBatch("")},
-		{"pr/group batch", "POST /api/v1/groups/{id}/batch", handler.WriteModePR, false, groupBatch("")},
+		{"pr/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModePRGitHub, false, putRun},
+		{"pr/tenant batch", "POST /api/v1/tenants/batch", handler.WriteModePRGitHub, false, tenantBatch("")},
+		{"pr/group batch", "POST /api/v1/groups/{id}/batch", handler.WriteModePRGitHub, false, groupBatch("")},
 	}
 }
 
@@ -680,7 +675,7 @@ func TestNoGeneratorRoutesNeverAsk(t *testing.T) {
 		if _, ok := noGeneratorRoutes[key]; !ok {
 			t.Errorf("noGeneratorRequests entry %q is not in noGeneratorRoutes", key)
 		}
-		for _, mode := range []handler.WriteMode{handler.WriteModeDirect, handler.WriteModePR} {
+		for _, mode := range []handler.WriteMode{handler.WriteModeDirect, handler.WriteModePRGitHub} {
 			f := newMatrixFixture(t, mode)
 			code, _ := f.send(t, c.method, c.path, c.body, callerTree)
 			if n := len(f.fake.Requests()); n > 0 {

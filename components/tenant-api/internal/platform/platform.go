@@ -103,33 +103,21 @@ type PRInfo struct {
 	Mergeable MergeableState `json:"mergeable,omitempty"`
 }
 
-// Client abstracts Git hosting platform operations for PR/MR creation.
-// Implementations: github.Client, gitlab.Client.
+// Client is what the write handlers need from a Git hosting platform: open a
+// PR/MR, and name the platform in error text. Implementations: github.Client,
+// gitlab.Client. Token validation, base-URL override and the open-PR listing
+// the tracker polls are methods on the concrete clients, used where those are
+// built (cmd/server/wire.go).
 type Client interface {
-	// ValidateToken checks if the configured token has valid permissions.
-	ValidateToken() error
-
-	// CreateBranch creates a new branch from the configured base branch HEAD.
-	CreateBranch(branchName string) error
-
 	// CreatePR creates a pull/merge request and returns its metadata.
 	CreatePR(title, body, headBranch string, labels []string) (*PRInfo, error)
-
-	// ListOpenPRs returns all open PRs/MRs created by tenant-api.
-	ListOpenPRs() ([]PRInfo, error)
-
-	// DeleteBranch deletes a feature branch (cleanup after merge/close).
-	DeleteBranch(branchName string) error
-
-	// SetBaseURL overrides the API base URL (for self-hosted instances).
-	SetBaseURL(url string)
 
 	// ProviderName returns the platform name ("GitHub" or "GitLab").
 	ProviderName() string
 }
 
 // Tracker maintains an in-memory cache of pending PRs/MRs, periodically
-// syncing with the platform API. Implementations: github.Tracker, gitlab.Tracker.
+// syncing with the platform API. Implementation: PollingTracker.
 type Tracker interface {
 	// WatchLoop periodically syncs the pending PR/MR list.
 	// Call in a goroutine. Stops when stopCh is closed.

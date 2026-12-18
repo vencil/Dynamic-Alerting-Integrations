@@ -78,7 +78,7 @@ func TestValidateTenant_PRMode_VerdictMatchesWritePR(t *testing.T) {
 			git(author, "push", "origin", "main")
 
 			wr := newTestWriter(dir)
-			d := &Deps{Writer: wr, ConfigDir: dir, WriteMode: WriteModePR,
+			d := &Deps{Writer: wr, ConfigDir: dir, WriteMode: WriteModePRGitHub,
 				PRClient: &mockPlatformClient{}, PRTracker: &mockPlatformTracker{}}
 			rec := httptest.NewRecorder()
 			ValidateTenant(d).ServeHTTP(rec, newRequestWithChiParam("POST",

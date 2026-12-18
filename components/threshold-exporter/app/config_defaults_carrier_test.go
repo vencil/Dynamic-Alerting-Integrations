@@ -27,6 +27,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/threshold-exporter/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -43,8 +44,8 @@ func chainBases(chain []string) []string {
 func TestNonCarrierRootUnderscoreFileCannotSmuggleDefaults(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
-	writeFile(t, filepath.Join(dir, "_defaults-multidb.yaml"), `defaults:
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults-multidb.yaml"), `defaults:
   multidb_replica_lag_pct: 999
 state_filters:
   smuggled_filter:
@@ -53,13 +54,13 @@ state_filters:
 optional_overrides:
   - smuggled_optional
 `)
-	writeFile(t, filepath.Join(dir, "_profiles.yaml"), `defaults:
+	testutil.WriteFile(t, filepath.Join(dir, "_profiles.yaml"), `defaults:
   profiles_smuggled_pct: 777
 profiles:
   gold:
     cpu_pct: "70"
 `)
-	writeFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    mem_pct: \"60\"\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-a.yaml"), "tenants:\n  t-a:\n    mem_pct: \"60\"\n")
 
 	var logBuf bytes.Buffer
 	m := NewConfigManager(dir)
@@ -115,9 +116,9 @@ profiles:
 func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n  disk_pct: 4\n")
-	writeFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n  mem_pct: 70\n")
-	writeFile(t, filepath.Join(dir, "tenant-b.yaml"), "tenants:\n  t-b: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n  disk_pct: 4\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n  mem_pct: 70\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-b.yaml"), "tenants:\n  t-b: {}\n")
 
 	var logBuf bytes.Buffer
 	m := NewConfigManager(dir)
@@ -184,8 +185,8 @@ func TestRootCarrierPairIsOneFileOnEveryPlane(t *testing.T) {
 func TestUnselectedRootCarrierIsIgnoredWhole(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
-	writeFile(t, filepath.Join(dir, "_defaults.yml"), `defaults:
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yml"), `defaults:
   cpu_pct: 90
 profiles:
   gold:
@@ -194,7 +195,7 @@ tenants:
   t-ghost:
     cpu_pct: "10"
 `)
-	writeFile(t, filepath.Join(dir, "tenant-e.yaml"), "tenants:\n  t-e: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-e.yaml"), "tenants:\n  t-e: {}\n")
 
 	var logBuf bytes.Buffer
 	m := NewConfigManager(dir)
@@ -230,9 +231,9 @@ tenants:
 func TestRootCarrierSelectionMovesOnReload(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
-	writeFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n")
-	writeFile(t, filepath.Join(dir, "tenant-c.yaml"), "tenants:\n  t-c: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-c.yaml"), "tenants:\n  t-c: {}\n")
 
 	m := NewConfigManager(dir)
 	defer m.Close()
@@ -263,9 +264,9 @@ func TestRootCarrierSelectionMovesOnReload(t *testing.T) {
 func TestEditingTheUnselectedRootCarrierChangesNothing(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
-	writeFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n")
-	writeFile(t, filepath.Join(dir, "tenant-f.yaml"), "tenants:\n  t-f: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-f.yaml"), "tenants:\n  t-f: {}\n")
 
 	m := NewConfigManager(dir)
 	defer m.Close()
@@ -273,7 +274,7 @@ func TestEditingTheUnselectedRootCarrierChangesNothing(t *testing.T) {
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload (cold): %v", err)
 	}
-	writeFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 91\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_defaults.yml"), "defaults:\n  cpu_pct: 91\n")
 	if err := watchReload(m); err != nil {
 		t.Fatalf("reload (after editing _defaults.yml): %v", err)
 	}
@@ -288,8 +289,8 @@ func TestEditingTheUnselectedRootCarrierChangesNothing(t *testing.T) {
 func TestUpperCaseRootCarrierFeedsFlatAndChain(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "_DEFAULTS.YAML"), "defaults:\n  cpu_pct: 50\n")
-	writeFile(t, filepath.Join(dir, "tenant-d.yaml"), "tenants:\n  t-d: {}\n")
+	testutil.WriteFile(t, filepath.Join(dir, "_DEFAULTS.YAML"), "defaults:\n  cpu_pct: 50\n")
+	testutil.WriteFile(t, filepath.Join(dir, "tenant-d.yaml"), "tenants:\n  t-d: {}\n")
 
 	m := NewConfigManager(dir)
 	defer m.Close()

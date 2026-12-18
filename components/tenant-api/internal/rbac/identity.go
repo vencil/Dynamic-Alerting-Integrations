@@ -41,11 +41,3 @@ func ResolveIdentity(res HeaderResolver) func(http.Handler) http.Handler {
 		})
 	}
 }
-
-// HeaderResolver returns a resolver for the claim headers this manager
-// validated _rbac.yaml against. The email and groups header names are the
-// caller's to fill in (tenant-api fills them from the same oauth2-proxy
-// config file the claim headers came from).
-func (m *Manager) HeaderResolver() HeaderResolver {
-	return HeaderResolver{ClaimHeaders: m.claimHeaders}
-}

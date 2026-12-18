@@ -11,8 +11,6 @@
 // the handler's table, not here.
 package errkind
 
-import "errors"
-
 // Kind is one kind of failure, a stable snake_case token. Several kinds may
 // share an HTTP code (CONFLICT, BAD_REQUEST, …): the kind is the finer name —
 // the one a client contract can list, and the one whose answer the handler's
@@ -204,16 +202,4 @@ const (
 // Kinded is a domain error that says which Kind it is.
 type Kinded interface {
 	ErrorKind() Kind
-}
-
-// Of is the Kind of the first error in err's tree that says which it is
-// (errors.As order), and false when none does. It reads only errors that
-// implement Kinded; a sentinel such as io.EOF has no kind here — the
-// handler's own table names those.
-func Of(err error) (Kind, bool) {
-	var k Kinded
-	if errors.As(err, &k) {
-		return k.ErrorKind(), true
-	}
-	return "", false
 }

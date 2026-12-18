@@ -9,8 +9,6 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/vencil/tenant-api/internal/errcode"
-	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"io"
 	"log"
 	"net/http"
@@ -24,6 +22,8 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/testutil"
@@ -336,7 +336,7 @@ func TestTreeUnreadable_AsyncGroupBatchStoresNoEntryNames(t *testing.T) {
 	tasks := async.NewManager(1)
 	defer tasks.Close()
 	f.d.Tasks = tasks
-	f.d.Groups = groups.NewDirManager(stateDir)
+	f.d.Groups = groups.NewManager(testutil.DirStore(stateDir))
 	f.d.State = mustDirState(stateDir)
 	w := f.do(t, groupBatchRoute(f.d), rbac.PermRead, "platform", "POST", "/api/v1/groups/tu-team/batch?async=true", "tu-team",
 		`{"patch":{"_silent_mode":"critical"}}`)

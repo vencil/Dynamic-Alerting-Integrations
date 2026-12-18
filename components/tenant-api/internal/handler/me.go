@@ -58,32 +58,18 @@ type MeResponse struct {
 // @Router      /api/v1/me [get]
 func Me(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// ADR-027 §7: principal-first. The VerifiedPrincipal the RBAC
-		// middleware attached is the identity SSOT (email / groups / claims);
-		// the legacy context accessors remain only as a fallback for requests
-		// that never passed through Middleware (handler-direct tests or a
-		// misconfigured chain), where the empty email yields the same 401 as
-		// before. This also fixes the drift where groups were read from
-		// RequestGroups while the principal was already available.
-		var (
-			email  string
-			groups []string
-			claims map[string]string
-		)
+		// ADR-027 §7: the VerifiedPrincipal is the identity SSOT (email /
+		// groups / claims). The route is mounted behind
+		// rbac.MiddlewareAuthenticated, which answers 401 itself when there is
+		// no principal; a request that reaches Me without one (a handler-direct
+		// call or a misconfigured chain) gets the same 401 here.
 		p := rbac.RequestPrincipal(r)
-		if p != nil {
-			email = p.Email
-			groups = p.Groups
-			claims = p.Claims
-		} else {
-			email = rbac.RequestEmail(r)
-			groups = rbac.RequestGroups(r)
-		}
-		if email == "" {
+		if p == nil || p.Email == "" {
 			WriteJSONError(w, r, http.StatusUnauthorized,
 				"missing identity: the request carries no authenticated caller (oauth2-proxy injected no email header)")
 			return
 		}
+		email, groups, claims := p.Email, p.Groups, p.Claims
 		// TRK-228: schemathesis caught nil-vs-array drift. Normalise so JSON
 		// encodes [] not null — the spec declares these fields as `array`.
 		if groups == nil {
@@ -122,10 +108,6 @@ func Me(d *Deps) http.HandlerFunc {
 		// for the degenerate duplicate-name config the old code showed only
 		// the FIRST rule while authz already granted the union, so /me now
 		// tracks authz more closely.
-		//
-		// p may be nil only on the legacy no-middleware fallback above, where
-		// email is also empty → the 401 has already returned; RulesMatching
-		// is nil-safe regardless (anonymous matches no rule).
 		accessibleTenants := make(map[string]bool)
 		permsByRule := make(map[string]map[string]bool)
 		orgClaimKeys := make(map[string]bool)

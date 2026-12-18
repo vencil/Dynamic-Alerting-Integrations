@@ -26,6 +26,8 @@ func TestSubcommands_SpecialFileDoesNotBlock(t *testing.T) {
 	t.Parallel()
 	shapes := map[string]func(t *testing.T, dir string) []string{
 		"tenant file and link": func(t *testing.T, dir string) []string {
+			t.Helper()
+
 			mkfifoOrSkip(t, filepath.Join(dir, "stuck.yaml"))
 			outside := filepath.Join(t.TempDir(), "pipe.yaml")
 			mkfifoOrSkip(t, outside)
@@ -35,6 +37,8 @@ func TestSubcommands_SpecialFileDoesNotBlock(t *testing.T) {
 			return []string{"stuck.yaml", "link.yaml"}
 		},
 		"root defaults": func(t *testing.T, dir string) []string {
+			t.Helper()
+
 			if err := os.Remove(filepath.Join(dir, "_defaults.yaml")); err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +60,6 @@ func TestSubcommands_SpecialFileDoesNotBlock(t *testing.T) {
 	}
 	for shape, build := range shapes {
 		for name, c := range cmds {
-			shape, build, name, c := shape, build, name, c
 			t.Run(shape+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				tmp := t.TempDir()

@@ -7,6 +7,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -68,7 +70,7 @@ func postTenantBatch(t *testing.T, d *Deps, ops string) *httptest.ResponseRecord
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 	return w
 }
 
@@ -148,7 +150,7 @@ func runOffBatch(t *testing.T, mode WriteMode, disk, ops string) ([]BatchResult,
 	configDir := seedGitTree(t, offTree(disk))
 	d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: mode}
 	var head string
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		d.PRClient = &mockPlatformClient{
 			providerName: "github",
 			createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
@@ -159,7 +161,7 @@ func runOffBatch(t *testing.T, mode WriteMode, disk, ops string) ([]BatchResult,
 		d.PRTracker = &mockPlatformTracker{}
 	}
 	resp := runBatch(t, configDir, d, ops)
-	if mode != WriteModePR {
+	if mode != WriteModePRGitHub {
 		b, _ := os.ReadFile(filepath.Join(configDir, "t-off.yaml"))
 		return resp.Results, string(b)
 	}
@@ -236,7 +238,7 @@ func putReceiverDoc(t *testing.T, body string, pr bool) (int, string, string) {
 	rb := adminRBAC(t)
 	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rb, WriteMode: WriteModeDirect}
 	if pr {
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 	}
@@ -257,4 +259,23 @@ func putReceiverDoc(t *testing.T, body string, pr bool) (int, string, string) {
 		}
 	}
 	return w.Code, w.Body.String(), written.String()
+}
+
+// applyPatch writes ONE op as a one-op batch and returns its result: the
+// direct write the batch endpoints run (writeBatchOps → Writer.WriteBatch),
+// without their permission gates, which executeBatchOpsShown judges before
+// it calls writeBatchOps. A failure of the batch as a whole is that op's
+// "error" result.
+func applyPatch(ctx context.Context, w *gitops.Writer, op BatchOperation, authorEmail string) BatchResult {
+	return writeBatchOps(ctx, w, ungatedBatchOps([]BatchOperation{op}), treeJudge{}, authorEmail, false).Results[0]
+}
+
+// ungatedBatchOps is ops for writeBatchOps with no gate judged: with the
+// zero treeJudge (no RBAC manager) the in-lock verdict passes every op.
+func ungatedBatchOps(ops []BatchOperation) []batchOp {
+	out := make([]batchOp, len(ops))
+	for i, op := range ops {
+		out[i] = batchOp{index: i, op: op, firstOp: true}
+	}
+	return out
 }

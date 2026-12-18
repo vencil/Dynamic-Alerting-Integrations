@@ -39,7 +39,7 @@ Rows:
   (its file is not copied here), with the frozen generator verdict (or
   "n/a" for a row added after the freeze). Their
   categories are in parse_tree_merge_key_categories.json, written by the Go
-  test (UPDATE_PARSE_TREE_CATEGORIES=1) from parse-tree itself and checked
+  test (UPDATE_GOLDEN=1) from parse-tree itself and checked
   here against the generator verdict.
 
 The Go half
@@ -532,7 +532,7 @@ def test_merge_key_rows_are_that_corpus_and_categorised() -> None:
 #
 # The merge-key categories are a snapshot of parse-tree's own output, so a
 # parse-tree that stopped refusing something would bless its own regression
-# on UPDATE_PARSE_TREE_CATEGORIES=1 (a review did exactly that: `&a ! x` read
+# on UPDATE_GOLDEN=1 (a review did exactly that: `&a ! x` read
 # once the `!` scan gave up at the anchor). This oracle reads every row
 # parse-tree READS (both_read, pyyaml_only) with PyYAML's parser and composer
 # — not its constructor — and requires none of the closed list's

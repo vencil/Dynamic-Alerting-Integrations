@@ -283,6 +283,8 @@ func TestConfigHash_WriteTakesTheJudgedIdentity(t *testing.T) {
 // is package state, and parallel tests start only after these end.
 func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 	addFile := func(t *testing.T, dir string) {
+		t.Helper()
+
 		if err := os.WriteFile(filepath.Join(dir, "b.yaml"),
 			[]byte("tenants:\n  tb:\n    mysql_connections: \"81\"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -290,6 +292,8 @@ func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 	}
 	// The root gone: the later walk fails, and names no identity.
 	removeRoot := func(t *testing.T, dir string) {
+		t.Helper()
+
 		if err := os.RemoveAll(dir); err != nil {
 			t.Fatal(err)
 		}
@@ -297,6 +301,8 @@ func TestConfigHash_ATreeChangedBetweenWalksIsNotJudged(t *testing.T) {
 	// Every config file a dangling link: the load's early return (no
 	// readable file), which answers before the effective walk.
 	dangleAll := func(t *testing.T, dir string) {
+		t.Helper()
+
 		for _, name := range []string{"_defaults.yaml", "a.yaml"} {
 			p := filepath.Join(dir, name)
 			if err := os.Remove(p); err != nil {

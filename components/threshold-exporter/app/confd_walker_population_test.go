@@ -82,6 +82,7 @@ var confdWalkerExclusions = map[string]struct {
 }{
 	"cmd/da-guard/selfcheck.go · copyTree":   {1, "walks the self-check fixture embedded in the binary (embed.FS) to write a copy of it; the copy is read by the subcommands themselves, through the walker — #3943"},
 	"pkg/metricdecl/metricdecl.go · goFiles": {1, "walks a component's Go source tree for its metric declarations (da-guard metric-labels, the README parity tests), never a conf.d — #4387"},
+	"internal/testutil/mapfs.go · MapFSCopy": {1, "copies an embedded test fixture set (fs.FS) into a MapFS a test may change; a test helper, never a conf.d — #4966"},
 	// The decoder of a path-encoded ConfigMap mount. None of the
 	// three reads a conf.d for its configuration: the mount is flat keys
 	// (readFlat), and the decode directory is the decoder's own output,

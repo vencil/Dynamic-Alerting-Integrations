@@ -27,9 +27,6 @@ func TestLoad_ChartShape(t *testing.T) {
 	if !reflect.DeepEqual(id, want) {
 		t.Errorf("Load = %+v, want %+v", id, want)
 	}
-	if got := id.ClaimNames(); !reflect.DeepEqual(got, []string{"org"}) {
-		t.Errorf("ClaimNames = %v", got)
-	}
 }
 
 // adr-check: ADR-027/9.6b

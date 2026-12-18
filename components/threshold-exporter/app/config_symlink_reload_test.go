@@ -136,6 +136,8 @@ func symlinkLayouts() []symlinkLayout {
 			// CONTROL: no symlink anywhere.
 			name: "CONTROL plain files, edited in place",
 			build: func(t *testing.T, root string, p symlinkPlane) func() {
+				t.Helper()
+
 				for k, v := range p.files("50") {
 					writeAgedAt(t, filepath.Join(root, k), v, treeScanFixtureAge)
 				}
@@ -151,6 +153,8 @@ func symlinkLayouts() []symlinkLayout {
 			// The new payload is written at swap time (fresh mtime), as kubelet does.
 			name: "configmap ..data swap, new payload written at swap",
 			build: func(t *testing.T, root string, p symlinkPlane) func() {
+				t.Helper()
+
 				for k, v := range p.files("50") {
 					writeAgedAt(t, filepath.Join(root, "..v1", k), v, treeScanFixtureAge)
 				}
@@ -180,6 +184,8 @@ func symlinkLayouts() []symlinkLayout {
 			// not by the guard re-reading a young file.
 			name: "configmap ..data swap, pre-staged aged payload",
 			build: func(t *testing.T, root string, p symlinkPlane) func() {
+				t.Helper()
+
 				for k, v := range p.files("50") {
 					writeAgedAt(t, filepath.Join(root, "..v1", k), v, 2*treeScanFixtureAge)
 				}
@@ -199,6 +205,8 @@ func symlinkLayouts() []symlinkLayout {
 			// A hand-made link into a hidden store; the TARGET is rewritten.
 			name: "symlink target edited in place",
 			build: func(t *testing.T, root string, p symlinkPlane) func() {
+				t.Helper()
+
 				for k, v := range p.files("50") {
 					if k == p.valueFile {
 						writeAgedAt(t, filepath.Join(root, ".store", k), v, treeScanFixtureAge)
@@ -225,6 +233,8 @@ func symlinkLayouts() []symlinkLayout {
 			// guard is not what catches it.
 			name: "symlink retargeted to a pre-staged target with identical size and mtime",
 			build: func(t *testing.T, root string, p symlinkPlane) func() {
+				t.Helper()
+
 				same := time.Now().Add(-treeScanFixtureAge).Truncate(time.Second)
 				for k, v := range p.files("50") {
 					if k != p.valueFile {

@@ -328,7 +328,6 @@ func TestDebouncedReload_ScanFailureLogNamesNoMode(t *testing.T) {
 	t.Parallel()
 	const window = time.Minute
 	for _, hier := range []bool{false, true} {
-		hier := hier
 		name := "flat"
 		if hier {
 			name = "hierarchical"

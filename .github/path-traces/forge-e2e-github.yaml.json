@@ -4,11 +4,9 @@
       "files": [
         "components/tenant-api/internal/github/client.go",
         "components/tenant-api/internal/github/client_test.go",
-        "components/tenant-api/internal/github/tracker.go",
         "components/tenant-api/internal/github/tracker_test.go",
         "components/tenant-api/internal/gitlab/client.go",
         "components/tenant-api/internal/gitlab/client_test.go",
-        "components/tenant-api/internal/gitlab/tracker.go",
         "components/tenant-api/internal/gitlab/tracker_test.go",
         "components/tenant-api/internal/platform/branch_test.go",
         "components/tenant-api/internal/platform/circuitbreaker.go",

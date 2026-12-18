@@ -257,7 +257,7 @@ func TestFixtureCatalog_RecipesGiveTheirEntries(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read the fixture catalogue: %v", err)
 		}
-		dir, err := os.MkdirTemp("/var/tmp", "vibe-catalog-")
+		dir, err := os.MkdirTemp("/var/tmp", "vibe-catalog-") //nolint:usetesting // uid 65534 must read it; t.TempDir sits under the 0700 build dir
 		if err != nil {
 			testutil.SkipOrFail(t, fmt.Sprintf("cannot make a directory under /var/tmp: %v", err))
 			return

@@ -24,12 +24,13 @@
  * CI error listing every visible testid.
  *
  * Spec follows §LL §11 cold-start contract: each test() block establishes
- * its input via `page.route()` mocks BEFORE asserting state.
+ * its input via mockTenantApi (fixtures/tenant-api.ts) BEFORE asserting state.
  */
-import { test, expect, Page } from './fixtures/portal-test';
+import { test, expect } from './fixtures/portal-test';
 // S#98: side-effect import registers `toBeVisibleWithDiagnostics` matcher.
 import './fixtures/diagnostic-matchers';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
+import { WRITER_ME, fulfillApi, loadTenantManager, mockTenantApi, raw, tenantSummary } from './fixtures/tenant-api';
 
 // GET /api/v1/views returns ViewResponse[] — an array, each entry carrying
 // its own `id` (#3231; components/tenant-api/internal/handler/view.go).
@@ -55,53 +56,19 @@ const VIEWS_FIXTURE = [
   },
 ];
 
-/**
- * Standard mocks: backend reachable, mock /api/v1/me as write-permitted,
- * mock /api/v1/tenants/search with a couple of tenants so the page
- * renders past the loading state. Each test composes additional
- * route handlers on top.
- */
-async function mountTenantManagerWithBackend(page: Page) {
-  await page.route('**/api/v1/me', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        email: 'tester@example.com',
-        permissions: { 'global': ['read', 'write'] },
-      }),
-    });
-  });
-  await page.route('**/api/v1/tenants/search**', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        items: [
-          { id: 'prod-mariadb-01', environment: 'production', tier: 'tier-1', domain: 'finance', expected_exporters: ['mariadb'], owner: 'team-a', tags: [], groups: [] },
-          { id: 'staging-pg-01', environment: 'staging', tier: 'tier-2', domain: 'analytics', expected_exporters: ['postgresql'], owner: 'team-b', tags: [], groups: [] },
-        ],
-        total_matched: 2,
-        page_size: 500,
-        next_offset: null,
-      }),
-    });
-  });
-}
-
-async function loadTenantManager(page: Page) {
-  await page.goto('../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx');
-  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-  await page.waitForLoadState('networkidle', { timeout: 1500 }).catch(() => {});
-}
+/** tenant-api with a write-permitted caller and two tenants; add `views`. */
+const BACKEND = {
+  me: WRITER_ME,
+  tenants: [
+    tenantSummary('prod-mariadb-01', { domain: 'finance', owner: 'team-a' }),
+    tenantSummary('staging-pg-01', { environment: 'staging', tier: 'tier-2', expected_exporters: ['postgresql'], owner: 'team-b' }),
+  ],
+};
 
 test.describe('Saved Views (Smart Views) @critical', () => {
   test('panel hides when /api/v1/views is unreachable (404)', async ({ page }) => {
-    await mountTenantManagerWithBackend(page);
     // Backend has no views endpoint deployed — UI must not show the panel.
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({ status: 404, body: 'not found' });
-    });
+    await mockTenantApi(page, { ...BACKEND, views: raw(404, 'not found') });
 
     await loadTenantManager(page);
 
@@ -110,14 +77,7 @@ test.describe('Saved Views (Smart Views) @critical', () => {
   });
 
   test('shows empty-state hint when backend has no saved views', async ({ page }) => {
-    await mountTenantManagerWithBackend(page);
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([]),
-      });
-    });
+    await mockTenantApi(page, { ...BACKEND, views: [] });
 
     await loadTenantManager(page);
 
@@ -137,14 +97,7 @@ test.describe('Saved Views (Smart Views) @critical', () => {
   });
 
   test('lists saved views and applies filters when one is selected', async ({ page }) => {
-    await mountTenantManagerWithBackend(page);
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(VIEWS_FIXTURE),
-      });
-    });
+    await mockTenantApi(page, { ...BACKEND, views: VIEWS_FIXTURE });
 
     await loadTenantManager(page);
 
@@ -169,38 +122,18 @@ test.describe('Saved Views (Smart Views) @critical', () => {
   });
 
   test('save flow: opens modal, sends PUT with correct body, refreshes list', async ({ page }) => {
-    await mountTenantManagerWithBackend(page);
-
-    // Backend starts empty; after save we mock the next reload to
-    // include the new view (so "refresh list on success" is testable).
+    // Backend starts empty; after save the next reload includes the new
+    // view (so "refresh list on success" is testable).
     let putBody: any = null;
-    let listCallCount = 0;
-    await page.route('**/api/v1/views', async (route) => {
-      listCallCount += 1;
-      const body = listCallCount === 1
-        ? []
-        : [{
-            id: 'my-new-view',
-            label: 'My New View',
-            filters: { environment: 'staging' },
-          }];
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(body),
-      });
+    const api = await mockTenantApi(page, {
+      ...BACKEND,
+      views: (_request, call) => ({
+        body: call === 1 ? [] : [{ id: 'my-new-view', label: 'My New View', filters: { environment: 'staging' } }],
+      }),
     });
     await page.route('**/api/v1/views/my-new-view', async (route) => {
-      try {
-        putBody = JSON.parse(route.request().postData() || '{}');
-      } catch (_) {
-        putBody = null;
-      }
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ status: 'ok', view_id: 'my-new-view' }),
-      });
+      putBody = route.request().postDataJSON();
+      await fulfillApi(route, null, { body: { status: 'ok', view_id: 'my-new-view' } });
     });
 
     await loadTenantManager(page);
@@ -229,32 +162,18 @@ test.describe('Saved Views (Smart Views) @critical', () => {
     expect(putBody.label).toBe('My New View');
     expect(putBody.filters).toEqual({ environment: 'staging' });
     // Reload was called: initial load + post-save refresh = 2.
-    expect(listCallCount).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => api.urls('views').length).toBe(2);
   });
 
   test('delete flow: confirm modal blocks accidental delete, confirm sends DELETE', async ({
     page,
   }) => {
-    await mountTenantManagerWithBackend(page);
     let deleteCalled = false;
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(VIEWS_FIXTURE),
-      });
-    });
+    await mockTenantApi(page, { ...BACKEND, views: VIEWS_FIXTURE });
     await page.route('**/api/v1/views/prod-finance', async (route) => {
-      if (route.request().method() === 'DELETE') {
-        deleteCalled = true;
-        await route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify({ status: 'ok', view_id: 'prod-finance' }),
-        });
-        return;
-      }
-      await route.fallback();
+      if (route.request().method() !== 'DELETE') return route.fallback();
+      deleteCalled = true;
+      await fulfillApi(route, null, { body: { status: 'ok', view_id: 'prod-finance' } });
     });
 
     await loadTenantManager(page);
@@ -291,11 +210,8 @@ test.describe('Saved Views (Smart Views) @critical', () => {
   });
 
   test('?view=<id> deep link applies the view and names it as applied', async ({ page }) => {
-    await mountTenantManagerWithBackend(page);
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(VIEWS_FIXTURE) });
-    });
-    await page.goto('../assets/jsx-loader.html?component=../interactive/tools/tenant-manager.jsx&view=prod-finance');
+    await mockTenantApi(page, { ...BACKEND, views: VIEWS_FIXTURE });
+    await loadTenantManager(page, 'view=prod-finance');
     await expect(page.getByTestId('saved-views-active')).toBeVisibleWithDiagnostics({ timeout: 10000 });
     await expect(page.getByTestId('saved-views-active')).toContainText('Production Finance');
     await expect(page.locator('#filter-env')).toHaveValue('production');
@@ -310,33 +226,10 @@ test.describe('Saved Views (Smart Views) @critical', () => {
   test('RBAC: hide Save / Delete controls when /api/v1/me has no write perm', async ({
     page,
   }) => {
-    // Override the standard /api/v1/me mock to remove write permissions.
-    await page.route('**/api/v1/me', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          email: 'readonly@example.com',
-          permissions: { 'global': ['read'] },
-        }),
-      });
-    });
-    await page.route('**/api/v1/tenants/search**', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          items: [{ id: 'prod-mariadb-01', environment: 'production', tier: 'tier-1', domain: 'finance', expected_exporters: ['mariadb'], owner: 'team-a', tags: [], groups: [] }],
-          total_matched: 1, page_size: 500, next_offset: null,
-        }),
-      });
-    });
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(VIEWS_FIXTURE),
-      });
+    await mockTenantApi(page, {
+      ...BACKEND,
+      me: { ...WRITER_ME, permissions: { 'platform-admins': ['read'] } },
+      views: VIEWS_FIXTURE,
     });
 
     await loadTenantManager(page);
@@ -358,14 +251,7 @@ test.describe('Saved Views (Smart Views) @critical', () => {
   // `docs/internal/frontend-quality-backlog.md` rather than relaxing this
   // assertion silently.
   test('passes WCAG 2.1 AA accessibility checks (saved views panel populated)', async ({ page }) => {
-    await mountTenantManagerWithBackend(page);
-    await page.route('**/api/v1/views', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(VIEWS_FIXTURE),
-      });
-    });
+    await mockTenantApi(page, { ...BACKEND, views: VIEWS_FIXTURE });
 
     await loadTenantManager(page);
     await waitForPageReady(page, '[data-testid="saved-views-panel"]');

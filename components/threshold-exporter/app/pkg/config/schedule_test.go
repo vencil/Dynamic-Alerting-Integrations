@@ -56,7 +56,6 @@ func segmentAt(segs []ValueSegment, minute int) (ValueSegment, bool) {
 func TestDaySegments_AgreeWithResolveValueEveryMinute(t *testing.T) {
 	t.Parallel()
 	for name, sv := range scheduleFixtures {
-		name, sv := name, sv
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			segs := sv.DaySegments()

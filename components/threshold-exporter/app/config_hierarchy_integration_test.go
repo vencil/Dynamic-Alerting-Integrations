@@ -306,12 +306,14 @@ defaults:
 	}
 	m.mu.RUnlock()
 
-	// Goroutine leak check: close manager and give the scheduler a moment
-	// to drain. Small epsilon tolerates test-runtime goroutines (pprof,
-	// race detector, etc.) that aren't ours.
+	// Goroutine leak check: close the manager and poll until the count
+	// settles back, up to a deadline. Small epsilon tolerates test-runtime
+	// goroutines (pprof, race detector, etc.) that aren't ours.
 	m.Close()
-	time.Sleep(50 * time.Millisecond)
 	goAfter := runtime.NumGoroutine()
+	for deadline := time.Now().Add(5 * time.Second); goAfter-goBefore > 2 && time.Now().Before(deadline); goAfter = runtime.NumGoroutine() {
+		time.Sleep(5 * time.Millisecond)
+	}
 	if delta := goAfter - goBefore; delta > 2 {
 		t.Errorf("goroutine leak suspected: before=%d after=%d (delta=%d > 2)",
 			goBefore, goAfter, delta)

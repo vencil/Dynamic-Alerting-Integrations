@@ -1,9 +1,8 @@
 package token
 
 // Tests for the cross-tenant listAll chain feeding the federation
-// OrphanDetector (#521): store.listAll (JSON test backend),
-// configMapStore.listAll (production backend), and the public
-// Manager.ListAllRecords delegate. Contract shared by all three:
+// OrphanDetector (#521): ConfigMapStore.listAll and the public
+// Manager.ListAllRecords delegate. Contract shared by both:
 // every NON-EXPIRED record across ALL tenants, oldest first.
 
 import (
@@ -11,7 +10,6 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -50,28 +48,6 @@ func tokenIDs(recs []Record) []string {
 		ids[i] = r.TokenID
 	}
 	return ids
-}
-
-func TestStore_ListAll(t *testing.T) {
-	t.Parallel()
-	st, err := newStore(filepath.Join(t.TempDir(), "store.json"))
-	if err != nil {
-		t.Fatalf("newStore: %v", err)
-	}
-	now := time.Now()
-	for _, r := range listAllFixture(now) {
-		// put() prunes expired records on every mutation, so insert the
-		// expired one directly — listAll itself must still filter it.
-		st.mu.Lock()
-		st.recs[r.TokenID] = r
-		st.mu.Unlock()
-	}
-
-	got, err := st.listAll(now)
-	if err != nil {
-		t.Fatalf("listAll: %v", err)
-	}
-	assertListAll(t, got)
 }
 
 func TestConfigMapStore_ListAll(t *testing.T) {
@@ -134,14 +110,12 @@ func TestManager_ListAllRecords(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	m, err := NewManagerForTest(key, filepath.Join(t.TempDir(), "store.json"), time.Hour)
-	if err != nil {
-		t.Fatalf("NewManagerForTest: %v", err)
-	}
+	st, _ := newFakeConfigMapStore(t)
+	m := NewManagerWithKey(key, st, time.Hour)
 	now := time.Now()
 	for _, r := range listAllFixture(now) {
 		if r.TokenID == "ftk_exp" {
-			continue // put() prunes it anyway; covered by TestStore_ListAll
+			continue // put() prunes it anyway; covered by TestConfigMapStore_ListAll
 		}
 		if err := m.store.put(r); err != nil {
 			t.Fatalf("put %s: %v", r.TokenID, err)

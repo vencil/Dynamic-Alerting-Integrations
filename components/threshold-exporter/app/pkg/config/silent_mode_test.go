@@ -28,6 +28,7 @@ type silentModeCase struct {
 // surrounding space), the empty / null spellings, non-string shapes, and the
 // structured form's failure modes.
 func silentModeCases(t testing.TB) []silentModeCase {
+	t.Helper()
 	var cs []silentModeCase
 	for _, w := range append(append([]string{}, silentModeTargets...), disabledWords(t)...) {
 		cs = append(cs,

@@ -22,6 +22,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const nonFiniteGroup = "g-parity"
@@ -66,9 +67,9 @@ func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch m
 	before := gitHead(t, dir)
 	mgr := newRBACManager(t, parityRBAC)
 	d := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: mgr,
-		Groups: groups.NewDirManager(dir), WriteMode: WriteModeDirect}
+		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 	if ep.pr {
-		d.WriteMode, d.PRClient, d.PRTracker = WriteModePR, &mockPlatformClient{}, &mockPlatformTracker{}
+		d.WriteMode, d.PRClient, d.PRTracker = WriteModePRGitHub, &mockPlatformClient{}, &mockPlatformTracker{}
 	}
 	p, err := json.Marshal(patch)
 	if err != nil {
@@ -90,7 +91,7 @@ func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch m
 	// The batch routes ask read on every tenant ("*") before the handler.
 	req.Header.Set("X-Forwarded-Groups", "platform")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
 	return w, gitHead(t, dir) != before
 }
 

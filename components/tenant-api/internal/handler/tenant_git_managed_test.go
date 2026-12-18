@@ -19,6 +19,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -145,7 +146,7 @@ func gmGroupBatch(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 	stateDir := t.TempDir()
 	setupGroupsFile(t, stateDir, "groups:\n  g1:\n    label: G1\n    members:\n      - "+orgEnfTenantIn+"\n")
 	d := f.deps()
-	d.Groups = groups.NewDirManager(stateDir)
+	d.Groups = groups.NewManager(testutil.DirStore(stateDir))
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 	w := httptest.NewRecorder()

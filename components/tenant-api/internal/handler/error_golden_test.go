@@ -94,7 +94,6 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 		{"gitops.ErrForgeDegraded", gitops.ErrForgeDegraded},
 		{"gitops.ErrTreeNotOnBase", gitops.ErrTreeNotOnBase},
 		{"gitops.ErrConflict", gitops.ErrConflict},
-		{"gitops.ErrPendingPR", gitops.ErrPendingPR},
 		{"gitops.ErrPrecondition", gitops.ErrPrecondition},
 		{"gitops.ErrValidation", gitops.ErrValidation},
 		{"gitops.ErrNoChanges", gitops.ErrNoChanges},
@@ -285,9 +284,6 @@ func goldenEntries() []goldenEntry {
 		{"WriteStateError", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
 			return handled(WriteStateError(w, r, err))
 		}},
-		{"writeTenantWriteFailure", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
-			return fault(writeTenantWriteFailure(w, r, err))
-		}},
 		{"writeErr(kindsOutcome)", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
 			return handled(writeErrHandled(w, r, nil, err, errCtx{accept: kindsOutcome}))
 		}},
@@ -315,7 +311,7 @@ func goldenCaller(t *testing.T, mgr *rbac.Manager, group string) *http.Request {
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
 	var got *http.Request
-	rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAuthenticated()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r }))).
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.MiddlewareAuthenticated()(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r }))).
 		ServeHTTP(httptest.NewRecorder(), req)
 	if got == nil {
 		t.Fatalf("RBAC middleware refused group %q", group)

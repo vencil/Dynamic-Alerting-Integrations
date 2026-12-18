@@ -196,8 +196,3 @@ func QuantileStringViolations(recipes []map[string]any) []string {
 	}
 	return viol
 }
-
-// DropImplicitTags is confedit.DropImplicitTags (#2903): the tags yaml.v3
-// filled in are cleared before a re-encode, or a `<<` merge key would come
-// back as `!!merge <<`.
-func DropImplicitTags(n *yaml.Node) { confedit.DropImplicitTags(n) }

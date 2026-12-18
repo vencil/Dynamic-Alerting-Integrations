@@ -103,9 +103,9 @@ def _pattern() -> str:
 
 def test_matrix_is_written_by_go():
     m = _matrix()
-    assert m["severities"], "no severities: regenerate with DA_REGEN_THRESHOLD_VALUE_MATRIX=1"
+    assert m["severities"], "no severities: regenerate with UPDATE_GOLDEN=1"
     assert all({"value", "ok", "row_disabled"} <= set(r) for r in m["rows"]), (
-        "a row without Go's verdict: regenerate with DA_REGEN_THRESHOLD_VALUE_MATRIX=1")
+        "a row without Go's verdict: regenerate with UPDATE_GOLDEN=1")
     assert all(({"value_part", "severity", "grammar_ok", "float_ok"} <= set(r)) == r["ok"] for r in m["rows"]), (
         "the value-half columns are written exactly for the rows whose suffix reads")
     assert _REQUIRED_SAMPLES <= {r["value"] for r in m["rows"]}

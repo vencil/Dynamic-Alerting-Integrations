@@ -15,6 +15,7 @@ import { DEMO_TENANTS } from '../src/interactive/tools/tenant-manager/fixtures/d
 import {
   signInUrl, redirectToSignIn, SIGN_IN_ATTEMPT_KEY, SIGN_IN_RETRY_WINDOW_MS,
 } from '../src/interactive/tools/_common/auth/sign-in.js';
+import { wire } from './helpers/fetch-stub';
 
 function stubAssign() {
   const assign = vi.fn();
@@ -59,7 +60,7 @@ describe('TenantManager — signed out (401)', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       fetched.push(String(url));
       if (String(url).startsWith('/api/')) {
-        return Promise.resolve({ ok: false, status: 401, headers: new Headers(), json: () => Promise.resolve({}) } as any);
+        return Promise.resolve(wire(401, {}) as any);
       }
       return Promise.reject(new Error('must not be read'));
     }));
@@ -81,14 +82,13 @@ describe('TenantManager — session ends before the groups call', () => {
       const u = String(url);
       fetched.push(u);
       if (u.startsWith('/api/v1/tenants/search')) {
-        return Promise.resolve({ ok: true, status: 200, headers: new Headers(),
-          json: () => Promise.resolve({ items: [{ id: 't-live' }], total_matched: 1 }) } as any);
+        return Promise.resolve(wire(200, { items: [{ id: 't-live' }], total_matched: 1 }) as any);
       }
       if (u.startsWith('/api/v1/groups')) {
-        return Promise.resolve({ ok: false, status: 401, headers: new Headers(), json: () => Promise.resolve({}) } as any);
+        return Promise.resolve(wire(401, {}) as any);
       }
       if (u.startsWith('/api/')) {
-        return Promise.resolve({ ok: false, status: 404, headers: new Headers(), json: () => Promise.resolve({}) } as any);
+        return Promise.resolve(wire(404, {}) as any);
       }
       return Promise.reject(new Error('must not be read'));
     }));
@@ -104,9 +104,9 @@ describe('TenantManager — offline copy (#3306)', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const u = String(url);
       if (u.includes('platform-data.json')) {
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+        return Promise.resolve(wire(200, {
           tenant_metadata: { 't-real': { environment: 'production' } },
-        }) } as any);
+        }) as any);
       }
       return Promise.reject(new Error('no API on this host'));
     }));
@@ -130,12 +130,12 @@ describe('TenantManager — offline copy (#3306)', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const u = String(url);
       if (u.includes('platform-data.json')) {
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+        return Promise.resolve(wire(200, {
           tenant_metadata: {
             't-old': { environment: 'production', operational_mode: 'normal' },
             't-none': { environment: 'production' },
           },
-        }) } as any);
+        }) as any);
       }
       return Promise.reject(new Error('no API on this host'));
     }));
@@ -150,9 +150,9 @@ describe('TenantManager — offline copy (#3306)', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const u = String(url);
       if (u.includes('platform-data.json')) {
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+        return Promise.resolve(wire(200, {
           tenant_metadata: { 't-a': {}, 't-b': {} },
-        }) } as any);
+        }) as any);
       }
       return Promise.reject(new Error('no API on this host'));
     }));
@@ -174,15 +174,15 @@ describe('TenantManager — offline copy (#3306)', () => {
       const u = String(url);
       if (init?.method === 'DELETE') deletes.push(u);
       if (u.includes('platform-data.json')) {
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+        return Promise.resolve(wire(200, {
           tenant_metadata: { 't-real': { environment: 'production' } },
           custom_groups: { 'g-real': { label: 'Real group', members: ['t-real'] } },
-        }) } as any);
+        }) as any);
       }
       if (u === '/api/v1/me') {
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({
+        return Promise.resolve(wire(200, {
           email: 'a@example.com', permissions: { 't-real': ['write'] },
-        }) } as any);
+        }) as any);
       }
       return Promise.reject(new Error('no API on this host'));
     }));

@@ -42,11 +42,6 @@ const (
 	ExtraObject  ExtraType = "object"
 )
 
-// ExtraTypes lists every ExtraType, in declaration order.
-func ExtraTypes() []ExtraType {
-	return []ExtraType{ExtraString, ExtraInteger, ExtraBoolean, ExtraArray, ExtraObject}
-}
-
 // ExtraField is one envelope field beyond the fixed ones.
 type ExtraField struct {
 	// Name is the JSON key, a sibling of `error` and `code`.

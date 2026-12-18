@@ -58,7 +58,7 @@ func TestGroupBatch_AbsentMemberSkipped_Direct(t *testing.T) {
 }
 
 func TestGroupBatch_AbsentMemberSkipped_PR(t *testing.T) {
-	f := newAbsentMemberFixture(t, WriteModePR, goneGroupsYAML)
+	f := newAbsentMemberFixture(t, WriteModePRGitHub, goneGroupsYAML)
 	resp := decodeGroupBatch(t, f.post(t, `{"patch":{"_silent_mode":"warning"}}`))
 
 	if resp.Status != "pending_review" || f.prCalls != 1 {
@@ -88,7 +88,7 @@ func TestGroupBatch_AbsentMemberSkipped_PR(t *testing.T) {
 
 // Every member absent: nothing to write in either mode — no PR/MR, no file.
 func TestGroupBatch_AllMembersAbsent(t *testing.T) {
-	for _, mode := range []WriteMode{WriteModePR, WriteModeDirect} {
+	for _, mode := range []WriteMode{WriteModePRGitHub, WriteModeDirect} {
 		t.Run(string(mode), func(t *testing.T) {
 			f := newAbsentMemberFixture(t, mode, "groups:\n  g-fin:\n    label: Finance\n    members: [t-gone]\n")
 			before := f.mainSHA(t)

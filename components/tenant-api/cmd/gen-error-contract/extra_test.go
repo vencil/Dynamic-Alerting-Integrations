@@ -24,7 +24,7 @@ func copyDocs(t *testing.T) string {
 		t.Fatal(err)
 	}
 	dst := t.TempDir()
-	for _, n := range []string{swaggerJSON, swaggerGo, swaggerYAML} {
+	for _, n := range []string{swaggerJSON, swaggerYAML} {
 		b, err := os.ReadFile(filepath.Join(mod, docsRel, n))
 		if err != nil {
 			t.Fatal(err)
@@ -267,14 +267,13 @@ func TestPatchedDocs(t *testing.T) {
 	t.Parallel()
 	docs := copyDocs(t)
 	j, _ := os.ReadFile(filepath.Join(docs, swaggerJSON))
-	g, _ := os.ReadFile(filepath.Join(docs, swaggerGo))
 	y, _ := os.ReadFile(filepath.Join(docs, swaggerYAML))
 	fields, specs, fixed := errcode.ExtraFields(), errcode.Specs(), handler.EnvelopeFieldNames()
-	got, err := patchedDocs(j, g, fields, specs, fixed)
+	got, err := patchedDocs(j, fields, specs, fixed)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, want := range map[string][]byte{swaggerJSON: j, swaggerGo: g, swaggerYAML: y} {
+	for n, want := range map[string][]byte{swaggerJSON: j, swaggerYAML: y} {
 		if !bytes.Equal(got[n], want) {
 			t.Errorf("%s is not its own patch: run `make api-docs`", n)
 		}
@@ -309,15 +308,15 @@ func TestPatchedDocs(t *testing.T) {
 		t.Errorf("tenant_id property = %+v", tenant)
 	}
 
-	if _, err := patchedDocs(bytes.Replace(j, []byte(`"retry_after_s": {`), []byte(`"retry_after_x": {`), 1), g, fields, specs, fixed); err == nil ||
+	if _, err := patchedDocs(bytes.Replace(j, []byte(`"retry_after_s": {`), []byte(`"retry_after_x": {`), 1), fields, specs, fixed); err == nil ||
 		!strings.Contains(err.Error(), "fixed fields") {
 		t.Errorf("an ErrorResponse that is not the envelope's: %v", err)
 	}
-	if _, err := patchedDocs(j, bytes.Replace(g, []byte(errorResponseMarker), []byte("\n"), 1), fields, specs, fixed); err == nil {
-		t.Error("docs.go without the ErrorResponse definition was accepted")
+	if _, err := patchedDocs(bytes.Replace(j, []byte(errorResponseMarker), []byte("\n"), 1), fields, specs, fixed); err == nil {
+		t.Error("swagger.json without the ErrorResponse definition was accepted")
 	}
 	bad := append(slices.Clone(fields), errcode.ExtraField{Name: "zz", Type: errcode.ExtraObject, Ref: "NoSuchDefinition", Doc: "x"})
-	if _, err := patchedDocs(j, g, bad, specs, fixed); err == nil || !strings.Contains(err.Error(), "NoSuchDefinition") {
+	if _, err := patchedDocs(j, bad, specs, fixed); err == nil || !strings.Contains(err.Error(), "NoSuchDefinition") {
 		t.Errorf("a Ref the spec lacks: %v", err)
 	}
 }

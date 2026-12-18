@@ -49,8 +49,8 @@ func equivConfig() *RBACConfig {
 // configured rule set.
 func equivManagers() map[string]*Manager {
 	return map[string]*Manager{
-		"empty":      NewForTest(&RBACConfig{}),
-		"configured": NewForTest(equivConfig()),
+		"empty":      NewCandidate(&RBACConfig{}),
+		"configured": NewCandidate(equivConfig()),
 	}
 }
 

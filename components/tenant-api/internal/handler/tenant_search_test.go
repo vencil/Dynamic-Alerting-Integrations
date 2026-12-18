@@ -72,7 +72,7 @@ func makeFixtureDir(t *testing.T, n int, factory func(i int) (string, string)) s
 // from. Empty slice = no group claim. We wrap the handler in the
 // real `rbac.Middleware` (matching the production wiring in
 // cmd/server/main.go) so context-stored identity reaches the handler
-// — `rbac.RequestGroups()` reads from request context, not headers
+// — `rbac.RequestPrincipal()` reads from request context, not headers
 // directly. Without the middleware the context value is nil and
 // every test would silently see nothing regardless of the configured
 // groups.
@@ -86,7 +86,7 @@ func runSearch(t *testing.T, configDir string, mgr *rbac.Manager, idpGroups []st
 	inner := searchRoute(&Deps{ConfigDir: configDir, RBAC: mgr, SearchCache: cache})
 	// The list endpoint passes nil tenantIDFn (no per-tenant
 	// permission check) — same as the production route binding.
-	h := rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(inner))
+	h := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(inner))
 
 	url := "/api/v1/tenants/search"
 	if query != "" {

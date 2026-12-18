@@ -47,6 +47,7 @@ func TestJudge_RootDefaultsUnreadKeysAreErrorsOnTheRootFile(t *testing.T) {
 		}
 	}
 	t.Run("once per file", func(t *testing.T) {
+		t.Parallel()
 		// The root's key is reported by a tenant row on the root: not again.
 		// The same key a tenant writes in its own file is that file's, and
 		// the root's is still reported.
@@ -62,6 +63,7 @@ func TestJudge_RootDefaultsUnreadKeysAreErrorsOnTheRootFile(t *testing.T) {
 		}
 	})
 	t.Run("a retired key", func(t *testing.T) {
+		t.Parallel()
 		// A retired reserved key at the root is `retired` with its hint,
 		// as it is in a tenant or a profile file — not `unregistered`.
 		got := rootDefaultsFindings(RootDefaultsKeys{File: "_defaults.yaml", Keys: []string{"_namespaces"}}, nil)
@@ -70,6 +72,7 @@ func TestJudge_RootDefaultsUnreadKeysAreErrorsOnTheRootFile(t *testing.T) {
 		}
 	})
 	t.Run("a retired key in a subtree", func(t *testing.T) {
+		t.Parallel()
 		// A sub-directory `_defaults.yaml` keeps its own reason (the gate's
 		// kind) and carries the retired key's hint as well.
 		got := subtreeReservedFindings(map[string]map[string][]config.SubtreeReservedWrite{
@@ -79,6 +82,7 @@ func TestJudge_RootDefaultsUnreadKeysAreErrorsOnTheRootFile(t *testing.T) {
 		}
 	})
 	t.Run("a write", func(t *testing.T) {
+		t.Parallel()
 		// The unit is the file and the key: adding one is a new block,
 		// leaving it is none — whether or not every tenant was read.
 		before := Judge(Input{RootDefaults: &RootDefaultsKeys{File: "_defaults.yaml"}, Whole: true})

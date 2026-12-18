@@ -1699,7 +1699,7 @@ repos:
         entry: bash -c 'cd components/tenant-api && go run ./cmd/gen-error-contract --check'
         language: system
         pass_filenames: false
-        files: ^(components/tenant-api/(internal|cmd)/.*\.go|components/tenant-api/docs/(docs\.go|swagger\.(json|yaml))|tools/portal/src/interactive/tools/_common/data/tenant-api-errors\.json)$
+        files: ^(components/tenant-api/(internal|cmd)/.*\.go|components/tenant-api/docs/swagger\.(json|yaml)|tools/portal/src/interactive/tools/_common/data/tenant-api-errors\.json)$
         # tenant-api-errors.json is DERIVED from internal/errcode (the codes
         # and their remedies), the handler's kind table (internal/errkind's
         # kinds, their statuses) and the answers handlers and middleware write
@@ -2409,7 +2409,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_unpinned_deps.py --ci
         language: python
         pass_filenames: false
-        files: ^(\.github/workflows/.*\.ya?ml|\.github/actions/[^/]+/action\.ya?ml|Makefile|\.devcontainer/devcontainer\.json|(.*/)?Dockerfile|requirements/ci-constraints\.txt|scripts/tools/lint/(check_unpinned_deps|_lint_exemptions)\.py|lint-exemptions\.toml)$
+        files: ^(\.github/workflows/.*\.ya?ml|\.github/actions/[^/]+/action\.ya?ml|Makefile|\.devcontainer/devcontainer\.json|(.*/)?Dockerfile|scripts/ops/[^/]+\.sh|requirements/ci-constraints\.txt|scripts/tools/lint/(check_unpinned_deps|_lint_exemptions)\.py|lint-exemptions\.toml)$
         # #1158 root-solve: `pip install <pkg>` / `go install <mod>@latest`
         # with no version tracks *latest* on every CI run — the schemathesis
         # `filter_too_much` seed-flake was one instance of ~24. CI Python deps

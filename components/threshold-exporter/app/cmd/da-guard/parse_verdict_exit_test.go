@@ -38,7 +38,6 @@ func TestParseVerdictMatrix_ExitThree(t *testing.T) {
 	)
 	for _, s := range parseVerdictExitShapes {
 		for _, broken := range []string{"t1.yaml", "_defaults.yaml"} {
-			s, broken := s, broken
 			t.Run(s.name+"/"+broken, func(t *testing.T) {
 				t.Parallel()
 				files := map[string]string{"_defaults.yaml": defaults, "t1.yaml": tenant1, "t2.yaml": tenant2}

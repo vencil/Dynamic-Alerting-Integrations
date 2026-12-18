@@ -27,7 +27,6 @@ import (
 func TestTickOnce_FIFO_CountedAsSpecialFileAndDoesNotBlock(t *testing.T) {
 	t.Parallel()
 	for _, hier := range []bool{false, true} {
-		hier := hier
 		t.Run(modeName(hier), func(t *testing.T) {
 			t.Parallel()
 			m, fresh, dir := newUnusableTreeManager(t, hier)

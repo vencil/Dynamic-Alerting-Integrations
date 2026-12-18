@@ -25,8 +25,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # alias|module-dir|default-packages —— 與 .github/workflows/ci.yml 同步：
-#   tenant-api 排除 ./docs（swag 生成的 package import github.com/swaggo/swag，
-#   不是 go.mod dependency，`go test ./...` 會編譯失敗）。
+#   tenant-api 只跑 ./cmd/... ./internal/...（可測的 code 只在這兩處；
+#   test/forgee2e 有 build tag，CI 另一個 step 編譯它）。
 MODULES=(
   "exporter|components/threshold-exporter/app|./..."
   "tenant-api|components/tenant-api|./cmd/... ./internal/..."

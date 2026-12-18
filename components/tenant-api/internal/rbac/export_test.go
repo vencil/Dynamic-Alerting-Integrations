@@ -3,7 +3,7 @@ package rbac
 // Legacy groups-slice evaluation signatures — TEST-ONLY since the
 // principal-based evaluation core landed (ADR-027 §7).
 //
-// Why this file exists: Allowed / MetadataAllowed / AccessibleEnvironmentsFor /
+// Why this file exists: Allowed / ScopeAllowed / AccessibleEnvironmentsFor /
 // AccessibleDomainsFor replaced these four as the only production API. Moving
 // the old names into an _test.go file makes any production call of the old
 // shape — from ANY package, including handler and federation — a COMPILE
@@ -37,10 +37,12 @@ func (m *Manager) AccessibleDomains(idpGroups []string) []string {
 	return m.AccessibleDomainsFor(&VerifiedPrincipal{Groups: idpGroups})
 }
 
-// SetClaimHeaders is the TEST-ONLY seam for installing the claimKey→header
-// declaration on a Manager built without the production constructor (e.g.
-// NewForTest, which takes an in-memory snapshot and never parses YAML).
-// Production wiring passes claimHeaders to NewManager instead, where the
-// same map also feeds match.claims validation inside the parse closure —
-// a prod setter would let the declaration drift from what validation saw.
-func (m *Manager) SetClaimHeaders(h map[string]string) { m.claimHeaders = h }
+// MetadataAllowed checks whether the caller p is granted access for a tenant
+// with the given environment and domain metadata, WITHOUT the org axis. It is
+// the org-less thin wrapper over ScopeAllowed (tenantOrgs=nil): with no
+// org-scoped rule the org axis does not restrict, and the result is the
+// metadata-only filter. Test-only: production filters the list through
+// ScopeAllowed with the tenant's orgs.
+func (m *Manager) MetadataAllowed(p *VerifiedPrincipal, tenantID, environment, domain string) bool {
+	return m.ScopeAllowed(p, tenantID, environment, domain, nil)
+}

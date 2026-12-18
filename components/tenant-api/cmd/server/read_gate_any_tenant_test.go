@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/handler"
@@ -139,14 +140,15 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 		writeFixtureFile(t, rbacDir, "_rbac.yaml", rbacYAML)
 		rbacPath = filepath.Join(rbacDir, "_rbac.yaml")
 	}
-	mgr, err := rbac.NewManager(rbacPath, map[string]string{"org": orgClaimHeader})
+	claims := map[string]string{"org": orgClaimHeader}
+	mgr, err := rbac.NewManager(rbacPath, claims)
 	if err != nil {
 		t.Fatal(err)
 	}
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"alpha-one": {"ORG-A"},
 		"alpha-two": {"ORG-B"},
-	}})
+	}})}
 	mgr.SetOrgResolver(func(id string) []string { o, _ := torg.OrgsForTenant(id); return o })
 
 	tasks := async.NewManager(1)
@@ -175,7 +177,7 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	router := buildRouter(routerDeps{
 		Deps:            deps,
 		RBAC:            mgr,
-		Identity:        mgr.HeaderResolver(),
+		Identity:        rbac.HeaderResolver{ClaimHeaders: claims},
 		Events:          handler.EventStream(deps, hub),
 		RateLimit:       rateLimit,
 		RequestTimeout:  over.RequestTimeout,
@@ -618,7 +620,8 @@ func TestAnyTenantGate_StarGateRefusedScopedCallers(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeFixtureFile(t, dir, "_rbac.yaml", anyTenantRBACYAML)
-	mgr, err := rbac.NewManager(filepath.Join(dir, "_rbac.yaml"), map[string]string{"org": orgClaimHeader})
+	claims := map[string]string{"org": orgClaimHeader}
+	mgr, err := rbac.NewManager(filepath.Join(dir, "_rbac.yaml"), claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -628,8 +631,9 @@ func TestAnyTenantGate_StarGateRefusedScopedCallers(t *testing.T) {
 		req.Header.Set("X-Forwarded-Email", c.email())
 		req.Header.Set("X-Forwarded-Groups", c.group)
 		star, anyT := httptest.NewRecorder(), httptest.NewRecorder()
-		rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(ok)).ServeHTTP(star, req)
-		rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAnyTenant(rbac.PermRead)(ok)).ServeHTTP(anyT, req)
+		res := rbac.HeaderResolver{ClaimHeaders: claims}
+		rbac.ResolveIdentity(res)(mgr.Middleware(rbac.PermRead, nil)(ok)).ServeHTTP(star, req)
+		rbac.ResolveIdentity(res)(mgr.MiddlewareAnyTenant(rbac.PermRead)(ok)).ServeHTTP(anyT, req)
 		if star.Code != http.StatusForbidden || anyT.Code != http.StatusOK {
 			t.Errorf("%q: star gate %d / any-tenant gate %d, want 403 / 200", c.group, star.Code, anyT.Code)
 		}

@@ -18,10 +18,10 @@ type Lister func() ([]PRInfo, error)
 var _ Tracker = (*PollingTracker)(nil)
 
 // PollingTracker is the shared cache+poll engine for Git-platform
-// pending-PR/MR tracking. github/Tracker and gitlab/Tracker are now
-// thin aliases over this type — they only differ in (a) the Lister
-// they pass at construction and (b) the provider-name string used in
-// log lines.
+// pending-PR/MR tracking. GitHub and GitLab PR modes both construct it
+// (cmd/server wirePRBackend) and differ only in (a) the Lister they
+// pass — the forge client's ListOpenPRs — and (b) the provider-name
+// string used in log lines.
 //
 // Design (ADR-011): eventual consistency — the cache may be up to
 // `syncInterval` stale. Concurrent reads use sync.RWMutex; sync()

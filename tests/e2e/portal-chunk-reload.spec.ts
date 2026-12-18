@@ -1,4 +1,5 @@
 import { test, expect, Page } from './fixtures/portal-test';
+import { loadTenantManager, mockTenantApi, tenantSummary } from './fixtures/tenant-api';
 
 /**
  * A chunk the server no longer has (#4868 P5): during a rolling update the
@@ -15,14 +16,7 @@ import { test, expect, Page } from './fixtures/portal-test';
  * The 404 is made with page.route, the way the mixed-version server answers.
  */
 
-const TENANTS = {
-  items: [
-    { id: 'api-tenant-alpha', environment: 'production', tier: 'tier-1', domain: 'finance', expected_exporters: ['mariadb'], owner: 'alice', tags: [], groups: [] },
-  ],
-  total_matched: 1,
-  page_size: 500,
-  next_offset: null,
-};
+const TENANTS = [tenantSummary('api-tenant-alpha')];
 
 async function notFound(page: Page, glob: string): Promise<string[]> {
   const hits: string[] = [];
@@ -46,12 +40,10 @@ function countNavigations(page: Page): () => number {
 
 test.describe('chunk missing after a deploy (#4868)', () => {
   test('a dialog whose chunk 404s shows the reload prompt and keeps the tool', async ({ page }) => {
-    await page.route('**/api/v1/tenants/search**', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TENANTS) }));
+    await mockTenantApi(page, { tenants: TENANTS });
     const hits = await notFound(page, '**/assets/dist/OperationalModeModal-*.js');
 
-    await page.goto('../assets/jsx-loader.html?component=tenant-manager');
-    await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 });
+    await loadTenantManager(page);
     await page.getByRole('checkbox', { name: 'Select api-tenant-alpha' }).check();
     const navigations = countNavigations(page);
     await page.getByRole('button', { name: 'Maintenance YAML' }).click();
@@ -76,21 +68,16 @@ test.describe('chunk missing after a deploy (#4868)', () => {
     // The panel is keyed by group: without the key, closing the prompt
     // for one group left the next group with neither its panel nor the
     // prompt.
-    await page.route('**/api/v1/tenants/search**', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(TENANTS) }));
-    await page.route('**/api/v1/groups', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify([
-          { id: 'grp-one', label: 'Group One', members: ['api-tenant-alpha'] },
-          { id: 'grp-two', label: 'Group Two', members: [] },
-        ]),
-      }));
+    await mockTenantApi(page, {
+      tenants: TENANTS,
+      groups: [
+        { id: 'grp-one', label: 'Group One', members: ['api-tenant-alpha'] },
+        { id: 'grp-two', label: 'Group Two', members: [] },
+      ],
+    });
     const hits = await notFound(page, '**/assets/dist/GroupDetailPanel-*.js');
 
-    await page.goto('../assets/jsx-loader.html?component=tenant-manager');
-    await expect(page.locator('#loading')).toBeHidden({ timeout: 15000 });
+    await loadTenantManager(page);
     const prompt = page.getByTestId('chunk-load-failed');
 
     await page.getByRole('button', { name: /Select group: Group One/ }).click();
@@ -114,6 +101,8 @@ test.describe('chunk missing after a deploy (#4868)', () => {
     await expect(errorEl).toContainText('the portal may have just been updated');
     await expect(errorEl).toContainText('Reload to try again');
     expect(hits.length).toBeGreaterThan(0);
+    // An absence over time: no event marks "will not reload", so give an
+    // automatic reload the window it would take, then count.
     await page.waitForTimeout(500);
     expect(navigations()).toBe(1); // the goto itself, no reload after it
   });

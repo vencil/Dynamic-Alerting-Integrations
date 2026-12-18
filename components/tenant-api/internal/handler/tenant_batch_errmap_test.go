@@ -48,7 +48,7 @@ func TestApplyPatch_MergeErrorNamesTenant(t *testing.T) {
 	initGitRepo(t, configDir) // a batch runs in a staging worktree (#2900)
 	gw := newTestWriter(configDir)
 
-	res := applyPatch(context.Background(), gw, configDir,
+	res := applyPatch(context.Background(), gw,
 		BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}},
 		"op@example.com")
 	if res.Status != "error" {
@@ -91,7 +91,7 @@ func TestApplyPatch_WriteOverloadedMapsToRetryMessage(t *testing.T) {
 	}()
 	<-started
 
-	res := applyPatch(context.Background(), gw, configDir,
+	res := applyPatch(context.Background(), gw,
 		BatchOperation{TenantID: "db-b", Patch: map[string]string{"_silent_mode": "warning"}},
 		"op@example.com")
 
@@ -146,7 +146,7 @@ func TestApplyPatch_ConflictMapsToRefreshMessage(t *testing.T) {
 	installBatchExternalCommitHook(t, configDir)
 
 	gw := newTestWriter(configDir)
-	res := applyPatch(context.Background(), gw, configDir,
+	res := applyPatch(context.Background(), gw,
 		BatchOperation{TenantID: "db-a", Patch: patch}, "op@example.com")
 
 	if res.Status != "error" {

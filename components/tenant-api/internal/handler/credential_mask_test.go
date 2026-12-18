@@ -412,7 +412,8 @@ func TestCredentialMask_DiffRefusals(t *testing.T) {
 	// #3062: a proposal over the tenant-document limit is PUT's 400 (the
 	// writer's body-only pre-flight), for a viewer as for a writer — judged
 	// before anything is masked, so the masked preview never parses it.
-	huge := strings.Repeat("a", int(gitops.DefaultTenantDocBytes())+1)
+	defaultDocBytes, _ := gitops.TenantDocBytesFromEnv("")
+	huge := strings.Repeat("a", int(defaultDocBytes)+1)
 	wv, ww := f.diff(t, "viewers", huge), f.diff(t, "writers", huge)
 	if wv.Code != http.StatusBadRequest || ww.Code != http.StatusBadRequest ||
 		decodeJSON(t, wv)["error"] != decodeJSON(t, ww)["error"] {

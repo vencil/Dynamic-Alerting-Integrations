@@ -55,7 +55,7 @@ func RunUnprivileged(t *testing.T, name string) bool {
 		SkipOrFail(t, fmt.Sprintf("cannot find the test binary: %v", err))
 		return false
 	}
-	box, err := os.MkdirTemp("/var/tmp", "vibe-unpriv-")
+	box, err := os.MkdirTemp("/var/tmp", "vibe-unpriv-") //nolint:usetesting // uid 65534 must run from it; t.TempDir sits under the 0700 build dir
 	if err != nil {
 		SkipOrFail(t, fmt.Sprintf("cannot make a directory under /var/tmp: %v", err))
 		return false

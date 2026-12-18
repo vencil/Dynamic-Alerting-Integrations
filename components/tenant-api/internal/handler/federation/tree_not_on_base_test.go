@@ -14,19 +14,18 @@ package federation
 // checked out.
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/federation/token"
+	"github.com/vencil/tenant-api/internal/federation/token/tokentest"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/platform"
@@ -104,15 +103,7 @@ func fedGitOutput(t *testing.T, dir string, args ...string) string {
 
 func newStrandedTokenManager(t *testing.T) *token.Manager {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatalf("generate key: %v", err)
-	}
-	fed, err := token.NewManagerForTest(key, filepath.Join(t.TempDir(), "fed-store.json"), time.Hour)
-	if err != nil {
-		t.Fatalf("NewManagerForTest: %v", err)
-	}
-	return fed
+	return tokentest.NewManager(t)
 }
 
 func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
@@ -160,9 +151,9 @@ func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
 					ConfigDir: dir,
 					Writer:    gitopstest.NewWriter(dir, ""),
 					State:     newDirState(t, t.TempDir()),
-					FederationPolicy: fedpolicy.NewManagerForTest(&fedpolicy.Config{
+					FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 						Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
-					}),
+					})},
 					RBAC: newRBACManager(t, scopedAdminRBAC),
 				}
 			},

@@ -82,7 +82,6 @@ func loadMatrix(t *testing.T) []matrixRow {
 func TestPredicatesMatchEveryMatrixCell(t *testing.T) {
 	t.Parallel()
 	for _, r := range loadMatrix(t) {
-		r := r
 		t.Run(r.Name, func(t *testing.T) {
 			t.Parallel()
 

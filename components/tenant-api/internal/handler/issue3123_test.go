@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -174,7 +175,7 @@ func TestIssue3123_PRs_SyncedBatchPRHidden(t *testing.T) {
     permissions: [read]
     environments: ["production"]
 `)
-	torg := tenantorg.NewForTest(&tenantorg.Config{})
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{})}
 	p := &rbac.VerifiedPrincipal{Groups: []string{orgReadGroup}}
 	if !mgr.AllowedInOrgRead(p, "batch", rbac.PermRead, nil) || mgr.PlatformUnrestricted(p, rbac.PermRead) {
 		t.Fatal("premise: the rule must read tenant \"batch\" without reading every tenant")
@@ -242,7 +243,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 	pr := platform.PRInfo{Number: 81, WebURL: "https://forge.example/pr/81", State: "open", HeadRef: i3123BatchRef}
 	tracker := i3123NoRefreshTracker{newTestTracker(t, nil)}
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRTracker = tracker
 	d.PRClient = &mockPlatformClient{createPRFunc: func(string, string, string, []string) (*platform.PRInfo, error) {
 		p := pr

@@ -62,8 +62,9 @@ describe('RecipeBuilder', () => {
     const input = screen.getByTestId('field-metric');
     fireEvent.change(input, { target: { value: 'real_metric' } });
     fireEvent.blur(input, { target: { value: 'real_metric' } });
-    // give the async validation a tick; ghost element must NOT appear
-    await new Promise((r) => setTimeout(r, 50));
+    // the check ran (blur shows "Validating..." until it answers); no ghost-warn
+    expect(screen.getByText('Validating...')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Validating...')).toBeNull());
     expect(screen.queryByTestId('field-metric-ghost')).toBeNull();
   });
 
@@ -74,7 +75,7 @@ describe('RecipeBuilder', () => {
     fireEvent.change(input, { target: { value: 'anything' } });
     fireEvent.blur(input, { target: { value: 'anything' } });
     // it must NOT raise a hard ghost-warn when discovery itself is down
-    await new Promise((r) => setTimeout(r, 50));
+    await screen.findByText('Discovery unavailable — manual entry is fine');
     expect(screen.queryByTestId('field-metric-ghost')).toBeNull();
     // and authoring is not blocked: filling the rest still yields YAML
     fill('field-name', 'q'); fill('field-window', '5m'); fill('field-threshold', '1:warning');

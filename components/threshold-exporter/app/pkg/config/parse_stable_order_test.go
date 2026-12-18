@@ -120,7 +120,6 @@ func TestScheduledValue_ComparableKeys_OutputUnchanged(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assertSameEveryRun(t, tc.doc, tc.want)

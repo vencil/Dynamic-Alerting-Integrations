@@ -471,33 +471,12 @@ test-am-inhibit: ## 驗手寫 Alertmanager config 的 inhibit 語意（#1132 防
 
 .PHONY: api-docs
 api-docs: ## Generate OpenAPI spec from tenant-api swag annotations (TRK-221)
-	@# swag CLI installs lazily inside the Dev Container. Generated artefacts
-	@# (docs/swagger.json, swagger.yaml, docs.go) are committed to git so CI
-	@# can drift-check via `make api-docs && git diff --exit-code
-	@# components/tenant-api/docs/`. Edit the @Router / @Param / @Success
-	@# annotations in handler/* — never edit the generated files by hand.
-	@# #3272: swag alone does not write the ErrorResponse Extra fields
-	@# (internal/errcode extra.go); gen-error-contract adds them after it.
-	@# #4802 / #4821: nor the request — query parameters, body, consumes,
-	@# X-DA-Base-Hash: the routes declare them (handler.WithQuery,
-	@# handler.JSONBody / RawBody, WithBaseHash), and the cmd/server test
-	@# walking the router writes them — there is no query / body / header
-	@# @Param or @Accept annotation. Its first run writes an anchor file into
-	@# each body type's package so swag writes the type's schema; they are
-	@# removed once swag has run (internal/apidoc).
-	@bash scripts/ops/dx-run.sh bash -c '\
-		if ! command -v swag >/dev/null 2>&1; then \
-			echo "Installing github.com/swaggo/swag/cmd/swag@v1.16.6..."; \
-			GOBIN=$$HOME/go/bin go install github.com/swaggo/swag/cmd/swag@v1.16.6 && \
-				export PATH=$$HOME/go/bin:$$PATH; \
-		fi; \
-		cd components/tenant-api && \
-		trap "find internal cmd -name zz_apidoc_body_anchor.go -delete" EXIT && \
-		TENANT_API_WRITE_API_DOCS=anchors go test ./cmd/server -run "^TestAPIDocsRequests$$" -count=1 && \
-		swag init -g cmd/server/main.go -o ./docs --parseInternal --parseDependency && \
-		find internal cmd -name zz_apidoc_body_anchor.go -delete && \
-		go run ./cmd/gen-error-contract && \
-		TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run "^TestAPIDocsRequests$$" -count=1'
+	@# Generated artefacts (docs/swagger.json, swagger.yaml) are committed to
+	@# git so CI can drift-check via `make api-docs && git diff --exit-code
+	@# components/tenant-api/docs/`. The steps (and the swag pin) live in the
+	@# script, which CI runs too; edit the @Router / @Success / @Failure
+	@# annotations in handler/* — never the generated files by hand.
+	@bash scripts/ops/dx-run.sh bash scripts/ops/gen_tenant_api_docs.sh
 
 .PHONY: contract-test
 contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start tenant-api → fuzz spec
@@ -1336,11 +1315,11 @@ coverage: ## 測試覆蓋率報告 (使用: make coverage ARGS="--html" 產生 H
 
 .PHONY: test-e2e
 # #3738：E2E 伺服的 docs/ 含 docs/assets/dist/，那是 build 產物、不在 git 裡，先從 source 建出來。
-test-e2e: portal-build ## Portal E2E 煙霧測試 (Playwright, 需 Node.js 24，與 CI 同版，排除 @visual)
+test-e2e: portal-build ## Portal E2E 煙霧測試 (Playwright, 需 Node.js 24，與 CI 同版；與 CI 一樣含 @visual)
 	@cd tests/e2e && npm test -- $(ARGS)
 
 .PHONY: test-e2e-visual
-test-e2e-visual: portal-build ## Visual regression test (TRK-229)，比對 baseline png；CI 不跑，需 baseline 已存在
+test-e2e-visual: portal-build ## 只跑 @visual (TRK-229)，比對 baseline png（CI 的 smoke job 也跑，含在 npm test）；baseline 走 Git LFS
 	@cd tests/e2e && npm run test:visual -- $(ARGS)
 
 .PHONY: test-e2e-visual-update
@@ -1381,7 +1360,7 @@ portal-build-watch: portal-deps ## Watch-mode portal build for dev iteration (TR
 	@cd tools/portal && npm run build:watch
 
 .PHONY: test-portal
-test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; tests in tests/portal/)
+test-portal: portal-deps ## Vitest unit tests for portal components (TRK-230; tests in tools/portal/tests/)
 	@cd tools/portal && npm run test
 
 .PHONY: portal-bundle-budget

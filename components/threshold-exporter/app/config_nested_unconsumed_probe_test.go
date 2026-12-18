@@ -54,7 +54,6 @@ func TestNestedPlatformFileProbe_OnlyTheCarrierIsJudgedByItsDecode(t *testing.T)
 		{"team/_defaults.yaml", readable, "readable", ""},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.rel+"/"+tc.label, func(t *testing.T) {
 			t.Parallel()
 			root := writeColdMergeFixture(t, map[string]string{
@@ -151,7 +150,6 @@ func TestNestedPlatformFileProbe_ReadableFileKeepsItsWarnings(t *testing.T) {
 		{"readable", "", false},
 		{"refused", "note: !!null x\n", true},
 	} {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root := writeColdMergeFixture(t, map[string]string{

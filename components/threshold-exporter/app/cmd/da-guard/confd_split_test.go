@@ -532,7 +532,6 @@ func TestConfdSplit_Refusals(t *testing.T) {
 		{"bad namespace", map[string]string{"t.yaml": tenantFile("t-a")}, []string{"--namespace", "a.b"}, exitCallerErr, "--namespace"},
 	}
 	for _, c := range cases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			rc, _, errOut, out := splitRun(t, writeTree(t, c.files), c.args...)
@@ -744,7 +743,6 @@ func TestConfdSplit_RenderConfigRefusals(t *testing.T) {
 		{"does not parse", "namespace: [\n", "does not parse"},
 	}
 	for _, c := range cases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := writeRenderConfig(t, c.body)

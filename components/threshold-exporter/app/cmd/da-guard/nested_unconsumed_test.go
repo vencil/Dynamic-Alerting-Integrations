@@ -38,7 +38,6 @@ func TestRun_NestedFileParseTreeRefusesIsExitThree(t *testing.T) {
 		{"subtree notes, readable", "team/_notes.yaml", "note: 1\n", exitOK, nil, ""},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			files := map[string]string{
@@ -108,7 +107,6 @@ func TestRun_NestedFileWithARepeatedKeyIsExitThree(t *testing.T) {
 		{"root notes control", "_notes.yaml", "note: 1\nnote: 2\n", exitParseFailed, []string{"_notes.yaml"}, []string{"_notes.yaml"}, ""},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			files := map[string]string{

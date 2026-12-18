@@ -26,7 +26,17 @@ linters:
     - depguard
     - forbidigo
     - godoclint
+    - copyloopvar
+    - thelper
+    - usetesting
+    - tparallel
   settings:
+    thelper:
+      # The module's helpers name their testing.TB `t` (internal/testutil
+      # included); renaming them all to `tb` buys nothing. Helper() first and
+      # t-first are still checked.
+      tb:
+        name: false
     forbidigo:
       # Type-aware matching: each call is matched in its package-qualified form,
       # so `t "time"` still reads as time.Now (see tenant-api's .golangci.yml).
@@ -108,9 +118,6 @@ linters:
               desc: "cgo can forge a da-guard finding kind (#2904); see internal/guard/findingkind's package comment"
   exclusions:
     rules:
-      - path: _test\.go
-        linters:
-          - errcheck
       # #4458 rule reports only under pkg/config (tests included). ⚠️ Not
       # anchored with `^`: measured, the anchored form matched nothing, so the
       # rule reported nowhere.

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 // A reload tick reads and parses each defaults file once for every tenant
@@ -34,7 +36,7 @@ func TestReloadReadsEachChainFileOncePerTick(t *testing.T) {
 
 	prev := maps.Clone(mgr.hierarchy.mergedHashes)
 	for _, v := range []int{60, 70} {
-		writeFile(t, rootDefaults, fmt.Sprintf("defaults:\n  mysql_connections_percent: %d\n", v))
+		testutil.WriteFile(t, rootDefaults, fmt.Sprintf("defaults:\n  mysql_connections_percent: %d\n", v))
 		clear(reads)
 		reloaded, _, err := mgr.diffAndReload()
 		if err != nil {

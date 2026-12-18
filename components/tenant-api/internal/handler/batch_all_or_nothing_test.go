@@ -35,6 +35,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const aonBroken = "tenants: [\n" // a file the batch merge refuses (TENANT_CONFIG_NOT_LOADABLE)
@@ -71,8 +72,8 @@ func newAONFixture(t *testing.T, mode WriteMode) *aonFixture {
 	f.tasks = async.NewManager(1)
 	t.Cleanup(func() { _ = f.tasks.Close() })
 	f.deps = &Deps{State: mustDirState(f.dir), Writer: newTestWriter(f.dir), ConfigDir: f.dir, RBAC: adminRBAC(t),
-		Groups: groups.NewDirManager(f.dir), WriteMode: mode, Tasks: f.tasks}
-	if mode == WriteModePR {
+		Groups: groups.NewManager(testutil.DirStore(f.dir)), WriteMode: mode, Tasks: f.tasks}
+	if mode == WriteModePRGitHub {
 		f.deps.PRClient = &mockPlatformClient{
 			providerName: "github",
 			createPRFunc: func(title, body, head string, labels []string) (*platform.PRInfo, error) {
@@ -142,7 +143,7 @@ func (f *aonFixture) run(t *testing.T, group, body string, async_ bool) (int, []
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(f.deps.RBAC.HeaderResolver())(f.deps.RBAC.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(f.deps.RBAC.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
 
 	if w.Code == http.StatusAccepted {
 		var acc struct {
@@ -200,7 +201,7 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 			fail:      `{"patch":{"_silent_mode":"warning"}}`, // posted to g-bad
 			failCode:  http.StatusUnprocessableEntity},
 	}
-	for _, mode := range []WriteMode{WriteModeDirect, WriteModePR} {
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
 		for _, async_ := range []bool{false, true} {
 			for _, ep := range endpoints {
 				name := string(mode) + "/sync/" + ep.name
@@ -216,7 +217,7 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 					mainBefore := f.git(t, "rev-parse", "main")
 					code, results, task := f.run(t, ep.group, ep.pass, async_)
 					want := "ok"
-					if mode == WriteModePR {
+					if mode == WriteModePRGitHub {
 						want = "included"
 					}
 					for _, r := range results {
@@ -235,7 +236,7 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 					case WriteModeDirect:
 						commits = f.git(t, "rev-list", "--count", mainBefore+"..main")
 						files = f.git(t, "show", "--name-only", "--format=", "main")
-					case WriteModePR:
+					case WriteModePRGitHub:
 						if got := f.git(t, "rev-parse", "main"); got != mainBefore {
 							t.Fatalf("PR mode moved main %s → %s", mainBefore, got)
 						}
@@ -308,14 +309,14 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 					t.Fatalf("task = %+v, want completed", task)
 				}
 				ok := "ok"
-				if mode == WriteModePR {
+				if mode == WriteModePRGitHub {
 					ok = "included"
 				}
 				if got := statuses(results); got != ok+",skipped" {
 					t.Fatalf("statuses = %s, want %s,skipped: %+v", got, ok, results)
 				}
 				ref := "main"
-				if mode == WriteModePR {
+				if mode == WriteModePRGitHub {
 					br := f.batchBranches(t)
 					if len(br) != 1 {
 						t.Fatalf("batch branches %v, want one", br)
@@ -355,7 +356,7 @@ func TestBatch_AllOrNothing_EveryRefusalReported(t *testing.T) {
 	body := `{"operations":[{"tenant_id":"t-bad","patch":{"_silent_mode":"warning"}},` +
 		`{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}},` +
 		`{"tenant_id":"t-bad","patch":{"_silent_mode":"critical"}}]}`
-	for _, mode := range []WriteMode{WriteModeDirect, WriteModePR} {
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
 		f := newAONFixture(t, mode)
 		code, results, _ := f.run(t, "", body, false)
 		if code != http.StatusUnprocessableEntity || statuses(results) != "error,not_applied,error" {

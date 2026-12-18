@@ -20,7 +20,7 @@ package config
 // (an alias key) is a row without anyone adding it; outside them, add
 // a hand row with only `body`, then regenerate:
 //
-//	DA_REGEN_TENANT_FILE_MATRIX=1 go test ./pkg/config -run TestTenantFileMatrix
+//	UPDATE_GOLDEN=1 go test ./pkg/config -run TestTenantFileMatrix
 //
 // Without the variable the test asserts every generated body is a row and
 // every row's `served` is still what ParseTenantFile says.
@@ -34,6 +34,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/vencil/threshold-exporter/internal/testutil"
 )
 
 type tenantFileRow struct {
@@ -172,7 +174,7 @@ func TestTenantFileMatrix(t *testing.T) {
 	}
 
 	generated := generatedTenantFileBodies()
-	if os.Getenv("DA_REGEN_TENANT_FILE_MATRIX") == "1" {
+	if testutil.UpdateGolden() {
 		byBody := map[string]tenantFileRow{}
 		var order []string
 		for _, r := range m.Rows { // hand rows and their notes first, in file order
@@ -210,12 +212,12 @@ func TestTenantFileMatrix(t *testing.T) {
 		}
 		seen[r.Body] = true
 		if r.Served == nil {
-			t.Errorf("row %q has no `served` (regenerate with DA_REGEN_TENANT_FILE_MATRIX=1)", r.Body)
+			t.Errorf("row %q has no `served` (regenerate with UPDATE_GOLDEN=1)", r.Body)
 			continue
 		}
 		if got := tenantFileServed(r.Body); got != *r.Served {
 			t.Errorf("row %q: matrix says served=%v, ParseTenantFile says %v "+
-				"(regenerate with DA_REGEN_TENANT_FILE_MATRIX=1)", r.Body, *r.Served, got)
+				"(regenerate with UPDATE_GOLDEN=1)", r.Body, *r.Served, got)
 		}
 		if *r.Served {
 			served++
@@ -231,7 +233,7 @@ func TestTenantFileMatrix(t *testing.T) {
 	}
 	sort.Strings(missing)
 	if len(missing) > 0 {
-		t.Errorf("%d generated bodies are not rows, e.g. %q (regenerate with DA_REGEN_TENANT_FILE_MATRIX=1)",
+		t.Errorf("%d generated bodies are not rows, e.g. %q (regenerate with UPDATE_GOLDEN=1)",
 			len(missing), missing[0])
 	}
 	// Both verdicts present: a table of one verdict holds the portal to nothing.

@@ -12,6 +12,7 @@ import { FederationTokensModal } from '../src/interactive/tools/tenant-manager/c
 import { signInHeld, SIGN_IN_ATTEMPT_KEY } from '../src/interactive/tools/_common/auth/sign-in.js';
 import { apiFetch } from '../src/interactive/tools/_common/api/api-fetch.js';
 import { useReportCapability } from '../src/interactive/tools/_common/shell/shell-context.js';
+import { wire } from './helpers/fetch-stub';
 
 type Answer = { ok: boolean; status: number; data: any; retryAfter?: string | null };
 
@@ -77,10 +78,7 @@ function liveFetch(answers: Partial<Record<'GET' | 'POST' | 'DELETE' | 'HISTORY'
     const list = answers[method as 'GET'] || [{ status: 500, data: null }];
     const i = Math.min(seen[method] = (seen[method] ?? -1) + 1, list.length - 1);
     const { status, data } = list[i];
-    return Promise.resolve({
-      ok: status >= 200 && status < 300, status, headers: new Headers(),
-      json: () => Promise.resolve(data),
-    } as any);
+    return Promise.resolve(wire(status, data));
   });
   vi.stubGlobal('fetch', f);
   return f;
@@ -273,7 +271,6 @@ describe('FederationTokensModal — revoke', () => {
 describe('FederationTokensModal — the one-time token is never dropped silently', () => {
   it('a 401 elsewhere on the page while the issue request is in flight does not leave', async () => {
     let answerIssue: (v: any) => void = () => {};
-    const wire = (status: number, data: any) => ({ ok: status < 300, status, headers: new Headers(), json: () => Promise.resolve(data) });
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (init && init.method === 'POST') return new Promise((r) => { answerIssue = r; });
       if (String(url).startsWith('/api/v1/prs')) return Promise.resolve(wire(401, { error: 'unauthorized' }));

@@ -56,8 +56,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
-      # #3738: baselines are screenshots of what the server below serves,
-      # docs/assets/dist/ included, so build it from source first. Pinned by
+      # #3738: baselines are screenshots of what the portal server
+      # (playwright.config.ts webServer) serves, docs/assets/dist/ included,
+      # so build it from source first. Pinned by
       # tests/ops/test_portal_dist_consumers_build.py.
       - name: Install portal build dependencies
         working-directory: tools/portal
@@ -66,19 +67,6 @@ jobs:
       - name: Build portal bundles (docs/assets/dist/)
         working-directory: tools/portal
         run: npm run build
-
-      - name: Start portal server
-        working-directory: tests/e2e
-        run: |
-          npm run serve:portal &
-          # Wait for /interactive/ to respond with 200 (portal is ready).
-          for i in {1..30}; do
-            if curl -sf http://localhost:8080/interactive/ >/dev/null; then
-              echo "portal ready"
-              break
-            fi
-            sleep 1
-          done
 
       - name: Regenerate baselines (--update-snapshots)
         working-directory: tests/e2e

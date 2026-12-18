@@ -323,6 +323,8 @@ func parityCases() []parityCase {
 		{
 			name: parityControl,
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  cpu: 1\n")
 				parityWrite(t, filepath.Join(root, "sub", "_defaults.yaml"), "defaults:\n  cpu: 2\n")
 				parityWrite(t, filepath.Join(root, "sub", "a.yaml"), "tenants:\n  ta: {}\n")
@@ -344,6 +346,8 @@ func parityCases() []parityCase {
 		{
 			name: "unparseable tenant file is skipped by every plane",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "a.yaml"), "tenants: [unclosed\n")
 				parityWrite(t, filepath.Join(root, "c.yaml"), "tenants:\n  tz: {}\n")
 				return root
@@ -363,6 +367,8 @@ func parityCases() []parityCase {
 		{
 			name: "underscore-prefixed file that declares tenants",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				// `_`-prefixed files are platform files: never tenant carriers
 				// on any plane (walker: hashed, never parsed; ResolveEffective
 				// and ScopeEffective: skipped before the tenants peek).
@@ -385,6 +391,8 @@ func parityCases() []parityCase {
 		{
 			name: "upper-case extensions on tenant files",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				// Extension match is case-insensitive on every plane.
 				parityWrite(t, filepath.Join(root, "T.YAML"), "tenants:\n  tupper: {}\n")
 				parityWrite(t, filepath.Join(root, "t.YML"), "tenants:\n  tyml: {}\n")
@@ -405,6 +413,8 @@ func parityCases() []parityCase {
 		{
 			name: "symlinked root",
 			build: func(t *testing.T, base string) string {
+				t.Helper()
+
 				realDir := filepath.Join(base, "real")
 				parityWrite(t, filepath.Join(realDir, "_defaults.yaml"), "defaults:\n  cpu: 1\n")
 				parityWrite(t, filepath.Join(realDir, "sub", "t.yaml"), "tenants:\n  tsym: {}\n")
@@ -460,6 +470,8 @@ func parityCases() []parityCase {
 		{
 			name: "tenant declared with a null body",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "a.yaml"), "tenants:\n  tnull:\n")
 				parityWrite(t, filepath.Join(root, "b.yaml"), "tenants:\n  tok: {}\n")
 				return root
@@ -479,6 +491,8 @@ func parityCases() []parityCase {
 		{
 			name: "tenant body is a scalar",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "a.yaml"), "tenants:\n  tsc: 5\n")
 				parityWrite(t, filepath.Join(root, "b.yaml"), "tenants:\n  tok: {}\n")
 				return root
@@ -508,6 +522,8 @@ func parityCases() []parityCase {
 			// here, not only in the exporter.
 			name: "tenant beside a defaults block of the wrong shape",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "a.yaml"),
 					"defaults:\n  cpu:\n    nested: map\ntenants:\n  tm:\n    cpu: \"66\"\n")
 				parityWrite(t, filepath.Join(root, "b.yaml"), "tenants:\n  tok: {}\n")
@@ -528,6 +544,8 @@ func parityCases() []parityCase {
 		{
 			name: "scope is a hidden directory",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, ".hidden", "t.yaml"), "tenants:\n  thid: {}\n")
 				parityWrite(t, filepath.Join(root, "visible", "t.yaml"), "tenants:\n  tvis: {}\n")
 				return root
@@ -548,6 +566,8 @@ func parityCases() []parityCase {
 		{
 			name: "upper-case _DEFAULTS.YAML beside _defaults.yml",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "sub", "_DEFAULTS.YAML"), "defaults:\n  cpu: 111\n")
 				parityWrite(t, filepath.Join(root, "sub", "_defaults.yml"), "defaults:\n  cpu: 222\n")
 				parityWrite(t, filepath.Join(root, "sub", "t.yaml"), "tenants:\n  tk: {}\n")
@@ -571,6 +591,8 @@ func parityCases() []parityCase {
 		{
 			name: "only an upper-case _DEFAULTS.YAML",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "_DEFAULTS.YAML"), "defaults:\n  cpu: 1\n")
 				parityWrite(t, filepath.Join(root, "t.yaml"), "tenants:\n  tu: {}\n")
 				return root
@@ -594,6 +616,8 @@ func parityCases() []parityCase {
 			// not only the root.
 			name: "case-variant .yml carrier in a subtree under a lower-case root carrier",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
 				parityWrite(t, filepath.Join(root, "sub2", "_DEFAULTS.YML"), "defaults:\n  cpu_pct: 90\n")
 				parityWrite(t, filepath.Join(root, "sub2", "t1.yaml"), "tenants:\n  tc: {}\n")
@@ -618,6 +642,8 @@ func parityCases() []parityCase {
 			// describe_tenant too (tests/golden carrier-selection fixture).
 			name: "root _defaults.yaml beside _defaults.yml",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "_defaults.yaml"), "defaults:\n  cpu_pct: 50\n")
 				parityWrite(t, filepath.Join(root, "_defaults.yml"), "defaults:\n  cpu_pct: 90\n")
 				parityWrite(t, filepath.Join(root, "t.yaml"), "tenants:\n  tp: {}\n")
@@ -638,6 +664,8 @@ func parityCases() []parityCase {
 		{
 			name: "duplicate tenant across files, plus an innocent tenant",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "a.yaml"), "tenants:\n  tx: {}\n")
 				parityWrite(t, filepath.Join(root, "b.yaml"), "tenants:\n  tx: {}\n")
 				parityWrite(t, filepath.Join(root, "c.yaml"), "tenants:\n  ty: {}\n")
@@ -668,6 +696,8 @@ func parityCases() []parityCase {
 		{
 			name: "two different duplicates: each queried tenant gets its own",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "a.yaml"), "tenants:\n  tx: {}\n")
 				parityWrite(t, filepath.Join(root, "b.yaml"), "tenants:\n  tw: {}\n  tx: {}\n")
 				parityWrite(t, filepath.Join(root, "c.yaml"), "tenants:\n  tw: {}\n")
@@ -700,6 +730,8 @@ func parityCases() []parityCase {
 		{
 			name: "duplicate entirely outside the scope",
 			build: func(t *testing.T, root string) string {
+				t.Helper()
+
 				parityWrite(t, filepath.Join(root, "x", "a.yaml"), "tenants:\n  tx: {}\n")
 				parityWrite(t, filepath.Join(root, "x", "b.yaml"), "tenants:\n  tx: {}\n")
 				parityWrite(t, filepath.Join(root, "y", "c.yaml"), "tenants:\n  ty: {}\n")
@@ -732,6 +764,8 @@ func parityCases() []parityCase {
 // (viaLink) or the real directory as the root.
 func paritySymlinkTree(viaLink bool) func(t *testing.T, base string) string {
 	return func(t *testing.T, base string) string {
+		t.Helper()
+
 		realDir := filepath.Join(base, "real")
 		parityWrite(t, filepath.Join(realDir, "_defaults.yaml"), "defaults:\n  cpu: 1\n")
 		parityWrite(t, filepath.Join(realDir, "sub", "t.yaml"), "tenants:\n  tsym: {}\n")
