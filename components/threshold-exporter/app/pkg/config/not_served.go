@@ -59,8 +59,9 @@ package config
 //   - spelling_duplicate: the winning layer's map writes the threshold
 //     under another spelling too, and the decode keeps that one
 //     (normalizeKeys, #2031; keyed by the losing spelling as written).
-//   - unregistered: a `_` key the reserved-key registry does not list
-//     (IsUnregisteredUnderscoreKey): nothing reads it, and no row phase
+//   - unregistered: a `_` key the reserved-key registry does not list, or
+//     lists as retired outside every prefix (IsUnreadUnderscoreKey): nothing
+//     reads it, and no row phase
 //     reads any `_` key (baseRowsSkipKey).
 //   - unconsumed: a threshold key of the tenant's built map that no
 //     row phase reads (rejectRecorder: each phase claims the keys it reads,
@@ -162,7 +163,9 @@ const (
 	// (keySpellings.dups).
 	NotServedSpellingDuplicate = "spelling_duplicate"
 	// NotServedUnregistered: a `_` key the reserved-key registry does
-	// not list (IsUnregisteredUnderscoreKey); /metrics serves it in no layer.
+	// not list, or lists as retired outside every prefix
+	// (IsUnreadUnderscoreKey); /metrics serves it in no layer. The shared key
+	// verdict tells a retired one apart, with the registry's hint.
 	NotServedUnregistered = "unregistered"
 	// NotServedUnconsumed: a threshold key of the tenant's built map
 	// that no row phase reads — undeclared at the root, or a `_critical`
@@ -772,7 +775,7 @@ func (v *servedVerdicts) candidates(tenantID string, chain []string, unparsed ma
 		}
 	}
 	for k := range view {
-		if IsUnregisteredUnderscoreKey(k) {
+		if IsUnreadUnderscoreKey(k) {
 			return true
 		}
 	}
@@ -798,7 +801,7 @@ func (v *servedVerdicts) notServed(tenantID string, view map[string]any, ks map[
 		switch {
 		case v.parseFailed[src.File]:
 			reason = NotServedParseFailed
-		case IsUnregisteredUnderscoreKey(k):
+		case IsUnreadUnderscoreKey(k):
 			reason = NotServedUnregistered
 		case atRoot && v.rootUnread[k]:
 			reason = NotServedRootDefaultsUnwrapped

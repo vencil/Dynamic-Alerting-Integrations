@@ -222,7 +222,7 @@ conf.d/
 | Scalar / Map deep merge | Same-key deep merge; child overrides parent | Most defaults override cases |
 | Array full replace (non-merge) | Child array fully replaces parent (no concat) | `state_filters.reasons` / `_routing.group_by` |
 | `null` opts out of inheritance (**per-field**) | Only the four `_routing` fields `group_by` / `group_wait` / `group_interval` / `repeat_interval`: a child `key: null` makes the generated route omit that field. **Not threshold keys** — null does not opt out there and the schema rejects it (indistinguishable from a half-typed line) | Drop an inherited notification cadence; **to disable a threshold use `"disable"`** (#1339) |
-| `_` prefix preserved | Meta fields `_silent_mode` / `_state_maintenance` / `_routing` / `_severity_dedup` / `_namespaces` pass through untouched | Tenant lifecycle metadata |
+| `_` prefix preserved | Meta fields `_silent_mode` / `_state_maintenance` / `_routing` / `_severity_dedup` pass through untouched | Tenant lifecycle metadata |
 
 **Dual-Hash Hot-Reload**
 
@@ -347,7 +347,7 @@ relabel_configs:
 
 With a shared namespace, infrastructure metrics such as disk, PVC and container metrics are still attributed to a tenant by `namespace` ([ADR-006](../adr/006-tenant-mapping-topologies.en.md), "Tenant attribution of infrastructure metrics"): they land on the namespace's name, not on each tenant.
 
-**Automation**: `scaffold_tenant.py --namespaces ns1,ns2` auto-generates N:1 relabel_configs snippet and writes a `_namespaces` metadata field in the tenant YAML for tool reference (does not affect metric logic).
+**Automation**: `scaffold_tenant.py --namespaces ns1,ns2` auto-generates N:1 relabel_configs snippet; the tenant YAML does not record the namespaces (the retired `_namespaces` was read by nothing).
 
 **One database instance serving several tenants** (1:N in [ADR-006](../adr/006-tenant-mapping-topologies.en.md), for example several schemas on one Oracle): Oracle and DB2 tablespace usage is handed to other tenants by the instance owner in `_partition_owners` and moved at rule evaluation (see `_partition_owners` above and [ADR-040](../adr/040-partition-owner-join.en.md)); instance-level metrics stay with the owner. Other metrics that carry a partition label **are not supported yet**: write `metric_relabel_configs` at scrape time yourself, as in the example in ADR-006, and do not also relabel `tenant` on the tablespace series a declaration covers, or the declaration matches nothing. One exporter per schema does not work: the platform's exporters read instance-wide views, so every exporter would send the same numbers.
 

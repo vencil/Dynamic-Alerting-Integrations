@@ -370,13 +370,13 @@ class MdYamlDriftChecker:
         contract, so the receiver is checked wherever it appears.
 
         ⚠️ Boundary, measured rather than assumed. platform-defaults.schema.json
-        leaves 11 fields loose. Two had a cross-schema oracle available and are
+        leaves 10 fields loose. Two had a cross-schema oracle available and are
         now used: `tenants` (above) and the receiver (here). Of the rest,
         `profiles` appears in 2 documented units but tenant-config.schema.json
         has no `profiles` definition to check it against — writing one would be
-        inventing a contract, not enforcing an existing one. The other six
+        inventing a contract, not enforcing an existing one. The other five
         (`_metadata`, `_routing_profile`, `_silent_mode`, `_severity_dedup`,
-        `_namespaces`, `_profile` at platform top level) appear in ZERO
+        `_profile` at platform top level) appear in ZERO
         documented units, so no machinery is built for them.
         """
         if not isinstance(data, dict):

@@ -197,7 +197,7 @@ func collectKeysUnread(cfg *ThresholdConfig, verdicts map[string]map[string]stri
 	}
 	for tenant, overrides := range cfg.Tenants {
 		for key := range overrides {
-			if config.IsUnregisteredUnderscoreKey(key) {
+			if config.IsUnreadUnderscoreKey(key) {
 				out = append(out, valueNotServed{Tenant: tenant, Key: key, Reason: config.NotServedUnregistered})
 			}
 		}

@@ -239,14 +239,13 @@ class TestNamespaceMapping:
             "my-tenant", "ns1,ns2", tenant_label="cluster")
         assert "cluster" in snippet
 
-    def test_tenant_yaml_has_namespaces_metadata(self, monkeypatch):
-        """Tenant YAML includes _namespaces metadata when --namespaces used."""
+    def test_tenant_yaml_does_not_write_the_retired_namespaces_key(self, monkeypatch):
+        """#4892: `_namespaces` is retired (nothing read it), so --namespaces
+        drives the relabel snippet only and the tenant YAML does not carry it."""
         with tempfile.TemporaryDirectory() as tmpdir:
             run_scaffold(monkeypatch, tmpdir, "test-ns", "mariadb", namespaces="ns1,ns2,ns3")
             data = _load_yaml(os.path.join(tmpdir, CONFD_DIR, "test-ns.yaml"))
-            tenant_data = data["tenants"]["test-ns"]
-            assert "_namespaces" in tenant_data
-            assert tenant_data["_namespaces"] == ["ns1", "ns2", "ns3"]
+            assert "_namespaces" not in data["tenants"]["test-ns"]
 
     def test_scaffold_report_mentions_namespaces(self, monkeypatch):
         """scaffold-report.txt mentions namespace mapping when --namespaces used."""

@@ -189,7 +189,7 @@ python3 scripts/tools/ops/scaffold_tenant.py \
   --tenant db-a --db postgresql --namespaces ns-prod,ns-staging
 ```
 
-The generated YAML includes the `_namespaces` metadata field and corresponding `relabel_configs` snippet, which can be directly pasted into the edge Prometheus scrape_configs. See `architecture-and-design.md` §2.3 for details.
+The generated `relabel_configs` snippet can be pasted directly into the edge Prometheus scrape_configs; the tenant YAML does not record the namespaces (`_namespaces` is retired: no reader read it). See `architecture-and-design.md` §2.3 for details.
 
 ## 4. Central Cluster Configuration
 

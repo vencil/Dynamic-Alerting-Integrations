@@ -64,7 +64,7 @@ func TestValidatePatchMap_UnreadKeysAreTheKeyVerdicts(t *testing.T) {
 // A mapping or a list cannot be set from a string.
 func TestValidatePatchMap_NotPatchableAsString(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"_metadata", "_custom_alerts", "_namespaces"} {
+	for _, k := range []string{"_metadata", "_custom_alerts", "_expected_exporters"} {
 		v := validatePatchMap(map[string]string{k: "x"}, "p")
 		if len(v) != 1 || !strings.HasPrefix(v[0].Reason, k+" is a ") {
 			t.Errorf("%s: %+v", k, v)
@@ -330,7 +330,7 @@ func TestBatchTenants_BodyValidation_ReportsAllViolations(t *testing.T) {
 	// Two ops, both with keys a patch cannot set — response must list BOTH
 	body := bytes.NewBufferString(`{
 		"operations": [
-			{"tenant_id": "db-a", "patch": {"_namespaces": "ns-a"}},
+			{"tenant_id": "db-a", "patch": {"_expected_exporters": "mysql"}},
 			{"tenant_id": "db-b", "patch": {"_custom_alerts": "abc"}}
 		]
 	}`)
