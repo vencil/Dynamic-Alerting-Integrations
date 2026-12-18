@@ -127,7 +127,7 @@ scrape_configs:
         regex: .+
 ```
 
-> **標準尾段**（[#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)）：抓取契約讀的 `namespace`、`pod`、`job` 寫法固定——該 label 最後一個寫入步驟就是從對應 meta label 原樣複製（`source_labels: [__meta_kubernetes_…]` → `target_label`，不加 `regex`／`replacement`），緊接一條 `keep` 要它非空；之後不得再改寫它（`metric_relabel_configs` 也算），job 不可設 `honor_labels: true`，也不可有步驟寫 `__meta_*` label（把 Kubernetes label／annotation 映射成同名的 `labelmap` 除外）。meta label 為空的 target（例如沒有 Pod 的 endpoint）因此被丟棄，不會帶著 exporter 自己的 `pod` 被抓。其他寫法即使結果相同，`check_scrape_reachability` 也判紅。
+> **標準尾段**（[#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)）：抓取契約讀的 `namespace`、`pod`、`job` 寫法固定——該 label 最後一個寫入步驟就是從對應 meta label 原樣複製（`source_labels: [__meta_kubernetes_…]` → `target_label`，不加 `regex`／`replacement`），緊接一條 `keep` 要它非空；之後不得再改寫它（`metric_relabel_configs` 也算），job 不可設 `honor_labels: true`，也不可有步驟寫 `__meta_*` label（把 Kubernetes label／annotation 映射成同名的 `labelmap` 除外）。meta label 為空的 target（例如沒有 Pod 的 endpoint）因此被丟棄，不會帶著 exporter 自己的 `pod` 被抓。其他寫法即使結果相同，`check_scrape_reachability` 也判紅。這道檢查只讀本 repo 自己的 `k8s/03-monitoring/configmap-prometheus.yaml`，不讀你的 Prometheus 設定，所以沒有豁免機制：你的設定不照這個寫法，不會被任何工具擋下，但依賴這些 label 的判讀（例如 `diagnose` 的 Pod 檢查）就沒有保證。
 
 > **前置條件（逐 pod scrape）**：Prometheus 需 ≥ 2.42（scrape 設定用到 `keepequal`，rule pack 用到 `keep_firing_for`），其 ServiceAccount 需要 `discovery.k8s.io` 的 `endpointslices` list／watch 權限（缺了 service discovery 會是空的，`TenantExporterJobAbsent` 會響）。Service 的 `prometheus.io/port` 要寫 **pod 實際監聽的 port**；沒寫這個 annotation 的 Service 不會被抓。`instance` 是 `<pod IP>:<port>`，舊設定以 `instance=<namespace>` 寫的 silence 或 dashboard 要改用 `tenant`。
 
