@@ -515,9 +515,6 @@ func NewWriter(configDir, gitDir string) *Writer {
 	w.storeScan.minInterval = defaultStoreScanMinInterval
 	w.storeScan.now = time.Now
 	w.storeScan.scan = w.scanStoreFaults
-	// Best effort: a repository that is not there yet is asked for again on
-	// first use (repo).
-	_, _ = w.repo()
 	// Single execution token = single-writer serialisation in front of w.mu, but
 	// ctx-aware (TRK-320). Pre-loaded with one token.
 	w.writeExec = make(chan struct{}, 1)

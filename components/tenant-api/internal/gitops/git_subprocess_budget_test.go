@@ -43,6 +43,12 @@ func TestGitSubprocessBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.gitBinary = wrapper
+	// The repository's locations are asked once per Writer, on first use
+	// (repo); ask before counting so each path is measured as every later
+	// write pays it.
+	if _, err := w.repo(); err != nil {
+		t.Fatal(err)
+	}
 
 	count := func(name string, run func() error) {
 		t.Helper()

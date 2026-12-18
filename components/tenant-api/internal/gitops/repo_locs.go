@@ -9,7 +9,10 @@ import (
 // repoLocs are where the repository is, as git reports it from w.gitDir.
 // None of them moves while the Writer serves — a checkout, a commit, a
 // branch switch or a worktree add moves none of them — so git is asked
-// once (Writer.repo), not on every write.
+// once (Writer.repo, on first use rather than in NewWriter), not on every
+// write. The repository must exist at w.gitDir before that first use: asked
+// earlier from a directory inside some other repository, rev-parse answers
+// for the outer one, and that answer would be kept.
 type repoLocs struct {
 	top          string // rev-parse --show-toplevel
 	prefix       string // rev-parse --show-prefix: w.gitDir under top, "" or ending in "/"

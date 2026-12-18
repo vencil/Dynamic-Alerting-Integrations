@@ -350,7 +350,7 @@ func TestDiffPreview_RunsNoExternalDiff(t *testing.T) {
 			ctl := t.TempDir()
 			writeIn(t, ctl, "a", "x\n")
 			writeIn(t, ctl, "b", "y\n")
-			cmd, _, cancel := w.gitCommand(gitOpts{cwd: ctl}, "diff", "--no-index", "--", "a", "b")
+			cmd, _, cancel := w.gitCommand(gitOpts{cwd: ctl, readOnly: true}, "diff", "--no-index", "--", "a", "b")
 			_, _ = cmd.Output()
 			cancel()
 			if _, err := os.Stat(mark); err != nil {
