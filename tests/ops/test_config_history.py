@@ -1661,11 +1661,15 @@ _GOOD = _entry(1, [('t1.yaml', 'h1')])
     pytest.param(json.dumps([{**_GOOD, 'message': 3}]).encode(), '`message` is not a string',
                  id='message'),
     pytest.param(json.dumps([_entry(1, [('../t1.yaml', 'h')])]).encode(),
-                 "'../t1.yaml' is not one file name", id='name-climbs'),
-    pytest.param(json.dumps([_entry(1, [('a/b.yaml', 'h')])]).encode(),
-                 "'a/b.yaml' is not one file name", id='name-has-a-path'),
+                 "'../t1.yaml' is not a path relative to the config directory", id='name-climbs'),
+    pytest.param(json.dumps([_entry(1, [('a/../../b.yaml', 'h')])]).encode(),
+                 "'a/../../b.yaml' is not a path relative to the config directory", id='name-climbs-inside'),
+    pytest.param(json.dumps([_entry(1, [('/etc/b.yaml', 'h')])]).encode(),
+                 "'/etc/b.yaml' is not a path relative to the config directory", id='name-absolute'),
+    pytest.param(json.dumps([_entry(1, [('a//b.yaml', 'h')])]).encode(),
+                 "'a//b.yaml' is not a path relative to the config directory", id='name-empty-part'),
     pytest.param(json.dumps([_entry(1, [('..', 'h')])]).encode(),
-                 "'..' is not one file name", id='name-dotdot'),
+                 "'..' is not a path relative to the config directory", id='name-dotdot'),
     pytest.param(json.dumps([_entry(1, [('t1.yaml', 'h'), ('t1.yaml', 'h')])]).encode(),
                  "'t1.yaml' is listed twice", id='name-twice'),
     pytest.param(json.dumps([{**_GOOD, 'files': [{'name': 't1.yaml', 'hash': 'h'}]}]).encode(),
@@ -1840,3 +1844,125 @@ def test_size_is_the_files_bytes_not_its_characters(tmp_path):
     (confd / 't1.yaml').write_text(body, encoding='utf-8')
     [f] = ch._scan_config_dir(str(confd))
     assert f['size'] == len(body.encode('utf-8')) != len(body), f
+
+
+class TestHierarchicalConfD:
+    """ADR-016 allows a conf.d in sub-directories and the exporter reads the
+    whole tree. A snapshot holds every file, named by its path relative to
+    --config-dir; its copy in `snap-N/` is kept at that same path, so a
+    top-level file keeps the place every snapshot before gave it. Before, only the top level was kept: a change
+    below the root was "No changes detected, snapshot skipped"."""
+
+    @staticmethod
+    def _tree(conf, files):
+        for rel, text in files.items():
+            p = conf / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding='utf-8')
+
+    def test_a_change_below_the_root_is_a_snapshot(self, tmp_path):
+        conf = tmp_path / 'conf.d'
+        self._tree(conf, {'t0.yaml': 'tenants: {t0: {v: 1}}\n',
+                          'eu/t.yaml': 'tenants: {e: {v: 1}}\n',
+                          'us/t.yaml': 'tenants: {u: {v: 1}}\n'})
+        assert _cli('--config-dir', str(conf), 'snapshot').returncode == 0
+        self._tree(conf, {'us/t.yaml': 'tenants: {u: {v: 2}}\n'})
+        r = _cli('--config-dir', str(conf), 'snapshot')
+        assert r.returncode == 0 and '[~] us/t.yaml' in r.stdout, r.stdout + r.stderr
+
+        hdir = tmp_path / '.da-history'
+        index = json.loads((hdir / 'history.json').read_text(encoding='utf-8'))
+        assert [f['name'] for f in index[1]['files']] == ['eu/t.yaml', 't0.yaml', 'us/t.yaml']
+        assert sorted(p.relative_to(hdir / 'snap-2').as_posix()
+                      for p in (hdir / 'snap-2').rglob('*') if p.is_file()) == [
+            'eu/t.yaml', 't0.yaml', 'us/t.yaml']
+        r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+        assert r.returncode == 0, r.stderr
+        assert '[~] us/t.yaml' in r.stdout and '+ tenants: {u: {v: 2}}' in r.stdout, r.stdout
+        assert 'eu/t.yaml' not in r.stdout and 't0.yaml' not in r.stdout, r.stdout
+
+    def test_a_flat_snapshot_taken_before_is_read_and_diffed(self, tmp_path):
+        """The index and copies a snapshot wrote before: top-level names, the
+        copy under the name itself. `diff` reads it beside a new one."""
+        old = 'tenants: {t0: {v: 1}}\n'
+        conf, hdir = _history_of(tmp_path, json.dumps(
+            [_entry(1, [('t0.yaml', ch._sha256(old))])]).encode())
+        (hdir / 'snap-1').mkdir()
+        (hdir / 'snap-1' / 't0.yaml').write_text(old, encoding='utf-8')
+        self._tree(conf, {'t0.yaml': 'tenants: {t0: {v: 2}}\n',
+                          'eu/t.yaml': 'tenants: {e: {v: 1}}\n'})
+        assert _cli('--config-dir', str(conf), 'snapshot').returncode == 0
+        r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+        assert r.returncode == 0, r.stderr
+        assert '[+] eu/t.yaml' in r.stdout and '[~] t0.yaml' in r.stdout, r.stdout
+        assert '- tenants: {t0: {v: 1}}' in r.stdout, r.stdout
+
+    def test_names_holding_dots_are_kept_apart(self, tmp_path):
+        """A `/` written `..` would have made these one copy (#4726 review):
+        a top-level `eu..t.yaml` beside `eu/t.yaml`, and `a..b/c.yaml`
+        beside `a/b..c.yaml`. Kept at their own paths, each is its own."""
+        conf = tmp_path / 'conf.d'
+        files = {'eu..t.yaml': 'tenants: {a: {v: 1}}\n',
+                 'eu/t.yaml': 'tenants: {b: {v: 1}}\n',
+                 'a..b/c.yaml': 'tenants: {c: {v: 1}}\n',
+                 'a/b..c.yaml': 'tenants: {d: {v: 1}}\n'}
+        self._tree(conf, files)
+        r = _cli('--config-dir', str(conf), 'snapshot')
+        assert r.returncode == 0, r.stdout + r.stderr
+        self._tree(conf, {'eu/t.yaml': 'tenants: {b: {v: 2}}\n',
+                          'a/b..c.yaml': 'tenants: {d: {v: 2}}\n'})
+        assert _cli('--config-dir', str(conf), 'snapshot').returncode == 0
+        r = _cli('--config-dir', str(conf), 'diff', '1', '2')
+        assert r.returncode == 0, r.stderr
+        assert '[~] eu/t.yaml' in r.stdout and '[~] a/b..c.yaml' in r.stdout, r.stdout
+        assert 'eu..t.yaml' not in r.stdout and 'a..b/c.yaml' not in r.stdout, r.stdout
+        r = _cli('--config-dir', str(conf), 'show', '1')
+        assert r.returncode == 0, r.stderr
+
+    @pytest.mark.parametrize('left, named', [
+        pytest.param({'eu/old.yaml': 'x: 1\n'}, 'old.yaml', id='file-in-a-written-directory'),
+        pytest.param({'us/': None}, 'us', id='empty-directory-not-written'),
+    ])
+    def test_a_leftover_beside_the_copies_directories_is_refused(self, tmp_path, left, named):
+        """#4072 with copies in sub-directories (#4726 review): the
+        directories this snapshot writes into are its own, but what else is
+        in them, or a directory it does not write, is a failed run's leftover."""
+        conf = tmp_path / 'conf.d'
+        self._tree(conf, {'eu/t.yaml': 'tenants: {e: {v: 1}}\n'})
+        snap = tmp_path / '.da-history' / 'snap-1'
+        for rel, text in left.items():
+            target = snap / rel
+            if text is None:
+                target.mkdir(parents=True)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding='utf-8')
+        r = _cli('--config-dir', str(conf), 'snapshot')
+        assert r.returncode == EXIT_CALLER_ERROR, r.stdout + r.stderr
+        assert named in r.stderr and 'Traceback' not in r.stderr, r.stderr
+        assert not (tmp_path / '.da-history' / 'history.json').exists()
+        assert not (snap / 'eu' / 't.yaml').exists()
+
+    def test_a_directory_left_by_a_failed_run_is_written_into(self, tmp_path):
+        """The directory a copy goes in, left empty by a failed run, is one
+        this snapshot writes: not a leftover."""
+        conf = tmp_path / 'conf.d'
+        self._tree(conf, {'eu/t.yaml': 'tenants: {e: {v: 1}}\n'})
+        (tmp_path / '.da-history' / 'snap-1' / 'eu').mkdir(parents=True)
+        r = _cli('--config-dir', str(conf), 'snapshot')
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert (tmp_path / '.da-history' / 'snap-1' / 'eu' / 't.yaml').is_file()
+
+    def test_a_deep_tree_of_long_names_is_snapshotted(self, tmp_path):
+        """Each part of a copy's path is the tree's own name: no copy name
+        is longer than a name the tree already holds (#4726 review — two
+        130-byte directories joined into one name passed the 255-byte
+        limit, errno 36)."""
+        conf = tmp_path / 'conf.d'
+        deep = f"{'d' * 130}/{'e' * 130}/tenant.yaml"
+        self._tree(conf, {deep: 'tenants: {t: {v: 1}}\n'})
+        r = _cli('--config-dir', str(conf), 'snapshot')
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert (tmp_path / '.da-history' / 'snap-1' / deep).is_file()
+        r = _cli('--config-dir', str(conf), 'show', '1')
+        assert r.returncode == 0, r.stderr
