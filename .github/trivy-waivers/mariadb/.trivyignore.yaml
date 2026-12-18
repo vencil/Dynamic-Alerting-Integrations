@@ -40,7 +40,9 @@
 # (gosu v1.20.0, go1.24.6, govulncheck v1.11.0, trivy 0.74.0), both arches
 # identical. tests/ops/test_trivy_waiver_evidence.py requires this ref to equal
 # the nightly matrix ref, and every entry to be not_affected in both
-# gosu-<arch>.openvex.json files.
+# gosu-<arch>.openvex.json files. So a Renovate PR that moves the mariadb
+# digest is red BY DESIGN: re-pin in a separate PR that also re-runs the
+# evidence below and rewrites this line, then close the Renovate PR.
 #
 # Why not "never executed" (helm/mariadb-instance runs as runAsUser 999, so the
 # entrypoint never calls gosu): that argument depends on deployment settings;
@@ -366,27 +368,28 @@ vulnerabilities:
     paths:
       - usr/local/bin/gosu
     statement: >-
-      Go stdlib net/http, net/http/internal/httpcommon,
-      golang.org/x/net/idna (GO-2026-7051), fixed in Go 1.26.12, 1.27.5.
-      gosu links none of net/http, net/http/internal/httpcommon,
-      golang.org/x/net/idna: govulncheck binary mode reports not_affected
-      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of those
-      packages, on linux/amd64 and linux/arm64. Lever at expiry: re-pin
-      mariadb once its gosu is built with a fixed Go, else re-run both
-      checks before extending.
+      Go stdlib net/http, net/http/internal/httpcommon (and
+      net/http/internal/http2 on 1.27), fixed in Go 1.26.12, 1.27.5;
+      golang.org/x/net/idna, fixed in x/net v0.64.0 (GO-2026-7051). gosu
+      links none of them: govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of
+      net/http, any net/http/* package or golang.org/x/net, on linux/amd64
+      and linux/arm64. Lever at expiry: re-pin mariadb once its gosu is
+      built with a fixed Go, else re-run both checks before extending.
     justification: vulnerable_code_not_present
     expired_at: 2027-06-08
   - id: CVE-2026-97047
     paths:
       - usr/local/bin/gosu
     statement: >-
-      Go stdlib net/http, net/http/httputil, golang.org/x/net/http2
-      (GO-2026-7052), fixed in Go 1.26.12, 1.27.5. gosu links none of
-      net/http, net/http/httputil, golang.org/x/net/http2: govulncheck
-      binary mode reports not_affected (gosu-<arch>.openvex.json) and `go
-      tool nm` finds 0 symbols of those packages, on linux/amd64 and
-      linux/arm64. Lever at expiry: re-pin mariadb once its gosu is built
-      with a fixed Go, else re-run both checks before extending.
+      Go stdlib net/http, net/http/httputil (and net/http/internal/http2
+      on 1.27), fixed in Go 1.26.12, 1.27.5; golang.org/x/net/http2, fixed
+      in x/net v0.64.0 (GO-2026-7052). gosu links none of them:
+      govulncheck binary mode reports not_affected
+      (gosu-<arch>.openvex.json) and `go tool nm` finds 0 symbols of
+      net/http, any net/http/* package or golang.org/x/net, on linux/amd64
+      and linux/arm64. Lever at expiry: re-pin mariadb once its gosu is
+      built with a fixed Go, else re-run both checks before extending.
     justification: vulnerable_code_not_present
     expired_at: 2027-06-08
   - id: CVE-2026-97048
