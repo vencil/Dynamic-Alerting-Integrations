@@ -1,4 +1,7 @@
-# lint-exemptions.toml — the one place a lint finding is excused (#4887).
+# lint-exemptions.toml — where a lint finding that a file and a unique piece of
+# its text (or the whole file) can locate is excused (#4887, #4941). Findings
+# keyed by something else (a chart, a recording name, a pinned tag) keep their
+# registry inside their lint; docs/internal/lint-policy.md §5 lists them.
 #
 # Reviewed in the diff like any other change; no lint reads the PR
 # description. Schema and matching rules:

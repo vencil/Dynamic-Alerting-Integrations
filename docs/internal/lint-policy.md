@@ -139,7 +139,7 @@ lint 曾經接受 PR 描述裡的 `bypass-lint: <lint-name>` 加下一行 `reaso
 
 ## 5. 豁免檔 `lint-exemptions.toml`（針對 (b) class；#4887）
 
-lint 擋下的發現若是合法用法，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。這取代原本的 PR 描述放行（§4）：例外跟著程式碼走，main 上的 push 也看得到。portal ESLint ratchet 的豁免指令另記在它自己的 baseline，見 §7 的〈Design-token migration 準則〉。
+lint 擋下的發現若是合法用法、且能以「一個檔＋該檔中唯一的一段文字」（或整個檔）指出來，例外寫進 repo 根目錄的 `lint-exemptions.toml`，在 diff 裡審。指不出檔與文字的發現，例外留在 lint 自己的登記表，清單見下方〈留在程式碼裡的例外〉。這取代原本的 PR 描述放行（§4）：例外跟著程式碼走，main 上的 push 也看得到。portal ESLint ratchet 的豁免指令另記在它自己的 baseline，見 §7 的〈Design-token migration 準則〉。
 
 不讀豁免檔的 lint：`bat-ascii-purity`（cmd.exe 讀錯的位元組不管誰核准都會讓腳本壞掉，沒有合法例外）、`changelog-no-tbd`（例外寫在檔案本身，該行上方 3 行內加 `<!-- changelog-no-tbd: ignore -->`，同樣在 diff 裡審）。
 
@@ -171,6 +171,27 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 **寫不出唯一的 `match` 時**（同一檔有兩行完全相同的發現，或被擋的那行是另一行的子字串）：一處一筆、各自把 `match` 加長到唯一；加長不了就改寫那段文字讓它可以區分，而不是改成整檔豁免。殘留的縫：原本那行刪掉、別處新增一行同樣文字，次數仍是 1，條目會改指新行——這要靠 reviewer 看豁免檔所在檔案的 diff。
 
 不設理由最低長度與過期日：字數擋不住湊數，日期到了沒人處理只會變成定期紅燈；把關的是 reviewer 在 diff 裡讀理由，以及上面這幾層讓沒用的條目留不住。
+
+### 留在程式碼裡的例外（#4941）
+
+以下登記表的發現不是「檔案裡的一行字」，寫不成上面的條目，所以留在各自的 lint 裡。新增一支這樣的登記表要列進這張表，並說明它怎麼判過期；判不了過期的要寫明。
+
+| 登記表 | 鍵 | 為何不進豁免檔 | 過期怎麼抓 |
+|---|---|---|---|
+| `check_iac_helm.py` `EXEMPTIONS` | (chart, check[, container]) | 發現指的是 render 後的 chart 與容器，不是原始檔的一行 | 該 chart 每個 render 都跑完 lint 卻沒被用到、或 chart 已不存在 → BLOCK |
+| `check_k8s_manifests.py` `EXEMPTIONS` | (manifest 路徑, check) | kube-linter 回報的是物件，check 名稱不在檔裡 | ⚠️ 沒有過期檢查；目前 0 筆，新增第一筆時要一併補上 |
+| `check_image_pin_capability.py` `EXEMPTIONS` | (chart 目錄或 raw manifest 路徑, 入口, 釘的版號) | 發現是「這個釘版缺某能力」，不在任何一行 | 沒有工作負載對得上的登記（釘版改了、工作負載移除、入口改變）算孤兒；釘的版號已具備能力時算過期——兩者都回 1 |
+| `_iac_warn_baseline.py` `REGISTER` | (Dockerfile, hadolint 規則碼) | 欄位比豁免檔多（摘要、退場條件），並產生 `iac-lint-baseline.md` 的表 | 沒有 WARN 用到 → `--ci` 紅（#3863） |
+| `check_portal_asset_shipping.py` `EXEMPTIONS` | `路徑::JS 表達式` | 發現以 JS 表達式為鍵，寫不出在檔中唯一的字面字串 | 沒比對到任何載入點 → FAIL |
+| `check_orphan_recordings.py` `EXEMPT_ORPHANS` | recording 名稱 | 發現只帶 record 名，而同名定義在規則檔裡不只一處 | ⚠️ 只查名稱還有定義，不查還是不是孤兒 |
+| `check_critical_tier_twins.py` `FOR_EXCEPTIONS` | warning 告警名稱 → (W 的 `for`, C 的 `for`) | 值帶資料，且告警名稱在規則檔裡不只一處 | 兩個 `for` 已相等、值對不上、或那組告警已不存在 → 錯誤；只准刪不准增 |
+| `check_changelog_tag_parity.py` `UNTAGGED_HEADINGS` | 版號 | 發現是「這個版號沒有 tag」；但唯一的一筆在 `CHANGELOG-archive.md` 的標題 `## [v0.13.0]` 是唯一文字，可以改寫成豁免檔條目——待裁決 | tag 已存在、沒有標題指名它、或理由空白 → 錯誤 |
+| `check_exporter_capture.py` `COVERED_ELSEWHERE` | rule pack 名稱 | 發現是「這個 pack 沒對真的 exporter 驗過」，以 pack 為鍵 | 不是登記中的 pack、沒有理由、或其實也驗過了 → 錯誤 |
+| `check_orphan_lint.py` `ALLOWLIST` | lint 檔名 | — | ⚠️ 沒有過期檢查；目前 0 筆。發現就是那支檔本身，新增第一筆時改寫成豁免檔的整檔條目 |
+
+**範圍規則不是例外**：指名檔案的範圍排除（例如 datools-version-literals 的 `GENERATED_FILES`、codename-leak 的 `CODENAME_SUBJECT_FILES`）說的是「這支 lint 不看這個檔」，屬於該 lint 的掃描範圍，寫在程式碼裡；`in_exemption_scope` 對這些檔答否，所以豁免檔裡寫不進指向它們的條目。它們不列在上表。
+
+**lint 檔外的清單檔**另有一批（`.sed-damage-allowlist`、各種 `*_baseline.*`、`.trivyignore.yaml` 等），多半是逐步收斂用的 baseline，不在本節範圍。⚠️ 其中 `scripts/tools/lint/cross_ns_url_lint.config.yaml` 的 `exemptions` 是以「路徑＋子字串」定位的例外，沒有過期檢查；形狀與豁免檔相近，但每筆另有必填的退場條件欄位，豁免檔沒有對應欄位——是否併入待裁決。
 
 ### 業界對照
 
