@@ -38,20 +38,35 @@ func runWithReason(t *testing.T, content string) (int, string, string) {
 
 func runWith(t *testing.T, content string, flags ...string) (int, string, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "alertmanager.yml")
+	return runSubcommandOn(t, "alertmanager", "alertmanager.yml", content, flags...)
+}
+
+// runSubcommandOn writes *content* to a temp file named *file* and runs
+// `da-read <sub> [flags] <file>` on it, returning rc, stdout and stderr.
+func runSubcommandOn(t *testing.T, sub, file, content string, flags ...string) (int, string, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), file)
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr bytes.Buffer
-	args := append(append([]string{"alertmanager"}, flags...), path)
+	args := append(append([]string{sub}, flags...), path)
 	rc := run(args, strings.NewReader(""), &stdout, &stderr)
 	return rc, stdout.String(), stderr.String()
 }
 
-// document runs da-read on *in* and returns its one document, as printed.
+// document runs `da-read alertmanager` on *in* and returns its one document,
+// as printed.
 func document(t *testing.T, in string) string {
 	t.Helper()
 	rc, out, errOut := runOn(t, in)
+	return oneDocument(t, in, rc, out, errOut)
+}
+
+// oneDocument requires a clean run (rc 0, empty stderr) whose stdout holds
+// exactly one document, and returns that document as printed.
+func oneDocument(t *testing.T, in string, rc int, out, errOut string) string {
+	t.Helper()
 	if rc != exitOK || errOut != "" {
 		t.Fatalf("%q: rc=%d stderr=%q", in, rc, errOut)
 	}
