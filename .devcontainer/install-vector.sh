@@ -21,9 +21,9 @@
 # production will not honour. Bump every pin together.
 set -euo pipefail
 
-VECTOR_VERSION=0.63.0
+VECTOR_VERSION=0.64.0
 # SHA-256 of vector-${VECTOR_VERSION}-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
-VECTOR_SHA256=f55cdc13e8e1f6930ba7e812d7791e0aa443a4caf7e5d830eec4051030d4a52c
+VECTOR_SHA256=d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b
 
 if [ "$(uname -m)" != "x86_64" ]; then
     # Only the amd64 tarball digest is pinned here. Refuse to install an

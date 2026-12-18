@@ -28,10 +28,13 @@ unless the file is listed in ``_CSP_MENTION_EXEMPT`` with its reason.
 The rest is early warning, not the boundary, and is not complete:
 
 * nothing names unpkg (the bare host, so concatenation and JSON escaping
-  are caught);
+  are caught), except the files in ``_UNPKG_MENTION_EXEMPT``, each with its
+  reason;
 * a scan of the load sites it can recognise (``src``/``href``/``data`` on
   loading elements, ``@import``/``url()``, ``import()``, ``import from``,
-  ``fetch()``, ``new Worker()``, ``.src =``, ``setAttribute``) in the
+  a call whose first argument is the URL, to a name in
+  tools/portal/tests/network-names.json (``fetch()``, ``new Worker()``, ...),
+  ``.src =``, ``setAttribute``) in the
   shipped pages, the portal source and the built bundles. It misses
   entity-encoded URLs, srcset candidates after the first, image-set(),
   ``xhr.open``, values holding ``>``, and anything assembled at runtime;
@@ -245,12 +248,32 @@ _TEXT_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx",
                   ".py", ".go", ".toml", ".txt", "Dockerfile", "Makefile")
 
 
+# Files that name the host to WATCH for it, never to load from it. Exact paths,
+# so a new file has to come here with its reason; an entry that stops naming
+# unpkg fails below, so the list cannot outlive its reason.
+_UNPKG_MENTION_EXEMPT = {
+    "scripts/tools/lint/check_docs_site_loads.py":
+        "lists unpkg.com among the hosts the pinned Material bundle names, so a "
+        "theme upgrade that adds or drops one fails the docs build (#4918)",
+    "tests/shared/test_docs_site_loads.py":
+        "the fixtures for that check: a theme bundle naming unpkg.com (#4918)",
+}
+
+
 def test_nothing_references_unpkg() -> None:
     files = [p for p in repo_files(*_TEXT_SUFFIXES) if p != _SELF]
     files += sorted(_DIST.glob("*.js")) if _DIST.is_dir() else []
-    hits = [str(p.relative_to(_REPO)) for p in files
+    hits = [p.relative_to(_REPO).as_posix() for p in files
             if _UNPKG.search(p.read_text(encoding="utf-8", errors="replace"))]
+    hits = [h for h in hits if h not in _UNPKG_MENTION_EXEMPT]
     assert not hits, "unpkg referenced in:\n  " + "\n  ".join(hits)
+
+
+@pytest.mark.parametrize("rel", sorted(_UNPKG_MENTION_EXEMPT))
+def test_every_unpkg_exemption_still_names_it(rel: str) -> None:
+    path = _REPO / rel
+    assert path.is_file() and _UNPKG.search(path.read_text(encoding="utf-8")), (
+        f"{rel} is exempt from the unpkg scan but no longer names unpkg: drop it from _UNPKG_MENTION_EXEMPT")
 
 
 def test_lucide_react_is_pinned_exactly_and_locked() -> None:
@@ -265,13 +288,54 @@ def test_lucide_react_is_pinned_exactly_and_locked() -> None:
     assert locked == declared, f"package.json pins lucide-react {declared}, the lockfile has {locked}"
 
 
+# The browser APIs that send a request to a URL: the one list this scan and
+# tools/portal/tests/network-calls-only-in-api-fetch.test.ts both read (#4918).
+_NETWORK_NAMES_FILE = _REPO / "tools" / "portal" / "tests" / "network-names.json"
+_NETWORK_DIRECTIVES = frozenset({"connect-src", "webrtc", "worker-src", "script-src"})
+
+
+def load_network_names(path: Path = _NETWORK_NAMES_FILE) -> dict[str, bool]:
+    """Each name in *path* mapped to its ``url_first_argument``. Raises
+    ValueError on anything but a non-empty list of distinct identifiers, each
+    with a known ``governed_by`` and a boolean ``url_first_argument``: the
+    same contract loadNetworkNames() in network-calls-only-in-api-fetch.test.ts
+    enforces."""
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    entries = doc.get("names") if isinstance(doc, dict) else None
+    if not isinstance(entries, list) or not entries:
+        raise ValueError(f'{path}: "names" must be a non-empty array')
+    names: dict[str, bool] = {}
+    for i, e in enumerate(entries):
+        e = e if isinstance(e, dict) else {}
+        name, directive, url_first = e.get("name"), e.get("governed_by"), e.get("url_first_argument")
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            raise ValueError(f"{path}: names[{i}].name is not an identifier")
+        if not isinstance(directive, str) or directive not in _NETWORK_DIRECTIVES:
+            raise ValueError(f"{path}: names[{i}].governed_by is not one of {sorted(_NETWORK_DIRECTIVES)}")
+        if not isinstance(url_first, bool):
+            raise ValueError(f"{path}: names[{i}].url_first_argument is not true or false")
+        if name in names:
+            raise ValueError(f"{path}: a name is listed twice")
+        names[name] = url_first
+    return names
+
+
+def _call_site(names: dict[str, bool]) -> re.Pattern[str]:
+    """``name(<string literal>`` for each name whose first argument is the URL,
+    and ``import(`` (a dynamic import)."""
+    alternation = "|".join(["import", *(re.escape(n) for n, first in names.items() if first)])
+    return re.compile(r"""\b(?:""" + alternation + r""")\s*\(\s*["'`](?P<v>[^"'`\s]+)""")
+
+
+_CALL_SITE = _call_site(load_network_names())
+
 _LOAD_SITES = (
     re.compile(r"""<(?:script|link|img|iframe|frame|source|audio|video|embed|object|track|input|image|use)\b"""
                r"""[^>]*?\s(?:src|href|data|poster|srcset|xlink:href)\s*=\s*\\?["']?(?P<v>[^"'\s>\\]+(?:\\/[^"'\s>\\]*)*)""",
                re.I),
     re.compile(r"""@import\s+(?:url\(\s*)?["']?(?P<v>[^"')\s;]+)""", re.I),
     re.compile(r"""\burl\(\s*["']?(?P<v>[^"')\s]+)""", re.I),
-    re.compile(r"""\b(?:import|fetch|importScripts|Worker|SharedWorker|EventSource|WebSocket|sendBeacon)\s*\(\s*["'`](?P<v>[^"'`\s]+)"""),
+    _CALL_SITE,
     re.compile(r"""\b(?:from|import)\s+["'](?P<v>[^"'\s]+)"""),
     re.compile(r"""\.(?:src|href|data)\s*=\s*["'`](?P<v>[^"'`\s]+)"""),
     re.compile(r"""setAttribute\(\s*["'](?:src|href|data)["']\s*,\s*["'`](?P<v>[^"'`\s]+)"""),
@@ -482,6 +546,9 @@ _JSD = "https://cdn.jsdelivr.net/npm/lucide-react@0.436.0/dist/umd/lucide-react.
     ("dynamic import", f"await import('{_JSD}');"),
     ("static import", "import x from 'https://esm.sh/lucide-react';"),
     ("fetch", "fetch(`https://cdn.jsdelivr.net/x.json`)"),
+    ("fetchLater", "fetchLater('https://cdn.jsdelivr.net/x', {activateAfter: 1})"),
+    ("WebTransport", "new WebTransport('https://cdn.jsdelivr.net:4433/wt')"),
+    ("Worker", f"new Worker('{_JSD}')"),
     ("src assignment", f"s.src = '{_JSD}';"),
     ("setAttribute", f"s.setAttribute('src', '{_JSD}');"),
     ("css import", "@import url('https://fonts.googleapis.com/css2?family=X');"),
@@ -499,3 +566,46 @@ def test_a_recognisable_load_off_the_list_is_caught(name: str, text: str) -> Non
 ])
 def test_a_hyperlink_or_a_relative_load_is_allowed(text: str) -> None:
     assert not [u for u in loaded_urls(text) if load_violation(u)]
+
+
+def test_the_call_site_scan_is_built_from_network_names_json() -> None:
+    """Built from the file, not written by hand: short of it or beyond it fails."""
+    assert _CALL_SITE in _LOAD_SITES
+    assert _CALL_SITE.pattern == _call_site(load_network_names()).pattern
+
+
+@pytest.mark.parametrize("name", [n for n, first in load_network_names().items() if first])
+def test_every_listed_name_taking_a_url_first_is_a_load_site(name: str) -> None:
+    assert loaded_urls(f"{name}('https://cdn.jsdelivr.net/x')") == ["https://cdn.jsdelivr.net/x"]
+
+
+def _entry(**o: object) -> str:
+    e = {"name": "fetch", "governed_by": "connect-src", "url_first_argument": True, **o}
+    return json.dumps({"names": [{k: v for k, v in e.items() if v is not None}]})
+
+
+def test_a_well_formed_network_names_file_is_read(tmp_path: Path) -> None:
+    f = tmp_path / "n.json"
+    f.write_text(_entry(), encoding="utf-8")
+    assert load_network_names(f) == {"fetch": True}
+
+
+@pytest.mark.parametrize("text, msg", [
+    ("{}", "non-empty array"),
+    ('{"names": []}', "non-empty array"),
+    (_entry(name="fe tch"), r"names\[0\]\.name is not an identifier"),
+    (_entry(name="$fetch"), r"names\[0\]\.name is not an identifier"),
+    (_entry(name=None), r"names\[0\]\.name"),
+    ('{"names": [null]}', r"names\[0\]\.name is not an identifier"),
+    (_entry(governed_by="img-src"), r"names\[0\]\.governed_by"),
+    (_entry(governed_by=["connect-src"]), r"names\[0\]\.governed_by"),
+    (_entry(governed_by=None), r"names\[0\]\.governed_by"),
+    (_entry(url_first_argument="yes"), r"names\[0\]\.url_first_argument"),
+    (json.dumps({"names": [{"name": "fetch", "governed_by": "connect-src", "url_first_argument": True}] * 2}),
+     "listed twice"),
+])
+def test_network_names_file_is_refused_when_malformed(tmp_path: Path, text: str, msg: str) -> None:
+    f = tmp_path / "n.json"
+    f.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=msg):
+        load_network_names(f)

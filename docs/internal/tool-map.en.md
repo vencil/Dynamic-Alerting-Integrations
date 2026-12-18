@@ -29,7 +29,7 @@ lang: en
 | `config_diff.py` | What a conf.d change does, for GitOps PR review (ADR-037). |
 | `config_history.py` | Config Snapshot & History tracker. |
 | `cutover_tenant.py` | Shadow Monitoring 一鍵切換工具。 |
-| `da_assembler.py` | da-assembler-controller — Lightweight ThresholdConfig CRD → YAML renderer. |
+| `da_assembler.py` | da-assembler — Lightweight ThresholdConfig CRD → YAML renderer. |
 | `deprecate_rule.py` | 規則/指標下架工具。 |
 | `diagnose.py` | Quick health check for a tenant's MariaDB and monitoring stack. |
 | `drift_detect.py` | Cross-Cluster Configuration Drift Detection |
@@ -177,9 +177,10 @@ lang: en
 | `check_doc_k8s_refs.py` | docs must reference k8s manifests accurately. |
 | `check_doc_links.py` | 文件間交叉引用一致性檢查 |
 | `check_doc_quotes.py` | a declared quote in docs/ must match its source line for line (#1558). |
+| `check_docs_site_loads.py` | the built docs site loads no third-party file unpinned (#4918). |
 | `check_engagement_disclosure.py` | Engagement-disclosure gate — block "active engagement" assertions in the PUBLIC repo. |
 | `check_env_bool_parsers.py` | ADR-034 mechanical enforcement (narrow). |
-| `check_eslint_suppressions.py` | the portal ESLint ratchets may only go down (#4292, #4404). |
+| `check_eslint_suppressions.py` | the portal ESLint ratchets may only go down (#4292, #4404, #4887). |
 | `check_exporter_capture.py` | check_exporter_capture — a rule pack reads only what its real, pinned exporter serves. |
 | `check_exporter_queries.py` | check_exporter_queries — a rule pack reads only what its query-exporter config serves. |
 | `check_flaky_registry.py` | Validate `flaky-tests.yaml` schema + expire_at. |

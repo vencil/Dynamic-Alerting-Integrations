@@ -15,7 +15,6 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useLayoutEffect } from 'react';
 import { useModalFocusTrap } from '../src/interactive/tools/_common/hooks/useModalFocusTrap.js';
 
 /** Build a modal DOM with N focusable buttons, attached to document.body. */
@@ -81,18 +80,11 @@ describe('useModalFocusTrap', () => {
     // the ref normally fills in via JSX ref={...}.
     const Hook = () => {
       const ref = useModalFocusTrap('maintenance', setModalTypeSpy);
-      // Mimic JSX-side ref attachment.
-      // useLayoutEffect runs in commit phase BEFORE production hook's
-      // useEffect — so by the time the trap effect runs, ref.current is
-      // already attached. Mimics what the consumer JSX `<div ref={ref}>`
-      // does synchronously after mount.
-      useLayoutEffect(() => {
-        (ref as any).current = container;
-      }, [ref]);
+      (ref as any).current = container; // as a JSX ref: set before any effect (see renderHookWithRef)
       return ref;
     };
     renderHook(Hook);
-    // The hook's effect runs after mount; container.focus should fire.
+    // The hook's layout effect runs at mount; container.focus should fire.
     expect(focusSpy).toHaveBeenCalled();
   });
 
@@ -189,13 +181,7 @@ describe('useModalFocusTrap', () => {
     let setOpenInternal: ((v: any) => void) | undefined;
     const Hook = ({ open }: { open: string | null }) => {
       const ref = useModalFocusTrap(open, setModalTypeSpy);
-      // useLayoutEffect runs in commit phase BEFORE production hook's
-      // useEffect — so by the time the trap effect runs, ref.current is
-      // already attached. Mimics what the consumer JSX `<div ref={ref}>`
-      // does synchronously after mount.
-      useLayoutEffect(() => {
-        (ref as any).current = container;
-      }, [ref]);
+      (ref as any).current = container; // as a JSX ref: set before any effect (see renderHookWithRef)
       return ref;
     };
     const { rerender } = renderHook(({ open }: { open: string | null }) => Hook({ open }), {
@@ -214,6 +200,47 @@ describe('useModalFocusTrap', () => {
     expect(setModalTypeSpy).not.toHaveBeenCalled();
   });
 
+  it('switching from one open modal type to another keeps focus inside and Esc working (#4928)', () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const { container } = buildModal(2);
+    const Hook = ({ open }: { open: string | null }) => {
+      const ref = useModalFocusTrap(open, setModalTypeSpy);
+      (ref as any).current = container; // as a JSX ref: set before any effect (see renderHookWithRef)
+      return ref;
+    };
+    const { rerender } = renderHook(({ open }: { open: string | null }) => Hook({ open }), {
+      initialProps: { open: 'maintenance' as string | null },
+    });
+    rerender({ open: 'silent' });
+    expect(document.activeElement).toBe(container);
+    pressKey('Escape');
+    expect(setModalTypeSpy).toHaveBeenCalledTimes(1);
+    rerender({ open: null });
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('Esc calls the close callback of the latest render, not the one that opened the modal', () => {
+    // Callers may pass an inline arrow (a new function every render); the
+    // listener is set once per open, so it must read the callback through a ref.
+    const { container } = buildModal(1);
+    const first = vi.fn();
+    const latest = vi.fn();
+    const Hook = ({ close }: { close: (v: null) => void }) => {
+      const ref = useModalFocusTrap('open', close);
+      (ref as any).current = container; // as a JSX ref: set before any effect (see renderHookWithRef)
+      return ref;
+    };
+    const { rerender } = renderHook(({ close }) => Hook({ close }), {
+      initialProps: { close: first as (v: null) => void },
+    });
+    rerender({ close: latest });
+    pressKey('Escape');
+    expect(first).not.toHaveBeenCalled();
+    expect(latest).toHaveBeenCalledWith(null);
+  });
+
   // ─────────────────────────────────────────────────────────────────
   // Focus restoration (TRK-335, WCAG 2.4.3 — return-focus-on-close)
   // ─────────────────────────────────────────────────────────────────
@@ -229,9 +256,7 @@ describe('useModalFocusTrap', () => {
     const { container } = buildModal(2);
     const Hook = ({ open }: { open: string | null }) => {
       const ref = useModalFocusTrap(open, setModalTypeSpy);
-      useLayoutEffect(() => {
-        (ref as any).current = container;
-      }, [ref]);
+      (ref as any).current = container; // as a JSX ref: set before any effect (see renderHookWithRef)
       return ref;
     };
     const { rerender } = renderHook(({ open }: { open: string | null }) => Hook({ open }), {
@@ -287,9 +312,11 @@ function renderHookWithRef(
 ) {
   const Hook = () => {
     const ref = useModalFocusTrap(modalType, setModalType);
-    useLayoutEffect(() => {
-      (ref as any).current = container;
-    }, [ref]);
+    // Attached during render, so it is set before any effect runs — as a JSX
+    // `ref` is, which React attaches at commit, before layout effects. The
+    // hook runs in a layout effect (#4928); attaching here in a layout effect
+    // of our own would run after the hook's and leave it a null ref.
+    (ref as any).current = container;
     return ref;
   };
   return renderHook(Hook);

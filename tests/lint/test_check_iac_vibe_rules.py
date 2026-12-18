@@ -865,3 +865,12 @@ def test_the_hook_s_files_pattern_covers_what_the_wrapper_reads():
     assert not sorted(p for p in read if not fires(p))
     assert not [p for p in ("x/Dockerfiles/a.txt", "x/notDockerfile", "docs/Dockerfile.md/x",
                             ".hadolint.yaml") if fires(p)]
+
+
+def test_the_exemption_scope_is_the_registered_dockerfiles(monkeypatch):
+    """#4887: only a registered Dockerfile's lines can carry an excusable BLOCK."""
+    monkeypatch.setattr(iac, "find_dockerfiles", lambda: ["a/Dockerfile", "b/Dockerfile"])
+    monkeypatch.setattr(iac, "DOCKERFILE_CONTEXTS", {"a/Dockerfile": "a"})
+    assert iac.in_exemption_scope("a/Dockerfile")
+    assert not iac.in_exemption_scope("b/Dockerfile")   # unregistered: V0 only
+    assert not iac.in_exemption_scope("c/Dockerfile")   # not in the tree

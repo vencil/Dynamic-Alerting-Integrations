@@ -57,7 +57,7 @@ required:
   - {name: Validate Tenant Config & Routes, kind: job}
   - {name: Version Consistency, kind: job}
   - {name: Lint, kind: job}
-  - {name: Lint Rule Packs, kind: job}
+  - {name: Lint Rule Packs, kind: gate}
   - {name: Lint Documentation, kind: job}
   - {name: Container SAST (Helm L2 + raw k8s L4), kind: job}
   - {name: commitlint, kind: job}
@@ -65,12 +65,12 @@ required:
   # 連網路，卻是必要：它驗的是跨租戶隔離的請求路徑（gateway → proxy → 儲存），沒有
   # 別的檢查重複擋；而它的網路依賴只有拉映像，runner 會先重試拉取，拉不到時以
   # exit 2 與點名「拉映像失敗」的訊息結束，不會讀成測試失敗。
-  - {name: Federation E2E (ADR-020 IV-2j), kind: job}
+  - {name: Federation E2E (ADR-020 IV-2j), kind: gate}
   # Owner 裁決 2026-11-20（#3833）：DB2 的查詢設定每支 PR 都對真的 DB2 實跑一次。
   # 它要拉約 4 GB 的映像，拉不到時腳本重試三次後以 exit 2 與點名「image pull
   # failed」的訊息結束，不會讀成檢查失敗。`pending`：job 合進 main 並回報過一次後，
   # owner 到設定加上它，再把這個旗標拿掉（見檔頭「改法」）。
-  - {name: Exporter Queries Runtime (DB2), kind: job, pending: true}
+  - {name: Exporter Queries Runtime (DB2), kind: gate, pending: true}
   # Owner 裁決 2026-11-28／29（#3833）：registry 有 `exporters:` 的每個 pack，每支 PR
   # 都對釘住版本的真實 exporter 核對一次。pack 清單由 registry 推導（matrix），這個
   # aggregate gate 是唯一的必要檢查，新增 pack 不必改設定。拉不到映像時腳本重試三次
@@ -84,6 +84,11 @@ required:
 # 以「某日量測：不是 required」的形式存在，設定一變就過期；搬到這裡之後，測試保證
 # 它們不在 required 裡。要把其中一個升為必要，先刪掉這裡那一筆。
 advisory:
+  - name: Grafana installs the pinned plugins
+    reason: >-
+      #4874：要拉 grafana/grafana 映像並從 grafana.com 下載 plugin，網路失敗就紅；
+      與 plugin pin 無關的 PR 秒過。先當訊號觀察，紅燈噪音可接受後再由 owner 決定是否升為必要
+      （見 grafana-plugin-smoke.yaml 檔頭）。
   - name: Defaults Impact Guard
     reason: >-
       只在 `_` 開頭的平台檔變動時觸發（on.pull_request.paths），結構上不能是必要檢查：

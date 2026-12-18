@@ -121,7 +121,7 @@ scrape_configs:
         target_label: pod
 ```
 
-> **Prerequisites (per-pod scrape)**: Prometheus ≥ 2.41 (`keepequal`), and its ServiceAccount needs list/watch on `endpointslices` in `discovery.k8s.io` (without it service discovery is empty and `TenantExporterJobAbsent` fires). A Service's `prometheus.io/port` must name the port **the pod listens on**; a Service without that annotation is not scraped. `instance` is `<pod IP>:<port>`: silences or dashboards written against `instance=<namespace>` must use `tenant` instead.
+> **Prerequisites (per-pod scrape)**: Prometheus ≥ 2.42 (the scrape config uses `keepequal`, the rule packs use `keep_firing_for`), and its ServiceAccount needs list/watch on `endpointslices` in `discovery.k8s.io` (without it service discovery is empty and `TenantExporterJobAbsent` fires). A Service's `prometheus.io/port` must name the port **the pod listens on**; a Service without that annotation is not scraped. `instance` is `<pod IP>:<port>`: silences or dashboards written against `instance=<namespace>` must use `tenant` instead.
 
 **Option B — Use custom Label as tenant name** (For architectures where multiple tenants share a namespace)
 
@@ -214,7 +214,7 @@ scrape_configs:
 
 > **Do not scrape the Service address statically**: `static_configs` with `threshold-exporter.monitoring.svc…:8080` is one target, and each scrape lands on whichever replica the Service picks. A dead replica never reads `up 0`, and `ThresholdExporterTooFewReplicas` (fewer than 2 replicas with `up == 1`) keeps firing for a healthy pair. The job above has one target per pod; both replicas serve the same thresholds, and the rules aggregate them away.
 
-> **Prerequisites**: as in Step 1, Prometheus ≥ 2.41 (`keepequal`) and `endpointslices` list/watch for its ServiceAccount.
+> **Prerequisites**: as in Step 1, Prometheus ≥ 2.42 and `endpointslices` list/watch for its ServiceAccount.
 
 > **NetworkPolicy**: the chart creates a NetworkPolicy for the exporter that, by default, restricts ingress to the metrics port **without restricting the source** (`networkPolicy.allowExternal: true`) — the chart cannot know your Prometheus's pod labels, and a wrong guess silently cuts the scrape. To admit only your Prometheus, set `networkPolicy.allowExternal: false` and fill in `networkPolicy.prometheusNamespace` (the namespace it runs in) and `networkPolicy.prometheusPodLabels` (its pod labels); both must be non-empty, or the chart refuses to render.
 

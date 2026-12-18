@@ -121,7 +121,7 @@ scrape_configs:
         target_label: pod
 ```
 
-> **前置條件（逐 pod scrape）**：Prometheus 需 ≥ 2.41（`keepequal`），其 ServiceAccount 需要 `discovery.k8s.io` 的 `endpointslices` list／watch 權限（缺了 service discovery 會是空的，`TenantExporterJobAbsent` 會響）。Service 的 `prometheus.io/port` 要寫 **pod 實際監聽的 port**；沒寫這個 annotation 的 Service 不會被抓。`instance` 是 `<pod IP>:<port>`，舊設定以 `instance=<namespace>` 寫的 silence 或 dashboard 要改用 `tenant`。
+> **前置條件（逐 pod scrape）**：Prometheus 需 ≥ 2.42（scrape 設定用到 `keepequal`，rule pack 用到 `keep_firing_for`），其 ServiceAccount 需要 `discovery.k8s.io` 的 `endpointslices` list／watch 權限（缺了 service discovery 會是空的，`TenantExporterJobAbsent` 會響）。Service 的 `prometheus.io/port` 要寫 **pod 實際監聽的 port**；沒寫這個 annotation 的 Service 不會被抓。`instance` 是 `<pod IP>:<port>`，舊設定以 `instance=<namespace>` 寫的 silence 或 dashboard 要改用 `tenant`。
 
 **方案 B — 以自訂 Label 作為 tenant 名稱**（適用於多個 tenant 共用 namespace 的架構）
 
@@ -213,7 +213,7 @@ scrape_configs:
 
 > **不要用 Service 位址靜態抓**：`static_configs` 寫 `threshold-exporter.monitoring.svc…:8080` 只有一個 target，每次抓取落在 Service 挑到的那一個副本。掛掉的副本讀不到 `up 0`，`ThresholdExporterTooFewReplicas`（`up == 1` 的副本數少於 2）對健康的兩個副本也會一直響。上面的 job 每個 pod 一個 target；兩個副本吐出的閾值相同，規則會把它們聚合掉。
 
-> **前置條件**：與步驟 1 相同，Prometheus ≥ 2.41（`keepequal`），ServiceAccount 需要 `endpointslices` 的 list／watch 權限。
+> **前置條件**：與步驟 1 相同，Prometheus ≥ 2.42，ServiceAccount 需要 `endpointslices` 的 list／watch 權限。
 
 > **NetworkPolicy**：chart 預設替 exporter 建 NetworkPolicy，入站**只限 metrics port、不限來源**（`networkPolicy.allowExternal: true`）——chart 無從得知你的 Prometheus 帶什麼 pod label，猜錯會讓 scrape 靜默斷掉。要把入站收到只放 Prometheus，設 `networkPolicy.allowExternal: false`，並填 `networkPolicy.prometheusNamespace`（它所在的 namespace）與 `networkPolicy.prometheusPodLabels`（它 pod 上的 label）；兩者都不可為空，否則 chart 拒絕 render。
 

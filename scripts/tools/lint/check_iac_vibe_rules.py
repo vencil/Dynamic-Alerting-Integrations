@@ -315,6 +315,18 @@ def find_dockerfiles() -> list[str]:
     return sorted(out)
 
 
+def registered_dockerfiles(dockerfiles: list[str]) -> list[str]:
+    """The Dockerfiles hadolint and V1–V4 read whole: those with a context."""
+    return [df for df in dockerfiles if df in DOCKERFILE_CONTEXTS]
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """True when a finding this lint can excuse could be at *rel*: a BLOCK
+    is excusable only at a line of a registered Dockerfile
+    (``check_lint_exemptions.py`` refuses an entry anywhere else)."""
+    return rel in registered_dockerfiles(find_dockerfiles())
+
+
 # ---------------------------------------------------------------------------
 # Pure rule helpers (unit-tested in tests/lint/test_check_iac_vibe_rules.py)
 # ---------------------------------------------------------------------------
@@ -567,7 +579,7 @@ def collect_findings(dockerfiles: list[str],
                 f"declare its build-context root in check_iac_vibe_rules.py"
             )
 
-    registered = [df for df in dockerfiles if df in DOCKERFILE_CONTEXTS]
+    registered = registered_dockerfiles(dockerfiles)
 
     # Engine (hadolint) findings.
     hl = run_hadolint(registered)
@@ -717,7 +729,7 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     # Every registered Dockerfile was read whole (hadolint and V1–V4).
-    stale = exemptions.unmatched(df for df in dockerfiles if df in DOCKERFILE_CONTEXTS)
+    stale = exemptions.unmatched(registered_dockerfiles(dockerfiles))
     if stale:
         print("\n" + stale_message(stale))
 

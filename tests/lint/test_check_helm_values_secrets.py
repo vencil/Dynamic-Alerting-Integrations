@@ -139,3 +139,64 @@ class TestScopeAndBaseline:
         for fp in hvs.find_scope_files():
             findings += hvs.scan_file_full(fp)
         assert findings == [], f"unexpected hardcoded secret-shape: {findings}"
+
+
+# --- main(): exemptions and their scope (#4887) ------------------------------
+import _lint_exemptions  # noqa: E402
+
+LITERAL = '  password: "hunter2-fixture"'
+
+
+def _drive(monkeypatch, tmp_path, toml="", argv=("--ci", "--full-scan")):
+    values = tmp_path / "helm" / "x" / "values.yaml"
+    values.parent.mkdir(parents=True)
+    values.write_text(f"auth:\n{LITERAL}\n  token: \"t0ken-literal\"\n", encoding="utf-8")
+    monkeypatch.setattr(hvs, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(_lint_exemptions, "load_exemptions",
+                        lambda root: _lint_exemptions.parse_exemptions(toml))
+    monkeypatch.setattr(sys, "argv", ["prog", *argv])
+    return hvs.main()
+
+
+def _entry(match, path="helm/x/values.yaml"):
+    return (f'[[exemption]]\nlint = "helm-values-secrets"\npath = "{path}"\n'
+            f"match = '{match}'\nreason = \"fixed test sentinel, not a credential\"\n")
+
+
+def test_an_entry_excuses_its_line_only(monkeypatch, tmp_path, capsys):
+    assert _drive(monkeypatch, tmp_path, _entry("hunter2-fixture")) == 1
+    out = capsys.readouterr().out
+    assert "EXEMPT helm/x/values.yaml:2: `password`" in out
+    assert "helm/x/values.yaml:3: hardcoded secret-shape `token" in out
+    assert "values.yaml:2: hardcoded" not in out
+
+
+def test_an_entry_for_another_file_excuses_nothing(monkeypatch, tmp_path, capsys):
+    toml = _entry("hunter2-fixture", path="helm/y/values.yaml")
+    assert _drive(monkeypatch, tmp_path, toml) == 1
+    assert "values.yaml:2: hardcoded" in capsys.readouterr().out
+
+
+def test_an_invalid_exemption_file_is_rc2(monkeypatch, tmp_path, capsys):
+    toml = '[[exemption]]\nlint = "helm-values-secrets"\n'
+    assert _drive(monkeypatch, tmp_path, toml) == 2
+    assert "missing required" in capsys.readouterr().err
+
+
+def test_a_pr_body_bypass_no_longer_excuses(monkeypatch, tmp_path):
+    """#4887: the PR-description bypass is gone."""
+    monkeypatch.setenv("PR_BODY", "bypass-lint: helm-values-secrets\nreason: test sentinels\n")
+    assert _drive(monkeypatch, tmp_path) == 1
+
+
+def test_the_pr_body_file_flag_is_gone(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        _drive(monkeypatch, tmp_path, argv=("--full-scan", "--pr-body-file", "x"))
+    assert exc.value.code == 2
+
+
+def test_the_exemption_scope_is_the_scanned_files():
+    rels = [p.relative_to(hvs.REPO_ROOT).as_posix() for p in hvs.find_scope_files()]
+    assert rels and all(hvs.in_exemption_scope(r) for r in rels)
+    assert not hvs.in_exemption_scope("helm/README.md")
+    assert not hvs.in_exemption_scope("docs/values.yaml")

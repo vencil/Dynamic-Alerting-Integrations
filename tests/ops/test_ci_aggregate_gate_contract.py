@@ -60,10 +60,10 @@ existing `|| true` guards are scoped to other workflows
 `tests/ops/test_nightly_scan_matrix_drift.py`, and
 `tests/ops/test_secret_scan_gate.py`, which also bans `set +e`, `; exit 0`
 and a trailing `exit 0` on any step whose exit code is load-bearing). It is
-banned in the gate scripts here (see `_EXIT_SWALLOW`) and deliberately not on
-the legs, because `python-tests-run` has a live and legitimate `|| true` on
-its "Install amtool" step (a grep guard followed by an explicit empty-value
-check). Candidate ticket, not a silent omission.
+banned in the gate scripts here (see `_EXIT_SWALLOW`) and not on the legs:
+the legitimate use that kept it off them — a grep guard on `python-tests-run`'s
+"Install amtool" step — went with #4917, but whether any other leg still
+needs one was not measured. Candidate ticket, not a silent omission.
 
 ⛔ The anchoring rule has no baseline, so it cannot see a job CHANGING
 anchor. Three moves stay green, each of them a visible edit rather than a

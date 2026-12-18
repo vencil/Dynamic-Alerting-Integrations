@@ -310,7 +310,7 @@ preflight:
     # Pinned by digest, same supply-chain convention as the Envoy and
     # alpine/git images. Bump via `docker buildx imagetools inspect
     # busybox:<tag> --format '{{"{{"}}.Manifest.Digest{{"}}"}}'`.
-    digest: "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+    digest: "sha256:2d0d9169fc0a3269ef05f24de738404f8dea709fa115a63d6c24190d6a452082"
     pullPolicy: IfNotPresent
   resources:
     requests:
@@ -561,8 +561,8 @@ auditLog:
       # (tests/shared/test_federation_audit_metrics.py binds the two).
       # renovate: datasource=docker depName=timberio/vector
       repository: timberio/vector
-      tag: "0.63.0-distroless-libc"
-      digest: "sha256:5f46b23416108245581f8b87550ca1c1b23be78fb7dac9c4f51207ad03afc904"
+      tag: "0.64.0-distroless-libc"
+      digest: "sha256:f75f686abdee401e65ea3c09f8d7cb404ee26b06716ff205b83c2835ceba1ad3"
       pullPolicy: IfNotPresent
     port: 3903
     resources:

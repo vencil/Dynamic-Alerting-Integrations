@@ -130,6 +130,8 @@ ALL_TOOLS = collect_config_dir_tools()
 # reason, not silently passed.
 EXTRA_ARGS: dict[str, list[str]] = {
     "deprecate_rule.py": ["pg_connections"],
+    # #3318: no mode flag is a usage error; `--once` is its one cluster mode.
+    "da_assembler.py": ["--once"],
     "offboard_tenant.py": ["evilt"],
     # #1538 review round: diagnose was previously parked in KNOWN_UNMEASURABLE
     # on the grounds that inventing a tenant name "would test a different code

@@ -102,6 +102,17 @@ while read -r word value; do
   esac
 done <<<"$PLAN"
 [[ ${#IMAGES[@]} -gt 0 ]] || cannot_run "the plan of $PACK names no exporter"
+# In CI, each image's GHCR mirror copy (the same digest; #4917): pulled, started
+# and named in the log as that ref.
+if [[ -n "${CI_IMAGE_MIRROR:-}" ]]; then
+  for i in "${!IMAGES[@]}"; do
+    IMAGES[i]=$(python3 "$ROOT/scripts/ops/ci_image_mirror.py" mirror-ref "${IMAGES[i]}") \
+      || cannot_run "ci_image_mirror.py mirror-ref ${IMAGES[i]} failed"
+    [[ -z "${SERVERS[i]}" ]] && continue
+    SERVERS[i]=$(python3 "$ROOT/scripts/ops/ci_image_mirror.py" mirror-ref "${SERVERS[i]}") \
+      || cannot_run "ci_image_mirror.py mirror-ref ${SERVERS[i]} failed"
+  done
+fi
 
 # shellcheck source=/dev/null
 source "$DRIVER"

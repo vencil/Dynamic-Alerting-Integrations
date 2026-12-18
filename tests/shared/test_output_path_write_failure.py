@@ -1198,6 +1198,15 @@ ROWS: list[Row] = [
       readers=lambda c, out: [Reader("../ops/file_race_report.py",
                                      ["--frags-dir", str(out.parent), "--expected-modules", "m"])],
       shapes=("parent_is_file", "target_is_dir")),
+    # #4917: the compose override federation_e2e_run.sh hands to docker compose,
+    # which loads it whole (EXTERNAL_READERS).
+    R("../ops/ci_image_mirror.py", "OUT", "file", "artifact",
+      lambda c, out: ["compose-override",
+                      str(REPO_ROOT / "tests" / "federation-e2e" / "docker-compose.yml"), str(out)],
+      reach="the in-repo federation compose file; with CI_IMAGE_MIRROR unset it writes "
+            "`services: {}`; offline",
+      out_name="mirror-compose.yml",
+      env=lambda c: {"CI_IMAGE_MIRROR": ""}),
     # A conf.d file: a repo artifact (#3535); the rerun reads it back.
     R("../ops/inject_default_key.py", "PATH", "file", "artifact",
       lambda c, out: [str(out), "bench_trigger", "50"],
@@ -2184,6 +2193,9 @@ EXTERNAL_READERS: dict[Key, str] = {
     ("lint/trufflehog_to_sarif.py", "--output"):
         "github/codeql-action/upload-sarif uploads it whole to Code Scanning "
         "(secret-scan.yml; owner 2026-11-28)",
+    ("../ops/ci_image_mirror.py", "OUT"):
+        "docker compose loads it whole as an override file (`-f`, "
+        "scripts/ops/federation_e2e_run.sh; #4917, owner 2026-12-17)",
 }
 
 
@@ -3208,6 +3220,12 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "not a path. A write that fails is held by "
         "tests/lint/test_iac_warn_baseline.py "
         "(test_write_baseline_that_cannot_write_is_rc_2_and_keeps_the_doc).",
+    "lint/check_eslint_suppressions.py":
+        "`--write-baseline` rewrites the committed "
+        "`tools/portal/eslint-directive-baseline.json` (#4887); the flag is a "
+        "switch, not a path. A write that fails is held by "
+        "tests/lint/test_check_eslint_suppressions.py "
+        "(test_a_baseline_write_that_cannot_land_is_rc_2).",
     "lint/check_frontmatter_versions.py":
         "`--fix` rewrites the docs it has just scanned under the repository's "
         "own `docs/`; the tool takes no path. A write that fails is held by "
@@ -3418,7 +3436,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 39  # #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 40  # #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

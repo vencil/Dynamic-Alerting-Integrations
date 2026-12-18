@@ -208,6 +208,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_dev_rules_enforcement.py": _R_LINT,
     "check_devrules_size.py": _R_LINT,
     "check_doc_datools_cmds.py": _R_LINT,
+    "check_docs_site_loads.py": _R_LINT,
     "check_doc_k8s_refs.py": _R_LINT,
     "check_doc_links.py": _R_LINT,
     "check_doc_quotes.py": _R_LINT,
@@ -570,8 +571,12 @@ def test_allowlists_shrink_only_count_pin():
     # `adr-checks-drift` pre-commit hook and CI, never by a customer; its
     # output is the paths it rewrote or would rewrite. ⚠️ Found the same way
     # as check_pipestatus_errexit.py: this gate turned the PR red.
-    assert len(ENGLISH_ONLY) <= 153, (
-        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=153). Adding an "
+    # pin 154: bumped from 153 for check_docs_site_loads.py (#4918), the
+    # check that the built docs site loads no third-party file unpinned. Same
+    # class as the `_R_LINT` siblings: run by mkdocs_strict_check.sh (docs-ci,
+    # pre-push), never by a customer; its output is page: URL: reason.
+    assert len(ENGLISH_ONLY) <= 154, (
+        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=154). Adding an "
         "English-only tool is allowed but must be an explicit, reviewed "
         "decision — bump this pin in the same commit and justify it."
     )

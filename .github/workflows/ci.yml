@@ -171,12 +171,10 @@ jobs:
           hadolint --version
 
       - name: Run pre-commit hooks
-        # PR_BODY exposes the PR description body to the lints that still
-        # read a `bypass-lint:` block (docs/internal/lint-policy.md §4; being
-        # retired by #4887 in favour of lint-exemptions.toml, §5). Empty on
-        # push events (not a PR) — bypass simply not applicable in that mode.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+        # No lint reads the PR description (#4887): exemptions live in
+        # lint-exemptions.toml, the portal ESLint ratchet's in
+        # tools/portal/eslint-directive-baseline.json
+        # (tests/lint/test_no_pr_body_exemption.py).
         run: |
           pre-commit run tool-map-check --all-files
           pre-commit run doc-map-check --all-files
@@ -254,8 +252,8 @@ jobs:
           pre-commit run bat-ascii-purity-check --all-files
           # #4292 / #4404: the portal design-token ratchet (ESLint da/* rules,
           # portal deps installed above) and its suppressions-vs-diff-base
-          # check. PR_BODY (set on the step) enables each rule's `bypass-lint:`
-          # name (ratchet-rules.json) for exemption growth (#4435).
+          # check. Directive exemptions are held to
+          # tools/portal/eslint-directive-baseline.json (#4887).
           pre-commit run portal-eslint --all-files
           pre-commit run eslint-suppressions-diff --all-files
           # #4783 W0.1: portal dead-code ratchet (knip from the portal deps
@@ -385,7 +383,7 @@ jobs:
           pre-commit run iac-sast-check --all-files
           # Container SAST Layer 3 (#448 / TRK-313): Helm values secret-shape
           # (pure-Python class-(b), diff-only). fetch-depth: 0 above gives the
-          # diff base; PR_BODY env (set on this job) carries the bypass tag.
+          # diff base; exemptions are read from lint-exemptions.toml.
           pre-commit run helm-values-secrets-check --all-files
           # Cross-ns service-URL consistency (#1004): tenant-api pins its
           # dedicated `tenant-api` ns in
@@ -483,8 +481,56 @@ jobs:
           # otherwise build three up front).
           VIBE_TEST_GO_BINARIES: skip
         run: |
-          pip install pytest pathspec cmarkgfm -c requirements/ci-constraints.txt
+          pip install pytest pathspec -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
+
+  image-mirror:
+    # GHCR copies of the Docker Hub images CI pulls (#4917). On 2026-12-16
+    # Docker Hub refused every pull from the runners for hours and ~30
+    # required jobs went red on PRs and main alike. The jobs that pull Docker
+    # Hub images `needs:` this one and pull from the copies instead, with
+    # Docker Hub blocked (scripts/ops/ci_image_mirror_use.sh).
+    #
+    # Nothing to list by hand: scripts/ops/ci_image_mirror.py derives the
+    # images from the files that pin them, and only what the mirror lacks is
+    # copied — on the PR that bumps an image, before its jobs pull it. A fork
+    # PR's token cannot write packages: there this job does nothing and the
+    # jobs pull from Docker Hub. The condition is in the script, not an `if:`
+    # (tests/ops/test_ci_aggregate_gate_contract.py: no `if:` upstream of a
+    # gate).
+    name: Image Mirror
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    # Copying all 25 images into an empty mirror, one push at a time, took 54
+    # minutes; a run that finds them there takes seconds.
+    timeout-minutes: 120
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # ci_image_mirror.py imports PyYAML: the pinned one, not whatever the
+      # runner image's system python3 happens to ship.
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+
+      - name: Install dependencies
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      # da-crdecode: the deployed refs are read the way kubectl / Helm read them.
+      - name: Set up Go (da-crdecode)
+        uses: ./.github/actions/go-build-cache
+
+      - name: Copy what the mirror lacks
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_sync.sh
 
   lint-rule-packs:
     # Custom Prometheus rule-pack governance linter.
@@ -505,8 +551,15 @@ jobs:
     # actual HEAD tree on every PR, not just PRs whose diff happens to
     # land on a watched path. Add "Lint Rule Packs" to branch protection
     # required checks to lock it in.
-    name: Lint Rule Packs
+    # The required check 'Lint Rule Packs' is reported by lint-rule-packs-gate below: this job
+    # `needs:` image-mirror, and a required job whose dependency fails is
+    # SKIPPED, which branch protection counts as success (#4917).
+    name: Lint Rule Packs — run
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read   # the CI image mirror (#4917)
     env:
       # The pytest session builds da-guard / da-crdecode / da-read up front
       # (tests/conftest.py); declared per job, see
@@ -515,6 +568,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -623,6 +683,20 @@ jobs:
           tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
           sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
           promtool --version
+
+      # #4929: the promtool above is the version we SHIP; this one is the oldest
+      # Prometheus a BYO user may run (scripts/ops/prometheus-floor.env, the
+      # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
+      # is keyed on a fixed version and a hit on it is never re-saved.
+      - name: Cache pinned binary downloads (Prometheus BYO floor)
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/vibe-dl-prometheus-floor
+          key: ${{ runner.os }}-vibe-dl-prometheus-floor-${{ hashFiles('scripts/ops/prometheus-floor.env') }}
+
+      # The script's default download dir is the cached path above.
+      - name: Rule packs load on the BYO Prometheus floor (#4929)
+        run: bash scripts/ops/check_rulepacks_prometheus_floor.sh
 
       # Empty-glob guard mirrors "Run ops shell tests" below: without it the
       # loop runs zero times and the step exits 0, so renaming/moving the
@@ -855,7 +929,10 @@ jobs:
         run: python -m pytest tests/rulepacks/test_reference_validation_baseline.py -v
 
       - name: Upload the regenerated outcome record
-        if: failure()
+        # always(), not failure(): this job is in a required gate's decision
+        # path (#4917), where only always() is accepted. The record is the
+        # one the step above writes; with no file nothing is uploaded.
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: outcome-baseline-regenerated
@@ -878,8 +955,9 @@ jobs:
       # Config + the idiom-noisy-check disables + sentinel exemptions live in
       # .pint.hcl; baseline is 0 blocking findings (docs/internal/pint-lint-baseline.md).
       - name: Set up pint (best-effort; check_pint.py falls back to Docker)
-        continue-on-error: true  # truly best-effort: a failed install must NOT
-                                 # fail the job — check_pint.py uses the Docker fallback.
+        # Best-effort without continue-on-error (this job is in a required
+        # gate's decision path, #4917): every install command is in the `if`
+        # condition, so any failure lands in the `else` warning.
         run: |
           PINT=0.86.0
           # Pinned SHA-256 of pint-0.86.0-linux-amd64.tar.gz (upstream checksums.txt).
@@ -898,12 +976,13 @@ jobs:
                        "https://github.com/cloudflare/pint/releases/download/v${PINT}/pint-${PINT}-linux-amd64.tar.gz" \
                      && mkdir -p "$DL" \
                      && mv /tmp/pint.tar.gz.part "$DL/pint-${PINT}.tar.gz"; }; } \
-              && bash scripts/ops/_verify_download.sh "$DL/pint-${PINT}.tar.gz" "$PINT_SHA256"; then
-            tar -xzf "$DL/pint-${PINT}.tar.gz" -C /tmp
-            # the tarball ships the binary as `pint-linux-amd64`, not `pint`.
-            sudo install -m0755 /tmp/pint-linux-amd64 /usr/local/bin/pint
-            # pint reports its version via a subcommand; `--version` is not a flag.
-            pint version
+              && bash scripts/ops/_verify_download.sh "$DL/pint-${PINT}.tar.gz" "$PINT_SHA256" \
+              && tar -xzf "$DL/pint-${PINT}.tar.gz" -C /tmp \
+              && sudo install -m0755 /tmp/pint-linux-amd64 /usr/local/bin/pint \
+              && pint version; then
+            # The tarball ships the binary as `pint-linux-amd64`, not `pint`;
+            # pint reports its version via a subcommand (`--version` is not a flag).
+            :
           else
             echo "::warning::pint binary unavailable/unverified; check_pint.py uses the Docker fallback"
           fi
@@ -1039,10 +1118,15 @@ jobs:
     # tests/ops/test_exporter_queries_runtime_wiring.py holds "every registry
     # pack with a `queries:` file is run by a CI step" — deleting this job, or
     # adding a third such pack without a step, fails there.
-    name: Exporter Queries Runtime (DB2)
+    # The required check 'Exporter Queries Runtime (DB2)' is reported by exporter-queries-db2-gate below: this job
+    # `needs:` image-mirror, and a required job whose dependency fails is
+    # SKIPPED, which branch protection counts as success (#4917).
+    name: Exporter Queries Runtime (DB2) — run
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     # Measured on a 4-core container, not on a hosted runner: ~4 min database
     # setup + ~2 min queries; the image is ~4 GB to pull. The script exits 2 by
     # name when the pull fails 3 times.
@@ -1050,6 +1134,13 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1120,10 +1211,11 @@ jobs:
 
   exporter-capture:
     name: Exporter Capture (${{ matrix.pack }})
-    needs: [exporter-capture-packs]
+    needs: [exporter-capture-packs, image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
     # pulls included. The script exits 2 by name when a pull fails 3 times.
     timeout-minutes: 15
@@ -1136,6 +1228,13 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1287,12 +1386,14 @@ jobs:
     # same pattern as go-tests). A matrix job reports one check per shard,
     # none of them under the required name.
     name: Python Tests — run (${{ matrix.shard }}/4)
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     # Least-privilege token (CodeQL: workflow-missing-permissions, same
     # class as the Go split jobs): tests + coverage-artifact upload need
     # nothing beyond repo read.
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     strategy:
       # `shard`: the tree is split across parallel jobs by `--shard=K/4`
       # (tests/_shard.py — a crc32 of the nodeid, so every job computes the
@@ -1434,6 +1535,13 @@ jobs:
           # takes the full history.
           fetch-depth: 0
 
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
+
       - name: Fetch the PR base (the raw-write DEBT list is compared with its merge base, #3981)
         # tests/shared/test_raw_write_sinks_are_listed.py holds DEBT to the
         # list at `git merge-base origin/<base> HEAD` and FAILS when that
@@ -1489,7 +1597,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.63.0-actionlint-1.7.12
+          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.64.0-actionlint-1.7.12
 
       # ⛔ VECTOR_VERSION must equal the version the chart actually DEPLOYS
       # (helm/vector values.yaml `image.tag` + Chart.yaml `appVersion`) and the
@@ -1501,9 +1609,9 @@ jobs:
       # bump them together (version + SHA-256 + the cache key above).
       - name: Install Vector
         run: |
-          VECTOR_VERSION=0.63.0
-          # Pinned SHA-256 of vector-0.63.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
-          VECTOR_SHA256=f55cdc13e8e1f6930ba7e812d7791e0aa443a4caf7e5d830eec4051030d4a52c
+          VECTOR_VERSION=0.64.0
+          # Pinned SHA-256 of vector-0.64.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
+          VECTOR_SHA256=d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b
           DL="$HOME/.cache/vibe-ci-downloads"
           mkdir -p "$DL"
           if [ ! -f "$DL/vector-${VECTOR_VERSION}.tgz" ]; then
@@ -1547,26 +1655,6 @@ jobs:
           sudo install -m0755 /tmp/actionlint /usr/local/bin/actionlint
           actionlint --version
           command -v actionlint
-
-      # amtool for the explain_route --trace tests (#2293). No pin of its own:
-      # copied out of the Alertmanager image the deployment manifest runs, the
-      # way docs-ci.yaml / validate.yaml derive it (config-reloader not matched).
-      - name: Install amtool
-        run: |
-          set -euo pipefail
-          AM_IMAGE=$(grep -m1 -oE "prom/alertmanager:[^[:space:]\"']+" \
-            k8s/03-monitoring/deployment-alertmanager.yaml || true)
-          if [ -z "$AM_IMAGE" ]; then
-            echo "ERROR: no prom/alertmanager image found in deployment-alertmanager.yaml" >&2
-            exit 1
-          fi
-          echo "amtool image (from deployment manifest): $AM_IMAGE"
-          AM_CID=$(docker create "$AM_IMAGE")
-          docker cp "$AM_CID:/bin/amtool" /tmp/amtool
-          docker rm "$AM_CID" >/dev/null
-          sudo install -m0755 /tmp/amtool /usr/local/bin/amtool
-          amtool --version
-          command -v amtool
 
       # Reference engine for the editor-glob parity test (#1815). Pinned to
       # the picomatch that yaml-language-server 1.24.0 carries in
@@ -1629,7 +1717,26 @@ jobs:
         # already installs it, but this job did not, and the wiring assertions live
         # here. VIBE_REQUIRE_PRE_COMMIT above makes its absence a failure
         # rather than a silent skip.
-        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown cmarkgfm pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+        run: pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt
+
+      # amtool for the explain_route --trace tests (#2293). No pin of its own:
+      # copied out of the Alertmanager image the deployment manifest runs
+      # (config-reloader not matched), pulled from the CI mirror (#4917). After
+      # Install dependencies: ci_image_mirror.py reads the manifest with PyYAML.
+      - name: Install amtool
+        run: |
+          set -euo pipefail
+          # The deployed ref, read the way kubectl reads the manifest (da-crdecode).
+          make -s da-crdecode-build >&2
+          AM_IMAGE=$(DA_CRDECODE_BINARY="$PWD/.build/da-crdecode" python3 scripts/ops/ci_image_mirror.py am-image)
+          AM_IMAGE=$(python3 scripts/ops/ci_image_mirror.py mirror-ref "$AM_IMAGE")
+          echo "amtool image (from deployment manifest): $AM_IMAGE"
+          AM_CID=$(docker create "$AM_IMAGE")
+          docker cp "$AM_CID:/bin/amtool" /tmp/amtool
+          docker rm "$AM_CID" >/dev/null
+          sudo install -m0755 /tmp/amtool /usr/local/bin/amtool
+          amtool --version
+          command -v amtool
 
       # There is deliberately NO separate collect-only step before the real
       # run: it collected the same tree a second time (~30s of the job's
@@ -1750,6 +1857,72 @@ jobs:
             [ -s "$f" ] || echo "  ^ empty: no coverage schema, combine must write to it"
             [ -w "$f" ] || echo "  ^ not writable by $(id -un)"
           done
+
+  lint-rule-packs-gate:
+    # Reports the required check 'Lint Rule Packs' (#4917): lint-rule-packs waits for the CI
+    # image mirror, so a mirror failure would SKIP it — and a skipped required
+    # check reads as success. Same contract as the other gates: success passes,
+    # anything else (failure, cancelled, skipped, unresolved) fails.
+    name: Lint Rule Packs
+    runs-on: ubuntu-24.04
+    permissions: {}
+    needs: [lint-rule-packs]
+    if: always()
+    steps:
+      - name: Verify lint-rule-packs succeeded
+        env:
+          RUN_RESULT: ${{ needs.lint-rule-packs.result }}
+        run: |
+          echo "lint-rule-packs: $RUN_RESULT"
+          if [ "$RUN_RESULT" = "success" ]; then
+            exit 0
+          fi
+          echo "::error::lint-rule-packs did not succeed (result=$RUN_RESULT)"
+          exit 1
+
+  exporter-queries-db2-gate:
+    # Reports the required check 'Exporter Queries Runtime (DB2)' (#4917): exporter-queries-db2 waits for the CI
+    # image mirror, so a mirror failure would SKIP it — and a skipped required
+    # check reads as success. Same contract as the other gates: success passes,
+    # anything else (failure, cancelled, skipped, unresolved) fails.
+    name: Exporter Queries Runtime (DB2)
+    runs-on: ubuntu-24.04
+    permissions: {}
+    needs: [exporter-queries-db2]
+    if: always()
+    steps:
+      - name: Verify exporter-queries-db2 succeeded
+        env:
+          RUN_RESULT: ${{ needs.exporter-queries-db2.result }}
+        run: |
+          echo "exporter-queries-db2: $RUN_RESULT"
+          if [ "$RUN_RESULT" = "success" ]; then
+            exit 0
+          fi
+          echo "::error::exporter-queries-db2 did not succeed (result=$RUN_RESULT)"
+          exit 1
+
+  federation-e2e-gate:
+    # Reports the required check 'Federation E2E (ADR-020 IV-2j)' (#4917): federation-e2e waits for the CI
+    # image mirror, so a mirror failure would SKIP it — and a skipped required
+    # check reads as success. Same contract as the other gates: success passes,
+    # anything else (failure, cancelled, skipped, unresolved) fails.
+    name: Federation E2E (ADR-020 IV-2j)
+    runs-on: ubuntu-24.04
+    permissions: {}
+    needs: [federation-e2e]
+    if: always()
+    steps:
+      - name: Verify federation-e2e succeeded
+        env:
+          RUN_RESULT: ${{ needs.federation-e2e.result }}
+        run: |
+          echo "federation-e2e: $RUN_RESULT"
+          if [ "$RUN_RESULT" = "success" ]; then
+            exit 0
+          fi
+          echo "::error::federation-e2e did not succeed (result=$RUN_RESULT)"
+          exit 1
 
   python-tests:
     # Aggregation gate mirroring go-tests below: reports the EXACT
@@ -2585,7 +2758,11 @@ jobs:
         run: python3 -m pytest -p no:cacheprovider -q tests/ops/test_rego_examples.py
 
   federation-e2e:
-    name: Federation E2E (ADR-020 IV-2j)
+    # The required check 'Federation E2E (ADR-020 IV-2j)' is reported by federation-e2e-gate below: this job
+    # `needs:` image-mirror, and a required job whose dependency fails is
+    # SKIPPED, which branch protection counts as success (#4917).
+    name: Federation E2E (ADR-020 IV-2j) — run
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     env:
       # pytest is started by a script here (the lint cannot see it); conftest
@@ -2599,10 +2776,18 @@ jobs:
     # workflow-permissions).
     permissions:
       contents: read
+      packages: read   # the CI image mirror (#4917)
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      # Pull Docker Hub images from the CI mirror, Docker Hub blocked (#4917).
+      - name: Use the CI image mirror
+        env:
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/ops/ci_image_mirror_use.sh
 
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0

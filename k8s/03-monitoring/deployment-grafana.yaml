@@ -24,7 +24,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: grafana
-          image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+          image: grafana/grafana:12.4.17@sha256:dd99fc996790aa7d70afa503d81df867f5be799277f5b63386a3e94b6f17181b
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -67,10 +67,14 @@ spec:
             # because the version is pinned, never auto-updates it. Renovate
             # tracks the grafana.com catalog (renovate.json, datasource
             # custom.grafana-plugins); tests/ops/test_grafana_plugins_are_version_pinned.py
-            # rejects an entry without `@<version>`. Air-gapped clusters MUST
-            # pre-bake the plugin into a custom image and remove this env var.
+            # rejects an entry without `@<version>`. Whether this Grafana
+            # accepts the pinned version (its grafanaDependency) is asked of
+            # Grafana itself on every PR that changes this file
+            # (.github/workflows/grafana-plugin-smoke.yaml, #4874). Air-gapped
+            # clusters MUST pre-bake the plugin into a custom image and remove
+            # this env var.
             - name: GF_PLUGINS_PREINSTALL_SYNC
-              value: "victoriametrics-logs-datasource@0.34.0"
+              value: "victoriametrics-logs-datasource@0.36.1"
             # Grafana 12.4 also installs these app plugins from grafana.com in
             # the background, unpinned and auto-updated, unless they are
             # disabled (pkg/setting/setting_plugins.go defaultPreinstallPlugins).

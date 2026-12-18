@@ -31,14 +31,17 @@
 #     MKDOCS STRICT STATUS=FAIL COLLECTOR=<broken|anchors-not-warned
 #                                          |log-not-utf8|log-escaped>
 #     MKDOCS STRICT STATUS=FAIL ANCHOR_DEBT_LEDGER=<grew|shrank|stale|no-baseline>
+#     MKDOCS STRICT STATUS=FAIL SITE_LOADS=rc<1|2>  (check_docs_site_loads.py)
 #   A COLLECTOR= failure means the gate could not trust its own input; the debt
 #   figures printed alongside it are meaningless. Fix the collector, never the
 #   ledger.
 #
 # Exit codes:
 #   0 — all warnings filtered as known-acceptable
-#   1 — one or more actionable warnings remain (printed before exit)
-#   2 — mkdocs not installed / build aborted before warning analysis
+#   1 — one or more actionable warnings remain (printed before exit), or the
+#       built site loads a third-party file unpinned (check_docs_site_loads.py)
+#   2 — mkdocs not installed / build aborted before warning analysis, or the
+#       site the build wrote is not where check_docs_site_loads.py looks
 
 set -euo pipefail
 
@@ -376,6 +379,17 @@ if [ "$ACTIONABLE_COUNT" -gt 0 ]; then
     echo "" >&2
     echo "MKDOCS STRICT STATUS=FAIL ACTIONABLE_WARNINGS=$ACTIONABLE_COUNT" >&2
     exit 1
+fi
+
+# --- What the built site loads (#4918) -------------------------------------
+# The site this build just wrote, as the theme renders it: every third-party
+# script/stylesheet pinned and hash-checked, the mermaid fallback stub on every
+# page, the theme's own hosts as listed. Read its docstring for the rules.
+SITE_LOADS_RC=0
+python3 scripts/tools/lint/check_docs_site_loads.py site || SITE_LOADS_RC=$?
+if [ "$SITE_LOADS_RC" -ne 0 ]; then
+    echo "MKDOCS STRICT STATUS=FAIL SITE_LOADS=rc$SITE_LOADS_RC" >&2
+    exit "$SITE_LOADS_RC"
 fi
 
 echo "MKDOCS STRICT STATUS=PASS"

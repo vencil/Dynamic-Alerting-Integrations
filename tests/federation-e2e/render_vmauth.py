@@ -9,7 +9,8 @@ authenticate gets 401 instead of slipping through observe mode.
 
 Writes into <out>/ (rendered/victorialogs/):
   vmauth/auth.yml        the chart's ConfigMap key, verbatim
-  vmauth.compose.yml     a compose override for the `vmauth` service: image,
+  vmauth.compose.yml     a compose override for the `vmauth` service: image
+                         (its CI mirror copy when CI_IMAGE_MIRROR is set),
                          args and the password env vars, all from the
                          rendered Deployment (no second pin to drift), and
                          the host port the driver uses
@@ -24,12 +25,16 @@ here is a secret worth keeping: the stack is torn down after the run.
 from __future__ import annotations
 
 import json
+import os
 import secrets
 import subprocess
 import sys
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ops"))
+from ci_image_mirror import MIRROR_ENV, mirror_ref  # noqa: E402  (#4917)
 
 
 def _flag(args: list[str], name: str) -> str:
@@ -71,7 +76,8 @@ def main(chart: Path, out: Path) -> None:
     (out / "vmauth").mkdir(parents=True, exist_ok=True)
     (out / "vmauth" / "auth.yml").write_text(cm["data"]["auth.yml"], encoding="utf-8")
     compose = {"services": {"vmauth": {
-        "image": vmauth["image"],
+        # In CI, its GHCR mirror copy: the same digest (#4917).
+        "image": mirror_ref(vmauth["image"], os.environ.get(MIRROR_ENV)),
         "command": args,
         "environment": env,
         "volumes": [f"./rendered/victorialogs/vmauth/auth.yml:{config_path}:ro"],
