@@ -263,6 +263,7 @@ def test_a_refused_target_is_rc2_one_line(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(fx, "deployed_refs", lambda *a, **k: {})
     for step in ("fix_proxy_library", "fix_federation_compose", "fix_trylocal_compose"):
         monkeypatch.setattr(fx, step, lambda *a, **k: None)
+    monkeypatch.setattr(fx, "fix_promtool_pins", lambda *a, **k: [])
     monkeypatch.setattr(sys, "argv", ["renovate_fixup.py"])
     before = (repo / fx.IMAGES_JS).read_bytes()
     with pytest.raises(SystemExit) as exc:
@@ -373,3 +374,138 @@ def test_the_compose_step_returns_its_rewrite_and_writes_nothing(tmp_path, deplo
     assert got is not None and got[0] == fed and "prom/prometheus:v9.9.9" in got[1]
     assert fed.read_bytes() == before
     assert fx.fix_federation_compose(repo, bumped, dry_run=True) is None
+
+
+# ── promtool pins (#4958) ───────────────────────────────────────────────────
+
+_NEW_SUMS = {"linux-amd64": "a" * 64, "linux-arm64": "b" * 64}
+
+
+def _sums_text(version: str) -> str:
+    return (f"{'a' * 64}  prometheus-{version}.linux-amd64.tar.gz\n"
+            f"{'c' * 64}  prometheus-{version}.darwin-amd64.tar.gz\n"
+            f"{'b' * 64}  prometheus-{version}.linux-arm64.tar.gz\n")
+
+
+def test_sha256sums_yield_both_linux_tarballs():
+    assert fx.parse_sha256sums(_sums_text("9.9.9"), "9.9.9") == _NEW_SUMS
+
+
+def test_sha256sums_without_an_arch_cannot_run():
+    text = f"{'a' * 64}  prometheus-9.9.9.linux-amd64.tar.gz\n"
+    with pytest.raises(fx.FixupError, match="linux-arm64"):
+        fx.parse_sha256sums(text, "9.9.9")
+
+
+def _copy_pins(tmp_path: Path) -> Path:
+    for rel in fx.PROMTOOL_PINS:
+        dst = tmp_path / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text((_REPO / rel).read_text(encoding="utf-8"), encoding="utf-8")
+    return tmp_path
+
+
+@pytest.mark.parametrize("exc", [
+    __import__("http.client").client.BadStatusLine("SSH-2.0-not-http"),
+    ConnectionResetError("reset"),
+    UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"),
+])
+def test_a_failed_sums_fetch_is_a_fixup_error_not_a_traceback(monkeypatch, exc):
+    """A reply that is not HTTP fails like a failed connection (#3519)."""
+    import urllib.request
+
+    def boom(*_a, **_k):
+        raise exc
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    with pytest.raises(fx.FixupError, match="cannot read https://"):
+        fx.fetch_sha256sums("9.9.9")
+
+
+def test_a_bump_rewrites_every_pin_from_the_deployed_release(tmp_path):
+    repo = _copy_pins(tmp_path)
+    asked = []
+    writes = fx.fix_promtool_pins(repo, {"prom/prometheus": "v9.9.9"}, dry_run=False,
+                                  fetch=lambda v: asked.append(v) or _NEW_SUMS)
+    assert asked == ["9.9.9"]
+    assert {p.relative_to(repo).as_posix() for p, _ in writes} == set(fx.PROMTOOL_PINS)
+    for path, text in writes:
+        rel = path.relative_to(repo).as_posix()
+        assert fx.promtool_pin_version(text, rel) == "9.9.9", rel
+        old = (_REPO / rel).read_text(encoding="utf-8")
+        changed = [(a, b) for a, b in zip(old.splitlines(), text.splitlines()) if a != b]
+        assert len(old.splitlines()) == len(text.splitlines()), rel
+        # Only the pin lines move: one per entry in PROMTOOL_PINS.
+        assert len(changed) == len(fx.PROMTOOL_PINS[rel]), (rel, changed)
+        for _, new in changed:
+            assert new.rstrip().endswith(("9.9.9", "a" * 64, "b" * 64)), (rel, new)
+    dockerfile = dict((p.relative_to(repo).as_posix(), t) for p, t in writes)[
+        "components/recipe-preview/Dockerfile"]
+    assert f"ARG PROM_SHA256_arm64={'b' * 64}" in dockerfile
+
+
+def test_pins_at_the_deployed_release_fetch_nothing(tmp_path):
+    repo = _copy_pins(tmp_path)
+    tag = "v" + fx.promtool_pin_version(
+        (_REPO / ".devcontainer/install-promtool.sh").read_text(encoding="utf-8"),
+        ".devcontainer/install-promtool.sh")
+    assert fx.fix_promtool_pins(repo, {"prom/prometheus": tag}, dry_run=False,
+                                fetch=lambda v: pytest.fail("fetched")) == []
+
+
+def test_a_dry_run_plans_the_bump_and_fetches_nothing(tmp_path, capsys):
+    repo = _copy_pins(tmp_path)
+    assert fx.fix_promtool_pins(repo, {"prom/prometheus": "v9.9.9"}, dry_run=True,
+                                fetch=lambda v: pytest.fail("fetched")) == []
+    out = capsys.readouterr().out
+    assert out.count("-> 9.9.9") == len(fx.PROMTOOL_PINS), out
+
+
+def _current_tag() -> str:
+    return "v" + fx.promtool_pin_version(
+        (_REPO / ".devcontainer/install-promtool.sh").read_text(encoding="utf-8"),
+        ".devcontainer/install-promtool.sh")
+
+
+def test_a_sha256_copy_that_disagrees_at_the_same_version_is_rewritten(tmp_path):
+    """Versions all current, one sha256 copy stale: the run must still repair it
+    (else the parity test sends you to a fixup that answers OK)."""
+    repo = _copy_pins(tmp_path)
+    docs = repo / ".github/workflows/docs-ci.yaml"
+    text = docs.read_text(encoding="utf-8")
+    have = fx.promtool_pins(text, ".github/workflows/docs-ci.yaml")["linux-amd64"]
+    docs.write_text(text.replace(have, "0" * 64), encoding="utf-8")
+    tag = _current_tag()
+    sums = {"linux-amd64": have, "linux-arm64": "b" * 64}
+    asked = []
+    writes = dict(fx.fix_promtool_pins(repo, {"prom/prometheus": tag}, dry_run=False,
+                                       fetch=lambda v: asked.append(v) or sums))
+    assert asked == [tag[1:]]
+    assert fx.promtool_pins(writes[docs], ".github/workflows/docs-ci.yaml")["linux-amd64"] == have
+
+
+def test_a_sha256_disagreement_on_a_dry_run_is_planned_not_fetched(tmp_path, capsys):
+    repo = _copy_pins(tmp_path)
+    nightly = repo / ".github/workflows/nightly-vm-replay.yaml"
+    text = nightly.read_text(encoding="utf-8")
+    have = fx.promtool_pins(text, ".github/workflows/nightly-vm-replay.yaml")["linux-amd64"]
+    nightly.write_text(text.replace(have, "0" * 64), encoding="utf-8")
+    assert fx.fix_promtool_pins(repo, {"prom/prometheus": _current_tag()}, dry_run=True,
+                                fetch=lambda v: pytest.fail("fetched")) == []
+    assert "linux-amd64 sha256 pins disagree" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("tag", ["", "latest", "v3.17.0-rc.0"])
+def test_a_deployed_tag_that_is_no_release_cannot_run(tmp_path, tag):
+    deployed = {"prom/prometheus": tag} if tag else {}
+    with pytest.raises(fx.FixupError):
+        fx.fix_promtool_pins(_copy_pins(tmp_path), deployed, dry_run=False,
+                             fetch=lambda v: pytest.fail("fetched"))
+
+
+def test_the_pins_it_rewrites_are_the_pins_the_parity_test_reads():
+    """PROMTOOL_PINS and test_promtool_pin_parity.py name the same files."""
+    parity = (_REPO / "tests/preview/test_promtool_pin_parity.py").read_text(encoding="utf-8")
+    for rel in fx.PROMTOOL_PINS:
+        # The parity test spells each path as `_REPO / "a" / "b" / ...`.
+        spelled = " / ".join(f'"{part}"' for part in rel.split("/"))
+        assert f"_REPO / {spelled}" in parity, rel

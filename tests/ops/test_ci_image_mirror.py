@@ -61,7 +61,7 @@ def test_refs_reads_every_source_and_each_ref_is_pinned():
     refs = cim.refs()
     assert refs and not cim.undigested(refs), cim.undigested(refs)
     assert all(cim.on_docker_hub(r) for r in refs)
-    want = {cim.am_image(), cim.vmauth_image()}
+    want = {cim.am_image(), cim.prom_image(), cim.vmauth_image()}
     want |= {r for r in subprocess.run([shutil.which("bash") or "bash", str(cim.QUERIES_RUNTIME), "--images"], capture_output=True,
                                        text=True, encoding="utf-8", timeout=60, check=True).stdout.split()
              if cim.on_docker_hub(r)}
@@ -192,7 +192,8 @@ def test_a_job_that_pulls_a_docker_hub_image_is_on_the_mirror():
     """The scripts that pull the mirrored images run only in jobs on the mirror."""
     # `--list` / `--images` only print; any other argument runs the images.
     puller = re.compile(r"(exporter_queries_runtime|exporter_capture_runtime)\.sh\s+(?!--list|--images)\S"
-                        r"|federation_e2e_run\.sh|ci_image_mirror\.py am-image")
+                        r"|federation_e2e_run\.sh|ci_image_mirror\.py am-image"
+                        r"|check_promtool_matches_image\.sh")
     pulling = set()
     for name, job in _jobs().items():
         if puller.search("\n".join(_runs(job))):

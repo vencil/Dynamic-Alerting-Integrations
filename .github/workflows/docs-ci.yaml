@@ -176,14 +176,13 @@ jobs:
       - name: Install amtool / promtool / yq
         # jq + curl already on ubuntu-latest. Pin versions explicitly so
         # CI catches doc breakage on tool upgrade, not silently passes.
-        # PROMTOOL_VERSION is its own pin (not the rule-pack gate's), kept at
-        # the same version as ci.yml's rule-pack promtool so one repo does not
-        # carry two promtool behaviours (#1337); its MAJOR must match the Prometheus image in
-        # k8s/03-monitoring/deployment-prometheus.yaml — a 2.x promtool
-        # accepts functions 3.x removed (#1949). Enforced by
-        # tests/ops/test_docs_ci_promtool_major.py. Each download is checked
-        # against a pinned SHA-256 (upstream sha256sums.txt / yq `checksums`);
-        # bump version and digest together.
+        # PROMTOOL_VERSION / PROMTOOL_SHA256 are a copy of ci.yml's rule-pack
+        # promtool pin, which is the release of the Prometheus that
+        # k8s/03-monitoring/deployment-prometheus.yaml deploys (#4958; a 2.x
+        # promtool accepts functions 3.x removed, #1949). Enforced by
+        # tests/preview/test_promtool_pin_parity.py; `make renovate-fixup`
+        # rewrites it on the Prometheus bump PR. Each download is checked
+        # against a pinned SHA-256 (upstream sha256sums.txt / yq `checksums`).
         # amtool has NO pin of its own (#2294): it is copied out of the
         # Alertmanager image the deployment manifest runs — the same ref, tag
         # and digest, the da-tools image bundles — so a Renovate bump of the

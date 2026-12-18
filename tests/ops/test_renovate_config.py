@@ -412,6 +412,30 @@ def test_vector_has_its_own_group_and_gated_majors():
     assert major.get("dependencyDashboardApproval") is True, major
 
 
+def test_prometheus_has_its_own_group_and_gated_majors():
+    """A Prometheus bump also moves every promtool pin (test_promtool_pin_parity.py
+    binds them to the deployed tag) and the da-read Go module, so it cannot ride
+    the third-party image group PR (#4958); a major waits for the Dashboard."""
+    cfg = _load_config()
+    image_group = _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
+                           datasource="docker", update="minor").get("groupName")
+    for update in ("patch", "minor", "digest"):
+        got = _resolve(cfg, manager="custom.regex", dep="prom/prometheus",
+                       datasource="docker", update=update)
+        assert got["enabled"] is True, got
+        assert got.get("groupName") and got["groupName"] != image_group, (update, got)
+        assert not got.get("dependencyDashboardApproval"), (update, got)
+    for update in ("patch", "minor"):
+        go_rule = _resolve(cfg, manager="custom.regex", dep="github.com/prometheus/prometheus",
+                           datasource="go", update=update)
+        assert go_rule.get("groupName") == _resolve(
+            cfg, manager="custom.regex", dep="prom/prometheus", datasource="docker",
+            update=update).get("groupName"), (update, go_rule)
+    major = _resolve(cfg, manager="custom.regex", dep="prom/prometheus",
+                     datasource="docker", update="major")
+    assert major.get("dependencyDashboardApproval") is True, major
+
+
 def test_grafana_plugin_bumps_have_their_own_group_and_gated_majors():
     """TRK-2605: a plugin version is not an image and is not in the scan matrix, so
     it must not ride the third-party image group PR; a major waits for the Dashboard."""

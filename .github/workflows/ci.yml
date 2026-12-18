@@ -641,13 +641,15 @@ jobs:
       # flake cost exactly one run.
       #
       # promtool is a HARD step (its curl failure fails the job, so no
-      # post-save can capture a partial state). vmutils' version lives in
-      # the tests/rulepacks/vm_engine_version pins SSOT → hashFiles keys it.
+      # post-save can capture a partial state). Its version is the deployed
+      # Prometheus' (tests/preview/test_promtool_pin_parity.py, #4958), so the
+      # deployment manifest's hash keys it; vmutils' version lives in the
+      # tests/rulepacks/vm_engine_version pins SSOT → hashFiles keys it.
       - name: Cache pinned binary downloads (promtool)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-promtool-3.17.0
+          key: ${{ runner.os }}-vibe-dl-promtool-${{ hashFiles('k8s/03-monitoring/deployment-prometheus.yaml') }}
 
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -672,7 +674,7 @@ jobs:
       - name: Install promtool
         run: |
           PROM_VERSION=3.17.0
-          # Pinned SHA-256 of prometheus-3.17.0.linux-amd64.tar.gz (upstream sha256sums.txt).
+          # Pinned SHA-256 of prometheus-${PROM_VERSION}.linux-amd64.tar.gz (upstream sha256sums.txt).
           PROM_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
           DL="$HOME/.cache/vibe-ci-downloads"
           mkdir -p "$DL"
@@ -684,10 +686,19 @@ jobs:
           sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
           promtool --version
 
+      # #4958: on a PR that moves the deployed Prometheus or the promtool pin,
+      # and only there, the promtool above must be byte-identical to the
+      # deployed image's /bin/promtool (pulled from the CI mirror). Any other
+      # PR, and a push, skips it: the bytes cannot change without that diff.
+      - name: promtool is the deployed image's (bump PRs only)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/ops/check_promtool_matches_image.sh /usr/local/bin/promtool "$BASE_SHA"
+
       # #4929: the promtool above is the version we SHIP; this one is the oldest
       # Prometheus a BYO user may run (scripts/ops/prometheus-floor.env, the
       # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
-      # is keyed on a fixed version and a hit on it is never re-saved.
+      # is keyed on the deployed Prometheus, not on this floor.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:

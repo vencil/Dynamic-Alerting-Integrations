@@ -682,18 +682,24 @@ RECIPES: list[Recipe] = [
     # 沒有 write_control：寫入模式會在副本裡跑 `go mod tidy` 與 `make
     # platform-data`／`portal-build`，副本沒有 Go module 與 Makefile，跑不起來。
     # fixture 把 federation-e2e 的 prometheus 改舊，dry-run 走到「有東西要改」
-    # 的 PLAN 分支（#3799）。部署 ref 經 da-crdecode 讀，同 generate_platform_data。
+    # 的 PLAN 分支（#3799）；promtool 的 pin 也改舊，走到它的 PLAN 分支且不上網
+    # 抓 sha256sums（#4958）。部署 ref 經 da-crdecode 讀，同 generate_platform_data。
     R("renovate_fixup",
       lambda t, s: (
           _edit(_sb(t, "tests/federation-e2e/docker-compose.yml"),
                 "image: prom/prometheus:v", "image: prom/prometheus:v0.")
+          or _edit(_sb(t, ".devcontainer/install-promtool.sh"),
+                   "\nPROM_VERSION=", "\nPROM_VERSION=0.")
           or ["--dry-run"]),
       sandbox=("k8s", "helm", "scripts/ops/check_image_refs_resolve.py",
                "tests/federation-e2e/docker-compose.yml",
                "tests/federation-e2e/victorialogs-compose.yml", "try-local/docker-compose.yaml",
                ".github/workflows/nightly-image-scan.yaml", "tests/oauth2-proxy/go.mod",
                "docs/assets/platform-data.json",
-               "tools/portal/src/interactive/tools/_common/data/images.js"),
+               "tools/portal/src/interactive/tools/_common/data/images.js",
+               ".github/workflows/ci.yml", ".github/workflows/nightly-vm-replay.yaml",
+               ".github/workflows/docs-ci.yaml", ".devcontainer/install-promtool.sh",
+               "components/recipe-preview/Dockerfile"),
       cwd="repo"),
 
     R("reword_chain",

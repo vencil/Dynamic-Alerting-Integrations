@@ -151,12 +151,12 @@
       "groupName": "third-party container images"
     },
     {
-      "description": "#3206 — the da-read go.mod's prometheus requirement (customManager above) moves in the same PR as the prom/prometheus image refs: same groupName as the third-party image group, for the same update types that group takes (minor / patch).",
+      "description": "#3206 — the da-read go.mod's prometheus requirement (customManager above) moves in the same PR as the prom/prometheus image refs: the same groupName as the Prometheus image rule below (#4958), for the update types that rule's PR takes (minor / patch).",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["go"],
       "matchDepNames": ["github.com/prometheus/prometheus"],
       "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "third-party container images"
+      "groupName": "Prometheus"
     },
     {
       "description": "#3206 — a Prometheus major (module v0.3XX → v0.4XX, image v3 → v4) waits for the Dependency Dashboard, the same policy as the prom/prometheus image major.",
@@ -184,7 +184,7 @@
       "matchDepNames": ["!delivered/**"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "third-party container images",
-      "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist. A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
+      "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist, and on the Prometheus PR every promtool pin (version and sha256, #4958). A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
     },
     {
       "description": "#2442 — the forge-e2e GitLab CE pin gets its own PR: it is test infrastructure (nightly forge-e2e-gitlab.yaml), not a deployed image, so it must not ride the third-party deploy group. Majors still wait for the Dependency Dashboard via the docker major rule below.",
@@ -197,6 +197,13 @@
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["timberio/vector"],
       "groupName": "Vector"
+    },
+    {
+      "description": "#4958 — Prometheus gets its own PR, like Vector (#3385): a bump is never image-only. tests/preview/test_promtool_pin_parity.py binds every promtool pin (ci.yml, docs-ci, nightly-vm-replay, the dev container, the recipe-preview image) to the deployed tag, and the da-read go.mod requirement rides along (rule above). The PR opens red by design: `make renovate-fixup` rewrites the promtool pins from upstream sha256sums.txt, and on this PR Lint Rule Packs compares the tarball promtool with the image's /bin/promtool byte for byte. Matches the deploy refs and the nightly scan matrix ref alike (same depName). Majors still wait for the Dependency Dashboard via the docker major rule below.",
+      "matchManagers": ["custom.regex"],
+      "matchDepNames": ["prom/prometheus"],
+      "groupName": "Prometheus",
+      "prBodyNotes": ["⚠️ #4958: every promtool pin must be this Prometheus release. On this branch run `make renovate-fixup` (it rewrites the promtool version and sha256 from upstream sha256sums.txt), review the diff and push; Lint Rule Packs then checks that the tarball promtool is the image's /bin/promtool byte for byte."]
     },
     {
       "description": "#1243 — Envoy's production tags are `distroless-vX.Y.Z`. Renovate's docker versioning drops a tag that has text before the version (it reads `distroless-v1.38.0` as no version at all), so with no rule the envoy refs got digest refreshes but never a tag update, and nothing warned: the pin sat 9 patches behind. This regex parses only the distroless line, so the plain `vX.Y.Z` and `-dev` tags are never proposed. tests/ops/test_renovate_config.py::test_every_image_tag_parses_under_its_versioning fails any image whose current tag its effective versioning cannot parse.",
