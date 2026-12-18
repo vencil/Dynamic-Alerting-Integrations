@@ -58,3 +58,10 @@ def test_the_version_label_is_the_pinned_envoy_version(repo_root: Path):
 def test_the_version_label_moves_with_image_tag(repo_root: Path):
     """A tag bump is the only edit Renovate makes; the label has to follow it."""
     assert set(_labels(repo_root, "--set", "image.tag=distroless-v9.8.7")) == {"v9.8.7"}
+
+
+@_needs_helm
+def test_the_version_label_is_a_valid_label_value_for_any_tag(repo_root: Path):
+    """A label value must start and end alphanumeric; a legal custom tag need not."""
+    assert set(_labels(repo_root, "--set", "image.tag=distroless-v1.38.9_")) == {"v1.38.9"}
+    assert set(_labels(repo_root, "--set", "image.tag=distroless-.v1.38.9.")) == {"v1.38.9"}
