@@ -21,7 +21,14 @@ func crlfBaseRepo(t *testing.T, autocrlf bool) (dir, crlfOld string) {
 	t.Helper()
 	dir = winRepo(t)
 	crlfOld = strings.ReplaceAll(winBody(winTenant, "60", ""), "\n", "\r\n")
+	// The CRLF blob must be committed as CRLF whatever the user's global
+	// config says: a global core.autocrlf=true would normalise it to LF
+	// here. Each case then sets the value it is about.
+	gitT(t, dir, "config", "core.autocrlf", "false")
 	winOutsideCommit(t, dir, winTenant, crlfOld)
+	if got := gitT(t, dir, "cat-file", "blob", "HEAD:"+winTenant+".yaml"); got != crlfOld {
+		t.Fatalf("fixture: base blob = %q, want the CRLF body", got)
+	}
 	if autocrlf {
 		gitT(t, dir, "config", "core.autocrlf", "true")
 	} else {
@@ -78,13 +85,15 @@ func TestDirectWrite_CRLFAlreadyInBaseIsStoredAsIs(t *testing.T) {
 func TestDirectWrite_FileModeFalseKeepsTheEntryMode(t *testing.T) {
 	t.Parallel()
 	dir := winRepo(t)
-	file := filepath.Join(dir, winTenant+".yaml")
-	if err := os.Chmod(file, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	gitT(t, dir, "add", "--", winTenant+".yaml")
-	gitT(t, dir, "commit", "-q", "-m", "exec bit")
+	// The 100755 entry is made in the index, not from the file's mode: on a
+	// file system without an exec bit (git init sets core.fileMode=false
+	// there) a chmod + git add would commit 100644.
 	gitT(t, dir, "config", "core.fileMode", "false")
+	gitT(t, dir, "update-index", "--chmod=+x", "--", winTenant+".yaml")
+	gitT(t, dir, "commit", "-q", "-m", "exec bit")
+	if got := strings.Fields(gitT(t, dir, "ls-tree", "HEAD", "--", winTenant+".yaml")); len(got) == 0 || got[0] != "100755" {
+		t.Fatalf("fixture: HEAD's entry = %v, want 100755", got)
+	}
 	w := newTestWriter(dir, dir)
 	body := winBody(winTenant, "90", "")
 	if _, err := w.Write(context.Background(), winTenant, "alice@example.com", body); err != nil {
