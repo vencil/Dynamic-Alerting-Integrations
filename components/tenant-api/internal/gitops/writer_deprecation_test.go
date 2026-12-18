@@ -2,7 +2,7 @@ package gitops
 
 // #1231 1b: deprecated-key alias notices must flow through the writer chain —
 // validate() exposes the advisory channel, and every write entry point
-// (Write / WriteMerged / WritePR / WritePRBatch) threads it up to its caller
+// (Put / WriteBatch / PutPR / WritePRBatch) threads it up to its caller
 // WITHOUT ever blocking the write. Fixtures cover BOTH transition states:
 // old-spelled defaults (pre-platform-rename, today's tree) and new-spelled
 // defaults (the shipped state after #1231 commit 2 renames _defaults.yaml).
@@ -136,7 +136,7 @@ func TestWrite_DeprecatedKeyBody_CommitsWithNotices(t *testing.T) {
 	w := newTestWriter(dir, dir)
 
 	body := "tenants:\n  db-a:\n    mysql_cpu: \"70\"\n"
-	notices, err := w.Write(context.Background(), "db-a", "op@example.com", body)
+	notices, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body})
 	if err != nil {
 		t.Fatalf("deprecated-but-aliased body must never block the write, got: %v", err)
 	}
@@ -146,10 +146,10 @@ func TestWrite_DeprecatedKeyBody_CommitsWithNotices(t *testing.T) {
 	}
 }
 
-// TestWriteMerged_DeprecatedKeyPatch_ReturnsNotices covers the batch direct
+// TestWriteBatchOneOp_DeprecatedKeyPatch_ReturnsNotices covers the batch direct
 // path's writer seam, including the idempotent no-op short-circuit: a merge
 // that changes nothing still reports the body's deprecated spelling.
-func TestWriteMerged_DeprecatedKeyPatch_ReturnsNotices(t *testing.T) {
+func TestWriteBatchOneOp_DeprecatedKeyPatch_ReturnsNotices(t *testing.T) {
 	dir := newNameDefaultsDir(t)
 	initGitRepo(t, dir)
 	commitRoot(t, dir) // #3685: a root file differing from HEAD refuses a direct write
@@ -157,22 +157,22 @@ func TestWriteMerged_DeprecatedKeyPatch_ReturnsNotices(t *testing.T) {
 
 	body := "tenants:\n  db-a:\n    mysql_cpu: \"70\"\n"
 	merge := func([]byte) (string, error) { return body, nil }
-	notices, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", merge)
+	notices, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", merge)
 	if err != nil {
-		t.Fatalf("WriteMerged: %v", err)
+		t.Fatalf("one-op batch: %v", err)
 	}
 	assertDeprecationNotice(t, notices)
 
 	// Idempotent retry: byte-identical merge → no commit, but the notices
 	// still surface (the file still carries the old spelling).
-	notices, err = w.WriteMerged(context.Background(), "db-a", "op@example.com", merge)
+	notices, err = writeOneMerge(context.Background(), w, "db-a", "op@example.com", merge)
 	if err != nil {
-		t.Fatalf("idempotent WriteMerged: %v", err)
+		t.Fatalf("idempotent one-op batch: %v", err)
 	}
 	assertDeprecationNotice(t, notices)
 }
 
-// initMainBranchRepo builds the PR-mode repo shape (WritePR anchors on a
+// initMainBranchRepo builds the PR-mode repo shape (PutPR anchors on a
 // "main" base branch; push to the nonexistent origin fails and is swallowed).
 func initMainBranchRepo(t *testing.T, dir string) {
 	t.Helper()
@@ -191,17 +191,17 @@ func initMainBranchRepo(t *testing.T, dir string) {
 	}
 }
 
-func TestWritePR_DeprecatedKeyBody_ResultCarriesNotices(t *testing.T) {
+func TestPutPR_DeprecatedKeyBody_ResultCarriesNotices(t *testing.T) {
 	t.Parallel()
 	dir := newNameDefaultsDir(t)
 	initMainBranchRepo(t, dir)
 	addBareRemote(t, dir) // the push must succeed (#1724)
 	w := newTestWriter(dir, dir)
 
-	res, err := w.WritePR(context.Background(), "db-a", "op@example.com",
-		"tenants:\n  db-a:\n    mysql_cpu: \"70\"\n")
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: "tenants:\n  db-a:\n    mysql_cpu: \"70\"\n"})
+
 	if err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 	assertDeprecationNotice(t, res.Notices)
 }
@@ -228,9 +228,9 @@ func TestWritePRBatch_DeprecatedKeyOps_AggregatesNotices(t *testing.T) {
 
 // TestWritePRBatch_AllNoOpDeprecatedOps_PreservesNotices (#1231 review F5):
 // the all-no-op path must return the aggregated notices ALONGSIDE
-// ErrNoChanges, matching WriteMerged's invariant ("a merge that changes
+// ErrNoChanges, matching the direct batch's invariant ("a merge that changes
 // nothing still reports the body's deprecated spelling" — see
-// TestWriteMerged_DeprecatedKeyPatch_ReturnsNotices above). Before the fix
+// TestWriteBatchOneOp_DeprecatedKeyPatch_ReturnsNotices above). Before the fix
 // the early `return nil, ErrNoChanges` evaporated notices that the loop had
 // deliberately collected before its no-op short-circuit, so an idempotent
 // batch retry silently lost the tenant's migration signal.

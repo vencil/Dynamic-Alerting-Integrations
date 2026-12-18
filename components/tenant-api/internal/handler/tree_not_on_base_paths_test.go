@@ -1,7 +1,7 @@
 package handler
 
 // #1723 handler mapping, continued: the direct-commit write path that
-// tree_not_on_base_test.go does not drive — custom alerts (WriteIfUnchanged).
+// tree_not_on_base_test.go does not drive — custom alerts (Put with RequireBase).
 // It must reach the client as 503 TREE_NOT_ON_BASE with Retry-After: a layer
 // that wrapped the sentinel with %v, or into its own error type, would turn it
 // into a 500 / 400 / 409 and these tests would say which.

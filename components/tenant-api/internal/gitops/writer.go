@@ -118,8 +118,8 @@ const msgBodyNotAPIShaped = "the body must declare tenants.%s and no other tenan
 type replaceUnparseableKey struct{}
 
 // WithReplaceUnparseable marks ctx as carrying a caller with platform-wide
-// write permission, allowing Write / WriteIfUnchanged / WritePR /
-// PreviewPut to replace a current tenant file that cannot be parsed
+// write permission, allowing Put / PutPR / PreviewPut to
+// replace a current tenant file that cannot be parsed
 // (#2405). Absent the mark, such a write is refused. The permission decision is
 // the handler's (rbac.PlatformUnrestricted); the Writer only reads the bit, so
 // the check stays under the writer lock, on the file the write lands on.
@@ -150,8 +150,8 @@ func (n TenantNames) Shown(tenantID string) bool {
 type tenantNamesKey struct{}
 
 // WithTenantNames marks ctx with the caller's TenantNames, read by every
-// validation the Writer runs for the request (Write / WriteIfUnchanged /
-// WriteMerged / WriteBatch / WritePR / WritePRBatch / PreviewPut).
+// validation the Writer runs for the request (Put / WriteBatch / PutPR /
+// WritePRBatch / PreviewPut).
 func WithTenantNames(ctx context.Context, n TenantNames) context.Context {
 	return context.WithValue(ctx, tenantNamesKey{}, n)
 }
@@ -221,19 +221,19 @@ func DiscloseKeyValidation(tenantID string, kv cfg.KeyValidationByTenant, names 
 // YAML. It lets handlers distinguish a CLIENT error (malformed body → HTTP 400)
 // from a server-side write failure (500): the direct-write path already returned
 // 400 for these, but the PR-mode path previously mapped every non-retryable
-// write error to 500 (#795 F1). Returned by Write / WritePR / WritePRBatch via
+// write error to 500 (#795 F1). Returned by Put / PutPR / WritePRBatch via
 // fmt.Errorf("%w: …", ErrValidation, …), so errors.Is(err, ErrValidation) holds.
 var ErrValidation = errors.New("validation failed")
 
-// ErrNoChanges is returned by WritePR when the single body is a byte-identical
+// ErrNoChanges is returned by PutPR when the single body is a byte-identical
 // no-op, and by WritePRBatch when EVERY op is one (an idempotent batch / a
 // client retry): the feature branch would carry no commits beyond base, so
 // pushing it and opening a PR/MR would yield a change-free PR (or a forge 422). The handler maps this to a clean "no changes"
-// success — the PR-mode analogue of WriteMerged's direct-path no-op short-circuit
+// success — the PR-mode analogue of the direct writes' no-op short-circuit
 // (#1097 / #1102 review). Unusually for a Go error return, the accompanying
 // *PRWriteResult is NON-nil in this case: it carries the per-op deprecation
 // notices (#1231 F5) so the no-changes 200 keeps the migration signal, matching
-// WriteMerged's "no-op still returns notices" invariant.
+// the direct writes' "no-op still returns notices" invariant.
 var ErrNoChanges = errors.New("no changes: batch produced no commits")
 
 // ErrReservedTenantID is a defense-in-depth backstop for the tenant write
@@ -554,7 +554,7 @@ func (w *Writer) unlockTree() {
 // ⛔ It must come BEFORE the first read of the tree, not merely before the
 // commit. Every read a direct write makes under the lock — which file the
 // tenant resolves to, the declared-elsewhere scan, validation's root defaults,
-// the base-hash comparison, WriteMerged's merge base — answers for whatever
+// the base-hash comparison, a batch op's merge base — answers for whatever
 // branch is checked out.
 //
 // The PR-mode writes do not use it: they anchor on base themselves
@@ -753,7 +753,44 @@ func loaderReads(confAbs, abs string) (string, bool) {
 	return found, found != ""
 }
 
-// Write validates, persists, and commits a tenant's config YAML.
+// PutRequest is one whole-file write of a tenant's config: Body replaces the
+// tenant's file, whatever its spelling on disk (Put, PutPR).
+//
+// BaseHash, when not "", is the optimistic-concurrency precondition (direct
+// mode only): the tenant file must still hash to it at the moment of the
+// write, or nothing is written and *PreconditionError (errors.Is
+// ErrPrecondition) is returned. It is compared against cfg.ComputeSourceHash
+// of the raw on-disk bytes, i.e. exactly the `source_hash` GET /tenants/{id}
+// reports. The check runs INSIDE the writer lock, on the file resolved there
+// and before the body is validated and committed, so it is the authoritative
+// one: a caller that also compares hashes in its handler is doing a cheap
+// early rejection, not concurrency control — that comparison reads the file
+// outside the lock, leaving a window in which another write can land between
+// the read and the commit.
+//
+// RequireBase makes the precondition mandatory: an empty BaseHash is then
+// refused with *PreconditionError rather than treated as "no precondition".
+// A caller whose write is only correct on the bytes it read (the
+// custom-alerts merge) sets it, so that a hash variable that happens to be
+// empty cannot degrade into an unconditional overwrite.
+//
+// Check, when not nil, is the caller's TreeCheck, run under the writer lock
+// after the tenant's file is resolved — and after the precondition — before
+// the body is validated and written (ADR-027 §7: PUT's scope and label
+// verdict; its gates outside the lock read a tree an earlier queued write may
+// still change).
+//
+// The zero BaseHash, RequireBase and Check is an unconditional write.
+type PutRequest struct {
+	TenantID    string
+	Author      string // the commit's author email
+	Body        string // the tenant file's full new content (YAML)
+	BaseHash    string
+	RequireBase bool
+	Check       TreeCheck
+}
+
+// Put validates, persists, and commits a tenant's config YAML (direct mode).
 //
 // Flow (steps 6–8 live in commitFileChange):
 //  1. Pre-flight: validateBodyOnly — body-shaped defects only, no tree read
@@ -762,7 +799,7 @@ func loaderReads(confAbs, abs string) (string, bool) {
 //     sample HEAD as the judged base, before any read of the tenant file
 //     (sampleJudgedBase, #1535 item 6)
 //  3. Resolve the tenant's file, under the lock (#1673 / #2078)
-//  4. WriteIfUnchanged only: base-hash precondition on that file
+//  4. req.BaseHash precondition on that file, then req.Check
 //  5. validate, under the lock — the authoritative verdict and the
 //     notices returned (#1681); then the generator's verdict on the judged
 //     base (validateTenantFile, #2903 — required, #1535)
@@ -776,45 +813,11 @@ func loaderReads(confAbs, abs string) (string, bool) {
 // deprecated-key alias advisories from validate(), meaningful ONLY when err is
 // nil — handlers surface them in the 200 response so the author sees the
 // migration signal on the very write that succeeded with an old spelling.
-func (w *Writer) Write(ctx context.Context, tenantID, authorEmail, yamlContent string) (notices []string, err error) {
-	return w.write(ctx, tenantID, authorEmail, yamlContent, "", nil)
-}
-
-// WriteChecked is Write plus check (TreeCheck), run under the writer lock on
-// the serving tree after the tenant's file is resolved there — and, when
-// baseHash is not "", after the WriteIfUnchanged precondition on it — before
-// the body is validated and written. PUT passes its authoritative scope and
-// label verdict here (ADR-027 §7): its gates outside the lock read a tree an
-// earlier queued write may still change. A nil check and an empty baseHash
-// is Write.
-func (w *Writer) WriteChecked(ctx context.Context, tenantID, authorEmail, yamlContent, baseHash string, check TreeCheck) (notices []string, err error) {
-	return w.write(ctx, tenantID, authorEmail, yamlContent, baseHash, check)
-}
-
-// WriteIfUnchanged is Write with an optimistic-concurrency precondition:
-// the tenant file must still hash to baseHash at the moment of the write, or
-// nothing is written and *PreconditionError (errors.Is ErrPrecondition) is
-// returned.
-//
-// The check runs INSIDE the writer lock, on the file resolved there and before
-// the body is validated and committed, so it is the authoritative one: a
-// caller that also compares hashes in its handler is doing a cheap early
-// rejection, not concurrency control — that comparison
-// reads the file outside the lock, leaving a window in which another write can
-// land between the read and the commit (the TOCTOU the custom-alerts handler
-// documented as a future hardening).
-//
-// baseHash is compared against cfg.ComputeSourceHash of the raw on-disk bytes,
-// i.e. exactly the `source_hash` GET /tenants/{id} reports. An empty baseHash
-// is rejected rather than treated as "no precondition": this method exists to
-// enforce one, and silently degrading to an unconditional overwrite when a
-// caller's hash variable happens to be empty is the failure mode it is meant to
-// prevent. Callers that genuinely want no precondition call Write.
-func (w *Writer) WriteIfUnchanged(ctx context.Context, tenantID, authorEmail, yamlContent, baseHash string) (notices []string, err error) {
-	if baseHash == "" {
-		return nil, &PreconditionError{TenantID: tenantID, Expected: "", Current: ""}
+func (w *Writer) Put(ctx context.Context, req PutRequest) (notices []string, err error) {
+	if req.RequireBase && req.BaseHash == "" {
+		return nil, &PreconditionError{TenantID: req.TenantID, Expected: "", Current: ""}
 	}
-	return w.write(ctx, tenantID, authorEmail, yamlContent, baseHash, nil)
+	return w.write(ctx, req.TenantID, req.Author, req.Body, req.BaseHash, req.Check)
 }
 
 // afterResolveStep is resolvePut's step 3 for a write and for its preview
@@ -848,9 +851,8 @@ func (w *Writer) afterResolveStep(tenantID, baseHash string, check TreeCheck) fu
 	}
 }
 
-// write is the shared body of Write / WriteIfUnchanged / WriteChecked.
-// baseHash is empty for an unconditional write; check, when not nil, is the
-// caller's TreeCheck on the serving tree. The body replaces the tenant's file whole: the
+// write is Put's body. baseHash is empty for an unconditional write; check,
+// when not nil, is the caller's TreeCheck on the serving tree. The body replaces the tenant's file whole: the
 // file is the tenant's alone (#3064; a git-managed one is refused in
 // resolvePut).
 func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, baseHash string, check TreeCheck) (notices []string, err error) {
@@ -858,8 +860,8 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	if err := guardTenantID(tenantID); err != nil {
 		return nil, err
 	}
-	// Step 1: PRE-FLIGHT, body only — the same validateBodyOnly WritePR's
-	// Step 1 runs, and for the same reason.
+	// Step 1: PRE-FLIGHT, body only — the same validateBodyOnly PutPR's
+	// pre-flight runs, and for the same reason.
 	//
 	// ⛔ NOTHING HERE MAY READ THE TREE. Every write queued ahead of this one
 	// may change conf.d before this one runs, so a verdict taken on the tree
@@ -869,10 +871,10 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	//   - BYPASS: a stale verdict on the tenant's file (whether it is
 	//     API-managed, #3064) still admits a write to a file an earlier write
 	//     made git-managed.
-	//   - OVER-REJECT: a stale #2078 walk (tenantFilePath) or verdict refuses
+	//   - OVER-REJECT: a stale #2078 walk (resolveTenantFilePath) or verdict refuses
 	//     a write that is legal where it lands — an id whose other declaration
-	//     an earlier write is about to remove, or a WriteIfUnchanged whose base
-	//     is stale and should hear ErrPrecondition, not a validation verdict.
+	//     an earlier write is about to remove, or a base-hash precondition
+	//     that is stale and should hear ErrPrecondition, not a validation verdict.
 	//
 	// What is left — is this body well-formed? — cannot go stale, and
 	// rejecting it here keeps a bad body from consuming the single-writer
@@ -927,7 +929,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	}
 	filePath, existing, content, notices := res.FilePath, res.Existing, res.Content, res.Notices
 
-	// No-op short-circuit (unchangedFile, the rule WriteMerged shares).
+	// No-op short-circuit (unchangedFile, the rule PreviewPut shares).
 	if w.unchangedFile(filePath, existing, content) {
 		return notices, nil
 	}
@@ -963,9 +965,9 @@ type MergeFunc func(existing []byte) (string, error)
 // ErrMergeNoOp is what a MergeFunc returns (errors.Is) when the edit it was
 // given changes nothing in the file — e.g. a batch op that only removes keys
 // from a tenant that does not exist, or that does not carry them (B2, #2341).
-// It is NOT a failure: WriteMerged returns success without writing,
-// WritePRBatch skips the op like a byte-identical merge (an all-no-op batch is
-// ErrNoChanges). Needed because the existing
+// It is NOT a failure: WriteBatch and WritePRBatch skip the op like a
+// byte-identical merge (WriteBatch reports it NoOp; an all-no-op PR batch
+// is ErrNoChanges). Needed because the existing
 // byte-compare cannot express "nothing to write" for a file that does not
 // exist: any content written there creates the tenant. The existing file is
 // still validated for its notices, as a byte-identical merge is (#1231 F5).
@@ -991,41 +993,11 @@ var errReadTenantFile = errors.New("read current tenant file")
 // Its text is the prefix readMerge always used, so messages are unchanged.
 var ErrMergeFailed = errors.New("merge tenant config")
 
-// tenantFilePath is the writer-side answer to "which file does this tenant's
-// config live in" (#1673). It returns the tenant's EXISTING file whatever its
-// spelling, and DefaultTenantFileName only for a tenant that has none — so a
-// write to a tenant stored as `<id>.yml` updates that file instead of creating
-// a second `<id>.yaml` beside it. An ambiguous tenant (both spellings on disk)
-// is refused rather than silently resolved; see confd.ErrAmbiguousTenantFile.
-//
-// Callers that both READ the existing file and WRITE it back must resolve ONCE
-// and pass the path down, so the two halves of one flow cannot disagree.
-//
-// #2078: the answer must also be the ONLY file the exporter's walker would
-// attribute the id to — see ErrTenantDeclaredElsewhere. This is asked on EVERY
-// write, the ordinary update included: "`<id>.yaml` exists" does not mean it
-// declares the id (a `tenants: {}` shell, a file that does not parse, a file
-// declaring some other key), and writing the id into it while another file
-// declares it hands the exporter a duplicate. Consequently a tree that ALREADY
-// declares the id twice is refused even for an update of `<id>.yaml` — that
-// tree is one the exporter rejects anyway, and the fix is removing the other
-// declaration, not writing to either one.
-//
-// Every call walks the tree as it is NOW, so each op of a batch is judged
-// after the ops before it have written. (Since #2153 the walk takes the
-// previous one as its prior — see scanTree — so an unchanged file is not
-// parsed again; the verdict is still the walker's on the current tree.)
-//
-// This is the WRITE path's resolver, walking with scanTree. The read-only
-// callers use previewTenantFilePath.
-func (w *Writer) tenantFilePath(tenantID string) (string, error) {
-	return w.resolveTenantFilePath(w.configDir, tenantID, w.scanTree)
-}
-
-// previewTenantFilePath is tenantFilePath for the callers that only preview a
-// write and take no lock — Diff and PreviewPut: the same resolution and
-// the same #2078 guard, but the walk comes from scanTreeForRead, shared with
-// concurrent readers and bounded by the read path's own breaker.
+// previewTenantFilePath is resolveTenantFilePath on the serving conf.d for
+// the callers that only preview a write and take no lock — PreviewCurrent
+// and JudgeWrite: the same resolution and the same #2078 guard, but the walk
+// comes from scanTreeForRead, shared with concurrent readers and bounded by
+// the read path's own breaker.
 //
 // ⛔ NEVER FROM A WRITE PATH. Its walk may have started before the caller
 // arrived (see scanTreeForRead), which a preview may accept and a write may
@@ -1036,7 +1008,7 @@ func (w *Writer) previewTenantFilePath(tenantID string) (string, error) {
 
 // JudgeWrite is the verdict a write of tenantID would get from the tree
 // before any byte of its body is looked at — the same resolution and the
-// same judgement (resolveTenantFilePath: placement, judgeTree) Write and the
+// same judgement (resolveTenantFilePath: placement, judgeTree) Put and the
 // previews give, on the shared read walk, without a lock. A handler that
 // must read the tenant file before it can call the Writer (PUT
 // …/custom-alerts merges into it) asks this first, so that it answers the
@@ -1099,14 +1071,35 @@ func (w *Writer) DeclaredElsewhere(tenantID string) (bool, error) {
 	return false, err
 }
 
-// resolveTenantFilePath is the body of tenantFilePath / previewTenantFilePath
-// and of WritePRChecked's resolution on the fresh base (prResolveOnBase);
-// configDir is the conf.d resolved in and walk is its walk, which the #2078
-// guard judges. The same walk then decides
-// #2939's whole-tree verdict (refuseUnreadableTree): an unreadable conf.d
-// entry refuses the write — and, the preview resolving here too, the
-// preview — with *TreeUnreadableError (git-fixable, or a store fault), or,
-// for path itself when it is not an unresolvable symlink, *TargetUnreadableError.
+// resolveTenantFilePath is the writer-side answer to "which file does this
+// tenant's config live in" (#1673), in the conf.d at configDir. It returns
+// the tenant's EXISTING file whatever its spelling, and DefaultTenantFileName
+// only for a tenant that has none — so a write to a tenant stored as
+// `<id>.yml` updates that file instead of creating a second `<id>.yaml`
+// beside it. An ambiguous tenant (both spellings on disk) is refused rather
+// than silently resolved; see confd.ErrAmbiguousTenantFile. Callers that both
+// READ the existing file and WRITE it back resolve ONCE and pass the path
+// down, so the two halves of one flow cannot disagree.
+//
+// #2078: the answer must also be the ONLY file the exporter's walker would
+// attribute the id to — see ErrTenantDeclaredElsewhere. This is asked on
+// EVERY write, the ordinary update included: "`<id>.yaml` exists" does not
+// mean it declares the id (a `tenants: {}` shell, a file that does not parse,
+// a file declaring some other key), and writing the id into it while another
+// file declares it hands the exporter a duplicate. Consequently a tree that
+// ALREADY declares the id twice is refused even for an update of
+// `<id>.yaml` — that tree is one the exporter rejects anyway, and the fix is
+// removing the other declaration, not writing to either one.
+//
+// walk is configDir's walk, which the #2078 guard judges: scanTree for a
+// direct write (under w.mu), the staging walk for a PR write on the fresh
+// base, scanTreeForRead for a preview (previewTenantFilePath). The same walk
+// then decides #2939's whole-tree verdict (refuseUnreadableTree): an
+// unreadable conf.d entry refuses the write — and, the preview resolving
+// here too, the preview — with *TreeUnreadableError (git-fixable, or a store
+// fault), or, for path itself when it is not an unresolvable symlink,
+// *TargetUnreadableError. Callers: resolvePut (Put, PutPR, PreviewPut) and
+// previewTenantFilePath.
 func (w *Writer) resolveTenantFilePath(configDir, tenantID string, walk func() (*cfg.TreeScan, error)) (string, error) {
 	path, err := confd.TenantFilePathForWrite(configDir, tenantID)
 	if err != nil {
@@ -1139,8 +1132,7 @@ var discardScanLogger = log.New(io.Discard, "", 0)
 // defaultTreeScanTimeout bounds one #2078 conf.d walk. The walker reads every
 // file, and a file whose read never returns (a hung network mount; a FIFO
 // named *.yaml did until #2939, the walker no longer opens one) would
-// otherwise hang the write — inside WriteMerged / the PR
-// paths, while holding the single-writer lock, i.e. every later write too.
+// otherwise hang the write — inside a direct or PR write, while holding the single-writer lock, i.e. every later write too.
 // Measured on a 1000-file tree a walk takes ~20 ms.
 const defaultTreeScanTimeout = 5 * time.Second
 
@@ -1156,8 +1148,8 @@ var (
 	errReadScanAborted = errors.New("the shared conf.d walk ended without a result")
 )
 
-// scanTree is the write path's conf.d walk (Write / WriteIfUnchanged,
-// WriteMerged, WritePR, WritePRBatch — all under w.mu), bounded by
+// scanTree is the direct write path's conf.d walk (Put, and WriteBatch's
+// whole-tree verdict — under w.mu), bounded by
 // treeScanTimeout. A walk that outlives it cannot be cancelled (the walker
 // takes no context), so it is left running and counted in stuckTreeScans
 // until it returns; while the count is non-zero, later calls fail at once.
@@ -1166,7 +1158,7 @@ var (
 //
 // ⚠️ That bounds new walks only AFTER the first timeout. The write path's
 // walks are serialised by w.mu, so it has at most one walk running. The
-// read-only callers (Diff, PreviewPut) take no lock and do NOT come
+// read-only callers (PreviewCurrent, PreviewPut) take no lock and do NOT come
 // here: they walk through scanTreeForRead, which shares one in-flight walk
 // between them and counts its stuck walks in stuckReadTreeScans — so a walk
 // a reader left blocked fails later reads only, never a write. A blocked
@@ -1218,8 +1210,8 @@ type treeScanFlight struct {
 }
 
 // scanTreeForRead is the read path's conf.d walk, for the callers that only
-// preview a write and take no lock (Diff, PreviewPut — via
-// previewTenantFilePath). It is scanTree's bounded walk with two differences
+// preview a write and take no lock (PreviewCurrent, JudgeWrite — via
+// previewTenantFilePath — and PreviewPut). It is scanTree's bounded walk with two differences
 // (#2153):
 //
 //   - ONE WALK IN FLIGHT. A caller that arrives while a read walk is running
@@ -1368,7 +1360,7 @@ func (w *Writer) ensureNotDeclaredElsewhere(walk func() (*cfg.TreeScan, error), 
 	return fmt.Errorf("%w: tenant %s is declared by %s", ErrTenantDeclaredElsewhere, tenantID, located)
 }
 
-// readMerge is the half of readMergeValidate that produces the content: read
+// readMerge is the half of readMergeValidateIn that produces the content: read
 // the current file, hand it to the caller's merge.
 //
 // The read is readTenantFile: confd.ReadRegularFile — cfg.ReadConfFile with the refusal
@@ -1396,25 +1388,17 @@ func (w *Writer) readMerge(tenantID, filePath string, merge MergeFunc) (content 
 	return content, existing, nil
 }
 
-// readMergeValidate is the shared read-merge-validate core behind both the
-// direct (WriteMerged) and PR-mode (WritePRBatch) partial-write paths (#1097).
-// It reads the current on-disk tenant file, runs merge against it, and runs the
-// same schema/custom-alert/eol validator every write boundary uses. It does NOT
-// persist — the caller decides how (commit-on-write vs branch commit).
-//
-// existing is nil on ENOENT; MergeFunc is responsible for the new-tenant case.
-// A merge error means the on-disk file is unparseable/structurally wrong — the
-// caller must NOT fall back to an overwrite (that is exactly the silent
-// key-loss this path exists to prevent). The raw existing bytes are returned so
-// the caller can detect a byte-identical (no-op) merge. notices is validate()'s
-// advisory deprecation channel (#1231 1b), meaningful only when err is nil.
-// at is the write's one instant, taken at its entry point (#4458).
-func (w *Writer) readMergeValidate(tenantID, filePath string, merge MergeFunc, names TenantNames, at time.Time) (content string, existing []byte, notices []string, err error) {
-	return w.readMergeValidateIn(w.configDir, tenantID, filePath, merge, names, w.scanTree, at)
-}
-
-// readMergeValidateIn is readMergeValidate judged against the conf.d tree at
-// configDir — the batch staging tree's (#2900), or w.configDir. names is the
+// readMergeValidateIn is the shared read-merge-validate core of the partial
+// writes, direct (WriteBatch) and PR-mode (WritePRBatch) (#1097), judged
+// against the conf.d tree at configDir — the batch's staging tree (#2900).
+// It reads the current tenant file, runs merge against it, and runs the same
+// schema/custom-alert/eol validator every write boundary uses; it does NOT
+// persist. existing is nil on ENOENT; MergeFunc is responsible for the
+// new-tenant case. A merge error means the on-disk file is
+// unparseable/structurally wrong — the caller must NOT fall back to an
+// overwrite (the silent key-loss this path exists to prevent). notices is
+// validate()'s advisory deprecation channel (#1231 1b), meaningful only when
+// err is nil. names is the
 // caller's TenantNames, walk its bounded walk of that tree (validateReplacing).
 // at is the instant the write's entry point took once (#4458): both
 // validations below use it, and every op of a batch gets the same one.
@@ -1444,108 +1428,10 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 	return content, existing, notices, nil
 }
 
-// WriteMerged persists a tenant config whose content is computed, UNDER the
-// single-writer lock, from the current on-disk file. This is the race-free
-// read-merge-write the batch patch path needs (#1097): a partial patch must
-// preserve keys it did not name, and reading the merge base OUTSIDE the lock
-// would let a concurrent same-tenant write be silently lost (the in-process
-// conflict detector only catches EXTERNAL commits, not serialized in-process
-// writes onto a stale base).
-//
-// Validation runs only under the lock — unlike Write(), there is no
-// pre-flight, because the final content is not known until the base is read.
-//
-// notices is validate()'s advisory deprecation channel (#1231 1b), meaningful
-// only when err is nil — note it is populated even on the no-op short-circuit
-// below (the merged body still carries the deprecated spelling; the author
-// should hear about it whether or not this particular patch changed bytes).
-func (w *Writer) WriteMerged(ctx context.Context, tenantID, authorEmail string, merge MergeFunc) (notices []string, err error) {
-	at := time.Now() // the write's one instant (#4458): its merge decides `expires:` at it
-	// Reserved-id backstop (defense-in-depth; see guardTenantID).
-	if err := guardTenantID(tenantID); err != nil {
-		return nil, err
-	}
-	// Load-shedding admission (TRK-320) before w.mu, same as Write.
-	if err := w.acquireWrite(ctx); err != nil {
-		return nil, err
-	}
-	defer w.releaseWrite()
-
-	if err := w.lockTreeOnBase(); err != nil { // #1723: before the first read
-		return nil, err
-	}
-	defer w.unlockTree()
-
-	// #1535 item 6: the judged base is sampled BEFORE the merge base is
-	// read — see sampleJudgedBase.
-	judgedBase, err := w.sampleJudgedBase()
-	if err != nil {
-		return nil, err
-	}
-
-	// #1673: one resolution for the whole flow — the file we read below and the
-	// file we commit at the end must be the same one.
-	filePath, err := w.tenantFilePath(tenantID)
-	if err != nil {
-		return nil, err
-	}
-	// #1535 item 6: the merge base is the serving file, so it must be what
-	// the judged base holds (checkTenantFileClean) — before it is read.
-	if err := w.checkTenantFileClean(filePath); err != nil {
-		return nil, err
-	}
-	content, existing, notices, err := w.readMergeValidate(tenantID, filePath, merge, TenantNamesOf(ctx), at)
-	if errors.Is(err, ErrMergeNoOp) {
-		return notices, nil // B2: the merge changes nothing — success, nothing written, notices kept
-	}
-	if err != nil {
-		return nil, err
-	}
-	// No-op short-circuit (unchangedFile, the rule Write shares): when the
-	// merge changed nothing — an idempotent patch, or a client retry after a
-	// write whose response was lost — there is nothing to commit, and the
-	// generator need not be asked about HEAD's own tree. Treat an unchanged
-	// merge as success (#1097 self-review). `existing == nil` (a new tenant)
-	// never matches, so it still commits the new file.
-	if w.unchangedFile(filePath, existing, content) {
-		return notices, nil
-	}
-	// #2903: the generator's verdict, under the lock, before the commit;
-	// its key verdict joins the notices.
-	verdict, split, err := w.validateTenantFile(ctx, judgedBase, filePath, tenantID, []byte(content))
-	if err != nil {
-		return nil, err
-	}
-	notices = append(notices, verdict...)
-	if err := w.commitFileChange(
-		filePath,
-		tenantID,
-		authorEmail,
-		[]byte(content),
-		split,
-		judgedBase,
-	); err != nil {
-		return nil, err
-	}
-	return notices, nil
-}
-
-// Diff returns the unified diff between the current file and proposed content.
-// Returns empty string if files are identical or no current file exists.
-//
-// It takes no lock, so it resolves the file through previewTenantFilePath:
-// its #2078 walk is shared with concurrent previews (see scanTreeForRead).
-func (w *Writer) Diff(tenantID, proposedContent string) (string, error) {
-	current, exists, err := w.PreviewCurrent(tenantID)
-	if err != nil {
-		return "", err
-	}
-	return w.DiffTexts(tenantID, string(current), exists, proposedContent)
-}
-
 // PreviewCurrent returns the tenant's current file content for a preview, and
-// whether the file exists. It resolves the file as Diff does (no lock, the
-// shared #2078 walk), so its errors are Diff's.
+// whether the file exists. It resolves the file through
+// previewTenantFilePath: no lock, the #2078 walk shared with concurrent
+// previews (see scanTreeForRead).
 func (w *Writer) PreviewCurrent(tenantID string) ([]byte, bool, error) {
 	filePath, err := w.previewTenantFilePath(tenantID)
 	if err != nil {
@@ -1561,9 +1447,9 @@ func (w *Writer) PreviewCurrent(tenantID string) ([]byte, bool, error) {
 	return existing, true, nil
 }
 
-// DiffTexts is the unified diff from current to proposed — Diff without the
-// file read, so a caller can diff two texts it prepared itself (the masked
-// preview, #1560). exists=false renders proposed as a new file. Equal texts
+// DiffTexts is the unified diff from current to proposed, for two texts the
+// caller prepared itself (PreviewCurrent's bytes, or the masked preview,
+// #1560). exists=false renders proposed as a new file. Equal texts
 // give "".
 //
 // The header names current/<id>.yaml and proposed/<id>.yaml: no conf.d or
@@ -1694,7 +1580,7 @@ func writeFileAtomic(filePath string, content []byte, perm os.FileMode) error {
 	return nil
 }
 
-// writeTenant writes a tenant file for WritePR's Step 4, a batch op
+// writeTenant writes a tenant file for PutPR's op (prPutOnBase), a batch op
 // (applyBatchOp) and a published direct write (gitCommitOnto):
 // writeFileAtomic, or the writeTenantFile test seam.
 func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) error {
@@ -1857,7 +1743,7 @@ func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail str
 	return true, rendered, nil
 }
 
-// PR-mode write-back (PRWriteResult / WritePR / WritePRBatch / PRBatchOp) lives
+// PR-mode write-back (PRWriteResult / PutPR / WritePRBatch / PRBatchOp) lives
 // in writer_pr.go.
 
 // defaultMaxTenantDocBytes is the pre-parse ceiling on ONE tenant document
@@ -1918,9 +1804,9 @@ func TenantDocBytesFromEnv(envValue string) (n int64, malformed bool) {
 // handler-side symmetry test that measures a fixture against the cap.
 //
 // ⚠️ WHAT IT MEASURES DEPENDS ON THE CALLER, so the message must not assert one.
-// The merged document reaches it from exactly one place — readMergeValidate,
+// The merged document reaches it from exactly one place — readMergeValidateIn,
 // i.e. the PATCH paths. Every other arrival carries the
-// caller's own bytes: Write / WriteIfUnchanged, BOTH of WritePR's validations
+// caller's own bytes: Put, BOTH of PutPR's validations
 // (it takes a yamlContent string, never a MergeFunc), and the dry-run endpoint.
 func CheckTenantDocSize(yamlContent string) []string {
 	n := int64(len(yamlContent))
@@ -2014,7 +1900,7 @@ func validateShape(tenantID, yamlContent string) (cfg.ThresholdConfig, []string)
 	// the write gate (RequireOrgWrite) reads the URL id alone and never sees
 	// it (#1681).
 	// This function joins tenantID into a path below, and it is reachable from
-	// callers that have not run the id past guardTenantID (WriteMerged's merge
+	// callers that have not run the id past guardTenantID (a batch op's merge
 	// step, and any future one). Re-asserting it here costs a string compare and
 	// keeps the containment check in the same function as the path it protects.
 	if err := guardTenantID(tenantID); err != nil {

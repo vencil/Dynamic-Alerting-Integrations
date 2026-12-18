@@ -6,9 +6,9 @@ import (
 	"log/slog"
 )
 
-// DryRunValidateBodyOnly is the PR-mode dry-run: exactly what WritePR's
+// DryRunValidateBodyOnly is the PR-mode dry-run: exactly what PutPR's
 // pre-flight runs — guardTenantID, then validateBodyOnly — plus the
-// placeholder check the PUT handler runs before WritePR (#1560), and nothing
+// placeholder check the PUT handler runs before PutPR (#1560), and nothing
 // that reads the tree.
 //
 // ⛔ DELIBERATELY WEAKER THAN direct mode's dry-run (PreviewPut). The local

@@ -115,7 +115,7 @@ func ValidateTenant(d *Deps) *BodyRoute {
 		judged, notJudged := false, notJudgedRefused
 		if d.prWritePath() {
 			// The local tree may lag the base in PR mode (#1718), so only the
-			// body-only pre-flight WritePR itself runs before the PR is cut;
+			// body-only pre-flight PutPR itself runs before the PR is cut;
 			// PUT runs the rest on the fresh base, under the writer lock.
 			errs, err = gitops.DryRunValidateBodyOnly(plan.tenantID, plan.body)
 			notJudged = notJudgedPRMode

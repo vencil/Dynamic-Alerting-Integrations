@@ -85,14 +85,14 @@ func writeFileInDir(t *testing.T, dir, name, content string) {
 	}
 }
 
-// TestWritePR_AnchorsOnFreshOriginBase is the TRK-318 cross-merge regression on a
+// TestPutPR_AnchorsOnFreshOriginBase is the TRK-318 cross-merge regression on a
 // SHARED file. Disaster scenario: tenant A merges a change to _groups.yaml
 // remotely; a long-lived pod's local base goes stale (no fetch since startup);
 // tenant B then opens a PR. Branched from the stale base, B's PR would silently
 // roll _groups.yaml back to A's pre-merge version (silent data loss). After the
-// fix, WritePR fetches + anchors on origin/main, so the branch carries A's merged
+// fix, PutPR fetches + anchors on origin/main, so the branch carries A's merged
 // _groups.yaml and only ADDS db-b.yaml — no rollback.
-func TestWritePR_AnchorsOnFreshOriginBase(t *testing.T) {
+func TestPutPR_AnchorsOnFreshOriginBase(t *testing.T) {
 	remoteDir := initBareRemoteOnMain(t)
 
 	// "author" clone seeds the repo and later advances the remote (simulating
@@ -122,9 +122,9 @@ func TestWritePR_AnchorsOnFreshOriginBase(t *testing.T) {
 
 	// Tenant B opens a PR from the (stale) local base.
 	w := newTestWriter(dir, dir)
-	res, err := w.WritePR(context.Background(), "db-b", "bob@example.com", "tenants:\n  db-b:\n    _silent_mode: \"critical\"\n")
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-b", Author: "bob@example.com", Body: "tenants:\n  db-b:\n    _silent_mode: \"critical\"\n"})
 	if err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 
 	// The pushed branch must carry A's merged _groups.yaml (v2 with db-c), proving
@@ -159,11 +159,11 @@ func dispatchGitStub(t *testing.T) string {
 	return stub
 }
 
-// TestWritePR_FetchTimeout_ReturnsForgeDegraded is the fail-loud regression: when
-// the in-lock fetch exceeds TA_GIT_FETCH_TIMEOUT, WritePR must return
+// TestPutPR_FetchTimeout_ReturnsForgeDegraded is the fail-loud regression: when
+// the in-lock fetch exceeds TA_GIT_FETCH_TIMEOUT, PutPR must return
 // ErrForgeDegraded PROMPTLY (releasing the writer mutex) rather than silently
 // branching from a stale base or pinning the lock for the full 30s hang.
-func TestWritePR_FetchTimeout_ReturnsForgeDegraded(t *testing.T) {
+func TestPutPR_FetchTimeout_ReturnsForgeDegraded(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("unix sleep stub; Go tests for this package run in the dev container / Linux CI")
 	}
@@ -180,45 +180,45 @@ func TestWritePR_FetchTimeout_ReturnsForgeDegraded(t *testing.T) {
 	w.gitWaitDelay = 500 * time.Millisecond
 
 	start := time.Now()
-	_, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	elapsed := time.Since(start)
 
 	if !errors.Is(err, ErrForgeDegraded) {
-		t.Fatalf("WritePR err = %v, want ErrForgeDegraded", err)
+		t.Fatalf("PutPR err = %v, want ErrForgeDegraded", err)
 	}
 	// deadline (200ms) + WaitDelay (500ms) + slack. A regression that proceeds on
 	// the stale base or holds the lock for the full sleep would blow this ceiling.
 	if elapsed > 5*time.Second {
-		t.Errorf("WritePR blocked for %v — the fetch deadline did not release the lock promptly", elapsed)
+		t.Errorf("PutPR blocked for %v — the fetch deadline did not release the lock promptly", elapsed)
 	}
 
 	// The lock must be free: a follow-up call proceeds (it will itself time out on
 	// fetch, but it RUNS — proving the mutex wasn't pinned by the first call).
 	done := make(chan struct{})
 	go func() {
-		_, _ = w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+		_, _ = w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 		close(done)
 	}()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Error("second WritePR did not run within 5s — first call leaked the writer mutex")
+		t.Error("second PutPR did not run within 5s — first call leaked the writer mutex")
 	}
 }
 
-// TestWritePR_NoOriginSkipsFetch guards the dev/local path: with no origin remote
+// TestPutPR_NoOriginSkipsFetch guards the dev/local path: with no origin remote
 // configured, the base fetch must NOT fail the write (nothing to be stale
 // against) — it branches from the local base exactly as before TRK-318. The
 // write still fails later, at the push (#1724: a failed push is no success),
 // so what is asserted is that it got that far: the error is a *PushError, not
 // a fetch failure.
-func TestWritePR_NoOriginSkipsFetch(t *testing.T) {
+func TestPutPR_NoOriginSkipsFetch(t *testing.T) {
 	dir := initRepoOnMain(t)
 	w := newTestWriter(dir, dir) // no remote added
 
-	_, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	var pe *PushError
 	if !errors.As(err, &pe) {
-		t.Fatalf("WritePR without an origin remote should skip the fetch and fail only at the push, got: %v", err)
+		t.Fatalf("PutPR without an origin remote should skip the fetch and fail only at the push, got: %v", err)
 	}
 }

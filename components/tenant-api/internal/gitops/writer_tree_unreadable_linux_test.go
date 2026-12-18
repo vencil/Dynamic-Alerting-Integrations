@@ -101,13 +101,13 @@ func TestTreeUnreadable_ShapesRefuseEveryDirectPath(t *testing.T) {
 }
 
 // (h) read_error in PR mode: a committed symlink to /proc/self/mem is on the
-// fresh base, so WritePR and WritePRBatch refuse like the direct paths.
+// fresh base, so PutPR and WritePRBatch refuse like the direct paths.
 func TestTreeUnreadable_ReadErrorOnTheBaseRefusesPRModes(t *testing.T) {
 	mem, ok := testutil.ProcSelfMem()
 	if !ok {
 		t.Skip("no /proc/self/mem that fails to read")
 	}
-	for _, mode := range []string{"WritePR", "WritePRBatch"} {
+	for _, mode := range []string{"PutPR", "WritePRBatch"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := seedTreeRepo(t, map[string]string{"prr-t.yaml": tenantBody("prr-t")})
 			if err := os.Symlink(mem, filepath.Join(dir, "eio.yaml")); err != nil {
@@ -147,13 +147,13 @@ func TestTreeUnreadable_UnreadableTargetIsRefusedForEveryCaller(t *testing.T) {
 	} {
 		modes := append(append([]string{}, directTreeModes...), "Write+platform")
 		if shape.pr {
-			modes = append(modes, "WritePR", "WritePRBatch")
+			modes = append(modes, "PutPR", "WritePRBatch")
 		}
 		for _, mode := range modes {
 			t.Run(shape.name+"/"+mode, func(t *testing.T) {
 				dir := seedTreeRepo(t, map[string]string{"other-t.yaml": tenantBody("other-t")})
 				shape.build(t, filepath.Join(dir, "un-t.yaml"))
-				if mode == "WritePR" || mode == "WritePRBatch" {
+				if mode == "PutPR" || mode == "WritePRBatch" {
 					gitRun(t, dir, "add", "-A")
 					gitRun(t, dir, "commit", "-m", "unreadable tenant file")
 				}
@@ -161,7 +161,7 @@ func TestTreeUnreadable_UnreadableTargetIsRefusedForEveryCaller(t *testing.T) {
 				done := make(chan error, 1)
 				go func() {
 					if mode == "Write+platform" {
-						_, err := w.Write(WithReplaceUnparseable(context.Background()), "un-t", "op@example.com", tenantBody("un-t"))
+						_, err := w.Put(WithReplaceUnparseable(context.Background()), PutRequest{TenantID: "un-t", Author: "op@example.com", Body: tenantBody("un-t")})
 						done <- err
 						return
 					}
@@ -269,12 +269,12 @@ func TestWriter_StoreUnreadableWalksAtScrapeTime(t *testing.T) {
 	}
 }
 
-// (g) WriteMerged's read of the tenant's OWN file, when that file is a FIFO:
+// (g) a batch op's read of the tenant's OWN file, when that file is a FIFO:
 // the Writer refuses it at once (confd.ErrNotRegularFile) instead of
 // blocking in the read under the writer lock — it does not rely on the
 // handler's earlier refusal. The FIFO is the write's target, so the
 // whole-tree verdict does not count it; the read is what must not block.
-func TestWriteMerged_TargetFIFODoesNotBlock(t *testing.T) {
+func TestWriteBatchOneOp_TargetFIFODoesNotBlock(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{"other-t.yaml": tenantBody("other-t")})
 	mkfifoReleased(t, filepath.Join(dir, "fifo-t.yaml"))
 	head := gitRevParse(t, dir, "HEAD")
@@ -283,8 +283,9 @@ func TestWriteMerged_TargetFIFODoesNotBlock(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.WriteMerged(ctx, "fifo-t", "op@example.com",
+		_, err := writeOneMerge(ctx, w, "fifo-t", "op@example.com",
 			func([]byte) (string, error) { return tenantBody("fifo-t"), nil })
+
 		done <- err
 	}()
 	select {
@@ -293,7 +294,7 @@ func TestWriteMerged_TargetFIFODoesNotBlock(t *testing.T) {
 			t.Fatalf("err = %v, want confd.ErrNotRegularFile", err)
 		}
 	case <-ctx.Done():
-		t.Fatal("WriteMerged blocked on the FIFO tenant file")
+		t.Fatal("one-op batch blocked on the FIFO tenant file")
 	}
 	if got := gitRevParse(t, dir, "HEAD"); got != head {
 		t.Errorf("HEAD moved %s → %s", head, got)
@@ -339,7 +340,7 @@ func TestWriter_StoreUnreadableUnknownUntilAWalkSucceeds(t *testing.T) {
 // #2972: in PR mode a write and a batch judge the SAME tree — the fresh base
 // as git holds it, which is what the service serves once the PR merges. An
 // entry the serving working tree holds and git does not (an uncommitted
-// FIFO, or one .gitignore hides) is on neither tree, so WritePR and
+// FIFO, or one .gitignore hides) is on neither tree, so PutPR and
 // WritePRBatch both accept, and both push a branch carrying the body.
 func TestTreeUnreadable_PRModesJudgeTheGitBaseNotTheServingTree(t *testing.T) {
 	for _, shape := range []struct {
@@ -351,7 +352,7 @@ func TestTreeUnreadable_PRModesJudgeTheGitBaseNotTheServingTree(t *testing.T) {
 	} {
 		t.Run(shape.name, func(t *testing.T) {
 			got := map[string]error{}
-			for _, mode := range []string{"WritePR", "WritePRBatch"} {
+			for _, mode := range []string{"PutPR", "WritePRBatch"} {
 				// prb-t is new, so the write changes the tree.
 				files := map[string]string{"prb-o.yaml": tenantBody("prb-o")}
 				for k, v := range shape.files {
@@ -376,9 +377,9 @@ func TestTreeUnreadable_PRModesJudgeTheGitBaseNotTheServingTree(t *testing.T) {
 					t.Errorf("%s: the serving tree's FIFO was touched (err=%v)", mode, err)
 				}
 			}
-			if got["WritePR"] != nil || got["WritePRBatch"] != nil {
-				t.Fatalf("WritePR err = %v, WritePRBatch err = %v; want both nil (the git base is readable)",
-					got["WritePR"], got["WritePRBatch"])
+			if got["PutPR"] != nil || got["WritePRBatch"] != nil {
+				t.Fatalf("PutPR err = %v, WritePRBatch err = %v; want both nil (the git base is readable)",
+					got["PutPR"], got["WritePRBatch"])
 			}
 		})
 	}
@@ -390,12 +391,12 @@ func TestTreeUnreadable_PRModesJudgeTheGitBaseNotTheServingTree(t *testing.T) {
 // is. (A write that replaced the tenant file in the serving tree refused
 // this, TENANT_CONFIG_NOT_LOADABLE, since the way back to base would have
 // deleted the entry.)
-func TestWritePR_UntrackedNonRegularServingTargetIsKept(t *testing.T) {
+func TestPutPR_UntrackedNonRegularServingTargetIsKept(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{"prk-o.yaml": tenantBody("prk-o")})
 	target := filepath.Join(dir, "prk-t.yaml")
 	mkfifoReleased(t, target)
 	done := make(chan error, 1)
-	go func() { done <- writeVia(t, "WritePR", newTestWriter(dir, dir), "prk-t") }()
+	go func() { done <- writeVia(t, "PutPR", newTestWriter(dir, dir), "prk-t") }()
 	var err error
 	select {
 	case err = <-done:

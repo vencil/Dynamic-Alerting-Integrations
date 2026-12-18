@@ -206,7 +206,7 @@ func main() {
 
 	// PR-11/11: HTTP server timeouts. Pre-PR-11 these were
 	// hard-coded (15s read / 30s write / 60s idle). Some long-tail
-	// operations (PR-mode batch with N tenants × WritePR commit
+	// operations (PR-mode batch with N tenants × per-tenant commit
 	// latency) brushed up against the 30s write deadline; making
 	// these tunable lets operators raise WriteTimeout for
 	// deployments that need it without rebuilding.

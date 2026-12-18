@@ -45,8 +45,8 @@ import (
 // generatorRoutes: every route that asks the generator container, method +
 // chi pattern → how; every write route is here or in noGeneratorRoutes.
 var generatorRoutes = map[string]string{
-	"PUT /api/v1/tenants/{id}/":              "a content-changing PUT, direct and PR mode (Writer.Write* → Gate.ValidateWrites)",
-	"PUT /api/v1/tenants/{id}/custom-alerts": "direct mode (WriteIfUnchanged); PR mode answers 501 before it",
+	"PUT /api/v1/tenants/{id}/":              "a content-changing PUT, direct and PR mode (Writer.Put / PutPR → Gate.ValidateWrites)",
+	"PUT /api/v1/tenants/{id}/custom-alerts": "direct mode (Put with RequireBase); PR mode answers 501 before it",
 	"POST /api/v1/tenants/batch":             "direct sync and async (WriteBatch), PR mode (WritePRBatch)",
 	"POST /api/v1/groups/{id}/batch":         "one op per member through the /tenants/batch pipeline",
 	"POST /api/v1/tenants/{id}/validate":     "direct mode: judgePreview asks as PUT would (#3016)",

@@ -27,7 +27,7 @@ func (v hookValidator) ValidateWrites(ctx context.Context, _ string, _ []Propose
 // tenant file; afterwards the write is on origin only. (A single PR write
 // used to check its feature branch out in the serving tree and write the
 // body there.)
-func TestWritePR_ServingTreeStaysOnBaseDuringTheWrite(t *testing.T) {
+func TestPutPR_ServingTreeStaysOnBaseDuringTheWrite(t *testing.T) {
 	t.Parallel()
 	dir := seedTreeRepo(t, map[string]string{"t1.yaml": tenantBody("t1")})
 	mainHead := gitOut(t, dir, "rev-parse", "main")
@@ -43,9 +43,9 @@ func TestWritePR_ServingTreeStaysOnBaseDuringTheWrite(t *testing.T) {
 		}
 	}})
 
-	res, err := w.WritePR(context.Background(), "t1", "op@example.com", silentBody("t1", "critical"))
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")})
 	if err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 	if !judged {
 		t.Fatal("the generator was not asked")
@@ -70,7 +70,7 @@ func TestWritePR_ServingTreeStaysOnBaseDuringTheWrite(t *testing.T) {
 
 // A request cancelled after the commit is made and before the push pushes
 // nothing (prWrite checks ctx before the push, for both PR writes).
-func TestWritePR_CancelledBeforePushPushesNothing(t *testing.T) {
+func TestPutPR_CancelledBeforePushPushesNothing(t *testing.T) {
 	t.Parallel()
 	dir := seedTreeRepo(t, map[string]string{"t1.yaml": tenantBody("t1")})
 	w := NewWriter(dir, dir)
@@ -78,8 +78,8 @@ func TestWritePR_CancelledBeforePushPushesNothing(t *testing.T) {
 	defer cancel()
 	w.SetValidator(hookValidator{fn: func(context.Context) { cancel() }})
 
-	if _, err := w.WritePR(ctx, "t1", "op@example.com", silentBody("t1", "critical")); !errors.Is(err, context.Canceled) {
-		t.Fatalf("WritePR = %v, want context.Canceled", err)
+	if _, err := w.PutPR(ctx, PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("PutPR = %v, want context.Canceled", err)
 	}
 	if got := gitOut(t, dir, "ls-remote", "origin", "refs/heads/tenant-api/*"); got != "" {
 		t.Errorf("a cancelled write pushed: %s", got)
@@ -139,7 +139,7 @@ func TestLeavePRBranch_AtStartupReturnsToBase(t *testing.T) {
 	if got := gitOut(t, dir, "symbolic-ref", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q, want main", got)
 	}
-	if _, err := w.Write(context.Background(), "t1", "op@example.com", silentBody("t1", "critical")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); err != nil {
 		t.Fatalf("first direct write after startup: %v", err)
 	}
 }
@@ -161,13 +161,13 @@ func TestLeavePRBranch_FailedAtStartupLeavesItToTheFirstWrite(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.Write(context.Background(), "t1", "op@example.com", silentBody("t1", "critical")); !errors.Is(err, ErrTreeNotOnBase) {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); !errors.Is(err, ErrTreeNotOnBase) {
 		t.Fatalf("first direct write = %v, want ErrTreeNotOnBase (tree back on base, retry)", err)
 	}
 	if got := gitOut(t, dir, "symbolic-ref", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q, want main", got)
 	}
-	if _, err := w.Write(context.Background(), "t1", "op@example.com", silentBody("t1", "critical")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); err != nil {
 		t.Fatalf("retry: %v", err)
 	}
 }

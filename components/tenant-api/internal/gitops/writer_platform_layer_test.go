@@ -88,11 +88,11 @@ func TestPlatformLayerProblemsNeverBlockTheTenant(t *testing.T) {
 
 			// A different, valid write — the platform problem must not block it.
 			body := "tenants:\n  tx:\n    mysql_connections: \"91\"\n"
-			notices, err = w.Write(context.Background(), "tx", "op@example.com", body)
+			notices, err = w.Put(context.Background(), PutRequest{TenantID: "tx", Author: "op@example.com", Body: body})
 			if err != nil {
-				t.Fatalf("a platform-file problem blocks Writer.Write: %v", err)
+				t.Fatalf("a platform-file problem blocks Writer.Put: %v", err)
 			}
-			check("Write", notices)
+			check("Put", notices)
 			got, rerr := os.ReadFile(filepath.Join(dir, "tx.yaml"))
 			if rerr != nil || string(got) != body {
 				t.Errorf("tx.yaml after the write = %q (%v), want the body", got, rerr)

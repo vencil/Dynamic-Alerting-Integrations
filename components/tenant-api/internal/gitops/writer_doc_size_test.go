@@ -359,18 +359,18 @@ func TestTenantDocBytesFromEnv(t *testing.T) {
 
 // --- end to end ---------------------------------------------------------------
 
-// TestWritePR_OversizeRefusedWithoutTouchingGit proves the gate is reached on
+// TestPutPR_OversizeRefusedWithoutTouchingGit proves the gate is reached on
 // the real write path AND that it fires in the pre-flight — before the branch
 // is cut, and therefore before the single-writer token is taken. A gate that
 // only fired at Step 3c would still be inside the lock, i.e. would not bound
 // the thing it exists to bound.
-func TestWritePR_OversizeRefusedWithoutTouchingGit(t *testing.T) {
+func TestPutPR_OversizeRefusedWithoutTouchingGit(t *testing.T) {
 	work := probeSizeRepo(t)
 	w := newTestWriter(work, work)
 
-	_, err := w.WritePR(context.Background(), "db-a", "p@p", oversizeDoc(t, "db-a"))
+	_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "p@p", Body: oversizeDoc(t, "db-a")})
 	if err == nil {
-		t.Fatal("oversize body accepted by WritePR")
+		t.Fatal("oversize body accepted by PutPR")
 	}
 	if !errors.Is(err, ErrValidation) {
 		t.Fatalf("want ErrValidation (→400), got %T %v", err, err)

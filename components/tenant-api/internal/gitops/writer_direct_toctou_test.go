@@ -1,6 +1,7 @@
 package gitops
 
-// #1681 (direct-write timing half): Write / WriteIfUnchanged must decide on the
+// #1681 (direct-write timing half): Put, with or without a base hash, must
+// decide on the
 // tree their bytes land on, not on the tree they saw BEFORE queueing for the
 // single-writer token. Deciding early fails in both directions, and each has
 // a test here (#3064: on whether the tenant is git-managed): a write queued
@@ -114,7 +115,7 @@ func TestDirectWrite_GitManagedIsJudgedUnderTheLock(t *testing.T) {
 	done := make(chan error, 1)
 	body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
 	go func() {
-		_, err := w.Write(context.Background(), "mv-x", "t1@example.com", body)
+		_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: body})
 		done <- err
 	}()
 	waitParkedInAcquire(t, 1)
@@ -148,7 +149,7 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		done := make(chan error, 1)
 		body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
 		go func() {
-			_, err := w.Write(context.Background(), "mv-x", "t1@example.com", body)
+			_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: body})
 			done <- err
 		}()
 		if !waitParkedInAcquireUnless(t, 1, func() bool { return len(done) > 0 }) {
@@ -169,7 +170,7 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		}
 	})
 
-	// A WriteIfUnchanged whose base is stale must hear ErrPrecondition —
+	// A Put whose BaseHash is stale must hear ErrPrecondition —
 	// "refresh and retry" — not a validation verdict about a file it has not
 	// seen.
 	t.Run("stale base hears ErrPrecondition", func(t *testing.T) {
@@ -178,13 +179,13 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		ctx := context.Background()
 		staleHash := cfg.ComputeSourceHash([]byte(tenantBody("mv-x")))
 		changed := "tenants:\n  mv-x:\n    _silent_mode: \"disable\"\n"
-		if _, err := w.Write(ctx, "mv-x", "t1@example.com", changed); err != nil {
+		if _, err := w.Put(ctx, PutRequest{TenantID: "mv-x", Author: "t1@example.com", Body: changed}); err != nil {
 			t.Fatalf("Write(mv-x): %v", err)
 		}
 		body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
-		_, err := w.WriteIfUnchanged(ctx, "mv-x", "t2@example.com", body, staleHash)
+		_, err := w.Put(ctx, PutRequest{TenantID: "mv-x", Author: "t2@example.com", Body: body, BaseHash: staleHash, RequireBase: true})
 		if !errors.Is(err, ErrPrecondition) {
-			t.Fatalf("WriteIfUnchanged on a stale base: err = %v, want ErrPrecondition", err)
+			t.Fatalf("Put on a stale base: err = %v, want ErrPrecondition", err)
 		}
 		if got, rerr := os.ReadFile(filepath.Join(dir, "mv-x.yaml")); rerr != nil || string(got) != changed {
 			t.Errorf("mv-x.yaml = %q (%v), want unchanged", got, rerr)
@@ -200,7 +201,7 @@ func TestDirectWrite_PreflightDoesNotRefuseOnAStaleTree(t *testing.T) {
 		w := newTestWriter(dir, dir)
 		body := "tenants:\n  mv-x:\n    _silent_mode: \"critical\"\n"
 		for _, hash := range []string{cfg.ComputeSourceHash([]byte(sharedMvX)), "0000000000000000"} {
-			_, err := w.WriteIfUnchanged(context.Background(), "mv-x", "t2@example.com", body, hash)
+			_, err := w.Put(context.Background(), PutRequest{TenantID: "mv-x", Author: "t2@example.com", Body: body, BaseHash: hash, RequireBase: true})
 			if !errors.Is(err, ErrTenantGitManaged) || errors.Is(err, ErrPrecondition) {
 				t.Errorf("base hash %s: err = %v, want the git-managed refusal", hash, err)
 			}

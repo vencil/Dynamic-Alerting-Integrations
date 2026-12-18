@@ -178,9 +178,9 @@ func TestRendered_DirectSingleCommitsTheSplit(t *testing.T) {
 			w := r.writer(t, nil)
 			var err error
 			if merged {
-				_, err = w.WriteMerged(context.Background(), rsTenant, rsEmail, mergeTo(rsBody))
+				_, err = writeOneMerge(context.Background(), w, rsTenant, rsEmail, mergeTo(rsBody))
 			} else {
-				_, err = w.Write(context.Background(), rsTenant, rsEmail, rsBody)
+				_, err = w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 			}
 			if err != nil {
 				t.Fatalf("split %v merged %v: %v", withSplit, merged, err)
@@ -227,7 +227,7 @@ func TestRendered_PRSingleCommitsTheSplitOnTheBranch(t *testing.T) {
 	t.Parallel()
 	r := newRenderedRepo(t, true, true)
 	w := r.writer(t, nil)
-	res, err := w.WritePR(context.Background(), rsTenant, rsEmail, rsBody)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestRendered_NoSplitCommitsTheTenantFileAlone(t *testing.T) {
 	t.Parallel()
 	r := newRenderedRepo(t, true, false)
 	w := r.writer(t, &recordingValidator{})
-	if _, err := w.Write(context.Background(), rsTenant, rsEmail, rsBody); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitOut(t, r.top, "diff", "--name-status", r.base, "HEAD"); got != "A\t"+rsConf+"/t-a.yaml" {
@@ -355,7 +355,7 @@ func TestRendered_DirectSingleConflictLeavesNothing(t *testing.T) {
 	before := readServingState(t, r)
 	var moved string
 	w.beforeCASAdvance = func() { moved = externalCommit(t, r) }
-	if _, err := w.Write(context.Background(), rsTenant, rsEmail, rsBody); !errors.Is(err, ErrConflict) {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); !errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v, want ErrConflict", err)
 	}
 	assertServingState(t, r, before, moved)
@@ -393,7 +393,7 @@ func TestRendered_GeneratorRefusalLeavesNothing(t *testing.T) {
 		if batch {
 			_, err = w.WriteBatch(context.Background(), []BatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
 		} else {
-			_, err = w.Write(context.Background(), rsTenant, rsEmail, rsBody)
+			_, err = w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 		}
 		if !errors.Is(err, errFakeRefusal) {
 			t.Fatalf("batch %v: err = %v", batch, err)
@@ -437,11 +437,11 @@ func TestRendered_AnUncommittableSplitRefusesTheWrite(t *testing.T) {
 			var err error
 			switch mode {
 			case "single":
-				_, err = w.Write(context.Background(), rsTenant, rsEmail, rsBody)
+				_, err = w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 			case "batch":
 				_, err = w.WriteBatch(context.Background(), []BatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
 			case "pr":
-				_, err = w.WritePR(context.Background(), rsTenant, rsEmail, rsBody)
+				_, err = w.PutPR(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 			case "prbatch":
 				_, err = w.WritePRBatch(context.Background(), []PRBatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
 			}
@@ -574,7 +574,7 @@ func TestRendered_DaGuardResplitMatchesTheCommit(t *testing.T) {
 		return daGuardSplitOf(t, bin, r.top, base, files), nil
 	}}
 	w := r.writer(t, v)
-	if _, err := w.Write(context.Background(), rsTenant, rsEmail, rsBody); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); err != nil {
 		t.Fatal(err)
 	}
 	assertResplitMatches(t, bin, r.top)
@@ -680,7 +680,7 @@ func TestRendered_RecoveryBringsTheSplitUp(t *testing.T) {
 	t.Parallel()
 	r := newRenderedRepo(t, true, false)
 	w := r.writer(t, nil)
-	if _, err := w.Write(context.Background(), rsTenant, rsEmail, rsBody); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); err != nil {
 		t.Fatal(err)
 	}
 	// The serving worktree behind the commit: the split's directory gone
@@ -757,7 +757,7 @@ func TestRendered_TheWritesOwnMarkerRecoversTheSplit(t *testing.T) {
 			}
 		} else {
 			w.beforeCASAdvance = func() { marked = readMarker(t, w) }
-			if _, err := w.Write(context.Background(), rsTenant, rsEmail, rsBody); err != nil {
+			if _, err := w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -851,11 +851,11 @@ func TestRendered_AnUncommittableSplitIsTheValidatorsRefusal(t *testing.T) {
 			var err error
 			switch mode {
 			case "single":
-				_, err = w.Write(context.Background(), rsTenant, rsEmail, rsBody)
+				_, err = w.Put(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 			case "batch":
 				_, err = w.WriteBatch(context.Background(), []BatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
 			case "pr":
-				_, err = w.WritePR(context.Background(), rsTenant, rsEmail, rsBody)
+				_, err = w.PutPR(context.Background(), PutRequest{TenantID: rsTenant, Author: rsEmail, Body: rsBody})
 			case "prbatch":
 				_, err = w.WritePRBatch(context.Background(), []PRBatchOp{{TenantID: rsTenant, Merge: mergeTo(rsBody)}}, rsEmail)
 			}

@@ -23,18 +23,18 @@ func TestWriterRejectsReservedTenantID(t *testing.T) {
 		name string
 		call func(w *Writer) error
 	}{
-		{"Write", func(w *Writer) error {
-			_, err := w.Write(ctx, reserved, "op@example.com", "tenants:\n  x:\n    cpu: \"1\"\n")
+		{"Put", func(w *Writer) error {
+			_, err := w.Put(ctx, PutRequest{TenantID: reserved, Author: "op@example.com", Body: "tenants:\n  x:\n    cpu: \"1\"\n"})
 			return err
 		}},
-		{"WriteMerged", func(w *Writer) error {
-			_, err := w.WriteMerged(ctx, reserved, "op@example.com", func([]byte) (string, error) {
+		{"WriteBatch", func(w *Writer) error {
+			_, err := w.WriteBatch(ctx, []BatchOp{{TenantID: reserved, Merge: func([]byte) (string, error) {
 				return "tenants:\n  x:\n    cpu: \"1\"\n", nil
-			})
+			}}}, "op@example.com")
 			return err
 		}},
-		{"WritePR", func(w *Writer) error {
-			_, err := w.WritePR(ctx, reserved, "op@example.com", "tenants:\n  x:\n    cpu: \"1\"\n")
+		{"PutPR", func(w *Writer) error {
+			_, err := w.PutPR(ctx, PutRequest{TenantID: reserved, Author: "op@example.com", Body: "tenants:\n  x:\n    cpu: \"1\"\n"})
 			return err
 		}},
 		{"WritePRBatch", func(w *Writer) error {
@@ -51,6 +51,9 @@ func TestWriterRejectsReservedTenantID(t *testing.T) {
 			ctrl := filepath.Join(dir, reserved+".yaml")
 			if err := os.WriteFile(ctrl, []byte(original), 0o644); err != nil {
 				t.Fatal(err)
+			}
+			if tc.name == "WriteBatch" {
+				initGitRepo(t, dir) // it reads HEAD before it judges an op
 			}
 			w := newTestWriter(dir, dir)
 

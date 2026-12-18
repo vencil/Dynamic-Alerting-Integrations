@@ -120,7 +120,7 @@ func TestTreePrior_SameStatRewriteAfterWriteIsSeen(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	host := filepath.Join(dir, "ss-host.yaml")
 	body := "tenants:\n  ss-host:\n    _silent_mode: \"warning\"\n"
-	if _, err := w.Write(context.Background(), "ss-host", "op@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "ss-host", Author: "op@example.com", Body: body}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	future := time.Now().Add(time.Hour)
@@ -241,7 +241,7 @@ func TestTreePrior_DeclaredElsewhereHoldsOnReusedWalk(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team", "de-host.yaml"), tenantBody("de-host"))
 	gitRun(t, dir, "commit", "-q", "-am", "drop de-guest")
 	ageTree(t, dir)
-	if err := writeVia(t, "Write", w, "de-guest"); err != nil {
+	if err := writeVia(t, "Put", w, "de-guest"); err != nil {
 		t.Errorf("de-guest is declared nowhere now: %v", err)
 	}
 }
@@ -269,7 +269,7 @@ func TestTreePrior_FailedWalkKeepsPrior(t *testing.T) {
 	}
 }
 
-// Readers without the writer lock (Diff, DryRunValidate) and writers walk
+// Readers without the writer lock (PreviewCurrent, DryRunValidate) and writers walk
 // concurrently; the prior is shared between them. Run with -race.
 func TestTreePrior_ConcurrentWalks(t *testing.T) {
 	dir := t.TempDir()

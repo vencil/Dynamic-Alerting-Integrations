@@ -16,8 +16,8 @@ package gitops
 //
 // ⛔ NOT IN validateBodyOnly, AND NOT IN THE WRITER'S write(). Both also serve
 // writes that change only another part of the tenant file: a batch op's
-// MERGED document (readMergeValidate) and the custom-alerts PUT (write() via
-// WriteIfUnchanged) carry the whole file, so a placeholder already on disk
+// MERGED document (readMergeValidateIn) and the custom-alerts PUT (Put with
+// RequireBase) carry the whole file, so a placeholder already on disk
 // would refuse a write that never touched it. Only a body the author wrote in
 // full — PUT /tenants/{id} — is judged.
 

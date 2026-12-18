@@ -130,8 +130,8 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 // it. With neither, res is what the write would commit.
 //
 // ctx carries what the write's would: the #2405 bit and the caller's
-// TenantNames; baseHash and check are what the write would pass to
-// WriteChecked ("" asks for no precondition, nil for no check). The write is
+// TenantNames; baseHash and check are what the write's PutRequest would
+// carry as BaseHash and Check ("" asks for no precondition, nil for no check). The write is
 // judged again, under the lock, on the tree it lands on.
 func (w *Writer) PreviewPut(ctx context.Context, tenantID, yamlContent, baseHash string, check TreeCheck) (res PutResolution, errs []string, err error) {
 	if err := guardTenantID(tenantID); err != nil {

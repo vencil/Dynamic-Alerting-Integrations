@@ -1,6 +1,6 @@
 package gitops
 
-// #3140: the merge paths (readMergeValidate: WriteMerged, WriteBatch and
+// #3140: the merge paths (readMergeValidateIn: WriteBatch and
 // WritePRBatch) run the exporter's
 // non-finite predicate on what the merge WRITES — a value the file already
 // holds is carried over, not written, and does not refuse the write.
@@ -45,12 +45,12 @@ func TestMergePaths_RefuseANonFiniteThresholdTheyWrite(t *testing.T) {
 			dir := seedTenantRepo(t)
 			w := newTestWriter(dir, dir)
 			head := gitOut(t, dir, "rev-parse", "HEAD")
-			_, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", setKey(value))
+			_, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", setKey(value))
 			if !errors.Is(err, ErrValidation) || !strings.Contains(err.Error(), want) {
-				t.Fatalf("WriteMerged %q: err = %v, want the ErrValidation %q", value, err, want)
+				t.Fatalf("one-op batch %q: err = %v, want the ErrValidation %q", value, err, want)
 			}
 			if got := gitOut(t, dir, "rev-parse", "HEAD"); got != head {
-				t.Errorf("WriteMerged %q committed %s", value, got)
+				t.Errorf("one-op batch %q committed %s", value, got)
 			}
 		})
 	}
@@ -62,8 +62,8 @@ func TestMergePaths_TakeAThresholdTheExporterReads(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			dir := seedTenantRepo(t)
 			w := newTestWriter(dir, dir)
-			if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", setKey(value)); err != nil {
-				t.Errorf("WriteMerged %q: %v", value, err)
+			if _, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", setKey(value)); err != nil {
+				t.Errorf("one-op batch %q: %v", value, err)
 			}
 		})
 	}
@@ -88,8 +88,8 @@ func mergeCarries(t *testing.T, held string) {
 	}
 	gitRun(t, dir, "commit", "-am", "the file already holds "+held)
 	w := newTestWriter(dir, dir)
-	if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", addSilentMode); err != nil {
-		t.Fatalf("WriteMerged refused a value the file already holds: %v", err)
+	if _, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", addSilentMode); err != nil {
+		t.Fatalf("one-op batch refused a value the file already holds: %v", err)
 	}
 	got, err := os.ReadFile(path)
 	if err != nil {

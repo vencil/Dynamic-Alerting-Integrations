@@ -37,7 +37,7 @@ const (
 )
 
 // BranchPrefix is the namespace of every feature branch tenant-api cuts for
-// a PR/MR (gitops.WritePR / WritePRBatch name theirs "<prefix><tenant>/<ts>"
+// a PR/MR (gitops.PutPR / WritePRBatch name theirs "<prefix><tenant>/<ts>"
 // and "<prefix>batch/<ts>", where <ts> is the UTC second plus a random hex
 // suffix since #1724). It is ONE constant because three things must
 // agree on it: the writer that creates the branches, the forge clients that

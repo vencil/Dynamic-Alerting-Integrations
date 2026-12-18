@@ -13,11 +13,10 @@ package gitops
 //
 // The paths (the list the #2903 test walks, writer_validator_test.go):
 //
-//   - write (Write / WriteIfUnchanged: PUT /tenants/{id}, and
-//     PUT /tenants/{id}/custom-alerts, which commits through WriteIfUnchanged)
-//   - WriteMerged
+//   - Put (PUT /tenants/{id}, and PUT /tenants/{id}/custom-alerts with
+//     RequireBase)
 //   - WriteBatch (direct-mode tenant and group batches, sync and async)
-//   - WritePRChecked (WritePR; PR-mode PUT /tenants/{id})
+//   - PutPR (PR-mode PUT /tenants/{id})
 //   - WritePRBatch (PR-mode tenant and group batches)
 //
 // base is the commit the write lands on: the serving HEAD under the lock in
@@ -287,11 +286,11 @@ type normalizedRefusal struct{ err error }
 func (e *normalizedRefusal) Error() string { return e.err.Error() }
 func (e *normalizedRefusal) Unwrap() error { return e.err }
 
-// unchangedFile is the no-op rule of the single-file writes (Write and
-// WriteMerged, #2903): content changes nothing when it is byte-identical to
+// unchangedFile is the no-op rule of the single-file direct write (Put,
+// #2903) and of its preview (PreviewPut): content changes nothing when it is byte-identical to
 // the serving file (existing; nil when there is none). That the serving
-// file is what the judged base holds is checkTenantFileClean's, which both
-// writes ran before they read it (#1535 item 6): git compares the two
+// file is what the judged base holds is checkTenantFileClean's, which the
+// write ran before it read it (#1535 item 6): git compares the two
 // itself, .gitattributes normalisation included, so no byte compare with
 // HEAD's blob is needed here — that one called a CRLF checkout of an LF
 // blob changed. When it holds, the write is a success with nothing

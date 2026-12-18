@@ -170,8 +170,8 @@ func TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings(t *testing.T) {
 // TestBatchTenants_PRModeAllNoOp_200CarriesWarnings (#1231 review F5): an
 // all-no-op PR-mode batch (idempotent patch / client retry) returns the clean
 // "no changes" 200 — and that 200 must still carry the deprecation warnings
-// the per-op merges collected, matching the direct path (WriteMerged keeps
-// notices on its no-op short-circuit). Before the fix the ErrNoChanges branch
+// the per-op merges collected, matching the direct path (a direct batch keeps
+// notices on its no-op ops). Before the fix the ErrNoChanges branch
 // answered with an empty Warnings list, so exactly the retry case lost the
 // tenant's migration signal.
 func TestBatchTenants_PRModeAllNoOp_200CarriesWarnings(t *testing.T) {

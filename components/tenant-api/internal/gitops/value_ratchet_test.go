@@ -153,7 +153,7 @@ func TestWrite_ValueRatchet_DirectMode(t *testing.T) {
 	if err != nil || len(perrs) != 0 || countSub(pnotices, purpleNote) != 1 {
 		t.Fatalf("dry-run: errs=%q notices=%q err=%v", perrs, pnotices, err)
 	}
-	notices, err := w.Write(ctx, "vw-t", "a@example.com", ok)
+	notices, err := w.Put(ctx, PutRequest{TenantID: "vw-t", Author: "a@example.com", Body: ok})
 	if err != nil || countSub(notices, purpleNote) != 1 {
 		t.Fatalf("Write: notices=%q err=%v", notices, err)
 	}
@@ -163,7 +163,7 @@ func TestWrite_ValueRatchet_DirectMode(t *testing.T) {
 	if err != nil || countSub(perrs, `"orange" is not a value the exporter reads`) != 1 {
 		t.Fatalf("dry-run: errs=%q err=%v", perrs, err)
 	}
-	if _, err := w.Write(ctx, "vw-t", "a@example.com", bad); !errors.Is(err, ErrValidation) ||
+	if _, err := w.Put(ctx, PutRequest{TenantID: "vw-t", Author: "a@example.com", Body: bad}); !errors.Is(err, ErrValidation) ||
 		!strings.Contains(err.Error(), `"orange" is not a value the exporter reads`) {
 		t.Fatalf("Write orange: err = %v, want ErrValidation", err)
 	}
@@ -224,12 +224,13 @@ func TestWriteBatch_ValueRatchet(t *testing.T) {
 
 // A no-op merge stays a no-op: nothing is refused for what the file holds,
 // and the value is told as a notice.
-func TestWriteMerged_NoOpUnaffected(t *testing.T) {
+func TestWriteBatchOneOp_NoOpUnaffected(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{"vn-t.yaml": "tenants:\n  vn-t:\n    _silent_mode: purple\n"})
 	w := newTestWriter(dir, dir)
-	notices, err := w.WriteMerged(context.Background(), "vn-t", "a@example.com",
+	notices, err := writeOneMerge(context.Background(), w, "vn-t", "a@example.com",
 		func([]byte) (string, error) { return "", ErrMergeNoOp })
-	// WriteMerged answers a no-op as success with the file's notices.
+
+	// A one-op WriteBatch answers a no-op as success with the file's notices.
 	if err != nil || countSub(notices, purpleNote) != 1 {
 		t.Fatalf("notices=%q err=%v", notices, err)
 	}
@@ -245,7 +246,7 @@ func TestWrite_RemovedDBType_RefusedWhenWrittenRatchetedWhenHeld(t *testing.T) {
 	dir := seedTreeRepo(t, map[string]string{"vw-n.yaml": "tenants:\n  vw-n:\n    _severity_dedup: enable\n"})
 	w := newTestWriter(dir, dir)
 	added := "tenants:\n  vw-n:\n    _severity_dedup: enable\n    _metadata:\n      db_type: redis\n"
-	if _, err := w.Write(ctx, "vw-n", "a@example.com", added); !errors.Is(err, ErrValidation) ||
+	if _, err := w.Put(ctx, PutRequest{TenantID: "vw-n", Author: "a@example.com", Body: added}); !errors.Is(err, ErrValidation) ||
 		!strings.Contains(err.Error(), migrate) || !strings.Contains(err.Error(), "_expected_exporters: [redis]") {
 		t.Fatalf("Write adding db_type: err = %v, want ErrValidation naming the line to write", err)
 	}
@@ -253,7 +254,7 @@ func TestWrite_RemovedDBType_RefusedWhenWrittenRatchetedWhenHeld(t *testing.T) {
 	held := seedTreeRepo(t, map[string]string{"vw-h.yaml": "tenants:\n  vw-h:\n    _metadata:\n      db_type: redis\n"})
 	wh := newTestWriter(held, held)
 	other := "tenants:\n  vw-h:\n    _metadata:\n      db_type: redis\n    _severity_dedup: disable\n"
-	notices, err := wh.Write(ctx, "vw-h", "a@example.com", other)
+	notices, err := wh.Put(ctx, PutRequest{TenantID: "vw-h", Author: "a@example.com", Body: other})
 	if err != nil || countSub(notices, migrate) != 1 {
 		t.Fatalf("Write beside a held db_type: notices=%q err=%v", notices, err)
 	}

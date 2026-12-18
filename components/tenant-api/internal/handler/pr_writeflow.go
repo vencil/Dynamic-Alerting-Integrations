@@ -3,7 +3,7 @@ package handler
 // PR-mode write flow helper shared between PutTenant (single tenant
 // per PR) and BatchTenants (multiple tenants per PR).
 //
-// Pre-PR-6, both handlers ran ~12 lines of duplicated post-WritePR
+// Pre-PR-6, both handlers ran ~12 lines of duplicated post-write
 // glue: build PR title/body → d.PRClient.CreatePR(...) → register
 // each touched tenant in d.PRTracker. The two diverged on tenant-
 // registration shape: PutTenant mutated `*pr` and registered by
@@ -14,7 +14,7 @@ package handler
 // preserved consistently across single and batch paths.
 //
 // What's NOT in here:
-//   - WritePR / WritePRBatch (different gitops methods)
+//   - PutPR / WritePRBatch (different gitops methods)
 //   - HasPendingPR check (only single-tenant uses it)
 //   - PR title / body construction (caller-specific phrasing)
 //   - HTTP response shape (PutTenantResponse vs BatchResponse)
@@ -32,7 +32,7 @@ import (
 // shape; this helper deliberately stays HTTP-agnostic so unit tests
 // can drive it without httptest).
 //
-// Caller MUST have already pushed the branch via d.Writer.WritePR or
+// Caller MUST have already pushed the branch via d.Writer.PutPR or
 // d.Writer.WritePRBatch — this helper only handles the PR creation +
 // tracker registration step.
 //

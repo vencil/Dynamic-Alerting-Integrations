@@ -186,19 +186,19 @@ func TestKeyVerdict_ReachesDirectWritesNotices(t *testing.T) {
 	w.SetValidator(v)
 	ctx := context.Background()
 
-	notices, err := w.Write(ctx, "db-a", "op@example.com", body("db-a", "70"))
+	notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")})
 	if err != nil || !contains(notices, line("db-a")) {
 		t.Fatalf("Write: notices %q, err %v", notices, err)
 	}
-	notices, err = w.WriteMerged(ctx, "db-a", "op@example.com", merge("db-a", "71"))
+	notices, err = writeOneMerge(ctx, w, "db-a", "op@example.com", merge("db-a", "71"))
 	if err != nil || !contains(notices, line("db-a")) {
-		t.Fatalf("WriteMerged: notices %q, err %v", notices, err)
+		t.Fatalf("one-op batch: notices %q, err %v", notices, err)
 	}
 	// A write that changes nothing is not judged: no verdict.
 	calls := len(v.calls)
-	notices, err = w.WriteMerged(ctx, "db-a", "op@example.com", merge("db-a", "71"))
+	notices, err = writeOneMerge(ctx, w, "db-a", "op@example.com", merge("db-a", "71"))
 	if err != nil || contains(notices, line("db-a")) || len(v.calls) != calls {
-		t.Fatalf("no-op WriteMerged: notices %q, err %v, asked %d", notices, err, len(v.calls)-calls)
+		t.Fatalf("no-op one-op batch: notices %q, err %v, asked %d", notices, err, len(v.calls)-calls)
 	}
 	v.verdict = &KeyVerdict{Status: KeyVerdictComplete, Findings: []KeyFinding{
 		kvWarning("_x", "db-a.yaml", "db-a"), kvWarning("_x", "db-b.yaml", "db-b")}}
@@ -210,7 +210,7 @@ func TestKeyVerdict_ReachesDirectWritesNotices(t *testing.T) {
 	}
 
 	v.err = errFakeRefusal
-	if notices, err := w.Write(ctx, "db-a", "op@example.com", body("db-a", "73")); !errors.Is(err, errFakeRefusal) || notices != nil {
+	if notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "73")}); !errors.Is(err, errFakeRefusal) || notices != nil {
 		t.Fatalf("refused Write: notices %q, err %v", notices, err)
 	}
 	if outcomes, err := w.WriteBatch(ctx, []BatchOp{{TenantID: "db-a", Merge: merge("db-a", "73")}}, "op@example.com"); !errors.Is(err, errFakeRefusal) || outcomes != nil {
@@ -228,9 +228,9 @@ func TestKeyVerdict_ReachesPRWritesNotices(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	w.SetValidator(&recordingValidator{verdict: &KeyVerdict{Status: KeyVerdictComplete,
 		Findings: []KeyFinding{kvWarning("_x", "db-a.yaml", "db-a")}}})
-	res, err := w.WritePR(context.Background(), "db-a", "op@example.com", "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"})
 	if err != nil || !contains(res.Notices, want) {
-		t.Fatalf("WritePR: %+v, %v", res, err)
+		t.Fatalf("PutPR: %+v, %v", res, err)
 	}
 	res, err = w.WritePRBatch(context.Background(), []PRBatchOp{{TenantID: "db-a", Merge: func([]byte) (string, error) {
 		return "tenants:\n  db-a:\n    mysql_threads_running: \"71\"\n", nil
@@ -259,7 +259,7 @@ func TestKeyVerdict_ErrorRefusesTheWrite(t *testing.T) {
 	head := func() string { return strings.TrimSpace(gitOut(t, dir, "rev-parse", "HEAD")) }
 
 	before := head()
-	notices, err := w.Write(ctx, "db-a", "op@example.com", body("db-a", "70"))
+	notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")})
 	var kve *KeyVerdictError
 	if !errors.Is(err, ErrValidation) || !errors.As(err, &kve) || !strings.Contains(err.Error(), line) || notices != nil {
 		t.Fatalf("Write: notices %q, err %v", notices, err)
@@ -293,7 +293,7 @@ func TestKeyVerdict_ErrorRefusesTheWrite(t *testing.T) {
 	} {
 		v.verdict = &KeyVerdict{Status: KeyVerdictComplete, Findings: []KeyFinding{f}}
 		n++
-		if _, err := w.Write(ctx, "db-a", "op@example.com", body("db-a", fmt.Sprint(n))); err != nil {
+		if _, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", fmt.Sprint(n))}); err != nil {
 			t.Errorf("%s: Write refused: %v", name, err)
 		}
 	}
@@ -308,8 +308,8 @@ func TestKeyVerdict_ErrorRefusesPRWrites(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	w.SetValidator(&recordingValidator{verdict: &KeyVerdict{Status: KeyVerdictComplete,
 		Findings: []KeyFinding{kvFinding("_x", "db-a.yaml", "db-a")}}})
-	if _, err := w.WritePR(context.Background(), "db-a", "op@example.com", "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"); !errors.Is(err, ErrValidation) {
-		t.Fatalf("WritePR: %v", err)
+	if _, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"}); !errors.Is(err, ErrValidation) {
+		t.Fatalf("PutPR: %v", err)
 	}
 	_, err := w.WritePRBatch(context.Background(), []PRBatchOp{{TenantID: "db-a", Merge: func([]byte) (string, error) {
 		return "tenants:\n  db-a:\n    mysql_threads_running: \"71\"\n", nil

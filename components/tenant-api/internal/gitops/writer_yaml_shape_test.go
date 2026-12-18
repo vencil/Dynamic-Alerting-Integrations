@@ -12,7 +12,7 @@ import (
 
 // --- #1721: bodies whose committed bytes carry more than the struct decode saw ---
 //
-// Write commits the body VERBATIM, so every gate has to be judged on what those
+// Put commits the body VERBATIM, so every gate has to be judged on what those
 // bytes mean to the exporter, not on what one struct decode of the first
 // document happened to read. Each body below keeps a well-formed own section
 // (URL id db-a) and smuggles a db-shared section past that decode.
@@ -99,7 +99,7 @@ func TestWriteRefusesYAMLShapeBypasses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := initRepoOnMain(t)
 			before := gitHead(t, dir)
-			_, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", tc.body)
+			_, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: tc.body})
 			if err == nil {
 				raw, _ := os.ReadFile(filepath.Join(dir, "db-a.yaml"))
 				t.Fatalf("Write committed a body carrying db-shared: %q", raw)
@@ -172,7 +172,7 @@ func TestWriteAcceptsLegalYAMLShapes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := initRepoOnMain(t)
-			if _, err := newW(dir).Write(context.Background(), "db-a", "a@example.com", tc.body); err != nil {
+			if _, err := newW(dir).Put(context.Background(), PutRequest{TenantID: "db-a", Author: "a@example.com", Body: tc.body}); err != nil {
 				t.Fatalf("legal body refused: %v", err)
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, "db-a.yaml"))

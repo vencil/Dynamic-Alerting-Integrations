@@ -43,16 +43,16 @@ func seedTenantRepo(t *testing.T) string {
 	return dir
 }
 
-// TestWriteMerged_PreservesKeys is the direct commit-on-write #1097 guard: the
+// TestWriteBatchOneOp_PreservesKeys is the direct-mode #1097 guard: the
 // read-merge-write runs under the lock and preserves un-patched keys + comments.
-func TestWriteMerged_PreservesKeys(t *testing.T) {
+func TestWriteBatchOneOp_PreservesKeys(t *testing.T) {
 	dir := seedTenantRepo(t)
 	w := newTestWriter(dir, dir)
 	merge := func(existing []byte) (string, error) {
 		return string(existing) + "    _silent_mode: warning\n", nil
 	}
-	if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", merge); err != nil {
-		t.Fatalf("WriteMerged: %v", err)
+	if _, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", merge); err != nil {
+		t.Fatalf("one-op batch: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "db-a.yaml"))
 	if err != nil {
@@ -65,12 +65,13 @@ func TestWriteMerged_PreservesKeys(t *testing.T) {
 	}
 }
 
-// TestWriteMerged_IdempotentNoOp_NotConflict guards the #1097 self-review fix:
+// TestWriteBatchOneOp_IdempotentNoOp_NotConflict guards the #1097 self-review fix:
 // a merge that changes nothing (an idempotent patch / a client retry after a
 // succeeded write) must be a no-op SUCCESS, not a spurious ErrConflict. The
 // pre-fix bug only fired when HEAD~1 existed (the commit no-ops → HEAD unmoved →
-// commitFileChange's parent check misfired), so the repo needs >=2 commits.
-func TestWriteMerged_IdempotentNoOp_NotConflict(t *testing.T) {
+// commitFileChange's parent check misfired), so the repo needs >=2 commits;
+// the direct batch must not reintroduce it.
+func TestWriteBatchOneOp_IdempotentNoOp_NotConflict(t *testing.T) {
 	dir := seedTenantRepo(t) // commit #1
 	if err := os.WriteFile(filepath.Join(dir, "other.yaml"),
 		[]byte("tenants:\n  z:\n    mysql_threads_running: \"1\"\n"), 0o644); err != nil {
@@ -83,11 +84,11 @@ func TestWriteMerged_IdempotentNoOp_NotConflict(t *testing.T) {
 	head0 := gitOut(t, dir, "rev-parse", "HEAD")
 	// Idempotent merge: return the file verbatim (byte-identical → nothing staged).
 	noop := func(existing []byte) (string, error) { return string(existing), nil }
-	if _, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", noop); err != nil {
-		t.Fatalf("idempotent WriteMerged should be a no-op success, got: %v", err)
+	if _, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", noop); err != nil {
+		t.Fatalf("idempotent one-op batch should be a no-op success, got: %v", err)
 	}
 	if head1 := gitOut(t, dir, "rev-parse", "HEAD"); head1 != head0 {
-		t.Errorf("idempotent WriteMerged moved HEAD %s → %s (should not commit)", head0, head1)
+		t.Errorf("idempotent one-op batch moved HEAD %s → %s (should not commit)", head0, head1)
 	}
 }
 

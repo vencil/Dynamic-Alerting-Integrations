@@ -35,8 +35,9 @@ func TestTenantWrite_FIFOInTreeRefusedWithoutBlockingTheWalk(t *testing.T) {
 	w.treeScanTimeout = 5 * time.Second
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.WriteMerged(context.Background(), "fifo-t", "op@example.com",
+		_, err := writeOneMerge(context.Background(), w, "fifo-t", "op@example.com",
 			func([]byte) (string, error) { return "tenants:\n  fifo-t:\n    _silent_mode: \"critical\"\n", nil })
+
 		done <- err
 	}()
 	select {

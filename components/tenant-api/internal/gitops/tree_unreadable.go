@@ -30,9 +30,8 @@ package gitops
 // write is refused, TargetUnreadableError (TENANT_CONFIG_NOT_LOADABLE).
 //
 // ⛔ ONE JUDGEMENT. judgeTree is the only place that decides it, for every
-// write and preview path: resolveTenantFilePath (Write / WriteIfUnchanged,
-// WriteMerged, WritePR / WritePRChecked, PreviewPut, Diff /
-// PreviewCurrent) and applyBatch (WriteBatch, WritePRBatch). What counts as
+// write and preview path: resolveTenantFilePath (Put, PutPR,
+// PreviewPut, PreviewCurrent, JudgeWrite) and applyBatch (WriteBatch, WritePRBatch). What counts as
 // unreadable is the walker's own record; the one refinement made here —
 // unresolvable link or not, for a stat_error — is unresolvableLink, which
 // the walker's reasons do not carry.

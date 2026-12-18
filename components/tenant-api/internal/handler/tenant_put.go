@@ -126,7 +126,10 @@ func PutTenant(d *Deps) *BodyRoute {
 		if d.afterWriteGates != nil {
 			d.afterWriteGates()
 		}
-		notices, err := d.Writer.WriteChecked(r.Context(), tenantID, email, body, baseHash, plan.directTreeCheck(d))
+		notices, err := d.Writer.Put(r.Context(), gitops.PutRequest{
+			TenantID: tenantID, Author: email, Body: body,
+			BaseHash: baseHash, Check: plan.directTreeCheck(d),
+		})
 		if err != nil {
 			if writePutDirectError(rw, r, d, tenantID, err) {
 				attempt.fault = true
@@ -226,7 +229,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	// refused by the local check: it can only refuse early. A tenant
 	// git-managed on the base is refused before this check runs (#3064).
 	check := prTreeJudge(d, rbac.RequestPrincipal(r)).putTreeCheck(tenantID, yamlContent, gatePre, gatePost)
-	result, err := d.Writer.WritePRChecked(r.Context(), tenantID, email, yamlContent, check)
+	result, err := d.Writer.PutPR(r.Context(), gitops.PutRequest{TenantID: tenantID, Author: email, Body: yamlContent, Check: check})
 	if err != nil {
 		if writePRPutError(rw, r, d, tenantID, err) {
 			return
@@ -278,7 +281,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	})
 }
 
-// writePRPutError answers a PR-mode PUT whose WritePRChecked failed, and
+// writePRPutError answers a PR-mode PUT whose PutPR failed, and
 // reports whether it wrote the answer. It reports false for exactly one
 // error, gitops.ErrNoChanges: not a failure — the body matched the branch
 // base — so the caller answers it 200 no_changes with the write's notices.
@@ -290,7 +293,7 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 	// #1724's push failure (503 GIT_PUSH_FAILED, no PR/MR; the deferred
 	// ReleaseClaim frees the tenant for the retry), #795 F1's malformed body
 	// (a CLIENT error → 400, as the direct path) and #1724's cancellation (the 503 the direct path answers, #1535). No
-	// ErrMergeFailed: WritePRChecked writes the body whole and never merges.
+	// ErrMergeFailed: PutPR writes the body whole and never merges.
 	// Anything else is an unexpected git failure → generic 500 (its text
 	// stays in the log — WriteErrorEnvelope, #1700).
 	if h, _ := writeErr(rw, r, d, err, errCtx{accept: kindsFreshBase}); h {

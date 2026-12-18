@@ -91,7 +91,7 @@ func TestWireTenantSnapshots_WriteInvalidates(t *testing.T) {
 	if got := derivedByID(t, getList(t, d))[snapTenant]; len(got.SilentTargets) != 0 {
 		t.Fatalf("seed tenant already silenced: %+v", got)
 	}
-	if _, err := w.Write(context.Background(), snapTenant, "alice@example.com", snapSilentYAML); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	got := derivedByID(t, getList(t, d))
@@ -119,7 +119,7 @@ func TestWireTenantSnapshots_FailedCommitStillInvalidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Empty author identity: the file is written, then commit-tree refuses.
-	if _, err := w.Write(context.Background(), snapTenant, "", snapSilentYAML); err == nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "", Body: snapSilentYAML}); err == nil {
 		t.Fatal("expected the commit to fail with an empty author")
 	}
 	disk := derivedNow(t, work)
@@ -131,7 +131,7 @@ func TestWireTenantSnapshots_FailedCommitStillInvalidates(t *testing.T) {
 	}
 }
 
-// startHeldPR starts a WritePR whose push runs the given pre-receive hook
+// startHeldPR starts a PutPR whose push runs the given pre-receive hook
 // body on the bare origin, and returns once the hook has started. The result
 // arrives on the returned channel.
 func startHeldPR(t *testing.T, w *gitops.Writer, bare, hookBody string) <-chan error {
@@ -143,7 +143,7 @@ func startHeldPR(t *testing.T, w *gitops.Writer, bare, hookBody string) <-chan e
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := w.WritePR(context.Background(), snapTenant, "alice@example.com", snapSilentYAML)
+		_, err := w.PutPR(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML})
 		done <- err
 	}()
 	deadline := time.Now().Add(20 * time.Second)
@@ -186,7 +186,7 @@ func TestWireTenantSnapshots_NeverCachesAnUnmergedPRBranch(t *testing.T) {
 	done := startHeldPR(t, w, bare, "sleep 2\n")
 	during := derivedByID(t, getList(t, d)) // issued while the push is held open
 	if err := <-done; err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 	after := derivedByID(t, getList(t, d))
 	disk := derivedNow(t, work)
@@ -197,7 +197,7 @@ func TestWireTenantSnapshots_NeverCachesAnUnmergedPRBranch(t *testing.T) {
 		t.Errorf("request during the PR push read the feature branch: %+v, base is %+v", during, disk)
 	}
 	if !reflect.DeepEqual(after, disk) {
-		t.Errorf("list after WritePR = %+v, want the disk's %+v", after, disk)
+		t.Errorf("list after PutPR = %+v, want the disk's %+v", after, disk)
 	}
 }
 
@@ -285,10 +285,10 @@ func TestWireTenantSnapshots_ReadersDoNotWaitForAPush(t *testing.T) {
 		}
 	}
 	if err := <-done; err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 	if got := derivedByID(t, getList(t, d)); !reflect.DeepEqual(got, derivedNow(t, work)) {
-		t.Errorf("list after WritePR = %+v, want the disk's %+v", got, derivedNow(t, work))
+		t.Errorf("list after PutPR = %+v, want the disk's %+v", got, derivedNow(t, work))
 	}
 }
 
@@ -315,7 +315,7 @@ func TestWireTenantSnapshots_NoSnapshotDuringAPushIsUnknown(t *testing.T) {
 		t.Errorf("load_error = %q, want %q", resp.ConfigDerivation.LoadError, writerBusyLoadError)
 	}
 	if err := <-done; err != nil {
-		t.Fatalf("WritePR: %v", err)
+		t.Fatalf("PutPR: %v", err)
 	}
 }
 
@@ -404,7 +404,7 @@ func TestTenantSnapshots_ReadAfterWriteWaitsForAnotherReadersReload(t *testing.T
 	w := gitopstest.NewWriter(work, work)
 	cache := WireTenantSnapshots(w, work, false)
 	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
-	if _, err := w.Write(context.Background(), snapTenant, "alice@example.com", snapSilentYAML); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	loaded, release := holdNextLoad(cache)
@@ -533,13 +533,13 @@ func TestTenantSnapshots_StaleSnapshotIsNotKnownWhileAWriteRuns(t *testing.T) {
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
-	if _, err := w.Write(context.Background(), snapTenant, "alice@example.com", snapSilentYAML); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("write A: %v", err)
 	}
 	started, release := holdWrite(t, w)
 	writeB := make(chan error, 1)
 	go func() {
-		_, err := w.Write(context.Background(), "t-other", "alice@example.com", "tenants:\n  t-other:\n    cpu: \"1\"\n")
+		_, err := w.Put(context.Background(), gitops.PutRequest{TenantID: "t-other", Author: "alice@example.com", Body: "tenants:\n  t-other:\n    cpu: \"1\"\n"})
 		writeB <- err
 	}()
 	<-started
@@ -565,7 +565,7 @@ func TestTenantSnapshots_WaitTimeoutOnAStaleSnapshotIsUnknown(t *testing.T) {
 	cache := WireTenantSnapshots(w, work, false)
 	cache.loadDeadline = 10 * reloadWaitBound
 	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
-	if _, err := w.Write(context.Background(), snapTenant, "alice@example.com", snapSilentYAML); err != nil {
+	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	loaded, release := holdNextLoad(cache)

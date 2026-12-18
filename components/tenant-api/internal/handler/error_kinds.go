@@ -426,7 +426,7 @@ var (
 	// kindsOutcome: a write stopped before it committed, or whose outcome is
 	// unknown (#1535, #3173).
 	kindsOutcome = kindsOf(errkind.WriteOutcomeUnknown, errkind.WriteCancelled)
-	// kindsWriteFlow: what every write path through Writer.WritePR /
+	// kindsWriteFlow: what every write path through Writer.PutPR /
 	// WritePRBatch / WriteBatch answers alike.
 	kindsWriteFlow = kindsGenerator.union(kindsPlacement, kindsGitConfig).with(errkind.InvalidTenantID,
 		errkind.WriteOverloaded, errkind.ForgeDegraded, errkind.AmbiguousTenantFile)

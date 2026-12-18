@@ -266,7 +266,7 @@ GitHub 的 PR 機制原生整合了 code review、核准與 CI 檢查。自建�
 |---|------|------|
 | **設定** | `cmd/server/main.go` | `--write-mode` flag（`direct` / `pr-github` / `pr-gitlab`）與對應的環境變數 |
 | **平台介面** | `internal/platform/platform.go`、`internal/platform/tracker.go` | 平台無關的 `Client` 與 `Tracker` 介面；`PollingTracker` 是兩個平台共用的待審核 PR／MR 快取與定期同步 |
-| **Writer** | `internal/gitops/writer_pr.go` | `WritePR()`：開分支 → commit → push |
+| **Writer** | `internal/gitops/writer_pr.go` | `PutPR()`：開分支 → commit → push |
 | **GitHub** | `internal/github/client.go` | 封裝 GitHub REST API；列出待審核 PR 供 `PollingTracker` 同步 |
 | **GitLab** | `internal/gitlab/client.go` | 封裝 GitLab REST API v4；列出待審核 MR 供 `PollingTracker` 同步 |
 | **Handler** | `internal/handler/tenant_put.go` | 依寫回模式選擇直接 commit 或開 PR |

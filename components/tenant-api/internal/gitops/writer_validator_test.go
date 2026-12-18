@@ -4,7 +4,7 @@ package gitops
 // with the bytes it is about to commit, on the commit it lands on — and a
 // refusal commits nothing. The handler tests (internal/handler
 // generator_gate_test.go) walk every HTTP write path; these cover the Writer
-// methods directly: WriteMerged (no handler calls it) and the paths of a
+// methods directly: a one-op WriteBatch and the paths of a
 // batch when conf.d is a subdirectory of the repository.
 
 import (
@@ -56,7 +56,7 @@ func (v *recordingValidator) ValidateWrites(_ context.Context, base string, file
 
 var errFakeRefusal = errors.New("refused by the fake validator")
 
-func TestWriteMerged_AsksTheValidator(t *testing.T) {
+func TestWriteBatchOneOp_AsksTheValidator(t *testing.T) {
 	t.Parallel()
 	for _, refuse := range []bool{true, false} {
 		dir := initRepoWithDefaults(t)
@@ -68,7 +68,7 @@ func TestWriteMerged_AsksTheValidator(t *testing.T) {
 		w.SetValidator(v)
 		head := gitRevParse(t, dir, "HEAD")
 		const body = "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"
-		_, err := w.WriteMerged(context.Background(), "db-a", "op@example.com", func([]byte) (string, error) { return body, nil })
+		_, err := writeOneMerge(context.Background(), w, "db-a", "op@example.com", func([]byte) (string, error) { return body, nil })
 		if refuse != errors.Is(err, errFakeRefusal) {
 			t.Fatalf("refuse=%v: err = %v", refuse, err)
 		}
@@ -114,7 +114,7 @@ func TestValidator_PathsRelativeToConfDir(t *testing.T) {
 	v := &recordingValidator{}
 	w.SetValidator(v)
 	const body = "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "op@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err != nil {
 		t.Fatal(err)
 	}
 	merge := func(id string) MergeFunc {

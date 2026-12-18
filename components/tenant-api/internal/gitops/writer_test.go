@@ -79,7 +79,7 @@ func pilotDefaultsDir(t *testing.T) string {
 }
 
 // TestValidateVersionThreshold locks in the tenant-api boundary enforcement of
-// the ADR-024 version label rules (the validate() path that Writer.Write blocks
+// the ADR-024 version label rules (the validate() path that Writer.Put blocks
 // on). The threshold-exporter owns validateVersionLabel's unit tests; this proves
 // those rules actually flow through the tenant-api's validate() so a bad version
 // threshold is rejected at write time even if CI's da-guard is bypassed.
@@ -178,7 +178,7 @@ func TestValidate_TenantOnlyMetricBody(t *testing.T) {
 // the platform ships no value for is in the built-in layer, valued off, so a
 // tenant writes it with no listing at the root — but its `expires:` would
 // lapse to off and take the alert away in silence, so the write check that
-// Writer.Write blocks on refuses it, as it refuses one on a declared key. The
+// Writer.Put blocks on refuses it, as it refuses one on a declared key. The
 // same key without `expires:` is a clean write.
 func TestValidate_RefusesExpiresOnAKeyValuedOffByTheBuiltinLayer(t *testing.T) {
 	t.Parallel()
@@ -248,7 +248,7 @@ func TestValidate_RejectsFlatKV(t *testing.T) {
 	}
 }
 
-// TestWrite_RejectsFullConfigBody drives the real Writer.Write path: a body that
+// TestWrite_RejectsFullConfigBody drives the real Writer.Put path: a body that
 // smuggles a top-level defaults block must be rejected (not committed verbatim
 // as a dirty file). Mutation-resistant: removing the root-key guard fails here.
 func TestWrite_RejectsFullConfigBody(t *testing.T) {
@@ -258,7 +258,7 @@ func TestWrite_RejectsFullConfigBody(t *testing.T) {
 
 	w := newTestWriter(dir, dir)
 	full := "defaults:\n  container_cpu: 80\ntenants:\n  db-a:\n    container_cpu: \"70\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "op@example.com", full); err == nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: full}); err == nil {
 		t.Fatal("Write must reject a body with a non-tenants root key, but returned nil")
 	}
 	if _, statErr := os.Stat(filepath.Join(dir, "db-a.yaml")); statErr == nil {
@@ -268,7 +268,7 @@ func TestWrite_RejectsFullConfigBody(t *testing.T) {
 
 // TestWrite_RejectsBadVersionThreshold proves the SECURITY property the PR
 // claims — a bad version threshold cannot be committed via the API — by driving
-// the real Writer.Write path (not just validate()). This is the mutation-
+// the real Writer.Put path (not just validate()). This is the mutation-
 // resistant guard: if writer.go's `len(errs) > 0` block were removed or made to
 // skip version warnings, THIS test fails (whereas a validate()-only test would
 // still pass). The file must not be written on rejection (no partial commit).
@@ -280,9 +280,9 @@ func TestWrite_RejectsBadVersionThreshold(t *testing.T) {
 	w := newTestWriter(dir, dir)
 
 	// version="V2" violates the ^[a-z0-9]... charset → validate() warns →
-	// Write must block before touching disk. Body is tenant-only.
+	// Put must block before touching disk. Body is tenant-only.
 	bad := "tenants:\n  db-a:\n    container_cpu{version=\"V2\"}: \"60\"\n"
-	_, err := w.Write(context.Background(), "db-a", "op@example.com", bad)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: bad})
 	if err == nil {
 		t.Fatal("Write must reject an invalid version label, but returned nil")
 	}
@@ -298,7 +298,7 @@ func TestWrite_RejectsBadVersionThreshold(t *testing.T) {
 }
 
 // TestWrite_TenantOnlyMetricBody_Commits proves the fix end-to-end through the
-// real Writer.Write path: a tenant-only body with metric thresholds commits
+// real Writer.Put path: a tenant-only body with metric thresholds commits
 // successfully (no validation block) AND is persisted verbatim — defaults are
 // merged for VALIDATION only, never written into the tenant file (which would
 // pollute conf.d's "Only 'tenants' block" invariant).
@@ -310,7 +310,7 @@ func TestWrite_TenantOnlyMetricBody_Commits(t *testing.T) {
 
 	w := newTestWriter(dir, dir)
 	body := "tenants:\n  db-a:\n    container_cpu: \"70\"\n"
-	if _, err := w.Write(context.Background(), "db-a", "op@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err != nil {
 		t.Fatalf("tenant-only metric body must commit, got: %v", err)
 	}
 	got, err := os.ReadFile(filepath.Join(dir, "db-a.yaml"))
@@ -335,13 +335,23 @@ func TestNewWriter(t *testing.T) {
 	}
 }
 
+// previewDiff is the preview diff a handler renders for a proposed body:
+// PreviewCurrent (no lock, the shared read walk) then DiffTexts.
+func previewDiff(w *Writer, tenantID, proposed string) (string, error) {
+	current, exists, err := w.PreviewCurrent(tenantID)
+	if err != nil {
+		return "", err
+	}
+	return w.DiffTexts(tenantID, string(current), exists, proposed)
+}
+
 func TestDiffNewFile(t *testing.T) {
 	t.Parallel()
-	// Diff against a non-existent file should show all lines as additions
+	// A preview diff against a non-existent file should show all lines as additions
 	w := newTestWriter(t.TempDir(), "")
-	diff, err := w.Diff("new-tenant", "line1\nline2\n")
+	diff, err := previewDiff(w, "new-tenant", "line1\nline2\n")
 	if err != nil {
-		t.Fatalf("Diff returned error: %v", err)
+		t.Fatalf("previewDiff returned error: %v", err)
 	}
 	if !strings.Contains(diff, "+line1") {
 		t.Errorf("Diff should show additions, got: %s", diff)

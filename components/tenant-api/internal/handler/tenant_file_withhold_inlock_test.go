@@ -5,7 +5,7 @@ package handler
 // checks pass; the file changes before the Writer takes its lock. If it is
 // now shared (git-managed), the Writer refuses it under the lock — 409
 // TENANT_GIT_MANAGED, no hash of the shared file; if it is still the tenant's
-// own, WriteIfUnchanged answers PreconditionError with the NEW file's hash.
+// own, Put (RequireBase) answers PreconditionError with the NEW file's hash.
 //
 // The window is held open without a sleep: a write to another tenant holds
 // the single writer token, parked inside its validator (SetValidator, the
@@ -99,8 +99,8 @@ func TestPutTenantCustomAlerts_InLockGitManaged(t *testing.T) {
 			// A: holds the writer token inside its validator.
 			aDone := make(chan error, 1)
 			go func() {
-				_, err := f.writer.Write(context.Background(), "tenant-org-park", "park@example.com",
-					"tenants:\n  tenant-org-park:\n    _silent_mode: \"critical\"\n")
+				_, err := f.writer.Put(context.Background(), gitops.PutRequest{TenantID: "tenant-org-park", Author: "park@example.com", Body: "tenants:\n  tenant-org-park:\n    _silent_mode: \"critical\"\n"})
+
 				aDone <- err
 			}()
 			<-v.entered

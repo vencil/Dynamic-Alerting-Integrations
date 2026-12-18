@@ -232,9 +232,8 @@ func TestWrites_RefusedWhenDriverAddedAfterStartup(t *testing.T) {
 	t.Parallel()
 	skipOnWindows(t)
 	ops := map[string]func(t *testing.T, w *Writer) error{
-		"Write":        func(t *testing.T, w *Writer) error { return writeVia(t, "Write", w, "t1") },
-		"WriteMerged":  func(t *testing.T, w *Writer) error { return writeVia(t, "WriteMerged", w, "t1") },
-		"WritePR":      func(t *testing.T, w *Writer) error { return writeVia(t, "WritePR", w, "t1") },
+		"Put":          func(t *testing.T, w *Writer) error { return writeVia(t, "Put", w, "t1") },
+		"PutPR":        func(t *testing.T, w *Writer) error { return writeVia(t, "PutPR", w, "t1") },
 		"WritePRBatch": func(t *testing.T, w *Writer) error { return writeVia(t, "WritePRBatch", w, "t1") },
 		"WriteBatch": func(t *testing.T, w *Writer) error {
 			_, err := w.WriteBatch(context.Background(), []BatchOp{setOp("t1", silentBody("t1", "critical"))}, "op@example.com")
@@ -308,7 +307,7 @@ func TestGitCommands_RunNoFSMonitor(t *testing.T) {
 	if _, _, err := w.PreviewPut(context.Background(), "t1", silentBody("t1", "critical"), "", nil); err != nil {
 		t.Fatalf("PreviewPut: %v", err)
 	}
-	if _, err := w.Write(context.Background(), "t1", "op@example.com", silentBody("t1", "critical")); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "t1", Author: "op@example.com", Body: silentBody("t1", "critical")}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
 	if _, err := w.WriteBatch(context.Background(), []BatchOp{setOp("t1", silentBody("t1", "warning"))}, "op@example.com"); err != nil {
@@ -392,8 +391,8 @@ func TestWrites_RefusedWhenConditionalIncludeAppliesLater(t *testing.T) {
 		name, include string
 		op            func(t *testing.T, w *Writer) error
 	}{
-		{"WritePR onbranch", "onbranch:tenant-api/**",
-			func(t *testing.T, w *Writer) error { return writeVia(t, "WritePR", w, "t1") }},
+		{"PutPR onbranch", "onbranch:tenant-api/**",
+			func(t *testing.T, w *Writer) error { return writeVia(t, "PutPR", w, "t1") }},
 		{"WritePRBatch onbranch", "onbranch:tenant-api/**",
 			func(t *testing.T, w *Writer) error { return writeVia(t, "WritePRBatch", w, "t1") }},
 		{"WriteBatch gitdir", "gitdir:**/.git/worktrees/**",
@@ -486,7 +485,7 @@ func TestHistoricalMax_RunsNoTextconv(t *testing.T) {
 // operator's checkout, or a PR branch a failed return to base left behind —
 // and `onbranch:main` applies only once the write has moved HEAD to base.
 // Every move to base re-checks there (checkoutBaseClean) before git runs on
-// files under base's config. Without it, WritePR's `checkout -b <branch>
+// files under base's config. Without it, PutPR's `checkout -b <branch>
 // origin/main` would run the smudge filter under main's config: origin/main
 // is ahead of the local main in t1.yaml, so that checkout rewrites it.
 //
@@ -500,9 +499,9 @@ func TestWrites_RefusedWhenHEADStrandedOffBaseAtLock(t *testing.T) {
 	cases := []struct {
 		name, stranded, mode string
 	}{
-		{"WritePR from an operator branch", "operator", "WritePR"},
+		{"PutPR from an operator branch", "operator", "PutPR"},
 		{"WritePRBatch from an operator branch", "operator", "WritePRBatch"},
-		{"Write from a stranded PR branch", "tenant-api/t1/20260101-000000-0000", "Write"},
+		{"Write from a stranded PR branch", "tenant-api/t1/20260101-000000-0000", "Put"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -604,7 +603,7 @@ func TestWrite_StrandedPRBranchReturnMeetsUnreadableConfig(t *testing.T) {
 		t.Fatalf("fixture: the check on %s already fails: %v", stranded, err)
 	}
 
-	err := writeVia(t, "Write", w, "t1")
+	err := writeVia(t, "Put", w, "t1")
 	if !errors.Is(err, ErrGitConfigUnreadable) {
 		t.Fatalf("Write = %v, want ErrGitConfigUnreadable", err)
 	}

@@ -203,7 +203,8 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// the file's real recipes — merging it in would replace them. Refused
 		// before the base hash check: a matching hash proves only that the
 		// client read THIS file, not that it saw its recipes. The in-lock
-		// WriteIfUnchanged compares the same bytes, so `raw` is the base.
+		// base-hash precondition (Writer.Put) compares the same bytes, so
+		// `raw` is the base.
 		// #3064: a git-managed tenant is not written through the API. GET
 		// shows it no custom_alerts and no source_hash, so no edit can be
 		// based on them — and the conflict answer below would hand out the
@@ -223,8 +224,9 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// can only catch a base that was already stale when the request
 		// arrived. It exists to reject those before they consume a write
 		// admission slot; the authoritative comparison happens inside the lock
-		// in Writer.WriteIfUnchanged below, which is what closes the read→write
-		// window this comment previously recorded as a remaining TOCTOU (F4).
+		// in Writer.Put below (BaseHash, RequireBase), which is what closes
+		// the read→write window this comment previously recorded as a
+		// remaining TOCTOU (F4).
 		//
 		// The two checks share one base: `raw` is both what this hash is
 		// computed over and what `merged` is built from, so the in-lock check
@@ -234,7 +236,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// the whole-file hash is the right token. `raw` is API-shaped (checked
 		// above), so the file holds this tenant and nothing else: the hash
 		// covers exactly this tenant's content, and the in-lock comparison
-		// (WriteIfUnchanged, which also refuses a file git-managed by then)
+		// (Writer.Put, which also refuses a file git-managed by then)
 		// proves the bytes committed are `raw` with only `_custom_alerts`
 		// changed — no other tenant's content is in them to be overwritten.
 		currentHash := cfg.ComputeSourceHash(raw)
@@ -331,7 +333,10 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		attempt := d.startWriteAttempt(w, r)
 		defer attempt.end()
 		w = attempt
-		notices, err := d.Writer.WriteIfUnchanged(r.Context(), tenantID, email, merged, baseHash)
+		notices, err := d.Writer.Put(r.Context(), gitops.PutRequest{
+			TenantID: tenantID, Author: email, Body: merged,
+			BaseHash: baseHash, RequireBase: true,
+		})
 		if err != nil {
 			if writeCustomAlertsWriteError(w, r, d, tenantID, err) {
 				attempt.fault = true
@@ -349,14 +354,14 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 }
 
 // writeCustomAlertsWriteError answers a PUT …/custom-alerts whose
-// WriteIfUnchanged failed. It always writes the answer; fault reports a
+// Writer.Put failed. It always writes the answer; fault reports a
 // failure that is the server's (#3054).
 func writeCustomAlertsWriteError(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string, err error) (fault bool) {
 	// The base moved between the pre-check above and the lock: the same
 	// envelope as that pre-check, so a client cannot tell which of the two
 	// rejected it — only that it must re-read and retry. No ErrForgeDegraded:
 	// it comes only from the in-lock base fetch of the PR-mode writes, and
-	// this is a direct-mode WriteIfUnchanged. #1700 / #1535: the fallback is
+	// this is a direct-mode Writer.Put. #1700 / #1535: the fallback is
 	// PutTenant's — 400 with the error's own text only when it is about the
 	// request, else the server's 500 (#3054: counted as an error).
 	_, fault = writeErr(w, r, d, err, errCtx{

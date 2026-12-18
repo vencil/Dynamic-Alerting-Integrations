@@ -6,7 +6,7 @@ package gitops
 // Every batch gets its own git worktree under <git-common-dir>/batch-worktrees,
 // checked out at the commit the batch lands on (the serving HEAD in direct
 // mode, the fresh origin base in PR mode). Each op is judged there exactly as
-// a single write judges it — the #2078 placement walk and readMergeValidate,
+// a single write judges it — the #2078 placement walk and readMergeValidateIn,
 // against the staging tree's conf.d as the ops before it left it — and
 // written there. Only when every op passed is the staging tree committed; in
 // direct mode the serving branch is then advanced to that commit with a
@@ -530,7 +530,7 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at
 		return BatchOpOutcome{Err: err}, ""
 	}
 	// #1673/#2078: one resolution per op, on the staging tree as the earlier
-	// ops left it — the file read by readMergeValidate and the file written
+	// ops left it — the file read by readMergeValidateIn and the file written
 	// below are the same one.
 	filePath, err := confd.TenantFilePathForWrite(st.configDir, op.TenantID)
 	if err == nil {

@@ -784,7 +784,7 @@ func TestPutTenant_EmptyID(t *testing.T) {
 
 func TestPutTenant_ValidationFailure(t *testing.T) {
 	t.Parallel()
-	// Writer.Write does schema validation: the YAML must contain tenants.<id> section
+	// Writer.Put does schema validation: the YAML must contain tenants.<id> section
 	configDir := setupConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
@@ -821,14 +821,14 @@ func TestPutTenant_InvalidYAML(t *testing.T) {
 // where the bug actually lived: the dry-run validate handler and the
 // real write path must reach the SAME verdict for the same tenant-only metric
 // body (the real conf.d/{id}.yaml shape). They previously DIVERGED — POST
-// /{id}/validate merged _defaults.yaml and said "valid", but Writer.Write's
+// /{id}/validate merged _defaults.yaml and said "valid", but Writer.Put's
 // validate() did not and rejected the commit ("validate says OK, save says NO").
 // Both now route through cfg.RootPlatform.Merge, so a body the dry-run
-// blesses must also commit cleanly. (Driving Writer.Write directly, rather than
+// blesses must also commit cleanly. (Driving Writer.Put directly, rather than
 // PUT-over-HTTP, keeps the assertion on the validation parity instead of the
 // RBAC-identity / git-author harness.)
 func TestValidateAndWrite_AgreeOnTenantOnlyMetricBody(t *testing.T) {
-	// A real git repo (Writer.Write commits); seed platform defaults on disk.
+	// A real git repo (Writer.Put commits); seed platform defaults on disk.
 	configDir := initGitConfigDir(t)
 	testutil.WriteYAML(t, configDir, "_defaults.yaml",
 		"defaults:\n  container_cpu: 80\n  mysql_connections: 80\n")
@@ -855,7 +855,7 @@ func TestValidateAndWrite_AgreeOnTenantOnlyMetricBody(t *testing.T) {
 
 	// Path 2 — the real write path → must commit (agree with the dry-run), not
 	// fail validation on the body /validate just blessed.
-	if _, err := newTestWriter(configDir).Write(context.Background(), "db-a", "op@example.com", body); err != nil {
+	if _, err := newTestWriter(configDir).Put(context.Background(), gitops.PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err != nil {
 		t.Fatalf("write rejected a body that /validate blessed (validate/write disagree): %v", err)
 	}
 }
@@ -889,7 +889,7 @@ func TestValidateAndWrite_AgreeRejectingFullConfigBody(t *testing.T) {
 	}
 
 	// Path 2 — the real write path → must also reject (agree with the dry-run).
-	if _, err := newTestWriter(configDir).Write(context.Background(), "db-a", "op@example.com", body); err == nil {
+	if _, err := newTestWriter(configDir).Put(context.Background(), gitops.PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err == nil {
 		t.Fatal("write accepted a full-config body the dry-run rejected (validate/write disagree)")
 	}
 }

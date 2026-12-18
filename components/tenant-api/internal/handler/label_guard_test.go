@@ -20,6 +20,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/rbac/rbactest"
@@ -509,7 +510,7 @@ func lgLandFirst(t *testing.T, d *Deps, tenantID, body string) {
 	t.Helper()
 	d.afterWriteGates = func() {
 		d.afterWriteGates = nil
-		if _, err := d.Writer.Write(context.Background(), tenantID, "platform@example.com", body); err != nil {
+		if _, err := d.Writer.Put(context.Background(), gitops.PutRequest{TenantID: tenantID, Author: "platform@example.com", Body: body}); err != nil {
 			t.Errorf("the write landing first failed: %v", err)
 		}
 	}

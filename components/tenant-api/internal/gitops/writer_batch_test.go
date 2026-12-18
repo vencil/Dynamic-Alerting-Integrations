@@ -19,6 +19,22 @@ import (
 	"testing"
 )
 
+// writeOneMerge runs merge as a one-op WriteBatch — the direct-mode
+// read-merge-write path — and answers like a single write: the op's
+// notices (a no-op's included), or the op's own error when the batch was
+// refused for it.
+func writeOneMerge(ctx context.Context, w *Writer, tenantID, authorEmail string, merge MergeFunc) ([]string, error) {
+	outs, err := w.WriteBatch(ctx, []BatchOp{{TenantID: tenantID, Merge: merge}}, authorEmail)
+	var rej *BatchRejectedError
+	if errors.As(err, &rej) && len(rej.Outcomes) == 1 && rej.Outcomes[0].Err != nil {
+		return nil, rej.Outcomes[0].Err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return outs[0].Notices, nil
+}
+
 func setOp(id, body string) BatchOp {
 	return BatchOp{TenantID: id, Merge: func([]byte) (string, error) { return body, nil }}
 }

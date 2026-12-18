@@ -1,6 +1,6 @@
 package gitops
 
-// Rollback / failure-path coverage for WritePR + WritePRBatch (ROI refactor
+// Rollback / failure-path coverage for PutPR + WritePRBatch (ROI refactor
 // R3, E2). The invariant every test here pins: ANY mid-flight failure must
 // leave the repo re-anchored on a CLEAN base with the half-built feature
 // branch deleted — a failed write for tenant A must never pollute the next
@@ -57,19 +57,19 @@ func commitDanglingTenantLink(t *testing.T, repo, tenantID string) {
 	gitRun(t, repo, "commit", "-m", "dangling tenant link")
 }
 
-// TestWritePR_DanglingTenantLinkIsReplacedAndBaseStaysClean: the tenant file
-// is a committed dangling symlink → WritePR replaces it on the feature branch
+// TestPutPR_DanglingTenantLinkIsReplacedAndBaseStaysClean: the tenant file
+// is a committed dangling symlink → PutPR replaces it on the feature branch
 // (#2939's repair path, not a write through the link) and still returns the
 // tree to a clean base.
-func TestWritePR_DanglingTenantLinkIsReplacedAndBaseStaysClean(t *testing.T) {
+func TestPutPR_DanglingTenantLinkIsReplacedAndBaseStaysClean(t *testing.T) {
 	repo := initRepoOnMain(t)
 	commitDanglingTenantLink(t, repo, "db-a")
 	addBareRemote(t, repo) // the push must succeed (#1724)
 	w := newTestWriter(repo, repo)
 
-	res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	if err != nil {
-		t.Fatalf("WritePR over a dangling tenant symlink: %v, want the repair accepted", err)
+		t.Fatalf("PutPR over a dangling tenant symlink: %v, want the repair accepted", err)
 	}
 	if ls := gitOut(t, repo, "ls-tree", originRef(res.BranchName), "db-a.yaml"); !strings.HasPrefix(ls, "100644 blob ") {
 		t.Errorf("db-a.yaml on %s = %q, want a regular file", res.BranchName, ls)
@@ -93,15 +93,15 @@ func failTenantWrite(w *Writer) {
 	w.writeTenantFile = func(string, []byte, os.FileMode) error { return errInjectedWrite }
 }
 
-// TestWritePR_WriteFileFailureRollsBack: the tenant-file write fails AFTER
-// the feature branch was created → WritePR must delete the branch and
+// TestPutPR_WriteFileFailureRollsBack: the tenant-file write fails AFTER
+// the feature branch was created → PutPR must delete the branch and
 // re-anchor on a clean base.
-func TestWritePR_WriteFileFailureRollsBack(t *testing.T) {
+func TestPutPR_WriteFileFailureRollsBack(t *testing.T) {
 	repo := initRepoOnMain(t)
 	w := newTestWriter(repo, repo)
 	failTenantWrite(w)
 
-	_, err := w.WritePR(context.Background(), "db-a", "alice@example.com", validTenantYAML)
+	_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML})
 	if !errors.Is(err, errInjectedWrite) {
 		t.Fatalf("err = %v, want the injected write failure", err)
 	}
@@ -132,22 +132,22 @@ func TestWritePRBatch_WriteFileFailureRollsBack(t *testing.T) {
 	assertCleanOnBase(t, repo, "main", "tenant-api/batch/")
 }
 
-// TestWritePR_CommitFailureRollsBack: the commit-failure arm — the file
+// TestPutPR_CommitFailureRollsBack: the commit-failure arm — the file
 // write AND `git add` both succeed in the staging worktree, then the commit
 // itself fails (empty author identity → git's "empty ident name" refusal,
 // which overrides repo-local config via the inline `-c user.name=`). The
 // staging worktree and the branch are removed; the serving tree was never
 // written, so it stays clean on base.
-func TestWritePR_CommitFailureRollsBack(t *testing.T) {
+func TestPutPR_CommitFailureRollsBack(t *testing.T) {
 	repo := initRepoOnMain(t)
 	w := newTestWriter(repo, repo)
 
 	// Empty author email → gitCommitPaths' inline `-c user.name=` / `-c
 	// user.email=` resolve to empty idents and the commit fails AFTER the
 	// in-repo write + add succeeded.
-	_, err := w.WritePR(context.Background(), "db-a", "", validTenantYAML)
+	_, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "", Body: validTenantYAML})
 	if err == nil {
-		t.Fatal("expected WritePR to fail when the commit ident is empty, got nil")
+		t.Fatal("expected PutPR to fail when the commit ident is empty, got nil")
 	}
 	if !strings.Contains(err.Error(), "commit on branch") {
 		t.Errorf("error = %q, want the 'commit on branch' failure semantics", err.Error())
@@ -256,13 +256,13 @@ func TestWritePRBatch_DeletesLocalBranchAfterConfirmedPush(t *testing.T) {
 	gitOut(t, dir, "rev-parse", "--verify", fmt.Sprintf("refs/remotes/origin/%s", res.BranchName))
 }
 
-// TestWritePR_NoOpBodyReturnsNoChanges: the body is byte-identical to what the
+// TestPutPR_NoOpBodyReturnsNoChanges: the body is byte-identical to what the
 // base branch already holds, so `git add` stages nothing and the feature branch
 // would carry no commits. Pushing that branch and asking the forge to open a
-// change-free PR/MR is a 422 plus a leaked branch, so WritePR must roll the
+// change-free PR/MR is a 422 plus a leaked branch, so PutPR must roll the
 // branch back and report ErrNoChanges — the same clean outcome WritePRBatch
 // already returns for an all-no-op batch (#1102).
-func TestWritePR_NoOpBodyReturnsNoChanges(t *testing.T) {
+func TestPutPR_NoOpBodyReturnsNoChanges(t *testing.T) {
 	repo := initRepoOnMain(t)
 	w := newTestWriter(repo, repo)
 
@@ -285,7 +285,7 @@ func TestWritePR_NoOpBodyReturnsNoChanges(t *testing.T) {
 	gitRun(t, repo, "add", ".")
 	gitRun(t, repo, "commit", "-m", "base content")
 
-	res, err := w.WritePR(context.Background(), "db-a", "alice@example.com", deprecatedBody)
+	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: deprecatedBody})
 	if !errors.Is(err, ErrNoChanges) {
 		t.Fatalf("err = %v, want ErrNoChanges for a body matching the base", err)
 	}

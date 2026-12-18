@@ -11,7 +11,7 @@ package gitops
 //     it is staged refuses the write, single file and batch alike, and the
 //     serving tree is left as HEAD has it;
 //   - a single write whose body equals the file is a no-op and asks
-//     nothing, as WriteMerged's.
+//     nothing, as a batch op's does.
 //
 // Tenant ids are fixture names (CLAUDE.md #9).
 
@@ -66,13 +66,14 @@ func TestDirectWrite_RefusedWhenHEADMovesWhileJudged(t *testing.T) {
 	t.Parallel()
 	const body = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"70\"\n"
 	for name, run := range map[string]func(*Writer) error{
-		"Write": func(w *Writer) error {
-			_, err := w.Write(context.Background(), bindTenant, "op@example.com", body)
+		"Put": func(w *Writer) error {
+			_, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})
 			return err
 		},
-		"WriteMerged": func(w *Writer) error {
-			_, err := w.WriteMerged(context.Background(), bindTenant, "op@example.com",
+		"WriteBatch": func(w *Writer) error {
+			_, err := writeOneMerge(context.Background(), w, bindTenant, "op@example.com",
 				func([]byte) (string, error) { return body, nil })
+
 			return err
 		},
 	} {
@@ -148,7 +149,7 @@ func TestWrite_NormalizedByGitAttributesIsRefused(t *testing.T) {
 		file := filepath.Join(dir, bindTenant+".yaml")
 		const lfBody = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"60\"\n"
 		if existing {
-			if _, err := w.Write(context.Background(), bindTenant, "op@example.com", lfBody); err != nil {
+			if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: lfBody}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -156,7 +157,7 @@ func TestWrite_NormalizedByGitAttributesIsRefused(t *testing.T) {
 		w.SetValidator(v)
 		head := gitRevParse(t, dir, "HEAD")
 
-		_, err := w.Write(context.Background(), bindTenant, "op@example.com", crlfBody)
+		_, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: crlfBody})
 		if !errors.Is(err, errRefusedNormalized) || !w.stagedRefusal(err) {
 			t.Fatalf("existing=%v: err = %v, want the validator's normalized refusal", existing, err)
 		}
@@ -186,7 +187,7 @@ func TestWrite_NormalizedFallbackError(t *testing.T) {
 	dir := initRepoEOL(t)
 	w := newTestWriter(dir, dir)
 	w.SetValidator(&recordingValidator{})
-	_, err := w.Write(context.Background(), bindTenant, "op@example.com", crlfBody)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: crlfBody})
 	if !errors.Is(err, ErrContentNormalized) || !strings.Contains(err.Error(), bindTenant+".yaml") {
 		t.Fatalf("err = %v", err)
 	}
@@ -232,8 +233,7 @@ func TestWrite_UnchangedByGitAttributesCommits(t *testing.T) {
 	v := &refuserValidator{}
 	w.SetValidator(v)
 	head := gitRevParse(t, dir, "HEAD")
-	if _, err := w.Write(context.Background(), bindTenant, "op@example.com",
-		"tenants:\n  "+bindTenant+":\n    mysql_threads_running: \"70\"\n"); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"70\"\n"}); err != nil {
 		t.Fatal(err)
 	}
 	if gitRevParse(t, dir, "HEAD~1") != head || len(v.refused) != 0 {
@@ -247,13 +247,13 @@ func TestWrite_IdenticalBodyAsksNothing(t *testing.T) {
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	const body = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"70\"\n"
-	if _, err := w.Write(context.Background(), bindTenant, "op@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err != nil {
 		t.Fatal(err)
 	}
 	v := &recordingValidator{err: errFakeRefusal}
 	w.SetValidator(v)
 	head := gitRevParse(t, dir, "HEAD")
-	if _, err := w.Write(context.Background(), bindTenant, "op@example.com", body); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err != nil {
 		t.Fatalf("identical body: %v", err)
 	}
 	if len(v.calls) != 0 {
@@ -263,7 +263,7 @@ func TestWrite_IdenticalBodyAsksNothing(t *testing.T) {
 		t.Error("an identical body moved HEAD")
 	}
 	// A different body still asks (and here is refused).
-	if _, err := w.Write(context.Background(), bindTenant, "op@example.com", body+"# changed\n"); !errors.Is(err, errFakeRefusal) {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body + "# changed\n"}); !errors.Is(err, errFakeRefusal) {
 		t.Fatalf("changed body: err = %v", err)
 	}
 	if len(v.calls) != 1 {
@@ -317,7 +317,7 @@ func TestDirectWrite_CASRefusesACommitBeforeTheAdvance(t *testing.T) {
 		dir := initRepoWithDefaults(t)
 		w := newTestWriter(dir, dir)
 		if existing {
-			if _, err := w.Write(context.Background(), bindTenant, "op@example.com", prior); err != nil {
+			if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -327,7 +327,7 @@ func TestDirectWrite_CASRefusesACommitBeforeTheAdvance(t *testing.T) {
 		var outside string
 		w.beforeCASAdvance = func() { outside = outsideCommit(t, dir, "landed in the window") }
 
-		if _, err := w.Write(context.Background(), bindTenant, "op@example.com", body); !errors.Is(err, ErrConflict) {
+		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); !errors.Is(err, ErrConflict) {
 			t.Fatalf("existing=%v: err = %v, want ErrConflict", existing, err)
 		}
 		if len(v.calls) != 1 || v.calls[0].base != base {
@@ -362,7 +362,7 @@ func TestWrite_UncommittedEditOfTheSameBodyIsRefused(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	const prior = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"60\"\n"
 	const body = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"70\"\n"
-	if _, err := w.Write(context.Background(), bindTenant, "op@example.com", prior); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, bindTenant+".yaml"), []byte(body), 0o644); err != nil {
@@ -374,7 +374,7 @@ func TestWrite_UncommittedEditOfTheSameBodyIsRefused(t *testing.T) {
 	v := &recordingValidator{}
 	w.SetValidator(v)
 	head := gitRevParse(t, dir, "HEAD")
-	_, err := w.Write(context.Background(), bindTenant, "op@example.com", body)
+	_, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body})
 	assertDirtyRefusal(t, dir, err, v, head, body)
 }
 
@@ -410,7 +410,7 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 		w := newTestWriter(dir, dir)
 		file := filepath.Join(dir, bindTenant+".yaml")
 		if existing {
-			if _, err := w.Write(context.Background(), bindTenant, "op@example.com", prior); err != nil {
+			if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -421,7 +421,7 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 		if err := os.WriteFile(lock, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write(context.Background(), bindTenant, "op@example.com", body); err == nil {
+		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err == nil {
 			t.Fatalf("existing=%v: the write succeeded with index.lock held", existing)
 		}
 		got, rerr := os.ReadFile(file)
@@ -440,7 +440,7 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 		if st := gitStatus(t, dir); st != "" {
 			t.Errorf("existing=%v: after the failed write the tree is not HEAD's:\n%s", existing, st)
 		}
-		if _, err := w.Write(context.Background(), bindTenant, "op@example.com", body); err != nil {
+		if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: body}); err != nil {
 			t.Fatalf("existing=%v: retry: %v", existing, err)
 		}
 		if len(v.calls) != 2 {
@@ -455,16 +455,16 @@ func TestWrite_FailedCommitLeavesHEADAndRetryCommits(t *testing.T) {
 	}
 }
 
-// WriteMerged refuses the same way: an uncommitted edit from outside that
+// A batch op refuses the same way: an uncommitted edit from outside that
 // already holds the merged content is neither a no-op nor committed
 // (#1535 item 6).
-func TestWriteMerged_UncommittedEditOfTheSameContentIsRefused(t *testing.T) {
+func TestWriteBatchOneOp_UncommittedEditOfTheSameContentIsRefused(t *testing.T) {
 	t.Parallel()
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	const prior = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"60\"\n"
 	const body = "tenants:\n  " + bindTenant + ":\n    mysql_threads_running: \"70\"\n"
-	if _, err := w.Write(context.Background(), bindTenant, "op@example.com", prior); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: bindTenant, Author: "op@example.com", Body: prior}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, bindTenant+".yaml"), []byte(body), 0o644); err != nil {
@@ -476,13 +476,14 @@ func TestWriteMerged_UncommittedEditOfTheSameContentIsRefused(t *testing.T) {
 	v := &recordingValidator{}
 	w.SetValidator(v)
 	head := gitRevParse(t, dir, "HEAD")
-	_, err := w.WriteMerged(context.Background(), bindTenant, "op@example.com",
+	_, err := writeOneMerge(context.Background(), w, bindTenant, "op@example.com",
 		func([]byte) (string, error) { return body, nil })
+
 	assertDirtyRefusal(t, dir, err, v, head, body)
 	// The operator commits the edit: file and HEAD both hold it — a no-op,
 	// nothing asked.
 	gitT(t, dir, "commit", "-q", "-a", "-m", "operator edit")
-	if _, err := w.WriteMerged(context.Background(), bindTenant, "op@example.com",
+	if _, err := writeOneMerge(context.Background(), w, bindTenant, "op@example.com",
 		func([]byte) (string, error) { return body, nil }); err != nil || len(v.calls) != 0 {
 		t.Errorf("unchanged merge: err %v, calls %d (want a no-op)", err, len(v.calls))
 	}

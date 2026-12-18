@@ -1,6 +1,6 @@
 package gitops
 
-// Optimistic-concurrency coverage for WriteIfUnchanged: the base-hash check
+// Optimistic-concurrency coverage for Put's BaseHash: the base-hash check
 // runs under the writer lock, and a failed check must leave the file exactly
 // as it was.
 
@@ -23,7 +23,7 @@ const (
 // path plus the source hash a client would have read back from GET.
 func seedTenant(t *testing.T, w *Writer, dir, tenantID string) (path, hash string) {
 	t.Helper()
-	if _, err := w.Write(context.Background(), tenantID, "op@example.com", preconditionSeed); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: tenantID, Author: "op@example.com", Body: preconditionSeed}); err != nil {
 		t.Fatalf("seed write: %v", err)
 	}
 	path = filepath.Join(dir, tenantID+".yaml")
@@ -34,14 +34,13 @@ func seedTenant(t *testing.T, w *Writer, dir, tenantID string) (path, hash strin
 	return path, cfg.ComputeSourceHash(raw)
 }
 
-func TestWriteIfUnchanged_CurrentBaseWrites(t *testing.T) {
+func TestPutBaseHash_CurrentBaseWrites(t *testing.T) {
 	t.Parallel()
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	path, hash := seedTenant(t, w, dir, "db-a")
 
-	if _, err := w.WriteIfUnchanged(context.Background(), "db-a", "op@example.com",
-		preconditionUpdate, hash); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: hash, RequireBase: true}); err != nil {
 		t.Fatalf("write with the current base hash: %v", err)
 	}
 	got, err := os.ReadFile(path)
@@ -53,15 +52,14 @@ func TestWriteIfUnchanged_CurrentBaseWrites(t *testing.T) {
 	}
 }
 
-func TestWriteIfUnchanged_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
+func TestPutBaseHash_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
 	t.Parallel()
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	path, stale := seedTenant(t, w, dir, "db-a")
 
 	// Somebody else's write lands first; `stale` now describes nothing.
-	if _, err := w.Write(context.Background(), "db-a", "other@example.com",
-		"tenants:\n  db-a:\n    mysql_threads_running: \"90\"\n"); err != nil {
+	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "other@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"90\"\n"}); err != nil {
 		t.Fatalf("competing write: %v", err)
 	}
 	before, err := os.ReadFile(path)
@@ -69,8 +67,8 @@ func TestWriteIfUnchanged_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
 		t.Fatalf("read after competing write: %v", err)
 	}
 
-	_, err = w.WriteIfUnchanged(context.Background(), "db-a", "op@example.com",
-		preconditionUpdate, stale)
+	_, err = w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: stale, RequireBase: true})
+
 	if !errors.Is(err, ErrPrecondition) {
 		t.Fatalf("stale base: err = %v, want ErrPrecondition", err)
 	}
@@ -96,15 +94,15 @@ func TestWriteIfUnchanged_StaleBaseRejectsAndLeavesFileAlone(t *testing.T) {
 	}
 }
 
-// An empty base hash is a caller bug, not "no precondition": WriteIfUnchanged
+// An empty base hash is a caller bug, not "no precondition": Put with RequireBase
 // exists to enforce one, so it must never fall back to an unconditional write.
-func TestWriteIfUnchanged_EmptyBaseIsRejected(t *testing.T) {
+func TestPutBaseHash_EmptyBaseIsRejected(t *testing.T) {
 	t.Parallel()
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 	path, _ := seedTenant(t, w, dir, "db-a")
 
-	_, err := w.WriteIfUnchanged(context.Background(), "db-a", "op@example.com", preconditionUpdate, "")
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "", RequireBase: true})
 	if !errors.Is(err, ErrPrecondition) {
 		t.Fatalf("empty base hash: err = %v, want ErrPrecondition", err)
 	}
@@ -117,15 +115,34 @@ func TestWriteIfUnchanged_EmptyBaseIsRejected(t *testing.T) {
 	}
 }
 
+// PR mode has no base-hash precondition: a PutPR request asking for one is
+// refused before anything runs, never written without it.
+func TestPutPR_RefusesABaseHash(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir() // no repository: the refusal comes before any git
+	w := newTestWriter(dir, dir)
+	for name, req := range map[string]PutRequest{
+		"BaseHash":    {TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "0123456789abcdef"},
+		"RequireBase": {TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, RequireBase: true},
+	} {
+		if res, err := w.PutPR(context.Background(), req); !errors.Is(err, errPRBaseHash) || res != nil {
+			t.Errorf("%s: res %v, err = %v, want errPRBaseHash", name, res, err)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("dir holds %d entries (err %v), want nothing written", len(entries), err)
+	}
+}
+
 // A base hash quoted for a tenant file that is not there is just as stale as an
 // outdated one; Current is empty because there is nothing to hash.
-func TestWriteIfUnchanged_MissingFileReportsEmptyCurrent(t *testing.T) {
+func TestPutBaseHash_MissingFileReportsEmptyCurrent(t *testing.T) {
 	t.Parallel()
 	dir := initRepoWithDefaults(t)
 	w := newTestWriter(dir, dir)
 
-	_, err := w.WriteIfUnchanged(context.Background(), "db-a", "op@example.com",
-		preconditionUpdate, "0123456789abcdef")
+	_, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: preconditionUpdate, BaseHash: "0123456789abcdef", RequireBase: true})
+
 	var pre *PreconditionError
 	if !errors.As(err, &pre) {
 		t.Fatalf("err = %v (%T), want *PreconditionError", err, err)

@@ -11,8 +11,8 @@ package gitops
 // re-write into a permanent 409: retrying sends the same bytes and gets the
 // same answer, and no client action can clear it.
 //
-// WriteMerged's no-op short-circuit already documented and sidestepped this
-// misfire for the merge paths; these tests pin it closed for Write() and for
+// The merge paths (WriteBatch) answer a no-op with their own rule and never
+// reach this check; these tests pin it closed for Put and for
 // the special-file writers, which reach commitFileChange directly.
 
 import (
@@ -52,14 +52,14 @@ func TestWrite_IdenticalBodyIsIdempotentSuccess(t *testing.T) {
 	ctx := context.Background()
 	const body = "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"
 
-	if _, err := w.Write(ctx, "db-a", "op@example.com", body); err != nil {
+	if _, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err != nil {
 		t.Fatalf("first write: %v", err)
 	}
 	headAfterFirst := gitRevParse(t, dir, "HEAD")
 
 	// Same bytes again: nothing to stage, nothing to commit.
 	for i := 2; i <= 3; i++ {
-		if _, err := w.Write(ctx, "db-a", "op@example.com", body); err != nil {
+		if _, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body}); err != nil {
 			t.Fatalf("write #%d with unchanged body: %v (ErrConflict=%v)",
 				i, err, errors.Is(err, ErrConflict))
 		}
@@ -77,8 +77,7 @@ func TestWrite_ExternalCommitStillConflicts(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	ctx := context.Background()
 
-	if _, err := w.Write(ctx, "db-a", "op@example.com",
-		"tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"); err != nil {
+	if _, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"}); err != nil {
 		t.Fatalf("seed write: %v", err)
 	}
 
@@ -101,8 +100,8 @@ git update-ref "$ref" "$new"
 		t.Fatalf("install post-index-change hook: %v", err)
 	}
 
-	_, err := w.Write(ctx, "db-a", "op@example.com",
-		"tenants:\n  db-a:\n    mysql_threads_running: \"75\"\n")
+	_, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"75\"\n"})
+
 	if !errors.Is(err, ErrConflict) {
 		t.Fatalf("changed body over an external commit: err = %v, want ErrConflict", err)
 	}
