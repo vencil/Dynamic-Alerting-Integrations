@@ -156,8 +156,9 @@ class TestOneReadForEveryTenant:
         alone = _World(monkeypatch)
         assert _alone(capsys, cli_argv) == doc["tenants"]
         # Must-fire: alone, each tenant asks its own queries, and each of
-        # the four MariaDB tenants (t0, t1, t2, t5) its own Pods.
-        assert len(alone.queries) > 4 and len(alone.pod_reads()) == 4
+        # the MariaDB tenants its own Pods — t0, t2, t5; t1 is in two
+        # clusters and, without --cluster, gets no Pod check (#4884).
+        assert len(alone.queries) > 4 and len(alone.pod_reads()) == 3
 
     def test_a_batched_read_that_fails_is_asked_per_tenant(
             self, monkeypatch, capsys, cli_argv):
