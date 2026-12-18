@@ -1496,6 +1496,13 @@ def _strip_comments(script: str) -> str:
             elif char in "\"'":
                 quote = char
             elif char == "#" and (not kept or kept[-1].isspace()):
+                # ⛔ Keep the line's terminator. Dropping it joined the next
+                # line onto this one: `echo ok # c` then `printenv CI` read
+                # as one `echo` with arguments, so the command accept-set
+                # never saw `printenv`, and `set +e` on the next line was no
+                # longer at a command boundary.
+                if line.endswith("\n"):
+                    kept.append("\n")
                 break
             kept.append(char)
         out.append("".join(kept))
@@ -1600,6 +1607,38 @@ def _gate_script_problems(script: str, bound: set[str],
 _THEN_EXIT = re.compile(r"[^\s;&|]*[ \t]*(?:;|\n)\s*exit[ \t]+(\d+)[ \t]*(?:;|\n|$)")
 
 
+def _at_top_level(script: str, position: int) -> bool:
+    """Is `position` outside every subshell, command substitution and
+    backquote? An `exit` inside `$( … )` or `( … )` ends only that child
+    process, so the step goes on and can still succeed.
+
+    Counts unquoted and double-quoted `(`/`)` (a `$(` opens inside double
+    quotes too); single quotes hide everything. ⚠️ A `case` pattern's bare
+    `)` drives the count below zero, which is read as NOT top level — the
+    exemption is refused, never granted, when the count is unsure.
+    """
+    depth, quote, backquote = 0, "", False
+    for index, char in enumerate(script[:position]):
+        escaped = index > 0 and script[index - 1] == "\\"
+        if quote == "'":
+            if char == "'":
+                quote = ""
+            continue
+        if escaped:
+            continue
+        if char == "'" and not quote:
+            quote = "'"
+        elif char == '"':
+            quote = "" if quote else '"'
+        elif char == "`":
+            backquote = not backquote
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+    return depth == 0 and not backquote and not quote
+
+
 def _leg_swallow_problems(script: str, label: str) -> list[str]:
     """PURE. Every exit-status swallow in a decision-path step that is not
     a diagnostic on the way to failing.
@@ -1609,12 +1648,15 @@ def _leg_swallow_problems(script: str, label: str) -> list[str]:
     `exit 0`, `exit "$rc"`, an `&&` chain, the `exit` inside a different
     branch — is refused, because the step's status is then whatever the
     commands after the swallow say rather than what the swallowed one did.
+    Both must also sit outside any subshell or command substitution
+    (`_at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child.
     """
     stripped = _strip_comments(script)
     problems = []
     for match in _EXIT_SWALLOW.finditer(stripped):
         follow = _THEN_EXIT.match(stripped, match.end())
-        if follow and 1 <= int(follow.group(1)) <= 255:
+        if (follow and 1 <= int(follow.group(1)) <= 255
+                and _at_top_level(stripped, match.start())):
             continue
         line_no = stripped.count("\n", 0, match.start()) + 1
         line = stripped.splitlines()[line_no - 1].strip()
@@ -2129,6 +2171,19 @@ _LEG_SWALLOW_SAMPLES = (
     ("set -euo pipefail\n", False, "turns errexit ON"),
     ("set +o pipefail\n", False, "not errexit"),
     ("echo set +e\n", False, "an argument, not a `set` command"),
+    # A comment must not join two lines into one command.
+    ("echo setup # why\nset +e\nfalse\n", True, "`set` after a commented line"),
+    ("false || true # why\nexit 1\n", False, "comment right before the exit"),
+    # An `exit` that only leaves a child process is no verdict.
+    ('echo "$(false || true\nexit 1\n)"\necho done\n', True,
+     "exit inside command substitution"),
+    ("(false || true\nexit 1)\necho done\n", True, "exit inside a subshell"),
+    ("x=`false || true\nexit 1`\n", True, "exit inside backquotes"),
+    ("case $a in\n  b) false || true\n  exit 1;;\nesac\n", True,
+     "unsure nesting refuses (case pattern)"),
+    ("if x; then\n  cat log || true\n  exit 1\nfi\n", False,
+     "an `if` branch is the same shell"),
+    ("echo '(' ; cat log || true\nexit 1\n", False, "quoted paren ignored"),
 )
 
 
@@ -2832,6 +2887,8 @@ def test_the_environment_differential_can_actually_fail(tmp_path: Path) -> None:
 # (script, must the script-level checks reject it?) — the enumeration layers
 # that four consecutive rounds of review each defeated, each with an input.
 _SCRIPT_SAMPLES = (
+    ('echo ok # why\nif printenv CI; then exit 0; fi\n', True,
+     "a comment must not hide the next line's command"),
     ('if [ -v CI ]; then exit 0; fi\n', True, "test operator reads env"),
     ('if [ -d /home/runner/work ]; then exit 0; fi\n', True, "file test"),
     ('if [ "${0#/home/runner}" != "$0" ]; then exit 0; fi\n', True, "$0"),
