@@ -405,6 +405,22 @@ def _copy_pins(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.mark.parametrize("exc", [
+    __import__("http.client").client.BadStatusLine("SSH-2.0-not-http"),
+    ConnectionResetError("reset"),
+    UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad"),
+])
+def test_a_failed_sums_fetch_is_a_fixup_error_not_a_traceback(monkeypatch, exc):
+    """A reply that is not HTTP fails like a failed connection (#3519)."""
+    import urllib.request
+
+    def boom(*_a, **_k):
+        raise exc
+    monkeypatch.setattr(urllib.request, "urlopen", boom)
+    with pytest.raises(fx.FixupError, match="cannot read https://"):
+        fx.fetch_sha256sums("9.9.9")
+
+
 def test_a_bump_rewrites_every_pin_from_the_deployed_release(tmp_path):
     repo = _copy_pins(tmp_path)
     asked = []

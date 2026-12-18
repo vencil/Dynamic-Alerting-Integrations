@@ -64,6 +64,7 @@ sys.path.insert(0, os.path.dirname(_THIS_DIR))
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
+from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text  # noqa: E402
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     check_repo_artifact, exit_on_output_write_error, is_special_file, write_repo_artifact,
     write_repo_artifacts)
@@ -177,8 +178,8 @@ def fetch_sha256sums(version: str) -> dict[str, str]:
     try:
         with urllib.request.urlopen(url, timeout=_SUMS_TIMEOUT_S) as resp:  # nosec B310  # https-only, enforced above
             text = resp.read().decode("utf-8")
-    except (OSError, ValueError) as exc:
-        raise FixupError(f"cannot read {url}: {exc}") from exc
+    except TRANSPORT_ERRORS as exc:  # #3519: a reply that is not HTTP too
+        raise FixupError(f"cannot read {url}: {transport_error_text(exc, with_type=True)}") from exc
     return parse_sha256sums(text, version)
 
 
