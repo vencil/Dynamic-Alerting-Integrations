@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import render_base_file  # noqa: E402
 _BASELINE = render_base_file("tenant-api")
 _TOMBSTONE = "hostPath"
-pytestmark = pytest.mark.usefixtures("needs_helm")
+pytestmark = pytest.mark.needs_helm
 
 
 def _render(*args: str) -> subprocess.CompletedProcess:

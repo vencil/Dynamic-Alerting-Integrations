@@ -40,7 +40,7 @@ _DERIVE_RE = re.compile(
     r"\.Values\.image\.tag\s*\|\s*default\s*\(printf\s+\"v%s\"\s+\.Chart\.AppVersion\)"
 )
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

@@ -17,14 +17,12 @@ import yaml
 #: findings: their functions run as judges (`judging_run`, #3206).
 pytestmark = pytest.mark.usefixtures("judging_run")
 
-_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from generate_alertmanager_routes import (  # noqa: E402
     _parse_config_files,
     load_tenant_tree,
     generate_routes,
     check_domain_policies,
-    merge_routing_with_defaults,
 )
 from explain_route import (  # noqa: E402
     explain_tenant_routing,

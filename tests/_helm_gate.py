@@ -13,8 +13,9 @@ have helm, and there the skip must turn into a failure:
 
 Each guard asks ``helm_required()`` and asserts helm is there when it returns a
 reason. A test that only needs helm to run uses ``skip_or_fail_without_helm()``
-(or the ``needs_helm`` fixture in tests/conftest.py, for a mark): it skips where
-a skip is acceptable and fails where it is not, so a bare
+(or ``@pytest.mark.needs_helm``, which tests/conftest.py reads before any
+fixture of the test is set up): it skips where a skip is acceptable and fails
+where it is not, so a bare
 ``skipif(shutil.which("helm") is None)`` is never the gate.
 """
 from __future__ import annotations

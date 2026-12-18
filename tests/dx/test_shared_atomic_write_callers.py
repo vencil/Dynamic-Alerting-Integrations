@@ -244,7 +244,7 @@ CALLERS: dict[str, Caller] = {
         "gen_am_duration_json", "scripts/tools/dx/gen_am_duration_json.py:137",
         None, _setup_schema_json),
     "test_infra_table": Caller(
-        "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:125",
+        "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:144",
         None, _setup_test_infra_table),
     "rule_pack_readme": Caller(
         "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:361",

@@ -32,12 +32,10 @@ from __future__ import annotations
 
 import contextlib
 import io
-import os
 import pathlib
 
 import pytest
 
-REPO = pathlib.Path(__file__).resolve().parents[2]
 
 import diagnose  # noqa: E402
 import validate_config as vc  # noqa: E402

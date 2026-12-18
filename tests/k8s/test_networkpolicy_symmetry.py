@@ -319,7 +319,7 @@ class TestNetworkPolicySymmetry:
                 f"{key} now resolves to a raw workload under k8s/ — delete it from "
                 "_HELM_RESIDENT_DESTINATIONS so the raw symmetry test covers it")
 
-    @pytest.mark.usefixtures("needs_helm")
+    @pytest.mark.needs_helm
     def test_helm_resident_destinations_are_symmetric(self):
         policies, workloads = _load()
         edges = _edges_by_key(policies, workloads)

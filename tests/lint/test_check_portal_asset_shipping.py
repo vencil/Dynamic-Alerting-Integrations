@@ -23,7 +23,6 @@ from pathlib import Path
 
 import pytest
 
-_REPO = Path(__file__).resolve().parents[2]
 
 import check_portal_asset_shipping as gate  # noqa: E402
 

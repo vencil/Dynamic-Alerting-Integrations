@@ -19,7 +19,6 @@ from pathlib import Path
 
 import pytest
 
-_REPO = Path(__file__).resolve().parents[2]
 
 import gen_adr_checks as gen  # noqa: E402
 

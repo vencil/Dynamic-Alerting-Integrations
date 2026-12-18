@@ -29,7 +29,7 @@ _CHART = "helm/federation-gateway"
 _LUA = "helm/federation-gateway/files/inflight_limit.lua"
 _FILTER = "envoy.filters.http.lua.inflight"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

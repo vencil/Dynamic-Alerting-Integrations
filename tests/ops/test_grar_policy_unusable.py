@@ -42,7 +42,6 @@ import pytest
 #: findings: their functions run as judges (`judging_run`, #3206).
 pytestmark = pytest.mark.usefixtures("judging_run")
 
-REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib_constants import RECEIVER_TYPES  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402

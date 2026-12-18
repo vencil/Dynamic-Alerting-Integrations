@@ -252,7 +252,7 @@ def test_no_da_crdecode_is_exit_2_not_a_pyyaml_reading(tmp_path: Path) -> None:
 
 # ── scope `rendered` (#1040): what a chart's defaults run ────────────────────
 _REPO = SCRIPT.parents[2]
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 def _run(*args: str) -> subprocess.CompletedProcess:

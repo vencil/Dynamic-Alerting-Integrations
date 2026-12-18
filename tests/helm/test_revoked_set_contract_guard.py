@@ -39,7 +39,7 @@ _HELPERS = "helm/federation-gateway/templates/_helpers.tpl"
 _VALUES = "helm/federation-gateway/values.yaml"
 _LUA = "helm/federation-gateway/files/revoked_check.lua"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

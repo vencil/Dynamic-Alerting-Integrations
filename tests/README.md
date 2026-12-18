@@ -96,10 +96,12 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 
 ## Test marker 速查
 
-marker 的權威清單是 `pyproject.toml` 的 `[tool.pytest.ini_options] markers`；常用的只有一個：
+marker 的權威清單是 `pyproject.toml` 的 `[tool.pytest.ini_options] markers`，且開了 `--strict-markers`：沒登記的 marker（含拼錯）是收集錯誤。常用的兩個：
 
 ```python
 pytestmark = pytest.mark.slow   # PR 的 Python Tests 跳過、nightly 跑、make test 全跑
+
+@pytest.mark.needs_helm         # 沒 helm 時 skip；CI／remote session 下改為失敗
 ```
 
 ## 排錯起手式

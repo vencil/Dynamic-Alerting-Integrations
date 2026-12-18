@@ -5,11 +5,9 @@ cannot read is refused whole, never partly used.
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
 
 import _lib_parse_tree as lpt  # noqa: E402
 

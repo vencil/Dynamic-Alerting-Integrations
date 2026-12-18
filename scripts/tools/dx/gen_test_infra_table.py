@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """Generate the test-helper table of docs/internal/test-map.md from the helpers' docstrings.
 
-The Python test helpers (``tests/_*.py``, ``tests/shared/_*.py``) say what they
-are for in their module docstring. The table in test-map.md that tells a test
-author which helper to reach for is derived from those docstrings — the first
-paragraph, cut to its first sentence when long — so a helper that exists is
-listed, and a listed helper exists. The table sits between two markers; the
-rest of the page is written by hand.
+The Python test helpers — the git-tracked ``_*.py`` files directly in
+``tests/`` and ``tests/shared/`` — say what they are for in their module
+docstring. The table in test-map.md that tells a test author which helper to
+reach for is derived from those docstrings (the first paragraph, cut to its
+first sentence when long), so every helper in those two directories is listed
+and every listed one is there. Helpers elsewhere (``tests/<dir>/_*.py`` beyond
+these two) are not in scope. Untracked files are not read: a scratch
+``tests/_x.py`` with no docstring must not turn the check red. The table sits
+between two markers; the rest of the page is written by hand.
 
     python gen_test_infra_table.py            # rewrite the table
     python gen_test_infra_table.py --check    # exit 1 if the committed table drifted
 
 Exit codes: 0 wrote / in-sync · 1 drift (--check) · 2 caller error (a helper
-without a docstring or that does not parse, the page or its markers missing).
+without a docstring or that does not parse, the page or its markers missing,
+the tree is not a git work tree of its own or ``git ls-files`` fails).
 """
 from __future__ import annotations
 
 import ast
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -27,7 +32,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 # reconfigured at import time, before argparse prints --help.
 sys.path.insert(0, os.path.dirname(_THIS_DIR))
 import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat)
-from _lib_compat import require_project_root  # noqa: E402
+from _lib_compat import require_git_project_root  # noqa: E402
 from _lib_output import OutputWriteError, write_repo_artifacts  # noqa: E402
 
 DOC_REL = "docs/internal/test-map.md"
@@ -45,15 +50,29 @@ _SENTENCE_END = re.compile(r"(?<=\.)\s|(?<=。)|:\s|：")
 
 
 def _repo_root() -> Path:
-    """This tree's root, never an enclosing project's."""
-    return require_project_root(_THIS_DIR)
+    """This tree's root, never an enclosing project's — checked to be the root
+    git answers for, since ``helper_files`` asks git (#2852)."""
+    return require_git_project_root(_THIS_DIR)
 
 
 def helper_files(repo: Path) -> "list[Path]":
-    """Every ``_*.py`` directly under HELPER_DIRS, in path order."""
+    """Every git-tracked ``_*.py`` directly under HELPER_DIRS that is on disk,
+    in path order. Raises ValueError when git cannot list them."""
+    try:
+        proc = subprocess.run(["git", "ls-files", "-z", "--", *HELPER_DIRS], cwd=str(repo),
+                              capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValueError(f"git ls-files could not run in {repo}: {exc}") from exc
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ValueError(f"git ls-files failed in {repo}: {err[-1] if err else proc.returncode}")
     out: list[Path] = []
-    for rel in HELPER_DIRS:
-        out.extend(p for p in (repo / rel).glob("_*.py") if p.is_file())
+    for rel in proc.stdout.decode("utf-8").split("\0"):
+        parent, _, name = rel.rpartition("/")
+        if parent in HELPER_DIRS and name.startswith("_") and name.endswith(".py"):
+            path = repo / rel
+            if path.is_file():
+                out.append(path)
     return sorted(out, key=lambda p: p.relative_to(repo).as_posix())
 
 

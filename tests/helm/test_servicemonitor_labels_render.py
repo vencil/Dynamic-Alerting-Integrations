@@ -25,7 +25,7 @@ from _render_baseline import baseline_args
 
 _CHART = "helm/threshold-exporter"
 _BASE = {"app": "threshold-exporter", "app.kubernetes.io/part-of": "dynamic-alerting"}
-pytestmark = pytest.mark.usefixtures("needs_helm")
+pytestmark = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

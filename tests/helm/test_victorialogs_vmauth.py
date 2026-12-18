@@ -31,7 +31,7 @@ import pytest
 import yaml
 
 CHART = Path(__file__).resolve().parents[2] / "helm" / "victorialogs"
-pytestmark = pytest.mark.usefixtures("needs_helm")
+pytestmark = pytest.mark.needs_helm
 
 TWO_CONSUMERS = ('auth.consumers=[{"name":"vector","paths":["/insert/.*"],'
                  '"from":{"namespace":"vector"}},'

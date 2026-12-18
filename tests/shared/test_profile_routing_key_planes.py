@@ -21,7 +21,6 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 import _lib_tenant_values as tv  # noqa: E402
 from _grar_parse import load_tenant_tree  # noqa: E402
 

@@ -10,7 +10,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 import check_git_only_first_party_pins as gate  # noqa: E402
 from check_chart_pull_surface import GIT_ONLY  # noqa: E402
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 RELEASED = {"tenant-api/v2.9.8", "tools/v2.9.0"}
 

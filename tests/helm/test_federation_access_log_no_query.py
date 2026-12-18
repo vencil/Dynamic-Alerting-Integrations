@@ -23,7 +23,7 @@ _CHART = "helm/federation-gateway"
 _ENVOY_FILE = "helm/federation-gateway/files/envoy.yaml"
 _FORMATTER = "envoy.formatter.req_without_query"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

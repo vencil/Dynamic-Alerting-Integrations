@@ -24,7 +24,7 @@ GATEWAY = REPO / "helm" / "federation-gateway"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import render_base_file  # noqa: E402
 BASELINE = render_base_file("victorialogs")
-pytestmark = pytest.mark.usefixtures("needs_helm")
+pytestmark = pytest.mark.needs_helm
 
 
 def _helm(chart: Path, *args: str, ns: str = "monitoring") -> subprocess.CompletedProcess:

@@ -23,7 +23,7 @@ from _render_baseline import baseline_args
 _CHART = "helm/tenant-api"
 _TEMPLATE = "helm/tenant-api/templates/deployment.yaml"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 _GUARD_RE = re.compile(r"if\s+gt\s+\(int\s+\.Values\.replicaCount\)\s+1")
 _FAIL_RE = re.compile(r"\bfail\b")

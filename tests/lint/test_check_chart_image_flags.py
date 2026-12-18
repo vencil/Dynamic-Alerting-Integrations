@@ -189,7 +189,7 @@ def test_the_gate_reads_the_flags_the_exporter_actually_has(tmp_path: Path) -> N
     assert gate.registered_flags(texts) == actual
 
 
-@pytest.mark.usefixtures("needs_helm")
+@pytest.mark.needs_helm
 def test_the_default_render_of_this_chart_passes_the_decode_flag(da_crdecode_env) -> None:
     """The input the cases above stand in for: this chart's default render
     runs the exporter container with -config-decode-dir."""

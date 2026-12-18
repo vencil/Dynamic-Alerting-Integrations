@@ -34,7 +34,7 @@ _CHART = "helm/federation-gateway"
 _LUA = "helm/federation-gateway/files/revoked_check.lua"
 _MODES = ("keep", "deny", "allow")
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

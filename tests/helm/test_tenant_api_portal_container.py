@@ -23,7 +23,7 @@ import yaml
 from _render_baseline import baseline_args
 
 _CHART = "helm/tenant-api"
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 #: Directives that hand a request to something else, and the njs module.
 _FORWARDING = re.compile(r"\b(?:proxy|fastcgi|uwsgi|scgi|grpc|memcached)_pass\b|\bjs_\w+|\bload_module\b|\bperl\b")

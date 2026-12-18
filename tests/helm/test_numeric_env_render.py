@@ -29,7 +29,7 @@ import yaml
 _CHART = "helm/tenant-api"
 _REPO_ROOT = Path(__file__).parent.parent.parent
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import baseline_args  # noqa: E402

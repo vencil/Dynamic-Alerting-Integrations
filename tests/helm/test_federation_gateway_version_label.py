@@ -19,7 +19,7 @@ import yaml
 _CHART = "helm/federation-gateway"
 _LABEL = "app.kubernetes.io/version"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="module")

@@ -2,15 +2,10 @@
 """Tests for alert_correlate.py — 告警關聯分析引擎。"""
 
 import json
-import os
 import sys
 import time
 
 import pytest
-
-# ---------------------------------------------------------------------------
-TESTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-REPO_ROOT = os.path.dirname(TESTS_DIR)
 
 import alert_correlate as ac  # noqa: E402
 from _lib_exitcodes import emit_result, encode_json  # noqa: E402  (#3216: run()'s step, its encoder)

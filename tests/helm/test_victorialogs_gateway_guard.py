@@ -33,7 +33,7 @@ _CHART = "helm/federation-gateway"
 _ENVOY_FILE = "helm/federation-gateway/files/envoy.yaml"
 _HELPERS = "helm/federation-gateway/templates/_helpers.tpl"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 # The catch-all 403 body — the one-line fingerprint of the default-deny route.
 _CATCHALL_403 = "endpoint not permitted for tenant log query"

@@ -27,7 +27,7 @@ import yaml
 from _render_baseline import baseline_args
 
 _CHARTS = ["helm/tenant-api"]
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")

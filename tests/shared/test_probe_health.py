@@ -7,14 +7,9 @@ scheme 驗證帶進探活路徑，本檔釘住這條新防線 + 雙態回傳契�
 """
 from __future__ import annotations
 
-import os
 from unittest.mock import MagicMock, patch
 
-# ── sys.path: tools subdirs (mirrors conftest.py) ──────────────────
-_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__))))
-
-import _lib_prometheus as lp  # noqa: E402
+import _lib_prometheus as lp
 
 
 def _mock_resp(body: bytes = b"OK") -> MagicMock:

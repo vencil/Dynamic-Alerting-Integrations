@@ -63,7 +63,7 @@ GRAFANA_PLUGIN = "victoriametrics-logs-datasource"
 SECRET = "vl-consumer-secret"
 PASSWORD = "0123456789abcdef"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 def _load(path: Path) -> dict:
@@ -448,7 +448,7 @@ def test_without_a_secret_no_credential_is_rendered(chart: str, sets: list[str])
             assert "local VL_AUTH_FILE = nil" in data["revoked_check.lua"]
 
 
-@pytest.mark.usefixtures("needs_helm")
+@pytest.mark.needs_helm
 def test_gateway_refuses_a_secret_outside_victorialogs_mode() -> None:
     out = subprocess.run(["helm", "template", "t", str(HELM / "federation-gateway"),
                           "--set", f"victorialogs.auth.existingSecret={SECRET}"],

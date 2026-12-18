@@ -22,7 +22,7 @@ import yaml
 from _render_baseline import baseline_args
 
 _REPO = Path(__file__).resolve().parents[2]
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 def _render(chart: str, *args: str) -> subprocess.CompletedProcess:

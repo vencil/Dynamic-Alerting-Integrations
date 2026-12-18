@@ -8,7 +8,6 @@ import tempfile
 import pytest
 import yaml
 
-_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from explain_route import (  # noqa: E402
     explain_tenant_routing,
@@ -17,7 +16,7 @@ from explain_route import (  # noqa: E402
     format_profile_expansion,
 )
 from generate_alertmanager_routes import _parse_config_files  # noqa: E402
-from _lib_exitcodes import EXIT_CALLER_ERROR, emit_result  # noqa: E402
+from _lib_exitcodes import emit_result  # noqa: E402
 from explain_route import main as _er_main  # noqa: E402
 
 

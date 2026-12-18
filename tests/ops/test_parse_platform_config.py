@@ -5,7 +5,6 @@ verifying each branch and edge case of the refactored monolith.
 """
 from __future__ import annotations
 
-import os
 
 import pytest
 
@@ -13,7 +12,6 @@ import pytest
 #: findings: their functions run as judges (`judging_run`, #3206).
 pytestmark = pytest.mark.usefixtures("judging_run")
 
-_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from generate_alertmanager_routes import (  # noqa: E402
     _parse_platform_config,

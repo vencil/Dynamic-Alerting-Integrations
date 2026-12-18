@@ -274,7 +274,7 @@ class TestClaimDeclaration:
             for h, c in [("X-Forwarded-Email", "email"), ("X-Forwarded-Groups", "groups"),
                          ("X-Auth-Request-Org", "org"), ("X-R", "region")]]
 
-    @pytest.mark.usefixtures("needs_helm")
+    @pytest.mark.needs_helm
     def test_same_headers_as_the_chart_renders(self, tmp):
         """The file the check writes injects what the chart's oauth2-proxy
         config injects for the same values (_helpers.tpl)."""

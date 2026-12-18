@@ -17,7 +17,7 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 from check_chart_package_contents import DECLARED_SUBTREES, check_archive  # noqa: E402
 
-pytestmark = pytest.mark.usefixtures("needs_helm")
+pytestmark = pytest.mark.needs_helm
 
 
 @pytest.mark.parametrize("chart", sorted(DECLARED_SUBTREES))

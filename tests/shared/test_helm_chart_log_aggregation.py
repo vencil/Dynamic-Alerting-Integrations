@@ -29,7 +29,7 @@ def repo_root() -> Path:
     return Path(__file__).parent.parent.parent
 
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 # Charts that refuse to render under bare defaults by design get their render

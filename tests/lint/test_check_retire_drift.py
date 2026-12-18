@@ -29,13 +29,11 @@ no go → fail, not skip.
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import pytest
 
-_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 import _lib_tenant_values as tv  # noqa: E402
 import check_retire_drift as crd  # noqa: E402

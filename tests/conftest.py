@@ -581,13 +581,19 @@ def cli_argv(monkeypatch):
     return _set
 
 
-@pytest.fixture
-def needs_helm():
-    """helm on PATH, or a skip — a FAILURE where helm is required (CI with
-    ``VIBE_REQUIRE_HELM=1``, a remote session; tests/_helm_gate.py). Use it as
-    ``pytest.mark.usefixtures("needs_helm")`` instead of a bare skipif."""
-    from _helm_gate import skip_or_fail_without_helm
-    skip_or_fail_without_helm()
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item):
+    """``@pytest.mark.needs_helm``: helm on PATH, or a skip — a FAILURE where
+    helm is required (CI with ``VIBE_REQUIRE_HELM=1``, a remote session;
+    tests/_helm_gate.py). Use it instead of a bare skipif.
+
+    ⛔ A mark read here, not a fixture: this runs before ANY fixture of the
+    test is set up. A function-scope fixture runs after the module- and
+    session-scope ones, so a module-scope ``helm template`` fixture (or the
+    session-scope Go builds) ran first and turned the skip into an ERROR."""
+    if item.get_closest_marker("needs_helm") is not None:
+        from _helm_gate import skip_or_fail_without_helm
+        skip_or_fail_without_helm()
 
 
 @pytest.fixture

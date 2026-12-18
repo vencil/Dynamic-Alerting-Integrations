@@ -767,7 +767,7 @@ def test_an_importer_whose_argv0_is_another_program_gets_no_recorder():
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"),
                     reason="the tool pins CPUs and reads /proc: Linux only")
-@pytest.mark.usefixtures("needs_helm")
+@pytest.mark.needs_helm
 @pytest.mark.usefixtures("da_read_env")
 def test_a_small_tree_is_measured_end_to_end(tmp_path, da_guard_binary):
     """The tool is run by hand, so nothing ran it while the container's
@@ -788,7 +788,7 @@ def test_a_small_tree_is_measured_end_to_end(tmp_path, da_guard_binary):
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"),
                     reason="the tool pins CPUs and reads /proc: Linux only")
-@pytest.mark.usefixtures("needs_helm")
+@pytest.mark.needs_helm
 @pytest.mark.usefixtures("da_read_env")
 def test_a_small_tree_is_measured_against_the_supported_size_criteria(tmp_path, da_guard_binary):
     """`--criteria support` end to end, the weekly workflow's command on a

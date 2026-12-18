@@ -1001,7 +1001,7 @@ def test_captures_port(regex, replacement, ok):
 # So the chart face is pinned HERE, by rendering. `helm` exists in CI (the
 # pytest job installs it via azure/setup-helm precisely so these tests stop
 # silently skipping) and in the dev container; locally it skips.
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 # The helm-service families' specs: the charts their targets come from.
 _HELM_SERVICE_CHARTS = {"helm/threshold-exporter", "helm/vector", "helm/tenant-api",

@@ -23,7 +23,6 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 import _init_confd_tree  # noqa: E402
 import _init_pins  # noqa: E402

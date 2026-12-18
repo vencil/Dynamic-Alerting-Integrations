@@ -30,7 +30,7 @@ _VALUES = "helm/federation-gateway/values.yaml"
 _DOC = "docs/integration/tenant-log-query.md"
 _PREFIX = "/select/logsql/"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="module")

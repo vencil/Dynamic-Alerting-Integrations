@@ -25,7 +25,6 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
 
 import _lib_parse_tree as lpt  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402

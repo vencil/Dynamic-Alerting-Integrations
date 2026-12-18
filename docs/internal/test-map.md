@@ -213,9 +213,12 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 ## Test Markers
 
+`pyproject.toml` 的 `addopts` 帶 `--strict-markers`：沒登記的 marker 是收集錯誤，新 marker 先登記在 `[tool.pytest.ini_options].markers`。外掛的 `timeout` 也在那裡登記一次，讓沒裝 pytest-timeout 的輕量 job 仍能收集。
+
 | Marker | 用途 | 選擇執行 |
 |--------|------|---------|
 | `slow` | 慢測試（模組層 `pytestmark`）。CI 的 `Python Tests` 以 `-m "not slow"` 跳過，`nightly-slow-tests.yaml` 只跑這組（advisory），`make test` 全跑 | `pytest -m slow`；清單：`git grep -n "mark.slow" tests/` |
+| `needs_helm` | 需要 helm。沒有 helm 時 skip；`VIBE_REQUIRE_HELM=1` 或 remote session 下改為失敗（`tests/_helm_gate.py`）。⛔ 用 mark 而非 fixture：`tests/conftest.py` 的 `pytest_runtest_setup` 在任何 fixture 之前判定，module／session scope 的 fixture（`helm template`、Go 建置）不會先跑而把 skip 變成 ERROR | 註冊於 `pyproject.toml`；`git grep -n "mark.needs_helm" tests/` 列出全部 |
 | `real_crash_exit_code` | 這支測試釘的是**真正的** crash 結束碼（2，或工具自設的碼），本測試期間移除 `DA_TEST_CRASH_EXIT_CODE`（見下） | 註冊於 `pyproject.toml`、由 `tests/conftest.py` 執行；`grep -rn real_crash_exit_code tests/` 列出全部 |
 
 ### crash 在測試下不是 rc 2（#3092）

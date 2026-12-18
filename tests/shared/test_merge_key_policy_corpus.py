@@ -97,7 +97,6 @@ import random
 import re
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 CORPUS_PATH = Path(__file__).parent / "merge_key_policy_corpus.json"
 SEED = 2677

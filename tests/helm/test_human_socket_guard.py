@@ -39,7 +39,7 @@ _CHART = "helm/tenant-api"
 _VALUES = "helm/tenant-api/values.yaml"
 _DEPLOYMENT = "helm/tenant-api/templates/deployment.yaml"
 
-_needs_helm = pytest.mark.usefixtures("needs_helm")
+_needs_helm = pytest.mark.needs_helm
 
 
 @pytest.fixture(scope="session")
