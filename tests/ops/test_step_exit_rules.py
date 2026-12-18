@@ -138,6 +138,13 @@ def test_no_comment_reading_hides_a_swallow_or_a_command() -> None:
     assert "printenv" not in rules.strip_comments("true # printenv CI\n")
 
 
+def test_the_exit_lookahead_does_not_backtrack() -> None:
+    """CodeQL (#4952): overlapping repeated alternatives in `THEN_EXIT` were
+    exponential on `;` + many `\\t#\\n`. Linear now: a long run must still
+    answer, and say no (no `exit` at the end)."""
+    assert rules.THEN_EXIT.match(";" + "\t#\n" * 20000 + "echo") is None
+
+
 def test_a_composite_action_step_is_followed(tmp_path: Path,
                                             monkeypatch: pytest.MonkeyPatch) -> None:
     """`run_steps` must see a swallow one file away, and refuse a dangling path."""

@@ -181,8 +181,12 @@ def lex(script: str) -> tuple[str, list[int]]:
 # a comment, one separator, blank or comment lines, then `exit N`. It reads
 # raw text (`views`), so comments are skipped here; skipping one wrongly can
 # only grant the exemption to a swallow that `views` saw in the first place.
+# ⛔ The two repeated alternatives must not overlap: `\s*#…\n | \s` both took
+# blanks, which CodeQL flagged as exponential backtracking on `;` followed by
+# many `\t#\n` (#4952). `#` cannot start a `\s` match, so each character has
+# one way through.
 THEN_EXIT = re.compile(r"[^\s;&|]*[ \t]*(?:#[^\n]*)?(?:;|\n)"
-                       r"(?:\s*#[^\n]*\n|\s)*exit[ \t]+(\d+)[ \t]*(?:;|\n|$|#)")
+                       r"(?:#[^\n]*\n|\s)*exit[ \t]+(\d+)[ \t]*(?:;|\n|$|#)")
 
 
 def at_top_level(script: str, position: int) -> bool:
