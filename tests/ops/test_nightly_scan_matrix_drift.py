@@ -1974,7 +1974,6 @@ def test_summarizer_waiver_count_equals_a_yaml_parse_of_each_register(tmp_path) 
 # was written for, as Trivy reports it for an image scan (no leading slash).
 # Keyed by register so a new register has to be argued here.
 _WAIVER_BINARY = {
-    "components/recipe-preview/.trivyignore.yaml": "usr/local/bin/promtool",
     "components/da-tools/.trivyignore.yaml": "usr/local/bin/amtool",
     # Third-party: the official mariadb image's pre-compiled gosu (#1243). No
     # components/ directory exists for an image we do not build, so the

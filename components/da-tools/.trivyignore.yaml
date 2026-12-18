@@ -9,12 +9,47 @@
 # with `paths:` to usr/local/bin/amtool, so the same CVE in any other binary
 # still fails the gate.
 #
-# EVIDENCE and GOVERNANCE rules are the ones written in
-# components/recipe-preview/.trivyignore.yaml (two independent kinds of
-# evidence, weakest justification the evidence supports, no pre-emptive
-# entries, re-validate when the pin moves or an entry expires) — they are not
-# repeated here. Required fields are enforced by
-# tests/ops/test_nightly_scan_matrix_drift.py.
+# EVIDENCE: two independent kinds — (1) govulncheck binary mode against the
+# ACTUAL bundled binary, committed alongside as OpenVEX; (2) symbol presence in
+# the same binary, when (1) has no rule to match: 0 hits of the vulnerable
+# package path == the linker dead-code-eliminated it; a non-zero count is a
+# positive result and FORBIDS a `vulnerable_code_not_present` claim. Both
+# commands for this image are below. These rules are the canonical copy: the
+# mariadb register (.github/trivy-waivers/mariadb/) points here. They lived in
+# components/recipe-preview/.trivyignore.yaml until #4702 removed that register.
+#
+# ⛔ govulncheck SILENCE IS NOT EVIDENCE. It only reports what the Go
+# vulnerability database carries. An advisory the DB has not yet ingested
+# produces a clean run that proves NOTHING. Never cite a green govulncheck for
+# an ID that is absent from the DB.
+#
+# GOVERNANCE: per-ID. Required fields and allowed `justification:` values are
+# enforced in tests/ops/test_nightly_scan_matrix_drift.py; of the OpenVEX
+# justifications, always use the WEAKEST one the evidence supports
+# (`vulnerable_code_not_present` > `vulnerable_code_not_in_execute_path` >
+# `risk_accepted`). Re-validate whenever the pinned binary changes or an entry
+# expires. Consumed via the workflows' `trivyignores:` input. The hard gate
+# (exit-code 1) is unchanged — only these entries are waived.
+#
+# ⏰ WATCH — findings arrive here with no change on our side: the vuln DB keeps
+# matching new advisories against upstream's dependencies inside the bundled
+# binary. The first lever is a re-pin of the bundled binary. govulncheck and
+# Trivy match advisories differently, so a clean run of one says nothing about
+# the other.
+# Do not add waiver entries for findings the gate does not actually see:
+# pre-emptive waivers are how a governed register rots into a blanket mute.
+#
+# WHY NOT a repo-local OpenVEX file + `trivy --vex` (which is what the Trivy
+# project itself does for its own unreachable grpc findings): `--vex` is still
+# flagged [EXPERIMENTAL] by Trivy, and `aquasecurity/trivy-action` exposes no
+# `vex` input (only `trivyignores`) — putting an experimental flag on the path
+# that BLOCKS releases is the wrong trade. Revisit when `--vex` graduates or
+# the action gains the input; the justification vocabulary is already aligned
+# so the migration is mechanical.
+
+# Empty since promtool 3.17.0 (#4702): CVE-2026-78661, the only entry, was
+# cleared by the re-pin (x/net v0.63.0 >= the fixed v0.62.0), its own stated
+# lever. Trivy 0.74.0 on the 3.17.0 binary reports no x/net/html finding.
 #
 # Evidence (1), govulncheck binary mode against the pinned binary, is committed
 # alongside as ./amtool.openvex.json. Regenerate after any Alertmanager re-pin:

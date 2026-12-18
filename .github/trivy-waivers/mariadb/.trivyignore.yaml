@@ -17,7 +17,7 @@
 # auto-closed, all-clean issue body carries no details; scripts/ops/summarize_trivy_cve.sh).
 #
 # EVIDENCE and GOVERNANCE rules are the ones written in
-# components/recipe-preview/.trivyignore.yaml (two independent kinds of
+# components/da-tools/.trivyignore.yaml (two independent kinds of
 # evidence, weakest justification the evidence supports, no pre-emptive
 # entries, re-validate when the pin moves or an entry expires) — they are not
 # repeated here.

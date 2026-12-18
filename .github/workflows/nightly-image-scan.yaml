@@ -199,7 +199,7 @@ jobs:
           # the file → they still surface here (early warning preserved). da-tools
           # carries its own register for the bundled amtool, same rules. Empty →
           # no-op for every other self-built image.
-          trivyignores: ${{ matrix.name == 'recipe-preview' && 'components/recipe-preview/.trivyignore.yaml' || matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
+          trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
 
       # Shared fail-loud summarizer → emits frag-<name>.txt for the report job.
       # Same script as the scan-thirdparty job (one implementation, not two).
@@ -207,7 +207,7 @@ jobs:
         env:
           # Same expression as the Trivy step's `trivyignores:` (equality pinned
           # by the drift guard), so the report names what was waived.
-          TRIVY_WAIVER_REGISTER: ${{ matrix.name == 'recipe-preview' && 'components/recipe-preview/.trivyignore.yaml' || matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
+          TRIVY_WAIVER_REGISTER: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
         run: bash scripts/ops/summarize_trivy_cve.sh '${{ matrix.name }}'
 
       # Artifact prefixed `sb-` so the report buckets self-built apart from
