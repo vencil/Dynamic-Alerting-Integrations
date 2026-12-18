@@ -142,7 +142,7 @@ func TestTreePrior_SameStatRewriteAfterWriteIsSeen(t *testing.T) {
 	}
 	wantLocated(t, after, "ss-bbbb", "ss-host.yaml")
 	wantLocated(t, after, "ss-aaaa", "")
-	if err := w.ensureNotDeclaredElsewhere("ss-bbbb", filepath.Join(dir, "ss-bbbb.yaml")); !errors.Is(err, ErrTenantDeclaredElsewhere) {
+	if err := w.ensureNotDeclaredElsewhere(w.scanTree, "ss-bbbb", filepath.Join(dir, "ss-bbbb.yaml")); !errors.Is(err, ErrTenantDeclaredElsewhere) {
 		t.Errorf("ss-bbbb now lives in ss-host.yaml: err = %v, want ErrTenantDeclaredElsewhere", err)
 	}
 }
@@ -173,7 +173,7 @@ func TestTreePrior_BranchSwitchIsSeen(t *testing.T) {
 	if f := onFeat.Files["sw-other.yaml"]; !f.Reused {
 		t.Errorf("sw-other.yaml was not taken from the prior: the walk was cold")
 	}
-	if err := w.ensureNotDeclaredElsewhere("sw-jjj", filepath.Join(dir, "sw-jjj.yaml")); !errors.Is(err, ErrTenantDeclaredElsewhere) {
+	if err := w.ensureNotDeclaredElsewhere(w.scanTree, "sw-jjj", filepath.Join(dir, "sw-jjj.yaml")); !errors.Is(err, ErrTenantDeclaredElsewhere) {
 		t.Errorf("on feat: err = %v, want ErrTenantDeclaredElsewhere", err)
 	}
 
@@ -181,7 +181,7 @@ func TestTreePrior_BranchSwitchIsSeen(t *testing.T) {
 	back := mustScan(t, w)
 	wantLocated(t, back, "sw-kkk", "sw-host.yaml")
 	wantLocated(t, back, "sw-jjj", "")
-	if err := w.ensureNotDeclaredElsewhere("sw-jjj", filepath.Join(dir, "sw-jjj.yaml")); err != nil {
+	if err := w.ensureNotDeclaredElsewhere(w.scanTree, "sw-jjj", filepath.Join(dir, "sw-jjj.yaml")); err != nil {
 		t.Errorf("back on main: sw-jjj is declared nowhere, err = %v", err)
 	}
 }
@@ -310,7 +310,7 @@ func TestTreePrior_ConcurrentWalks(t *testing.T) {
 				if p, err := s.Locate("cw-stable"); err != nil || filepath.Base(p) != "cw-stable.yaml" {
 					bad.Add(1)
 				}
-				if err := w.ensureNotDeclaredElsewhere("cw-stable", filepath.Join(dir, "cw-stable.yaml")); err != nil {
+				if err := w.ensureNotDeclaredElsewhere(w.scanTree, "cw-stable", filepath.Join(dir, "cw-stable.yaml")); err != nil {
 					bad.Add(1)
 				}
 			}

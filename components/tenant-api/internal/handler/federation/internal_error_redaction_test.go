@@ -15,6 +15,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestGetTenantFederation_UnreadableSubsetNamesNoServerPath(t *testing.T) {
@@ -30,7 +31,7 @@ func TestGetTenantFederation_UnreadableSubsetNamesNoServerPath(t *testing.T) {
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
-		FederationPolicy: fedpolicy.NewDirManager(configDir),
+		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, ""),
 	}
 	w := executeWithRBAC(t, GetTenantFederation(d), fedReq(t, "GET", "/api/v1/tenants/db-a/federation", "id", "db-a", ""))
@@ -60,7 +61,7 @@ func TestPutFederationPolicy_UnreachablePrometheusNamesNoUpstream(t *testing.T) 
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),
 		Writer:             newTestWriter(configDir),
-		FederationPolicy:   fedpolicy.NewDirManager(configDir),
+		FederationPolicy:   fedpolicy.NewManager(testutil.DirStore(configDir)),
 		AdmissionValidator: fedpolicy.NewAdmissionValidator("http://127.0.0.1:1"),
 		RBAC:               newRBACManager(t, platformAdminRBAC),
 	}

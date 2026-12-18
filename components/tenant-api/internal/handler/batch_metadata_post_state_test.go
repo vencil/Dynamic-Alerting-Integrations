@@ -5,7 +5,7 @@ package handler
 // `_profile` (its profile's `_metadata`). `_metadata` itself a batch cannot
 // set (#2859, TestBatchMetadataPatchRefused). The batch write gate therefore authorizes such an op against the metadata
 // the tenant will have once it is written (gateBatchOpPostStateAt), as PUT does
-// for its body (RequireOrgWriteProposed): a production-scoped caller cannot
+// for its body (requireOrgWriteProposedAt): a production-scoped caller cannot
 // move a tenant to dev by batch, in either write mode (ADR-027 §7: the write
 // plane's environments/domains always bind).
 
@@ -68,7 +68,7 @@ func postStateBatchOn(t *testing.T, tree map[string]string, mode WriteMode, ops 
 	}
 	prCalls := 0
 	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, WriteMode: mode}
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		d.PRClient = &mockPlatformClient{providerName: "github",
 			createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
 				prCalls++
@@ -82,14 +82,14 @@ func postStateBatchOn(t *testing.T, tree map[string]string, mode WriteMode, ops 
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("status %d, unmarshal: %v; body: %s", w.Code, err, w.Body.String())
 	}
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		return resp.Results, prCalls > 0
 	}
 	return resp.Results, gitHead(t, dir) != before
 }
 
 func TestBatchRelabelOutOfScopeRefusedUnderEnforce(t *testing.T) {
-	for _, mode := range []WriteMode{WriteModePR, WriteModeDirect} {
+	for _, mode := range []WriteMode{WriteModePRGitHub, WriteModeDirect} {
 		t.Run(string(mode), func(t *testing.T) {
 			results, wrote := postStateBatch(t, mode, `[{"tenant_id":"db-a","patch":{"_profile":"devprof"}}]`)
 			if len(results) != 1 || results[0].Status != "error" ||
@@ -107,12 +107,12 @@ func TestBatchRelabelOutOfScopeRefusedUnderEnforce(t *testing.T) {
 // that sets it is refused up front — 400 naming the field, nothing written —
 // whatever the value would place the tenant in.
 func TestBatchMetadataPatchRefused(t *testing.T) {
-	for _, mode := range []WriteMode{WriteModePR, WriteModeDirect} {
+	for _, mode := range []WriteMode{WriteModePRGitHub, WriteModeDirect} {
 		t.Run(string(mode), func(t *testing.T) {
 			dir := seedGitTree(t, postStateTree())
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: newRBACManager(t, postStateRBAC), WriteMode: mode}
 			prOpened := false
-			if mode == WriteModePR {
+			if mode == WriteModePRGitHub {
 				d.PRClient = &mockPlatformClient{providerName: "github",
 					createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
 						prOpened = true
@@ -139,7 +139,7 @@ func TestBatchMetadataPatchRefused(t *testing.T) {
 func TestBatchInScopeMetadataEditsWritableUnderEnforce(t *testing.T) {
 	tree := postStateTree()
 	tree["db-a.yaml"] = ownProductionMetadata
-	for _, mode := range []WriteMode{WriteModePR, WriteModeDirect} {
+	for _, mode := range []WriteMode{WriteModePRGitHub, WriteModeDirect} {
 		t.Run(string(mode), func(t *testing.T) {
 			results, wrote := postStateBatchOn(t, tree, mode, `[
 				{"tenant_id":"db-a","patch":{"_profile":"prodalt"}},
@@ -222,7 +222,7 @@ func TestBatchPRModeCountsNoFalseScopeDenial(t *testing.T) {
 	mgr := newRBACManager(t, postStateRBAC)
 	audit := &countingScopeAuditor{n: map[string]int{}}
 	mgr.SetScopeAuditor(audit)
-	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, WriteMode: WriteModePR,
+	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, WriteMode: WriteModePRGitHub,
 		PRClient: &mockPlatformClient{providerName: "github"}, PRTracker: &mockPlatformTracker{}}
 	w := postTenantBatch(t, d, `[
 		{"tenant_id":"db-a","patch":{"_profile":"prodalt"}},

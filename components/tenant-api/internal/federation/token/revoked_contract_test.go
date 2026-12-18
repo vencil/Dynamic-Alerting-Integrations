@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -66,33 +65,6 @@ func TestValidTokenID(t *testing.T) {
 	}
 }
 
-// recordStoreImpls is the roster every RecordStore conformance test runs
-// against. A new backend is added HERE — that is the point of the roster.
-//
-// The RecordStore doc states the revoke precondition (#1235 / TRK-349), and a
-// precondition stated on an interface but checked in only one implementation
-// is not a precondition, it is a coincidence. The JSON-file backend writes no
-// gateway-facing revoked set today, which is exactly the reasoning that would
-// let it drift: "it cannot matter here" holds right up until the day the
-// backend is promoted, and then nobody re-derives it. Go ships this pattern
-// in its own standard library (testing/fstest.TestFS) — a conformance suite
-// owned by the interface, not by one implementation.
-func recordStoreImpls() map[string]func(t *testing.T) RecordStore {
-	return map[string]func(t *testing.T) RecordStore{
-		"configmap": func(t *testing.T) RecordStore {
-			st, _ := newFakeConfigMapStore(t)
-			return st
-		},
-		"jsonfile": func(t *testing.T) RecordStore {
-			st, err := newStore(filepath.Join(t.TempDir(), "store.json"))
-			if err != nil {
-				t.Fatalf("newStore: %v", err)
-			}
-			return st
-		},
-	}
-}
-
 // nonConformingTokenIDs are ids that must never reach a store. Kept as
 // STRUCTURAL classes (a byte before, after, or inside a well-formed id, plus
 // a shape that is simply not one) rather than as a list of interesting
@@ -112,55 +84,44 @@ var nonConformingTokenIDs = []string{
 	"not-a-token",
 }
 
-// TestRecordStore_RevokeRejectsNonConformingTokenID pins the write-side
-// guard on EVERY implementation: the legitimate revoke path must refuse an id
-// that would produce a line the two readers could read differently, and must
-// report ErrInvalidTokenID rather than quietly normalising or accepting it.
-func TestRecordStore_RevokeRejectsNonConformingTokenID(t *testing.T) {
+// TestConfigMapStore_RevokeRejectsNonConformingTokenID pins the write-side
+// guard: the legitimate revoke path must refuse an id that would produce a
+// line the two readers could read differently, and must report
+// ErrInvalidTokenID rather than quietly normalising or accepting it.
+func TestConfigMapStore_RevokeRejectsNonConformingTokenID(t *testing.T) {
 	t.Parallel()
-	for name, mk := range recordStoreImpls() {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			st := mk(t)
-			exp := time.Now().Add(time.Hour)
-			for _, id := range nonConformingTokenIDs {
-				found, err := st.revoke(id, exp)
-				if !errors.Is(err, ErrInvalidTokenID) {
-					t.Errorf("revoke(%q) err = %v, want ErrInvalidTokenID", id, err)
-				}
-				if found {
-					t.Errorf("revoke(%q) reported a deletion despite refusing the id", id)
-				}
-			}
-		})
+	st, _ := newFakeConfigMapStore(t)
+	exp := time.Now().Add(time.Hour)
+	for _, id := range nonConformingTokenIDs {
+		found, err := st.revoke(id, exp)
+		if !errors.Is(err, ErrInvalidTokenID) {
+			t.Errorf("revoke(%q) err = %v, want ErrInvalidTokenID", id, err)
+		}
+		if found {
+			t.Errorf("revoke(%q) reported a deletion despite refusing the id", id)
+		}
 	}
 }
 
-// TestRecordStore_RevokeAcceptsConformingTokenID is the other half: the guard
-// must not have been tightened into something that rejects real ids. Without
-// it, `return false, ErrInvalidTokenID` unconditionally would pass the test
-// above.
-func TestRecordStore_RevokeAcceptsConformingTokenID(t *testing.T) {
+// TestConfigMapStore_RevokeAcceptsConformingTokenID is the other half: the
+// guard must not have been tightened into something that rejects real ids.
+// Without it, `return false, ErrInvalidTokenID` unconditionally would pass the
+// test above.
+func TestConfigMapStore_RevokeAcceptsConformingTokenID(t *testing.T) {
 	t.Parallel()
-	for name, mk := range recordStoreImpls() {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			st := mk(t)
-			id, err := newTokenID()
-			if err != nil {
-				t.Fatalf("newTokenID: %v", err)
-			}
-			// Not present, so `found` is false — but the call must SUCCEED.
-			if _, err := st.revoke(id, time.Now().Add(time.Hour)); err != nil {
-				t.Errorf("revoke(%q) on a freshly generated id: %v", id, err)
-			}
-		})
+	st, _ := newFakeConfigMapStore(t)
+	id, err := newTokenID()
+	if err != nil {
+		t.Fatalf("newTokenID: %v", err)
+	}
+	// Not present, so `found` is false — but the call must SUCCEED.
+	if _, err := st.revoke(id, time.Now().Add(time.Hour)); err != nil {
+		t.Errorf("revoke(%q) on a freshly generated id: %v", id, err)
 	}
 }
 
-// TestConfigMapStore_RefusedRevokeWritesNothing is ConfigMap-specific: only
-// that backend derives revoked.txt, so only there can a refused write leave a
-// trace in the gateway-facing artifact.
+// TestConfigMapStore_RefusedRevokeWritesNothing: a refused write must leave no
+// trace in revoked.txt, the gateway-facing artifact.
 func TestConfigMapStore_RefusedRevokeWritesNothing(t *testing.T) {
 	t.Parallel()
 	st, client := newFakeConfigMapStore(t)
@@ -211,11 +172,10 @@ func TestConfigMapStore_LoadKeepsContractViolatingEntry(t *testing.T) {
 		Data:       map[string]string{cmKeyStore: string(seeded)},
 	}
 	var client kubernetes.Interface = fake.NewSimpleClientset(cm)
-	rs, err := NewConfigMapStore(client, testCMNamespace, testCMName)
+	st, err := NewConfigMapStore(client, testCMNamespace, testCMName)
 	if err != nil {
 		t.Fatalf("NewConfigMapStore: %v", err)
 	}
-	st := rs.(*configMapStore)
 	var logBuf bytes.Buffer
 	st.logger = slog.New(slog.NewJSONHandler(&logBuf, nil))
 

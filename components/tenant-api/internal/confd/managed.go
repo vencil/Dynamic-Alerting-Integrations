@@ -121,18 +121,6 @@ func TenantFileManagementParsed(data []byte, stem string, parsed cfg.ThresholdCo
 	return strayTopLevelVerdict(declaredVerdict(ids, stem), stray)
 }
 
-// shapeVerdict is TenantFileManagement without the exporter's set: the
-// verdict of the node walk alone. Only the differential test calls it — it is
-// what that test holds against cfg.ParseTenantFile, which the union in
-// TenantFileManagement would otherwise make agree by construction.
-func shapeVerdict(data []byte, stem string) string {
-	ids, reason, stray := walkDeclaredIDs(data)
-	if reason != "" {
-		return reason
-	}
-	return strayTopLevelVerdict(declaredVerdict(ids, stem), stray)
-}
-
 // strayTopLevelVerdict is verdict, or GitManagedNotTenantDocument when the
 // file is otherwise API-shaped but its root holds a key other than
 // `tenants` (#3504). Applied last, so every other reason keeps precedence.

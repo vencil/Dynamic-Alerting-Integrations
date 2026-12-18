@@ -25,12 +25,12 @@ import (
 
 func TestMiddleware_MissingEmail(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	// No X-Forwarded-Email header
@@ -46,13 +46,13 @@ func TestMiddleware_MissingEmail(t *testing.T) {
 // authenticated read is refused with 403, and the handler never runs.
 func TestMiddleware_EmptyRuleSetDeniesRead(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{}) // empty rule set
+	m := NewCandidate(&RBACConfig{}) // empty rule set
 
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("handler reached under an empty rule set")
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -66,12 +66,12 @@ func TestMiddleware_EmptyRuleSetDeniesRead(t *testing.T) {
 
 func TestMiddleware_EmptyRuleSetDeniesWrite(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{}) // empty rule set
+	m := NewCandidate(&RBACConfig{}) // empty rule set
 
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermWrite, nil)(inner))
 
 	req := httptest.NewRequest("PUT", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -85,7 +85,7 @@ func TestMiddleware_EmptyRuleSetDeniesWrite(t *testing.T) {
 
 func TestMiddleware_WithTenantIDFn(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "db-ops", Tenants: []string{"db-a"}, Permissions: []Permission{PermWrite}},
 		},
@@ -95,7 +95,7 @@ func TestMiddleware_WithTenantIDFn(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	tenantFn := func(r *http.Request) string { return "db-a" }
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, tenantFn)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermWrite, tenantFn)(inner))
 
 	req := httptest.NewRequest("PUT", "/api/v1/tenants/db-a", nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
@@ -110,7 +110,7 @@ func TestMiddleware_WithTenantIDFn(t *testing.T) {
 
 func TestMiddleware_DeniedForWrongTenant(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "db-ops", Tenants: []string{"db-a"}, Permissions: []Permission{PermWrite}},
 		},
@@ -120,7 +120,7 @@ func TestMiddleware_DeniedForWrongTenant(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	tenantFn := func(r *http.Request) string { return "db-b" }
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, tenantFn)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermWrite, tenantFn)(inner))
 
 	req := httptest.NewRequest("PUT", "/api/v1/tenants/db-b", nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
@@ -135,7 +135,7 @@ func TestMiddleware_DeniedForWrongTenant(t *testing.T) {
 
 func TestMiddleware_GroupsParsing(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
@@ -143,10 +143,10 @@ func TestMiddleware_GroupsParsing(t *testing.T) {
 
 	var gotGroups []string
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -170,17 +170,17 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 	// MiddlewareAuthenticated attaches the identity without an RBAC decision,
 	// so the header parsing is observable even with an empty rule set (which
 	// grants nothing through Middleware — ADR-027 §7).
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 
 	var gotGroups []string
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		if email := RequestEmail(r); email != "test@example.com" {
 			t.Errorf("RequestEmail = %q, want %q", email, "test@example.com")
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.MiddlewareAuthenticated()(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.MiddlewareAuthenticated()(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -198,30 +198,28 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 }
 
 // --- claims seam attachment (ADR-027 §7) ---
-// A claim-configured Manager (SetClaimHeaders) must attach a principal whose
-// Claims are populated, while the legacy accessors (RequestEmail /
-// RequestGroups) stay byte-identical — the seam is additive, exactly like the
-// PR-1b-i principal seam it extends.
+// A resolver declaring claim headers must attach a principal whose
+// Claims are populated, while its email and groups stay byte-identical — the
+// seam is additive, exactly like the PR-1b-i principal seam it extends.
 
 func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
 	})
-	m.SetClaimHeaders(map[string]string{"org": "X-Auth-Request-Org"})
 
 	var gotEmail string
 	var gotGroups []string
 	var gotPrincipal *VerifiedPrincipal
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotEmail = RequestEmail(r)
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -241,33 +239,33 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	if !reflect.DeepEqual(gotPrincipal.Claims, wantClaims) {
 		t.Errorf("principal.Claims = %v, want %v", gotPrincipal.Claims, wantClaims)
 	}
-	// Unchanged: legacy accessors are untouched by the claims seam.
+	// Unchanged: email and groups are untouched by the claims seam.
 	if gotEmail != "test@example.com" {
 		t.Errorf("RequestEmail = %q, want test@example.com", gotEmail)
 	}
 	if len(gotGroups) != 2 || gotGroups[0] != "team-a" || gotGroups[1] != "team-b" {
-		t.Errorf("RequestGroups = %v, want [team-a team-b]", gotGroups)
+		t.Errorf("principal.Groups = %v, want [team-a team-b]", gotGroups)
 	}
 }
 
-// Without SetClaimHeaders (the default), the attached principal's Claims is
+// With a resolver declaring no claim headers, the attached principal's Claims is
 // nil — the zero-config pre-P2 behavior, even when a claim-looking header is
 // on the wire.
 func TestMiddleware_NoClaimConfig_PrincipalClaimsNil(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
 	})
-	// No SetClaimHeaders call → claimHeaders is nil (default).
+	// The zero HeaderResolver declares no claim headers.
 
 	var gotPrincipal *VerifiedPrincipal
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -292,12 +290,13 @@ func TestMiddleware_NoClaimConfig_PrincipalClaimsNil(t *testing.T) {
 func TestMiddleware_MatchRule_EndToEnd(t *testing.T) {
 	t.Parallel()
 	_, rbacFile := testutil.MkTempYAML(t, "_rbac.yaml", matchLoadYAML)
-	m, err := NewManager(rbacFile, map[string]string{"org": "X-Auth-Request-Org"})
+	claims := map[string]string{"org": "X-Auth-Request-Org"}
+	m, err := NewManager(rbacFile, claims)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, func(*http.Request) string { return "any-tenant" })(inner))
+	mw := ResolveIdentity(HeaderResolver{ClaimHeaders: claims})(m.Middleware(PermWrite, func(*http.Request) string { return "any-tenant" })(inner))
 
 	serve := func(orgHeader string) int {
 		req := httptest.NewRequest("PUT", "/api/v1/tenants/any-tenant", nil)
@@ -330,15 +329,6 @@ func TestRequestEmail_NoContext(t *testing.T) {
 	email := RequestEmail(req)
 	if email != "" {
 		t.Errorf("expected empty email, got %q", email)
-	}
-}
-
-func TestRequestGroups_NoContext(t *testing.T) {
-	t.Parallel()
-	req := httptest.NewRequest("GET", "/", nil)
-	groups := RequestGroups(req)
-	if groups != nil {
-		t.Errorf("expected nil groups, got %v", groups)
 	}
 }
 
@@ -424,7 +414,7 @@ func TestWriteError_NilRequest(t *testing.T) {
 func TestWriteForbidden_EnvelopeShape(t *testing.T) {
 	t.Parallel()
 	w := httptest.NewRecorder()
-	NewForTest(&RBACConfig{}).writeForbidden(w, httptest.NewRequest("GET", "/", nil), "db-x", PermWrite)
+	NewCandidate(&RBACConfig{}).writeForbidden(w, httptest.NewRequest("GET", "/", nil), "db-x", PermWrite)
 
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", w.Code)

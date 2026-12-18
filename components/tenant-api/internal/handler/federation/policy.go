@@ -21,7 +21,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
-	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -345,7 +344,6 @@ func admissionMetrics(results []fedpolicy.AdmissionResult) []string {
 // @Param       id path string true "Tenant ID"
 // @Success     200 {object} fedpolicy.Subset
 // @Failure     400 {object} handler.ErrorResponse
-// @Failure     409 {object} handler.ErrorResponse
 // @Failure     500 {object} handler.ErrorResponse
 // @Failure     503 {object} handler.ErrorResponse
 // @Router      /api/v1/tenants/{id}/federation [get]
@@ -353,15 +351,7 @@ func GetTenantFederation(d *handler.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenantID := handler.PathID(r)
 		subset, err := readFederationSubset(r.Context(), d, tenantID)
-		switch {
-		case errors.Is(err, confd.ErrAmbiguousTenantFile):
-			// #1698: two files under _federation/ claim this tenant. Same
-			// stance and status as GET /tenants/{id} on the tenant plane
-			// (#1673): the request is fine, the on-disk state is not, and
-			// picking one file would serve a coin flip.
-			handler.WriteKind(w, r, errkind.AmbiguousTenantFile, err.Error())
-			return
-		case err != nil:
+		if err != nil {
 			if handler.WriteStateError(w, r, err) {
 				return
 			}
@@ -443,19 +433,12 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 // the branch by identity, not by message text.
 var ErrUnaddressableTenantID = errors.New("unaddressable tenant id: cannot name a _federation/ subset file")
 
-// readFederationSubset loads tenantID's subset file from
-// conf.d/_federation/. A missing file is not an error — it means the tenant
-// has selected no federation metrics yet, which yields an empty subset.
-//
-// WHICH file is resolved, not assumed (#1698): _federation/ is a
-// conf.d-shaped directory, and the orphan detector's scan has always counted
-// `<id>.yml` and upper-case extensions there as a tenant's subset. A reader
-// that joined `<id>.yaml` returned an EMPTY subset — a 200 indistinguishable
-// from "federates nothing" — for a tenant whose subset is stored under
-// another spelling. confd.ResolveTenantFile is the tenant plane's answer to
-// the same question (#1673), reused here with the _federation/ directory
-// rather than restated. Two files claiming one tenant surface as
-// confd.ErrAmbiguousTenantFile; the caller maps it to the tenant plane's 409.
+// readFederationSubset loads tenantID's subset record from the state store
+// (statestore.SubsetKey; #2856 moved it out of conf.d/_federation/). A
+// missing record is not an error — it means the tenant has selected no
+// federation metrics yet, which yields an empty subset. There is exactly one
+// key per tenant id, so no file has to be resolved and no two can claim the
+// same tenant (the #1698 ambiguity of the directory layout).
 //
 // The confd predicate below is the read-side twin of guardTenantID's
 // sink-side check on the write path (internal/gitops/writer.go) — the

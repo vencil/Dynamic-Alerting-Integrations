@@ -59,7 +59,7 @@ func TestWriteThatRelabelsTenantOutOfScopeIsRefused(t *testing.T) {
 	dir := setupConfigDir(t, map[string]string{"db-a.yaml": tenantInProd})
 	p := proposedTestPrincipal()
 
-	m := rbac.NewForTest(proposedTestCfg())
+	m := rbac.NewCandidate(proposedTestCfg())
 
 	if !OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir})) {
 		t.Fatal("pre-state gate must allow: the tenant is production today and the caller is production-scoped")

@@ -13,7 +13,7 @@ import (
 // permission on the caller ResolveIdentity attached to the request (ADR-027
 // §2). It reads no header.
 //
-// On success, the email and groups are available via RequestEmail/RequestGroups.
+// On success the handler reads the caller via RequestPrincipal (or RequestEmail).
 // On failure, responds 401 (missing identity) or 403 (insufficient permission).
 //
 // tenantIDFn extracts the tenant ID from the request (may be nil — see below).
@@ -69,8 +69,8 @@ func (m *Manager) MiddlewareAuthenticated() func(http.Handler) http.Handler {
 
 // gate is the shared body of Middleware, MiddlewareAnyTenant and
 // MiddlewareAuthenticated: take the principal from the context (401 without
-// one), let authorize decide (it writes its own denial), then attach the identity to the request context
-// for the handler.
+// one), let authorize decide (it writes its own denial), then serve the
+// handler, which reads the same principal from the context.
 func (m *Manager) gate(authorize func(http.ResponseWriter, *http.Request, *VerifiedPrincipal) bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -87,9 +87,6 @@ func (m *Manager) gate(authorize func(http.ResponseWriter, *http.Request, *Verif
 				return
 			}
 
-			// Attach email/groups for the RequestEmail/RequestGroups consumers;
-			// the principal itself is already on the context.
-			r = r.WithContext(withIdentity(r.Context(), bPrincipal.Email, bPrincipal.Groups))
 			next.ServeHTTP(w, r)
 		})
 	}

@@ -139,7 +139,7 @@ func TestHasMetadataAccess(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := NewForTest(tt.config)
+			m := NewCandidate(tt.config)
 
 			got := m.HasMetadataAccess(tt.idpGroups, tt.tenantID, tt.environment, tt.domain)
 			if got != tt.want {
@@ -191,7 +191,7 @@ func TestAccessibleEnvironments(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := NewForTest(tt.config)
+			m := NewCandidate(tt.config)
 
 			got := m.AccessibleEnvironments(tt.idpGroups)
 
@@ -253,7 +253,7 @@ func TestAccessibleDomains(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := NewForTest(tt.config)
+			m := NewCandidate(tt.config)
 
 			got := m.AccessibleDomains(tt.idpGroups)
 
@@ -317,7 +317,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 	}}}
 
 	t.Run("unlabeled tenant hidden, one scope-denied", func(t *testing.T) {
-		m := NewForTest(envRule)
+		m := NewCandidate(envRule)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.HasMetadataAccess([]string{"ops"}, "svc-meta", "", "") {
@@ -332,7 +332,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 	})
 
 	t.Run("labeled out-of-scope tenant hidden, one scope-denied", func(t *testing.T) {
-		m := NewForTest(envRule)
+		m := NewCandidate(envRule)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.HasMetadataAccess([]string{"ops"}, "svc-meta", "staging", "") {
@@ -344,7 +344,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 	})
 
 	t.Run("labeled matching tenant visible, no scope-denied", func(t *testing.T) {
-		m := NewForTest(envRule)
+		m := NewCandidate(envRule)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if !m.HasMetadataAccess([]string{"ops"}, "svc-meta", "production", "") {
@@ -356,7 +356,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 	})
 
 	t.Run("denial no rule would have granted records nothing", func(t *testing.T) {
-		m := NewForTest(envRule)
+		m := NewCandidate(envRule)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.HasMetadataAccess([]string{"ops"}, "other-tenant", "", "") {
@@ -380,7 +380,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 			Environments: []string{"production"},
 			Domains:      []string{"finance"},
 		}}}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.HasMetadataAccess([]string{"ops"}, "svc-meta", "", "") {
@@ -398,7 +398,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 			{Name: "ops", Tenants: []string{"svc-meta"}, Permissions: []Permission{PermRead}, Environments: []string{"production"}},
 			{Name: "ops", Tenants: []string{"svc-*"}, Permissions: []Permission{PermRead}, Domains: []string{"finance"}},
 		}}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if m.HasMetadataAccess([]string{"ops"}, "svc-meta", "", "") {
@@ -416,7 +416,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 			{Name: "ops", Tenants: []string{"svc-meta"}, Permissions: []Permission{PermWrite}, Environments: []string{"production"}},
 			{Name: "ops", Tenants: []string{"svc-meta"}, Permissions: []Permission{PermWrite}}, // wildcard env/domain
 		}}
-		m := NewForTest(cfg)
+		m := NewCandidate(cfg)
 		rec := newFakeScopeRecorder()
 		m.SetScopeAuditor(rec)
 		if !m.HasMetadataAccess([]string{"ops"}, "svc-meta", "", "") {
@@ -428,7 +428,7 @@ func TestHasMetadataAccess_ScopeEnforced(t *testing.T) {
 	})
 
 	t.Run("nil recorder does not panic", func(t *testing.T) {
-		m := NewForTest(envRule) // scopeAudit nil
+		m := NewCandidate(envRule) // scopeAudit nil
 		if m.HasMetadataAccess([]string{"ops"}, "svc-meta", "", "") {
 			t.Error("nil recorder: unlabeled tenant must still be denied")
 		}

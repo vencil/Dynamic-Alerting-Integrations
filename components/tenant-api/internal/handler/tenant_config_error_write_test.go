@@ -29,6 +29,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -185,7 +186,7 @@ func TestApplyPatch_RefusesFileExporterRejects(t *testing.T) {
 			dir := rejDir(t, c.body)
 			path := filepath.Join(dir, "db-a.yaml")
 			before := mustRead(t, path)
-			res := applyPatch(context.Background(), newTestWriter(dir), dir,
+			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
 			after := mustRead(t, path)
 			if c.reason == "" {
@@ -218,12 +219,12 @@ func TestGroupBatch_RefusesFileExporterRejects(t *testing.T) {
 
 			rbacMgr := permissiveRBACManager(t)
 			h := groupBatchRoute(&Deps{State: mustDirState(dir), Writer: newTestWriter(dir), ConfigDir: dir,
-				Groups: groups.NewDirManager(dir), RBAC: rbacMgr, WriteMode: WriteModeDirect})
+				Groups: groups.NewManager(testutil.DirStore(dir)), RBAC: rbacMgr, WriteMode: WriteModeDirect})
 			req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
 				bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
 			req = setRequestIdentity(req, "a@a.com")
 			w := httptest.NewRecorder()
-			rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
+			rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
 			// #2900: a refused member rejects the batch (422).
 			if want := http.StatusOK; c.reason != "" && w.Code != http.StatusUnprocessableEntity || c.reason == "" && w.Code != want {
 				t.Fatalf("status = %d; body: %s", w.Code, w.Body.String())
@@ -267,14 +268,14 @@ func prBatchRun(t *testing.T, dir, body string) (*httptest.ResponseRecorder, boo
 	}
 	h := batchRoute(&Deps{
 		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rbacMgr,
-		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
+		WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
 	return w, created
 }
 
@@ -569,7 +570,7 @@ func TestPutTenant_PRMode_UnparseableBaseFollowsCaller(t *testing.T) {
 				return &platform.PRInfo{Number: 7, WebURL: "https://example.invalid/pr/7", State: "open"}, nil
 			}}
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML),
-				WriteMode: WriteModePR, PRClient: mc, PRTracker: &mockPlatformTracker{}}
+				WriteMode: WriteModePRGitHub, PRClient: mc, PRTracker: &mockPlatformTracker{}}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
 			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			if caller.scopeDenied {
@@ -734,7 +735,7 @@ func TestPartialWrites_RefuseBaseThatCannotRoundTrip(t *testing.T) {
 			}
 
 			// The batch patch (POST /tenants/batch direct mode, the group batch).
-			res := applyPatch(context.Background(), newTestWriter(dir), dir,
+			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
 			if res.Status != "error" || res.Code != wantNotLoadableCode || !strings.Contains(res.Message, "config_error: not_round_trippable") {
 				t.Errorf("batch: result = %+v, want %s naming config_error not_round_trippable", res, wantNotLoadableCode)
@@ -784,7 +785,7 @@ func TestPartialWrites_NeverQuoteAnotherTenantsValue(t *testing.T) {
 				"custom_alerts": []map[string]any{{"recipe": "threshold", "name": "n", "metric": "m", "threshold": "2", "window": "5m"}}})
 			resp := putCustomAlerts(t, deps, "db-a", cfg.ComputeSourceHash([]byte(file)), string(body), "alice@example.com", []string{"dba"})
 			ca, _ := readBody(resp)
-			res := applyPatch(context.Background(), newTestWriter(dir), dir,
+			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
 			pdir := setupConfigDir(t, map[string]string{"db-a.yaml": file, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
 			initGitRepo(t, pdir)

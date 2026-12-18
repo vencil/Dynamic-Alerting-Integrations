@@ -85,17 +85,6 @@ func TestHeaderResolver_NoGroups(t *testing.T) {
 	}
 }
 
-// HeaderResolver satisfies the IdentityResolver interface (compile+behavior).
-func TestHeaderResolver_ImplementsIdentityResolver(t *testing.T) {
-	t.Parallel()
-	var r IdentityResolver = HeaderResolver{}
-	req := httptest.NewRequest("GET", "/", nil)
-	req.Header.Set("X-Forwarded-Email", "x@y.z")
-	if _, err := r.Resolve(req); err != nil {
-		t.Fatalf("Resolve via interface: %v", err)
-	}
-}
-
 // --- HeaderResolver.ClaimHeaders (ADR-027 §7) ---
 
 // A configured (key, header) pair with a value present loads Claims[key],

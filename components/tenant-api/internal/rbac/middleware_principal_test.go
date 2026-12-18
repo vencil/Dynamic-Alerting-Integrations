@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// The middleware attaches a VerifiedPrincipal AND keeps
-// RequestEmail/RequestGroups working.
-func TestMiddleware_AttachesPrincipalAndKeepsLegacyAccessors(t *testing.T) {
+// The middleware serves the handler with the VerifiedPrincipal on the
+// context, and RequestEmail reads its email.
+func TestMiddleware_AttachesPrincipal(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{
+	m := NewCandidate(&RBACConfig{
 		Groups: []GroupRule{
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
@@ -21,11 +21,11 @@ func TestMiddleware_AttachesPrincipalAndKeepsLegacyAccessors(t *testing.T) {
 	var gotPrincipal *VerifiedPrincipal
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotEmail = RequestEmail(r)
-		gotGroups = RequestGroups(r)
+		gotGroups = RequestPrincipal(r).Groups
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -36,12 +36,12 @@ func TestMiddleware_AttachesPrincipalAndKeepsLegacyAccessors(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", w.Code)
 	}
-	// Legacy accessors unchanged.
+	// RequestEmail is the principal's email; groups parsed from the header.
 	if gotEmail != "test@example.com" {
 		t.Errorf("RequestEmail = %q, want test@example.com", gotEmail)
 	}
 	if len(gotGroups) != 2 || gotGroups[0] != "team-a" || gotGroups[1] != "team-b" {
-		t.Errorf("RequestGroups = %v, want [team-a team-b]", gotGroups)
+		t.Errorf("principal.Groups = %v, want [team-a team-b]", gotGroups)
 	}
 	// New accessor populated with matching provenance.
 	if gotPrincipal == nil {

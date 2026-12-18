@@ -64,7 +64,7 @@ const DefaultHeartbeatInterval = 5 * time.Minute
 // canary fail for a reason unrelated to the channel it is testing.
 type Heartbeater struct {
 	// logger, when nil, falls back to slog.Default() — the same per-instance
-	// seam configMapStore uses, so a test captures the emission into a buffer
+	// seam ConfigMapStore uses, so a test captures the emission into a buffer
 	// without a global slog swap (CLAUDE.md §測試注入 Seam).
 	logger *slog.Logger
 }

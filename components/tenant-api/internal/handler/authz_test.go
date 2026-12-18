@@ -33,6 +33,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // ─────────────────────────────────────────────────────────────────
@@ -139,7 +140,7 @@ func TestPutGroup_ForbiddenMember_Returns403(t *testing.T) {
 	// Caller has admin on db-a but NOT db-b. Group request includes
 	// both members → 403, with both… er, one (db-b) listed as forbidden.
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	rbacYAML := `groups:
@@ -178,7 +179,7 @@ func TestPutGroup_AllMembersForbidden_ListsAllInError(t *testing.T) {
 	// the error message so operator can fix in one round-trip
 	// (ergonomics: discover-all-failures-up-front).
 	configDir := setupConfigDir(t, nil)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	rbacMgr := newRBACManager(t, `groups: []`+"\n")
@@ -218,7 +219,7 @@ func TestDeleteGroup_ForbiddenMember_Returns403(t *testing.T) {
     members: ["db-a", "db-b"]
 `)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	// Caller has admin on db-a but not db-b.
@@ -430,8 +431,8 @@ func principalWithGroups(groups ...string) *rbac.VerifiedPrincipal {
 }
 
 // servePopulatingRBAC drives `inner` through the identity-only RBAC
-// middleware (MiddlewareAuthenticated: no grant required) so that `rbac.RequestEmail` and
-// `rbac.RequestGroups` see the values inside `inner` — the same way
+// middleware (MiddlewareAuthenticated: no grant required) so that
+// `rbac.RequestPrincipal` sees the caller inside `inner` — the same way
 // production handlers see them after the route-level RBAC middleware
 // runs. We cannot just `req.WithContext(rbacContextHelper(...))`
 // because chi URL params live on the request context too, and
@@ -448,7 +449,7 @@ func servePopulatingRBAC(t *testing.T, inner http.HandlerFunc, req *http.Request
 		req.Header.Set("X-Forwarded-Groups", joinGroups(idpGroups))
 	}
 	mgr, _ := rbac.NewManager("", nil)
-	wrapped := rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAuthenticated()(inner))
+	wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.MiddlewareAuthenticated()(inner))
 	rec := httptest.NewRecorder()
 	wrapped.ServeHTTP(rec, req)
 	return rec

@@ -471,33 +471,12 @@ test-am-inhibit: ## 驗手寫 Alertmanager config 的 inhibit 語意（#1132 防
 
 .PHONY: api-docs
 api-docs: ## Generate OpenAPI spec from tenant-api swag annotations (TRK-221)
-	@# swag CLI installs lazily inside the Dev Container. Generated artefacts
-	@# (docs/swagger.json, swagger.yaml, docs.go) are committed to git so CI
-	@# can drift-check via `make api-docs && git diff --exit-code
-	@# components/tenant-api/docs/`. Edit the @Router / @Param / @Success
-	@# annotations in handler/* — never edit the generated files by hand.
-	@# #3272: swag alone does not write the ErrorResponse Extra fields
-	@# (internal/errcode extra.go); gen-error-contract adds them after it.
-	@# #4802 / #4821: nor the request — query parameters, body, consumes,
-	@# X-DA-Base-Hash: the routes declare them (handler.WithQuery,
-	@# handler.JSONBody / RawBody, WithBaseHash), and the cmd/server test
-	@# walking the router writes them — there is no query / body / header
-	@# @Param or @Accept annotation. Its first run writes an anchor file into
-	@# each body type's package so swag writes the type's schema; they are
-	@# removed once swag has run (internal/apidoc).
-	@bash scripts/ops/dx-run.sh bash -c '\
-		if ! command -v swag >/dev/null 2>&1; then \
-			echo "Installing github.com/swaggo/swag/cmd/swag@v1.16.6..."; \
-			GOBIN=$$HOME/go/bin go install github.com/swaggo/swag/cmd/swag@v1.16.6 && \
-				export PATH=$$HOME/go/bin:$$PATH; \
-		fi; \
-		cd components/tenant-api && \
-		trap "find internal cmd -name zz_apidoc_body_anchor.go -delete" EXIT && \
-		TENANT_API_WRITE_API_DOCS=anchors go test ./cmd/server -run "^TestAPIDocsRequests$$" -count=1 && \
-		swag init -g cmd/server/main.go -o ./docs --parseInternal --parseDependency && \
-		find internal cmd -name zz_apidoc_body_anchor.go -delete && \
-		go run ./cmd/gen-error-contract && \
-		TENANT_API_WRITE_API_DOCS=1 go test ./cmd/server -run "^TestAPIDocsRequests$$" -count=1'
+	@# Generated artefacts (docs/swagger.json, swagger.yaml) are committed to
+	@# git so CI can drift-check via `make api-docs && git diff --exit-code
+	@# components/tenant-api/docs/`. The steps (and the swag pin) live in the
+	@# script, which CI runs too; edit the @Router / @Success / @Failure
+	@# annotations in handler/* — never the generated files by hand.
+	@bash scripts/ops/dx-run.sh bash scripts/ops/gen_tenant_api_docs.sh
 
 .PHONY: contract-test
 contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start tenant-api → fuzz spec

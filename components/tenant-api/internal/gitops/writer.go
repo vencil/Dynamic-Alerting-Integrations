@@ -42,9 +42,6 @@ import (
 // ErrConflict is returned when the git HEAD moved during a write operation.
 var ErrConflict = errors.New("conflict: repository was updated concurrently, please refresh and retry")
 
-// ErrPendingPR is returned when a tenant already has a pending PR (PR mode only).
-var ErrPendingPR = errors.New("pending PR exists for this tenant")
-
 // ErrPrecondition reports that a caller-supplied base hash no longer describes
 // the tenant file on disk: someone else wrote it between the caller's read and
 // this write, so overwriting would silently drop their change. Callers match it
@@ -1073,7 +1070,7 @@ func (w *Writer) JudgeWrite(tenantID string) error {
 // tenant file that is not a regular file), and a PR-mode write judges the
 // latest base branch, which can differ from the tree read here.
 //
-// Same judgement, same walk as the previews: ensureNotDeclaredElsewhereIn on
+// Same judgement, same walk as the previews: ensureNotDeclaredElsewhere on
 // scanTreeForRead (the shared read walk on the prior, no lock), against the
 // file a write would land on (confd.TenantFilePathForWrite). It is NOT a
 // second scan: a GET joins a read walk already in flight, and an unchanged
@@ -1100,7 +1097,7 @@ func (w *Writer) DeclaredElsewhere(tenantID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	err = w.ensureNotDeclaredElsewhereIn(w.scanTreeForRead, tenantID, target)
+	err = w.ensureNotDeclaredElsewhere(w.scanTreeForRead, tenantID, target)
 	switch {
 	case err == nil:
 		return false, nil
@@ -1129,7 +1126,7 @@ func (w *Writer) resolveTenantFilePath(configDir, tenantID string, walk func() (
 		scan = s
 		return s, err
 	}
-	if err := w.ensureNotDeclaredElsewhereIn(walked, tenantID, path); err != nil {
+	if err := w.ensureNotDeclaredElsewhere(walked, tenantID, path); err != nil {
 		return "", err
 	}
 	if err := refuseUnreadableTree(scan, confRelKey(configDir, path), tenantID); err != nil {
@@ -1156,7 +1153,7 @@ var discardScanLogger = log.New(io.Discard, "", 0)
 const defaultTreeScanTimeout = 5 * time.Second
 
 // errTreeScanTimeout / errTreeScanStuck / errReadScanAborted are wrapped in
-// ErrTenantTreeScan by ensureNotDeclaredElsewhereIn: the guard fails closed
+// ErrTenantTreeScan by ensureNotDeclaredElsewhere: the guard fails closed
 // on all three. They reach the server log only. errReadScanAborted is what a
 // read caller gets if the shared walk it waited on ended without a result;
 // walkTree recovers the walker's panics, so it is a fail-closed default, not
@@ -1242,7 +1239,7 @@ type treeScanFlight struct {
 //     first timeout trips the breaker.
 //   - ITS OWN BREAKER. The walk counts in stuckReadTreeScans, not
 //     stuckTreeScans: a read walk left blocked fails later reads at once
-//     (errTreeScanStuck, which ensureNotDeclaredElsewhereIn wraps in
+//     (errTreeScanStuck, which ensureNotDeclaredElsewhere wraps in
 //     ErrTenantTreeScan) until it returns, and never fails a write.
 //
 // ⚠️ A caller may get a walk that started BEFORE it arrived, so a write that
@@ -1354,14 +1351,10 @@ func (w *Writer) walkDir(root string, stuck *atomic.Int32, prior *cfg.TreeScan, 
 // Same walker, not a re-implementation: which files count (extensions, hidden
 // entries, `_` prefixes, symlinked roots) and what counts as a declaration (a
 // file the full decode accepts) cannot drift from what the exporter loads.
-func (w *Writer) ensureNotDeclaredElsewhere(tenantID, target string) error {
-	return w.ensureNotDeclaredElsewhereIn(w.scanTree, tenantID, target)
-}
-
-// ensureNotDeclaredElsewhereIn is ensureNotDeclaredElsewhere judged on the
-// walk that walk returns — scanTree on the write path, scanTreeForRead on
-// the preview path (see previewTenantFilePath).
-func (w *Writer) ensureNotDeclaredElsewhereIn(walk func() (*cfg.TreeScan, error), tenantID, target string) error {
+//
+// The judgement is made on the walk that walk returns — scanTree on the write
+// path, scanTreeForRead on the preview path (see previewTenantFilePath).
+func (w *Writer) ensureNotDeclaredElsewhere(walk func() (*cfg.TreeScan, error), tenantID, target string) error {
 	scan, err := walk()
 	if err != nil {
 		return fmt.Errorf("%w: tenant %s: %w", ErrTenantTreeScan, tenantID, err)
@@ -1973,17 +1966,6 @@ var maxTenantDocBytes, _ = TenantDocBytesFromEnv(os.Getenv("TA_MAX_TENANT_DOC_BY
 // MaxTenantDocBytes reports the resolved per-document ceiling, for callers that
 // need to describe it (the dry-run endpoint's error text, startup logging).
 func MaxTenantDocBytes() int64 { return maxTenantDocBytes }
-
-// DefaultTenantDocBytes reports the COMPILED-IN default, ignoring the env
-// override.
-//
-// ⛔ THE DISTINCTION IS LOAD-BEARING FOR THE DRIFT GUARDS. They compare what
-// helm and the README document against what the binary ships, and the shipped
-// value is the default — not whatever TA_MAX_TENANT_DOC_BYTES happens to be in
-// the shell running the tests. Comparing against MaxTenantDocBytes() made any
-// developer or CI job that exercised the override fail with a message asserting
-// "the code's default is N", which was not the default at all.
-func DefaultTenantDocBytes() int64 { return defaultMaxTenantDocBytes }
 
 // TenantDocBytesFromEnv parses TA_MAX_TENANT_DOC_BYTES as a positive byte count,
 // falling back to defaultMaxTenantDocBytes when unset, unparseable, or

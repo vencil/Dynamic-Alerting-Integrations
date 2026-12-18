@@ -394,12 +394,6 @@ const (
 	RemedyRefresh Remedy = "refresh"
 )
 
-// Remedies lists every Remedy, in declaration order.
-func Remedies() []Remedy {
-	return []Remedy{RemedyRefreshRetry, RemedyRetryAfter, RemedyFixRequest, RemedyFixInRepo,
-		RemedyChooseOther, RemedyPermission, RemedyOperator, RemedyNotFound, RemedyExisting, RemedyRefresh}
-}
-
 // Retryable reports whether the remedy is to resend the request (as it is,
 // or after a refresh).
 func (r Remedy) Retryable() bool {

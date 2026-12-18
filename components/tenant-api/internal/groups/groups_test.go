@@ -140,7 +140,7 @@ func TestValidateGroupID(t *testing.T) {
 func TestNewManager_NoFile(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 
 	cfg := mgr.Get()
 	if len(cfg.Groups) != 0 {
@@ -157,7 +157,7 @@ func TestNewManager_WithFile(t *testing.T) {
 	t.Parallel()
 	dir, _ := testutil.MkTempYAML(t, "_groups.yaml", sampleGroupsYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 
 	list := mgr.ListGroups()
 	if len(list) != 2 {
@@ -177,7 +177,7 @@ func TestManager_GetGroup(t *testing.T) {
 	t.Parallel()
 	dir, _ := testutil.MkTempYAML(t, "_groups.yaml", sampleGroupsYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 
 	g, ok := mgr.GetGroup("production-dba")
 	if !ok {
@@ -197,7 +197,7 @@ func TestManager_Reload(t *testing.T) {
 	t.Parallel()
 	dir, _ := testutil.MkTempYAML(t, "_groups.yaml", sampleGroupsYAML)
 
-	mgr := NewDirManager(dir)
+	mgr := NewManager(testutil.DirStore(dir))
 	if len(mgr.ListGroups()) != 2 {
 		t.Fatal("expected 2 groups initially")
 	}
@@ -250,7 +250,7 @@ func TestManager_Reload_ParseTreeRefusalKeepsLastGood(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir, _ := testutil.MkTempYAML(t, "_groups.yaml", "groups:\n  g0:\n    label: zero\n")
-			mgr := NewDirManager(dir)
+			mgr := NewManager(testutil.DirStore(dir))
 			if _, ok := mgr.GetGroup("g0"); !ok {
 				t.Fatal("precondition: g0 loaded")
 			}
@@ -275,7 +275,7 @@ func TestNewManager_ParseTreeRefusalStartsEmpty(t *testing.T) {
 	t.Parallel()
 	for _, c := range parseTreeRefused {
 		dir, _ := testutil.MkTempYAML(t, "_groups.yaml", c.yaml)
-		if _, ok := NewDirManager(dir).GetGroup("g1"); ok {
+		if _, ok := NewManager(testutil.DirStore(dir)).GetGroup("g1"); ok {
 			t.Errorf("%s: g1 of the refused record was loaded", c.name)
 		}
 	}

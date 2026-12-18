@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 )
@@ -31,9 +32,9 @@ func TestPutTenantFederation_InvalidTenantID(t *testing.T) {
 				State:     newDirState(t, configDir),
 				Writer:    newTestWriter(configDir),
 				RBAC:      newRBACManager(t, platformAdminRBAC),
-				FederationPolicy: fedpolicy.NewManagerForTest(&fedpolicy.Config{
+				FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 					Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
-				}),
+				})},
 			}
 			w := executeWithRBAC(t, http.HandlerFunc(handler.AcceptPathID(handler.TenantWrite)(PutTenantFederation(d)).ServeHTTP),
 				fedReq(t, "PUT", "/api/v1/tenants/"+id+"/federation", "id", id, `{"metrics":["mysql_up"]}`))

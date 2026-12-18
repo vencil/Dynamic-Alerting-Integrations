@@ -33,6 +33,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
@@ -123,10 +124,10 @@ func newDryRunFixture(t *testing.T) *Deps {
 	t.Helper()
 	claimHeaders := map[string]string{"org": dryrunOrgClaimHeader}
 	mgr := newRBACManagerWithClaims(t, dryrunLiveRBACYAML, claimHeaders)
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		dryrunTenantLabeled:   {dryrunOrgCovered},
 		dryrunTenantUnlabeled: {},
-	}})
+	}})}
 	// ClaimHeaders is the SAME map the manager was constructed with (the
 	// main.go wiring shape) — candidates validate against the axes the
 	// deployment actually runs.
@@ -434,9 +435,9 @@ func TestDryRun_SameNameCoarse(t *testing.T) {
 `
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, map[string]string{"org": dryrunOrgClaimHeader}),
-		TenantOrg: tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
-		}}),
+		}})},
 	}
 
 	w := serveDryRun(t, d, dryrunTenantUnlabeled, "", "dryrun-platform-admins", "",
@@ -485,9 +486,9 @@ func TestDryRun_CandidateOnlyDupStaysExact(t *testing.T) {
 `
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, map[string]string{"org": dryrunOrgClaimHeader}),
-		TenantOrg: tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
-		}}),
+		}})},
 	}
 
 	w := serveDryRun(t, d, dryrunTenantUnlabeled, "", "dryrun-platform-admins", "",
@@ -696,9 +697,9 @@ func TestDryRun_ChangedGolden_ClaimKeyAxis(t *testing.T) {
 	claimHeaders := map[string]string{"org": dryrunOrgClaimHeader, "team": "X-Dryrun-Team"}
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, claimHeaders),
-		TenantOrg: tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
-		}}),
+		}})},
 		ClaimHeaders: claimHeaders,
 	}
 
@@ -751,9 +752,9 @@ func TestDryRun_RedactedStripsClaimKey(t *testing.T) {
 	claimHeaders := map[string]string{"org": dryrunOrgClaimHeader, "team": "X-Dryrun-Team"}
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, claimHeaders),
-		TenantOrg: tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
-		}}),
+		}})},
 		ClaimHeaders: claimHeaders,
 	}
 	// Full view must carry the claim_key delta, else the redacted check is vacuous.
@@ -802,9 +803,9 @@ func TestDryRun_UnchangedIndexIsConfigPosition(t *testing.T) {
 `
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, yaml, nil),
-		TenantOrg: tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
-		}}),
+		}})},
 	}
 	// candidate == live → matching rules are all UNCHANGED.
 	resp := decodeDryRun(t, serveDryRun(t, d, dryrunTenantUnlabeled, "",

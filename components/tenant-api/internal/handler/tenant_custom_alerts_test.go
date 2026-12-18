@@ -302,7 +302,7 @@ func TestPutCustomAlerts_MissingBaseHashRejected(t *testing.T) {
 func TestPutCustomAlerts_PRMode501(t *testing.T) {
 	t.Parallel()
 	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteMode: WriteModePR}
+	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteMode: WriteModePRGitHub}
 	path := filepath.Join(dir, "db-a.yaml")
 	before := snapshotFile(t, path)
 

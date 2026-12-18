@@ -129,18 +129,6 @@ type Manager struct {
 	// SetScopeAuditor. Shared across scope axes (P1 metadata; P4 org).
 	scopeAudit ScopeAuditRecorder
 
-	// claimHeaders (ADR-027 §7) declares which trusted-hop header
-	// loads which named claim (claim name → headerName), read from
-	// the oauth2-proxy config (--oauth2-proxy-config, proxyconfig.Load). Middleware hands it to
-	// HeaderResolver so the resolved principal carries the named claims.
-	// nil means no claim axes are declared — the principal's Claims stays
-	// nil and behavior is byte-identical to pre-P2. Installed by NewManager
-	// (P3): the same map feeds config validation (a match.claims key must
-	// be a declared claim key), so the declaration and the enforcement can
-	// never drift — which is why this is a constructor argument and no
-	// longer a post-construction setter.
-	claimHeaders map[string]string
-
 	// orgResolver (ADR-027 §7) resolves a tenant ID to its organization
 	// list for the read-by-id middleware gate. rbac must NOT import tenantorg
 	// (import direction: handler → rbac), so the resolver is injected as a func
@@ -176,6 +164,8 @@ func (m *Manager) SetOrgResolver(fn func(tenantID string) []string) { m.orgResol
 // keys participate in config validation: the parse closure below captures
 // them, so BOTH the initial load and every hot-reload reject a config whose
 // match.claims references an undeclared key (ADR-027 §7 fail-loud).
+// The manager keeps no copy: main.go builds the request-side HeaderResolver
+// from the same oauth2-proxy config, so the declaration has one source.
 //
 // Unlike the other config managers (groups / views / policy), an
 // initial-load failure here is FATAL for the caller — the rbac
@@ -192,15 +182,7 @@ func NewManager(path string, claimHeaders map[string]string) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rbac: initial load failed: %w", err)
 	}
-	return &Manager{Watcher: w, claimHeaders: claimHeaders}, nil
-}
-
-// NewForTest returns a Manager pre-populated with cfg and no file
-// path. WatchLoop and Reload become no-ops; only the embedded
-// permission-check methods are exercised. Intended for unit tests
-// that drive permission logic against an in-memory snapshot.
-func NewForTest(cfg *RBACConfig) *Manager {
-	return &Manager{Watcher: configwatcher.NewForTest("rbac", cfg)}
+	return &Manager{Watcher: w}, nil
 }
 
 func emptyConfig() *RBACConfig { return &RBACConfig{} }
@@ -406,7 +388,7 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 
 // ── Principal-based evaluation core (ADR-027 §7) ──────────────────
 //
-// Allowed / MetadataAllowed / AccessibleEnvironmentsFor / AccessibleDomainsFor
+// Allowed / ScopeAllowed / AccessibleEnvironmentsFor / AccessibleDomainsFor
 // are the ONLY production authorization entry points. They take the request's
 // *VerifiedPrincipal so the shared rule-matching predicate (ruleMatches) can
 // see everything the trusted hop attested — groups today, named claims once
@@ -446,7 +428,7 @@ func subjectFor(p *VerifiedPrincipal) matchSubject {
 }
 
 // ruleMatches is THE single rule-matching predicate shared by Allowed,
-// MetadataAllowed, AccessibleEnvironmentsFor, AccessibleDomainsFor and
+// ScopeAllowed, AccessibleEnvironmentsFor, AccessibleDomainsFor and
 // RulesMatching (/me). Rule-matching semantics must never be implemented
 // anywhere else.
 //
@@ -466,7 +448,7 @@ func subjectFor(p *VerifiedPrincipal) matchSubject {
 //
 // An empty match block never matches. validateConfig already rejects it at
 // load; this evaluation-side check is defense-in-depth for snapshots
-// injected around the loader (Override / NewForTest), because the only
+// injected around the loader (Override / NewCandidate), because the only
 // wrong default for "empty match" in an enforcement layer is match-all.
 func (s matchSubject) ruleMatches(rule *GroupRule) bool {
 	m := rule.Match
@@ -807,15 +789,6 @@ func (m *Manager) allowedScopedOnAxes(p *VerifiedPrincipal, q scopeQuery, metaAx
 			"metadata", ev.metaBlocked, "org", ev.orgBlocked)
 	}
 	return false
-}
-
-// MetadataAllowed checks whether the caller p is granted access for a tenant
-// with the given environment and domain metadata, WITHOUT the org axis. It is
-// the org-less thin wrapper over ScopeAllowed (tenantOrgs=nil): with no
-// org-scoped rule the org axis does not restrict, and the result is the
-// metadata-only filter.
-func (m *Manager) MetadataAllowed(p *VerifiedPrincipal, tenantID, environment, domain string) bool {
-	return m.ScopeAllowed(p, tenantID, environment, domain, nil)
 }
 
 // ScopeAllowed is the single scope-filter decision for the tenant list: it

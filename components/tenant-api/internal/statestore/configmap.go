@@ -3,7 +3,6 @@ package statestore
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -174,6 +173,3 @@ func audit(l *slog.Logger, store, key string, m Meta) {
 	}
 	l.Info("tenant-api state written", attrs...)
 }
-
-// IsUnavailable reports whether err means the store could not be reached.
-func IsUnavailable(err error) bool { return errors.Is(err, ErrUnavailable) }

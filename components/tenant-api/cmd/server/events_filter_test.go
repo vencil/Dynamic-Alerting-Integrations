@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
@@ -27,14 +28,15 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
     permissions: [read]
     org-scope: org
 `)
-	mgr, err := rbac.NewManager(rbacFile, map[string]string{"org": "X-Auth-Request-Org"})
+	claims := map[string]string{"org": "X-Auth-Request-Org"}
+	mgr, err := rbac.NewManager(rbacFile, claims)
 	if err != nil {
 		t.Fatal(err)
 	}
-	torg := tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"tenant-ev-in":  {"ORG-ALPHA"},
 		"tenant-ev-out": {"ORG-BETA"},
-	}})
+	}})}
 	mgr.SetOrgResolver(func(id string) []string { o, _ := torg.OrgsForTenant(id); return o })
 	d := &handler.Deps{RBAC: mgr, TenantOrg: torg}
 	hub := ws.NewHubWithConfig(ws.Config{})
@@ -48,7 +50,7 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
 	w := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() {
-		rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAnyTenant(rbac.PermRead)(handler.EventStream(d, hub))).ServeHTTP(w, req)
+		rbac.ResolveIdentity(rbac.HeaderResolver{ClaimHeaders: claims})(mgr.MiddlewareAnyTenant(rbac.PermRead)(handler.EventStream(d, hub))).ServeHTTP(w, req)
 		close(done)
 	}()
 	deadline := time.Now().Add(2 * time.Second)

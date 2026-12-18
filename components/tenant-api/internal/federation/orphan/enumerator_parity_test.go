@@ -73,14 +73,14 @@ func uniqSorted(in []string) []string {
 // rules nothing is visible (ADR-027 §7: there is no open mode).
 func listViaHTTP(t *testing.T, configDir string) []string {
 	t.Helper()
-	mgr := rbac.NewForTest(&rbac.RBACConfig{Groups: []rbac.GroupRule{{
+	mgr := rbac.NewCandidate(&rbac.RBACConfig{Groups: []rbac.GroupRule{{
 		Name: "readers", Tenants: []string{"*"}, Permissions: []rbac.Permission{rbac.PermRead},
 	}}})
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants", nil)
 	req.Header.Set("X-Forwarded-Email", "reader@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers")
-	rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(handler.ListTenants(&handler.Deps{ConfigDir: configDir, RBAC: mgr}))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(handler.ListTenants(&handler.Deps{ConfigDir: configDir, RBAC: mgr}))).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/tenants status = %d, body=%s", w.Code, w.Body.String())
 	}

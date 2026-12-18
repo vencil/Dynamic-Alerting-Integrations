@@ -221,7 +221,7 @@ func TestConfigMapConflictThenOtherErrorIsUnavailable(t *testing.T) {
 	if errors.Is(err, ErrConflict) {
 		t.Fatalf("err = %v: a run of conflicts ending in another failure must not be ErrConflict", err)
 	}
-	if !IsUnavailable(err) {
+	if !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("err = %v, want ErrUnavailable", err)
 	}
 	if updates != 3 {
@@ -249,10 +249,10 @@ func TestConfigMapUnavailable(t *testing.T) {
 	client.PrependReactor("get", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewServiceUnavailable("down")
 	})
-	if _, _, err := s.Get(context.Background(), KeyViews); !IsUnavailable(err) {
+	if _, _, err := s.Get(context.Background(), KeyViews); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Get err = %v, want ErrUnavailable", err)
 	}
-	if _, err := s.Mutate(context.Background(), KeyViews, Meta{}, func([]byte) ([]byte, error) { return []byte("v"), nil }); !IsUnavailable(err) {
+	if _, err := s.Mutate(context.Background(), KeyViews, Meta{}, func([]byte) ([]byte, error) { return []byte("v"), nil }); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Mutate err = %v, want ErrUnavailable", err)
 	}
 }

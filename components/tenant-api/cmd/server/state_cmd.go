@@ -233,7 +233,7 @@ func federationRestoreInputs(f federationFlags) ([]account.TokenAllocation, acco
 }
 
 // tokenAllocations converts the live logs records of rs.
-func tokenAllocations(rs token.RecordStore) ([]account.TokenAllocation, error) {
+func tokenAllocations(rs *token.ConfigMapStore) ([]account.TokenAllocation, error) {
 	recs, err := token.LiveLogsAccounts(rs, time.Now())
 	if err != nil {
 		return nil, err

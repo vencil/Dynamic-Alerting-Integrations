@@ -53,6 +53,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
@@ -60,6 +61,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -125,10 +127,10 @@ func newOrgEnfFixture(t *testing.T, files map[string]string) *orgEnfFixture {
 	f.rbacMgr = newRBACManagerWithClaims(t, orgEnfRBACYAML,
 		map[string]string{"org": orgEnfClaimHeader})
 
-	f.tenantOrg = tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{
+	f.tenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		orgEnfTenantIn:  {orgEnfMemberOrg},
 		orgEnfTenantOut: {orgEnfOutsiderOrg},
-	}})
+	}})}
 	return f
 }
 
@@ -139,8 +141,8 @@ func (f *orgEnfFixture) deps() *Deps {
 		Writer:    f.writer,
 		RBAC:      f.rbacMgr,
 		TenantOrg: f.tenantOrg,
-		Groups:    groups.NewDirManager(f.configDir),
-		Views:     views.NewDirManager(f.configDir),
+		Groups:    groups.NewManager(testutil.DirStore(f.configDir)),
+		Views:     views.NewManager(testutil.DirStore(f.configDir)),
 		WriteMode: WriteModeDirect,
 	}
 }
@@ -218,7 +220,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 	tracker := &mockPlatformTracker{}
 	client := &mockPlatformClient{}
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRClient = client
 	d.PRTracker = tracker
 
@@ -262,7 +264,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 //
 // The message assertion is what makes this pin the PRE-state gate specifically:
 // a bare 403 is also what rbac.writeForbidden (the middleware, org-blind) and
-// RequireOrgWriteProposed (the post-state gate) produce. Only RequireOrgWrite
+// requireOrgWriteProposedAt (the post-state gate) produce. Only RequireOrgWrite
 // appends this suffix.
 func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 	t.Parallel()
@@ -330,7 +332,7 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, nil)
 		d := f.deps()
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		w := do(t, f, d, orgEnfOutsiderOrg)
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (authz precedes the PR-mode 501); body=%s", w.Code, w.Body.String())
@@ -532,7 +534,7 @@ func TestOrgWriteEnforce_BatchTenants_PRModePrevalidation(t *testing.T) {
 		},
 	}
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRClient = client
 	d.PRTracker = &mockPlatformTracker{}
 
@@ -954,7 +956,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 		"  " + orgEnfTenantOut + ":\n    secret_key_b: \"1\"\n    d: |-\n\n      a\n"
 	prDeps := func(f *orgEnfFixture) *Deps {
 		d := f.deps()
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 		return d

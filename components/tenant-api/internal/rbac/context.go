@@ -8,11 +8,7 @@ import (
 
 type contextKey int
 
-const (
-	keyEmail     contextKey = iota
-	keyGroups    contextKey = iota
-	keyPrincipal contextKey = iota
-)
+const keyPrincipal contextKey = 0
 
 // errMissingIdentity is returned by HeaderResolver.Resolve when the email
 // header is absent; the RBAC gate answers a request with no principal 401
@@ -34,35 +30,25 @@ func parseForwardedGroups(raw string) []string {
 	return groups
 }
 
-// withIdentity stores the operator's email and groups in ctx.
-func withIdentity(ctx context.Context, email string, groups []string) context.Context {
-	ctx = context.WithValue(ctx, keyEmail, email)
-	ctx = context.WithValue(ctx, keyGroups, groups)
-	return ctx
-}
-
 // withPrincipal stores the caller in ctx. Only ResolveIdentity and the dev
 // bypass call it (ADR-027 §2).
 func withPrincipal(ctx context.Context, p *VerifiedPrincipal) context.Context {
 	return context.WithValue(ctx, keyPrincipal, p)
 }
 
-// RequestEmail returns the operator email stored by the RBAC middleware.
+// RequestEmail returns the caller's email — the email of RequestPrincipal —
+// or "" when the request carries no principal.
 func RequestEmail(r interface{ Context() context.Context }) string {
-	v, _ := r.Context().Value(keyEmail).(string)
-	return v
-}
-
-// RequestGroups returns the IdP groups stored by the RBAC middleware.
-func RequestGroups(r interface{ Context() context.Context }) []string {
-	v, _ := r.Context().Value(keyGroups).([]string)
-	return v
+	if p := RequestPrincipal(r); p != nil {
+		return p.Email
+	}
+	return ""
 }
 
 // RequestPrincipal returns the caller ResolveIdentity (or the dev bypass)
 // attached, or nil when there is none — on the TCP listener there never is.
-// Unlike RequestEmail/RequestGroups it is set before the RBAC gate runs, so
-// the rate limiter and the request log read it too (ADR-027 §2).
+// It is set before the RBAC gate runs, so the rate limiter and the request
+// log read it too (ADR-027 §2).
 func RequestPrincipal(r interface{ Context() context.Context }) *VerifiedPrincipal {
 	v, _ := r.Context().Value(keyPrincipal).(*VerifiedPrincipal)
 	return v

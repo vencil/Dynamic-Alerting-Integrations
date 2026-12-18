@@ -25,12 +25,12 @@ func TestGrantsSomeTenant_Cases(t *testing.T) {
 		{Name: "prefix-rw", Tenants: []string{"svc-*"}, Permissions: []Permission{PermRead, PermWrite}},
 		{Name: "admin", Tenants: []string{"*"}, Permissions: []Permission{PermAdmin}},
 		{Name: "no-tenants", Tenants: nil, Permissions: []Permission{PermRead}},
-		{Name: "bad-pattern", Tenants: []string{"**"}, Permissions: []Permission{PermRead}}, // NewForTest skips validateConfig
+		{Name: "bad-pattern", Tenants: []string{"**"}, Permissions: []Permission{PermRead}}, // NewCandidate skips validateConfig
 		{Name: "no-perms", Tenants: []string{"*"}},
 		{Name: "org", Tenants: []string{"*"}, Permissions: []Permission{PermRead}, OrgScope: "org"},
 		{Name: "env", Tenants: []string{"svc-*"}, Permissions: []Permission{PermRead}, Environments: []string{"production"}},
 	}}
-	m := NewForTest(cfg)
+	m := NewCandidate(cfg)
 
 	cases := []struct {
 		name   string
@@ -69,7 +69,7 @@ func TestGrantsSomeTenant_Cases(t *testing.T) {
 // with the "*" gate.
 func TestGrantsSomeTenant_ZeroGroups(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{})
+	m := NewCandidate(&RBACConfig{})
 	p := gstPrincipal([]string{"anyone"}, nil)
 	for _, want := range []Permission{PermRead, PermWrite, PermAdmin} {
 		if m.GrantsSomeTenant(p, want) {
@@ -115,7 +115,7 @@ func TestGrantsSomeTenant_EquivalentToSomeReadableWitness(t *testing.T) {
 	}
 	principals = append(principals, gstPrincipal([]string{"c", "e"}, nil), gstPrincipal([]string{"zzz"}, nil))
 
-	m := NewForTest(&RBACConfig{Groups: rules})
+	m := NewCandidate(&RBACConfig{Groups: rules})
 	for _, p := range principals {
 		for _, want := range []Permission{PermRead, PermWrite} {
 			witness := false
@@ -147,13 +147,13 @@ func TestGrantsSomeTenant_EquivalentToSomeReadableWitness(t *testing.T) {
 // the principal in context when one does; never a scope-denied count.
 func TestMiddlewareAnyTenant(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "scoped", Tenants: []string{"svc-one"}, Permissions: []Permission{PermRead}, Environments: []string{"production"}},
 	}})
 	rec := newFakeScopeRecorder()
 	m.SetScopeAuditor(rec)
 	var seen *VerifiedPrincipal
-	h := ResolveIdentity(m.HeaderResolver())(m.MiddlewareAnyTenant(PermRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := ResolveIdentity(HeaderResolver{})(m.MiddlewareAnyTenant(PermRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})))

@@ -101,7 +101,7 @@ func foreignPut(t *testing.T, pr bool, file, body string, outWritable bool) (w *
 	}
 	d := f.deps()
 	if pr {
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 	}

@@ -41,7 +41,7 @@ func TestMetadataScopeBindsOnTheWritePlane(t *testing.T) {
 
 	t.Run("denies a write outside the rule's environments", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(metaWriteCfg())
+		m := NewCandidate(metaWriteCfg())
 		if m.AllowedInOrg(p, "db-w1", PermWrite, nil, "dev", "") {
 			t.Error("environments:[production] must deny a write to a dev tenant")
 		}
@@ -49,7 +49,7 @@ func TestMetadataScopeBindsOnTheWritePlane(t *testing.T) {
 
 	t.Run("denies a write to an unlabeled tenant", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(metaWriteCfg())
+		m := NewCandidate(metaWriteCfg())
 		if m.AllowedInOrg(p, "db-w1", PermWrite, nil, "", "") {
 			t.Error("an unlabeled tenant must not be writable through an environments-restricted rule")
 		}
@@ -57,7 +57,7 @@ func TestMetadataScopeBindsOnTheWritePlane(t *testing.T) {
 
 	t.Run("allows a write inside the rule's environments", func(t *testing.T) {
 		t.Parallel()
-		m := NewForTest(metaWriteCfg())
+		m := NewCandidate(metaWriteCfg())
 		if !m.AllowedInOrg(p, "db-w1", PermWrite, nil, "production", "") {
 			t.Error("a matching environment must still be granted — the axis narrows, it must not deny outright")
 		}
@@ -68,7 +68,7 @@ func TestMetadataScopeBindsOnTheWritePlane(t *testing.T) {
 	t.Run("the write plane agrees with the list plane", func(t *testing.T) {
 		t.Parallel()
 		for _, env := range []string{"dev", "production", ""} {
-			m := NewForTest(metaWriteCfg())
+			m := NewCandidate(metaWriteCfg())
 			list := m.ScopeAllowed(p, "db-w1", env, "", nil)
 			write := m.AllowedInOrg(p, "db-w1", PermWrite, nil, env, "")
 			if list != write {
@@ -86,7 +86,7 @@ func TestMetadataWritePlaneRecordsOnItsOwnAxis(t *testing.T) {
 	t.Run("denied write counts metadata_write once", func(t *testing.T) {
 		t.Parallel()
 		rec := newFakeScopeRecorder()
-		m := NewForTest(metaWriteCfg())
+		m := NewCandidate(metaWriteCfg())
 		m.SetScopeAuditor(rec)
 		if m.AllowedInOrg(metaWritePrincipal(), "db-w1", PermWrite, nil, "dev", "") {
 			t.Fatal("precondition: an out-of-scope write must be denied")
@@ -106,7 +106,7 @@ func TestMetadataWritePlaneRecordsOnItsOwnAxis(t *testing.T) {
 	t.Run("allowed write records nothing", func(t *testing.T) {
 		t.Parallel()
 		rec := newFakeScopeRecorder()
-		m := NewForTest(metaWriteCfg())
+		m := NewCandidate(metaWriteCfg())
 		m.SetScopeAuditor(rec)
 		if !m.AllowedInOrg(metaWritePrincipal(), "db-w1", PermWrite, nil, "production", "") {
 			t.Fatal("precondition: an in-scope write must be allowed")
@@ -119,7 +119,7 @@ func TestMetadataWritePlaneRecordsOnItsOwnAxis(t *testing.T) {
 	t.Run("write the permission does not cover records nothing", func(t *testing.T) {
 		t.Parallel()
 		rec := newFakeScopeRecorder()
-		m := NewForTest(metaWriteCfg())
+		m := NewCandidate(metaWriteCfg())
 		m.SetScopeAuditor(rec)
 		if m.AllowedInOrg(metaWritePrincipal(), "db-w1", PermAdmin, nil, "dev", "") {
 			t.Fatal("precondition: the rule does not grant admin")
@@ -135,7 +135,7 @@ func TestMetadataWritePlaneRecordsOnItsOwnAxis(t *testing.T) {
 func TestAllowedStaysBlindOnBothAxes(t *testing.T) {
 	t.Parallel()
 	rec := newFakeScopeRecorder()
-	m := NewForTest(metaWriteCfg())
+	m := NewCandidate(metaWriteCfg())
 	m.SetScopeAuditor(rec)
 
 	if !m.Allowed(metaWritePrincipal(), "db-w1", PermWrite) {
@@ -153,7 +153,7 @@ func TestAllowedStaysBlindOnBothAxes(t *testing.T) {
 func TestReadPlaneDoesNotTouchTheMetadataSeries(t *testing.T) {
 	t.Parallel()
 	rec := newFakeScopeRecorder()
-	m := NewForTest(metaWriteCfg())
+	m := NewCandidate(metaWriteCfg())
 	m.SetScopeAuditor(rec)
 
 	if !m.AllowedInOrgRead(metaWritePrincipal(), "db-w1", PermRead, nil) {

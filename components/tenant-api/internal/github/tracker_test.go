@@ -10,7 +10,7 @@ import (
 	"github.com/vencil/tenant-api/internal/platform"
 )
 
-func newTestTracker(t *testing.T, prs []platform.PRInfo) (*Tracker, *httptest.Server) {
+func newTestTracker(t *testing.T, prs []platform.PRInfo) (*platform.PollingTracker, *httptest.Server) {
 	t.Helper()
 	apiPRs := make([]map[string]interface{}, len(prs))
 	for i, pr := range prs {
@@ -31,7 +31,7 @@ func newTestTracker(t *testing.T, prs []platform.PRInfo) (*Tracker, *httptest.Se
 
 	c, _ := NewClient("token", "owner/repo", "main")
 	c.SetBaseURL(srv.URL)
-	tracker := NewTracker(c, 1*time.Hour)
+	tracker := platform.NewPollingTracker(c.ListOpenPRs, "github", 1*time.Hour)
 
 	return tracker, srv
 }
@@ -152,7 +152,7 @@ func TestTrackerMostRecentPRPerTenant(t *testing.T) {
 func TestMinSyncInterval(t *testing.T) {
 	t.Parallel()
 	c, _ := NewClient("token", "owner/repo", "main")
-	tracker := NewTracker(c, 1*time.Second) // below minimum
+	tracker := platform.NewPollingTracker(c.ListOpenPRs, "github", 1*time.Second) // below minimum
 	if got := tracker.SyncInterval(); got < 10*time.Second {
 		t.Errorf("expected sync interval >= 10s, got %v", got)
 	}

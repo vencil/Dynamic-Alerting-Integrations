@@ -110,7 +110,7 @@ func TestPutTenant_PRMode_BaseRestoreFailureIs500(t *testing.T) {
 		},
 	}
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: newTestWriter(dir), WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: newTestWriter(dir), WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -144,7 +144,7 @@ func TestBatchTenants_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 	}
 	h := batchRoute(&Deps{
 		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rbacMgr,
-		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
+		WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch",
 		bytes.NewBufferString(`{"operations":[{"tenant_id":"db-a","patch":{"_silent_mode":"warning"}}]}`))
@@ -152,7 +152,7 @@ func TestBatchTenants_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	rec := httptest.NewRecorder()
-	rbac.ResolveIdentity(rbacMgr.HeaderResolver())(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(rec, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK || !prCreated {
 		t.Fatalf("status = %d, PR created = %v; want 200 and a PR; body: %s", rec.Code, prCreated, rec.Body.String())

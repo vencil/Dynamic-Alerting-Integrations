@@ -641,11 +641,6 @@ func (d *Deps) loadMergedConfig(tenantData []byte, at time.Time) (cfg.TenantMerg
 	return mergeOver(root, tenantData, at), nil
 }
 
-// loadMergedConfig is the unbounded, unshared merge (see Deps.loadMergedConfig).
-func loadMergedConfig(configDir string, tenantData []byte, at time.Time) cfg.TenantMerge {
-	return mergeOver(cfg.LoadRootPlatform(configDir), tenantData, at)
-}
-
 // mergeOver merges the tenant file's bytes over root. A file the exporter's
 // decode refuses contributes no overrides (cfg.DecodeTenantBody's zero
 // value): YAML validity is the caller's gate, not the merge's.

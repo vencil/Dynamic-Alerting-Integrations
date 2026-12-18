@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/groups"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
@@ -61,7 +62,7 @@ func TestPutView_GETResponseRoundTrips(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	initGitRepo(t, configDir)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Views: mgr, Writer: newTestWriter(configDir)}
 
 	get := httptest.NewRecorder()
@@ -89,7 +90,7 @@ func TestPutView_BodyIDNotTheURLs(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	initGitRepo(t, configDir)
-	mgr := views.NewDirManager(configDir)
+	mgr := views.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Views: mgr, Writer: newTestWriter(configDir)}
 
 	body := `{"id":"critical-silent","label":"X","filters":{"tier":"tier-2"}}`
@@ -113,7 +114,7 @@ func TestPutGroup_GETResponseRoundTrips(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Groups: mgr, Writer: newTestWriter(configDir), RBAC: permissiveRBACManager(t)}
 
 	greq := newRequestWithChiParam("GET", "/api/v1/groups/production-dba", "id", "production-dba", nil)
@@ -150,7 +151,7 @@ func TestPutGroup_BodyIDNotTheURLs(t *testing.T) {
 	configDir := setupConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	initGitRepo(t, configDir)
-	mgr := groups.NewDirManager(configDir)
+	mgr := groups.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Groups: mgr, Writer: newTestWriter(configDir), RBAC: permissiveRBACManager(t)}
 
 	before, _ := mgr.GetGroup("production-dba")

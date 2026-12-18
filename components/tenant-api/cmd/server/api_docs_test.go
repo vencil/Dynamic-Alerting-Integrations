@@ -83,14 +83,12 @@ func TestAPIDocsRequests(t *testing.T) {
 	}
 	docs := filepath.Join("..", "..", "docs")
 	want := map[string][]byte{}
-	for _, n := range []string{"swagger.json", "docs.go"} {
-		b, err := os.ReadFile(filepath.Join(docs, n))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want[n], err = apidoc.Patch(b, routes, n, n == "docs.go"); err != nil {
-			t.Fatal(err)
-		}
+	b, err := os.ReadFile(filepath.Join(docs, "swagger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want["swagger.json"], err = apidoc.Patch(b, routes, "swagger.json"); err != nil {
+		t.Fatal(err)
 	}
 	y, err := yaml.JSONToYAML(want["swagger.json"])
 	if err != nil {

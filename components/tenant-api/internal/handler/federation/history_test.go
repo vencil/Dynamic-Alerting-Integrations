@@ -18,7 +18,19 @@ import (
 	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
+
+// newHistoryStore returns the production history store over a fake clientset
+// whose history ConfigMap is pre-created, as the Helm chart does.
+func newHistoryStore(t *testing.T) *history.ConfigMapStore {
+	t.Helper()
+	const ns, name = "monitoring", "tenant-federation-history"
+	client := fake.NewSimpleClientset(&corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns}})
+	return history.NewConfigMapStore(client, ns, name, history.Limits{}, &history.Metrics{})
+}
 
 // historyStoreFunc is a history.Store whose Append is the given func.
 type historyStoreFunc struct {
@@ -128,7 +140,7 @@ func TestDeleteFederationToken_HistoryFailureLeavesAnswerUnchanged(t *testing.T)
 // returns it with best_effort: true.
 func TestFederationTokenHistory_RevocationIsListed(t *testing.T) {
 	t.Parallel()
-	store := history.NewMemoryStore(history.DefaultLimits(), &history.Metrics{})
+	store := newHistoryStore(t)
 	rec := history.NewRecorder(store, time.Second, &history.Metrics{})
 	w, id, d := deleteAs(t, rec)
 	if w.Code != http.StatusOK {
@@ -162,7 +174,7 @@ func TestFederationTokenHistory_RevocationIsListed(t *testing.T) {
 func TestListFederationTokenHistory_NewestFirstAndOtherTenantsHidden(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Second)
-	store := history.NewMemoryStore(history.DefaultLimits(), &history.Metrics{})
+	store := newHistoryStore(t)
 	_ = store.Append(context.Background(), []history.Entry{
 		{TokenID: "ftk_1", TenantID: "tenant-a", Capability: "metrics", EndedAt: now.Add(-2 * time.Hour), EndReason: history.ReasonExpired},
 		{TokenID: "ftk_2", TenantID: "tenant-b", Capability: "metrics", EndedAt: now.Add(-time.Hour), EndReason: history.ReasonRevoked},
@@ -222,7 +234,7 @@ func TestOrgWriteEnforce_ListFederationTokenHistory(t *testing.T) {
 		t.Helper()
 		rbacMgr := newFedOrgEnforceRBAC(t)
 		d := &handler.Deps{RBAC: rbacMgr, TenantOrg: newFedOrgTenantOrg(), Federation: newTestFederation(t),
-			FederationHistory: history.NewRecorder(history.NewMemoryStore(history.DefaultLimits(), &history.Metrics{}), time.Second, &history.Metrics{})}
+			FederationHistory: history.NewRecorder(newHistoryStore(t), time.Second, &history.Metrics{})}
 		req := httptest.NewRequest("GET", "/api/v1/federation/tokens/history?tenant_id="+fedOrgTenant, nil)
 		req = fedOrgIdentity(req, callerOrg)
 		w := httptest.NewRecorder()

@@ -7,7 +7,7 @@ import "testing"
 // the metadata-restricted admins through; this one must not.
 func TestPlatformAdminUnrestricted_Bar(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "platform-admins", Tenants: []string{"*"}, Permissions: []Permission{PermAdmin}},
 		{Name: "staging-admins", Tenants: []string{"*"}, Permissions: []Permission{PermAdmin}, Environments: []string{"staging"}},
 		{Name: "finance-admins", Tenants: []string{"*"}, Permissions: []Permission{PermAdmin}, Domains: []string{"finance"}},
@@ -39,7 +39,7 @@ func TestPlatformAdminUnrestricted_Bar(t *testing.T) {
 	if m.PlatformAdminUnrestricted(&VerifiedPrincipal{}) {
 		t.Error("a caller matching no rule passed")
 	}
-	if NewForTest(&RBACConfig{}).PlatformAdminUnrestricted(&VerifiedPrincipal{Groups: []string{"platform-admins"}}) {
+	if NewCandidate(&RBACConfig{}).PlatformAdminUnrestricted(&VerifiedPrincipal{Groups: []string{"platform-admins"}}) {
 		t.Error("zero-group config must return false, like PlatformAdminNonOrgScoped")
 	}
 }
@@ -50,7 +50,7 @@ func TestPlatformAdminUnrestricted_Bar(t *testing.T) {
 // pattern is not all tenants, and read-only is not write.
 func TestPlatformUnrestricted_Write(t *testing.T) {
 	t.Parallel()
-	m := NewForTest(&RBACConfig{Groups: []GroupRule{
+	m := NewCandidate(&RBACConfig{Groups: []GroupRule{
 		{Name: "platform-writers", Tenants: []string{"*"}, Permissions: []Permission{PermRead, PermWrite}},
 		{Name: "platform-admins", Tenants: []string{"*"}, Permissions: []Permission{PermAdmin}},
 		{Name: "staging-writers", Tenants: []string{"*"}, Permissions: []Permission{PermWrite}, Environments: []string{"staging"}},
@@ -78,7 +78,7 @@ func TestPlatformUnrestricted_Write(t *testing.T) {
 			t.Errorf("%s: PlatformUnrestricted(write) = %v, want %v", c.group, got, c.want)
 		}
 	}
-	if NewForTest(&RBACConfig{}).PlatformUnrestricted(&VerifiedPrincipal{Groups: []string{"platform-writers"}}, PermWrite) {
+	if NewCandidate(&RBACConfig{}).PlatformUnrestricted(&VerifiedPrincipal{Groups: []string{"platform-writers"}}, PermWrite) {
 		t.Error("zero-group config must not grant write on all tenants")
 	}
 }

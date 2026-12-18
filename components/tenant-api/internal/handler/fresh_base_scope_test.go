@@ -18,8 +18,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
 
@@ -301,7 +303,7 @@ func TestPRModeScopeRejudgeAddsNoOrgCount(t *testing.T) {
 		mgr.SetScopeAuditor(audit)
 		f.deps.RBAC = mgr
 		f.deps.ClaimHeaders = claimHeaders
-		f.deps.TenantOrg = tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})
+		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
 		req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 			bytes.NewBufferString("tenants:\n  db-a:\n    _profile: prodprof\n    mysql_connections: '90'\n"))
 		req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -343,7 +345,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		mgr.SetScopeAuditor(audit)
 		f.deps.RBAC = mgr
 		f.deps.ClaimHeaders = claimHeaders
-		f.deps.TenantOrg = tenantorg.NewForTest(&tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})
+		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
 		var req *http.Request
 		if kind == "PUT" {
 			req = newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
@@ -360,7 +362,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		if kind == "PUT" {
 			wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		} else {
-			rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
+			rbac.ResolveIdentity(rbactest.Identity(mgr))(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
 		}
 		return f, w, audit.n
 	}

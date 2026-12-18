@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -35,6 +34,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -144,7 +144,7 @@ func TestGroupBatch_CommitFailureIsInternalError(t *testing.T) {
 	// The group record lives in the state store, outside conf.d (#2856).
 	stateDir := t.TempDir()
 	setupGroupsFile(t, stateDir, "groups:\n  g-one:\n    label: G\n    members: [t-a]\n")
-	d := &Deps{State: mustDirState(stateDir), Groups: groups.NewDirManager(stateDir), Writer: newTestWriter(dir),
+	d := &Deps{State: mustDirState(stateDir), Groups: groups.NewManager(testutil.DirStore(stateDir)), Writer: newTestWriter(dir),
 		ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect}
 
 	req := newRequestWithChiParam("POST", "/api/v1/groups/g-one/batch", "id", "g-one",
@@ -174,7 +174,7 @@ func TestPutTenantPRMode_CommitFailureIsServerError(t *testing.T) {
 // The classification the handlers share: the errors a client caused keep 400
 // and their own text; anything else out of a write — the commit stage
 // included — is 500 with the fixed text.
-func TestWriteTenantWriteFailure_Classification(t *testing.T) {
+func TestWritePutDirectError_Classification(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name   string
@@ -188,7 +188,7 @@ func TestWriteTenantWriteFailure_Classification(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			w := httptest.NewRecorder()
-			fault := writeTenantWriteFailure(w, nil, tc.err)
+			fault := writePutDirectError(w, nil, &Deps{}, "t-a", tc.err)
 			if w.Code != tc.status {
 				t.Fatalf("status = %d, want %d; body: %s", w.Code, tc.status, w.Body.String())
 			}
@@ -413,7 +413,7 @@ func TestAsyncBatch_TimedOutTaskSaysWriteCancelled(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 	var acc struct {
 		TaskID string `json:"task_id"`
 	}

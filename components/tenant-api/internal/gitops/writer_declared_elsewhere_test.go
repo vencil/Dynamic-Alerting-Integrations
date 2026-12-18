@@ -327,7 +327,8 @@ func TestWritePRBatch_PreflightDefersDeclaredElsewhereToFreshBase(t *testing.T) 
 // The guard fails CLOSED when the walk itself cannot run.
 func TestEnsureNotDeclaredElsewhere_ScanFailureFailsClosed(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-such-conf.d")
-	err := (&Writer{configDir: missing}).ensureNotDeclaredElsewhere("fresh-t", filepath.Join(missing, "fresh-t.yaml"))
+	ws := &Writer{configDir: missing}
+	err := ws.ensureNotDeclaredElsewhere(ws.scanTree, "fresh-t", filepath.Join(missing, "fresh-t.yaml"))
 	if !errors.Is(err, ErrTenantTreeScan) {
 		t.Fatalf("err = %v, want ErrTenantTreeScan", err)
 	}
@@ -356,12 +357,14 @@ func TestEnsureNotDeclaredElsewhere_PathFormDoesNotMisjudge(t *testing.T) {
 	if err := os.Symlink(realDir, link); err != nil {
 		t.Skipf("symlink unsupported: %v", err)
 	}
-	if err := (&Writer{configDir: link}).ensureNotDeclaredElsewhere("own-t", filepath.Join(link, "own-t.yaml")); err != nil {
+	wl := &Writer{configDir: link}
+	if err := wl.ensureNotDeclaredElsewhere(wl.scanTree, "own-t", filepath.Join(link, "own-t.yaml")); err != nil {
 		t.Errorf("symlinked configDir: %v", err)
 	}
 	t.Chdir(filepath.Dir(realDir))
 	rel := filepath.Base(realDir)
-	if err := (&Writer{configDir: rel}).ensureNotDeclaredElsewhere("own-t", filepath.Join(rel, "own-t.yaml")); err != nil {
+	wr := &Writer{configDir: rel}
+	if err := wr.ensureNotDeclaredElsewhere(wr.scanTree, "own-t", filepath.Join(rel, "own-t.yaml")); err != nil {
 		t.Errorf("relative configDir: %v", err)
 	}
 }

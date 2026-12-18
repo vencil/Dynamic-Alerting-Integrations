@@ -17,10 +17,12 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/testutil"
 )
@@ -125,7 +127,7 @@ func listTokensRoute(d *handler.Deps) http.HandlerFunc {
 }
 
 func wrapWithRBACMiddleware(handler http.Handler, mgr *rbac.Manager, perm rbac.Permission, tenantIDFn func(*http.Request) string) http.Handler {
-	return rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(perm, tenantIDFn)(handler))
+	return rbac.ResolveIdentity(rbactest.Identity(mgr))(mgr.Middleware(perm, tenantIDFn)(handler))
 }
 
 // setRequestIdentity wraps a request through the RBAC middleware to set context identity.
@@ -143,7 +145,7 @@ func setRequestIdentity(req *http.Request, email string) *http.Request {
 func executeWithRBAC(t *testing.T, handler http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	mgr := newRBACManager(t, "")
-	wrapped := rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAuthenticated()(handler))
+	wrapped := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.MiddlewareAuthenticated()(handler))
 	w := httptest.NewRecorder()
 	wrapped.ServeHTTP(w, req)
 	return w
@@ -191,4 +193,14 @@ func (r *recordingState) notes() []string {
 // (*handler.BodyRoute) as the http.HandlerFunc constructor a table holds.
 func asHandlerFunc(f func(*handler.Deps) *handler.BodyRoute) func(*handler.Deps) http.HandlerFunc {
 	return func(d *handler.Deps) http.HandlerFunc { return f(d).ServeHTTP }
+}
+
+// whitelisted reports whether metric is in m's current whitelist snapshot.
+func whitelisted(m *fedpolicy.Manager, metric string) bool {
+	for _, e := range m.Get().Whitelist {
+		if e.Metric == metric {
+			return true
+		}
+	}
+	return false
 }

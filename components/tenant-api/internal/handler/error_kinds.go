@@ -49,7 +49,7 @@ type KindSpec struct {
 	// does not read it.
 	Retryable bool
 	// ClientError: the failure is about the request — its own text is meant
-	// for the caller (writeErrorIsForClient), and a write entry with no more
+	// for the caller (isClientError, read by writeErrorText), and a write entry with no more
 	// specific answer for it answers 400 with that text (errkind.BadRequest).
 	// It is not "the text is shown": CONFLICT shows its text and is not the
 	// client's error. Nor is it part of the client contract: it decides how
@@ -294,9 +294,9 @@ var kindRules = []kindRule{
 }
 
 // carriesKind reports whether err's tree (Unwrap, both forms) holds an
-// error that says it is k. Unlike errkind.Of, which stops at the first
-// Kinded error, it asks every node: an error wrapping two typed refusals is
-// both kinds, and kindRules decides which wins.
+// error that says it is k. It asks every node rather than stopping at the
+// first Kinded error (errors.As order): an error wrapping two typed refusals
+// is both kinds, and kindRules decides which wins.
 func carriesKind(err error, k errkind.Kind) bool {
 	if err == nil {
 		return false

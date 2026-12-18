@@ -100,7 +100,7 @@ const (
 )
 
 // AnchorUnanchored is the config_anchor value when no trustworthy hash exists
-// (Override/NewForTest snapshots have no file hash; a torn snapshot/hash pair
+// (Override/NewCandidate snapshots have no file hash; a torn snapshot/hash pair
 // that a retry could not reconcile is reported the same way). NEVER an empty
 // string pretending to be an anchor.
 const AnchorUnanchored = "unanchored"
@@ -281,7 +281,7 @@ type ReverseReportOptions struct {
 //
 // Snapshot pairing (round-1 C6): the rbac config hash is read before and
 // after taking the snapshot; on mismatch the pair is re-taken once, and a
-// still-torn (or absent — Override/NewForTest) hash is reported as
+// still-torn (or absent — Override/NewCandidate) hash is reported as
 // AnchorUnanchored rather than an empty string posing as an anchor. The
 // enumeration itself always runs against the ONE snapshot taken here.
 //
@@ -346,7 +346,7 @@ func (m *Manager) ReverseAccessReport(tenantID string, orgs []string, orgsKnown 
 			// pass ruleMatches, NO principal ever can — the shapes that trip this
 			// (an empty match block, an empty claim value list) are rejected by
 			// validateConfig at load and can only arrive via a snapshot injected
-			// around the loader (Override / NewForTest). Listing such a rule would
+			// around the loader (Override / NewCandidate). Listing such a rule would
 			// render a forward-always-deny rule as a grant whose WHO shows no
 			// conditions — inviting the exact "empty means everyone" fail-open
 			// misreading ruleMatches' defense-in-depth branch exists to forbid.

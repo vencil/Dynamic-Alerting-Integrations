@@ -39,7 +39,7 @@ func smokeReverseConfig() *RBACConfig {
 }
 
 func TestReverseAccessReport_SmokeHappyPath(t *testing.T) {
-	m := NewForTest(smokeReverseConfig())
+	m := NewCandidate(smokeReverseConfig())
 	tenantOrgs := []string{"ORG-1", "ORG-9"}
 
 	rep := m.ReverseAccessReport("db-team-1", tenantOrgs, true, "torgs-hash-1",
@@ -55,7 +55,7 @@ func TestReverseAccessReport_SmokeHappyPath(t *testing.T) {
 		t.Fatalf("len(grants) = %d, want 3", len(rep.Grants))
 	}
 
-	// Config anchors: NewForTest has no file hash → unanchored, never "".
+	// Config anchors: NewCandidate has no file hash → unanchored, never "".
 	if got := rep.ConfigAnchor.RBACSHA256.Value; got != AnchorUnanchored {
 		t.Errorf("rbac anchor = %q, want %q", got, AnchorUnanchored)
 	}
@@ -148,7 +148,7 @@ func TestReverseAccessReport_SmokeHappyPath(t *testing.T) {
 func TestReverseAccessReport_ModesAndRedact(t *testing.T) {
 	// fail_closed_empty: an empty rule set (no --rbac path, or one with no
 	// rules) denies everything — there is no open_read mode (ADR-027 §7).
-	empty := NewForTest(&RBACConfig{})
+	empty := NewCandidate(&RBACConfig{})
 	rep := empty.ReverseAccessReport("db-team-1", nil, false, "", ReverseReportOptions{DevBypassActive: true})
 	if rep.Mode != ReverseModeFailClosedEmpty || rep.Verdict != ReverseVerdictFailClosedEmpty {
 		t.Errorf("empty rule set mode = %q/%q, want fail_closed_empty×2", rep.Mode, rep.Verdict)
@@ -171,7 +171,7 @@ func TestReverseAccessReport_ModesAndRedact(t *testing.T) {
 
 	// Redacted projection: allowlist rebuild strips the three identifier
 	// classes, keeps skeleton + counts + outcomes.
-	m := NewForTest(smokeReverseConfig())
+	m := NewCandidate(smokeReverseConfig())
 	full := m.ReverseAccessReport("db-team-1", []string{"ORG-1", "ORG-9"}, true, "h",
 		ReverseReportOptions{IncludeOrgValues: true})
 	red := RedactReverseReport(full)
@@ -228,7 +228,7 @@ func TestPlatformAdminNonOrgScoped_Bar(t *testing.T) {
 		// Admin but not platform-wide.
 		{Name: "team-admins", Tenants: []string{"db-*"}, Permissions: []Permission{PermAdmin}},
 	}}
-	m := NewForTest(cfg)
+	m := NewCandidate(cfg)
 
 	cases := []struct {
 		name string
@@ -255,7 +255,7 @@ func TestPlatformAdminNonOrgScoped_Bar(t *testing.T) {
 	}
 
 	// Zero groups: no rule can satisfy the bar → false.
-	empty := NewForTest(&RBACConfig{})
+	empty := NewCandidate(&RBACConfig{})
 	if empty.PlatformAdminNonOrgScoped(&VerifiedPrincipal{Groups: []string{"anyone"}}) {
 		t.Errorf("an empty rule set must not satisfy the bar")
 	}
@@ -273,7 +273,7 @@ func TestPlatformNonOrgScoped_Levels(t *testing.T) {
 		{Name: "env-readers", Tenants: []string{"*"}, Permissions: []Permission{PermRead}, Environments: []string{"production"}},
 		{Name: "prefix-writers", Tenants: []string{"db-*"}, Permissions: []Permission{PermWrite}},
 	}}
-	m := NewForTest(cfg)
+	m := NewCandidate(cfg)
 	for _, c := range []struct {
 		group     string
 		claims    map[string]string
@@ -307,7 +307,7 @@ func TestPlatformNonOrgScoped_Levels(t *testing.T) {
 	}
 
 	// Zero groups: false.
-	empty := NewForTest(&RBACConfig{})
+	empty := NewCandidate(&RBACConfig{})
 	if empty.PlatformNonOrgScoped(&VerifiedPrincipal{Groups: []string{"anyone"}}, PermRead) {
 		t.Errorf("an empty rule set must not satisfy PlatformNonOrgScoped")
 	}

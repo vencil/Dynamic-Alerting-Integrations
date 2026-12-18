@@ -257,10 +257,10 @@ Group definitions do not go through a PR (see "Known limitations"), and concurre
 | Layer | File | Content |
 |---|------|------|
 | **Config** | `cmd/server/main.go` | `--write-mode` flag (`direct` / `pr-github` / `pr-gitlab`) and its environment variables |
-| **Platform interface** | `internal/platform/platform.go` | Provider-agnostic `Client` and `Tracker` interfaces |
+| **Platform interface** | `internal/platform/platform.go`, `internal/platform/tracker.go` | Provider-agnostic `Client` and `Tracker` interfaces; `PollingTracker` is the pending-PR/MR cache and periodic sync both platforms share |
 | **Writer** | `internal/gitops/writer_pr.go` | `WritePR()`: create branch → commit → push |
-| **GitHub** | `internal/github/client.go`, `internal/github/tracker.go` | Wraps the GitHub REST API; caches pending PRs and syncs them periodically |
-| **GitLab** | `internal/gitlab/client.go`, `internal/gitlab/tracker.go` | Wraps the GitLab REST API v4; caches pending MRs and syncs them periodically |
+| **GitHub** | `internal/github/client.go` | Wraps the GitHub REST API; lists pending PRs for `PollingTracker` to sync |
+| **GitLab** | `internal/gitlab/client.go` | Wraps the GitLab REST API v4; lists pending MRs for `PollingTracker` to sync |
 | **Handler** | `internal/handler/tenant_put.go` | Chooses a direct commit or a PR according to the write-back mode |
 | **Handler** | `internal/handler/tenant_batch.go` | Consolidates a batch into one PR in PR mode |
 | **Handler** | `internal/handler/pr.go` | `GET /api/v1/prs` |

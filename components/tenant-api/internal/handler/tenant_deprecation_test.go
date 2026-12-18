@@ -103,7 +103,7 @@ func TestPutTenant_DeprecatedKey_PRMode200CarriesWarnings(t *testing.T) {
 		},
 	}
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	// Routed through the RBAC middleware so the feature-branch git commit gets
@@ -201,7 +201,7 @@ func TestBatchTenants_PRModeAllNoOp_200CarriesWarnings(t *testing.T) {
 		},
 	}
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
-	h := batchRoute(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
+	h := batchRoute(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
 
 	reqBody, _ := json.Marshal(BatchRequest{Operations: []BatchOperation{{TenantID: "db-a", Patch: patch}}})
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBuffer(reqBody))

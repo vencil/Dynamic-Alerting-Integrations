@@ -70,7 +70,7 @@ func TestWriteOutcome_Answers(t *testing.T) {
 				want  answer
 				write func(http.ResponseWriter)
 			}{
-				{"PUT", tc.put, func(w http.ResponseWriter) { writeTenantWriteFailure(w, req, tc.err) }},
+				{"PUT", tc.put, func(w http.ResponseWriter) { writePutDirectError(w, req, &Deps{}, "t-a", tc.err) }},
 				{"batch", tc.batch, func(w http.ResponseWriter) { writeBatchFailure(w, req, &Deps{}, tc.err) }},
 			} {
 				rec := httptest.NewRecorder()

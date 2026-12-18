@@ -12,6 +12,19 @@ import (
 	"testing"
 )
 
+// allRemedies lists every Remedy, in declaration order
+// (TestRemedies_ListsEveryConstantOnce holds it to the constants).
+func allRemedies() []Remedy {
+	return []Remedy{RemedyRefreshRetry, RemedyRetryAfter, RemedyFixRequest, RemedyFixInRepo,
+		RemedyChooseOther, RemedyPermission, RemedyOperator, RemedyNotFound, RemedyExisting, RemedyRefresh}
+}
+
+// allExtraTypes lists every ExtraType, in declaration order
+// (TestExtra_Declarations holds it to the constants).
+func allExtraTypes() []ExtraType {
+	return []ExtraType{ExtraString, ExtraInteger, ExtraBoolean, ExtraArray, ExtraObject}
+}
+
 // constantsOf parses this package's source for every constant declared with
 // type typeName: the list a table must cover, read from the source so a new
 // constant cannot be forgotten in the table as well as here.
@@ -90,7 +103,7 @@ func TestCodeTable_ListsEveryConstantOnce(t *testing.T) {
 		}
 	}
 	remedies := map[Remedy]bool{}
-	for _, r := range Remedies() {
+	for _, r := range allRemedies() {
 		remedies[r] = true
 	}
 	rows := map[Code]int{}
@@ -100,7 +113,7 @@ func TestCodeTable_ListsEveryConstantOnce(t *testing.T) {
 			t.Errorf("codeTable row %q is not a declared Code constant", s.Code)
 		}
 		if !remedies[s.Remedy] {
-			t.Errorf("codeTable row %q: remedy %q is not one of Remedies()", s.Code, s.Remedy)
+			t.Errorf("codeTable row %q: remedy %q is not one of allRemedies()", s.Code, s.Remedy)
 		}
 	}
 	for _, c := range declared {
@@ -110,17 +123,17 @@ func TestCodeTable_ListsEveryConstantOnce(t *testing.T) {
 	}
 }
 
-// TestRemedies_ListsEveryConstantOnce: Remedies() is the declared Remedy
+// TestRemedies_ListsEveryConstantOnce: allRemedies() is the declared Remedy
 // constants, each once — the closed set a client maps.
 func TestRemedies_ListsEveryConstantOnce(t *testing.T) {
 	t.Parallel()
 	declared := constantsOf(t, "Remedy")
 	var listed []string
-	for _, r := range Remedies() {
+	for _, r := range allRemedies() {
 		listed = append(listed, string(r))
 	}
 	if !slices.Equal(declared, listed) {
-		t.Errorf("Remedies() = %v, the declared constants are %v", listed, declared)
+		t.Errorf("allRemedies() = %v, the declared constants are %v", listed, declared)
 	}
 }
 
@@ -173,11 +186,11 @@ func TestSpecs_IsACopy(t *testing.T) {
 func TestExtra_Declarations(t *testing.T) {
 	t.Parallel()
 	types := map[ExtraType]bool{}
-	for _, ty := range ExtraTypes() {
+	for _, ty := range allExtraTypes() {
 		types[ty] = true
 	}
 	if got := constantsOf(t, "ExtraType"); len(got) != len(types) {
-		t.Errorf("ExtraTypes() lists %d types, %d are declared", len(types), len(got))
+		t.Errorf("allExtraTypes() lists %d types, %d are declared", len(types), len(got))
 	}
 	name := regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	seen := map[string]bool{}
@@ -192,7 +205,7 @@ func TestExtra_Declarations(t *testing.T) {
 			t.Errorf("extra field %q is not snake_case", f.Name)
 		}
 		if !types[f.Type] {
-			t.Errorf("extra field %q: type %q is not one of ExtraTypes()", f.Name, f.Type)
+			t.Errorf("extra field %q: type %q is not one of allExtraTypes()", f.Name, f.Type)
 		}
 		if (f.Type == ExtraArray) != (f.Items != "") || (f.Items != "" && !types[f.Items]) {
 			t.Errorf("extra field %q: type %q items %q — an array needs a known Items, nothing else has one", f.Name, f.Type, f.Items)
@@ -200,10 +213,9 @@ func TestExtra_Declarations(t *testing.T) {
 		if f.Ref != "" && f.Type != ExtraObject && f.Items != ExtraObject {
 			t.Errorf("extra field %q: Ref %q on a %s", f.Name, f.Ref, f.Type)
 		}
-		// The doc lands in the OpenAPI description and in swag's docs.go,
-		// a Go raw string rendered as a text/template.
-		if strings.TrimSpace(f.Doc) == "" || strings.ContainsAny(f.Doc, "`\n") || strings.Contains(f.Doc, "{{") {
-			t.Errorf("extra field %q: Doc %q must be one non-empty line without a backtick or {{", f.Name, f.Doc)
+		// The doc lands in the OpenAPI description, as one line.
+		if strings.TrimSpace(f.Doc) == "" || strings.Contains(f.Doc, "\n") {
+			t.Errorf("extra field %q: Doc %q must be one non-empty line", f.Name, f.Doc)
 		}
 	}
 	if !slices.IsSorted(names) {

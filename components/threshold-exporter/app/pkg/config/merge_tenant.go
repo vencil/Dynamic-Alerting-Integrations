@@ -469,7 +469,7 @@ func DecodeTenantBody(data []byte) (ThresholdConfig, error) {
 // value where /metrics serves its subtree's. For GET this is pinned
 // by tenant-api's TestGetTenant_ResolvedMatchesExporterOnANestedTree; the
 // write gate never gets a tenant file below the root because the #2078
-// guard (ensureNotDeclaredElsewhereIn) compares the walker's answer with
+// guard (ensureNotDeclaredElsewhere) compares the walker's answer with
 // AbsRoot/<base of the target>, and refuses any other. If tenant-api ever
 // reads tenant files below the root, this merge must take the chain /metrics
 // and /effective share (chainFromCarriers) instead.
