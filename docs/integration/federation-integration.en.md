@@ -111,9 +111,17 @@ scrape_configs:
       # tenant is rewritten; in a shared namespace only the Pods its exporters name count)
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
 ```
+
+> **The standard tail** ([#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)): the `namespace`, `pod` and `job` labels the scrape contract reads have one fixed spelling. The last step that writes the label is a verbatim copy from its meta label (`source_labels: [__meta_kubernetes_…]` → `target_label`, no `regex` or `replacement`), immediately followed by a `keep` requiring it non-empty. Nothing may rewrite it afterwards (`metric_relabel_configs` included), the job may not set `honor_labels: true`, and no step may write a `__meta_*` label (except a `labelmap` of Kubernetes labels or annotations onto their own names). A target whose meta label is empty (an endpoint with no Pod, say) is therefore dropped rather than scraped with the exporter's own `pod`. `check_scrape_reachability` judges any other spelling red, even one with the same result.
 
 **Pattern 2: Pod Label Mapping**
 
@@ -138,8 +146,14 @@ scrape_configs:
       # tenant is rewritten; in a shared namespace only the Pods its exporters name count)
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       - source_labels: [tenant]
         regex: ""
         action: drop   # Drop pods without tenant label
@@ -200,10 +214,19 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [job]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
 
   # 2. Federate from edge clusters
   - job_name: "federation-edge-asia-1"

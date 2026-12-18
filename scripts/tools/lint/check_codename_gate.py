@@ -118,12 +118,9 @@ from check_codename_leak import (  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GLOSSARY_PATH = REPO_ROOT / "docs" / "glossary.md"
-# Both glossary editions legitimately enumerate the codenames (they ARE the
-# catalog) — never scan them for leaks.
-GLOSSARY_SELF = {
-    (REPO_ROOT / "docs" / "glossary.md").resolve(),
-    (REPO_ROOT / "docs" / "glossary.en.md").resolve(),
-}
+# Both glossary editions list the codenames (they ARE the catalog), so they
+# are never scanned: iter_files leaves out Layer 1's CODENAME_SUBJECT_FILES,
+# and this gate reads only what iter_files returns (#4941: no second list).
 
 # Heading text (ZH) that opens the Internal-codename table. Matched on the
 # CJK title; the EN edition (glossary.en.md) is the bilingual mirror and is not
@@ -361,10 +358,10 @@ def portal_lines(nodes: list[tuple]) -> list[tuple[int, str]]:
 
 def gate_files(scan_paths: list[str]) -> list[Path]:
     """The files this gate reads under *scan_paths*: Layer 1's, less binary
-    files and the glossary editions (they legitimately list codenames).
+    files. The glossary editions are not among Layer 1's.
     Raises :class:`ScopeUnavailable` as :func:`iter_files` does."""
     return [fp for fp in iter_files(scan_paths)
-            if fp.suffix.lower() not in SKIP_EXT and fp.resolve() not in GLOSSARY_SELF]
+            if fp.suffix.lower() not in SKIP_EXT]
 
 
 @functools.cache
