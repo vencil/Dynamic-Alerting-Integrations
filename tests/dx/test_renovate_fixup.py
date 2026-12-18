@@ -325,14 +325,20 @@ def test_both_compose_files_are_computed_before_either_is_written(tmp_path, monk
     fed = repo / fx.FEDERATION_COMPOSE
     fed.parent.mkdir(parents=True, exist_ok=True)
     fed.write_text("old\n", encoding="utf-8")
+    logs = repo / fx.FEDERATION_LOGS_COMPOSE
+    logs.write_text("old\n", encoding="utf-8")
     tl = repo / fx.TRY_LOCAL_COMPOSE
     tl.parent.mkdir(parents=True, exist_ok=True)
     tl.write_bytes(b"\xff\xfe")
     _stub_the_run(monkeypatch, repo)
-    monkeypatch.setattr(fx, "fix_federation_compose", lambda *a, **k: (fed, "new\n"))
+    monkeypatch.setattr(
+        fx, "fix_federation_compose",
+        lambda repo_, deployed, dry_run, rel=fx.FEDERATION_COMPOSE: (repo_ / rel, "new\n"),
+    )
     assert fx.main() == 2
     assert "not UTF-8" in capsys.readouterr().err
     assert fed.read_text(encoding="utf-8") == "old\n"
+    assert logs.read_text(encoding="utf-8") == "old\n"
 
 
 def test_a_refused_target_stops_the_run_before_its_first_step(tmp_path, monkeypatch, capsys):

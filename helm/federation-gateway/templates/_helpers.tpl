@@ -12,7 +12,9 @@ Common labels
 helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 app.kubernetes.io/name: {{ include "federation-gateway.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- /* The Envoy version, from the one place it is pinned (values `image.tag`); the
+       chart carries no appVersion (#1243), so .Chart.AppVersion would render "". */}}
+app.kubernetes.io/version: {{ .Values.image.tag | trimPrefix "distroless-" | trunc 63 | trimSuffix "-" | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: dynamic-alerting
 {{- end }}
