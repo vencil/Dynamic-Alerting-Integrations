@@ -55,7 +55,9 @@ describe('TenantManager — hover is CSS', () => {
     fireEvent.mouseLeave(card);
     fireEvent.focus(card);
     fireEvent.blur(card);
-    // fireEvent runs inside act(): any render it caused has committed already.
+    // fireEvent runs inside act(), so a render it causes directly has already
+    // committed; the window also catches one a handler defers to a timer.
+    await new Promise((r) => setTimeout(r, 20));
     expect(commits).toBe(0);
   });
 });

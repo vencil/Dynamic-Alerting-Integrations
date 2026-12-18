@@ -7,10 +7,11 @@
  * goes through `apiFixture(<definition>, body)` first (#2833).
  *
  * `stubFetch(handler)` installs `handler` as the global fetch with
- * `vi.stubGlobal`, so `vi.unstubAllGlobals()` (or the config's
- * `unstubGlobals`) puts the real one back; assigning `globalThis.fetch`
- * directly is not undone by anything. It returns the vi.fn, whose
- * `mock.calls` hold `[url, init]` per request.
+ * `vi.stubGlobal`, so `vi.unstubAllGlobals()` in the test's afterEach puts
+ * the real one back; assigning `globalThis.fetch` directly is not undone by
+ * anything. The handler gets the URL as a string whether the caller passed a
+ * string, a URL or a Request. It returns the vi.fn, whose `mock.calls` hold
+ * the caller's own `[input, init]` per request.
  */
 import { vi } from 'vitest';
 
@@ -26,7 +27,8 @@ export function wire(status: number, body: unknown = {}, headers?: HeadersInit):
 export type FetchHandler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 export function stubFetch(handler: FetchHandler) {
-  const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(handler(String(input), init)));
+  const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+    Promise.resolve(handler(input instanceof Request ? input.url : String(input), init)));
   vi.stubGlobal('fetch', fn);
   return fn;
 }
