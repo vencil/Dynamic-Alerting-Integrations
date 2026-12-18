@@ -40,6 +40,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _helm_gate import helm_required
+from _pysource import parse_py
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ ONE literal "helm/federation-reconciler" string, not `/ "helm" / "federation-reconciler"`.
@@ -87,7 +88,7 @@ def _rendered_grace(*overrides: str) -> str:
 
 def _script_default() -> int:
     """DEFAULT_PROJECTION_GRACE_S, read by parsing rather than grepping."""
-    tree = ast.parse(_SCRIPT.read_text(encoding="utf-8"))
+    tree = parse_py(_SCRIPT)
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "DEFAULT_PROJECTION_GRACE_S"

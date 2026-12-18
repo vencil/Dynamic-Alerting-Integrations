@@ -100,6 +100,7 @@ for _p in (HERE, TESTS):
 
 from _platform_fs import symlink_or_skip, unprivileged_sandbox  # noqa: E402
 import _stub_upstream  # noqa: E402  (#3133: a Prometheus that answers)
+from _pysource import parse_py  # noqa: E402
 
 CATALOG_PATH = HERE / "confd_fixture_catalog.json"
 CATALOG = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
@@ -637,7 +638,7 @@ def test_catalogue_rows_have_a_matrix_class():
 
 
 def _has_entry_point(path: pathlib.Path) -> bool:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     return any(isinstance(n, ast.If) and "__main__" in ast.unparse(n.test) for n in tree.body)
 
 

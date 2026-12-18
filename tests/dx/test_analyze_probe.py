@@ -53,6 +53,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO = Path(__file__).resolve().parents[2]
 TOOL = REPO / "scripts" / "tools" / "dx" / "analyze_probe.py"
@@ -1022,7 +1023,7 @@ def test_required_row_fields_match_what_the_code_indexes():
 
     import analyze_probe
 
-    tree = ast.parse(TOOL.read_text(encoding="utf-8"))
+    tree = parse_py(TOOL)
     indexed = {
         n.slice.value
         for n in ast.walk(tree)

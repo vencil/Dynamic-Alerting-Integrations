@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from _pysource import parse_py
 
 TOOLS = Path(__file__).resolve().parents[2] / "scripts" / "tools"
 #: 映像帶、但不在 ops/ 底下的工具。
@@ -16,7 +17,7 @@ _ALSO = ("dx/tenant_verify.py", "lint/check_rulepack_sync.py")
 
 
 def hand_written_json_flags(path: Path) -> list[int]:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = parse_py(path)
     return [n.lineno for n in ast.walk(tree)
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
             and n.func.attr == "add_argument"

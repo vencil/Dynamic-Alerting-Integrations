@@ -110,6 +110,7 @@ from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from _pysource import parse_py
 
 # validate_config reads the tenants through da-guard (#2115 0-B).
 pytestmark = pytest.mark.usefixtures("da_guard_env")
@@ -145,7 +146,7 @@ def _is_cli(path: Path) -> bool:
         return True
     return "__name__" in path.read_text(encoding="utf-8") and any(
         isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)
-        for n in ast.parse(path.read_text(encoding="utf-8")).body)
+        for n in parse_py(path).body)
 
 
 def _tool_files() -> list[Path]:
@@ -169,7 +170,7 @@ _TAUGHT = {("_lib_input.py", "add_input")}
 
 
 def _add_argument_calls(path: Path):
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = parse_py(path)
     taught = {id(n) for fn in ast.walk(tree)
               if isinstance(fn, ast.FunctionDef) and (path.name, fn.name) in _TAUGHT
               for n in ast.walk(fn)}
@@ -935,7 +936,7 @@ def test_explain_route_severity_stays_a_trace_input():
     getattr / vars / an argparse Action reach it without an `args.severity`
     node (#2958). The guarantees are the two tests below."""
     path = OPS_DIR / "explain_route.py"
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     reads = [n for n in ast.walk(tree)
              if isinstance(n, ast.Attribute) and n.attr == "severity"
              and isinstance(n.value, ast.Name) and n.value.id == "args"]
@@ -991,7 +992,7 @@ def test_explain_route_has_no_violation_exit():
     A refactor that trips this (main() returning a helper's result,
     `raise SystemExit(main())`, parser.exit) is fine if the new shape still
     cannot return 1: update the shapes allowed here, do not drop the check."""
-    tree = ast.parse((OPS_DIR / "explain_route.py").read_text(encoding="utf-8"))
+    tree = parse_py(OPS_DIR / "explain_route.py")
     [main] = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main"]
     bad = [n.lineno for n in _own_nodes(main)
            if isinstance(n, ast.Return) and not _is_allowed_exit(n.value)]

@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_doc_datools_cmds.py"
@@ -88,7 +89,7 @@ class TestSubcommandMapDrift:
         have dropped that subcommand outright and this "drift guard" would
         have stayed green.
         """
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py(path)
         found = []
         for node in ast.walk(tree):
             if isinstance(node, ast.keyword) and node.arg == "subcommands":

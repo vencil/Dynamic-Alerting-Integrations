@@ -26,6 +26,7 @@ import generate_doc_map as gdm
 import _version_patterns as vp
 from _lib_exitcodes import EXIT_CALLER_ERROR, emit_result  # #3216: in-process main() → exit status
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _pysource import parse_py
 
 
 # ---------------------------------------------------------------------------
@@ -169,7 +170,7 @@ class TestAliasListHasOneHome:
 
     @staticmethod
     def _literals(path: Path) -> set[str]:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py(path)
         return {n.value for n in ast.walk(tree)
                 if isinstance(n, ast.Constant) and isinstance(n.value, str)}
 

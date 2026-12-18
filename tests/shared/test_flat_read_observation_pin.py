@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+from _pysource import parse_py_cached
 
 _ROOT = pathlib.Path(__file__).resolve().parents[2]
 _SCRIPTS = _ROOT / "scripts"
@@ -62,7 +63,7 @@ def _collect() -> dict[str, set[str]]:
         rel = path.relative_to(_ROOT).as_posix()
         if "__pycache__" in rel:
             continue
-        sites = _sites(ast.parse(path.read_text(encoding="utf-8"), rel))
+        sites = _sites(parse_py_cached(path))
         if sites:
             out[rel] = sites
     return out

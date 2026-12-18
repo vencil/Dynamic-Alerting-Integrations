@@ -45,6 +45,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 TOOLS_DIR = Path(__file__).parent.parent.parent / "scripts" / "tools"
 
@@ -153,7 +154,7 @@ def _module_level_imports(path: Path) -> set:
     only executes inside main() would not run before parse_args() and
     must not count as adoption.
     """
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     names = set()
 
     def visit(stmts):
@@ -222,7 +223,7 @@ def test_carrier_libs_chain_to_lib_compat():
 
 
 def test_lib_compat_invokes_hook_at_module_scope():
-    tree = ast.parse((TOOLS_DIR / "_lib_compat.py").read_text(encoding="utf-8"))
+    tree = parse_py(TOOLS_DIR / "_lib_compat.py")
     calls = [
         node.value.func.id
         for node in tree.body

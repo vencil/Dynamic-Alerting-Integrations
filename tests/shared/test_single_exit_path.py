@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
@@ -605,7 +606,7 @@ def test_every_da_tools_command_enters_through_run():
     assert len(set(scripts.values())) >= 50, sorted(scripts)
     bad = {}
     for cmd, path in scripts.items():
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py(path)
         if why := _guard_problem(tree):
             bad[cmd] = f"{path.relative_to(REPO_ROOT)}: {why}"
     assert not bad, "\n".join(f"{c}: {w}" for c, w in sorted(bad.items()))

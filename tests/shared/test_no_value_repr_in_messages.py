@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from _pysource import parse_py
 
 REPO = Path(__file__).resolve().parents[2]
 # #3961: the da-guard readers the generator reads through — a message about
@@ -127,7 +128,7 @@ ALLOWED: dict[tuple[str, str, str, str], str] = {
 
 
 def _hits(path: Path) -> list[tuple[str, str, str, str, int]]:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     owner: dict[int, str] = {}
     for fn in ast.walk(tree):
         if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

@@ -43,6 +43,7 @@ import pathlib
 import pytest
 
 from _confd_population import parse, population_keys
+from _pysource import parse_py
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -321,7 +322,7 @@ def _flat_scopes_without_guard(path: pathlib.Path) -> list[str]:
     the "gate exists but never fires" shape this repo has paid for. Same
     enclosing function is a cheap, derivable reachability proxy.
     """
-    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+    tree = parse_py(path)
     bad = []
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

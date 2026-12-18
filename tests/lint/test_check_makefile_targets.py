@@ -26,6 +26,7 @@ import pytest
 
 import check_makefile_targets as cmt  # noqa: E402
 import _lint_exemptions  # noqa: E402
+from _pysource import parse_py
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DX_DIR = _REPO_ROOT / "scripts" / "tools" / "dx"
@@ -234,8 +235,7 @@ class TestTenantMetadataExemptionRationale:
 
     def test_build_tenant_metadata_is_still_defined(self):
         """被匯入的那個函式必須真的存在（import 字串對得上實體）。"""
-        tree = ast.parse(
-            (_DX_DIR / "generate_tenant_metadata.py").read_text(encoding="utf-8"))
+        tree = parse_py(_DX_DIR / "generate_tenant_metadata.py")
         funcs = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
         assert "build_tenant_metadata" in funcs
 

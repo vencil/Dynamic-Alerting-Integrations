@@ -80,6 +80,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _tree import REPO_ROOT, repo_files  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 TARGET = "write_repo_artifact"
 
@@ -495,7 +496,7 @@ def test_removed_names_allowed_keys():
 def test_no_allowed_key_is_written_twice():
     """A dict literal keeps the LAST of two equal keys and says nothing.
     Read from this file's own source."""
-    module = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    module = parse_py(Path(__file__))
     seen = 0
     for node in ast.walk(module):
         if (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
@@ -828,7 +829,7 @@ def test_init_writes_stay_in_the_module_the_scan_follows():
     for path in parts:
         if path.name == _INIT_WRITER_MODULE:
             continue
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        for node in ast.walk(parse_py(path)):
             name = (node.id if isinstance(node, ast.Name)
                     else node.attr if isinstance(node, ast.Attribute)
                     else None)

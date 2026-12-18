@@ -122,6 +122,7 @@ import sys
 
 import pytest
 import yaml
+from _pysource import parse_py
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -251,7 +252,7 @@ def _test_strings(ref: str) -> "list[str]":
     substring search of the source took that for a pin of --work-dir)."""
     import ast
     file, _, name = ref.partition("::")
-    tree = ast.parse((REPO / file).read_text(encoding="utf-8"))
+    tree = parse_py(REPO / file)
     scopes = [tree.body] + [n.body for n in tree.body if isinstance(n, ast.ClassDef)]
     for body in scopes:
         for node in body:
@@ -284,7 +285,7 @@ def _test_exists(ref: str) -> bool:
     if not (file.startswith("tests/") and path.name.startswith("test_")
             and path.suffix == ".py" and name.startswith("test_") and path.is_file()):
         return False
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     scopes = [tree.body] + [n.body for n in tree.body if isinstance(n, ast.ClassDef)]
     return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name
                for body in scopes for n in body)

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from _pysource import parse_py_cached, tool_modules
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -51,10 +52,10 @@ def _hits(tree: ast.AST) -> "list[tuple[int, str]]":
 
 def test_no_removed_name_under_scripts_tools() -> None:
     found = []
-    files = sorted(TOOLS.rglob("*.py"))
+    files = list(tool_modules())
     assert files, f"no Python file under {TOOLS}"
     for path in files:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py_cached(path)
         found += [f"{path.relative_to(REPO)}:{line}: {name}" for line, name in _hits(tree)]
     assert not found, (
         "#3426: the content exemption of rule_files_in is removed — which files are "

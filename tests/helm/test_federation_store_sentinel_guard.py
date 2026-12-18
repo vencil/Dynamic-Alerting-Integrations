@@ -55,6 +55,7 @@ import pytest
 import yaml
 from _helm_gate import helm_required
 from _render_baseline import baseline_args
+from _pysource import parse_py
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ ONE literal path string per chart, never `/ "helm" / "..."`.
@@ -134,7 +135,7 @@ def _preflight_env(container: dict) -> dict[str, str]:
 
 def _python_const(name: str) -> str:
     """Read a reconciler constant by parsing, not grepping."""
-    tree = ast.parse(_SCRIPT.read_text(encoding="utf-8"))
+    tree = parse_py(_SCRIPT)
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == name for t in node.targets

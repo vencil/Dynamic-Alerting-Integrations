@@ -18,11 +18,12 @@ contract is pinned here, on the function itself.
 from __future__ import annotations
 
 import ast
+import os
 from pathlib import Path
 
 import pytest
 
-from _pysource import parse_py
+from _pysource import TOOLS_DIR, parse_py, parse_py_cached, tool_modules
 
 _BOM = b"\xef\xbb\xbf"
 _SOURCE = b"import os\nP = 'docs/index.md'\n"
@@ -80,3 +81,25 @@ def test_bytes_that_are_not_utf8_are_not_swallowed(tmp_path: Path) -> None:
     latin.write_bytes(b"P = '\xe9'\n")
     with pytest.raises(UnicodeDecodeError):
         parse_py(latin)
+
+
+def test_the_cached_parse_reads_a_rewritten_file_again(tmp_path: Path) -> None:
+    """The cache is keyed by path, mtime and size: a file rewritten in the
+    same session is never answered from the old tree. Counterfactual: keying
+    on the path alone returns `A` for the second read."""
+    src = tmp_path / "m.py"
+    src.write_text("A = 1\n", encoding="utf-8")
+    first = parse_py_cached(src)
+    assert parse_py_cached(src) is first, "the second read was not cached"
+    src.write_text("BB = 22\n", encoding="utf-8")
+    os.utime(src, ns=(1, 1))
+    assert ast.dump(parse_py_cached(src)) == ast.dump(parse_py(src))
+    assert parse_py_cached(src) is not first
+
+
+def test_tool_modules_is_every_python_file_under_scripts_tools() -> None:
+    """Same set as a fresh `rglob`, so a scan that switches to it reads no
+    fewer files (and never a `__pycache__` one)."""
+    fresh = sorted(p for p in TOOLS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
+    assert fresh, f"no Python file under {TOOLS_DIR}"
+    assert list(tool_modules()) == fresh

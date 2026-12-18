@@ -37,6 +37,7 @@ REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
 
 import _lib_write_check  # noqa: E402
+from _pysource import parse_py_cached  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("da_guard_env", "da_read_env", "da_crdecode_env")
 
@@ -132,7 +133,7 @@ def _derived_writers(root: Path = TOOLS) -> frozenset:
             mods.setdefault(p.stem, p)
     uses: dict = {}
     for stem, path in mods.items():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py_cached(path)
         alias, imported = {}, {}
         for n in ast.walk(tree):
             if isinstance(n, ast.Import):

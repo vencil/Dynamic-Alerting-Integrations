@@ -38,6 +38,7 @@ from _tree import REPO_ROOT, repo_files
 
 import _lib_exitcodes
 import _lib_prometheus as lp
+from _pysource import parse_py
 
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
 
@@ -658,7 +659,7 @@ def _measured() -> set[tuple[str, str]]:
     got = set()
     for path in _tool_files():
         rel = path.relative_to(REPO_ROOT).as_posix()
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        tree = parse_py(path)
         got |= {(rel, name) for name in _uses(tree)}
     return got
 
@@ -668,7 +669,7 @@ def test_no_tool_defines_its_own_query_error():
     shape #3133 removes: its callers decide per site whether to fail."""
     own = []
     for path in _tool_files():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py(path)
         own += [f"{path.relative_to(REPO_ROOT).as_posix()}:{n.lineno} {n.name}"
                 for n in ast.walk(tree)
                 if isinstance(n, ast.ClassDef) and n.name.endswith("QueryError")]

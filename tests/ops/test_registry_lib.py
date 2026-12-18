@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "ops" / "_registry_lib.py"
@@ -1133,7 +1134,7 @@ def test_no_call_site_wraps_a_comment_on_its_own() -> None:
     """
     import ast
 
-    tree = ast.parse(_SCRIPT.read_text(encoding="utf-8"))
+    tree = parse_py(_SCRIPT)
     raw = _textwrap_wrapping_calls(tree)
     inside = [
         node.lineno

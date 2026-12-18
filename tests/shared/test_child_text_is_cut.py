@@ -61,6 +61,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
 import _shipped_set  # noqa: E402  (what build.sh copies)
+from _pysource import parse_py  # noqa: E402
 
 _CHAIN = frozenset({"decode", "strip", "rstrip", "lstrip"})
 #: `_lib_label`'s cuts: a join of a child's lines handed to one is cut there.
@@ -237,7 +238,7 @@ def test_the_population_is_the_shipped_tools() -> None:
 def test_no_shipped_tool_shows_a_childs_text_uncut() -> None:
     found = []
     for rel in _shipped():
-        tree = ast.parse((TOOLS / rel).read_text(encoding="utf-8"), filename=rel)
+        tree = parse_py(TOOLS / rel)
         found += [f"scripts/tools/{rel}:{line} {shape}" for line, shape in uncut_sites(tree)]
     assert not found, (
         "a child's own text shown as it came or cut by hand (#4626): pass it through "

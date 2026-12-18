@@ -70,6 +70,7 @@ TOOLS = REPO_ROOT / "scripts" / "tools"
 import _lib_io as lio  # noqa: E402
 import _lib_python as lp  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 # Pure-ASCII carrier name on purpose: the NAME axis is #1634's; only the
 # content is bad here.
@@ -646,7 +647,7 @@ def _module_reexports_lib_root(modname: str, attr: str) -> bool:
     for d in (TOOLS, OPS, LINT):
         p = d / f"{modname}.py"
         if p.is_file():
-            t = ast.parse(p.read_text(encoding="utf-8"))
+            t = parse_py(p)
             defines = any(isinstance(n, ast.FunctionDef) and n.name == attr for n in t.body)
             return (not defines) and attr in _lib_aliases(t).values()
     return False
@@ -707,7 +708,7 @@ def _tool_modules() -> list[Path]:
 
 
 def _scan(path: Path) -> _Sites:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = parse_py(path)
     v = _Sites(tree)
     v.visit(tree)
     return v
@@ -764,7 +765,7 @@ def test_every_lib_load_site_is_guarded_or_the_entry_is_wrapped(path):
             f"{rel}: every lib load site is now lexically guarded — delete its "
             "_HAND_GUARDED row so the list keeps shrinking")
         func, handler = _HAND_GUARDED[rel]
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py(path)
         fdefs = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == func]
         assert fdefs, f"{rel}: hand-guard function {func} is gone"
         handlers = [h for n in ast.walk(fdefs[0]) if isinstance(n, ast.Try)

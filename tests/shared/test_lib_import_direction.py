@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
@@ -39,7 +40,7 @@ KNOWN_CYCLES = frozenset({
 
 def _imports(path: Path) -> set[str]:
     out: set[str] = set()
-    for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
+    for n in ast.walk(parse_py(path)):
         if isinstance(n, ast.Import):
             out.update(a.name.split(".")[0] for a in n.names)
         elif isinstance(n, ast.ImportFrom) and n.level == 0 and n.module:

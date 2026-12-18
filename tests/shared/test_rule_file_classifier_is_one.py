@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from _pysource import parse_py_cached, tool_modules
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -128,10 +129,10 @@ def reads_through_crdecode(tree: ast.AST) -> bool:
 
 def classifiers() -> "dict[str, list[int]]":
     out = {}
-    for path in sorted(TOOLS.rglob("*.py")):
+    for path in tool_modules():
         if path == ENTRY:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py_cached(path)
         lines = groups_decisions(tree)
         if lines and reads_through_crdecode(tree):
             out[path.relative_to(TOOLS).as_posix()] = lines

@@ -93,6 +93,7 @@ import _confd_population  # noqa: E402
 from _confd_population import confd_flag
 # The prefix every da-guard stderr line a tool passes on carries (#1822).
 from _lib_tenant_values import DA_GUARD_PREFIX as _DA_GUARD_PREFIX
+from _pysource import parse_py
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO / "scripts" / "tools"
@@ -642,8 +643,7 @@ def test_no_tool_declares_flags_the_population_walk_cannot_read() -> None:
             if path.name.startswith("_") or path.name == "__init__.py":
                 continue
             try:
-                tree = ast.parse(path.read_text(encoding="utf-8",
-                                                errors="replace"))
+                tree = parse_py(path)
             except SyntaxError:
                 continue
             for node in ast.walk(tree):

@@ -62,6 +62,7 @@ sys.path.insert(0, str(REPO / "tests"))
 import _grar_findings_cases as cases  # noqa: E402
 from _lib_validation import shown_file, shown_key  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 _GAR = OPS / "generate_alertmanager_routes.py"
 _CANARY = "zqx"  # every canary name holds it; compared lower-cased
@@ -464,7 +465,7 @@ def _call_sites() -> "dict[str, tuple[str, int, int]]":
     of the call, as `co_positions` reports it."""
     sites: "dict[str, tuple[str, int, int]]" = {}
     for path in _SITE_FILES:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py(path)
         owner: "dict[int, str]" = {}
 
         def visit(node, qual):

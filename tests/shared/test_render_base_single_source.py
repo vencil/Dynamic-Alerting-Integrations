@@ -34,6 +34,7 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 from check_iac_helm import RENDER_BASE_VALUES  # noqa: E402
 from _tree import REPO_ROOT, repo_files  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 #: Files that may name a render-base file by its path. Each holds a reason.
 _MAY_NAME_A_BASE_FILE = {
@@ -172,7 +173,7 @@ def test_every_lint_that_renders_a_chart_takes_the_base_from_the_list() -> None:
     own, or none, to a chart that needs one."""
     renderers, missing = [], []
     for f in _files("scripts/", ".py"):
-        tree = ast.parse((_REPO / f).read_text(encoding="utf-8"), filename=f)
+        tree = parse_py(_REPO / f)
         if not _helm_template_lists(tree):
             continue
         renderers.append(f)

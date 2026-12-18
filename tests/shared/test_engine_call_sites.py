@@ -76,6 +76,7 @@ from _tree import REPO_ROOT, repo_files
 from test_single_exit_path import GATED_TREES
 
 import _lib_engine  # noqa: E402
+from _pysource import parse_py
 
 LIB = "scripts/tools/_lib_engine.py"
 
@@ -387,7 +388,7 @@ def _survey() -> tuple[dict[Key, int], dict[str, set[str]]]:
         rel = path.relative_to(REPO_ROOT).as_posix()
         if rel == LIB:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        tree = parse_py(path)
         found, unk = scan(tree)
         if any(m == rel for m, _shape in LAUNCH_SEAMS):
             unk |= seam_heads(tree)
@@ -479,7 +480,7 @@ def test_processes_start_only_through_subprocess_attr():
     live = {}
     for path in _gated_modules():
         rel = path.relative_to(REPO_ROOT).as_posix()
-        shapes = launch_shapes(ast.parse(path.read_text(encoding="utf-8"), filename=rel))
+        shapes = launch_shapes(parse_py(path))
         if shapes:
             live[rel] = shapes
     found, stale = _judge_launches(live, LAUNCH_SEAMS)

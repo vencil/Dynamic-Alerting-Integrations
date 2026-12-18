@@ -34,6 +34,7 @@ from typing import NamedTuple, Optional
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from _tree import REPO_ROOT, repo_files  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 
 class Side(NamedTuple):
@@ -98,7 +99,7 @@ def json_refs(root: pathlib.Path, side: Side, *, skip: str = "") -> "list[Ref]":
         rel = path.relative_to(root).as_posix()
         if rel == skip:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py(path)
         mods, names = set(), set()
         for n in ast.walk(tree):
             if isinstance(n, ast.Import):
