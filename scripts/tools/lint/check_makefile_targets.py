@@ -9,11 +9,17 @@ v2.4.0 新增：解決 v2.3.0 中 generate_tenant_metadata.py 新增但
 Makefile platform-data target 沒有呼叫它，導致 Tenant Manager UI
 config drift 偵測失效的問題。
 
-第二層不變式：`_EXEMPT` 裡的每個條目都必須「確實不可達」。豁免會把
-工具從 find_dx_generators() 整個藏起來，所以一旦被豁免的工具重新被
-Makefile / pre-commit 引用，豁免就成了**死條目**——它讓該工具永久
-退出檢查範圍，日後引用被移除時無人接住。main() 因此把死豁免視為
-error（對齊 check_lint_toolchain_fit.py 的 stale-allowlist 自檢）。
+Exemptions (lint-policy.md §5): a DX tool that genuinely cannot be reached
+from Makefile / pre-commit (e.g. only imported by another tool) is excused by
+an entry in lint-exemptions.toml with ``lint = "makefile-targets"`` and the
+tool's path, without ``match`` (``whole_file=True``: the finding is the file).
+The entry is consulted only when the tool IS unreferenced, so once the tool
+becomes reachable again the entry covers nothing and main() reports it stale
+(rc 1 with --ci). A dead entry would otherwise outlive the reference it was
+written for, and nothing would catch the reference later being removed.
+
+Exit: 0 ok / 1 (--ci) unreferenced tool or stale entry / 2 lint-exemptions.toml
+unreadable or invalid.
 
 用法:
     python3 scripts/tools/lint/check_makefile_targets.py [--ci] [--json]
@@ -22,7 +28,7 @@ error（對齊 check_lint_toolchain_fit.py 的 stale-allowlist 自檢）。
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List, Set
+from typing import Dict, List, Optional, Set
 import os
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
@@ -32,59 +38,39 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
+from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 DX_DIR = REPO_ROOT / "scripts" / "tools" / "dx"
 MAKEFILE = REPO_ROOT / "Makefile"
 
-# DX 工具中「確實無法從 Makefile / pre-commit 觸及」的項目，例如只被另一支
-# Python 工具 import 呼叫。每個條目：basename -> 一行理由（理由是資料，不是
-# 註解——註解沒有東西能檢查它）。寧可把工具接進自動化，也不要放進這裡；
-# 條目一旦變得可達，main() 會把它報成死豁免（見 check_exempt_hygiene）。
-_EXEMPT: Dict[str, str] = {
-    # generate_tenant_metadata.py 非獨立 build step：由 generate_platform_data.py
-    # 以 module 匯入呼叫（_load_tenant_metadata → build_tenant_metadata），tenant
-    # metadata 已嵌入 docs/assets/platform-data.json；Makefile platform-data target
-    # 只呼叫 generate_platform_data.py（#1066 移除了直呼 --commit 的贅生第二步）。
-    # 此豁免所依賴的 import 路徑由 tests/lint/test_check_makefile_targets.py 的
-    # TestTenantMetadataExemptionRationale 行為性釘住。
-    "generate_tenant_metadata.py":
-        "非獨立 build step — 由 generate_platform_data.py import 呼叫；"
-        "metadata 已嵌入 platform-data.json (#1066)",
-}
+DX_REL = "scripts/tools/dx"
 
 
-def find_dx_generators(dx_dir: Path, exempt: Dict[str, str] = None) -> Set[str]:
+def _is_dx_generator(name: str) -> bool:
+    return name.endswith(".py") and (
+        name.startswith("generate_") or name.startswith("sync_"))
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """A lint-exemptions.toml path this lint can report: a dx generate_/sync_ tool."""
+    parent, _, name = rel.rpartition("/")
+    return parent == DX_REL and _is_dx_generator(name)
+
+
+def find_dx_generators(dx_dir: Path) -> Set[str]:
     """Find all generate_*.py and sync_*.py in dx/ directory.
 
     These are DX automation tools that should be reachable from a Makefile
-    target or a pre-commit hook. Names present in `exempt` are dropped;
-    `exempt` defaults to the module-level `_EXEMPT`.
+    target or a pre-commit hook. Exemptions are applied to findings, not
+    here: a tool is never dropped from the scanned set.
     """
-    if exempt is None:
-        exempt = _EXEMPT
-    tools = set()
     if not dx_dir.is_dir():
-        return tools
-    for f in sorted(dx_dir.glob("*.py")):
-        name = f.name
-        if name.startswith("generate_") or name.startswith("sync_"):
-            if name not in exempt:
-                tools.add(name)
-    return tools
-
-
-def dead_exemptions(exempt: Dict[str, str], refs: Set[str]) -> List[str]:
-    """Exempt entries that are in fact reachable → the exemption is unnecessary.
-
-    A dead exemption is strictly worse than no exemption: find_dx_generators()
-    drops the tool from the scanned set, so if its Makefile / pre-commit
-    reference is later removed, this lint stays green and nothing catches it.
-    """
-    return sorted(name for name in exempt if name in refs)
+        return set()
+    return {f.name for f in sorted(dx_dir.glob("*.py")) if _is_dx_generator(f.name)}
 
 
 def parse_automation_references() -> Set[str]:
@@ -114,12 +100,19 @@ def parse_automation_references() -> Set[str]:
     return refs
 
 
-def check_coverage(dx_tools: Set[str], automation_refs: Set[str]) -> List[Dict]:
-    """Check every DX generator/sync tool is referenced by Makefile or pre-commit."""
+def check_coverage(dx_tools: Set[str], automation_refs: Set[str],
+                   exemptions: Optional[LintExemptions] = None) -> List[Dict]:
+    """Check every DX generator/sync tool is referenced by Makefile or pre-commit.
+
+    An unreferenced tool covered by a lint-exemptions.toml entry is skipped
+    (and the entry recorded as used, see LintExemptions.unmatched).
+    """
     issues = []
 
     unreferenced = dx_tools - automation_refs
     for tool in sorted(unreferenced):
+        if exemptions is not None and exemptions.exempt(f"{DX_REL}/{tool}"):
+            continue
         issues.append({
             "severity": "error",
             "tool": tool,
@@ -136,18 +129,20 @@ def check_coverage(dx_tools: Set[str], automation_refs: Set[str]) -> List[Dict]:
     return issues
 
 
-def check_exempt_hygiene(exempt: Dict[str, str], refs: Set[str]) -> List[Dict]:
-    """Every _EXEMPT entry must be genuinely unreachable (keeps the list honest)."""
+def check_stale_exemptions(dx_tools: Set[str],
+                           exemptions: LintExemptions) -> List[Dict]:
+    """Entries that covered no unreferenced tool: the tool is reachable again."""
     return [
         {
             "severity": "error",
-            "tool": name,
+            "tool": e.path.rpartition("/")[2],
             "message": (
-                f"dx/{name} 被列在 _EXEMPT，但它其實已被 Makefile / pre-commit"
-                f" 引用。死豁免會把它從檢查範圍整個藏起來——請從 _EXEMPT 移除。"
+                f"{e.path} 在 lint-exemptions.toml 有 makefile-targets 豁免，"
+                f"但它其實已被 Makefile / pre-commit 引用。死豁免會讓日後引用被"
+                f"移除時無人接住——請從 lint-exemptions.toml 刪掉這筆。"
             ),
         }
-        for name in dead_exemptions(exempt, refs)
+        for e in exemptions.unmatched(f"{DX_REL}/{t}" for t in dx_tools)
     ]
 
 
@@ -161,10 +156,17 @@ def main():
                         help="JSON 格式輸出")
     args = parser.parse_args()
 
+    try:
+        exemptions = LintExemptions("makefile-targets", scope="full",
+                                    whole_file=True, root=REPO_ROOT)
+    except ExemptionFileError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
+
     automation_refs = parse_automation_references()
-    dx_tools = find_dx_generators(DX_DIR, _EXEMPT)
-    issues = check_coverage(dx_tools, automation_refs)
-    issues.extend(check_exempt_hygiene(_EXEMPT, automation_refs))
+    dx_tools = find_dx_generators(DX_DIR)
+    issues = check_coverage(dx_tools, automation_refs, exemptions)
+    issues.extend(check_stale_exemptions(dx_tools, exemptions))
 
     errors = [i for i in issues if i["severity"] == "error"]
 
@@ -183,7 +185,8 @@ def main():
         print()
 
         if not issues:
-            exempt_note = f"（{len(_EXEMPT)} 個豁免）" if _EXEMPT else ""
+            used = exemptions.used
+            exempt_note = f"（{len(used)} 個豁免）" if used else ""
             print(f"✓ 所有 DX 生成/同步工具都接進了自動化入口。{exempt_note}")
         else:
             for issue in issues:

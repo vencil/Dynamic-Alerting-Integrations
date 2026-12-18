@@ -5,7 +5,8 @@ Covers the detector's two failure-prevention duties:
     is flagged (this is the whole point — stop reinventing ESLint/stylelint).
   - NEGATIVE (no false positives, the meta-lint's own trap): a python/md/yaml
     lint that merely *mentions* a filename, or globs *.md / *.py, is NOT flagged.
-  - Allowlisted files pass; a stale allowlist entry (file removed) is reported.
+  - Files grandfathered in lint-exemptions.toml pass; an entry that excuses
+    nothing (the lint no longer globs JS) is reported stale.
 
 Detector contract is verified against a synthetic tmp lint dir, not the live
 tree (which TestLiveTreeClean pins separately).
@@ -61,33 +62,64 @@ class TestDetector:
 
 
 class TestMainGate:
-    def _patch(self, monkeypatch, tmp_path, allowlist):
-        monkeypatch.setattr(fit, "LINT_DIR", tmp_path)
-        monkeypatch.setattr(fit, "ALLOWLIST", allowlist)
+    """main() against a tmp lint dir and a tmp lint-exemptions.toml."""
+
+    def _patch(self, monkeypatch, tmp_path, entries):
+        lint_dir = tmp_path / "lint"
+        lint_dir.mkdir(exist_ok=True)
+        monkeypatch.setattr(fit, "LINT_DIR", lint_dir)
+        monkeypatch.setattr(fit, "REPO_ROOT", tmp_path)
+        body = "".join(
+            f'[[exemption]]\nlint = "lint-toolchain-fit"\n'
+            f'path = "scripts/tools/lint/{name}"\nreason = "{reason}"\n\n'
+            for name, reason in entries.items())
+        (tmp_path / "lint-exemptions.toml").write_text(body, encoding="utf-8")
+        return lint_dir
 
     def test_new_unjustified_jsx_lint_fails(self, tmp_path, monkeypatch, capsys):
-        _write(tmp_path, "check_reinvented.py", "root.rglob('*.jsx')\n")
-        self._patch(monkeypatch, tmp_path, {})
+        d = self._patch(monkeypatch, tmp_path, {})
+        _write(d, "check_reinvented.py", "root.rglob('*.jsx')\n")
         assert fit.main() == 1
         out = capsys.readouterr().out
         assert "check_reinvented.py" in out
-        assert "lint-policy.md" in out
+        assert "lint-policy.md" in out and "lint-exemptions.toml" in out
 
-    def test_allowlisted_jsx_lint_passes(self, tmp_path, monkeypatch):
-        _write(tmp_path, "check_reinvented.py", "root.rglob('*.jsx')\n")
-        self._patch(monkeypatch, tmp_path,
-                    {"check_reinvented.py": "justified: cross-file registry parity"})
+    def test_grandfathered_jsx_lint_passes(self, tmp_path, monkeypatch):
+        d = self._patch(monkeypatch, tmp_path,
+                        {"check_reinvented.py": "justified: cross-file registry parity"})
+        _write(d, "check_reinvented.py", "root.rglob('*.jsx')\n")
         assert fit.main() == 0
+
+    def test_an_entry_for_another_lint_does_not_cover_it(self, tmp_path, monkeypatch):
+        d = self._patch(monkeypatch, tmp_path, {"check_other.py": "a reviewed reason"})
+        _write(d, "check_reinvented.py", "root.rglob('*.jsx')\n")
+        _write(d, "check_other.py", "root.rglob('*.css')\n")
+        assert fit.main() == 1
 
     def test_md_lint_never_gates(self, tmp_path, monkeypatch):
-        _write(tmp_path, "check_docs.py", "d.glob('*.md')\n")
-        self._patch(monkeypatch, tmp_path, {})
+        d = self._patch(monkeypatch, tmp_path, {})
+        _write(d, "check_docs.py", "d.glob('*.md')\n")
         assert fit.main() == 0
 
-    def test_stale_allowlist_entry_fails(self, tmp_path, monkeypatch):
-        # Allowlist names a file that no longer exists → keep the list honest.
-        self._patch(monkeypatch, tmp_path, {"check_gone.py": "removed long ago"})
+    def test_entry_for_a_lint_the_detector_no_longer_matches_is_stale(
+            self, tmp_path, monkeypatch, capsys):
+        # The file is still there but globs no JS any more: the entry excuses
+        # nothing, so it must go (the old ALLOWLIST only caught a missing file).
+        d = self._patch(monkeypatch, tmp_path, {"check_moved_on.py": "once parsed jsx"})
+        _write(d, "check_moved_on.py", "d.glob('*.md')\n")
         assert fit.main() == 1
+        assert "check_moved_on.py" in capsys.readouterr().out
+
+    def test_a_broken_exemption_file_is_rc_2(self, tmp_path, monkeypatch):
+        self._patch(monkeypatch, tmp_path, {})
+        (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
+        assert fit.main() == 2
+
+    def test_scope_is_the_files_the_detector_reads(self):
+        assert fit.in_exemption_scope("scripts/tools/lint/check_jsx_linecount.py")
+        assert not fit.in_exemption_scope("scripts/tools/lint/check_lint_toolchain_fit.py")
+        assert not fit.in_exemption_scope("scripts/tools/lint/_lint_helpers.py")
+        assert not fit.in_exemption_scope("scripts/tools/dx/check_x.py")
 
 
 class TestLiveTreeClean:
