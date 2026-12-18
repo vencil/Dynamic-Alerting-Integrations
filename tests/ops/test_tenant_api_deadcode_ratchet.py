@@ -97,7 +97,7 @@ def _deadcode() -> set[tuple[str, str]]:
     proc = subprocess.run(["go", "run", DEADCODE, "-json", "./..."], cwd=TENANT_API,
                           capture_output=True, text=True, encoding="utf-8", timeout=_TIMEOUT)
     if proc.returncode != 0:
-        pytest.fail(f"deadcode in {TENANT_API} exited {proc.returncode}:\n{proc.stderr}")
+        pytest.fail(f"deadcode in {TENANT_API.as_posix()} exited {proc.returncode}:\n{proc.stderr}")
     doc = json.loads(proc.stdout or "[]")
     return {(_rel(p["Path"]), f["Name"]) for p in doc for f in p["Funcs"]}
 
@@ -127,7 +127,7 @@ def test_deadcode_matches_the_allowlist():
         pytest.skip("go not on PATH (set VIBE_REQUIRE_GO=1 to fail instead)")
     allowed = {k: g for k, g in _allowed().items() if g != WRITER_GROUP}
     found = _deadcode()
-    rel = ALLOWLIST.relative_to(REPO_ROOT)
+    rel = ALLOWLIST.relative_to(REPO_ROOT).as_posix()
     problems: list[str] = []
     new = sorted(found - allowed.keys())
     if new:

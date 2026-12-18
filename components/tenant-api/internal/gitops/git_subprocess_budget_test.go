@@ -38,7 +38,7 @@ func TestGitSubprocessBudget(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	logFile := filepath.Join(t.TempDir(), "git.log")
 	wrapper := filepath.Join(t.TempDir(), "git")
-	script := "#!/bin/sh\necho x >> '" + logFile + "'\nexec " + realGit + " \"$@\"\n"
+	script := "#!/bin/sh\necho x >> '" + logFile + "'\nexec '" + realGit + "' \"$@\"\n"
 	if err := testutil.WriteExecutable(wrapper, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
