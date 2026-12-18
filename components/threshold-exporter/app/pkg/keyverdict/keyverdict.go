@@ -927,6 +927,9 @@ func subtreeReservedFindings(reserved map[string]map[string][]config.SubtreeRese
 	for at, who := range byAt {
 		out = append(out, Finding{Severity: SeverityError, Kind: KindUnread, Key: at[1], File: optional(at[0]),
 			Tenants: sortedKeys(who), Reason: optional(ReasonSubtreeDefaultReservedKey),
+			// A retired key keeps its hint here too: the reason names the
+			// layer, the hint what to do with the key.
+			Hint: optional(config.RetiredHint(at[1])),
 			// The very set da-guard's own finding reports.
 			GateKind: optional(findingkind.FindingSubtreeDefaultReservedKey.String())})
 	}

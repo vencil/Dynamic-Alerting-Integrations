@@ -317,7 +317,7 @@ curl -s http://prometheus:9090/api/v1/rules | \
 
 ### 3.2 多命名空間租戶
 
-若同一租戶在多個命名空間上運行（如 prod-ns + staging-ns），租戶歸屬在抓取時決定，不寫在 conf.d：scrape job 的 `relabel_configs` 把這些 namespace 的 target 都標成同一個 `tenant`。`scaffold_tenant.py --namespaces prod-ns,staging-ns,canary-ns` 會產出這段 relabel 片段（見[聯邦整合 §3.4](../integration/federation-integration.md)）。
+若同一租戶在多個命名空間上運行（如 prod-ns + staging-ns），租戶歸屬在抓取時決定，不寫在 conf.d：scrape job 的 `relabel_configs` 把這些 namespace 的 target 都標成同一個 `tenant`。前提是 scrape job 的服務發現已涵蓋這些 namespace：`scaffold_tenant.py --namespaces prod-ns,staging-ns,canary-ns` 產出的 relabel 片段只替已發現的 target 標上 `tenant`，不會擴大發現範圍（見[聯邦整合 §3.4](../integration/federation-integration.md)）。
 
 ### 3.3 跨叢集租戶（多叢集場景）
 
