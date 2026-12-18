@@ -2633,6 +2633,9 @@ _SCRIPT_SAMPLES = (
     ('echo "x #"; if printenv CI; then exit 0; fi\n', True,
      "a # inside quotes used to blind the comment-stripping scanners"),
     ('echo "x #"; [ -v CI ] && exit 0\n', True, "same, hiding an operator"),
+    ("echo $'x' # note \\\nif printenv CI; then exit 0; fi\n", True,
+     "a comment's trailing backslash does not join the next line, ANSI-C "
+     "quote or not (#4952 review)"),
     ('if : 2>/dev/null < /home/runner/.bashrc; then exit 0; fi\n', True,
      "redirection probes the filesystem with no $, command or operator"),
     ('echo hi > /tmp/zq\n', True, "redirect to a literal path"),

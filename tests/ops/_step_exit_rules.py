@@ -106,8 +106,19 @@ def strip_comments(script: str) -> str:
     ways to reach runner state have no last member"; it was bypassable with
     one character. Quote state is tracked here rather than pattern-matched,
     because that is the thing the previous version guessed at.
+
+    ⛔ A script with an ANSI-C quote (`$'…'`, where `\\'` does NOT close the
+    string; also `$` + continuation + `'`) is not lexed at all: the scanners
+    get every view of `views` joined, comments kept. That state is not
+    modelled, and a partial model was wrong twice (#4952 review: `true
+    $'\\' #'; printenv CI`, then `true $'x' # note \\` + newline +
+    `printenv CI`, where keeping the comment but still joining its trailing
+    backslash made `printenv` an argument). Keeping text can only make a
+    check stricter.
     """
-    return lex(script)[0]
+    if "$'" in script or "$'" in script.replace("\\\n", ""):
+        return "\n".join(text for text, _ in views(script))
+    return lex(script)
 
 
 # Unquoted, unescaped characters after which a new word starts: blanks and
@@ -115,10 +126,9 @@ def strip_comments(script: str) -> str:
 _WORD_BREAKS = frozenset(" \t\n;&|()<>")
 
 
-def lex(script: str) -> tuple[str, list[int]]:
+def lex(script: str) -> str:
     """`script` as bash reads it before splitting commands — comments dropped,
-    backslash-newline continuations removed — and, for each character kept,
-    its index in `script` (so a problem can name the original line).
+    backslash-newline continuations removed.
 
     ONE pass, in bash's own order. ⛔ Two passes in either order are wrong:
     stripping comments first ate `set` in `echo x\\` + newline +
@@ -134,16 +144,10 @@ def lex(script: str) -> tuple[str, list[int]]:
     outside quotes, unescaped, at the start of a word; the newline that ends
     the comment is kept, so the next line stays a separate command. An
     unclosed quote only keeps text from being stripped, which can make a
-    check stricter, never blind. ⛔ A script with an ANSI-C quote (`$'…'`,
-    where `\\'` does NOT close the string) keeps its comments: that state
-    is not modelled, and keeping text is the direction that cannot blind a
-    check (#4952 review: `true $'\\' #'; set +e`).
+    check stricter, never blind. ANSI-C quotes are not modelled: see
+    `strip_comments`, which does not call this for them.
     """
-    # Checked on the continuation-joined text too: `$\\` + newline + `'…'`
-    # is the same ANSI-C quote (#4952 review).
-    keep_comments = "$'" in script or "$'" in script.replace("\\\n", "")
     kept: list[str] = []
-    where: list[int] = []
     quote, index = "", 0
     # A `#` opens a comment only at the start of a word. ⛔ Not "after a
     # space": an escaped space (`x\\ #note`) belongs to the word, so that
@@ -158,8 +162,7 @@ def lex(script: str) -> tuple[str, list[int]]:
             if script.startswith("\\\n", index):     # continuation
                 index += 2
                 continue
-            kept += [char] + ([script[index + 1]] if index + 1 < len(script) else [])
-            where += [index] + ([index + 1] if index + 1 < len(script) else [])
+            kept.append(script[index:index + 2])
             index += 2
             word_start = False
             continue
@@ -167,7 +170,7 @@ def lex(script: str) -> tuple[str, list[int]]:
             quote = "" if quote else '"'
         elif char == "'" and not quote:
             quote = "'"
-        elif char == "#" and not keep_comments and word_start:   # never in quotes
+        elif char == "#" and word_start:   # never in quotes
             newline = script.find("\n", index)
             if newline < 0:
                 break
@@ -175,9 +178,8 @@ def lex(script: str) -> tuple[str, list[int]]:
             continue
         word_start = not quote and char in _WORD_BREAKS
         kept.append(char)
-        where.append(index)
         index += 1
-    return "".join(kept), where
+    return "".join(kept)
 
 
 def views(script: str) -> list[tuple[str, list[int]]]:

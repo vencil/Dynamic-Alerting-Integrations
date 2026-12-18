@@ -93,6 +93,9 @@ def test_no_comment_reading_hides_a_swallow_or_a_command() -> None:
     assert "printenv" in rules.strip_comments("true $\\\n'\\' #'; printenv CI\n"), \
         "`$` + continuation + `'` is the same ANSI-C quote"
     assert "printenv" not in rules.strip_comments("true # printenv CI\n")
+    assert any(line.startswith("printenv") for line in rules.strip_comments(
+        "true $'x' # note \\\nprintenv CI\n").splitlines()), \
+        "a comment's trailing backslash must not make the next command an argument"
 
 
 def test_a_composite_action_step_is_followed(tmp_path: Path,
