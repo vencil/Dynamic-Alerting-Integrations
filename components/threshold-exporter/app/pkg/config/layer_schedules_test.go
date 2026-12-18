@@ -35,11 +35,10 @@ func TestLayerScheduleProblems_JudgedWhereWritten(t *testing.T) {
 			"      overrides:\n        - {window: \"01:00-02:00\", value: \"90\"}\n",
 		// `{default: x}` alone is no schedule.
 		"tc.yaml": "tenants:\n  tc:\n    _silent_mode: {default: disable}\n",
-		// Read by a reader other than the exporter (the generator, the
-		// annotation), which reads the `default` alone as well.
+		// Read by a reader other than the exporter (the generator, which
+		// refuses a schedule on it).
 		"td.yaml": "tenants:\n  td:\n" +
-			"    _routing_profile: {default: p1, overrides: [{window: \"01:00-02:00\", value: p2}]}\n" +
-			"    _namespaces: {default: ns1, overrides: [{window: \"01:00-02:00\", value: ns2}]}\n",
+			"    _routing_profile: {default: p1, overrides: [{window: \"01:00-02:00\", value: p2}]}\n",
 	})
 	got := layerValueRows(rep.ScheduleProblems)
 	want := []layerValueRow{
@@ -47,7 +46,6 @@ func TestLayerScheduleProblems_JudgedWhereWritten(t *testing.T) {
 		{"_platform.yaml", ValueLayerPlatform, "ta", "_severity_dedup"},
 		{"_platform.yaml", ValueLayerProfile, "ta", "_silent_mode"},
 		{"ta.yaml", ValueLayerTenant, "ta", "_state_maintenance"},
-		{"td.yaml", ValueLayerTenant, "td", "_namespaces"},
 		{"td.yaml", ValueLayerTenant, "td", "_routing_profile"},
 	}
 	if !reflect.DeepEqual(got, want) {

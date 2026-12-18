@@ -34,7 +34,7 @@
  * as in tenant-manager.spec.ts, so the deep-link tests do not depend on
  * demo fixtures matching specific tenant IDs.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 // S#98: side-effect import registers `toBeVisibleWithDiagnostics`
 // matcher, used below for state-* assertions where the default
 // "element(s) not found" failure mode wastes a CI round-trip.

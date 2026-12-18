@@ -78,6 +78,21 @@ type Task struct {
 // ErrDuplicateTaskID is Submit's refusal of an id already held by a task.
 var ErrDuplicateTaskID = errors.New("async: task id already in use")
 
+// ErrQueueFull is Submit's refusal when QueueCapacity tasks are already
+// waiting for a worker: the task is not registered and fn is not run. The
+// handler answers it like the write plane's own load shedding (a retryable
+// 503 WRITE_OVERLOADED with Retry-After).
+var ErrQueueFull = errors.New("async: task queue full")
+
+const (
+	// DefaultWorkerCount is how many tasks run at once: NewManager's
+	// worker count when given none, and the server's.
+	DefaultWorkerCount = 4
+	// QueueCapacity is how many submitted tasks may wait for a worker;
+	// past it Submit refuses with ErrQueueFull rather than wait.
+	QueueCapacity = 100
+)
+
 // NewTaskID returns a fresh task id: 128 random bits, hex (#3123). Task ids
 // used to be "batch-<yyyymmdd>-<op count>" / "group-batch-<group>-<ts>", which
 // anyone could guess, and two batches with the same date and op count shared
@@ -116,6 +131,10 @@ type Manager struct {
 	wg          sync.WaitGroup
 	cleanupTick *time.Ticker
 	closeOnce   sync.Once
+	// closed is set by Close, under mu: Submit then admits nothing. workCh
+	// is never closed — a Submit racing Close would otherwise send on a
+	// closed channel and panic; the workers stop on ctx instead.
+	closed bool
 	// panics counts TaskFuncs that panicked (runTask recovered them); read by
 	// /metrics as tenant_api_async_task_panics_total.
 	panics atomic.Int64
@@ -129,19 +148,19 @@ type Manager struct {
 // stack — those go to the server log, keyed by the task id.
 const msgTaskPanicked = "internal error: the task stopped unexpectedly; the tenant-api log has the details under this task id"
 
-// NewManager creates a new Manager with the specified number of worker goroutines.
-// Default workerCount is 4; workChannel buffer is 100.
+// NewManager creates a new Manager with workerCount worker goroutines
+// (DefaultWorkerCount when not positive) and a queue of QueueCapacity.
 // Starts worker goroutines and a cleanup goroutine immediately.
 func NewManager(workerCount int) *Manager {
 	if workerCount <= 0 {
-		workerCount = 4
+		workerCount = DefaultWorkerCount
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
 		tasks:       make(map[string]*Task),
 		workerCount: workerCount,
-		workCh:      make(chan workItem, 100),
+		workCh:      make(chan workItem, QueueCapacity),
 		cancel:      cancel,
 		ctx:         ctx,
 		cleanupTick: time.NewTicker(1 * time.Minute),
@@ -167,6 +186,18 @@ func NewManager(workerCount int) *Manager {
 // not run (#3123). Submit used to return the EXISTING task instead: the later
 // batch was silently dropped and its caller handed — and told to poll —
 // somebody else's task.
+//
+// Submit never waits: with QueueCapacity tasks already queued it refuses
+// with ErrQueueFull and registers nothing. ⛔ It must not block while
+// holding mu — the workers take mu to record every outcome (setStatus,
+// setCompleted), so a blocking send under it froze the workers that would
+// have drained the queue, and every Get (GET /tasks/{id}) with them. The
+// send below is a select with a default, so holding mu across it is safe,
+// and it keeps registering the task and queueing it one step: no reader
+// sees a task that is then withdrawn.
+//
+// After Close, a task is still registered and returned, failed with
+// "manager shutdown during submit".
 func (m *Manager) Submit(taskID, owner string, fn TaskFunc) (*Task, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -184,19 +215,19 @@ func (m *Manager) Submit(taskID, owner string, fn TaskFunc) (*Task, error) {
 		Results:   []TaskResult{},
 		Owner:     owner,
 	}
-	m.tasks[taskID] = task
-
-	// Enqueue work (non-blocking; if channel is full, this may panic,
-	// but with buffer=100 and reasonable worker count, this is acceptable).
-	select {
-	case m.workCh <- workItem{taskID: taskID, fn: fn}:
-	case <-m.ctx.Done():
-		// Manager is shutting down; mark task as failed.
+	if m.closed {
 		task.Status = TaskFailed
 		task.Error = "manager shutdown during submit"
-		task.UpdatedAt = time.Now().UTC()
+		m.tasks[taskID] = task
+		return task, nil
 	}
 
+	select {
+	case m.workCh <- workItem{taskID: taskID, fn: fn}:
+	default:
+		return nil, ErrQueueFull
+	}
+	m.tasks[taskID] = task
 	return task, nil
 }
 
@@ -223,19 +254,18 @@ func (m *Manager) Get(taskID string) (*Task, bool) {
 	return &snapshot, true
 }
 
-// Close gracefully shuts down the Manager.
-// Stops accepting new work, drains the work channel, and waits for
-// all worker goroutines to finish.
-// Safe to call multiple times (uses sync.Once internally).
+// Close shuts down the Manager: Submit admits nothing more, the running
+// tasks' context is cancelled, and Close waits for every worker to return.
+// Tasks still queued are not run (they stay pending until cleanup, which
+// has stopped too — the process is going away). Safe to call multiple times.
 func (m *Manager) Close() error {
 	m.closeOnce.Do(func() {
-		// Signal shutdown.
+		m.mu.Lock()
+		m.closed = true
+		m.mu.Unlock()
+		// The workers and the cleanup loop stop on ctx. workCh stays open:
+		// see Manager.closed.
 		m.cancel()
-
-		// Close the work channel; workers will exit.
-		close(m.workCh)
-
-		// Stop cleanup ticker.
 		m.cleanupTick.Stop()
 	})
 
@@ -254,12 +284,7 @@ func (m *Manager) worker() {
 		select {
 		case <-m.ctx.Done():
 			return
-		case item, ok := <-m.workCh:
-			if !ok {
-				// Channel closed; exit.
-				return
-			}
-
+		case item := <-m.workCh:
 			m.runTask(item)
 		}
 	}

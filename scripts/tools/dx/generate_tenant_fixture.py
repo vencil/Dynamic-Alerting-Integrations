@@ -257,11 +257,6 @@ def _gen_tenant_config(rng: random.Random, tenant_id: str, kind: str) -> dict:
     # _expected_exporters (#4097): the exporter kind this tenant runs.
     config["_expected_exporters"] = [kind]
 
-    # _namespaces
-    config["_namespaces"] = [f"ns-{tenant_id}"]
-    if rng.random() < 0.15:
-        config["_namespaces"].append(f"ns-{tenant_id}-secondary")
-
     # _routing_profile (30% chance)
     if rng.random() < 0.3:
         config["_routing_profile"] = rng.choice(ROUTING_PROFILES)

@@ -185,13 +185,12 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 | `check_portal_asset_shipping.py` `EXEMPTIONS` | `路徑::JS 表達式` | 發現以 JS 表達式為鍵，寫不出在檔中唯一的字面字串 | 沒比對到任何載入點 → FAIL |
 | `check_orphan_recordings.py` `EXEMPT_ORPHANS` | recording 名稱 | 發現只帶 record 名，而同名定義在規則檔裡不只一處 | ⚠️ 只查名稱還有定義，不查還是不是孤兒 |
 | `check_critical_tier_twins.py` `FOR_EXCEPTIONS` | warning 告警名稱 → (W 的 `for`, C 的 `for`) | 值帶資料，且告警名稱在規則檔裡不只一處 | 兩個 `for` 已相等、值對不上、或那組告警已不存在 → 錯誤；只准刪不准增 |
-| `check_changelog_tag_parity.py` `UNTAGGED_HEADINGS` | 版號 | 發現是「這個版號沒有 tag」；但唯一的一筆在 `CHANGELOG-archive.md` 的標題 `## [v0.13.0]` 是唯一文字，可以改寫成豁免檔條目——待裁決 | tag 已存在、沒有標題指名它、或理由空白 → 錯誤 |
 | `check_exporter_capture.py` `COVERED_ELSEWHERE` | rule pack 名稱 | 發現是「這個 pack 沒對真的 exporter 驗過」，以 pack 為鍵 | 不是登記中的 pack、沒有理由、或其實也驗過了 → 錯誤 |
 | `check_orphan_lint.py` `ALLOWLIST` | lint 檔名 | — | ⚠️ 沒有過期檢查；目前 0 筆。發現就是那支檔本身，新增第一筆時改寫成豁免檔的整檔條目 |
 
 **範圍規則不是例外**：指名檔案的範圍排除（例如 datools-version-literals 的 `GENERATED_FILES`、codename-leak 的 `CODENAME_SUBJECT_FILES`）說的是「這支 lint 不看這個檔」，屬於該 lint 的掃描範圍，寫在程式碼裡；`in_exemption_scope` 對這些檔答否，所以豁免檔裡寫不進指向它們的條目。它們不列在上表。
 
-**lint 檔外的清單檔**另有一批（`.sed-damage-allowlist`、各種 `*_baseline.*`、`.trivyignore.yaml` 等），多半是逐步收斂用的 baseline，不在本節範圍。⚠️ 其中 `scripts/tools/lint/cross_ns_url_lint.config.yaml` 的 `exemptions` 是以「路徑＋子字串」定位的例外，沒有過期檢查；形狀與豁免檔相近，但每筆另有必填的退場條件欄位，豁免檔沒有對應欄位——是否併入待裁決。
+**lint 檔外的清單檔**另有一批（`.sed-damage-allowlist`、各種 `*_baseline.*`、`.trivyignore.yaml` 等），多半是逐步收斂用的 baseline，不在本節範圍。cross-ns-url 的例外原本放在 `cross_ns_url_lint.config.yaml`、changelog-tag-parity 的原本是 `UNTAGGED_HEADINGS`，兩者都能以檔＋唯一文字定位，已併進豁免檔（#4941）；cross-ns-url 原本逐筆必填的退場條件改成 `tracking` 指向的票，不另設「這支 lint 的條目必填 tracking」的特例。
 
 ### 業界對照
 

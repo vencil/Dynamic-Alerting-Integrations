@@ -3010,7 +3010,7 @@ class TestRootDefaultsUnderscoreKeys:
         assert routes["status"] == vc.FAIL, routes
         assert [x for x in routes["details"] if f"`{key}`" in x] == [f"  ERROR: key verdict: {want}"], routes
 
-    @pytest.mark.parametrize("body", ["  _namespaces: 1\n", "  _state_maintenance: 1\n",
+    @pytest.mark.parametrize("body", ["  _expected_exporters: 1\n", "  _state_maintenance: 1\n",
                                       "  _silent_mode: warning\n", "  _severity_dedup: disable\n",
                                       "  _routingProfile: x\n"])
     def test_a_registered_reserved_key_fails_in_guard_errors_alone(self, tmp_path, body):

@@ -10,7 +10,7 @@
 //   This file is fast commit-time feedback for the one form that has no
 //   legitimate use here.
 //
-// What it reports
+// What it reports (besides the #4961 import rule further down)
 //   `playwright/no-skipped-test` with `allowConditional: false` and
 //   `disallowFixme: false`:
 //   - every `.skip(...)` form is an error, the conditional one included.
@@ -64,6 +64,20 @@ export default [
       'playwright/no-skipped-test': [
         'error',
         { allowConditional: false, disallowFixme: false },
+      ],
+      // #4961: `test` comes from fixtures/portal-test.ts, which runs pages
+      // under the CSP the portal ships. The rule itself is runtime
+      // (reporters/csp-guard.ts fails a passing test that bypassed it); this
+      // is commit-time feedback for the usual bypass. portal-test re-exports
+      // all of `@playwright/test`, types included, so nothing needs it here.
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [{
+            name: '@playwright/test',
+            message: "Import from './fixtures/portal-test' instead: it runs the page under the shipped CSP (#4961).",
+          }],
+        },
       ],
     },
   },

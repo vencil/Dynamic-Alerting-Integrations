@@ -2,10 +2,7 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,28 +13,15 @@ import (
 // runPrometheus writes *content* to a temp file and runs `da-read prometheus`.
 func runPrometheus(t *testing.T, content string) (int, string, string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "prometheus.yml")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var stdout, stderr bytes.Buffer
-	rc := run([]string{"prometheus", path}, strings.NewReader(""), &stdout, &stderr)
-	return rc, stdout.String(), stderr.String()
+	return runSubcommandOn(t, "prometheus", "prometheus.yml", content)
 }
 
+// promDocument runs `da-read prometheus` on *in* and returns its one
+// document, as printed.
 func promDocument(t *testing.T, in string) string {
 	t.Helper()
 	rc, out, errOut := runPrometheus(t, in)
-	if rc != exitOK || errOut != "" {
-		t.Fatalf("%q: rc=%d stderr=%q", in, rc, errOut)
-	}
-	var got struct {
-		Documents []json.RawMessage `json:"documents"`
-	}
-	if err := json.Unmarshal([]byte(out), &got); err != nil || len(got.Documents) != 1 {
-		t.Fatalf("%q: %v; want one document in %q", in, err, out)
-	}
-	return string(got.Documents[0])
+	return oneDocument(t, in, rc, out, errOut)
 }
 
 // Only the keys the text writes are printed, in the order written: the

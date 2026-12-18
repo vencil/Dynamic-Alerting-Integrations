@@ -218,7 +218,9 @@ var stagingBatchMtime = time.Unix(946684800, 0) // 2000-01-01
 // openStaging adds a staging worktree at rev, with only conf.d in its working
 // tree (the index holds the whole tree, so the commit keeps every other path).
 // branch, when not "", is created at rev and checked out there (PR mode).
-// The caller MUST closeStaging it, whatever happens.
+// On success the caller MUST closeStaging it (and, in PR mode, delete
+// branch when it is not kept), whatever happens; on an error openStaging
+// has removed both itself.
 //
 // mirror (direct mode) fills the staging conf.d from the serving one
 // (mirrorServingConf) instead of checking it out: a direct write is judged on
@@ -249,42 +251,50 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 	}
 	st := &stagingTree{root: root, mirror: mirror, configDir: filepath.Join(root, rel), rel: rel,
 		changed: map[string][]string{}, targets: map[string]string{}}
+	// Every failure from here on removes the worktree and, in PR mode, the
+	// branch `worktree add -b` just created at rev with nothing on it: the
+	// caller only takes over (closeStaging, and WritePRBatch's branch
+	// deletion) once this returns the tree. The branch goes after the
+	// worktree — git refuses to delete a branch a worktree has checked out.
+	opened := false
+	defer func() {
+		if opened {
+			return
+		}
+		w.closeStaging(st)
+		if branch != "" {
+			if err := w.gitExec("branch", "-D", branch); err != nil {
+				slog.Warn("gitops: could not delete the branch of a batch worktree that failed to open", "branch", branch, "error", err)
+			}
+		}
+	}()
 	// #3175: the worktree has its own git dir (and, in PR mode, its own
 	// branch), so a conditional include the serving tree's check could not
 	// see may apply here. Checked before anything is read into its index
 	// or checked out; a refusal removes it, still empty (--force: no status
 	// is run inside it).
 	if err := w.checkGitDriversIn(root); err != nil {
-		w.closeStaging(st)
-		if branch != "" { // created above, at rev, with nothing on it
-			_ = w.gitExec("branch", "-D", branch)
-		}
 		return nil, err
 	}
 	if err := w.gitIn(root, "reset", "-q"); err != nil {
-		w.closeStaging(st)
 		return nil, fmt.Errorf("populate batch worktree index: %w", err)
 	}
 	if err := os.MkdirAll(st.configDir, 0o755); err != nil {
-		w.closeStaging(st)
 		return nil, fmt.Errorf("create conf.d in the batch worktree: %w", err)
 	}
 	if mirror {
 		if err := w.mirrorServingConf(st); err != nil {
-			w.closeStaging(st)
 			return nil, fmt.Errorf("copy the serving conf.d into the batch worktree: %w", err)
 		}
 	} else {
 		tracked, err := w.gitOutput(root, "ls-files", "-z", "--", filepath.ToSlash(rel))
 		if err != nil {
-			w.closeStaging(st)
 			return nil, fmt.Errorf("list conf.d in the batch worktree: %w", err)
 		}
 		if len(tracked) > 0 { // an empty conf.d has nothing to check out
 			// literalPathspec: checkout runs post-checkout, so it gets no
 			// GIT_LITERAL_PATHSPECS (literalPathspecs).
 			if err := w.gitIn(root, "checkout", "--", literalPathspec(filepath.ToSlash(rel))); err != nil {
-				w.closeStaging(st)
 				return nil, fmt.Errorf("check out conf.d in the batch worktree: %w", err)
 			}
 		}
@@ -295,6 +305,7 @@ func (w *Writer) openStaging(rev, branch string, mirror bool) (*stagingTree, err
 		}
 		return nil
 	})
+	opened = true
 	if w.onBatchStaging != nil {
 		w.onBatchStaging(st)
 	}

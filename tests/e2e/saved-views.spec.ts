@@ -26,7 +26,7 @@
  * Spec follows §LL §11 cold-start contract: each test() block establishes
  * its input via mockTenantApi (fixtures/tenant-api.ts) BEFORE asserting state.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 // S#98: side-effect import registers `toBeVisibleWithDiagnostics` matcher.
 import './fixtures/diagnostic-matchers';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';

@@ -17,7 +17,7 @@
  * has 3 visible testids and the test asserts a 4th (which is absent)
  * — the diagnostic message must list all 3.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import './fixtures/diagnostic-matchers';
 
 const SYNTHETIC_HTML = `

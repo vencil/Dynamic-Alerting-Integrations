@@ -60,8 +60,8 @@ func TestServedValues_KeysSayWhetherTheExporterReadsEachKey(t *testing.T) {
 		"mysql_slave_lagg":              {reason: keyReasonDisabled},
 		"_routng":                       {reason: keyReasonUnregistered, registered: no()}, // its `disable` switches nothing off
 		"redis_memory":                  {reason: keyReasonDisabled},
-		"redis_memory_critical":         {reason: keyReasonBaseDisabled}, // switched off with redis_memory
-		"_namespaces":                   {reason: keyReasonNotExporterKey, registered: yes(), declared: map[string][]string{"annotation": {"tenant", "platform_tenants"}}},
+		"redis_memory_critical":         {reason: keyReasonBaseDisabled},              // switched off with redis_memory
+		"_namespaces":                   {reason: keyReasonRetired, registered: no()}, // retired under no prefix
 		"_routing":                      {reason: keyReasonNotExporterKey, registered: yes(), declared: map[string][]string{"generator": {"tenant", "platform_tenants"}}},
 		"_state_maint":                  {exporter: true, registered: yes()},
 		"_state_nope":                   {reason: keyReasonStateFilterUndeclared, registered: yes()},

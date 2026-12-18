@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 import { loadPortalTool, runToolSmokeChecks } from './fixtures/portal-tool-smoke';
 import { checkA11y, formatA11yViolations } from './fixtures/axe-helper';
 
@@ -83,6 +83,9 @@ test.describe('Operator Setup Wizard @critical', () => {
     await chooseEnvironment(page);
     await page.getByTestId('step-next').click();
     await expect(page.getByTestId('step-step-crd-config')).toHaveAttribute('aria-current', 'step');
+    // The step pills animate their colours (transition-colors); axe must read
+    // the final colours, not a mid-transition blend.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 
     const results = await checkA11y(page);
     if (results.violations.length > 0) {

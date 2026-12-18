@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations, waitForPageReady } from './fixtures/axe-helper';
 import { loadPortalTool } from './fixtures/portal-tool-smoke';
 import {

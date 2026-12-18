@@ -1,0 +1,105 @@
+/**
+ * Self-test for fixtures/portal-test.ts (#4961): the CSP guard must still
+ * SEE a violation in the browser this suite runs.
+ *
+ * Every other spec passing under the guard proves only "no violation was
+ * recorded". If Chromium stopped dispatching `securitypolicyviolation`, the
+ * header stopped reaching the document, or the fixture stopped failing the
+ * test, that would read the same. These cases break the policy on purpose
+ * and require each link to show.
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import {
+  test, expect, guardContext, shippedCsp, cspRecordOf, assertNoCspViolations, NGINX_CONF,
+} from './fixtures/portal-test';
+
+/** A request the shipped `connect-src 'self'` refuses. */
+async function fetchElsewhere(page: import('./fixtures/portal-test').Page): Promise<void> {
+  await page.evaluate(() => fetch('https://example.com/csp-guard-probe').catch(() => 0));
+  await page.evaluate(() => 0);
+}
+
+test.describe('CSP guard self-test (#4961)', () => {
+  test('reads the shipped policy, and refuses a config without one', async ({}, testInfo) => {
+    const csp = shippedCsp();
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("connect-src 'self'");
+
+    const stripped = testInfo.outputPath('nginx-without-csp.conf');
+    writeFileSync(stripped, readFileSync(NGINX_CONF, 'utf-8')
+      .replace(/^\s*add_header\s+Content-Security-Policy\b.*$/m, ''));
+    expect(() => shippedCsp(stripped)).toThrow(/found 0/);
+    expect(() => shippedCsp(testInfo.outputPath('missing.conf'))).toThrow(/cannot read/);
+  });
+
+  test('records an inline script the policy blocks, and an outside fetch', async ({ browser }, testInfo) => {
+    const strict = shippedCsp().replace(/script-src 'self' 'unsafe-inline'/, "script-src 'self'");
+    expect(strict, 'the shipped script-src changed; update this probe').not.toBe(shippedCsp());
+
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    try {
+      const record = await guardContext(context, strict);
+      const page = await context.newPage();
+      await page.goto('./');
+      expect(await page.locator('script:not([src])').count(),
+        'the Hub has no inline script left, so this probe tests nothing; pick another page').toBeGreaterThan(0);
+      await fetchElsewhere(page);
+
+      const directives = record.violations.map((v) => v.directive);
+      expect(directives, JSON.stringify(record, null, 2)).toContain('script-src-elem');
+      expect(directives, JSON.stringify(record, null, 2)).toContain('connect-src');
+      expect(record.violations.find((v) => v.directive === 'connect-src')?.blockedURI)
+        .toContain('example.com');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('records a directive the browser does not understand', async ({ browser }, testInfo) => {
+    // Chromium drops an unknown or malformed directive with a console error
+    // and no event; a typo in nginx.conf would otherwise switch a rule off
+    // without anything failing.
+    const typo = `${shippedCsp()}; worker-scr 'self'; frame-src: 'none'`;
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+    try {
+      const record = await guardContext(context, typo);
+      const page = await context.newPage();
+      await page.goto('./');
+      await page.evaluate(() => 0);
+      expect(record.console.join('\n')).toContain("Unrecognized Content-Security-Policy directive 'worker-scr'");
+      expect(record.console.join('\n')).toContain("'frame-src:' contains one or more invalid characters");
+    } finally {
+      await context.close();
+    }
+  });
+
+  // The two cases below go through the DEFAULT `page`, i.e. the fixture's
+  // own `context` override, not a context made here.
+  test('the default page gets the shipped header and its violations are recorded', async ({ page, context }) => {
+    const response = await page.goto('./');
+    expect(response?.headers()['content-security-policy']).toBe(shippedCsp());
+
+    await fetchElsewhere(page);
+    const record = cspRecordOf(context);
+    expect(record, 'the fixture did not guard the default context').toBeDefined();
+    expect(record!.violations.map((v) => v.directive)).toContain('connect-src');
+    expect(() => assertNoCspViolations(record!)).toThrow(/\[csp-guard\] the page broke/);
+
+    // Recorded as expected: clear it so this test's own teardown passes.
+    record!.violations.length = 0;
+    record!.console.length = 0;
+  });
+
+  // ⛔ Expected to FAIL, and only through the fixture's teardown: the body
+  // does the same steps the case above proves succeed, then leaves the
+  // violation in place. If the override stops judging (its throw or the
+  // override itself removed), this test passes and Playwright reports the
+  // unexpected pass as a failure. The issue annotation is what
+  // reporters/parked-tests.ts requires of any `test.fail`.
+  test.fail('a violation on the default page fails the test',
+    { annotation: { type: 'issue', description: '#4961' } },
+    async ({ page }) => {
+      await page.goto('./');
+      await fetchElsewhere(page);
+    });
+});

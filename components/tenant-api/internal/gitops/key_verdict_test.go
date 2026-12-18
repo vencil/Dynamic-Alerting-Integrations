@@ -368,3 +368,19 @@ func TestAdviseKeyVerdict_ValueUnreadIsKeyValidations(t *testing.T) {
 		t.Errorf("whole = %q\nwant    %q", adv.whole, want)
 	}
 }
+
+// A retired key's line names the way out for whichever file writes it: a
+// batch `unset` reaches a tenant's key only, so a profile or platform file
+// (the root `_defaults.yaml`) is named as edited by hand, not unset.
+func TestVerdictLine_RetiredKeyNamesBothWaysOut(t *testing.T) {
+	t.Parallel()
+	f := kvFinding("_namespaces", "_defaults.yaml")
+	f.Reason, f.Hint = "retired", "delete it"
+	got := verdictLine(f, nil)
+	for _, want := range []string{"is retired — delete it", "batch `unset` removes a tenant's key",
+		"profile or platform file is edited directly"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("line %q lacks %q", got, want)
+		}
+	}
+}

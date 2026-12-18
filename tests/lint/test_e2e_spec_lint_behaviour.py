@@ -139,7 +139,7 @@ def _tree(tmp_path: Path) -> Path:
 
 
 _LEGIT_SPEC = """\
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 
 test('a spec with nothing parked', async () => {
   expect(1 + 1).toBe(2);
@@ -215,7 +215,7 @@ def test_a_parked_spec_with_an_unforeseeable_name_fails_the_chain(
     (e2e / "ok.spec.ts").write_text(_LEGIT_SPEC, encoding="utf-8", newline="\n")
     name = _random_spec_name()
     (e2e / name).write_text(
-        "import { test } from '@playwright/test';\n\n" + _PARKED[spelling],
+        "import { test } from './fixtures/portal-test';\n\n" + _PARKED[spelling],
         encoding="utf-8", newline="\n")
 
     result = _run(root)
@@ -273,7 +273,7 @@ def test_every_real_spec_name_is_still_linted(tmp_path: Path) -> None:
 # ── #1449: fixme is allowed by the lint; the runner judges the register ──────
 
 _DECLARED_FIXME = (
-    "import { test } from '@playwright/test';\n\n"
+    "import { test } from './fixtures/portal-test';\n\n"
     "test('runs', async () => {});\n"
     "test.fixme('parked with its issue',\n"
     "  { annotation: { type: 'issue', description: '#1449' } }, async () => {});\n")
@@ -338,6 +338,7 @@ def test_the_reporter_accepts_parked_tests_that_name_their_issue(
     result = _run_playwright(root, "ok.spec.ts")
     assert result.returncode == 0, _report(result)
     assert "[A-13]" not in result.stderr, _report(result)
+    assert "[csp-guard]" not in result.stderr, _report(result)
 
 
 @pytest.mark.parametrize("spelling", sorted(_UNREGISTERED_PARKING))
@@ -346,7 +347,7 @@ def test_the_reporter_fails_a_run_with_unregistered_parking(
     root = _tree(tmp_path)
     name = _random_spec_name()
     (root / "tests/e2e" / name).write_text(
-        "import { test } from '@playwright/test';\n\n"
+        "import { test } from './fixtures/portal-test';\n\n"
         "test('runs', async () => {});\n" + _UNREGISTERED_PARKING[spelling],
         encoding="utf-8", newline="\n")
     result = _run_playwright(root, name)
@@ -368,14 +369,14 @@ def test_a_scratch_spec_is_neither_linted_nor_collected(tmp_path: Path) -> None:
     (e2e / "ok.spec.ts").write_text(_LEGIT_SPEC, encoding="utf-8", newline="\n")
     (e2e / "nested").mkdir()
     (e2e / "nested" / "_deep.spec.ts").write_text(
-        "import { test } from '@playwright/test';\n\ntest.skip('deep', async () => {});\n",
+        "import { test } from '../fixtures/portal-test';\n\ntest.skip('deep', async () => {});\n",
         encoding="utf-8", newline="\n")
     (e2e / "_dir").mkdir()
     (e2e / "_dir" / "x.spec.ts").write_text(
-        "import { test } from '@playwright/test';\n\ntest.skip('in dir', async () => {});\n",
+        "import { test } from '../fixtures/portal-test';\n\ntest.skip('in dir', async () => {});\n",
         encoding="utf-8", newline="\n")
     (e2e / "_scratch.spec.ts").write_text(
-        "import { test } from '@playwright/test';\n\n"
+        "import { test } from './fixtures/portal-test';\n\n"
         "test.skip('scratch', async () => {});\n",
         encoding="utf-8", newline="\n")
     result = subprocess.run(
@@ -423,7 +424,7 @@ def test_a_retry_that_passes_is_not_reported_as_parking(
         tmp_path: Path, shape: str) -> None:
     root = _tree(tmp_path)
     (root / "tests/e2e/flaky.spec.ts").write_text(
-        "import { test, expect } from '@playwright/test';\n\n"
+        "import { test, expect } from './fixtures/portal-test';\n\n"
         + _FLAKY_NOT_PARKED[shape], encoding="utf-8", newline="\n")
     result = _run_playwright(root, "flaky.spec.ts")
     assert "flaky" in result.stdout, (
@@ -431,3 +432,68 @@ def test_a_retry_that_passes_is_not_reported_as_parking(
         + _report(result))
     assert "[A-13]" not in result.stderr, _report(result)
     assert result.returncode == 0, _report(result)
+
+
+# ── #4961: every passing test ran under the shipped CSP ─────────────────────
+# fixtures/portal-test.ts puts the portal's CSP on every page and fails the
+# test on a violation, but only for tests declared with ITS `test`. The rule
+# is runtime (reporters/csp-guard.ts reads the annotation the fixture adds);
+# eslint's `no-restricted-imports` is commit-time feedback for the usual
+# breach. Both are exercised here the same way as A-13: run the real chain.
+
+def test_a_spec_importing_playwright_directly_fails_the_lint(
+        tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    e2e = root / "tests/e2e"
+    (e2e / "ok.spec.ts").write_text(_LEGIT_SPEC, encoding="utf-8", newline="\n")
+    name = _random_spec_name()
+    (e2e / name).write_text(
+        "import { test } from '@playwright/test';\n\n"
+        "test('bypasses the CSP fixture', async () => {});\n",
+        encoding="utf-8", newline="\n")
+    result = _run(root)
+    assert result.returncode != 0, (
+        f"{name} imports `test` from '@playwright/test' and the lint chain "
+        "exited 0 — the no-restricted-imports entry of eslint.config.mjs no "
+        "longer reaches specs.\n" + _report(result))
+    assert name in result.stdout + result.stderr and "#4961" in result.stdout, (
+        "the chain failed, but not on the injected spec through the #4961 "
+        "rule.\n" + _report(result))
+
+
+# Ways round the fixture that no import rule on specs can see; the reporter
+# must catch each from what the runner did.
+_CSP_BYPASS = {
+    "direct import": "import { test } from '@playwright/test';\n",
+    # tests/e2e is an ES module package, so a bare require() never runs; the
+    # CommonJS way round it there is createRequire.
+    "require": ("import { createRequire } from 'node:module';\n"
+                "const { test } = createRequire(import.meta.url)"
+                "('@playwright/test');\n"),
+    "helper module": "import { test } from './fixtures/_bypass-helper';\n",
+}
+
+
+@pytest.mark.parametrize("spelling", sorted(_CSP_BYPASS))
+def test_the_csp_reporter_fails_a_passing_test_that_bypassed_the_fixture(
+        tmp_path: Path, spelling: str) -> None:
+    root = _tree(tmp_path)
+    e2e = root / "tests/e2e"
+    (e2e / "fixtures" / "_bypass-helper.ts").write_text(
+        "export { test } from '@playwright/test';\n",
+        encoding="utf-8", newline="\n")
+    name = _random_spec_name()
+    (e2e / name).write_text(
+        _CSP_BYPASS[spelling] + "\ntest('passes unguarded', async () => {});\n",
+        encoding="utf-8", newline="\n")
+    result = _run_playwright(root, name)
+    assert "1 passed" in result.stdout, (
+        "the probe test did not pass, so the run says nothing about the "
+        "reporter.\n" + _report(result))
+    assert result.returncode != 0, (
+        f"a test that took `test` by `{spelling}` passed without the CSP "
+        "fixture and the run exited 0 — reporters/csp-guard.ts is not in the "
+        "config's reporter list, or no longer judges this.\n" + _report(result))
+    assert "[csp-guard]" in result.stderr and name in result.stderr, (
+        "the run failed, but not through the csp-guard reporter naming this "
+        "spec.\n" + _report(result))

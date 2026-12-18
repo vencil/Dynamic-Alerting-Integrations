@@ -49,7 +49,8 @@ def test_the_adr_example(tmp_path):
         "_routng": ((), "unread", "error", "noop"),
         "redis_memory": (("exporter",), "read", None, "effective"),
         "redis_memory_critical": (("exporter",), "read", None, None),
-        "_namespaces": (("annotation",), "read", None, None),
+        # 退役保留鍵（#4892）：沒有讀取端，判 unread error。
+        "_namespaces": ((), "unread", "error", None),
         # 繼承來的閾值：exporter 有送
         "mysql_connection_usage_percent": (("exporter",), "read", None, None),
         "mysql_slave_lag": (("exporter",), "read", None, None),
@@ -59,6 +60,7 @@ def test_the_adr_example(tmp_path):
     # 寫的，舊語意下會照送，所以報 disable_cascade（warning）。
     kinds = {(f.kind, f.key, f.severity) for f in t.findings}
     assert kinds == {("unread", "mysql_conections", "error"), ("unread", "_routng", "error"),
+                     ("unread", "_namespaces", "error"),
                      ("disable_noop", "mysql_slave_lagg", "warning"),
                      ("disable_cascade", "redis_memory_critical", "warning")}
 
@@ -153,7 +155,7 @@ def test_no_root_platform_file_is_judged_as_any_tree(tmp_path):
                                                   "    _routng: x\n    _namespaces: [n]\n"}))
     got = {k: (v.verdict, v.severity) for k, v in _by_key(t, "ta").items()}
     assert got == {"mysql_conections": ("unread", "error"), "_routng": ("unread", "error"),
-                   "_namespaces": ("read", None)}
+                   "_namespaces": ("unread", "error")}
 
 
 def test_a_root_platform_file_without_thresholds_still_decides(tmp_path):
@@ -321,22 +323,22 @@ def test_a_bare_string_is_not_read_as_its_characters(tmp_path):
 
 
 def test_a_profile_finding_in_a_subset_is_judged_over_the_requested_tenants(tmp_path):
-    """profile 鍵的 finding 不屬於單一租戶：子集裡只看得到要求的租戶。這裡
-    規則讀 `_namespaces`、但排除 db-a，所以全樹裡 db-b 讀到它、profile 不出
-    notice；只要求 db-a 時看不到 db-b，profile notice 就出現了。這是 ADR-038
-    §5 記下的差異，不是「每個租戶跟全樹一樣」的那部分。"""
+    """profile 的 `_` 鍵逐 profile 判（ADR-038 決定 4）：有沒有 finding 與要求了
+    哪些租戶無關，子集只把 finding 列出的綁定租戶縮到要求的那些。profile 裡的
+    `_routing*` 不進租戶的視圖，所以規則點名它、排除 db-a 也讀不到它，全樹與子集
+    都報同一條。"""
     conf_d = _tree(tmp_path, {
-        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\nprofiles:\n  gold:\n    _namespaces: [a]\n"
-                          "_policies:\n  - {name: p, target: _namespaces, operator: required, severity: error,"
+        "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\nprofiles:\n  gold:\n    _routing_migrated: active\n"
+                          "_policies:\n  - {name: p, target: _routing_migrated, operator: required, severity: error,"
                           " exclude_tenants: [db-a]}\n",
         "db-a.yaml": "tenants:\n  db-a:\n    _profile: gold\n",
         "db-b.yaml": "tenants:\n  db-b:\n    _profile: gold\n",
     })
-    reasons = lambda v: [(f.key, f.file, f.tenants, f.reason) for f in v.findings if f.key == "_namespaces"]  # noqa: E731
+    reasons = lambda v: [(f.key, f.file, f.tenants, f.reason) for f in v.findings if f.key == "_routing_migrated"]  # noqa: E731
     assert reasons(kv.judge_tree(conf_d)) == [
-        ("_namespaces", "_defaults.yaml", ("db-a",), "not_exporter_key")]
+        ("_routing_migrated", "_defaults.yaml", ("db-a", "db-b"), "not_read_in_profile")]
     assert reasons(kv.judge_tree(conf_d, tenants=["db-a"])) == [
-        ("_namespaces", "_defaults.yaml", ("db-a",), "not_read_in_profile")]
+        ("_routing_migrated", "_defaults.yaml", ("db-a",), "not_read_in_profile")]
 
 
 def test_rules_policy_engine_refuses_are_judged_by_no_one(tmp_path):

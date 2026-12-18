@@ -17,7 +17,7 @@
  * Selector discipline (S#94 lesson): every interactive element is
  * pinned via `data-testid`.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

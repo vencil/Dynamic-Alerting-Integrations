@@ -8,7 +8,7 @@
  * Add interaction tests inside this describe as the tool's flow
  * stabilizes — don't open a second spec file per tool.
  */
-import { test } from '@playwright/test';
+import { test } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

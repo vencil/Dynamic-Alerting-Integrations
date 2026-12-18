@@ -81,7 +81,8 @@ def test_the_table_lists_every_key_with_its_verdict(conf_d):
     assert row["mysql_conections"][1:] == ["db-a.yaml", "—", "unread", "error", "—"]
     assert row["mysql_slave_lagg"][3:] == ["unread", "warning", "noop"]
     assert row["redis_memory"][2:] == ["exporter", "read", "—", "effective"]
-    assert row["_namespaces"][2:4] == ["annotation", "read"]
+    # 退役保留鍵（#4892）：沒有讀取端，判 unread error。
+    assert row["_namespaces"][2:5] == ["—", "unread", "error"]
     assert "db-b" not in p.stdout  # --tenant 只列那個租戶
     # 那條 critical 跟著 base 關掉（#3046）：exporter 讀了，判 read。
     assert row["redis_memory_critical"][2:4] == ["exporter", "read"]

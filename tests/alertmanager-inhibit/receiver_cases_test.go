@@ -12,8 +12,8 @@ package aminhibit
 // the only place that runs Alertmanager, so it is the one that keeps that
 // column honest:
 //
-//   - every row's `am` must equal what config.Load (v0.33.1, this
-//     module's pin) actually says, and
+//   - every row's `am` must equal what config.Load (at this module's
+//     go.mod pin) actually says, and
 //   - a row Alertmanager rejects must have `valid: false` — one receiver
 //     it cannot load fails the WHOLE config reload, not just one tenant.
 //

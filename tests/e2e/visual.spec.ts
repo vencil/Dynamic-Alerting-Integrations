@@ -27,7 +27,7 @@
  *       npx playwright test visual.spec.ts --update-snapshots
  *   - Commit the resulting PNGs in `tests/e2e/visual.spec.ts-snapshots/`.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 import { loadPortalTool } from './fixtures/portal-tool-smoke';
 import { loadTenantManager, mockTenantApi, raw } from './fixtures/tenant-api';
 

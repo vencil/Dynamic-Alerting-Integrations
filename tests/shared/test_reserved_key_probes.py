@@ -23,8 +23,7 @@ Policy-as-Code also reads any key a deployment's rule names as `target`;
 the probe trees hold no rule naming the probed key, so for it the second
 check only shows that it reads no key on its own (ADR-038 decision 3).
 
-Not measured, and declared in the registry instead: the `annotation` reader
-(`_namespaces`; nothing on the alert path reads it). The route generator
+Every reader the registry lists is measured. The route generator
 does not read `_metadata` at all (#3043), so the second check covers it as
 a key the generator must not react to.
 Only the outputs are compared, never how a reader loads its input, so a
@@ -69,7 +68,6 @@ _CUSTOM_ALERT = textwrap.dedent("""\
 _SENTINELS = {
     "_silent_mode": ("_silent_mode", "warning"),
     "_severity_dedup": ("_severity_dedup", "disable"),
-    "_namespaces": ("_namespaces", "[probe-ns]"),
     "_metadata": ("_metadata", "{owner: probe}"),
     # #4097: served as tenant_expected_exporter{tenant, pack} and as
     # served-values' `_expected_exporters`.
@@ -250,7 +248,7 @@ _CASES = [(name, layer) for name, _ in _registered() for layer in _LAYERS]
 @pytest.mark.parametrize("name,layer", _CASES, ids=[f"{n}@{l}" for n, l in _CASES])
 def test_a_declared_reader_changes_its_output(readers, name, layer):
     read_by = dict(_registered())[name]
-    declared = [r for r, layers in read_by.items() if layer in layers and r != "annotation"]
+    declared = [r for r, layers in read_by.items() if layer in layers]
     if not declared:
         pytest.skip(f"no reader declared for {name} in {layer}")
     for reader in declared:
@@ -264,8 +262,8 @@ def test_a_declared_reader_changes_its_output(readers, name, layer):
             f"did not change when the probe wrote it there: fix the registry or the reader")
 
 
-# Every reader the registry lists, but the one it says is not measured.
-_MEASURED = tuple(r for r in _REG["readers"] if r != "annotation")
+# Every reader the registry lists.
+_MEASURED = tuple(_REG["readers"])
 
 
 @pytest.mark.parametrize("name,layer", _CASES, ids=[f"{n}@{l}" for n, l in _CASES])

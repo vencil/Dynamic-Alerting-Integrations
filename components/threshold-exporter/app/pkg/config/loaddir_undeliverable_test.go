@@ -241,7 +241,7 @@ func TestUndeliverable_ReportedKeys(t *testing.T) {
 		},
 		{
 			name:  "reserved-keys",
-			files: subtreeTree(plainRoot, "defaults:\n  _metadata: 5\n  _namespaces: 3\n"),
+			files: subtreeTree(plainRoot, "defaults:\n  _metadata: 5\n  _expected_exporters: 3\n"),
 		},
 		{
 			name:  "silent-bogus",

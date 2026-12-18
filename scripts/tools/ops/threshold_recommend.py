@@ -96,7 +96,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _observed_map_lib as observed_map_lib  # noqa: E402
-from _lib_constants import _DISABLED_VALUES  # noqa: E402
+from _lib_constants import RETIRED_RESERVED_KEYS, _DISABLED_VALUES  # noqa: E402
 from _lib_validation import (  # noqa: E402  (#3457)
     is_threshold_number_text, threshold_number_text, threshold_trim, written_threshold_number)
 
@@ -400,7 +400,8 @@ def is_reserved_key(key: str) -> bool:
     Returns:
         True if the key is reserved.
     """
-    if key in VALID_RESERVED_KEYS:
+    # A retired one (`_namespaces`) is no threshold either.
+    if key in VALID_RESERVED_KEYS or key in RETIRED_RESERVED_KEYS:
         return True
     for prefix in VALID_RESERVED_PREFIXES:
         if key.startswith(prefix):

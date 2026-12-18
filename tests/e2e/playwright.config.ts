@@ -38,10 +38,11 @@ export default defineConfig({
   /* The ONE reporter list. parked-tests fails the run when a skipped / fixme /
    * fail-expected test names no issue (#1449). A `--reporter` flag replaces
    * this list and drops that check, so CI passes none (pinned by
-   * tests/lint/test_e2e_spec_lint.py). */
+   * tests/lint/test_e2e_spec_lint.py). csp-guard fails the run when a test
+   * passed without the shipped-CSP fixture of fixtures/portal-test.ts (#4961). */
   reporter: process.env.CI
-    ? [['list'], ['html', { open: 'never' }], ['./reporters/parked-tests.ts']]
-    : [['html'], ['./reporters/parked-tests.ts']],
+    ? [['list'], ['html', { open: 'never' }], ['./reporters/parked-tests.ts'], ['./reporters/csp-guard.ts']]
+    : [['html'], ['./reporters/parked-tests.ts'], ['./reporters/csp-guard.ts']],
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('./')`. */

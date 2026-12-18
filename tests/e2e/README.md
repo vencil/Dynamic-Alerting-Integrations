@@ -40,6 +40,7 @@ lang: zh
 
 | Fixture | API | 做什麼 | 不做什麼 |
 |---------|-----|--------|----------|
+| `portal-test.ts` | `test`／`expect`，以及 `@playwright/test` 的其餘一切（原樣轉出） | 每個頁面都套上 `components/da-portal/nginx.conf` 出貨的 CSP（只加在文件回應）；有 `securitypolicyviolation` 或 CSP 的 console 錯誤，測試結束時就失敗（[#4961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4961)） | 不涵蓋 spec 自己 `browser.newContext()` 開的 context（要用就呼叫 `guardContext()`）；不送 CSP 以外的安全標頭 |
 | `portal-tool-smoke.ts` | `loadPortalTool(page, key)` | navigate 到 `../assets/jsx-loader.html?component=<key>`，等 `document.title` mount + `networkidle` | 不 mock API；不點任何按鈕；不等特定 testid |
 | | `runToolSmokeChecks(page, opts)` | title regex match + 無 "Failed to load" + axe WCAG 2.1 AA（**0 critical violations** 預設嚴格 gate） | 不測互動；不測 form submission |
 | | `assertNoAbsoluteRootHrefs(page)` | 找出 `href="/foo"` 樣式的絕對根路徑（TRK-104 風險） | 不檢查 fragment / external link |
@@ -50,6 +51,8 @@ lang: zh
 | | `loadTenantManager(page, query?)` | `loadPortalTool(page, 'tenant-manager', query)` 後等到離開載入畫面 | 不 mock API |
 | | `tenantSummary(id, overrides)` / `searchPage(items)` / `errorReply(status, code)` / `raw(status, body)` / `WRITER_ME` | 組答覆；`raw()` 是唯一不驗證的出口，留給「故意不是 tenant-api 的答覆」 | — |
 
+⛔ **每支 spec 都從 `./fixtures/portal-test` import，不直接 import `@playwright/test`。** 規則由 `reporters/csp-guard.ts` 在執行期判定：有任何通過的測試沒經過這個 fixture，整輪就失敗；`eslint.config.mjs` 的 `no-restricted-imports` 只是 commit 時的提早提醒。
+
 **選擇順位**：portal JSX 工具 spec → 先用 `loadPortalTool` + `runToolSmokeChecks`；只有需要 URL 參數 / 多步互動時再下放到 raw `page.goto`。
 
 ## 新 portal 工具 smoke spec 模板
@@ -57,7 +60,7 @@ lang: zh
 **最小可運行 spec**（套上 `runToolSmokeChecks` 等於同時拿到 a11y gate + 404 sentinel）：
 
 ```typescript
-import { test } from '@playwright/test';
+import { test } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

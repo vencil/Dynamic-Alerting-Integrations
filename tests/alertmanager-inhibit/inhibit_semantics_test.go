@@ -597,10 +597,11 @@ func TestEveryEqualLabelIsGated(t *testing.T) {
 // "simplification", and without it a later rule whose sides overlap would be
 // mis-modelled (harness says suppressed, production does not).
 //
-// Alertmanager v0.33.1 inhibit.go: Mutes computes
-// `excludeTwoSidedMatch := r.SourceMatchers.Matches(target)` and hasEqual then
-// skips any candidate source whose labels match TargetMatchers — i.e. exclude
-// when SourceMatchers(target) AND TargetMatchers(source).
+// Alertmanager inhibit.go (the version this module's go.mod pins): Mutes
+// passes `r.SourceMatchers.Matches(target)` to hasEqual as
+// excludeTwoSidedMatch, and hasEqual then skips any candidate source whose
+// labels match TargetMatchers — i.e. exclude when SourceMatchers(target) AND
+// TargetMatchers(source).
 func TestTwoSidedMatchExclusionMirrorsAlertmanager(t *testing.T) {
 	// Both sides select the same alerts, so any two warnings of one tenant match
 	// source AND target.

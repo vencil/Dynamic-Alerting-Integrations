@@ -179,19 +179,19 @@ class TestANewKeyReachesEveryCopy:
 
     def test_removing_a_key_removes_it_and_keeps_every_other_byte(self, tmp_path):
         reg = _registry()
-        del reg["keys"]["_namespaces"]
+        del reg["keys"]["_expected_exporters"]
         root = _copy_tree(tmp_path, reg)
         assert _cli("--root", str(root), "--update").returncode == 0
         for rel in (ss.TENANT_SCHEMA_REL, ss.PLATFORM_SCHEMA_REL):
             before = open(os.path.join(_REPO, rel), encoding="utf-8").read()
             after = _read(root, rel)
-            assert "_namespaces" not in json.dumps(json.loads(after).get("properties", {})) or \
+            assert "_expected_exporters" not in json.dumps(json.loads(after).get("properties", {})) or \
                 rel == ss.TENANT_SCHEMA_REL
             # Only the removed member (and the pattern) changed.
             assert len(before) - len(after) < 2000, rel
         tenant = json.loads(_read(root, ss.TENANT_SCHEMA_REL))["definitions"]["tenantConfig"]
-        assert "_namespaces" not in tenant["properties"]
-        assert not re.search(tenant["propertyNames"]["pattern"], "_namespaces")
+        assert "_expected_exporters" not in tenant["properties"]
+        assert not re.search(tenant["propertyNames"]["pattern"], "_expected_exporters")
 
     def test_update_is_idempotent(self, tmp_path):
         root = self._with(tmp_path, "_probe_key", {
@@ -234,7 +234,7 @@ class TestTheClosedUnderscoreNamespace:
     @pytest.mark.parametrize("key", [
         "cpu", "mysql_connections", 'redis_db_keys{db="db2"}', "_silent_mode",
         "_routing", "_routing_profile", "_custom_alerts", "_metadata", "_profile",
-        "_namespaces", "_severity_dedup", "_state_maintenance", "_state_custom_x",
+        "_expected_exporters", "_severity_dedup", "_state_maintenance", "_state_custom_x",
     ])
     def test_accepts_what_a_reader_reads(self, key):
         assert re.search(self._pattern(), key), key
@@ -242,7 +242,7 @@ class TestTheClosedUnderscoreNamespace:
     @pytest.mark.parametrize("key", [
         "_routng", "_silense_mode", "_routing_profle", "_routing_defaults",
         "_routing_enforced", "_policies", "_domain_policy", "_", "_silent_mode_x",
-        "_metadata2", "_routing_receiver_type",
+        "_metadata2", "_routing_receiver_type", "_namespaces",
     ])
     def test_rejects_what_nothing_reads_in_a_tenant(self, key):
         assert not re.search(self._pattern(), key), key
@@ -324,10 +324,10 @@ class TestValueAndBatchDerivations:
     def test_the_committed_registry_gives_today_s_handler_lists(self):
         reg = ss.load_registry(os.path.join(_REPO, ss.REGISTRY_REL))
         assert ss.scope_metadata_keys(reg) == ["_profile"]
-        assert ss.batch_unsettable_keys(reg) == ["_routing", "_routing_receiver_type"]
+        assert ss.batch_unsettable_keys(reg) == ["_namespaces", "_routing", "_routing_receiver_type"]
         d = ss.derive(reg)
         assert d["scope_metadata_keys"] == ["_profile"]
-        assert d["batch_unsettable"] == ["_routing", "_routing_receiver_type"]
+        assert d["batch_unsettable"] == ["_namespaces", "_routing", "_routing_receiver_type"]
         # #3227: `_silent_mode` is judged by the exporter's reader at the
         # write gate (valueChecks in pkg/config/reserved_values.go).
         # #4097: `_expected_exporters` by the reading tenant_expected_exporter
@@ -355,7 +355,7 @@ class TestValueAndBatchDerivations:
 
     def test_the_tables_reach_the_go_file(self, tmp_path):
         reg = _registry()
-        reg["keys"]["_namespaces"]["value"]["shape"] = "scalar"
+        reg["keys"]["_custom_alerts"]["value"]["shape"] = "scalar"
         reg["keys"]["_silent_mode"]["value"]["check"] = "silent_mode"
         reg["keys"]["_metadata"]["read_by"]["exporter"].remove("profile")
         root = _copy_tree(tmp_path, reg)
@@ -363,7 +363,7 @@ class TestValueAndBatchDerivations:
         assert check.returncode == 1 and f"STALE: {ss.GO_REL}" in check.stdout, check.stdout
         assert _cli("--root", str(root), "--update").returncode == 0
         go = _read(root, ss.GO_REL)
-        assert '"_namespaces":         "scalar",' in go
+        assert '"_custom_alerts":      "scalar",' in go
         assert ('var reservedValueChecks = map[string]string{\n'
                 '\t"_expected_exporters": "expected_exporters",\n\t"_log_projection":     "log_projection",\n'
                 '\t"_metadata":           "metadata",\n\t"_partition_owners":   "partition_owners",\n'

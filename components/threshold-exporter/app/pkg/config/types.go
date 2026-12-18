@@ -500,10 +500,10 @@ func IsReservedKey(k string) bool {
 // `unregistered`, which the shared key verdict refuses on write, even when a
 // `defaults:` declares it (ADR-038 §11).
 //
-// The retired-key test cannot be told apart from `true` with today's
-// registry: its one retired key, `_routing_receiver_type`, is under the
-// `_routing` prefix IsReservedKey already accepts. It stays for a retired
-// key outside every prefix.
+// A retired key is not unregistered: its verdict is `retired`, with the
+// registry's hint. `_routing_receiver_type` is under the `_routing` prefix
+// IsReservedKey already accepts; `_namespaces` is under none, and
+// the retired-key test is what keeps it out.
 func IsUnregisteredUnderscoreKey(k string) bool {
 	if !strings.HasPrefix(k, "_") || IsReservedKey(k) {
 		return false
@@ -514,6 +514,17 @@ func IsUnregisteredUnderscoreKey(k string) bool {
 		return false
 	}
 	return retiredHint(k) == ""
+}
+
+// IsUnreadUnderscoreKey reports whether k is a `_` key nothing reads in any
+// layer: one the registry does not list (IsUnregisteredUnderscoreKey) or
+// one it lists as retired outside every reserved prefix (`_namespaces`).
+// The exporter's paths that ask "served in no layer" use this; the
+// shared key verdict tells the two apart (`unregistered`, or `retired` with
+// the registry's hint). A retired key under a prefix
+// (`_routing_receiver_type`) stays reserved, as IsReservedKey says.
+func IsUnreadUnderscoreKey(k string) bool {
+	return IsUnregisteredUnderscoreKey(k) || (strings.HasPrefix(k, "_") && !IsReservedKey(k) && retiredHint(k) != "")
 }
 
 // IsRoutingKey reports whether k is a routing key: `_routing` or
