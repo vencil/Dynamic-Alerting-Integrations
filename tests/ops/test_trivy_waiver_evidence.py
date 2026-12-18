@@ -79,7 +79,7 @@ def test_the_register_discovery_is_not_vacuous() -> None:
 def test_every_evidence_backed_entry_is_not_affected_in_every_openvex(register: Path) -> None:
     vex_files = sorted(register.parent.glob("*.openvex.json"))
     assert vex_files, (
-        f"{_rel(register)}: no *.openvex.json next to the register — the waiver "
+        f"{_rel(register).as_posix()}: no *.openvex.json next to the register — the waiver "
         "governance requires committed govulncheck evidence")
     entries = yaml.safe_load(register.read_text(encoding="utf-8"))["vulnerabilities"]
     claimed = [e["id"] for e in entries if e.get("justification") == _EVIDENCE_JUSTIFICATION]
@@ -89,7 +89,7 @@ def test_every_evidence_backed_entry_is_not_affected_in_every_openvex(register: 
     }
     missing = {k: v for k, v in missing.items() if v}
     assert not missing, (
-        f"{_rel(register)}: entries justified `{_EVIDENCE_JUSTIFICATION}` with no "
+        f"{_rel(register).as_posix()}: entries justified `{_EVIDENCE_JUSTIFICATION}` with no "
         f"not_affected statement in the committed evidence: {missing}. Regenerate "
         "the OpenVEX file(s) against the pinned binary (the register header gives "
         "the commands); if govulncheck says affected, the CVE is reachable and "
@@ -104,14 +104,14 @@ def test_every_evidence_backed_entry_is_not_affected_in_every_openvex(register: 
 def test_thirdparty_register_names_the_ref_it_was_measured_against(register: Path) -> None:
     name = _rel(register).parent.name
     matrix = _thirdparty_matrix()
-    assert name in matrix, f"{_rel(register)}: no scan-thirdparty matrix entry named {name!r}"
+    assert name in matrix, f"{_rel(register).as_posix()}: no scan-thirdparty matrix entry named {name!r}"
     pinned = matrix[name]
     assert _FULL_DIGEST_REF.fullmatch(pinned), f"matrix ref for {name} carries no full digest: {pinned!r}"
     header = "\n".join(
         ln for ln in register.read_text(encoding="utf-8").splitlines() if ln.startswith("#"))
     named = set(_FULL_DIGEST_REF.findall(header))
     assert pinned in named, (
-        f"{_rel(register)}: the nightly matrix pins {pinned} but the register's "
+        f"{_rel(register).as_posix()}: the nightly matrix pins {pinned} but the register's "
         f"header names {sorted(named) or 'no full-digest ref'} as what the evidence "
         "was measured against. Re-run the evidence for the new pin and update the "
         "'Measured … against' line.")
