@@ -19,7 +19,13 @@ What a `required` entry must satisfy, all mechanically:
     REQUIRED_CHECK_NAMES there is derived from these entries;
   * `kind: job` — the job cannot be skipped: no `needs` (a failed dependency
     SKIPS it, and a skipped check counts as success), no `if:` other than
-    `always()`, no matrix, no `continue-on-error`.
+    `always()`, no matrix, no `continue-on-error` key;
+  * `kind: job` — no step of the job can succeed over a failure: no
+    step-level `continue-on-error` key, no shell spelling of it (`|| true`,
+    `|| :`, `set +e`, `set +o errexit`) unless the next command is
+    `exit 1..255`, and a shell that keeps errexit — local composite actions'
+    steps included. The rule is `_step_exit_rules.py`'s, shared with the
+    aggregate-gate module (#4939).
 
 `advisory` entries are checks that deliberately do not block merge, each with
 its reason: they must exist, carry a reason, and never appear in `required`.
@@ -27,7 +33,11 @@ its reason: they must exist, carry a reason, and never appear in `required`.
 ⚠️ Not covered here: whether the file matches GitHub's settings (that is the
 drift workflow), and a job whose `name:` holds an expression is matched by its
 literal fragments only — the same rendering limit the aggregate-gate module
-documents.
+documents. What the step rule does not see (synonyms of `true`, other shapes
+that end in success, a remote action's steps) is listed in
+`_step_exit_rules.py`. ⚠️ Its price is the aggregate module's too: a
+best-effort `|| true` (a teardown, a log dump) is refused unless an
+`exit 1..255` follows it.
 """
 from __future__ import annotations
 
@@ -38,6 +48,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _step_exit_rules import (  # noqa: E402  (tests/ops, inserted above)
+    resolved_shell, run_steps, shell_problems, step_coe_problems,
+    swallow_problems)
 
 ROOT = Path(__file__).resolve().parents[2]
 SSOT = ROOT / ".github/required-checks.yaml"
@@ -135,10 +150,31 @@ def job_problems(where: str, job: dict, kind: str) -> list[str]:
         problems.append(f"{where} has `if: {cond}` — a skip counts as success")
     if (job.get("strategy") or {}).get("matrix"):
         problems.append(f"{where} is a matrix job — its check names are per cell")
-    if job.get("continue-on-error"):
+    # ⛔ The key, not its truthiness: PyYAML reads `continue-on-error: off`
+    # as False, GitHub Actions does not read it as a boolean at all.
+    if "continue-on-error" in job:
         problems.append(f"{where} has `continue-on-error` — it reports success "
                         "over a failure")
     return problems
+
+
+def step_problems(where: str, job: dict, workflow: dict) -> tuple[list[str], int]:
+    """Why a step of this job might succeed over a failure, and how many
+    `run:` scripts were read (local composite actions followed).
+
+    The same rule an aggregate gate's decision path gets, from the same
+    module (`_step_exit_rules`): no step-level `continue-on-error`; no
+    `|| true` / `|| :` / `set +e` / `set +o errexit` unless the next command
+    is `exit 1..255`; a shell that keeps errexit."""
+    steps = job.get("steps") or []
+    problems = step_coe_problems(steps, where)
+    scripts, missing = run_steps(steps, where, set(),
+                                 resolved_shell(workflow, job, {}))
+    problems += missing
+    for label, script, shell in scripts:
+        problems += swallow_problems(script, label)
+        problems += shell_problems(shell, label)
+    return problems, len(scripts)
 
 
 def reporter_count_problem(name: str, where: list[tuple[str, str]]) -> str | None:
@@ -173,6 +209,29 @@ def test_every_required_check_is_reported_by_a_job_that_always_reports() -> None
         if set(entry) - {"name", "kind", "pending"}:
             problems.append(f"{name!r}: unknown keys {sorted(set(entry) - {'name', 'kind', 'pending'})}")
     assert not problems, "\n  ".join([""] + problems)
+
+
+def test_no_step_of_a_kind_job_check_succeeds_over_a_failure() -> None:
+    """A `kind: job` check is its job's conclusion, so a step that swallows a
+    failure turns the check green (#4939). Gate decision paths get the same
+    rule in test_ci_aggregate_gate_contract.py."""
+    problems, read, examined = [], 0, 0
+    for entry in _ssot()["required"]:
+        if entry.get("kind") != "job":
+            continue
+        reporters = _reporters(entry["name"])
+        if len(reporters) != 1:
+            continue   # the reporter-count rule above reports that
+        wf_name, job_id, job, doc = reporters[0]
+        found, scripts = step_problems(
+            f"{wf_name}::{job_id} ({entry['name']!r})", job, doc)
+        problems += found
+        read += scripts
+        examined += 1
+    assert not problems, "\n  ".join([""] + problems)
+    assert examined and read, (
+        f"{examined} `kind: job` checks examined, {read} `run:` steps read — "
+        "this assertion looked at nothing")
 
 
 def test_advisory_checks_exist_carry_a_reason_and_are_not_required() -> None:
@@ -216,11 +275,13 @@ def test_the_trigger_rule_can_fail(on, expected) -> None:
     ({"if": "github.event_name == 'pull_request'"}, "job", 1),
     ({"strategy": {"matrix": {"a": [1]}}}, "job", 1),
     ({"continue-on-error": True}, "job", 1),
+    ({"continue-on-error": False}, "job", 1),
     ({"needs": ["d", "r"], "if": "always()"}, "gate", 0),
     ({"needs": ["d", "r"]}, "gate", 1),
     ({"if": "always()"}, "gate", 1),
     ({}, "other", 1),
-], ids=["plain", "always", "needs", "if", "matrix", "coe", "gate", "gate-no-always",
+], ids=["plain", "always", "needs", "if", "matrix", "coe", "coe-false", "gate",
+        "gate-no-always",
         "gate-no-needs", "bad-kind"])
 def test_the_job_rule_can_fail(job, kind, expected) -> None:
     assert len(job_problems("w::j", job, kind)) == expected
