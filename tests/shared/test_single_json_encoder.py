@@ -456,7 +456,7 @@ def test_the_ratchet_sees_each_shape(tmp_path):
 #: scripts/tools file -> json.dump(s) calls it makes. Measured on #4206's head.
 JSON_CALLS: dict[str, int] = {
     "_lib_confedit.py": 3,
-    "_lib_consumer_read.py": 9,  # #4883: prometheus_relabel's stdin for da-read
+    "_lib_consumer_read.py": 8,
     "_lib_io.py": 1,
     "_lib_parse_cache.py": 1,
     "_lib_parse_tree.py": 5,

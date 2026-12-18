@@ -60,8 +60,14 @@ scrape_configs:
         target_label: tenant
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
   - job_name: "monitoring-components"
     kubernetes_sd_configs:
       - role: service
@@ -128,8 +134,14 @@ scrape_configs:
         target_label: tenant
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
         action: drop
         regex: "platform"
@@ -148,8 +160,14 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [job]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
   - job_name: "monitoring-components"
     kubernetes_sd_configs:
       - role: service
@@ -1520,3 +1538,54 @@ def test_a_per_target_or_alert_series_is_never_taken_to_carry_tenant():
         assert ms.tenant_presence(name) is None, name
 
 
+def test_labelmap_adjacent_captures_make_one_wildcard():
+    """相鄰的 capture 併成一個切點：結果與逐一切相同，且大量重複的
+    `$1` 不會讓比對式連串 `.*` 而回溯（labelmap 的 replacement）。"""
+    rc = {"action": "labelmap", "regex": "foo_(.+)"}
+    assert gate._rewrites({**rc, "replacement": "copied_$1"}, "namespace") is False
+    assert gate._rewrites({**rc, "replacement": "${1}${2}"}, "namespace") is True
+    many = {**rc, "replacement": "${1}" * 40 + "_x"}  # `$1_x` would name `1_x`
+    assert gate._rewrites(many, "namespace") is False
+    assert gate._rewrites(many, "pod_x") is True
+
+
+@pytest.mark.parametrize("rc,label,may", [
+    # one capture between literal text: the name written is the capture
+    ({"action": "labelmap", "regex": "foo_(bar)"}, "namespace", False),
+    ({"action": "labelmap", "regex": "__meta_kubernetes_pod_label_(.+)"}, "namespace", True),
+    ({"action": "labelmap", "regex": "x_(pod|node)"}, "pod", True),
+    # two captures, or a replacement that is not the capture: as spelt
+    ({"action": "labelmap", "regex": "x_(.*)_(.*)", "replacement": "$1$2"}, "pod", True),
+    ({"action": "labelmap", "regex": "x_(.*)", "replacement": "copied_$1"}, "pod", False),
+    # a templated target_label is a writer when it can spell the label
+    ({"source_labels": ["a"], "target_label": "p${1}od"}, "pod", True),
+    ({"source_labels": ["a"], "target_label": "x_${1}"}, "pod", False),
+    # comparisons and filters never write
+    ({"action": "keepequal", "source_labels": ["a"], "target_label": "pod"}, "pod", False),
+    ({"action": "keep", "source_labels": ["pod"], "regex": ".+"}, "pod", False),
+    # RE2 reads `{,1}` as text, Python as a repetition: may remove (review)
+    ({"action": "labelkeep", "regex": "namespac{,1}e|__.*"}, "namespace", True),
+    ({"action": "labelkeep", "regex": "namespace|__.*"}, "namespace", False),
+    # an action this gate does not know may write anything
+    ({"action": "rename", "target_label": "x"}, "pod", True),
+])
+def test_rewrites_reads_what_a_step_may_write(rc, label, may):
+    """#4883: the standard tail's writer predicate (R1 / R2)."""
+    assert gate._rewrites(rc, label) is may
+
+
+@pytest.mark.parametrize("rc,writes", [
+    ({"action": "labelmap", "regex": "__meta_kubernetes_service_label_(.+)"}, False),
+    ({"action": "labelmap", "regex": "__meta_kubernetes_pod_annotation_(.*)",
+      "replacement": "${1}"}, False),
+    ({"action": "labelmap", "regex": "__meta_kubernetes_pod_label_(.+)",
+      "replacement": "__meta_kubernetes_$1"}, True),
+    ({"action": "labelmap", "regex": "x_(.+)"}, True),
+    ({"source_labels": ["a"], "target_label": "__meta_kubernetes_namespace"}, True),
+    ({"source_labels": ["a"], "target_label": "${1}_meta_x"}, True),
+    ({"source_labels": ["a"], "target_label": "tenant"}, False),
+    ({"action": "labeldrop", "regex": "__meta_.+"}, False),
+])
+def test_writes_meta_spares_only_the_kubernetes_labelmap(rc, writes):
+    """#4883 R4: a step that may write a `__meta_…` label could feed a copy."""
+    assert gate._writes_meta(rc) is writes

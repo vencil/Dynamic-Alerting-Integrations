@@ -219,45 +219,31 @@ SERVICE_NAME_META = "__meta_kubernetes_service_name"
 NAMESPACE_META = "__meta_kubernetes_namespace"
 #: The meta label kubernetes_sd sets to the target's Pod name (per-pod roles).
 POD_NAME_META = "__meta_kubernetes_pod_name"
-#: The target every job's relabelling is RUN on (#4883): `da-read
-#: prometheus-relabel` hands it to Prometheus' own scrape code and the
-#: contracts below read what comes out. Before #4883 the gate modelled relabel
-#: semantics in Python (`_rewrites` and three `*_from_*` flags), and each
-#: review round found a variant the model missed — a templated
-#: `target_label: 'p${1}od'`, a source label rewritten before the copy, a
-#: labelmap whose regex cannot spell the label. Every value is distinct, so a
-#: label copied from anywhere else reads differently. ⛔ Not a tenant id: the
-#: namespace only has to look like the namespaces the tenant face keeps.
-RELABEL_PROBE: dict[str, str] = {
-    "__address__": "10.0.0.1:9104",
-    NAMESPACE_META: "db-probe",
-    POD_NAME_META: "relabel-probe-pod",
-    SERVICE_NAME_META: "relabel-probe-service",
-}
-#: Namespaces the probe is also run in when a job keeps them (#4883 review):
-#: a copy whose regex fires only on some namespaces (`regex: '(db-.+)'`)
-#: leaves the others without `namespace`, so a job is run in every one of
-#: these its namespace keep admits, plus an example of that keep's regex.
-RELABEL_PROBE_NAMESPACES = ("db-probe", "relabel-probe-ns")
-#: The metric name of the probe's sample (metric_relabel_configs run on it).
-RELABEL_PROBE_METRIC = "relabel_probe_metric"
-#: The labels the contracts read off the probe: each must come out as the
-#: probe's value of the meta label it is copied from.
+#: The standard tail (#4883): each label a contract reads off the samples,
+#: with the meta label it is copied from. A job carries it only when the
+#: LAST relabel step that may write or remove the label is
+#: ``{source_labels: [<meta>], target_label: <label>}`` (action replace,
+#: regex `(.*)`, replacement `$1`) and the very next step is
+#: ``{source_labels: [<label>], action: keep, regex: .+}`` — see copies().
+#: `job` ← the Service name (#1425: platform alerts select
+#: up{job="<service>"}); `namespace` ← the target's (#4488: the platform
+#: alerts group, join and annotate on it; #4763: where a tenant's exporters
+#: are); `pod` ← the target's Pod (#4763: which Pod in a shared namespace is
+#: the tenant's).
 RELABEL_COPIES: dict[str, str] = {
     "namespace": NAMESPACE_META,
     "pod": POD_NAME_META,
     "job": SERVICE_NAME_META,
 }
-#: The value of the probe's other labels: Kubernetes labels and annotations
-#: named after a copied label (a Service label `namespace` is legal, and a
-#: labelmap of Service labels copies it over the target's). da-read also
-#: tries what an outsider can put before each step that may write a copied
-#: label (labelmapWitnesses and the rest, in prometheus_relabel.go).
-_RELABEL_FOREIGN = "relabel-probe-foreign"
-for _kind in ("service", "pod", "namespace", "node", "endpoints", "endpointslice", "ingress"):
-    for _what in ("label", "annotation"):
-        for _label in RELABEL_COPIES:
-            RELABEL_PROBE[f"__meta_kubernetes_{_kind}_{_what}_{_label}"] = _RELABEL_FOREIGN
+#: The one labelmap allowed to write a `__meta_`-free name from a meta label
+#: (copies() R4): Kubernetes label and annotation names start with an
+#: alphanumeric character, so `$1` never spells `__meta_…`.
+_K8S_LABELMAP = re.compile(
+    r"__meta_kubernetes_[a-z]+_(?:label|annotation)_\(\.[+*]\)")
+#: Relabel actions Prometheus knows (da-read prometheus lower-cases them).
+_KNOWN_ACTIONS = frozenset((
+    "replace", "keep", "drop", "keepequal", "dropequal", "hashmod",
+    "labelmap", "labeldrop", "labelkeep", "lowercase", "uppercase"))
 
 #: The meta label of the Service's `prometheus.io/port` annotation.
 SCRAPE_PORT_META = "__meta_kubernetes_service_annotation_prometheus_io_port"
@@ -355,9 +341,8 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
     config Prometheus refuses raises ``_lib_consumer_read.ConsumerReadError``.
     """
     prom = _lib_consumer_read.prometheus_config(prom_yaml_text)
-    scrape_configs = prom.get("scrape_configs", []) or []
     jobs: list[dict] = []
-    for sc in scrape_configs:
+    for sc in prom.get("scrape_configs", []) or []:
         job = {
             "job": sc.get("job_name"),
             "static": bool(sc.get("static_configs")),
@@ -371,19 +356,11 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # "keep" / "drop" when a relabel step keeps or drops Services whose
             # platform scrape label is PLATFORM_SCRAPE_VALUE (#1425), else None
             "platform_label": None,
-            # Per probe namespace (_probe_namespaces), the labels a sample
-            # scraped from RELABEL_PROBE in it carries once relabel_configs
-            # and metric_relabel_configs ran (#4883) — "series", None when
-            # Prometheus drops the target (a bad __address__ …), with the
-            # target's own labels ("target") — and the labels something an
-            # outsider puts on the probe can change ("undecided"); read by
-            # copies(). `job` ← the Service name (#1425: platform alerts select
-            # up{job="<service>"}), `namespace` ← the target's (#4488: the
-            # platform alerts group, join and annotate on it, as the
-            # ServiceMonitor path writes it; #4763: where a tenant's exporters
-            # are) and `pod` ← the target's Pod (#4763: which Pod in a shared
-            # namespace is the tenant's).
-            "relabelled": [],
+            # the raw relabelling copies() judges against the standard tail
+            # (RELABEL_COPIES, #4883)
+            "relabel_steps": list(sc.get("relabel_configs", []) or []),
+            "metric_steps": list(sc.get("metric_relabel_configs", []) or []),
+            "honor_labels": bool(sc.get("honor_labels")),
             # True when a `keepequal` keeps only the target whose __address__
             # port is the annotated scrape port (#3483: an endpoints-role job
             # otherwise scrapes each pod once per Service port)
@@ -501,65 +478,135 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             else:
                 job["label_rules"].append((action, src, mrc.get("regex", "(.*)")))
         jobs.append(job)
-    _run_relabelling(prom_yaml_text, jobs)
     return jobs
 
 
-def _probe_namespaces(job: dict) -> list[str]:
-    """The namespaces *job*'s relabelling is run in: those of
-    RELABEL_PROBE_NAMESPACES its namespace keep admits, and an example of the
-    keep's regex. With no keep, all of them; with a keep none of them meets
-    and no example derivable, the first (judged outside what it keeps)."""
-    regex = job["ns_keep_regex"]
-    if regex is None:
-        return list(RELABEL_PROBE_NAMESPACES)
-    found = [ns for ns in RELABEL_PROBE_NAMESPACES if re2_fullmatch(regex, ns)]
-    example = _regex_example(regex)
-    if example is not None and example not in found:
-        found.append(example)
-    return found or [RELABEL_PROBE_NAMESPACES[0]]
+_PLACEHOLDER = re.compile(r"(?:\$\{?\w+\}?)+")
 
 
-def _run_relabelling(prom_yaml_text: str, jobs: list[dict]) -> None:
-    """Fill each job's "relabelled": one ``da-read prometheus-relabel`` run
-    per probe namespace any job needs."""
-    wanted = sorted({ns for j in jobs for ns in _probe_namespaces(j)})
-    names = [j["job"] for j in jobs]
-    for ns in wanted:
-        ran = _lib_consumer_read.prometheus_relabel(
-            prom_yaml_text, {**RELABEL_PROBE, NAMESPACE_META: ns},
-            RELABEL_PROBE_METRIC, list(RELABEL_COPIES))
-        if [r["job_name"] for r in ran] != names:
-            raise _lib_consumer_read.ConsumerReadError(
-                "da-read prometheus-relabel answered for other scrape configs than "
-                "da-read prometheus read (an older da-read? rebuild it)")
-        for job, r in zip(jobs, ran):
-            if ns in _probe_namespaces(job):
-                job["relabelled"].append(
-                    {"namespace": ns, "target": r["target"], "series": r["series"],
-                     "undecided": list(r.get("undecided") or [])})
+def _may_spell(template: str, label: str) -> bool:
+    """Whether *template* (a target_label or a labelmap replacement) can
+    expand to *label*: its literal text as it is, each $N / ${name} any
+    text — `copied_$1` can never spell `namespace`."""
+    parts = _PLACEHOLDER.split(template)
+    return re.fullmatch(".*".join(map(re.escape, parts)), label) is not None
+
+
+def _may_start_with(template: str, prefix: str) -> bool:
+    """Whether *template* can expand to a name starting with *prefix*: the
+    literal text before its first $N / ${name} must agree with the prefix
+    as far as both go (`$1_meta_x` can, `$1` filled with `_`)."""
+    parts = _PLACEHOLDER.split(template)
+    head = parts[0]
+    if len(parts) == 1:
+        return head.startswith(prefix)
+    return head.startswith(prefix) or prefix.startswith(head)
+
+
+#: A labelmap regex of one capture between literal text (`foo_(bar)`,
+#: `__meta_kubernetes_pod_label_(.+)`): with replacement `$1` the name it
+#: writes is exactly what the capture matches.
+_ONE_CAPTURE = re.compile(r"([^()\[\]\\.*+?{}|^$]*)\((?!\?)(.*)\)([^()\[\]\\.*+?{}|^$]*)")
+
+
+def _labelmap_may_write(rc: dict, label: str) -> bool:
+    """Whether a labelmap may write *label*: its replacement can spell it
+    (_may_spell) and, when the replacement is the whole of one capture
+    between literal text, the capture can match it (`foo_(bar)` writes
+    only `bar`; a capture Python cannot read as RE2 does counts as may)."""
+    replacement = rc.get("replacement", "$1")
+    if not _may_spell(replacement, label):
+        return False
+    one = _ONE_CAPTURE.fullmatch(rc.get("regex", "(.*)"))
+    if replacement not in ("$1", "${1}") or one is None or "(" in one.group(2):
+        return True
+    return re2_fullmatch(one.group(2), label) is not False
+
+
+def _rewrites(rc: dict, label: str) -> bool:
+    """Whether a relabel step may overwrite or remove *label* (#4883 R1/R2):
+    one writing it as target_label (replace, lowercase, uppercase, hashmod —
+    keepequal / dropequal only compare against it), templated or not; a
+    labelmap whose replacement can spell it; a labeldrop naming it or a
+    labelkeep not naming it; an action this gate does not know. A regex
+    Python cannot read as RE2 does (`re2_fullmatch` None) counts as may."""
+    action = str(rc.get("action", "replace")).lower()
+    if action not in _KNOWN_ACTIONS:
+        return True
+    if action in ("keep", "drop", "keepequal", "dropequal"):
+        return False
+    if action == "labelmap":
+        return _labelmap_may_write(rc, label)
+    if action in ("labeldrop", "labelkeep"):
+        matched = re2_fullmatch(rc.get("regex", "(.*)"), label)
+        return matched is None or matched == (action == "labeldrop")
+    target = rc.get("target_label")
+    return target is not None and _may_spell(target, label)
+
+
+def _writes_meta(rc: dict) -> bool:
+    """Whether a relabel step may write a `__meta_…` label (#4883 R4) — the
+    copy's source would then be something the config made up. The one
+    exemption is a labelmap of Kubernetes labels or annotations onto their
+    own names (_K8S_LABELMAP, replacement `$1`)."""
+    action = str(rc.get("action", "replace")).lower()
+    if action not in _KNOWN_ACTIONS:
+        return True
+    if action == "labelmap":
+        if (_K8S_LABELMAP.fullmatch(rc.get("regex", "(.*)"))
+                and rc.get("replacement", "$1") in ("$1", "${1}")):
+            return False
+        return _may_start_with(rc.get("replacement", "$1"), "__meta_")
+    if action in ("replace", "lowercase", "uppercase", "hashmod"):
+        target = rc.get("target_label")
+        return target is not None and _may_start_with(target, "__meta_")
+    return False
+
+
+def _is_copy(rc: dict, label: str) -> bool:
+    """Whether *rc* is the standard copy of *label* (RELABEL_COPIES)."""
+    return (str(rc.get("action", "replace")).lower() == "replace"
+            and rc.get("target_label") == label
+            and rc.get("source_labels") == [RELABEL_COPIES[label]]
+            and rc.get("regex", "(.*)") == "(.*)"
+            and rc.get("replacement", "$1") in ("$1", "${1}"))
+
+
+def _is_keep(rc: dict | None, label: str) -> bool:
+    """Whether *rc* is the standard tail's keep of a non-empty *label*."""
+    return (rc is not None
+            and str(rc.get("action", "replace")).lower() == "keep"
+            and rc.get("source_labels") == [label]
+            and rc.get("regex") == ".+")
 
 
 def copies(job: dict, label: str) -> bool:
-    """Whether *job* ends its relabelling with *label* copied verbatim from
-    the meta label RELABEL_COPIES names, on the target and on every sample:
-    in every probe namespace (_probe_namespaces) the probe's value comes out
-    of Prometheus' own relabelling (``parse_scrape_jobs``) in both — `up`
-    carries the target's labels and never meets metric_relabel_configs, the
-    samples carry theirs after it (#4920 review) — and nothing an outsider
-    puts on the probe can make it come out otherwise ("undecided"). A step
-    whose regex fires only on some values is judged on the probe's values;
-    Pod and Service names are probed with one value each."""
-    if not job["relabelled"]:
+    """Whether *job* carries the standard tail for *label* (#4883).
+
+    R1: the last relabel_configs step that may write or remove the label
+    (_rewrites) is the copy from RELABEL_COPIES[label], immediately followed
+    by a keep of a non-empty label — so a target whose meta label is empty
+    (an endpointslice endpoint with no Pod) is dropped rather than scraped
+    with whatever `pod` the exporter writes. R2: no metric_relabel_configs
+    step may write or remove it (`up` never meets them, the samples do).
+    R3: no honor_labels (a sample's own label would win). R4: no relabel
+    step may write a `__meta_…` label (_writes_meta).
+
+    Deliberately syntactic: whether some other spelling also ends with the
+    right value is not asked — each attempt to simulate it found another
+    spelling it missed. A job off the standard tail is red."""
+    steps = job["relabel_steps"]
+    writers = [i for i, rc in enumerate(steps) if _rewrites(rc, label)]
+    if not writers or not _is_copy(steps[writers[-1]], label):
         return False
-    for run in job["relabelled"]:
-        want = (run["namespace"] if label == "namespace"
-                else RELABEL_PROBE[RELABEL_COPIES[label]])
-        target, series = run["target"], run["series"]
-        if (target is None or series is None or label in run["undecided"]
-                or target.get(label) != want or series.get(label) != want):
-            return False
-    return True
+    after = writers[-1] + 1
+    if not _is_keep(steps[after] if after < len(steps) else None, label):
+        return False
+    if any(_rewrites(rc, label) for rc in job["metric_steps"]):
+        return False
+    if job["honor_labels"]:
+        return False
+    return not any(_writes_meta(rc) for rc in steps)
 
 
 def _captures_port(rc: dict) -> bool:
@@ -856,8 +903,8 @@ def _platform_job_label(jobs: list[dict]) -> list[str]:
     return [
         f"PLATFORM-JOB-LABEL: job '{j['job']}' keeps platform Services but does "
         f"not end its `job` relabelling with source_labels [{SERVICE_NAME_META}] "
-        "→ target_label job — every up{job=\"<service>\"} platform alert would "
-        "select nothing. (#1425)"
+        "→ target_label job, then keep [job] .+ (the standard tail) — every "
+        "up{job=\"<service>\"} platform alert would select nothing. (#1425)"
         for j in jobs
         if j["platform_label"] == "keep" and not copies(j, "job")]
 
@@ -876,8 +923,9 @@ def _platform_namespace_label(jobs: list[dict]) -> list[str]:
     return [
         f"PLATFORM-NAMESPACE: job '{j['job']}' keeps platform Services but its "
         f"relabelling does not end with source_labels [{NAMESPACE_META}] → "
-        "target_label namespace — the platform alerts group, join and annotate "
-        "on `namespace`, as the ServiceMonitor path writes it. (#4488)"
+        "target_label namespace, then keep [namespace] .+ (the standard tail) — "
+        "the platform alerts group, join and annotate on `namespace`, as the "
+        "ServiceMonitor path writes it. (#4488)"
         for j in jobs
         if j["platform_label"] == "keep" and not copies(j, "namespace")]
 
@@ -1071,15 +1119,18 @@ def tenant_scrape_contract(jobs: list[dict], *, every_tenant_job: bool = False) 
         if not copies(j, "namespace"):
             errors.append(
                 f"TENANT-NAMESPACE: job '{name}' does not end its relabelling with "
-                f"source_labels [{NAMESPACE_META}] → target_label namespace, or its "
-                "metric_relabel_configs drop or overwrite it — "
+                f"source_labels [{NAMESPACE_META}] → target_label namespace, then "
+                "keep [namespace] .+ (the standard tail), or its "
+                "metric_relabel_configs, honor_labels or a step writing __meta_* "
+                "may change it — "
                 "`tenant` may be rewritten (N:1, a shared namespace), and diagnose "
                 "finds a tenant's Pods where its exporters' `namespace` says. (#4763)")
         if not copies(j, "pod"):
             errors.append(
                 f"TENANT-POD: job '{name}' does not end its relabelling with "
-                f"source_labels [{POD_NAME_META}] → target_label pod, or its "
-                "metric_relabel_configs drop or overwrite it — outside the namespace "
+                f"source_labels [{POD_NAME_META}] → target_label pod, then keep "
+                "[pod] .+ (the standard tail), or its metric_relabel_configs, "
+                "honor_labels or a step writing __meta_* may change it — outside the namespace "
                 "named after the tenant, diagnose takes only the MariaDB Pods its "
                 "exporters name, never a shared namespace's other Pods. (#4763)")
     return errors

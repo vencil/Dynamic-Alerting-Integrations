@@ -785,45 +785,6 @@ def prometheus_config(source: "str | bytes | os.PathLike[str]", binary: str | No
     return _one_document(out, "config", "prometheus")
 
 
-def _is_relabel_result(entry) -> bool:
-    """One scrape config's answer of ``da-read prometheus-relabel``."""
-    return (isinstance(entry, dict) and isinstance(entry.get("job_name"), str)
-            and all(entry.get(k) is None or isinstance(entry.get(k), dict)
-                    for k in ("target", "series"))
-            and (entry.get("problem") is None or isinstance(entry.get("problem"), str))
-            and isinstance(entry.get("undecided"), list))
-
-
-def prometheus_relabel(text: "str | bytes", target: "dict[str, str]", metric: str,
-                       labels: "Iterable[str]", binary: str | None = None) -> "list[dict]":
-    """Per scrape config of the ``prometheus.yml`` *text*, in order, the labels
-    its relabelling leaves on the discovered *target* and on a sample of
-    *metric* scraped from it, as Prometheus' own scrape code computes them
-    (``da-read prometheus-relabel``, #4883): ``{"job_name", "target",
-    "series", "problem", "undecided"}``. The filtering steps (keep / drop / keepequal /
-    dropequal) are left out, so the answer is what a target that survives
-    them carries. A label of *labels* that something an outsider puts on the
-    target or the sample (a label service discovery or an exporter hands
-    over, honor_labels) could make come out otherwise, or that da-read cannot
-    rule that out for, is listed in ``"undecided"``. A config ``prometheus`` refuses is refused
-    (:class:`InputRefused`)."""
-    resolved = da_read_binary(binary)
-    if isinstance(text, bytes):
-        text = text.decode("utf-8")
-    data = json.dumps({"config": text, "target": dict(target), "metric": metric,
-                       "labels": list(labels)}).encode("utf-8")
-    out = _run(resolved, DA_READ_BINARY_NAME, DA_READ_ENV, "make da-read-build",
-               ["prometheus-relabel", "-"], data)
-    docs = out["documents"]
-    if (len(docs) != 1 or not isinstance(docs[0], list)
-            or not all(_is_relabel_result(e) for e in docs[0])):
-        _fault(DA_READ_BINARY_NAME, ["prometheus-relabel"], "stale")
-        raise ConsumerReadError(
-            f"{DA_READ_BINARY_NAME} printed JSON without one relabel answer per scrape config "
-            "(an older da-read? rebuild it)")
-    return docs[0]
-
-
 def promql_selectors(series: str, exprs: "list[str]", binary: str | None = None) -> "list[list[dict]]":
     """Per expression of *exprs*, the vector selectors that could select the
     series *series* (equality matchers only, e.g.

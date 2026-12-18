@@ -107,25 +107,6 @@ func laterDocumentError(n int, err error, consumer string) error {
 
 // readPrometheus returns da-read's stdout for the prometheus.yml *data*.
 func readPrometheus(data []byte) ([]byte, error) {
-	cfg, err := loadPrometheusChecked(data)
-	if err != nil {
-		return nil, err
-	}
-	doc, err := walkDocument(data, reflect.ValueOf(cfg), mergeV2, formatV2)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	out.WriteString(`{"documents":[`)
-	out.Write(doc)
-	out.WriteString(`]}`)
-	return out.Bytes(), nil
-}
-
-// loadPrometheusChecked is config.Load of *data* with the three refusals
-// that are this program's (above): every subcommand reading a prometheus.yml
-// refuses what `prometheus` refuses.
-func loadPrometheusChecked(data []byte) (*config.Config, error) {
 	cfg, err := loadPrometheus(data)
 	if err != nil {
 		return nil, asLoaderRefusal("Prometheus' config loader", err)
@@ -144,7 +125,15 @@ func loadPrometheusChecked(data []byte) (*config.Config, error) {
 		return nil, fmt.Errorf("global.external_labels %v: Prometheus expands the value from its own "+
 			"environment, which da-read does not have, so the value it serves cannot be read here", names)
 	}
-	return cfg, nil
+	doc, err := walkDocument(data, reflect.ValueOf(cfg), mergeV2, formatV2)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	out.WriteString(`{"documents":[`)
+	out.Write(doc)
+	out.WriteString(`]}`)
+	return out.Bytes(), nil
 }
 
 // laterDocumentV2 is laterDocumentWithContent with the go-yaml v2 Prometheus'
