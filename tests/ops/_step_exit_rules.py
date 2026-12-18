@@ -238,6 +238,13 @@ def swallow_problems(script: str, label: str) -> list[str]:
     return problems
 
 
+def step_label(step: dict, index: int) -> str:
+    """How a problem names a step: its `name`, else its `uses`, else its
+    position (`#0`, `#1`…). A bare `run:` step has neither, and was printed
+    as `step None` — useless in a job with several (#4952 review)."""
+    return step.get("name") or step.get("uses") or f"#{index}"
+
+
 def run_steps(steps: list, where: str, seen: set[str],
               fallback_shell: str | None = None,
                ) -> tuple[list[tuple[str, str, str | None]], list[str]]:
@@ -253,8 +260,8 @@ def run_steps(steps: list, where: str, seen: set[str],
     """
     scripts: list[tuple[str, str, str | None]] = []
     problems: list[str] = []
-    for step in steps or []:
-        name = step.get("name", step.get("uses"))
+    for index, step in enumerate(steps or []):
+        name = step_label(step, index)
         if isinstance(step.get("run"), str):
             shell = step["shell"] if "shell" in step else fallback_shell
             scripts.append((f"{where} step {name!r}", step["run"],
@@ -311,6 +318,6 @@ def step_coe_problems(steps: list, where: str) -> list[str]:
     refused too: it does nothing, and an expression in its place is one edit
     away.
     """
-    return [f"{where} step {step.get('name', step.get('uses'))!r} sets "
+    return [f"{where} step {step_label(step, index)!r} sets "
             f"`continue-on-error: {step['continue-on-error']!r}`"
-            for step in steps or [] if "continue-on-error" in step]
+            for index, step in enumerate(steps or []) if "continue-on-error" in step]

@@ -136,6 +136,15 @@ def test_the_step_coe_rule_reads_the_key_not_its_value() -> None:
     assert step_coe_problems([], "w::j") == []
 
 
+def test_a_step_with_no_name_or_uses_is_named_by_position() -> None:
+    """A bare `run:` step was reported as `step None` (#4952 review)."""
+    found = step_coe_problems([{"run": "a"}, {"run": "b", "continue-on-error": True}],
+                              "w::j")
+    assert [p.split(" sets ")[0] for p in found] == ["w::j step '#1'"], found
+    scripts, _ = rules.run_steps([{"run": "a"}, {"name": "n", "run": "b"}], "w::j", set())
+    assert [label for label, _, _ in scripts] == ["w::j step '#0'", "w::j step 'n'"], scripts
+
+
 def test_a_composite_action_step_with_continue_on_error_is_refused(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The job's own steps are the caller's to check; an action's are not
