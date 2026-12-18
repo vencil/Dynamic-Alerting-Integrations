@@ -16,7 +16,10 @@ package main
 //   - A Go file name in a comment (goFileRef) names a file of this module:
 //     a bare base name matches any file of that name, a path matches the
 //     file at that path (from the module root, or written from the repository
-//     root as components/threshold-exporter/app/… or app/…). A file outside
+//     root as components/threshold-exporter/app/… or app/…). A path that
+//     starts with ./ or ../ is read from the commented file's directory and
+//     from the module root; one that leaves the module both ways names a file
+//     elsewhere in the repository and is not checked. A file outside
 //     this module is listed in testdata/comment_name_allowlist.txt with the
 //     name as the comment writes it.
 //   - A comment never points at a line (a file name, a colon and a line
@@ -44,6 +47,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	slashpath "path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -63,10 +67,37 @@ var camelWord = regexp.MustCompile(`\b[a-z]+[A-Z][A-Za-z0-9]*\b|\b[A-Z][a-z][a-z
 // A sentence in a failure message that mentions a retired function must not
 // keep that name alive.
 
-// goFileRef matches a Go file name in a comment, with the directories written
-// before it. A name glued to a word, `*` or a path character on its left
-// (`_test.go`, `*_test.go`) is a pattern, not a file.
-var goFileRef = regexp.MustCompile(`(?:^|[^\w*/.-])((?:[A-Za-z0-9][A-Za-z0-9_.-]*/)*[A-Za-z0-9][A-Za-z0-9_-]*\.go)\b`)
+// goFileRef matches a candidate Go file name in a comment, with the
+// directories written before it; goFileRefs keeps the candidates that are
+// file names.
+var goFileRef = regexp.MustCompile(`(?:\.\.?/)*(?:[A-Za-z0-9][A-Za-z0-9_.-]*/)*[A-Za-z0-9][A-Za-z0-9_-]*\.go`)
+
+// goFileRefs returns the Go file names in text. A candidate glued on its left
+// to a word, `*` or a path character (`_test.go`, `*_test.go`) is a pattern,
+// and one followed by `.` or a word character (pkg.go.dev, x.go.tmpl) is not
+// a Go file.
+func goFileRefs(text string) []string {
+	var out []string
+	for _, loc := range goFileRef.FindAllStringIndex(text, -1) {
+		if loc[0] > 0 && strings.ContainsRune("*/.-_", rune(text[loc[0]-1])) || loc[0] > 0 && isWordByte(text[loc[0]-1]) {
+			continue
+		}
+		if loc[1] < len(text) && (text[loc[1]] == '.' || isWordByte(text[loc[1]])) {
+			continue
+		}
+		out = append(out, text[loc[0]:loc[1]])
+	}
+	return out
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
+// relFileRef is a Go file path written relative (./ or ../) in a comment.
+type relFileRef struct {
+	ref, dir, pos string // as written; the commented file's module-relative directory; position
+}
 
 // goFileLineRef matches a file:line pointer.
 var goFileLineRef = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9_-]*\.go:[0-9]+`)
@@ -90,6 +121,7 @@ type commentScan struct {
 	words            map[string][]string // camelCase word -> first positions
 	goFiles          map[string]bool     // module-relative slash path of every .go file
 	fileRefs         map[string][]string // Go file name as written -> first positions
+	relRefs          []relFileRef
 	lineRefs         []string
 	markers          []string
 	issueRefsNonTest int
@@ -159,9 +191,13 @@ func scanModuleComments(t *testing.T, root string) commentScan {
 						s.words[w] = append(s.words[w], pos)
 					}
 				}
-				for _, m := range goFileRef.FindAllStringSubmatch(c.Text, -1) {
-					if len(s.fileRefs[m[1]]) < 3 {
-						s.fileRefs[m[1]] = append(s.fileRefs[m[1]], pos)
+				for _, ref := range goFileRefs(c.Text) {
+					if strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../") {
+						s.relRefs = append(s.relRefs, relFileRef{ref, slashpath.Dir(filepath.ToSlash(rel)), pos})
+						continue
+					}
+					if len(s.fileRefs[ref]) < 3 {
+						s.fileRefs[ref] = append(s.fileRefs[ref], pos)
 					}
 				}
 				if m := goFileLineRef.FindString(c.Text); m != "" {
@@ -189,6 +225,33 @@ func scanModuleComments(t *testing.T, root string) commentScan {
 		t.Fatal("harness: no Go file name found in any comment; goFileRef matches nothing")
 	}
 	return s
+}
+
+// relResolves reports whether a relative Go file path names a file of this
+// module, read from the commented file's directory or from the module root;
+// checked is false when both readings leave the module.
+func (s commentScan) relResolves(r relFileRef) (ok, checked bool) {
+	inModule := false
+	for _, p := range []string{slashpath.Join(r.dir, r.ref), slashpath.Clean(r.ref)} {
+		if p == ".." || strings.HasPrefix(p, "../") {
+			continue
+		}
+		inModule = true
+		if s.goFiles[p] {
+			return true, true
+		}
+	}
+	return false, inModule
+}
+
+// writesRel reports whether some comment writes ref as a relative path.
+func (s commentScan) writesRel(ref string) bool {
+	for _, r := range s.relRefs {
+		if r.ref == ref {
+			return true
+		}
+	}
+	return false
 }
 
 // fileResolves reports whether a Go file name written in a comment names a
@@ -282,6 +345,11 @@ func TestCommentHygiene(t *testing.T) {
 				missing = append(missing, ref+" ("+strings.Join(pos, ", ")+")")
 			}
 		}
+		for _, r := range s.relRefs {
+			if ok, checked := s.relResolves(r); checked && !ok && !allow[r.ref] {
+				missing = append(missing, r.ref+" ("+r.pos+")")
+			}
+		}
 		sort.Strings(missing)
 		for _, m := range missing {
 			t.Errorf("comment names the file %s, which this module does not have: "+
@@ -307,7 +375,7 @@ func TestCommentHygiene(t *testing.T) {
 				switch {
 				case s.fileResolves(w):
 					stale = append(stale, w+": now a file of this module, so the entry is not needed")
-				case s.fileRefs[w] == nil:
+				case s.fileRefs[w] == nil && !s.writesRel(w):
 					stale = append(stale, w+": no comment names it any more")
 				}
 				continue

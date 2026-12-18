@@ -20,6 +20,12 @@ func newTestManager(cfg *ThresholdConfig) *ConfigManager {
 // so these cases read no package global and no path outside t.TempDir().
 func TestPickConfigPath(t *testing.T) {
 	t.Parallel()
+	// The default locations are the deployment contract (the chart mounts
+	// conf.d there; a legacy deployment mounts config.yaml).
+	if defaultConfigDir != "/etc/threshold-exporter/conf.d" || defaultConfigFile != "/etc/threshold-exporter/config.yaml" {
+		t.Errorf("default locations = %q, %q; want /etc/threshold-exporter/conf.d and /etc/threshold-exporter/config.yaml",
+			defaultConfigDir, defaultConfigFile)
+	}
 	tmp := t.TempDir()
 	existingDir := filepath.Join(tmp, "conf.d")
 	if err := os.Mkdir(existingDir, 0o755); err != nil {

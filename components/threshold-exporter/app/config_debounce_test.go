@@ -123,15 +123,33 @@ func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 	m.triggerDebouncedReload(ReloadReasonSource)
 	fc.Advance(window / 2)
 	m.triggerDebouncedReload(ReloadReasonSource) // resets timer
-	// One window after the first trigger: the reset timer is still waiting
-	// on the clock (an expired fake timer leaves the waiter list inside
-	// Advance, before its callback goroutine runs).
-	fc.Advance(window / 2)
+	// Exactly one timer waits on the clock: the second trigger moved the
+	// first one instead of arming another beside it. A trigger registers its
+	// timer before it returns and nothing else arms one here, so the waiter
+	// count is settled; the timeout only bounds the wait for a second waiter
+	// that, when the reset works, never comes.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	if err := fc.BlockUntilContext(ctx, 1); err != nil || m.DebounceFiredCount() != 0 {
-		t.Fatalf("timer reset ineffective: one window after the first trigger no timer is pending (%v), fired=%d",
-			err, m.DebounceFiredCount())
+	if err := fc.BlockUntilContext(ctx, 1); err != nil {
+		t.Fatalf("no timer pending after the second trigger: %v", err)
+	}
+	ctx2, cancel2 := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel2()
+	if err := fc.BlockUntilContext(ctx2, 2); err == nil {
+		t.Fatal("two timers pending after the second trigger: the first was not moved")
+	}
+	// One window after the first trigger: the moved timer is not due, so it
+	// still waits on the clock (an expired fake timer leaves the waiter list
+	// inside Advance, and nothing here arms another), and a fake timer that
+	// is not due spawns no callback.
+	fc.Advance(window / 2)
+	ctx3, cancel3 := context.WithTimeout(context.Background(), time.Second)
+	defer cancel3()
+	if err := fc.BlockUntilContext(ctx3, 1); err != nil {
+		t.Fatalf("timer reset ineffective: one window after the first trigger no timer is pending (%v)", err)
+	}
+	if got := m.DebounceFiredCount(); got != 0 {
+		t.Fatalf("timer reset ineffective: fired %d time(s) one window after the first trigger", got)
 	}
 
 	fc.Advance(window / 2)

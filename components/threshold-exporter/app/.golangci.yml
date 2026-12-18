@@ -118,11 +118,6 @@ linters:
               desc: "cgo can forge a da-guard finding kind (#2904); see internal/guard/findingkind's package comment"
   exclusions:
     rules:
-      # #4966: the one tparallel hit left. PR #4908 adds subtests to this
-      # file, so its t.Parallel calls land after that PR; then drop this rule.
-      - path: pkg/keyverdict/root_defaults_test\.go
-        linters:
-          - tparallel
       # #4458 rule reports only under pkg/config (tests included). ⚠️ Not
       # anchored with `^`: measured, the anchored form matched nothing, so the
       # rule reported nowhere.
