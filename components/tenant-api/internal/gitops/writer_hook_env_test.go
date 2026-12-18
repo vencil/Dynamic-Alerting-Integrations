@@ -129,27 +129,19 @@ func TestGitHooks_SeeNoPathspecSetting_PRBatch(t *testing.T) {
 	}
 }
 
-// restoreFromHEAD's file checkout runs post-checkout; gitCommitOnto's CAS
-// update-ref runs reference-transaction.
-func TestGitHooks_SeeNoPathspecSetting_RestoreAndCAS(t *testing.T) {
+// gitCommitOnto's CAS update-ref runs reference-transaction.
+func TestGitHooks_SeeNoPathspecSetting_CAS(t *testing.T) {
 	repo, w := literalRepo(t)
-	envLog, _ := installEnvHooks(t, repo, "post-checkout", "reference-transaction")
+	envLog, _ := installEnvHooks(t, repo, "reference-transaction")
 	inheritPathspecEnv(t)
 
 	target := filepath.Join(repo, litTarget)
-	writeRel(t, repo, litTarget, "target: 2\n")
-	if err := w.restoreFromHEAD(target); err != nil {
-		t.Fatalf("restoreFromHEAD: %v", err)
-	}
-	assertHooksSawNothing(t, envLog, "post-checkout")
-
 	base := strings.TrimSpace(gitOut(t, repo, "rev-parse", "HEAD"))
 	body := []byte("target: 3\n")
-	writeRel(t, repo, litTarget, string(body))
-	if committed, _, err := w.gitCommitOnto(target, "t", "alice@example.com", body, nil, base); err != nil || !committed {
+	if committed, err := w.gitCommitOnto(target, "t", "alice@example.com", body, nil, base); err != nil || !committed {
 		t.Fatalf("gitCommitOnto = (%v, %v), want a commit", committed, err)
 	}
-	assertHooksSawNothing(t, envLog, "post-checkout", "reference-transaction")
+	assertHooksSawNothing(t, envLog, "reference-transaction")
 }
 
 // The known exception, pinned as an observable fact: `add` and `reset --

@@ -421,15 +421,16 @@ type Writer struct {
 
 	// writeTenantFile is a TEST-ONLY seam (#2939): writeTenant calls it,
 	// when non-nil, instead of writeFileAtomic for the tenant file a PR-mode
-	// write or a batch op writes — so a test can fail that write (there is
-	// no structural way to make the rename fail under euid 0). Per-Writer, so parallel tests cannot see each
+	// write, a batch op or a published direct write (gitCommitOnto) writes —
+	// so a test can fail that write (there is no structural way to make the
+	// rename fail under euid 0). Per-Writer, so parallel tests cannot see each
 	// other's hooks. Always nil in production.
 	writeTenantFile func(path string, content []byte, perm os.FileMode) error
 
 	// beforeCASAdvance is a TEST-ONLY seam (#2903): gitCommitOnto calls it,
-	// when non-nil, after the commit object is made and before HEAD is
-	// advanced onto it — where a commit from outside the process can still
-	// land. Always nil in production.
+	// when non-nil, after the commit object is made and the real index
+	// synced, and before HEAD is advanced onto it — where a commit from
+	// outside the process can still land. Always nil in production.
 	beforeCASAdvance func()
 
 	// afterBaseSample and afterTenantRead are TEST-ONLY seams (#1535 item
@@ -753,7 +754,7 @@ func loaderReads(confAbs, abs string) (string, bool) {
 
 // Write validates, persists, and commits a tenant's config YAML.
 //
-// Flow (steps 6–9 live in commitFileChange):
+// Flow (steps 6–8 live in commitFileChange):
 //  1. Pre-flight: validateBodyOnly — body-shaped defects only, no tree read
 //  2. Admission (single-writer token), then lock the tree and, before any
 //     read of it, leave a stranded PR branch (lockTreeOnBase, #1723); then
@@ -764,11 +765,11 @@ func loaderReads(confAbs, abs string) (string, bool) {
 //  5. validate, under the lock — the authoritative verdict and the
 //     notices returned (#1681); then the generator's verdict on the judged
 //     base (validateTenantFile, #2903 — required, #1535)
-//  6. Check HEAD is still the judged base
-//  7. Write the file resolved in step 3
-//  8. Commit that path alone onto the judged base from a temporary index
-//     and advance HEAD by compare-and-swap (gitCommitOnto, #1535)
-//  9. onWrite callback (e.g. SSE broadcast)
+//  6. Commit the judged bytes at that path alone onto the judged base from
+//     a temporary index, sync the real index entry, advance HEAD by
+//     compare-and-swap, and only then write the file resolved in step 3
+//     (gitCommitOnto, #1535)
+//  7. onWrite callback (e.g. SSE broadcast)
 //
 // notices carries the advisory deprecation channel (#1231 1b): non-blocking
 // deprecated-key alias advisories from validate(), meaningful ONLY when err is
@@ -1692,8 +1693,9 @@ func writeFileAtomic(filePath string, content []byte, perm os.FileMode) error {
 	return nil
 }
 
-// writeTenant writes a tenant file for WritePR's Step 4 and a batch op
-// (applyBatchOp): writeFileAtomic, or the writeTenantFile test seam.
+// writeTenant writes a tenant file for WritePR's Step 4, a batch op
+// (applyBatchOp) and a published direct write (gitCommitOnto):
+// writeFileAtomic, or the writeTenantFile test seam.
 func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) error {
 	if w.writeTenantFile != nil {
 		return w.writeTenantFile(path, content, perm)
@@ -1701,8 +1703,8 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 	return writeFileAtomic(path, content, perm)
 }
 
-// commitFileChange is the write+commit+conflict-detect+notify flow of the
-// tenant writes. tenant-api's own records (groups, views, federation, the
+// commitFileChange is the commit+conflict-detect+notify flow of the tenant
+// writes. tenant-api's own records (groups, views, federation, the
 // AccountID registry) no longer come through here: they live in the state
 // store, outside git (#2856). Caller MUST hold w.mu before calling.
 //
@@ -1718,86 +1720,41 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 // refuses before it gets here, and there is no unjudged commit path). The
 // write commits only onto it: when HEAD is no longer judgedBase — a commit
 // made from outside this process while the generator judged — it returns
-// ErrConflict, before writing anything when that is visible already, else
-// from gitCommitOnto's compare-and-swap. The staged blob must also be
-// exactly content (checkStagedAsValidated); when git attributes rewrote
-// it, the write is refused. Whatever stops a write after its file was
-// written, the serving file is put back as HEAD has it (restoreFromHEAD);
-// the real index is gitCommitOnto's to keep (see there). The publish
-// marker (#3173) is written before the file and lives until the file is
-// back in a known state: gitCommitOnto removes it once published, this
-// function when nothing changed or once that restore succeeded — never on
-// an unknown outcome (*WriteOutcomeUnknownError: HEAD may hold the
-// commit). A marker left behind settles the file and its index entry on
-// the next write or at startup (RecoverBatchPublish).
+// ErrConflict from gitCommitOnto's compare-and-swap. The committed blob
+// must also be exactly content (hashJudged); when git attributes would
+// rewrite it, the write is refused.
+//
+// The serving worktree is written only once the commit is published
+// (gitCommitOnto): a write that does not publish leaves it untouched, so no
+// reader — locked or not — sees content no commit holds. The publish
+// marker (#3173) records a commit from just before the real index is
+// synced until the serving worktree is brought up to it; a marker left
+// behind settles both on the next write or at startup
+// (RecoverBatchPublish).
 //
 // split (#4570; nil: none) is the generator's split of the judged tree:
 // gitCommitOnto commits it with the file, and brings its paths up in the
-// serving worktree only once the commit is published — on every other
-// outcome the serving worktree and the real index hold none of it.
+// serving worktree only once the commit is published.
 func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, content []byte, split *RenderedSplit, judgedBase string, trailer ...string) error {
 	if judgedBase == "" {
 		return fmt.Errorf("%w: no judged base for %s", ErrNoValidator, commitTag)
 	}
-	// #1723, asked again: lockTreeOnBase already ran this check, but it lets a
-	// symbolic-ref that fails pass (the branch is unknown, not wrong). The
-	// headBefore comparison below sees hashes only, not the branch, so this
-	// second read is what keeps a write off a stranded PR branch when that
-	// first read failed.
-	if err := w.leavePRBranch(); err != nil {
-		return err
-	}
-	headBefore, err := w.currentHEAD()
-	if err != nil {
-		return fmt.Errorf("read HEAD before write: %w", err)
-	}
-	if headBefore != judgedBase {
-		// The verdict is on judgedBase; committing onto anything else would
-		// publish a tree nobody judged. Nothing is written yet. (The check
-		// that decides is gitCommitOnto's compare-and-swap; this one only
-		// spares writing the file when HEAD has visibly moved already.)
-		slog.Warn("gitops: HEAD moved while the generator judged the write",
-			"commit_tag", commitTag, "judged_base", judgedBase, "head", headBefore)
-		return ErrConflict
-	}
-
-	// #3173: the publish marker, before the serving file is written: from
-	// here until the file is seen back in a known state (published, equal
-	// to HEAD, or put back by restoreFromHEAD) it is the record that lets
-	// RecoverBatchPublish put it back on the next write or at startup. It
-	// has no commit yet; gitCommitOnto replaces it with one. Not recorded:
-	// nothing is written.
-	idxPath, err := w.indexPath(filePath)
-	if err != nil {
-		return err
-	}
-	if err := w.writePublishMarker("", []string{idxPath}, true); err != nil {
-		return fmt.Errorf("record the write: %w", err)
-	}
-	if err := writeFileAtomic(filePath, content, cfg.ConfDFileMode); err != nil {
-		// writeFileAtomic renames into place last: the file is untouched.
-		w.removePublishMarker()
-		return fmt.Errorf("write file: %w", err)
-	}
-
-	committed, recorded, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, split, judgedBase, trailer...)
-	if recorded == nil {
-		recorded = []string{idxPath} // the marker as written above
-	}
-	if err != nil {
-		// A judged write that did not commit leaves nothing behind (ADR-036
-		// §4: only a pass is written) — whatever stopped it: the refusals
-		// below, or git failing (index.lock, a timeout, update-ref).
-		var unknown *WriteOutcomeUnknownError
-		if rerr := w.restoreFromHEAD(filePath); rerr != nil {
-			slog.Error("gitops: could not put back a write that did not commit; the publish marker (if any) is kept for the next write",
-				"commit_tag", commitTag, "error", rerr)
-		} else if !errors.As(err, &unknown) {
-			// The serving file is HEAD's again: nothing left to recover —
-			// unless the real index still holds the unpublished blob
-			// (removeRestoredMarker keeps the marker then).
-			w.removeRestoredMarker(recorded)
+	// #1723, asked again until the tree is settled: lockTreeOnBase ran this
+	// check, but it lets a symbolic-ref that fails pass (the branch is
+	// unknown, not wrong), and the commit's CAS against judgedBase compares
+	// hashes only, not the branch — so this second read is what keeps a
+	// write off a stranded PR branch when that first read failed.
+	if !w.prBranchSettled {
+		if err := w.leavePRBranch(); err != nil {
+			return err
 		}
+	}
+	committed, err := w.gitCommitOnto(filePath, commitTag, authorEmail, content, split, judgedBase, trailer...)
+	if err != nil {
+		// A judged write that did not commit leaves nothing in the serving
+		// worktree (ADR-036 §4: only a pass is written) — whatever stopped
+		// it: the refusals below, or git failing (index.lock, a timeout,
+		// update-ref).
 		if w.stagedRefusal(err) || errors.Is(err, ErrConflict) {
 			return err
 		}
@@ -1805,12 +1762,24 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 		return fmt.Errorf("git commit: %w", err)
 	}
 
-	// Nothing differed from judgedBase — the file already held what the
-	// repository holds, so the caller's desired state is committed and no
-	// commit was created: an idempotent re-write, a success.
 	if !committed {
-		// git found the file equal to judgedBase (HEAD): nothing pending.
-		w.removePublishMarker()
+		// judgedBase already holds content at the path — the serving file
+		// differed from it only as .gitattributes normalisation allows
+		// (checkTenantFileClean passed): an idempotent re-write, a success
+		// with no commit, as long as HEAD is still judgedBase. The file is
+		// written with content, which IS the committed blob.
+		head, err := w.currentHEAD()
+		if err != nil {
+			return fmt.Errorf("read HEAD before write: %w", err)
+		}
+		if head != judgedBase {
+			slog.Warn("gitops: HEAD moved while the generator judged the write",
+				"commit_tag", commitTag, "judged_base", judgedBase, "head", head)
+			return ErrConflict
+		}
+		if err := writeFileAtomic(filePath, content, cfg.ConfDFileMode); err != nil {
+			return fmt.Errorf("write file: %w", err)
+		}
 		slog.Info("gitops: no changes to commit", "commit_tag", commitTag)
 		return nil
 	}
@@ -1864,7 +1833,7 @@ func (w *Writer) currentHEAD() (string, error) {
 // the index keeps what was staged: the caller throws the staging worktree
 // away.
 func (w *Writer) gitCommitPaths(dir string, paths []string, msg, authorEmail string, validated map[string][]byte, split *RenderedSplit) (committed bool, rendered []string, err error) {
-	changed, err := w.stagePaths(dir, nil, paths, validated, "")
+	changed, err := w.stagePaths(dir, paths, validated)
 	if err != nil || !changed {
 		return false, nil, err
 	}

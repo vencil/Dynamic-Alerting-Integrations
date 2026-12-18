@@ -40,8 +40,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-
-	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 // ProposedFile is one file a write is about to commit: Path relative to
@@ -226,13 +224,12 @@ type NormalizationRefuser interface {
 	RefuseNormalized(paths []string) error
 }
 
-// checkStagedAsValidated compares the blob staged in dir's index (env:
-// the temporary index's GIT_INDEX_FILE, or nil) for every path in validated
-// (a path as given to `git add` in dir) with the bytes the generator
-// judged, and refuses the write (see ErrContentNormalized) when one
-// differs. Every commit is judged (#1535), so an empty validated is a
+// checkStagedAsValidated compares the blob staged in dir's index for every
+// path in validated (a path as given to `git add` in dir) with the bytes
+// the generator judged, and refuses the write (see ErrContentNormalized)
+// when one differs. Every commit is judged (#1535), so an empty validated is a
 // caller's defect, refused rather than checking nothing. Caller holds w.mu.
-func (w *Writer) checkStagedAsValidated(dir string, env []string, validated map[string][]byte) error {
+func (w *Writer) checkStagedAsValidated(dir string, validated map[string][]byte) error {
 	if len(validated) == 0 {
 		return errors.New("gitops: commit without the bytes the generator judged")
 	}
@@ -246,7 +243,7 @@ func (w *Writer) checkStagedAsValidated(dir string, env []string, validated map[
 			}
 			rel = r
 		}
-		got, err := w.git(gitOpts{dir: dir, env: env, readOnly: true, out: outStdout}, "cat-file", "blob", ":./"+filepath.ToSlash(rel))
+		got, err := w.git(readAt(dir), "cat-file", "blob", ":./"+filepath.ToSlash(rel))
 		if err != nil {
 			return fmt.Errorf("read a staged file back: %w", err)
 		}
@@ -263,8 +260,8 @@ func (w *Writer) checkStagedAsValidated(dir string, env []string, validated map[
 
 // refuseStaged is the refusal of a write whose staged bytes at paths are not
 // the ones the generator judged: the validator's own (NormalizationRefuser),
-// else ErrContentNormalized. checkStagedAsValidated's for the tenant files,
-// checkRenderedStaged's for the split.
+// else ErrContentNormalized. checkStagedAsValidated's and hashJudged's for
+// the tenant files, checkRenderedStaged's for the split.
 func (w *Writer) refuseStaged(paths []string) error {
 	if r, ok := w.validator.(NormalizationRefuser); ok {
 		return &normalizedRefusal{err: r.RefuseNormalized(paths)}
@@ -273,7 +270,7 @@ func (w *Writer) refuseStaged(paths []string) error {
 }
 
 // stagedRefusal reports whether err is a refusal of what would be staged,
-// answered as it is (never wrapped as a git failure): checkStagedAsValidated's
+// answered as it is (never wrapped as a git failure): refuseStaged's
 // (ErrContentNormalized, or what the validator's RefuseNormalized returned,
 // marked by normalizedRefusal), or a split that cannot be committed
 // (ErrRenderedSplitRefused, refuseSplit).
@@ -289,49 +286,6 @@ type normalizedRefusal struct{ err error }
 
 func (e *normalizedRefusal) Error() string { return e.err.Error() }
 func (e *normalizedRefusal) Unwrap() error { return e.err }
-
-// restoreFromHEAD puts the serving file filePath back as HEAD has it after
-// a write that did not commit (removed when HEAD has no such file). It
-// touches the worktree only: since #1535 a direct write builds its commit
-// in a temporary index and gitCommitOnto puts the real index's entry back
-// itself, so the real index holds what it held before the write — an
-// operator's staged change to this very path included — and resetting it
-// here would destroy that. `git restore --worktree` writes the file as a
-// checkout would (smudge, eol); when it fails (an index.lock, a timeout)
-// the file is written from HEAD's blob directly, which needs no lock — the
-// serving file is what the exporter and every later read see.
-// Caller holds w.mu.
-func (w *Writer) restoreFromHEAD(filePath string) error {
-	out, err := w.git(readAt(w.gitDir), "ls-tree", "--name-only", "HEAD", "--", filePath)
-	if err != nil {
-		return fmt.Errorf("read HEAD's entry: %w", err)
-	}
-	if len(bytes.TrimSpace(out)) == 0 {
-		if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return nil
-	}
-	// restore takes no GIT_LITERAL_PATHSPECS (literalPathspecs' list is
-	// closed): the path is made literal itself.
-	_, rerr := w.git(writeAt(w.gitDir), "restore", "--source=HEAD", "--worktree", "--", literalPathspec(filePath))
-	if rerr == nil {
-		return nil
-	}
-	rerr = fmt.Errorf("restore: %w", rerr)
-	rel, err := filepath.Rel(w.gitDir, filePath)
-	if err != nil {
-		return errors.Join(err, rerr)
-	}
-	blob, err := w.git(readAt(w.gitDir), "cat-file", "blob", "HEAD:./"+filepath.ToSlash(rel))
-	if err != nil {
-		return errors.Join(fmt.Errorf("read HEAD's blob: %w", err), rerr)
-	}
-	if err := writeFileAtomic(filePath, blob, cfg.ConfDFileMode); err != nil {
-		return errors.Join(err, rerr)
-	}
-	return rerr
-}
 
 // unchangedFile is the no-op rule of the single-file writes (Write and
 // WriteMerged, #2903): content changes nothing when it is byte-identical to

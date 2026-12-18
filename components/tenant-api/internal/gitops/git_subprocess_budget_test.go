@@ -18,9 +18,9 @@ import (
 // to make a change pass — a new git call on a write path is paid on every
 // write, under the writer lock (#4967 W0-3; the reduction is W4 G-D1/G-D2).
 var gitSubprocessCeiling = map[string]int{
-	"WriteChecked/create":  19,
-	"WriteChecked/update":  19,
-	"WriteBatch/3 tenants": 30,
+	"WriteChecked/create":  17,
+	"WriteChecked/update":  15,
+	"WriteBatch/3 tenants": 29,
 }
 
 // TestGitSubprocessBudget runs each write path once against a counting git

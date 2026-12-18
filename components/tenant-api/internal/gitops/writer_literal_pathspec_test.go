@@ -185,7 +185,7 @@ func TestGitCommitOnto_CommitTreeKeepsGitEnv(t *testing.T) {
 	body := []byte("target: 2\n")
 	writeRel(t, repo, litTarget, string(body))
 	target := filepath.Join(repo, litTarget)
-	committed, _, err := w.gitCommitOnto(target, "t", "alice@example.com", body, nil, base)
+	committed, err := w.gitCommitOnto(target, "t", "alice@example.com", body, nil, base)
 	if err != nil || !committed {
 		t.Fatalf("gitCommitOnto = (%v, %v), want a commit", committed, err)
 	}
@@ -207,8 +207,8 @@ func TestLiteralPathspec_AddStagesOnlyTarget(t *testing.T) {
 	writeRel(t, repo, litTarget, "target: 2\n")
 	writeRel(t, repo, litDecoy, "decoy: 2\n")
 	target := filepath.Join(repo, litTarget)
-	if _, err := w.stagePaths(repo, nil, []string{target},
-		map[string][]byte{target: []byte("target: 2\n")}, ""); err != nil {
+	if _, err := w.stagePaths(repo, []string{target},
+		map[string][]byte{target: []byte("target: 2\n")}); err != nil {
 		t.Fatalf("stagePaths: %v", err)
 	}
 	if got := stagedSet(t, repo); got != litTarget {
@@ -223,7 +223,7 @@ func TestLiteralPathspec_RefusalUnstagesOnlyTarget(t *testing.T) {
 	gitRun(t, repo, "add", "--", litDecoy) // someone else's staged change
 	writeRel(t, repo, litTarget, "target: 2\n")
 	target := filepath.Join(repo, litTarget)
-	_, err := w.stagePaths(repo, nil, []string{target}, map[string][]byte{target: []byte("not what is on disk\n")}, "")
+	_, err := w.stagePaths(repo, []string{target}, map[string][]byte{target: []byte("not what is on disk\n")})
 	if err == nil || !w.stagedRefusal(err) {
 		t.Fatalf("stagePaths err = %v, want the staged-bytes refusal", err)
 	}
@@ -232,51 +232,31 @@ func TestLiteralPathspec_RefusalUnstagesOnlyTarget(t *testing.T) {
 	}
 }
 
-// write_validator.go restoreFromHEAD: `restore --source=HEAD --worktree --
-// <file>`. Since #1535 it touches no index entry at all (gitCommitOnto
-// keeps the real index), so both staged entries — the target's included —
-// are still staged.
-func TestLiteralPathspec_RestoreFromHEADTouchesOnlyTarget(t *testing.T) {
+// commit_cas.go gitCommitOnto: `hash-object --path`, `update-index
+// --cacheinfo`, `ls-files -- <file>` and the index sync name the target
+// alone — none of them takes a pattern. The commit holds the target only,
+// the decoy's staged change stays staged, and the serving worktree gets the
+// target only once the commit is published.
+func TestLiteralPathspec_DirectWriteTouchesOnlyTarget(t *testing.T) {
 	repo, w := literalRepo(t)
 	writeRel(t, repo, litDecoy, "decoy: staged\n")
 	gitRun(t, repo, "add", "--", litDecoy)
-	writeRel(t, repo, litDecoy, "decoy: on disk\n")
-	writeRel(t, repo, litTarget, "target: 2\n")
-	gitRun(t, repo, "add", "--", litTarget)
-	if err := w.restoreFromHEAD(filepath.Join(repo, litTarget)); err != nil {
-		t.Fatalf("restoreFromHEAD: %v", err)
+	base := strings.TrimSpace(gitOut(t, repo, "rev-parse", "HEAD"))
+	body := []byte("target: 2\n")
+	if committed, err := w.gitCommitOnto(filepath.Join(repo, litTarget), "t", "alice@example.com", body, nil, base); err != nil || !committed {
+		t.Fatalf("gitCommitOnto = (%v, %v), want a commit", committed, err)
 	}
-	if got := readRel(t, repo, litTarget); got != "target: 1\n" {
-		t.Errorf("target = %q, want HEAD's", got)
+	if got := strings.TrimSpace(gitOut(t, repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD")); got != litTarget {
+		t.Errorf("the commit holds %q, want only %q", got, litTarget)
 	}
-	if got, want := stagedSet(t, repo), litDecoy+"\n"+litTarget; got != want {
-		t.Errorf("staged = %q, want %q (restore touched the index)", got, want)
+	if got := readRel(t, repo, litTarget); got != string(body) {
+		t.Errorf("target = %q, want the committed bytes", got)
 	}
-	if got := readRel(t, repo, litDecoy); got != "decoy: on disk\n" {
-		t.Errorf("decoy on disk = %q, want its own edit (checkout reached the decoy)", got)
+	if got := stagedSet(t, repo); got != litDecoy {
+		t.Errorf("staged = %q, want only the decoy's own staging %q", got, litDecoy)
 	}
-}
-
-// write_validator.go restoreFromHEAD: `ls-tree HEAD -- <file>` — a target
-// HEAD does not have is removed, even when the glob names a file HEAD has.
-// ls-tree does not glob even without GIT_LITERAL_PATHSPECS (git 2.43
-// measured), so this one stays green without the setting; it pins the
-// behavior, not the setting.
-func TestLiteralPathspec_RestoreFromHEADRemovesTargetHEADLacks(t *testing.T) {
-	repo, w := literalRepo(t)
-	const newTarget, newDecoy = "conf[1]/n.yaml", "conf1/n.yaml"
-	writeRel(t, repo, newDecoy, "decoy: 1\n")
-	gitRun(t, repo, "add", "--", newDecoy)
-	gitRun(t, repo, "commit", "-m", "decoy n")
-	writeRel(t, repo, newTarget, "target: new\n")
-	if err := w.restoreFromHEAD(filepath.Join(repo, newTarget)); err != nil {
-		t.Fatalf("restoreFromHEAD: %v", err)
-	}
-	if _, err := os.Lstat(filepath.Join(repo, filepath.FromSlash(newTarget))); !os.IsNotExist(err) {
-		t.Errorf("target HEAD does not have is still there (lstat err = %v)", err)
-	}
-	if got := readRel(t, repo, newDecoy); got != "decoy: 1\n" {
-		t.Errorf("decoy = %q, want untouched", got)
+	if got := readRel(t, repo, litDecoy); got != "decoy: staged\n" {
+		t.Errorf("decoy on disk = %q, want untouched", got)
 	}
 }
 

@@ -9,8 +9,9 @@ package gitops
 //     polls it at checkpoints only and never kills git with it. A git
 //     command killed by its own deadline (ErrGitTimeout) is this too, except
 //     at the ref update — and every step before the ref update (add,
-//     write-tree, commit-tree, the clean check, the staging commit) moves no
-//     ref, so a timeout there is not committed by construction.
+//     hash-object, write-tree, commit-tree, the clean check, the staging
+//     commit, the real index sync) moves no ref, so a timeout there is not
+//     committed by construction.
 //   - COMMITTED: the branch holds the write. A single tenant write returns
 //     nil; a batch that is published but not finished returns
 //     *BatchCommittedError.
@@ -49,8 +50,9 @@ var ErrWriteOutcomeUnknown = errors.New("whether the write was committed is unkn
 // The write's publish marker is kept — a batch's and a single tenant
 // write's alike — so the next write (or startup) settles the serving
 // worktree once the branch can be read (RecoverBatchPublish): brought up to
-// the branch if the write did land, and for a single tenant write, whose
-// file was already written, put back as HEAD has it if it did not.
+// the branch if the write did land; if it did not, the worktree was never
+// touched, and a real index entry a single tenant write synced to the
+// unpublished commit is reset to the branch.
 type WriteOutcomeUnknownError struct {
 	Commit string // the commit the ref update tried to publish
 	Cause  error
@@ -122,4 +124,53 @@ func (w *Writer) refAfterFailedUpdate(branchRef string) (string, error) {
 		return "", errors.Join(herr, fmt.Errorf("read %s: %w", branchRef, err))
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// refState is where the serving branch is after advanceHEAD.
+type refState int
+
+const (
+	// refPublished: HEAD is the new commit — also when git reported an
+	// error after the ref was written (killed by its timeout).
+	refPublished refState = iota
+	// refUnmoved: HEAD is still the base: nothing was published.
+	refUnmoved
+	// refMoved: HEAD is neither: it moved outside tenant-api (ErrConflict).
+	refMoved
+	// refUnknown: neither HEAD nor the branch can be read.
+	refUnknown
+)
+
+// refAdvance is advanceHEAD's answer: state, and for a failed update git's
+// error (err), the HEAD read back (now) or why nothing could be read
+// (readErr, refUnknown).
+type refAdvance struct {
+	state        refState
+	now          string
+	err, readErr error
+}
+
+// advanceHEAD is the compare-and-swap every direct write publishes with —
+// a single tenant's (gitCommitOnto) and a batch's (publishBatch):
+// `update-ref -m <reflog> HEAD <commit> <base>`. An error does not mean the
+// ref did not move: git can be killed (the per-command timeout) after it
+// wrote the ref. Where the branch is afterwards decides (#3173):
+// refAfterFailedUpdate reads HEAD, or the branch ref itself — sampled
+// before the update — when HEAD cannot be read. Caller holds w.mu.
+func (w *Writer) advanceHEAD(reflog, base, commit string) refAdvance {
+	branchRef := w.headBranchRef()
+	_, err := w.git(writeAt(w.gitDir), "update-ref", "-m", reflog, "HEAD", commit, base)
+	if err == nil {
+		return refAdvance{state: refPublished}
+	}
+	now, herr := w.refAfterFailedUpdate(branchRef)
+	switch {
+	case herr != nil:
+		return refAdvance{state: refUnknown, err: err, readErr: herr}
+	case now == commit:
+		return refAdvance{state: refPublished, err: err}
+	case now == base:
+		return refAdvance{state: refUnmoved, err: err}
+	}
+	return refAdvance{state: refMoved, err: err, now: now}
 }
