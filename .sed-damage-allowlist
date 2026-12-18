@@ -97,17 +97,17 @@ tools/portal/src/interactive/tools/cli-playground.jsx
 # Genuine refactor, not damage.
 tools/portal/src/getting-started/wizard.jsx
 
-# #1058: components/recipe-preview/promtool.openvex.json is a GENERATED
+# #1058: a bundled binary's *.openvex.json is a GENERATED
 # evidence artifact (govulncheck -mode binary -format openvex against the
-# bundled promtool). Its size tracks how many advisories the Go vuln DB
-# matches against that binary, so every promtool re-pin legitimately grows
-# OR shrinks it — the 3.12.0 -> 3.13.1 re-pin cut it 14443 -> 5691 bytes
+# bundled binary, now da-tools' amtool). Its size tracks how many advisories
+# the Go vuln DB matches against that binary, so every re-pin legitimately grows
+# OR shrinks it — the promtool 3.12.0 -> 3.13.1 re-pin cut it 14443 -> 5691 bytes
 # (-61%) purely because the newer build cleared most findings. Regenerating
 # it is the governance requirement in .trivyignore.yaml, not a refactor, so
 # this exemption is permanent rather than one-off. NUL-byte detection still
 # applies (the allowlist only suppresses the truncation heuristic).
-components/recipe-preview/promtool.openvex.json
-# Same class, for the amtool bundled in da-tools (#3637).
+# (The recipe-preview promtool register and its OpenVEX file were removed in
+# #4702 when promtool 3.17.0 cleared the last entry.)
 components/da-tools/amtool.openvex.json
 
 # TRK-373 / #1731: bench-probe-write-latency.yaml's Summarize step had the whole
