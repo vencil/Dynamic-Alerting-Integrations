@@ -213,13 +213,14 @@ Python 掃描是重造輪子。repo 已有 ESLint toolchain（`tests/e2e/eslint.
 自寫的部分只剩比對 suppressions JSON 的 diff 檢查。
 
 **自動強制**（不靠人腦記 checklist）：`scripts/tools/lint/check_lint_toolchain_fit.py`
-（pre-commit `lint-toolchain-fit`，於任何 `scripts/tools/lint/*.py` 變更觸發）偵測
-「以 `glob`/`rglob` 掃 `*.jsx`/`*.tsx`/`*.css`/`*.scss` 內容」的 lint；新增且未列入
-`ALLOWLIST` 者 → **BLOCK**。逃生門（同 (b) class 豁免精神）：ESLint/stylelint
+（pre-commit `lint-toolchain-fit`，於任何 `scripts/tools/lint/*.py` 或 `lint-exemptions.toml`
+變更觸發）偵測「以 `glob`/`rglob` 掃 `*.jsx`/`*.tsx`/`*.css`/`*.scss` 內容」的 lint；
+沒有豁免條目者 → **BLOCK**。逃生門（同 (b) class 豁免精神）：ESLint/stylelint
 確實無法覆蓋者（cross-file registry parity、雙語語意、diff-only
-plumbing），在該 script 的 `ALLOWLIST` 加一行 justification 即放行。既有的
+plumbing），在 `lint-exemptions.toml` 加一筆 `lint = "lint-toolchain-fit"`、該 lint 的路徑、
+不寫 `match` 的條目，reason 寫一行 justification 即放行；偵測不再命中的條目會被報成過期。既有的
 JS-targeting DIY lint 已 grandfather（**不做 retroactive migration**，符合 §2 +
-lint-adoption hybrid policy）。逃生門用過的例子：`check_portal_asset_shipping.py` 的斷言對象是 **da-portal Dockerfile 的 COPY
+lint-adoption hybrid policy）。判準的例子：`check_portal_asset_shipping.py` 的斷言對象是 **da-portal Dockerfile 的 COPY
 集合**，JSX 只是「URL 被讀出來的地方」——ESLint 看不見 container build，屬上述
 cross-file parity 類別。判準是**斷言對象**而非**掃描對象**：掃到 JSX 不等於它是
 JS lint。偵測刻意**窄**（只認目錄 content-scanning、排除
@@ -274,8 +275,9 @@ cheatsheet 的逐值對照表屬一次性易腐內容，已隨 Phase 1 收尾移
 4. **JS-toolchain-migratable sweep**（§7 gate 的 grandfather 集）：檢查標了
    `Migratable=YES` 的 DIY lint 是否有可隨手改寫為 ESLint/stylelint rule 者
    （不強制遷移，僅作為該檔需大改 / 前端 toolchain 演進時的路標）。清單的 SoT 是
-   `check_lint_toolchain_fit.py` 的 `ALLOWLIST`：可遷移的那幾條，理由以 `Migratable=YES` 開頭；
-   `--list` 印出實際命中集。本文件不另列一份。
+   `lint-exemptions.toml` 裡 `lint = "lint-toolchain-fit"` 的條目：可遷移的那幾條，reason 以
+   `Migratable=YES` 開頭；`check_lint_toolchain_fit.py --list` 印出實際命中集。本文件不另列一份。
+   ⚠️ 只列偵測命中的 lint：不以 `glob`/`rglob` 掃 JS 內容的 DIY lint 不在清單上，也就不在這個 sweep 裡。
 
 ## Future Work
 

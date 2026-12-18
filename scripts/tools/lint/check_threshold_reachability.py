@@ -71,6 +71,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
+from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
 # ADR-036 step 4 (#2906): the tracked defaults artifacts (conf.d files) are
 # read by `da-guard parse-tree`; so is the `_defaults.yaml` a generator writes
 # (ADR-036 §12, #3206: it is a conf.d file once written). The chart values are
@@ -784,42 +785,24 @@ _DEFAULTS_FACE_MODULES = frozenset({
     "scripts/tools/ops/_init_confd_content.py",
 })
 
-_DEFAULTS_WRITER_EXEMPT: dict[str, str] = {
-    "scripts/tools/ops/onboard_platform.py":
-        "PROJECTS the thresholds it recovered from the customer's own "
-        "Alertmanager rules into a draft `_defaults.yaml` the customer reviews — "
-        "the customer's numbers, not values the platform chose, which is what "
-        "#3924 keeps out",
-    "scripts/tools/dx/generate_tenant_fixture.py":
-        "writes bench/test fixture trees from caller-supplied `--extra-defaults`; "
-        "nothing it writes is shipped, and it refuses a `_critical` or "
-        "dimensional key at that boundary (`_registry_lib.is_flat_key`); "
-        "pinned by tests/dx/test_generate_tenant_fixture.py",
-    "scripts/ops/inject_default_key.py":
-        "injects one key into a bench-fixture tree; nothing it writes is shipped, "
-        "and it refuses the same shapes at the same boundary; pinned by "
-        "tests/ops/test_inject_default_key.py",
-    "scripts/tools/dx/generate_platform_data.py":
-        "PROJECTS the registry into docs data (docs/assets/platform-data.json); "
-        "it writes no conf.d",
-    "scripts/tools/ops/da_assembler.py":
-        "passes an operator-supplied `defaults` block through into a conf.d "
-        "document; the keys are the operator's own",
-    "scripts/tools/ops/policy_opa_bridge.py":
-        "READS `_defaults.yaml` (`load_defaults`); the census hit is the dict "
-        "shape in its module docstring",
-    "scripts/tools/dx/waveform_score.py":
-        "a different domain entirely — its `defaults:` is the severity to "
-        "tolerance-ceiling matrix, not threshold defaults",
-    "scripts/tools/ops/backtest_threshold.py":
-        "writes a TemporaryDirectory that `_served_written` removes after one "
-        "`da-guard served-values` run (`_written_tree`, #3140 `--tenant`), so no "
-        "conf.d it writes is shipped or read again",
-    "scripts/tools/ops/config_diff.py":
-        "READS `_` files (through `da-guard parse-tree`) and writes no conf.d; "
-        "the census hit is RENDERED_CARRIERS, the table mapping the top-level "
-        "key name `defaults` to the render that reads it (ADR-037 decision 3)",
-}
+# A census hit that is not a face is excused by an entry in lint-exemptions.toml
+# with `lint = "threshold-reachability"` and the module's path, without `match`
+# (the finding is the module). ⛔ Its reason must name the MECHANISM that makes
+# the shape safe (a refusal at its input boundary, a projection, a read), not a
+# judgement — tests/lint/test_check_threshold_reachability.py pins that. An
+# entry whose module no longer matches the census, or became a face, covers
+# nothing and is reported STALE-EXEMPTION.
+_CENSUS_REL = _DEFAULTS_CENSUS_ROOT.relative_to(PROJECT_ROOT).as_posix()
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """A lint-exemptions.toml path this lint can report: a census module."""
+    return rel.startswith(f"{_CENSUS_REL}/") and rel.endswith(".py")
+
+
+def census_exemptions() -> LintExemptions:
+    return LintExemptions("threshold-reachability", scope="full", whole_file=True,
+                          root=PROJECT_ROOT)
 
 
 # The two root keys the producer policy forbids a registry key under. ⛔ Both,
@@ -893,8 +876,11 @@ def _defaults_writer_census() -> dict[str, set[str]]:
     return found
 
 
-def _report_defaults_writer_census(errors: list[str], stats: dict | None = None) -> None:
+def _report_defaults_writer_census(errors: list[str], stats: dict | None = None,
+                                   exemptions: LintExemptions | None = None) -> None:
     """Every census hit must be a face, or an exemption naming a mechanism."""
+    if exemptions is None:
+        exemptions = census_exemptions()
     census = _defaults_writer_census()
     if not census:
         errors.append(
@@ -903,24 +889,26 @@ def _report_defaults_writer_census(errors: list[str], stats: dict | None = None)
             "faces live there. The scan or its predicates broke. (#1412)")
         return
     for module in sorted(census):
-        if module in _DEFAULTS_FACE_MODULES or module in _DEFAULTS_WRITER_EXEMPT:
+        if module in _DEFAULTS_FACE_MODULES or exemptions.exempt(module):
             continue
         errors.append(
             f"UNCOVERED-DEFAULTS-WRITER: {module} writes a `defaults:` mapping "
             f"({', '.join(sorted(census[module]))}) and is neither a face of this "
             "gate nor exempt — it may ship a registry key into a customer's root "
             "defaults (#3924). Add it as a generator face, or make the shape "
-            "impossible at its input boundary and exempt it here naming that "
-            "mechanism. (#1412)")
-    for module in sorted(_DEFAULTS_WRITER_EXEMPT):
-        if module not in census:
-            errors.append(
-                f"STALE-EXEMPTION: {module} is exempt from the `defaults:` writer "
-                "census but no longer matches it — remove the entry. (#1412)")
+            "impossible at its input boundary and exempt it in lint-exemptions.toml "
+            "naming that mechanism. (#1412)")
+    scanned = (p.relative_to(PROJECT_ROOT).as_posix()
+               for p in _DEFAULTS_CENSUS_ROOT.rglob("*.py"))
+    for e in exemptions.unmatched(scanned):
+        errors.append(
+            f"STALE-EXEMPTION: {e.path} is exempt from the `defaults:` writer "
+            "census but no longer matches it, or is a face — remove the entry "
+            "from lint-exemptions.toml. (#1412)")
     if stats is not None:
         stats["defaults_writer_census"] = len(census)
         stats["defaults_writer_faces"] = len(set(census) & _DEFAULTS_FACE_MODULES)
-        stats["defaults_writer_exempt"] = len(set(census) & set(_DEFAULTS_WRITER_EXEMPT))
+        stats["defaults_writer_exempt"] = len(exemptions.used)
 
 
 def _reachable(key: str, supply: set[str], deferred: set[str]) -> bool:
@@ -1009,6 +997,9 @@ def main(argv: list[str] | None = None) -> int:
         import _lib_consumer_read  # noqa: PLC0415
         if isinstance(exc, _lib_consumer_read.ConsumerReadError):
             print(f"ERROR: {_lib_consumer_read.error_text(exc)}", file=sys.stderr)
+            return EXIT_CALLER_ERROR
+        if isinstance(exc, ExemptionFileError):
+            print(f"ERROR: {exc}", file=sys.stderr)
             return EXIT_CALLER_ERROR
         if isinstance(exc, _ParseTreeError):
             # #4492: da-guard gave no answer (not there, failing, or no

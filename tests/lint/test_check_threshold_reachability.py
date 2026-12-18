@@ -23,6 +23,7 @@ _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_threshold_reachabili
 _spec = importlib.util.spec_from_file_location("check_threshold_reachability", _SCRIPT)
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
+import _lint_exemptions  # noqa: E402  (on sys.path once the gate is loaded)
 
 
 
@@ -609,16 +610,74 @@ def test_a_new_defaults_writer_is_reported_not_counted(tmp_path, monkeypatch):
     assert "scripts/tools/dx/smuggle_defaults.py" in census, census
 
     errors: list[str] = []
-    gate._report_defaults_writer_census(errors)
+    gate._report_defaults_writer_census(errors, exemptions=_census_entries())
     hits = [e for e in errors if "UNCOVERED-DEFAULTS-WRITER" in e]
     assert len(hits) == 1, errors
     assert "smuggle_defaults.py" in hits[0]
     # The message has to say what to DO — add a face, or refuse at the boundary.
     assert "input boundary" in hits[0] and "generator face" in hits[0]
-    # ⛔ And the exemptions are now stale against this planted tree, which is the
-    # other direction of the same rule: every one of them must be reported.
-    assert len([e for e in errors if "STALE-EXEMPTION" in e]) == len(
-        gate._DEFAULTS_WRITER_EXEMPT)
+    # The live entries name modules this planted tree does not hold: the census
+    # did not read them, so they are not judged stale here.
+    assert not [e for e in errors if "STALE-EXEMPTION" in e], errors
+
+
+def _census_entries(*entries):
+    """The census's LintExemptions: the live file's entries, or the ones given."""
+    if not entries:  # the real file, even while PROJECT_ROOT is patched
+        return gate.LintExemptions("threshold-reachability", scope="full",
+                                   whole_file=True, root=REPO_ROOT)
+    return gate.LintExemptions("threshold-reachability", scope="full",
+                               whole_file=True, entries=entries)
+
+
+def _entry(path):
+    return _lint_exemptions.Exemption(lint="threshold-reachability", path=path,
+                                      reason="READS it; a test entry")
+
+
+def test_an_exemption_covers_its_module_and_stale_ones_are_reported(tmp_path, monkeypatch):
+    """An entry excuses its module's census hit; an entry for a module that no
+    longer matches the census, or that is a face, is STALE-EXEMPTION."""
+    root = tmp_path / "scripts"
+    root.mkdir()
+    (root / "writer.py").write_text("X = {'defaults': {}}\n", encoding="utf-8")
+    (root / "quiet.py").write_text("X = 1\n", encoding="utf-8")
+    (root / "face.py").write_text("X = {'defaults': {}}\n", encoding="utf-8")
+    monkeypatch.setattr(gate, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(gate, "_DEFAULTS_CENSUS_ROOT", root)
+    monkeypatch.setattr(gate, "_DEFAULTS_FACE_MODULES", frozenset({"scripts/face.py"}))
+
+    ex = _census_entries(_entry("scripts/writer.py"), _entry("scripts/quiet.py"),
+                         _entry("scripts/face.py"))
+    errors: list[str] = []
+    stats: dict = {}
+    gate._report_defaults_writer_census(errors, stats, exemptions=ex)
+    assert not [e for e in errors if "UNCOVERED-DEFAULTS-WRITER" in e], errors
+    stale = sorted(e.split()[1] for e in errors if "STALE-EXEMPTION" in e)
+    assert stale == ["scripts/face.py", "scripts/quiet.py"], errors
+    assert stats["defaults_writer_exempt"] == 1, stats
+
+
+def test_without_its_entry_the_exempt_writer_is_uncovered(tmp_path, monkeypatch):
+    root = tmp_path / "scripts"
+    root.mkdir()
+    (root / "writer.py").write_text("X = {'defaults': {}}\n", encoding="utf-8")
+    monkeypatch.setattr(gate, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(gate, "_DEFAULTS_CENSUS_ROOT", root)
+    errors: list[str] = []
+    gate._report_defaults_writer_census(errors, exemptions=_census_entries(
+        _entry("scripts/elsewhere.py")))
+    assert [e for e in errors if "UNCOVERED-DEFAULTS-WRITER" in e], errors
+
+
+def test_live_census_uses_every_entry_and_each_is_in_scope():
+    """Every live entry excuses a real census hit (none stale), on a census path."""
+    ex = gate.census_exemptions()
+    errors: list[str] = []
+    gate._report_defaults_writer_census(errors, exemptions=ex)
+    assert not errors, errors
+    assert ex.used and len(ex.used) == len(_live_entries())
+    assert all(gate.in_exemption_scope(e.path) for e in ex.used)
 
 
 def test_an_undecodable_module_is_reported_not_a_crash(tmp_path, monkeypatch):
@@ -642,7 +701,8 @@ def test_an_undecodable_module_is_reported_not_a_crash(tmp_path, monkeypatch):
     assert census.get("scripts/nullbyte.py") == {"PARSE-FAIL"}, census
 
     errors: list[str] = []
-    gate._report_defaults_writer_census(errors)
+    gate._report_defaults_writer_census(errors, exemptions=_census_entries(
+        _entry("scripts/unrelated.py")))
     named = [e for e in errors if "latin1.py" in e or "nullbyte.py" in e]
     assert len(named) == 2 and all("PARSE-FAIL" in e for e in named), errors
 
@@ -655,7 +715,8 @@ def test_an_empty_census_fails_closed(tmp_path, monkeypatch):
     monkeypatch.setattr(gate, "_DEFAULTS_CENSUS_ROOT", empty)
 
     errors: list[str] = []
-    gate._report_defaults_writer_census(errors)
+    gate._report_defaults_writer_census(errors, exemptions=_census_entries(
+        _entry("scripts/unrelated.py")))
     assert len(errors) == 1 and "CENSUS-EMPTY" in errors[0], errors
 
 
@@ -669,7 +730,7 @@ def test_every_census_exemption_names_a_mechanism():
     replaced, one plausible sentence at a time.
     """
     verbs = ("refuses", "PROJECTS", "passes", "removes", "READS", "domain")
-    for module, reason in sorted(gate._DEFAULTS_WRITER_EXEMPT.items()):
+    for module, reason in sorted(_live_entries().items()):
         assert len(reason) >= 40, (module, reason)
         assert any(v in reason for v in verbs), (
             f"{module}'s exemption reason names no mechanism — it must say what "
@@ -684,7 +745,7 @@ def test_the_two_exempted_writers_really_do_refuse_the_inert_shapes():
     """The exemptions for the two fixture tools claim a refusal; run it.
 
     ⛔ This is the cell that keeps the census honest. Both entries in
-    `_DEFAULTS_WRITER_EXEMPT` that say "refuses … at its own input boundary" are
+    lint-exemptions.toml (`lint = "threshold-reachability"`) that say "refuses … at its own input boundary" are
     load-bearing: if either tool stopped refusing, the census would keep passing
     while a producer that can emit the #1218 shape sat outside every face. Their
     own test files pin the behaviour; this asserts the CLAIM here matches it, so
@@ -700,7 +761,7 @@ def test_the_two_exempted_writers_really_do_refuse_the_inert_shapes():
         ("scripts/tools/dx/generate_tenant_fixture.py", "mysql_connection_usage_percent_critical"),
         ("scripts/ops/inject_default_key.py", "pg_replication_lag_critical"),
     ):
-        assert "refuses" in gate._DEFAULTS_WRITER_EXEMPT[rel]
+        assert "refuses" in _live_entries()[rel]
         spec = _ilu.spec_from_file_location(
             f"_census_probe_{Path(rel).stem}", gate.PROJECT_ROOT / rel)
         assert spec is not None and spec.loader is not None
@@ -734,7 +795,8 @@ def test_an_unparseable_module_is_reported_not_skipped(tmp_path, monkeypatch):
     assert census.get(rel) == {"PARSE-FAIL"}, census
 
     errors: list[str] = []
-    gate._report_defaults_writer_census(errors)
+    gate._report_defaults_writer_census(errors, exemptions=_census_entries(
+        _entry("scripts/unrelated.py")))
     named = [e for e in errors if "half_written.py" in e]
     assert len(named) == 1 and "UNCOVERED-DEFAULTS-WRITER" in named[0], errors
     assert "PARSE-FAIL" in named[0], (
@@ -859,7 +921,7 @@ def test_main_reports_a_policy_violation_and_exits_1(monkeypatch, capsys):
 def test_the_census_sees_no_generator_face_writing_defaults_today():
     census = gate._defaults_writer_census()
     assert not (set(census) & gate._DEFAULTS_FACE_MODULES), census
-    assert set(gate._DEFAULTS_WRITER_EXEMPT) <= set(census)
+    assert set(_live_entries()) <= set(census)
 
 
 # ── the hook fires on every input the gate reads ──────────────────────────
@@ -1039,3 +1101,9 @@ def test_the_census_sees_an_optional_overrides_writer(tmp_path, monkeypatch, bod
     monkeypatch.setattr(gate, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(gate, "_DEFAULTS_CENSUS_ROOT", root)
     assert gate._defaults_writer_census() == {"scripts/tools/lists_only.py": {shape}}
+
+
+def _live_entries() -> dict[str, str]:
+    """{module: reason} of the live lint-exemptions.toml census entries."""
+    return {e.path: e.reason for e in _lint_exemptions.load_exemptions(REPO_ROOT)
+            if e.lint == "threshold-reachability"}

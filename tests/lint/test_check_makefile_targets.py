@@ -2,11 +2,12 @@
 
 兩條不變式：
 
-1. **dead-exemption hygiene**（本 PR）：`_EXEMPT` 的每個條目都必須「確實不可達」。
-   豁免會把工具從 `find_dx_generators()` 整個移除，所以一個**死豁免**（被豁免卻
-   其實仍被 Makefile / pre-commit 引用）會悄悄縮小 lint 的掃描範圍——那條引用日後
-   若被移除，lint 仍全綠、無人接住。`generate_changelog.py` 正是這樣在
-   `parse_automation_references()` 長出 pre-commit 掃描後死掉卻無人察覺。
+1. **dead-exemption hygiene**：豁免寫在 `lint-exemptions.toml`
+   （`lint = "makefile-targets"`、工具路徑、沒有 `match`），只在工具**確實**沒被
+   引用時才算用到。一個**死豁免**（被豁免卻其實仍被 Makefile / pre-commit 引用）
+   因此什麼都沒蓋到，`--ci` 會把它報成過期——否則那條引用日後若被移除，lint 仍全綠、
+   無人接住。`generate_changelog.py` 正是這樣在 `parse_automation_references()`
+   長出 pre-commit 掃描後死掉卻無人察覺。
 
 2. **exemption rationale pinning**（#1066）：`generate_tenant_metadata.py` 的豁免
    前提是「它被 generate_platform_data.py 以 module 匯入呼叫」。若 refactor 把那條
@@ -28,16 +29,26 @@ _TOOLS_DIR = os.path.join(
 sys.path.insert(0, _TOOLS_DIR)
 
 import check_makefile_targets as cmt  # noqa: E402
+import _lint_exemptions  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DX_DIR = _REPO_ROOT / "scripts" / "tools" / "dx"
+
+
+def _exemptions(*tools):
+    """A makefile-targets LintExemptions holding one whole-file entry per tool."""
+    entries = [_lint_exemptions.Exemption(
+        lint="makefile-targets", path=f"scripts/tools/dx/{t}", reason="imported only")
+        for t in tools]
+    return _lint_exemptions.LintExemptions("makefile-targets", scope="full",
+                                           whole_file=True, entries=entries)
 
 
 # ---------------------------------------------------------------------------
 # check_coverage — the core decision
 # ---------------------------------------------------------------------------
 class TestCheckCoverage:
-    """一個 DX 工具是 violation iff 它不在任何 Makefile / pre-commit 引用裡。"""
+    """一個 DX 工具是 violation iff 它不在任何 Makefile / pre-commit 引用裡、也沒被豁免。"""
 
     def test_referenced_tool_passes(self):
         assert cmt.check_coverage({"generate_foo.py"}, {"generate_foo.py"}) == []
@@ -47,103 +58,100 @@ class TestCheckCoverage:
         assert [i["tool"] for i in issues] == ["generate_foo.py"]
         assert all(i["severity"] == "error" for i in issues)
 
+    def test_exempt_unreferenced_tool_passes_and_uses_its_entry(self):
+        ex = _exemptions("generate_foo.py")
+        assert cmt.check_coverage({"generate_foo.py"}, set(), ex) == []
+        assert [e.path for e in ex.used] == ["scripts/tools/dx/generate_foo.py"]
+
+    def test_an_entry_covers_only_its_own_tool(self):
+        ex = _exemptions("generate_foo.py")
+        issues = cmt.check_coverage({"generate_foo.py", "sync_bar.py"}, set(), ex)
+        assert [i["tool"] for i in issues] == ["sync_bar.py"]
+
 
 # ---------------------------------------------------------------------------
-# dead_exemptions — the hygiene predicate
+# check_stale_exemptions — the hygiene predicate
 # ---------------------------------------------------------------------------
-class TestDeadExemptions:
-    """An exemption is dead iff the tool it exempts is reachable anyway."""
+class TestStaleExemptions:
+    """An entry is stale iff it covered no unreferenced tool this run."""
+
+    def _stale(self, tools, refs, *exempt):
+        ex = _exemptions(*exempt)
+        cmt.check_coverage(tools, refs, ex)
+        return [i["tool"] for i in cmt.check_stale_exemptions(tools, ex)]
 
     def test_unreachable_exemption_is_alive(self):
-        assert cmt.dead_exemptions(
-            {"generate_internal.py": "imported only"}, {"generate_other.py"}) == []
+        assert self._stale({"generate_internal.py"}, {"generate_other.py"},
+                           "generate_internal.py") == []
 
     def test_reachable_exemption_is_dead(self):
-        assert cmt.dead_exemptions(
-            {"generate_foo.py": "stale reason"}, {"generate_foo.py"}) == [
-                "generate_foo.py"]
+        assert self._stale({"generate_foo.py"}, {"generate_foo.py"},
+                           "generate_foo.py") == ["generate_foo.py"]
 
     def test_empty_exemption_set_is_vacuously_clean(self):
-        assert cmt.dead_exemptions({}, {"generate_foo.py"}) == []
+        assert self._stale({"generate_foo.py"}, {"generate_foo.py"}) == []
 
-    def test_reports_every_dead_entry_sorted(self):
-        exempt = {"generate_b.py": "r", "generate_a.py": "r", "generate_c.py": "r"}
+    def test_reports_every_dead_entry(self):
+        tools = {"generate_a.py", "generate_b.py", "generate_c.py"}
         refs = {"generate_a.py", "generate_c.py"}
-        assert cmt.dead_exemptions(exempt, refs) == [
-            "generate_a.py", "generate_c.py"]
+        assert sorted(self._stale(tools, refs, "generate_b.py", "generate_a.py",
+                                  "generate_c.py")) == ["generate_a.py", "generate_c.py"]
 
 
 # ---------------------------------------------------------------------------
-# find_dx_generators — exemption really does remove a tool from scope
+# find_dx_generators — every generator is scanned; exemptions do not shrink it
 # ---------------------------------------------------------------------------
 class TestFindDxGenerators:
-    def test_exempt_tool_is_dropped_from_scope(self, tmp_path):
+    def test_every_generator_and_sync_tool_is_found(self, tmp_path):
         for name in ("generate_a.py", "sync_b.py", "helper.py"):
             (tmp_path / name).write_text("", encoding="utf-8")
-        assert cmt.find_dx_generators(tmp_path, {}) == {
-            "generate_a.py", "sync_b.py"}
-        assert cmt.find_dx_generators(
-            tmp_path, {"generate_a.py": "why"}) == {"sync_b.py"}
+        assert cmt.find_dx_generators(tmp_path) == {"generate_a.py", "sync_b.py"}
 
     def test_missing_dir_yields_empty(self, tmp_path):
-        assert cmt.find_dx_generators(tmp_path / "nope", {}) == set()
+        assert cmt.find_dx_generators(tmp_path / "nope") == set()
 
-    def test_defaults_to_module_exempt(self):
-        """單參呼叫（#1066 慣例）沿用 module 級 _EXEMPT，被豁免的工具不出現在結果。"""
-        found = cmt.find_dx_generators(_DX_DIR)
-        assert found.isdisjoint(cmt._EXEMPT.keys())
+    def test_scope_is_the_tools_it_finds(self):
+        assert cmt.in_exemption_scope("scripts/tools/dx/generate_tenant_metadata.py")
+        assert cmt.in_exemption_scope("scripts/tools/dx/sync_x.py")
+        assert not cmt.in_exemption_scope("scripts/tools/dx/helper.py")
+        assert not cmt.in_exemption_scope("scripts/tools/ops/generate_x.py")
 
 
 # ---------------------------------------------------------------------------
 # Exemption hygiene — the tripwire that would have caught generate_changelog.py
 # ---------------------------------------------------------------------------
 class TestExemptHygiene:
-    """Every `_EXEMPT` entry must be genuinely unreachable, carry a reason, and
-    name a file that exists.
+    """Every live entry must be genuinely unreachable and used.
 
-    `test_live_tree_has_no_dead_exemption` is the tripwire proper; while it can
-    be vacuous (an empty `_EXEMPT`), `test_dogfood_*` proves the tripwire
-    actually fires, so it never degrades into a green decoration.
+    `test_live_tree_uses_every_entry` is the tripwire proper; `test_dogfood_*`
+    proves the tripwire actually fires on a reachable tool.
     """
 
-    def test_live_tree_has_no_dead_exemption(self):
+    def test_live_tree_uses_every_entry(self):
+        ex = cmt.LintExemptions("makefile-targets", scope="full", whole_file=True)
+        tools = cmt.find_dx_generators(_DX_DIR)
         refs = cmt.parse_automation_references()
-        dead = cmt.dead_exemptions(cmt._EXEMPT, refs)
-        assert dead == [], (
-            f"dead exemption(s) in _EXEMPT: {dead} — these tools ARE reachable "
-            f"from Makefile / .pre-commit-config.yaml, so exempting them hides "
-            f"them from the lint. Remove them from _EXEMPT."
-        )
+        assert cmt.check_coverage(tools, refs, ex) == []
+        assert cmt.check_stale_exemptions(tools, ex) == [], (
+            "lint-exemptions.toml 有 makefile-targets 條目，但那支工具其實已被"
+            " Makefile / .pre-commit-config.yaml 引用——請刪掉該條目。")
+        assert ex.used
 
     def test_dogfood_reachable_entry_is_flagged(self):
         """Plant a known-reachable tool as an exemption → hygiene must flag it.
 
         `generate_platform_data.py` is referenced by both the Makefile and
         pre-commit, so it stands in for the historical `generate_changelog.py`
-        dead entry without mutating the live `_EXEMPT`.
+        dead entry without touching the live lint-exemptions.toml.
         """
+        tools = cmt.find_dx_generators(_DX_DIR)
         refs = cmt.parse_automation_references()
-        planted = {"generate_platform_data.py": "pretend this is still needed"}
-
-        assert cmt.dead_exemptions(planted, refs) == [
-            "generate_platform_data.py"]
-
-        issues = cmt.check_exempt_hygiene(planted, refs)
+        ex = _exemptions("generate_platform_data.py")
+        cmt.check_coverage(tools, refs, ex)
+        issues = cmt.check_stale_exemptions(tools, ex)
         assert len(issues) == 1
         assert issues[0]["severity"] == "error"
         assert issues[0]["tool"] == "generate_platform_data.py"
-
-    def test_every_exempt_entry_carries_a_reason(self):
-        """Rationale is data, not a comment — an entry without one is unreviewable."""
-        for name, reason in cmt._EXEMPT.items():
-            assert isinstance(reason, str) and reason.strip(), (
-                f"_EXEMPT[{name!r}] must carry a one-line justification")
-
-    def test_exempt_entries_name_files_that_exist(self):
-        """Keeps the list honest if a dx tool is deleted."""
-        for name in cmt._EXEMPT:
-            assert (_DX_DIR / name).is_file(), (
-                f"_EXEMPT names {name}, which no longer exists in dx/")
 
 
 # ---------------------------------------------------------------------------
@@ -176,7 +184,9 @@ class TestTenantMetadataExemptionRationale:
     """
 
     def test_generate_tenant_metadata_is_exempt(self):
-        assert "generate_tenant_metadata.py" in cmt._EXEMPT
+        paths = {e.path for e in _lint_exemptions.load_exemptions(_REPO_ROOT)
+                 if e.lint == "makefile-targets"}
+        assert "scripts/tools/dx/generate_tenant_metadata.py" in paths
 
     @pytest.mark.usefixtures("da_guard_env")  # #2115 0-B/B4: tenants via da-guard served-values
     def test_platform_data_output_actually_embeds_tenant_metadata(self):
@@ -210,7 +220,7 @@ class TestTenantMetadataExemptionRationale:
         assert data.get("tenant_metadata"), (
             "build_platform_data() 的輸出不含非空的 tenant_metadata —"
             " generate_tenant_metadata.py 已不再被實際使用，"
-            " _EXEMPT 對它的豁免理由失效："
+            " lint-exemptions.toml 對它的豁免理由失效："
             " 請改回 Makefile target 或 pre-commit hook 直接引用它。"
         )
 
@@ -239,7 +249,7 @@ class TestTenantMetadataExemptionRationale:
         assert "dx/generate_platform_data.py" in makefile
         assert "dx/generate_tenant_metadata.py" not in makefile, (
             "Makefile 又直接呼叫 generate_tenant_metadata.py 了 — "
-            "若那是刻意的，請把它從 _EXEMPT 移除。"
+            "若那是刻意的，請把它從 lint-exemptions.toml 移除。"
         )
 
 
@@ -258,9 +268,17 @@ class TestRealRepo:
 
     def test_ci_exits_nonzero_on_dead_exemption(self, monkeypatch):
         """--ci must fail (not just warn) when a dead exemption is present."""
-        monkeypatch.setattr(
-            cmt, "_EXEMPT", {"generate_platform_data.py": "planted"})
+        monkeypatch.setattr(cmt, "LintExemptions",
+                            lambda *a, **k: _exemptions("generate_platform_data.py"))
         monkeypatch.setattr(sys, "argv", ["check_makefile_targets.py", "--ci"])
         with pytest.raises(SystemExit) as exc:
             cmt.main()
         assert exc.value.code == 1
+
+    def test_unreadable_exemption_file_is_rc_2(self, tmp_path, monkeypatch):
+        (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
+        monkeypatch.setattr(cmt, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(sys, "argv", ["check_makefile_targets.py", "--ci"])
+        with pytest.raises(SystemExit) as exc:
+            cmt.main()
+        assert exc.value.code == 2
