@@ -111,11 +111,11 @@ var tempIndexName = regexp.MustCompile(`^` + regexp.QuoteMeta(tempIndexPrefix) +
 // the batches the common dir) for different writers, and neither's
 // failure should keep the other from running.
 func (w *Writer) PruneCommitIndexes() error {
-	out, err := w.git(readAt(w.gitDir), "rev-parse", "--absolute-git-dir")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the git dir: %w", err)
 	}
-	dir := strings.TrimSpace(string(out))
+	dir := loc.absGitDir
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read the git dir: %w", err)
@@ -186,11 +186,11 @@ func (w *Writer) PruneCommitIndexes() error {
 // real index — another file staged out of band — is neither read nor
 // written: it is still staged after the write, committed or not.
 func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, validated []byte, split *RenderedSplit, base string, trailer ...string) (committed bool, recorded []string, err error) {
-	gitDirOut, err := w.git(readAt(w.gitDir), "rev-parse", "--absolute-git-dir")
+	loc, err := w.repo()
 	if err != nil {
 		return false, nil, fmt.Errorf("locate the git dir: %w", err)
 	}
-	index := filepath.Join(strings.TrimSpace(string(gitDirOut)),
+	index := filepath.Join(loc.absGitDir,
 		fmt.Sprintf("%s%d-%d", tempIndexPrefix, os.Getpid(), time.Now().UnixNano()))
 	defer func() {
 		_ = os.Remove(index)
@@ -393,11 +393,11 @@ func (w *Writer) indexPath(filePath string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("locate the index entry: %w", err)
 	}
-	prefix, err := w.git(readAt(w.gitDir), "rev-parse", "--show-prefix")
+	loc, err := w.repo()
 	if err != nil {
 		return "", fmt.Errorf("locate the index entry: %w", err)
 	}
-	return pathpkg.Clean(strings.TrimSpace(string(prefix)) + filepath.ToSlash(rel)), nil
+	return pathpkg.Clean(loc.prefix + filepath.ToSlash(rel)), nil
 }
 
 // indexEntries is every entry an index holds for filePath (env selects a

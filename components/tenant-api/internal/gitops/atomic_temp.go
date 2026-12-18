@@ -65,11 +65,11 @@ func (w *Writer) PruneAtomicTemps() error {
 }
 
 func (w *Writer) pruneWorktreeTemps() error {
-	out, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
-	top := strings.TrimSpace(string(out))
+	top := loc.top
 	var found []string // relative to top, slash-separated
 	walkErr := filepath.WalkDir(top, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {

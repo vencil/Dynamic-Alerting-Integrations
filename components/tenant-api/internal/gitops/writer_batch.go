@@ -141,11 +141,11 @@ const batchWorktreesSubdir = "batch-worktrees"
 
 // batchWorktreesDir returns <git-common-dir>/batch-worktrees, absolute.
 func (w *Writer) batchWorktreesDir() (string, error) {
-	out, err := w.git(readAt(w.gitDir), "rev-parse", "--path-format=absolute", "--git-common-dir")
+	loc, err := w.repo()
 	if err != nil {
 		return "", fmt.Errorf("locate git dir: %w", err)
 	}
-	return filepath.Join(strings.TrimSpace(string(out)), batchWorktreesSubdir), nil
+	return filepath.Join(loc.commonDir, batchWorktreesSubdir), nil
 }
 
 // confRel returns configDir relative to the repository's top level, as git
@@ -158,11 +158,11 @@ func (w *Writer) confRel() (string, error) {
 // confTopRel is confRel that also returns the top level it is relative to
 // (symlinks resolved): a command given rel as a pathspec runs there.
 func (w *Writer) confTopRel() (top, rel string, err error) {
-	out, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return "", "", fmt.Errorf("locate repository top level: %w", err)
 	}
-	top, err = filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+	top, err = filepath.EvalSymlinks(loc.top)
 	if err != nil {
 		return "", "", fmt.Errorf("repository top level: %w", err)
 	}
@@ -873,12 +873,12 @@ func (w *Writer) removeRestoredMarker(recorded []string) {
 		return
 	}
 	if commit != "" {
-		top, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+		loc, err := w.repo()
 		if err != nil {
 			return
 		}
 		for _, rel := range rels {
-			serving := filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+			serving := filepath.Join(loc.top, filepath.FromSlash(rel))
 			pending, err := w.indexHoldsUnpublished(commit, rel, serving)
 			if err != nil || pending {
 				return
@@ -959,13 +959,13 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 	if len(rels) == 0 {
 		return nil
 	}
-	top, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
 	serving := make([]string, len(rels))
 	for i, rel := range rels {
-		serving[i] = filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+		serving[i] = filepath.Join(loc.top, filepath.FromSlash(rel))
 		// ⛔ Only a POSITIVE "not in this commit" deletes: ls-tree exits 0
 		// with no output. Any failure (a missing object, a timeout, a lock)
 		// is an error — `cat-file -e` fails the same way for a corrupt tree
@@ -1102,13 +1102,13 @@ func (w *Writer) RecoverBatchPublish() error {
 // index is not). Every git failure is an error — restoreFromHEAD's own
 // included, even when its raw-blob fallback wrote the file.
 func (w *Writer) restoreUnpublishedPaths(commit string, rels []string) error {
-	top, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("locate the serving worktree: %w", err)
 	}
 	serving := make([]string, len(rels))
 	for i, rel := range rels {
-		serving[i] = filepath.Join(strings.TrimSpace(string(top)), filepath.FromSlash(rel))
+		serving[i] = filepath.Join(loc.top, filepath.FromSlash(rel))
 		if err := w.restoreFromHEAD(serving[i]); err != nil {
 			return fmt.Errorf("put %s back as HEAD has it: %w", rel, err)
 		}

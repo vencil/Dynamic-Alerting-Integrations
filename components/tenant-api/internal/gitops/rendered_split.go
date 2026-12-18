@@ -212,20 +212,26 @@ func (w *Writer) stageRendered(dir string, env []string, split *RenderedSplit) (
 	if err := w.checkRenderedSplit(split); err != nil {
 		return nil, err
 	}
-	out, err := w.git(gitOpts{dir: dir, env: env, readOnly: true, out: outStdout}, "rev-parse", "--show-toplevel")
+	// The serving repository's locations are cached (repo); a staging
+	// worktree is a top level of its own. The object format is the
+	// repository's, which a staging worktree shares.
+	loc, err := w.repo()
 	if err != nil {
 		return nil, fmt.Errorf("locate the repository top level: %w", err)
 	}
-	top := strings.TrimSpace(string(out))
+	top := loc.top
+	if dir != w.gitDir {
+		out, err := w.git(gitOpts{dir: dir, env: env, readOnly: true, out: outStdout}, "rev-parse", "--show-toplevel")
+		if err != nil {
+			return nil, fmt.Errorf("locate the repository top level: %w", err)
+		}
+		top = strings.TrimSpace(string(out))
+	}
 	if err := w.refuseFileAboveOutDir(top, env, split.OutDir); err != nil {
 		return nil, w.refuseSplit(err)
 	}
-	format, err := w.git(gitOpts{dir: top, env: env, readOnly: true, out: outStdout}, "rev-parse", "--show-object-format")
-	if err != nil {
-		return nil, fmt.Errorf("read the repository's object format: %w", err)
-	}
 	zeroOID := strings.Repeat("0", 40)
-	if strings.TrimSpace(string(format)) == "sha256" {
+	if loc.objectFormat == "sha256" {
 		zeroOID = strings.Repeat("0", 64)
 	}
 

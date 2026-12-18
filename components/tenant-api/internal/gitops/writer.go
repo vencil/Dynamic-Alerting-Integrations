@@ -398,6 +398,9 @@ type Writer struct {
 	// (scanTreeForRead).
 	treePrior atomic.Pointer[cfg.TreeScan]
 
+	// repoLocs caches where the repository is (repo, repo_locs.go).
+	repoLocs repoLocCache
+
 	// storeScan is the tenant_api_store_unreadable_entries gauge's own
 	// conf.d walk, cached (StoreUnreadable, store_health.go).
 	storeScan storeScanCache
@@ -512,6 +515,9 @@ func NewWriter(configDir, gitDir string) *Writer {
 	w.storeScan.minInterval = defaultStoreScanMinInterval
 	w.storeScan.now = time.Now
 	w.storeScan.scan = w.scanStoreFaults
+	// Best effort: a repository that is not there yet is asked for again on
+	// first use (repo).
+	_, _ = w.repo()
 	// Single execution token = single-writer serialisation in front of w.mu, but
 	// ctx-aware (TRK-320). Pre-loaded with one token.
 	w.writeExec = make(chan struct{}, 1)
@@ -677,11 +683,11 @@ func (w *Writer) TreeOnBase() error {
 	if branch := strings.TrimSpace(string(out)); branch != w.base() {
 		return fmt.Errorf("%w: HEAD is %q, base is %q", ErrTreeNotOnBase, branch, w.base())
 	}
-	out, err = w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrTreeNotOnBase, err)
 	}
-	top, err := filepath.EvalSymlinks(strings.TrimSpace(string(out)))
+	top, err := filepath.EvalSymlinks(loc.top)
 	if err != nil {
 		return fmt.Errorf("%w: toplevel: %v", ErrTreeNotOnBase, err)
 	}
@@ -1728,8 +1734,9 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 // `commitTag` identifies what's being committed in log lines, the
 // commit message subject, and the onWrite callback argument: the tenant ID.
 //
-// Callers take the lock with lockTreeOnBase (#1723), which is where the
-// branch check that matters runs — before the caller's first read.
+// ⛔ Callers MUST take the lock with lockTreeOnBase (#1723) and keep it to
+// here: the branch check runs there, before the caller's first read, and
+// this function does not repeat it.
 //
 // judgedBase (#2903) is the commit the generator judged this write on
 // (validateTenantFile) — required (#1535: a Writer without a validator
@@ -1756,14 +1763,6 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, content []byte, split *RenderedSplit, judgedBase string, trailer ...string) error {
 	if judgedBase == "" {
 		return fmt.Errorf("%w: no judged base for %s", ErrNoValidator, commitTag)
-	}
-	// #1723 backstop only. Every current caller already ran this check in
-	// lockTreeOnBase, so here it is one symbolic-ref that finds base. It
-	// stays so a future caller that takes plain lockTree still cannot commit
-	// onto a stranded PR branch — though such a caller's reads would already
-	// have answered for that branch; use lockTreeOnBase.
-	if err := w.leavePRBranch(); err != nil {
-		return err
 	}
 	headBefore, err := w.currentHEAD()
 	if err != nil {

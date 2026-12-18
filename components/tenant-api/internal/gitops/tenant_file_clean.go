@@ -164,11 +164,11 @@ func (w *Writer) cleanCheckPaths(filePath string) (top string, paths []string, e
 			candidates = append(candidates, c)
 		}
 	}
-	out, err := w.git(readAt(w.gitDir), "rev-parse", "--show-toplevel")
+	loc, err := w.repo()
 	if err != nil {
 		return "", nil, err
 	}
-	top = strings.TrimSpace(string(out))
+	top = loc.top
 	topReal, err := filepath.EvalSymlinks(top)
 	if err != nil {
 		return "", nil, err

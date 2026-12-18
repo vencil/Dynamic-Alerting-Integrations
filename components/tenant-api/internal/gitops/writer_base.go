@@ -76,8 +76,8 @@ func (w *Writer) checkoutBaseClean(base string) error {
 
 // leavePRBranch is the direct-commit guard (#1723). Caller MUST hold w.mu.
 // It runs in lockTreeOnBase, right after the lock is taken and before the
-// caller reads anything from the tree; commitFileChange repeats it as a
-// backstop.
+// caller reads anything from the tree; nothing later repeats it, so every
+// direct commit takes its lock there (commitFileChange).
 //
 // The hazard: WritePR / WritePRBatch return the worktree to base as their last
 // step, and when that fails twice (ErrBaseRestore) the tree stays on the
