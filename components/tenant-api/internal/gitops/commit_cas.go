@@ -191,7 +191,12 @@ func (w *Writer) PruneCommitIndexes() error {
 // touched, and the real index's entry is put back (unsyncIndexEntry). The
 // marker goes once the entry is settled; when it cannot be, the marker
 // stays and the next write (or startup) resets the entry
-// (RecoverBatchPublish).
+// (RecoverBatchPublish). One exception to "never touched": when HEAD moved
+// outside tenant-api onto a commit that already holds the written blob (an
+// outside `git commit` that took the synced real index), index and HEAD
+// agree and the serving file alone is behind — it is brought up to HEAD,
+// only while it still holds what it held before the write
+// (alignServingToHEAD). The write still answers ErrConflict.
 //
 // A ref update that reports an error after HEAD reached the commit (git
 // killed by its timeout once the ref was written) is published. One after
@@ -213,6 +218,9 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 	if err != nil {
 		return false, err
 	}
+	// What the serving file holds before the write (nil: absent), for
+	// alignServingToHEAD after an outside commit took our blob.
+	prior, priorErr := readServing(filePath)
 	// A serving file that exists is tracked (checkTenantFileClean passed on
 	// it), and a tracked path is never ignored; only a new one is asked.
 	if _, serr := os.Lstat(filePath); errors.Is(serr, fs.ErrNotExist) {
@@ -281,9 +289,22 @@ func (w *Writer) gitCommitOnto(filePath, tenantID, authorEmail string, content [
 		return false, fmt.Errorf("read the index entry: %w", err)
 	}
 	notPublished := func() {
-		if w.unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID, committedEntry, priorEntries) {
-			w.removePublishMarker()
+		settled, headHolds := w.unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID, committedEntry, priorEntries)
+		if !settled {
+			return
 		}
+		// HEAD moved outside tenant-api onto a commit that holds this very
+		// blob (an outside `git commit` took the synced real index): index
+		// and HEAD agree, so the serving file is the one thing behind: it is
+		// brought up here, or the tenant reads stale and every later write
+		// is TENANT_FILE_DIRTY. When that fails the marker stays, but
+		// RecoverBatchPublish only settles index entries for a commit that
+		// was not published: the file is then left for the operator (the
+		// failure is logged).
+		if headHolds && !w.alignServingToHEAD(tenantID, filePath, content, prior, priorErr) {
+			return
+		}
+		w.removePublishMarker()
 	}
 	if err := w.setIndexEntries(idxPath, zeroOID, committedEntry); err != nil {
 		// update-index replaces the index whole under index.lock: a refusal
@@ -445,29 +466,74 @@ func blobOID(objectFormat string, content []byte) string {
 // effort: the re-read and the update-index are two git calls with no
 // index.lock held between them, so an outside `git add` landing in that gap
 // is overwritten. Caller holds w.mu.
-func (w *Writer) unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID string, committedEntry, priorEntries []byte) (settled bool) {
+func (w *Writer) unsyncIndexEntry(tenantID, filePath, idxPath, zeroOID string, committedEntry, priorEntries []byte) (settled, headHolds bool) {
 	now, err := w.indexEntries(nil, filePath)
 	switch {
 	case err != nil:
 		slog.Error("gitops: could not read the index entry back after a write that did not commit",
 			"tenant", tenantID, "error", err)
-		return false
+		return false, false
 	case bytes.Equal(now, priorEntries):
-		return true // never synced: the update-index was refused
+		return true, false // never synced: the update-index was refused
 	case !bytes.Equal(now, committedEntry):
 		slog.Warn("gitops: the index entry changed outside tenant-api during a write that did not commit; left as it is",
 			"tenant", tenantID, "path", idxPath)
-		return true
+		return true, false
 	case w.headHoldsEntry(idxPath, committedEntry):
 		slog.Warn("gitops: HEAD already holds the written blob; the index entry is left as it is",
 			"tenant", tenantID, "path", idxPath)
-		return true
+		return true, true
 	}
 	if err := w.setIndexEntries(idxPath, zeroOID, priorEntries); err != nil {
 		slog.Error("gitops: could not put the index entry back after a write that did not commit",
 			"tenant", tenantID, "error", err)
+		return false, false
+	}
+	return true, false
+}
+
+// readServing is the serving file's bytes, nil when there is none.
+func readServing(filePath string) ([]byte, error) {
+	b, err := os.ReadFile(filePath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	return b, err
+}
+
+// alignServingToHEAD writes content — the blob HEAD now holds at filePath
+// (headHoldsEntry; stageJudged made the blob content's bytes) — into the
+// serving file after a write that did not publish because HEAD moved
+// outside tenant-api onto a commit holding that blob, and reports whether
+// the serving file agrees with HEAD afterwards. ⛔ Only while the serving
+// file still holds what it held before the write (prior; nil: absent) — an
+// operator's edit of it since is theirs and left as it is (reported as
+// agreeing: the marker could not repair it either). false (the marker
+// stays) when the file cannot be read or written. Caller holds w.mu.
+func (w *Writer) alignServingToHEAD(tenantID, filePath string, content, prior []byte, priorErr error) bool {
+	if priorErr != nil {
+		slog.Error("gitops: HEAD moved onto the written blob, but the serving file could not be read before the write; left as it is",
+			"tenant", tenantID, "error", priorErr)
 		return false
 	}
+	now, err := readServing(filePath)
+	if err != nil {
+		slog.Error("gitops: HEAD moved onto the written blob, but the serving file could not be read; the publish marker is kept",
+			"tenant", tenantID, "error", err)
+		return false
+	}
+	if (now == nil) != (prior == nil) || !bytes.Equal(now, prior) {
+		slog.Warn("gitops: HEAD moved onto the written blob, and the serving file changed outside tenant-api; left as it is",
+			"tenant", tenantID)
+		return true
+	}
+	if err := w.writeTenant(filePath, content, cfg.ConfDFileMode); err != nil {
+		slog.Error("gitops: HEAD moved onto the written blob, but the serving file could not be brought up to it; the publish marker is kept",
+			"tenant", tenantID, "error", err)
+		return false
+	}
+	slog.Warn("gitops: HEAD moved outside tenant-api onto a commit holding the written blob; the serving file is brought up to it",
+		"tenant", tenantID)
 	return true
 }
 

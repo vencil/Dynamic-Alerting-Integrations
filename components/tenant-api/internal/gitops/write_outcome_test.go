@@ -1131,3 +1131,64 @@ func TestRecoverPublish_LegacyMarkerKeepsASymlinkAndRemovesWhatHEADLacks(t *test
 		})
 	}
 }
+
+// HEAD moved outside tenant-api between the index sync and the
+// compare-and-swap onto a commit that holds the written blob (an outside
+// `git commit` took the synced real index): the write still answers
+// ErrConflict, but the serving file is brought up to HEAD — a later read
+// sees what HEAD holds and the next write is not TENANT_FILE_DIRTY. An
+// operator's edit of the serving file in the same window is kept.
+func TestGitCommitOnto_OutsideCommitOfTheWrittenBlobAlignsTheServingFile(t *testing.T) {
+	t.Parallel()
+	oldBody := winBody(winTenant, "60", "")
+	body := winBody(winTenant, "90", "")
+	operator := winBody(winTenant, "77", "")
+	for _, edited := range []bool{false, true} {
+		name := "serving file untouched"
+		if edited {
+			name = "serving file edited by an operator"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := winRepo(t)
+			w := newTestWriter(dir, dir)
+			w.beforeCASAdvance = func() {
+				gitT(t, dir, "commit", "-q", "-m", "outside commit of the synced index")
+				if edited {
+					winOutsideEdit(t, dir, winTenant, operator)
+				}
+			}
+			_, err := w.Write(context.Background(), winTenant, "alice@example.com", body)
+			if !errors.Is(err, ErrConflict) {
+				t.Fatalf("err = %v, want ErrConflict", err)
+			}
+			if got := gitT(t, dir, "show", "HEAD:"+winTenant+".yaml"); got != body {
+				t.Fatalf("fixture: HEAD holds %q, want the written blob", got)
+			}
+			if markerExists(t, w) {
+				t.Error("publish marker left behind")
+			}
+			if edited {
+				if got := winServing(t, dir, winTenant); got != operator {
+					t.Errorf("serving file = %q, want the operator's edit kept", got)
+				}
+				return
+			}
+			got, ok, err := w.PreviewCurrent(winTenant)
+			if err != nil || !ok || string(got) != body {
+				t.Errorf("read after the conflict = %q, %v, %v; want HEAD's %q (was %q)", got, ok, err, body, oldBody)
+			}
+			if st := gitT(t, dir, "status", "--porcelain"); st != "" {
+				t.Errorf("git status = %q, want clean", st)
+			}
+			w.beforeCASAdvance = nil
+			next := winBody(winTenant, "75", "")
+			if _, err := w.Write(context.Background(), winTenant, "alice@example.com", next); err != nil {
+				t.Fatalf("next write: %v (want committed, not TENANT_FILE_DIRTY)", err)
+			}
+			if got := winServing(t, dir, winTenant); got != next {
+				t.Errorf("serving file after the next write = %q", got)
+			}
+		})
+	}
+}
