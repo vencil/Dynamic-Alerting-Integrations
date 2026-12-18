@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _platform_fs import symlink_or_skip  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _LINT = REPO_ROOT / "scripts" / "tools" / "lint"
@@ -172,7 +173,7 @@ def test_a_symlink_to_an_excluded_file_does_not_read_it_back(tmp_path: Path) -> 
         files={"CHANGELOG.md": "oci://ghcr.io/acme/charts/ghost\n"},
     )
     (repo / "docs").mkdir()
-    (repo / "docs" / "CHANGELOG.md").symlink_to("../CHANGELOG.md")
+    symlink_or_skip("../CHANGELOG.md", repo / "docs" / "CHANGELOG.md")
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True, timeout=60)
     assert "docs/CHANGELOG.md" not in gate._tracked_files(repo)
     assert gate.check(repo) == []
