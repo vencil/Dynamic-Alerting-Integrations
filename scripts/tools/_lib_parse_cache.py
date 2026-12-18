@@ -714,9 +714,9 @@ def require_servable(root: "str | os.PathLike[str]", *, binary: Optional[str] = 
 def judge_now(root: "str | os.PathLike[str]", *, binary: Optional[str] = None,
               timeout: Optional[float] = None) -> "tuple[Tree, list[str]]":
     """``(tree-mode document, refusal lines)`` of *root* as Go judges it NOW
-    — the lines are [] when no entry has a verdict — for a long-running
-    writer (the CRD controller, `da_assembler`) that must judge the tree
-    afresh every cycle, go on running when it is refused, and may take
+    — the lines are [] when no entry has a verdict — for a writer of many
+    items (`da_assembler --once`) that must judge the tree afresh every
+    pass, go on to the next item when it is refused, and may take
     what else it needs of the tree (its entries) from the same document.
     ⛔ The explicit bypass of `require_servable`'s once-per-process memo:
     one tree-mode run every call, nothing kept in `_SERVABLE`, never exits;

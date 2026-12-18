@@ -1505,6 +1505,48 @@ class TestAssemblerRenderHasItsOwnDirectory:
         assert os.path.normpath(sharded) != os.path.normpath(rendered), (sharded, rendered)
 
 
+class TestAssemblerRenderDefaultCr:
+    """#4960: `make assembler-render` had no default `CR`, so a bare run
+    handed `--render-cr` an empty string, and its help named
+    `k8s/crd/example-thresholdconfig.yaml`, a file that does not exist.
+
+    The CR is asked of make itself (`make -n`, CR unset in the environment):
+    the path the recipe really hands the tool. A specific break that reddens
+    this: point the Makefile's `CR ?=` back at the old path, or drop it."""
+
+    _ROOT = Path(__file__).resolve().parents[2]
+
+    def _default_cr(self) -> str:
+        if shutil.which("make") is None:
+            pytest.fail("make is not on PATH: the Makefile cannot be asked")
+        # Neither the environment nor an outer make (its command-line
+        # variables reach this one through MAKEFLAGS) may set CR here.
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("CR", "MAKEFLAGS", "MAKEOVERRIDES", "MFLAGS")}
+        r = subprocess.run(["make", "-n", "--no-print-directory", "assembler-render"],
+                           cwd=self._ROOT, env=env, capture_output=True, text=True,
+                           encoding="utf-8", timeout=60, check=False)
+        assert r.returncode == 0, r.stderr
+        # The recipe's own `@#` comment also says `--render-cr`; the call is
+        # the one followed by `--config-dir`.
+        found = re.findall(r"--render-cr (\S+) --config-dir", r.stdout)
+        assert len(found) == 1, r.stdout
+        return found[0]
+
+    def test_the_default_cr_is_a_file_in_the_repo(self):
+        cr = self._default_cr()
+        assert cr, "assembler-render hands --render-cr an empty CR"
+        assert (self._ROOT / cr).is_file(), cr
+
+    def test_the_help_line_names_the_default(self):
+        """The help text is a `##` comment: make does not expand it, so it
+        repeats the path, and this keeps the copy equal to the value."""
+        text = (self._ROOT / "Makefile").read_text(encoding="utf-8")
+        help_line = next(line for line in text.splitlines()
+                         if line.startswith("assembler-render:"))
+        assert f"CR={self._default_cr()}" in help_line, help_line
+
+
 class TestBothShardedTargetsAskAboutTheSameDirectory:
     """`sharded-check` is the dry run of `sharded-assemble`. It could not pass
     `--output`, so the hint printed by the tool ("pass --output …") named an

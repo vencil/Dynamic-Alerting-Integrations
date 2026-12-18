@@ -324,8 +324,8 @@ TOOLS: dict[str, Tool] = {
     "scaffold_tenant --from-onboard": Tool((_PY, _T + "ops/scaffold_tenant.py", "--from-onboard",
                                             "{cell}/onboard-hints.json", "-o", "{conf}"),
                                            prep=_onboard_hints),
-    # The CRD controller's one-shot render (da-crdecode is in the box's bin/);
-    # the controller loop's fresh judgement is tests/ops/test_da_assembler.py's.
+    # da_assembler's one-CR render (da-crdecode is in the box's bin/);
+    # the `--once` pass's fresh judgement is tests/ops/test_da_assembler.py's.
     "da_assembler --render-cr": Tool((_PY, _T + "ops/da_assembler.py", "--render-cr",
                                       "{cell}/cr.yaml", "--config-dir", "{conf}"),
                                      prep=_threshold_cr),
