@@ -115,7 +115,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 | 檔案 | 職責 |
 |------|------|
-| `tests/conftest.py` | sys.path 設定 + pytest fixtures（session + function scope）+ Hypothesis profile（見下）；`pytest_configure` 先從本 checkout 建 da-guard、da-crdecode、da-read（冷 cache 要數分鐘），CI 裡每個 pytest session 都要設 `VIBE_TEST_GO_BINARIES=build` 或 `skip`（`GITHUB_ACTIONS=true` 且未設定即 usage error；`test_workflow_pytest_declares_go_binaries.py` 在執行前檢查 workflow 步驟；其他值是 usage error） |
+| `tests/conftest.py` | sys.path 設定 + pytest fixtures（session + function scope）；以 `pytest_plugins` 載入 Hypothesis profile（`tests/_hypothesis_profile.py`，見下）；`pytest_configure` 先從本 checkout 建 da-guard、da-crdecode、da-read（`tests/_go_binaries.py`，刻意在測試開始前建，冷 cache 要數分鐘），CI 裡每個 pytest session 都要設 `VIBE_TEST_GO_BINARIES=build` 或 `skip`（`GITHUB_ACTIONS=true` 且未設定即 usage error；`test_workflow_pytest_declares_go_binaries.py` 在執行前檢查 workflow 步驟；其他值是 usage error） |
 | `tests/factories.py` | 所有 factory helpers + PipelineBuilder + mock_http_response（含完整 docstring） |
 | `pyproject.toml` | pytest markers + coverage config（`testpaths = ["tests"]` 自動遞迴） |
 
@@ -130,13 +130,16 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `tests/_child_signals.py` | Signal dispositions for a child a test signals (#3249, #3297). |
 | `tests/_ci_lint_wiring.py` | Pin "the CI Lint job runs this pre-commit hook by name, and a failure fails it". |
 | `tests/_confd_name_table.py` | The conf.d name table's facts a test needs, read from the table (#3206). |
+| `tests/_crash_exit_code.py` | A crash is not a named rc 2 (#3092): the test session moves the crash exit code off 2. |
 | `tests/_encoding_gate.py` | Runtime gate: product code must not open text files without an encoding. |
 | `tests/_exporter_reading.py` | YAML text as the exporter reads it, for tests that check what a tool wrote (ADR-036 §12, #3206). |
 | `tests/_git_isolation.py` | A git config for the test session: the host's, with signing off (#3896). |
+| `tests/_go_binaries.py` | The session's Go binaries (da-guard, da-crdecode, da-read), built once before any test runs. |
 | `tests/_go_build.py` | 測試自建 Go binary 的唯一入口（#3425）：組出呼叫 `scripts/ops/go_build.sh` 的 argv。 |
 | `tests/_go_refusal.py` | Go's answer to "does a conf.d tool refuse this tree", for tests (#3206). |
 | `tests/_helm.py` | Rendering a chart in a test: the one place `helm template` is spelled (#4966). |
 | `tests/_helm_gate.py` | When a missing `helm` is a FAILURE instead of a skip (#1300, #2955). |
+| `tests/_hypothesis_profile.py` | The repo-wide Hypothesis settings profile, loaded as a pytest plugin by tests/conftest.py. |
 | `tests/_kubectl_fake.py` | A stand-in for the kubectl that `_lib_kubectl.kubectl_run` starts. |
 | `tests/_platform_fs.py` | What the host's filesystem can do, and what it raises — per OS, by probing. |
 | `tests/_precommit_selection.py` | Config keys that take a pre-commit hook off its files without touching `files:`. |
@@ -165,7 +168,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 ### Hypothesis deadline 慣例（property-based 測試）
 
-**預設不設 deadline。** `tests/conftest.py` 註冊並載入 `vibe` profile（`deadline=None`），所有 `@settings` 未顯式指定 deadline 者一律繼承。
+**預設不設 deadline。** `tests/_hypothesis_profile.py`（`tests/conftest.py` 以 `pytest_plugins` 載入）註冊並載入 `vibe` profile（`deadline=None`），所有 `@settings` 未顯式指定 deadline 者一律繼承。
 
 **為什麼**：Hypothesis 預設的 200ms per-example deadline，對**任何碰檔案系統的 example** 量到的是**宿主 I/O 排程**、不是待測性質，而每輪**第一個 example** 還要多付暖機成本；第一次超過門檻、重放時沒有，Hypothesis 就丟 `FlakyFailure: ... Falsified on the first call but did not on a subsequent one`——**時序假象，不是性質被推翻**。`TestFileSha256::test_same_content_same_hash` 斷言「相同內容產生相同 hash」（不可能被證偽）卻會間歇性紅，就是此症狀的證據（實測 290.92ms vs 200ms，重放 2.11ms）。
 
@@ -224,7 +227,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 
 ### crash 在測試下不是 rc 2（#3092）
 
-crash 與具名的呼叫端錯誤同為 rc 2，只斷言 `returncode == 2` 的測試分不出兩者：具名 handler 被拿掉、工具改成 crash，測試照樣綠。所以 `tests/conftest.py` 在整個測試行程設 `DA_TEST_CRASH_EXIT_CODE=70`：`_lib_exitcodes` 與 da-tools entrypoint 在 crash 時讀它、以 70 結束（只接受 3..255，優先於工具自設的 crash 碼；正式環境不設）。子行程會繼承；用 `env=` 自建環境的子行程，由 conftest 對 `subprocess.Popen.__init__` 的墊片補上。呼叫端錯誤碼（具名錯誤、stdout 已關）不受影響。
+crash 與具名的呼叫端錯誤同為 rc 2，只斷言 `returncode == 2` 的測試分不出兩者：具名 handler 被拿掉、工具改成 crash，測試照樣綠。所以 `tests/conftest.py` 在整個測試行程設 `DA_TEST_CRASH_EXIT_CODE=70`（實作在 `tests/_crash_exit_code.py`）：`_lib_exitcodes` 與 da-tools entrypoint 在 crash 時讀它、以 70 結束（只接受 3..255，優先於工具自設的 crash 碼；正式環境不設）。子行程會繼承；用 `env=` 自建環境的子行程，由 conftest 對 `subprocess.Popen.__init__` 的墊片補上。呼叫端錯誤碼（具名錯誤、stdout 已關）不受影響。
 
 - 寫新測試**不必**做任何事：斷言 `returncode == 2` 已自動排除 crash。
 - 測試本身在驗 crash 結束碼時，標 `@pytest.mark.real_crash_exit_code`；墊片在該測試期間也會把變數從明確傳入的 `env=` 拿掉（模組層 `dict(os.environ)` 在 import 時就複製了它）。
