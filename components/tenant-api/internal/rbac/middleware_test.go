@@ -30,7 +30,7 @@ func TestMiddleware_MissingEmail(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	// No X-Forwarded-Email header
@@ -52,7 +52,7 @@ func TestMiddleware_EmptyRuleSetDeniesRead(t *testing.T) {
 		t.Error("handler reached under an empty rule set")
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -71,7 +71,7 @@ func TestMiddleware_EmptyRuleSetDeniesWrite(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermWrite, nil)(inner))
 
 	req := httptest.NewRequest("PUT", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -95,7 +95,7 @@ func TestMiddleware_WithTenantIDFn(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	tenantFn := func(r *http.Request) string { return "db-a" }
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, tenantFn)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermWrite, tenantFn)(inner))
 
 	req := httptest.NewRequest("PUT", "/api/v1/tenants/db-a", nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
@@ -120,7 +120,7 @@ func TestMiddleware_DeniedForWrongTenant(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 	tenantFn := func(r *http.Request) string { return "db-b" }
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, tenantFn)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermWrite, tenantFn)(inner))
 
 	req := httptest.NewRequest("PUT", "/api/v1/tenants/db-b", nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
@@ -146,7 +146,7 @@ func TestMiddleware_GroupsParsing(t *testing.T) {
 		gotGroups = RequestGroups(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -180,7 +180,7 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.MiddlewareAuthenticated()(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.MiddlewareAuthenticated()(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -198,7 +198,7 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 }
 
 // --- claims seam attachment (ADR-027 §7) ---
-// A claim-configured Manager (SetClaimHeaders) must attach a principal whose
+// A resolver declaring claim headers must attach a principal whose
 // Claims are populated, while the legacy accessors (RequestEmail /
 // RequestGroups) stay byte-identical — the seam is additive, exactly like the
 // PR-1b-i principal seam it extends.
@@ -210,7 +210,6 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
 	})
-	m.SetClaimHeaders(map[string]string{"org": "X-Auth-Request-Org"})
 
 	var gotEmail string
 	var gotGroups []string
@@ -221,7 +220,7 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -250,7 +249,7 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	}
 }
 
-// Without SetClaimHeaders (the default), the attached principal's Claims is
+// With a resolver declaring no claim headers, the attached principal's Claims is
 // nil — the zero-config pre-P2 behavior, even when a claim-looking header is
 // on the wire.
 func TestMiddleware_NoClaimConfig_PrincipalClaimsNil(t *testing.T) {
@@ -260,14 +259,14 @@ func TestMiddleware_NoClaimConfig_PrincipalClaimsNil(t *testing.T) {
 			{Name: "team-b", Tenants: []string{"*"}, Permissions: []Permission{PermRead}},
 		},
 	})
-	// No SetClaimHeaders call → claimHeaders is nil (default).
+	// The zero HeaderResolver declares no claim headers.
 
 	var gotPrincipal *VerifiedPrincipal
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -292,12 +291,13 @@ func TestMiddleware_NoClaimConfig_PrincipalClaimsNil(t *testing.T) {
 func TestMiddleware_MatchRule_EndToEnd(t *testing.T) {
 	t.Parallel()
 	_, rbacFile := testutil.MkTempYAML(t, "_rbac.yaml", matchLoadYAML)
-	m, err := NewManager(rbacFile, map[string]string{"org": "X-Auth-Request-Org"})
+	claims := map[string]string{"org": "X-Auth-Request-Org"}
+	m, err := NewManager(rbacFile, claims)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermWrite, func(*http.Request) string { return "any-tenant" })(inner))
+	mw := ResolveIdentity(HeaderResolver{ClaimHeaders: claims})(m.Middleware(PermWrite, func(*http.Request) string { return "any-tenant" })(inner))
 
 	serve := func(orgHeader string) int {
 		req := httptest.NewRequest("PUT", "/api/v1/tenants/any-tenant", nil)

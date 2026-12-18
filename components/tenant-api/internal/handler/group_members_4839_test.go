@@ -99,7 +99,7 @@ func (f members4839Fixture) serve(h http.Handler, req *http.Request) *httptest.R
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "owners,readers")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(f.rbac.HeaderResolver())(f.rbac.MiddlewareAuthenticated()(h)).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(f.rbac.MiddlewareAuthenticated()(h)).ServeHTTP(w, req)
 	return w
 }
 

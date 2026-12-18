@@ -27,7 +27,8 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
     permissions: [read]
     org-scope: org
 `)
-	mgr, err := rbac.NewManager(rbacFile, map[string]string{"org": "X-Auth-Request-Org"})
+	claims := map[string]string{"org": "X-Auth-Request-Org"}
+	mgr, err := rbac.NewManager(rbacFile, claims)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
 	w := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() {
-		rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.MiddlewareAnyTenant(rbac.PermRead)(handler.EventStream(d, hub))).ServeHTTP(w, req)
+		rbac.ResolveIdentity(rbac.HeaderResolver{ClaimHeaders: claims})(mgr.MiddlewareAnyTenant(rbac.PermRead)(handler.EventStream(d, hub))).ServeHTTP(w, req)
 		close(done)
 	}()
 	deadline := time.Now().Add(2 * time.Second)

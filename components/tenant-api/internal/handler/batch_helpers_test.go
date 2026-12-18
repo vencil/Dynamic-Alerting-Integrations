@@ -70,7 +70,7 @@ func postTenantBatch(t *testing.T, d *Deps, ops string) *httptest.ResponseRecord
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 	return w
 }
 

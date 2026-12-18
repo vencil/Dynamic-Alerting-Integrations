@@ -21,6 +21,7 @@ import (
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	"github.com/vencil/tenant-api/internal/testutil"
@@ -54,11 +55,7 @@ func newFedOrgEnforceRBAC(t *testing.T) *rbac.Manager {
 func newFedOrgEnforceRBACFrom(t *testing.T, rbacYAML string) *rbac.Manager {
 	t.Helper()
 	_, rbacFile := testutil.MkTempYAML(t, "_rbac.yaml", rbacYAML)
-	mgr, err := rbac.NewManager(rbacFile, map[string]string{"org": fedOrgClaimHeader})
-	if err != nil {
-		t.Fatalf("rbac.NewManager: %v", err)
-	}
-	return mgr
+	return rbactest.NewManager(t, rbacFile, map[string]string{"org": fedOrgClaimHeader})
 }
 
 func newFedOrgTenantOrg() *tenantorg.Manager {
@@ -401,11 +398,7 @@ const fedPlatformBarRBACYAML = fedOrgRBACYAML + `  - name: ` + fedPlatformAdminG
 func newFedPlatformBarRBAC(t *testing.T) *rbac.Manager {
 	t.Helper()
 	_, rbacFile := testutil.MkTempYAML(t, "_rbac.yaml", fedPlatformBarRBACYAML)
-	mgr, err := rbac.NewManager(rbacFile, map[string]string{"org": fedOrgClaimHeader})
-	if err != nil {
-		t.Fatalf("rbac.NewManager: %v", err)
-	}
-	return mgr
+	return rbactest.NewManager(t, rbacFile, map[string]string{"org": fedOrgClaimHeader})
 }
 
 func TestPlatformWriteBar_OrgScopedStarAdminDenied(t *testing.T) {

@@ -63,7 +63,7 @@ func newLegacy4866Fixture(t *testing.T) legacy4866Fixture {
 	rb := newRBACManager(t, legacy4866RBAC)
 	d := &Deps{State: mustDirState(dir), Groups: groups.NewDirManager(dir), RBAC: rb}
 	r := chi.NewRouter()
-	r.Use(rbac.ResolveIdentity(rb.HeaderResolver()), rb.MiddlewareAuthenticated())
+	r.Use(rbac.ResolveIdentity(rbac.HeaderResolver{}), rb.MiddlewareAuthenticated())
 	r.With(AcceptPathID(Group)).Method(http.MethodGet, "/api/v1/groups/{id}", GetGroup(d))
 	r.With(AcceptPathID(Group)).Method(http.MethodDelete, "/api/v1/groups/{id}", DeleteGroup(d))
 	r.With(AcceptPathID(Group), AcceptPathParam("tenant", TenantWrite)).

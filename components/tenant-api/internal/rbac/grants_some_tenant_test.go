@@ -153,7 +153,7 @@ func TestMiddlewareAnyTenant(t *testing.T) {
 	rec := newFakeScopeRecorder()
 	m.SetScopeAuditor(rec)
 	var seen *VerifiedPrincipal
-	h := ResolveIdentity(m.HeaderResolver())(m.MiddlewareAnyTenant(PermRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := ResolveIdentity(HeaderResolver{})(m.MiddlewareAnyTenant(PermRead)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})))

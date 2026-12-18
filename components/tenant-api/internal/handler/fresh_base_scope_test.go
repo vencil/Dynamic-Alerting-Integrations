@@ -20,6 +20,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
 
@@ -360,7 +361,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		if kind == "PUT" {
 			wrapWithRBACMiddleware(PutTenant(f.deps).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 		} else {
-			rbac.ResolveIdentity(mgr.HeaderResolver())(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
+			rbac.ResolveIdentity(rbactest.Identity(mgr))(mgr.Middleware(rbac.PermRead, nil)(batchRoute(f.deps))).ServeHTTP(w, req)
 		}
 		return f, w, audit.n
 	}

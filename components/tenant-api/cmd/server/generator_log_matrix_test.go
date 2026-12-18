@@ -211,7 +211,7 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 		deps.PRClient = matrixPRClient{}
 		deps.PRTracker = matrixTracker{}
 	}
-	router := buildRouter(routerDeps{Deps: deps, RBAC: rbacMgr, Identity: rbacMgr.HeaderResolver(),
+	router := buildRouter(routerDeps{Deps: deps, RBAC: rbacMgr, Identity: rbac.HeaderResolver{},
 		Events:    func(http.ResponseWriter, *http.Request) {},
 		RateLimit: func(next http.Handler) http.Handler { return next }})
 	return &matrixFixture{dir: dir, deps: deps, router: router, fake: fake}

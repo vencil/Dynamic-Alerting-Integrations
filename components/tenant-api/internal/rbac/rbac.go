@@ -129,18 +129,6 @@ type Manager struct {
 	// SetScopeAuditor. Shared across scope axes (P1 metadata; P4 org).
 	scopeAudit ScopeAuditRecorder
 
-	// claimHeaders (ADR-027 §7) declares which trusted-hop header
-	// loads which named claim (claim name → headerName), read from
-	// the oauth2-proxy config (--oauth2-proxy-config, proxyconfig.Load). Middleware hands it to
-	// HeaderResolver so the resolved principal carries the named claims.
-	// nil means no claim axes are declared — the principal's Claims stays
-	// nil and behavior is byte-identical to pre-P2. Installed by NewManager
-	// (P3): the same map feeds config validation (a match.claims key must
-	// be a declared claim key), so the declaration and the enforcement can
-	// never drift — which is why this is a constructor argument and no
-	// longer a post-construction setter.
-	claimHeaders map[string]string
-
 	// orgResolver (ADR-027 §7) resolves a tenant ID to its organization
 	// list for the read-by-id middleware gate. rbac must NOT import tenantorg
 	// (import direction: handler → rbac), so the resolver is injected as a func
@@ -176,6 +164,8 @@ func (m *Manager) SetOrgResolver(fn func(tenantID string) []string) { m.orgResol
 // keys participate in config validation: the parse closure below captures
 // them, so BOTH the initial load and every hot-reload reject a config whose
 // match.claims references an undeclared key (ADR-027 §7 fail-loud).
+// The manager keeps no copy: main.go builds the request-side HeaderResolver
+// from the same oauth2-proxy config, so the declaration has one source.
 //
 // Unlike the other config managers (groups / views / policy), an
 // initial-load failure here is FATAL for the caller — the rbac
@@ -192,7 +182,7 @@ func NewManager(path string, claimHeaders map[string]string) (*Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rbac: initial load failed: %w", err)
 	}
-	return &Manager{Watcher: w, claimHeaders: claimHeaders}, nil
+	return &Manager{Watcher: w}, nil
 }
 
 // NewForTest returns a Manager pre-populated with cfg and no file

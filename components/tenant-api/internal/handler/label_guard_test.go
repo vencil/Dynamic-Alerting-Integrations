@@ -21,6 +21,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 )
 
@@ -140,7 +141,7 @@ func lgBatch(t *testing.T, d *Deps, group, ops string) *httptest.ResponseRecorde
 	req.Header.Set("Content-Type", "application/json")
 	lgIdentity(req, group)
 	w := httptest.NewRecorder()
-	rbac.ResolveIdentity(d.RBAC.HeaderResolver())(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbactest.Identity(d.RBAC))(d.RBAC.Middleware(rbac.PermRead, nil)(batchRoute(d))).ServeHTTP(w, req)
 	return w
 }
 

@@ -25,7 +25,7 @@ func TestMiddleware_AttachesPrincipalAndKeepsLegacyAccessors(t *testing.T) {
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(m.HeaderResolver())(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
