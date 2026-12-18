@@ -35,6 +35,7 @@ func TestSlogLogWriter_LevelFromPrefix(t *testing.T) {
 		{"info at warn", slog.LevelWarn, "INFO: something\n", false, ""},
 		{"unprefixed at info", slog.LevelInfo, "a third-party line\r\n", true, "INFO"},
 		{"unprefixed at warn", slog.LevelWarn, "a third-party line\n", false, ""},
+		{"net/http panic at warn", slog.LevelWarn, "http: panic serving 10.0.0.1:5555: boom\n", true, "WARN"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

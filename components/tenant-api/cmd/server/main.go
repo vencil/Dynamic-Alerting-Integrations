@@ -86,7 +86,8 @@ func configureLogger() {
 // log.Fatalf's (the process exits right after): they map to LevelError,
 // the highest level TA_LOG_LEVEL can filter at, so no setting hides them.
 // TestFatalLogCallsCarryAnErrorPrefix holds every log.Fatal* call of this
-// package to a prefix mapped to LevelError.
+// package to a prefix mapped to LevelError. The "http: " entry is not this
+// binary's prefix but net/http's.
 var logLinePrefixes = []struct {
 	prefix string
 	level  slog.Level
@@ -96,6 +97,11 @@ var logLinePrefixes = []struct {
 	{"ERROR:", slog.LevelError},
 	{"WARN:", slog.LevelWarn},
 	{"INFO:", slog.LevelInfo},
+	// net/http's own error lines (http.Server.ErrorLog is unset, so they
+	// come through this bridge): "http: panic serving …", "http: Accept
+	// error …", "http: TLS handshake error …". Without this entry they are
+	// unprefixed INFO and TA_LOG_LEVEL=warn hides a handler panic.
+	{"http: ", slog.LevelWarn},
 }
 
 // logLineLevel is the level of one stdlib log line: its prefix's
