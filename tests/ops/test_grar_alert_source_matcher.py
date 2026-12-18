@@ -223,3 +223,16 @@ def test_the_doubled_text_does_not_promise_a_second_delivery():
         {"source_matchers": ['alertname="X"'], "target_matchers": ['alert_source=~".+"']}]}
     (line,) = [str(f) for f in stale_alert_source_findings(am)]
     assert "continue: true" in line and "inhibit rule suppresses" in line, line
+
+
+@pytest.mark.parametrize("am", [
+    None,
+    ["not", "a", "mapping"],
+    {"route": "not a mapping"},
+    {"route": {"receiver": "default", "routes": ["not a route"]}},
+    {"route": {"receiver": "default"}, "inhibit_rules": ["not a rule"]},
+], ids=["none", "list", "route-str", "child-str", "rule-str"])
+def test_a_misshapen_base_is_skipped_not_raised(am):
+    """A base config of the wrong shape is the loader's to refuse, not this
+    reader's: it judges what it can read and says nothing about the rest."""
+    assert stale_alert_source_findings(am) == []
