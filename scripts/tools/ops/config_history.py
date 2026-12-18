@@ -32,7 +32,6 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_python import detect_cli_lang  # noqa: E402
-from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
 from _lib_io import (  # noqa: E402  (#1789, #3107, #3982, #4250)
     OutputWriteError, ensure_dir, exit_on_output_write_error, write_repo_artifacts)
@@ -56,7 +55,10 @@ def _sha256(content):
 
 
 def _scan_config_dir(config_dir):
-    """Scan config directory, return sorted list of (filename, content, hash).
+    """Scan the whole config tree (ADR-016 mixed mode), return a sorted list
+    of {name, hash, content, size}: *name* is the POSIX path relative to the
+    directory (`eu/t.yaml`), so files of the same name in two
+    sub-directories are two files.
 
     ⛔ #3751: *config_dir* is the one `main` judged
     (`_lib_parse_cache.declared_trees`), read through the run's reader of
@@ -64,21 +66,20 @@ def _scan_config_dir(config_dir):
     (ParseTreeError)."""
     files = []
     config_path = Path(config_dir)
-    # Flat by design (the snapshot keys files by name); `warn_nested` names
-    # what that leaves out. #3206: which files there are is da-guard's
-    # listing, the run's one index of the tree — a tree Go names paths on
-    # ends the run there, every such path named, exit 2.
+    # #3206: which files there are is da-guard's listing, the run's one
+    # index of the tree — a tree Go names paths on ends the run there,
+    # every such path named, exit 2.
     reader = _lib_parse_cache.reader_for(config_path)
     listing = reader.listing()
-    warn_nested(config_path, tool="config_history", listing=listing)
-    for f in [config_path / e.path for e in listing.config_files() if e.depth == 0]:
+    for e in listing.config_files():
+        f = config_path / e.path
         # #3751: a file gone since the listing is refused, named — never a
         # traceback (`_lib_input.read_bytes`, the one read of a selected file).
         raw = _lib_input.read_bytes(f, flag="--config-dir", lang=_LANG)
         content = raw.decode('utf-8')
         h = _sha256(content)
         files.append({
-            'name': f.name,
+            'name': e.path,
             'hash': h,
             'content': content,
             'size': len(raw),  # bytes on disk: `log`/`show` print it as "(N bytes)"
@@ -167,9 +168,37 @@ if os.name == 'nt':
 
 
 def _flat_name(name):
-    """Whether *name* is one name in a directory — what `_scan_config_dir`
-    records (depth 0, `f.name`): never a path out of `snap-N/`."""
+    """Whether *name* is one name in a directory: never a path out of
+    `snap-N/`."""
     return name not in ('', '.', '..') and not any(c in name for c in _NOT_IN_A_NAME)
+
+
+def _tree_path(name):
+    """Whether *name* is what `_scan_config_dir` records: a POSIX path
+    relative to the config directory, each part one name (`eu/t.yaml`;
+    a file at the top is one part, as every snapshot before hierarchical
+    conf.d recorded)."""
+    return all(_flat_name(part) for part in name.split('/'))
+
+
+def _copy_path(snap_dir, name):
+    """Where `snap-N/` keeps *name*'s copy: the same relative path under
+    *snap_dir* (`snap-N/eu/t.yaml`), so a top-level file keeps the place it
+    always had and the snapshots taken before hierarchical conf.d read as
+    they are. No encoding: two files of the tree are two paths here too, and
+    no name gets longer than the tree's own (#4726 review)."""
+    return Path(snap_dir).joinpath(*name.split('/'))
+
+
+def _copy_entries(names):
+    """What `snap-N/` holds once *names*' copies are written, as `_left_in`
+    names them (native separators): each copy and every directory above it."""
+    held = set()
+    for n in names:
+        parts = n.split('/')
+        for i in range(1, len(parts) + 1):
+            held.add(os.path.join(*parts[:i]))
+    return held
 
 
 def _entry_problem(entry, n):
@@ -197,9 +226,10 @@ def _entry_problem(entry, n):
         for key, (ok, (zh, en)) in _FILE_FIELDS.items():
             if not ok(f.get(key)):
                 return _t(f"{where}.{key} 不是{zh}", f"{where}.{key} is not {en}")
-        if not _flat_name(f['name']):
-            return _t(f"{where}.name {safe_label(repr(f['name']))} 不是單一檔名",
-                      f"{where}.name {safe_label(repr(f['name']))} is not one file name")
+        if not _tree_path(f['name']):
+            return _t(f"{where}.name {safe_label(repr(f['name']))} 不是相對於設定目錄的路徑",
+                      f"{where}.name {safe_label(repr(f['name']))} is not a path relative to "
+                      f"the config directory")
         if f['name'] in names:
             return _t(f"{where}.name {safe_label(repr(f['name']))} 重複",
                       f"{where}.name {safe_label(repr(f['name']))} is listed twice")
@@ -219,7 +249,7 @@ def _snapshot_copy(config_dir, snap_id, f):
     index naming a copy that is not there, or one whose hash is not the
     index's, is a history someone changed: refused, rc 2 (#4694, owner
     2026-12-11), naming the copy — never a diff with that part left out."""
-    path = _history_path(config_dir) / f"snap-{snap_id}" / f['name']
+    path = _copy_path(_history_path(config_dir) / f"snap-{snap_id}", f['name'])
     label = f"--config-dir {safe_label(str(path))}"
     if not os.path.lexists(path):
         raise CallerError(_t(
@@ -310,7 +340,6 @@ def cmd_snapshot(config_dir, message=None):
     """Take a configuration snapshot."""
     files = _scan_config_dir(config_dir)
     history = _load_history(config_dir)
-
     # Compute composite hash
     composite = _sha256('|'.join(f"{f['name']}:{f['hash']}" for f in files))
 
@@ -358,7 +387,7 @@ def cmd_snapshot(config_dir, message=None):
         raise OutputWriteError(snap_dir, OSError(errno.EEXIST, os.strerror(errno.EEXIST)),
                                flag="--config-dir", action="create directory")
     try:
-        stale = _left_in(snap_dir, {f['name'] for f in files})
+        stale = _left_in(snap_dir, _copy_entries(f['name'] for f in files))
     except OSError as err:
         # A snap-N/ that cannot be listed may hold leftovers; the write
         # needs only write and search permission, so it would go ahead.
@@ -377,7 +406,8 @@ def cmd_snapshot(config_dir, message=None):
                           f"take the snapshot again"),
             flag="--config-dir", action="create directory", previous_kept=True)
     history.append(entry)
-    _save_history(config_dir, history, [(snap_dir / f['name'], f['content']) for f in files])
+    _save_history(config_dir, history,
+                  [(_copy_path(snap_dir, f['name']), f['content']) for f in files])
 
     print(_t(f"✓ 快照 #{entry['id']} 已建立", f"✓ Snapshot #{entry['id']} created"))
     print(f"  {_t('時間', 'Time')}: {entry['timestamp']}")
