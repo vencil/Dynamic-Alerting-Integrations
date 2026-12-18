@@ -24,7 +24,6 @@ import yaml
 # ---------------------------------------------------------------------------
 TESTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
-sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "tools", "dx"))
 
 import describe_tenant as dt  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, run  # noqa: E402
@@ -246,10 +245,7 @@ def test_entries_the_exporter_cannot_read_refuse_the_run(tmp_path):
     conf_d.mkdir()
     (conf_d / "a.yaml").write_text("tenants:\n  a: {}\n", encoding="utf-8")
     for name in ("_locked.yaml", "locked.yaml"):
-        try:
-            symlink_or_skip("nowhere/" + name, conf_d / name)
-        except (OSError, NotImplementedError) as exc:
-            pytest.skip(f"symlinks unavailable here: {exc}")
+        symlink_or_skip("nowhere/" + name, conf_d / name)
     r = subprocess.run([sys.executable, DESCRIBE, "a", "--conf-d", str(conf_d), "--show-sources"],
                        capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert go_refused(conf_d) == ["_locked.yaml", "locked.yaml"]
@@ -354,10 +350,7 @@ class TestDuplicateDeclaration:
         (conf_d / "zeta.yaml").write_text("tenants:\n  zeta:\n    cpu_pct: 20\n", encoding="utf-8")
         if shape == "link":        # dupA: a link beside its own target
             (conf_d / "real.yaml").write_text("tenants:\n  acme:\n    cpu_pct: 70\n", encoding="utf-8")
-            try:
-                symlink_or_skip("real.yaml", conf_d / "acme.yaml")
-            except (OSError, NotImplementedError) as exc:
-                pytest.skip(f"symlinks unavailable here: {exc}")
+            symlink_or_skip("real.yaml", conf_d / "acme.yaml")
             files = ["acme.yaml", "real.yaml"]
         elif shape == "two-files":  # dupB
             (conf_d / "real.yaml").write_text("tenants:\n  acme:\n    cpu_pct: 70\n", encoding="utf-8")
@@ -451,12 +444,9 @@ class TestDuplicateDeclaration:
         payload.mkdir(parents=True)
         (payload / "_defaults.yaml").write_text("defaults:\n  cpu_pct: 50\n", encoding="utf-8")
         (payload / "acme.yaml").write_text("tenants:\n  acme:\n    cpu_pct: 70\n", encoding="utf-8")
-        try:
-            symlink_or_skip("..2026_09_26", conf_d / "..data", target_is_directory=True)
-            symlink_or_skip("..data/acme.yaml", conf_d / "acme.yaml")
-            symlink_or_skip("..data/_defaults.yaml", conf_d / "_defaults.yaml")
-        except (OSError, NotImplementedError) as exc:
-            pytest.skip(f"symlinks unavailable here: {exc}")
+        symlink_or_skip("..2026_09_26", conf_d / "..data", target_is_directory=True)
+        symlink_or_skip("..data/acme.yaml", conf_d / "acme.yaml")
+        symlink_or_skip("..data/_defaults.yaml", conf_d / "_defaults.yaml")
         assert dt.ConfDScanner(conf_d).duplicates == {}
         r = self._run(conf_d, "acme")
         assert r.returncode == 0, r.stderr
@@ -716,10 +706,7 @@ class TestLinkTargetOutsideConfD:
     DESCRIBE = os.path.join(REPO_ROOT, "scripts", "tools", "dx", "describe_tenant.py")
 
     def _link(self, link, target):
-        try:
-            symlink_or_skip(target, link)
-        except (OSError, NotImplementedError) as exc:
-            pytest.skip(f"symlinks unavailable here: {exc}")
+        symlink_or_skip(target, link)
 
     def _run(self, conf_d, tenant, *extra):
         return subprocess.run(
@@ -1285,8 +1272,6 @@ class TestProfileOverlayCLI:
         assert "redis_x" not in info["effective_config"], info
         assert info["profile_overlay"] == [
             {"profile": "std", "file": "_profiles.yaml", "keys": ["mysql_connections"]}]
-
-
 
 
 # ---------------------------------------------------------------------------

@@ -36,7 +36,6 @@ import pytest
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).parent.parent.parent / "scripts" / "tools"
-sys.path.insert(0, str(TOOLS_DIR))
 from _lib_toolcount import tool_map_scope  # noqa: E402
 
 

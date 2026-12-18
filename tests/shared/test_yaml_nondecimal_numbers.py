@@ -19,7 +19,6 @@ import sys
 import pytest
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
 
 import _lib_parse_tree as lpt  # noqa: E402
 from _lib_io import find_misread_scalars, find_nondecimal_numbers  # noqa: E402

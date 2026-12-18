@@ -29,7 +29,6 @@ import re
 import shutil
 import stat
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -40,7 +39,6 @@ _REPO_ROOT = _TESTS_DIR.parent
 # Literal path string on purpose: verify_diff's text_map registers this guard
 # against the generator by scanning for it.
 _INIT_PROJECT = _REPO_ROOT / "scripts/tools/ops/init_project.py"
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
 
 import _init_ci_common  # noqa: E402
 import _init_generate  # noqa: E402

@@ -36,8 +36,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/tools/lint"))
-sys.path.insert(0, str(ROOT / "scripts/tools/ops"))
 import _registry_lib as registry_lib  # noqa: E402
 import check_exporter_capture as cec  # noqa: E402
 

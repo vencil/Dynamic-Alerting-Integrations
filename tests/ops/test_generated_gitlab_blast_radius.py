@@ -48,7 +48,6 @@ _REPO_ROOT = _TESTS_DIR.parent
 _INIT_PROJECT = _REPO_ROOT / "scripts/tools/ops/init_project.py"
 _CONFIG_DIFF = _REPO_ROOT / "scripts/tools/ops/config_diff.py"
 
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(_TESTS_DIR / "ops"))
 
 import _init_generate  # noqa: E402

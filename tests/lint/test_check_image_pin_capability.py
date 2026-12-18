@@ -25,7 +25,6 @@ entry point the workload runs. Each test pins one branch of that contract:
 from __future__ import annotations
 
 import importlib.util
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1297,7 +1296,7 @@ def _verdict(tmp_path, monkeypatch, *, strip=True, render=True):
 # The render path needs helm; where helm is required (CI, a remote session)
 # its absence fails `test_helm_present_when_required` elsewhere, so a skip
 # here is never the only signal.
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="the render path needs helm")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 
 @_needs_helm

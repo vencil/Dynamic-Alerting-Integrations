@@ -2917,7 +2917,7 @@ class TestRoundSixSurvivors:
             f"{len(stray)} 個檔案，例如 {stray[:5]}——`--scope` 在這個模式下"
             f"沒有意義，而 release playbook 指定它當打 tag 前的規則稽核。")
 
-    def test_a_scope_that_narrows_nothing_keeps_the_glob_verdict(self):
+    def test_a_scope_that_narrows_nothing_keeps_the_glob_verdict(self, tmp_path, monkeypatch):
         """⛔ 抑制的前提是「這個 scope 真的比 glob_dir 窄」。
 
         原本只要 `--scope` 是 truthy 就對每條倖存規則蓋上 `scope_narrowed`，
@@ -2925,34 +2925,28 @@ class TestRoundSixSurvivors:
         glob 上真正**全庫層級**的 GLOB-DEAD 完全消失——即使它選到的檔案集合
         與不傳 scope 一模一樣。
         """
-        import tempfile
-        import pathlib
-        tmp = pathlib.Path(tempfile.mkdtemp())
+        tmp = tmp_path
         (tmp / "docs" / "sub").mkdir(parents=True)
         (tmp / "docs" / "a.md").write_text("x\n", encoding="utf-8")
         (tmp / "docs" / "sub" / "b.md").write_text("x\n", encoding="utf-8")
-        old_root = bump_docs.REPO_ROOT
-        try:
-            bump_docs.REPO_ROOT = tmp
-            glob_rule = {
-                "file": "__glob__", "glob_dir": "docs",
-                "glob_pattern": "**/*.md", "desc": "probe",
-                "pattern": r"NEVER-MATCHES-XYZ",
-                "replacement": lambda v: f"x{v}",
-            }
+        monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp)
+        glob_rule = {
+            "file": "__glob__", "glob_dir": "docs",
+            "glob_pattern": "**/*.md", "desc": "probe",
+            "pattern": r"NEVER-MATCHES-XYZ",
+            "replacement": lambda v: f"x{v}",
+        }
 
-            def statuses(scope):
-                rules = bump_docs._scoped_rules([dict(glob_rule)], scope)
-                return {c[0] for c in bump_docs.apply_rules(
-                    rules, "9.9.9", check_only=True)}
+        def statuses(scope):
+            rules = bump_docs._scoped_rules([dict(glob_rule)], scope)
+            return {c[0] for c in bump_docs.apply_rules(
+                rules, "9.9.9", check_only=True)}
 
-            assert "GLOB-DEAD" in statuses(None)
-            assert "GLOB-DEAD" in statuses("docs"), (
-                "一個什麼都沒窄化的 scope 吃掉了真正的 GLOB-DEAD")
-            assert "GLOB-DEAD" not in statuses("docs/sub"), (
-                "真的窄化過的子集不該被拿來判定整條 glob 的健康度")
-        finally:
-            bump_docs.REPO_ROOT = old_root
+        assert "GLOB-DEAD" in statuses(None)
+        assert "GLOB-DEAD" in statuses("docs"), (
+            "一個什麼都沒窄化的 scope 吃掉了真正的 GLOB-DEAD")
+        assert "GLOB-DEAD" not in statuses("docs/sub"), (
+            "真的窄化過的子集不該被拿來判定整條 glob 的健康度")
 
 
 class TestBareCheckAndGlobGroupIntegrity:

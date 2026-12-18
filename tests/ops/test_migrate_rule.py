@@ -31,8 +31,6 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 _TOOLS = _REPO / "scripts" / "tools"
 _SCRIPT = _TOOLS / "ops" / "migrate_rule.py"
-sys.path.insert(0, str(_TOOLS / "ops"))
-sys.path.insert(0, str(_TOOLS))
 
 import _lib_metric_sources  # noqa: E402
 import migrate_rule as mr  # noqa: E402

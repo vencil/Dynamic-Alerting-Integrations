@@ -24,7 +24,6 @@ from pathlib import Path
 import pytest
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "lint"))
 
 import check_portal_asset_shipping as gate  # noqa: E402
 

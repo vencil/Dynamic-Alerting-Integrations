@@ -3,15 +3,12 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 
 import pytest
 import yaml
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools", "ops"))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
 
 from explain_route import (  # noqa: E402
     explain_tenant_routing,

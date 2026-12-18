@@ -24,15 +24,12 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 import validate_config as vc  # noqa: E402
 from _grar_parse import load_tenant_tree  # noqa: E402
 from _grar_render import PLATFORM_ROUTE_COUNT  # noqa: E402

@@ -503,11 +503,11 @@ class TestCSVOutput:
     def test_csv_file_permissions(self, monkeypatch, tmp_path):
         """CSV 檔案權限為 0o600。"""
         out_dir = self._run_observation(monkeypatch, tmp_path, value=50.0)
-        for name in os.listdir(out_dir):
-            if name.endswith(".csv"):
-                path = out_dir / name
-                mode = oct(os.stat(path).st_mode)[-3:]
-                assert mode == "600", f"{name} has mode {mode}, expected 600"
+        csvs = [name for name in os.listdir(out_dir) if name.endswith(".csv")]
+        assert csvs, f"no CSV written to {out_dir}: the mode check checked nothing"
+        for name in csvs:
+            mode = oct(os.stat(out_dir / name).st_mode)[-3:]
+            assert mode == "600", f"{name} has mode {mode}, expected 600"
 
     def test_csv_data_values(self, monkeypatch, tmp_path):
         """CSV 數據值正確反映查詢結果。"""

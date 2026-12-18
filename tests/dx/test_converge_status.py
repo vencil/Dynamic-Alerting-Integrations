@@ -34,14 +34,9 @@ Coverage:
 from __future__ import annotations
 
 import json
-import os
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx",
-))
 import converge_status as cs  # noqa: E402
 
 

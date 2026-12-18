@@ -31,8 +31,6 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 import _grar_parse  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402
 from _grar_parse import load_tenant_tree  # noqa: E402

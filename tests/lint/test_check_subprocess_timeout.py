@@ -46,7 +46,6 @@ from _platform_fs import symlink_or_skip  # noqa: E402
 _TOOLS_DIR = os.path.join(
     os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
 )
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_subprocess_timeout as cst  # noqa: E402
 

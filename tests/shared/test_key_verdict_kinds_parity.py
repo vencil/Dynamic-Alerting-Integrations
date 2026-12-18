@@ -11,14 +11,11 @@ kind 在 `pkg/keyverdict/keyverdict.go` 定義（`Kind<名> = "<值>"`）；
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 
 import _lib_key_verdict  # noqa: E402
 import _lib_tenant_values  # noqa: E402
@@ -102,7 +99,6 @@ def test_the_gate_kinds_are_the_ones_the_go_verdict_names():
                                  FINDINGKIND_GO.read_text(encoding="utf-8"), re.M))
     assert used <= set(registered), used - set(registered)
     assert set(_lib_key_verdict._GATE_KINDS) == {registered[c] for c in used}
-
 
 
 CONFIG_SCHEDULE_GO = (REPO / "components" / "threshold-exporter" / "app" / "pkg" / "config"

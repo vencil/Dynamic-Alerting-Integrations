@@ -65,6 +65,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from _tree import repo_files
+
 from _pysource import parse_py
 from _trivy_contract import NEUTRAL_KEYS, SCAN_FILTER
 
@@ -206,8 +208,6 @@ def test_every_trylocal_image_is_in_the_scan_matrix() -> None:
 # ⛔ helm is REQUIRED here, not optional: a skip would switch the drift guard off
 # while reading as green. A NoVerdict (no helm, a render failure, an empty
 # render) fails the test that asked for it.
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "lint"))
 import _lib_engine  # noqa: E402
 import check_iac_helm as _iac  # noqa: E402
 from check_image_pin_capability import iter_containers  # noqa: E402
@@ -3418,8 +3418,8 @@ def test_scan_exemptions_stay_undeployable() -> None:
     per_tree: dict[str, int] = {}
     for tree in _DEPLOYABLE_TREES:
         n = 0
-        for f in (ROOT / tree).rglob("*"):
-            if not f.is_file() or f.suffix not in (".yaml", ".yml", ".json", ".tpl"):
+        for f in repo_files(".yaml", ".yml", ".json", ".tpl"):
+            if not f.is_relative_to(ROOT / tree):
                 continue
             n += 1
             scanned += 1
@@ -4543,7 +4543,6 @@ def test_swallow_guard_catches_the_multiline_form() -> None:
     assert not _swallowed_label_create(
         'if ! gh label create "$LABEL" --repo "$REPO" \\\n       --force; then\n'
     )
-
 
 
 # A count of findings/CVEs written into prose, in the shapes it takes in English.

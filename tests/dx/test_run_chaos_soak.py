@@ -18,7 +18,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 _TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'dx')
-sys.path.insert(0, _TOOLS_DIR)
 
 import run_chaos_soak as rcs  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402

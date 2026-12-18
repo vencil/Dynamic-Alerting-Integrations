@@ -23,8 +23,6 @@ import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "ops"))
 
 import _grar_render as render  # noqa: E402
 from _grar_routes import (  # noqa: E402

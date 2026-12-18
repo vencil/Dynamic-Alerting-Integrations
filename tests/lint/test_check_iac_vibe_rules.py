@@ -45,7 +45,6 @@ _HAS_PATHSPEC = importlib.util.find_spec("pathspec") is not None
 _TOOLS_DIR = os.path.join(
     os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
 )
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_iac_vibe_rules as iac  # noqa: E402
 import _lint_exemptions  # noqa: E402

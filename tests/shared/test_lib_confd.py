@@ -15,7 +15,6 @@ pytestmark = pytest.mark.usefixtures("judging_run")
 from _platform_fs import require_file_name, require_posix_modes, symlink_or_skip  # noqa: E402
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
 from _lib_confd import (  # noqa: E402
     config_listing,

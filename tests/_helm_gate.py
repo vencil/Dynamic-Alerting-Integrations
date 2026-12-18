@@ -12,12 +12,17 @@ have helm, and there the skip must turn into a failure:
   that is exactly when the skip must not pass for green.
 
 Each guard asks ``helm_required()`` and asserts helm is there when it returns a
-reason.
+reason. A test that only needs helm to run uses ``skip_or_fail_without_helm()``
+(or the ``needs_helm`` fixture in tests/conftest.py, for a mark): it skips where
+a skip is acceptable and fails where it is not, so a bare
+``skipif(shutil.which("helm") is None)`` is never the gate.
 """
 from __future__ import annotations
 
 import os
 import shutil
+
+import pytest
 
 HAS_HELM = shutil.which("helm") is not None
 
@@ -30,3 +35,13 @@ def helm_required() -> str | None:
         return ("CLAUDE_CODE_REMOTE=true (.claude/hooks/session-start.sh installs "
                 "helm; check /tmp/vibe-session-start-hook.ran and rerun it as CLAUDE.md says)")
     return None
+
+
+def skip_or_fail_without_helm() -> None:
+    """Return when helm is on PATH; otherwise skip, or fail where helm is required."""
+    if HAS_HELM:
+        return
+    reason = helm_required()
+    if reason:
+        pytest.fail(f"{reason}: but `helm` is not on PATH")
+    pytest.skip("helm CLI not on PATH")

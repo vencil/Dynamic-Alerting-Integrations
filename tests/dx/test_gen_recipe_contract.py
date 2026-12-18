@@ -10,7 +10,6 @@ contract or target is a caller error (rc 2), not a silent pass.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -20,8 +19,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, _DX)
 
 import gen_recipe_contract as gen  # noqa: E402
 
@@ -178,16 +175,20 @@ def test_the_instances_line_is_placed_after_status_and_refuses_a_malformed_input
 
 def test_op_enum_is_per_recipe():
     # `==` is threshold-only: the governance yamls offer it there and nowhere else.
+    checked = []
     for path in sorted((_REPO / gen.RECIPES_DIR_REL).glob("*.yaml")):
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
         op = doc["params"].get("op")
         if op is None:
             continue
+        checked.append(path.name)
         assert ("==" in op["enum"]) == (doc["recipe"] == "threshold"), path.name
+    assert checked, "no recipe yaml declares params.op: the loop checked nothing"
 
 
 def test_governance_yaml_status_and_enums_match_the_contract():
     c = json.loads((_REPO / gen.CONTRACT_REL).read_text(encoding="utf-8"))
+    assert c["recipes"], "the contract lists no recipe: the loop checked nothing"
     for r in c["recipes"]:
         doc = yaml.safe_load((_REPO / gen.RECIPES_DIR_REL / f"{r['name']}.yaml").read_text(encoding="utf-8"))
         assert doc["status"] == r["status"]

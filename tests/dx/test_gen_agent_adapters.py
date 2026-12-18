@@ -31,13 +31,9 @@ from __future__ import annotations
 import json
 import os
 import re
-import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx",
-))
 import gen_agent_adapters as gaa  # noqa: E402
 import _lib_output as gaa_output  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402

@@ -41,8 +41,6 @@ from _tree import repo_files  # noqa: E402
 
 REPO = HERE.parents[1]
 TOOLS = REPO / "scripts" / "tools"
-if str(TOOLS) not in sys.path:
-    sys.path.insert(0, str(TOOLS))
 
 import _lib_exitcodes  # noqa: E402
 import _lib_prompt  # noqa: E402

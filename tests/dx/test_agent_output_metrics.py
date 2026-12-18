@@ -10,7 +10,6 @@ import sys
 import pytest
 
 DX_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, DX_DIR)
 import agent_output_metrics as aom  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402
 

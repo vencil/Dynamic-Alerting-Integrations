@@ -28,7 +28,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -39,8 +38,6 @@ import yaml
 jsonschema = pytest.importorskip("jsonschema")
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools", "lint"))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
 
 from check_admin_config_schema import (  # noqa: E402
     ADMIN_EXTENSIONS,
@@ -277,7 +274,7 @@ class TestClaimDeclaration:
             for h, c in [("X-Forwarded-Email", "email"), ("X-Forwarded-Groups", "groups"),
                          ("X-Auth-Request-Org", "org"), ("X-R", "region")]]
 
-    @pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+    @pytest.mark.usefixtures("needs_helm")
     def test_same_headers_as_the_chart_renders(self, tmp):
         """The file the check writes injects what the chart's oauth2-proxy
         config injects for the same values (_helpers.tpl)."""

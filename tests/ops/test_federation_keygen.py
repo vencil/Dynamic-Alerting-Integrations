@@ -9,14 +9,11 @@ side cannot silently drift from the Go signer (ADR-020 §Token, #518).
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sys
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _TOOLS_DIR)
 
 import federation_keygen as fk  # noqa: E402
 

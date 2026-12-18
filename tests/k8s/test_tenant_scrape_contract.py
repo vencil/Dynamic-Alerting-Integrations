@@ -29,7 +29,6 @@ _SCRIPT = REPO / "scripts" / "tools" / "lint" / "check_scrape_reachability.py"
 _spec = importlib.util.spec_from_file_location("check_scrape_reachability", _SCRIPT)
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 import _lib_metric_sources  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("da_read_env")

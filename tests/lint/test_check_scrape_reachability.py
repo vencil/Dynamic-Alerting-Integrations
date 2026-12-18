@@ -18,7 +18,6 @@ from __future__ import annotations
 import functools
 import importlib.util
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -1002,8 +1001,7 @@ def test_captures_port(regex, replacement, ok):
 # So the chart face is pinned HERE, by rendering. `helm` exists in CI (the
 # pytest job installs it via azure/setup-helm precisely so these tests stop
 # silently skipping) and in the dev container; locally it skips.
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm binary not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 # The helm-service families' specs: the charts their targets come from.
 _HELM_SERVICE_CHARTS = {"helm/threshold-exporter", "helm/vector", "helm/tenant-api",

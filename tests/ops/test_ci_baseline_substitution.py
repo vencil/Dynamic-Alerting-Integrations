@@ -1467,17 +1467,13 @@ def test_control_the_git_stub_still_injects_behind_a_dash_c_option(
     # an existence probe whose output nobody reads, and it is still asked for
     # `-z`. That red is accepted because the cheapest repair — adding `-z` —
     # genuinely changes the output there, so unlike the `--stat` case it costs
-    # the rule nothing. There is no shape that answers "is this output parsed?";
-    # `_DISPLAY_ONLY_LISTINGS` is where a measured exception goes.
+    # the rule nothing. There is no shape that answers "is this output parsed?",
+    # and the rule has no exemption list.
     ("git ls-files --error-unmatch conf.d/x >/dev/null", True),
-    # ⛔ Command substitution. `blast-radius.yml` USED to write its header
-    # listing as `changed_raw=$(git diff --name-only …)`; the tier-semantics
-    # half of #1419 replaced it with a file-routed `-z` form, so no live line
-    # has this shape today. The row stays because of what happened while it did
-    # exist: blind review removed `\$\(` from the segment splitter and the
-    # module stayed green, since that one live line sat in the verbatim
-    # exemption further down (now empty). The rule would have gone blind to
-    # every FUTURE `x=$(git ls-files …)` while the tree of the day looked fine.
+    # ⛔ Command substitution. No live line has this shape, which is exactly
+    # why these rows exist: without them, removing `\$\(` from the segment
+    # splitter leaves the module green while the rule goes blind to every
+    # future `x=$(git ls-files …)`.
     ("changed_raw=$(git diff -z --name-only a...b)", True),
     ("out=$(git ls-files -z)", True),
 ], ids=["plain", "dash-c", "absolute-path", "if-prefix", "dash-C-and-c",
@@ -3009,19 +3005,6 @@ def _shell_commands(workflow: Path) -> list[str]:
     return out
 
 
-# The display-only exemption is EMPTY, and that is the merged state rather
-# than an oversight. It held one listing — the comment header in
-# blast-radius.yml, whose output was collapsed into a display string and
-# was therefore not required to be NUL-separated. The tier-semantics half
-# of #1419 replaced that statement with one that carries `-z` and routes
-# the bytes through `_printable()`, so the rule below now covers it for
-# real and there is nothing left to exempt.
-# ⛔ Kept as an empty set rather than deleted: two places read the name,
-# and removing it turns a clear refusal into a NameError. A future
-# exemption must arrive with the measurement that justifies it.
-_DISPLAY_ONLY_LISTINGS: set[str] = set()
-
-
 def test_no_path_listing_lets_git_encode_the_paths():
     """⛔ EVERY path listing in the file, exemptions named one by one.
 
@@ -3047,64 +3030,23 @@ def test_no_path_listing_lets_git_encode_the_paths():
         f"broke or the file stopped listing paths; both leave this rule "
         f"asserting nothing")
     for line in listings:
-        if line in _DISPLAY_ONLY_LISTINGS:
-            continue
         assert " -z " in f" {line} ", (
             f"{GUARD_DEFAULTS.name}: without -z git C-quotes non-ASCII names, and "
-            f"every consumer here splits on the raw bytes. If this listing is "
-            f"genuinely display-only, add it to _DISPLAY_ONLY_LISTINGS with the "
-            f"measurement that justifies it — do not widen the rule: {line!r}")
+            f"every consumer here splits on the raw bytes. There is no "
+            f"display-only exemption; do not widen the rule: {line!r}")
         # ⛔ `-z` and `$( )` are mutually exclusive, and this is the half the
         # rule above was missing. `-z` makes git separate paths with NUL; bash
         # DROPS NUL bytes from a command substitution, so a `-z` listing
         # captured that way comes back as every path concatenated into one
         # string. Measured: `printf 'a\0b\0c\0' | $(cat)` yields `abc`.
-        # ⚠️ This is not hypothetical politeness. The sibling exemption's
-        # failure message tells a maintainer to check whether the replacement
-        # "carries -z" and to delete the exemption if it does. Following that
-        # literally — adding `-z` to the variable-capture form and deleting
-        # the exemption — measured green: the listing was silently broken
-        # and nothing in the module noticed, because nothing reads the runtime
-        # value. A repair recipe the guard cannot check is a hole with an
-        # instruction attached, so the missing half is asserted here rather
-        # than added to the prose.
+        # Nothing else in the module reads the runtime value, so "add -z" alone
+        # would leave the listing silently broken and the suite green.
         assert not re.search(r"=\s*\$\(\s*(?:\S*/)?git\b", line), (
             f"{GUARD_DEFAULTS.name}: this listing passes `-z` and captures the "
             f"result with `$( )`. Bash drops NUL bytes from a command "
             f"substitution, so every path arrives concatenated into one "
             f"string. Route it through a file instead — `git diff -z … > "
             f'"$f"` then read `$f`: {line!r}')
-
-
-def test_control_the_display_only_exemption_is_not_stale():
-    """An exemption pointing at a line nobody writes any more is a hole.
-
-    ⛔ The message below says DELETE rather than update, deliberately. The
-    obvious reading of "no longer exists verbatim" is "re-point the literal",
-    and on the merged tree that is the wrong move — measured: it parks a line
-    that now carries `-z` into an exemption slot and leaves this file asserting
-    two things that stopped being true. A failure message that names the
-    cheaper-but-worse repair is how a guard gets disarmed by someone doing what
-    it told them.
-    """
-    live = set(_shell_commands(GUARD_DEFAULTS))
-    assert _DISPLAY_ONLY_LISTINGS <= live, (
-        f"exempted listing(s) no longer exist verbatim: "
-        f"{sorted(_DISPLAY_ONLY_LISTINGS - live)}.\n"
-        f"⛔ Do NOT re-point the literal at whatever replaced them. Check "
-        f"whether the replacement now carries `-z` AND routes the output "
-        f"through a FILE; if both, EMPTY the set — "
-        f"`_DISPLAY_ONLY_LISTINGS: set[str] = set()` — and delete the "
-        f"paragraph above it, so the rule covers that line for real. "
-        f"⚠️ EMPTY, not delete the name: the constant is read by this test and "
-        f"by the rule below, and removing it raises `NameError` in both. "
-        f"Emptying is also the form that was actually measured on the merged "
-        f"tree. Re-pointing keeps a compliant listing exempt and leaves the "
-        f"stated rationale false.\n"
-        f"⚠️ `-z` with a `$( )` capture is NOT the fixed shape — bash drops "
-        f"NUL, so the paths come back concatenated. The sibling rule "
-        f"`test_no_path_listing_lets_git_encode_the_paths` now refuses that "
-        f"combination, so you cannot reach a green suite through it.")
 
 
 @pytest.mark.parametrize("line, expected", [

@@ -6,13 +6,9 @@ no real Prometheus is contacted.
 from __future__ import annotations
 
 import json
-import os
-import sys
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'ops')
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_alert as ca  # noqa: E402
 from _lib_exitcodes import CallerError, emit_result, exit_on_crash  # noqa: E402

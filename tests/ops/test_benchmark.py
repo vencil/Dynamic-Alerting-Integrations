@@ -29,7 +29,7 @@ pytest.importorskip(
            "skipping perf baselines (run `pip install pytest-benchmark`)",
 )
 
-pytestmark = [pytest.mark.benchmark, pytest.mark.slow]
+pytestmark = pytest.mark.slow
 
 from factories import make_receiver, make_tenant_yaml, write_yaml
 

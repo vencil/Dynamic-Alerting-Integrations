@@ -15,7 +15,6 @@ its own pod, behind oauth2-proxy's "/" upstream. This guards, on the render:
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -24,7 +23,7 @@ import yaml
 from _render_baseline import baseline_args
 
 _CHART = "helm/tenant-api"
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 #: Directives that hand a request to something else, and the njs module.
 _FORWARDING = re.compile(r"\b(?:proxy|fastcgi|uwsgi|scgi|grpc|memcached)_pass\b|\bjs_\w+|\bload_module\b|\bperl\b")

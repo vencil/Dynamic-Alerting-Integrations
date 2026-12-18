@@ -131,8 +131,6 @@ def test_one_carrier_is_no_finding(tmp_path, where):
 
 # ── which spelling is the carrier: the generator's answer is da-guard's ──
 
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_parse import load_tenant_tree  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
 

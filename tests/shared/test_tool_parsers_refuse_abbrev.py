@@ -50,7 +50,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(TOOLS))
 
 import test_raw_write_sinks_are_listed as _sinks  # noqa: E402  (population)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402

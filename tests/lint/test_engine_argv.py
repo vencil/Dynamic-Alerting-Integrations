@@ -26,9 +26,6 @@ from pathlib import Path
 
 import pytest
 
-_TOOLS = Path(__file__).resolve().parents[2] / "scripts" / "tools"
-sys.path.insert(0, str(_TOOLS / "lint"))
-sys.path.insert(0, str(_TOOLS))
 
 import _lib_engine  # noqa: E402
 import check_iac_helm as helm  # noqa: E402

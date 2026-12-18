@@ -594,7 +594,8 @@ def _helm_package(tmp, chart_yaml: str, values: str = "replicas: 1\n") -> bytes:
     return tgz.read_bytes()
 
 
-@pytest.mark.skipif(HELM is None or os.name == "nt", reason="needs helm on PATH")
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX helm")
+@pytest.mark.usefixtures("needs_helm")
 def test_with_real_helm_formatting_is_not_content_but_metadata_is(monkeypatch, tmp_path):
     """helm, not a YAML library, says what Chart.yaml means: a comment and a
     reordered, re-quoted file package to the same chart; a changed field does not."""

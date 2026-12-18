@@ -10,9 +10,6 @@ import sys
 
 import pytest
 
-_OPS = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops"))
-if _OPS not in sys.path:
-    sys.path.insert(0, _OPS)
 
 import _observed_map_lib as L  # noqa: E402
 

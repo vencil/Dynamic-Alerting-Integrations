@@ -5,12 +5,10 @@ PR-description bypass was removed without moving to lint-exemptions.toml.
 """
 from __future__ import annotations
 
-import os
 import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"))
 
 import check_bat_ascii_purity as bat  # noqa: E402
 

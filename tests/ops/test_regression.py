@@ -7,10 +7,7 @@
 
 import os
 
-import pytest
 import yaml
-
-pytestmark = pytest.mark.regression
 
 from factories import (
     make_receiver, make_routing_config, make_tenant_yaml,

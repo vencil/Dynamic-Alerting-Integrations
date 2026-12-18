@@ -22,8 +22,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _LINT_DIR = REPO_ROOT / "scripts" / "tools" / "lint"
-if str(_LINT_DIR) not in sys.path:
-    sys.path.insert(0, str(_LINT_DIR))
 
 import check_devcontainer_dep_parity as mod  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)

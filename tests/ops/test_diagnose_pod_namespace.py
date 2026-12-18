@@ -17,15 +17,10 @@ deploy/mariadb。看到的非 Running 狀態不因別的 namespace 沒 Pod 而�
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from unittest import mock
 
 import pytest
 
-_TOOLS = Path(__file__).resolve().parents[2] / "scripts" / "tools"
-sys.path.insert(0, str(_TOOLS))
-sys.path.insert(0, str(_TOOLS / "ops"))
 import diagnose  # noqa: E402
 
 PROM = "http://prom:9090"

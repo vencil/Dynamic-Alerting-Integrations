@@ -39,7 +39,6 @@ from _go_build import go_build_argv  # noqa: E402  #3425: 建置旗標的單一�
 pytestmark = pytest.mark.usefixtures("da_guard_env")
 
 _PROFILE_CPU = 55.0
-_DEFAULT_CPU = 80.0
 
 # (the tenant's `_profile:` as written, the profile name the exporter reads)
 _REFS = [

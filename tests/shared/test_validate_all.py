@@ -711,7 +711,9 @@ class TestCheckInputs:
         cfg = (va.REPO_ROOT / ".pre-commit-config.yaml").read_text(
             encoding="utf-8")
         scripts = {n: s for n, s, _, _ in TOOLS}
-        for name, filters in va._check_inputs().items():
+        inputs = va._check_inputs()
+        assert any(inputs.values()), "no check names a hook: the loop checked nothing"
+        for name, filters in inputs.items():
             for f in filters:
                 block = cfg[cfg.index(f"- id: {f.hook}\n"):]
                 block = block[:block.find("\n      - id:") % (len(block) + 1)]

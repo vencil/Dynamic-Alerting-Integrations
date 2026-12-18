@@ -59,6 +59,7 @@ tools/portal/entries/mount-tool.jsx, which every tool's entry calls.
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import posixpath
@@ -228,12 +229,24 @@ def csp_inventory(files: list[tuple[str, str]]) -> list[str]:
     return out
 
 
+@functools.cache
+def _text_files() -> "tuple[tuple[str, str], ...]":
+    return tuple((p.relative_to(_REPO).as_posix(), p.read_text(encoding="utf-8", errors="replace"))
+                 for p in repo_files() if p.suffix.lower() not in _BINARY and p != _SELF)
+
+
 def test_no_csp_is_declared_where_this_guard_does_not_read() -> None:
-    files = [(p.relative_to(_REPO).as_posix(), p.read_text(encoding="utf-8", errors="replace"))
-             for p in repo_files() if p.suffix.lower() not in _BINARY and p != _SELF]
-    bad = csp_inventory(files)
+    bad = csp_inventory(list(_text_files()))
     assert not bad, ("Content-Security-Policy named where this guard does not read it "
                      "(add the config to _nginx_conf, or exempt it with a reason):\n  " + "\n  ".join(bad))
+
+
+def test_every_csp_mention_exemption_still_exempts_a_file() -> None:
+    """An exemption that matches no file naming the header is stale: it only
+    widens what a future file may get past the inventory above."""
+    naming = [rel for rel, text in _text_files() if "content-security-policy" in text.lower()]
+    stale = [why for test, why in _CSP_MENTION_EXEMPT if not any(test(rel) for rel in naming)]
+    assert not stale, f"_CSP_MENTION_EXEMPT entries that exempt nothing (delete them): {stale}"
 
 
 # --------------------------------------------------------------------------

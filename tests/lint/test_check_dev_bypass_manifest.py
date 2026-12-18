@@ -6,14 +6,9 @@ helm/k8s manifests, allows comment mentions, and ignores other dirs.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_dev_bypass_manifest as guard  # noqa: E402
 
@@ -52,8 +47,6 @@ def test_flags_preview_env_var_in_a_chart(tmp_path: Path):
 def test_flags_flag_form_in_k8s_manifest(tmp_path: Path):
     _write(tmp_path, "k8s/99-custom/deploy.yaml", "args: [--dev-bypass-auth]\n")
     assert len(guard.find_violations(tmp_path)) == 1
-
-
 
 
 def test_clean_manifest_passes(tmp_path: Path):

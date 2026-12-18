@@ -16,7 +16,6 @@ This test guards the Helm surface of that:
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -40,8 +39,7 @@ _CHART = "helm/tenant-api"
 _VALUES = "helm/tenant-api/values.yaml"
 _DEPLOYMENT = "helm/tenant-api/templates/deployment.yaml"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 
 @pytest.fixture(scope="session")

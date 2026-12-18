@@ -43,7 +43,6 @@ _EXAMPLE_PROFILES = (REPO / "components" / "threshold-exporter" / "config"
                      / "conf.d" / "examples" / "_routing_profiles.yaml")
 _SCHEMAS = REPO / "docs" / "schemas"
 
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "lint"))
 import check_confd_schema as ccs  # noqa: E402
 
 _T = "demo-apac"

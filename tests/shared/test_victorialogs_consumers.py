@@ -43,7 +43,6 @@ import base64
 import http.server
 import os
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -64,7 +63,7 @@ GRAFANA_PLUGIN = "victoriametrics-logs-datasource"
 SECRET = "vl-consumer-secret"
 PASSWORD = "0123456789abcdef"
 
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 
 def _load(path: Path) -> dict:
@@ -449,9 +448,8 @@ def test_without_a_secret_no_credential_is_rendered(chart: str, sets: list[str])
             assert "local VL_AUTH_FILE = nil" in data["revoked_check.lua"]
 
 
+@pytest.mark.usefixtures("needs_helm")
 def test_gateway_refuses_a_secret_outside_victorialogs_mode() -> None:
-    if shutil.which("helm") is None:
-        pytest.skip("helm CLI not on PATH")
     out = subprocess.run(["helm", "template", "t", str(HELM / "federation-gateway"),
                           "--set", f"victorialogs.auth.existingSecret={SECRET}"],
                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)

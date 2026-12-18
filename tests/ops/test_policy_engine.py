@@ -17,8 +17,6 @@ import subprocess
 import sys
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools"))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops"))
 
 import policy_engine as pe
 from _lib_exitcodes import CallerError, emit_result  # noqa: E402  (#3216: in-process main() → exit status)
@@ -1389,6 +1387,7 @@ class TestDocsPolicyExample:
         import yaml
         raw = yaml.safe_load(_docs_policy_block(path))["_policies"]
         known = {f.name for f in dataclasses.fields(pe.PolicyRule)}
+        assert raw, f"{path}: the documented _policies block is empty"
         for rule in raw:
             assert set(rule) <= known, f"{rule.get('name')}: {sorted(set(rule) - known)}"
             # The default `required` must never stand in for a forgotten operator.

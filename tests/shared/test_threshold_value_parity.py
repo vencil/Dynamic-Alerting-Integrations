@@ -34,14 +34,10 @@ import json
 import math
 import os
 import re
-import sys
 
 import pytest
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts", "tools", "ops"))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts", "tools", "lint"))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts", "tools"))
 
 import _lib_parse_tree  # noqa: E402
 import _lib_validation  # noqa: E402

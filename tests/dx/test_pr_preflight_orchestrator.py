@@ -3,15 +3,12 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 import subprocess as _subprocess
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'dx')
-sys.path.insert(0, _TOOLS_DIR)
 
 import pr_preflight as pp  # noqa: E402
 from _preflight_checks import stub_checks  # noqa: E402

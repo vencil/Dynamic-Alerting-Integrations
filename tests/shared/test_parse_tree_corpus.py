@@ -65,8 +65,6 @@ from pathlib import Path
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(Path(__file__).parent))
 from test_merge_key_policy_corpus import _encode, row_id  # noqa: E402
 
@@ -668,7 +666,6 @@ def test_merge_key_histogram_is_pinned() -> None:
 def test_oracle_cap_fails_loudly(monkeypatch) -> None:
     monkeypatch.setattr(sys.modules[__name__], "_ORACLE_NODES", 3)
     assert any("cap" in p for p in _oracle_problems("a: [1, 2, 3, 4]\n"))
-
 
 
 # Files only PyYAML refuses (corpus category `pyyaml_only`), as a tenant file

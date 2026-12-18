@@ -27,8 +27,6 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "tools" / "dx" / "generate_byo_rulepack_table.py"
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "dx"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 
 import generate_byo_rulepack_table as gen  # noqa: E402
 
@@ -87,7 +85,9 @@ def test_projected_packs_match_counted_packs():
 
 
 def test_every_mounted_pack_has_files():
-    for key, cm_name, files in gen.read_projected_packs():
+    packs = gen.read_projected_packs()
+    assert packs, "no projected pack was read: the loop checked nothing"
+    for key, cm_name, files in packs:
         assert files, f"{cm_name} projects no items[] — the Contents column would be empty"
         assert cm_name == f"prometheus-rules-{key}"
 

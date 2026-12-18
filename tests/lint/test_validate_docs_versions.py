@@ -44,14 +44,10 @@ _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "validate_docs_versions.py"
 # The script imports `from _version_patterns import ...` — add the lint
 # dir to sys.path so the import resolves when we exec via importlib.
 _LINT_DIR = str(REPO_ROOT / "scripts" / "tools" / "lint")
-if _LINT_DIR not in sys.path:
-    sys.path.insert(0, _LINT_DIR)
 
 # #1511: the tool-file predicate is shared with both writers now; see
 # tests/shared/test_lib_toolcount.py for the synthetic-tree assertions.
 _TOOLS_DIR = str(REPO_ROOT / "scripts" / "tools")
-if _TOOLS_DIR not in sys.path:
-    sys.path.insert(0, _TOOLS_DIR)
 
 import _lib_toolcount as _toolcount  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)

@@ -12,12 +12,9 @@ kind 在 `pkg/config/key_check.go` 定義（`// Key check kinds.` 常數區塊�
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 
 import _lib_tenant_values as tv  # noqa: E402
 from _grar_merge import FINDING_KINDS  # noqa: E402

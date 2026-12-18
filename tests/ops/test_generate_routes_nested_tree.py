@@ -45,8 +45,6 @@ REPO = Path(__file__).resolve().parents[2]
 _GAR = REPO / "scripts" / "tools" / "ops" / "generate_alertmanager_routes.py"
 _LINT = REPO / "scripts" / "tools" / "lint" / "check_routing_profiles.py"
 _VC = REPO / "scripts" / "tools" / "ops" / "validate_config.py"
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_merge import chain_levels, level_contains  # noqa: E402
 from _grar_parse import load_tenant_tree  # noqa: E402
 

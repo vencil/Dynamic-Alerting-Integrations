@@ -12,8 +12,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts/tools/dx"))
-sys.path.insert(0, str(ROOT / "scripts/tools"))
 import squash_merge as sm  # noqa: E402
 
 TRAILERS_A = ("Refs: #10\n"

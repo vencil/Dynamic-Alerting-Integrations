@@ -98,20 +98,16 @@ class TestDetectLang:
             importlib.reload(config_history)
             assert config_history.detect_cli_lang() == 'zh'
 
-    def test_lc_all_second_priority(self):
+    def test_lc_all_second_priority(self, monkeypatch):
         """LC_ALL 在 DA_LANG 不存在時檢查。"""
         with patch.dict(os.environ, {'DA_LANG': '', 'LC_ALL': 'zh_TW', 'LANG': 'en_US.UTF-8'},
                         clear=False):
             # 直接呼叫函式避免模組層級的副作用
             import config_history
-            orig_lang = config_history._LANG
-            try:
-                config_history._LANG = config_history.detect_cli_lang()
-                # DA_LANG 空字串視同未設 → LC_ALL=zh_TW 應勝出（斷具體值，
-                # 非恆真的 membership；CodeRabbit PR#1126 outside-diff）
-                assert config_history.detect_cli_lang() == 'zh'
-            finally:
-                config_history._LANG = orig_lang
+            monkeypatch.setattr(config_history, '_LANG', config_history.detect_cli_lang())
+            # DA_LANG 空字串視同未設 → LC_ALL=zh_TW 應勝出（斷具體值，
+            # 非恆真的 membership；CodeRabbit PR#1126 outside-diff）
+            assert config_history.detect_cli_lang() == 'zh'
 
     def test_lang_fallback(self):
         """環境變數都不存在時預設英文。"""

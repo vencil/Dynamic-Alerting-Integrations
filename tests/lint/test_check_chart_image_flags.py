@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -23,8 +22,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 # to the gate onto this module.
 _GATE = _REPO_ROOT / "scripts/tools/lint/check_chart_image_flags.py"
 
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools"))
 
 import check_chart_image_flags as gate  # noqa: E402
 
@@ -192,7 +189,7 @@ def test_the_gate_reads_the_flags_the_exporter_actually_has(tmp_path: Path) -> N
     assert gate.registered_flags(texts) == actual
 
 
-@pytest.mark.skipif(shutil.which("helm") is None, reason="needs helm")
+@pytest.mark.usefixtures("needs_helm")
 def test_the_default_render_of_this_chart_passes_the_decode_flag(da_crdecode_env) -> None:
     """The input the cases above stand in for: this chart's default render
     runs the exporter container with -config-decode-dir."""

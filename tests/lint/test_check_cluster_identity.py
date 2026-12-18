@@ -39,8 +39,6 @@ from pathlib import Path
 import pytest
 
 _TOOLS = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools")
-sys.path.insert(0, os.path.join(_TOOLS, "lint"))
-sys.path.insert(0, _TOOLS)
 
 import _lib_consumer_read  # noqa: E402
 import check_cluster_identity as cid  # noqa: E402

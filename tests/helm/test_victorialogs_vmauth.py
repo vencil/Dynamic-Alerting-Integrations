@@ -23,7 +23,6 @@ the chart cannot change that behaviour, only the config these tests pin.
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -32,7 +31,7 @@ import pytest
 import yaml
 
 CHART = Path(__file__).resolve().parents[2] / "helm" / "victorialogs"
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.usefixtures("needs_helm")
 
 TWO_CONSUMERS = ('auth.consumers=[{"name":"vector","paths":["/insert/.*"],'
                  '"from":{"namespace":"vector"}},'
@@ -276,7 +275,6 @@ def test_render_baseline_names_a_secret_per_consumer_and_nothing_else() -> None:
     assert sorted(baseline["existingSecrets"]) == sorted(names), (
         "the baseline names a Secret for exactly the registry's consumers")
     assert all(baseline["existingSecrets"].values()), "every baseline Secret name is non-empty"
-
 
 
 def test_upgrade_checks_named_secrets_exist_before_recreating_the_pod() -> None:

@@ -19,14 +19,11 @@ Pinned contracts
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_rulepack_sync as sync  # noqa: E402
 

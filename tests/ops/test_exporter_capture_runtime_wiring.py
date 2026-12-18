@@ -60,8 +60,6 @@ SSOT = ROOT / ".github/required-checks.yaml"
 BASH = shutil.which("bash")
 _SCRIPT_NAME = SCRIPT.name
 
-sys.path.insert(0, str(ROOT / "scripts/tools/lint"))
-sys.path.insert(0, str(ROOT / "scripts/tools/ops"))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "scripts/ops"))
 import _registry_lib as registry_lib  # noqa: E402

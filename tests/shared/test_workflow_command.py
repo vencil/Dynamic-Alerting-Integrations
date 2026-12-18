@@ -27,7 +27,6 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
 from _tree import repo_files  # noqa: E402
 import _lib_compat  # noqa: E402

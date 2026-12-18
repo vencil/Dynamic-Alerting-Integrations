@@ -734,10 +734,7 @@ def test_a_symlinked_module_matches_its_measured_target(tmp_path: Path) -> None:
     """
     repo = _fixture(tmp_path, {"scripts/tools/ops/real.py": _TOOL_SRC}, coverage_map={})
     link = repo / "scripts" / "tools" / "ops" / "link.py"
-    try:
-        symlink_or_skip(repo / "scripts" / "tools" / "ops" / "real.py", link)
-    except (OSError, NotImplementedError) as exc:       # Windows 無權限時
-        pytest.skip(f"建不了 symlink：{exc}")
+    symlink_or_skip(repo / "scripts" / "tools" / "ops" / "real.py", link)
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True, timeout=60)
     subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t",
                     "commit", "-qm", "link"], cwd=repo, check=True, timeout=60)

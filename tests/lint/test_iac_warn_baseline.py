@@ -18,9 +18,6 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_TOOLS_DIR = str(REPO_ROOT / "scripts" / "tools" / "lint")
-sys.path.insert(0, _TOOLS_DIR)
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 
 import _iac_warn_baseline as wb  # noqa: E402
 import check_iac_vibe_rules as iac  # noqa: E402

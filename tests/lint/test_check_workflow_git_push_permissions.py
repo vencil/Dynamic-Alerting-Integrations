@@ -7,17 +7,12 @@ This lint makes that class of bug loud instead of silent.
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_workflow_git_push_permissions as guard  # noqa: E402
 

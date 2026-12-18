@@ -14,7 +14,6 @@ Two layers, mirroring test_image_tag_derivation.py (#682):
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -24,8 +23,7 @@ from _render_baseline import baseline_args
 _CHART = "helm/tenant-api"
 _TEMPLATE = "helm/tenant-api/templates/deployment.yaml"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 _GUARD_RE = re.compile(r"if\s+gt\s+\(int\s+\.Values\.replicaCount\)\s+1")
 _FAIL_RE = re.compile(r"\bfail\b")

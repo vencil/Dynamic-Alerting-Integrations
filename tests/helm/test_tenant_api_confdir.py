@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -35,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import render_base_file  # noqa: E402
 _BASELINE = render_base_file("tenant-api")
 _TOMBSTONE = "hostPath"
-pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.usefixtures("needs_helm")
 
 
 def _render(*args: str) -> subprocess.CompletedProcess:

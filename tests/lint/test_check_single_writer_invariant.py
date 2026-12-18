@@ -16,14 +16,9 @@ tenant-api's only deployment source, so the raw-Deployment checks went with it.
 """
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_single_writer_invariant as lint  # noqa: E402
 

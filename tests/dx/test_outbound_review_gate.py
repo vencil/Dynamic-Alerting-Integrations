@@ -27,7 +27,6 @@ stays green.
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,7 +36,6 @@ OUTBOUND_HEADING_MARK = "出站"
 # Minimum content of the outbound section: the approval list and the fallback.
 OUTBOUND_MUST_CONTAIN = ("已核准的 provider", "改用內部 reviewer")
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
 from check_doc_links import _gfm_anchor  # noqa: E402  (same slugger the link lint uses)
 
 _LINK = re.compile(r"\[[^\]]*\]\(([^)#\s]+)#([^)\s]+)\)")

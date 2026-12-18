@@ -1948,7 +1948,7 @@ def test_mirror_page_list_covers_every_page_that_declares_a_mirror() -> None:
     """
     discovered = {
         path.relative_to(_REPO_ROOT).as_posix()
-        for path in (_REPO_ROOT / "docs").rglob("*.md")
+        for path in repo_files(".md") if path.is_relative_to(_REPO_ROOT / "docs")
         if _MIRROR_MARKER.search(_prose_outside_fences(
             path.read_text(encoding="utf-8", errors="replace")))
     }
@@ -6962,7 +6962,7 @@ def _da_guard_binary() -> str | None:
     return path if path and Path(path).is_file() else None
 
 
-@pytest.mark.skipif(_HELM is None, reason="helm not on PATH")
+@pytest.mark.usefixtures("needs_helm")
 def test_the_helm_apply_inputs_render_a_chart_that_mounts_the_shards(
     generated, tmp_path,
 ) -> None:
@@ -7052,7 +7052,7 @@ def test_the_too_old_check_matches_what_an_old_dispatcher_prints(
         assert runs and all("DA_LANG=en" in ln for ln in runs), (gen, runs)
 
 
-@pytest.mark.skipif(_HELM is None, reason="helm not on PATH")
+@pytest.mark.usefixtures("needs_helm")
 @pytest.mark.skipif(shutil.which("sh") is None, reason="no sh")
 @pytest.mark.parametrize("chart_ref,mounts", [
     ("HEAD", True),

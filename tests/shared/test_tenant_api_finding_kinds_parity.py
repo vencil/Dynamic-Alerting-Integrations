@@ -11,12 +11,9 @@ tenant-api 的 log 只記產生器 finding 的 kind 與數量，而 kind 也是�
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 
 from _grar_merge import FINDING_KINDS  # noqa: E402
 

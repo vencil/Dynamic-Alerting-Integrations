@@ -22,6 +22,13 @@ import pytest
 import lint_tool_consistency as ltc
 
 
+@pytest.fixture
+def project_root(monkeypatch, tmp_path):
+    """`tmp_path`, mounted as the tool's PROJECT_ROOT."""
+    monkeypatch.setattr(ltc, "PROJECT_ROOT", tmp_path)
+    return tmp_path
+
+
 # ---------------------------------------------------------------------------
 # parse_registry
 # ---------------------------------------------------------------------------
@@ -114,8 +121,8 @@ class TestCheckJsxFrontmatter:
         jsx_dir.mkdir(parents=True, exist_ok=True)
         (jsx_dir / name).write_text(text, encoding="utf-8")
 
-    def test_a_tool_without_related_anywhere_passes(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_a_tool_without_related_anywhere_passes(self, project_root):
+        tmp_path = project_root
         self._jsx(tmp_path, "a.jsx", "---\ntitle: A\nversion: v1\n---\ncontent")
         errors, warnings = [], []
         ltc.check_jsx_frontmatter(
@@ -125,12 +132,12 @@ class TestCheckJsxFrontmatter:
     @pytest.mark.parametrize("line", [
         "related: ['b']", "related: []", "related:", "related : [b]",
         '"related": [b]', "'related': [b]", "  related: [b]"])
-    def test_related_in_frontmatter_is_an_error(self, patch_repo_root, line):
+    def test_related_in_frontmatter_is_an_error(self, project_root, line):
         """#4449: the portal build strips the frontmatter and nothing reads
         `related`, so a copy of it is drift waiting to happen — in any
         spelling YAML reads as that key, even empty, even when every key it
         names is a tool."""
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        tmp_path = project_root
         self._jsx(tmp_path, "a.jsx", f"---\ntitle: A\n{line}\n---\ncontent")
         self._jsx(tmp_path, "b.jsx", "---\ntitle: B\n---\ncontent")
         tools = [{"key": "a", "file": "tools/portal/src/interactive/tools/a.jsx"},
@@ -140,8 +147,8 @@ class TestCheckJsxFrontmatter:
         assert len(errors) == 1, errors
         assert "'a'" in errors[0] and "related" in errors[0] and "#4449" in errors[0]
 
-    def test_a_related_word_outside_the_frontmatter_is_not_flagged(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_a_related_word_outside_the_frontmatter_is_not_flagged(self, project_root):
+        tmp_path = project_root
         self._jsx(tmp_path, "a.jsx",
                   "---\ntitle: A\n---\nconst g = { related: ['x'] };\nrelated: 1\n")
         errors, warnings = [], []
@@ -149,16 +156,15 @@ class TestCheckJsxFrontmatter:
             [{"key": "a", "file": "tools/portal/src/interactive/tools/a.jsx"}], errors, warnings)
         assert errors == []
 
-    def test_missing_jsx_file(self, patch_repo_root):
-        patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_missing_jsx_file(self, project_root):
         tools = [{"key": "ghost", "file": "tools/portal/src/interactive/tools/ghost.jsx"}]
         errors, warnings = [], []
         ltc.check_jsx_frontmatter(tools, errors, warnings)
         assert len(errors) == 1
         assert "not found" in errors[0]
 
-    def test_no_frontmatter(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_no_frontmatter(self, project_root):
+        tmp_path = project_root
         self._jsx(tmp_path, "tool-a.jsx", "// no frontmatter\ncontent")
         tools = [{"key": "tool-a", "file": "tools/portal/src/interactive/tools/tool-a.jsx"}]
         errors, warnings = [], []
@@ -218,8 +224,8 @@ def test_the_real_registry_and_portal_carry_no_related() -> None:
 # check_appears_in
 # ---------------------------------------------------------------------------
 class TestCheckAppearsIn:
-    def test_link_found(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_link_found(self, project_root):
+        tmp_path = project_root
         md_dir = tmp_path / "docs"
         md_dir.mkdir()
         (md_dir / "guide.md").write_text(
@@ -231,8 +237,8 @@ class TestCheckAppearsIn:
         ltc.check_appears_in(tools, errors, warnings)
         assert len(errors) == 0
 
-    def test_link_missing(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_link_missing(self, project_root):
+        tmp_path = project_root
         md_dir = tmp_path / "docs"
         md_dir.mkdir()
         (md_dir / "guide.md").write_text("No links here.", encoding="utf-8")
@@ -251,8 +257,8 @@ class TestCheckAppearsIn:
 
     # ── unique edge case (merged from _extended) ────────────────────────
 
-    def test_nonexistent_md(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_nonexistent_md(self, project_root):
+        tmp_path = project_root
         tools = [{"key": "tool-a",
                   "file": "tools/portal/src/interactive/tools/tool-a.jsx",
                   "appears_in": ["docs/nonexistent.md"]}]
@@ -276,8 +282,8 @@ FLOW_META = {
 
 
 class TestCheckFlowComponents:
-    def test_valid_flow(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_valid_flow(self, project_root):
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         (assets / "flows.json").write_text(json.dumps({
@@ -290,10 +296,10 @@ class TestCheckFlowComponents:
         ltc.check_flow_components(tools, errors, warnings)
         assert len(errors) == 0
 
-    def test_step_carrying_component_is_error(self, patch_repo_root):
+    def test_step_carrying_component_is_error(self, project_root):
         # The loader reads the key from `tool`; a `component` path in the
         # repo's flows.json is a second copy of it (W3.1 #4783).
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         (assets / "flows.json").write_text(json.dumps({
@@ -307,8 +313,8 @@ class TestCheckFlowComponents:
         assert len(errors) == 1
         assert "remove 'component'" in errors[0]
 
-    def test_unknown_tool_in_flow(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_unknown_tool_in_flow(self, project_root):
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         import json
@@ -322,8 +328,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components(tools, errors, warnings)
         assert any("nonexistent" in e for e in errors)
 
-    def test_missing_flows_json(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_missing_flows_json(self, project_root):
+        tmp_path = project_root
         tools = [{"key": "wizard"}]
         errors, warnings = [], []
         ltc.check_flow_components(tools, errors, warnings)
@@ -331,8 +337,8 @@ class TestCheckFlowComponents:
 
     # ── unique edge cases (merged from _extended) ───────────────────────
 
-    def test_empty_flows(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_empty_flows(self, project_root):
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         (assets / "flows.json").write_text('{"flows": {}}',
@@ -344,8 +350,8 @@ class TestCheckFlowComponents:
         assert len(warnings) == 1
         assert "no flows" in warnings[0]
 
-    def test_flow_missing_title(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_flow_missing_title(self, project_root):
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         flows = {"flows": {"onboard": {"steps": [
@@ -359,8 +365,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components(tools, errors, warnings)
         assert any("title" in w for w in warnings)
 
-    def test_flow_empty_steps(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_flow_empty_steps(self, project_root):
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         flows = {"flows": {"empty-flow": {"steps": []}}}
@@ -372,8 +378,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components(tools, errors, warnings)
         assert any("no steps" in w for w in warnings)
 
-    def test_flow_bad_json(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_flow_bad_json(self, project_root):
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         (assets / "flows.json").write_text("{bad json", encoding="utf-8")
@@ -394,8 +400,8 @@ class TestCheckFlowComponents:
             json.dumps({"flows": {"onboard": flow}}), encoding="utf-8"
         )
 
-    def test_flow_level_title_lang_hole_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_flow_level_title_lang_hole_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {
             "title": {"en": "Onboarding"},  # zh missing
             "desc": FLOW_META["desc"],
@@ -405,8 +411,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("title.zh missing" in e for e in errors)
 
-    def test_flow_level_missing_desc_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_flow_level_missing_desc_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {
             "title": FLOW_META["title"],
             "steps": [{"tool": "wizard"}],
@@ -415,15 +421,15 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("missing 'desc'" in e for e in errors)
 
-    def test_step_missing_tool_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_step_missing_tool_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [{}]})
         errors, warnings = [], []
         ltc.check_flow_components([], errors, warnings)
         assert any("missing 'tool'" in e for e in errors)
 
-    def test_step_title_lang_hole_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_step_title_lang_hole_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard", "title": {"en": "Step 1"},
              "hint": {"en": "Do", "zh": "做"}}
@@ -432,8 +438,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("title.zh missing" in e for e in errors)
 
-    def test_step_hint_lang_hole_is_warning(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_step_hint_lang_hole_is_warning(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard", "title": {"en": "Step 1", "zh": "步驟一"},
              "hint": {"en": "Do"}}
@@ -443,8 +449,8 @@ class TestCheckFlowComponents:
         assert any("hint.zh missing" in w for w in warnings)
         assert not any("hint.zh" in e for e in errors)
 
-    def test_condition_not_object_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_condition_not_object_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard", "condition": "role=platform"}
         ]})
@@ -452,8 +458,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("'condition' must be an object" in e for e in errors)
 
-    def test_condition_value_not_array_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_condition_value_not_array_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard", "condition": {"role": "platform"}}
         ]})
@@ -461,8 +467,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("condition['role'] must be an array" in e for e in errors)
 
-    def test_validation_required_state_not_array_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_validation_required_state_not_array_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard", "validation": {"required_state": "role"}}
         ]})
@@ -470,10 +476,10 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("required_state must be an array" in e for e in errors)
 
-    def test_flow_not_object_is_error_not_crash(self, patch_repo_root):
+    def test_flow_not_object_is_error_not_crash(self, project_root):
         # Grammar guard: a flow that is a bare string must come back as a
         # structured error, not an AttributeError traceback.
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        tmp_path = project_root
         assets = tmp_path / "docs" / "assets"
         assets.mkdir(parents=True)
         (assets / "flows.json").write_text(
@@ -484,10 +490,10 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([], errors, warnings)
         assert any("must be an object" in e for e in errors)
 
-    def test_steps_not_list_is_error_not_crash(self, patch_repo_root):
+    def test_steps_not_list_is_error_not_crash(self, project_root):
         # steps-as-dict used to crash with AttributeError ('str'.get) when
         # enumerate() yielded the dict KEYS.
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": {
             "step1": {"tool": "wizard"}
         }})
@@ -495,18 +501,18 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("'steps' must be an array" in e for e in errors)
 
-    def test_step_not_object_is_error_not_crash(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_step_not_object_is_error_not_crash(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": ["just-a-string"]})
         errors, warnings = [], []
         ltc.check_flow_components([], errors, warnings)
         assert any("step 0: must be an object" in e for e in errors)
 
-    def test_step_title_plain_string_skips_bilingual(self, patch_repo_root):
+    def test_step_title_plain_string_skips_bilingual(self, project_root):
         # Pin: a plain-string title is legal legacy shape — bilingual
         # checks only apply to dict titles (same semantics as the retired
         # flow-e2e-check script).
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard", "title": "Plain Step",
              "hint": {"en": "Do", "zh": "做"}}
@@ -515,8 +521,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert not any("title." in e for e in errors)
 
-    def test_validation_warn_not_object_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_validation_warn_not_object_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard",
              "validation": {"required_state": ["role"],
@@ -526,8 +532,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("validation.warn must be an object" in e for e in errors)
 
-    def test_validation_warn_lang_hole_is_error(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_validation_warn_lang_hole_is_error(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard",
              "validation": {"required_state": ["role"],
@@ -537,8 +543,8 @@ class TestCheckFlowComponents:
         ltc.check_flow_components([{"key": "wizard"}], errors, warnings)
         assert any("validation.warn.zh missing" in e for e in errors)
 
-    def test_valid_condition_and_validation_pass(self, patch_repo_root):
-        tmp_path = patch_repo_root(ltc, "PROJECT_ROOT")
+    def test_valid_condition_and_validation_pass(self, project_root):
+        tmp_path = project_root
         self._write_flows(tmp_path, {**FLOW_META, "steps": [
             {"tool": "wizard",
              "title": {"en": "Step 1", "zh": "步驟一"},

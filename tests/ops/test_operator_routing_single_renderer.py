@@ -30,8 +30,6 @@ import pytest
 
 _REPO = Path(__file__).resolve().parent.parent.parent
 _OPS = _REPO / "scripts" / "tools" / "ops"
-sys.path.insert(0, str(_OPS))
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 
 import operator_check as oc  # noqa: E402
 from _lib_constants import OPERATOR_ROUTING_REMEDY_EN, OPERATOR_ROUTING_REMEDY_ZH  # noqa: E402

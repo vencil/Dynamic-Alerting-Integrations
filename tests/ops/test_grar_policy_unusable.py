@@ -43,8 +43,6 @@ import pytest
 pytestmark = pytest.mark.usefixtures("judging_run")
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _lib_constants import RECEIVER_TYPES  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402

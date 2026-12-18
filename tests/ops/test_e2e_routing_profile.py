@@ -9,18 +9,15 @@ These tests exercise _parse_config_files → load_tenant_tree → generate_route
 from __future__ import annotations
 
 import os
-import sys
 
 import pytest
 import yaml
 
 #: The validator / route generator read trees Go names paths on as their own
 #: findings: their functions run as judges (`judging_run`, #3206).
-pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("judging_run")]
+pytestmark = pytest.mark.usefixtures("judging_run")
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools", "ops"))
-sys.path.insert(0, os.path.join(_REPO, "scripts", "tools"))
 
 from generate_alertmanager_routes import (  # noqa: E402
     _parse_config_files,

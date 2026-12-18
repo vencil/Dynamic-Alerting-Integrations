@@ -19,7 +19,6 @@ import time
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools"))
 import _lib_engine  # noqa: E402
 import _lib_kubectl as lk  # noqa: E402
 from _lib_exitcodes import CallerError  # noqa: E402

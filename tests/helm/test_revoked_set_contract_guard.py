@@ -28,7 +28,6 @@ helm CLI.
 """
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -40,8 +39,7 @@ _HELPERS = "helm/federation-gateway/templates/_helpers.tpl"
 _VALUES = "helm/federation-gateway/values.yaml"
 _LUA = "helm/federation-gateway/files/revoked_check.lua"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 
 @pytest.fixture(scope="session")

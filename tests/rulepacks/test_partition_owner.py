@@ -30,7 +30,6 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_partition_owner as po  # noqa: E402
 

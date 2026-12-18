@@ -10,18 +10,12 @@ Covers:
 from __future__ import annotations
 
 import json
-import os
-import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 import yaml
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx"
-)
-sys.path.insert(0, _TOOLS_DIR)
 
 import scan_component_health as sch  # noqa: E402
 

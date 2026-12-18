@@ -29,8 +29,6 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_parse import load_tenant_tree  # noqa: E402
 from _grar_validate import routing_block_group_by_type_errors  # noqa: E402
 import validate_config as vc  # noqa: E402

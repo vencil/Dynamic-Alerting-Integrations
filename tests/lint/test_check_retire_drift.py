@@ -36,7 +36,6 @@ from pathlib import Path
 import pytest
 
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_ROOT, "scripts", "tools", "lint"))
 
 import _lib_tenant_values as tv  # noqa: E402
 import check_retire_drift as crd  # noqa: E402

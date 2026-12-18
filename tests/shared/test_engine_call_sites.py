@@ -68,7 +68,6 @@ from __future__ import annotations
 
 import ast
 import collections
-import sys
 from pathlib import Path
 
 import pytest
@@ -76,7 +75,6 @@ import pytest
 from _tree import REPO_ROOT, repo_files
 from test_single_exit_path import GATED_TREES
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 import _lib_engine  # noqa: E402
 
 LIB = "scripts/tools/_lib_engine.py"

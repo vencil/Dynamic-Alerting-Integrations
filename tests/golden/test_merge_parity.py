@@ -113,8 +113,6 @@ from _tree import repo_files
 HERE = Path(__file__).parent
 REPO_ROOT = HERE.parent.parent
 DESCRIBE = REPO_ROOT / "scripts" / "tools" / "dx" / "describe_tenant.py"
-sys.path.insert(0, str(DESCRIBE.parent))
-sys.path.insert(0, str(DESCRIBE.parent.parent))
 from _lib_tenant_values import run_effective  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 sys.path.insert(0, str(REPO_ROOT / "tests"))

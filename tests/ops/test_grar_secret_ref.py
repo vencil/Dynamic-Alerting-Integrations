@@ -30,8 +30,6 @@ import yaml
 pytestmark = pytest.mark.usefixtures("judging_run")
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_alertmanager_routes as gar  # noqa: E402
 import notification_tester as nt  # noqa: E402

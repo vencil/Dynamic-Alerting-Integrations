@@ -36,7 +36,6 @@ _TOOLS = _REPO / "scripts" / "tools"
 _DOCKERFILE = _REPO / "components" / "da-tools" / "app" / "Dockerfile"
 _CONSTRAINTS = _REPO / "requirements" / "ci-constraints.txt"
 
-sys.path.insert(0, str(_TOOLS / "lint"))
 from _shipped_set import compute_tree  # noqa: E402  (what build.sh copies)
 
 _PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\&;]+)")

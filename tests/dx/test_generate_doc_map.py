@@ -6,28 +6,24 @@ generate_doc_map + main() with REPO_ROOT monkeypatched to a temp tree.
 """
 from __future__ import annotations
 
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'dx')
-sys.path.insert(0, _TOOLS_DIR)
 
 import generate_doc_map as gdm  # noqa: E402
 
 
 @pytest.fixture
-def fake_repo(patch_repo_root, monkeypatch):
+def fake_repo(monkeypatch, tmp_path):
     """Mount a tmp_path tree as REPO_ROOT.
 
     Yields the tmp_path so tests can populate docs/ etc. The
     DOC_MAP_ZH / DOC_MAP_EN module-level paths are also redirected so
     the writer / checker hit the temp tree.
     """
-    tmp_path = patch_repo_root(gdm)
+    monkeypatch.setattr(gdm, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(
         gdm, "DOC_MAP_ZH", tmp_path / "docs" / "internal" / "doc-map.md",
     )

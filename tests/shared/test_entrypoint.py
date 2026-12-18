@@ -688,10 +688,7 @@ def test_dispatch_through_the_path_symlink_finds_the_tools(tmp_path):
     bin_dir = tmp_path / "usr" / "local" / "bin"
     bin_dir.mkdir(parents=True)
     link = bin_dir / "da-tools"
-    try:
-        symlink_or_skip(opt / "entrypoint.py", link)
-    except (OSError, NotImplementedError):
-        pytest.skip("this filesystem cannot create symlinks")
+    symlink_or_skip(opt / "entrypoint.py", link)
     work = tmp_path / "builds"
     work.mkdir()
     p = subprocess.run(

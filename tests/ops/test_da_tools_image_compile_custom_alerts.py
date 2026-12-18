@@ -38,7 +38,6 @@ _TOOLS = _REPO / "scripts" / "tools"
 _ENTRYPOINT = _REPO / "components" / "da-tools" / "app" / "entrypoint.py"
 _EXAMPLE_TREE = _REPO / "rule-packs" / "recipes" / "examples" / "conf.d"
 
-sys.path.insert(0, str(_TOOLS / "lint"))
 import _shipped_set  # noqa: E402  (what build.sh copies)
 
 pytestmark = pytest.mark.usefixtures("da_guard_env", "da_read_env")

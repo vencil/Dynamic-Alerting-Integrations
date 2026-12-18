@@ -18,8 +18,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, _DX)
 
 import renovate_fixup as fx  # noqa: E402
 

@@ -11,13 +11,11 @@ from __future__ import annotations
 import itertools
 import json
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 from _lib_validation import routing_disabled  # noqa: E402
 
 _SCHEMA = json.loads((REPO / "docs" / "schemas" / "tenant-config.schema.json")

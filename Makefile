@@ -1311,6 +1311,8 @@ bump-docs: ## 更新版號引用 (使用: make bump-docs PLATFORM=0.10.0 TOOLS=0
 test: ## 執行 Python 單元測試（pytest -n $(PYTEST_WORKERS) 平行；CI 同設定。debug → make test-serial）
 	## Parallel (xdist) IS the default（ROI r6 D 波實測：host 全套 serial
 	## vs -n auto 約 3.8x）。Matches CI's ci.yml (-n auto).
+	## 含 `slow` 標記的測試：CI 的 Python Tests 以 -m "not slow" 跳過、改由
+	## nightly-slow-tests.yaml 跑；本機這裡全跑（要跳過就 ARGS='-m "not slow"'）。
 	## 判斷規則：單檔 / 單目錄小子集 serial 反而快——xdist 啟動 ~2s 蓋過
 	## 收益，直接 `pytest tests/ops/` 或用 make test-serial。
 	## Worker 數走 PYTEST_WORKERS（定義與理由見檔頭；預設 auto、不分平台）。
@@ -1319,10 +1321,6 @@ test: ## 執行 Python 單元測試（pytest -n $(PYTEST_WORKERS) 平行；CI �
 .PHONY: test-serial
 test-serial: ## pytest 循序版（pdb / 確定性順序 / 單檔小子集 debug 用）
 	@python3 -m pytest tests/ --ignore=tests/federation-e2e -v --tb=short $(ARGS)
-
-.PHONY: test-fast
-test-fast: ## (alias) 同 make test——歷史名稱保留，肌肉記憶用
-	@$(MAKE) test ARGS="$(ARGS)"
 
 .PHONY: coverage
 coverage: ## 測試覆蓋率報告 (使用: make coverage ARGS="--html" 產生 HTML)

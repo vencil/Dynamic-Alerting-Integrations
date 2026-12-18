@@ -60,7 +60,6 @@ CI = ROOT / ".github/workflows/ci.yml"
 SSOT = ROOT / ".github/required-checks.yaml"
 BASH = shutil.which("bash")
 
-sys.path.insert(0, str(ROOT / "scripts/tools/lint"))
 import check_exporter_queries as ceq  # noqa: E402
 
 

@@ -6,21 +6,14 @@
   2. drift_detect build_summary() 結構穩定性
   3. check_bilingual_content json_document() 結構穩定性
 
-快照更新: UPDATE_SNAPSHOTS=1 python -m pytest tests/test_snapshot_v2.py
+快照更新: UPDATE_SNAPSHOTS=1 python -m pytest tests/lint/test_snapshot_v2.py
 """
 
 import json
 import os
-from pathlib import Path
-
-import pytest
-
-pytestmark = pytest.mark.snapshot
 
 import alert_correlate as ac
 import drift_detect as dd
-import sys
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "scripts" / "tools" / "lint"))
 import check_bilingual_content as cbc  # noqa: E402
 
 SNAPSHOT_DIR = os.path.join(os.path.dirname(__file__), "..", "snapshots")

@@ -15,14 +15,11 @@ them and not empty (a threshold in `tenants:` reaches no route).
 from __future__ import annotations
 
 import shutil
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(ROOT / "scripts" / "tools"))
 
 import _lib_parse_tree  # noqa: E402
 import _render_diff as rd  # noqa: E402

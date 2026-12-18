@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 from pathlib import Path
 
 import pytest
@@ -129,15 +128,7 @@ class TestIsExcluded:
         (tmp_path / "CHANGELOG.md").write_text("root", encoding="utf-8")
         (tmp_path / "docs").mkdir()
         alias = tmp_path / "docs" / "CHANGELOG.md"
-        try:
-            symlink_or_skip(Path("..") / "CHANGELOG.md", alias)
-        except (OSError, NotImplementedError) as exc:
-            # ⛔ fail-closed：只有「這個平台本來就建不出 symlink」才略過。
-            # POSIX 上建不出來代表環境壞了，不是本測試不適用——靜默 skip
-            # 會讓唯一釘住 #1692 的那一格在 CI 上消失。
-            if os.name != "nt":
-                raise
-            pytest.skip(f"platform cannot create symlinks: {exc!r}")
+        symlink_or_skip(Path("..") / "CHANGELOG.md", alias)
         assert alias.is_symlink(), "fixture didn't actually make a symlink"
         a = dc.DocCoverageAnalyzer(str(tmp_path))
         assert a._is_excluded(alias) is True

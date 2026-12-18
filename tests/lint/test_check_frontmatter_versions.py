@@ -5,7 +5,6 @@ import sys
 import pytest
 from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint"))
 import check_frontmatter_versions as cfv
 from _lib_exitcodes import EXIT_CALLER_ERROR, emit_result  # (#3216: in-process main() → exit status)
 

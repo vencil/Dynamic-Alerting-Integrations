@@ -17,16 +17,12 @@
 from __future__ import annotations
 
 import ast
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(
-    os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-sys.path.insert(0, _TOOLS_DIR)
 
 import check_makefile_targets as cmt  # noqa: E402
 import _lint_exemptions  # noqa: E402

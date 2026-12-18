@@ -18,8 +18,6 @@ import yaml
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TOOL = os.path.join(REPO, "scripts", "tools", "ops", "migrate_credentials.py")
-sys.path.insert(0, os.path.join(REPO, "scripts", "tools", "ops"))
-sys.path.insert(0, os.path.join(REPO, "scripts", "tools"))
 
 from _grar_parse import raw_receivers  # noqa: E402
 
@@ -723,8 +721,6 @@ def test_r9_vocabulary():
         "routes[i].receiver.http_config.oauth2.token_url"
     assert mc._vocab_field("receiver.free.text") == "other"
     assert mc._vocab_tenant("team-a") == "team-a" and mc._vocab_tenant("Bad Id") is None
-
-
 
 
 # ── round 3: no text of a file reaches the report (review2 shapes) ──────

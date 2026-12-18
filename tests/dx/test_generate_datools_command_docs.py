@@ -14,9 +14,6 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "dx"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
 import generate_datools_command_docs as gen  # noqa: E402
 
 TABLE = {

@@ -582,6 +582,15 @@ def cli_argv(monkeypatch):
 
 
 @pytest.fixture
+def needs_helm():
+    """helm on PATH, or a skip — a FAILURE where helm is required (CI with
+    ``VIBE_REQUIRE_HELM=1``, a remote session; tests/_helm_gate.py). Use it as
+    ``pytest.mark.usefixtures("needs_helm")`` instead of a bare skipif."""
+    from _helm_gate import skip_or_fail_without_helm
+    skip_or_fail_without_helm()
+
+
+@pytest.fixture
 def amtool_required():
     """A test whose verdict comes from Alertmanager's own ``amtool`` (#2293).
 
@@ -598,42 +607,6 @@ def amtool_required():
         pytest.skip("amtool not on PATH")
 
 
-@pytest.fixture
-def patch_repo_root(monkeypatch, tmp_path):
-    """Replace a tool module's repo-root constant with `tmp_path`.
-
-    Returns a callable: `patch_repo_root(module, attr="REPO_ROOT") -> Path`.
-    The returned Path is the same `tmp_path` so the caller can populate
-    fixture data on it.
-
-    Why this exists: 60+ tests across 13 files were repeating
-    `monkeypatch.setattr(my_module, "REPO_ROOT", tmp_path)` (or `PROJECT_ROOT`,
-    `CLAUDE_MD`, etc.) verbatim. The audit's TRK-242 sweep showed how easily
-    one renamed constant breaks every test that hard-codes the attribute
-    name; this fixture funnels them through one indirection.
-
-    Usage:
-        def test_foo(patch_repo_root):
-            root = patch_repo_root(my_module)              # default REPO_ROOT
-            (root / "docs").mkdir()
-            ...
-
-        def test_bar(patch_repo_root):
-            root = patch_repo_root(my_module, "PROJECT_ROOT")   # explicit attr
-            ...
-
-        def test_file_path(patch_repo_root):
-            root = patch_repo_root(my_module)
-            claude_md = root / "CLAUDE.md"
-            claude_md.write_text("...")
-            patch_repo_root(my_module, "CLAUDE_MD", value=claude_md)
-            ...
-    """
-    def _patch(module, attr: str = "REPO_ROOT", value=None):
-        target = tmp_path if value is None else value
-        monkeypatch.setattr(module, attr, target)
-        return tmp_path
-    return _patch
 # ── Subprocess coverage (TRK-379) ────────────────────────────────────
 #
 # Much of this suite drives tools as `subprocess.run([sys.executable, tool,

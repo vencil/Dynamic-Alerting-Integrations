@@ -16,14 +16,10 @@ TenantExporterAbsent 正對 east 告警；east 是 0 時只說 DOWN，不說哪�
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 from unittest import mock
 
 import pytest
 
-_TOOLS = Path(__file__).resolve().parents[2] / "scripts" / "tools"
-sys.path.insert(0, str(_TOOLS))
-sys.path.insert(0, str(_TOOLS / "ops"))
 import _lib_cluster_identity  # noqa: E402
 import _lib_exporter_presence  # noqa: E402
 import batch_diagnose  # noqa: E402

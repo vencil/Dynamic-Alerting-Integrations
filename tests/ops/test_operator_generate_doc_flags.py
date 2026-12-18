@@ -13,14 +13,11 @@
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 _REPO = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(_REPO / "scripts" / "tools" / "ops"))
-sys.path.insert(0, str(_REPO / "scripts" / "tools"))
 
 import operator_generate as og  # noqa: E402
 

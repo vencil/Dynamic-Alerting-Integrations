@@ -1,20 +1,16 @@
 """check_git_only_first_party_pins.py — a chart installed from the repo pins only released first-party images (#4483)."""
 from __future__ import annotations
 
-import shutil
-import sys
 from pathlib import Path
 
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "lint"))
-sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools"))
 
 import check_git_only_first_party_pins as gate  # noqa: E402
 from check_chart_pull_surface import GIT_ONLY  # noqa: E402
 
-_needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 RELEASED = {"tenant-api/v2.9.8", "tools/v2.9.0"}
 

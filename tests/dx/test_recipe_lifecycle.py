@@ -18,15 +18,11 @@ Pinned here:
 from __future__ import annotations
 
 import json
-import os
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-sys.path.insert(0, _DX)
 
 import compile_custom_alerts as cc  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402

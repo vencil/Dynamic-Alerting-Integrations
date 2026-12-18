@@ -13,12 +13,7 @@ import pytest
 pytestmark = pytest.mark.usefixtures("judging_run")
 import yaml
 
-# ---------------------------------------------------------------------------
-# sys.path setup (conftest.py handles this, but be explicit for clarity)
-# ---------------------------------------------------------------------------
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(_REPO, 'scripts', 'tools', 'lint'))
-sys.path.insert(0, os.path.join(_REPO, 'scripts', 'tools'))
 
 from check_routing_profiles import _collect_data, validate  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402

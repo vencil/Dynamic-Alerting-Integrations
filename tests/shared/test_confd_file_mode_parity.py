@@ -10,12 +10,10 @@ from the Go source (no Go toolchain needed here).
 from __future__ import annotations
 
 import re
-import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GO_CONST = REPO_ROOT / "components/threshold-exporter/app/pkg/config/confd_mode.go"
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 import _lib_atomic_write  # noqa: E402
 
 _DECL = re.compile(r"^const ConfDFileMode os\.FileMode = (0o[0-7]+)$", re.MULTILINE)

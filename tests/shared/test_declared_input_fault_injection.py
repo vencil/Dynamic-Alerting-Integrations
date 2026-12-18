@@ -83,7 +83,6 @@ import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 HOOK = pathlib.Path(__file__).resolve().parent / "_fault_injection"
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 
 import _lib_input  # noqa: E402
 from _lib_exitcodes import CRASH_LINE_PREFIX  # noqa: E402
@@ -1408,8 +1407,6 @@ def test_a_file_under_two_declared_trees_is_the_inner_ones(tmp_path, fresh_decla
                        lambda: pc.refuse_changed(inner, "gone")):
             with pytest.raises(InputChanged, match="^--baseline "):
                 refuse()
-
-
 
 
 # ── #3965: every later walk of a judged tree is compared with its judgement ──

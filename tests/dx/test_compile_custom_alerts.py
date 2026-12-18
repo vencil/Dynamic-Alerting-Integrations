@@ -35,12 +35,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-_DX = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "dx")
-_LINT = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "lint")
-_TOOLS = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools")
-sys.path.insert(0, _DX)
-sys.path.insert(0, _LINT)
-sys.path.insert(0, _TOOLS)
 
 import compile_custom_alerts as cc  # noqa: E402
 from _go_refusal import refuses  # noqa: E402  (#3206)

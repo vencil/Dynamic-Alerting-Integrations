@@ -126,3 +126,32 @@ def test_in_ci_an_undeclared_session_is_a_usage_error(tmp_path: Path) -> None:
 def test_in_ci_a_declared_session_runs(tmp_path: Path, value: str) -> None:
     proc, _ = _run(tmp_path, value, {"GITHUB_ACTIONS": "true"})
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+# A module that reads conf.d at COLLECTION time (its parametrize needs the
+# tenants) must not take the whole session down under `skip`: the tool exits
+# with SystemExit, which at module level is an INTERNALERROR (rc 3) and stops
+# every other module from running.
+_COLLECT_TIME_READER = TESTS / "ops" / "test_alertmanager_routing_correctness.py"
+
+
+def test_skip_does_not_crash_the_collection_of_a_collect_time_reader(tmp_path: Path) -> None:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    go = bindir / "go"
+    go.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    go.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k not in _BUILD_ENV}
+    # No da-guard on PATH either: only the fake go and the interpreter's own dir.
+    env["PATH"] = os.pathsep.join([str(bindir), str(Path(sys.executable).parent), "/usr/bin", "/bin"])
+    env["VIBE_TEST_GO_BINARIES"] = "skip"
+    proc = subprocess.run(
+        [sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-q", "-rs",
+         "--collect-only", str(_COLLECT_TIME_READER)],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, encoding="utf-8",
+        errors="replace", timeout=300)
+    out = proc.stdout + proc.stderr
+    assert proc.returncode != 3, f"INTERNALERROR at collection:\n{out}"
+    # 5 = nothing collected: the module skipped itself, and it is the only one.
+    assert proc.returncode == 5, (proc.returncode, out)
+    assert "SKIPPED" in out and "VIBE_TEST_GO_BINARIES=skip" in out, out

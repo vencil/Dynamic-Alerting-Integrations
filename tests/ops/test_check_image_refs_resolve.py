@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "check_image_refs_resolve.py"
-sys.path.insert(0, str(SCRIPT.parents[1] / "tools"))
 import _lib_registry  # noqa: E402  (the module main() imports: same object)
 
 # Load the script as a module to unit-test pure helpers directly (no subprocess).
@@ -253,8 +252,7 @@ def test_no_da_crdecode_is_exit_2_not_a_pyyaml_reading(tmp_path: Path) -> None:
 
 # ── scope `rendered` (#1040): what a chart's defaults run ────────────────────
 _REPO = SCRIPT.parents[2]
-_needs_helm = pytest.mark.skipif(__import__("shutil").which("helm") is None,
-                                 reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 
 def _run(*args: str) -> subprocess.CompletedProcess:

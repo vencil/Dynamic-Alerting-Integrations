@@ -10,12 +10,9 @@ from __future__ import annotations
 import dataclasses
 import os
 import re
-import sys
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools", "ops")
-sys.path.insert(0, _TOOLS_DIR)
 
 import _federation_revocation_reconciler as rec  # noqa: E402
 

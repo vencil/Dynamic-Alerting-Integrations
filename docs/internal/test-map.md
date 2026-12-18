@@ -163,7 +163,6 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `make_receiver()` | 產生 receiver dict（5 types） | factories.py |
 | `make_routing_config()` | 產生 routing config | factories.py |
 | `make_tenant_yaml()` | 產生 tenant YAML 字串 | factories.py |
-| `make_defaults_yaml()` | 產生 _defaults.yaml 字串 | factories.py |
 | `make_am_receiver()` | 產生 AM 原生格式 receiver | factories.py |
 | `make_am_config()` | 產生完整 AM config dict | factories.py |
 | `make_override()` | 產生 per-rule routing override | factories.py |

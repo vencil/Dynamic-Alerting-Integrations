@@ -19,7 +19,6 @@ NOT COVERED: the prose around the table.
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -31,8 +30,7 @@ _VALUES = "helm/federation-gateway/values.yaml"
 _DOC = "docs/integration/tenant-log-query.md"
 _PREFIX = "/select/logsql/"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.usefixtures("needs_helm")
 
 
 @pytest.fixture(scope="module")

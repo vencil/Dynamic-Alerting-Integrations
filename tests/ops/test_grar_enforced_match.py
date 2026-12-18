@@ -28,8 +28,6 @@ import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from _grar_parse import load_tenant_tree  # noqa: E402
 from _grar_routes import _build_enforced_routes, enforced_match_invalid  # noqa: E402
 from _grar_routes import MIGRATED_LABEL, enforced_match_migrated_label  # noqa: E402

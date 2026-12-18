@@ -35,8 +35,6 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "tools" / "dx" / "generate_rule_pack_stats.py"
 
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "dx"))
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
 
 import generate_rule_pack_stats as gen  # noqa: E402
 

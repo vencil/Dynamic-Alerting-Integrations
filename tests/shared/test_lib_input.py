@@ -16,7 +16,6 @@ import sys
 import pytest
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 import _lib_input  # noqa: E402
 from _lib_exitcodes import CallerError  # noqa: E402
 

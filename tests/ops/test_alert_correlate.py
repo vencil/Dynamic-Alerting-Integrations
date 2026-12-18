@@ -11,7 +11,6 @@ import pytest
 # ---------------------------------------------------------------------------
 TESTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
-sys.path.insert(0, os.path.join(REPO_ROOT, "scripts", "tools", "ops"))
 
 import alert_correlate as ac  # noqa: E402
 from _lib_exitcodes import emit_result, encode_json  # noqa: E402  (#3216: run()'s step, its encoder)

@@ -26,7 +26,6 @@ pytestmark = pytest.mark.usefixtures("judging_run")
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(REPO / "scripts" / "tools"))
 from test_routing_value_canary_matrix import validate_run  # noqa: E402
 from _lib_validation import shown_key  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402

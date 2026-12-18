@@ -24,7 +24,6 @@ import pytest
 from _platform_fs import symlink_or_skip  # noqa: E402
 from _go_refusal import refuses  # noqa: E402  (#3206)
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "tools"))
 import _lib_tenant_uniqueness as tu  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, emit_result  # noqa: E402
 

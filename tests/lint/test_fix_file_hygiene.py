@@ -21,8 +21,6 @@ from pathlib import Path
 
 import pytest
 
-_TOOLS_DIR = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts', 'tools', 'lint')
-sys.path.insert(0, _TOOLS_DIR)
 
 import fix_file_hygiene as ffh  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402

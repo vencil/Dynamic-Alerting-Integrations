@@ -22,7 +22,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 _TOOLS_DIR = ROOT / "scripts" / "tools" / "lint"
-sys.path.insert(0, str(_TOOLS_DIR))
 
 import check_go_fmt as lint  # noqa: E402
 from _platform_fs import require_shebang_scripts  # noqa: E402

@@ -596,13 +596,6 @@ class TestGenerateTenantRoutingYamls:
         parsed = yaml.safe_load(result["db-a"])
         assert parsed["tenants"]["db-a"]["_routing"]["receiver"]["type"] == "webhook"
 
-    def test_with_dedup_info(self):
-        """包含 dedup 資訊的路由 YAML 產生。"""
-        routings = {"db-a": {"receiver": {"type": "webhook", "url": "https://a.com"}}}
-        result = generate_tenant_routing_yamls(routings, dedup_info={"db-a": "enable"})
-        parsed = yaml.safe_load(result["db-a"])
-        assert parsed["tenants"]["db-a"]["_severity_dedup"] == "enable"
-
 
 # ============================================================
 # Phase 2: Rule File Analysis
