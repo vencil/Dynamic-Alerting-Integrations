@@ -81,6 +81,13 @@ _SWALLOW_SAMPLES = (
     ("{ cat log || true\n  exit 1\n} >&2\n", False, "a redirected group is not piped"),
     ('msg="a\n#x" ; set +e\nfalse\n', True,
      "a quoted string spans lines: the `#` is not a comment"),
+    ("echo x\\\n#note; set \\\n+e\nfalse\n", True,
+     "continuation first: `x#note` is one word, not a comment"),
+    ("echo x\\\n#note; set \\\n+o errexit\nfalse\n", True,
+     "same, long spelling"),
+    ("pytest # why \\\nset +e\n", True,
+     "a backslash ending a comment continues nothing: `set` is a command"),
+    ("echo \\# ; cat log || true\nexit 1\n", False, "an escaped `#` is no comment"),
 )
 
 

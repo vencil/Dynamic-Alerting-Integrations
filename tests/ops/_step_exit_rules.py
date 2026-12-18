@@ -95,64 +95,59 @@ def strip_comments(script: str) -> str:
     one character. Quote state is tracked here rather than pattern-matched,
     because that is the thing the previous version guessed at.
     """
-    out, quote = [], ""
-    for line in script.splitlines(keepends=True):
-        kept = []
-        for index, char in enumerate(line):
-            if quote:
-                if char == quote and (index == 0 or line[index - 1] != "\\"):
-                    quote = ""
-            elif char in "\"'":
-                quote = char
-            elif char == "#" and (not kept or kept[-1].isspace()):
-                # ⛔ Keep the line's terminator. Dropping it joined the next
-                # line onto this one: `echo ok # c` then `printenv CI` read
-                # as one `echo` with arguments, so the command accept-set
-                # never saw `printenv`, and `set +e` on the next line was no
-                # longer at a command boundary.
-                if line.endswith("\n"):
-                    kept.append("\n")
-                break
-            kept.append(char)
-        # ⛔ No reset at the newline: a quoted string spans lines in bash.
-        # Resetting here read `msg="a` + `#x" ; set +e` as a comment on the
-        # second line and dropped the `set +e` (#4952 review). An unclosed
-        # quote only keeps text from being stripped, which can make a check
-        # stricter, never blind.
-        out.append("".join(kept))
-    return "".join(out)
+    return lex(script)[0]
 
 
-def join_continuations(script: str) -> tuple[str, list[int]]:
-    """Remove backslash-newline outside single quotes, as bash does before
-    it splits commands, and map each kept character back to its index in
-    `script` (for line numbers).
+def lex(script: str, keep_comments: bool = False) -> tuple[str, list[int]]:
+    """`script` as bash reads it before splitting commands — comments dropped,
+    backslash-newline continuations removed — and, for each character kept,
+    its index in `script` (so a problem can name the original line).
 
-    ⛔ Without it `set \\` + newline + `+e` was not a `set` at a command
-    boundary and `|| \\` + newline + `true` was not `|| true` (#4952
-    review). Run it on comment-stripped text: a backslash at the end of a
-    comment continues nothing."""
-    kept, where, quote, index = [], [], "", 0
+    ONE pass, in bash's own order. ⛔ Two passes in either order are wrong:
+    stripping comments first ate `set` in `echo x\\` + newline +
+    `#note; set \\` + newline + `+e` (bash joins the lines, so `#note` is
+    part of the word `x#note`, not a comment); joining first would let a
+    backslash at the end of a real comment pull the next line into it.
+    Both found in the #4952 review.
+
+    State: the open quote (it spans lines — resetting it at a newline read
+    `msg="a` + `#x" ; set +e` as a comment and dropped the `set +e`), and
+    whether the previous character was an escaping backslash. Single quotes
+    hide everything, continuations included. A `#` starts a comment only
+    outside quotes, unescaped, at the start of a word; the newline that ends
+    the comment is kept, so the next line stays a separate command. An
+    unclosed quote only keeps text from being stripped, which can make a
+    check stricter, never blind. `keep_comments` joins continuations only,
+    for a check that reads comments too, to fail closed (the gate script's
+    outright ban).
+    """
+    kept: list[str] = []
+    where: list[int] = []
+    quote, index = "", 0
     while index < len(script):
         char = script[index]
         if quote == "'":
-            quote = "" if char == "'" else quote
+            if char == "'":
+                quote = ""
         elif char == "\\":
-            if script.startswith("\\\n", index):
+            if script.startswith("\\\n", index):     # continuation
                 index += 2
                 continue
-            kept.append(char)
-            where.append(index)
-            index += 1
-            if index < len(script):   # the escaped character, whatever it is
-                kept.append(script[index])
-                where.append(index)
-                index += 1
+            kept += [char] + ([script[index + 1]] if index + 1 < len(script) else [])
+            where += [index] + ([index + 1] if index + 1 < len(script) else [])
+            index += 2
             continue
-        elif char == "'" and not quote:
-            quote = "'"
         elif char == '"':
             quote = "" if quote else '"'
+        elif char == "'" and not quote:
+            quote = "'"
+        elif (char == "#" and not quote and not keep_comments
+              and (not kept or kept[-1].isspace())):
+            newline = script.find("\n", index)
+            if newline < 0:
+                break
+            index = newline        # the comment goes; its newline stays
+            continue
         kept.append(char)
         where.append(index)
         index += 1
@@ -225,8 +220,7 @@ def swallow_problems(script: str, label: str) -> list[str]:
     (`at_top_level`): `"$(false || true` + `exit 1` + `)"` exits the child;
     and no piped compound command may follow (`PIPED_COMPOUND`).
     """
-    stripped = strip_comments(script)
-    joined, where = join_continuations(stripped)
+    joined, where = lex(script)
     problems = []
     for match in EXIT_SWALLOW.finditer(joined):
         follow = THEN_EXIT.match(joined, match.end())
@@ -234,9 +228,9 @@ def swallow_problems(script: str, label: str) -> list[str]:
                 and at_top_level(joined, match.start())
                 and not PIPED_COMPOUND.search(joined, follow.end())):
             continue
-        start = where[match.start()] if match.start() < len(where) else len(stripped)
-        line_no = stripped.count("\n", 0, start) + 1
-        line = stripped.splitlines()[line_no - 1].strip()
+        start = where[match.start()] if match.start() < len(where) else len(script)
+        line_no = script.count("\n", 0, start) + 1
+        line = script.splitlines()[line_no - 1].strip()
         problems.append(
             f"{label}, line {line_no}: `{line}` swallows an exit status and "
             "the next command is not `exit 1..255`. `|| true`, `|| :` and "
