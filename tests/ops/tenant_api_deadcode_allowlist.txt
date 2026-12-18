@@ -1,0 +1,69 @@
+# Functions of components/tenant-api that no main reaches (deadcode).
+# Checked by tests/ops/test_tenant_api_deadcode_ratchet.py: the list only shrinks.
+# One `<package dir> <func>` per line, under the `[group] reason` it stays for.
+
+[test-package] packages that exist to serve tests (internal/testutil and every package named *test): no main imports them
+internal/federation/token/tokentest NewManager
+internal/gitops/gitopstest NewWriter
+internal/gitops/gitopstest Permissive.ValidateWrites
+internal/rbac/rbactest Identity
+internal/rbac/rbactest NewManager
+internal/testutil BuildConfdEntry
+internal/testutil DirStore
+internal/testutil DisableGitAutoMaintenance
+internal/testutil ErrorTypesWithoutLogValuer
+internal/testutil FakeGenerator.Requests
+internal/testutil FakeGenerator.SetMetrics
+internal/testutil FakeGenerator.SetStatus
+internal/testutil FakeGenerator.SetValidate
+internal/testutil FakeGenerator.serve
+internal/testutil FakeRendered
+internal/testutil Finding
+internal/testutil FindingsVerdict
+internal/testutil MkTempYAML
+internal/testutil PassVerdict
+internal/testutil ProcSelfMem
+internal/testutil RejectedVerdict
+internal/testutil RepoRoot
+internal/testutil StartFakeGenerator
+internal/testutil UnlistableDeepDir
+internal/testutil WriteExecutable
+internal/testutil WriteFile
+internal/testutil WriteYAML
+internal/testutil driverFreeConfigCopy
+internal/testutil mustSymlink
+internal/testutil quoteConfigValue
+internal/testutil splitConfigKey
+internal/testutil verdict
+
+[test-only] production code whose only callers are tests — the OpenAPI request writer (apidoc) is run by cmd/server/api_docs_test.go; the rest are lookups and resets tests use
+internal/apidoc Anchors
+internal/apidoc Op.String
+internal/apidoc Patch
+internal/apidoc closeObjects
+internal/apidoc decodeObject
+internal/apidoc defName
+internal/apidoc encodeObject
+internal/apidoc objMarker
+internal/apidoc queryParams
+internal/apidoc readRegion
+internal/apidoc refs
+internal/apidoc region
+internal/apidoc setRequest
+internal/apidoc writeRegion
+internal/configwatcher Watcher.Override
+internal/errcode Lookup
+internal/handler ConfigReloadComponents
+internal/platform ResetMetricsRegistriesForTest
+
+[slated] the WebSocket hub, retired together with SSE (#4967 ruling D1, PR-D)
+internal/ws DefaultConfig
+internal/ws Hub.Handler
+internal/ws Hub.ServeHTTP
+internal/ws NewHub
+
+[writer-test-only] exported gitops.Writer methods no production code names (deadcode counts every Writer method reachable, because the type is converted to an interface; the test checks these by name instead) — to be removed with the gitops rework (#4967 PR-B)
+internal/gitops Writer.Diff
+internal/gitops Writer.SetGitTimeout
+internal/gitops Writer.WriteMerged
+internal/gitops Writer.WritePR
