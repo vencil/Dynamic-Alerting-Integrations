@@ -1761,6 +1761,14 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 	if judgedBase == "" {
 		return fmt.Errorf("%w: no judged base for %s", ErrNoValidator, commitTag)
 	}
+	// #1723, asked again: lockTreeOnBase already ran this check, but it lets a
+	// symbolic-ref that fails pass (the branch is unknown, not wrong). The
+	// headBefore comparison below sees hashes only, not the branch, so this
+	// second read is what keeps a write off a stranded PR branch when that
+	// first read failed.
+	if err := w.leavePRBranch(); err != nil {
+		return err
+	}
 	headBefore, err := w.currentHEAD()
 	if err != nil {
 		return fmt.Errorf("read HEAD before write: %w", err)
