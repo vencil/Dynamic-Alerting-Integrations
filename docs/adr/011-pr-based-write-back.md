@@ -9,13 +9,13 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-04-07
-updated_at: 2026-10-20
+updated_at: 2026-12-18
 ---
 # ADR-011: PR-based Write-back 模式
 
 > **Language / 語言：** **中文 (Current)** | [English](./011-pr-based-write-back.en.md)
 
-**決策摘要**：tenant-api 除了直接 commit，另提供「開 PR」的寫回模式，部署時以 `--write-mode`（或環境變數 `TA_WRITE_MODE`）選擇，預設仍是直接 commit。PR 模式下，每次租戶設定的寫入都開一條新分支、commit、push，再在 GitHub 開 PR 或在 GitLab 開 MR；設定要等 PR 合併後才生效。單筆寫入之間，同一個租戶同時只能有一個待審核的 PR（批量寫入不在此列，見已知限制）。
+**決策摘要**：tenant-api 除了直接 commit，另提供「開 PR」的寫回模式，部署時以 `--write-mode`（或環境變數 `TA_WRITE_MODE`）選擇，預設仍是直接 commit。PR 模式下，每次租戶設定的寫入都在暫存的 git worktree 裡從最新的 base 開一條新分支、commit、push，再在 GitHub 開 PR 或在 GitLab 開 MR，服務中的工作目錄一直留在 base；設定要等 PR 合併後才生效。單筆寫入之間，同一個租戶同時只能有一個待審核的 PR（批量寫入不在此列，見已知限制）。
 
 ## 狀態
 
@@ -28,6 +28,8 @@ updated_at: 2026-10-20
 2026-10-11：群組（`_groups.yaml`）、saved views（`_views.yaml`）、federation 白名單與子集、AccountID 帳本移出 conf.d/，改存 tenant-api 的 state store（Kubernetes 上是 `tenant-api-state` ConfigMap），寫入不產生 commit 也不開 PR（[#2856](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2856)）。下文「已知限制」與「為何不把 `_groups.yaml` 拆成多個檔案」已照此更新。
 
 2026-10-20：分支名在 UTC 時間之後多一段亂數，同一秒的兩次寫入不再撞名；push 失敗的寫入回 503 `GIT_PUSH_FAILED`、不開 PR（[#1724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1724)）。下文範例與「已知限制」已照此更新。
+
+2026-12-18：單筆寫入也和批量寫入一樣在暫存 worktree 裡開分支、commit、push，服務中的工作目錄不再切到 PR 分支，也就不再有「寫入後切不回 base」的 500 錯誤；舊版留在 PR 分支上的工作目錄，啟動時拉回 base 一次。下文「決策摘要」與「已知限制」已照此更新。
 
 ## 名詞
 
@@ -247,7 +249,7 @@ GitHub 的 PR 機制原生整合了 code review、核准與 CI 檢查。自建�
 
 - **群組、saved views 與 federation 設定不走 PR**：群組定義（`_groups.yaml`）、saved views（`_views.yaml`）、federation 白名單與子集、AccountID 帳本是 tenant-api 自己的紀錄，存在 state store、不在 conf.d/ git 樹，任何寫回模式下都直接寫入，四眼原則不涵蓋它們；稽核靠每次寫入的結構化 `state_write` 日誌。
 - **批量寫入不檢查待審核 PR**：「同一租戶只能有一個待審核 PR」只在單筆寫入檢查；批量寫入（`POST /api/v1/tenants/batch`、`POST /api/v1/groups/{id}/batch`）的 PR 路徑不做這個檢查，開出的分支名稱是 `tenant-api/batch/<UTC 時間>-<12 位十六進位亂數>`。單筆寫入的檢查也看不到批量寫入開出的 PR：批量 PR 尚未合併時，單筆寫入仍可能替同一個租戶再開一個 PR。
-- **push 失敗不開 PR，但 origin 可能留下分支**：分支推不上 origin（被拒、連不上、逾時）時，寫入回 503 `GIT_PUSH_FAILED` 並帶 `Retry-After`，不開 PR，本機分支刪掉，重試會切一條新分支。push 逾時但遠端其實已收下時，origin 會留著一條沒有 PR 指向的 `tenant-api/` 分支，tenant-api 不會自己清，要由維運刪除。
+- **push 失敗不開 PR，但 origin 可能留下分支**：分支推不上 origin（被拒、連不上、逾時）時，寫入回 503 `GIT_PUSH_FAILED` 並帶 `Retry-After`，不開 PR，本機分支與暫存 worktree 刪掉，重試會切一條新分支。push 逾時但遠端其實已收下時，origin 會留著一條沒有 PR 指向的 `tenant-api/` 分支，tenant-api 不會自己清，要由維運刪除。
 - **只能跑一個副本**：「同一租戶只能有一個待審核 PR」的檢查存在單一 process 的記憶體裡，不跨 Pod 協調，多個副本可能替同一個租戶開出重複的 PR。Helm chart 在 `replicaCount` 大於 1 時拒絕渲染。
 
 ## 考慮過的替代方案

@@ -78,7 +78,6 @@ func TestWriteErrorEnvelope_KeepsWhatIsMeantForTheClient(t *testing.T) {
 		{http.StatusServiceUnavailable, errcode.Upstream},
 		{http.StatusBadRequest, errcode.BadRequest},
 		{http.StatusInternalServerError, errcode.ConfigDecode},
-		{http.StatusInternalServerError, errcode.BaseRestoreFailed},
 	} {
 		if got := envelopeBody(t, c.status, c.code, leakyText); got.Error != leakyText {
 			t.Errorf("%d %s: text became %q, want it unchanged", c.status, c.code, got.Error)

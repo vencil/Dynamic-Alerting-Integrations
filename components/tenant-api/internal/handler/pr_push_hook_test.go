@@ -1,15 +1,13 @@
 package handler
 
-// #2070 handler mapping: when a PR-mode write pushes its branch but cannot
-// return conf.d to the base branch, the answer must be a 500 — not the 200
-// pending_review it used to be, not a 503 that invites a retry (the branch is
-// already on origin; a retry cuts a second one), not a 400 and not no_changes.
+// The PR-mode writes cut, commit and push their branch in a staging
+// worktree; the serving tree never leaves base, so nothing that happens
+// around the push can strand it there (the retired BASE_RESTORE_FAILED 500).
 //
-// The fault is structural and seam-free: a pre-push git hook creates
-// .git/index.lock and exits 0, so the push succeeds and both of the writer's
-// return-to-base attempts then fail on the held index lock — the exact
-// contention shape gitErr maps to ErrWriteOverloaded, which is what makes this
-// a real check of the "not a 503" half.
+// The fault is structural and seam-free: a pre-push git hook creates the
+// serving tree's .git/index.lock and exits 0, so the push succeeds and any
+// later git command on the serving tree's index fails on the held lock —
+// which a write that went back to base after the push would meet.
 
 import (
 	"bytes"
@@ -64,39 +62,22 @@ func repoWithLockingPrePush(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-// assertBaseRestore500 checks the response is the generic 500 carrying the
-// branch name, and that the tree really was left off base (so the 500 is this
-// failure and not some other one).
-func assertBaseRestore500(t *testing.T, rec *httptest.ResponseRecorder, dir, prefix, branchPrefix string) {
+// assertServingOnMain checks the serving tree is on main and clean.
+func assertServingOnMain(t *testing.T, dir string) {
 	t.Helper()
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500; body: %s", rec.Code, rec.Body.String())
+	if head, err := exec.Command("git", "-C", dir, "symbolic-ref", "--short", "HEAD").Output(); err != nil || strings.TrimSpace(string(head)) != "main" {
+		t.Errorf("serving HEAD = %q (err %v), want main", head, err)
 	}
-	if rec.Header().Get("Retry-After") != "" {
-		t.Errorf("Retry-After = %q on a failed restore — the pushed write must not be retried", rec.Header().Get("Retry-After"))
-	}
-	body := rec.Body.String()
-	for _, want := range []string{prefix, branchPrefix, "pushed to origin: true", `"code":"BASE_RESTORE_FAILED"`} {
-		if !strings.Contains(body, want) {
-			t.Errorf("body missing %q: %s", want, body)
-		}
-	}
-	// #1700: the git error behind the failed restore names the held
-	// .git/index.lock by absolute path; the branch is the operator's, the
-	// path is not.
-	if strings.Contains(body, dir) || strings.Contains(body, "index.lock") {
-		t.Errorf("body carries the git error's server path: %s", body)
-	}
-	head, err := exec.Command("git", "-C", dir, "rev-parse", "--abbrev-ref", "HEAD").Output()
-	if err != nil {
-		t.Fatalf("rev-parse HEAD: %v", err)
-	}
-	if !strings.HasPrefix(strings.TrimSpace(string(head)), branchPrefix) {
-		t.Errorf("HEAD = %q, want the stranded %s* branch — the fault did not fire as designed", head, branchPrefix)
+	if st, _ := exec.Command("git", "-C", dir, "status", "--porcelain").Output(); len(st) != 0 {
+		t.Errorf("serving tree not clean:\n%s", st)
 	}
 }
 
-func TestPutTenant_PRMode_BaseRestoreFailureIs500(t *testing.T) {
+// PUT in PR mode: the hook's index lock breaks nothing — 200 with a PR/MR
+// opened, and the serving tree on main. (A write that checked its branch out
+// in the serving tree failed its way back on that lock: 500
+// BASE_RESTORE_FAILED with the branch already pushed.)
+func TestPutTenant_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 	t.Parallel()
 	dir := repoWithLockingPrePush(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
@@ -118,15 +99,13 @@ func TestPutTenant_PRMode_BaseRestoreFailureIs500(t *testing.T) {
 	rec := httptest.NewRecorder()
 	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(rec, req)
 
-	assertBaseRestore500(t, rec, dir, "PR write failed", "tenant-api/db-a/")
-	if prCreated {
-		t.Error("a PR/MR was opened although the write failed")
+	if rec.Code != http.StatusOK || !prCreated {
+		t.Fatalf("status = %d, PR created = %v; want 200 and a PR; body: %s", rec.Code, prCreated, rec.Body.String())
 	}
+	assertServingOnMain(t, dir)
 }
 
-// #2900: the batch cuts and pushes its branch in a staging worktree and the
-// serving tree never leaves main — there is no return to base for the hook's
-// index lock to break. The batch succeeds, and the serving tree is on main.
+// The batch likewise: it succeeds, and the serving tree is on main.
 func TestBatchTenants_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 	t.Parallel()
 	dir := repoWithLockingPrePush(t, map[string]string{
@@ -157,10 +136,5 @@ func TestBatchTenants_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 	if rec.Code != http.StatusOK || !prCreated {
 		t.Fatalf("status = %d, PR created = %v; want 200 and a PR; body: %s", rec.Code, prCreated, rec.Body.String())
 	}
-	if head, err := exec.Command("git", "-C", dir, "symbolic-ref", "--short", "HEAD").Output(); err != nil || strings.TrimSpace(string(head)) != "main" {
-		t.Errorf("serving HEAD = %q (err %v), want main", head, err)
-	}
-	if st, _ := exec.Command("git", "-C", dir, "status", "--porcelain").Output(); len(st) != 0 {
-		t.Errorf("serving tree not clean:\n%s", st)
-	}
+	assertServingOnMain(t, dir)
 }

@@ -289,8 +289,7 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 	// file cannot be read; then ErrNoChanges; then the write-flow refusals,
 	// #1724's push failure (503 GIT_PUSH_FAILED, no PR/MR; the deferred
 	// ReleaseClaim frees the tenant for the retry), #795 F1's malformed body
-	// (a CLIENT error → 400, as the direct path), #2070's base restore, and
-	// #1724's cancellation (the 503 the direct path answers, #1535). No
+	// (a CLIENT error → 400, as the direct path) and #1724's cancellation (the 503 the direct path answers, #1535). No
 	// ErrMergeFailed: WritePRChecked writes the body whole and never merges.
 	// Anything else is an unexpected git failure → generic 500 (its text
 	// stays in the log — WriteErrorEnvelope, #1700).
@@ -301,7 +300,7 @@ func writePRPutError(rw http.ResponseWriter, r *http.Request, d *Deps, tenantID 
 		return false
 	}
 	writeErr(rw, r, d, err, errCtx{
-		accept:   kindsWriteFlow.union(kindsOutcome).with(errkind.GitPushFailed, errkind.Validation, errkind.BaseRestoreFailed),
+		accept:   kindsWriteFlow.union(kindsOutcome).with(errkind.GitPushFailed, errkind.Validation),
 		fallback: fallbackInternal,
 		prefix:   "PR write failed: ",
 		tenantID: tenantID,

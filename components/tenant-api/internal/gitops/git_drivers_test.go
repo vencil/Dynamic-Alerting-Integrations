@@ -570,55 +570,6 @@ func TestWrites_RefusedWhenHEADStrandedOffBaseAtLock(t *testing.T) {
 	}
 }
 
-// A driver that applies on base only from after a PR write's commit (the
-// config changed mid-write) is found by the return to base
-// (checkoutBaseClean's check). The tree is on base by then and the branch
-// committed and pushed, so the write completes — failing it would make a
-// client retry a pushed write — but the return is not retried (a retry's
-// reset would run under base's config), and the next write is refused.
-func TestWritePR_DriverOnBaseFoundOnReturnIsNotRetried(t *testing.T) {
-	t.Parallel()
-	skipOnWindows(t)
-	repo, mark := driverRepo(t)
-	drv := filepath.Join(t.TempDir(), "drivers.gitconfig")
-	var conf strings.Builder
-	for _, key := range gitDriverKeys {
-		conf.WriteString(configFileFor(key, "\"touch '"+filepath.Join(mark, key)+"'; cat\""))
-	}
-	if err := os.WriteFile(drv, []byte(conf.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	w := newTestWriter(repo, repo)
-	attempts := 0
-	w.beforeBaseRestore = func(int) {
-		attempts++
-		gitRun(t, repo, "config", "includeIf.onbranch:main.path", drv)
-	}
-
-	res, err := w.WritePR(context.Background(), "t1", "op@example.com", silentBody("t1", "critical"))
-	if err != nil {
-		t.Fatalf("WritePR = %v, want success", err)
-	}
-	if ran := ranPrograms(t, mark); len(ran) > 0 {
-		t.Errorf("the driver programs ran: %v", ran)
-	}
-	if attempts != 1 {
-		t.Errorf("the return to base ran %d times, want 1", attempts)
-	}
-	if got := gitOut(t, repo, "symbolic-ref", "--short", "HEAD"); got != "main" {
-		t.Errorf("HEAD is %q, want main", got)
-	}
-	if got := gitOut(t, repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/"); got != "main" {
-		t.Errorf("branches left (%s pushed):\n%s", res.BranchName, got)
-	}
-	if err := writeVia(t, "WritePR", w, "t1"); !errors.Is(err, ErrGitDriverConfigured) {
-		t.Errorf("next WritePR = %v, want ErrGitDriverConfigured", err)
-	}
-	if ran := ranPrograms(t, mark); len(ran) > 0 {
-		t.Errorf("the driver programs ran: %v", ran)
-	}
-}
-
 // unreadableOnMain makes the git config git reads on base (onbranch:main)
 // unreadable — an include it cannot parse — while every other branch's
 // stays readable: the check on base fails to read it (exit 128), while the
@@ -632,55 +583,6 @@ func unreadableOnMain(t *testing.T, repo string) string {
 	}
 	gitRun(t, repo, "config", "includeIf.onbranch:main.path", bad)
 	return bad
-}
-
-// #3226: the return to base (restoreBase) whose check after the move cannot
-// read base's config. The check is checkoutBaseClean's last step, so the
-// tree IS on base, and the branch is committed and pushed: the write
-// completes, as for a driver found there (failing it would make a client
-// retry a pushed write), the return is not retried (its reset would run
-// under a config not shown clean), and the next write checks again under
-// the lock — refused as unreadable, never as a configured driver.
-func TestWritePR_UnreadableConfigOnBaseFoundOnReturnIsNotRetried(t *testing.T) {
-	t.Parallel()
-	skipOnWindows(t)
-	repo := seedTreeRepo(t, map[string]string{"t1.yaml": tenantBody("t1")})
-	w := newTestWriter(repo, repo)
-	attempts := 0
-	var bad string
-	w.beforeBaseRestore = func(int) {
-		attempts++
-		bad = unreadableOnMain(t, repo)
-	}
-
-	res, err := w.WritePR(context.Background(), "t1", "op@example.com", silentBody("t1", "critical"))
-	if err != nil {
-		t.Fatalf("WritePR = %v, want success", err)
-	}
-	if attempts != 1 {
-		t.Errorf("the return to base ran %d times, want 1", attempts)
-	}
-	err = writeVia(t, "WritePR", w, "t1")
-	if !errors.Is(err, ErrGitConfigUnreadable) {
-		t.Errorf("next WritePR = %v, want ErrGitConfigUnreadable", err)
-	}
-	if errors.Is(err, ErrGitDriverConfigured) {
-		t.Errorf("next WritePR = %v, which says a driver is configured", err)
-	}
-
-	// Readable again, for the checks below.
-	if err := os.WriteFile(bad, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := gitOut(t, repo, "symbolic-ref", "--short", "HEAD"); got != "main" {
-		t.Errorf("HEAD is %q, want main", got)
-	}
-	// Step 8's `branch -D` runs under the same unreadable config and fails
-	// (logged): the pushed branch stays as a local ref, which no reader
-	// looks at and the next write's branch does not reuse.
-	if got := gitOut(t, repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/"); got != "main\n"+res.BranchName {
-		t.Errorf("branches = %q, want main and the pushed %s", got, res.BranchName)
-	}
 }
 
 // #3226: a direct write that finds the tree on a stranded PR branch returns

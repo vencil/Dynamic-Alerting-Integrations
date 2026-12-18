@@ -167,11 +167,11 @@ func TestWrite_MissingTenantSection(t *testing.T) {
 }
 
 // TestValidationFailuresWrapErrValidation is the #795 F1 guard at the gitops
-// layer: Write / WritePR / WritePRBatch must wrap validation failures so callers
-// can errors.Is(err, ErrValidation) and map them to HTTP 400 (not 500). All three
-// validate BEFORE any git/disk work, so a plain temp dir (no git repo) suffices.
-// Notably covers the WritePRBatch path that backs the batch handler's
-// ErrValidation→400 branch (tenant_batch.go).
+// layer: Write / WritePR must wrap validation failures so callers can
+// errors.Is(err, ErrValidation) and map them to HTTP 400 (not 500). Both
+// validate the body BEFORE any git/disk work, so a plain temp dir (no git
+// repo) suffices. WritePRBatch judges its merged bodies on the fresh base
+// only, per op (TestWritePRBatch_InvalidOpIsRejectedPerOp).
 func TestValidationFailuresWrapErrValidation(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -184,10 +184,6 @@ func TestValidationFailuresWrapErrValidation(t *testing.T) {
 	}
 	if _, err := w.WritePR(ctx, "db-a", "e@x.com", bad); !errors.Is(err, ErrValidation) {
 		t.Errorf("WritePR: errors.Is(err, ErrValidation) = false; err = %v", err)
-	}
-	badMerge := func([]byte) (string, error) { return bad, nil }
-	if _, err := w.WritePRBatch(ctx, []PRBatchOp{{TenantID: "db-a", Merge: badMerge}}, "e@x.com"); !errors.Is(err, ErrValidation) {
-		t.Errorf("WritePRBatch: errors.Is(err, ErrValidation) = false; err = %v", err)
 	}
 }
 

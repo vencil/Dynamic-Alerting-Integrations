@@ -177,10 +177,9 @@ func BatchTenants(d *Deps) *BodyRoute {
 		runAsync := asyncParam.Get(QueryValues(r))
 
 		// #1722: the body is read under the batch cap (BatchBodyCap, declared
-		// above), not d.MaxBody(): WritePRBatch takes the single-writer token
-		// BEFORE its pre-flight and validates every op twice inside it, so an
-		// oversize batch body is parsed repeatedly while every other tenant's
-		// write waits behind the token.
+		// above), not d.MaxBody(): WritePRBatch merges and validates every op
+		// under the single-writer token, so an oversize batch body is parsed
+		// while every other tenant's write waits behind the token.
 		if len(req.Operations) == 0 {
 			WriteJSONError(rw, r, http.StatusBadRequest, "operations list is empty")
 			return
@@ -327,8 +326,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 			return mergePatchYAML(existing, op.TenantID, op.Patch, op.Unset, names)
 		}
 		// #2882: set only by FreshMerge, the in-lock merge onto the fresh
-		// base; the pre-flight Merge above reads the local tree and decides
-		// nothing.
+		// base (merge above is what it runs there).
 		absent := new(bool)
 		skipped = append(skipped, skippedOp{result: len(batchResults), absent: absent})
 		// #2857: the checks above read the pod's local tree, which may lag

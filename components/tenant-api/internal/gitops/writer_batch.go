@@ -200,6 +200,9 @@ type stagingTree struct {
 	// rendered (#4570): the generator's split of the judged tree
 	// (validateStaging), committed with the batch; nil: none.
 	rendered *RenderedSplit
+	// message is the commit message (commitStaging); "" is
+	// batchCommitMessage(changed). A PR-mode single write sets its own.
+	message string
 	// renderedRels: the top-level-relative paths committing rendered
 	// changed (commitStaging) — published with st.order (publishBatch).
 	renderedRels []string
@@ -653,7 +656,11 @@ func (w *Writer) commitStaging(st *stagingTree, before, authorEmail string) (str
 	if len(st.order) == 0 {
 		return "", nil
 	}
-	committed, rendered, err := w.gitCommitPaths(st.root, st.order, batchCommitMessage(st.changed), authorEmail, st.validated, st.rendered)
+	msg := st.message
+	if msg == "" {
+		msg = batchCommitMessage(st.changed)
+	}
+	committed, rendered, err := w.gitCommitPaths(st.root, st.order, msg, authorEmail, st.validated, st.rendered)
 	st.renderedRels = rendered
 	head, herr := w.git(readAt(st.root), "rev-parse", "HEAD")
 	if herr != nil {

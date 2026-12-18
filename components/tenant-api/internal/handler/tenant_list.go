@@ -287,8 +287,8 @@ func (e *tenantFileNotLoadableError) Error() string {
 // batch op refused for it.
 func (e *tenantFileNotLoadableError) ErrorKind() errkind.Kind { return errkind.TenantConfigNotLoadable }
 
-// Unwrap lets package gitops recognise the refusal (errors.Is) without
-// importing this package: WritePRBatch's pre-flight tolerates it.
+// Unwrap makes the refusal gitops.ErrMergeBaseNotLoadable (errors.Is) for
+// callers that tell it apart without this type.
 func (e *tenantFileNotLoadableError) Unwrap() error { return gitops.ErrMergeBaseNotLoadable }
 
 // checkPartialWriteBase returns a *tenantFileNotLoadableError when existing —

@@ -28,6 +28,7 @@ Revisions (each is folded into the sections in parentheses; practices a later re
 - 2026-11-21: Python reads YAML one way only, the specification's strict reading, customer files included (§12).
 - 2026-11-22: doc examples gain one more fence attribute, `{.quote src="…"}` (§7 step 11).
 - Revised 2026-11-24: rewritten to describe current behavior; the decision is unchanged.
+- 2026-12-18: a single PR-mode write, like a batch, is applied, judged, committed and pushed in a temporary worktree, and the serving working tree no longer moves to a PR branch; a PR-mode batch is no longer checked first on the local tree, and an operation that fails validation is reported per operation like any other refusal (§3, §4).
 
 ## Decision
 
@@ -230,7 +231,7 @@ The container's responses carry only closed codes and structured fields, no free
 
 **Fetching files: the generator container takes files from git objects only, never the working tree.**
 
-- It mounts the repo tenant-api uses read-only and takes the files of a given commit with `git ls-tree` and `git cat-file`. Not the working tree: PR mode switches branches in place, and a read could see a half-switched state. Not `git archive`: it applies `.gitattributes` export rules, so a policy file a customer marks as not exported would be invisible to the generator.
+- It mounts the repo tenant-api uses read-only and takes the files of a given commit with `git ls-tree` and `git cat-file`. Not the working tree: writes change it in place (a direct write writes the file, PR mode resets it to base), and a read could see it half-changed. Not `git archive`: it applies `.gitattributes` export rules, so a policy file a customer marks as not exported would be invisible to the generator.
 - Only regular files (mode 100644, 100755). A symlink, a gitlink (a submodule) or any other entry is judged `not_regular_file` and blocks the write: a symlink read from git objects is only the link's text, and judging that text gives a result that depends on what the text happens to look like. Hidden paths (a segment starting with `.`) are not judged. This is stricter than readers of the file system: the exporter and customer CI follow symlinks (every key of a mounted ConfigMap is one), so the same tree may be green in customer CI while tenant-api refuses the write; the fix is a regular file with the same content.
 - The two containers run as the same uid: git refuses to read a repo another uid owns. The repo turns off automatic garbage collection (`gc.auto=0`), so objects are not pruned while one side commits and the other reads.
 - git is required: deployments without git are not supported.
@@ -248,7 +249,7 @@ The container's responses carry only closed codes and structured fields, no free
   - `PUT …/custom-alerts` refuses with 409; in a batch it is that item's code and the whole batch gets a 422.
   - An offline diff test (`components/tenant-api/internal/handler/batch_patch_diff_test.go`) also holds the invariant to the generator's own reading: one side is Go's merge read by the generator, the other the generator reading the original with the same patch laid over it, with the file's other tenants compared too.
 - **What is checked must be what is written**: the container returns the file paths, content hashes, base commit and deployment policy hash it judged; tenant-api compares them under the write lock. On a mismatch it judges once more, and refuses if it still does not match (429 `mismatch`). The bytes written must be exactly the bytes judged.
-- **PR mode checks the branch's starting point**: what is checked is the base commit of the PR branch plus this write. The result after the PR merges into the trunk is outside tenant-api's verdict; customer CI or a merge queue guards it.
+- **PR mode checks the branch's starting point**: what is checked is the base commit of the PR branch plus this write. A single write and a batch alike cut the PR branch from the freshest base in their own temporary git worktree, apply, judge, commit and push there; the serving working tree is only reset to base, never written, and never left on a PR branch. An operation of a batch that fails validation is reported per operation like any other refusal, and the batch answers 422. The result after the PR merges into the trunk is outside tenant-api's verdict; customer CI or a merge queue guards it.
 
 **Cost**: while anything in the tree blocks, every write through tenant-api is refused until it is fixed. When the problem is in one tenant file and fixing it makes the whole tree pass, it can be fixed through tenant-api; otherwise (a platform file, several tenants in violation at once) through git. When customer CI uses the same da-tools version with the same deployment policy file, a change that turns the tree red never reaches the trunk, so the trunk stays green.
 

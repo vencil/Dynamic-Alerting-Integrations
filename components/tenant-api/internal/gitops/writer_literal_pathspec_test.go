@@ -11,7 +11,6 @@ package gitops
 
 import (
 	"context"
-	"errors"
 	"github.com/vencil/tenant-api/internal/testutil"
 	"os"
 	"path/filepath"
@@ -343,44 +342,6 @@ func TestLiteralPathspec_HistoricalMaxReadsOnlyTarget(t *testing.T) {
 	}
 	if got != 5 {
 		t.Errorf("HistoricalMaxUint = %d, want 5 (the decoy's 99 was read)", got)
-	}
-}
-
-// writer_pr.go refuseUntrackedNonRegular: `ls-files -- <conf.d>/<file>`,
-// run from the top level with gitDir below it (the `:(top)` magic #3113
-// used is off under GIT_LITERAL_PATHSPECS). A directory is the non-regular
-// entry, so this runs on every platform; the FIFO shape is in
-// writer_tree_unreadable_linux_test.go.
-func TestLiteralPathspec_TrackedCheck(t *testing.T) {
-	repo, _ := literalRepo(t)
-	confDir := filepath.Join(repo, "conf[1]")
-	w := newTestWriter(confDir, confDir) // gitDir below the top level
-
-	// Untracked, non-regular: refused, though the glob names the tracked decoy.
-	untracked := filepath.Join(confDir, "u.yaml")
-	writeRel(t, repo, "conf1/u.yaml", "decoy\n")
-	gitRun(t, repo, "add", "--", "conf1/u.yaml")
-	gitRun(t, repo, "commit", "-m", "decoy u")
-	if err := os.Mkdir(untracked, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	var te *TargetUnreadableError
-	if err := w.refuseUntrackedNonRegular(untracked, "u"); err == nil {
-		t.Errorf("untracked directory at the target passed as tracked (the glob reached %s)", "conf1/u.yaml")
-	} else if !errors.As(err, &te) {
-		t.Errorf("err = %v, want *TargetUnreadableError", err)
-	}
-
-	// Tracked: allowed — the check still finds the target itself.
-	tracked := filepath.Join(repo, filepath.FromSlash(litTarget))
-	if err := os.Remove(tracked); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(tracked, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.refuseUntrackedNonRegular(tracked, "t"); err != nil {
-		t.Errorf("tracked target refused: %v", err)
 	}
 }
 

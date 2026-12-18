@@ -113,14 +113,13 @@ func (w *Writer) CheckGitDrivers() error {
 // include decides by that context: `includeIf "onbranch:…"` by the branch
 // HEAD names, `includeIf "gitdir:…"` by the repository directory — a
 // linked worktree has its own. The check under the lock covers the context
-// HEAD is in when the lock is taken, which need not be base (a PR branch a
-// failed return left behind, an operator's checkout). So the check runs
-// again wherever tenant-api changes the context, before git runs on files
-// in the new one: in the serving tree after every move to base
-// (checkoutBaseClean: a PR write anchoring on base, its return and its
-// abort, the direct-mode return from a stranded PR branch), right after a
-// PR write's `checkout -b` (WritePRChecked), and inside a batch's staging
-// worktree after `worktree add --no-checkout`, before its index or files
+// HEAD is in when the lock is taken, which need not be base (a PR branch
+// left checked out, an operator's checkout). So the check runs again
+// wherever tenant-api changes the context, before git runs on files in the
+// new one: in the serving tree after every move to base (checkoutBaseClean:
+// a PR write anchoring on base, the return from a stranded PR branch), and
+// inside a staging worktree — a batch's, or a PR write's on its feature
+// branch — after `worktree add --no-checkout`, before its index or files
 // are populated (openStaging).
 func (w *Writer) checkGitDriversIn(dir string) error {
 	out, err := w.git(readAt(dir), "config", "-z", "--show-scope", "--get-regexp", gitDriverKeyPattern)

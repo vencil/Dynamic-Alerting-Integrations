@@ -101,7 +101,6 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 		{"gitops.ErrInvalidTenantID", gitops.ErrInvalidTenantID},
 		{"gitops.ErrTenantDeclaredElsewhere", gitops.ErrTenantDeclaredElsewhere},
 		{"gitops.ErrTenantTreeScan", gitops.ErrTenantTreeScan},
-		{"gitops.ErrBaseRestore", gitops.ErrBaseRestore},
 		{"gitops.ErrMergeNoOp", gitops.ErrMergeNoOp},
 		{"gitops.ErrMergeBaseNotLoadable", gitops.ErrMergeBaseNotLoadable},
 		{"gitops.ErrMergeFailed", gitops.ErrMergeFailed},
@@ -176,8 +175,6 @@ func errorGoldenCorpus(apiHash string) []goldenErr {
 	add("PushError{Cause: remote rejected}", &gitops.PushError{Branch: "da-tenant/tu-a-1", Cause: errors.New("! [remote rejected] https://git.example/conf.git")})
 	add("WriteOutcomeUnknownError{Cause: context.Canceled}", &gitops.WriteOutcomeUnknownError{Commit: "c0ffee", Cause: context.Canceled})
 	add("WriteOutcomeUnknownError{Cause: ErrGitTimeout}", &gitops.WriteOutcomeUnknownError{Commit: "c0ffee", Cause: gitops.ErrGitTimeout})
-	add("BaseRestoreError{Pushed: true}", &gitops.BaseRestoreError{Branch: "da-tenant/tu-a-1", Pushed: true, Attempts: 3, Cause: errors.New("checkout /srv/conf: exit 128")})
-	add("BaseRestoreError{Pushed: false}", &gitops.BaseRestoreError{Branch: "da-tenant/tu-a-1", Attempts: 1, Cause: errors.New("checkout /srv/conf: exit 128")})
 	add("BatchCommittedError", &gitops.BatchCommittedError{Commit: "c0ffee", Cause: errors.New("worktree reset failed")})
 	add("BatchRejectedError{op0: ErrValidation}", &gitops.BatchRejectedError{Outcomes: []gitops.BatchOpOutcome{{Err: fmt.Errorf("%w: bad threshold", gitops.ErrValidation)}, {}}})
 	treeEntries := goldenTreeEntries
@@ -289,9 +286,6 @@ func goldenEntries() []goldenEntry {
 		}},
 		{"writeErr(git_push_failed)", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
 			return handled(writeErrHandled(w, r, nil, err, errCtx{accept: kindsOf(errkind.GitPushFailed)}))
-		}},
-		{"writeErr(base_restore_failed, prefix \"PR write failed: \")", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
-			return handled(writeErrHandled(w, r, nil, err, errCtx{accept: kindsOf(errkind.BaseRestoreFailed), prefix: "PR write failed: "}))
 		}},
 		{"writeErr(tenant_file_unreadable)", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
 			return handled(writeErrHandled(w, r, nil, err, errCtx{accept: kindsOf(errkind.TenantFileUnreadable)}))
@@ -744,8 +738,6 @@ func kindSample(k errkind.Kind) error {
 		return &gitops.BatchCommittedError{Commit: "c0ffee", Cause: errors.New("reset")}
 	case errkind.GitPushFailed:
 		return &gitops.PushError{Branch: "b", Cause: errors.New("rejected")}
-	case errkind.BaseRestoreFailed:
-		return &gitops.BaseRestoreError{Branch: "b", Cause: errors.New("checkout")}
 	case errkind.Validation:
 		return gitops.ErrValidation
 	case errkind.ConfigFileParse:

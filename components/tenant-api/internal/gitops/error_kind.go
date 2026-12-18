@@ -29,9 +29,6 @@ func (e *PreconditionError) ErrorKind() errkind.Kind { return errkind.Preconditi
 // ErrorKind is errkind.GitPushFailed.
 func (e *PushError) ErrorKind() errkind.Kind { return errkind.GitPushFailed }
 
-// ErrorKind is errkind.BaseRestoreFailed.
-func (e *BaseRestoreError) ErrorKind() errkind.Kind { return errkind.BaseRestoreFailed }
-
 // ErrorKind is errkind.BatchCommitted.
 func (e *BatchCommittedError) ErrorKind() errkind.Kind { return errkind.BatchCommitted }
 

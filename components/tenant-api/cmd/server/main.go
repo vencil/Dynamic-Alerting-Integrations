@@ -419,6 +419,12 @@ func main() {
 	if err := writer.RecoverBatchPublish(); err != nil {
 		slog.Warn("could not finish an interrupted publish", "error", err)
 	}
+	// #1723: a serving tree a PR branch was left checked out in (by a
+	// version that wrote PR branches there) goes back on base once; on
+	// failure the first direct write tries again and refuses itself.
+	if err := writer.LeavePRBranch(); err != nil {
+		slog.Warn("could not return the config worktree from a PR branch to base", "error", err)
+	}
 	if err := writer.PruneBatchWorktrees(); err != nil {
 		slog.Warn("could not prune leftover batch worktrees", "error", err)
 	}

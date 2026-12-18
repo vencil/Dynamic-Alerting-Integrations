@@ -45,8 +45,8 @@ const (
 type errCtx struct {
 	accept   kindSet
 	fallback errFallback
-	// prefix: the text before the error's own in a fallbackInternal answer,
-	// and before a BaseRestoreError's summary ("PR write failed: ").
+	// prefix: the text before the error's own in a fallbackInternal answer
+	// ("PR write failed: ").
 	prefix string
 	// tenantID: the tenant the request writes — a PreconditionError's
 	// current_source_hash is shown only for that tenant's API-managed file.
@@ -292,11 +292,6 @@ func renderKind(k errkind.Kind, r *http.Request, d *Deps, err error, ec errCtx) 
 		slog.Error("PR-mode write: push of the feature branch failed; no PR/MR opened (#1724)",
 			"request_id", requestIDOf(r), "branch", pe.Branch, "error", err)
 		return msgGitPushFailed, nil
-	case errkind.BaseRestoreFailed:
-		var br *gitops.BaseRestoreError
-		errors.As(err, &br)
-		slog.Error("PR-mode write: worktree left on the feature branch", "error", err)
-		return ec.prefix + br.Summary(), nil
 	case errkind.TreeNotOnBase:
 		// The error names the stranded branch — and so another tenant's id
 		// — so it goes to the log only.

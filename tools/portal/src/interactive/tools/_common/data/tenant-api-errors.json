@@ -21,19 +21,6 @@
       "extra": []
     },
     {
-      "code": "BASE_RESTORE_FAILED",
-      "remedy": "operator",
-      "retryable": "never",
-      "statuses": [
-        500
-      ],
-      "retry_after_s": null,
-      "kinds": [
-        "base_restore_failed"
-      ],
-      "extra": []
-    },
-    {
       "code": "BATCH_COMMITTED",
       "remedy": "refresh",
       "retryable": "never",
