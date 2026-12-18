@@ -5,7 +5,7 @@
  * The tool is held to zero axe violations (#4828: its colours are design
  * tokens now; the dark theme is scanned by a11y-dark-zoom.spec.ts).
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations } from './fixtures/axe-helper';
 import {
   loadPortalTool,

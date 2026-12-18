@@ -21,7 +21,7 @@
  *
  * The tool loaded is the glossary: static, no API.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 import { tailwindGeneratedRules } from './fixtures/portal-tool-smoke';
 
 const DARK_BODY = 'rgb(15, 23, 42)'; // #0f172a

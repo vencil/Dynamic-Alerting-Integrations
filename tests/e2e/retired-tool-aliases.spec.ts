@@ -5,7 +5,7 @@
  * is pinned to live keys by tests/lint/test_jsx_loader_tool_aliases.py; this
  * spec proves the redirect itself runs in a browser.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import { loadPortalTool, runToolSmokeChecks } from './fixtures/portal-tool-smoke';
 
 test.describe('Retired tool aliases @critical', () => {

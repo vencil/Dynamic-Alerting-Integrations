@@ -3,7 +3,7 @@
  *
  * See tests/e2e/README.md for the smoke-spec template + rationale.
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

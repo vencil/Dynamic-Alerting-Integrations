@@ -11,7 +11,7 @@
  *   - No TRK-104-style hardcoded portal-absolute hrefs
  *   - axe-core WCAG 2.1 AA: 0 Critical violations
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

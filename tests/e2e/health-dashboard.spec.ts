@@ -5,7 +5,7 @@
  * skipA11y: defaulting on per TRK-232c/d a11y-debt pattern (revisit
  * if local verification shows this tool is clean).
  */
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,

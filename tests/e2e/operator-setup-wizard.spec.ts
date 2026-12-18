@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations } from './fixtures/axe-helper';
 
 /**

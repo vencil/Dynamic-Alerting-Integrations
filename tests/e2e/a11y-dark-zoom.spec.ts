@@ -29,7 +29,7 @@
  * the self-service portal (each of its three tabs with a result: a
  * validation run, a simulation, a routing trace).
  */
-import { test, expect, Locator, Page } from '@playwright/test';
+import { test, expect, Locator, Page } from './fixtures/portal-test';
 import { checkA11y, formatA11yViolations, shortTextContrastFailures, waitForPageReady } from './fixtures/axe-helper';
 import { loadPortalTool } from './fixtures/portal-tool-smoke';
 

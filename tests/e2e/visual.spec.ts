@@ -31,7 +31,7 @@
  *       npx playwright test visual.spec.ts --update-snapshots
  *   - Commit the resulting PNGs in `tests/e2e/visual.spec.ts-snapshots/`.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 
 const VIEWPORT = { width: 1280, height: 720 };
 

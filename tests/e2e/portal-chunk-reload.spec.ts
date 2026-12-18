@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page } from './fixtures/portal-test';
 
 /**
  * A chunk the server no longer has (#4868 P5): during a rolling update the

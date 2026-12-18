@@ -13,7 +13,7 @@
  * by the Vitest render spec; add richer flows here as the tool
  * stabilizes — don't open a second spec file per tool.
  */
-import { test } from '@playwright/test';
+import { test } from './fixtures/portal-test';
 import {
   loadPortalTool,
   runToolSmokeChecks,
