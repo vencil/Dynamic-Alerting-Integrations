@@ -28,13 +28,13 @@ const unsetRoutingOp = `{"tenant_id":"t-off","unset":["_routing"]}`
 
 // okStatus is a successful op's status in mode.
 func okStatus(mode WriteMode) string {
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		return "included"
 	}
 	return "ok"
 }
 
-var bothModes = []WriteMode{WriteModePR, WriteModeDirect}
+var bothModes = []WriteMode{WriteModePRGitHub, WriteModeDirect}
 
 // hasRoutingKey: the tenant block in file still carries a `_routing` key.
 func hasRoutingKey(file string) bool {
@@ -179,7 +179,7 @@ func TestBatchTenants_UnsetValidation(t *testing.T) {
 			t.Run(string(mode)+"/"+tc.name, func(t *testing.T) {
 				configDir := seedGitTree(t, offTree(offDisabledOK))
 				d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: mode}
-				if mode == WriteModePR {
+				if mode == WriteModePRGitHub {
 					d.PRClient = &mockPlatformClient{providerName: "github"}
 					d.PRTracker = &mockPlatformTracker{}
 				}

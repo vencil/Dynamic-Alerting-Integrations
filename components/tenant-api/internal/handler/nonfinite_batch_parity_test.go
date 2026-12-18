@@ -69,7 +69,7 @@ func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch m
 	d := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: mgr,
 		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModeDirect}
 	if ep.pr {
-		d.WriteMode, d.PRClient, d.PRTracker = WriteModePR, &mockPlatformClient{}, &mockPlatformTracker{}
+		d.WriteMode, d.PRClient, d.PRTracker = WriteModePRGitHub, &mockPlatformClient{}, &mockPlatformTracker{}
 	}
 	p, err := json.Marshal(patch)
 	if err != nil {

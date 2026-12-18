@@ -105,9 +105,9 @@ func gatePaths() []gatePath {
 		{"direct/tenant batch async", WriteModeDirect, batch("", tenantOps, true)},
 		{"direct/group batch sync", WriteModeDirect, batch("g-ok", groupOps, false)},
 		{"direct/group batch async", WriteModeDirect, batch("g-ok", groupOps, true)},
-		{"pr/PUT", WriteModePR, put(nil)},
-		{"pr/tenant batch", WriteModePR, batch("", tenantOps, false)},
-		{"pr/group batch", WriteModePR, batch("g-ok", groupOps, false)},
+		{"pr/PUT", WriteModePRGitHub, put(nil)},
+		{"pr/tenant batch", WriteModePRGitHub, batch("", tenantOps, false)},
+		{"pr/group batch", WriteModePRGitHub, batch("g-ok", groupOps, false)},
 	}
 }
 
@@ -176,7 +176,7 @@ func TestGeneratorGate_PassCommitsWhatWasJudged(t *testing.T) {
 			}
 			// The committed bytes are the judged ones.
 			commit := "main"
-			if p.mode == WriteModePR {
+			if p.mode == WriteModePRGitHub {
 				branches := f.batchBranches(t)
 				if len(branches) != 1 {
 					t.Fatalf("branches %v", branches)
@@ -449,7 +449,7 @@ func TestGeneratorGate_BatchRefusalShape(t *testing.T) {
 		name, group string
 		mode        WriteMode
 	}{{"direct/tenant", "", WriteModeDirect}, {"direct/group", "g-ok", WriteModeDirect},
-		{"pr/tenant", "", WriteModePR}, {"pr/group", "g-ok", WriteModePR}} {
+		{"pr/tenant", "", WriteModePRGitHub}, {"pr/group", "g-ok", WriteModePRGitHub}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newAONFixture(t, tc.mode)
@@ -571,7 +571,7 @@ func TestGeneratorGate_NormalizedByGitAttributesIsRefused(t *testing.T) {
 // (the caller could write both members when the batch was authorized).
 func TestGeneratorGate_GroupBatchRefusalShowsOnlyVisibleMembers(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []WriteMode{WriteModeDirect, WriteModePR} {
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
 			orgs := "tenant_orgs:\n  " + orgEnfTenantIn + ": [" + orgEnfMemberOrg + "]\n  " + orgEnfTenantOut + ": [" + orgEnfMemberOrg + "]\n"
@@ -581,8 +581,8 @@ func TestGeneratorGate_GroupBatchRefusalShowsOnlyVisibleMembers(t *testing.T) {
 			f.tenantOrg.Override(&tenantorg.Config{TenantOrgs: map[string][]string{
 				orgEnfTenantIn: {orgEnfMemberOrg}, orgEnfTenantOut: {orgEnfMemberOrg}}})
 			d := f.deps()
-			if mode == WriteModePR {
-				d.WriteMode = WriteModePR
+			if mode == WriteModePRGitHub {
+				d.WriteMode = WriteModePRGitHub
 				d.PRClient = &mockPlatformClient{
 					createPRFunc: func(title, body, headBranch string, labels []string) (*platform.PRInfo, error) {
 						return &platform.PRInfo{Number: 5, WebURL: "https://gh/5", State: "open", HeadRef: headBranch}, nil

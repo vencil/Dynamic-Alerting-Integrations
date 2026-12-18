@@ -26,7 +26,7 @@ func noOpRun(t *testing.T, mode WriteMode, files map[string]string, ops string) 
 	t.Helper()
 	configDir = seedGitTree(t, files)
 	d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: mode}
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		d.PRClient = &mockPlatformClient{providerName: "github",
 			createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
 				prOpened = true
@@ -45,7 +45,7 @@ func assertUnchanged(t *testing.T, mode WriteMode, resp BatchResponse, prOpened,
 	if prOpened || headMoved {
 		t.Errorf("no-op wrote something: PR opened %v, HEAD moved %v", prOpened, headMoved)
 	}
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		if resp.Status != "completed" || resp.Message != "No changes to apply; no PR/MR created." {
 			t.Errorf("PR-mode response = %+v, want the no-changes completion", resp)
 		}
@@ -97,7 +97,7 @@ func TestBatchTenants_UnsetNoOp(t *testing.T) {
 		t.Run(string(mode)+"/beside a real op", func(t *testing.T) {
 			resp, prOpened, headMoved, _ := noOpRun(t, mode, files,
 				`[{"tenant_id":"t-ghost","unset":["_routing"]},{"tenant_id":"t-off","patch":{"cpu_usage_percent":"90"}}]`)
-			if mode == WriteModePR && (!prOpened || resp.Status != "pending_review") {
+			if mode == WriteModePRGitHub && (!prOpened || resp.Status != "pending_review") {
 				t.Errorf("PR mode: PR opened %v, response %+v", prOpened, resp)
 			}
 			if mode == WriteModeDirect && !headMoved {
@@ -185,7 +185,7 @@ func TestBatchTenants_NoOpOverFileValidateRejects(t *testing.T) {
 			if want := okStatus(mode) + "," + okStatus(mode) + "," + okStatus(mode); statuses(resp.Results) != want {
 				t.Errorf("statuses = %s, want %s: %+v", statuses(resp.Results), want, resp)
 			}
-			if (mode == WriteModePR && !prOpened) || (mode == WriteModeDirect && !headMoved) {
+			if (mode == WriteModePRGitHub && !prOpened) || (mode == WriteModeDirect && !headMoved) {
 				t.Errorf("the real op did not land: PR %v, HEAD moved %v", prOpened, headMoved)
 			}
 		})

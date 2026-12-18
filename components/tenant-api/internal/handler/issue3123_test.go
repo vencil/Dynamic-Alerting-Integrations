@@ -243,7 +243,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 	pr := platform.PRInfo{Number: 81, WebURL: "https://forge.example/pr/81", State: "open", HeadRef: i3123BatchRef}
 	tracker := i3123NoRefreshTracker{newTestTracker(t, nil)}
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRTracker = tracker
 	d.PRClient = &mockPlatformClient{createPRFunc: func(string, string, string, []string) (*platform.PRInfo, error) {
 		p := pr

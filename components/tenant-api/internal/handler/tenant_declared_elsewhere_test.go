@@ -110,7 +110,7 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 				return &platform.PRInfo{Number: 1}, nil
 			},
 		}
-		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), WriteMode: WriteModePR,
+		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), WriteMode: WriteModePRGitHub,
 			PRClient: gh, PRTracker: &mockPlatformTracker{}}
 		w := httptest.NewRecorder()
 		PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
@@ -254,7 +254,7 @@ func TestBatchTenants_DeclaredElsewhere(t *testing.T) {
 			},
 		}
 		w := serve(t, &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rbacMgr,
-			WriteMode: WriteModePR, PRClient: gh, PRTracker: &mockPlatformTracker{}}, rbacMgr)
+			WriteMode: WriteModePRGitHub, PRClient: gh, PRTracker: &mockPlatformTracker{}}, rbacMgr)
 		// #2900 F4: refused per op on the fresh base, the batch rejected.
 		assertRejectedOp(t, w, 0, elsewhereTenant, string(errcode.TenantDeclaredElsewhere), msgTenantDeclaredElsewhere)
 		assertNoOtherFileLeak(t, w.Body.String())

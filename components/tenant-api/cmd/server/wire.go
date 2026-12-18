@@ -55,12 +55,11 @@ var errWriteModeUnknown = errors.New("not one of the three write-back modes")
 // The values already existed as constants in internal/handler; what was
 // missing was any code comparing the input to them.
 //
-// ⛔ handler.WriteModePR ("pr") is NOT an input (#1594). It is the value
-// pr-github normalizes to inside wirePRBackend, which downstream code compares
-// against. Accepting it as an input too gave the binary a fourth spelling the
-// Helm chart never wired (the chart keys its GitHub flags on pr-github), so the
+// ⛔ "pr" is NOT an input (#1594): it gave the binary a fourth spelling the
+// Helm chart never wired (the chart keys its GitHub flags on pr-github). The
 // one SSOT for "what an operator may write" is this three-value set, and
 // helm/tenant-api/values.schema.json is pinned to it by chart_schema_test.go.
+// Downstream code asks WriteMode.IsPRMode(), never for one PR spelling.
 var writeModeLegalValues = []handler.WriteMode{
 	handler.WriteModeDirect,
 	handler.WriteModePRGitHub,
@@ -106,7 +105,7 @@ func parseWriteMode(raw string) (handler.WriteMode, error) {
 
 // wirePRBackend resolves the PR-mode variant, builds the
 // corresponding platform.Client + platform.Tracker, and returns the
-// normalized WriteMode. Direct mode returns (nil, nil, WriteModeDirect).
+// WriteMode as parsed. Direct mode returns (nil, nil, WriteModeDirect).
 //
 // On an unrecognized write mode, or missing required env vars / flags, the
 // helper calls log.Fatalf — matching pre-PR-5 behavior. Token-validation
@@ -122,10 +121,6 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 	}
 	switch wm {
 	case handler.WriteModePRGitHub:
-		// Normalize pr-github → the internal WriteModePR ("pr") so downstream
-		// comparisons don't have to handle both. This was the v2.6.0
-		// behavior; preserving it. "pr" itself is no longer an INPUT (#1594).
-		wm = handler.WriteModePR
 		ghToken := os.Getenv("TA_GITHUB_TOKEN")
 		if ghToken == "" {
 			log.Fatalf("FATAL: TA_GITHUB_TOKEN is required when write-mode=pr-github")

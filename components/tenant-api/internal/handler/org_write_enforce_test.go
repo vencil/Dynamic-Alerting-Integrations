@@ -220,7 +220,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 	tracker := &mockPlatformTracker{}
 	client := &mockPlatformClient{}
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRClient = client
 	d.PRTracker = tracker
 
@@ -332,7 +332,7 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, nil)
 		d := f.deps()
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		w := do(t, f, d, orgEnfOutsiderOrg)
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (authz precedes the PR-mode 501); body=%s", w.Code, w.Body.String())
@@ -534,7 +534,7 @@ func TestOrgWriteEnforce_BatchTenants_PRModePrevalidation(t *testing.T) {
 		},
 	}
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRClient = client
 	d.PRTracker = &mockPlatformTracker{}
 
@@ -956,7 +956,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 		"  " + orgEnfTenantOut + ":\n    secret_key_b: \"1\"\n    d: |-\n\n      a\n"
 	prDeps := func(f *orgEnfFixture) *Deps {
 		d := f.deps()
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 		return d

@@ -26,7 +26,7 @@ func TestBatchTenants_UnsetTheBlocksLastKey(t *testing.T) {
 			configDir := seedGitTree(t, files)
 			d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: mode}
 			var head string
-			if mode == WriteModePR {
+			if mode == WriteModePRGitHub {
 				d.PRClient = &mockPlatformClient{
 					providerName: "github",
 					createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
@@ -41,7 +41,7 @@ func TestBatchTenants_UnsetTheBlocksLastKey(t *testing.T) {
 				t.Fatalf("statuses = %s, want %s: %+v", got, okStatus(mode), resp.Results)
 			}
 			var file []byte
-			if mode == WriteModePR {
+			if mode == WriteModePRGitHub {
 				out, err := exec.Command("git", "-C", configDir, "show", prBranchRef(head)+":t-off.yaml").CombinedOutput()
 				if err != nil {
 					t.Fatalf("git show: %v\n%s", err, out)

@@ -202,7 +202,7 @@ func TestGetTenant_GitManaged_SilentModeValueIsANotice(t *testing.T) {
 func TestValidateTenant_PRModeDoesNotJudgeValues(t *testing.T) {
 	t.Parallel()
 	f := newSilentModeFixture(t, "tenants:\n  t-a:\n    mysql_connections: \"70\"\n")
-	f.deps.WriteMode = WriteModePR
+	f.deps.WriteMode = WriteModePRGitHub
 	f.deps.PRClient = &mockPlatformClient{}
 	f.deps.PRTracker = &mockPlatformTracker{}
 	req := newRequestWithChiParam("POST", "/api/v1/tenants/t-a/validate", "id", "t-a",

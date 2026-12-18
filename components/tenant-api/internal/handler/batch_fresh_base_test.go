@@ -62,7 +62,7 @@ func newStaleFixture(t *testing.T, local, originFiles map[string]string) *staleF
 	}
 	f := &staleFixture{dir: dir, bare: bare}
 	f.deps = &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t),
-		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModePR,
+		Groups: groups.NewManager(testutil.DirStore(dir)), WriteMode: WriteModePRGitHub,
 		PRClient: &mockPlatformClient{providerName: "github",
 			createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
 				f.prOpened = true

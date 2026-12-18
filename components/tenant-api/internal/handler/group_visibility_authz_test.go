@@ -349,7 +349,7 @@ func TestGroupBatch_PRMode_HidesUnreadableMembers(t *testing.T) {
 	t.Parallel()
 	f := newOrgEnfFixture(t, orgEnfGroupMemberFiles(visGroupsYAML))
 	d := f.deps()
-	d.WriteMode = WriteModePR
+	d.WriteMode = WriteModePRGitHub
 	d.PRClient = &mockPlatformClient{
 		createPRFunc: func(title, body, headBranch string, labels []string) (*platform.PRInfo, error) {
 			return &platform.PRInfo{Number: 5, WebURL: "https://gh/5", State: "open", HeadRef: headBranch}, nil

@@ -268,7 +268,7 @@ func prBatchRun(t *testing.T, dir, body string) (*httptest.ResponseRecorder, boo
 	}
 	h := batchRoute(&Deps{
 		Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rbacMgr,
-		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
+		WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -570,7 +570,7 @@ func TestPutTenant_PRMode_UnparseableBaseFollowsCaller(t *testing.T) {
 				return &platform.PRInfo{Number: 7, WebURL: "https://example.invalid/pr/7", State: "open"}, nil
 			}}
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML),
-				WriteMode: WriteModePR, PRClient: mc, PRTracker: &mockPlatformTracker{}}
+				WriteMode: WriteModePRGitHub, PRClient: mc, PRTracker: &mockPlatformTracker{}}
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
 			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			if caller.scopeDenied {

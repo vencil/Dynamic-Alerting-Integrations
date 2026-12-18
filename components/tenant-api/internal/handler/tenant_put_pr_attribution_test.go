@@ -39,7 +39,7 @@ func TestPutTenant_PRAttribution(t *testing.T) {
 			}
 			mockTracker := &mockPlatformTracker{}
 
-			h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+			h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 			body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")

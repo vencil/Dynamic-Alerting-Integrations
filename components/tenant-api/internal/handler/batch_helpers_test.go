@@ -150,7 +150,7 @@ func runOffBatch(t *testing.T, mode WriteMode, disk, ops string) ([]BatchResult,
 	configDir := seedGitTree(t, offTree(disk))
 	d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: mode}
 	var head string
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		d.PRClient = &mockPlatformClient{
 			providerName: "github",
 			createPRFunc: func(title, body, h string, labels []string) (*platform.PRInfo, error) {
@@ -161,7 +161,7 @@ func runOffBatch(t *testing.T, mode WriteMode, disk, ops string) ([]BatchResult,
 		d.PRTracker = &mockPlatformTracker{}
 	}
 	resp := runBatch(t, configDir, d, ops)
-	if mode != WriteModePR {
+	if mode != WriteModePRGitHub {
 		b, _ := os.ReadFile(filepath.Join(configDir, "t-off.yaml"))
 		return resp.Results, string(b)
 	}
@@ -238,7 +238,7 @@ func putReceiverDoc(t *testing.T, body string, pr bool) (int, string, string) {
 	rb := adminRBAC(t)
 	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rb, WriteMode: WriteModeDirect}
 	if pr {
-		d.WriteMode = WriteModePR
+		d.WriteMode = WriteModePRGitHub
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 	}

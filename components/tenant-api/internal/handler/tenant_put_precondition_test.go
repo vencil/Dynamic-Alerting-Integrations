@@ -195,7 +195,7 @@ func TestPutTenant_BaseHashRejectedInPRMode(t *testing.T) {
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
 	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR,
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub,
 		PRClient: ghClient, PRTracker: tracker})
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString(baseHashUpdate))

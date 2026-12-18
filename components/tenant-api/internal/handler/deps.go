@@ -47,9 +47,7 @@ type WriteMode string
 const (
 	// WriteModeDirect is the default commit-on-write mode (ADR-009).
 	WriteModeDirect WriteMode = "direct"
-	// WriteModePR creates a GitHub PR instead of committing directly (ADR-011).
-	WriteModePR WriteMode = "pr"
-	// WriteModePRGitHub is an explicit alias for GitHub PR mode.
+	// WriteModePRGitHub creates a GitHub PR instead of committing directly (ADR-011).
 	WriteModePRGitHub WriteMode = "pr-github"
 	// WriteModePRGitLab creates a GitLab MR instead of committing directly (ADR-011).
 	WriteModePRGitLab WriteMode = "pr-gitlab"
@@ -57,7 +55,7 @@ const (
 
 // IsPRMode returns true if the write mode is any PR/MR-based mode.
 func (wm WriteMode) IsPRMode() bool {
-	return wm == WriteModePR || wm == WriteModePRGitHub || wm == WriteModePRGitLab
+	return wm == WriteModePRGitHub || wm == WriteModePRGitLab
 }
 
 // Deps wires every dependency every handler might need. Construct
@@ -179,7 +177,6 @@ type Deps struct {
 
 	// WriteMode selects the write-back path:
 	//   direct      — commit-on-write (ADR-009)
-	//   pr          — alias for pr-github
 	//   pr-github   — GitHub PR (ADR-011)
 	//   pr-gitlab   — GitLab MR (ADR-011)
 	WriteMode WriteMode

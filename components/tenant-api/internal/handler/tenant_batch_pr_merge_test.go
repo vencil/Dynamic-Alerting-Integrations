@@ -52,7 +52,7 @@ func TestBatchTenants_PRMode_PreservesExistingKeys(t *testing.T) {
 	}
 	h := batchRoute(&Deps{
 		Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: rbacMgr,
-		WriteMode: WriteModePR, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
+		WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{},
 	})
 
 	body := `{"operations":[{"tenant_id":"db-a","patch":{"_silent_mode":"warning"}}]}`

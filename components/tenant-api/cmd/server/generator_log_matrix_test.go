@@ -207,7 +207,7 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 	deps := &handler.Deps{ConfigDir: dir, Writer: writer, State: state, RBAC: rbacMgr,
 		Groups: groups.NewManager(testutil.DirStore(dir)), Tasks: tasks, WriteMode: mode,
 		WriteTimeoutDur: 20 * time.Second}
-	if mode == handler.WriteModePR {
+	if mode == handler.WriteModePRGitHub {
 		deps.PRClient = matrixPRClient{}
 		deps.PRTracker = matrixTracker{}
 	}
@@ -313,9 +313,9 @@ func logMatrixPaths() []matrixPath {
 			func(t *testing.T, f *matrixFixture, caller string) (int, string) {
 				return f.send(t, "POST", "/api/v1/tenants/t-a/validate", put, caller)
 			}},
-		{"pr/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModePR, false, putRun},
-		{"pr/tenant batch", "POST /api/v1/tenants/batch", handler.WriteModePR, false, tenantBatch("")},
-		{"pr/group batch", "POST /api/v1/groups/{id}/batch", handler.WriteModePR, false, groupBatch("")},
+		{"pr/PUT", "PUT /api/v1/tenants/{id}/", handler.WriteModePRGitHub, false, putRun},
+		{"pr/tenant batch", "POST /api/v1/tenants/batch", handler.WriteModePRGitHub, false, tenantBatch("")},
+		{"pr/group batch", "POST /api/v1/groups/{id}/batch", handler.WriteModePRGitHub, false, groupBatch("")},
 	}
 }
 
@@ -675,7 +675,7 @@ func TestNoGeneratorRoutesNeverAsk(t *testing.T) {
 		if _, ok := noGeneratorRoutes[key]; !ok {
 			t.Errorf("noGeneratorRequests entry %q is not in noGeneratorRoutes", key)
 		}
-		for _, mode := range []handler.WriteMode{handler.WriteModeDirect, handler.WriteModePR} {
+		for _, mode := range []handler.WriteMode{handler.WriteModeDirect, handler.WriteModePRGitHub} {
 			f := newMatrixFixture(t, mode)
 			code, _ := f.send(t, c.method, c.path, c.body, callerTree)
 			if n := len(f.fake.Requests()); n > 0 {

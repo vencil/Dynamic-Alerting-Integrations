@@ -50,7 +50,7 @@ func newGroupBatchFixtureOver(t *testing.T, mode WriteMode, files map[string]str
 	f := &groupBatchFixture{configDir: configDir}
 	f.deps = &Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t),
 		Groups: groups.NewManager(testutil.DirStore(configDir)), WriteMode: mode}
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		f.deps.PRClient = &mockPlatformClient{
 			providerName: "github",
 			createPRFunc: func(title, body, head string, labels []string) (*platform.PRInfo, error) {
@@ -103,7 +103,7 @@ func decodeGroupBatch(t *testing.T, w *httptest.ResponseRecorder) GroupBatchResp
 
 // PR mode: the whole group becomes ONE PR, and the base branch gets no commit.
 func TestGroupBatch_PRMode_OpensOnePR(t *testing.T) {
-	f := newGroupBatchFixture(t, WriteModePR)
+	f := newGroupBatchFixture(t, WriteModePRGitHub)
 	before := f.mainSHA(t)
 	resp := decodeGroupBatch(t, f.post(t, `{"patch":{"cpu_usage_percent":"90"}}`))
 
@@ -133,7 +133,7 @@ func TestGroupBatch_PRMode_OpensOnePR(t *testing.T) {
 
 // Patch values go through validatePatchMap, like /tenants/batch.
 func TestGroupBatch_PatchValueValidation(t *testing.T) {
-	for _, mode := range []WriteMode{WriteModePR, WriteModeDirect} {
+	for _, mode := range []WriteMode{WriteModePRGitHub, WriteModeDirect} {
 		t.Run(string(mode), func(t *testing.T) {
 			f := newGroupBatchFixture(t, mode)
 			before := f.mainSHA(t)

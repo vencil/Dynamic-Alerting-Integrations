@@ -180,7 +180,7 @@ func TestPutFamily_BaseHashInPRModeIs501(t *testing.T) {
 			configDir := setupConfigDir(t, nil)
 			cleanupForgeMetricsRegistries(t)
 			ghClient, _ := gh.NewClient("token", "owner/repo", "main")
-			h := mk(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModePR,
+			h := mk(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModePRGitHub,
 				PRClient: ghClient, PRTracker: platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)})
 			req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(baseHashUpdate))
 			req.Header.Set("X-Forwarded-Email", "op@example.com")

@@ -81,7 +81,7 @@ func newPRFixture(t *testing.T, r *hookRepo) *prFixture {
 	t.Helper()
 	f := &prFixture{tracker: &mockPlatformTracker{}}
 	f.deps = &Deps{
-		Writer: newTestWriter(r.dir), ConfigDir: r.dir, RBAC: adminRBAC(t), WriteMode: WriteModePR,
+		Writer: newTestWriter(r.dir), ConfigDir: r.dir, RBAC: adminRBAC(t), WriteMode: WriteModePRGitHub,
 		PRTracker: f.tracker,
 		PRClient: &mockPlatformClient{providerName: "github",
 			createPRFunc: func(title, body, head string, labels []string) (*platform.PRInfo, error) {

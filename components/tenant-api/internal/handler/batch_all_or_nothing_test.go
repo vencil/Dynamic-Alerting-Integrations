@@ -73,7 +73,7 @@ func newAONFixture(t *testing.T, mode WriteMode) *aonFixture {
 	t.Cleanup(func() { _ = f.tasks.Close() })
 	f.deps = &Deps{State: mustDirState(f.dir), Writer: newTestWriter(f.dir), ConfigDir: f.dir, RBAC: adminRBAC(t),
 		Groups: groups.NewManager(testutil.DirStore(f.dir)), WriteMode: mode, Tasks: f.tasks}
-	if mode == WriteModePR {
+	if mode == WriteModePRGitHub {
 		f.deps.PRClient = &mockPlatformClient{
 			providerName: "github",
 			createPRFunc: func(title, body, head string, labels []string) (*platform.PRInfo, error) {
@@ -201,7 +201,7 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 			fail:      `{"patch":{"_silent_mode":"warning"}}`, // posted to g-bad
 			failCode:  http.StatusUnprocessableEntity},
 	}
-	for _, mode := range []WriteMode{WriteModeDirect, WriteModePR} {
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
 		for _, async_ := range []bool{false, true} {
 			for _, ep := range endpoints {
 				name := string(mode) + "/sync/" + ep.name
@@ -217,7 +217,7 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 					mainBefore := f.git(t, "rev-parse", "main")
 					code, results, task := f.run(t, ep.group, ep.pass, async_)
 					want := "ok"
-					if mode == WriteModePR {
+					if mode == WriteModePRGitHub {
 						want = "included"
 					}
 					for _, r := range results {
@@ -236,7 +236,7 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 					case WriteModeDirect:
 						commits = f.git(t, "rev-list", "--count", mainBefore+"..main")
 						files = f.git(t, "show", "--name-only", "--format=", "main")
-					case WriteModePR:
+					case WriteModePRGitHub:
 						if got := f.git(t, "rev-parse", "main"); got != mainBefore {
 							t.Fatalf("PR mode moved main %s → %s", mainBefore, got)
 						}
@@ -309,14 +309,14 @@ func TestBatch_AllOrNothing_Matrix(t *testing.T) {
 					t.Fatalf("task = %+v, want completed", task)
 				}
 				ok := "ok"
-				if mode == WriteModePR {
+				if mode == WriteModePRGitHub {
 					ok = "included"
 				}
 				if got := statuses(results); got != ok+",skipped" {
 					t.Fatalf("statuses = %s, want %s,skipped: %+v", got, ok, results)
 				}
 				ref := "main"
-				if mode == WriteModePR {
+				if mode == WriteModePRGitHub {
 					br := f.batchBranches(t)
 					if len(br) != 1 {
 						t.Fatalf("batch branches %v, want one", br)
@@ -356,7 +356,7 @@ func TestBatch_AllOrNothing_EveryRefusalReported(t *testing.T) {
 	body := `{"operations":[{"tenant_id":"t-bad","patch":{"_silent_mode":"warning"}},` +
 		`{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}},` +
 		`{"tenant_id":"t-bad","patch":{"_silent_mode":"critical"}}]}`
-	for _, mode := range []WriteMode{WriteModeDirect, WriteModePR} {
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
 		f := newAONFixture(t, mode)
 		code, results, _ := f.run(t, "", body, false)
 		if code != http.StatusUnprocessableEntity || statuses(results) != "error,not_applied,error" {

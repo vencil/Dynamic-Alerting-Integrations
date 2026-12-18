@@ -281,7 +281,7 @@ func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 		HeadRef:  "tenant-api/db-a/20260406",
 	})
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: ghClient, PRTracker: tracker})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: ghClient, PRTracker: tracker})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -326,7 +326,7 @@ func TestPutTenant_PRMode_InvalidTenantID(t *testing.T) {
 	ghClient.SetBaseURL(ghSrv.URL)
 	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
-	h := AcceptPathID(TenantWrite)(PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: ghClient, PRTracker: tracker})).ServeHTTP
+	h := AcceptPathID(TenantWrite)(PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: ghClient, PRTracker: tracker})).ServeHTTP
 	body := bytes.NewBufferString("content")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/../etc/passwd", "id", "../etc/passwd", body)
 	w := httptest.NewRecorder()
@@ -486,7 +486,7 @@ func TestPutTenant_PRMode_HappyPath(t *testing.T) {
 	}
 	mockTracker := &mockPlatformTracker{}
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -570,7 +570,7 @@ func TestBatchTenants_PRMode_AllInvalid(t *testing.T) {
 	mockClient := &mockPlatformClient{providerName: "github"}
 	mockTracker := &mockPlatformTracker{}
 
-	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
+	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker})
 
 	batchReq := `{"operations":[{"tenant_id":"../etc/passwd","patch":{"_silent_mode":"warning"}}]}`
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", strings.NewReader(batchReq))
@@ -645,7 +645,7 @@ func TestBatchTenants_PRMode_ForgeForbidden(t *testing.T) {
 	}
 	mockTracker := &mockPlatformTracker{}
 
-	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker})
+	h := batchRoute(&Deps{Writer: writer, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker})
 
 	batchReq := `{"operations":[{"tenant_id":"db-a","patch":{"_silent_mode":"warning"}}]}`
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", strings.NewReader(batchReq))
@@ -678,9 +678,6 @@ func TestWriteModeConstants(t *testing.T) {
 	if WriteModeDirect != "direct" {
 		t.Errorf("WriteModeDirect = %q, want 'direct'", WriteModeDirect)
 	}
-	if WriteModePR != "pr" {
-		t.Errorf("WriteModePR = %q, want 'pr'", WriteModePR)
-	}
 	if WriteModePRGitHub != "pr-github" {
 		t.Errorf("WriteModePRGitHub = %q, want 'pr-github'", WriteModePRGitHub)
 	}
@@ -696,8 +693,8 @@ func TestIsPRMode(t *testing.T) {
 		want bool
 	}{
 		{WriteModeDirect, false},
-		{WriteModePR, true},
 		{WriteModePRGitHub, true},
+		{WriteMode("pr"), false}, // the retired alias (#1594) is not a PR mode
 		{WriteModePRGitLab, true},
 		{WriteMode("unknown"), false},
 	}
@@ -728,7 +725,7 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 	mockTracker := &mockPlatformTracker{}
 
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -769,7 +766,7 @@ func TestPutTenant_PRMode_MalformedYAMLReturns400(t *testing.T) {
 	mockClient := &mockPlatformClient{providerName: "github"}
 	mockTracker := &mockPlatformTracker{}
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	// tenants.db-a is absent → validate() returns "must contain tenants.db-a".
 	body := bytes.NewBufferString("tenants:\n  other-tenant:\n    _silent_mode: \"warning\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
@@ -804,7 +801,7 @@ func TestPutTenant_PRMode_GenericForgeErrorNoLeak(t *testing.T) {
 	}
 	mockTracker := &mockPlatformTracker{}
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -843,7 +840,7 @@ func TestPutTenant_PRMode_RateLimited403MapsTo503(t *testing.T) {
 	mockTracker := &mockPlatformTracker{}
 
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -893,7 +890,7 @@ func TestPutTenant_PRMode_ConcurrentSameTenant(t *testing.T) {
 	tracker := platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)
 
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: tracker, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: tracker, RBAC: rbacMgr})
 	wrapped := wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID)
 
 	const n = 8
@@ -956,7 +953,7 @@ func TestPutTenant_PRMode_RefreshClearsStaleCache(t *testing.T) {
 
 	mockClient := &mockPlatformClient{providerName: "github"}
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -986,7 +983,7 @@ func TestPutTenant_PRMode_RefreshKeepsRealPending(t *testing.T) {
 	}
 	mockClient := &mockPlatformClient{providerName: "github"}
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
@@ -1015,7 +1012,7 @@ func TestPutTenant_PRMode_InFlightClaimNoRefresh(t *testing.T) {
 	}
 	mockClient := &mockPlatformClient{providerName: "github"}
 	rbacMgr := adminRBAC(t)
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePR, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
+	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
 	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
