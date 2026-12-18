@@ -250,7 +250,7 @@ jobs:
           - name: chargeback-python # helm/chargeback-aggregator/values.yaml
             ref: "gcr.io/distroless/python3-debian13:nonroot@sha256:ea9e345788506e3b546f48ac256f461ab4c98bd08360878ae27fb1ec500304f0"
           - name: envoy # helm/federation-gateway/values.yaml
-            ref: "envoyproxy/envoy:distroless-v1.38.0@sha256:a7a56545102f7a682e0cafea2c9b8448af1b09ebb710eab688dfb931e3ec7ff6"
+            ref: "envoyproxy/envoy:distroless-v1.38.9@sha256:92a08e5ffc45e64c435d921218081a23da47958ced81148227957f2f4ee56e09"
           - name: oauth2-proxy # helm/tenant-api values.yaml
             ref: "quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048"
           # docker.io, NOT quay.io: upstream released v0.14.0 on 2026-06-23 but never

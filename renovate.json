@@ -199,6 +199,13 @@
       "groupName": "Vector"
     },
     {
+      "description": "#1243 — Envoy's production tags are `distroless-vX.Y.Z`. Renovate's docker versioning drops a tag that has text before the version (it reads `distroless-v1.38.0` as no version at all), so with no rule the envoy refs got digest refreshes but never a tag update, and nothing warned: the pin sat 9 patches behind. This regex parses only the distroless line, so the plain `vX.Y.Z` and `-dev` tags are never proposed. tests/ops/test_renovate_config.py::test_every_image_tag_parses_under_its_versioning fails any image whose current tag its effective versioning cannot parse.",
+      "matchManagers": ["custom.regex"],
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["envoyproxy/envoy"],
+      "versioning": "regex:^distroless-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    },
+    {
       "description": "#902 L3 — MAJOR upgrades can break (grafana/prometheus/mariadb majors carry config/schema changes). Require an explicit tick on the Dependency Dashboard before Renovate opens the PR, rather than auto-flooding a breaking bump.",
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["major"],

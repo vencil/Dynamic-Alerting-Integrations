@@ -689,7 +689,8 @@ RECIPES: list[Recipe] = [
                 "image: prom/prometheus:v", "image: prom/prometheus:v0.")
           or ["--dry-run"]),
       sandbox=("k8s", "helm", "scripts/ops/check_image_refs_resolve.py",
-               "tests/federation-e2e/docker-compose.yml", "try-local/docker-compose.yaml",
+               "tests/federation-e2e/docker-compose.yml",
+               "tests/federation-e2e/victorialogs-compose.yml", "try-local/docker-compose.yaml",
                ".github/workflows/nightly-image-scan.yaml", "tests/oauth2-proxy/go.mod",
                "docs/assets/platform-data.json",
                "tools/portal/src/interactive/tools/_common/data/images.js"),
