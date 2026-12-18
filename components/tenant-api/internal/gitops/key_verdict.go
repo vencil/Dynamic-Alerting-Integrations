@@ -390,8 +390,11 @@ func verdictLine(f KeyFinding, tenants []string) string {
 		// #3829: a retired threshold key — the exporter may still read it,
 		// so not "read by no reader"; the hint names what replaces it. It
 		// stays on disk until removed: a patch writing the replacement does
-		// not remove it, so the way out is named.
-		what = "is retired — " + f.Hint + "; remove it with a batch `unset` " +
+		// not remove it, so the way out is named. A batch `unset` removes
+		// only a tenant block's key; a profile or a platform file that
+		// writes it is edited by hand.
+		what = "is retired — " + f.Hint + "; remove it from that file — a batch `unset` " +
+			"removes a tenant's key, a profile or platform file is edited directly " +
 			"(writing the replacement in a patch leaves the old key in the file)"
 	}
 	var b strings.Builder

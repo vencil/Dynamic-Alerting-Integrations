@@ -59,6 +59,14 @@ func TestJudge_RootDefaultsUnreadKeysAreErrorsOnTheRootFile(t *testing.T) {
 			t.Fatalf("findings %+v, want the root's _metadata alone", got)
 		}
 	})
+	t.Run("a retired key", func(t *testing.T) {
+		// A retired reserved key at the root is `retired` with its hint,
+		// as it is in a tenant or a profile file — not `unregistered`.
+		got := rootDefaultsFindings(RootDefaultsKeys{File: "_defaults.yaml", Keys: []string{"_namespaces"}}, nil)
+		if len(got) != 1 || deref(got[0].Reason) != ReasonRetired || deref(got[0].Hint) == "" {
+			t.Fatalf("findings %+v, want _namespaces retired with a hint", got)
+		}
+	})
 	t.Run("a write", func(t *testing.T) {
 		// The unit is the file and the key: adding one is a new block,
 		// leaving it is none — whether or not every tenant was read.

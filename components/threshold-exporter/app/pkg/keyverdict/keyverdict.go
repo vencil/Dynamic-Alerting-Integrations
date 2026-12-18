@@ -864,11 +864,14 @@ func rootDefaultsFindings(rd RootDefaultsKeys, have []Finding) []Finding {
 			continue
 		}
 		reason := ReasonUnregistered
-		if config.IsMergeDroppedKey(key) {
+		switch {
+		case config.RetiredHint(key) != "":
+			reason = ReasonRetired
+		case config.IsMergeDroppedKey(key):
 			reason = ReasonMergeDropped
 		}
 		out = append(out, Finding{Severity: SeverityError, Kind: KindUnread, Key: key, File: optional(rd.File),
-			Tenants: []string{}, Reason: optional(reason)})
+			Tenants: []string{}, Reason: optional(reason), Hint: optional(config.RetiredHint(key))})
 	}
 	return out
 }
