@@ -227,6 +227,17 @@ class TestMainExemptions:
         assert gate.main() == 1
         assert "no longer match any finding" in capsys.readouterr().out
 
+    def test_a_stale_entry_is_advisory_without_ci(self, tmp_path, monkeypatch, capsys):
+        # Same contract as findings: without --ci the run reports and exits 0.
+        (tmp_path / ".github").mkdir()
+        _write(tmp_path, "Makefile", "\techo ok\n")
+        (tmp_path / "lint-exemptions.toml").write_text(
+            '[[exemption]]\nlint = "unpinned-deps"\npath = "Makefile"\n'
+            'match = "echo ok"\nreason = "a reviewed reason"\n', encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["check_unpinned_deps", "--root", str(tmp_path)])
+        assert gate.main() == 0
+        assert "no longer match any finding" in capsys.readouterr().out
+
     def test_an_unreadable_exemption_file_is_rc_2(self, tmp_path, monkeypatch):
         (tmp_path / ".github").mkdir()
         _write(tmp_path, "Makefile", "\techo ok\n")
