@@ -68,7 +68,7 @@ func gateRefusal(tenantID string, k errkind.Kind, msg string) BatchResult {
 var scopeMetadataKeys = cfg.ScopeMetadataKeys()
 
 // gateBatchOpPostStateAt is the post-state half of a batch op's write gate,
-// the batch twin of RequireOrgWriteProposed: gateBatchOp authorized the op
+// the batch twin of requireOrgWriteProposedAt: gateBatchOp authorized the op
 // against the tenant's metadata on disk; an op that sets a
 // scopeMetadataKeys key is authorized again against the metadata the tenant
 // will have once it is written, so a caller scoped to environment=production

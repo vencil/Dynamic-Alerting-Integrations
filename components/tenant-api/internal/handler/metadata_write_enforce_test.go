@@ -286,7 +286,7 @@ func TestMetadataWriteEnforce_EndToEnd_GateRunsBeforeHeaderParsing(t *testing.T)
 
 // The relabel shape, end-to-end, once per half of the axis. The pre-state gate
 // passes (the tenant is in scope today, on both halves), so this 403 can only
-// come from RequireOrgWriteProposed — which makes these the only assertions
+// come from requireOrgWriteProposedAt — which makes these the only assertions
 // that prove the post-state gate is wired into the routed PUT rather than
 // merely unit-tested.
 func TestMetadataWriteEnforce_EndToEnd_RelabelOutOfScopeDenied(t *testing.T) {

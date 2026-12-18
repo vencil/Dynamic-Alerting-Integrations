@@ -320,7 +320,6 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		// authoritative partial merge runs under the writer lock against
 		// the fresh base (preserving untouched keys). op is per-iteration
 		// (Go 1.22+), so the closure binds this op's TenantID/Patch/Unset.
-		op := op
 		merge := func(existing []byte) (string, error) {
 			if op.skipAbsent && tenantAbsentIn(existing, op.TenantID) {
 				return "", gitops.ErrMergeNoOp
@@ -833,23 +832,6 @@ func writeBatchOps(ctx context.Context, w *gitops.Writer, judged []batchOp, judg
 	return directBatchRun{Results: results}
 }
 
-// applyPatch writes ONE op as a one-op batch and returns its result — the
-// direct write the batch endpoints run, without their permission gates (which sit one layer up, in executeBatchOps). A failure of the batch
-// as a whole is that op's "error" result.
-func applyPatch(ctx context.Context, w *gitops.Writer, _ string, op BatchOperation, authorEmail string) BatchResult {
-	return writeBatchOps(ctx, w, ungatedBatchOps([]BatchOperation{op}), treeJudge{}, authorEmail, false).Results[0]
-}
-
-// ungatedBatchOps is ops for writeBatchOps with no gate judged: with the
-// zero treeJudge (no RBAC manager) the in-lock verdict passes every op.
-func ungatedBatchOps(ops []BatchOperation) []batchOp {
-	out := make([]batchOp, len(ops))
-	for i, op := range ops {
-		out[i] = batchOp{index: i, op: op, firstOp: true}
-	}
-	return out
-}
-
 // batchErrorResult renders a write error as the "error" result of op
 // tenantID: a refusal of that op (gitops.BatchRejectedError's outcomes), or a
 // failure of the whole batch, which every op of it then reports. Its code is
@@ -1280,14 +1262,9 @@ func buildPatchYAML(tenantID string, patch map[string]string) string {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2) // conf.d 2-space convention, consistent with mergePatchYAML
-	if err := enc.Encode(doc); err != nil {
-		// Unreachable for map[string]string, but fallback gracefully.
-		fallback := fmt.Sprintf("tenants:\n  %s:\n", tenantID)
-		for k, v := range patch {
-			fallback += fmt.Sprintf("    %s: %q\n", k, v)
-		}
-		return fallback
-	}
+	// Encoding nested string maps into a bytes.Buffer cannot fail: there is
+	// no value the encoder refuses and no writer error to surface.
+	_ = enc.Encode(doc)
 	_ = enc.Close()
 	return buf.String()
 }

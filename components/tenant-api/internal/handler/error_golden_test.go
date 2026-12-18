@@ -285,9 +285,6 @@ func goldenEntries() []goldenEntry {
 		{"WriteStateError", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
 			return handled(WriteStateError(w, r, err))
 		}},
-		{"writeTenantWriteFailure", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
-			return fault(writeTenantWriteFailure(w, r, err))
-		}},
 		{"writeErr(kindsOutcome)", false, func(w http.ResponseWriter, r *http.Request, _ *Deps, err error) (string, bool) {
 			return handled(writeErrHandled(w, r, nil, err, errCtx{accept: kindsOutcome}))
 		}},

@@ -329,7 +329,7 @@ func TestReadBodyWithinDoesNotOverflowAtMaxInt64(t *testing.T) {
 }
 
 // TestGroupBatchRejectsOversizeBody: the sibling endpoint reaches the SAME
-// write path (executeBatchOps → applyPatch → WriteMerged → validate) and
+// write path (executeBatchOps → writeBatchOps → Writer.WriteBatch → validate) and
 // applies one patch to EVERY member, so an uncapped body there costs more than
 // on /tenants/batch, not less. It had no cap at all.
 func TestGroupBatchRejectsOversizeBody(t *testing.T) {

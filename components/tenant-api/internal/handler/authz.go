@@ -364,7 +364,7 @@ func orgWriteAt(r *http.Request, d *Deps, tenantID string) (writeGate, bool) {
 	return gate, OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermWrite, fixedScopeMeta(pair))
 }
 
-// RequireOrgWriteProposed is the POST-STATE half of the write gate (#1597
+// requireOrgWriteProposedAt is the POST-STATE half of the write gate (#1597
 // follow-up). RequireOrgWrite authorizes against the tenant's metadata as it is
 // ON DISK; that is the right question to ask before reading the body, but it is
 // not the only one, because `_metadata` lives INSIDE the file a whole-file PUT
@@ -383,15 +383,8 @@ func orgWriteAt(r *http.Request, d *Deps, tenantID string) (writeGate, bool) {
 //
 // The check runs the SAME predicate against the PROPOSED metadata. Call it AFTER
 // the body is read and BEFORE any write; RequireOrgWrite still runs first so a
-// denied caller learns nothing from a body it was never allowed to submit.
-func RequireOrgWriteProposed(w http.ResponseWriter, r *http.Request, d *Deps,
-	tenantID string, want rbac.Permission, proposedYAML string) bool {
-	_, ok := requireOrgWriteProposedAt(w, r, d, tenantID, want, proposedYAML)
-	return ok
-}
-
-// requireOrgWriteProposedAt is RequireOrgWriteProposed that also returns what
-// it judged (see requireOrgWriteAt).
+// denied caller learns nothing from a body it was never allowed to submit. It
+// also returns what it judged (see requireOrgWriteAt).
 func requireOrgWriteProposedAt(w http.ResponseWriter, r *http.Request, d *Deps,
 	tenantID string, want rbac.Permission, proposedYAML string) (writeGate, bool) {
 	pair := scopePairOf(proposedScopeMeta(d.ConfigDir, proposedYAML), tenantID)

@@ -141,12 +141,12 @@ func TestMergePatchYAML_ValueStaysQuotedString(t *testing.T) {
 	}
 }
 
-// --- direct commit-on-write path (applyPatch → WriteMerged) ---
+// --- direct commit-on-write path (applyPatch → Writer.WriteBatch) ---
 
 // TestApplyPatch_PreservesExistingKeys is the top-level #1097 guard for the
 // shared per-tenant write both tenant-batch and group-batch funnel through: a
 // partial patch commits a file that keeps the tenant's other keys and comments.
-// Exercises the real applyPatch → WriteMerged → mergePatchYAML → commit chain
+// Exercises the real applyPatch → Writer.WriteBatch → mergePatchYAML → commit chain
 // (RBAC is enforced one layer up, in executeBatchOps / runBatchPR, and
 // is orthogonal to the merge behavior under test here).
 func TestApplyPatch_PreservesExistingKeys(t *testing.T) {
@@ -160,7 +160,7 @@ func TestApplyPatch_PreservesExistingKeys(t *testing.T) {
 
 	gw := newTestWriter(configDir)
 	op := BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}
-	res := applyPatch(context.Background(), gw, configDir, op, "op@example.com")
+	res := applyPatch(context.Background(), gw, op, "op@example.com")
 	if res.Status != "ok" {
 		t.Fatalf("applyPatch status = %q, message = %q; want ok", res.Status, res.Message)
 	}

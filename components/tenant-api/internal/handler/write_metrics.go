@@ -42,7 +42,7 @@ package handler
 // either. One answer says less than it means and is counted as error: the
 // 403 a forge answers when tenant-api's own token may not open the PR/MR. (A
 // direct write's git or file failure used to be another, a 400; since #1535
-// it is the 500 it is — writeTenantWriteFailure.) A direct batch whose commit
+// it is the 500 it is — fallbackWrite.) A direct batch whose commit
 // landed but did not finish cleanly (409, committed: true) is an error too —
 // though its commit is written.
 //

@@ -1051,7 +1051,7 @@ func TestBuildPatchYAML_MultipleKeys(t *testing.T) {
 	}
 }
 
-// --- loadMergedConfig tests ---
+// --- mergeOver tests (the merge Deps.loadMergedConfig returns) ---
 //
 // The merge's maps are not exported (cfg.TenantMerge); these read what GET
 // reads from it, the resolved rows. That the root carrier's Defaults and
@@ -1070,24 +1070,24 @@ func mergedRowValue(rows []cfg.ResolvedThreshold, tenant, component, metric stri
 	return 0, false
 }
 
-func TestLoadMergedConfig_NoDefaults(t *testing.T) {
+func TestMergeOver_NoDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, nil)
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
+	merged := mergeOver(cfg.LoadRootPlatform(configDir), tenantData, fixedLoadAt)
 
 	if v, ok := mergedRowValue(merged.ResolveAt(fixedLoadAt), "db-a", "mysql", "threads_running"); !ok || v != 70 {
 		t.Errorf("expected db-a mysql_threads_running=70 in the merge, got %v (present=%v)", v, ok)
 	}
 }
 
-func TestLoadMergedConfig_WithDefaults(t *testing.T) {
+func TestMergeOver_WithDefaults(t *testing.T) {
 	t.Parallel()
 	configDir := setupConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 	})
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
-	merged := loadMergedConfig(configDir, tenantData, fixedLoadAt)
+	merged := mergeOver(cfg.LoadRootPlatform(configDir), tenantData, fixedLoadAt)
 	rows := merged.ResolveAt(fixedLoadAt)
 
 	// A key the tenant does not write resolves to the root default.
@@ -1476,7 +1476,7 @@ func TestMeEmptyEmailDirect(t *testing.T) {
 
 	handler := Me(&Deps{RBAC: rbacMgr})
 	req := httptest.NewRequest("GET", "/api/v1/me", nil)
-	// No middleware — RequestEmail(r) returns "" from empty context
+	// No middleware — no principal on the context
 
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)

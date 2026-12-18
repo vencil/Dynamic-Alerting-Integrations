@@ -168,7 +168,7 @@ func TestApplyPatch_StrandedOnPRBranch_PerOpCode(t *testing.T) {
 	t.Parallel()
 	dir := strandedRepo(t, false)
 	refs := snapshotRefs(t, dir)
-	res := applyPatch(context.Background(), gitopstest.NewWriter(dir, dir), dir,
+	res := applyPatch(context.Background(), gitopstest.NewWriter(dir, dir),
 		BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "disable"}},
 		"op@example.com")
 	if res.Status != "error" || res.Code != errcode.TreeNotOnBase {

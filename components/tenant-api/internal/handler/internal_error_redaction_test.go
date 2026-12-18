@@ -149,7 +149,7 @@ func TestWriteErrorIsForClient(t *testing.T) {
 		fmt.Errorf("%w: %s", confd.ErrNotRegularFile, "t.yaml"),
 	}
 	for _, err := range forClient {
-		if !writeErrorIsForClient(err) {
+		if !isClientError(err) {
 			t.Errorf("%v: want it shown to the client", err)
 		}
 	}
@@ -159,7 +159,7 @@ func TestWriteErrorIsForClient(t *testing.T) {
 		fmt.Errorf("git commit: %w", errors.New("exit status 128")),
 	}
 	for _, err := range notForClient {
-		if writeErrorIsForClient(err) {
+		if isClientError(err) {
 			t.Errorf("%v: a server-side failure must not be shown", err)
 		}
 		if got := writeErrorText(nil, err); got != msgWriteFailed {

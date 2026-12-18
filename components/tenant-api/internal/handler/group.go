@@ -222,15 +222,11 @@ func writeGroupIDUnavailable(w http.ResponseWriter, r *http.Request) {
 var errGroupIDUnavailable = errors.New("group id is held by a group the caller cannot see")
 
 // filterAccessibleMembers returns only the members the user has read
-// access to. Members are tenant IDs themselves (so the identity
-// extractor `tenantIDFromString` is just `s -> s`).
+// access to. Members are tenant IDs themselves, so the extractor is the
+// identity.
 func filterAccessibleMembers(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, p *rbac.VerifiedPrincipal, members []string) []string {
-	return filterByRBAC(rbacMgr, tenantOrg, p, members, tenantIDFromString, rbac.PermRead)
+	return filterByRBAC(rbacMgr, tenantOrg, p, members, func(s string) string { return s }, rbac.PermRead)
 }
-
-// tenantIDFromString is the identity extractor used when filtering a
-// slice whose elements are themselves tenant IDs.
-func tenantIDFromString(s string) string { return s }
 
 // GetGroup handles GET /api/v1/groups/{id}
 //

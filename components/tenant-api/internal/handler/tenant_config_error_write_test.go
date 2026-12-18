@@ -185,7 +185,7 @@ func TestApplyPatch_RefusesFileExporterRejects(t *testing.T) {
 			dir := rejDir(t, c.body)
 			path := filepath.Join(dir, "db-a.yaml")
 			before := mustRead(t, path)
-			res := applyPatch(context.Background(), newTestWriter(dir), dir,
+			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
 			after := mustRead(t, path)
 			if c.reason == "" {
@@ -734,7 +734,7 @@ func TestPartialWrites_RefuseBaseThatCannotRoundTrip(t *testing.T) {
 			}
 
 			// The batch patch (POST /tenants/batch direct mode, the group batch).
-			res := applyPatch(context.Background(), newTestWriter(dir), dir,
+			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
 			if res.Status != "error" || res.Code != wantNotLoadableCode || !strings.Contains(res.Message, "config_error: not_round_trippable") {
 				t.Errorf("batch: result = %+v, want %s naming config_error not_round_trippable", res, wantNotLoadableCode)
@@ -784,7 +784,7 @@ func TestPartialWrites_NeverQuoteAnotherTenantsValue(t *testing.T) {
 				"custom_alerts": []map[string]any{{"recipe": "threshold", "name": "n", "metric": "m", "threshold": "2", "window": "5m"}}})
 			resp := putCustomAlerts(t, deps, "db-a", cfg.ComputeSourceHash([]byte(file)), string(body), "alice@example.com", []string{"dba"})
 			ca, _ := readBody(resp)
-			res := applyPatch(context.Background(), newTestWriter(dir), dir,
+			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
 			pdir := setupConfigDir(t, map[string]string{"db-a.yaml": file, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
 			initGitRepo(t, pdir)

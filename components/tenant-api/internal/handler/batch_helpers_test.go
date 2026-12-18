@@ -7,6 +7,7 @@ package handler
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
@@ -257,4 +259,23 @@ func putReceiverDoc(t *testing.T, body string, pr bool) (int, string, string) {
 		}
 	}
 	return w.Code, w.Body.String(), written.String()
+}
+
+// applyPatch writes ONE op as a one-op batch and returns its result: the
+// direct write the batch endpoints run (writeBatchOps → Writer.WriteBatch),
+// without their permission gates, which executeBatchOpsShown judges before
+// it calls writeBatchOps. A failure of the batch as a whole is that op's
+// "error" result.
+func applyPatch(ctx context.Context, w *gitops.Writer, op BatchOperation, authorEmail string) BatchResult {
+	return writeBatchOps(ctx, w, ungatedBatchOps([]BatchOperation{op}), treeJudge{}, authorEmail, false).Results[0]
+}
+
+// ungatedBatchOps is ops for writeBatchOps with no gate judged: with the
+// zero treeJudge (no RBAC manager) the in-lock verdict passes every op.
+func ungatedBatchOps(ops []BatchOperation) []batchOp {
+	out := make([]batchOp, len(ops))
+	for i, op := range ops {
+		out[i] = batchOp{index: i, op: op, firstOp: true}
+	}
+	return out
 }
