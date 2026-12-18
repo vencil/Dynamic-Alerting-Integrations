@@ -40,7 +40,7 @@ func ids(es []Entry) []string {
 
 func TestMerge_RevokedWinsDedup(t *testing.T) {
 	t.Parallel()
-	lim := DefaultLimits()
+	lim := Limits{}.normalized()
 	got, _ := merge(nil, []Entry{entry("ftk_1", "a", ReasonExpired, t0)}, t0, lim)
 	got, _ = merge(got, []Entry{entry("ftk_1", "a", ReasonRevoked, t0.Add(-time.Minute))}, t0, lim)
 	if s := strings.Join(ids(got), ","); s != "ftk_1:revoked" {
@@ -112,7 +112,7 @@ func TestForTenant_NewestFirstAndFiltered(t *testing.T) {
 		entry("ftk_3", "a", ReasonRevoked, t0.Add(-time.Minute)),
 		entry("ftk_4", "a", ReasonRevoked, t0.Add(-8*24*time.Hour)),
 	}
-	got := forTenant(es, "a", t0, DefaultLimits())
+	got := forTenant(es, "a", t0, Limits{}.normalized())
 	if s := strings.Join(ids(got), ","); s != "ftk_3:revoked,ftk_1:expired" {
 		t.Fatalf("got %s", s)
 	}
@@ -155,7 +155,7 @@ func newCMStore(t *testing.T, data map[string]string, lim Limits) (*ConfigMapSto
 
 func TestConfigMapStore_AppendListRoundTrip(t *testing.T) {
 	t.Parallel()
-	s, client, _ := newCMStore(t, nil, DefaultLimits())
+	s, client, _ := newCMStore(t, nil, Limits{}.normalized())
 	ctx := context.Background()
 	if err := s.Append(ctx, []Entry{entry("ftk_1", "a", ReasonRevoked, t0.Add(-time.Hour)), entry("ftk_2", "b", ReasonExpired, t0)}); err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestConfigMapStore_MissingOrForbiddenIsUnavailable(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	// Missing ConfigMap: constructing the store made no call and did not fail.
-	missing := NewConfigMapStore(fake.NewSimpleClientset(), testNS, testName, DefaultLimits(), &Metrics{})
+	missing := NewConfigMapStore(fake.NewSimpleClientset(), testNS, testName, Limits{}.normalized(), &Metrics{})
 	if err := missing.Append(ctx, []Entry{entry("ftk_1", "a", ReasonRevoked, t0)}); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("Append on a missing ConfigMap = %v, want ErrUnavailable", err)
 	}
@@ -188,7 +188,7 @@ func TestConfigMapStore_MissingOrForbiddenIsUnavailable(t *testing.T) {
 		t.Errorf("List on a missing ConfigMap = %v, want ErrUnavailable", err)
 	}
 
-	s, client, _ := newCMStore(t, nil, DefaultLimits())
+	s, client, _ := newCMStore(t, nil, Limits{}.normalized())
 	client.PrependReactor("*", "configmaps", func(a k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, testName, errors.New("no RBAC"))
 	})
@@ -207,7 +207,7 @@ func TestConfigMapStore_RefusesNewerSchemaAndCorruptDoc(t *testing.T) {
 		"newer schema": `{"schema_version":"v2","entries":[]}`,
 		"corrupt":      `{not json`,
 	} {
-		s, client, _ := newCMStore(t, map[string]string{cmKey: raw}, DefaultLimits())
+		s, client, _ := newCMStore(t, map[string]string{cmKey: raw}, Limits{}.normalized())
 		if err := s.Append(ctx, []Entry{entry("ftk_1", "a", ReasonRevoked, t0)}); err == nil || errors.Is(err, ErrUnavailable) {
 			t.Errorf("%s: Append = %v, want a write error", name, err)
 		}
@@ -258,7 +258,8 @@ func (f fakeStore) List(context.Context, string) ([]Entry, error) {
 func newTestRecorder(st Store, timeout time.Duration) (*Recorder, *Metrics, *bytes.Buffer) {
 	m := &Metrics{}
 	var buf bytes.Buffer
-	r := NewRecorder(st, timeout, m).WithLogger(slog.New(slog.NewJSONHandler(&lockedBuf{b: &buf}, nil)))
+	r := NewRecorder(st, timeout, m)
+	r.logger = slog.New(slog.NewJSONHandler(&lockedBuf{b: &buf}, nil))
 	return r, m, &buf
 }
 

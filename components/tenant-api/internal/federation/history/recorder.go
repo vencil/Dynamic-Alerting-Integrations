@@ -57,12 +57,6 @@ func NewRecorder(store Store, timeout time.Duration, m *Metrics) *Recorder {
 	return &Recorder{store: store, timeout: timeout, metrics: m}
 }
 
-// WithLogger sets the logger (tests).
-func (r *Recorder) WithLogger(l *slog.Logger) *Recorder {
-	r.logger = l
-	return r
-}
-
 func (r *Recorder) log() *slog.Logger {
 	if r.logger != nil {
 		return r.logger

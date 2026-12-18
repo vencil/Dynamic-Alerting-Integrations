@@ -129,11 +129,6 @@ const (
 	DefaultMaxExpired = 500
 )
 
-// DefaultLimits is the limits with every default.
-func DefaultLimits() Limits {
-	return Limits{Retention: DefaultRetention, MaxRevoked: DefaultMaxRevoked, MaxExpired: DefaultMaxExpired}
-}
-
 // normalized replaces every non-positive limit with its default.
 func (l Limits) normalized() Limits {
 	if l.Retention <= 0 {
