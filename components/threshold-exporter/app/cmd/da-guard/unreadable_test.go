@@ -81,6 +81,8 @@ func unreadableShapes() []unreadableShape {
 		{
 			name: "dangling symlink tenant file",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				symlinkOrSkipT(t, "missing.yaml", filepath.Join(dir, "tenant-c.yaml"))
 			},
 			want:    []skippedFile{{"tenant-c.yaml", config.UnreadableStatError}},
@@ -92,6 +94,8 @@ func unreadableShapes() []unreadableShape {
 			// "nothing configured" when the defaults it inherits are gone.
 			name: "dangling symlink _defaults.yaml",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				p := filepath.Join(dir, "_defaults.yaml")
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
@@ -106,6 +110,8 @@ func unreadableShapes() []unreadableShape {
 			name:    "tenant file 0000",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, filepath.Join(dir, "tenant-a.yaml"), 0, 0o644)
 			},
 			want:    []skippedFile{{"tenant-a.yaml", config.UnreadableReadError}},
@@ -116,6 +122,8 @@ func unreadableShapes() []unreadableShape {
 			name:    "_defaults.yaml 0000",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, filepath.Join(dir, "_defaults.yaml"), 0, 0o644)
 			},
 			want:    []skippedFile{{"_defaults.yaml", config.UnreadableReadError}},
@@ -126,6 +134,8 @@ func unreadableShapes() []unreadableShape {
 			name:    "sub-directory 0000",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, filepath.Join(dir, "sub"), 0, 0o755)
 			},
 			want:    []skippedFile{{"sub", config.UnreadableWalkError}},
@@ -135,6 +145,8 @@ func unreadableShapes() []unreadableShape {
 			name:    "sub-directory 0644",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, filepath.Join(dir, "sub"), 0o644, 0o755)
 			},
 			want:    []skippedFile{{"sub/tenant-b.yaml", config.UnreadableStatError}},
@@ -270,6 +282,8 @@ func TestUnreadable_GuardScope_EmptyScopeIsNotSafe(t *testing.T) {
 		{
 			name: "dangling symlink as the scope's only tenant file",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				p := filepath.Join(dir, "sub", "tenant-b.yaml")
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
@@ -282,6 +296,8 @@ func TestUnreadable_GuardScope_EmptyScopeIsNotSafe(t *testing.T) {
 			name:    "scope directory 0000",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, filepath.Join(dir, "sub"), 0, 0o755)
 			},
 			want: []skippedFile{{"sub", config.UnreadableWalkError}},
@@ -295,6 +311,8 @@ func TestUnreadable_GuardScope_EmptyScopeIsNotSafe(t *testing.T) {
 			nonRoot: true,
 			scope:   "team/sub2",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				if err := os.MkdirAll(filepath.Join(dir, "team", "sub2"), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -313,6 +331,8 @@ func TestUnreadable_GuardScope_EmptyScopeIsNotSafe(t *testing.T) {
 			nonRoot: true,
 			scope:   "team",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				writeTeamDeep(t, dir, false)
 				chmodT(t, filepath.Join(dir, "team", "deep"), 0, 0o755)
 			},
@@ -728,6 +748,8 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 		{
 			name: "only file a dangling symlink",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				p := filepath.Join(dir, "t.yaml")
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
@@ -740,6 +762,8 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 			// For every user: `_defaults.yaml` unreadable too.
 			name: "tenant file and _defaults.yaml dangling symlinks",
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				p := filepath.Join(dir, "t.yaml")
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
@@ -753,6 +777,8 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 			name:    "only file 0000",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, filepath.Join(dir, "t.yaml"), 0, 0o644)
 			},
 			want: []skippedFile{{"t.yaml", config.UnreadableReadError}},
@@ -761,6 +787,8 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 			name:    "root 0444 (lists, cannot stat)",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				chmodT(t, dir, 0o444, 0o755)
 			},
 			want: []skippedFile{{"t.yaml", config.UnreadableStatError}},
@@ -771,6 +799,8 @@ func TestUnreadable_EveryFileUnreadable_EffectiveExitsThree(t *testing.T) {
 			name:    "only a sub-directory it cannot list",
 			nonRoot: true,
 			breakIt: func(t *testing.T, dir string) {
+				t.Helper()
+
 				if err := os.Remove(filepath.Join(dir, "t.yaml")); err != nil {
 					t.Fatal(err)
 				}

@@ -101,7 +101,6 @@ func assertSelfCheckFails(t *testing.T, dispatch []string, cases []selfCheckCase
 func TestSelfCheckFailsOnAChangedAnswer(t *testing.T) {
 	t.Parallel()
 	for _, c := range selfCheckCases {
-		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			fixtures := fixturesCopy(t)

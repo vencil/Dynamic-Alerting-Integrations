@@ -285,6 +285,8 @@ func TestResolveAtWithKeys_NaNThreshold(t *testing.T) {
 		"root +Inf, tenant NaN dropped": {math.Inf(1), map[string]ScheduledValue{"mysql_connections": {Default: "NaN"}}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			cfg := &ThresholdConfig{
 				Defaults: map[string]float64{"mysql_connections": tc.def},
 				Tenants:  map[string]map[string]ScheduledValue{"tenant-a": tc.tenant},

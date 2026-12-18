@@ -196,7 +196,9 @@ func buildDirConfig(b *testing.B, numTenants int) string {
   db2_connections_active: 200
   db2_bufferpool_hit_ratio: 0.95
 `
-	os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte(defaults), 0600)
+	if err := os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte(defaults), 0600); err != nil {
+		b.Fatal(err)
+	}
 
 	for i := 0; i < numTenants; i++ {
 		name := fmt.Sprintf("tenant-%04d.yaml", i)
@@ -225,7 +227,9 @@ func buildDirConfig(b *testing.B, numTenants int) string {
 			100+i%150, // db2_connections_active
 			90+i%9,    // db2_bufferpool_hit_ratio
 		)
-		os.WriteFile(filepath.Join(dir, name), []byte(content), 0600)
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			b.Fatal(err)
+		}
 	}
 	return dir
 }
@@ -301,7 +305,9 @@ func BenchmarkIncrementalLoad_100_OneFileChanged(b *testing.B) {
 		// Modify one file each iteration (full 8-metric content)
 		content := fmt.Sprintf("tenants:\n  tenant-0050:\n    mysql_connections: \"%d\"\n    mysql_threads_running: \"%d\"\n    container_cpu: \"%d\"\n    container_memory: \"%d\"\n",
 			50+i%100, 60+i%40, 70+i%30, 80+i%15)
-		os.WriteFile(targetFile, []byte(content), 0600)
+		if err := os.WriteFile(targetFile, []byte(content), 0600); err != nil {
+			b.Fatal(err)
+		}
 		if err := watchReload(mgr); err != nil {
 			b.Fatal(err)
 		}
@@ -323,7 +329,9 @@ func backdateFiles(b *testing.B, dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		if !e.IsDir() {
-			os.Chtimes(filepath.Join(dir, e.Name()), past, past)
+			if err := os.Chtimes(filepath.Join(dir, e.Name()), past, past); err != nil {
+				b.Fatal(err)
+			}
 		}
 	}
 }
@@ -395,7 +403,9 @@ func BenchmarkMergePartialConfigs_100(b *testing.B) {
 	dir := buildDirConfig(b, 100)
 	silenceLogs(b)
 	mgr := NewConfigManager(dir)
-	mgr.fullDirLoad()
+	if err := mgr.fullDirLoad(); err != nil {
+		b.Fatal(err)
+	}
 	configs := mgr.flat.configs
 	exists := config.TenantExistenceFor(configs, mgr.flat.tree)
 	b.ResetTimer()
@@ -495,7 +505,9 @@ func BenchmarkIncrementalLoad_1000_OneFileChanged(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		content := fmt.Sprintf("tenants:\n  tenant-0500:\n    mysql_connections: \"%d\"\n    mysql_threads_running: \"%d\"\n    container_cpu: \"%d\"\n    container_memory: \"%d\"\n",
 			50+i%100, 60+i%40, 70+i%30, 80+i%15)
-		os.WriteFile(targetFile, []byte(content), 0600)
+		if err := os.WriteFile(targetFile, []byte(content), 0600); err != nil {
+			b.Fatal(err)
+		}
 		if err := watchReload(mgr); err != nil {
 			b.Fatal(err)
 		}
@@ -544,7 +556,9 @@ func BenchmarkMergePartialConfigs_1000(b *testing.B) {
 	dir := buildDirConfig(b, 1000)
 	silenceLogs(b)
 	mgr := NewConfigManager(dir)
-	mgr.fullDirLoad()
+	if err := mgr.fullDirLoad(); err != nil {
+		b.Fatal(err)
+	}
 	configs := mgr.flat.configs
 	exists := config.TenantExistenceFor(configs, mgr.flat.tree)
 	b.ResetTimer()

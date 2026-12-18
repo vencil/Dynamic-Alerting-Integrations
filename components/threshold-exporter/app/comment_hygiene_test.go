@@ -62,7 +62,7 @@ var issueRef = regexp.MustCompile(`#[0-9]{2,}\b|\bTRK-[0-9]+\b`)
 
 // issueRefCeiling is the number of issue references in non-test comments.
 // Lower it when the count drops; raising it needs a reason in the commit.
-const issueRefCeiling = 391
+const issueRefCeiling = 390
 
 // issueRefCeilingTest is the number of issue references in _test.go comments.
 // Lower it when the count drops; raising it needs a reason in the commit.
@@ -179,7 +179,7 @@ func readCommentNameAllowlist(t *testing.T, path string) map[string]bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	out := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
@@ -209,6 +209,8 @@ func TestCommentHygiene(t *testing.T) {
 	allow := readCommentNameAllowlist(t, allowPath)
 
 	t.Run("names resolve", func(t *testing.T) {
+		t.Parallel()
+
 		var missing []string
 		for w, pos := range s.words {
 			if !s.resolves(w) && !allow[w] {
@@ -224,6 +226,8 @@ func TestCommentHygiene(t *testing.T) {
 	})
 
 	t.Run("allowlist is tight", func(t *testing.T) {
+		t.Parallel()
+
 		var stale []string
 		for w := range allow {
 			switch {
@@ -240,6 +244,8 @@ func TestCommentHygiene(t *testing.T) {
 	})
 
 	t.Run("no delivery markers", func(t *testing.T) {
+		t.Parallel()
+
 		for _, m := range s.markers {
 			t.Errorf("%s: delivery-history marker in a comment; state the current "+
 				"contract and move the history to the commit body", m)
@@ -247,6 +253,8 @@ func TestCommentHygiene(t *testing.T) {
 	})
 
 	t.Run("issue references only go down", func(t *testing.T) {
+		t.Parallel()
+
 		switch n := s.issueRefsNonTest; {
 		case n > issueRefCeiling:
 			t.Errorf("non-test comments carry %d issue references, ceiling %d: keep one "+
@@ -258,6 +266,8 @@ func TestCommentHygiene(t *testing.T) {
 	})
 
 	t.Run("test issue references only go down", func(t *testing.T) {
+		t.Parallel()
+
 		switch n := s.issueRefsTest; {
 		case n > issueRefCeilingTest:
 			t.Errorf("test comments carry %d issue references, ceiling %d: keep one "+

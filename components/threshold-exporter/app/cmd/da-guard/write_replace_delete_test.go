@@ -110,6 +110,8 @@ func TestWrite_ReplaceRefusals(t *testing.T) {
 	}{
 		{"a symlink", map[string]string{"real.yaml": "tenants:\n  t1: {}\n"},
 			func(t *testing.T, root string) {
+				t.Helper()
+
 				if err := os.Symlink("real.yaml", filepath.Join(root, "t.yaml")); err != nil {
 					t.Skip(err)
 				}
@@ -256,6 +258,8 @@ func TestWrite_DeleteRefusals(t *testing.T) {
 			`{"files":[{"path":"_defaults.yaml","delete":true}]}`, exitFindings, writeReasonWorsensTree},
 		{"a symlink", map[string]string{"real.yaml": "tenants:\n  t1: {}\n"},
 			func(t *testing.T, root string) {
+				t.Helper()
+
 				if err := os.Symlink("real.yaml", filepath.Join(root, "t.yaml")); err != nil {
 					t.Skip(err)
 				}

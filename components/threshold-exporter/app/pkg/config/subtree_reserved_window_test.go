@@ -181,6 +181,8 @@ func TestSubtreeScheduledReserved_IsItsDefaultAlone(t *testing.T) {
 			for _, form := range forms {
 				windowed := "  " + key + ": {default: " + swYAML(d) + form + "}\n"
 				t.Run(key+"/"+windowed, func(t *testing.T) {
+					t.Parallel()
+
 					for _, p := range places {
 						wDir, sDir := swTreeWith(t, p, windowed), swTreeWith(t, p, scalar)
 						wMap, wRows := swServed(t, wDir)
@@ -294,6 +296,8 @@ func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 	// so the filter follows the root (on), and /effective
 	// shows no subtree value either — it names the file in not_served.
 	t.Run("crashloop default disable with an enable window: not applied, filter on, as /effective says", func(t *testing.T) {
+		t.Parallel()
+
 		cfg, dir := served(t, `  _state_container_crashloop: {default: disable, overrides: [{window: "03:00-04:00", value: enable}]}`+"\n")
 		for _, at := range []time.Time{swInWindow, swOutWindow} {
 			if !active(cfg, "container_crashloop", at) {
@@ -313,6 +317,8 @@ func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 		}
 	})
 	t.Run("maintenance default enable with a disable window: maintenance off", func(t *testing.T) {
+		t.Parallel()
+
 		cfg, _ := served(t, `  _state_maintenance: {default: enable, overrides: [{window: "03:00-04:00", value: disable}]}`+"\n")
 		for _, at := range []time.Time{swInWindow, swOutWindow} {
 			if active(cfg, "maintenance", at) {
@@ -321,6 +327,8 @@ func TestSubtreeScheduledReserved_IssueRows(t *testing.T) {
 		}
 	})
 	t.Run("silent_mode default warning with a 90 window: nothing silenced", func(t *testing.T) {
+		t.Parallel()
+
 		cfg, _ := served(t, `  _silent_mode: {default: warning, overrides: [{window: "03:00-04:00", value: 90}]}`+"\n")
 		for _, at := range []time.Time{swInWindow, swOutWindow} {
 			if s := cfg.resolveSilentModesAt(at, nil); len(s) != 0 {

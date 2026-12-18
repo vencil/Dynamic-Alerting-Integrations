@@ -230,7 +230,6 @@ func TestThresholdValueMatrix(t *testing.T) {
 	seen := map[string]bool{}
 	var accepted, refused int
 	for i, r := range m.Rows {
-		r := r
 		if seen[r.Value] {
 			t.Errorf("duplicate row %q", r.Value)
 		}

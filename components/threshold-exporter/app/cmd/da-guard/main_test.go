@@ -607,6 +607,8 @@ func TestRun_BadWarnRatio_ExitsTwo(t *testing.T) {
 	})
 	for _, ratio := range []string{"-0.1", "1.0", "1.5"} {
 		t.Run(ratio, func(t *testing.T) {
+			t.Parallel()
+
 			code, _, stderr := runOnce(t,
 				"--config-dir", filepath.Join(tmp, "conf.d"),
 				"--cardinality-warn-ratio", ratio,

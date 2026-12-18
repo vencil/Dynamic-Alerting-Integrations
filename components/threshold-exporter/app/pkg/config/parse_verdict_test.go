@@ -97,7 +97,6 @@ func TestParseVerdictMatrix_TheExporterServesWhatParseTreeReads(t *testing.T) {
 	t.Parallel()
 	for _, s := range parseVerdictShapes {
 		for _, inDefaults := range []bool{false, true} {
-			s, inDefaults := s, inDefaults
 			where := map[bool]string{false: "tenant file", true: "_defaults.yaml"}[inDefaults]
 			t.Run(s.name+"/"+where, func(t *testing.T) {
 				t.Parallel()
@@ -153,7 +152,6 @@ func TestParseVerdictMatrix_TheExporterServesWhatParseTreeReads(t *testing.T) {
 func TestParseVerdictMatrix_TheWalkerCountsTheKind(t *testing.T) {
 	t.Parallel()
 	for _, s := range parseVerdictShapes {
-		s := s
 		t.Run(s.name, func(t *testing.T) {
 			t.Parallel()
 			dir := parseVerdictTree(t, s, false)

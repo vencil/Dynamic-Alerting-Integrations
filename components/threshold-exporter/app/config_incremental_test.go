@@ -105,7 +105,9 @@ func TestScanDirFileHashes_SkipsHiddenAndSubdirs(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, dir, "_defaults.yaml", `defaults: {}`)
 	writeTestFile(t, dir, ".hidden.yaml", `defaults: {}`)
-	os.MkdirAll(filepath.Join(dir, "subdir"), 0700)
+	if err := os.MkdirAll(filepath.Join(dir, "subdir"), 0700); err != nil {
+		t.Fatal(err)
+	}
 	writeTestFile(t, filepath.Join(dir, "subdir"), "extra.yaml", `defaults: {}`)
 
 	hashes, _, _, _, err := scanDirFileHashes(dir, nil, nil, nil)
@@ -297,7 +299,9 @@ tenants:
 	}
 
 	// Remove one tenant file
-	os.Remove(filepath.Join(dir, "db-b.yaml"))
+	if err := os.Remove(filepath.Join(dir, "db-b.yaml")); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := watchReload(mgr); err != nil {
 		t.Fatalf("incremental load after remove failed: %v", err)
@@ -669,7 +673,9 @@ tenants:
     mysql_connections: "99"
     mysql_threads_running: "95"
 `)
-	os.Remove(filepath.Join(dir, "db-b.yaml"))
+	if err := os.Remove(filepath.Join(dir, "db-b.yaml")); err != nil {
+		t.Fatal(err)
+	}
 	writeTestFile(t, dir, "db-d.yaml", `
 tenants:
   db-d:
@@ -898,7 +904,9 @@ tenants:
 	// Single reload: remove pool-1.yaml AND add pool-2.yaml carrying db-a.
 	// Both are tenant files (no underscore) → the tenant-only patch path
 	// is taken, exercising the buggy overwrite-then-delete sequence.
-	os.Remove(filepath.Join(dir, "pool-1.yaml"))
+	if err := os.Remove(filepath.Join(dir, "pool-1.yaml")); err != nil {
+		t.Fatal(err)
+	}
 	writeTestFile(t, dir, "pool-2.yaml", `
 tenants:
   db-a:

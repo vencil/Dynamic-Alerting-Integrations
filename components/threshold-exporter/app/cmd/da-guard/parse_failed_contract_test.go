@@ -211,7 +211,6 @@ func bearsOnScope(key, scopeRel string) bool {
 func TestExitThree_NamesExactlyTheFilesTheExporterDrops(t *testing.T) {
 	t.Parallel()
 	for name, tree := range contractCases() {
-		name, tree := name, tree
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			tmp := t.TempDir()

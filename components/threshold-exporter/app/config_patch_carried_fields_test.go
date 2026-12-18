@@ -55,7 +55,6 @@ func TestPatchTenants_CarriedDecodeFieldsMatchTheFullMerge(t *testing.T) {
 	// files' own decodes carry all three.
 	recorded := map[string]bool{}
 	for _, c := range m.flat.configs {
-		c := c
 		recorded["spelled"] = recorded["spelled"] || decodeField(&c, "spelled").Bool()
 		recorded["notes"] = recorded["notes"] || !decodeField(&c, "notes").IsNil()
 		recorded["rootFolds"] = recorded["rootFolds"] || decodeField(&c, "rootFolds").Len() > 0

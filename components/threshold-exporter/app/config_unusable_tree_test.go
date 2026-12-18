@@ -153,7 +153,6 @@ func assertFrozenScanFailure(t *testing.T, m *ConfigManager, fresh *configMetric
 func TestTickOnce_EmptyTree_CountsScanFailure(t *testing.T) {
 	t.Parallel()
 	for _, hier := range []bool{false, true} {
-		hier := hier
 		t.Run(modeName(hier), func(t *testing.T) {
 			t.Parallel()
 			m, fresh, dir := newUnusableTreeManager(t, hier)
@@ -222,7 +221,6 @@ func TestTickOnce_UnlistableRoot_CountsRootUnreadable(t *testing.T) {
 	skipAsRoot(t)
 	t.Parallel()
 	for _, hier := range []bool{false, true} {
-		hier := hier
 		t.Run(modeName(hier), func(t *testing.T) {
 			t.Parallel()
 			m, fresh, dir := newUnusableTreeManager(t, hier)
@@ -631,7 +629,6 @@ func TestDefaultsUnusableGauge_UnreadableFollowsTheWalkNotTheCommit(t *testing.T
 func TestDetectChange_RejectsEmptyTree(t *testing.T) {
 	t.Parallel()
 	for _, hier := range []bool{false, true} {
-		hier := hier
 		t.Run(modeName(hier), func(t *testing.T) {
 			t.Parallel()
 			m, _, dir := newUnusableTreeManager(t, hier)
@@ -660,7 +657,6 @@ func TestDetectChange_RejectsUnlistableRoot(t *testing.T) {
 	skipAsRoot(t)
 	t.Parallel()
 	for _, hier := range []bool{false, true} {
-		hier := hier
 		t.Run(modeName(hier), func(t *testing.T) {
 			t.Parallel()
 			m, _, dir := newUnusableTreeManager(t, hier)

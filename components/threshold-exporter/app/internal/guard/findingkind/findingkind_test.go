@@ -226,6 +226,8 @@ func TestUnregisteredSentinel(t *testing.T) {
 // register, or any other package-level var initialised with a Kind, is an
 // error, so the names a reader finds in the source are the registry.
 func staticRegistrations(t *testing.T) (byVar map[string]string, names map[string]bool) {
+	t.Helper()
+
 	fset, files := packageFiles(t, false)
 	byVar, names = map[string]string{}, map[string]bool{}
 	seen := map[*ast.CallExpr]bool{}

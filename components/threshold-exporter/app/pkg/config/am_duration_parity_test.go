@@ -125,7 +125,6 @@ func TestAMDurationMatrix(t *testing.T) {
 
 	seen := map[string]bool{}
 	for _, r := range m.Rows {
-		r := r
 		if seen[r.Value] {
 			t.Errorf("duplicate row %q", r.Value)
 		}

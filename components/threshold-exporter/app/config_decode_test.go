@@ -394,8 +394,12 @@ func TestDecodedMount_BadKeyKeepsThePreviousTree(t *testing.T) {
 func TestDecodedMount_MissingMountIsAWalkError(t *testing.T) {
 	t.Parallel()
 	for name, replace := range map[string]func(t *testing.T, mount string){
-		"removed": func(t *testing.T, mount string) {},
+		"removed": func(t *testing.T, mount string) {
+			t.Helper()
+		},
 		"a file": func(t *testing.T, mount string) {
+			t.Helper()
+
 			if err := os.WriteFile(mount, []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}

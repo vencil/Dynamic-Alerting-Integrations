@@ -116,6 +116,8 @@ type identityTree struct {
 }
 
 func newIdentityTree(t *testing.T) *identityTree {
+	t.Helper()
+
 	return &identityTree{t: t, dir: t.TempDir(), files: map[string]string{}}
 }
 

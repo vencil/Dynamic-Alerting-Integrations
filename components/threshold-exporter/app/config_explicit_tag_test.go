@@ -80,7 +80,6 @@ func TestMismatchedExplicitTag_RejectsTheFileOnReload(t *testing.T) {
 		{"flat (incrementalLoadFrom)", false},
 		{"hierarchical (root _defaults.yaml)", true},
 	} {
-		tree := tree
 		t.Run(tree.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()

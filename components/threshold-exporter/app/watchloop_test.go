@@ -301,7 +301,9 @@ tenants:
 	}
 
 	// Remove db-a file
-	os.Remove(filepath.Join(dir, "db-a.yaml"))
+	if err := os.Remove(filepath.Join(dir, "db-a.yaml")); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := watchReload(m); err != nil {
 		t.Fatalf("incremental load after remove failed: %v", err)
@@ -416,7 +418,9 @@ defaults:
 	defer stop()
 
 	// Delete the dir to cause scan error.
-	os.RemoveAll(dir)
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
 
 	// Fire one tick → tickOnce sees the missing dir → logs warn →
 	// returns cleanly. BlockUntilContext proves we made it through the
@@ -451,7 +455,9 @@ defaults:
 	defer stop()
 
 	// Delete the file to cause read error.
-	os.Remove(configFile)
+	if err := os.Remove(configFile); err != nil {
+		t.Fatal(err)
+	}
 
 	// Fire one tick; tickOnce hits the loadFile error branch and
 	// returns. Survival of the BlockUntilContext = no panic = pass.

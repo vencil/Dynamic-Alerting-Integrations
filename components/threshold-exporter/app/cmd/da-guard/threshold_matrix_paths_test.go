@@ -103,7 +103,6 @@ func TestThresholdMatrix_EveryServingPath(t *testing.T) {
 	}
 	served, refused := 0, 0
 	for i, r := range m.Rows {
-		r := r
 		rowOK := r.OK && *r.FloatOK
 		if rowOK {
 			served++

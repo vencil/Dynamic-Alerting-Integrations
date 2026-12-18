@@ -201,6 +201,8 @@ func TestMetricHelpIsAnOperatorContract(t *testing.T) {
 	helps := servedHelps(t)
 
 	t.Run("every constructed family is read", func(t *testing.T) {
+		t.Parallel()
+
 		src := collectSourceMetrics(t)
 		if len(src) == 0 {
 			t.Fatal("pkg/metricdecl found no family; its walk broke")
@@ -223,6 +225,8 @@ func TestMetricHelpIsAnOperatorContract(t *testing.T) {
 	})
 
 	t.Run("no history or internal names", func(t *testing.T) {
+		t.Parallel()
+
 		declared := scanModuleComments(t, exporterModuleRoot(t)).declared
 		names := make([]string, 0, len(helps))
 		for name := range helps {

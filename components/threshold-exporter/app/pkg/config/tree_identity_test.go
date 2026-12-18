@@ -68,15 +68,31 @@ func TestTreeIdentity_MovesWithWhatTheWalkSaw(t *testing.T) {
 		change func(t *testing.T, dir string)
 	}{
 		// The three the old composite missed while the answer changed.
-		{"renamed into another class", func(t *testing.T, d string) { mustRename(t, d, "team-b/db.yaml", "team-b/_db.yaml") }},
-		{"root defaults moved into a subdirectory", func(t *testing.T, d string) { mustRename(t, d, "_defaults.yaml", "team-a/_defaults.yaml") }},
+		{"renamed into another class", func(t *testing.T, d string) {
+			t.Helper()
+			mustRename(t, d, "team-b/db.yaml", "team-b/_db.yaml")
+		}},
+		{"root defaults moved into a subdirectory", func(t *testing.T, d string) {
+			t.Helper()
+			mustRename(t, d, "_defaults.yaml", "team-a/_defaults.yaml")
+		}},
 		{"a dangling link appears", func(t *testing.T, d string) {
+			t.Helper()
+
 			symlinkOrSkip(t, filepath.Join(d, "nowhere.yaml"), filepath.Join(d, "team-c.yaml"))
 		}},
 		// Same bytes under another key: a tenant's provenance moved.
-		{"renamed within its class", func(t *testing.T, d string) { mustRename(t, d, "team-a/db.yaml", "team-a/zz.yaml") }},
-		{"moved to another directory", func(t *testing.T, d string) { mustRename(t, d, "team-b/db.yaml", "team-a/db2.yaml") }},
+		{"renamed within its class", func(t *testing.T, d string) {
+			t.Helper()
+			mustRename(t, d, "team-a/db.yaml", "team-a/zz.yaml")
+		}},
+		{"moved to another directory", func(t *testing.T, d string) {
+			t.Helper()
+			mustRename(t, d, "team-b/db.yaml", "team-a/db2.yaml")
+		}},
 		{"a directory with a config file's name appears", func(t *testing.T, d string) {
+			t.Helper()
+
 			if err := os.Mkdir(filepath.Join(d, "x.yaml"), 0o755); err != nil {
 				t.Fatal(err)
 			}

@@ -40,7 +40,7 @@ func scrapeTreeWith(t *testing.T, defaultsYAML, tenantYAML string) (int, string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(body)
 }

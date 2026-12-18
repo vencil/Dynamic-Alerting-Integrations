@@ -94,7 +94,6 @@ func TestGoldenFixtureTrees_ServedUnlessListed(t *testing.T) {
 	}
 
 	for name, dir := range trees {
-		name, dir := name, dir
 		_, listed := notServed[name]
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

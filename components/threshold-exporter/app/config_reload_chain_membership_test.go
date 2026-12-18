@@ -151,6 +151,8 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 			// a tenant overriding every key must not read as shadowed.
 			name: "no-op cosmetic: carrier switch to identical .yml, tenant overrides all keys",
 			extra: func(t *testing.T, dir string) {
+				t.Helper()
+
 				write("sub/_defaults.yml", "defaults:\n  cpu_pct: 90\n")(t, dir)
 				write("sub/t.yaml", "tenants:\n  t:\n    cpu_pct: \"10\"\n")(t, dir)
 			},
@@ -162,6 +164,8 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 			// Carrier switch 90 → 30 on a key the tenant overrides.
 			name: "no-op shadowed: carrier switch to different .yml on a key the tenant overrides",
 			extra: func(t *testing.T, dir string) {
+				t.Helper()
+
 				write("sub/_defaults.yml", "defaults:\n  cpu_pct: 30\n")(t, dir)
 				write("sub/t.yaml", "tenants:\n  t:\n    cpu_pct: \"10\"\n")(t, dir)
 			},
@@ -177,11 +181,15 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 			// (30 → 90), which would read as shadowed.
 			name: "no-op cosmetic: carrier switch where the joined .yml was also edited",
 			extra: func(t *testing.T, dir string) {
+				t.Helper()
+
 				write("_defaults.yaml", "defaults:\n  cpu_pct: 50\n")(t, dir)
 				write("sub/_defaults.yml", "defaults:\n  cpu_pct: 30\n")(t, dir)
 				write("sub/t.yaml", "tenants:\n  t:\n    cpu_pct: \"10\"\n")(t, dir)
 			},
 			mutate: func(t *testing.T, dir string) {
+				t.Helper()
+
 				remove("sub/_defaults.yaml")(t, dir)
 				write("sub/_defaults.yml", "defaults:\n  cpu_pct: 90\n")(t, dir)
 			},
@@ -193,6 +201,8 @@ func TestReload_DefaultsChainMembershipChange_MatchesEffective(t *testing.T) {
 			// branch by hash alone) whose every key the tenant overrides.
 			name: "no-op shadowed: add subtree _defaults.yaml whose keys the tenant overrides",
 			extra: func(t *testing.T, dir string) {
+				t.Helper()
+
 				write("_defaults.yaml", "defaults:\n  cpu_pct: 50\n")(t, dir)
 				remove("sub/_defaults.yaml")(t, dir)
 				write("sub/t.yaml", "tenants:\n  t:\n    cpu_pct: \"10\"\n")(t, dir)

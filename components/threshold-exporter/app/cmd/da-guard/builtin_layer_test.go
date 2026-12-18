@@ -156,17 +156,23 @@ func TestBuiltinLayer_ARootThatCannotBeReadWithholdsIt(t *testing.T) {
 	tenant := "tenants:\n  t1:\n    pg_connections: \"60\"\n"
 	cases := map[string]func(t *testing.T, dir string){
 		"syntax error": func(t *testing.T, dir string) {
+			t.Helper()
+
 			if err := os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults: [x\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"a value the typed decode refuses": func(t *testing.T, dir string) {
+			t.Helper()
+
 			// YAML parses; the exporter's decode drops the file whole.
 			if err := os.WriteFile(filepath.Join(dir, "_defaults.yaml"), []byte("defaults:\n  pg_connections: [1, 2]\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"dangling link": func(t *testing.T, dir string) {
+			t.Helper()
+
 			if err := os.Symlink("nowhere.yaml", filepath.Join(dir, "_defaults.yaml")); err != nil {
 				t.Skipf("symlink: %v", err)
 			}

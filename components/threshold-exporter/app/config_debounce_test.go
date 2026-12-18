@@ -4,11 +4,15 @@ package main
 // Debounce + diffAndReload tests
 // ============================================================
 //
-// These tests use a 1ms debounce window to keep wall-clock time cheap while
-// still exercising the real time.AfterFunc path — we want the same code
-// running in CI as in production, just with a faster clock.
+// The window tests drive the debounce timer with a clockwork fake clock
+// (ConfigManager.SetClock): a timer fires only when the test advances the
+// clock past it, so "has not fired yet" is a fact, not a race against the
+// scheduler. The callback still runs on its own goroutine, so a fire is
+// awaited with waitFor. TestTriggerDebouncedReload_Concurrent and
+// TestFireDebounced_EmitsBatchAndDuration keep the real clock.
 
 import (
+	"context"
 	"io"
 	"log"
 	"os"
@@ -65,8 +69,12 @@ func TestTriggerDebouncedReload_BatchesMultipleTriggers(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManager(dir, WithDebounce(20*time.Millisecond))
+	const window = time.Minute
+	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
+	fc := clockwork.NewFakeClock()
+	m.SetClock(fc)
+	m.SetLogger(log.New(io.Discard, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
@@ -76,71 +84,59 @@ func TestTriggerDebouncedReload_BatchesMultipleTriggers(t *testing.T) {
 		m.triggerDebouncedReload(ReloadReasonSource)
 	}
 
-	// Wait up to 500ms for the window to fire.
-	ok := waitFor(t, 500*time.Millisecond, func() bool {
-		return m.DebounceFiredCount() >= 1
-	})
-	if !ok {
+	fc.Advance(window)
+	if !waitFor(t, 5*time.Second, func() bool { return m.DebounceFiredCount() >= 1 }) {
 		t.Fatalf("debounce never fired (count=%d)", m.DebounceFiredCount())
 	}
-
-	// Allow a tail window to confirm NO second fire for un-reset triggers.
-	time.Sleep(60 * time.Millisecond)
+	// The fire cleared the window: no timer is left to fire a second time,
+	// however far the clock moves.
+	m.debounce.mu.Lock()
+	armed := m.debounce.timer != nil
+	m.debounce.mu.Unlock()
+	if armed {
+		t.Errorf("a timer is still armed after the window fired")
+	}
+	fc.Advance(10 * window)
 	if got := m.DebounceFiredCount(); got != 1 {
 		t.Errorf("expected exactly 1 debounce fire, got %d", got)
 	}
 }
 
 // TestTriggerDebouncedReload_TimerResetExtendsWindow verifies that a
-// trigger arriving during an active window pushes the fire further out.
-// We fire, sleep for half a window, fire again, then assert the total
-// time-to-fire is at least 1.5 windows (not just 1).
+// trigger arriving during an active window pushes the fire further out:
+// one window after the FIRST trigger nothing has fired, one window after
+// the second it has.
 func TestTriggerDebouncedReload_TimerResetExtendsWindow(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	window := 40 * time.Millisecond
+	const window = time.Minute
 	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
+	fc := clockwork.NewFakeClock()
+	m.SetClock(fc)
+	m.SetLogger(log.New(io.Discard, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
 
-	start := time.Now()
 	m.triggerDebouncedReload(ReloadReasonSource)
-	time.Sleep(window / 2)
+	fc.Advance(window / 2)
 	m.triggerDebouncedReload(ReloadReasonSource) // resets timer
-	secondTriggerDone := time.Since(start)
-
-	// Precondition: the second trigger must have landed while the first
-	// timer was still pending. The timer was armed after `start`, so if the
-	// second call returned before one window had elapsed, its Stop() ran
-	// before expiry. Under load Sleep(window/2) can oversleep by a whole
-	// window (fired after 49.7ms with window 40ms) — then the first
-	// timer fires on its own, the product behaves correctly, and the
-	// assertion below would measure ~1 window and report a false
-	// "reset ineffective". That run says nothing about reset, so skip it
-	// with the measured numbers instead of widening the bound.
-	if secondTriggerDone >= window || m.DebounceFiredCount() >= 1 {
-		t.Skipf("precondition broken by oversleep: Sleep(%v) returned and the second trigger completed %v after the first (window %v, fired count %d) — the first timer could expire before the reset, so this run cannot measure reset",
-			window/2, secondTriggerDone, window, m.DebounceFiredCount())
+	// One window after the first trigger: the reset timer is still waiting
+	// on the clock (an expired fake timer leaves the waiter list inside
+	// Advance, before its callback goroutine runs).
+	fc.Advance(window / 2)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := fc.BlockUntilContext(ctx, 1); err != nil || m.DebounceFiredCount() != 0 {
+		t.Fatalf("timer reset ineffective: one window after the first trigger no timer is pending (%v), fired=%d",
+			err, m.DebounceFiredCount())
 	}
 
-	// Wait for fire.
-	ok := waitFor(t, 500*time.Millisecond, func() bool {
-		return m.DebounceFiredCount() >= 1
-	})
-	if !ok {
-		t.Fatalf("debounce never fired")
-	}
-	elapsed := time.Since(start)
-
-	// After reset the fire must be at least one full window after the
-	// second trigger — so total ≥ 1.5 * window. Upper-bound is loose
-	// because CI timing jitter is real.
-	minExpected := window + window/2
-	if elapsed < minExpected {
-		t.Errorf("timer reset ineffective: fired after %v, expected >= %v", elapsed, minExpected)
+	fc.Advance(window / 2)
+	if !waitFor(t, 5*time.Second, func() bool { return m.DebounceFiredCount() >= 1 }) {
+		t.Fatalf("debounce never fired one window after the second trigger")
 	}
 }
 
@@ -168,26 +164,37 @@ func TestTriggerDebouncedReload_ZeroWindowIsSynchronous(t *testing.T) {
 }
 
 // TestClose_StopsPendingTimer verifies Close() prevents a queued fire
-// from running. We set a long window, trigger once, immediately Close(),
-// then sleep past the window and assert no fire.
+// from running: trigger once, Close(), move the clock past the window and
+// assert no fire.
 func TestClose_StopsPendingTimer(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	m := NewConfigManager(dir, WithDebounce(50*time.Millisecond))
+	const window = time.Minute
+	m := NewConfigManager(dir, WithDebounce(window))
+	fc := clockwork.NewFakeClock()
+	m.SetClock(fc)
+	m.SetLogger(log.New(io.Discard, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
 
 	m.triggerDebouncedReload(ReloadReasonSource)
+	m.debounce.mu.Lock()
+	armed := m.debounce.timer
+	m.debounce.mu.Unlock()
+	if armed == nil {
+		t.Fatal("premise: the trigger armed no timer")
+	}
 	m.Close()
 
-	time.Sleep(120 * time.Millisecond)
-	// Tolerate 0 fires — Close should have stopped the queued fire.
-	// If the timer happened to already have fired before Close (race),
-	// the fired count could be 1; we accept that as non-deterministic
-	// and skip the assertion in that case.
-	if got := m.DebounceFiredCount(); got > 1 {
+	// The fake timer is not due, so only Close can have stopped it: Stop
+	// reports false on a timer that is already stopped.
+	if armed.Stop() {
+		t.Error("Close left the pending timer armed")
+	}
+	fc.Advance(10 * window)
+	if got := m.DebounceFiredCount(); got != 0 {
 		t.Errorf("Close should have stopped pending fire; got %d", got)
 	}
 }
@@ -215,12 +222,9 @@ func TestDiffAndReload_HierarchicalMode_SourceChange(t *testing.T) {
 		t.Fatalf("expected non-empty merged_hash for tenant-a, got empty")
 	}
 
-	// Mutate tenant file.
+	// Mutate tenant file, and move its mtime so a stat-only walk sees it too.
 	writeHierarchicalFixture(t, dir, "99")
-	// Bump mtime by at least 2s to bypass scanDirFileHashes's mtime guard —
-	// otherwise the fast path may skip the file. scanDirHierarchical always
-	// reads but the collector's fullDirLoad uses the flat scanner too.
-	time.Sleep(10 * time.Millisecond)
+	touchTreeAt(t, dir, time.Now().Add(3*time.Second))
 
 	reloaded, noOp, err := m.diffAndReload()
 	if err != nil {
@@ -268,7 +272,7 @@ func TestDiffAndReload_DefaultsChangeNoOp(t *testing.T) {
 defaults:
   mysql_connections: 50
 `)
-	time.Sleep(10 * time.Millisecond)
+	touchTreeAt(t, dir, time.Now().Add(3*time.Second))
 
 	reloaded, noOp, err := m.diffAndReload()
 	if err != nil {
@@ -328,9 +332,12 @@ func TestPendingDebounceReasons_AccumulatesThenClears(t *testing.T) {
 	dir := t.TempDir()
 	writeHierarchicalFixture(t, dir, "90")
 
-	// Long window so we can observe accumulation.
-	m := NewConfigManager(dir, WithDebounce(100*time.Millisecond))
+	const window = time.Minute
+	m := NewConfigManager(dir, WithDebounce(window))
 	defer m.Close()
+	fc := clockwork.NewFakeClock()
+	m.SetClock(fc)
+	m.SetLogger(log.New(io.Discard, "", 0))
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
@@ -351,11 +358,8 @@ func TestPendingDebounceReasons_AccumulatesThenClears(t *testing.T) {
 		}
 	}
 
-	// Wait for fire.
-	ok := waitFor(t, 600*time.Millisecond, func() bool {
-		return m.DebounceFiredCount() >= 1
-	})
-	if !ok {
+	fc.Advance(window)
+	if !waitFor(t, 5*time.Second, func() bool { return m.DebounceFiredCount() >= 1 }) {
 		t.Fatalf("debounce never fired")
 	}
 	// Post-fire: reasons cleared.

@@ -267,7 +267,6 @@ func TestRun_UnmergeableMergeValueIsDropped(t *testing.T) {
 			"tx.yaml": "!!merge q: 5\n" + rsTenant + "    _routing:" + rsOKRoute,
 		}},
 	} {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			assertGeneratorRefusedIsDropped(t, tc.name, runDupTree(t, tc.files), tc.file, "tag_not_allowed")

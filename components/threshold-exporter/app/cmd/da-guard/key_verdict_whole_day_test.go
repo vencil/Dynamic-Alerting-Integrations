@@ -83,6 +83,8 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 			ta("    cpu_pct: \"70:critical\"\n    cpu_pct_critical:\n      default: disable\n" +
 				"      overrides:\n        - window: \"01:00-01:59\"\n          value: \"95\"\n"),
 			func(t *testing.T, doc map[string]any) {
+				t.Helper()
+
 				for _, k := range []string{"cpu_pct", "cpu_pct_critical"} {
 					if r := kvRow(t, doc, k); r["verdict"] != "read" {
 						t.Errorf("%s: %v", k, r)
@@ -103,6 +105,8 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 				"        - window: \"01:00-01:59\"\n          value: \"5\"\n" +
 				"        - window: \"01:10-01:20\"\n          value: \"6\"\n"),
 			func(t *testing.T, doc map[string]any) {
+				t.Helper()
+
 				r := kvRow(t, doc, "nodecl_pct")
 				if r["verdict"] != "unread" || r["reason"] != "no_row" || r["severity"] != "error" ||
 					len(r["dead_entries"].([]any)) != 1 {
@@ -122,6 +126,8 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 				"        - window: \"01:00-01:59\"\n          value: \"abc\"\n" +
 				"        - window: \"01:10-01:20\"\n          value: \"96\"\n"),
 			func(t *testing.T, doc map[string]any) {
+				t.Helper()
+
 				if r := kvRow(t, doc, "cpu_pct_critical"); r["verdict"] != "read" {
 					t.Errorf("cpu_pct_critical: %v", r)
 				}
@@ -139,6 +145,8 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 				"ta.yaml": "tenants:\n  ta:\n    cpu_pct:\n      default: \"70\"\n      overrides:\n" +
 					"        - window: \"01:00-01:59\"\n          value: disable\n"},
 			func(t *testing.T, doc map[string]any) {
+				t.Helper()
+
 				if r := kvRow(t, doc, "cpu_pct"); r["verdict"] != "read" || r["disable"] != "noop" {
 					t.Errorf("cpu_pct: %v", r)
 				}
@@ -160,6 +168,8 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 					"        - window: \"01:00-01:59\"\n          value: disable\n" +
 					"    nodecl_pct{db=\"x\"}: \"5\"\n"},
 			func(t *testing.T, doc map[string]any) {
+				t.Helper()
+
 				r := kvRow(t, doc, "nodecl_pct")
 				if r["verdict"] != "read" || r["disable"] != "effective" || r["reason"] != nil {
 					t.Errorf("nodecl_pct: %v", r)
@@ -175,6 +185,8 @@ func TestKeyVerdict_TheTimeOfDayChangesNothing(t *testing.T) {
 			ta("    cpu_pct_critical:\n      default: disable\n      overrides:\n" +
 				"        - window: \"01:00-01:59\"\n          value: \"95\"\n"),
 			func(t *testing.T, doc map[string]any) {
+				t.Helper()
+
 				if r := kvRow(t, doc, "cpu_pct_critical"); r["verdict"] != "read" {
 					t.Errorf("cpu_pct_critical: %v", r)
 				}

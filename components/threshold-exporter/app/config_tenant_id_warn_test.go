@@ -131,6 +131,8 @@ func TestReload_InvalidTenantIDWarnsOncePerCommitAndStillExports(t *testing.T) {
 		{
 			name: "hierarchical (_defaults.yaml present)",
 			write: func(t *testing.T, dir, okValue string) string {
+				t.Helper()
+
 				writeFile(t, filepath.Join(dir, "_defaults.yaml"), defaults)
 				writeFile(t, filepath.Join(dir, "tenants.yaml"), tenantIDWarnTenantsWith(okValue))
 				return dir
@@ -140,6 +142,8 @@ func TestReload_InvalidTenantIDWarnsOncePerCommitAndStillExports(t *testing.T) {
 		{
 			name: "flat incremental (no _defaults.yaml)",
 			write: func(t *testing.T, dir, okValue string) string {
+				t.Helper()
+
 				writeFile(t, filepath.Join(dir, "tenants.yaml"), tenantIDWarnTenantsWith(okValue))
 				return dir
 			},
@@ -148,6 +152,8 @@ func TestReload_InvalidTenantIDWarnsOncePerCommitAndStillExports(t *testing.T) {
 		{
 			name: "single file",
 			write: func(t *testing.T, dir, okValue string) string {
+				t.Helper()
+
 				p := filepath.Join(dir, "config.yaml")
 				writeFile(t, p, defaults+tenantIDWarnTenantsWith(okValue))
 				return p

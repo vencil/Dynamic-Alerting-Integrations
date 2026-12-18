@@ -33,7 +33,6 @@ func TestMergeTenantOverRootPlatform_UndeclaredTenantGetsNothing(t *testing.T) {
 	})
 	root := LoadRootPlatform(dir)
 	for name, body := range undeclaredTenantBodies {
-		name, body := name, body
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			m := mergeBytesOver(root, []byte(body), fixedNow)

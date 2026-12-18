@@ -38,27 +38,37 @@ func TestRootOnlyScanSelectsWhatTheFullScanSelects(t *testing.T) {
 		want  string // basename of the selected root carrier; "" = none
 	}{
 		{"case variants of both extensions", func(t *testing.T, root string) {
+			t.Helper()
+
 			rootWrite(t, filepath.Join(root, "_DEFAULTS.YML"), "defaults:\n  a: 1\n")
 			rootWrite(t, filepath.Join(root, "_Defaults.yaml"), "defaults:\n  a: 2\n")
 			rootWrite(t, filepath.Join(root, "_defaults.YAML"), "defaults:\n  a: 3\n")
 		}, "_defaults.YAML"},
 		{"dangling .yaml loses to a readable .yml", func(t *testing.T, root string) {
+			t.Helper()
+
 			rootWrite(t, filepath.Join(root, "_defaults.yml"), "defaults:\n  a: 1\n")
 			if err := os.Symlink(filepath.Join(root, "missing.yaml"), filepath.Join(root, "_defaults.yaml")); err != nil {
 				t.Skipf("symlinks unavailable here: %v", err)
 			}
 		}, "_defaults.yml"},
 		{"hidden entries are not candidates", func(t *testing.T, root string) {
+			t.Helper()
+
 			rootWrite(t, filepath.Join(root, "._defaults.yaml"), "defaults:\n  a: 9\n")
 			rootWrite(t, filepath.Join(root, ".hidden", "_defaults.yaml"), "defaults:\n  a: 8\n")
 			rootWrite(t, filepath.Join(root, "_defaults.yml"), "defaults:\n  a: 1\n")
 		}, "_defaults.yml"},
 		{"subtree carriers do not move the root answer", func(t *testing.T, root string) {
+			t.Helper()
+
 			rootWrite(t, filepath.Join(root, "sub", "_defaults.yaml"), "defaults:\n  a: 7\n")
 			rootWrite(t, filepath.Join(root, "sub", "t.yaml"), "tenants:\n  t-s: {}\n")
 			rootWrite(t, filepath.Join(root, "_DEFAULTS.YML"), "defaults:\n  a: 1\n")
 		}, "_DEFAULTS.YML"},
 		{"no root carrier", func(t *testing.T, root string) {
+			t.Helper()
+
 			rootWrite(t, filepath.Join(root, "sub", "_defaults.yaml"), "defaults:\n  a: 7\n")
 			rootWrite(t, filepath.Join(root, "_profiles.yaml"), "profiles: {}\n")
 		}, ""},

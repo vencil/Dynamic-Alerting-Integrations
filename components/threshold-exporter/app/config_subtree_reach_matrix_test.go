@@ -100,8 +100,7 @@ const reachMatrixRoot = "dimensions:\n  redis_evicted_keys: [db]\ndefaults:\n  m
 	"state_filters:\n  maintenance:\n    severity: warning\n"
 
 func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
-	// Not parallel: swaps the process-global log sink (same reason
-	// main_test.go's configDir cases are sequential).
+	t.Parallel()
 	cases := []struct {
 		name string
 		line string // one `defaults:` entry in the SUBTREE _defaults.yaml
@@ -176,6 +175,7 @@ func TestEveryInheritedKeyShapeIsDeliveredOrNamed(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			root := tc.root
 			if root == "" {
 				root = reachMatrixRoot
@@ -196,13 +196,10 @@ func classifyInheritedKey(t *testing.T, root, line, key string) (reachVerdict, s
 	t.Helper()
 
 	var logBuf bytes.Buffer
-	origOut, origFlags := log.Writer(), log.Flags()
-	log.SetOutput(&logBuf)
-	log.SetFlags(0)
-	t.Cleanup(func() { log.SetOutput(origOut); log.SetFlags(origFlags) })
+	logger := log.New(&logBuf, "", 0)
 
-	with, written, reported, named := loadReachTree(t, root, line, key)
-	without, _, _, _ := loadReachTree(t, root, "", key)
+	with, written, reported, named := loadReachTree(t, logger, root, line, key)
+	without, _, _, _ := loadReachTree(t, logger, root, "", key)
 	observable := resolverFingerprint(with) != resolverFingerprint(without)
 
 	// A WARN naming this key, from a consumer rather than from the divergence
@@ -251,7 +248,7 @@ func classifyInheritedKey(t *testing.T, root, line, key string) (reachVerdict, s
 	}
 }
 
-func loadReachTree(t *testing.T, root, line, key string) (cfg *ThresholdConfig, written, reported, named bool) {
+func loadReachTree(t *testing.T, logger *log.Logger, root, line, key string) (cfg *ThresholdConfig, written, reported, named bool) {
 	t.Helper()
 	dir := t.TempDir()
 	writeTestYAML(t, filepath.Join(dir, "_defaults.yaml"), root)
@@ -260,7 +257,7 @@ func loadReachTree(t *testing.T, root, line, key string) (cfg *ThresholdConfig, 
 		"defaults:\n  mysql_connections: 60\n"+line)
 	writeTestYAML(t, filepath.Join(dir, "finance", "t1.yaml"), "tenants:\n  t1: {}\n")
 
-	m := NewConfigManager(dir)
+	m := NewConfigManager(dir, WithLogger(logger))
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}

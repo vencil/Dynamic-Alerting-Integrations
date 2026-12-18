@@ -107,7 +107,7 @@ func fetchHierarchicalFixture(b *testing.B, numTenants int, freshDir bool) strin
 		// Cached fixtures go in os.TempDir() so they outlive the per-test
 		// tmpdir cleanup — otherwise the second benchmark using the same
 		// cache entry would find the dir deleted.
-		dir, err := os.MkdirTemp("", fmt.Sprintf("hierbench-%d-", numTenants))
+		dir, err := os.MkdirTemp("", fmt.Sprintf("hierbench-%d-", numTenants)) //nolint:usetesting // cached across benchmarks; b.TempDir would delete it
 		if err != nil {
 			entry.err = err
 			return
@@ -115,7 +115,7 @@ func fetchHierarchicalFixture(b *testing.B, numTenants int, freshDir bool) strin
 		entry.dir = dir
 		if werr := writeHierarchicalBenchFixtureContent(dir, numTenants); werr != nil {
 			entry.err = werr
-			os.RemoveAll(dir)
+			_ = os.RemoveAll(dir) // best effort: entry.err already fails the caller
 		}
 	})
 	if entry.err != nil {

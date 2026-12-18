@@ -109,12 +109,10 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 	}
 	for _, k := range []string{"reserved_labels", "template_metachars", "fields", "forecast",
 		"quantile", "group_by", "horizon", "base_required", "patterns", "recipes", "lifecycle", "op", "edit_number"} {
-		k := k
 		bad["drop "+k] = mutateContract(t, func(m map[string]any) { delete(m, k) })
 		bad["null "+k] = mutateContract(t, func(m map[string]any) { m[k] = nil })
 	}
 	for _, k := range []string{"reserved_labels", "template_metachars", "fields", "base_required", "recipes"} {
-		k := k
 		bad["empty "+k] = mutateContract(t, func(m map[string]any) { m[k] = []any{} })
 	}
 	bad["empty recipe params"] = mutateContract(t, func(m map[string]any) { recipeEntry(m, "rate")["params"] = []any{} })

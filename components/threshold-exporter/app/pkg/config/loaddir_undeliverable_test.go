@@ -34,6 +34,8 @@ func writeUndeliverableTree(t *testing.T, files map[string]string) string {
 // undeliverableTree: tenant-a inherits redis_evicted_keys from finance/ only.
 // rootDeclares adds the key to the root defaults (the control).
 func undeliverableTree(t *testing.T, rootDeclares bool) string {
+	t.Helper()
+
 	root := "defaults:\n  mysql_connections: 80\n"
 	if rootDeclares {
 		root += "  redis_evicted_keys: 500\n"

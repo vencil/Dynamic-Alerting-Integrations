@@ -93,8 +93,9 @@ func TestTheFastPathAlwaysLandsWhereAFullLoadWould(t *testing.T) {
 	}
 	for _, tree := range trees {
 		for seed := 0; seed < seeds; seed++ {
-			tree, seed := tree, seed
 			t.Run(fmt.Sprintf("%s/seed=%d", tree.name, seed), func(t *testing.T) {
+				t.Parallel()
+
 				differentialSeed(t, seed, tree.flat, tree.platform)
 			})
 		}
@@ -104,6 +105,8 @@ func TestTheFastPathAlwaysLandsWhereAFullLoadWould(t *testing.T) {
 // differentialSeed is one seed of TestTheFastPathAlwaysLandsWhereAFullLoadWould
 // on the tree whose platform files are `platform`.
 func differentialSeed(t *testing.T, seed int, flat bool, platform map[string]string) {
+	t.Helper()
+
 	dir := t.TempDir()
 	for name, body := range platform {
 		writeTestYAML(t, filepath.Join(dir, name), body)
