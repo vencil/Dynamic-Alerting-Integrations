@@ -115,9 +115,17 @@ scrape_configs:
       # 共用 namespace 裡只認 exporter 指名的 Pod）
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
 ```
+
+> **標準尾段**（[#4883](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4883)）：抓取契約讀的 `namespace`、`pod`、`job` 寫法固定——該 label 最後一個寫入步驟就是從對應 meta label 原樣複製（`source_labels: [__meta_kubernetes_…]` → `target_label`，不加 `regex`／`replacement`），緊接一條 `keep` 要它非空；之後不得再改寫它（`metric_relabel_configs` 也算），job 不可設 `honor_labels: true`，也不可有步驟寫 `__meta_*` label（把 Kubernetes label／annotation 映射成同名的 `labelmap` 除外）。meta label 為空的 target（例如沒有 Pod 的 endpoint）因此被丟棄，不會帶著 exporter 自己的 `pod` 被抓。其他寫法即使結果相同，`check_scrape_reachability` 也判紅。
 
 **模式 2：Pod Label 映射**
 
@@ -142,8 +150,14 @@ scrape_configs:
       # 共用 namespace 裡只認 exporter 指名的 Pod）
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       - source_labels: [tenant]
         regex: ""
         action: drop   # 丟棄沒有 tenant label 的 pod
@@ -204,10 +218,19 @@ scrape_configs:
         target_label: __meta_kubernetes_endpointslice_port
       - source_labels: [__meta_kubernetes_service_name]
         target_label: job
+      - source_labels: [job]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+      - source_labels: [pod]
+        action: keep
+        regex: .+
       - source_labels: [__meta_kubernetes_namespace]
         target_label: namespace
+      - source_labels: [namespace]
+        action: keep
+        regex: .+
 
   # 2. Federate from edge clusters
   - job_name: "federation-edge-asia-1"

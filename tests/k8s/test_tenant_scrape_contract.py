@@ -175,6 +175,49 @@ _EXTRA = {
     "pod dropped from the samples": (
         "    metric_relabel_configs:\n      - action: labeldrop\n        regex: pod\n",
         "TENANT-POD"),
+    # #4883: a target_label written through a template (the capture is
+    # empty, so it reads `pod`) is a writer like any other.
+    "pod written through a templated target_label": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        regex: '(x*).*'\n        target_label: 'p${1}od'\n",
+        "TENANT-POD"),
+    # #4883: the copy reads its source as an earlier step left it.
+    "the pod's source rewritten before the copy": None,
+    "the namespace's source rewritten before the copy": None,
+    # #4883 review: an exported `x_pod_` maps onto pod — a replacement that
+    # can spell the label is a writer on the samples.
+    "a labelmap joining two groups on the samples": (
+        "    metric_relabel_configs:\n      - action: labelmap\n"
+        "        regex: 'x_(.*)_(.*)'\n        replacement: '$1$2'\n",
+        "TENANT-POD"),
+    # #4920 review: with honor_labels an exported `namespace` wins.
+    "honor_labels on the samples": ("    honor_labels: true\n", "TENANT-NAMESPACE"),
+    # #4920 review: a copy from another source through a regex — only the
+    # standard copy is green, whatever value it ends with.
+    "namespace from a Pod label through a regex": (
+        "      - source_labels: [__meta_kubernetes_pod_label_namespace]\n"
+        "        regex: 'ns-(.+)'\n        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
+    # #4920 review: an exported label copied over the target's.
+    "namespace copied from an exported label": (
+        "    metric_relabel_configs:\n      - source_labels: [kubernetes_namespace]\n"
+        "        regex: '(.+)'\n        target_label: namespace\n",
+        "TENANT-NAMESPACE"),
+    # A Service label named `namespace` is legal; mapping Service labels
+    # copies it over the target's.
+    "Service labels mapped under a prefix": (
+        "      - action: labelmap\n        regex: __meta_kubernetes_service_label_app_(.+)\n",
+        "TENANT-NAMESPACE"),
+}
+
+#: #4883: rewrites of a copy's SOURCE, put before the copies.
+_BEFORE = {
+    "the pod's source rewritten before the copy": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        target_label: __meta_kubernetes_pod_name\n", "TENANT-POD"),
+    "the namespace's source rewritten before the copy": (
+        "      - source_labels: [__meta_kubernetes_service_name]\n"
+        "        target_label: __meta_kubernetes_namespace\n", "TENANT-NAMESPACE"),
 }
 
 #: Metric relabelling that leaves `namespace` alone keeps the contract.
@@ -183,13 +226,15 @@ _HARMLESS_METRIC_RELABEL = (
     "      - source_labels: [__name__]\n        action: drop\n        regex: go_.+\n"
     "      - action: labeldrop\n        regex: le_old\n"
     # a labelmap whose replacement can never spell `namespace` or `pod`
-    "      - action: labelmap\n        regex: foo_(.+)\n        replacement: copied_$1\n")
+    "      - action: labelmap\n        regex: foo_(.+)\n        replacement: copied_$1\n"
+    # #4883 (review comment 4938572928): `$1` can only be `bar`
+    "      - action: labelmap\n        regex: 'foo_(bar)'\n")
 
 
 @pytest.mark.parametrize("label,snippet,code", [
     ("another job name", 'job_name: "tenant-db-exporters"', "TENANT-JOB-NAME"),
     ("the service role", "role: service", "TENANT-PER-POD"),
-] + [(label, None, code) for label, (_rc, code) in _EXTRA.items()])
+] + [(label, None, (_EXTRA[label] or _BEFORE[label])[1]) for label in _EXTRA])
 def test_the_contract_turns_red(label, snippet, code):
     # The acceptance case of #3720: the snippet the BYO doc taught before.
     text = (
@@ -208,13 +253,20 @@ def test_the_contract_turns_red(label, snippet, code):
         "        target_label: tenant\n"
         "      - source_labels: [__meta_kubernetes_namespace]\n"
         "        target_label: namespace\n"
+        "      - source_labels: [namespace]\n        action: keep\n        regex: .+\n"
         "      - source_labels: [__meta_kubernetes_pod_name]\n"
-        "        target_label: pod\n")
+        "        target_label: pod\n"
+        "      - source_labels: [pod]\n        action: keep\n        regex: .+\n")
     assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text)) == []
     if snippet == 'job_name: "tenant-db-exporters"':
         text = text.replace(f'job_name: "{JOB}"', snippet)
     elif snippet:
         text = text.replace("role: endpointslice", snippet)
+    elif _EXTRA[label] is None:
+        text = text.replace("      - source_labels: [__meta_kubernetes_namespace]\n"
+                            "        target_label: tenant\n",
+                            _BEFORE[label][0] + "      - source_labels: [__meta_kubernetes_namespace]\n"
+                            "        target_label: tenant\n")
     else:
         text += _EXTRA[label][0]
     errors = gate.tenant_scrape_contract(gate.parse_scrape_jobs(text))
@@ -234,8 +286,10 @@ def test_metric_relabelling_that_leaves_namespace_alone_keeps_the_contract():
         "        target_label: tenant\n"
         "      - source_labels: [__meta_kubernetes_namespace]\n"
         "        target_label: namespace\n"
+        "      - source_labels: [namespace]\n        action: keep\n        regex: .+\n"
         "      - source_labels: [__meta_kubernetes_pod_name]\n"
         "        target_label: pod\n"
+        "      - source_labels: [pod]\n        action: keep\n        regex: .+\n"
         + _HARMLESS_METRIC_RELABEL)
     assert gate.tenant_scrape_contract(gate.parse_scrape_jobs(text), every_tenant_job=True) == []
 
@@ -406,7 +460,8 @@ def test_the_service_name_relabel_does_not_name_a_static_job():
 
 def test_a_job_named_by_the_service_name_relabel_keeps_the_contract():
     text = _PLATFORM_SD.replace('job_name: "tenant-api"', 'job_name: "platform-components"') + (
-        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n")
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n"
+        "      - source_labels: [job]\n        action: keep\n        regex: .+\n")
     assert gate.platform_job_name_contract(gate.parse_scrape_jobs(text)) == []
 
 
@@ -460,6 +515,35 @@ def test_a_platform_service_scraped_by_its_address_is_red():
                 if e.startswith("PLATFORM-STATIC-TARGET")]
 
 
+_PLATFORM_KEEP = (
+    "scrape_configs:\n"
+    "  - job_name: \"platform-components\"\n"
+    "    kubernetes_sd_configs:\n"
+    "      - role: endpointslice\n"
+    "    relabel_configs:\n"
+    "      - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]\n"
+    "        action: keep\n        regex: \"platform\"\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n        target_label: namespace\n"
+    "      - source_labels: [namespace]\n        action: keep\n        regex: .+\n")
+
+
+def test_a_job_copied_onto_the_samples_alone_is_red():
+    # #4920 review: `up` carries the target's labels and never meets
+    # metric_relabel_configs, so a `job` written there names the samples
+    # but not up{job="<service>"}.
+    on_target = _PLATFORM_KEEP + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: job\n"
+        "      - source_labels: [job]\n        action: keep\n        regex: .+\n")
+    assert not [e for e in gate.platform_scrape_contract(gate.parse_scrape_jobs(on_target))
+                if e.startswith("PLATFORM-JOB-LABEL")]
+    on_samples = _PLATFORM_KEEP + (
+        "      - source_labels: [__meta_kubernetes_service_name]\n        target_label: service\n"
+        "    metric_relabel_configs:\n"
+        "      - source_labels: [service]\n        target_label: job\n")
+    errors = gate.platform_scrape_contract(gate.parse_scrape_jobs(on_samples))
+    assert [e for e in errors if e.startswith("PLATFORM-JOB-LABEL")], errors
+
+
 def test_the_repo_config_keeps_the_platform_contract():
     assert gate.platform_scrape_contract(gate.load_repo_jobs()) == []
 
@@ -489,3 +573,98 @@ def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job()
     (keeping,) = gate.parse_scrape_jobs(_TENANT_JOB.replace(drop, ""))
     errors = gate.platform_scrape_contract([keeping, platform])
     assert [e for e in errors if e.startswith("PLATFORM-DOUBLE-SCRAPE")], errors
+
+
+# ── #4883: the standard tail ──────────────────────────────────────────────
+# A copied label is judged by its spelling, not by simulating what value it
+# ends with: the last step that may write it is the copy from its meta label,
+# immediately followed by `keep [label] .+` (RELABEL_COPIES). Every attempt
+# to accept other spellings that end with the same value found another
+# spelling it missed.
+
+_TAIL_BASE = (
+    "scrape_configs:\n"
+    f"  - job_name: \"{JOB}\"\n"
+    "    kubernetes_sd_configs:\n"
+    "      - role: endpointslice\n"
+    "    relabel_configs:\n"
+    "      - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_port]\n"
+    "        action: keepequal\n        target_label: __meta_kubernetes_endpointslice_port\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n"
+    "        target_label: tenant\n"
+    "      - source_labels: [__meta_kubernetes_namespace]\n"
+    "        target_label: namespace\n"
+    "      - source_labels: [namespace]\n        action: keep\n        regex: .+\n"
+    "      - source_labels: [__meta_kubernetes_pod_name]\n"
+    "        target_label: pod\n"
+    "      - source_labels: [pod]\n        action: keep\n        regex: .+\n")
+_POD_KEEP = "      - source_labels: [pod]\n        action: keep\n        regex: .+\n"
+_NS_KEEP = "      - source_labels: [namespace]\n        action: keep\n        regex: .+\n"
+_NS_COPY = ("      - source_labels: [__meta_kubernetes_namespace]\n"
+            "        target_label: namespace\n")
+
+
+def _tail_job(text: str) -> dict:
+    (job,) = gate.parse_scrape_jobs(text)
+    return job
+
+
+def test_the_standard_tail_keeps_both_labels():
+    job = _tail_job(_TAIL_BASE)
+    assert gate.copies(job, "namespace") and gate.copies(job, "pod")
+    assert gate.tenant_scrape_contract([job], every_tenant_job=True) == []
+
+
+@pytest.mark.parametrize("label,old,new,lost", [
+    # an endpoint with no Pod has an empty __meta_kubernetes_pod_name: the
+    # copy deletes `pod` and the exporter's own `pod` passes through
+    ("no keep after the pod copy", _POD_KEEP, "", "pod"),
+    ("no keep after the namespace copy", _NS_KEEP, "", "namespace"),
+    ("a step between the copy and its keep", _NS_KEEP,
+     "      - target_label: env\n        replacement: test\n" + _NS_KEEP, "namespace"),
+    ("a keep admitting an empty label", _POD_KEEP,
+     _POD_KEEP.replace("regex: .+", "regex: .*"), "pod"),
+    # `(.+)` leaves an earlier value in place when the source is empty
+    ("a copy that skips empty values", _NS_COPY,
+     _NS_COPY.replace("        target_label", "        regex: (.+)\n        target_label"),
+     "namespace"),
+    ("a copy that fires on some namespaces only", _NS_COPY,
+     _NS_COPY.replace("        target_label", "        regex: (db-.+)\n        target_label"),
+     "namespace"),
+    # a step writing the copy's source makes the copy read a made-up value
+    ("a labelmap writing meta labels", _NS_COPY,
+     "      - action: labelmap\n        regex: x_(.+)\n        replacement: __meta_kubernetes_$1\n"
+     + _NS_COPY, "namespace"),
+    ("a templated target_label spelling a meta label", _NS_COPY,
+     "      - source_labels: [__meta_kubernetes_service_name]\n        regex: '(_*).*'\n"
+     "        target_label: '${1}_meta_kubernetes_namespace'\n" + _NS_COPY, "namespace"),
+])
+def test_a_job_off_the_standard_tail_is_red(label, old, new, lost):
+    assert _TAIL_BASE.count(old) == 1, label
+    job = _tail_job(_TAIL_BASE.replace(old, new))
+    assert not gate.copies(job, lost), label
+    code = {"namespace": "TENANT-NAMESPACE", "pod": "TENANT-POD"}[lost]
+    errors = gate.tenant_scrape_contract([job], every_tenant_job=True)
+    assert any(e.startswith(code) for e in errors), (label, errors)
+
+
+@pytest.mark.parametrize("label,before", [
+    # Kubernetes label and annotation names start with an alphanumeric
+    # character, so `$1` never spells `__meta_…`
+    ("Pod labels mapped onto their own names",
+     "      - action: labelmap\n        regex: __meta_kubernetes_pod_label_(.+)\n"),
+    ("Service annotations mapped onto their own names",
+     "      - action: labelmap\n        regex: __meta_kubernetes_service_annotation_(.*)\n"
+     "        replacement: ${1}\n"),
+    ("a meta label dropped", "      - action: labeldrop\n        regex: __meta_kubernetes_node_.+\n"),
+])
+def test_steps_that_cannot_touch_the_tail_keep_it(label, before):
+    job = _tail_job(_TAIL_BASE.replace(_NS_COPY, before + _NS_COPY))
+    assert gate.copies(job, "namespace") and gate.copies(job, "pod"), label
+
+
+def test_a_labelmap_of_meta_labels_under_another_name_is_red():
+    # `__meta_kubernetes_$1` reads the remainder of any meta label back as one
+    before = ("      - action: labelmap\n        regex: __meta_kubernetes_pod_label_(.+)\n"
+              "        replacement: __meta_kubernetes_$1\n")
+    assert not gate.copies(_tail_job(_TAIL_BASE.replace(_NS_COPY, before + _NS_COPY)), "namespace")
