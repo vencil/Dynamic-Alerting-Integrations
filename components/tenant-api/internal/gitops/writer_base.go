@@ -22,7 +22,7 @@ import (
 
 // SetBaseBranch sets the PR-mode base branch the Writer branches from and returns
 // to (#638). Wired from the TA_GIT_BASE_BRANCH flag in cmd/server. An empty value
-// is ignored so the defaultBaseBranch fallback stands. Forge-neutral: this is the
+// is ignored so the defaultBaseBranch NewWriter set stands. Forge-neutral: this is the
 // LOCAL git base, independent of the forge's PR target branch.
 func (w *Writer) SetBaseBranch(b string) {
 	if b != "" {
@@ -30,12 +30,9 @@ func (w *Writer) SetBaseBranch(b string) {
 	}
 }
 
-// base returns the configured base branch, or defaultBaseBranch when unset — so a
-// zero-value Writer (e.g. constructed in tests via NewWriter) still has a base.
+// base returns the configured base branch (defaultBaseBranch unless
+// SetBaseBranch named another).
 func (w *Writer) base() string {
-	if w.baseBranch == "" {
-		return defaultBaseBranch
-	}
 	return w.baseBranch
 }
 
@@ -213,9 +210,6 @@ func (w *Writer) resolveFreshBaseRef(base string) (string, error) {
 // non-deadline error is logged and swallowed (proceed on local base).
 func (w *Writer) fetchOriginBase(base string) error {
 	timeout := w.fetchTimeout
-	if timeout <= 0 {
-		timeout = defaultGitFetchTimeout
-	}
 	cmd, ctx, cancel := w.gitCmdWithTimeout(timeout, "-C", w.gitDir, "fetch", "--prune", "origin", base)
 	defer cancel()
 	out, err := cmd.CombinedOutput()

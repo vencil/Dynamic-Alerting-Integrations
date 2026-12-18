@@ -135,18 +135,6 @@ func TestWrite_CancelledCtxDoesNotWrite(t *testing.T) {
 	}
 }
 
-// TestWrite_AdmissionDisabledOnStructLiteral guards backward compat: a Writer
-// built via struct literal (no NewWriter) has a nil writeExec, so acquireWrite is
-// a no-op and writes proceed (older tests construct Writers this way).
-func TestWrite_AdmissionDisabledOnStructLiteral(t *testing.T) {
-	t.Parallel()
-	w := &Writer{} // no admission configured
-	if err := w.acquireWrite(context.Background()); err != nil {
-		t.Errorf("acquireWrite on a nil-admission Writer = %v, want nil (no-op)", err)
-	}
-	w.releaseWrite() // must not panic
-}
-
 // waitFor polls cond until true or fails the test after a short deadline.
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()

@@ -109,26 +109,15 @@ func (w *Writer) gitCmd(args ...string) (*exec.Cmd, context.Context, context.Can
 
 // gitCmdWithTimeout is gitCmd with an explicit per-command deadline, so the
 // TRK-318 in-lock fetch can use its own aggressive TA_GIT_FETCH_TIMEOUT instead
-// of the regular git timeout. A non-positive timeout falls back to the regular
-// default (the same clamp gitCmd relied on).
+// of the regular git timeout.
 func (w *Writer) gitCmdWithTimeout(timeout time.Duration, args ...string) (*exec.Cmd, context.Context, context.CancelFunc) {
-	if timeout <= 0 {
-		timeout = defaultGitTimeout
-	}
-	bin := w.gitBinary
-	if bin == "" {
-		bin = "git"
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	cmd := exec.CommandContext(ctx, bin, append(append([]string{}, gitFixedConfig...), args...)...)
+	cmd := exec.CommandContext(ctx, w.gitBinary, append(append([]string{}, gitFixedConfig...), args...)...)
 	cmd.Env = append(gitEnv(literalPathspecs(args)), w.gitTestEnv...)
 	// Bound how long Wait blocks for pipe I/O after the deadline kill, so a
 	// surviving remote-helper grandchild holding stdout can't keep the writer
 	// mutex pinned past the deadline (see defaultGitKillGrace).
 	cmd.WaitDelay = w.gitWaitDelay
-	if cmd.WaitDelay <= 0 {
-		cmd.WaitDelay = defaultGitKillGrace
-	}
 	return cmd, ctx, cancel
 }
 
@@ -315,12 +304,8 @@ func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) e
 		// Sweep them now so the released mutex hands the next write a clean repo
 		// instead of a permanent "index.lock: File exists" brick.
 		w.clearStaleGitLocks()
-		timeout := w.gitTimeout
-		if timeout <= 0 {
-			timeout = defaultGitTimeout
-		}
 		return fmt.Errorf("git %s timed out after %s — write lock released: %w — %s",
-			op, timeout, ErrGitTimeout, string(out))
+			op, w.gitTimeout, ErrGitTimeout, string(out))
 	}
 	// Lock CONTENTION (a live competitor holds index.lock right now), NOT the
 	// stale lock the timeout branch above sweeps: map to ErrWriteOverloaded so
@@ -344,12 +329,8 @@ func (w *Writer) gitErr(ctx context.Context, op string, err error, out []byte) e
 // gitErr's does.
 func (w *Writer) gitReadErr(ctx context.Context, op string, err error, out []byte) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		timeout := w.gitTimeout
-		if timeout <= 0 {
-			timeout = defaultGitTimeout
-		}
 		return fmt.Errorf("git %s (read-only) timed out after %s: %w — %s",
-			op, timeout, ErrGitTimeout, string(out))
+			op, w.gitTimeout, ErrGitTimeout, string(out))
 	}
 	return fmt.Errorf("git %s: %w — %s", op, err, string(out))
 }

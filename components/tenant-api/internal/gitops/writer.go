@@ -358,12 +358,12 @@ type Writer struct {
 	committerEmail string        // cached from GIT_COMMITTER_EMAIL env var
 	onWrite        OnWriteFunc   // v2.6.0: callback for post-write notifications (e.g. SSE hub)
 	onTreeRelease  func()        // #1988: after EVERY w.mu section (success or error), post-unlock; see lockTree
-	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); 0 → defaultGitTimeout
-	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); 0 → defaultGitKillGrace
+	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); NewWriter: TENANT_API_GIT_TIMEOUT or defaultGitTimeout
+	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); NewWriter: defaultGitKillGrace
 	gitBinary      string        // git executable; "git" in prod, overridden in tests (timeout seam)
 	gitTestEnv     []string      // TEST-ONLY (#3175): added to every git command's environment, after the process's; nil in prod
-	baseBranch     string        // PR-mode base to branch from / return to (#638); "" → defaultBaseBranch
-	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); 0 → defaultGitFetchTimeout
+	baseBranch     string        // PR-mode base to branch from / return to (#638); NewWriter: defaultBaseBranch
+	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); NewWriter: TA_GIT_FETCH_TIMEOUT or defaultGitFetchTimeout
 
 	// validator is the generator's verdict every content-changing write asks
 	// for before it commits (#2903, write_validator.go). Required (#1535):
@@ -376,7 +376,7 @@ type Writer struct {
 	// with — a busy one is answered "not judged" instead.
 	previewMu sync.Mutex
 
-	// #2078 conf.d walk bound (see scanTree): 0 → defaultTreeScanTimeout.
+	// #2078 conf.d walk bound (see scanTree); NewWriter: defaultTreeScanTimeout.
 	// stuckTreeScans counts write-path walks that outlived it and are still
 	// running; stuckReadTreeScans does the same for the read path (#2153,
 	// see scanTreeForRead). Two counters so that a stuck read walk never
@@ -480,7 +480,7 @@ type Writer struct {
 	// (handler → 503). Queueing for the token is ctx-aware, so a client that times
 	// out / disconnects WHILE QUEUED is released immediately instead of piling up
 	// a goroutine and then running an orphan write once its turn finally comes.
-	// nil writeExec (a struct-literal Writer in older tests) disables admission.
+	// NewWriter makes writeExec; every Writer is built by it.
 	writeExec     chan struct{}
 	writeInFlight atomic.Int32
 	maxWriteAdmit int32
@@ -497,15 +497,21 @@ func NewWriter(configDir, gitDir string) *Writer {
 		gitDir = configDir
 	}
 	w := &Writer{
-		configDir:      configDir,
-		gitDir:         gitDir,
-		committerName:  os.Getenv("GIT_COMMITTER_NAME"),
-		committerEmail: os.Getenv("GIT_COMMITTER_EMAIL"),
-		gitTimeout:     gitTimeoutFromEnv(),
-		fetchTimeout:   fetchTimeoutFromEnv(),
-		gitBinary:      "git",
-		maxWriteAdmit:  1 + writeQueueDepthFromEnv(), // 1 in-flight + N queued
+		configDir:       configDir,
+		gitDir:          gitDir,
+		committerName:   os.Getenv("GIT_COMMITTER_NAME"),
+		committerEmail:  os.Getenv("GIT_COMMITTER_EMAIL"),
+		gitTimeout:      gitTimeoutFromEnv(),
+		gitWaitDelay:    defaultGitKillGrace,
+		fetchTimeout:    fetchTimeoutFromEnv(),
+		gitBinary:       "git",
+		baseBranch:      defaultBaseBranch,
+		treeScanTimeout: defaultTreeScanTimeout,
+		maxWriteAdmit:   1 + writeQueueDepthFromEnv(), // 1 in-flight + N queued
 	}
+	w.storeScan.minInterval = defaultStoreScanMinInterval
+	w.storeScan.now = time.Now
+	w.storeScan.scan = w.scanStoreFaults
 	// Single execution token = single-writer serialisation in front of w.mu, but
 	// ctx-aware (TRK-320). Pre-loaded with one token.
 	w.writeExec = make(chan struct{}, 1)
@@ -1303,9 +1309,6 @@ func (w *Writer) walkDir(root string, stuck *atomic.Int32, prior *cfg.TreeScan, 
 		return nil, errTreeScanStuck
 	}
 	timeout := w.treeScanTimeout
-	if timeout <= 0 {
-		timeout = defaultTreeScanTimeout
-	}
 	type result struct {
 		scan *cfg.TreeScan
 		err  error
