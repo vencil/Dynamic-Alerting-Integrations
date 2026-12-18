@@ -18,8 +18,8 @@ import (
 // to make a change pass — a new git call on a write path is paid on every
 // write, under the writer lock (#4967 W0-3; the reduction is W4 G-D1/G-D2).
 var gitSubprocessCeiling = map[string]int{
-	"Write/create":         27,
-	"Write/update":         27,
+	"WriteChecked/create":  27,
+	"WriteChecked/update":  27,
 	"WriteBatch/3 tenants": 41,
 }
 
@@ -70,12 +70,15 @@ func TestGitSubprocessBudget(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	count("Write/create", func() error {
-		_, err := w.Write(ctx, "t1", "op@example.com", silentBody("t1", "critical"))
+	// WriteChecked is what PUT calls (with its RBAC re-check as the
+	// TreeCheck, which reads no git); a check that passes stands in for it.
+	pass := func(string) error { return nil }
+	count("WriteChecked/create", func() error {
+		_, err := w.WriteChecked(ctx, "t1", "op@example.com", silentBody("t1", "critical"), "", pass)
 		return err
 	})
-	count("Write/update", func() error {
-		_, err := w.Write(ctx, "t1", "op@example.com", silentBody("t1", "warning"))
+	count("WriteChecked/update", func() error {
+		_, err := w.WriteChecked(ctx, "t1", "op@example.com", silentBody("t1", "warning"), "", pass)
 		return err
 	})
 	count("WriteBatch/3 tenants", func() error {

@@ -24,18 +24,21 @@ What counts as pinned (NOT a violation)
         (a requirements/constraints file pins every package), OR every
         named package carries `==`/`@`, OR it only upgrades pip itself
         (`--upgrade pip`).
-  go  : `go install <mod>@<version>` where <version> is a real tag or
-        pseudo-version — only `@latest`/`@master`/`@main`/`@HEAD` flag.
+  go  : `go install|run <mod>@<version>` where <version> is a real tag or
+        pseudo-version — `@latest`/`@master`/`@main`/`@HEAD` flag, and so
+        does a shell variable (`@${X}`, `@$X`): what it holds is not checked.
   npm : the installed package carries an explicit `@<version>` (a leading
         `@scope/` is a scope, not a version). `npm ci` / `npx` / bare
         `npm install` (package.json + lockfile) are fine.
 
 Scope: .github/workflows/**, local composite actions
 (.github/actions/*/action.y[a]ml), Makefile, .devcontainer/devcontainer.json,
-and Dockerfiles. Manual/dev shell scripts under scripts/** are out of
-scope for now (they carry hint/NOTE text that reads like installs, and
-their few real installs are low-risk manual tools) — a documented v1
-boundary, not a silent gap.
+and Dockerfiles. scripts/ops/*.sh are read for the go check only: a
+build step CI or `make` runs through one (`gen_tenant_api_docs.sh` builds
+swag with `go run …@<version>`) is a pin. Their pip/npm lines are not read
+— they carry hint text that reads like installs (`echo "pip install …"`),
+and the rest of scripts/** is out of scope — a documented boundary, not a
+silent gap.
 
 Exceptions: an accepted unpinned install is an entry for lint
 ``unpinned-deps`` in ``lint-exemptions.toml`` (docs/internal/lint-policy.md
@@ -77,7 +80,11 @@ _SKIP_DIRS = {".git", "node_modules", ".claude", "site", "__pycache__",
               ".mypy_cache", ".pytest_cache", "vendor"}
 
 _PIP_RE = re.compile(r"\b(?:pip[0-9]?|python[0-9]?\s+-m\s+pip)\s+install\b(?P<rest>.*)")
-_GO_RE = re.compile(r"\bgo\s+install\s+(?P<mod>\S+?)@(?P<ver>latest|master|main|HEAD)\b")
+_GO_RE = re.compile(
+    r"\bgo\s+(?P<verb>install|run)\s+[\"']?(?P<mod>[^\s\"'@]+)"
+    r"@(?P<ver>(?:latest|master|main|HEAD)\b|\$[{\w][^\s\"']*)")
+#: Files read for the go check alone (see the module docstring).
+_GO_ONLY_GLOBS = ("scripts/ops/*.sh",)
 _NPM_RE = re.compile(r"\bnpm\s+(?:install|i|add)\b(?P<rest>.*)")
 _SHELL_BREAK = re.compile(r"(&&|\|\||;|\|)")
 # Segment splitter used to isolate EACH command on a chained line, so a
@@ -117,7 +124,13 @@ def _target_files(root: Path) -> List[Path]:
         for fn in files:
             if fn == "Dockerfile" or fn.endswith(".Dockerfile"):
                 out.append(Path(cur) / fn)
+    for pattern in _GO_ONLY_GLOBS:
+        out += sorted(root.glob(pattern))
     return out
+
+
+def _go_only(rel: str) -> bool:
+    return any(Path(rel).match(p) for p in _GO_ONLY_GLOBS)
 
 
 def _first_command(rest: str) -> str:
@@ -208,6 +221,7 @@ def scan_file(path: Path, root: Path,
     file, ``match`` on its logical line) is dropped, and the entry recorded
     as used."""
     rel = path.relative_to(root).as_posix()
+    go_only = _go_only(rel)
     findings: List[Finding] = []
     text = path.read_text(encoding="utf-8", errors="replace")
     for lineno, logical in _logical_lines(text):
@@ -221,7 +235,7 @@ def scan_file(path: Path, root: Path,
         # Scan EACH `&&`/`;`/`|`-separated command, so a chained second
         # `pip install bar` can't hide behind a pinned first one.
         for seg in _SEGMENT_SPLIT.split(logical):
-            m = _PIP_RE.search(seg)
+            m = None if go_only else _PIP_RE.search(seg)
             if m:
                 bad = _pip_unpinned(m.group("rest"))
                 if bad:
@@ -230,8 +244,8 @@ def scan_file(path: Path, root: Path,
             gm = _GO_RE.search(seg)
             if gm:
                 found.append(Finding(rel, lineno, "go",
-                                     f"`go install {gm.group('mod')}@{gm.group('ver')}`", stripped))
-            nm = _NPM_RE.search(seg)
+                                     f"`go {gm.group('verb')} {gm.group('mod')}@{gm.group('ver')}`", stripped))
+            nm = None if go_only else _NPM_RE.search(seg)
             if nm:
                 bad = _npm_unpinned(nm.group("rest"))
                 if bad:

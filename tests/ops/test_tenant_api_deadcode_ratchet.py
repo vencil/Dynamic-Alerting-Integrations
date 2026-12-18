@@ -2,7 +2,7 @@
 
 Two lists, one file (tenant_api_deadcode_allowlist.txt), both only shrink:
 
-1. `deadcode ./...` (golang.org/x/tools/cmd/deadcode, pinned below) lists the
+1. (this test) `deadcode ./...` (golang.org/x/tools/cmd/deadcode, pinned below) lists the
    functions of components/tenant-api that no main reaches. Every one is named
    under the group that says why it stays. Red when deadcode reports one the
    list does not name, when the list names one deadcode no longer reports, or
@@ -12,14 +12,17 @@ Two lists, one file (tenant_api_deadcode_allowlist.txt), both only shrink:
 
 2. deadcode cannot see unused methods of gitops.Writer: the type is converted
    to an interface, so every method counts as reachable. The exported Writer
-   methods that no non-test Go file of the module names (`.Method` outside a
-   comment) must be exactly the `[writer-test-only]` group.
+   methods production code never uses must be exactly the `[writer-test-only]`
+   group. That check resolves uses with go/types (a Write on an
+   http.ResponseWriter is not a Write on Writer), so it is a Go test:
+   components/tenant-api/internal/gitops/writer_surface_test.go. This file
+   only parses the group.
 
 The other groups' reasons are not checked. An entry is a package dir and a
 function name, never a line.
 
 No `go` → the deadcode test skips; VIBE_REQUIRE_GO=1 (CI's python-tests-run)
-fails instead. The Writer check needs no `go`.
+fails instead.
 """
 from __future__ import annotations
 
@@ -44,12 +47,9 @@ DEADCODE = "golang.org/x/tools/cmd/deadcode@v0.51.0"
 TEST_PACKAGE_GROUP = "test-package"
 WRITER_GROUP = "writer-test-only"
 GROUPS = (TEST_PACKAGE_GROUP, "test-only", "slated", WRITER_GROUP)
-WRITER_PKG = "internal/gitops"
 
 _GROUP_RE = re.compile(r"^\[([a-z-]+)\]\s+\S")
 _ENTRY_RE = re.compile(r"^(\S+) (\S+)$")
-_WRITER_METHOD_RE = re.compile(r"^func \(\w+ \*?Writer\) ([A-Z]\w*)\(", re.M)
-_LINE_COMMENT_RE = re.compile(r"//[^\n]*")
 
 _REQUIRE_GO = os.environ.get("VIBE_REQUIRE_GO") == "1"
 _TIMEOUT = 900
@@ -102,18 +102,6 @@ def _deadcode() -> set[tuple[str, str]]:
     return {(_rel(p["Path"]), f["Name"]) for p in doc for f in p["Funcs"]}
 
 
-def unreferenced_writer_methods(module_root: Path) -> set[str]:
-    """Exported methods of gitops.Writer that no non-test .go file names as
-    `.Method` (a call or a method value) outside a // comment."""
-    sources = {p: _LINE_COMMENT_RE.sub("", p.read_text(encoding="utf-8"))
-               for p in module_root.rglob("*.go") if not p.name.endswith("_test.go")}
-    gitops = module_root / WRITER_PKG
-    methods = {m for p, text in sources.items() if p.parent == gitops
-               for m in _WRITER_METHOD_RE.findall(text)}
-    return {m for m in methods
-            if not any(re.search(r"\." + m + r"\b", text) for text in sources.values())}
-
-
 def _allowed() -> dict[tuple[str, str], str]:
     return parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
 
@@ -131,42 +119,6 @@ def test_allowlist_parses():
 def test_allowlist_parser_refuses(text, why):
     with pytest.raises(ValueError, match=why):
         parse_allowlist(text)
-
-
-def test_unreferenced_writer_methods_sees_calls_values_and_ignores_comments(tmp_path):
-    gitops = tmp_path / WRITER_PKG
-    gitops.mkdir(parents=True)
-    (gitops / "writer.go").write_text(
-        "package gitops\n"
-        "func (w *Writer) Called() {}\n"
-        "func (w *Writer) AsValue() {}\n"
-        "func (w *Writer) OnlyInComment() {}\n"
-        "func (w *Writer) OnlyInTest() {}\n"
-        "func (w *Writer) unexported() {}\n", encoding="utf-8")
-    (tmp_path / "use.go").write_text(
-        "package x\n"
-        "func f(w *Writer) { w.Called(); g := w.AsValue; _ = g } // w.OnlyInComment()\n",
-        encoding="utf-8")
-    (tmp_path / "use_test.go").write_text("package x\nfunc t(w *Writer) { w.OnlyInTest() }\n",
-                                          encoding="utf-8")
-    assert unreferenced_writer_methods(tmp_path) == {"OnlyInComment", "OnlyInTest"}
-
-
-def test_writer_methods_without_a_production_reference_match_the_allowlist():
-    listed = {f.removeprefix("Writer.") for (pkg, f), g in _allowed().items() if g == WRITER_GROUP}
-    found = unreferenced_writer_methods(TENANT_API)
-    rel = ALLOWLIST.relative_to(REPO_ROOT)
-    problems = []
-    if found - listed:
-        problems.append(
-            "exported gitops.Writer methods no production code names, not under "
-            f"[{WRITER_GROUP}] in {rel}: " + ", ".join(sorted(found - listed))
-            + ". Delete them, or — if a caller is coming — list them there.")
-    if listed - found:
-        problems.append(
-            f"[{WRITER_GROUP}] in {rel} names methods production code now names (or that are "
-            "deleted): " + ", ".join(sorted(listed - found)) + ". Delete those lines.")
-    assert not problems, "\n\n".join(problems)
 
 
 def test_deadcode_matches_the_allowlist():

@@ -20,7 +20,6 @@
 #     gen-error-contract adds them.
 set -euo pipefail
 
-SWAG_VERSION=v1.16.6
 ANCHOR=zz_apidoc_body_anchor.go
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../../components/tenant-api"
@@ -29,7 +28,7 @@ remove_anchors() { find internal cmd -name "$ANCHOR" -delete; }
 trap remove_anchors EXIT
 
 TENANT_API_WRITE_API_DOCS=anchors go test ./cmd/server -run '^TestAPIDocsRequests$' -count=1
-go run "github.com/swaggo/swag/cmd/swag@${SWAG_VERSION}" init \
+go run github.com/swaggo/swag/cmd/swag@v1.16.6 init \
     -g cmd/server/main.go -o ./docs --outputTypes json,yaml --parseInternal --parseDependency
 remove_anchors
 go run ./cmd/gen-error-contract
