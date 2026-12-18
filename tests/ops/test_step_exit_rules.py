@@ -23,6 +23,11 @@ from _step_exit_rules import (  # noqa: E402
 _SWALLOW_SAMPLES = (
     ("pytest tests/ || true\n", True, "the shape the rule exists for"),
     ("pytest tests/ || :\n", True, "`:` is `true`"),
+    ("false || true>/dev/null\n", True, "a redirection right after `true` (#4952 review)"),
+    ("false || :>/dev/null\n", True, "same after `:`"),
+    ("false || true|cat\n", True, "a pipe right after `true`: `cat` sets the status"),
+    ("false || true<in\n", True, "an input redirection right after `true`"),
+    ("false || true_helper\n", False, "a different command whose name starts with `true`"),
     ("set +e\npytest tests/\n", True, "errexit off"),
     ("set +o errexit\npytest\n", True, "long spelling"),
     ("set +eu\npytest\n", True, "combined flags"),

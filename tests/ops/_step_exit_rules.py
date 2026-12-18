@@ -89,7 +89,9 @@ def resolved_shell(workflow: dict, job: dict, step: dict) -> str | None:
 # `set -u +e`, `set +Ee` and `set +o pipefail +o errexit` all switch errexit
 # off and were all missed when the pattern wanted `set +e` at line start.
 SET_AT_BOUNDARY = r"(?:^|[;&|({]|\b(?:then|do|else)\b)[ \t]*set\b[^\n;&|)]*?[ \t]"
-EXIT_SWALLOW = re.compile(r"\|\|\s*(?:true|:)(?=\s|$|;|&|\))"
+# `true`/`:` end at any bash metacharacter, not only blank/;/&/): `|| true>/dev/null`
+# and `|| true|cat` swallow too, and were missed (#4952 review).
+EXIT_SWALLOW = re.compile(r"\|\|\s*(?:true|:)(?=[\s;&|()<>]|$)"
     rf"|(?m:{SET_AT_BOUNDARY}\+[A-Za-z]*e)"
     rf"|(?m:{SET_AT_BOUNDARY}\+o[ \t]+errexit)")
 
