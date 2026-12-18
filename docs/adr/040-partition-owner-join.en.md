@@ -153,7 +153,7 @@ count by(tenant, db_name) (oracledb_tablespace_used_percent or db2_tablespace_us
 - Database name: the tablespace queries of `rule-packs/exporters/oracle.yaml` and `db2.yaml`; CI check: `scripts/tools/lint/check_exporter_queries.py` (`identity_findings`).
 - Reading and judging: `components/threshold-exporter/app/pkg/config/partition_owners.go`; registry: `pkg/config/reserved_keys.json`.
 - Serving: `components/threshold-exporter/app/internal/scrape/collector.go` (`collectPartitionOwners`).
-- tenant-api write check: `components/tenant-api/internal/gitops/writer.go` (`keyChecks` reads the whole tree's tenant list).
+- tenant-api write check: `components/tenant-api/internal/gitops/validate.go` (`keyChecks` reads the whole tree's tenant list).
 - Rule expression generator: `scripts/tools/_lib_partition_owner.py`; rules: `rule-packs/rule-pack-oracle.yaml`, `rule-pack-db2.yaml`, `rule-pack-liveness.yaml` (the `partition-owner` group).
 - Behaviour tests: `tests/rulepacks/rule-pack-partition-owner_test.yaml` (promtool), `tests/rulepacks/test_partition_owner.py`.
 

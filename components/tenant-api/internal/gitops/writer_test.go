@@ -269,7 +269,7 @@ func TestWrite_RejectsFullConfigBody(t *testing.T) {
 // TestWrite_RejectsBadVersionThreshold proves the SECURITY property the PR
 // claims — a bad version threshold cannot be committed via the API — by driving
 // the real Writer.Put path (not just validate()). This is the mutation-
-// resistant guard: if writer.go's `len(errs) > 0` block were removed or made to
+// resistant guard: if write()'s `len(errs) > 0` block were removed or made to
 // skip version warnings, THIS test fails (whereas a validate()-only test would
 // still pass). The file must not be written on rejection (no partial commit).
 func TestWrite_RejectsBadVersionThreshold(t *testing.T) {

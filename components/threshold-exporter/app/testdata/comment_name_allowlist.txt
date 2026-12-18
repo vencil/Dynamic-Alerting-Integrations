@@ -111,7 +111,7 @@ XxxOpts                         # placeholder
 # Go file names outside this module, as the comment writes them (the
 # "file names resolve" rule of comment_hygiene_test.go).
 detector.go                     # tenant-api (internal/federation/orphan)
-gitops/writer.go                # tenant-api
+gitops/validate.go              # tenant-api
 internal/confd/resolve.go       # tenant-api
 internal/handler/batch_common.go # tenant-api
 non-_test.go                    # word (a file that is not a test)

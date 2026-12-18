@@ -886,7 +886,7 @@ class TestGenerateDefaultsFromCandidates:
         block」，而唯一的 caveat 講錯了後果——「takes effect while `<base>` has a
         value」讀起來是「那一列不生效」，實際是 `ValidateTenantKeys` 把懸空的
         `<base>_critical` 放進 **blocking** `Errors`、tenant-api 拒收**整份**租戶檔
-        （#1227；`gitops/writer.go:599` 的 `keyErrs`）。只有 critical severity 規則
+        （#1227；`gitops` 的 `validateReplacingOver` 裡的 `keyErrs`）。只有 critical severity 規則
         的客戶（只 page 不 warn，很常見）會 100% 命中。
         """
         candidates = [
