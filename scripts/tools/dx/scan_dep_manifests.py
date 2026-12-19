@@ -239,6 +239,7 @@ def scan(mode: str, out: Path, changed: Sequence[str], root: Path = rp._REPO_ROO
                 failed.append({"name": m.name, "path": m.path, "error": str(exc)})
                 continue
             text = report.read_text(encoding="utf-8")
+            parsed = json.loads(text)
             if m.minus:
                 twin = reports.get(m.minus)
                 if twin is None:
@@ -247,10 +248,10 @@ def scan(mode: str, out: Path, changed: Sequence[str], root: Path = rp._REPO_ROO
                     # are dropped — a double count, never a missed one.
                     print(f"   {m.name}: {m.minus} not scanned in this run, nothing subtracted")
                 else:
-                    kept = subtract(json.loads(text), twin)
-                    findings = _lib_engine._trivy_findings(kept)
-                    text = json.dumps(kept, indent=2)
-            reports[m.name] = json.loads(text)
+                    parsed = subtract(parsed, twin)
+                    findings = _lib_engine._trivy_findings(parsed)
+                    text = json.dumps(parsed, indent=2)
+            reports[m.name] = parsed
             write_operator_output(str(out / f"{m.name}.json"), text, flag="--out")
             print(f"   {m.name} ({m.path}): {len(findings)} finding(s)")
             rows.append({"name": m.name, "scope": m.scope, "path": m.path,

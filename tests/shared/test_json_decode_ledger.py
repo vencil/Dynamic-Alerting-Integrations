@@ -74,7 +74,7 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "dx/release_publish.py": 1,
     # #5009: Trivy's own JSON reports (this run's, written to its --out), read
     # back to drop a dev tree's copy of a shipped finding — not caller input.
-    "dx/scan_dep_manifests.py": 2,
+    "dx/scan_dep_manifests.py": 1,
     "dx/render_soak_diff.py": 1,
     "dx/renovate_fixup.py": 1,
     "dx/scan_component_health.py": 1,
