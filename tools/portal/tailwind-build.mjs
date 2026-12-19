@@ -494,6 +494,20 @@ export function runtimeStyleAt(text) {
 
 const LOADER_HTML = 'docs/assets/jsx-loader.html';
 
+/** *html* without its comments; an unclosed `<!--` runs to the end, as in a browser. */
+function withoutComments(html) {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', at);
+    if (open < 0) return out + html.slice(at);
+    out += html.slice(at, open);
+    const close = html.indexOf('-->', open + 4);
+    if (close < 0) return out;
+    at = close + 3;
+  }
+}
+
 /**
  * The stylesheets jsx-loader.html links besides tailwind.css, as one text:
  * read from its `<link rel="stylesheet">` tags, so a stylesheet the loader
@@ -501,7 +515,7 @@ const LOADER_HTML = 'docs/assets/jsx-loader.html';
  * src/pages/X.css). A link to anything else throws.
  */
 export async function shellCssOf(repoRoot) {
-  const html = (await readFile(resolve(repoRoot, LOADER_HTML), 'utf8')).replace(/<!--[\s\S]*?-->/g, '');
+  const html = withoutComments(await readFile(resolve(repoRoot, LOADER_HTML), 'utf8'));
   const dir = resolve(repoRoot, 'docs/assets');
   const dist = resolve(dir, 'dist');
   const texts = [];

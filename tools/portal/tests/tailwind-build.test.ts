@@ -281,6 +281,7 @@ describe('shellCssOf (what jsx-loader.html links, #4984)', () => {
   });
   it('does not credit a stylesheet the loader does not link, or links only in a comment', async () => {
     expect(await shellCssOf(repo(tokens + tw + `<!-- ${loader} -->`))).toBe('.tok{}');
+    expect(await shellCssOf(repo(`${tokens}<!-- x --><!-- ${loader}`))).toBe('.tok{}');
     expect(await shellCssOf(repo(tokens + loader.replace('stylesheet', 'preload')))).toBe('.tok{}');
   });
   it('throws on a link it cannot read', async () => {
