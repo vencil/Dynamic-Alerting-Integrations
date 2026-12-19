@@ -25,7 +25,7 @@ path in the environment of that commit:
 
 There is deliberately no file-based allowlist any more: a path listed once
 stayed listed after its refactor landed, so a later sed truncation of the
-same file passed unseen (the old `.sed-damage-allowlist` held 76 such paths).
+same file passed unseen (the old `.sed-damage-allowlist` held 78 such paths).
 
 Usage:
     python3 detect_sed_damage.py [files...]

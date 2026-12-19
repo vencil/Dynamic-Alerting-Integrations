@@ -199,7 +199,7 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 | `.trivyignore.yaml`（`components/da-tools/`、`.github/trivy-waivers/<image>/`） | CVE ID（＋路徑） | Trivy 原生格式，發現在映像裡 | 每筆要有同目錄 OpenVEX 證據、第三方映像的釘版要與 nightly 矩陣一致（`tests/ops/test_trivy_waiver_evidence.py`） |
 | 各種 `*_baseline.*` | 依 baseline 而定 | 逐步收斂用的量測快照，不是「這筆合法」 | 各自的守衛，不在本節範圍 |
 
-**`sed-damage-guard` 的放行不是清單**：截斷檢查（檔案縮到 HEAD 的一半以下）在合法重構時也會響，放行寫在那次 commit 的環境裡：`SED_DAMAGE_ALLOW_SHRINK=<path>[,<path>] git commit ...`，只放行這一次、這幾個檔，NUL bytes 檢查照跑。原本的 `.sed-damage-allowlist` 在重構落地後沒人刪，累積 76 筆，那些檔日後真的被 `sed` 截斷時永遠抓不到。
+**`sed-damage-guard` 的放行不是清單**：截斷檢查（檔案縮到 HEAD 的一半以下）在合法重構時也會響，放行寫在那次 commit 的環境裡：`SED_DAMAGE_ALLOW_SHRINK=<path>[,<path>] git commit ...`，只放行這一次、這幾個檔，NUL bytes 檢查照跑。原本的 `.sed-damage-allowlist` 在重構落地後沒人刪，累積 78 筆，那些檔日後真的被 `sed` 截斷時永遠抓不到。
 
 ### 業界對照
 
