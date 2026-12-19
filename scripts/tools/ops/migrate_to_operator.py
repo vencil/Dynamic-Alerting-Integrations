@@ -57,7 +57,7 @@ from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, Report, die_caller_error, encode_json)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_yaml import write_yaml_crd  # noqa: E402
+from _lib_io import write_yaml_crd  # noqa: E402
 from _lib_confd import warn_nested  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (parse_tree_error_line)
 import _lib_parse_tree  # noqa: E402

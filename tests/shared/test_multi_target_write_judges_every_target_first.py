@@ -779,21 +779,6 @@ def test_batch3_a_read_only_last_target_leaves_every_target_untouched(
 
 sys.path.append(str(REPO / "scripts" / "ops"))
 
-_GO_TEST = "package z\n\nimport \"testing\"\n\nfunc TestZ(t *testing.T) {\n}\n"
-
-
-def _b4_go_tool(module: str, text: str):
-    def setup(tmp_path, mp, request):
-        importlib.import_module(module)
-        mod = sys.modules[module]
-        targets = [tmp_path / "a_test.go", tmp_path / "b_test.go"]
-        for p in targets:
-            p.write_text(text, encoding="utf-8")
-        mp.setattr(sys, "argv", [f"{module}.py", *map(str, targets)])
-        return mod.main, targets
-    return setup
-
-
 def _b4_exporter_presence(tmp_path, mp, request):
     mod = importlib.import_module("_lib_exporter_presence")
     targets = [tmp_path / "a.yaml", tmp_path / "b.yaml"]
@@ -923,10 +908,6 @@ def _b4_init_project(tmp_path, mp, request):
 
 
 _BATCH4 = {
-    "add_t_parallel": _b4_go_tool("add_t_parallel", _GO_TEST),
-    "route_metrics_through_field": _b4_go_tool("route_metrics_through_field",
-                                               "package z\n\nfunc f() { IncParseFailure() }\n"),
-    "use_get_metrics": _b4_go_tool("use_get_metrics", "package z\n\nvar x = m.metrics\n"),
     "_lib_exporter_presence": _b4_exporter_presence,
     "bump_docs_rules": _b4_bump_docs_rules,
     "bump_docs_changelog": _b4_bump_docs_changelog,

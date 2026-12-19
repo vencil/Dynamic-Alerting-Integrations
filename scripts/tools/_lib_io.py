@@ -673,6 +673,38 @@ def write_onboard_hints(
     return path
 
 
+def write_yaml_crd(
+    output_path: Path,
+    crd: dict,
+    gitops: bool = False,
+    *,
+    flag: Optional[str] = None,
+) -> None:
+    """Write a CRD to a YAML file — the one writer ``ops/operator_generate.py``
+    and ``ops/migrate_to_operator.py`` share (it lived alone in
+    ``_lib_yaml`` until #5021).
+
+    Args:
+        output_path: Output file path
+        crd: CRD dict to serialize
+        gitops: If True, use sorted keys and exclude timestamps
+        flag: The CLI flag *output_path* came from (``"--output-dir"``),
+              named in the error when the write fails (#1641)
+
+    Raises:
+        OutputWriteError: when *output_path* cannot be written. A tool
+            calling this on its CLI path catches it once in ``main()`` and
+            exits ``EXIT_CALLER_ERROR`` (#1641).
+    """
+    yaml_str = yaml.dump(
+        crd,
+        default_flow_style=False,
+        sort_keys=gitops,
+        allow_unicode=True,
+    )
+    write_operator_output(str(output_path), yaml_str, flag=flag)
+
+
 # ── Common argparse helpers ─────────────────────────────────────────
 # The flags many tools share, declared once.
 

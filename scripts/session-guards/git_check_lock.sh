@@ -294,8 +294,7 @@ if [ "$HAS_STALE" = true ]; then
     for f in "${STALE_FILES[@]}"; do
         echo "   rm -f '$f'"
     done
-    echo "刪不掉（FUSE phantom lock）時：make fuse-commit 繞過 lock，"
-    echo "或在 Windows 側 Remove-Item -Force 該路徑。"
+    echo "刪不掉（FUSE phantom lock）時：在 Windows 側 Remove-Item -Force 該路徑。"
 fi
 
 # HEAD 最終狀態回報
