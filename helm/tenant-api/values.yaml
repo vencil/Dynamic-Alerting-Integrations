@@ -126,8 +126,11 @@ portal:
 tenantApi:
   listenAddr: ":8080"
   # How often tenant-api re-reads its config files and state (--reload-interval,
-  # a positive Go duration). Empty → the binary's default (30s).
-  reloadInterval: ""
+  # a positive Go duration). Unlike the settings below, this one keeps a value:
+  # it is the container's only arg, and a container with no args runs the
+  # image's CMD, whose --addr and --config-dir flags override TA_ADDR and
+  # TA_CONFIG_DIR (deployment.yaml).
+  reloadInterval: "30s"
   # Git committer identity for commit-on-write audit trail.
   # Author comes from X-Forwarded-Email (oauth2-proxy).
   gitCommitterName: "da-portal"

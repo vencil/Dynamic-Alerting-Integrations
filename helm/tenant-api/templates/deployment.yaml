@@ -163,10 +163,15 @@ spec:
           # name printed: cmd/server/env_check.go), as an unknown flag does —
           # so a chart newer than its image fails loudly instead of having a
           # setting ignored. An image older than that check still ignores it.
-          {{- with .Values.tenantApi.reloadInterval }}
-          args:
-            - --reload-interval={{ . }}
+          # args must never be empty: a container without args runs the
+          # image's CMD (--addr=:8080 --config-dir=/conf.d), and those flags
+          # override TA_ADDR and TA_CONFIG_DIR, so the server would read
+          # another directory than the generator judges (#4996).
+          {{- if not .Values.tenantApi.reloadInterval }}
+          {{- fail "tenantApi.reloadInterval must not be empty: it is the container's only arg, and without one the image's CMD overrides TA_ADDR and TA_CONFIG_DIR" }}
           {{- end }}
+          args:
+            - --reload-interval={{ .Values.tenantApi.reloadInterval }}
           env:
             {{- include "tenant-api.taEnv" (list "TA_ADDR" .Values.tenantApi.listenAddr "tenantApi.listenAddr") | nindent 12 }}
             # #4570: conf.d at confDir.configSubdir inside the repository at

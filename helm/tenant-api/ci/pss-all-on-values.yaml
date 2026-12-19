@@ -12,7 +12,6 @@ writeBack:
   token:
     secretName: pss-gate-forge-token
 tenantApi:
-  reloadInterval: "30s"
   gitTimeout: "30s"
   gitFetchTimeout: "30s"
   writeQueueDepth: "16"
