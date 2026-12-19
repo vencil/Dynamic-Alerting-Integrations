@@ -7,7 +7,7 @@ import "github.com/vencil/tenant-api/internal/statestore"
 // records kept as files under dir. It panics if the store cannot be opened:
 // in a test that is a broken fixture, not a case to handle.
 func DirStore(dir string) statestore.Store {
-	s, err := statestore.NewDir(dir, nil)
+	s, err := statestore.NewDir(dir)
 	if err != nil {
 		panic(err)
 	}

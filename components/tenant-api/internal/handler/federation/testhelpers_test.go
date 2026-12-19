@@ -43,7 +43,7 @@ func tenantFiles(ids ...string) map[string]string {
 // conf.d state files there find the records where they always were.
 func newDirState(t *testing.T, dir string) statestore.Store {
 	t.Helper()
-	s, err := statestore.NewDir(dir, nil)
+	s, err := statestore.NewDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

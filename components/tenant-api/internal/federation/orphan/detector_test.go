@@ -232,7 +232,7 @@ func TestDetector_ScanOnce_TenantsTheRootNamesDoNotShow(t *testing.T) {
 // SubsetTenants lists the tenant of every subset record and ignores the
 // store's other records.
 func TestSubsetTenants(t *testing.T) {
-	st, err := statestore.NewDir(t.TempDir(), nil)
+	st, err := statestore.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestSubsetTenants(t *testing.T) {
 
 // An empty store is the common case (no tenant has configured a subset).
 func TestSubsetTenants_Empty(t *testing.T) {
-	st, err := statestore.NewDir(t.TempDir(), nil)
+	st, err := statestore.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

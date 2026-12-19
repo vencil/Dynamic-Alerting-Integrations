@@ -193,12 +193,6 @@ const (
 	// RequestTimeout: the request reached the server's per-request deadline
 	// before its handler answered.
 	RequestTimeout Kind = "request_timeout"
-	// StreamUnsupported: the event stream cannot be served — the response
-	// writer cannot flush.
-	StreamUnsupported Kind = "stream_unsupported"
-	// ServerShuttingDown: the server is shutting down and admits no new
-	// event stream.
-	ServerShuttingDown Kind = "server_shutting_down"
 
 	// Internal: a failure that is the server's and that no other kind names.
 	Internal Kind = "internal"

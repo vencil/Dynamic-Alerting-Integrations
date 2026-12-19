@@ -24,7 +24,6 @@ func devBypassRouter(t *testing.T) chi.Router {
 	return buildRouter(routerDeps{
 		Deps:            &handler.Deps{RBAC: rbacMgr, Federation: &token.Manager{}, PRTracker: routeStubTracker{}},
 		RBAC:            rbacMgr,
-		Events:          func(http.ResponseWriter, *http.Request) {},
 		RateLimit:       func(next http.Handler) http.Handler { return next },
 		DevBypass:       true,
 		DevBypassEmail:  "dev@example.com",

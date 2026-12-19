@@ -452,7 +452,7 @@ func bytesEqual(a, b []byte) bool { return string(a) == string(b) }
 // newMapStore is a directory store holding recs.
 func newMapStore(t *testing.T, recs map[string][]byte) statestore.Store {
 	t.Helper()
-	s, err := statestore.NewDir(t.TempDir(), nil)
+	s, err := statestore.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

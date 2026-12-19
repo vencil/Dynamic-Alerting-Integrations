@@ -9,7 +9,6 @@ package handler
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -258,53 +257,4 @@ func TestViewsBar_ZeroGroupStates(t *testing.T) {
 			t.Fatalf("bare ListViews: status = %d, want 403 in fail-closed-empty; body=%s", w.Code, w.Body.String())
 		}
 	})
-}
-
-// A views change event goes to exactly the callers who may GET the views
-// (readsViews), not to the narrower every-tenant bar other tenantless events
-// use: an environment-restricted "*" reader gets it, an org-scoped one does
-// not (#3160).
-func TestViewsBar_EventMatchesGET(t *testing.T) {
-	t.Parallel()
-	m := viewsBarRBAC(t)
-	d := &Deps{RBAC: m}
-	viewsEvt := StateChangeEvent(viewsEntity)
-	groupsEvt := StateChangeEvent("groups")
-	if viewsEvt.Tenant != "" {
-		t.Fatalf("premise broken: the views event is addressed to tenant %q", viewsEvt.Tenant)
-	}
-	for _, c := range []struct {
-		group      string
-		claims     map[string]string
-		wantViews  bool
-		wantGroups bool
-	}{
-		{viewsBarOrgGroup, map[string]string{"org": orgEnfMemberOrg}, false, false},
-		{viewsBarReaderGroup, nil, true, true},
-		{viewsBarEnvGroup, nil, true, false},
-	} {
-		p := &rbac.VerifiedPrincipal{Groups: []string{c.group}, Claims: c.claims}
-		if got := eventVisible(d, p, viewsEvt); got != c.wantViews {
-			t.Errorf("%s: views event visible = %v, want %v", c.group, got, c.wantViews)
-		}
-		if got := eventVisible(d, p, groupsEvt); got != c.wantGroups {
-			t.Errorf("%s: groups event visible = %v, want %v", c.group, got, c.wantGroups)
-		}
-	}
-	noRBAC := &Deps{RBAC: newRBACManager(t, "")}
-	if eventVisible(noRBAC, &rbac.VerifiedPrincipal{Groups: []string{"anyone"}}, viewsEvt) {
-		t.Errorf("no _rbac.yaml received the views event (ADR-027 §7: no open mode)")
-	}
-	closed := &Deps{RBAC: newRBACManager(t, "groups: []\n")}
-	if eventVisible(closed, &rbac.VerifiedPrincipal{Groups: []string{"anyone"}}, viewsEvt) {
-		t.Errorf("fail-closed-empty received the views event")
-	}
-	// The wire shape is unchanged: the entity rides in tenant_id.
-	b, err := json.Marshal(viewsEvt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(b), `"tenant_id":"views"`) {
-		t.Errorf("views event wire shape changed: %s", b)
-	}
 }

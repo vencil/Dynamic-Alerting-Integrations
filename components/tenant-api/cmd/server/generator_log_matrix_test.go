@@ -195,7 +195,7 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err := statestore.NewDir(dir, nil)
+	state, err := statestore.NewDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,6 @@ func newMatrixFixture(t *testing.T, mode handler.WriteMode) *matrixFixture {
 		deps.PRTracker = matrixTracker{}
 	}
 	router := buildRouter(routerDeps{Deps: deps, RBAC: rbacMgr, Identity: rbac.HeaderResolver{},
-		Events:    func(http.ResponseWriter, *http.Request) {},
 		RateLimit: func(next http.Handler) http.Handler { return next }})
 	return &matrixFixture{dir: dir, deps: deps, router: router, fake: fake}
 }

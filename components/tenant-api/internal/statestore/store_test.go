@@ -32,7 +32,7 @@ func newCM(t *testing.T, data map[string]string) (*configMapStore, *fake.Clients
 		Data:       data,
 	})
 	enforceResourceVersion(client)
-	s, err := NewConfigMap(client, testNS, testName, nil)
+	s, err := NewConfigMap(client, testNS, testName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func enforceResourceVersion(client *fake.Clientset) {
 
 func newDirStore(t *testing.T) *dirStore {
 	t.Helper()
-	s, err := NewDir(t.TempDir(), nil)
+	s, err := NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,22 +138,6 @@ func TestGetMutateKeys(t *testing.T) {
 			t.Fatalf("Keys = %v", keys)
 		}
 	})
-}
-
-func TestOnWriteFiresOnlyOnChange(t *testing.T) {
-	var got []string
-	on := func(e string) { got = append(got, e) }
-	ds, err := NewDir(t.TempDir(), on)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	ds.Mutate(ctx, KeyViews, Meta{Entity: "views"}, func([]byte) ([]byte, error) { return []byte("a"), nil })
-	ds.Mutate(ctx, KeyViews, Meta{Entity: "views"}, func([]byte) ([]byte, error) { return []byte("a"), nil })
-	ds.Mutate(ctx, KeyViews, Meta{Entity: "views"}, func([]byte) ([]byte, error) { return nil, nil })
-	if strings.Join(got, ",") != "views" {
-		t.Fatalf("onWrite calls = %v, want exactly one", got)
-	}
 }
 
 // The CAS: an Update that loses a resourceVersion race is re-applied
@@ -270,7 +254,7 @@ func TestConfigMapSizeBudget(t *testing.T) {
 }
 
 func TestConfigMapMustExist(t *testing.T) {
-	_, err := NewConfigMap(fake.NewSimpleClientset(), testNS, testName, nil)
+	_, err := NewConfigMap(fake.NewSimpleClientset(), testNS, testName)
 	if err == nil || !strings.Contains(err.Error(), "pre-create") {
 		t.Fatalf("err = %v, want a not-found error naming the chart", err)
 	}
@@ -281,7 +265,7 @@ func TestConfigMapMustExist(t *testing.T) {
 // what makes the AccountID counter safe.
 func TestConfigMapConcurrentWritersLoseNothing(t *testing.T) {
 	a, client := newCM(t, map[string]string{KeyAccountRegistry: "0"})
-	bs, err := NewConfigMap(client, testNS, testName, nil)
+	bs, err := NewConfigMap(client, testNS, testName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,14 +323,6 @@ func TestLogVisibilityKeyRoundTrip(t *testing.T) {
 		if _, ok := LogVisibilityTenant(k); ok {
 			t.Errorf("LogVisibilityTenant(%q) matched", k)
 		}
-	}
-	// The change-event stream sends a log visibility write only to callers
-	// who may read that tenant.
-	if id, ok := EntityTenant(LogVisibilityEntity("tenant-alpha")); !ok || id != "tenant-alpha" {
-		t.Errorf("EntityTenant(LogVisibilityEntity) = %q, %v", id, ok)
-	}
-	if _, ok := EntityTenant("log-visibility/"); ok {
-		t.Error("an entity with no tenant id matched")
 	}
 }
 

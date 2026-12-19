@@ -136,3 +136,17 @@ func prVisible(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, p *rbac.Veri
 	}
 	return OrgAllowedRead(rbacMgr, tenantOrg, p, pr.TenantID, rbac.PermRead)
 }
+
+// readsEveryTenant reports whether p may read every tenant on every scope
+// axis: a rule granting read on the literal "*" with no org-scope,
+// environments or domains (rbac.PlatformUnrestricted). It is the bar for anything that is not tied to
+// one tenant and so cannot be judged per tenant — a batch PR whose covered
+// tenants are unknown (#3123).
+//
+// The bar is read, not admin (cf. tenant_config_derived.go's LoadError, which
+// hands out loader text naming arbitrary tenants and file paths): what passes
+// here is only the existence of a PR, and a caller with
+// unrestricted read can already list every tenant and every PR.
+func readsEveryTenant(m *rbac.Manager, p *rbac.VerifiedPrincipal) bool {
+	return m != nil && readsPlatform(m, p, m.PlatformUnrestricted)
+}

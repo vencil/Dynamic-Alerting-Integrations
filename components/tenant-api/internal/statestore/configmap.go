@@ -36,7 +36,6 @@ type configMapStore struct {
 	client    kubernetes.Interface
 	namespace string
 	name      string
-	onWrite   OnWrite
 	logger    *slog.Logger
 	// mu serialises this process's writes so they do not burn conflict
 	// retries on each other; the CAS is what makes writes safe.
@@ -46,7 +45,7 @@ type configMapStore struct {
 // NewConfigMap returns a Store backed by the named ConfigMap. The ConfigMap
 // must exist (the chart pre-creates it, so tenant-api needs only get and
 // update on that one object); a missing one is an error.
-func NewConfigMap(client kubernetes.Interface, namespace, name string, onWrite OnWrite) (Store, error) {
+func NewConfigMap(client kubernetes.Interface, namespace, name string) (Store, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), k8sCallTimeout)
 	defer cancel()
 	if _, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, name, metav1.GetOptions{}); err != nil {
@@ -55,7 +54,7 @@ func NewConfigMap(client kubernetes.Interface, namespace, name string, onWrite O
 		}
 		return nil, fmt.Errorf("statestore: open ConfigMap %s/%s: %w", namespace, name, err)
 	}
-	return &configMapStore{client: client, namespace: namespace, name: name, onWrite: onWrite}, nil
+	return &configMapStore{client: client, namespace: namespace, name: name}, nil
 }
 
 func (s *configMapStore) Describe() string { return "configmap " + s.namespace + "/" + s.name }
@@ -146,9 +145,6 @@ func (s *configMapStore) Mutate(ctx context.Context, key string, m Meta, t Trans
 	}
 	if changed {
 		audit(s.log(), s.Describe(), key, m)
-		if s.onWrite != nil {
-			s.onWrite(m.Entity)
-		}
 	}
 	return changed, nil
 }

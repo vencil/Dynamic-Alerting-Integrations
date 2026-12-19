@@ -11,7 +11,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/federation/orphan"
 	"github.com/vencil/tenant-api/internal/platform"
-	"github.com/vencil/tenant-api/internal/ws"
 )
 
 // Metrics tracks basic request counters exposed at /metrics.
@@ -87,9 +86,8 @@ func (w *statusWriter) WriteHeader(code int) {
 
 // Flush passes a flush through to the wrapped writer. Embedding the
 // http.ResponseWriter interface promotes only its three methods, so without
-// this every handler behind MetricsMiddleware saw a writer that is not an
-// http.Flusher — and GET /api/v1/events, which requires one, answered every
-// subscriber 500 "streaming not supported" in the production router.
+// this every handler behind MetricsMiddleware would see a writer that is not
+// an http.Flusher, whatever the connection under it can do.
 func (w *statusWriter) Flush() {
 	if f, ok := w.ResponseWriter.(http.Flusher); ok {
 		f.Flush()
@@ -97,14 +95,14 @@ func (w *statusWriter) Flush() {
 }
 
 // FlushError is what http.ResponseController.Flush calls first: without it
-// the controller would stop at Flush above and report nil, so the SSE stream
-// could not see that the flush to a dead connection failed.
+// the controller would stop at Flush above and report nil, so a handler could
+// not see that the flush to a dead connection failed.
 func (w *statusWriter) FlushError() error {
 	return http.NewResponseController(w.ResponseWriter).Flush()
 }
 
-// Unwrap exposes the wrapped writer to http.ResponseController, so the SSE
-// stream's per-write deadlines (#143) reach the connection.
+// Unwrap exposes the wrapped writer to http.ResponseController, so a
+// handler's per-write deadline or flush reaches the connection.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // MetricsHandler handles GET /metrics in Prometheus exposition format: the
@@ -201,14 +199,6 @@ func MetricsHandler(w http.ResponseWriter, r *http.Request) {
 		for _, provider := range cprov {
 			_, _ = fmt.Fprintf(w, "tenant_api_forge_pr_conflicts{provider=%q} %d\n", provider, conflicts[provider])
 		}
-	}
-
-	// #143: each client is one serving goroutine; a value that climbs under a
-	// steady client count is the goroutine leak this gauge exists to detect.
-	// Absent when no hub has been constructed.
-	if sseClients, ok := ws.ClientCountSnapshot(); ok {
-		famSseClients.writeHeader(w)
-		_, _ = fmt.Fprintf(w, "tenant_api_sse_clients %d\n", sseClients)
 	}
 
 	// #2903 (ADR-036 §3, §6): the generator container's refusals, and its own

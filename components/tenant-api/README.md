@@ -1,6 +1,6 @@
 # tenant-api
 
-> 多租戶 alerting 平台的**配置寫入 / 讀取 API**:RBAC 過濾的 CRUD、批次、async task、SSE 事件流,寫入會落成真實 git commit 或可審查 PR/MR——**零資料庫**。
+> 多租戶 alerting 平台的**配置寫入 / 讀取 API**:RBAC 過濾的 CRUD、批次、async task,寫入會落成真實 git commit 或可審查 PR/MR——**零資料庫**。
 >
 > *GitOps-native, RBAC-scoped tenant config API. Writes become Git commits / reviewable PRs. No database.*
 
@@ -11,7 +11,7 @@
 | 你是… | 看這裡 |
 |-------|--------|
 | **平台工程師 / 維運**(部署、設定 RBAC / 寫回 / 聯邦、接 oauth2-proxy) | 本 README(參考) + [QUICKSTART](QUICKSTART.md)(5 分鐘跑起來) |
-| **API 整合 / 自動化**(CI 寫 config、拉 federation token、串 SSE) | 下方 [API 參考](#api-參考) + [QUICKSTART 的整合路徑](QUICKSTART.md) |
+| **API 整合 / 自動化**(CI 寫 config、拉 federation token) | 下方 [API 參考](#api-參考) + [QUICKSTART 的整合路徑](QUICKSTART.md) |
 | **想自助改告警的租戶 / 領域專家**(人類,用 UI) | 不需碰這個 API → 用 **Tenant Manager portal**;入門見 [租戶指南](../../docs/getting-started/for-tenants.md) |
 
 > 💡 **想先把它跑起來?** → **[QUICKSTART.md](QUICKSTART.md)**(`docker run` + `curl /me`,看到零 DB 的 RBAC 身分)。本篇是完整 endpoint **參考**。
@@ -53,7 +53,6 @@
 - **Routing 與 domain policy 只由產生器判**(**breaking**,[#2903](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2903),[ADR-036](../../docs/adr/036-single-parser-effective-config.md) §4):tenant-api 不再自己讀 `_domain_policy.yaml`、不再自己判 routing。domain policy 違規(含 `require_critical_escalation`)、receiver 形狀、不是 mapping 的 `_routing`、matcher 或 `group_by` 的值、產生器不讀的鍵,以及 `_domain_policy.yaml`／`.yml` 讀不了,都是產生器對寫入後整棵樹回報的 finding,回 422 `GENERATOR_FINDINGS`(見上一項),直寫與 PR 模式、`PUT` 與批次都一樣;不再有 403 `POLICY_VIOLATION`、tenant-api 自己判 policy 時的 503 `POLICY_UNAVAILABLE`,PUT 這幾類也不再回 400 `INVALID_BODY`。critical 告警可能被提早攔走的警告(產生器的 WARN)不會擋寫入,也不再附在回應的 `warnings`。Go 端只留一項 400:receiver 憑證欄位是遮罩佔位字串(`INVALID_BODY`,見上方「憑證遮罩」)。扁平鍵 `_routing_receiver_type` 與其他產生器不讀的 `_routing*` 鍵由鍵的判決擋下(見下一項,[#2983](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2983))
 - **寫入回應附上鍵的判決**（[ADR-038](../../docs/adr/038-unread-keys-judged-by-readers.md) 決定 5）：寫入對象租戶的 error 級 finding（沒有讀取端讀的鍵）擋下寫入，回 400 `BAD_REQUEST`；判決未完成也擋下（`key_verdict_*`，時間不夠可重試）；產生器沒回判決回 503（**breaking**，見 [tenant-api 安全強化](../../docs/api/tenant-api-hardening.md) §3.9）。其餘的 finding 以 `key verdict:` 開頭的行加進 `warnings`。tenant-api 自己的鍵驗證不再判「這個鍵有沒有人讀」。揭露規則：被寫入檔案裡、寫入對象租戶的 finding 一律顯示；同檔其他租戶的，只在呼叫者能讀該租戶時顯示；平台檔、profile 或沒被寫到的檔案上的，只給對所有租戶都有寫入權限的呼叫者，其他人（以及任何非同步批次的任務結果）只看到一行「有看不到的 finding」（log 只記數量與 kind，[#1560](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1560)）。判決未完成時不轉述產生器容器的 `message`（可能帶平台路徑或 stderr）。
 - **Async task**:worker goroutine 池跑批次,`/api/v1/tasks/{id}` polling
-- **SSE 事件**:寫入成功後廣播 `config_change`,讓 UI 即時更新
 - **Path traversal 防護**:租戶 id 驗證拒絕 `..`、`/`、`\`
 - **寫入套用 tenant id 規則**(ADR-035):寫入的 id 必須是 DNS-1123 label(小寫字母、數字與 `-`,首尾為字母或數字,長度上限見 `docs/schemas/tenant-config.schema.json` 的 `definitions.tenantId`)。`PUT`、`POST /{id}/validate`、custom-alerts `PUT`、聯邦子集 `PUT` 在 handler 先回 400,租戶 batch 則是該筆結果 `status: error`(整批拒收,見下方批次列);writer 的咽喉點 `gitops.guardTenantID` 對每個租戶寫入再判一次(`ErrInvalidTenantID`,`PUT` 等端點回 400),漏了 handler 那一關也寫不進去。讀取端點不套用,既有的不合規 id 仍可讀
 - **瀏覽器跨來源的寫入回 403 `CROSS_ORIGIN_REFUSED`**（`net/http.CrossOriginProtection`，[#4831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4831)）：`GET`／`HEAD`／`OPTIONS` 以外的方法，`Sec-Fetch-Site` 不是 `same-origin`／`none`、或沒有它而 `Origin` 的 host 不是請求的 `Host`，在路由之前拒收；兩個標頭都沒有的請求（非瀏覽器）照常。詳見 [tenant-api 安全強化](../../docs/api/tenant-api-hardening.md) §2.9
@@ -142,7 +141,6 @@
 |--------|------|------|------|
 | `GET` | `/api/v1/tasks/{id}` | read(限提交者) | Async task polling;task id 為 128-bit 隨機值,非提交者回與不存在相同的 404;結果以呼叫者當下的 RBAC 過濾 |
 | `GET` | `/api/v1/prs` | read | Pending PR / MR 列表;不可讀的租戶自動隱藏,`?tenant=<id>` 依讀取租戶的規則驗 id(空值、`../x` 回 400),不可讀回空陣列;批次 PR/MR 須讀得到它涵蓋的每個租戶 |
-| `GET` | `/api/v1/events` | read | SSE 即時事件流(`config_change`);只送呼叫者讀得到的租戶的事件,不屬於單一租戶的 state 事件只送讀得到全部租戶的呼叫者 |
 
 ### 聯邦(Federation)
 
@@ -217,7 +215,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `tenant_api_errors_total` | Counter | 恆有 | 回應狀態碼 ≥ 400 的請求數 |
 | `tenant_api_writes_total{result}` | Counter | 恆有 | conf.d 的寫入嘗試數,依結果分。一次嘗試＝一次對 git／forge 的寫入動作:直接模式一次 commit,PR 模式一個分支加開 PR/MR;一個 batch(含 group batch、`?async=true` 的在 task 結束時記)不論幾個租戶都只算一次。`ok` = 2xx(含沒有變更);`conflict` = 409(repo 或租戶檔不在寫入需要的狀態,例如被同時改動、base hash 過期、租戶由別的檔宣告);`error` = 伺服器端失敗(5xx、429——直接寫入時 git／檔案失敗自 #1535 起回 500,也在此列——以及 forge token 權限不足回的 403、batch 已 commit 但沒收尾乾淨的 409 `committed: true`——這一種其實已寫入)。請求本身不合法、權限不足、被 route generator 判定有 findings 的 4xx 不算;client 斷線(請求自身的 context 已取消)後失敗的嘗試也不算(仍成功的照記 `ok`;逾時 `DeadlineExceeded` 是伺服器端的,照記 `error`)。async batch 的 task panic 不算(由 `TenantApiAsyncTaskPanicked` 涵蓋)。groups／views／federation 這些 state store 紀錄不是 conf.d,不算。值:`conflict` / `error` / `ok`(告警 `TenantApiWriteErrorsHigh`) |
 | `tenant_api_rate_limit_rejections_total` | Counter | 恆有 | 被逐呼叫者限流擋下的請求數;限流關閉時恆 0 |
-| `tenant_api_rate_limit_active_callers` | Gauge | 恆有 | 滾動視窗內仍有請求的呼叫者數(背景 sweeper 控管記憶體) |
+| `tenant_api_rate_limit_active_callers` | Gauge | 恆有 | 滾動視窗內仍有請求的呼叫者數(背景 sweeper 控管記憶體);限流關閉(`TA_RATE_LIMIT_PER_MIN=0`)時恆為 0。告警 `TenantApiReadHANeeded` 取它的 7 天平均,判斷讀寫拆分是否該重啟(ADR-023) |
 | `tenant_api_federation_orphaned_tokens` | Gauge | 恆有 | 租戶已不在 conf.d、卻仍有效的聯邦 token 記錄數;非 0 照 [租戶下架 runbook](../../docs/internal/tenant-offboarding-runbook.md) 處理 |
 | `tenant_api_federation_orphaned_subset_files` | Gauge | 恆有 | 已不在 conf.d、仍在 state store 留有 federation subset 紀錄的租戶數(名稱寫 files,實際按租戶計) |
 | `tenant_api_federation_orphan_unread_files` | Gauge | 恆有 | orphan detector 最近一次讀到 conf.d 的那輪,讀不出租戶的檔數(threshold-exporter 拒收的租戶檔、讀不到或特殊檔、列不出的目錄、不會被走進的目錄 symlink)。非 0 時那一輪不判孤兒(被藏住的可能是活著的租戶),上面兩個 gauge 停在最後一次有判的那輪(還沒判過就是 0);修好這些檔後歸 0(#4609)。例外:只改權限(`chmod 000` 之類)、先前讀過的租戶檔,mtime 與大小不變;mtime 已超過 2 秒保護窗時,掃描可能沿用上次讀到的宣告而不重讀,這個 gauge 仍是 0、照常判定——它的租戶照舊算活著,不會被判成孤兒(mtime 還在保護窗內時會重讀,讀不到就照上面算進這個 gauge);重啟或檔案內容一改就會讀到(#4458) |
@@ -233,7 +231,6 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `tenant_api_store_scan_last_success_timestamp_seconds` | Gauge | conf.d 掃描成功過一次之後 | 上一列那次成功掃描的 unix 秒數;掃描失敗時不前進。tenant-api 在跑、這個值卻不存在或久未前進(超過規則設定的閾值)時,上一列的值不可信(告警 `TenantApiStoreScanStale`) |
 | `tenant_api_builtin_defaults_info{digest}` | Gauge | 恆有 | 這個 tenant-api 編譯進去的內建預設值表（平台出貨即啟用的閾值與平台值，寫入檢查與 `/effective` 墊在根層 `_defaults.yaml` 之下，[#3832](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3832)），值恆 1;`digest` 是表的摘要,與 threshold-exporter 的 `da_config_builtin_defaults_info` 同一種算法。與平台規則包帶的摘要不同持續 30 分鐘時觸發 `BuiltinDefaultsDigestMismatch`([#3831](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3831));tenant-api 較新時,靠內建層的寫入會通過檢查、exporter 卻不送那些列 |
 | `tenant_api_dev_auth_bypass_active` | Gauge | 恆有 | 1 = `--dev-bypass-auth` 開著(僅限本機開發,正式環境須為 0) |
-| `tenant_api_sse_clients` | Gauge | 恆有 | 目前連線中的 SSE(`/api/v1/events`)客戶端數 |
 | `tenant_api_human_socket_up` | Gauge | 恆有 | 1 = 提供 API 的 Unix socket 回應了 readiness 自我探測 |
 | `tenant_api_forge_circuit_state{provider}` | Gauge | PR／MR 寫回模式 | forge 斷路器狀態:0 = closed、1 = half-open、2 = open(forge 故障,寫入回 503) |
 | `tenant_api_forge_pr_conflicts{provider}` | Gauge | PR／MR 寫回模式,tracker 同步過一次後 | 上次同步時處於 merge conflict 的 PR／MR 數 |
@@ -243,13 +240,6 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 ### Request 對應
 
 進到 router 的每筆 request 回 `X-Request-ID`(由 tenant-api 自行產生,不讀客戶傳入的值,#4798;net/http 路由前自己回的 400/431 沒有)。後端用結構化 JSON log 輸出,每行帶 `request_id`,5xx 升為 WARN;回報問題時附上此 id 即可 grep 後端 log。`TA_LOG_LEVEL` 控制 verbosity:設 `warn` 只留 5xx 的 request 行、`error` 一行不留,此時 2xx/4xx 的 id 查不到 request log 行(其他 WARN/ERROR 記錄仍可能帶它)。
-
-### SSE 事件
-
-```text
-event: config_change
-data: {"type":"config_change","tenant_id":"db-a-prod","timestamp":"2026-05-03T10:00:00Z","detail":"tenant config updated"}
-```
 
 ## 設定
 
@@ -286,9 +276,6 @@ data: {"type":"config_change","tenant_id":"db-a-prod","timestamp":"2026-05-03T10
 | `TA_MAX_BATCH_BODY_BYTES` | `262144` | **兩個**批次端點(`POST /tenants/batch`、`POST /groups/{id}/batch`)的 request body 上限(bytes)。比 `TA_MAX_BODY_BYTES` 緊,因為批次在持有 single-writer token 期間會把整個 body 反覆解析,超量會延遲其他租戶的寫入;group batch 更把同一個 patch 套用到每個成員。超量回 **413** (`code: PAYLOAD_TOO_LARGE`),訊息寫「at least N bytes」——只讀到 `limit+1`,精確長度結構上不可知 |
 | `TA_MAX_TENANT_DOC_BYTES` | `65536` | 單一租戶文件的 parse 前上限(bytes)。量的是寫入路徑實際會解析的那份文件 —— 在合併路徑上那是**合併後的整份檔案**,不是請求裡的 patch |
 | `TA_READ_TIMEOUT` / `TA_WRITE_TIMEOUT` / `TA_IDLE_TIMEOUT` | `15s` / `30s` / `60s` | HTTP server timeout(大批次 + 慢 git push 時可調高 write timeout)。已結束 token 歷史的單次寫入逾時是 5 秒與 write timeout 的四分之一取小,一次撤銷最多等兩次歷史寫入,不會吃掉超過一半的 write timeout |
-| `TA_SSE_HEARTBEAT` | `25s` | SSE 每個客戶端的 heartbeat 間隔;須小於下游 proxy 的 idle timeout。`0` 關閉(會讓卡住的閒置連線再度累積) |
-| `TA_SSE_WRITE_TIMEOUT` | `10s` | SSE 單次寫入期限,卡住的客戶端在期限後釋放;`0` 關閉 |
-| `TA_SSE_MAX_LIFETIME` | `0s` | SSE 連線最長存活時間;`0` = 不限 |
 
 **寫回(Git／PR／MR)**
 

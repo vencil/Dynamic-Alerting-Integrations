@@ -69,7 +69,7 @@ func TestWriteBatch_OneCommitForEveryOp(t *testing.T) {
 	w := newTestWriter(dir, dir)
 	var mu sync.Mutex
 	var notified []string
-	w.SetOnWrite(func(id string) { mu.Lock(); notified = append(notified, id); mu.Unlock() })
+	w.hooks.onCommitted = func(id string) { mu.Lock(); notified = append(notified, id); mu.Unlock() }
 	before := gitRevParse(t, dir, "HEAD")
 
 	outcomes, err := w.WriteBatch(context.Background(), []BatchOp{
@@ -104,7 +104,7 @@ func TestWriteBatch_OneCommitForEveryOp(t *testing.T) {
 		t.Errorf("committed b-a.yaml = %q, want the last op's content", got)
 	}
 	if strings.Join(notified, ",") != "b-a,b-new" {
-		t.Errorf("onWrite = %v, want once per changed tenant", notified)
+		t.Errorf("onCommitted = %v, want once per changed tenant", notified)
 	}
 	if st := gitOut(t, dir, "status", "--porcelain", "--untracked-files=all"); st != "" {
 		t.Errorf("worktree not clean after the commit (backup left?):\n%s", st)

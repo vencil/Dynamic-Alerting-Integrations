@@ -205,7 +205,7 @@ func TestVerifyRegistryNotResetWithFleet_FleetTheRootNamesDoNotShow(t *testing.T
 // over dir holds the record as dir/_account_registry.yaml.
 func dirStore(t *testing.T, dir string) statestore.Store {
 	t.Helper()
-	s, err := statestore.NewDir(dir, nil)
+	s, err := statestore.NewDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func dirStore(t *testing.T, dir string) statestore.Store {
 func TestVerifyLiveTokensAgainstRegistry(t *testing.T) {
 	ctx := context.Background()
 	newDir := func(reg string) statestore.Store {
-		s, err := statestore.NewDir(t.TempDir(), nil)
+		s, err := statestore.NewDir(t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}

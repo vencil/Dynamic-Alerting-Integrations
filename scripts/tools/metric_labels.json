@@ -104,10 +104,6 @@
       ],
       "type": "counter"
     },
-    "tenant_api_sse_clients": {
-      "labels": [],
-      "type": "gauge"
-    },
     "tenant_api_store_scan_last_success_timestamp_seconds": {
       "labels": [],
       "type": "gauge"

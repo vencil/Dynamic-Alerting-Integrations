@@ -26,7 +26,7 @@ import (
 // conf.d state files (_groups.yaml, _views.yaml) find the records where they
 // always were (#2856).
 func mustDirState(dir string) statestore.Store {
-	s, err := statestore.NewDir(dir, nil)
+	s, err := statestore.NewDir(dir)
 	if err != nil {
 		panic(err)
 	}

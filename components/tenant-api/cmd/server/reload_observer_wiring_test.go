@@ -41,7 +41,7 @@ func (r *recordingObserver) RecordReload(component string, ok bool) {
 // empty state store.
 func newWiringManagers(t *testing.T) []configManager {
 	t.Helper()
-	store, err := statestore.NewDir(t.TempDir(), nil)
+	store, err := statestore.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -101,8 +101,8 @@ func (w *methodWriter) Write(b []byte) (int, error) {
 
 // answerWriter tracks whether anything of the response was written — a
 // status, a body byte, or a flush (which sends the header). It stays an
-// http.Flusher (with FlushError) and unwraps, like statusWriter, so the SSE
-// stream and http.ResponseController behind it see the connection.
+// http.Flusher (with FlushError) and unwraps, like statusWriter, so
+// http.ResponseController behind it sees the connection.
 type answerWriter struct {
 	http.ResponseWriter
 	wrote bool
@@ -166,7 +166,7 @@ func Timeout(d time.Duration) func(http.Handler) http.Handler {
 // answer it could take for a whole one.
 //
 // It answers every request alike: tenant-api has no route that hijacks the
-// connection (the event stream is SSE), so chi's skip for a request carrying
+// connection, so chi's skip for a request carrying
 // `Connection: Upgrade` is gone (#4797) — it let any caller turn a panic into
 // an empty 200. A route that hijacks would have to make answerWriter count
 // the hijack as written, or Recoverer writes the envelope to a hijacked

@@ -277,9 +277,12 @@ def test_federation_series_route_to_the_chart_that_emits_them():
 
 
 def test_repo_victim_metrics_are_reachable_after_fix():
-    """The five #1203 victim metrics are REACHABLE on the fixed manifests."""
+    """The #1203 victim metrics still consumed by a rule are REACHABLE on the
+    fixed manifests. No rule reads tenant_api_sse_clients (removed) or
+    tenant_api_uptime_seconds any more; tenant_api_rate_limit_active_callers,
+    on the same scrape path, stands in for them."""
     classes = gate.run_check()["classes"]
-    for m in ("tenant_api_sse_clients", "tenant_api_uptime_seconds",
+    for m in ("tenant_api_rate_limit_active_callers",
               "tenant_api_config_reload_failures_total",
               "tenant_api_config_last_reload_successful",
               "alertmanager_notifications_failed_total"):
@@ -313,12 +316,12 @@ def test_pre_fix_tenant_api_is_dead():
     scrape label in every namespace; the chart's annotation and label are
     pinned by the render test.)"""
     result = _check(
-        consumed={"tenant_api_sse_clients": {"platform::TenantApiReadHANeeded"}},
+        consumed={"tenant_api_rate_limit_active_callers": {"platform::TenantApiReadHANeeded"}},
         jobs=_pre_fix_jobs(),
         services=[_TENANT_API_SVC],
     )
-    assert result["classes"]["tenant_api_sse_clients"][0] == gate.DEAD
-    assert any("tenant_api_sse_clients" in e and "DEAD" in e
+    assert result["classes"]["tenant_api_rate_limit_active_callers"][0] == gate.DEAD
+    assert any("tenant_api_rate_limit_active_callers" in e and "DEAD" in e
                for e in result["errors"]), result["errors"]
 
 

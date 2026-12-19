@@ -27,8 +27,7 @@ var nonOrgScopedCallSites = map[string]struct {
 	"internal/handler/audit_reverse.go":       {1, "AuditBar, the /audit routes' bar: the reverse and what-if reports list grants and reveal no tenant content"},
 	"internal/handler/federation/policy.go":   {1, "the federation whitelist belongs to no tenant"},
 	"internal/handler/federation/accounts.go": {1, "the federation account registry belongs to no tenant"},
-	"internal/handler/view.go":                {1, "saved views belong to no tenant"},
-	"internal/handler/events.go":              {1, "saved views belong to no tenant (the views change event)"},
+	"internal/handler/view.go":                {2, "saved views belong to no tenant (the write bar in requireViewsAccess, the read bar in readsViews)"},
 }
 
 func TestNonOrgScopedBarsOnlyWhereListed(t *testing.T) {

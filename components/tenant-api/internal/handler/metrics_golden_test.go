@@ -13,7 +13,6 @@ import (
 	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/orphan"
 	"github.com/vencil/tenant-api/internal/platform"
-	"github.com/vencil/tenant-api/internal/ws"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -41,9 +40,9 @@ var uptimeLineRe = regexp.MustCompile(`(?m)^tenant_api_uptime_seconds \d+\.\d$`)
 // NOT parallel: /metrics reads process-global state. Every global in THIS
 // package is pinned to a fixed value via Swap and restored in Cleanup; globals
 // in other packages that the test cannot pin (orphan counts, forge
-// circuit/conflict registries, SSE hub) are asserted to still be in their
+// circuit/conflict registries) are asserted to still be in their
 // fresh-process default below, so their families render as the golden expects
-// (orphan gauges at 0; circuit/conflict/SSE families absent — their
+// (orphan gauges at 0; circuit/conflict families absent — their
 // presence-branches are covered by conditional tests, e.g.
 // TestMetrics_HumanSocketGauge_PresenceAndValue for the analogous gauge).
 func TestMetricsHandler_Golden(t *testing.T) {
@@ -102,9 +101,6 @@ func TestMetricsHandler_Golden(t *testing.T) {
 	}
 	if snap := platform.ConflictSnapshot(); len(snap) != 0 {
 		t.Fatalf("precondition: forge conflict registry not empty (%v) — an earlier test recorded a tracker sync", snap)
-	}
-	if _, ok := ws.ClientCountSnapshot(); ok {
-		t.Fatalf("precondition: an SSE hub is installed — an earlier test constructed ws.NewHub")
 	}
 
 	w := httptest.NewRecorder()

@@ -18,10 +18,6 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// OnWriteFunc is called after a successful config write.
-// tenantID is the tenant or entity that was written (tenant ID, "groups", "views", etc.)
-type OnWriteFunc func(tenantID string)
-
 // The per-command git timeout/kill-grace/fetch-timeout constants and the
 // low-level git command runner (Writer.git / gitErr / clearStaleGitLocks)
 // live in gitcmd.go.
@@ -33,7 +29,6 @@ type Writer struct {
 	gitDir         string        // git repository root (may differ from configDir)
 	committerName  string        // cached from GIT_COMMITTER_NAME env var
 	committerEmail string        // cached from GIT_COMMITTER_EMAIL env var
-	onWrite        OnWriteFunc   // v2.6.0: callback for post-write notifications (e.g. SSE hub)
 	onTreeRelease  func()        // #1988: after EVERY w.mu section (success or error), post-unlock; see lockTree
 	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); NewWriter: TENANT_API_GIT_TIMEOUT or defaultGitTimeout
 	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); NewWriter: defaultGitKillGrace
@@ -111,6 +106,11 @@ type testHooks struct {
 	// gitTestEnv is added to every git command's environment, after the
 	// process's.
 	gitTestEnv []string
+
+	// onCommitted: a direct write calls it, when non-nil, with the tenant id
+	// once its commit is published; a batch calls it once per tenant it
+	// changed.
+	onCommitted func(tenantID string)
 
 	// onTreeScan: walkTree calls it, when non-nil, once per walk it starts,
 	// on the walking goroutine inside the treeScanTimeout bound — so a test
@@ -206,9 +206,3 @@ func NewWriter(configDir, gitDir string) *Writer {
 // fat-fingered "0"/"-5s" from disabling the lock-release safety net).
 // gitTimeoutFromEnv / fetchTimeoutFromEnv live in gitcmd.go alongside the git
 // command runner whose deadlines they configure.
-
-// SetOnWrite registers a callback to be invoked after a successful config write.
-// This is used by v2.6.0 WebSocket/SSE hub to broadcast config change events.
-func (w *Writer) SetOnWrite(fn OnWriteFunc) {
-	w.onWrite = fn
-}

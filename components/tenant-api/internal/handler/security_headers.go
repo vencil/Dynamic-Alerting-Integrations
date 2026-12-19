@@ -6,9 +6,8 @@ import "net/http"
 // router carries (ADR-027 §5). The standalone portal's nginx added them to
 // the API responses it forwarded; since the portal and the API are served
 // from tenant-api's pod and /api/ reaches tenant-api with nothing between it
-// and oauth2-proxy, tenant-api sets them itself. The API answers JSON (and
-// one event stream), so the content policy allows nothing to load or frame
-// it.
+// and oauth2-proxy, tenant-api sets them itself. The API answers JSON, so the
+// content policy allows nothing to load or frame it.
 var apiSecurityHeaders = [...][2]string{
 	{"X-Content-Type-Options", "nosniff"},
 	{"X-Frame-Options", "DENY"},

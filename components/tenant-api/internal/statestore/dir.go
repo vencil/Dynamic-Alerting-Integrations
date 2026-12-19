@@ -39,10 +39,9 @@ import (
 // overwrite. dir_external_writer_test.go pins
 // both halves of this contract.
 type dirStore struct {
-	dir     string
-	onWrite OnWrite
-	logger  *slog.Logger
-	mu      sync.Mutex
+	dir    string
+	logger *slog.Logger
+	mu     sync.Mutex
 }
 
 // NewDir returns a Store backed by dir, creating it if needed. It is for
@@ -50,14 +49,14 @@ type dirStore struct {
 // that edits files in dir must hold an exclusive flock on
 // filepath.Join(dir, ".lock") for the whole read-modify-write, or a
 // tenant-api write that overlaps the edit silently overwrites it.
-func NewDir(dir string, onWrite OnWrite) (Store, error) {
+func NewDir(dir string) (Store, error) {
 	if dir == "" {
 		return nil, errors.New("statestore: state directory is empty")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, fmt.Errorf("statestore: create %s: %w", dir, err)
 	}
-	return &dirStore{dir: dir, onWrite: onWrite}, nil
+	return &dirStore{dir: dir}, nil
 }
 
 // lockFile is the file dirStore flocks for a write. Dot files are not
@@ -147,9 +146,6 @@ func (s *dirStore) Mutate(ctx context.Context, key string, m Meta, t Transform) 
 		return false, fmt.Errorf("%w: write %s: %v", ErrUnavailable, p, err)
 	}
 	audit(s.log(), s.Describe(), key, m)
-	if s.onWrite != nil {
-		s.onWrite(m.Entity)
-	}
 	return true, nil
 }
 

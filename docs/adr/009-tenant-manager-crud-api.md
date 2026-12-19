@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: tenant-api
 created_at: 2026-04-05
-updated_at: 2026-10-10
+updated_at: 2026-12-19
 ---
 # ADR-009: Tenant Manager CRUD API 架構
 
@@ -21,6 +21,8 @@ updated_at: 2026-10-10
 
 ✅ **Accepted**（v2.4.0）— Tenant Management API 以 Go HTTP server + oauth2-proxy + commit-on-write 模式實作
 
+- 2026-12-19 修訂：「變更通知」一項撤回。SSE 事件流（`GET /api/v1/events`）已移除：repo 內沒有任何客戶端連它，Portal 一直是需要時重新讀取 API。見下方「各項選擇」的變更通知一列。
+
 ## 名詞
 
 - **da-portal**：平台的 Web 入口，租戶管理介面（tenant-manager）就在這裡。
@@ -29,7 +31,7 @@ updated_at: 2026-10-10
 - **oauth2-proxy**：開源的認證反向代理。使用者先在它那裡經由 IdP（身分提供者，例如 GitHub、Google，或支援 OIDC 這個標準登入協定的企業身分系統）登入，它再把請求轉給後端，並以 `X-Forwarded-Email`、`X-Forwarded-Groups` 標頭帶上使用者的 email 與所屬群組。
 - **sidecar**：與主程式放在同一個 Pod 裡一起部署的輔助容器。
 - **commit-on-write**：直接寫回模式下，API 每處理一次寫入，就修改 conf.d/ 裡的 YAML 並立刻建立一個 git commit，commit 的 author 是操作者的 email。
-- **SSE（Server-Sent Events）**：瀏覽器與伺服器之間的單向推播：伺服器保持一條 HTTP 回應不結束，有事件就往裡面寫一筆。
+- **SSE（Server-Sent Events）**：瀏覽器與伺服器之間的單向推播：伺服器保持一條 HTTP 回應不結束，有事件就往裡面寫一筆。本 ADR 原本選它做變更通知，現已撤回（見「各項選擇」）。
 
 ## 背景
 
@@ -70,7 +72,7 @@ graph LR
 | **寫回機制** | commit-on-write（直接寫回模式；PR 模式見 ADR-011） | UI 操作 → API → 修改 conf.d/ 的 YAML → git commit（author 為操作者 email）。稽核軌跡完整，與 GitOps 流程相容 |
 | **權限模型** | `_rbac.yaml` 靜態對應 | 維護一份 `_rbac.yaml`，列出 IdP 群組對應哪些租戶、有哪些權限。群組歸屬以 IdP 為準，檔案改了會自動重新載入，程式裡不寫死 |
 | **並行模型** | 寫入序列化，批量可非同步 | 所有寫入由 writer lock（tenant-api 內部的寫入鎖，同一時間只讓一筆寫入進行）序列化；批量操作預設同步執行，直接寫回模式下加 `?async=true` 改由背景 worker 執行，用 `task_id` 輪詢結果（PR 寫回模式忽略這個參數，一律同步；`async` 只收 `true`／`false`，空值與其他值回 400） |
-| **變更通知** | SSE | 設定變更以 SSE 即時推給瀏覽器。只需要伺服器往瀏覽器單向推播，SSE 比 WebSocket 簡單，也與 HTTP/2 原生相容 |
+| **變更通知** | 不推播（原選 SSE，已撤回） | 原本以 SSE 把設定變更即時推給瀏覽器。實際上沒有任何客戶端連這條事件流：Portal 需要時重新讀取 API；寫入帶上讀到的雜湊（`X-DA-Base-Hash`），資料過期時寫入回 409，不會蓋掉別人的變更，所以不靠推播也不會出錯。一條沒人用的長連線仍要維護逾時豁免、關機處理與連線數指標，所以整條移除。之後真的需要推播時，重新評估要用 SSE 還是 WebSocket |
 | **API 文件** | swaggo/swag 標註 | 從 Go handler 上的標註自動產生 `swagger.yaml`，與程式碼保持同步 |
 | **Portal 定位** | 擴充現有 da-portal | 不另起新專案，在 tenant-manager 前端加上呼叫 API 的那一層；API 不可用時依序改讀靜態的 `platform-data.json` 與內建示範資料 |
 | **Go module 邊界** | 獨立 module + `replace` | `github.com/vencil/tenant-api` 有自己的 `go.mod`，以 `replace` 指向 repo 內的 threshold-exporter；之後可以獨立發布 |
@@ -156,7 +158,6 @@ oauth2-proxy 支援主流 IdP（GitHub、Google、Azure AD、通用 OIDC），�
 - `components/tenant-api/internal/rbac/` — `_rbac.yaml` 的載入與權限判斷
 - `components/tenant-api/internal/gitops/writer.go` — commit-on-write 與衝突偵測
 - `components/tenant-api/internal/async/` — 非同步批量操作的 worker pool
-- `components/tenant-api/internal/ws/hub.go` — SSE 推播
 - `tools/portal/src/interactive/tools/tenant-manager.jsx` — Portal 前端
 
 ## 相關

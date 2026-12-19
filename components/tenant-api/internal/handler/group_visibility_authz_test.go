@@ -111,7 +111,7 @@ func TestGroup_ForeignMemberCannotBeStripped(t *testing.T) {
 	if got := storedMembers(t, f, "g-mixed"); len(got) != 2 {
 		t.Errorf("g-mixed members on disk = %v, want both still there", got)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("refused requests committed %d time(s), want 0", n)
 	}
 }
@@ -136,7 +136,7 @@ func TestPutGroup_EmptyMembersCannotStripAForeignGroup(t *testing.T) {
 	if got := storedMembers(t, f, "g-out"); len(got) != 1 || got[0] != orgEnfTenantOut {
 		t.Errorf("g-out members on disk = %v, want [%s]", got, orgEnfTenantOut)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("refused request committed %d time(s), want 0", n)
 	}
 }
@@ -241,7 +241,7 @@ func TestDeleteGroup_InLockVisibilityUsesTheFileNotTheSnapshot(t *testing.T) {
 	if got := storedMembers(t, f, "g-mixed"); len(got) != 1 || got[0] != orgEnfTenantOut {
 		t.Errorf("g-mixed on disk = %v, want it untouched", got)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("refused DELETE committed %d time(s), want 0", n)
 	}
 }
@@ -288,7 +288,7 @@ func TestGroupInvisible_AnsweredLikeMissing(t *testing.T) {
 			t.Errorf("%s: invisible group status = %d, want 404", c.name, hidden.Code)
 		}
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("calls on an invisible group committed %d time(s), want 0", n)
 	}
 }

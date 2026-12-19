@@ -27,8 +27,7 @@ import (
 type routerDeps struct {
 	Deps *handler.Deps // handler dependency container (also drives the
 	// conditional registrations: Deps.PRTracker / Deps.Federation)
-	RBAC   *rbac.Manager    // route-level RBAC middleware factory
-	Events http.HandlerFunc // SSE endpoint (handler.EventStream: hub filtered per subscriber, #3123)
+	RBAC *rbac.Manager // route-level RBAC middleware factory
 
 	// Identity resolves the caller from the identity headers the same pod's
 	// oauth2-proxy injects (ADR-027 §2). This router is served only on the
@@ -46,45 +45,16 @@ type routerDeps struct {
 	// server-lifetime stopCh.
 	RateLimit func(http.Handler) http.Handler
 
-	// RequestTimeout bounds every request except the SSE stream (see
-	// timeoutExceptStream). Zero means defaultRequestTimeout; tests inject a
-	// short one.
+	// RequestTimeout bounds every request (handler.Timeout). Zero means
+	// defaultRequestTimeout; tests inject a short one.
 	RequestTimeout time.Duration
 }
 
 // defaultRequestTimeout is the per-request deadline (handler.Timeout).
 const defaultRequestTimeout = 30 * time.Second
 
-// eventsPath is the SSE stream, the one long-lived route. Registered below as
-// apiV1Prefix + eventsRoute; timeoutExceptStream exempts exactly that path.
-const (
-	apiV1Prefix = "/api/v1"
-	eventsRoute = "/events"
-	eventsPath  = apiV1Prefix + eventsRoute
-)
-
-// timeoutExceptStream is the request deadline (handler.Timeout, chi's
-// middleware.Timeout with an envelope 504, #3226) for every request except
-// GET eventsPath. Under the timeout a stream is cut at the deadline (its
-// context is cancelled and the handler returns). The stream is bounded instead by the hub: a heartbeat and
-// a per-write deadline drop a dead client, and an optional max lifetime ends
-// any connection. It sits where middleware.Timeout sat, so every other request
-// keeps the same chain in the same order.
-//
-// The path is handler.RoutingPath — the one chi routes on — so the exemption
-// applies exactly to the requests chi hands the events handler.
-func timeoutExceptStream(d time.Duration) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		timed := handler.Timeout(d)(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method == http.MethodGet && handler.RoutingPath(r) == eventsPath {
-				next.ServeHTTP(w, r)
-				return
-			}
-			timed.ServeHTTP(w, r)
-		})
-	}
-}
+// apiV1Prefix is the prefix every API route is registered under.
+const apiV1Prefix = "/api/v1"
 
 // buildRouter assembles the chi router: the standard middleware chain and
 // every tenant-api route. Conditional routes key off rd.Deps — PR tracking
@@ -150,7 +120,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 	if timeout <= 0 {
 		timeout = defaultRequestTimeout
 	}
-	r.Use(timeoutExceptStream(timeout)) // every route but the SSE stream
+	r.Use(handler.Timeout(timeout))
 	r.Use(handler.MetricsMiddleware)
 	// #4831: a browser's cross-origin request with an unsafe method is a 403
 	// before anything else reads it. After the request log, Recoverer and
@@ -329,11 +299,6 @@ func buildRouter(rd routerDeps) *chi.Mux {
 			r.With(anyTenantRead).
 				Method(http.MethodGet, "/prs", handler.WithQuery(handler.PRQuery, handler.ListPRs(deps)))
 		}
-
-		// Real-time event stream (v2.6.0 — SSE for config change notifications).
-		// The only route outside the request timeout (timeoutExceptStream).
-		r.With(anyTenantRead).
-			Method(http.MethodGet, eventsRoute, handler.WithQuery(handler.NoQuery, http.HandlerFunc(rd.Events)))
 
 		// Federation 2-tier policy — platform whitelist (v2.9.0 —
 		// ADR-020 §隔離與治理的分界). Always registered: the policy is independent

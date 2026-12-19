@@ -1455,8 +1455,6 @@ route_not_found => 404 NOT_FOUND client_error
 method_not_allowed => 405 METHOD_NOT_ALLOWED client_error
 cross_origin_refused => 403 CROSS_ORIGIN_REFUSED client_error
 request_timeout => 504 REQUEST_TIMEOUT
-stream_unsupported => 500 INTERNAL_ERROR fault
-server_shutting_down => 503 UPSTREAM_ERROR retryable retry_after_s=1
 internal => 500 INTERNAL_ERROR fault
 
 ### kindRules precedence: each rule's sample wrapped around the next rule's sample
@@ -1507,5 +1505,3 @@ federation_token_limit > federation_mint_rate_limited => federation_token_limit
 federation_mint_rate_limited > write_outcome_unknown => federation_mint_rate_limited
 write_outcome_unknown > write_cancelled => write_outcome_unknown
 write_cancelled > no_changes => write_cancelled
-no_changes > stream_unsupported => no_changes
-stream_unsupported > server_shutting_down => stream_unsupported

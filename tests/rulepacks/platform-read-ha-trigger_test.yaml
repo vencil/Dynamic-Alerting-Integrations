@@ -1,19 +1,21 @@
 # promtool behavioural test for TenantApiReadHANeeded (ADR-023 §讀寫拆分部署 /
-# #678 / #788). Validates the codified read-HA re-trigger contract:
-#   1) FIRES when concurrent SSE clients have SUSTAINED above the threshold for a
+# #678 / #788). Validates the codified read-HA re-trigger contract on its signal,
+# tenant_api_rate_limit_active_callers (callers with a request in the rate
+# limiter's rolling minute):
+#   1) FIRES when concurrent callers have SUSTAINED above the threshold for a
 #      full week — modelled across TWO DISTINCT pod series (pod-A then pod-B) so
 #      the test proves the `sum without (pod, ...)` aggregate bridges a Recreate
-#      pod-identity change (the same regression guard the sibling SSE-reconnect
-#      test carries; a single-series model would silently pass a broken expr).
-#   2) does NOT fire when sustained load sits AT/BELOW the threshold (1 viewer all
+#      pod-identity change (a single-series model would silently pass a broken
+#      expr).
+#   2) does NOT fire when sustained load sits AT/BELOW the threshold (1 caller all
 #      week) — the conservative N=2 floor must hold.
-#   3) does NOT fire on a TRANSIENT spike (a few busy hours of 20 viewers in an
+#   3) does NOT fire on a TRANSIENT spike (a few busy hours of 20 callers in an
 #      otherwise-idle week) — avg_over_time, not max_over_time, is what makes the
 #      signal "sustained shift", not "one busy afternoon".
-#   4) does NOT fire at the exact boundary (sustained 2 viewers all week → avg == 2,
+#   4) does NOT fire at the exact boundary (sustained 2 callers all week → avg == 2,
 #      and `> 2` is strict) — the gloss "exactly 2 does NOT fire" must hold.
 #   5) does NOT fire on a COLD START / partial window (a fresh deploy with only ~2
-#      days of data at 5 viewers): the avg is 5 (> 2) but the count_over_time >= 150
+#      days of data at 5 callers): the avg is 5 (> 2) but the count_over_time >= 150
 #      guard suppresses it until ~a full 7d of samples exist.
 # Evaluated at 1h resolution so the [7d:1h] subquery window is cheap to populate.
 # The aggregated expr strips pod/instance/endpoint, so the firing alert carries
@@ -25,16 +27,16 @@ rule_files:
 evaluation_interval: 1h
 
 tests:
-  # 1) Sustained 3 concurrent viewers for a full week, ACROSS a Recreate deploy:
+  # 1) Sustained 3 concurrent callers for a full week, ACROSS a Recreate deploy:
   #    pod-A serves 3 for t0..t90h then is replaced; pod-B serves 3 for t91..t180h.
   #    Two SEPARATE series — only the `sum without (pod...)` aggregate yields a
   #    continuous 3 spanning the handoff, so its 7d average is 3 (> 2) → FIRES.
   - interval: 1h
-    name: sustained-multiviewer-across-recreate-fires
+    name: sustained-multicaller-across-recreate-fires
     input_series:
-      - series: 'tenant_api_sse_clients{job="tenant-api", pod="tenant-api-a", instance="10.0.0.1:8080"}'
+      - series: 'tenant_api_rate_limit_active_callers{job="tenant-api", pod="tenant-api-a", instance="10.0.0.1:8080"}'
         values: '3+0x90 _x90'        # pod-A: 3 for t0..t90h, then absent (killed by Recreate)
-      - series: 'tenant_api_sse_clients{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
+      - series: 'tenant_api_rate_limit_active_callers{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
         values: '_x91 3+0x89'        # pod-B: absent t0..t90h, then 3 for t91..t180h
     alert_rule_test:
       - eval_time: 170h              # 7d window [2h,170h] sees aggregate=3 throughout → avg 3 > 2
@@ -46,49 +48,51 @@ tests:
               job: tenant-api
             exp_annotations:
               description: |
-                The 7-day average of concurrent tenant-api SSE (/api/v1/events)
-                clients has exceeded 2 — the Tenant-Manager read path is now a
-                sustained multi-viewer surface, not the single-operator admin UI
-                ADR-023 assumed when it accepted a brief read outage on every
-                `strategy: Recreate` deploy. This is the codified RE-TRIGGER for the
-                deferred read/write split (#678 / #788, closed deferred; see ADR-023
-                §讀寫拆分部署). NOT an outage. Action: reopen the CQRS split, and
-                sequence it WITH the write-plane K8s Lease (ADR-023 §Lease) — the
-                split alone leaves writes (Save) dropping on deploy. Details:
-                docs/api/tenant-api-hardening.md §5.6. Dashboard: tenant_api_sse_clients.
+                The 7-day average of tenant-api callers active at the same time
+                (tenant_api_rate_limit_active_callers: distinct callers with a
+                request in the last minute) has exceeded 2 — the Tenant-Manager
+                read path is now a sustained multi-user surface, not the
+                single-operator admin UI ADR-023 assumed when it accepted a brief
+                read outage on every `strategy: Recreate` deploy. This is the
+                codified RE-TRIGGER for the deferred read/write split (#678 / #788,
+                closed deferred; see ADR-023 §讀寫拆分部署). NOT an outage. Action:
+                reopen the CQRS split, and sequence it WITH the write-plane K8s
+                Lease (ADR-023 §Lease) — the split alone leaves writes (Save)
+                dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.
+                Dashboard: tenant_api_rate_limit_active_callers.
               runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
               summary: "tenant-api read load sustained — revisit read/write CQRS split (ADR-023 §讀寫拆分部署)"
 
-  # 2) Sustained but BELOW threshold: a single viewer all week. 7d avg = 1 → no fire.
+  # 2) Sustained but BELOW threshold: a single caller all week. 7d avg = 1 → no fire.
   - interval: 1h
-    name: sustained-single-viewer-no-fire
+    name: sustained-single-caller-no-fire
     input_series:
-      - series: 'tenant_api_sse_clients{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
+      - series: 'tenant_api_rate_limit_active_callers{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
         values: '1+0x180'
     alert_rule_test:
       - eval_time: 170h
         alertname: TenantApiReadHANeeded
         exp_alerts: []
 
-  # 3) Transient spike: idle week (0) with a 3-hour burst to 20 viewers. The 7d
-  #    average is ~0.36 (60 client-hours / 168h) → must NOT fire. This is the
+  # 3) Transient spike: idle week (0) with a 3-hour burst to 20 callers. The 7d
+  #    average is ~0.36 (60 caller-hours / 168h) → must NOT fire. This is the
   #    avg-over-max guarantee: a busy afternoon does not trip the re-trigger.
   - interval: 1h
     name: transient-spike-no-fire
     input_series:
-      - series: 'tenant_api_sse_clients{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
+      - series: 'tenant_api_rate_limit_active_callers{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
         values: '0+0x80 20+0x2 0+0x97'   # 0 for t0..t80h, 20 for t81..t83h, 0 for t84..t180h
     alert_rule_test:
       - eval_time: 170h
         alertname: TenantApiReadHANeeded
         exp_alerts: []
 
-  # 4) Exact boundary: a steady TWO viewers all week → 7d avg == 2. `> 2` is strict,
+  # 4) Exact boundary: a steady TWO callers all week → 7d avg == 2. `> 2` is strict,
   #    so this must NOT fire — pins the "exactly 2 does not fire" gloss.
   - interval: 1h
     name: sustained-exactly-two-no-fire
     input_series:
-      - series: 'tenant_api_sse_clients{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
+      - series: 'tenant_api_rate_limit_active_callers{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
         values: '2+0x180'            # 181 samples (full window), all = 2 → avg == 2, count == 169
     alert_rule_test:
       - eval_time: 170h              # count 169 >= 150 (guard passes) but avg 2 is NOT > 2 → no fire
@@ -96,13 +100,13 @@ tests:
         exp_alerts: []
 
   # 5) Cold start / partial window: a FRESH deployment with only ~2 days of data, all
-  #    at 5 concurrent viewers (avg == 5 > 2). WITHOUT the count_over_time guard this
+  #    at 5 concurrent callers (avg == 5 > 2). WITHOUT the count_over_time guard this
   #    would fire on the partial window before any real 7d baseline exists; the
   #    >= 150-samples clause suppresses it until ~a full week of history is present.
   - interval: 1h
     name: cold-start-partial-window-no-fire
     input_series:
-      - series: 'tenant_api_sse_clients{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
+      - series: 'tenant_api_rate_limit_active_callers{job="tenant-api", pod="tenant-api-b", instance="10.0.0.2:8080"}'
         values: '5+0x48'            # only 49 hourly samples (t0..t48h ≈ 2 days), all = 5
     alert_rule_test:
       - eval_time: 48h              # avg over available = 5 (> 2) BUT count ~49 (< 150) → guard blocks → no fire

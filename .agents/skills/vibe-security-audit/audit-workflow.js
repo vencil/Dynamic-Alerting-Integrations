@@ -151,7 +151,7 @@ const ANTIP = 'Only report EXPLOITABLE findings with a concrete who/what-input/w
 const DEFAULT_CLASSES = [
   { key: 'cross-tenant', title: 'Cross-tenant access & tenant-id authorization bypass',
     scope: 'Can tenant X read/mutate tenant Y data (config, alerts, views, effective rules, diff, search, batch)? tenant-id from body/query/path/header instead of auth context, missing tenant-scope checks, IDOR, batch endpoints skipping per-item authz.',
-    files: 'internal/handler/{authz,middleware,me,tenant_get,tenant_put,tenant_effective,tenant_batch,tenant_search,tenant_diff,view}.go, internal/rbac/, internal/groups/, internal/policy/, internal/views/, internal/ws/' },
+    files: 'internal/handler/{authz,middleware,me,tenant_get,tenant_put,tenant_effective,tenant_batch,tenant_search,tenant_diff,view}.go, internal/rbac/, internal/groups/, internal/policy/, internal/views/' },
   { key: 'authbypass', title: 'Auth boundary, dev-bypass & RBAC open-mode containment, IP/header trust',
     scope: 'Can the ADR-022 dev-auth-bypass or RBAC open-mode be reached in a production config (fail-OPEN)? Can caller identity or client IP be spoofed via X-Forwarded-* headers to defeat rate-limit or authz (#991)? default-allow, env/flag reachability, trusting client-supplied identity/IP.',
     files: 'internal/rbac/devbypass.go, internal/rbac/*.go, internal/handler/{authz,middleware,me,rate_limiter}.go, internal/platform/forge_ratelimit.go' },
