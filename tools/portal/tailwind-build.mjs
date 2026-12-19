@@ -472,7 +472,8 @@ export async function readSources(metafileInputs) {
  * A <style> made at run time, as esbuild writes it, any case: the DOM's or
  * React's `createElement("style")`, an SVG `createElementNS(ns, "style")`,
  * the automatic JSX runtime's `jsx)("style", …`, and markup in a string
- * (`<style>` or a ` style="…"` attribute, for innerHTML and the like). Read
+ * (`<style>`, or a `style=` attribute inside a tag, for innerHTML and the
+ * like; a JS variable named `style` is not one). Read
  * on the build's outputs (build.mjs), where a dependency's shows up; the
  * portal's own sources are read by classAttributeTokens instead.
  */
@@ -481,7 +482,7 @@ const RUNTIME_STYLE = new RegExp([
   /\bcreateElementNS\([^,()]*,\s*(["'`])style\2\s*[,)]/.source,
   /\bjsxs?\)?\(\s*(["'`])style\3\s*,/.source,
   /<style[\s>/]/.source,
-  /\sstyle\s*=\s*\\?["']/.source,
+  /<[a-z][\w-]*(?:\s[^<>]*?)?\sstyle\s*=/.source,
 ].join('|'), 'i');
 
 /** Where *text* (a built JS file) makes a <style> at run time, or -1. */

@@ -251,6 +251,7 @@ describe('runtimeStyleAt (the build outputs, #4984)', () => {
   it.each([
     'createElement("div")', '(0,b.jsx)("div",{style:{width:1}})', 'e.style.width="1px"',
     'document.styleSheets', 't.push("style",n)', '"a style here"', 'el.dataset.style="x"',
+    'let style="dark"', "var style = 'default'", 'e.innerHTML="<div data-style=1>"', 'a<b&&style="x"',
   ])('leaves %s', (code) => {
     expect(runtimeStyleAt(code)).toBe(-1);
   });
