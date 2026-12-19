@@ -23,8 +23,9 @@ stdlib difflib 即足。policy 規定「DIY only when meaningful divergence」�
     python3 scripts/ops/audit_rules_drift.py --stdout   # 只印到 stdout，不寫檔
     python3 scripts/ops/audit_rules_drift.py --memory-dir <path>  # 指定 memory 目錄
 
-memory feedback 目錄預設在 ~/.claude/...（user-local，不在 repo / CI）；不存在時
-跳過 feedback 相關檢查並於 report 註記（CI 環境的正常行為）。
+memory feedback 目錄是 user-local 的（不在 repo / CI，路徑因人、因 agent 而異），
+所以沒有預設值：不給 `--memory-dir` 就跳過 feedback 相關檢查並於 report 註記。
+（#5022：先前寫死一個 maintainer 個人機器的路徑，其他人與其他 agent 一律讀不到。）
 """
 from __future__ import annotations
 
@@ -58,15 +59,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEV_RULES = REPO_ROOT / "docs" / "internal" / "dev-rules.md"
 PRECOMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
-CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
+# The hook-count sentence lives in AGENTS.md with the rest of the shared
+# context (#5022); CLAUDE.md only imports it.
+AGENTS_MD = REPO_ROOT / "AGENTS.md"
 MEMORY_INDEX_NAME = "MEMORY.md"
-DEFAULT_MEMORY = (
-    Path.home()
-    / ".claude"
-    / "projects"
-    / "C--Users-vencs-vibe-k8s-lab"
-    / "memory"
-)
 DEFAULT_REPORT_DIR = REPO_ROOT / "docs" / "internal" / "audit-reports"
 
 SIM_THRESHOLD = 0.60  # difflib ratio above which two texts are a duplication candidate
@@ -187,18 +183,19 @@ def load_feedback(memory_dir: Path) -> list[dict]:
 
 
 def check_count_reconciliation(hooks: list[dict]) -> list[str]:
-    """Compare measured hook stage split vs CLAUDE.md's stated 'N auto + M manual'.
+    """Compare measured hook stage split vs AGENTS.md's stated 'N auto + M manual'.
 
-    ⛔ The `+ K pre-push` term left CLAUDE.md with #1689: the three pre-push
+    ⛔ The `+ K pre-push` term left the sentence with #1689: the three pre-push
     guards stopped being pre-commit hooks, so this file's pre-push stage count
     is 0, and printing that beside a claim would reconcile two different
     populations. The regex deliberately stops at `manual-stage` so it still
-    MATCHES an un-migrated CLAUDE.md that carries the old third term — a
+    MATCHES an un-migrated file that carries the old third term — a
     non-match falls into the "找不到宣告字串" branch, which reads as a missing
     declaration rather than a stale one.
 
     ⚠️ Second reader of the same sentence: scripts/tools/dx/bump_docs.py owns
-    writing it. Deliberately not merged (one syncs, one audits), so a change to
+    writing it, and `make version-check` gates it (fail-closed on a DEAD
+    rule). Deliberately not merged (one syncs, one audits), so a change to
     the sentence has to be made in both places — this note is the only thing
     that says so.
     """
@@ -207,7 +204,7 @@ def check_count_reconciliation(hooks: list[dict]) -> list[str]:
         if h["stage"] in measured:
             measured[h["stage"]] += 1
     findings: list[str] = []
-    claude = _read(CLAUDE_MD)
+    claude = _read(AGENTS_MD)
     m = re.search(
         r"(\d+)\s*auto-run\s*\+\s*(\d+)\s*manual-stage",
         claude,
@@ -215,17 +212,17 @@ def check_count_reconciliation(hooks: list[dict]) -> list[str]:
     measured_str = f"{measured['auto']} auto + {measured['manual']} manual"
     if not m:
         findings.append(
-            f"⚠️ 找不到 CLAUDE.md 的 hook 計數宣告字串；實測 {measured_str}。"
+            f"⚠️ 找不到 AGENTS.md 的 hook 計數宣告字串；實測 {measured_str}。"
         )
         return findings
     claimed = {"auto": int(m.group(1)), "manual": int(m.group(2))}
     claimed_str = f"{claimed['auto']} auto + {claimed['manual']} manual"
     if claimed == measured:
-        findings.append(f"✅ hook 計數一致：CLAUDE.md 宣告 = 實測 = {measured_str}。")
+        findings.append(f"✅ hook 計數一致：AGENTS.md 宣告 = 實測 = {measured_str}。")
     else:
         findings.append(
-            f"🕳️ **hook 計數漂移**：CLAUDE.md 宣告 `{claimed_str}`，實測 `{measured_str}`。"
-            f"（總數 {sum(claimed.values())} vs {sum(measured.values())}）— 無 lint 攔此 inline split，建議校正 CLAUDE.md。"
+            f"🕳️ **hook 計數漂移**：AGENTS.md 宣告 `{claimed_str}`，實測 `{measured_str}`。"
+            f"（總數 {sum(claimed.values())} vs {sum(measured.values())}）— 跑 `make sync-counts` 校正；`make version-check` 會擋。"
         )
     return findings
 
@@ -338,7 +335,7 @@ def render_report(
     hooks: list[dict],
     skills: list[dict],
     feedback: list[dict],
-    memory_dir: Path,
+    memory_dir: Optional[Path],
     memory_available: bool,
 ) -> str:
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -392,11 +389,11 @@ def render_report(
     if memory_available:
         lines.append(f"| memory feedback 卡 | {len(feedback)} |")
     else:
-        lines.append("| memory feedback 卡 | （memory 目錄不存在 — 已跳過）|")
+        lines.append("| memory feedback 卡 | （沒有給 --memory-dir — 已跳過）|")
     lines.append("")
 
     sections = [
-        ("1. Count reconciliation（hook 切分 vs CLAUDE.md 宣告）", check_count_reconciliation(hooks)),
+        ("1. Count reconciliation（hook 切分 vs AGENTS.md 宣告）", check_count_reconciliation(hooks)),
         ("2. Hook ↔ dev-rule 覆蓋缺口", check_hook_devrule_gap(dev_rules, hooks)),
     ]
     if memory_available:
@@ -409,7 +406,7 @@ def render_report(
         sections += [
             (
                 "3-5. Feedback 相關檢查",
-                ["⚠️ memory 目錄不存在（CI 環境正常）— 重複 / cross-ref / staleness 檢查需在 maintainer 機器上跑。"],
+                ["⚠️ 沒有給 `--memory-dir` — 重複 / cross-ref / staleness 檢查已跳過。"],
             ),
         ]
 
@@ -451,7 +448,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--memory-dir",
         type=Path,
         default=None,
-        help="memory feedback 卡目錄（預設 ~/.claude/.../memory）",
+        help="memory feedback 卡目錄（user-local，無預設；不給就跳過 feedback 檢查）",
     )
     ap.add_argument(
         "--out",
@@ -466,11 +463,10 @@ def main(argv: Optional[list[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     # 顯式 --memory-dir typo 要報錯，而非靜默當「memory 不存在」(lens 8)。
-    # 預設路徑不存在 = CI / 非 maintainer 機器的正常情形 → graceful skip。
-    explicit_memory = args.memory_dir is not None
-    memory_dir = args.memory_dir if explicit_memory else DEFAULT_MEMORY
-    memory_available = memory_dir.is_dir()
-    if explicit_memory and not memory_available:
+    # 沒給 = 沒有 memory 可讀（CI、或不想稽核 feedback）→ graceful skip。
+    memory_dir = args.memory_dir
+    memory_available = memory_dir is not None and memory_dir.is_dir()
+    if memory_dir is not None and not memory_available:
         sys.stderr.write(
             f"error: --memory-dir 指定的路徑不存在：{memory_dir}（typo？）。\n"
         )
@@ -505,8 +501,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         sys.stderr.write(f"wrote drift report: {_display_path(out)}\n")
     if not memory_available:
         sys.stderr.write(
-            "note: memory 目錄不存在，feedback 檢查已跳過（CI 環境正常；"
-            "完整稽核請在 maintainer 機器上跑）。\n"
+            "note: 沒有給 --memory-dir，feedback 檢查已跳過"
+            "（完整稽核請帶 --memory-dir <目錄>）。\n"
         )
     return 0
 

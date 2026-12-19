@@ -6,7 +6,7 @@
 每個租戶的 `key_sources`），這支工具不讀登錄表、不自己推算。這一列是說明不是警告：樹裡沒寫
 某個預設啟用鍵是正常狀態，所以是 PASS；根層讀不了時說內建層已撤掉，判不了時是 WARN「not
 checked」。鍵數與值一律讀生成表（`tests/_builtin_layer.py`），不寫死。租戶 id 是 fixture 名
-（CLAUDE.md #9）。
+（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

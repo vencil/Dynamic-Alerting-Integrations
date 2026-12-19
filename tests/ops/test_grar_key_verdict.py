@@ -10,7 +10,7 @@
 - 產生器容器以 `key_verdict=False` 呼叫：它自己在子期限內判，不在 `gar.main`
   裡再判一次。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

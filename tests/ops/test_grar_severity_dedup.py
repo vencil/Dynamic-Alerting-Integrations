@@ -17,7 +17,7 @@
 #4535：這次讀取每次載入只跑一次，同一份結果也交給 custom alert 投遞檢查
 （`TenantTree.served_facts`），不再為它重讀整棵樹。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

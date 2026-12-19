@@ -8,7 +8,7 @@ package main
 // --validate` (and anything else reading the verdict) passed it. The verdict
 // now reports each as an unread error on the subtree file, reason
 // subtree_default_reserved_key, from the same set da-guard's check reads
-// (guard.SubtreeReservedReported). Tenant ids are fixture names (CLAUDE.md #9).
+// (guard.SubtreeReservedReported). Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"bytes"

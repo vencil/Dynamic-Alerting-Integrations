@@ -5,7 +5,7 @@
 不是單一檔案：profile 的 `<base>_critical` 對平台檔的 `<base>`、時段對另一層的
 預設值，這類跨檔倒置 check_threshold_unit_sanity 的 TIER-INVERSION 看不到。
 「嚴」的方向取自出貨告警的比較（`metric_observed_map.yaml` 的 `direction`）。
-租戶 id 是 fixture 名（CLAUDE.md #9）。
+租戶 id 是 fixture 名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

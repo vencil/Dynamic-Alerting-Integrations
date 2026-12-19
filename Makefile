@@ -240,12 +240,12 @@ inspect-tenant: ## AI Agent: 檢查 Tenant 健康 (使用: make inspect-tenant T
 
 .PHONY: git-lock
 git-lock: ## 診斷 .git lock 殘留（只列、不刪；加 ARGS="--clean" 另修壞掉的 HEAD）
-	@bash scripts/session-guards/git_check_lock.sh $(ARGS)
+	@bash scripts/ops/git_check_lock.sh $(ARGS)
 
 .PHONY: git-preflight
 git-preflight: ## Git 操作前自動降噪（關閉 VS Code Git + 列出 stale lock、修 HEAD）
-	@python3 scripts/session-guards/vscode_git_toggle.py off 2>/dev/null || true
-	@bash scripts/session-guards/git_check_lock.sh --clean 2>/dev/null || true
+	@python3 scripts/ops/vscode_git_toggle.py off 2>/dev/null || true
+	@bash scripts/ops/git_check_lock.sh --clean 2>/dev/null || true
 
 .PHONY: pr-preflight
 pr-preflight: ## PR 收尾前檢查
@@ -271,23 +271,12 @@ squash-merge: ## 合併 PR 的唯一路徑：組 squash 訊息、用 commit 規�
 
 .PHONY: session-cleanup
 session-cleanup: ## Session 結束或異常終止後的清理
-	@python3 scripts/session-guards/vscode_git_toggle.py on 2>/dev/null || true
-	@bash scripts/session-guards/git_check_lock.sh --clean 2>/dev/null || true
+	@python3 scripts/ops/vscode_git_toggle.py on 2>/dev/null || true
+	@bash scripts/ops/git_check_lock.sh --clean 2>/dev/null || true
 	@-pkill -f "[k]ubectl.*port-forward" 2>/dev/null; true
 	@rm -f _out.txt _err.txt 2>/dev/null || true
 	@echo "✅ Session cleanup 完成"
 
-.PHONY: agent-progress
-agent-progress: ## 長時 agent progress ledger 快照 + liveness 探針（協議見 vibe-subagent-review skill；用：make agent-progress SCOPE=dev/sec741 [N=10]）
-	@if [ -z "$(SCOPE)" ]; then echo "❌ SCOPE is required. e.g. make agent-progress SCOPE=dev/sec741"; exit 1; fi
-	@n='$(N)'; case "$$n" in ""|*[!0-9]*) [ -n "$$n" ] && echo "⚠️  N='$$n' 非數字，改用預設 10"; n=10;; esac; \
-	files=$$(find "$(SCOPE)" -name 'PROGRESS.jsonl' 2>/dev/null | sort); \
-	if [ -z "$$files" ]; then echo "⚠️  $(SCOPE) 下沒有 PROGRESS.jsonl（目錄不存在、agent 尚未寫入、或 spawn prompt 未內嵌 ledger 契約）"; exit 1; fi; \
-	for f in $$files; do \
-		echo "== $$f =="; tail -n "$$n" "$$f"; \
-		if [ -n "$$(find "$$f" -mmin +15 2>/dev/null)" ]; then echo "⚠️  LIVENESS: $$f 已 >15 分鐘未更新——agent 可能卡死/zombie，考慮介入"; fi; \
-		echo ""; \
-	done
 
 .PHONY: agent-adapters
 agent-adapters: ## 由 .agents/ 中性 SSOT 重生跨 AI 轉接檔（.claude/** + .cursor/skills/vibe-paths-* + .github/instructions/vibe-paths-* + AGENTS.md；改完 SSOT 必跑）
@@ -725,7 +714,7 @@ version-check: $(DA_READ_PREREQ) ## 檢查版號一致性 + 計數一致性 (CI 
 # 也沒設 DA_READ_BINARY 的乾淨樹上會以 exit 2 失敗（da-read was not found）；
 # 跟 version-check 一樣掛 $(DA_READ_PREREQ)，缺 da-read／da-crdecode 就先建。
 .PHONY: sync-counts
-sync-counts: $(DA_READ_PREREQ) ## 把 README／CLAUDE.md 等處的計數寫回與來源一致（只檢查用 make version-check；需要 da-read：DA_READ_BINARY，未設就建 .build/da-read）
+sync-counts: $(DA_READ_PREREQ) ## 把 README／AGENTS.md 等處的計數寫回與來源一致（只檢查用 make version-check；需要 da-read：DA_READ_BINARY，未設就建 .build/da-read）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/bump_docs.py --sync-counts
 
 .PHONY: pre-tag

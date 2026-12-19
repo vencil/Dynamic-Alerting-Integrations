@@ -125,7 +125,7 @@ def find_ledgers(scope):
     """Return every ROUNDS.jsonl at or under `scope`, sorted.
 
     `scope` may be the ledger file itself, or a directory containing one or
-    more (nested per-round scratch dirs are allowed, same as PROGRESS.jsonl).
+    more (nested per-round scratch dirs are allowed).
     """
     if os.path.isfile(scope):
         return [scope]

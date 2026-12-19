@@ -16,7 +16,7 @@ ConfigMap 路徑 render 成 `<field>_file: <root>/<secret>/<key>`、拿掉原欄
 合併、`{{tenant}}` 替換之後）。違反時該 receiver 不 render，是 `SkippedEntryWarning`：
 `--validate` 非 0、validate-config 的 routes 列 FAIL。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

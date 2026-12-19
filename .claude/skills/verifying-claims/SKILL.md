@@ -1,6 +1,6 @@
 ---
 name: verifying-claims
-description: Routes a claim the agent is about to make to the agent-rulebook rule that governs it. Use right before writing any of these — "tests pass / lint clean / fixed / CI green", "nothing covers X", "this change adds detection", any count or "N places across the repo", "fixed file:line" for a review finding, a new guard predicate, "this was reviewed", or when a fix round keeps producing new findings. Also use when deciding whether a green CI can be trusted or whether to relax a failing assertion. SKIP for design opinions (how something should be built may be asserted without evidence) and for questions that only read code.
+description: Routes a claim to its agent-rulebook rule. Use before writing "tests pass / lint clean / fixed / CI green", "nothing covers X", any count, "adds detection", "reviewed", "fixed file:line"; when designing a guard predicate, relaxing an assertion, or fix rounds keep finding issues. SKIP: opinions.
 ---
 <!-- 此檔為產生物，來源 .agents/skills/verifying-claims/SKILL.md —— 請改那份 SSOT，再跑 `make agent-adapters`；不要直接編輯這份複本。 -->
 
@@ -12,7 +12,7 @@ description: Routes a claim the agent is about to make to the agent-rulebook rul
 
 | 你正要做的事 | 走 | 最小動作 |
 |---|---|---|
-| 寫下「通過／乾淨／修好／綠了」 | CLAUDE.md 不可協商 #5 | 貼本輪跑過的指令與輸出；跑不了就寫一行 `[未驗] <宣稱>`＋擋住它的那件事 |
+| 寫下「通過／乾淨／修好／綠了」 | AGENTS.md 不可協商 `NN-evidence` | 貼本輪跑過的指令與輸出；跑不了就寫一行 `[未驗] <宣稱>`＋擋住它的那件事 |
 | 寫下一句關於現況的肯定句 | D-09 | 先 grep，附 `file:line`；設計意見可裸斷言 |
 | 寫下「沒有 X 涵蓋」 | D-03 | 搜能力面（不是症狀面），帶一個必響對照組 |
 | 主張「本次買到偵測力」 | D-02 | 還原整支改動、同情境重跑，差集才是收穫 |

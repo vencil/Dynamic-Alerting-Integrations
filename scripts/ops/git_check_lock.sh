@@ -6,16 +6,18 @@
 #       `.git/HEAD` 是否被 FUSE cache loss 填 NUL byte 截斷。
 #
 # 用法：
-#   bash scripts/session-guards/git_check_lock.sh             # 診斷
-#   bash scripts/session-guards/git_check_lock.sh --clean     # 診斷 + 修 HEAD（lock 只列、不刪）
-#   bash scripts/session-guards/git_check_lock.sh --check-head   # 只驗 HEAD (exit 2 if corrupt)
+#   bash scripts/ops/git_check_lock.sh             # 診斷
+#   bash scripts/ops/git_check_lock.sh --clean     # 診斷 + 修 HEAD（lock 只列、不刪）
+#   bash scripts/ops/git_check_lock.sh --check-head   # 只驗 HEAD (exit 2 if corrupt)
 #
 # 設計原則：
 #   - lock 一律只列、不刪（#2328）：崩潰的 git 留下的鎖與執行中的 git 持有的
 #     鎖長得一樣，而「有沒有活躍 git」量不準（Git Bash 沒有 pgrep）。
 #     與 #1919 對 win_git_escape.bat 的裁定一致。
-#   - lock 的位置問 git（--git-common-dir），不寫死 `<tree>/.git`：linked
-#     worktree 的 `.git` 是檔案。
+#   - lock 的位置問 git（--git-common-dir），HEAD 的位置問 git（--absolute-git-dir），
+#     都不寫死 `<tree>/.git`：linked worktree 的 `.git` 是檔案，HEAD 在
+#     `<common>/worktrees/<name>/`。HEAD 壞到 git 認不出 repo 時，退回讀 `.git`
+#     檔裡的 `gitdir:`。
 #   - 自身程序 + parent 不計入「活躍 git」（Makefile 呼叫時防誤判）
 #   - HEAD NUL-fill 自動偵測；`--clean` 模式下 auto-repair；嚴重時提示 Windows 側修法
 #
@@ -28,6 +30,38 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || echo ".")"
 CLEAN_MODE="${1:-}"
 
+# This tree's git dir: HEAD and logs/HEAD live here (per worktree).
+resolve_git_dir() {
+    local d line
+    if d="$(git rev-parse --absolute-git-dir 2>/dev/null)" && [ -n "$d" ]; then
+        echo "$d"
+        return
+    fi
+    # git refuses a repo whose HEAD is garbage — the very case we diagnose.
+    # A linked worktree's `.git` file still says where its git dir is.
+    if [ -f "$REPO_ROOT/.git" ]; then
+        IFS= read -r line < "$REPO_ROOT/.git" || true
+        line="${line%$'\r'}"  # a CRLF checkout leaves \r on the path
+        d="${line#gitdir: }"
+        case "$d" in /* | [A-Za-z]:*) ;; *) d="$REPO_ROOT/$d" ;; esac
+        echo "$d"
+        return
+    fi
+    echo "$REPO_ROOT/.git"
+}
+GIT_DIR_ABS="$(resolve_git_dir)"
+# Branch refs are shared by every worktree: they live in the common dir.
+GIT_COMMON_ABS="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+if [ -z "$GIT_COMMON_ABS" ]; then
+    if [ -f "$GIT_DIR_ABS/commondir" ]; then
+        IFS= read -r _common < "$GIT_DIR_ABS/commondir" || true
+        _common="${_common%$'\r'}"
+        case "$_common" in /*) GIT_COMMON_ABS="$_common" ;; *) GIT_COMMON_ABS="$GIT_DIR_ABS/$_common" ;; esac
+    else
+        GIT_COMMON_ABS="$GIT_DIR_ABS"
+    fi
+fi
+
 # ── HEAD sanity check ─────────────────────────────────────────────────
 # Trap #59 codify: FUSE write-cache loss 會把 .git/HEAD 尾端填 NUL bytes，
 # 讓 git rev-parse HEAD fatal。正常 HEAD ≈ 40-50 bytes 的 `ref: refs/heads/<name>\n`
@@ -35,7 +69,7 @@ CLEAN_MODE="${1:-}"
 #
 # 回傳：0 = sane, 2 = corrupt (可修), 3 = unrecoverable (建議 Windows 側手動)
 check_head_sanity() {
-    local head_path="$REPO_ROOT/.git/HEAD"
+    local head_path="$GIT_DIR_ABS/HEAD"
     local head_size head_first_line
 
     if [ ! -f "$head_path" ]; then
@@ -76,7 +110,7 @@ check_head_sanity() {
 # 嘗試從 git reflog / .git/logs/HEAD 取得最後一個有效分支名
 # 用於 HEAD NUL-fill 後自動 rewrite clean HEAD
 recover_head_branch() {
-    local logs_head="$REPO_ROOT/.git/logs/HEAD"
+    local logs_head="$GIT_DIR_ABS/logs/HEAD"
     if [ -f "$logs_head" ]; then
         # reflog 最後一行 format: <old> <new> <author> <ts> <tz> <action>
         # 末段 action 常含 `checkout: moving from <old> to <new>`，從中抽 <new>
@@ -89,7 +123,7 @@ recover_head_branch() {
     fi
     # fallback: FETCH_HEAD / ORIG_HEAD 都沒 branch 名。試 .git/refs/heads 列出，
     # 若只有一個分支則假設是當前
-    local heads_dir="$REPO_ROOT/.git/refs/heads"
+    local heads_dir="$GIT_COMMON_ABS/refs/heads"
     if [ -d "$heads_dir" ]; then
         local only_branch
         only_branch=$(find "$heads_dir" -type f -printf '%P\n' 2>/dev/null)
@@ -102,7 +136,7 @@ recover_head_branch() {
 }
 
 repair_head_if_corrupt() {
-    local head_path="$REPO_ROOT/.git/HEAD"
+    local head_path="$GIT_DIR_ABS/HEAD"
     local branch
     if branch=$(recover_head_branch); then
         echo "  🛠  嘗試 rewrite .git/HEAD → ref: refs/heads/$branch"

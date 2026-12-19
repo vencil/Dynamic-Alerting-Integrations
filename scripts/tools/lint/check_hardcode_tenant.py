@@ -87,7 +87,7 @@ _DEFAULT_SCAN_ROOTS = (
 _DEFAULT_SCAN_EXTS = (".go", ".py", ".yaml", ".yml", ".tpl")
 # Path segments (matched as POSIX directory names) that mark a file as
 # test / fixture / example and should be skipped even under default
-# scan. CLAUDE.md non-negotiable #9 names `_DEFAULT_SCAN_ROOTS` minus
+# scan. AGENTS.md non-negotiable NN-tenant-agnostic names `_DEFAULT_SCAN_ROOTS` minus
 # these exclusions as the path scope, so test data is out of scope.
 _PATH_SKIP_DIR_SEGMENTS = frozenset(
     {"tests", "testdata", "examples", "fixtures"}

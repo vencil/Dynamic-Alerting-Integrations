@@ -1,7 +1,7 @@
 package main
 
 // servedDay, the whole-day served reading the key verdict judges on.
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"reflect"
