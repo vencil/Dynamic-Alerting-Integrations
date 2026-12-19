@@ -732,14 +732,10 @@ func main() {
 	// P4b §5b) so the route-manifest test can enumerate every write-method
 	// route against the org-gate manifest. Behavior-identical extraction.
 	r := buildRouter(routerDeps{
-		Deps:   deps,
-		RBAC:   rbacMgr,
-		Events: handler.EventStream(deps, eventHub), // #3123: filtered per subscriber
-		Identity: rbac.HeaderResolver{
-			EmailHeader:  proxyIdentity.EmailHeader,
-			GroupsHeader: proxyIdentity.GroupsHeader,
-			ClaimHeaders: claimHeaders,
-		},
+		Deps:            deps,
+		RBAC:            rbacMgr,
+		Events:          handler.EventStream(deps, eventHub), // #3123: filtered per subscriber
+		Identity:        rbac.HeaderResolver{Identity: proxyIdentity},
 		DevBypass:       *devBypassAuth,
 		DevBypassEmail:  *devBypassEmail,
 		DevBypassGroups: *devBypassGroups,

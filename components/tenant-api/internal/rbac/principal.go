@@ -111,15 +111,12 @@ var ScopeDeniedAxes = [...]string{
 // (--oauth2-proxy-config, read by proxyconfig.Load). An empty EmailHeader or
 // GroupsHeader reads the conventional X-Forwarded-Email / X-Forwarded-Groups;
 // tenant-api itself always fills both from the file.
+//
+// ClaimHeaders maps a claim key to the header carrying its value (claim name →
+// headerName), as the config file injects it. nil means no claim axes are
+// declared and Claims stays nil.
 type HeaderResolver struct {
-	// EmailHeader carries the session's email claim.
-	EmailHeader string
-	// GroupsHeader carries the session's groups claim, comma-joined.
-	GroupsHeader string
-	// ClaimHeaders maps a claim key to the header carrying its value
-	// (claim name → headerName), as the config file injects it. nil means no
-	// claim axes are declared and Claims stays nil.
-	ClaimHeaders map[string]string
+	proxyconfig.Identity
 }
 
 func (h HeaderResolver) emailHeader() string {

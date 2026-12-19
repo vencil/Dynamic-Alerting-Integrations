@@ -15,6 +15,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/proxyconfig"
 )
 
 // HeaderResolver must produce a principal byte-equivalent to the pre-seam
@@ -97,10 +99,10 @@ func TestHeaderResolver_ClaimHeaders_LoadsConfiguredClaims(t *testing.T) {
 	req.Header.Set("X-Auth-Request-Org", "  org-alpha  ") // trimmed on load
 	req.Header.Set("X-Auth-Request-Region", "region-east")
 
-	h := HeaderResolver{ClaimHeaders: map[string]string{
+	h := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: map[string]string{
 		"org":    "X-Auth-Request-Org",
 		"region": "X-Auth-Request-Region",
-	}}
+	}}}
 	p, err := h.Resolve(req)
 	if err != nil {
 		t.Fatalf("Resolve returned error: %v", err)
@@ -119,7 +121,7 @@ func TestHeaderResolver_ClaimHeaders_ValueNotCommaSplit(t *testing.T) {
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Auth-Request-Org", "org-alpha,org-beta")
 
-	h := HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}
+	h := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}}
 	p, err := h.Resolve(req)
 	if err != nil {
 		t.Fatalf("Resolve returned error: %v", err)
@@ -144,7 +146,7 @@ func TestHeaderResolver_ClaimHeaders_AbsentOrEmptyHeaderYieldsNoKey(t *testing.T
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Auth-Request-Org", "org-alpha")
 	req.Header.Set("X-Auth-Request-Region", "   ") // whitespace-only = empty
-	p, err := HeaderResolver{ClaimHeaders: cfg}.Resolve(req)
+	p, err := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: cfg}}.Resolve(req)
 	if err != nil {
 		t.Fatalf("Resolve returned error: %v", err)
 	}
@@ -158,7 +160,7 @@ func TestHeaderResolver_ClaimHeaders_AbsentOrEmptyHeaderYieldsNoKey(t *testing.T
 	// Zero hits → Claims must be nil, not an empty map.
 	reqNone := httptest.NewRequest("GET", "/test", nil)
 	reqNone.Header.Set("X-Forwarded-Email", "op@example.com")
-	pNone, err := HeaderResolver{ClaimHeaders: cfg}.Resolve(reqNone)
+	pNone, err := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: cfg}}.Resolve(reqNone)
 	if err != nil {
 		t.Fatalf("Resolve returned error: %v", err)
 	}
@@ -177,7 +179,7 @@ func TestHeaderResolver_ClaimHeaders_UndeclaredHeaderNotCopied(t *testing.T) {
 	req.Header.Set("X-Auth-Request-Org", "org-alpha")
 	req.Header.Set("X-Auth-Request-Evil", "smuggled-value") // NOT declared
 
-	h := HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}
+	h := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}}
 	p, err := h.Resolve(req)
 	if err != nil {
 		t.Fatalf("Resolve returned error: %v", err)
@@ -206,10 +208,10 @@ func TestHeaderResolver_ClaimHeaders_MultiValueRefused(t *testing.T) {
 	req.Header.Add("X-Auth-Request-Org", "legit-org")
 	req.Header.Set("X-Auth-Request-Region", "region-east") // single line — loads
 
-	h := HeaderResolver{ClaimHeaders: map[string]string{
+	h := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: map[string]string{
 		"org":    "X-Auth-Request-Org",
 		"region": "X-Auth-Request-Region",
-	}}
+	}}}
 	p, err := h.Resolve(req)
 	if err != nil {
 		t.Fatalf("Resolve returned error: %v", err)
@@ -256,7 +258,7 @@ func TestHeaderResolver_ZeroConfig_ClaimsNilAndPrincipalUnchanged(t *testing.T) 
 // claim. Each row puts the attacker's line first.
 func TestHeaderResolver_IdentityHeaderGivenTwiceLoadsNothing(t *testing.T) {
 	t.Parallel()
-	h := HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}
+	h := HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}}
 	cases := []struct {
 		name       string
 		email      []string

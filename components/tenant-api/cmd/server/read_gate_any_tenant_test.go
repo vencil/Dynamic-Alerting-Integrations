@@ -30,6 +30,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/platform"
+	"github.com/vencil/tenant-api/internal/proxyconfig"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
@@ -177,7 +178,7 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	router := buildRouter(routerDeps{
 		Deps:            deps,
 		RBAC:            mgr,
-		Identity:        rbac.HeaderResolver{ClaimHeaders: claims},
+		Identity:        rbac.HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: claims}},
 		Events:          handler.EventStream(deps, hub),
 		RateLimit:       rateLimit,
 		RequestTimeout:  over.RequestTimeout,
@@ -631,7 +632,7 @@ func TestAnyTenantGate_StarGateRefusedScopedCallers(t *testing.T) {
 		req.Header.Set("X-Forwarded-Email", c.email())
 		req.Header.Set("X-Forwarded-Groups", c.group)
 		star, anyT := httptest.NewRecorder(), httptest.NewRecorder()
-		res := rbac.HeaderResolver{ClaimHeaders: claims}
+		res := rbac.HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: claims}}
 		rbac.ResolveIdentity(res)(mgr.Middleware(rbac.PermRead, nil)(ok)).ServeHTTP(star, req)
 		rbac.ResolveIdentity(res)(mgr.MiddlewareAnyTenant(rbac.PermRead)(ok)).ServeHTTP(anyT, req)
 		if star.Code != http.StatusForbidden || anyT.Code != http.StatusOK {

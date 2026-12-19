@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/proxyconfig"
 	"github.com/vencil/tenant-api/internal/testutil"
 )
 
@@ -219,7 +220,7 @@ func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 		gotPrincipal = RequestPrincipal(r)
 		w.WriteHeader(http.StatusOK)
 	})
-	mw := ResolveIdentity(HeaderResolver{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}})(m.Middleware(PermRead, nil)(inner))
+	mw := ResolveIdentity(HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: map[string]string{"org": "X-Auth-Request-Org"}}})(m.Middleware(PermRead, nil)(inner))
 
 	req := httptest.NewRequest("GET", "/test", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -296,7 +297,7 @@ func TestMiddleware_MatchRule_EndToEnd(t *testing.T) {
 		t.Fatalf("NewManager: %v", err)
 	}
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
-	mw := ResolveIdentity(HeaderResolver{ClaimHeaders: claims})(m.Middleware(PermWrite, func(*http.Request) string { return "any-tenant" })(inner))
+	mw := ResolveIdentity(HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: claims}})(m.Middleware(PermWrite, func(*http.Request) string { return "any-tenant" })(inner))
 
 	serve := func(orgHeader string) int {
 		req := httptest.NewRequest("PUT", "/api/v1/tenants/any-tenant", nil)
