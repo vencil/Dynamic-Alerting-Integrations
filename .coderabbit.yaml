@@ -35,7 +35,7 @@ reviews:
   #  寫下時就沒量過，多半帶「唯一／每個／一律／完全」這類絕對語氣（#2522、#2527）。
   #  三個 path 共用同一段指示（YAML anchor），改一處即可。
   #  ⚠ CodeRabbit 讀的是 base branch 的本檔：改這裡的 PR 自己吃不到新指示，合併後才生效。
-  #  ⚠ 同一段指示也抄在 `.gemini/styleguide.md` 的「文件」一節（Gemini 備援審查用）；改一邊要同步另一邊。
+  #  同一段指示也在 `.gemini/styleguide.md` 的「文件」一節（Gemini 備援審查用），兩份的一致由 tests/dx/test_review_bot_instructions.py 守。
   path_instructions:
     - path: "docs/**/*.md"
       instructions: &docs_claims |
