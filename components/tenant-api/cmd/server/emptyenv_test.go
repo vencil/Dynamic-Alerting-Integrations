@@ -131,10 +131,14 @@ func TestServerRefusesEmptyValuesAtStartup(t *testing.T) {
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerRefusesEmptyValuesAtStartup$")
 			env := []string{"EMPTYENV_CRASHER=1", "EMPTYENV_ARGS=" + tc.args}
 			for _, kv := range os.Environ() {
-				// The child must see only the variable under test.
-				if !strings.HasPrefix(kv, "TA_") {
-					env = append(env, kv)
+				// The child must see only the variable under test: drop every
+				// TA_* (a stray one stops the start, env_check.go) and every
+				// setting the table reads (TENANT_API_GIT_TIMEOUT, GIT_COMMITTER_*).
+				name, _, _ := strings.Cut(kv, "=")
+				if _, isSetting := settingIndex[name]; isSetting || strings.HasPrefix(name, "TA_") {
+					continue
 				}
+				env = append(env, kv)
 			}
 			cmd.Env = append(env, tc.env...)
 			out, err := cmd.CombinedOutput()

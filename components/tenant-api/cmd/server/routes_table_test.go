@@ -31,6 +31,9 @@ func TestCheckAPIRoute(t *testing.T) {
 		"not a declaration":    {func(r *apiRoute) { r.Params = append(id, handler.SecurityHeaders) }, "declares no path parameter"},
 		"gate first reads id":  {func(r *apiRoute) { r.GateFirst = true }, "GateFirst"},
 		"audit not first":      {func(r *apiRoute) { r.Gate = gateAudit }, "must run first"},
+		"tenant gate without {id}": {func(r *apiRoute) {
+			r.Mount, r.Params = "/example/{tenant}", []func(http.Handler) http.Handler{handler.AcceptPathParam("tenant", handler.TenantRead)}
+		}, "declares no {id}"},
 	} {
 		rt := ok
 		tc.edit(&rt)

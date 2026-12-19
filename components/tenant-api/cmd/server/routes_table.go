@@ -41,13 +41,16 @@ import (
 //     first layer: an org-scoped "*" rule passes it and is refused by the
 //     handler bar.
 //
-// Every gate denies everything when _rbac.yaml has no rules (ADR-027 §7).
+// Every gate that checks a permission denies everything when _rbac.yaml has
+// no rules (ADR-027 §7); gateAuthenticated checks none, so /me still answers
+// a signed-in caller (with no grants).
 type gate int
 
 const (
 	_ gate = iota // not a gate: a row without Gate is refused
 
-	// gateAuthenticated admits any signed-in caller (MiddlewareAuthenticated).
+	// gateAuthenticated admits any signed-in caller (MiddlewareAuthenticated):
+	// no rule has to match, even with an _rbac.yaml that has none.
 	gateAuthenticated
 	// gateAnyTenantRead / gateAnyTenantWrite: the permission on some tenant.
 	gateAnyTenantRead
@@ -56,7 +59,9 @@ const (
 	gatePlatformRead
 	gatePlatformWrite
 	// gateTenantRead / gateTenantWrite: the permission on the tenant the
-	// path's {id} names (Middleware(perm, handler.PathID)), org-aware.
+	// path's {id} names (Middleware(perm, handler.PathID)). Only the read gate
+	// checks the tenant's org (AllowedInOrgRead); the write gate is org-blind,
+	// and a write handler must bar on the org itself (rbac.RequireOrgWrite).
 	gateTenantRead
 	gateTenantWrite
 	// gateAudit is gatePlatformRead, then the /audit bar (handler.AuditBar):
@@ -303,6 +308,9 @@ func checkAPIRoute(rt apiRoute) error {
 	sort.Strings(bad)
 	if len(bad) > 0 {
 		return fmt.Errorf("%s: %v", key, bad)
+	}
+	if rt.Gate.readsPath() && declared["id"] != 1 {
+		return fmt.Errorf("%s: the gate reads {id} (handler.PathID), but the path declares no {id}", key)
 	}
 	if rt.GateFirst && rt.Gate.readsPath() {
 		return fmt.Errorf("%s: GateFirst with a gate that reads {id} before it is checked", key)
