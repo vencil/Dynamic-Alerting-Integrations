@@ -45,11 +45,15 @@ groups:
       # ImagePullFailure's reason matcher is inlined from the shipped alert-level
       # filter (tenant:container_waiting_reason:count{reason=...}) — fire/no-fire
       # equivalent; declared in divergence-ledger.yaml `inlined_matchers`.
-      # Both shipped arms: CrashLoopBackOff now, or >=3 restarts in 1h with one in
-      # the last 20m. The counter-reset guard and keep_firing_for are not
+      # Both shipped arms: CrashLoopBackOff now, or >=3 restarts within an hour,
+      # held for an hour, with one in the last 20m. The shipped hold reads a
+      # burst record; here it is the live count OR a subquery over the same 1m
+      # step as the shipped 60s group (the live term keeps the subquery's step
+      # alignment from delaying the first fire, which Prometheus reading a
+      # same-group record does not). The counter-reset guard and keep_firing_for are not
       # reproduced — declared in divergence-ledger.yaml.
       - alert: ContainerCrashLoop
-        expr: kube_pod_container_status_waiting_reason{namespace=~"db-.+", reason="CrashLoopBackOff"} > 0 or (max_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) - min_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) >= 3 and changes(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[20m]) > 0)
+        expr: kube_pod_container_status_waiting_reason{namespace=~"db-.+", reason="CrashLoopBackOff"} > 0 or ((max_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) - min_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) >= 3 or max_over_time((max_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) - min_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) >= 3)[1h:1m])) and changes(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[20m]) > 0)
         for: 30s
         labels: {severity: critical}
       - alert: ContainerImagePullFailure
