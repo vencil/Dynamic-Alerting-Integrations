@@ -1,6 +1,6 @@
 # AGENTS.md — 跨 AI agent 的專案指引（共通背景正本）
 
-> 本檔是 [AGENTS.md 開放標準](https://agents.md/)（Linux Foundation AAIF）的實作。各家 agent 是否預設讀它不一樣（例如 Gemini CLI 預設只讀 `GEMINI.md`，要在 `settings.json` 設 `context.fileName` 才讀本檔），逐家依官方文件的讀檔規則與設定見 [`review-bots.md` §8](docs/internal/review-bots.md#8-各家-agent-讀哪個指示檔)。
+> 本檔是 [AGENTS.md 開放標準](https://agents.md/)（Linux Foundation AAIF）的實作。各家 agent 是否預設讀它不一樣（例如 Gemini CLI 預設只讀 `GEMINI.md`，本 repo 由 [`.gemini/settings.json`](.gemini/settings.json) 的 `context.fileName` 讓它讀本檔），逐家依官方文件的讀檔規則與設定見 [`review-bots.md` §8](docs/internal/review-bots.md#8-各家-agent-讀哪個指示檔)。
 >
 > **本檔是所有 agent 共通背景的正本**：不可協商項、路由表、常用指令、品質閘門、專案概覽、開發環境都只寫在這裡。Claude Code 在 repo 有 `CLAUDE.md` 時**不會**自動讀本檔、沒有時才讀，所以 [`CLAUDE.md`](CLAUDE.md) 以一行 `@AGENTS.md` 匯入本檔，自己只留 Claude Code 專屬的接線（session 起手的 hook 檢查、skill 載入與仲裁）。
 >
