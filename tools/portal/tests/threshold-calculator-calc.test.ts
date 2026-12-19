@@ -18,6 +18,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { criticalBases } from './helpers/critical-bases';
 import {
   METRIC_PROFILES,
   PERCENTILES,
@@ -229,8 +230,9 @@ describe('suggestThreshold — structural invariant across all real profiles', (
  * writes must be one the platform reads. Base keys: platform-data.json's
  * rule-pack defaults plus declaredKeys (what the portal already ships).
  * `<key>_critical`: platform-data carries no critical tier, so it is read
- * from rule-packs/threshold-registry.yaml (the threshold contract SoT), whose
- * critical keys carry `critical_of: <base>`.
+ * from rule-packs/threshold-registry.yaml (the threshold contract SoT): a
+ * `<base>_critical` key in its base's pack (the rule the reader derives
+ * `critical_of` by; the file does not carry it).
  */
 describe('METRIC_PROFILES — only real threshold keys', () => {
   const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -241,7 +243,7 @@ describe('METRIC_PROFILES — only real threshold keys', () => {
     ...Object.values(pd.declaredKeys as Record<string, Array<{ key: string }>>).flat().map((r) => r.key),
   ]);
   const registry = readFileSync(resolve(repo, 'rule-packs/threshold-registry.yaml'), 'utf8');
-  const criticalOf = new Set([...registry.matchAll(/^ {4}critical_of: ([a-z0-9_]+)$/gm)].map((m) => m[1]));
+  const criticalOf = criticalBases(registry);
 
   it('readers found the data', () => {
     expect(baseKeys.size).toBeGreaterThan(20);

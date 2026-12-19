@@ -22,7 +22,8 @@ diagnosed (18 dead keys from four hand-copied surfaces drifting):
   2. SELF-CONSISTENCY: the registry must be a fixed point of projecting it to
      the RULE_PACKS shape and extracting it again (``_registry_lib.
      fixed_point_problems``) — so the authored file still obeys every rule
-     the extraction enforces: ``critical_of`` exactly where it derives,
+     the extraction enforces (``critical_of`` is not written in the file:
+     ``_registry_lib.load_registry`` derives it and refuses an authored one),
      every ``_registry_lib.arming_problems`` rule (D-A A1), a ``metric_class`` on every
      key, no key in two tiers or two packs, aliases onto live keys only.
   3. SURFACE FRESHNESS: each generated block in every surface, and the
@@ -36,6 +37,15 @@ diagnosed (18 dead keys from four hand-copied surfaces drifting):
      names. Dimensional
      tokens (``key{...}``) are exempt. This kills the "header-only claim"
      class where prose advertises keys that exist nowhere.
+  5. PACK CATALOG: ``rule-packs/pack-catalog.yaml`` (each shipped pack's
+     label, category, exporter short name, required / default_on, suggests;
+     read through ``scripts/tools/_lib_pack_catalog.py``) validates against
+     ``docs/schemas/pack-catalog.schema.json`` and its own cross-entry rules,
+     its packs are exactly the shipped rule-pack files less the compiled ones
+     (``_lib_consumer_read.COMPILED_PACKS``), every registry pack is one of
+     them and every platform pack (``PLATFORM_PACKS``) is ``required``. The
+     RULE_PACKS module takes each registry pack's display and default_on
+     from it, so a catalog change is also a stale module until ``--regen``.
 
 ``--regen`` changes two conf.d files (the dev template and the try-local
 seed ``_defaults.yaml``), so it follows ADR-036 §2: only Go writes conf.d.
@@ -79,6 +89,11 @@ from _lib_i18n import i18n_text  # noqa: E402
 from _lib_io import safe_label  # noqa: E402
 from _lib_parse_tree import ParseTreeError as _ParseTreeError  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3471: which files are rule packs)
+import _lib_pack_catalog  # noqa: E402  (the pack catalog: its reader and own rules)
+import yaml  # noqa: E402  (a catalog YAML cannot parse: reported, not a crash)
+
+#: The pack catalog's shape contract.
+PACK_CATALOG_SCHEMA = os.path.join(PROJECT_ROOT, "docs", "schemas", "pack-catalog.schema.json")
 
 _REGEN_HINT = (
     "fix: edit rule-packs/threshold-registry.yaml (the SoT since D-A PR-3), "
@@ -156,6 +171,56 @@ def check_builtin_digest_announced(
             "CHANGELOG.md naming it counts too)")
 
 
+def pack_catalog_problems(
+    doc: dict,
+    catalog_path: str | None = None,
+    rule_packs_dir: str | None = None,
+    schema_path: str | None = None,
+) -> list[str]:
+    """What is wrong with the pack catalog at *catalog_path* (default: the
+    repo's) next to the registry *doc* and the rule packs in
+    *rule_packs_dir* (default: the repo's): its schema, its own rules
+    (``_lib_pack_catalog.parse_pack_catalog``) and its pack set. Empty ==
+    holds."""
+    path = catalog_path or os.path.join(PROJECT_ROOT, *_lib_pack_catalog.SHIPS_WITH[0].split("/"))
+    if not os.path.isfile(path):
+        return [f"pack-catalog: {path} does not exist"]
+    try:
+        raw = _lib_pack_catalog.read_pack_catalog(path)
+    except Exception as exc:  # noqa: BLE001 — unparseable YAML is a violation
+        return [f"pack-catalog: {path} unparseable: {exc}"]
+    # The registry's validator is schema-agnostic past its default path.
+    problems = [f"pack-catalog: {msg}" for msg in
+                registry_lib.validate_registry(raw, schema_path or PACK_CATALOG_SCHEMA)]
+    try:
+        catalog = _lib_pack_catalog.parse_pack_catalog(raw, source=path)
+    except ValueError as exc:
+        return problems + [f"pack-catalog: {exc}"]
+    packs = catalog["packs"]
+    shipped = {_lib_consumer_read.RULE_PACKS.member(f)
+               for f in _lib_consumer_read.rule_pack_files(rule_packs_dir or os.path.join(
+                   PROJECT_ROOT, _lib_consumer_read.RULE_PACKS.directory))}
+    shipped -= _lib_consumer_read.COMPILED_PACKS
+    for name in sorted(shipped - set(packs)):
+        problems.append(f"pack-catalog: the rule pack {name!r} ships but has no "
+                        "entry in the catalog")
+    for name in sorted(set(packs) - shipped):
+        try:
+            expected = _lib_consumer_read.RULE_PACKS.file_name(name)
+        except ValueError:  # a name no file can carry (the schema names it too)
+            expected = "no rule-pack file name can carry it"
+        problems.append(f"pack-catalog: {name!r} has an entry but no shipped rule "
+                        f"pack file ({expected})")
+    for name in sorted(set(doc.get("packs") or {}) - set(packs)):
+        problems.append(f"pack-catalog: the threshold registry's pack {name!r} "
+                        "is not in the catalog")
+    for name in sorted(_lib_consumer_read.PLATFORM_PACKS):
+        if not packs.get(name, {}).get("required"):
+            problems.append(f"pack-catalog: the platform pack {name!r} must be "
+                            "`required: true`")
+    return problems
+
+
 def run_check(
     registry_path: str | None = None,
     schema_path: str | None = None,
@@ -164,6 +229,7 @@ def run_check(
     prose_files: list[str] | None = None,
     extra_allowed: set[str] | None = None,
     changelog_paths: tuple[str, str] | None = None,
+    catalog_path: str | None = None,
 ) -> dict[str, list[str]]:
     """Return {errors}. Inputs default to the real artifacts; hermetic tests
     inject synthetic docs/packs/paths to exercise each branch.
@@ -177,6 +243,8 @@ def run_check(
     - ``changelog_paths``: (fragments dir, CHANGELOG path) the built-in
       table's digest must be announced in (defaults to changelog.d/ and
       CHANGELOG.md).
+    - ``catalog_path``: the pack catalog (defaults to
+      rule-packs/pack-catalog.yaml).
     """
     errors: list[str] = []
 
@@ -221,9 +289,15 @@ def run_check(
         if msg:
             errors.append(f"stale-surface: {msg}")
 
-    # 3b. the generated RULE_PACKS module (scaffold_tenant's threshold half).
+    # 3b. the generated RULE_PACKS module (scaffold_tenant's threshold half,
+    #     display / default_on from the pack catalog).
     module_path = (surface_paths or {}).get(registry_lib.RULE_PACKS_MODULE_ID)
-    msg = registry_lib.check_rule_packs_module(doc, module_path)
+    try:
+        catalog = (_lib_pack_catalog.load_pack_catalog(catalog_path)
+                   if catalog_path else None)  # the one step 5 judges
+        msg = registry_lib.check_rule_packs_module(doc, module_path, catalog)
+    except (ValueError, OSError, yaml.YAMLError) as exc:  # a broken catalog: named in step 5 too
+        msg = f"the RULE_PACKS module cannot be rendered: {exc}"
     if msg:
         errors.append(f"stale-surface: {msg}")
 
@@ -308,6 +382,9 @@ def run_check(
                     "derived _critical / state "
                     "filter) — fix the prose or wire the key"
                 )
+
+    # 5. the pack catalog: schema, own rules, pack set.
+    errors.extend(pack_catalog_problems(doc, catalog_path))
 
     return {"errors": errors}
 

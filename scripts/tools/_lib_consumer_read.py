@@ -2363,7 +2363,8 @@ class RuleSource(NamedTuple):
 #: repo lints all choose rule packs through it — no caller lists `--exclude`
 #: patterns for it, and no second glob exists.
 RULE_PACKS = RuleSource(
-    "rule-packs", ("rule-pack-*.yaml", "rule-pack-*.yml"), ("threshold-registry.yaml",))
+    "rule-packs", ("rule-pack-*.yaml", "rule-pack-*.yml"),
+    ("pack-catalog.yaml", "threshold-registry.yaml"))
 #: ⛔ The PLATFORM packs (#1595 D1a): the rule packs whose alerts watch the
 #: platform itself — every alert but the heartbeat carries the RESERVED
 #: ``alert_source: platform`` (every tenant pack alert ``alert_source: tenant``,
