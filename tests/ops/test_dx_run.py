@@ -431,3 +431,104 @@ class TestDepDoctor:
             with patch("subprocess.run",
                        side_effect=AssertionError("must not exec")):
                 assert mod._run_dep_doctor("c", "/ws") == 0
+
+
+# ── devcontainer.json is the one source of the name and the folder (#5021 PR-4)
+
+
+def test_settings_come_from_devcontainer_json():
+    mod = _load()
+    name, ws = mod.devcontainer_settings()
+    assert (name, ws) == ("vibe-dev-container", "/workspaces/vibe-k8s-lab")
+
+
+def test_workspace_mount_targets_the_workspace_folder():
+    """Without workspaceMount the folder is /workspaces/<host clone name>, so
+    `workspaceFolder` would name a path that only exists on some machines."""
+    mod = _load()
+    _name, ws = mod.devcontainer_settings()  # also puts the lint dir on sys.path
+    import check_devcontainer_dep_parity as parity  # noqa: PLC0415
+    data = parity.load_devcontainer(mod.DEVCONTAINER_JSON)
+    mount = dict(kv.split("=", 1) for kv in data["workspaceMount"].split(","))
+    assert mount.get("target") == ws, (mount, ws)
+
+
+@pytest.mark.parametrize("text,match", [
+    ('{"runArgs": ["--privileged"], "workspaceFolder": "/w"}', "--name"),
+    ('{"runArgs": ["--name", "a", "--name", "b"], "workspaceFolder": "/w"}', "--name"),
+    ('{"runArgs": ["--name", "a"]}', "workspaceFolder"),
+    ('{"runArgs": ["--name", "a"], "workspaceFolder": "w"}', "workspaceFolder"),
+    ("not json", "cannot parse"),
+])
+def test_settings_fail_closed(tmp_path, text, match):
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text(text, encoding="utf-8")
+    with pytest.raises(mod.DevcontainerError, match=match):
+        mod.devcontainer_settings(p)
+
+
+def test_env_overrides_devcontainer(monkeypatch):
+    mod = _load()
+    monkeypatch.setenv("DX_CONTAINER", "other")
+    monkeypatch.setenv("DX_WORKSPACE", "/elsewhere")
+    assert (mod._container(), mod._workspace()) == ("other", "/elsewhere")
+
+
+#: Files that may spell the literals, each with why. Everything else under
+#: _LITERAL_SCOPE reads devcontainer.json (through dx_run.py) instead.
+_LITERAL_ALLOWED = {
+    ".devcontainer/devcontainer.json": "the source",
+    "scripts/tools/lint/check_repo_name.py":
+        "exempts the container path from the wrong-repo-name lint (a path shape, not a use)",
+    "scripts/session-guards/preflight_bash.py":
+        "recognises a `sed -i` target on the container mount by its path shape (#5022 owns it)",
+}
+_LITERAL_SCOPE = ("scripts/", "components/", ".github/", ".devcontainer/", "try-local/", "helm/")
+
+
+def literal_restatements(files: dict[str, str]) -> list[str]:
+    """`path:line` for every copy of the name or folder outside the allowlist. PURE."""
+    mod = _load()
+    name, ws = mod.devcontainer_settings()
+    out = []
+    for rel, text in sorted(files.items()):
+        if rel in _LITERAL_ALLOWED or rel.endswith(".md"):
+            continue
+        if not (rel == "Makefile" or rel.endswith(".mk") or rel.startswith(_LITERAL_SCOPE)):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if ws in line or name in line:
+                out.append(f"{rel}:{n}: {line.strip()}")
+    return out
+
+
+def test_no_copy_of_the_container_name_or_workspace_folder():
+    """The literals used to live in dx_run.py's defaults, the Makefile's
+    contract-test and comments that had drifted from both. Docs (*.md) and
+    tests may show them; code reads devcontainer.json."""
+    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=_REPO_ROOT, capture_output=True,
+                             check=True, timeout=60).stdout.decode().split("\0")
+    files = {}
+    for rel in filter(None, tracked):
+        p = _REPO_ROOT / rel
+        if p.is_file() and not p.is_symlink():
+            try:
+                files[rel] = p.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+    assert "Makefile" in files and "scripts/ops/dx_run.py" in files, "population empty"
+    found = literal_restatements(files)
+    assert not found, ("the dev container's name / workspace folder restated — read "
+                       "them through scripts/ops/dx_run.py (devcontainer.json):\n  "
+                       + "\n  ".join(found))
+    stale = [rel for rel in _LITERAL_ALLOWED if rel not in files]
+    assert not stale, f"allowlist names files that are gone: {stale}"
+
+
+def test_literal_guard_sees_a_planted_copy():
+    planted = {"Makefile": "x:\n\tdocker exec vibe-dev-container true\n",
+               "scripts/ops/a.sh": "cd /workspaces/vibe-k8s-lab\n",
+               "docs/a.md": "cd /workspaces/vibe-k8s-lab\n",
+               "tests/a.py": "'vibe-dev-container'\n"}
+    assert [f.split(":")[0] for f in literal_restatements(planted)] == ["Makefile", "scripts/ops/a.sh"]

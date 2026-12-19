@@ -1632,7 +1632,9 @@ def test_every_repo_caller_that_writes_names_its_out():
     # writing caller that forgets it fails here rather than at rc=2 in someone's
     # terminal.
     # Each file: the shipped pack's caller(s) + the runtime canary's (#3679).
-    expected = {"Makefile": 4, ".pre-commit-config.yaml": 2, ".github/workflows/ci.yml": 2}
+    # The Makefile's two `*-check` targets run the pre-commit hooks since #5021
+    # PR-4 (tests/ops/test_makefile_hook_targets.py), so only its writers call it.
+    expected = {"Makefile": 2, ".pre-commit-config.yaml": 2, ".github/workflows/ci.yml": 2}
     for rel, n in expected.items():
         calls = _tool_invocations(rel)
         # ⛔ EQUALITY, NOT A FLOOR. The floor this replaces was `total >= 3` while the

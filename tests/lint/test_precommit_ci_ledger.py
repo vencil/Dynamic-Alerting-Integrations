@@ -55,7 +55,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from _ci_lint_wiring import _logical_shell_lines
+from _ci_lint_wiring import _logical_shell_lines, expand_lint_runner
 from _pysource import parse_py
 from _tree import REPO_ROOT, repo_files
 
@@ -259,7 +259,9 @@ def ledger_violations(config: Mapping, workflows: Mapping[str, object],
 def _real_workflows() -> dict[str, object]:
     files = [p for p in repo_files(".yml", ".yaml")
              if p.parent.relative_to(REPO_ROOT).as_posix() == WORKFLOW_DIR]
-    return {p.name: yaml.safe_load(p.read_text(encoding="utf-8")) for p in files}
+    # The Lint job's runner line stands for the by-id calls it makes (#5021 PR-4).
+    return expand_lint_runner(
+        {p.name: yaml.safe_load(p.read_text(encoding="utf-8")) for p in files})
 
 
 def test_every_auto_hook_has_a_declared_ci_execution_point() -> None:

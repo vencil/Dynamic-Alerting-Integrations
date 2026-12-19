@@ -444,13 +444,13 @@ api-docs: ## Generate OpenAPI spec from tenant-api swag annotations (TRK-221)
 contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start tenant-api → fuzz spec
 	@# Runner builds tenant-api, starts it on a random port, runs schemathesis
 	@# against components/tenant-api/docs/swagger.json, tears down. CONTRACT_MAX_EXAMPLES
-	@# defaults to 10 (CI-friendly); bump for local investigation. schemathesis
-	@# is pinned in tests/contract/requirements.txt (SSOT with CI, #1158) so
-	@# local runs match CI exactly; pip no-ops when the pin is already satisfied.
+	@# defaults to 10 (CI-friendly); bump for local investigation. CI installs the
+	@# same tests/contract/requirements.txt, whose versions come from
+	@# requirements/ci-constraints.txt (#1158); pip no-ops when already satisfied.
 	@bash scripts/ops/dx-run.sh bash -c '\
 		set -o pipefail; \
 		pip install -q -r tests/contract/requirements.txt 2>&1 | tail -3 || exit 1; \
-		REPO_ROOT=/workspaces/vibe-k8s-lab python3 tests/contract/run_contract_tests.py'
+		python3 tests/contract/run_contract_tests.py'
 
 .PHONY: playbook-freshness
 playbook-freshness: ## 檢查 Playbook 知識退火狀態（verified-at-version 是否跨版本過久）
@@ -571,7 +571,6 @@ assembler-install-crd: ## CRD Assembler: 安裝 ThresholdConfig CRD（不含 RBA
 # da_guard_binary 同一支 $(GO_BUILD)），輸出在 gitignore 的 .build/。每次都重建：
 # go 的 build cache 讓沒改動時只花一秒左右，而「沿用上次建的」會在 Go 原始碼改過
 # 之後悄悄驗舊的語意。
-DA_GUARD_BUILD := $(CURDIR)/.build/da-guard
 # #3425：repo 內每一次 `go build` 都經 scripts/ops/go_build.sh——建置旗標
 # （CGO_ENABLED=0、-trimpath、-ldflags "-s -w"）只寫在那裡，映像、release、CI、測試與
 # 這裡建出的 binary 同形；每個旗標為何存在見該腳本頂部（⛔ CGO_ENABLED=0 不是風格：
@@ -579,30 +578,39 @@ DA_GUARD_BUILD := $(CURDIR)/.build/da-guard
 # 守衛：tests/ops/test_go_build_ssot.py。
 GO_BUILD := sh $(CURDIR)/scripts/ops/go_build.sh
 
-.PHONY: da-guard-build
-da-guard-build: ## 從本 repo Go 原始碼建 da-guard 到 .build/da-guard（validate-config 等讀取端需要；da-tools 映像已內建）
+# 每支 Go binary 的 `<name>-build` 目標（建到 .build/<name>，變數 <NAME>_BUILD）由同一個
+# 樣板產生（#5021 PR-4）：da-tools 映像內建的那幾支讀 THE list
+# components/da-tools/app/go-binaries.txt（經 da_tools_go_binaries.sh --rows，一個讀取端），
+# 不在映像裡的 tenant-api 另寫一列。以前四個 recipe 逐字重複、各自抄一份 module／package，
+# 清單加一支 binary 時這裡不會跟著有。守衛：tests/ops/test_go_build_ssot.py。
+# $(1)=name $(2)=module 目錄 $(3)=package $(4)=變數前綴（DA_GUARD…） $(5)=哪個映像內建它
+define GO_BINARY_BUILD_RULE
+$(4)_BUILD := $$(CURDIR)/.build/$(1)
+.PHONY: $(1)-build
+$(1)-build:
 	@command -v go >/dev/null 2>&1 || { \
-		echo "ERROR: go is not on PATH, so da-guard cannot be built from this checkout." >&2; \
-		echo "       Install Go (version: components/threshold-exporter/app/go.mod), or set" >&2; \
-		echo "       DA_GUARD_BINARY to a da-guard binary (the da-tools image ships one)." >&2; \
+		echo "ERROR: go is not on PATH, so $(1) cannot be built from this checkout." >&2; \
+		echo "       Install Go (version: $(2)/go.mod), or set" >&2; \
+		echo "       $(4)_BINARY to a $(1) binary (the $(5) image ships one)." >&2; \
 		exit 2; }
-	@mkdir -p "$(dir $(DA_GUARD_BUILD))"
-	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-guard "$(DA_GUARD_BUILD)"
-
+	@mkdir -p "$$(dir $$($(4)_BUILD))"
+	@$$(GO_BUILD) $(2) $(3) "$$($(4)_BUILD)"
+endef
+# name|module|package|NAME，一列一個 token。讀不到清單（da_tools_go_binaries.sh exit 2，
+# 例如 PATH 上沒有 awk）時印警告、不定義這些目標：只需要已設 DA_*_BINARY 的目標照常
+# 能跑（tests/ops/test_configmap_assemble_make.py 在只有 make／sh 的 PATH 下跑），
+# 真的要建時 make 會在這行警告之後報「No rule to make target」。
+GO_BINARY_ROWS := $(shell rows="$$(sh scripts/ops/da_tools_go_binaries.sh --rows)" && \
+	printf '%s\n' "$$rows" | awk '{v = toupper($$1); gsub("-", "_", v); print $$1 "|" $$2 "|" $$3 "|" v}')
+ifneq ($(.SHELLSTATUS),0)
+$(warning scripts/ops/da_tools_go_binaries.sh --rows failed; no <name>-build target from components/da-tools/app/go-binaries.txt is defined)
+GO_BINARY_ROWS :=
+endif
+_go_row = $(word $(2),$(subst |, ,$(1)))
+$(foreach row,$(GO_BINARY_ROWS),$(eval $(call GO_BINARY_BUILD_RULE,$(call _go_row,$(row),1),$(call _go_row,$(row),2),$(call _go_row,$(row),3),$(call _go_row,$(row),4),da-tools)))
 # tenant-api（ADR-036 §12）：check_admin_config_schema 經 `tenant-api config check`
-# 以 server 的解析函式判 `_rbac.yaml`／`_tenant_orgs.yaml`。理由同 da-guard-build：
-# 每次都重建，避免沿用舊 binary 驗舊語意。
-TENANT_API_BUILD := $(CURDIR)/.build/tenant-api
-
-.PHONY: tenant-api-build
-tenant-api-build: ## 從本 repo Go 原始碼建 tenant-api 到 .build/tenant-api（check_admin_config_schema 的 config check 需要）
-	@command -v go >/dev/null 2>&1 || { \
-		echo "ERROR: go is not on PATH, so tenant-api cannot be built from this checkout." >&2; \
-		echo "       Install Go (version: components/tenant-api/go.mod), or set" >&2; \
-		echo "       TENANT_API_BINARY to a tenant-api binary (the tenant-api image ships one)." >&2; \
-		exit 2; }
-	@mkdir -p "$(dir $(TENANT_API_BUILD))"
-	@$(GO_BUILD) components/tenant-api ./cmd/server "$(TENANT_API_BUILD)"
+# 以 server 的解析函式判 `_rbac.yaml`／`_tenant_orgs.yaml`。
+$(eval $(call GO_BINARY_BUILD_RULE,tenant-api,components/tenant-api,./cmd/server,TENANT_API,tenant-api))
 
 # 用哪支 da-guard 只有兩種來源：$DA_GUARD_BINARY 已設（非空白）就用它、不建；
 # 否則經 prerequisite 建 .build/da-guard 並用它（沒有 go 時 da-guard-build 印
@@ -625,29 +633,6 @@ DA_GUARD_ENV = DA_GUARD_BINARY="$(if $(strip $(DA_GUARD_BINARY)),$$DA_GUARD_BINA
 # ConfigMap。與 da-guard 同一套：環境變數
 # 已設就用它、不建；否則從本 checkout 建到 .build/。da-read 是獨立的 Go module
 # （components/da-read），不在 exporter module 裡。
-DA_READ_BUILD := $(CURDIR)/.build/da-read
-DA_CRDECODE_BUILD := $(CURDIR)/.build/da-crdecode
-
-.PHONY: da-read-build
-da-read-build: ## 從本 repo Go 原始碼建 da-read 到 .build/da-read（onboard-analyze 與 scrape-reachability-check 需要；da-tools 映像已內建）
-	@command -v go >/dev/null 2>&1 || { \
-		echo "ERROR: go is not on PATH, so da-read cannot be built from this checkout." >&2; \
-		echo "       Install Go (version: components/da-read/go.mod), or set" >&2; \
-		echo "       DA_READ_BINARY to a da-read binary (the da-tools image ships one)." >&2; \
-		exit 2; }
-	@mkdir -p "$(dir $(DA_READ_BUILD))"
-	@$(GO_BUILD) components/da-read . "$(DA_READ_BUILD)"
-
-.PHONY: da-crdecode-build
-da-crdecode-build: ## 從本 repo Go 原始碼建 da-crdecode 到 .build/da-crdecode（--render-cr、onboard-analyze 與 check_admin_config_schema 讀 Helm values 需要；da-tools 映像已內建）
-	@command -v go >/dev/null 2>&1 || { \
-		echo "ERROR: go is not on PATH, so da-crdecode cannot be built from this checkout." >&2; \
-		echo "       Install Go (version: components/threshold-exporter/app/go.mod), or set" >&2; \
-		echo "       DA_CRDECODE_BINARY to a da-crdecode binary (the da-tools image ships one)." >&2; \
-		exit 2; }
-	@mkdir -p "$(dir $(DA_CRDECODE_BUILD))"
-	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-crdecode "$(DA_CRDECODE_BUILD)"
-
 # #3206 12d-3：只要 da-crdecode 的目標（讀 Kubernetes manifest／Helm values 的 lint、
 # 產生器讀回自己組出的 ConfigMap）掛 $(DA_CRDECODE_PREREQ)、在指令前加 $(DA_CRDECODE_ENV)。
 DA_CRDECODE_PREREQ := $(if $(strip $(DA_CRDECODE_BINARY)),,da-crdecode-build)
@@ -998,16 +983,16 @@ custom-alerts-compile: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 從 LIVE conf.d �
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/compile_custom_alerts.py --config-dir components/threshold-exporter/config/conf.d --out $(CURDIR)/rule-packs/rule-pack-custom-alerts.yaml
 
 .PHONY: custom-alerts-compile-check
-custom-alerts-compile-check: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 驗證 committed rule-pack-custom-alerts.yaml 與 LIVE conf.d 源同步（#741 S3b drift gate；需要 da-guard）
-	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/compile_custom_alerts.py --config-dir components/threshold-exporter/config/conf.d --check
+custom-alerts-compile-check: ## 驗證 committed rule-pack-custom-alerts.yaml 與 LIVE conf.d 源同步（#741 S3b drift gate；需要 da-guard）
+	@pre-commit run custom-alerts-compile-check --all-files
 
 .PHONY: runtime-canary-compile
 runtime-canary-compile: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 從 tests/rulepacks/runtime-canary-recipe/ 重產 runtime canary 的編譯規則（#3679；需要 da-guard）
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/compile_custom_alerts.py --config-dir tests/rulepacks/runtime-canary-recipe --out $(CURDIR)/tests/rulepacks/runtime-canary.compiled.rules.yaml
 
 .PHONY: runtime-canary-compile-check
-runtime-canary-compile-check: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 驗證 runtime canary 的編譯規則與 recipe 經編譯器的輸出一致（#3679 drift gate；需要 da-guard）
-	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
+runtime-canary-compile-check: ## 驗證 runtime canary 的編譯規則與 recipe 經編譯器的輸出一致（#3679 drift gate；需要 da-guard）
+	@pre-commit run runtime-canary-compile-check --all-files
 
 .PHONY: recipe-contract
 recipe-contract: ## 從 pkg/config/recipe_contract.json 產生 schema、portal、_lib_constants.py、rule-packs/recipes 的 recipe 副本（#3229）
@@ -1015,7 +1000,7 @@ recipe-contract: ## 從 pkg/config/recipe_contract.json 產生 schema、portal�
 
 .PHONY: recipe-contract-check
 recipe-contract-check: ## 驗證 recipe 副本與 recipe_contract.json 同步（#3229 drift gate）
-	@python3 ./scripts/tools/dx/gen_recipe_contract.py --check
+	@pre-commit run recipe-contract-check --all-files
 
 .PHONY: tenant-id-json
 tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tenant-id.json（ADR-035 §2；committed artifact，Go go:embed 與 portal 各一份）
@@ -1023,7 +1008,7 @@ tenant-id-json: ## 從 tenant-config schema 的 definitions.tenantId 生成 tena
 
 .PHONY: tenant-id-json-check
 tenant-id-json-check: ## 驗證兩份 committed tenant-id.json 與 schema 的 definitions.tenantId 同步（ADR-035 drift gate）
-	@python3 ./scripts/tools/dx/gen_tenant_id_json.py --check
+	@pre-commit run tenant-id-json-check --all-files
 
 .PHONY: test-infra-table
 test-infra-table: ## 從 tests/_*.py、tests/shared/_*.py 的模組 docstring 生成 test-map.md 的 helper 表（#4966）
@@ -1035,7 +1020,7 @@ am-duration-json: ## 從 tenant-config schema 的 definitions.duration 生成 po
 
 .PHONY: am-duration-json-check
 am-duration-json-check: ## 驗證 committed am-duration.json 與 schema 的 definitions.duration 同步（#2711 drift gate）
-	@python3 ./scripts/tools/dx/gen_am_duration_json.py --check
+	@pre-commit run am-duration-json-check --all-files
 
 .PHONY: error-contract
 error-contract: ## 從 tenant-api 的 internal/errcode 與錯誤種類表生成 portal 的 tenant-api-errors.json，並補 swagger ErrorResponse 的 Extra 欄位（#3202、#3272；committed artifact）
@@ -1044,8 +1029,7 @@ error-contract: ## 從 tenant-api 的 internal/errcode 與錯誤種類表生成 
 
 .PHONY: error-contract-check
 error-contract-check: ## 驗證 committed tenant-api-errors.json 與 swagger ErrorResponse 的 Extra 欄位與 internal/errcode、錯誤種類表同步（#3202、#3272 drift gate）
-	@command -v go >/dev/null 2>&1 || { echo "ERROR: go is not on PATH; the contract is checked by components/tenant-api/cmd/gen-error-contract." >&2; exit 2; }
-	@cd components/tenant-api && go run ./cmd/gen-error-contract --check
+	@pre-commit run error-contract-check --all-files
 
 .PHONY: lint-extract
 lint-extract: ## 拆新 lint script（PR #154/#162/#166/#169/#170 共通 boilerplate codified）— 用法：make lint-extract NAME=foo_bar KIND=text DESCRIPTION="..." FILES='^docs/.*\.md$$' [DRY_RUN=1] [FORCE=1] [NO_HOOK=1]
@@ -1104,14 +1088,14 @@ adr-index: ## 重新渲染 ADR 索引表（architecture-and-design.md + docs/adr
 	@python3 ./scripts/dx/generate_adr_index.py --write
 
 adr-index-check: ## 驗證 ADR 索引表 freshness（pre-commit 已掛同等檢查）
-	@python3 ./scripts/dx/generate_adr_index.py --check
+	@pre-commit run adr-index-check --all-files
 
 .PHONY: planning-index planning-index-check
 planning-index: ## 重新渲染 docs/internal/planning-index.md（修改任何 source frontmatter / flaky-tests / code annotation 後跑）
 	@python3 ./scripts/dx/generate_planning_index.py --write
 
 planning-index-check: ## 驗證 planning-index.md freshness（pre-commit 已掛同等檢查）
-	@python3 ./scripts/dx/generate_planning_index.py --check
+	@pre-commit run planning-index-check --all-files
 
 .PHONY: audit-rules
 audit-rules: ## 季度 rule-corpus drift 稽核（dev-rules/hooks/skills/feedback；TRK-307，report → docs/internal/audit-reports/）
@@ -1321,7 +1305,7 @@ verify-diff-dry: ## 只列 verify-diff 的 Python 測試選集與外部套件提
 
 .PHONY: verify-diff-check
 verify-diff-check: ## test 檔可達性 lint：有 test 檔映射不到或解析失敗 → fail
-	@python3 scripts/tools/dx/verify_diff.py --check
+	@pre-commit run verify-diff-check --all-files
 
 .PHONY: hook-profile
 hook-profile: ## Pre-commit hook 逐一計時 profiling

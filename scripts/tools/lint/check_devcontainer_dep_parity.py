@@ -50,7 +50,7 @@ container. After this gate goes green you may still need to rebuild the
 container (or `pip install` by hand) for the packages to exist. Verify a live
 container with:
 
-    docker exec vibe-dev-container bash -lc 'python -m pip show <pkg>'
+    docker exec <dev container> bash -lc 'python -m pip show <pkg>'
 
 Exit codes (dev-rules #13)
 --------------------------
@@ -161,14 +161,25 @@ def _strip_jsonc_comments(text: str) -> str:
     return re.sub(r"^[ \t]*//.*$", "", text, flags=re.MULTILINE)
 
 
-def devcontainer_packages(path: Path) -> set[str]:
-    """Packages declared by devcontainer.json's postCreateCommand."""
+def load_devcontainer(path: Path) -> dict:
+    """devcontainer.json (JSONC) as a dict. ParityError when it cannot be read.
+
+    The one reader: dx_run.py takes the container name and workspace folder
+    from it (#5021 PR-4), this lint the declared packages."""
     if not path.is_file():
         raise ParityError(f"devcontainer.json not found: {path}")
     try:
         data = json.loads(_strip_jsonc_comments(path.read_text(encoding="utf-8")))
     except json.JSONDecodeError as exc:
         raise ParityError(f"cannot parse {path.name}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ParityError(f"{path.name} is not a JSON object")
+    return data
+
+
+def devcontainer_packages(path: Path) -> set[str]:
+    """Packages declared by devcontainer.json's postCreateCommand."""
+    data = load_devcontainer(path)
 
     command = data.get("postCreateCommand")
     if command is None:

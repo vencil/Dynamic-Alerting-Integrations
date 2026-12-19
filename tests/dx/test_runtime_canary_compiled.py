@@ -146,13 +146,19 @@ def _make_recipe(target: str) -> str:
 
 @pytest.mark.parametrize("where,text", [
     ("pre-commit", lambda: _precommit_entry("runtime-canary-compile-check")),
-    ("make", lambda: _make_recipe("runtime-canary-compile-check")),
     ("ci", lambda: "\n".join(r for r in _ci_runs() if RECIPE_REL in r)),
 ])
 def test_the_gate_is_wired_everywhere(where, text):
     body = text()
     assert "compile_custom_alerts.py" in body, f"{where}: no compiler run"
     assert CHECK_ARGS in body, f"{where}: not `{CHECK_ARGS}`"
+
+
+def test_the_make_check_target_runs_the_hook():
+    """The hook is the one copy of the check's command (#5021 PR-4); the make
+    target only runs it (tests/ops/test_makefile_hook_targets.py)."""
+    assert _make_recipe("runtime-canary-compile-check").split() == [
+        "@pre-commit", "run", "runtime-canary-compile-check", "--all-files"]
 
 
 def test_the_writer_target_writes_the_checked_file():

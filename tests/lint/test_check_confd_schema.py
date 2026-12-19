@@ -315,11 +315,9 @@ class TestValidateDir:
         than left to review. A typo'd id fails loudly (pre-commit rejects unknown
         ids); a DELETED line is the silent case this covers.
         """
-        with open(_CI_WORKFLOW, encoding="utf-8") as fh:
-            ci = fh.read()
-        assert f"pre-commit run {_SHIPPED_HOOK_ID}" in ci, (
-            f"{_SHIPPED_HOOK_ID} is defined but .github/workflows/ci.yml never runs "
-            f"it — the gate would exist without ever executing in CI")
+        from _ci_lint_wiring import assert_ci_lint_job_runs_hook  # noqa: PLC0415
+        assert_ci_lint_job_runs_hook(
+            _SHIPPED_HOOK_ID, "the shipped conf.d trees' schema check")
 
     def test_severity_dedup_accepts_runtime_vocabulary(self, confd, schema):
         """The enum must not drift away from what the resolver honours.

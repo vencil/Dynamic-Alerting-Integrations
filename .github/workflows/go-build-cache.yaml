@@ -77,7 +77,10 @@ jobs:
 
       - name: Build the binaries the CI jobs build
         if: steps.go.outputs.cache-hit != 'true'
-        run: make da-guard-build da-read-build da-crdecode-build tenant-api-build
+        # Every `<name>-build` target (generated from go-binaries.txt plus
+        # tenant-api, #5021 PR-4); tests/ops/test_go_build_cache.py reds on one
+        # missing here.
+        run: make da-guard-build da-parser-build da-read-build da-crdecode-build tenant-api-build
 
       - name: Save under this tree's key
         if: steps.go.outputs.cache-hit != 'true'

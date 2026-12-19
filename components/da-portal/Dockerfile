@@ -25,7 +25,7 @@
 # tests/shared/test_toolchain_pin_parity.py binds it.
 # The digest pins the exact image (Renovate's "Dockerfile base images" group
 # refreshes it); its major is not Renovate's to move — see renovate.json.
-FROM --platform=$BUILDPLATFORM node:24-alpine3.23@sha256:5628fc5dfc8988bba1d56977ef27a39c4d42e3f33f6cf59c207e19e1379c8b35 AS portal-build
+FROM --platform=$BUILDPLATFORM node:24-alpine3.25@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS portal-build
 
 # build.mjs writes ../../docs/assets/dist relative to itself, so keep the
 # repo layout: the bundles land in /src/docs/assets/dist/.

@@ -26,7 +26,7 @@ services:
   # Stand-in for VictoriaLogs — a pure-stdlib echo server. python:alpine has no pip
   # deps needed (mock_logstore.py is stdlib only).
   mock-logstore:
-    image: python:3.14.10-alpine3.23@sha256:f6a7dec95e6205059dccfcb07faca3ca38729ea35df01231caf1d127bacedec8
+    image: python:3.14.10-alpine3.25@sha256:d5fe583f72c4f47abe7ba4c360cf54c02173371c090d1fd65d4a50e51e809fba
     command: ["python", "/app/mock_logstore.py", "${E2E_VL_BACKEND_PORT:?set by federation_e2e_run.sh from helm/victorialogs auth.backendPort}"]
     # vmauth's network namespace: reachable only through vmauth, as in the pod.
     network_mode: "service:vmauth"

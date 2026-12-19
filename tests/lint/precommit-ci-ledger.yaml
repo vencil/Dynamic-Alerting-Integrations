@@ -1,6 +1,12 @@
 # Where CI runs each auto- or manual-stage pre-commit hook that no workflow
 # names (#2694; manual stage since #5021).
 #
+# ⛔ Since #5021 PR-4 an entry here also KEEPS the hook out of CI's Lint job:
+# that job runs scripts/ops/ci_lint_hooks.py, which runs every auto/manual hook
+# NOT listed here. A hook with no entry therefore runs in Lint by default; add
+# one only when CI checks it elsewhere (a / b) or it cannot mean anything in CI
+# (exempt).
+#
 # The rule this ledger closes: every auto/manual-stage hook in .pre-commit-config.yaml
 # must EITHER be called by id (`pre-commit run <id> ...`) in a `run:` script
 # under .github/workflows/, OR have an entry here saying where else CI enforces

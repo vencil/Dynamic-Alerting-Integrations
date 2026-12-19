@@ -127,7 +127,7 @@ type goldenEntry struct {
 }
 
 // goldenRepoRoot discovers the repo root by walking up from this source
-// file. In the Dev Container this is /workspaces/vibe-k8s-lab; in Cowork
+// file. In the Dev Container this is its workspaceFolder; in Cowork
 // VM it's /sessions/.../mnt/vibe-k8s-lab. The test is expected to run
 // in the Dev Container (Cowork VM doesn't have Go), but discovery works
 // either way.
