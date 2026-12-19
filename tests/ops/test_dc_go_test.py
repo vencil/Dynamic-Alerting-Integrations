@@ -18,7 +18,8 @@ import pytest
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "dc_go_test.sh"
 
-needs_bash = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+_BASH = shutil.which("bash")
+needs_bash = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
 
 def _tracked_modules() -> set[str]:
@@ -39,7 +40,7 @@ def _table(name: str) -> list[tuple[str, str]]:
 
 @needs_bash
 def test_the_list_is_every_tracked_module_but_the_excluded() -> None:
-    proc = subprocess.run(["bash", str(SCRIPT), "--list"], capture_output=True, text=True, encoding="utf-8",
+    proc = subprocess.run([_BASH, str(SCRIPT), "--list"], capture_output=True, text=True, encoding="utf-8",
                           check=False, timeout=60)
     assert proc.returncode == 0, proc.stderr
     listed = {ln.split("|")[1] for ln in proc.stdout.splitlines()}
