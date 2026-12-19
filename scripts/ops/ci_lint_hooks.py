@@ -15,9 +15,8 @@ new hook runs in CI by default; keeping it out takes a ledger entry with a
 reason. That ledger test still holds every hook to exactly one of the two.
 
 Each hook runs as its own `pre-commit run <id> --all-files` (a manual-only hook
-with `--hook-stage manual`, without which pre-commit runs nothing), in a log
-group, and a failure does not stop the rest: the run reports every red hook,
-then exits 1. Exit 2 when the inputs cannot be read — never "no hooks, green".
+with `--hook-stage manual`, without which pre-commit runs nothing), and a
+failure does not stop the rest: the run reports every red hook, then exits 1. Exit 2 when the inputs cannot be read — never "no hooks, green".
 
   ci_lint_hooks.py           run them
   ci_lint_hooks.py --list    print `<id>` or `<id> --hook-stage manual`, one per line
@@ -92,22 +91,22 @@ def command(hook_id: str, manual: bool) -> list[str]:
 def run(selected: list[tuple[str, bool]]) -> int:
     import _lib_compat  # noqa: PLC0415  (the hooks' output goes through the output filter, #4626)
 
-    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
     failed = []
     for hook_id, manual in selected:
         cmd = command(hook_id, manual)
-        print(f"::group::{' '.join(cmd)}" if in_actions else f"=== {' '.join(cmd)}", flush=True)
+        print(f"=== {' '.join(cmd)}", flush=True)
         start = time.monotonic()
         # A hook may run for minutes (helm render, go builds): no timeout
         # here; the job's timeout-minutes bounds the whole step.
         rc = _lib_compat.relay_child(cmd)
         took = time.monotonic() - start
-        if in_actions:
-            print("::endgroup::", flush=True)
         if rc != 0:
             failed.append((hook_id, rc))
-            print(f"::error::pre-commit hook {hook_id} failed (rc {rc}, {took:.0f}s)"
-                  if in_actions else f"FAILED {hook_id} (rc {rc}, {took:.0f}s)", flush=True)
+            # The one way a workflow command gets past the output filter
+            # (#4626); a plain line anywhere but GitHub Actions.
+            _lib_compat.workflow_command(
+                "error", f"pre-commit hook {hook_id} failed (rc {rc}, {took:.0f}s)")
+            sys.stdout.flush()
     print(f"{len(selected) - len(failed)}/{len(selected)} hooks passed")
     for hook_id, rc in failed:
         print(f"  red: {hook_id} (rc {rc})")
