@@ -226,6 +226,10 @@ func NewWithReader[T any](desc, label string, read ReadFunc, parse ParseFunc[T],
 	return w, nil
 }
 
+// Label is the component label the Watcher was built with: the "component"
+// of its log lines and the component it reports to the ReloadObserver.
+func (w *Watcher[T]) Label() string { return w.label }
+
 // Get returns the current config snapshot. Lock-free; never nil.
 func (w *Watcher[T]) Get() *T {
 	cfg, _ := w.Snapshot()

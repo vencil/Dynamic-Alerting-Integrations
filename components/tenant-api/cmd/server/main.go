@@ -1088,26 +1088,29 @@ func recipePreviewer(socket string) handler.RecipePreviewer {
 }
 
 // configManager is what main does with every hot-reloading config manager:
-// install the reload observer, then run its WatchLoop. It holds the two
-// method values rather than the manager behind an interface: converting the
-// managers to an interface would make every exported method of their method
-// sets look reachable to deadcode (tests/ops/test_tenant_api_deadcode_ratchet.py),
+// install the reload observer, then run its WatchLoop. Label is the component
+// the manager reports its reloads under. It holds the method values rather
+// than the manager behind an interface: converting the managers to an
+// interface would make every exported method of their method sets look
+// reachable to deadcode (tests/ops/test_tenant_api_deadcode_ratchet.py),
 // hiding unused ones.
 type configManager struct {
+	Label             string
 	SetReloadObserver func(configwatcher.ReloadObserver)
 	WatchLoop         func(interval time.Duration, stopCh <-chan struct{})
 }
 
-// reloadingManager is the method pair configManagerOf takes the values of.
+// reloadingManager is the methods configManagerOf takes the values of.
 type reloadingManager interface {
+	Label() string
 	SetReloadObserver(configwatcher.ReloadObserver)
 	WatchLoop(interval time.Duration, stopCh <-chan struct{})
 }
 
-// configManagerOf captures m's two methods. Instantiated per concrete
+// configManagerOf captures m's label and methods. Instantiated per concrete
 // manager type, so no manager is converted to an interface value.
 func configManagerOf[M reloadingManager](m M) configManager {
-	return configManager{SetReloadObserver: m.SetReloadObserver, WatchLoop: m.WatchLoop}
+	return configManager{Label: m.Label(), SetReloadObserver: m.SetReloadObserver, WatchLoop: m.WatchLoop}
 }
 
 // configManagers is the one list of config managers main runs. Both the
