@@ -35,10 +35,12 @@ WORKDIR /src/tools/portal
 COPY tools/portal/package.json tools/portal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tools/portal/ ./
-# The Tailwind check reads the stylesheets the loader loads (tailwind-build.mjs):
-# a class they define is not missing from the generated CSS. The registry is
-# the tool list the build bundles; it writes dist/tool-registry.json from it.
-COPY docs/assets/design-tokens.css docs/assets/jsx-loader.html docs/assets/tool-registry.yaml /src/docs/assets/
+# The Tailwind check reads the stylesheets jsx-loader.html links
+# (tailwind-build.mjs shellCssOf: design-tokens.css here, src/pages/loader.css
+# with tools/portal/): a class they define is not missing from the generated
+# CSS. The registry is the tool list the build bundles; it writes
+# dist/tool-registry.json from it.
+COPY docs/assets/jsx-loader.html docs/assets/design-tokens.css docs/assets/tool-registry.yaml /src/docs/assets/
 RUN npm run build
 
 # ── Stage 2: the nginx image that serves them ───────────────────────

@@ -24,8 +24,8 @@ purpose: |
   Behaviour notes:
     Pure CSS spinner (animated border), no SVG/lucide-react dep so
     it loads even if the icon library is unavailable.
-    Self-contained @keyframes injected once at module-eval time
-    (idempotent: tracked by window.__loadingSpinnerStyleInjected).
+    Its @keyframes daSpin is in Loading.css, which the build appends
+    to dist/tailwind.css (no <style> at runtime: CSP style-src, #4984).
     Centers in parent (block-level wrapper); caller controls outer
     sizing via wrapping div.
     Default data-testid="loading-spinner" (overridable via testid prop).
@@ -33,9 +33,6 @@ purpose: |
   Closure deps: none. Pure functional component using React global.
 ---
 
-import { useEffect } from "react";  // TRK-233 ESM import
-
-const SPINNER_KEYFRAMES = '@keyframes daSpin { to { transform: rotate(360deg); } }';
 const SIZES = { sm: 16, md: 28, lg: 44 };
 
 const WRAPPER_STYLE = {
@@ -49,14 +46,6 @@ const WRAPPER_STYLE = {
 };
 const TEXT_STYLE = { fontSize: '14px' };
 
-function injectSpinnerStyle() {
-  if (window.__loadingSpinnerStyleInjected) return;
-  const style = document.createElement('style');
-  style.textContent = SPINNER_KEYFRAMES;
-  document.head.appendChild(style);
-  window.__loadingSpinnerStyleInjected = true;
-}
-
 function buildSpinnerStyle(dim) {
   return {
     width: dim + 'px',
@@ -69,7 +58,6 @@ function buildSpinnerStyle(dim) {
 }
 
 function Loading({ message, size, testid }) {
-  useEffect(() => { injectSpinnerStyle(); }, []);
 
   const t = window.__t || ((zh, en) => en);
   const dim = SIZES[size] || SIZES.md;
