@@ -111,9 +111,9 @@ test.describe('Tenant Manager @critical', () => {
     await expect(page.getByText(/retrying in/)).toHaveCount(0);
   });
 
-  // The first load renders only the loading screen, so the toast the
-  // rate-limit wait sets is never on screen while the page waits.
-  test.fixme('the first load hit by 429 shows the retry toast while it waits', {
+  // The first load shows only the loading screen; the rate-limit toast must
+  // be on it while the page waits (#4969).
+  test('the first load hit by 429 shows the retry toast while it waits', {
     annotation: { type: 'issue', description: '#4969' },
   }, async ({ page }) => {
     await mockTenantApi(page, {

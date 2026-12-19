@@ -74,7 +74,7 @@ function StepReview({ config }) {
         }}>
           <div><strong>{t('Operator 版本: ', 'Operator Version: ')}</strong>{config.operatorVersion || 'N/A'}</div>
           <div><strong>{t('CRD API: ', 'CRD API: ')}</strong>monitoring.coreos.com/v1</div>
-          <div><strong>{t('Namespace: ', 'Namespace: ')}</strong>{config.namespace || 'monitoring'}</div>
+          <div><strong>{t('Namespace: ', 'Namespace: ')}</strong>{config.namespace}</div>
           <div><strong>{t('部署模式: ', 'Rule Mode: ')}</strong>{config.ruleMode || 'N/A'}</div>
         </div>
       </div>
@@ -229,7 +229,7 @@ function StepReview({ config }) {
           <div style={{ fontSize: 'var(--da-font-size-sm)', color: 'var(--da-color-fg)' }}>
             <ul style={{ listStyleType: 'none', padding: 0, lineHeight: '1.8' }}>
               <li style={{ marginBottom: 'var(--da-space-2)' }}>☐ {t('確認 Prometheus Operator 已安裝且版本正確', 'Confirm Prometheus Operator is installed with correct version')}</li>
-              <li style={{ marginBottom: 'var(--da-space-2)' }}>☐ {t('在 monitoring namespace 建立 Secret（認證資訊）', 'Create Secret in monitoring namespace with credentials')}</li>
+              <li style={{ marginBottom: 'var(--da-space-2)' }}>☐ {t(`在 ${config.namespace} namespace 建立 Secret（認證資訊）`, `Create Secret in ${config.namespace} namespace with credentials`)}</li>
               <li style={{ marginBottom: 'var(--da-space-2)' }}>☐ {t('執行 operator-generate 命令產生 PrometheusRule CRD', 'Run operator-generate command to produce PrometheusRule CRDs')}</li>
               <li style={{ marginBottom: 'var(--da-space-2)' }}>☐ {t('套用生成的 YAML 到 Kubernetes 叢集', 'Apply generated YAML to Kubernetes cluster')}</li>
               <li style={{ marginBottom: 'var(--da-space-2)' }}>☐ {t('驗證 PrometheusRule 資源已建立：kubectl get prometheusrules', 'Verify PrometheusRules created: kubectl get prometheusrules')}</li>

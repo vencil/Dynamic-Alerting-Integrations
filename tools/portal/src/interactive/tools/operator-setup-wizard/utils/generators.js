@@ -17,8 +17,16 @@ purpose: |
     generateMigrationCommand(config)       null unless dual-stack
     generateRoutingCommands(config)        generate-routes + Secret + configSecret
 
-  Closure deps: none. Pure functions; receive config as arg.
+  Closure deps: fixtures/wizard-defaults.js (OSW_DEFAULT_NAMESPACE), which
+  reads window.__t at module load. Otherwise pure functions; receive config as arg.
 ---
+
+import { OSW_DEFAULT_NAMESPACE } from '../fixtures/wizard-defaults.js';
+
+// The wizard's state always carries a namespace (#4970), but these are
+// exported pure functions and a caller may pass a config without one; fall
+// back to the same default the wizard starts with, not a second literal.
+const namespaceOf = (config) => config.namespace || OSW_DEFAULT_NAMESPACE;
 
 // #3572: operator-generate emits PrometheusRule + ServiceMonitor only. Its
 // AlertmanagerConfig output and the flags that fed it (--config-dir,
@@ -29,7 +37,7 @@ function generateOperatorCommand(config) {
   return [
     'da-tools operator-generate',
     '--rule-packs-dir rule-packs',
-    `--namespace=${config.namespace || 'monitoring'}`,
+    `--namespace=${namespaceOf(config)}`,
     '--output-dir operator-crds/',
   ].join(' \\\n  ');
 }
@@ -40,7 +48,7 @@ function generateMigrationCommand(config) {
   return [
     'da-tools migrate-to-operator',
     '--source-dir configmaps/',
-    `--namespace=${config.namespace || 'monitoring'}`,
+    `--namespace=${namespaceOf(config)}`,
     '--dry-run',
   ].join(' \\\n  ');
 }
@@ -55,7 +63,7 @@ const ROUTING_SECRET = 'alertmanager-dynamic-alerting';
 // alertmanager.yaml (base config + conf.d) and the Alertmanager reads it as
 // its configSecret.
 function generateRoutingCommands(config) {
-  const ns = config.namespace || 'monitoring';
+  const ns = namespaceOf(config);
   return `da-tools generate-routes --config-dir conf.d --output-alertmanager \\
   --base-config <your alertmanager.yaml> -o alertmanager.yaml
 
