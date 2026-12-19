@@ -14,7 +14,7 @@ Gather），要整天值的讀者讀 `--schedules-only`（#3918）。
 `--at`，在這裡跑的是真實時鐘：這支測試量不到它們，只量經包裝的讀取；`--config-facts` 不收
 `--at`，它自身會不會開始讀時刻也量不到（由 Go 端 `servedConfigFacts` 不吃時刻、與一般模式
 逐欄相同的測試守）。租戶 id 是 fixture
-名（CLAUDE.md #9）。
+名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

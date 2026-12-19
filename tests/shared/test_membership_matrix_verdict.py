@@ -12,7 +12,7 @@ the tenant-api write gate refuses — the verdict reads the key as unread (an
 error), or the exporter refuses its `version` label — and `accept` is
 neither. A rename NOTICE is advisory and never a refusal.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

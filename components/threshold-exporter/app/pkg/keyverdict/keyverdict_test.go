@@ -4,7 +4,7 @@ package keyverdict
 // reserved-key registry declares no reader that would take them — over
 // synthetic readings. The trees da-guard reads are pinned by
 // tests/shared/test_key_verdict.py and cmd/da-guard/key_verdict_golden_test.go.
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"reflect"

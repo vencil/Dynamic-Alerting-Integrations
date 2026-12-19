@@ -13,7 +13,7 @@ pack 檔與告警都從 registry／規則包取。這支測試替每個鍵檢查
 5. 把門檻推到極大與極小兩個極端各重播一次，promtool 都要失敗——
    證明「響」與「不響」兩個期望都是門檻決定的，不是 `for:` 還沒滿或波形湊巧。
 
-租戶 id 是 fixture 名（CLAUDE.md #9）。
+租戶 id 是 fixture 名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

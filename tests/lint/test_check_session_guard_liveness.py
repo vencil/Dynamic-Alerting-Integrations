@@ -4,6 +4,8 @@ Verifies the liveness gate:
   - bare-python guard commands are flagged (the #824 regression path)
   - launcher-routed commands pass routing
   - missing launcher / guard scripts are flagged
+  - the required wiring is derived from scripts/session-guards/_registry.py,
+    and docs/internal/hook-vs-skill-coverage.md §2 is held to the same list
   - functional interpreter probe finds the test host's own interpreter
   - heartbeat freshness is warn-only (missing / stale / fresh / CI-skip)
 """
@@ -77,14 +79,25 @@ class TestRouting:
     def test_launcher_routed_passes(self, env):
         mod, settings, guard_dir, launcher = env
         launcher.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
-        (guard_dir / "session-init.py").write_text("", encoding="utf-8")
+        for g in [*mod.required_wiring(), "dispatch.py"]:
+            (guard_dir / g).write_text("", encoding="utf-8")
         _write_settings(
             settings,
             [
-                'bash "$CLAUDE_PROJECT_DIR/scripts/session-guards/run-hooks.sh" session-init.py'
+                'bash "$CLAUDE_PROJECT_DIR/scripts/session-guards/run-hooks.sh" dispatch.py PreToolUse'
             ],
         )
         assert mod.check_settings_routing(settings) == []
+
+    def test_a_listed_guard_that_does_not_exist_is_flagged(self, env):
+        """The dispatcher loads guards by the registry's names; a name with no
+        file behind it is a guard that never runs."""
+        mod, settings, guard_dir, launcher = env
+        launcher.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+        (guard_dir / "dispatch.py").write_text("", encoding="utf-8")
+        _write_settings(settings, [_LAUNCH + "dispatch.py PreToolUse"])
+        violations = mod.check_settings_routing(settings)
+        assert any("guard 清單上的 script 不存在" in v and "paths_map.py" in v for v in violations)
 
     def test_missing_launcher_flagged(self, env):
         mod, settings, guard_dir, launcher = env
@@ -177,16 +190,14 @@ class TestHeartbeat:
 _LAUNCH = 'bash "$CLAUDE_PROJECT_DIR/scripts/session-guards/run-hooks.sh" '
 
 
+_PRE_TOOLS = "Bash|Write|Edit|MultiEdit|Skill"
+
+
 def _full_wiring():
-    """The shape `.claude/settings.json` ships with (five guards, three events)."""
+    """The shape `.claude/settings.json` ships with: one dispatcher per event."""
     return {
-        "PreToolUse": [
-            ("Bash|Write|Edit|MultiEdit", _LAUNCH + "session-init.py"),
-            ("Bash|Write", _LAUNCH + "preflight_bash.py"),
-            ("Skill", _LAUNCH + "skill_usage.py"),
-            ("Edit|Write|MultiEdit|Bash", _LAUNCH + "paths_map.py"),
-        ],
-        "Stop": [(None, _LAUNCH + "stop_evidence.py")],
+        "PreToolUse": [(_PRE_TOOLS, _LAUNCH + "dispatch.py PreToolUse")],
+        "Stop": [(None, _LAUNCH + "dispatch.py Stop")],
     }
 
 
@@ -229,10 +240,15 @@ class TestGuardDerivation:
         mod, settings, *_ = env
         assert mod._guard_scripts(_LAUNCH + "other.py # run-hooks.sh skill_usage.py") == ["other.py"]
         wiring = _full_wiring()
-        wiring["PreToolUse"][2] = ("Skill", _LAUNCH + "other.py # run-hooks.sh skill_usage.py")
+        wiring["Stop"] = [(None, _LAUNCH + "other.py # run-hooks.sh dispatch.py Stop")]
         _write_wiring(settings, wiring)
         violations = mod.check_required_wiring(settings)
-        assert len(violations) == 1 and "skill_usage.py 未接線" in violations[0]
+        assert len(violations) == 1 and "stop_evidence.py 未接線" in violations[0]
+
+    def test_the_dispatcher_event_argument_is_read_too(self):
+        mod = _load_module()
+        assert mod._launcher_calls(_LAUNCH + "dispatch.py Stop") == [("dispatch.py", ["Stop"])]
+        assert mod._launcher_calls(_LAUNCH + "dispatch.py Stop && echo x") == [("dispatch.py", ["Stop"])]
 
     @pytest.mark.parametrize("cmd", [
         'bash "$D/run-hooks.sh" "does_not_exist.py"',
@@ -253,7 +269,7 @@ class TestGuardDerivation:
         mod, settings, *_ = env
         wiring = _full_wiring()
         wiring["Stop"] = [(None, 'bash "$CLAUDE_PROJECT_DIR/scripts/session-guards/run-hooks.sh" '
-                                 'other.py  # stop_evidence.py')]
+                                 'other.py  # dispatch.py Stop')]
         _write_wiring(settings, wiring)
         assert any("stop_evidence.py 未接線" in v for v in mod.check_required_wiring(settings))
 
@@ -285,59 +301,118 @@ class TestRequiredWiring:
         _write_wiring(settings, _full_wiring())
         assert mod.check_required_wiring(settings) == []
 
+    def test_the_checked_in_settings_pass(self):
+        mod = _load_module()
+        assert mod.check_required_wiring(mod._SETTINGS) == []
+
     def test_absent_settings_is_not_a_wiring_error(self, env):
         mod, settings, *_ = env
         assert mod.check_required_wiring(settings) == []
 
-    @pytest.mark.parametrize("drop", ["session-init.py", "preflight_bash.py", "skill_usage.py",
-                                      "paths_map.py", "stop_evidence.py"])
-    def test_each_missing_guard_is_named(self, env, drop):
-        mod, settings, *_ = env
-        wiring = {ev: [(m, c) for m, c in entries if drop not in c]
-                  for ev, entries in _full_wiring().items()}
-        _write_wiring(settings, wiring)
-        violations = mod.check_required_wiring(settings)
-        assert len(violations) == 1 and drop in violations[0], violations
+    def test_the_requirement_is_derived_from_the_registry(self):
+        """Not a second hand-written table: every registry guard is required,
+        on the tools the adapter maps its actions to."""
+        mod = _load_module()
+        req = mod.required_wiring()
+        guards, tools = mod._load_registry()
+        assert list(req) == [g for g, _a in guards]
+        assert req["skill_usage.py"] == ("PreToolUse", tools["skill"])
+        assert req["stop_evidence.py"] == ("Stop", ())
+        assert set(req["paths_map.py"][1]) == {"Bash", "Write", "Edit", "MultiEdit"}
 
-    def test_a_matcher_that_cannot_reach_the_tool_is_flagged(self, env):
-        """The guard file exists and is launcher-routed, but `Skill` calls
-        never reach it — the #824 death with a different face."""
+    @pytest.mark.parametrize("event, guards", [
+        ("PreToolUse", ["session-init.py", "preflight_bash.py", "skill_usage.py", "paths_map.py"]),
+        ("Stop", ["stop_evidence.py"]),
+    ])
+    def test_a_missing_dispatcher_names_every_guard_it_carried(self, env, event, guards):
         mod, settings, *_ = env
         wiring = _full_wiring()
-        wiring["PreToolUse"][2] = ("Bash", _LAUNCH + "skill_usage.py")
+        wiring.pop(event)
+        _write_wiring(settings, wiring)
+        violations = mod.check_required_wiring(settings)
+        assert sorted(v.split(" ")[0] for v in violations) == sorted(guards), violations
+
+    def test_a_matcher_that_cannot_reach_the_tool_is_flagged(self, env):
+        """The dispatcher is launcher-routed, but `Skill` calls never reach it
+        — the #824 death with a different face."""
+        mod, settings, *_ = env
+        wiring = _full_wiring()
+        wiring["PreToolUse"] = [("Bash|Write|Edit|MultiEdit", _LAUNCH + "dispatch.py PreToolUse")]
         _write_wiring(settings, wiring)
         violations = mod.check_required_wiring(settings)
         assert len(violations) == 1 and "skill_usage.py" in violations[0] and "Skill" in violations[0]
 
-    @pytest.mark.parametrize("guard,dropped", [
-        ("paths_map.py", "MultiEdit"), ("session-init.py", "MultiEdit"), ("paths_map.py", "Bash"),
+    @pytest.mark.parametrize("dropped, guards", [
+        ("MultiEdit", {"session-init.py", "paths_map.py"}),
+        ("Bash", {"session-init.py", "preflight_bash.py", "paths_map.py"}),
     ])
-    def test_each_documented_tool_of_a_matcher_is_pinned(self, env, guard, dropped):
+    def test_each_tool_of_a_guard_is_pinned(self, env, dropped, guards):
         """The §2 table and CHANGELOG name these tools; a matcher that quietly
-        drops one must red here, not stay green while the docs go false."""
+        drops one must red here, naming each guard that loses it."""
         mod, settings, *_ = env
         wiring = _full_wiring()
-        wiring["PreToolUse"] = [
-            ("|".join(t for t in m.split("|") if t != dropped) if guard in c else m, c)
-            for m, c in wiring["PreToolUse"]]
+        matcher = "|".join(t for t in _PRE_TOOLS.split("|") if t != dropped)
+        wiring["PreToolUse"] = [(matcher, _LAUNCH + "dispatch.py PreToolUse")]
         _write_wiring(settings, wiring)
         violations = mod.check_required_wiring(settings)
-        assert len(violations) == 1 and guard in violations[0] and dropped in violations[0]
+        assert {v.split(" ")[0] for v in violations} == guards, violations
+        assert all(dropped in v for v in violations)
 
     def test_a_regex_matcher_that_covers_the_tools_passes(self, env):
         mod, settings, *_ = env
         wiring = _full_wiring()
-        wiring["PreToolUse"][2] = (".*", _LAUNCH + "skill_usage.py")
+        wiring["PreToolUse"] = [(".*", _LAUNCH + "dispatch.py PreToolUse")]
         _write_wiring(settings, wiring)
         assert mod.check_required_wiring(settings) == []
 
-    def test_stop_guard_wired_on_the_wrong_event_is_flagged(self, env):
+    def test_a_dispatcher_with_the_wrong_event_argument_is_flagged(self, env):
         mod, settings, *_ = env
         wiring = _full_wiring()
-        wiring["PreToolUse"].append((None, wiring.pop("Stop")[0][1]))
+        wiring["Stop"] = [(None, _LAUNCH + "dispatch.py PreToolUse")]
         _write_wiring(settings, wiring)
         violations = mod.check_required_wiring(settings)
-        assert len(violations) == 1 and "stop_evidence.py" in violations[0] and "Stop" in violations[0]
+        assert any("event 參數" in v for v in violations), violations
+        assert any(v.startswith("stop_evidence.py 未接線") for v in violations), violations
+
+    def test_a_guard_wired_directly_as_well_is_flagged(self, env):
+        """It would run twice per call: once by itself, once in the dispatcher."""
+        mod, settings, *_ = env
+        wiring = _full_wiring()
+        wiring["PreToolUse"].append(("Bash", _LAUNCH + "preflight_bash.py"))
+        _write_wiring(settings, wiring)
+        violations = mod.check_required_wiring(settings)
+        assert len(violations) == 1 and "preflight_bash.py 被直接接線" in violations[0]
+
+
+class TestCoverageDocParity:
+    """docs/internal/hook-vs-skill-coverage.md §2 lists the guards and their
+    triggers for people; the registry is what runs. Held equal here (#5022)."""
+
+    _DOC = _REPO_ROOT / "docs" / "internal" / "hook-vs-skill-coverage.md"
+
+    def _rows(self) -> dict[str, set[str]]:
+        text = self._DOC.read_text(encoding="utf-8")
+        section = text.split("## 2. ", 1)[1].split("\n## ", 1)[0]
+        rows: dict[str, set[str]] = {}
+        for line in section.splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) < 2:
+                continue
+            m = __import__("re").fullmatch(r"`([\w.-]+\.py)`", cells[0])
+            if m:
+                rows[m.group(1)] = set(__import__("re").findall(r"`(\w+)`", cells[1]))
+        return rows
+
+    def test_the_section_lists_exactly_the_registry(self):
+        mod = _load_module()
+        assert set(self._rows()) == set(mod.required_wiring())
+
+    def test_each_trigger_names_exactly_the_wired_tools(self):
+        mod = _load_module()
+        rows = self._rows()
+        for guard, (event, tools) in mod.required_wiring().items():
+            want = set(tools) if tools else {event}
+            assert rows[guard] == want, f"{guard}: doc says {sorted(rows[guard])}, wired {sorted(want)}"
 
 
 class TestPathsMapGate:
@@ -362,7 +437,8 @@ class TestPathsMapGate:
         gate-exists-but-never-runs shape."""
         mod, settings, guard_dir, launcher = env
         launcher.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
-        for g in ("session-init.py", "preflight_bash.py", "skill_usage.py", "paths_map.py"):
+        for g in ("session-init.py", "preflight_bash.py", "skill_usage.py", "paths_map.py",
+                  "dispatch.py"):
             (guard_dir / g).write_text("", encoding="utf-8")
         # stop_evidence.py deliberately absent AND unwired → both derivations fire
         wiring = _full_wiring()

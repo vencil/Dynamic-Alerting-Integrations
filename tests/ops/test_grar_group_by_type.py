@@ -16,7 +16,7 @@
 * 不把字串轉成 list；訊息指出正確寫法 `group_by: [alertname]`。
 * null 照舊＝沒寫（不輸出 group_by、繼承上層），`[]` 照舊＝不輸出。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

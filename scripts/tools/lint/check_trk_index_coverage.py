@@ -3,7 +3,7 @@
 
 Why this exists
 ---------------
-`docs/internal/planning-id-mapping.md` 是 `CLAUDE.md` 指定的 Planning / Tracking
+`docs/internal/planning-id-mapping.md` 是 `AGENTS.md` 指定的 Planning / Tracking
 ID **對照 SSOT**，[ADR-019](../../../docs/adr/019-planning-ssot.md) 把 `TRK-NNN`
 定為唯一新進入點。但表上有洞而號碼在外面被用，會有三個直接後果
 （[#1627](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1627)）：

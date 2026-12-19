@@ -2,7 +2,7 @@
 """check_frontmatter_versions.py — Frontmatter version global scan
 
 Scans all docs/**/*.md frontmatter 'version:' fields and compares against
-the platform version declared in CLAUDE.md. Reports version drift.
+the platform version declared in AGENTS.md (_lib_versions.PLATFORM_VERSION_DOC). Reports version drift.
 
 Usage:
   python3 scripts/tools/lint/check_frontmatter_versions.py
@@ -24,6 +24,7 @@ from _lib_io import exit_on_output_write_error, write_repo_artifacts  # noqa: E4
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_versions import (  # noqa: E402
+    PLATFORM_VERSION_DOC,
     read_platform_version as _read_shared_platform_version,
 )
 import _lib_site_pages  # noqa: E402  (#4251: the site pages outside docs/)
@@ -34,7 +35,7 @@ import _lib_site_pages  # noqa: E402  (#4251: the site pages outside docs/)
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 DOCS_DIR = REPO_ROOT / "docs"
-CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
+PLATFORM_DOC = REPO_ROOT / PLATFORM_VERSION_DOC
 
 # ---------------------------------------------------------------------------
 # Frontmatter parsing
@@ -73,11 +74,11 @@ class DriftItem:
 
 
 def read_platform_version() -> Optional[str]:
-    """Read the platform version from CLAUDE.md, without the ``v`` prefix.
+    """Read the platform version from PLATFORM_DOC, without the ``v`` prefix.
 
     Delegates to :func:`_lib_versions.read_platform_version`, which is the
     reader the doc-map / tool-map generators and the ``version-consistency``
-    hook all share. ``None`` when CLAUDE.md is missing or neither spelling
+    hook all share. ``None`` when PLATFORM_DOC is missing or neither spelling
     matches — the caller decides how to report that.
 
     ⛔ This used to be a fourth private copy of the same lookup, and it read
@@ -94,7 +95,7 @@ def read_platform_version() -> Optional[str]:
     instead, so distance to the heading stops mattering.
     """
     return _read_shared_platform_version(
-        default="", claude_md=CLAUDE_MD).lstrip("v") or None
+        default="", doc=PLATFORM_DOC).lstrip("v") or None
 
 
 def extract_frontmatter(file_path: Path) -> FrontmatterInfo:
@@ -370,7 +371,7 @@ def main(argv: Optional[List[str]] = None) -> "Report | None":
 
     expected = read_platform_version()
     if not expected:
-        print("ERROR: Cannot read platform version from CLAUDE.md",
+        print(f"ERROR: Cannot read platform version from {PLATFORM_VERSION_DOC}",
               file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 

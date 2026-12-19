@@ -9,7 +9,7 @@
 
 `$DA_GUARD_BINARY` 換成一支包裝，對 `served-values` 補上固定的 `--at`（`--config-facts`
 原樣轉），等於在那個時刻執行；其餘子命令讀真實時鐘，這裡量不到它們。租戶 id 是 fixture 名
-（CLAUDE.md #9）。
+（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

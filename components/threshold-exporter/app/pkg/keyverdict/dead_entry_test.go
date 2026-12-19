@@ -2,7 +2,7 @@ package keyverdict
 
 // A read key whose schedule has entries /metrics never serves is a
 // dead_entry error on the file its value comes from. Tenant ids are fixture
-// names (CLAUDE.md #9).
+// names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"reflect"

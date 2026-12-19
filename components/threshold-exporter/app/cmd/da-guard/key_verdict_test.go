@@ -5,7 +5,7 @@ package main
 // write` refusing a batch that adds such an error (worsens_tree, kind
 // unread). tests/shared/test_key_verdict.py pins its answers over the trees the
 // Python tools build, through `da-guard key-verdict`.
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"bytes"
