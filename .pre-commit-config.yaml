@@ -1935,9 +1935,10 @@ repos:
         additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
         pass_filenames: false
         # rule-packs/threshold-registry.yaml is THE hand-authored SoT (D-A PR-3);
-        # scaffold_tenant.RULE_PACKS's threshold half is a generated module
-        # (scripts/tools/ops/_rule_packs_generated.py), because the da-tools
-        # image ships no repo tree to read the YAML from. Gated: JSON-Schema
+        # what the tools read of it, with the pack catalog's display /
+        # default_on / job names and the rule packs' group names, is a generated
+        # module (scripts/tools/ops/_rule_packs_generated.py), because the
+        # da-tools image ships no repo tree to read the YAML from. Gated: JSON-Schema
         # shape (pre-generation hard gate) + the registry is a fixed point of
         # its own extraction (an authored critical_of, an arming: default on an
         # optional key, a missing portability reason, an alias onto no key → red) +

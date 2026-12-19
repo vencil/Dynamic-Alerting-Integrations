@@ -1,20 +1,5 @@
 {
   "version": "v2.7.0",
-  "packs": [
-    { "id": "mariadb", "label": "MariaDB" },
-    { "id": "postgresql", "label": "PostgreSQL" },
-    { "id": "redis", "label": "Redis" },
-    { "id": "mongodb", "label": "MongoDB" },
-    { "id": "elasticsearch", "label": "Elasticsearch" },
-    { "id": "oracle", "label": "Oracle" },
-    { "id": "db2", "label": "DB2" },
-    { "id": "clickhouse", "label": "ClickHouse" },
-    { "id": "kafka", "label": "Kafka" },
-    { "id": "rabbitmq", "label": "RabbitMQ" },
-    { "id": "jvm", "label": "JVM" },
-    { "id": "nginx", "label": "Nginx" },
-    { "id": "kubernetes", "label": "Kubernetes" }
-  ],
   "templates": [
     {
       "id": "ecommerce",

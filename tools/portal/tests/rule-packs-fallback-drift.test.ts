@@ -22,8 +22,8 @@
  * generate_platform_data.py). It carries label / category / exporter /
  * configMap / recordingRules / alertRules / required / defaults
  * ({value,unit,desc}) / metrics / dependencies. Only the presentation-derived
- * fields the in-browser tools never read are omitted (display / exporterFull /
- * defaultOn).
+ * fields the in-browser tools never read are omitted (display / exporterFull).
+ * The catalog's `categories` ride along at the top level (CATEGORY_LABELS).
  *
  * PR-2 carried a strict SUBSET and intentionally skipped the derived fields,
  * on the premise that no offline tool needed them. That premise expired:
@@ -78,8 +78,8 @@ const PD_ORDER: string[] = platformData.packOrder;
  * fallback still match platform-data's explicit `required: false`. `defaults`
  * missing (liveness/operational/platform in platform-data.json) normalizes to
  * {}. `dependencies` missing (the 4 packs that declare none) normalizes to
- * null. Only display / exporterFull / defaultOn are dropped — no in-browser
- * tool reads them.
+ * null. Only display / exporterFull are dropped — no in-browser tool reads
+ * them. `defaultOn` is carried since #4989: DEFAULT_ON_PACKS reads it.
  *
  * recordingRules / alertRules are load-bearing: rule-pack-matrix, capacity-
  * planner and the ROI calculators render and sum them, so a stale count is a
@@ -94,6 +94,7 @@ function carried(pack: any) {
     recordingRules: pack.recordingRules,
     alertRules: pack.alertRules,
     required: pack.required ?? false,
+    defaultOn: pack.defaultOn ?? false,
     defaults: pack.defaults ?? {},
     metrics: pack.metrics ?? [],
     dependencies: pack.dependencies ?? null,
@@ -129,6 +130,24 @@ describe('rule-packs offline fallback — drift gate vs platform-data.json', () 
     const { RULE_PACK_DATA } = await import(MOD);
     expect(Object.keys(RULE_PACK_DATA)).toHaveLength(16);
     expect(platformData.totals.packs).toBe(16);
+  });
+
+  it('derives CATEGORY_LABELS offline from the catalog categories in platform-data.json', async () => {
+    const { CATEGORY_LABELS } = await import(MOD);
+    const pdCats: Record<string, { en: string; zh: string }> = platformData.categories;
+    expect(Object.keys(CATEGORY_LABELS)).toEqual(Object.keys(pdCats));
+    for (const [id, labels] of Object.entries(pdCats)) {
+      // No window.__t in this suite: the thunk falls back to English.
+      expect(CATEGORY_LABELS[id]()).toBe(labels.en);
+    }
+  });
+
+  it('derives DEFAULT_ON_PACKS / REQUIRED_PACKS offline from the catalog flags', async () => {
+    const { DEFAULT_ON_PACKS, REQUIRED_PACKS } = await import(MOD);
+    expect(DEFAULT_ON_PACKS).toEqual(PD_ORDER.filter((id) => PD_PACKS[id].defaultOn));
+    expect(REQUIRED_PACKS).toEqual(PD_ORDER.filter((id) => PD_PACKS[id].required));
+    expect(DEFAULT_ON_PACKS.length).toBeGreaterThan(0);
+    expect(REQUIRED_PACKS.length).toBeGreaterThan(0);
   });
 
   it('each pack deep-equals platform-data.json on carried fields (label/category/required/defaults/metrics)', async () => {

@@ -23,7 +23,6 @@ from _lib_constants import (  # noqa: F401
     PLATFORM_DEFAULTS,
     RECEIVER_TYPES,
     RECEIVER_URL_FIELDS,
-    JOB_DB_MAP,
     DOCS_SITE_BASE,
     DOCS_INSTALL_URL,
 )

@@ -3,13 +3,16 @@
 
 The catalog is the one place each shipped rule pack's human face is written:
 its display label, category, short exporter name, whether it is required or
-on by default for a new tenant, and which packs it suggests alongside. The
-generators (platform-data.json, the rule-pack stats and inventory tables, the
-alert reference), ``da-tools init`` and the generated RULE_PACKS module read
-it through :func:`load_pack_catalog`; none of them keeps a table of its own.
+on by default for a new tenant, which packs it suggests alongside, the prefix
+its alert names carry and the Prometheus job names its exporter is recognised
+by. The generators (platform-data.json, the rule-pack stats and inventory
+tables, the alert reference, the generated RULE_PACKS module and its job-name
+map), the exporter-presence alert generator and ``da-tools init`` read it
+through :func:`load_pack_catalog`; none of them keeps a table of its own.
 
 What this module checks is the catalog on its own: every field typed, every
-``category`` a declared category, every ``suggests`` entry a catalog pack.
+``category`` a declared category, every ``suggests`` entry a catalog pack,
+no job name claimed by two packs.
 Which packs the catalog must hold (the shipped pack files, the registry's
 packs, the platform packs required) is checked by
 ``scripts/tools/lint/check_threshold_registry.py --ci``, which has the repo
@@ -21,6 +24,7 @@ does not hold is never answered with a partial one.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from typing import Any, Optional
 
@@ -36,7 +40,12 @@ _CATALOG_IN_REPO = ("rule-packs", CATALOG_NAME)
 
 _LANGS = ("en", "zh")
 _PACK_REQUIRED = ("label", "category", "exporter_short")
-_PACK_OPTIONAL = ("required", "default_on", "suggests", "suggest_reason")
+_PACK_OPTIONAL = ("required", "default_on", "suggests", "suggest_reason",
+                  "alert_prefix", "job_names")
+#: A job name or keyword: lowercase, as blind_spot_discovery compares the
+#: lowercased job (whole, then split on ``-_. /``).
+_JOB_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]*$")
+_ALERT_PREFIX_RE = re.compile(r"^[A-Z][A-Za-z0-9]*$")
 
 
 def catalog_path() -> str:
@@ -68,9 +77,10 @@ def _bilingual(where: str, value: Any) -> dict:
 def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
     """The catalog *doc* (as YAML loads it) checked and normalised:
     ``{"categories": {id: {en, zh}}, "packs": {pack: {label, category,
-    exporter_short, required, default_on, suggests, suggest_reason}}}``,
-    packs in file order, ``required`` / ``default_on`` filled in as False,
-    ``suggests`` as [] and ``suggest_reason`` as None where not written.
+    exporter_short, required, default_on, suggests, suggest_reason,
+    alert_prefix, job_names}}}``, packs in file order, ``required`` /
+    ``default_on`` filled in as False, ``suggests`` / ``job_names`` as [] and
+    ``suggest_reason`` / ``alert_prefix`` as None where not written.
     Raises ValueError on anything else."""
     if not isinstance(doc, dict) or set(doc) != {"categories", "packs"}:
         raise ValueError(f"{source}: the top level must be exactly "
@@ -109,6 +119,17 @@ def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
         if ("suggest_reason" in entry) != bool(suggests):
             raise ValueError(f"{where}: `suggests` and `suggest_reason` "
                              "are written together or not at all")
+        prefix = entry.get("alert_prefix")
+        if prefix is not None and (not isinstance(prefix, str)
+                                   or not _ALERT_PREFIX_RE.match(prefix)):
+            raise ValueError(f"{where}.alert_prefix must be a CamelCase word "
+                             "(an alert name's start, e.g. MariaDB)")
+        job_names = entry.get("job_names", [])
+        if (not isinstance(job_names, list) or ("job_names" in entry and not job_names)
+                or not all(isinstance(j, str) and _JOB_NAME_RE.match(j) for j in job_names)
+                or len(set(job_names)) != len(job_names)):
+            raise ValueError(f"{where}.job_names must be a non-empty list of distinct "
+                             "lowercase job names ([a-z0-9][a-z0-9_.-]*)")
         packs[str(name)] = {
             "label": entry["label"],
             "category": entry["category"],
@@ -118,6 +139,8 @@ def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
             "suggests": list(suggests),
             "suggest_reason": (_bilingual(f"{where}.suggest_reason", entry["suggest_reason"])
                                if suggests else None),
+            "alert_prefix": prefix,
+            "job_names": list(job_names),
         }
     for name, entry in packs.items():
         unknown = [s for s in entry["suggests"] if s not in packs or s == name]
@@ -127,7 +150,30 @@ def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
         if entry["required"] and entry["default_on"]:
             raise ValueError(f"{source}: packs.{name} is required, so it is "
                              "not also default_on (a required pack is always on)")
+    owner: dict[str, str] = {}
+    for name, entry in packs.items():
+        for job in entry["job_names"]:
+            if job in owner:
+                raise ValueError(f"{source}: the job name {job!r} is in "
+                                 f"packs.{owner[job]}.job_names and packs.{name}.job_names "
+                                 "— a job name maps to one exporter kind")
+            owner[job] = name
     return {"categories": categories, "packs": packs}
+
+
+def job_kind_map(catalog: dict) -> dict[str, str]:
+    """Job name or keyword -> the pack (exporter kind) it names, from
+    *catalog* (as :func:`parse_pack_catalog` returns it): in pack order, each
+    pack's ``job_names`` in the order written. blind_spot_discovery matches a
+    job against it whole first, then segment by segment in this order."""
+    return {job: name for name, entry in catalog["packs"].items()
+            for job in entry["job_names"]}
+
+
+def alert_prefixes(catalog: dict) -> dict[str, str]:
+    """Pack -> the prefix of its alert names, for the packs that write one."""
+    return {name: entry["alert_prefix"] for name, entry in catalog["packs"].items()
+            if entry["alert_prefix"] is not None}
 
 
 def read_pack_catalog(path: str) -> Any:
