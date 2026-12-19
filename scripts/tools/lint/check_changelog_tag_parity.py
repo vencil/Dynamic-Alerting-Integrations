@@ -84,8 +84,9 @@ import _lint_helpers  # noqa: E402
 from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402  (#4941)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-CHANGELOGS = (REPO_ROOT / "CHANGELOG.md", REPO_ROOT / "CHANGELOG-archive.md")
-_CHANGELOG_RELS = tuple(p.relative_to(REPO_ROOT).as_posix() for p in CHANGELOGS)
+#: Repo-relative POSIX paths, read under REPO_ROOT. A heading's ``source`` is one
+#: of these, so it is the very string a lint-exemptions.toml ``path`` names.
+CHANGELOGS = ("CHANGELOG.md", "CHANGELOG-archive.md")
 _NUM = r"(0|[1-9]\d*)"
 HEADING_RE = re.compile(rf"^## \[v{_NUM}\.{_NUM}\.{_NUM}\]([^\n]*)$", re.MULTILINE)
 # Anything that looks like a release heading; one HEADING_RE does not take is
@@ -98,7 +99,7 @@ Version = tuple[int, int, int]
 
 def in_exemption_scope(rel: str) -> bool:
     """Whether this lint reads *rel* (lint-exemptions.toml's scope question)."""
-    return rel in _CHANGELOG_RELS
+    return rel in CHANGELOGS
 
 
 def _exemptions() -> LintExemptions:
@@ -169,7 +170,7 @@ def compare(heads: list[Heading], tags: dict[Version, str],
     versions = Counter(h.version for h in heads)
     first = heads[0] if heads else None
     wrap_up = None
-    if (first is not None and first.source == CHANGELOGS[0].name and tags
+    if (first is not None and first.source == CHANGELOGS[0] and tags
             and first.version in next_versions(max(tags))):
         wrap_up = first.version
     missing_tag = sorted({h.version for h in heads
@@ -239,7 +240,7 @@ def changelog_changed(explicit_base: str | None) -> bool:
     base cannot be resolved or diffed; the caller exits 2."""
     base, _label = _lint_helpers.resolve_diff_base_labeled(explicit_base)
     return bool(_lint_helpers.diff_changed_paths(
-        base, REPO_ROOT, tuple(p.name for p in CHANGELOGS)))
+        base, REPO_ROOT, CHANGELOGS))
 
 
 def _fmt(v: Version) -> str:
@@ -261,7 +262,7 @@ def main() -> int:
     args = ap.parse_args()
 
     try:
-        texts = [(path.name, path.read_text(encoding="utf-8")) for path in CHANGELOGS]
+        texts = [(rel, (REPO_ROOT / rel).read_text(encoding="utf-8")) for rel in CHANGELOGS]
         tags = _git_tag_dates()
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         print(f"ERROR: cannot read the CHANGELOG files or the git tags: {exc}", file=sys.stderr)
@@ -284,7 +285,7 @@ def main() -> int:
         return EXIT_CALLER_ERROR
     found = compare(heads, tags,
                     lambda h: exemptions.exempt(h.source, h.text) is not None)
-    stale = exemptions.unmatched(name for name, _ in texts)
+    stale = exemptions.unmatched(CHANGELOGS)
     found = found._replace(bad_exception=[
         f"lint-exemptions.toml entry {e.describe()} excused nothing — the version "
         f"is tagged now or no heading names it: delete the entry"
@@ -322,7 +323,7 @@ def main() -> int:
         print(f"  heading `## [{_fmt(v)}]` has no git tag {_fmt(v)}")
     for v in found.duplicate:
         print(f"  `## [{_fmt(v)}]` is a heading more than once across "
-              f"{' and '.join(p.name for p in CHANGELOGS)}")
+              f"{' and '.join(CHANGELOGS)}")
     for line in found.bad_exception:
         print(f"  {line}")
     for name, line in malformed:
@@ -330,7 +331,7 @@ def main() -> int:
               "`## [vX.Y.Z] …` (no leading zeros, lowercase v, no suffix) — this gate "
               "cannot read it")
     later = [(f"tag {_fmt(v)} has no `## [{_fmt(v)}]` heading in "
-              f"{' or '.join(p.name for p in CHANGELOGS)} — bring the release's "
+              f"{' or '.join(CHANGELOGS)} — bring the release's "
               f"section over from the tag (`git show {_fmt(v)}:CHANGELOG.md`)")
              for v in found.missing_heading]
     later += [(f"{h.source} `## [{_fmt(h.version)}]` is dated {h.date or '(no date)'}, "
