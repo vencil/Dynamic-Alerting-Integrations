@@ -133,17 +133,40 @@ def strip_shell_comment(line: str) -> str:
     """`line` without a trailing shell comment: a `#` that starts a word and
     is outside quotes (`a#b`, `"#"` and `${#x}` stay)."""
     quote = None
+    escaped = False
     for i, ch in enumerate(line):
+        if escaped:  # the character after a backslash is literal
+            escaped = False
+            continue
+        if ch == "\\" and quote != "'":  # no escapes inside single quotes
+            escaped = True
+            continue
         if quote:
             if ch == quote:
                 quote = None
-            elif ch == "\\" and quote == '"':
-                continue
         elif ch in "'\"":
             quote = ch
         elif ch == "#" and (i == 0 or line[i - 1] in " \t;&|("):
             return line[:i]
     return line
+
+
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        ("echo x # c", "echo x "),
+        ('echo "a # b"', 'echo "a # b"'),
+        # An escaped quote does not close the string: the # after it is
+        # still quoted, and the inner timeout after the string is kept.
+        ('echo "a \\" # b" ; timeout 99 x # c', 'echo "a \\" # b" ; timeout 99 x '),
+        ("echo a\\#b # c", "echo a\\#b "),
+        # No escapes inside single quotes: the backslash is literal.
+        ("echo 'a\\' # c", "echo 'a\\' "),
+        ('echo "a\\\\" # c', 'echo "a\\\\" '),
+    ],
+)
+def test_strip_shell_comment(line: str, code: str) -> None:
+    assert strip_shell_comment(line) == code
 
 
 def _unquote(token: str) -> str:
