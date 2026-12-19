@@ -243,6 +243,10 @@ pr-preflight: ## PR 收尾前檢查
 pr-preflight-quick: ## PR 快速檢查（--skip-hooks 只跳 pre-commit --all-files；守衛 wiring 照跑，marker 等價）
 	@python3 scripts/tools/dx/pr_preflight.py --skip-hooks $(ARGS)
 
+.PHONY: workflow-timeouts
+workflow-timeouts: ## 每個 CI job 的 timeout-minutes 對照 Actions 最近成功 run 的 p95／max 與公式值（#4999；只報告不寫檔；ARGS="--limit 50 / --workflow ci.yml / --strict"；需 gh 與網路）
+	@python3 scripts/tools/dx/workflow_timeouts.py $(ARGS)
+
 .PHONY: diag-pr
 diag-pr: ## PR CI 自動排障（#446；ARGS="<PR-N>" 或 ARGS="<PR-N> --json"）
 	@python3 scripts/tools/dx/diag_pr_ci.py $(ARGS)
