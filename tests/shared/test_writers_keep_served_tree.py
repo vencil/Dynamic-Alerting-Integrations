@@ -19,7 +19,7 @@
 
 判準只問 Go，不在這裡複製路徑規則：讀取端略過點開頭目錄是 Go `confdname.IsHidden` 的事。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

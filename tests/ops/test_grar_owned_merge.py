@@ -28,7 +28,7 @@ custom 告警與 sentinel 叫醒客戶 NOC（#741 的隔離失效）。
 PATH 上的 `amtool` 優先，否則用 docker 跑部署 manifest 的 alertmanager image
 （同 test_alertmanager_routing_correctness.py）；兩者都沒有則 skip——CI 的
 `VIBE_REQUIRE_DOCKER=1` 由該檔的 presence guard 擋住靜默 skip。
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

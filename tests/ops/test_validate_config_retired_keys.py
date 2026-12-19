@@ -9,7 +9,7 @@
   拿掉 registry 的條目（`--regen` 後重建）這組就轉紅。
 * 「沒有替代鍵」的真實登記（#3783 的 Kafka 鍵）：同樣直接量提交的 registry 條目。
 
-租戶 id 與 fixture 退役鍵名都是 fixture 名（CLAUDE.md #9）。
+租戶 id 與 fixture 退役鍵名都是 fixture 名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

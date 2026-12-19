@@ -6,7 +6,7 @@ package gitops
 // verdict's copy neither refuses the write nor is repeated as the tenant's
 // advice — refusing it would refuse every write to a tenant whose untouched
 // schedule is on disk. About another tenant of the file it is shown as any
-// finding. Tenant ids are fixture names (CLAUDE.md #9).
+// finding. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"context"

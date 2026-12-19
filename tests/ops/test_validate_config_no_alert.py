@@ -3,7 +3,7 @@
 送出的鍵取自共用判決（exporter 讀、/metrics 有送的鍵，帶值來自哪個檔）；有沒有告警比較它，
 問 `metric_observed_map.yaml`（`_observed_map_lib.lookup`，由
 `check_threshold_observed_map.py` 守住與規則包一致），不另建一份鍵→告警對照。
-永遠只是建議：最多 WARN，不影響 exit code。租戶 id 是 fixture 名（CLAUDE.md #9）。
+永遠只是建議：最多 WARN，不影響 exit code。租戶 id 是 fixture 名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

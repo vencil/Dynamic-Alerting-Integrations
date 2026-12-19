@@ -9,7 +9,7 @@
   512 KiB）⇒ `rejected`／`unshippable`；兩者的細節只進服務的 log。
 - 切片跟著 writes 變，前後兩筆請求不串味（切片不快取：每次都切自己判定的樹）。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

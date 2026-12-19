@@ -8,7 +8,7 @@ package gitops
 // failed before writing the ref published nothing and leaves the real
 // index as it was.
 //
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"context"

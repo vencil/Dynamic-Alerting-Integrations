@@ -5,7 +5,7 @@ package keyverdict
 // Judge reads the folded key: a `disable` that switches something off in
 // some part of the day reads the key whatever its reason elsewhere, and
 // disable_noop is a key unread only because of its `disable`. Tenant ids are
-// fixture names (CLAUDE.md #9).
+// fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"testing"
