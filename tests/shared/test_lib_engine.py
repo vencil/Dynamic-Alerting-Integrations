@@ -716,3 +716,56 @@ def test_trivy_image_proof_needs_its_flags():
     with pytest.raises(ValueError, match="--output"):
         E.PROOFS[("trivy", "image")](_cp(0, args=("trivy", "image", "--format", "json")),
                                       {"output": "x", "ref": "r"})
+
+
+# ── trivy fs (#5009: scan_dep_manifests.py) ──────────────────────────────────
+
+_TRIVY_FS_ARGS = ("trivy", "fs", "--format", "json", "--output", "r.json", "--exit-code", "1")
+
+
+def _trivy_fs_report(tmp_path, report, rc, target="go.mod", kind="gomod", d="/s/m"):
+    out = tmp_path / "r.json"
+    out.write_text(json.dumps(report), encoding="utf-8")
+    return E.PROOFS[("trivy", "fs")](
+        _cp(rc, args=_TRIVY_FS_ARGS),
+        {"output": str(out), "dir": d, "target": target, "type": kind})
+
+
+def _fs(results, d="/s/m"):
+    return {"ArtifactType": "filesystem", "ArtifactName": d, "Results": results}
+
+
+def test_a_manifest_trivy_did_not_read_is_no_proof(tmp_path):
+    """Trivy knows a manifest by its file name; one it does not recognise is
+    absent from Results, and that report is byte-for-byte a clean one."""
+    with pytest.raises(E.NoProof, match="read no gomod manifest"):
+        _trivy_fs_report(tmp_path, _fs([]), 0)
+    with pytest.raises(E.NoProof, match="read no pip manifest"):
+        _trivy_fs_report(tmp_path, _fs([{"Target": "go.mod", "Type": "gomod"}]), 0,
+                         target="requirements.txt", kind="pip")
+    assert _trivy_fs_report(tmp_path, _fs([{"Target": "go.mod", "Type": "gomod"}]), 0) == []
+
+
+def test_a_trivy_fs_report_of_another_dir_or_artifact_is_no_proof(tmp_path):
+    read = [{"Target": "go.mod", "Type": "gomod"}]
+    with pytest.raises(E.NoProof, match="not filesystem"):
+        _trivy_fs_report(tmp_path, _fs(read, d="/s/other"), 0)
+    with pytest.raises(E.NoProof, match="not filesystem"):
+        _trivy_fs_report(tmp_path, {**_fs(read), "ArtifactType": "container_image"}, 0)
+
+
+def test_trivy_fs_findings_must_agree_with_the_exit_code(tmp_path):
+    vuln = {"VulnerabilityID": "CVE-1", "PkgName": "x", "InstalledVersion": "1",
+            "FixedVersion": "2", "Severity": "HIGH"}
+    report = _fs([{"Target": "go.mod", "Type": "gomod", "Vulnerabilities": [vuln]}])
+    assert len(_trivy_fs_report(tmp_path, report, 1)) == 1
+    with pytest.raises(E.NoProof, match="disagree"):
+        _trivy_fs_report(tmp_path, report, 0)
+    with pytest.raises(E.NoProof, match="exited 2"):
+        _trivy_fs_report(tmp_path, report, 2)
+
+
+def test_trivy_fs_proof_needs_its_flags():
+    with pytest.raises(ValueError, match="--exit-code"):
+        E.PROOFS[("trivy", "fs")](_cp(0, args=("trivy", "fs", "--format", "json", "--output", "x")),
+                                   {"output": "x", "dir": "d", "target": "go.mod", "type": "gomod"})

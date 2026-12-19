@@ -2,6 +2,13 @@
 # Makefile — Dynamic Alerting Integrations
 # ============================================================
 SHELL := /bin/bash
+# ⛔ pipefail（#5021 B3）：沒有它，recipe 裡 `a | tail -3` 的結束碼是 tail 的，
+# a 失敗也回 0（contract-test 的 pip install 就這樣吞錯）。代價是「下游提早
+# 結束」的管線會因上游收到 SIGPIPE 而轉紅：`x | grep -q`、`x | awk '{...; exit}'`、
+# `x | head` 不要寫在 recipe 裡——改成先把輸出收進變數再比對（`case`），
+# 或讓下游讀完全部輸入。⚠️ 只管 make 自己起的 shell：`bash -c '…'`、dx-run
+# 等內層 shell 不繼承，要在裡面自己 `set -o pipefail`。
+.SHELLFLAGS := -o pipefail -c
 .DEFAULT_GOAL := help
 
 # ── pytest-xdist worker 數（make test / coverage 共用）──
@@ -199,7 +206,10 @@ component-deploy: ## Deploy threshold-exporter 到 kind（使用: make component
 		-n monitoring \
 		-f environments/$(ENV)/threshold-exporter.yaml \
 		-f "$$CONFIGMAP_OUTDIR/values.yaml"
-	@kubectl wait --for=condition=ready pod -l app=threshold-exporter -n monitoring --timeout=60s 2>/dev/null || echo "Wait timed out"
+	@# 逾時就是沒部署成功：非零退出，不印 ✓（#5021 B6；以前印 "Wait timed out" 後照樣 rc 0）。
+	@kubectl wait --for=condition=ready pod -l app=threshold-exporter -n monitoring --timeout=60s || { \
+		echo "ERROR: threshold-exporter pod not ready within 60s (kubectl get pods -n monitoring -l app=threshold-exporter; kubectl logs -n monitoring -l app=threshold-exporter)" >&2; \
+		exit 1; }
 	@echo "✓ threshold-exporter deployed"
 
 .PHONY: component-logs
@@ -474,7 +484,8 @@ contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start te
 	@# is pinned in tests/contract/requirements.txt (SSOT with CI, #1158) so
 	@# local runs match CI exactly; pip no-ops when the pin is already satisfied.
 	@bash scripts/ops/dx-run.sh bash -c '\
-		pip install -q -r tests/contract/requirements.txt 2>&1 | tail -3; \
+		set -o pipefail; \
+		pip install -q -r tests/contract/requirements.txt 2>&1 | tail -3 || exit 1; \
 		REPO_ROOT=/workspaces/vibe-k8s-lab python3 tests/contract/run_contract_tests.py'
 
 .PHONY: fuse-reset
@@ -512,7 +523,8 @@ fuse-reset: ## FUSE cache 重建 (Level 1+3) — 遇到 phantom lock / 檔案殘
 .PHONY: install-fuse-gitconfig
 install-fuse-gitconfig: ## 安裝 FUSE Git 調優設定到 ~/.gitconfig-fuse-tuning
 	@cp scripts/ops/gitconfig-fuse-tuning.sample ~/.gitconfig-fuse-tuning
-	@if ! git config --global --get-all include.path 2>/dev/null | grep -q "fuse-tuning"; then \
+	@case "$$(git config --global --get-all include.path 2>/dev/null)" in *fuse-tuning*) installed=1;; *) installed=0;; esac; \
+	if [ "$$installed" = 0 ]; then \
 		git config --global --add include.path ~/.gitconfig-fuse-tuning; \
 		echo "✅ 已安裝 FUSE Git 調優（~/.gitconfig include）"; \
 	else \
@@ -619,11 +631,10 @@ configmap-assemble: ## 從 conf.d/ 產生 ADR-042 的不可變 ConfigMap 切片�
 .PHONY: assembler-render
 assembler-render: ## CRD Assembler: 離線渲染 CR → YAML (使用: make assembler-render [CR=<CR 檔>]；預設 CR=k8s/crd/examples/example-thresholdconfig.yaml)
 	@mkdir -p $(ASSEMBLER_OUTDIR)
-	@# #2476: --render-cr 以 da-crdecode（Kubernetes client 的 YAML→JSON）解碼 CR
-	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-crdecode $(CURDIR)/.build/da-crdecode
-	@# ADR-036 §2（#2906）：寫入前以 da-guard parse-tree 確認渲染結果
-	@$(GO_BUILD) components/threshold-exporter/app ./cmd/da-guard $(CURDIR)/.build/da-guard
-	@DA_CRDECODE_BINARY=$(CURDIR)/.build/da-crdecode DA_GUARD_BINARY=$(CURDIR)/.build/da-guard \
+	@# #2476: --render-cr 以 da-crdecode（Kubernetes client 的 YAML→JSON）解碼 CR；
+	@# ADR-036 §2（#2906）：寫入前以 da-guard parse-tree 確認渲染結果。兩支都照
+	@# DA_*_BINARY 慣例：已設就用、不建（prerequisite 在下方 DA_*_PREREQ 定義處補掛）。
+	@$(DA_CRDECODE_ENV) $(DA_GUARD_ENV) \
 		python3 ./scripts/tools/ops/da_assembler.py \
 		--render-cr $(CR) --config-dir $(ASSEMBLER_OUTDIR)
 	@echo "✓ rendered to $(ASSEMBLER_OUTDIR)/"
@@ -730,6 +741,7 @@ DA_READ_ENV = DA_READ_BINARY="$(if $(strip $(DA_READ_BINARY)),$$DA_READ_BINARY,$
 bench-e2e: $(DA_GUARD_PREREQ)
 perf-datools-baseline: $(DA_GUARD_PREREQ)
 soak-readiness: $(DA_GUARD_PREREQ)
+assembler-render: $(DA_GUARD_PREREQ) $(DA_CRDECODE_PREREQ)
 
 # Sharded GitOps（#2906）：assemble_config_dir 的 tenant_uniqueness 經 validate-config
 # 讀 conf.d、來源與輸出都經 da-guard parse-tree 讀（#3206），兩者都要 da-guard。
@@ -946,14 +958,22 @@ docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474
 TRIVY_VERSION := 0.74.0
 
 trivy-scan-all: docker-build-all ## Trivy CVE scan 7 個 image（informational：印出但不擋，#448）
-	@have=$$(trivy --version 2>/dev/null | awk '/^Version:/{print $$2; exit}'); \
+	@# informational 指的是「CVE finding 不擋」（--exit-code 0）；trivy 沒裝、或掃描本身
+	@# 失敗（映像不在、DB 抓不到）都是沒掃到，不是沒 finding，要非零退出（#5021 B6）。
+	@if ! command -v trivy >/dev/null 2>&1; then \
+	  echo "❌ 沒有 trivy：什麼都沒掃（bash .devcontainer/install-trivy.sh 裝 CI 同版 $(TRIVY_VERSION)）"; \
+	  exit 1; \
+	fi; \
+	have=$$(trivy --version 2>/dev/null | awk '/^Version:/ && v == "" {v = $$2} END {print v}'); \
 	if [ "$$have" != "$(TRIVY_VERSION)" ]; then \
-	  echo "⚠️  本地 trivy $${have:-<未安裝>} ≠ CI 釘的 $(TRIVY_VERSION)：CVE 結果可能與 CI 不同（bash .devcontainer/install-trivy.sh 裝同版）"; \
+	  echo "⚠️  本地 trivy $${have:-<讀不到版號>} ≠ CI 釘的 $(TRIVY_VERSION)：CVE 結果可能與 CI 不同（bash .devcontainer/install-trivy.sh 裝同版）"; \
 	fi
-	@for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar try-local-generator; do \
+	@rc=0; \
+	for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar try-local-generator; do \
 	  echo "[trivy] local-test:$$img"; \
-	  trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 local-test:$$img || true; \
-	done
+	  trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 0 local-test:$$img || { echo "❌ local-test:$$img 掃描失敗"; rc=1; }; \
+	done; \
+	exit $$rc
 
 .PHONY: playbook-freshness-ll
 playbook-freshness-ll: ## 檢查 Playbook + LL 條目知識退火狀態（pre-tag 時自動執行）
@@ -1135,7 +1155,7 @@ lint-extract: ## 拆新 lint script（PR #154/#162/#166/#169/#170 共通 boilerp
 .PHONY: lint-docs
 lint-docs: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 一站式文件 lint（versions + drift + tool consistency，支援 ARGS="--parallel"；platform_data 需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard；規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode）；platform_data／byo_rulepack_table 經 da-crdecode：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）
 	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/validate_all.py \
-		--only versions,tool_map,doc_map,rule_pack_stats,byo_rulepack_table,rule_packs,changelog,changelog_format,includes,platform_data,tool_consistency,alerts,cli_default_drift,cli_contract,frontmatter_versions \
+		--only versions,tool_map,doc_map,rule_pack_stats,byo_rulepack_table,rule_packs,changelog,changelog_format,includes,platform_data,tool_consistency,alerts,cli_default_drift,cli_contract,frontmatter_versions,orphan_docs \
 		$(ARGS)
 
 .PHONY: lint-image-caveats
@@ -1463,8 +1483,7 @@ serve-docs: portal-build ## 啟動本地文件伺服器（含互動工具）
 	@echo "Starting local docs server at http://localhost:8080"
 	@echo "Interactive Tools Hub: http://localhost:8080/docs/interactive/"
 	@echo "Press Ctrl+C to stop."
-	@cd docs && python3 -m http.server 8080 --bind 127.0.0.1 2>/dev/null || \
-		(cd .. && python3 -m http.server 8080 --bind 127.0.0.1 --directory docs)
+	@cd docs && python3 -m http.server 8080 --bind 127.0.0.1
 
 # ----------------------------------------------------------
 # try-local — onboarding showcase stack (#449 / #465)

@@ -554,6 +554,9 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "`--rules` is a PrometheusRule candidate file/dir (glob *.yaml/*.yml), not a tenant conf.d",
     "dx/pr_preflight.py":
         "globs .github/workflows",
+    "dx/scan_dep_manifests.py":
+        "iterdir over its own --out directory, only to refuse a non-empty one "
+        "(a report left from another run must not be read as this one; #5009)",
     "dx/scan_image_platforms.py":
         "iterdir over its own --out directory, only to refuse a non-empty one "
         "(a report left from another run must not be read as this one; #4657)",

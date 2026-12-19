@@ -326,6 +326,13 @@ REGISTERED: dict[str, dict[str, int]] = {
         "rewrite_problems .mkdir [scratch]": 1,
         "rewrite_problems .write_text [scratch]": 1,
     },
+    # #5009: each manifest is copied into a directory of its own under the
+    # run's TemporaryDirectory, so Trivy reads that one file and nothing beside.
+    "scripts/tools/dx/scan_dep_manifests.py": {
+        "scan .mkdir [scratch]": 1,
+        "stage .mkdir [scratch]": 1,
+        "stage shutil.copyfile [scratch]": 2,
+    },
     "scripts/tools/dx/pr_preflight.py": {
         "write_marker .mkdir [state]": 1,
         "write_marker .touch [state]": 1,

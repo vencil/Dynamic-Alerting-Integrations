@@ -109,7 +109,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `freshMetrics(t)` helper | `components/threshold-exporter/app/config_metrics_test.go` |
 | `startWatchLoopWithFakeClock(t, m, interval)` helper | `components/threshold-exporter/app/watchloop_test.go` |
 | `waitFor(t, d, cond)` poll helper | `components/threshold-exporter/app/config_debounce_test.go` |
-| RISKY tuple lint | `scripts/ops/add_t_parallel.py` |
+| RISKY tuple 手動 codemod（沒有任何 hook／CI 跑它） | `scripts/ops/add_t_parallel.py` |
 
 ## 測試基礎設施
 

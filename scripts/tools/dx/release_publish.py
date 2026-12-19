@@ -152,15 +152,18 @@ _ATTESTATION_OS = "unknown"
 _TRIVY_ENV_DROP = frozenset({"GITHUB_TOKEN", "GH_TOKEN"})
 
 
-def _filter_flags() -> List[str]:
+def _filter_flags(scan_filter: Optional[Dict[str, object]] = None) -> List[str]:
+    """Trivy flags for *scan_filter* (default: SCAN_FILTER). The other filter
+    a caller may pass is scan_dep_manifests.NIGHTLY_FILTER (#5009): the
+    dependency report's, which is not a release prediction."""
     flags: List[str] = []
-    for key, value in SCAN_FILTER.items():
+    for key, value in (SCAN_FILTER if scan_filter is None else scan_filter).items():
         if key == "severity" and isinstance(value, str) and value:
             flags += ["--severity", value]
         elif key == "ignore-unfixed" and value is True:
             flags.append("--ignore-unfixed")
         else:
-            raise CallerError(f"SCAN_FILTER {key}={value!r} has no trivy flag here")
+            raise CallerError(f"scan filter {key}={value!r} has no trivy flag here")
     return flags
 
 

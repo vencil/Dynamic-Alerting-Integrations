@@ -15,6 +15,11 @@
 #                scan) aborts. TRIVY_WAIVER_REGISTER must not be set with a
 #                directory: the register is the one scan.json names.
 #
+# Env:   FINDING_SEVERITIES — the Trivy severities that count, comma-separated
+#                              (default HIGH,CRITICAL: the image scans' filter).
+#                              The dependency report (#5009) passes the list
+#                              scan_dep_manifests.py --print-severity prints.
+#
 # Emits: frag-<name>.txt  — line 1 = "<name>\t<count>" (machine-readable),
 #                           rest = human markdown (details block or clean line).
 # Also appends the human markdown to $GITHUB_STEP_SUMMARY when that var is set
@@ -28,6 +33,8 @@ set -euo pipefail
 
 NAME="${1:?usage: summarize_trivy_cve.sh <name> [trivy-json | scan-dir]}"
 TARGET="${2:-trivy-${NAME}.json}"
+SEVERITIES="${FINDING_SEVERITIES:-HIGH,CRITICAL}"
+SEV_LABEL="${SEVERITIES//,//}"
 
 # JSONS[i] is one Trivy report, LABELS[i] the platform it is of ("" for a
 # single report, which has no platform column).
@@ -96,13 +103,15 @@ fi
 # last command's, nor a process substitution whose failure mapfile ignores.
 ALL="[]"
 for i in "${!JSONS[@]}"; do
-  PART="$(jq -c --arg p "${LABELS[$i]}" '
-    [
+  PART="$(jq -c --arg p "${LABELS[$i]}" --arg sev "$SEVERITIES" '
+    ($sev | split(",")) as $counted
+    | [
       .Results[]?.Vulnerabilities[]?
-      # Defensive: only fixable HIGH/CRITICAL, regardless of the workflow Trivy
-      # flags — keeps this script self-consistent with its "fixable HIGH/CRITICAL"
-      # label if the severity/ignore-unfixed flags ever drift (CodeRabbit #907).
-      | select((.Severity == "HIGH" or .Severity == "CRITICAL")
+      # Defensive: only fixable findings of the counted severities, regardless
+      # of the workflow Trivy flags — keeps this script self-consistent with its
+      # "fixable <severities>" label if the severity/ignore-unfixed flags ever
+      # drift (CodeRabbit #907).
+      | select((.Severity as $s | $counted | index($s))
                and ((.FixedVersion // "") != ""))
       | {s: .Severity, id: .VulnerabilityID,
          pkg: "\(.PkgName) \(.InstalledVersion) → \(.FixedVersion // "?")", p: $p}
@@ -116,7 +125,8 @@ RAW="$(jq -r --argjson n "${#JSONS[@]}" '
   | (map(.p) | unique) as $ps
   # A severity the platforms disagree on is reported at its highest: a CVE
   # CRITICAL on one platform is not shown as HIGH because another came first.
-  | (if any(.[]; .s == "CRITICAL") then "CRITICAL" else .[0].s end) as $s
+  | (["UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"]) as $rank
+  | (max_by(.s as $x | $rank | index($x)) | .s) as $s
   | "\($s)|\(.[0].id)|\(.[0].pkg)|\(if ($ps | length) == $n then "all" else ($ps | join(", ")) end)"
 ' <<< "$ALL")"
 if [ -n "$RAW" ]; then mapfile -t LINES <<< "$RAW"; else LINES=(); fi
@@ -127,8 +137,8 @@ FRAG="frag-${NAME}.txt"
 printf '%s\t%s\n' "$NAME" "$COUNT" > "$FRAG"
 if [ "$COUNT" -gt 0 ]; then
   {
-    printf '<details><summary><b>%s</b> — %s fixable HIGH/CRITICAL%s</summary>\n\n' \
-      "$NAME" "$COUNT" "${PLATFORMS:+ (scanned ${PLATFORMS})}"
+    printf '<details><summary><b>%s</b> — %s fixable %s%s</summary>\n\n' \
+      "$NAME" "$COUNT" "$SEV_LABEL" "${PLATFORMS:+ (scanned ${PLATFORMS})}"
     if [ -n "$PLATFORMS" ]; then
       printf '| Severity | CVE | Package (installed → fixed) | Platforms |\n|---|---|---|---|\n'
     else
@@ -145,7 +155,7 @@ if [ "$COUNT" -gt 0 ]; then
     printf '\n</details>\n'
   } >> "$FRAG"
 else
-  printf '✅ **%s** — clean (0 fixable HIGH/CRITICAL)%s\n' "$NAME" "${PLATFORMS:+ on ${PLATFORMS}}" >> "$FRAG"
+  printf '✅ **%s** — clean (0 fixable %s)%s\n' "$NAME" "$SEV_LABEL" "${PLATFORMS:+ on ${PLATFORMS}}" >> "$FRAG"
 fi
 
 # A waiver register hides its entries from the JSON above, so without this line
@@ -179,4 +189,4 @@ fi
 
 # Mirror into the job's Step Summary too (no-op when GITHUB_STEP_SUMMARY unset).
 { tail -n +2 "$FRAG"; echo; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-echo "scanned ${NAME}: ${COUNT} fixable HIGH/CRITICAL"
+echo "scanned ${NAME}: ${COUNT} fixable ${SEV_LABEL}"

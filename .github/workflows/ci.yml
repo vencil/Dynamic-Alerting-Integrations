@@ -212,6 +212,9 @@ jobs:
           # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
           # reading of the charts' Go source; tenant_presence trusts it.
           pre-commit run metric-labels-check --all-files
+          # #5021 B2: a manual-stage hook (conf.d path vs _metadata); it had no
+          # CI execution point. `--hook-stage manual` or pre-commit skips it.
+          pre-commit run path-metadata-consistency-check --hook-stage manual --all-files
           # Fence hygiene over docs/**. Lives HERE, not in a pytest, because
           # this Lint job has no `if:` and no `needs:` — it runs on every PR
           # and gives the cheap early signal. (A pytest would run too: Python

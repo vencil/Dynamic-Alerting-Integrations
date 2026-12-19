@@ -1,4 +1,5 @@
-"""Every auto-stage pre-commit hook must declare where CI runs it (#2694).
+"""Every auto- and manual-stage pre-commit hook must declare where CI runs it
+(#2694; manual stage since #5021 B2).
 
 A hook the CI never runs is enforced only where a contributor's local hook
 happens to fire. #2644 inventoried the hooks no workflow names and classified
@@ -10,6 +11,13 @@ must either
     under `.github/workflows/`, or
   * have an entry in `tests/lint/precommit-ci-ledger.yaml` naming its CI
     execution point: (a) another job, (b) pytest node ids, or `exempt` + why.
+
+⛔ Manual-stage hooks are in scope too (#5021 B2). A manual hook is the one a
+reader most easily mistakes for a gate — it sits in the same file, with the
+same `--ci` flag — yet nothing runs it unless someone types
+`--hook-stage manual`: `orphan-doc-check` sat there red (11 orphans) with no
+CI or make entry point. A by-id call for a manual hook must carry
+`--hook-stage manual` to run at all; the call is matched by id either way.
 
 And the ledger may not rot: an entry must name a hook that still exists, is
 still auto-stage, is NOT already called by id (the entry would be dead weight),
@@ -58,6 +66,8 @@ WORKFLOW_DIR = ".github/workflows"
 HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
 AUTO_STAGES = {"pre-commit", "commit"}
+# Stages whose hooks need a CI execution point: auto, plus `manual` (#5021 B2).
+GATED_STAGES = AUTO_STAGES | {"manual"}
 
 EVIDENCE_KEYS = {
     "a": {"workflow", "job", "note"},
@@ -81,6 +91,18 @@ def auto_stage_hooks(config: Mapping) -> list[str]:
         for hook in repo.get("hooks") or []:
             stages = hook.get("stages", default)
             if stages is None or AUTO_STAGES & set(stages):
+                out.append(hook["id"])
+    return out
+
+
+def gated_hooks(config: Mapping) -> list[str]:
+    """Ids of the hooks that need a CI execution point: auto or manual stage."""
+    default = config.get("default_stages")
+    out = []
+    for repo in config.get("repos") or []:
+        for hook in repo.get("hooks") or []:
+            stages = hook.get("stages", default)
+            if stages is None or GATED_STAGES & set(stages):
                 out.append(hook["id"])
     return out
 
@@ -193,23 +215,24 @@ def node_id_problem(root: Path, node_id: str) -> str | None:
 def ledger_violations(config: Mapping, workflows: Mapping[str, object],
                       ledger: Mapping[str, dict], root: Path) -> list[str]:
     """Every way the config / workflows / ledger disagree, each naming a hook."""
-    auto = auto_stage_hooks(config)
-    auto_set, every = set(auto), all_hooks(config)
+    gated = gated_hooks(config)
+    gated_set, every = set(gated), all_hooks(config)
     called = hooks_called_by_id(workflows)
     out = []
-    for hook_id in auto:
+    for hook_id in gated:
         if hook_id not in called and hook_id not in ledger:
             out.append(
-                f"{hook_id}: auto-stage hook has no CI execution point — call it "
-                f"by id (`pre-commit run {hook_id} --all-files`) in a workflow, "
+                f"{hook_id}: auto/manual-stage hook has no CI execution point — call it "
+                f"by id (`pre-commit run {hook_id} --all-files`, plus "
+                f"`--hook-stage manual` for a manual hook) in a workflow, "
                 f"or add it to {LEDGER.relative_to(REPO_ROOT).as_posix()}")
     for hook_id, entry in ledger.items():
         if hook_id not in every:
             out.append(f"{hook_id}: in the ledger but not in .pre-commit-config.yaml "
                        "— remove the entry")
             continue
-        if hook_id not in auto_set:
-            out.append(f"{hook_id}: in the ledger but not an auto-stage hook "
+        if hook_id not in gated_set:
+            out.append(f"{hook_id}: in the ledger but neither an auto- nor a manual-stage hook "
                        "— remove the entry")
             continue
         if hook_id in called:
@@ -246,6 +269,8 @@ def test_every_auto_hook_has_a_declared_ci_execution_point() -> None:
     # Anti-vacuity: an empty side would make every loop above pass by
     # examining nothing.
     assert auto_stage_hooks(config), "no auto-stage hooks parsed"
+    assert set(gated_hooks(config)) - set(auto_stage_hooks(config)), (
+        "no manual-stage hook parsed — the manual half examines nothing")
     assert hooks_called_by_id(workflows), "no by-id `pre-commit run` found in any workflow"
     violations = ledger_violations(config, workflows, ledger, REPO_ROOT)
     assert not violations, "\n".join(
@@ -299,9 +324,11 @@ GREEN_LEDGER = [
     _x("by-nothing"),
 ]
 GREEN_HOOKS = [{"id": "called"}, {"id": "by-job"}, {"id": "by-test"},
-               {"id": "by-nothing"}, {"id": "manual-only", "stages": ["manual"]}]
+               {"id": "by-nothing"}, {"id": "manual-called", "stages": ["manual"]},
+               {"id": "push-only", "stages": ["pre-push"]}]
 GREEN_WORKFLOWS = {"ci.yml": _wf("pre-commit run called --all-files",
-                                 "# pre-commit run manual-only --all-files",
+                                 "pre-commit run manual-called --hook-stage manual --all-files",
+                                 "# pre-commit run push-only --all-files",
                                  "pre-commit run --all-files")}
 
 
@@ -322,8 +349,12 @@ def test_synthetic_green(tmp_path: Path) -> None:
                  id="trailing-comment-call-does-not-count"),
     pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("gone")],
                  "gone", "not in .pre-commit-config.yaml", id="ledger-hook-removed"),
-    pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("manual-only")],
-                 "manual-only", "not an auto-stage hook", id="ledger-hook-not-auto"),
+    pytest.param([*GREEN_HOOKS, {"id": "new-manual", "stages": ["manual"]}],
+                 GREEN_WORKFLOWS, GREEN_LEDGER, "new-manual", "no CI execution point",
+                 id="unregistered-manual-hook"),
+    pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("push-only")],
+                 "push-only", "neither an auto- nor a manual-stage hook",
+                 id="ledger-hook-not-gated"),
     pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("called")],
                  "called", "already called by id", id="ledger-hook-also-called"),
     pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS,
