@@ -248,6 +248,12 @@ echo "$1" | python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.s
 
 CI workflow 與 build script 的工具清單容易 drift。用守衛測試自動偵測。`bump_docs.py` 的 rules 應涵蓋所有帶版號的檔案。
 
+### CI job 逾時上限
+
+每個 workflow job 都要有 job 層級的 `timeout-minutes`，值是正整數字面值（不是 `${{ }}`）；沒設就沿用 GitHub 預設的 6 小時，卡住的 job 會佔住 runner 與 required check 一整天（[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。reusable workflow 呼叫（job 層級 `uses:`）例外。job 內的預算與內層逾時（`BUDGET_MIN`、`BUDGET_S`、Go 的 `-timeout`、`ci_flake_retry.py --timeout`）必須**小於**該 job 的上限，好讓內層機制先講話（成本閘門自己的訊息、Go 測試的 goroutine dump），而不是 runner 直接砍掉。兩條都由 `tests/ops/test_workflow_job_timeouts.py` 離線檢查。
+
+上限該多少不在 repo 裡存快照：`make workflow-timeouts` 依 Actions 最近成功 run 算每個 job 的 p95／最大值，與公式值（只定義在 `scripts/tools/dx/workflow_timeouts.py`）並列，標出 `TOO_TIGHT`（低於公式或低於歷史最長）與 `NO_SAMPLES`。它只報告；刻意偏離公式的上限（綁內層預算的、release 一族）在 workflow 裡就地寫理由。
+
 ### 文件計數驗證
 
 CHANGELOG / CLAUDE.md 的測試計數必須在 `pytest -v` 執行後才寫入。先跑 pytest → 逐 class 加總交叉驗證 → 再更新文件。
