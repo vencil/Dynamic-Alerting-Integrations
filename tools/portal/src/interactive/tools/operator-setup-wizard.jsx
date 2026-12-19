@@ -343,8 +343,8 @@ export default function OperatorSetupWizard() {
     if (await confirm({
       tone: 'danger',
       title: t('重置所有設定？', 'Reset all settings?'),
-      consequence: t('已選的環境與 CRD 設定都會清空，回到第一步；這只影響這個頁面，沒有任何東西已經套用到叢集。',
-        'The environment and CRD settings you chose are cleared and you go back to the first step. This only affects this page; nothing has been applied to a cluster.'),
+      consequence: t('已選的環境與 CRD 設定都會還原成預設值，回到第一步；這只影響這個頁面，沒有任何東西已經套用到叢集。',
+        'The environment and CRD settings you chose go back to their defaults and you return to the first step. This only affects this page; nothing has been applied to a cluster.'),
       confirmLabel: t('重置設定', 'Reset settings'),
     })) {
       setConfig(initialConfig());

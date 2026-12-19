@@ -11,7 +11,8 @@ purpose: |
     initialConfig()                 a new initial config object
     canLeaveStep(stepId, config)    may Next leave this step?
 
-  Closure deps: none. Pure functions.
+  Closure deps: fixtures/wizard-defaults.js (OSW_DEFAULT_NAMESPACE), which
+  reads window.__t at module load. Otherwise pure functions.
 ---
 
 import { OSW_DEFAULT_NAMESPACE } from '../fixtures/wizard-defaults.js';

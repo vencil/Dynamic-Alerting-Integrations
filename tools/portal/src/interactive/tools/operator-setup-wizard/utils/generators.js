@@ -17,7 +17,8 @@ purpose: |
     generateMigrationCommand(config)       null unless dual-stack
     generateRoutingCommands(config)        generate-routes + Secret + configSecret
 
-  Closure deps: none. Pure functions; receive config as arg.
+  Closure deps: fixtures/wizard-defaults.js (OSW_DEFAULT_NAMESPACE), which
+  reads window.__t at module load. Otherwise pure functions; receive config as arg.
 ---
 
 import { OSW_DEFAULT_NAMESPACE } from '../fixtures/wizard-defaults.js';
