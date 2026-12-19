@@ -35,12 +35,13 @@ source map（`*.js.map`）只有 watch 模式與 `node build.mjs --sourcemap` �
 | 路徑 | 內容 |
 |---|---|
 | `package.json`／`package-lock.json` | esbuild、Vitest、React Testing Library 等依賴（釘版） |
-| `build.mjs`（＋ `esbuild-shared.mjs`、`tailwind-build.mjs`） | build：剝掉 JSX 的 YAML front matter、為 `docs/assets/tool-registry.yaml` 的每個工具 bundle 一份、產 `tailwind.css` 與 `tool-registry.json` |
+| `build.mjs`（＋ `esbuild-shared.mjs`、`tailwind-build.mjs`） | build：剝掉 JSX 的 YAML front matter、為 `docs/assets/tool-registry.yaml` 的每個工具 bundle 一份、產 `tailwind.css` 與 `tool-registry.json`、複製 `src/pages/` 的頁面 script |
 | `registry-entries.mjs` | 讀 registry，為每個工具產生 build entry |
 | `entries/mount-tool.jsx` | 每個產生出來的 entry 都呼叫它（ErrorBoundary ＋ 選用的頁面殼） |
 | `vitest.config.ts`、`test-setup.ts` | Vitest 設定（jsdom、front matter 剝除）與全域 mock |
 | `src/interactive/tools/` | 各工具的 JSX 原始碼；共用模組在 `_common/`（見其 [README](src/interactive/tools/_common/README.md)） |
 | `src/getting-started/wizard.jsx` | 入門精靈 |
+| `src/pages/` | Hub 首頁與 `jsx-loader.html` 的頁面 script：每個檔對應頁面上的一個 `<script src>`，build 原樣複製成 `dist/page-<名稱>.js`（只先解析一次，語法錯誤就讓 build 失敗），不打包、不轉譯。頁面上不寫 inline script，CSP 因此不需要 `'unsafe-inline'`；`tests/shared/test_portal_no_inline_script.py` 守著頁面沒有 inline script、`on*` 屬性與 `javascript:` 網址，且每個檔恰好被一個頁面載入（[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。改了要重 build（watch 模式只在啟動時複製一次） |
 | `tests/` | Vitest spec |
 
 build 產物寫到 `docs/assets/dist/`（gitignored，[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）；Hub 首頁 `docs/interactive/index.html` 是真的文件頁，留在 `docs/`。

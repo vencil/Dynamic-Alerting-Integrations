@@ -62,9 +62,9 @@ That token has a light and a dark value in `design-tokens.css`; the dark value s
 
 Result: with `<html data-theme="light">` the card's background is `#ffffff`; with `<html data-theme="dark">` it is `#1e293b`. The JSX does not change at all, and no second class is needed.
 
-The theme is set by `docs/assets/jsx-loader.html`: the user cycles between Light / Dark / System, the choice is stored in `localStorage` under `__da_theme_pref`, and when nothing is stored the OS `prefers-color-scheme` setting is followed. The loader sets only this one attribute when switching:
+The theme is set by the scripts `docs/assets/jsx-loader.html` loads (sources in `tools/portal/src/pages/`): the user cycles between Light / Dark / System, the choice is stored in `localStorage` under `__da_theme_pref`, and when nothing is stored the OS `prefers-color-scheme` setting is followed. The loader sets only this one attribute when switching:
 
-```js {.quote src="docs/assets/jsx-loader.html"}
+```js {.quote src="tools/portal/src/pages/loader.js"}
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 ```
 

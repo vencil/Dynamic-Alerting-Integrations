@@ -783,7 +783,7 @@ repos:
         # bundle; docs/assets/dist/ is not read (#3738). Delete-only commits
         # never trigger locally (pre-commit excludes D from staged files); CI
         # --all-files is the backstop for a removed entry.
-        files: ^(docs/(assets/(tool-registry\.yaml|jsx-loader\.html|flows\.json)|interactive/index\.html|.*\.md)|tools/portal/src/.*\.jsx|README[^/]*\.md|mkdocs\.yml)$
+        files: ^(docs/(assets/(tool-registry\.yaml|jsx-loader\.html|flows\.json)|interactive/index\.html|.*\.md)|tools/portal/src/(.*\.jsx|pages/.*\.js)|scripts/tools/_lib_portal_pages\.py|README[^/]*\.md|mkdocs\.yml)$
 
       - id: hub-badge-drift-check
         name: Hub counts are computed from data, not written into the page
@@ -793,7 +793,7 @@ repos:
         # The Hub's tool / Rule Pack / flow counts, badge and hero text are
         # filled in by its script from the data they count; a number typed
         # into that markup drifts. Stdlib-only.
-        files: ^(docs/interactive/index\.html|scripts/tools/lint/check_hub_badge_drift\.py)$
+        files: ^(docs/interactive/index\.html|tools/portal/src/pages/.*\.js|scripts/tools/_lib_portal_pages\.py|scripts/tools/lint/check_hub_badge_drift\.py)$
 
       - id: portal-audience-enum-check
         name: Portal audience values must be in the closed vocabulary
@@ -807,7 +807,7 @@ repos:
         # normalised). Reads fixed paths → pass_filenames:false; CI Lint job
         # invokes it directly (was only in `make lint-portal`, which nothing
         # calls → not actually gated).
-        files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html)$
+        files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html|tools/portal/src/pages/.*\.js|scripts/tools/_lib_portal_pages\.py)$
 
       - id: hub-registry-check
         name: Hub reads complete, public entries from tool-registry.yaml
@@ -848,7 +848,7 @@ repos:
         # Suffixes MUST stay in sync with _SOURCE_EXTS in the gate: a .ts/.tsx
         # load site would otherwise skip the local hook and only be caught by
         # CI's unconditional --all-files run (CodeRabbit #1241).
-        files: ^(tools/portal/(src|entries)/.*\.(js|jsx|ts|tsx)|docs/assets/.*\.html|docs/interactive/.*\.html|components/da-portal/Dockerfile)$
+        files: ^(tools/portal/(src|entries)/.*\.(js|jsx|ts|tsx)|docs/assets/.*\.html|docs/interactive/.*\.html|scripts/tools/_lib_portal_pages\.py|components/da-portal/Dockerfile)$
 
       - id: aria-references-check
         name: "JSX aria-* references and htmlFor must point at an id in the same file"
@@ -906,7 +906,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/lint_html_doc_links.py --ci
         language: python
         pass_filenames: false
-        files: ^docs/.*\.html$
+        files: ^(docs/.*\.html|tools/portal/src/pages/.*\.js|scripts/tools/_lib_portal_pages\.py)$
 
       - id: head-blob-hygiene
         name: HEAD blob hygiene (NUL bytes / truncated structured files)
@@ -1080,7 +1080,7 @@ repos:
         # t() helpers), and tool-level findings were warning-severity —
         # invisible in a passing --ci hook. Scanning them was pure
         # dead weight; `window.__t` lives only in jsx-loader.html.
-        files: ^docs/assets/jsx-loader\.html$
+        files: ^(docs/assets/jsx-loader\.html|tools/portal/src/pages/.*\.js|scripts/tools/_lib_portal_pages\.py)$
 
       - id: makefile-targets-check
         name: DX tools ↔ Makefile/pre-commit reachability

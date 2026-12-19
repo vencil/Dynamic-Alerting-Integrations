@@ -11,6 +11,11 @@
  *     CDN (#4527)
  *
  * and then writes
+ *   - `docs/assets/dist/page-<name>.js` for each `src/pages/<name>.js`: the
+ *     two host pages' own scripts (the Hub and jsx-loader.html), copied as
+ *     they are. Classic scripts each page loads with a plain <script src> at
+ *     the place the inline script stood, so the CSP needs no 'unsafe-inline'
+ *     (#4984). Not bundled: no import, no Tailwind scan, not in --inputs;
  *   - `docs/assets/dist/tool-registry.json`: the registry fields the Hub
  *     (docs/interactive/index.html) and jsx-loader's custom flows read;
  *   - `docs/assets/dist/tailwind.css`, generated from exactly the files the
@@ -68,6 +73,9 @@ const DIST_DIR = resolve(REPO_ROOT, 'docs', 'assets', 'dist');
 const CSS_FILE = resolve(DIST_DIR, 'tailwind.css');
 // The Hub fetches it as ../assets/dist/tool-registry.json.
 const REGISTRY_JSON = resolve(DIST_DIR, 'tool-registry.json');
+// The host pages' own scripts: src/pages/<name>.js → dist/page-<name>.js.
+const PAGES_DIR = resolve(__dirname, 'src', 'pages');
+const PAGE_PREFIX = 'page-';
 
 /**
  * esbuild plugin that strips YAML frontmatter at the top of `.jsx`/`.js`
@@ -118,6 +126,34 @@ async function cleanDist() {
 async function writeRegistryJson(tools) {
   await writeFile(REGISTRY_JSON, `${JSON.stringify(publicRegistry(tools, loadHubSections()))}\n`);
   console.log(`[portal-build] ${relative(REPO_ROOT, REGISTRY_JSON)} (${tools.length} tools)`);
+}
+
+/**
+ * Copy each src/pages/<name>.js to dist/page-<name>.js, unchanged (#4984).
+ * Parsed first, as a script: a syntax error fails the build, not the page.
+ * Which page loads which file is the pages' own <script src> markup;
+ * scripts/tools/_lib_portal_pages.py checks both directions.
+ */
+async function writePageScripts() {
+  const names = (await readdir(PAGES_DIR)).filter((f) => f.endsWith('.js')).sort();
+  if (!names.length) throw new Error(`no page scripts in ${relative(REPO_ROOT, PAGES_DIR)}`);
+  for (const name of names) {
+    const file = resolve(PAGES_DIR, name);
+    const source = await readFile(file, 'utf-8');
+    // Parse it once so a syntax error fails the build. The page loads it as a
+    // classic script, so module syntax (import, export, top-level await) would
+    // throw in the browser: esbuild marks such an input format 'esm'.
+    const sourcefile = relative(REPO_ROOT, file);
+    const { metafile } = await esbuild.build({
+      stdin: { contents: source, loader: 'js', sourcefile },
+      bundle: false, write: false, metafile: true, logLevel: 'silent',
+    });
+    if (Object.values(metafile.inputs).some((i) => i.format === 'esm')) {
+      throw new Error(`${sourcefile} uses module syntax (import, export or top-level await); a page script is a classic script`);
+    }
+    await writeFile(resolve(DIST_DIR, PAGE_PREFIX + name), source);
+  }
+  console.log(`[portal-build] ${names.length} page scripts → dist/${PAGE_PREFIX}*.js`);
 }
 
 /**
@@ -326,6 +362,8 @@ async function main() {
     console.log(`  - ${t.file} → dist/${t.key}.js`);
   }
   await writeRegistryJson(tools);
+  // Watch mode copies them once: an edit to src/pages needs a restart.
+  await writePageScripts();
 
   if (watch) {
     const ctx = await esbuild.context({

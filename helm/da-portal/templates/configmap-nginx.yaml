@@ -112,7 +112,11 @@ data:
         }
 
         # ── SPA fallback ──────────────────────────────────────────
+        # The pages land here (no regex above matches .html): revalidated, so a
+        # browser never pairs a cached page with newer page scripts or the
+        # other way round; their code is in /assets/dist/page-*.js (#4984).
         location / {
+            expires -1;
             try_files $uri $uri/ /interactive/index.html;
         }
 

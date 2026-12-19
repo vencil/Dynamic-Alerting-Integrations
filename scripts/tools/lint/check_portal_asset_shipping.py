@@ -150,6 +150,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
+import _lib_portal_pages  # noqa: E402  (#4984)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DOCKERFILE = REPO_ROOT / "components" / "da-portal" / "Dockerfile"
@@ -529,6 +530,14 @@ def _resolve(expr: str, text: str, depth: int = 0) -> tuple[str, bool] | None:
 
 def page_base(rel_path: str) -> str:
     """The URL directory a relative reference in `rel_path` resolves against."""
+    if rel_path.startswith("tools/portal/src/pages/"):
+        # A host page's own script (#4984): it runs in the page whose
+        # <script src> loads it, the Hub (/interactive/) or the loader.
+        try:
+            page = _lib_portal_pages.document_of(_lib_portal_pages.REPO_ROOT / rel_path)
+        except (KeyError, _lib_portal_pages.PortalPagesError) as e:
+            raise DockerfileParseError(f"no host page loads {rel_path}: {e}") from e
+        return _lib_portal_pages.page_url_dir(page)
     if rel_path.startswith("tools/portal/"):
         # Bundled into /assets/dist/*.js and loaded by /assets/jsx-loader.html;
         # relative fetch() resolves against that DOCUMENT.

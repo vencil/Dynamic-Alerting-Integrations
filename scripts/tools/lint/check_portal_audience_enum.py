@@ -12,7 +12,9 @@ dist/tool-registry.json):
   2. each role entry's `audience:` under `roles:` — the audiences that role
      sees.
 
-A static `data-audience="…"` in the Hub is checked too.
+A static `data-audience="…"` in the Hub is checked too: in its markup and in
+the page scripts it loads (tools/portal/src/pages/, where renderTools() now
+lives; #4984).
 
 Before this lint the registry and a hand-kept copy of it in the Hub drifted: the same persona appeared as both
 `domain` and `domain-expert`, and one-off `management` / `contributor`
@@ -55,6 +57,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_portal_pages import PortalPagesError, page_scripts  # noqa: E402  (#4984)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
@@ -95,8 +98,18 @@ def _check_registry() -> list[str]:
 
 
 def _check_hub_html() -> list[str]:
+    """The Hub's markup and every page script it loads (PortalPagesError
+    when they cannot be read: main() turns it into exit 2)."""
     issues: list[str] = []
-    text = HUB_HTML.read_text(encoding="utf-8")
+    for path in [HUB_HTML, *page_scripts(HUB_HTML, REPO_ROOT)]:
+        issues += _check_file(path)
+    return issues
+
+
+def _check_file(path: Path) -> list[str]:
+    issues: list[str] = []
+    label = path.relative_to(REPO_ROOT).as_posix()
+    text = path.read_text(encoding="utf-8")
     for lineno, line in enumerate(text.splitlines(), start=1):
         for match in _DATA_AUDIENCE_RE.finditer(line):
             for token in match.group(1).split(","):
@@ -111,7 +124,7 @@ def _check_hub_html() -> list[str]:
                     continue
                 if token not in ALLOWED_AUDIENCES:
                     issues.append(
-                        f"index.html:{lineno}: data-audience value "
+                        f"{label}:{lineno}: data-audience value "
                         f"'{token}' not in the closed set"
                     )
     return issues
@@ -135,7 +148,11 @@ def main() -> int:
             print(f"ERROR: {label} not found at {path}", file=sys.stderr)
             return EXIT_CALLER_ERROR
 
-    issues = _check_registry() + _check_hub_html()
+    try:
+        issues = _check_registry() + _check_hub_html()
+    except PortalPagesError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     if not issues:
         print(

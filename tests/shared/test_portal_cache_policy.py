@@ -19,6 +19,10 @@ levels). The URLs come from the build, not from a list here:
 
 * every tool in docs/assets/tool-registry.yaml → ``/assets/dist/<key>.js``;
 * the stylesheets the loader and the Hub link;
+* the page scripts the two pages load (``/assets/dist/page-<name>.js``, read
+  off their ``<script src>`` by ``_lib_portal_pages``, #4984) and the pages
+  themselves: a page and its scripts are one version, so neither may be
+  kept from an older build while the other is new;
 * a chunk named the way esbuild names it when build.mjs sets no
   ``chunkNames`` (checked below).
 
@@ -38,6 +42,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _lib_portal_pages
 import _nginx_conf as nc
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -81,6 +86,16 @@ def _stylesheet_urls() -> list[str]:
     return sorted(urls)
 
 
+def _page_urls() -> list[str]:
+    """The host pages (and the SPA fallback that serves the Hub for any path),
+    and every page script they load (#4984)."""
+    pages = _lib_portal_pages.host_pages()
+    scripts = [f"{_DIST_URL}page-{src.name}" for src in sorted(_lib_portal_pages.mapping())]
+    assert scripts, "the host pages load no page script"
+    return ["/", "/interactive/", "/no-such-page",
+            *(_lib_portal_pages.page_url_dir(p) + p.name for p in pages), *scripts]
+
+
 @pytest.fixture(scope="module", params=nc.SHIPPED_IDS)
 def conf(request) -> tuple[list[nc.Node], list[int]]:
     nodes = nc.parse(nc.shipped_config(request.param))
@@ -103,6 +118,16 @@ def test_every_entry_bundle_and_stylesheet_is_revalidated(conf) -> None:
     assert not cached, "served without revalidation (immutable / long expires):\n  " + "\n  ".join(cached)
 
 
+def test_pages_and_their_scripts_are_revalidated(conf) -> None:
+    """A page and the scripts it loads change together: a week-old copy of
+    either beside a new copy of the other breaks the page (#4984)."""
+    nodes, servers = conf
+    cached = [f"{u} → {_where(nodes, at)}: {cache_of(nodes, at)}"
+              for s in servers for u in _page_urls()
+              if not revalidated(nodes, at := nc.select(nodes, u, s))]
+    assert not cached, "served without revalidation:\n  " + "\n  ".join(cached)
+
+
 def test_hashed_chunks_stay_long_cached(conf) -> None:
     """The point of revalidating only the entries: the chunks (most of the
     bytes) are still served from cache without a round trip."""
@@ -123,14 +148,19 @@ def test_the_build_names_entries_and_chunks_the_way_the_urls_assume() -> None:
             f"{src_file.name} changes esbuild's output naming: derive the URLs in this test from it")
     assert not [u for u in _entry_urls() if u.startswith(_DIST_URL + "chunk-")], (
         "a registry key named chunk-*: it would be cached as a hashed chunk")
+    # dist/page-<name>.js is a host page's own script (#4984), which the
+    # loader refuses as a tool: a tool so named would clash with one.
+    assert not [u for u in _entry_urls() if u.startswith(_DIST_URL + "page-")], (
+        "a registry key named page-*: dist/page-*.js are the host pages' scripts")
 
 
 def test_the_loader_asks_for_dist_entry_names() -> None:
     """The loader lives at /assets/; it must build the entry URL the configs
-    revalidate, ../assets/dist/<name>.js."""
-    html = _LOADER.read_text(encoding="utf-8")
+    revalidate, ../assets/dist/<name>.js. Its script is a page script since
+    #4984, read with the page."""
+    html = _lib_portal_pages.page_text(_LOADER)
     assert re.search(r"(?:const|var) distUrl = '\.\./assets/dist/' \+ name \+ '\.js';", html), (
-        "jsx-loader.html no longer builds ../assets/dist/<name>.js")
+        "jsx-loader.html (with its page scripts) no longer builds ../assets/dist/<name>.js")
 
 
 # --------------------------------------------------------------------------

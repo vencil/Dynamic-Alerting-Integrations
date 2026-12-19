@@ -110,6 +110,9 @@ export default [
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  // The page scripts run as classic scripts (<script src>, no type="module"):
+  // an import/export there is a parse error, as it is in the browser (#4984).
+  { files: ['src/pages/**/*.js'], languageOptions: { sourceType: 'script' } },
   {
     ...shared,
     files: ['**/*.cjs'],

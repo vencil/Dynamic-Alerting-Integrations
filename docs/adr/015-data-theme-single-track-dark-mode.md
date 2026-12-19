@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: portal
 created_at: 2026-04-18
-updated_at: 2026-12-04
+updated_at: 2026-12-19
 ---
 # ADR-015: 全面改用 `[data-theme]` 單軌 dark mode，移除 Tailwind `dark:` 變體
 
@@ -67,9 +67,9 @@ Portal 的 JSX 工具只有一套 dark mode 機制：`<html>` 上的 `data-theme
 
 結果：`<html data-theme="light">` 時這張卡片的背景是 `#ffffff`，`<html data-theme="dark">` 時是 `#1e293b`。JSX 一個字都不用改，也不需要第二個 class。
 
-主題由 `docs/assets/jsx-loader.html` 決定：使用者可在 Light／Dark／System 三者間切換，選擇存在 `localStorage` 的 `__da_theme_pref`，沒有存過就跟著作業系統的 `prefers-color-scheme`。loader 切換時只設這一個屬性：
+主題由 `docs/assets/jsx-loader.html` 載入的 script 決定（原始檔在 `tools/portal/src/pages/`）：使用者可在 Light／Dark／System 三者間切換，選擇存在 `localStorage` 的 `__da_theme_pref`，沒有存過就跟著作業系統的 `prefers-color-scheme`。loader 切換時只設這一個屬性：
 
-```js {.quote src="docs/assets/jsx-loader.html"}
+```js {.quote src="tools/portal/src/pages/loader.js"}
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 ```
 
