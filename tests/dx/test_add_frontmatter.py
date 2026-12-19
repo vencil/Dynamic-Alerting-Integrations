@@ -47,10 +47,10 @@ class TestExtractVersion:
         p.write_text("# Architecture v2.1.0\nSome content.", encoding="utf-8")
         assert af.extract_version(str(p), str(tmp_path)) == "v2.1.0"
 
-    def test_fallback_to_claude_md(self, tmp_path):
+    def test_fallback_to_the_platform_version_doc(self, tmp_path):
         p = tmp_path / "test.md"
         p.write_text("# No version here\n", encoding="utf-8")
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("## 專案概覽 (v2.1.0)\n", encoding="utf-8")
         assert af.extract_version(str(p), str(tmp_path)) == "v2.1.0"
 

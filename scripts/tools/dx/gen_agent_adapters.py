@@ -10,15 +10,18 @@ The project's agent instructions used to live only under `.claude/`, which made
 them unusable by any other coding agent. They now live in a vendor-neutral tree:
 
     .agents/skills/<name>/SKILL.md   workflow skills (+ references/**)
-    .agents/roles/<name>.md          subagent role prompts
+    .agents/roles/<name>.md          subagent role prompts (tier + capability)
+    .agents/model-tiers.yaml         tier -> each vendor's model,
+                                     capability -> each vendor's tool list
 
 and this script projects that tree into whatever each vendor actually reads:
 
     .claude/skills/<name>/**        Claude Code only discovers skills HERE
     .claude/agents/<name>.md        Claude Code only discovers subagents HERE
-    AGENTS.md                       the Linux Foundation AAIF neutral standard,
-                                    read natively by Codex, Cursor, Copilot,
-                                    Gemini CLI and Grok
+    AGENTS.md                       the Linux Foundation AAIF neutral standard
+                                    (which vendors read it by default, and how
+                                    to point the others at it:
+                                    docs/internal/review-bots.md section 8)
 
 A second, smaller SSOT rides along (agent 指引改善計畫 PR-D):
 
@@ -47,14 +50,14 @@ could not create a symlink (PR #1457), and the Windows escape hatch
 shape the repo already uses for every other generated artifact (tool-map,
 README counts).
 
-The cost is honest: every skill edit touches two files, and ~40KB of skill text
+The cost is honest: every skill edit touches two files, and the skill text
 exists twice in git. The gate below is what keeps the second copy from becoming
 a second source of truth.
 
-WHY THE GENERATOR IS DELIBERATELY DUMB
-======================================
+WHY THE GENERATOR IS DELIBERATELY DUMB -- AND ITS ONE TRANSFORMATION
+====================================================================
 An adapter is the SSOT file byte-for-byte, plus ONE inserted provenance line.
-No reformatting, no frontmatter rewriting, no template expansion. Two reasons:
+No reformatting, no template expansion. Two reasons:
 
   * a transforming generator is itself a defect surface, and it would be the
     only unreviewed thing standing between the SSOT and what the agent reads;
@@ -62,16 +65,37 @@ No reformatting, no frontmatter rewriting, no template expansion. Two reasons:
     text needs a fuzzy comparison, and a fuzzy drift gate is one that some real
     drift slips through.
 
+ONE exception, for roles only (#5022): a role's frontmatter names a capability
+TIER (`tier: deep|standard|fast`) and a `capability:` instead of a vendor's
+model and tool list, and the Claude projection rewrites exactly those two
+lines into Claude's `model:` / `tools:` through `.agents/model-tiers.yaml`.
+That is the price of keeping vendor model names out of the SSOT: a model
+choice is a cost/strength trade made per vendor, and a role that named
+`opus` would be wrong for every other vendor and stale on the next model
+rename. The rewrite is still a whole-line substitution of two known keys --
+every other byte is copied, so `--check` stays an exact byte comparison of
+what this function produces, and an unknown tier or capability is a caller
+error (rc 2), never a guess.
+
 Relative links survive the projection for free: `.agents/skills/<n>/SKILL.md` and
 `.claude/skills/<n>/SKILL.md` sit at the same depth, so every `../../../docs/...`
 in the corpus resolves identically from both. That was verified over all 29 such
 links before the move, and `tests/dx/test_gen_agent_adapters.py` pins it.
 
+WHO ELSE READS THE OUTPUT LIST
+==============================
+`OUT_ROOTS` and `output_patterns()` (CLI: `--list-outputs`, one gitignore-style
+pattern per line) are derived from the `VENDORS` table, so a tool that must
+skip generated files (e.g. a review bot's ignore list) can derive it instead of
+keeping a hand copy that misses the next vendor root.
+
 EXIT CODES (scripts/tools/_lib_exitcodes.py)
 ============================================
-  0  --generate wrote successfully, or --check found no drift
-  1  --check found drift (adapters stale, extra, or missing) -- run --generate
-  2  cannot do the job: SSOT tree missing, unreadable, or malformed
+  0  --generate wrote successfully, --check found no drift, or --list-outputs
+  1  --check found drift (adapters stale in bytes or mode, extra, or
+     missing) -- run --generate
+  2  cannot do the job: SSOT tree missing, unreadable, or malformed (an
+     unknown tier, a multi-line description, a role naming a vendor model)
 """
 from __future__ import annotations
 
@@ -79,8 +103,10 @@ import argparse
 import importlib.util
 import json
 import os
+import re
 import stat
 import sys
+from typing import Callable, NamedTuple
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
@@ -101,21 +127,27 @@ REPO_ROOT = os.path.normpath(os.path.join(_THIS_DIR, "..", "..", ".."))
 SSOT_SKILLS = ".agents/skills"
 SSOT_ROLES = ".agents/roles"
 
-OUT_SKILLS = ".claude/skills"
-OUT_ROLES = ".claude/agents"
 OUT_ENTRY = "AGENTS.md"
 
 # Path-triggered guidance (PR-D). One JSON SSOT, two projected roots. JSON and
-# not YAML because both consumers run without pyyaml: the Claude hook on the
-# host interpreter, this generator in the pre-commit venv.
+# not YAML because the Claude hook reads it on the host interpreter, which
+# may have no pyyaml.
 SSOT_PATHS_MAP = ".agents/paths-map.json"
-OUT_CURSOR = ".cursor/skills"
-OUT_COPILOT = ".github/instructions"
 PATHS_PREFIX = "vibe-paths-"
 PATHS_MAP_VALIDATOR = "scripts/session-guards/_paths_map_schema.py"
 
-# Every directory this generator owns outright (walked for stale files).
-OUT_ROOTS = (OUT_SKILLS, OUT_ROLES, OUT_CURSOR, OUT_COPILOT)
+# Role tiers (#5022): roles name a capability tier and a capability, never a
+# vendor's model or tool list; this file maps both per vendor. YAML (unlike the
+# paths-map) because only this generator reads it, and it runs with pyyaml.
+SSOT_MODEL_TIERS = ".agents/model-tiers.yaml"
+TIER_KEY = "tier"
+CAPABILITY_KEY = "capability"
+# The vendor whose role adapters this generator writes, and the frontmatter
+# keys its subagent loader reads. A role that already carries one of them in
+# the SSOT is refused: the vendor value would be a second, vendor-specific
+# source next to the tier.
+CLAUDE = "claude"
+CLAUDE_ROLE_KEYS = {TIER_KEY: "model", CAPABILITY_KEY: "tools"}
 
 # A skill's `evals/` directory stays SSOT-only: it holds trigger eval sets
 # (JSON) that MEASURE the skill, not instruction text. No vendor reads it, and
@@ -132,7 +164,7 @@ NOT_PROJECTED_DIR = "evals"
 # `agents/AGENTS.base.md` carrying root-relative links reported 9 broken links
 # the moment the corpus was brought under the doc-link gate. Same depth, no
 # rewrite, no magic.
-INDEX_BEGIN = "<!-- BEGIN GENERATED SKILL INDEX -->"
+INDEX_BEGIN = "<!-- BEGIN GENERATED SKILL INDEX -->"  # also lists the roles
 INDEX_END = "<!-- END GENERATED SKILL INDEX -->"
 
 FRONTMATTER_FENCE = b"---"
@@ -229,21 +261,6 @@ def frontmatter_span(raw):
     return len(opening), end + len(closing), eol
 
 
-def source_of(dest_rel):
-    """Inverse of the projection: adapter path -> the SSOT path it came from.
-
-    One table drives both directions, so a new adapter root cannot be added to
-    the forward map and forgotten in the reverse one.
-    """
-    for ssot_root, out_root in ((SSOT_SKILLS, OUT_SKILLS), (SSOT_ROLES, OUT_ROLES)):
-        if dest_rel == out_root or dest_rel.startswith(out_root + "/"):
-            return ssot_root + dest_rel[len(out_root):]
-    for out_root in (OUT_CURSOR, OUT_COPILOT):
-        if dest_rel.startswith(out_root + "/"):
-            return SSOT_PATHS_MAP
-    raise KeyError(f"{dest_rel} is not a projected adapter path")
-
-
 # ============================================================
 # paths-map projection
 # ============================================================
@@ -317,14 +334,190 @@ def copilot_instruction_bytes(entry):
     return head + provenance(SSOT_PATHS_MAP, style_of="x.md") + _paths_map_body(entry).encode("utf-8")
 
 
-def paths_map_outputs():
-    """dest_rel -> bytes for every paths-map projection."""
+def render_cursor_paths(out_root):
+    """`.cursor/skills/vibe-paths-<id>/SKILL.md` for every paths-map entry."""
+    return {f"{out_root}/{PATHS_PREFIX}{e['id']}/SKILL.md": cursor_skill_bytes(e)
+            for e in paths_map_entries()}
+
+
+def render_copilot_paths(out_root):
+    """`.github/instructions/vibe-paths-<id>.instructions.md` for every entry."""
+    return {f"{out_root}/{PATHS_PREFIX}{e['id']}.instructions.md":
+            copilot_instruction_bytes(e) for e in paths_map_entries()}
+
+
+# ============================================================
+# model tiers -- the one frontmatter transformation (roles only)
+# ============================================================
+
+
+def load_model_tiers():
+    """The validated `.agents/model-tiers.yaml`, or ValueError naming what is wrong.
+
+    Checked here, not trusted: every vendor must map every tier and every
+    capability, so a tier added for one vendor cannot leave another vendor's
+    role adapter without a model. FileNotFoundError when the file is absent.
+    """
+    path = os.path.join(REPO_ROOT, SSOT_MODEL_TIERS)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(SSOT_MODEL_TIERS)
+    from _lib_yaml_strict import strict_safe_load  # pyyaml: only this file needs it
+    with open(path, encoding="utf-8") as fh:
+        try:
+            data = strict_safe_load(fh)
+        except Exception as exc:  # yaml.YAMLError / DuplicateKeyError
+            raise ValueError(f"{SSOT_MODEL_TIERS}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError(f"{SSOT_MODEL_TIERS}: top level must be a mapping")
+    for section in ("tiers", "capabilities", "vendors"):
+        if not isinstance(data.get(section), dict) or not data[section]:
+            raise ValueError(f"{SSOT_MODEL_TIERS}: `{section}` must be a non-empty mapping")
+    tiers, caps = set(data["tiers"]), set(data["capabilities"])
+    for vendor, spec in data["vendors"].items():
+        if not isinstance(spec, dict):
+            raise ValueError(f"{SSOT_MODEL_TIERS}: vendors.{vendor} must be a mapping")
+        for section, want in (("tiers", tiers), ("capabilities", caps)):
+            got = spec.get(section)
+            if not isinstance(got, dict) or set(got) != want or not all(
+                    isinstance(v, str) and v.strip() for v in got.values()):
+                raise ValueError(
+                    f"{SSOT_MODEL_TIERS}: vendors.{vendor}.{section} must map exactly "
+                    f"{sorted(want)} to non-empty strings")
+    if CLAUDE not in data["vendors"]:
+        raise ValueError(f"{SSOT_MODEL_TIERS}: vendors.{CLAUDE} is required (roles are projected for it)")
+    return data
+
+
+def _frontmatter_lines(raw, source_rel):
+    """(span, [line bytes with their EOL]) of *raw*'s frontmatter, or ValueError."""
+    span = frontmatter_span(raw)
+    if span is None:
+        raise ValueError(f"{source_rel}: a role needs YAML frontmatter")
+    body_start, insert_at, eol = span
+    closing = len(eol) + len(FRONTMATTER_FENCE) + len(eol)
+    block = raw[body_start:insert_at - closing + len(eol)]
+    return span, block.splitlines(keepends=True)
+
+
+def role_fields(raw, source_rel):
+    """{key: value} of a role's single-line frontmatter scalars."""
+    _span, lines = _frontmatter_lines(raw, source_rel)
+    out = {}
+    for line in lines:
+        text = line.decode("utf-8").rstrip("\r\n")
+        key, sep, value = text.partition(":")
+        if sep and key and not key.startswith((" ", "\t")):
+            out[key] = value.strip()
+    return out
+
+
+def project_role(raw, source_rel, tiers):
+    """A role's SSOT bytes -> its Claude adapter: `tier:` / `capability:`
+    rewritten to Claude's keys through model-tiers.yaml, then the
+    provenance line. Every other byte is copied."""
+    span, lines = _frontmatter_lines(raw, source_rel)
+    fields = role_fields(raw, source_rel)
+    vendor_keys = CLAUDE_ROLE_KEYS
+    clash = sorted(set(vendor_keys.values()) & set(fields))
+    if clash:
+        raise ValueError(
+            f"{source_rel}: names the vendor key(s) {clash}; a role states "
+            f"`{TIER_KEY}:` and `{CAPABILITY_KEY}:` and {SSOT_MODEL_TIERS} maps them")
+    for required in (TIER_KEY, CAPABILITY_KEY):
+        # A role with no capability would project with no `tools:` line,
+        # i.e. every tool: a read-only role silently losing its limit.
+        if required not in fields:
+            raise ValueError(f"{source_rel}: `{required}:` is required")
+    spec = tiers["vendors"][CLAUDE]
+    table = {TIER_KEY: spec["tiers"], CAPABILITY_KEY: spec["capabilities"]}
+    out = []
+    for line in lines:
+        text = line.decode("utf-8")
+        key, sep, value = text.partition(":")
+        if sep and key in table:
+            value = value.strip()
+            if value not in table[key]:
+                raise ValueError(
+                    f"{source_rel}: unknown {key} `{value}` (known: {sorted(table[key])})")
+            eol = line[len(line.rstrip(b"\r\n")):]
+            line = f"{vendor_keys[key]}: {table[key][value]}".encode("utf-8") + eol
+        out.append(line)
+    body_start, insert_at, eol = span
+    closing = len(eol) + len(FRONTMATTER_FENCE) + len(eol)
+    head = raw[:body_start] + b"".join(out) + raw[insert_at - closing + len(eol):insert_at]
+    return head + provenance(source_rel, eol) + raw[insert_at:]
+
+
+# ============================================================
+# the vendor table
+# ============================================================
+
+
+def _project_tree(ssot_root, out_root, transform=None):
+    """Every file under *ssot_root* projected to the same path under *out_root*."""
+    if not os.path.isdir(os.path.join(REPO_ROOT, ssot_root)):
+        raise FileNotFoundError(ssot_root)
     plan = {}
-    for entry in paths_map_entries():
-        name = PATHS_PREFIX + entry["id"]
-        plan[f"{OUT_CURSOR}/{name}/SKILL.md"] = cursor_skill_bytes(entry)
-        plan[f"{OUT_COPILOT}/{name}.instructions.md"] = copilot_instruction_bytes(entry)
+    for source_rel in iter_ssot(ssot_root):
+        with open(os.path.join(REPO_ROOT, source_rel), "rb") as fh:
+            raw = fh.read()
+        plan[out_root + source_rel[len(ssot_root):]] = (
+            transform(raw, source_rel) if transform else project(raw, source_rel))
     return plan
+
+
+def render_claude_skills(out_root):
+    return _project_tree(SSOT_SKILLS, out_root)
+
+
+def render_claude_roles(out_root):
+    tiers = load_model_tiers()
+    return _project_tree(SSOT_ROLES, out_root,
+                         lambda raw, rel: project_role(raw, rel, tiers))
+
+
+class Vendor(NamedTuple):
+    """One projected output root.
+
+    `prefix` is the ownership boundary: "" owns the root outright (nothing else
+    writes there); a non-empty prefix owns only the entries whose name starts
+    with it, because the root is the vendor's own user directory and a
+    hand-written file next to the projections must be neither `extra` nor
+    deleted. `render(out_root)` returns {dest_rel: bytes}.
+    """
+    name: str
+    out_root: str
+    prefix: str
+    render: Callable[[str], dict]
+
+
+VENDORS = (
+    Vendor("claude-skills", ".claude/skills", "", render_claude_skills),
+    Vendor("claude-agents", ".claude/agents", "", render_claude_roles),
+    Vendor("cursor-paths", ".cursor/skills", PATHS_PREFIX, render_cursor_paths),
+    Vendor("copilot-paths", ".github/instructions", PATHS_PREFIX, render_copilot_paths),
+)
+
+# Every directory this generator writes into (walked for stale files). Derived,
+# so a new vendor row is the only edit a new output root needs.
+OUT_ROOTS = tuple(v.out_root for v in VENDORS)
+_BY_NAME = {v.name: v for v in VENDORS}
+OUT_SKILLS = _BY_NAME["claude-skills"].out_root
+OUT_ROLES = _BY_NAME["claude-agents"].out_root
+OUT_CURSOR = _BY_NAME["cursor-paths"].out_root
+OUT_COPILOT = _BY_NAME["copilot-paths"].out_root
+
+
+def output_patterns():
+    """One gitignore-style pattern per generated output, for other tools.
+
+    A whole-root vendor is `root/`; a prefix-owned one is `root/prefix*`
+    (matching both the Cursor skill directories and the Copilot files).
+    AGENTS.md is NOT listed: it is hand-written prose with a generated block,
+    and every vendor reads it.
+    """
+    return [f"{v.out_root}/{v.prefix}*" if v.prefix else f"{v.out_root}/"
+            for v in VENDORS]
 
 
 class UnsafePath(Exception):
@@ -383,10 +576,12 @@ def assert_writable_target(dest_rel):
 def read_frontmatter_field(raw, field):
     """Pull one scalar field out of leading YAML frontmatter, or None.
 
-    A hand-rolled two-key reader rather than a YAML dependency: the index needs
-    exactly `name` and `description`, both of which are single-line scalars by
-    the skill-file convention, and the pre-commit hook this feeds runs in an
-    environment where adding a parser dependency buys nothing.
+    A hand-rolled reader rather than a YAML parse: the index needs single-line
+    scalars only. A block scalar (`>` / `|`, with any chomping or indent
+    indicator) or a plain scalar continued on an indented next line is
+    refused with ValueError instead of returned: reading it
+    line-wise would put the indicator itself into the index, and the vendors'
+    own loaders do not all fold it the same way.
     """
     span = frontmatter_span(raw)
     if span is None:
@@ -395,9 +590,21 @@ def read_frontmatter_field(raw, field):
     block = raw[body_start:insert_at - len(eol) - len(FRONTMATTER_FENCE)].decode(
         "utf-8", "replace")
     prefix = field + ":"
-    for line in block.splitlines():
+    lines = block.splitlines()
+    for k, line in enumerate(lines):
         if line.startswith(prefix):
-            return line[len(prefix):].strip()
+            value = line[len(prefix):].strip()
+            if re.fullmatch(r"[>|][0-9+-]*", value):
+                raise ValueError(
+                    f"frontmatter `{field}:` is a multi-line block scalar ({value}); "
+                    "write it on one line")
+            if k + 1 < len(lines) and lines[k + 1][:1] in (" ", "\t"):
+                # A plain scalar folded onto an indented next line: a YAML
+                # loader reads all of it, this reader only the first line.
+                raise ValueError(
+                    f"frontmatter `{field}:` continues on the next line; "
+                    "write it on one line")
+            return value
     return None
 
 
@@ -407,17 +614,17 @@ def planned_outputs():
     Raises FileNotFoundError when the SSOT tree is absent (caller error).
     """
     plan = {}
-    for root, out_root in ((SSOT_SKILLS, OUT_SKILLS), (SSOT_ROLES, OUT_ROLES)):
-        src_abs = os.path.join(REPO_ROOT, root)
-        if not os.path.isdir(src_abs):
-            raise FileNotFoundError(root)
-        for source_rel in iter_ssot(root):
-            dest_rel = out_root + source_rel[len(root):]
-            with open(os.path.join(REPO_ROOT, source_rel), "rb") as fh:
-                plan[dest_rel] = project(fh.read(), source_rel)
+    for vendor in VENDORS:
+        plan.update(vendor.render(vendor.out_root))
     plan[OUT_ENTRY] = build_entry()
-    plan.update(paths_map_outputs())
     return plan
+
+
+def _description(raw, source_rel):
+    try:
+        return read_frontmatter_field(raw, "description") or ""
+    except ValueError as exc:
+        raise ValueError(f"{source_rel}: {exc}") from exc
 
 
 def skill_index_rows():
@@ -430,8 +637,27 @@ def skill_index_rows():
             continue
         with open(skill_md, "rb") as fh:
             raw = fh.read()
-        desc = read_frontmatter_field(raw, "description") or ""
+        desc = _description(raw, f"{SSOT_SKILLS}/{name}/SKILL.md")
         rows.append(f"| [`{name}`]({SSOT_SKILLS}/{name}/SKILL.md) | {desc} |")
+    return rows
+
+
+def role_index_rows():
+    """One markdown row per role: name, tier, description -- so a vendor that
+    has no subagent loader still learns which roles exist and how strong a
+    model each is meant to get."""
+    rows = []
+    src_abs = os.path.join(REPO_ROOT, SSOT_ROLES)
+    if not os.path.isdir(src_abs):
+        return rows
+    for name in sorted(os.listdir(src_abs)):
+        if not name.endswith(".md"):
+            continue
+        rel = f"{SSOT_ROLES}/{name}"
+        with open(os.path.join(src_abs, name), "rb") as fh:
+            raw = fh.read()
+        tier = read_frontmatter_field(raw, TIER_KEY) or ""
+        rows.append(f"| [`{name[:-3]}`]({rel}) | `{tier}` | {_description(raw, rel)} |")
     return rows
 
 
@@ -452,6 +678,7 @@ def build_entry():
             f"{OUT_ENTRY} must contain both {INDEX_BEGIN} and {INDEX_END}")
     head, rest = text.split(INDEX_BEGIN, 1)
     _stale, tail = rest.split(INDEX_END, 1)
+    roles = role_index_rows()
     block = "\n".join([
         INDEX_BEGIN,
         "",
@@ -459,6 +686,7 @@ def build_entry():
         "|---|---|",
         *skill_index_rows(),
         "",
+        *(["| Role | Tier | What it does |", "|---|---|---|", *roles, ""] if roles else []),
         INDEX_END,
     ])
     return (head + block + tail).encode("utf-8")
@@ -483,33 +711,36 @@ def existing_outputs():
 def owns(dest_rel):
     """Whether this generator may report/remove `dest_rel` as an adapter.
 
-    `.claude/skills` and `.claude/agents` are owned outright — nothing else
-    writes there. `.cursor/skills` and `.github/instructions` are the vendors'
-    own user directories, so ownership there stops at the `vibe-paths-`
-    prefix: a hand-written `team-style.instructions.md` or `my-skill/` next to
-    the projections is neither `extra` nor deleted.
+    Read off the `VENDORS` table: a root with no prefix is owned outright;
+    under a prefixed root (the vendor's own user directory) only the entries
+    starting with the prefix are, so a hand-written
+    `team-style.instructions.md` or `my-skill/` next to the projections is
+    neither `extra` nor deleted.
     """
-    for out_root in (OUT_SKILLS, OUT_ROLES):
-        if dest_rel.startswith(out_root + "/"):
-            return True
-    for out_root in (OUT_CURSOR, OUT_COPILOT):
-        if dest_rel.startswith(out_root + "/"):
-            return dest_rel[len(out_root) + 1:].startswith(PATHS_PREFIX)
+    for vendor in VENDORS:
+        if dest_rel.startswith(vendor.out_root + "/"):
+            return dest_rel[len(vendor.out_root) + 1:].startswith(vendor.prefix)
     return False
 
 
 def diff_against_disk(plan):
-    """(missing, stale, extra) — the three ways an adapter tree can drift."""
+    """(missing, stale, extra) — the three ways an adapter tree can drift.
+
+    `stale` is judged on what git records (`_same_bytes`: bytes and the
+    execute bit). The other permission bits are deliberately NOT drift:
+    git does not record them, so a fresh checkout under umask 002 holds every adapter as 0664 and a
+    mode-aware `--check` would go red on a tree git calls clean. The mode is
+    the writer's business: `--generate` (`_up_to_date`) also rewrites a
+    right-bytes, wrong-mode adapter back to ADAPTER_MODE.
+    """
     on_disk = existing_outputs()
     missing, stale = [], []
     for dest_rel, want in sorted(plan.items()):
         abs_path = os.path.join(REPO_ROOT, dest_rel)
         if not os.path.isfile(abs_path):
             missing.append(dest_rel)
-            continue
-        with open(abs_path, "rb") as fh:
-            if fh.read() != want:
-                stale.append(dest_rel)
+        elif not _same_bytes(abs_path, want):
+            stale.append(dest_rel)
     extra = sorted(on_disk - set(plan))
     return missing, stale, extra
 
@@ -531,6 +762,19 @@ def _has_adapter_mode(st_mode):
     return stat.S_IMODE(st_mode) == ADAPTER_MODE
 
 
+def _same_bytes(abs_path, data):
+    """Whether *abs_path* holds exactly *data* and no owner execute bit — the
+    two things git records about a file (git reads only S_IXUSR for 100755);
+    unreadable counts as not."""
+    try:
+        if os.name != "nt" and os.stat(abs_path).st_mode & stat.S_IXUSR:
+            return False
+        with open(abs_path, "rb") as fh:
+            return fh.read() == data
+    except OSError:
+        return False
+
+
 def _up_to_date(abs_path, data):
     """Whether *abs_path* already holds *data* with the adapter mode. Called
     after `check_repo_artifact`, so a file that is there is a regular one;
@@ -539,10 +783,9 @@ def _up_to_date(abs_path, data):
     try:
         if not _has_adapter_mode(os.stat(abs_path).st_mode):
             return False
-        with open(abs_path, "rb") as fh:
-            return fh.read() == data
     except OSError:
         return False
+    return _same_bytes(abs_path, data)
 
 
 def write_outputs(plan):
@@ -608,6 +851,9 @@ def build_parser():
                       help="write the adapters and delete stale ones")
     mode.add_argument("--check", action="store_true",
                       help="report drift without writing (exit 1 on drift)")
+    mode.add_argument("--list-outputs", action="store_true",
+                      help="print one gitignore-style pattern per generated "
+                           "output root, then exit")
     return parser
 
 
@@ -615,6 +861,11 @@ def build_parser():
 def main(argv=None):
     try_utf8_stdout()
     args = build_parser().parse_args(argv)
+
+    if args.list_outputs:
+        for pattern in output_patterns():
+            print(pattern)
+        return EXIT_OK
 
     try:
         plan = planned_outputs()
@@ -632,10 +883,10 @@ def main(argv=None):
         missing, stale, extra = diff_against_disk(plan)
         if not (missing or stale or extra):
             print(f"✅ agent adapters in sync ({len(plan)} files from "
-                  f"{SSOT_SKILLS}/, {SSOT_ROLES}/, {SSOT_PATHS_MAP}, and the "
-                  f"{OUT_ENTRY} index)")
+                  f"{SSOT_SKILLS}/, {SSOT_ROLES}/, {SSOT_MODEL_TIERS}, "
+                  f"{SSOT_PATHS_MAP}, and the {OUT_ENTRY} index)")
             return EXIT_OK
-        for label, items in (("missing", missing), ("stale", stale),
+        for label, items in (("missing", missing), ("stale (bytes or mode)", stale),
                              ("extra (no SSOT source)", extra)):
             for item in items:
                 print(f"  {label}: {item}", file=sys.stderr)

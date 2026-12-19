@@ -283,8 +283,7 @@ class TestHook:
     def env(self, tmp_path, two_turns):
         scratch = tmp_path / "scratch"
         scratch.mkdir()
-        log = tmp_path / "stop-evidence.log"
-        return two_turns, scratch, {"VIBE_STOP_EVIDENCE_LOG": str(log)}, log
+        return two_turns, scratch, {}, None
 
     def _payload(self, transcript, scratch, message, pid="p2", **extra):
         return {"session_id": "s1", "prompt_id": pid, "hook_event_name": "Stop",
@@ -298,9 +297,7 @@ class TestHook:
         assert first.returncode == 2 and "BLOCKED" in first.stderr and "沒有證據區塊" in first.stderr
         second = _run(p, envx)
         assert second.returncode == 0, "marker: never block the same prompt twice"
-        rows = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines()]
-        assert [r["verdict"] for r in rows] == ["block", "pass"]
-        assert rows[1]["why"] == "already-blocked-once"
+        assert second.stderr == ""
         # Surviving mutant from blind review: the marker must be per PROMPT —
         # a new prompt in the same session is checked again.
         third = _run(self._payload(transcript, scratch, CLAIM_ONLY, pid="p1"), envx)
@@ -314,9 +311,8 @@ class TestHook:
     def test_evidence_of_a_command_that_ran_this_turn_passes(self, env):
         transcript, scratch, envx, log = env
         msg = "通過。\n```\n$ pytest -q new\n1 passed\n```\n"
-        assert _run(self._payload(transcript, scratch, msg), envx).returncode == 0
-        row = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
-        assert row["verdict"] == "pass" and row["executed"] == 2 and row["cited"] == 1
+        proc = _run(self._payload(transcript, scratch, msg), envx)
+        assert proc.returncode == 0 and proc.stderr == "", proc.stderr
 
     def test_evidence_of_a_command_from_another_turn_blocks(self, env):
         transcript, scratch, envx, _log = env
@@ -335,7 +331,24 @@ class TestHook:
         msg = "通過。\n```\n$ anything\nok\n```\n"
         proc = _run(self._payload(transcript, scratch, msg, pid="p-future"), envx)
         assert proc.returncode == 0 and "source check skipped" in proc.stderr
-        assert json.loads(log.read_text(encoding="utf-8").splitlines()[-1])["executed"] is None
+
+    @pytest.mark.parametrize("message, reads", [
+        ("說明一下設計取捨。", False),
+        ("[未驗] 修好了", False),
+        ("通過。\n```\n$ pytest -q new\n1 passed\n```\n", True),
+    ])
+    def test_the_transcript_is_read_only_for_a_cited_command(self, monkeypatch, message, reads):
+        """#5022: most stops cite no `$ ` command, and the transcript (the
+        whole session, re-read on every stop) cannot change their verdict."""
+        mod = _load_module()
+        seen: list[str] = []
+        monkeypatch.setattr(mod, "executed_commands",
+                            lambda path, pid: seen.append(path) or ["pytest -q new"])
+        call = mod.gl.Call(action=mod.gl.ACTION_STOP, message=message,
+                           transcript="/t.jsonl", prompt_id="p", session_id="s",
+                           scratch_dir=str(Path(mod.gl.tempfile.gettempdir())))
+        assert mod.handle(call).block == ""
+        assert bool(seen) is reads
 
     def test_message_falls_back_to_transcript_when_field_is_absent(self, env):
         transcript, scratch, envx, _log = env

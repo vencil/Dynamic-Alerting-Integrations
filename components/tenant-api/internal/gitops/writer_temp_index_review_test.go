@@ -10,7 +10,7 @@ package gitops
 //     change made to that entry from outside (an operator's `git add`, or a
 //     `git commit` that took our blob) is left alone when the CAS fails.
 //
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"context"

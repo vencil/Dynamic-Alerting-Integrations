@@ -1,6 +1,6 @@
 ---
 name: vibe-subagent-review
-description: IaC-aware 兩階段 review — code 走 spec→quality、IaC 走 blast-radius,含對抗式 review 紀律（finder≠verifier 自審 / verify-before-assert / only-actionable）。Use after a multi-file PR or an `Agent` implementation run, before commit — 特別是改動含 Helm values / .gotmpl / Prometheus rules / VRL transforms（這類「爆炸半徑優先」非單純 code quality）。補 #448 機械 SAST 抓不到的 cross-file cascade（改 selector 連動 NetworkPolicy / ServiceMonitor / ConfigMap 等）。Also use BEFORE spawning long-running（>15 min）reviewer / verifier subagents — 內含長時驗證 agent 可觀測性協議（預設 `Workflow` 編排；raw `Agent` 為例外、須寫 `dev/<scope>/PROGRESS.jsonl` ledger；單 agent ~15 min 上限）。SKIP if change is single-file doc-only or single-file test-only.
+description: IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。
 ---
 
 # vibe-subagent-review
@@ -51,10 +51,17 @@ description: IaC-aware 兩階段 review — code 走 spec→quality、IaC 走 bl
 
 ## 長時 reviewer / verifier（預估 >15 分鐘）
 
-多階段（≥2 個里程碑、或預估 >15 分鐘）一律用 `Workflow` 編排；不得已用單一背景 `Agent`（單一不可分割里程碑）時，spawn prompt 必貼 [`references/discipline.md`](references/discipline.md) 的 ledger 契約，之後用 `make agent-progress SCOPE=dev/<scope>` 看進度，不要 tail transcript；看到 `blocked` 或連續 `fail` 就主動介入（停掉、帶著 ledger 尾端 reframe 後重 spawn），不陪它燒完。單 agent 上限約 15 分鐘，超過就拆段。
+規則只有一份，在 [`references/discipline.md`](references/discipline.md)〈長時任務協議〉：預設用編排器腳本、單 agent 上限約 15 分鐘、不得已用單一背景子代理時的卡住止損規則。
 
 ⛔ **同一缺陷第 2 輪起（修法、re-fix），自審降為 pre-check，預設改派不帶本輪對話的盲審**（[`references/discipline.md`](references/discipline.md)〈預設檔位〉；prompt 骨架在 [`references/scoped-re-review.md`](references/scoped-re-review.md)）。
 
 ## 紀律（不確定怎麼審、怎麼派、怎麼判鷹架時讀）
 
-[`references/discipline.md`](references/discipline.md)：Review 紀律（報什麼、過濾放哪一端、verify-before-asserting、finder≠verifier 自審）、收 review 全文、鷹架准入兩道門、第 1 輪與第 2 輪起的預設檔位、升級多 agent 的條件、Spec → Quality 與 Go `Close()` 讀寫不對稱、長時 agent 協議全文。第 2 輪起派盲審的 prompt 骨架在 [`references/scoped-re-review.md`](references/scoped-re-review.md)。
+[`references/discipline.md`](references/discipline.md)：Review 紀律（報什麼、過濾放哪一端、verify-before-asserting、finder≠verifier 自審）、收 review 全文、鷹架准入兩道門、第 1 輪與第 2 輪起的預設檔位、升級多 agent 的條件、Spec → Quality 與 Go `Close()` 讀寫不對稱、長時任務協議。第 2 輪起派盲審的 prompt 骨架在 [`references/scoped-re-review.md`](references/scoped-re-review.md)。
+
+## 各家對應
+
+| 本文的中性詞 | Claude Code | 其他家／沒有對應時 |
+|---|---|---|
+| 編排器腳本 | `Workflow` 工具 | 沒有就依序手動各派一個短子代理，階段間以文字交接 |
+| 背景子代理 | `Agent` 工具（背景模式） | 沒有就在目前 session 內依序執行 |

@@ -6,7 +6,7 @@
   訊息說明修法。
 - 只從 `--policy` 讀：conf.d 裡的 policy 檔寫了這個鍵不影響任何事。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

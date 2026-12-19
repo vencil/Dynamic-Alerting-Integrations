@@ -1,8 +1,8 @@
 """Tests for scripts/session-guards/session-init.py.
 
-Verifies the PreToolUse hook behavior:
-  - First call creates marker, runs vscode_git_toggle
-  - Second call is O(1) no-op
+Verifies the session guard's behavior:
+  - First call creates marker, runs vscode_git_toggle, writes heartbeat + one log line
+  - Second call is a no-op that writes nothing (#5022: heartbeat once per session)
   - --force bypasses marker
   - --status reports marker state
   - CLAUDE_SESSION_ID isolates markers between sessions
@@ -44,6 +44,12 @@ def tmp_marker_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("VIBE_SESSION_LOG", str(log_path))
     # Redirect heartbeat (#824) — avoids repo .vibe/ pollution from tests
     monkeypatch.setenv("VIBE_GUARDS_HEARTBEAT", str(tmp_path / "guards-heartbeat"))
+    # A local session (session-init owns git hooks there), with both installers
+    # stubbed: a test must not rewrite this checkout's .git/hooks.
+    monkeypatch.setenv("CLAUDE_CODE_REMOTE", "")
+    monkeypatch.setattr(mod, "_install_commit_msg_hook", lambda _r: "stubbed")
+    monkeypatch.setattr(mod, "_install_prepush_hook",
+                        lambda _r: "[install_prepush_hook] installed (stubbed)")
     return mod, tmp_path
 
 
@@ -128,7 +134,7 @@ class TestPayloadSessionId:
 
 
 class TestHeartbeat:
-    """#824 方案 B — repo-local liveness heartbeat，init 與 noop 都要刷。"""
+    """#824 方案 B — repo-local liveness heartbeat，每個 session 寫一次（#5022）。"""
 
     def test_init_touches_heartbeat(self, tmp_marker_dir, monkeypatch):
         mod, tmpdir = tmp_marker_dir
@@ -142,15 +148,18 @@ class TestHeartbeat:
 
         datetime.fromisoformat(hb.read_text(encoding="utf-8").strip())
 
-    def test_noop_refreshes_heartbeat(self, tmp_marker_dir, monkeypatch):
+    def test_noop_does_not_write_the_heartbeat(self, tmp_marker_dir, monkeypatch):
+        """#5022: the gate wants "a session ran in the last 7 days", which one
+        write per session answers; a write per tool call bought nothing."""
         mod, tmpdir = tmp_marker_dir
         monkeypatch.setenv("CLAUDE_SESSION_ID", "hb-sess-2")
         monkeypatch.setattr(mod, "_run_vscode_git_toggle", lambda _r: (True, ""))
         mod.main([])  # init
         hb = tmpdir / "guards-heartbeat"
-        hb.unlink()  # 模擬被清掉
-        mod.main([])  # noop 路徑也要刷回來
         assert hb.exists()
+        hb.unlink()
+        mod.main([])  # noop
+        assert not hb.exists()
 
     def test_heartbeat_failure_does_not_block(self, tmp_marker_dir, monkeypatch, capsys):
         mod, tmpdir = tmp_marker_dir
@@ -313,41 +322,14 @@ class TestTelemetryLog:
         monkeypatch.setenv("VIBE_SESSION_LOG", str(override))
         assert mod._log_path() == override
 
-    def test_resolve_log_path_xdg_on_posix(self, tmp_path):
-        """Pure-function test — no global os.name patching (breaks pathlib)."""
+    def test_the_log_path_policy_is_guardlib_s(self, tmp_path):
+        """One resolver for every guard log (#5022); its cases are pinned in
+        test_guard_stdin.py's guardlib section."""
         mod = _load_module()
         env = {"XDG_CACHE_HOME": str(tmp_path)}
-        assert mod._resolve_log_path("posix", env, Path("/home/u")) == (
+        assert mod.gl.resolve_log_path("posix", env, Path("/home/u"), mod.LOG_ENV, mod.LOG_NAME) == (
             tmp_path / "vibe" / "session-init.log"
         )
-
-    def test_resolve_log_path_posix_home_fallback(self, tmp_path):
-        mod = _load_module()
-        env: dict = {}  # no XDG_CACHE_HOME
-        assert mod._resolve_log_path("posix", env, tmp_path) == (
-            tmp_path / ".cache" / "vibe" / "session-init.log"
-        )
-
-    def test_resolve_log_path_localappdata_on_nt(self, tmp_path):
-        mod = _load_module()
-        env = {"LOCALAPPDATA": str(tmp_path)}
-        assert mod._resolve_log_path("nt", env, Path("C:/Users/u")) == (
-            tmp_path / "vibe" / "session-init.log"
-        )
-
-    def test_resolve_log_path_nt_home_fallback(self, tmp_path):
-        mod = _load_module()
-        env: dict = {}  # no LOCALAPPDATA
-        assert mod._resolve_log_path("nt", env, tmp_path) == (
-            tmp_path / "AppData" / "Local" / "vibe" / "session-init.log"
-        )
-
-    def test_resolve_log_path_override_wins_on_either_os(self, tmp_path):
-        mod = _load_module()
-        override = tmp_path / "custom.log"
-        env = {"VIBE_SESSION_LOG": str(override), "LOCALAPPDATA": "/ignored"}
-        assert mod._resolve_log_path("nt", env, Path("/h")) == override
-        assert mod._resolve_log_path("posix", env, Path("/h")) == override
 
     def test_first_run_writes_init_event(self, tmp_marker_dir, monkeypatch):
         mod, tmpdir = tmp_marker_dir
@@ -368,7 +350,9 @@ class TestTelemetryLog:
         assert "pid" in e
         assert "ts" in e
 
-    def test_noop_writes_noop_event(self, tmp_marker_dir, monkeypatch):
+    def test_noop_writes_nothing(self, tmp_marker_dir, monkeypatch):
+        """#5022: only `--stats` read the per-call lines, and all it did with
+        them was count them. One line per session is the record."""
         mod, tmpdir = tmp_marker_dir
         monkeypatch.setenv("CLAUDE_SESSION_ID", "telem-sess-2")
         monkeypatch.setattr(mod, "_run_vscode_git_toggle", lambda _r: (True, ""))
@@ -376,9 +360,8 @@ class TestTelemetryLog:
         mod.main([])  # noop
         mod.main([])  # noop
         entries = _read_jsonl(tmpdir / "session-init.log")
-        assert len(entries) == 3
-        assert [e["event"] for e in entries] == ["init", "noop", "noop"]
-        assert all(e["session_id"] == "telem-sess-2" for e in entries)
+        assert [e["event"] for e in entries] == ["init"]
+        assert entries[0]["session_id"] == "telem-sess-2"
 
     def test_force_writes_force_event(self, tmp_marker_dir, monkeypatch):
         mod, tmpdir = tmp_marker_dir
@@ -413,7 +396,6 @@ class TestTelemetryLog:
         """If log path is un-writable, hook still exits 0 with warning."""
         mod, tmpdir = tmp_marker_dir
         # Redirect log to a path whose parent CANNOT be created (simulating OSError).
-        # We do this by stubbing _write_log's Path.open to raise.
         monkeypatch.setenv("CLAUDE_SESSION_ID", "telem-sess-6")
         monkeypatch.setattr(mod, "_run_vscode_git_toggle", lambda _r: (True, ""))
 
@@ -630,58 +612,7 @@ def _init_git_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-class TestHookHealing:
-    def test_heal_pre_commit_no_hook(self, tmp_path: Path) -> None:
-        mod = _load_module()
-        _init_git_repo(tmp_path)
-        msg = mod._heal_pre_commit_shebang(tmp_path)
-        assert "not installed" in msg or "no pre-commit" in msg
-
-    def test_heal_pre_commit_env_shebang_is_noop(self, tmp_path: Path) -> None:
-        mod = _load_module()
-        _init_git_repo(tmp_path)
-        hook = tmp_path / ".git" / "hooks" / "pre-commit"
-        hook.write_text("#!/usr/bin/env python3\nprint('hi')\n")
-        os.chmod(hook, 0o755)
-        msg = mod._heal_pre_commit_shebang(tmp_path)
-        assert "already using" in msg
-        # File unchanged
-        assert hook.read_text().startswith("#!/usr/bin/env python3\n")
-
-    def test_heal_pre_commit_dead_interpreter_gets_rewritten(
-        self, tmp_path: Path
-    ) -> None:
-        mod = _load_module()
-        _init_git_repo(tmp_path)
-        hook = tmp_path / ".git" / "hooks" / "pre-commit"
-        # Point to a path that definitely doesn't exist
-        hook.write_text(
-            "#!/nonexistent/path/to/python3\nimport sys\nsys.exit(0)\n"
-        )
-        os.chmod(hook, 0o755)
-        msg = mod._heal_pre_commit_shebang(tmp_path)
-        assert "healed" in msg
-        # Verify rewrite
-        content = hook.read_text()
-        assert content.startswith("#!/usr/bin/env python3\n")
-        # Body preserved
-        assert "import sys" in content
-        # Executable bit preserved
-        assert os.access(hook, os.X_OK)
-
-    def test_heal_pre_commit_live_interpreter_is_noop(
-        self, tmp_path: Path
-    ) -> None:
-        mod = _load_module()
-        _init_git_repo(tmp_path)
-        hook = tmp_path / ".git" / "hooks" / "pre-commit"
-        hook.write_text(f"#!{sys.executable}\nimport sys\n")
-        os.chmod(hook, 0o755)
-        msg = mod._heal_pre_commit_shebang(tmp_path)
-        assert "interpreter ok" in msg
-        # Unchanged
-        assert hook.read_text().startswith(f"#!{sys.executable}\n")
-
+class TestGitHooks:
     def test_install_commit_msg_hook_fresh(self, tmp_path: Path) -> None:
         mod = _load_module()
         _init_git_repo(tmp_path)
@@ -732,13 +663,23 @@ class TestHookHealing:
         assert "not present" in msg
         assert not (tmp_path / ".git" / "hooks" / "commit-msg").exists()
 
-    def test_heal_git_hooks_returns_dict(self, tmp_path: Path) -> None:
+    def test_a_local_session_installs_both(self, tmp_path: Path, monkeypatch) -> None:
         mod = _load_module()
-        _init_git_repo(tmp_path)
-        status = mod._heal_git_hooks(tmp_path)
-        assert isinstance(status, dict)
-        assert "pre_commit_shebang" in status
-        assert "commit_msg" in status
+        monkeypatch.setattr(mod, "_install_commit_msg_hook", lambda _r: "cm")
+        monkeypatch.setattr(mod, "_install_prepush_hook", lambda _r: "pp")
+        assert mod._install_git_hooks(tmp_path, env={}) == {"commit_msg": "cm", "prepush": "pp"}
+
+    def test_a_cloud_session_leaves_them_to_session_start(self, tmp_path: Path, monkeypatch) -> None:
+        """#5022: one installer per kind of session. In a cloud session
+        .claude/hooks/session-start.sh installs all three before the first
+        tool call (tests/dx/test_session_start.py), so a second run here would
+        only repeat it."""
+        mod = _load_module()
+        ran: list[str] = []
+        monkeypatch.setattr(mod, "_install_commit_msg_hook", lambda _r: ran.append("cm") or "cm")
+        monkeypatch.setattr(mod, "_install_prepush_hook", lambda _r: ran.append("pp") or "pp")
+        status = mod._install_git_hooks(tmp_path, env={"CLAUDE_CODE_REMOTE": "true"})
+        assert ran == [] and "session-start.sh" in status["skipped"]
 
 
 class TestPrepushInstallFailureIsAudible:
@@ -747,8 +688,8 @@ class TestPrepushInstallFailureIsAudible:
     ⛔ stderr alone does not. ``_do_init`` returns 0 by design (never block a
     tool call) and PreToolUse only feeds stderr back on exit 2 — the exact
     channel in which both session guards "died silently for 7 weeks" (#824).
-    ``run-hooks.sh`` already answers this with ``additionalContext`` on stdout,
-    and this pins that session-init reaches for the same one.
+    The guard answers with context, which the Claude Code adapter puts in
+    ``additionalContext`` on stdout; this pins both halves.
     """
 
     def test_failure_emits_additional_context_on_stdout(

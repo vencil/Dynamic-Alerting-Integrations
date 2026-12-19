@@ -333,7 +333,7 @@ class TestLiveRepo:
 class TestScopeParity:
     """The hook runs with ``pass_filenames: false``: its ``files:`` regex
     decides only WHEN it runs, while ``_DEFAULT_SCAN_ROOTS`` decides WHAT
-    is scanned. CLAUDE.md non-negotiable #9 points at the root list as
+    is scanned. AGENTS.md non-negotiable NN-tenant-agnostic points at the root list as
     the rule's path scope, so the two must cover the same tracked files.
     A root added to one side only, or a regex entry that names a path no
     root reaches (``helm/templates`` once matched no tracked file while

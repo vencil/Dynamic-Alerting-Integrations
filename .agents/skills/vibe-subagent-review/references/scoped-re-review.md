@@ -2,7 +2,7 @@
 
 [`discipline.md`](discipline.md)〈預設檔位〉說第 2 輪起改派**換 context 的盲審**。這份檔給那一棒的 prompt 骨架。
 
-借 obra/superpowers `subagent-driven-development/re-review-prompt.md`（2026-08-26 逐字取得）。⛔ **不是照抄**：其中「不要重跑測試套件」那條與本 repo 的 always-on 規則 #5 直接衝突，改法與理由見〈與原版的三處分歧〉。
+出處：superpowers 插件（obra/superpowers）的 `subagent-driven-development/re-review-prompt.md`（2026-08-26 逐字取得；該檔不在本 repo）。⛔ **不是照抄**：其中「不要重跑測試套件」那條與本 repo 的 always-on 不可協商項 `NN-evidence` 直接衝突，改法與理由見〈與原版的三處分歧〉。
 
 ## ⛔ 承重的是那個不延長迴圈的桶，不只是「只看修法」
 
@@ -115,7 +115,7 @@ head：[HEAD_SHA]
 
 | 原版 | 本 repo | 為什麼 |
 |---|---|---|
-| `Do not re-run the suite to confirm their report` | 改成「不重跑整套；有具體疑點才跑對準的那一支；沒跑過的標 `[未驗]`」 | always-on 規則 #5：沒有本輪輸出就不准宣稱通過。原版把驗證責任整個移出 reviewer，本 repo 是移到 **PM 出貨前**那一關，所以 reviewer 必須把「哪些沒驗」標出來讓它可以被接手 |
+| `Do not re-run the suite to confirm their report` | 改成「不重跑整套；有具體疑點才跑對準的那一支；沒跑過的標 `[未驗]`」 | always-on 不可協商項 `NN-evidence`：沒有本輪輸出就不准宣稱通過。原版把驗證責任整個移出 reviewer，本 repo 是移到 **PM 出貨前**那一關，所以 reviewer 必須把「哪些沒驗」標出來讓它可以被接手 |
 | 讀預先產好的 `[DIFF_FILE]`、`Do not re-run git commands` | 改成 reviewer 自己下 `git diff` | 本 repo 沒有 `scripts/review-package` 那套前置產物；為了省一次 git 而先造一支打包腳本，會撞 `discipline.md`〈鷹架准入〉門 2 |
 | `[MODEL] — REQUIRED` | 不強制 | 本 repo 沒有 SKILL.md Model Selection 那一節；要換模型是刻意動作，不是每次填的欄位 |
 

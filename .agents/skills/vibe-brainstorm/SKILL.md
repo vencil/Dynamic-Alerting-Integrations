@@ -1,6 +1,6 @@
 ---
 name: vibe-brainstorm
-description: 設計階段的 Socratic ideation — 用提問逼出 MVP 範圍、explicit trade-off、defer-with-trigger，加 proposer≠critic 內部對抗 + validate-direction，再走外部 adversarial review。Use when designing a new ADR / new component / epic decomposition / `RFC:` 討論 / 評估技術選型。SKIP for code-level debugging（用 `engineering:debug`）或 PR review（用 `vibe-subagent-review`）——這是「還沒寫 code、在決定要做什麼」的階段。
+description: 設計階段的 Socratic ideation：用提問逼出 MVP 範圍、explicit trade-off、defer-with-trigger，再經內部對抗與外部 adversarial review。Use when designing a new ADR / component / epic decomposition / RFC 討論 / 技術選型。SKIP for code debugging（`engineering:debug`）、PR review（`vibe-subagent-review`）。
 ---
 
 # vibe-brainstorm
@@ -21,4 +21,10 @@ description: 設計階段的 Socratic ideation — 用提問逼出 MVP 範圍、
 
 ## 外審
 
-locked decision 後、實作前走一輪外部 adversarial review（Gemini / o3）。⛔ 送出前先過 [出站把關](../../../docs/internal/engagement-deid-policy.md#出站方向送給外部模型之前)，條件以該節為準（provider 核准、要移除的內容）；做不到就改用內部 reviewer，不送。外審意見走 take / reframe / reject，外審也會杜撰路徑與前提，先驗再收。設計空間真的很寬、選錯代價高時，才升級成多 agent 提案 panel（reuse [`vibe-security-audit`](../vibe-security-audit/SKILL.md) 的 Workflow harness：多個 agent 各從不同角度（MVP-first / risk-first / cost-first / user-first）平行獨立提案、彼此盲、不 anchor 同一起點 → judge 打分收斂、把 runner-up 的好點子 graft 進來；每個候選另由不同模型 critic 打穿才進 locked decision）；它不取代外審——內部 panel 抓內部矛盾，外審抓內部共有的盲點；小題不要起它。已 locked 的執行直接做，不再回到本 skill。
+locked decision 後、實作前走一輪外部 adversarial review（Gemini / o3）。⛔ 送出前先過 [出站把關](../../../docs/internal/engagement-deid-policy.md#出站方向送給外部模型之前)，條件以該節為準（provider 核准、要移除的內容）；做不到就改用內部 reviewer，不送。外審意見走 take / reframe / reject，外審也會杜撰路徑與前提，先驗再收。設計空間真的很寬、選錯代價高時，才升級成多 agent 提案 panel（reuse [`vibe-security-audit`](../vibe-security-audit/SKILL.md) 的編排器 harness：多個 agent 各從不同角度（MVP-first / risk-first / cost-first / user-first）平行獨立提案、彼此盲、不 anchor 同一起點 → judge 打分收斂、把 runner-up 的好點子 graft 進來；每個候選另由不同模型 critic 打穿才進 locked decision）；它不取代外審——內部 panel 抓內部矛盾，外審抓內部共有的盲點；小題不要起它。已 locked 的執行直接做，不再回到本 skill。
+
+## 各家對應
+
+| 本文的中性詞 | Claude Code | 其他家／沒有對應時 |
+|---|---|---|
+| 編排器 harness | `Workflow` 工具 | 沒有就依序手動：每個角度各派一個子代理提案，再由 judge 收斂 |

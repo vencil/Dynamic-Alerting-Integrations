@@ -77,6 +77,7 @@ from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
 from _lib_toolcount import count_by_subdir, count_scope  # noqa: E402
+from _lib_versions import PLATFORM_VERSION_DOC  # noqa: E402  (#5022: AGENTS.md)
 from _version_patterns import (  # noqa: E402
     DOCS_TREE_SYMLINK_ALIASES,
     PORTAL_JSX_FRONTMATTER_ROOT,
@@ -141,7 +142,7 @@ DA_PORTAL_CHART_YAML = REPO_ROOT / "helm" / "da-portal" / "Chart.yaml"
 # The description is printed verbatim in the NO-SSOT diagnostic, so it must say
 # WHICH file and WHICH shape stopped parsing.
 VERSION_LINE_SOURCES = {
-    "platform": ("CLAUDE.md",
+    "platform": (PLATFORM_VERSION_DOC,
                  "`**Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)**` in the "
                  "專案概覽 lead-in line"),
     "exporter": ("helm/threshold-exporter/Chart.yaml", '`appVersion: "X.Y.Z"`'),
@@ -828,7 +829,8 @@ def _build_platform_rules():
 
     # NOTE: Chart.yaml version 已移至 _build_exporter_rules()
 
-    # CLAUDE.md project overview platform version.
+    # Project overview platform version (AGENTS.md since #5022; the file is
+    # _lib_versions.PLATFORM_VERSION_DOC, shared with every reader).
     # Format (since v2.6.0, when the heading was simplified):
     #   ## 專案概覽
     #
@@ -836,8 +838,8 @@ def _build_platform_rules():
     # The version lives in the bold lead-in line, not the heading itself,
     # so the anchor is the platform name + version, not the heading text.
     rules.append({
-        "file": "CLAUDE.md",
-        "desc": "CLAUDE.md project overview version",
+        "file": PLATFORM_VERSION_DOC,
+        "desc": f"{PLATFORM_VERSION_DOC} project overview version",
         "pattern": r"Multi-Tenant Dynamic Alerting 平台 \(v[0-9]+\.[0-9]+[^)]*\)",
         "replacement": lambda v: f"Multi-Tenant Dynamic Alerting 平台 (v{v})",
     })
@@ -1517,7 +1519,8 @@ def _build_count_rules():
     # the tail wagging the dog. Deleting is the honest option; what remains
     # below is every count sentence that actually exists.
 
-    # CLAUDE.md: pre-commit hook breakdown (auto-run + manual-stage)
+    # AGENTS.md: pre-commit hook breakdown (auto-run + manual-stage). The
+    # sentence moved from CLAUDE.md with the rest of the shared context (#5022).
     # Source-of-truth count derived dynamically from .pre-commit-config.yaml stages.
     #
     # ⛔ The `+ N pre-push` term is deliberately gone (#1689). The three pre-push
@@ -1527,14 +1530,14 @@ def _build_count_rules():
     # scripts/ops/prepush_dispatch.sh. The three options were a misleading 0, a
     # hand-maintained 3 with no SSOT, or dropping the dimension; dropped, and
     # the sentence now points at the dispatcher where the list actually lives.
-    # The pattern still tolerates the old three-term form, so a CLAUDE.md that
+    # The pattern still tolerates the old three-term form, so a file that
     # has not been synced yet gets rewritten instead of silently skipped.
     auto_n, manual_n, _push_n = _count_precommit_hook_stages()
     rules.append({
         "id": "precommit-hook-breakdown",
-        "file": "CLAUDE.md",
+        "file": "AGENTS.md",
         "desc": (
-            f"CLAUDE.md: pre-commit hook breakdown "
+            f"AGENTS.md: pre-commit hook breakdown "
             f"({auto_n} auto + {manual_n} manual)"
         ),
         "pattern": (
@@ -1791,15 +1794,15 @@ def read_current_versions():
         if m:
             versions["exporter"] = m.group(1)
 
-    # Platform version from CLAUDE.md.
+    # Platform version from PLATFORM_VERSION_DOC (AGENTS.md since #5022).
     # Since v2.6.0 the heading "## 專案概覽" no longer carries a version
     # suffix; the version moved to the bold lead-in line below the heading
     # ("**Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)** — ..."). The
     # anchor here must stay in sync with the write rule in
     # _build_platform_rules() above.
-    claude_md = REPO_ROOT / "CLAUDE.md"
-    if claude_md.exists():
-        content = _read_target(claude_md)
+    platform_doc = REPO_ROOT / PLATFORM_VERSION_DOC
+    if platform_doc.exists():
+        content = _read_target(platform_doc)
         m = re.search(
             r"Multi-Tenant Dynamic Alerting 平台 \(v([0-9]+\.[0-9]+[^)]*)\)",
             content,
@@ -2876,7 +2879,7 @@ def main():
     parser.add_argument("--sync-counts", action="store_true",
                         help="Auto-update hardcoded counts (pre-commit hooks, "
                              "JSX tools, rule packs, Python tools) across "
-                             "CLAUDE.md, README.md, README.en.md and "
+                             "AGENTS.md, README.md, README.en.md and "
                              "docs/internal/dev-rules.md")
 
     args = parser.parse_args()
@@ -3049,7 +3052,7 @@ def main():
         print("Current versions (from source-of-truth files):")
         # Iterate the EXPECTATION, not the parse result. Printing only what
         # parsed is what made the failure look like nothing at all: an
-        # unreadable CLAUDE.md simply produced a list one line short, and
+        # unreadable platform doc simply produced a list one line short, and
         # it looks exactly as healthy as the full one unless you count them.
         for line in VERSION_LINES:
             ver = versions.get(line)

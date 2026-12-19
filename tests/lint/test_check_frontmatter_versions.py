@@ -324,9 +324,9 @@ class TestReadPlatformVersion:
 
     def test_inline_format(self, tmp_path, monkeypatch):
         """Inline format: ``## 專案概覽 (v2.0.0)`` — the early format."""
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
         assert cfv.read_platform_version() == "2.0.0"
 
     def test_body_format(self, tmp_path, monkeypatch):
@@ -340,25 +340,25 @@ class TestReadPlatformVersion:
 
             **Multi-Tenant Dynamic Alerting 平台 (v2.6.0)** — ...
         """
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text(
             "## 專案概覽\n\n"
             "**Multi-Tenant Dynamic Alerting 平台 (v2.6.0)** — Config-driven.\n",
             encoding="utf-8",
         )
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
         assert cfv.read_platform_version() == "2.6.0"
 
     def test_missing_file(self, tmp_path, monkeypatch):
         """Missing CLAUDE.md returns None (caller decides how to error)."""
-        monkeypatch.setattr(cfv, "CLAUDE_MD", tmp_path / "nonexistent.md")
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", tmp_path / "nonexistent.md")
         assert cfv.read_platform_version() is None
 
     def test_no_anchor(self, tmp_path, monkeypatch):
         """File exists but has no 專案概覽 anchor → None."""
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("# Some other content\n(v9.9.9)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
         # Must not match the stray (v9.9.9) — anchor-less.
         assert cfv.read_platform_version() is None
 
@@ -370,14 +370,14 @@ class TestReadPlatformVersion:
         irrelevant — which is the point: the previous implementation scanned
         six lines past the anchor and would have taken this one.
         """
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text(
             "## 專案概覽\n"
             + ("\n" * 10)
             + "(v9.9.9)\n",
             encoding="utf-8",
         )
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
         assert cfv.read_platform_version() is None
 
 
@@ -434,9 +434,9 @@ class TestCLI:
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
         # Create CLAUDE.md for platform version
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         assert emit_result(cfv.main(["--json"])) == 0  # Should not exit
 
@@ -474,9 +474,9 @@ class TestCLI:
             "---\nversion: v1.0.0\n---\n", encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         with pytest.raises(SystemExit) as exc_info:
             cfv.main(["--ci"])
@@ -490,15 +490,15 @@ class TestCLI:
             "---\nversion: v2.0.0\n---\n", encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         cfv.main(["--ci"])  # Should not raise
 
     def test_cli_missing_claude_md(self, tmp_path, monkeypatch):
         """CLAUDE.md 不存在 → caller-error (exit 2, #452)"""
-        monkeypatch.setattr(cfv, "CLAUDE_MD", tmp_path / "nonexistent.md")
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", tmp_path / "nonexistent.md")
         with pytest.raises(SystemExit) as exc_info:
             cfv.main([])
         assert exc_info.value.code == EXIT_CALLER_ERROR
@@ -512,9 +512,9 @@ class TestCLI:
                         encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "CLAUDE_MD", claude)
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         cfv.main(["--fix"])
         content = doc.read_text(encoding="utf-8")
@@ -527,7 +527,7 @@ class TestCLI:
 
 
 def _claude_md(root, version="2.0.0"):
-    claude = root / "CLAUDE.md"
+    claude = root / "AGENTS.md"
     claude.write_text(f"## 專案概覽 (v{version})\n", encoding="utf-8")
     return claude
 
@@ -535,7 +535,7 @@ def _claude_md(root, version="2.0.0"):
 def _point(monkeypatch, root, docs):
     monkeypatch.setattr(cfv, "REPO_ROOT", root)
     monkeypatch.setattr(cfv, "DOCS_DIR", docs)
-    monkeypatch.setattr(cfv, "CLAUDE_MD", _claude_md(root))
+    monkeypatch.setattr(cfv, "PLATFORM_DOC", _claude_md(root))
 
 
 class TestHiddenIsJudgedBelowDocsDir:

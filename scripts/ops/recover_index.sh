@@ -210,7 +210,7 @@ if ! cp "$TMP_IDX" "$STAGE_IDX"; then
     exit 1
 fi
 if ! mv "$STAGE_IDX" "$INDEX"; then
-    echo "❌ Failed to rename staged index onto .git/index (is it locked? check \`bash scripts/session-guards/git_check_lock.sh\`)." >&2
+    echo "❌ Failed to rename staged index onto .git/index (is it locked? check \`bash scripts/ops/git_check_lock.sh\`)." >&2
     echo "   Fallback: commit from the Windows side (scripts/ops/win_git_escape.bat)." >&2
     exit 1
 fi

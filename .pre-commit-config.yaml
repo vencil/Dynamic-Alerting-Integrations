@@ -270,7 +270,7 @@ repos:
         # (#4223: _lib_output does not; moving the import there is #3981's).
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|CLAUDE\.md|scripts/tools/_lib_versions\.py)$
+        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|AGENTS\.md|scripts/tools/_lib_versions\.py)$
 
       - id: devrules-size-check
         name: "Guard: dev-rules.md line-count cap (500)"
@@ -403,13 +403,15 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:CLAUDE\.md|scripts/tools/_lib_(consumer_read|input|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:AGENTS\.md|scripts/tools/_lib_(consumer_read|input|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: gen-agent-adapters-check
         name: Agent adapter drift (.agents/ SSOT → .claude/** + .cursor/** + .github/instructions/** + AGENTS.md)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_agent_adapters.py --check
         language: python
+        # pyyaml: .agents/model-tiers.yaml（角色 tier → 各家模型，#5022）。
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # 觸發面必須同時含 SSOT 與轉接檔：只掛 .agents/ 的話，「有人直接改
         # .claude/skills/**」這個本 gate 的主要目標情境不會觸發它——而那正是
