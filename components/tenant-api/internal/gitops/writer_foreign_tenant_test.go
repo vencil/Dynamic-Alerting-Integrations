@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -155,7 +156,7 @@ func TestAnAcceptedWriteNeverWidensTheContentPlane(t *testing.T) {
 			}
 			after := tenantKeysOnDisk(t, dir)
 			for _, id := range after {
-				if id != "db-a" && !contains(before, id) {
+				if id != "db-a" && !slices.Contains(before, id) {
 					t.Errorf("accepted write widened the content plane: base=%q before=%v after=%v",
 						base, before, after)
 				}
@@ -180,15 +181,6 @@ func tenantKeysOnDisk(t *testing.T, dir string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func contains(hay []string, needle string) bool {
-	for _, h := range hay {
-		if h == needle {
-			return true
-		}
-	}
-	return false
 }
 
 func newW(dir string) *Writer { return newTestWriter(dir, dir) }
@@ -406,12 +398,12 @@ func TestSharedFileIsGitManagedInEitherSpelling(t *testing.T) {
 // An empty configDir must not open the added-section gate. The path resolver
 // still returns a NON-EMPTY relative name ("db-a.yaml") in that case, so an
 // unconditional baseline read would resolve it against the process CWD and
-// could grandfather foreign sections open. main.go:349 feeds configDir straight
+// could grandfather foreign sections open. cmd/server feeds configDir straight
 // from `--config-dir`, which has no emptiness guard, so this pairing is
 // reachable by misconfiguration rather than test-only.
 //
 // Counterfactual (measured, not asserted from reading): deleting the
-// `if configDir != ""` guard in validate() flips this test from reject to
+// `if configDir != ""` guard in validateReplacingOver flips this test from reject to
 // accept.
 func TestValidateFailsClosedWhenConfigDirIsEmpty(t *testing.T) {
 	dir := t.TempDir()

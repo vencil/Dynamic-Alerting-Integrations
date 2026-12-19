@@ -162,7 +162,7 @@ func TestCrossOrigin_DevBypassRouterRefusesToo(t *testing.T) {
 // cannot spend a caller's budget. Not parallel: it swaps the default logger
 // and reads the process-wide counters, and the parallel tests wait until it
 // is done.
-func TestCrossOrigin_RefusalIsLoggedAndCounted(t *testing.T) { //nolint:paralleltest // see above
+func TestCrossOrigin_RefusalIsLoggedAndCounted(t *testing.T) {
 	var limited atomic.Int32
 	f := newGateFixtureWith(t, anyTenantRBACYAML, routerDeps{RateLimit: func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

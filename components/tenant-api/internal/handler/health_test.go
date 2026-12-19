@@ -150,7 +150,7 @@ func TestReady_HumanSocketAcceptsButNeverResponds(t *testing.T) {
 		t.Fatalf("Ready over a wedged listener = (%d, %v), want 503/human_socket_down", code, body)
 	}
 	// The bounded dial must give up around humanSocketDialTimeout — not
-	// hang for the probe to pile up on (health.go:11-16).
+	// hang for the probe to pile up on (humanSocketDialTimeout).
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("self-dial took %v, want it bounded near %v", elapsed, humanSocketDialTimeout)
 	}

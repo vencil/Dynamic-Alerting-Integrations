@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -141,7 +142,7 @@ func TestVerdictAdvice_AdviseBatch(t *testing.T) {
 	outcomes = []BatchOpOutcome{{NoOp: true}, {}, {}, {}, {}}
 	verdictAdvice{notJudged: "X"}.adviseBatch(ops, outcomes)
 	for i, o := range outcomes {
-		if want := i > 0; contains(o.Notices, "X") != want {
+		if want := i > 0; slices.Contains(o.Notices, "X") != want {
 			t.Errorf("not judged: op %d notices = %q", i, o.Notices)
 		}
 	}
@@ -187,25 +188,25 @@ func TestKeyVerdict_ReachesDirectWritesNotices(t *testing.T) {
 	ctx := context.Background()
 
 	notices, err := w.Put(ctx, PutRequest{TenantID: "db-a", Author: "op@example.com", Body: body("db-a", "70")})
-	if err != nil || !contains(notices, line("db-a")) {
+	if err != nil || !slices.Contains(notices, line("db-a")) {
 		t.Fatalf("Write: notices %q, err %v", notices, err)
 	}
 	notices, err = writeOneMerge(ctx, w, "db-a", "op@example.com", merge("db-a", "71"))
-	if err != nil || !contains(notices, line("db-a")) {
+	if err != nil || !slices.Contains(notices, line("db-a")) {
 		t.Fatalf("one-op batch: notices %q, err %v", notices, err)
 	}
 	// A write that changes nothing is not judged: no verdict.
 	calls := len(v.calls)
 	notices, err = writeOneMerge(ctx, w, "db-a", "op@example.com", merge("db-a", "71"))
-	if err != nil || contains(notices, line("db-a")) || len(v.calls) != calls {
+	if err != nil || slices.Contains(notices, line("db-a")) || len(v.calls) != calls {
 		t.Fatalf("no-op one-op batch: notices %q, err %v, asked %d", notices, err, len(v.calls)-calls)
 	}
 	v.verdict = &KeyVerdict{Status: KeyVerdictComplete, Findings: []KeyFinding{
 		kvWarning("_x", "db-a.yaml", "db-a"), kvWarning("_x", "db-b.yaml", "db-b")}}
 	outcomes, err := w.WriteBatch(ctx, []BatchOp{{TenantID: "db-a", Merge: merge("db-a", "72")},
 		{TenantID: "db-b", Merge: merge("db-b", "72")}}, "op@example.com")
-	if err != nil || !contains(outcomes[0].Notices, line("db-a")) || contains(outcomes[0].Notices, line("db-b")) ||
-		!contains(outcomes[1].Notices, line("db-b")) {
+	if err != nil || !slices.Contains(outcomes[0].Notices, line("db-a")) || slices.Contains(outcomes[0].Notices, line("db-b")) ||
+		!slices.Contains(outcomes[1].Notices, line("db-b")) {
 		t.Fatalf("WriteBatch: outcomes %+v, err %v", outcomes, err)
 	}
 
@@ -229,13 +230,13 @@ func TestKeyVerdict_ReachesPRWritesNotices(t *testing.T) {
 	w.SetValidator(&recordingValidator{verdict: &KeyVerdict{Status: KeyVerdictComplete,
 		Findings: []KeyFinding{kvWarning("_x", "db-a.yaml", "db-a")}}})
 	res, err := w.PutPR(context.Background(), PutRequest{TenantID: "db-a", Author: "op@example.com", Body: "tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n"})
-	if err != nil || !contains(res.Notices, want) {
+	if err != nil || !slices.Contains(res.Notices, want) {
 		t.Fatalf("PutPR: %+v, %v", res, err)
 	}
 	res, err = w.WritePRBatch(context.Background(), []PRBatchOp{{TenantID: "db-a", Merge: func([]byte) (string, error) {
 		return "tenants:\n  db-a:\n    mysql_threads_running: \"71\"\n", nil
 	}}}, "op@example.com")
-	if err != nil || !contains(res.Notices, want) {
+	if err != nil || !slices.Contains(res.Notices, want) {
 		t.Fatalf("WritePRBatch: %+v, %v", res, err)
 	}
 }

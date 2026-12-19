@@ -1,10 +1,5 @@
-// Tests for the `?async=true` query path of batch handlers.
-// Closes TRK-218 (#223): tenant-api async path test gap.
-//
-// Coverage gap before this file:
-//   - 0 tests asserted on http.StatusAccepted from a batch handler
-//   - 0 tests exercised the async.Manager.Submit path inside a handler
-//   - tenant_batch.go:190 and group_batch.go:91 had no test coverage
+// Tests for the `?async=true` query path of batch handlers (TRK-218):
+// the 202 answer and the async.Manager.Submit path inside a handler.
 //
 // Strategy:
 //   - Verify the immediate response (202 + task_id + poll_url) for both

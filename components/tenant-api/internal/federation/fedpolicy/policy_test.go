@@ -126,7 +126,7 @@ func TestValidateSubset(t *testing.T) {
 			if len(got) != tt.wantCount {
 				t.Fatalf("ValidateSubset() = %d violations %+v, want %d", len(got), got, tt.wantCount)
 			}
-			if tt.wantCount > 0 && !contains(got[0].Reason, tt.wantReason) {
+			if tt.wantCount > 0 && !strings.Contains(got[0].Reason, tt.wantReason) {
 				t.Errorf("violation Reason = %q, want substring %q", got[0].Reason, tt.wantReason)
 			}
 		})
@@ -228,19 +228,6 @@ func TestParseSubset(t *testing.T) {
 	if empty.Metrics == nil {
 		t.Error("ParseSubset(empty) Metrics is nil, want non-nil empty slice")
 	}
-}
-
-func contains(s, substr string) bool {
-	return substr == "" || (len(s) >= len(substr) && stringIndex(s, substr) >= 0)
-}
-
-func stringIndex(s, substr string) int {
-	for i := 0; i+len(substr) <= len(s); i++ {
-		if s[i:i+len(substr)] == substr {
-			return i
-		}
-	}
-	return -1
 }
 
 // TestParse_ParseTreeRefusal (ADR-036 §7 step 7, #3206): whitelist and subset
