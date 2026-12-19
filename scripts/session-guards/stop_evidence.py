@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stop hook: a claim needs an evidence block, and the evidence must have run.
 
-Rule (AGENTS.md #7 / CLAUDE.md 不可協商 #5, agent 指引改善計畫 PR-C, #1737)
+Rule (AGENTS.md 不可協商 `NN-evidence`, agent 指引改善計畫 PR-C, #1737)
 ------------------------------------------------------------------------
 A sentence that claims an outcome (通過／乾淨／修好／綠／passed／fixed) is paired
 with an evidence block — a fenced block whose first non-blank line starts with
@@ -11,7 +11,7 @@ adds the only *source* check that can be done mechanically: every ``$ <command>`
 line in ANY fence (`agent_output_metrics.fence_commands`) must equal a command
 — or one `&&`/`||`/`;`/`|` segment of a command — this turn actually ran through
 the Bash / PowerShell tool, as recorded in the session transcript. Commands a
-subagent ran are not this turn's (CLAUDE.md #5: agent 回報成功不算). Known
+subagent ran are not this turn's (AGENTS.md NN-evidence: agent 回報成功不算). Known
 boundary: the transcript records tool *calls*, not exit codes, so the `B` of a
 `A && B` that never executed still counts as run.
 
@@ -363,7 +363,7 @@ def run_hook(payload: dict) -> int:
     print(f"[{TAG}] BLOCKED (一次)：", file=sys.stderr)
     for r in reasons:
         print(f"  - {r}", file=sys.stderr)
-    print("  規則：AGENTS.md #7 / CLAUDE.md 不可協商 #5；重送這則訊息時補上證據區塊或 `[未驗]`。",
+    print("  規則：AGENTS.md 不可協商 NN-evidence；重送這則訊息時補上證據區塊或 `[未驗]`。",
           file=sys.stderr)
     return 2
 

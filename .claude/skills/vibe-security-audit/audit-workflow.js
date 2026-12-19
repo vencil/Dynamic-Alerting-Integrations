@@ -8,8 +8,17 @@
  * exploitable". Wrapped with Vibe's own trust model + attack classes
  * (adopt-then-wrap, per lint-adoption-policy). Orchestrated
  * deterministically via the Workflow tool (harness > model); per-role
- * stance / tools / model live in .claude/agents/vibe-sec-{recon,hunter,
- * validator}.md and are referenced here via agentType.
+ * stance lives in .agents/roles/vibe-sec-{recon,hunter,validator,synthesizer}.md
+ * (projected to .claude/agents/), referenced here via agentType.
+ *
+ * MODEL per agent() call: each role states a capability tier, and
+ * .agents/model-tiers.yaml maps the tier to a Claude model. The `model:`
+ * passed below is that mapping written out, because the Workflow DSL does not
+ * document whether an agentType's own frontmatter model wins over the
+ * session model when `model` is omitted. tests/dx/test_security_audit_workflow.py
+ * runs this script and fails if any call's model differs from
+ * model-tiers.yaml[claude][tier of its role] — change the tier or the table,
+ * then this file, never this file alone.
  *
  * Invoke via the `vibe-security-audit` skill. args MUST be a JSON OBJECT:
  *   { target: "<abs path to component>",   // REQUIRED
@@ -21,10 +30,10 @@ export const meta = {
   name: 'vibe-security-audit',
   description: 'Domain-aware multi-agent security audit (Recon->Hunt->Validate->Synthesize) for a Vibe component',
   phases: [
-    { title: 'Recon', detail: 'map trust boundaries + input surfaces (sonnet)' },
-    { title: 'Hunt', detail: 'parallel Vibe-specific attack classes (opus)' },
-    { title: 'Validate', detail: 'independent cross-model disprove pass (sonnet)' },
-    { title: 'Synthesize', detail: 'coverage-aware verdict + report (sonnet)' },
+    { title: 'Recon', detail: 'map trust boundaries + input surfaces' },
+    { title: 'Hunt', detail: 'parallel Vibe-specific attack classes (deep tier)' },
+    { title: 'Validate', detail: 'independent disprove pass on a different tier than the hunt' },
+    { title: 'Synthesize', detail: 'coverage-aware verdict + report' },
   ],
 }
 
@@ -167,7 +176,7 @@ const CLASSES = (Array.isArray(A.attackClasses) && A.attackClasses.length) ? A.a
 
 // --------------------------- Phase 1: Recon ---------------------------
 phase('Recon')
-log(`Recon: mapping ${LABEL} at ${ROOT} (sonnet)`)
+log(`Recon: mapping ${LABEL} at ${ROOT}`)
 const recon = await agent(
   `[Recon] Target: ${ROOT}. ${PATHS} ${DOMAIN}\nMap: trust boundaries, ALL input surfaces (routes/handlers + auth level), the auth/identity model, and the concrete tenant-isolation mechanism. Cite file:line. Flag unverified external trust deps. Note unread subtrees (coverage honesty). Output the structured map.`,
   { agentType: 'vibe-sec-recon', model: 'sonnet', phase: 'Recon', schema: RECON_SCHEMA }
@@ -175,9 +184,9 @@ const recon = await agent(
 log(`Recon done: ${(recon && recon.input_surfaces ? recon.input_surfaces.length : 0)} input surfaces, ${(recon && recon.trust_boundaries ? recon.trust_boundaries.length : 0)} trust boundaries`)
 const reconBrief = JSON.stringify(recon || {}).slice(0, 6000)
 
-// --------------------------- Phase 2+3: Hunt (opus) -> Validate (sonnet, cross-model) ---------------------------
+// --------------------------- Phase 2+3: Hunt (deep tier) -> Validate (different tier) ---------------------------
 phase('Hunt')
-log(`Hunt: ${CLASSES.length} attack classes in parallel (opus)`)
+log(`Hunt: ${CLASSES.length} attack classes in parallel`)
 const huntCounts = []
 const perClass = await pipeline(
   CLASSES,
@@ -220,7 +229,7 @@ const compact = all.map(x => ({
 }))
 const synth = await agent(
   `[Synthesis] Judge this security audit of ${LABEL}. COVERAGE (every attack class that ran, including empty ones): ${JSON.stringify(huntCounts)}. FINDINGS+VERDICTS: ${JSON.stringify(compact)}. ${DOMAIN}\nAn EMPTY class after genuine reading means "no NEW exploitable bug in the code that EXISTS" — credit it in coverage_note, but DISTINGUISH a genuinely hardened area from a MID-REMEDIATION / known-open boundary where "empty" must NOT be read as "resolved" (say which, and name the pending fix). Do NOT treat an empty class as un-audited either. Assess domain_awareness_verdict (STRONG/PARTIAL/WEAK) with concrete evidence, summarize confirmed real issues vs rejected noise, and recommend next steps (what to fix, what to re-audit).`,
-  { model: 'sonnet', phase: 'Synthesize', schema: SYNTH_SCHEMA }
+  { agentType: 'vibe-sec-synthesizer', model: 'sonnet', phase: 'Synthesize', schema: SYNTH_SCHEMA }
 )
 
 return { target: ROOT, workspaceRoot: WS, label: LABEL, recon, coverage: huntCounts, findings: compact, confirmed_count: confirmed.length, synthesis: synth }

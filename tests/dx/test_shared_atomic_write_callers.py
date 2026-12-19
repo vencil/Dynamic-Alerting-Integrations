@@ -259,7 +259,7 @@ CALLERS: dict[str, Caller] = {
         "check_repo_name", "scripts/tools/lint/check_repo_name.py:120",
         None, _setup_repo_name),
     "add_frontmatter": Caller(
-        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:281",
+        "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:280",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
         "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",

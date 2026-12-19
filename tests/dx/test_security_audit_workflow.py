@@ -50,7 +50,7 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const calls = [];
 const agent = async (prompt, opts) => {
   opts = opts || {};
-  calls.push({ agentType: opts.agentType || null, label: opts.label || null, prompt });
+  calls.push({ agentType: opts.agentType || null, label: opts.label || null, model: opts.model || null, prompt });
   if (opts.agentType === 'vibe-sec-hunter') {
     return { attack_class: 'x', findings: [{ title: 't', severity: 'LOW', file: 'f',
       attacker: 'a', action: 'b', result: 'c', code_evidence: 'd' }] };
@@ -162,3 +162,37 @@ def test_the_skill_invocation_passes_workspace_root():
     text = _SKILL.read_text(encoding="utf-8")
     example = text.split("Workflow({", 1)[1].split("})", 1)[0]
     assert "workspaceRoot:" in example, example
+
+
+def _role_tiers() -> dict:
+    """{role name: tier} from the SSOT roles, read the way the generator reads them."""
+    import gen_agent_adapters as gaa
+    out = {}
+    for path in sorted((_REPO / ".agents" / "roles").glob("*.md")):
+        out[path.stem] = gaa.read_frontmatter_field(path.read_bytes(), "tier")
+    return out
+
+
+@needs_node
+def test_every_agent_call_names_a_role_and_the_model_its_tier_maps_to(tmp_path):
+    """#5022: a role states a tier; `.agents/model-tiers.yaml` maps it to a Claude
+    model. The script passes `model` explicitly (the Workflow DSL does not say
+    whether an agentType's frontmatter model wins when it is omitted), so this
+    is the gate that keeps the two from drifting: change the tier or the
+    table without the script and this goes red."""
+    import gen_agent_adapters as gaa
+    claude = gaa.load_model_tiers()["vendors"]["claude"]["tiers"]
+    tiers = _role_tiers()
+    out = _run({"target": _TARGET, "workspaceRoot": _WS}, tmp_path)
+    assert out["ok"], out
+    seen = set()
+    for c in out["calls"]:
+        role = c["agentType"]
+        assert role in tiers, f"agent() call without a known role: {c['label']} ({role})"
+        assert c["model"] == claude[tiers[role]], (
+            f"{role}: script passes {c['model']!r}, but its tier "
+            f"{tiers[role]!r} maps to {claude[tiers[role]]!r} in model-tiers.yaml")
+        seen.add(role)
+    # Not vacuous: every phase ran, the synthesis included.
+    assert {"vibe-sec-recon", "vibe-sec-hunter", "vibe-sec-validator",
+            "vibe-sec-synthesizer"} <= seen, seen

@@ -318,3 +318,6 @@ scripts/tools/ops/init_project.py
 # da-portal refactor W3.4: tenant-manager.jsx split into tenant-manager/hooks
 # and tenant-manager/components; the orchestrator stays (55980 → ~20k bytes).
 tools/portal/src/interactive/tools/tenant-manager.jsx
+# #5022: CLAUDE.md now imports AGENTS.md (`@AGENTS.md`) and keeps only the
+# Claude Code wiring; the shared context moved into AGENTS.md.
+CLAUDE.md

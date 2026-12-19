@@ -9,6 +9,7 @@ Extracted in v2.4.0 Phase B to:
   - Reduce cognitive load in the main checker module
 """
 import re
+import sys
 from pathlib import Path
 from typing import Tuple, List, Dict, Any
 
@@ -17,13 +18,16 @@ from typing import Tuple, List, Dict, Any
 # ============================================================================
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
+if str(SCRIPT_DIR.parent) not in sys.path:  # scripts/tools, for _lib_versions
+    sys.path.insert(0, str(SCRIPT_DIR.parent))
+from _lib_versions import PLATFORM_VERSION_DOC  # noqa: E402
 
 # ============================================================================
 # Source-of-truth files (paths to read version info and counts from)
 # ============================================================================
 CHART_YAML = REPO_ROOT / "helm" / "threshold-exporter" / "Chart.yaml"
 DA_TOOLS_VERSION = REPO_ROOT / "components" / "da-tools" / "app" / "VERSION"
-CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
+PLATFORM_DOC = REPO_ROOT / PLATFORM_VERSION_DOC  # the 專案概覽 sentence (_lib_versions)
 RULE_PACKS_DIR = REPO_ROOT / "rule-packs"
 K8S_RULES_DIR = REPO_ROOT / "k8s" / "03-monitoring"
 DOCS_DIR = REPO_ROOT / "docs"
@@ -44,7 +48,7 @@ PORTAL_JSX_FRONTMATTER_ROOT = "tools/portal/src"
 SCANNABLE_EXTENSIONS: Tuple[str, ...] = (".md", ".jsx", ".json")
 
 # Root files to include in scans
-ROOT_FILES = ("README.md", "README.en.md", "CLAUDE.md", "mkdocs.yml")
+ROOT_FILES = ("README.md", "README.en.md", "AGENTS.md", "CLAUDE.md", "mkdocs.yml")
 
 # ============================================================================
 # Pattern definitions for each type of version/count check
@@ -257,7 +261,7 @@ BILINGUAL_NUMBER_PATTERNS: List[Tuple[str, str]] = [
 # Source-of-truth pattern extraction
 # ============================================================================
 
-# Platform version extraction from CLAUDE.md — REMOVED in #1480.
+# Platform version extraction from the project overview — REMOVED in #1480.
 #
 # This was a second copy of the lookup, pinned to the pre-v2.6.0 inline
 # spelling; it silently stopped matching for five releases while its only

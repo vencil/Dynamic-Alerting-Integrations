@@ -5,7 +5,7 @@ description: 全 component 週期性深度安全稽核 — Recon→平行 Hunt(V
 
 # vibe-security-audit — 週期性深度安全稽核
 
-多 agent + 對抗驗證的安全稽核 harness,pattern 借自 Cloudflare `security-audit-skill`(MIT),wrap 上 Vibe 自己的信任模型與攻擊面向(adopt-then-wrap)。**確定性編排走 Workflow 工具**(harness > model),角色特化走 `.claude/agents/vibe-sec-{recon,hunter,validator}.md`。
+多 agent + 對抗驗證的安全稽核 harness,pattern 借自 Cloudflare `security-audit-skill`(MIT),wrap 上 Vibe 自己的信任模型與攻擊面向(adopt-then-wrap)。**確定性編排走 Workflow 工具**(harness > model),角色特化走 `.agents/roles/vibe-sec-{recon,hunter,validator,synthesizer}.md`（投影到 `.claude/agents/`）。
 
 ## 定位(與 `/security-review` 互補,不重疊)
 
@@ -43,7 +43,7 @@ description: 全 component 週期性深度安全稽核 — Recon→平行 Hunt(V
 ## 成本 & 模型分層
 
 - **實測錨點**:tenant-api-sized component(~78 源檔、4 攻擊類)≈ **1.3M token / ~20 分 / 8 agent**;按 target 大小外推。
-- **模型分層**(算力集中在 Hunt):Hunt = **opus**;Recon / Validate / Synthesize = **sonnet**(Validate 換模型即滿足 finder≠verifier)。分層在 `audit-workflow.js` 的 `agent()` `model` 寫死,per-role 預設也在 subagent frontmatter。
+- **模型分層**(算力集中在 Hunt):每個角色只寫能力等級 `tier`——Hunt 是 `deep`,Recon / Validate / Synthesize 是 `standard`;各家對應的模型在 [`.agents/model-tiers.yaml`](../../../.agents/model-tiers.yaml)。Validate 與 Hunt 的 tier 不同即滿足 finder≠verifier(換模型),`tests/dx/test_gen_agent_adapters.py` 釘住「驗證者 tier ≠ 找洞者 tier」。`audit-workflow.js` 每次 `agent()` 傳的 `model` 是該表對 Claude 的對應值寫出來的(Workflow 沒有寫明省略 `model` 時會不會沿用角色 frontmatter),`tests/dx/test_security_audit_workflow.py` 執行腳本比對,與表不一致就紅。
 
 ## 執行驗證清單(v1 已驗 2026-07-04 identity-boundary run 三項全綠;下列留作未來改動後 re-validation guide)
 
