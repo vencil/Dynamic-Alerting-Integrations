@@ -223,7 +223,7 @@ def test_the_pack_header_states_version_flags_and_states() -> None:
     unchecked = _doc()
     del unchecked["packs"]["postgresql"]["exporters"]
     assert registry_lib.render_exporter_capture_lines(unchecked, "postgresql") == []
-    header = (ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]).read_text(encoding="utf-8")
+    header = (ROOT / registry_lib.pack_rule_file("postgresql")).read_text(encoding="utf-8")
     assert text in header
 
 
@@ -289,7 +289,7 @@ def test_the_captures_must_be_the_ones_the_entry_asks_for(tmp_path) -> None:
 # ── 2–4. findings, on a small synthetic pack ───────────────────────────────
 
 _SYNTH_DOC = {"packs": {"demo": {
-    "rule_pack_file": "unused", "metric_prefixes": ["demo_"], "presence": ["demo_up"]}}}
+    "metric_prefixes": ["demo_"], "presence": ["demo_up"]}}}
 
 
 def _findings(tmp_path, exprs: list[str], captures: dict[str, str], **meta) -> list[str]:
@@ -653,7 +653,7 @@ def test_the_elasticsearch_pack_is_served_by_the_pinned_exporter(da_read_env) ->
 
 def test_reading_only_the_old_lag_name_is_a_finding(tmp_path, da_read_env) -> None:
     """The pack before #4354: the pinned exporter serves no pg_replication_lag."""
-    pack = ROOT / DOC["packs"]["postgresql"]["rule_pack_file"]
+    pack = ROOT / registry_lib.pack_rule_file("postgresql")
     text = pack.read_text(encoding="utf-8")
     new = "pg_replication_lag_seconds or pg_replication_lag\n"
     assert text.count(new) == 1

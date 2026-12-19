@@ -95,12 +95,9 @@ def test_build_registry_doc_structure():
     doc = lib.build_registry_doc(SYNTH_PACKS)
     assert doc["version"] == 1
     assert set(doc["packs"]) == {"alpha", "beta"}
-    assert doc["packs"]["alpha"] == {
-        "display": "Alpha DB",
-        "exporter": "alpha_exporter",
-        "default_on": True,
-        "rule_pack_file": "rule-packs/rule-pack-alpha.yaml",
-    }
+    # The pack's human face (display, default_on) is the pack catalog's and
+    # its file name is derived: neither is extracted into the registry.
+    assert doc["packs"]["alpha"] == {"exporter": "alpha_exporter"}
     assert doc["keys"]["alpha_conn"] == {
         "pack": "alpha", "value": 80, "unit": "count",
         "desc": "conn warning", "metric_class": "saturation",
@@ -315,7 +312,9 @@ def test_a_misshapen_entry_is_reported_not_raised(label, mutate):
 
 def test_committed_registry_doc_refuses_a_broken_file(tmp_path):
     doc = _fixed_point_doc()
-    doc["keys"]["alpha_conn_critical"].pop("critical_of")
+    for entry in doc["keys"].values():
+        entry.pop("critical_of", None)  # derived on read, never in the file
+    doc["keys"]["alpha_conn_critical"]["arming"] = "default"
     path = tmp_path / "registry.yaml"
     path.write_text(lib.yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     with pytest.raises(ValueError, match="alpha_conn_critical"):
@@ -373,7 +372,39 @@ def test_module_projects_back_to_the_registry():
     doc = lib.load_registry()
     ns: dict = {}
     exec(compile(lib.render_rule_packs_module(doc), "<module>", "exec"), ns)
-    assert ns["THRESHOLD_PACKS"] == lib.project_rule_packs(doc)
+    assert ns["THRESHOLD_PACKS"] == lib.scaffold_packs(doc)
+    # ... which is the projection plus display / default_on / rule_pack_file,
+    # the three fields the extraction leaves out.
+    assert {n: {f: v for f, v in p.items()
+                if f not in ("display", "default_on", "rule_pack_file")}
+            for n, p in ns["THRESHOLD_PACKS"].items()} == lib.project_rule_packs(doc)
+    assert lib.build_registry_doc(ns["THRESHOLD_PACKS"])["packs"] == {
+        n: {f: v for f, v in p.items()} for n, p in doc["packs"].items()}
+
+
+def test_an_authored_critical_of_is_refused_on_read(tmp_path):
+    doc = _fixed_point_doc()  # carries the derived critical_of
+    path = tmp_path / "registry.yaml"
+    path.write_text(lib.yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="alpha_conn_critical.*derived"):
+        lib.load_registry(str(path))
+    for entry in doc["keys"].values():
+        entry.pop("critical_of", None)
+    path.write_text(lib.yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    keys = lib.load_registry(str(path))["keys"]
+    assert keys["alpha_conn_critical"]["critical_of"] == "alpha_conn"
+    assert "critical_of" not in keys["alpha_orphan_critical"]
+
+
+def test_scaffold_packs_takes_the_human_face_from_the_catalog():
+    catalog = {"packs": {"alpha": {"label": "Alpha DB", "exporter_short": "ax",
+                                   "default_on": True}}}
+    doc = {"packs": {"alpha": {"exporter": "alpha_exporter"}}, "keys": {}}
+    assert lib.scaffold_packs(doc, catalog) == {"alpha": {
+        "display": "Alpha DB (ax)", "exporter": "alpha_exporter", "default_on": True,
+        "rule_pack_file": "rule-packs/rule-pack-alpha.yaml"}}
+    with pytest.raises(ValueError, match="beta"):
+        lib.scaffold_packs({"packs": {"beta": {"exporter": "b"}}, "keys": {}}, catalog)
 
 
 # ── schema validation catches shape violations ────────────────────────────

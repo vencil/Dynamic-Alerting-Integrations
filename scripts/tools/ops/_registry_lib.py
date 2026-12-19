@@ -31,8 +31,7 @@ flat tool layout with no repo tree to find the YAML in. The extraction
 (``build_registry_doc``) survives as the registry's self-consistency check:
 ``fixed_point_problems`` projects the registry back to the RULE_PACKS shape,
 extracts it again and requires the same document, so every rule the
-extraction enforces (``critical_of`` exactly where it derives,
-every ``arming_problems`` rule, a ``metric_class`` on every key,
+extraction enforces (every ``arming_problems`` rule, a ``metric_class`` on every key,
 aliases onto live keys only) holds for the authored file too. All of it is
 enforced by ``scripts/tools/lint/check_threshold_registry.py`` (schema +
 fixed point + surface freshness + header-prose key membership), wired as a
@@ -236,7 +235,10 @@ def build_registry_doc(
     """The registry document of *rule_packs* — or, with none, the committed one.
 
     With ``rule_packs`` (packs shaped like scaffold's RULE_PACKS): extract.
-    Per pack: {display, exporter, default_on, rule_pack_file}.
+    Per pack: {exporter[, queries, presence, metric_prefixes,
+    undeclared_notice, exporters, unchecked_alternatives]}. The pack's human
+    face (display, default_on) is rule-packs/pack-catalog.yaml's and its file
+    name is ``_lib_consumer_read.RULE_PACKS``'s: neither is extracted.
     Per key : {pack, value, unit, desc[, metric_class][, arming,
     portability[, portability_reason, portability_reason_zh][, blocker]
     [, default_exception]][, critical_of]}. ``critical_of`` is
@@ -282,12 +284,7 @@ def build_registry_doc(
     packs: dict[str, Any] = {}
     keys: dict[str, Any] = {}
     for pack_name, pack in rule_packs.items():
-        packs[pack_name] = {
-            "display": pack["display"],
-            "exporter": pack["exporter"],
-            "default_on": bool(pack.get("default_on", False)),
-            "rule_pack_file": pack["rule_pack_file"],
-        }
+        packs[pack_name] = {"exporter": pack["exporter"]}
         if pack.get("queries"):
             # query-exporter config that serves the pack's raw metrics (#3833).
             packs[pack_name]["queries"] = pack["queries"]
@@ -800,9 +797,8 @@ def arming_notes_zh(entry: dict) -> list[str]:
 # ---------------------------------------------------------------------------
 
 #: Per-pack fields of scaffold's RULE_PACKS that come from the registry.
-_PACK_FIELDS = ("display", "exporter", "default_on", "rule_pack_file", "queries",
-                "presence", "metric_prefixes", "undeclared_notice",
-                "exporters", "unchecked_alternatives")
+_PACK_FIELDS = ("exporter", "queries", "presence", "metric_prefixes",
+                "undeclared_notice", "exporters", "unchecked_alternatives")
 #: Per-key fields of scaffold's RULE_PACKS that come from the registry.
 _KEY_FIELDS = ("value", "unit", "desc", "metric_class", "dimensions",
                "value_counterexample")
@@ -813,18 +809,19 @@ RULE_PACKS_MODULE_PATH = os.path.join(_THIS_DIR, "_rule_packs_generated.py")
 RULE_PACKS_MODULE_ID = "rule-packs-module"
 
 _RULE_PACKS_MODULE_HEADER = (
-    '"""GENERATED from rule-packs/threshold-registry.yaml — DO NOT EDIT.\n'
+    '"""GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.\n'
     "\n"
-    "The threshold half of scaffold_tenant.RULE_PACKS: per pack its\n"
-    "display/exporter/default_on/rule_pack_file(/queries/presence/metric_prefixes/\n"
-    "undeclared_notice/exporters/unchecked_alternatives)\n"
+    "THRESHOLD_PACKS, the registry's packs as scaffold_tenant reads them: per pack\n"
+    "display/default_on (from the pack catalog), exporter, rule_pack_file (the\n"
+    "pack's file, as _lib_consumer_read.RULE_PACKS names it), the registry's\n"
+    "queries/presence/metric_prefixes/undeclared_notice/exporters/unchecked_alternatives\n"
     "and its `thresholds` (registry key order), BUILTIN_DEFAULT_KEYS: the keys the\n"
     "readers build in with a platform value (`arming: default`, the same derivation\n"
     "as builtin_defaults_gen.go, #3832), and EXPECTED_EXPORTER_KINDS: the packs with\n"
     "`presence:`, the kinds a tenant may name in `_expected_exporters` (#4097).\n"
     "SHIPS_WITH: the packs' files, which the da-tools image carries beside this\n"
     "module (scripts/tools/lint/_shipped_set.py reads it).\n"
-    "Edit the registry, then run\n"
+    "Edit the registry or the catalog, then run\n"
     "  python3 scripts/tools/lint/check_threshold_registry.py --regen\n"
     "`--ci` (pre-commit, CI) fails while this file is stale.\n"
     '"""\n'
@@ -859,9 +856,10 @@ def fixed_point_problems(doc: dict) -> list[str]:
     Extracting `project_rule_packs(doc)` again — with its own arming, aliases
     and classes, strict classification and strict arming — must
     reproduce *doc*. That is how the authored file is held to every rule
-    `build_registry_doc` enforces: collisions, `critical_of` exactly where it
-    derives, every `arming_problems` rule, a class on every key, aliases onto
-    live keys. Empty == holds."""
+    `build_registry_doc` enforces: collisions, every `arming_problems` rule,
+    a class on every key, aliases onto live keys. (`critical_of` is derived
+    on load, `derive_critical_of`, by the rule the extraction uses.) Empty ==
+    holds."""
     try:
         fresh = build_registry_doc(
             project_rule_packs(doc),
@@ -892,19 +890,51 @@ def committed_registry_doc(path: Optional[str] = None) -> dict:
     return doc
 
 
-def render_rule_packs_module(doc: dict) -> str:
-    """The exact text of the generated module for *doc*."""
+def pack_rule_file(pack: str) -> str:
+    """The repo-relative POSIX path of *pack*'s rule file
+    (``rule-packs/rule-pack-<pack>.yaml``), as ``_lib_consumer_read.RULE_PACKS``
+    names it: derived, never written in the registry."""
+    rule_packs = _lib_consumer_read.RULE_PACKS
+    return f"{rule_packs.directory}/{rule_packs.file_name(pack)}"
+
+
+def scaffold_packs(doc: dict, catalog: Optional[dict] = None) -> dict:
+    """`project_rule_packs` of *doc* with what scaffold_tenant reads besides:
+    ``display`` and ``default_on`` from the pack catalog (*catalog*, default
+    rule-packs/pack-catalog.yaml) and ``rule_pack_file`` (`pack_rule_file`),
+    first in each pack. Raises ValueError for a registry pack the catalog
+    does not have."""
+    if catalog is None:
+        import _lib_pack_catalog  # noqa: PLC0415  (repo-side render only)
+        catalog = _lib_pack_catalog.load_pack_catalog()
+    out: dict[str, dict] = {}
+    for name, meta in project_rule_packs(doc).items():
+        entry = catalog["packs"].get(name)
+        if entry is None:
+            raise ValueError(f"registry pack {name!r} is not in rule-packs/pack-catalog.yaml")
+        out[name] = {
+            "display": f"{entry['label']} ({entry['exporter_short']})",
+            "exporter": meta["exporter"],
+            "default_on": entry["default_on"],
+            "rule_pack_file": pack_rule_file(name),
+            **{f: v for f, v in meta.items() if f != "exporter"},
+        }
+    return out
+
+
+def render_rule_packs_module(doc: dict, catalog: Optional[dict] = None) -> str:
+    """The exact text of the generated module for *doc* (*catalog* as in
+    `scaffold_packs`)."""
     import pprint
 
-    body = pprint.pformat(project_rule_packs(doc), indent=1, width=100,
-                          sort_dicts=False)
+    packs = scaffold_packs(doc, catalog)
+    body = pprint.pformat(packs, indent=1, width=100, sort_dicts=False)
     builtin = ", ".join(repr(k) for k in sorted(builtin_defaults(doc)))
     kinds = ", ".join(repr(k) for k in expected_exporter_kinds(doc))
     # The image's copy of each threshold pack (#4481, #1494): the one roster
     # of them is the registry, so the packaging reads it from here.
     pack_files = "".join(f"    {f!r},\n" for f in sorted(
-        {meta["rule_pack_file"] for meta in (doc.get("packs") or {}).values()
-         if meta.get("rule_pack_file")}))
+        meta["rule_pack_file"] for meta in packs.values()))
     return (_RULE_PACKS_MODULE_HEADER + "\nTHRESHOLD_PACKS = " + body + "\n"
             + "\nBUILTIN_DEFAULT_KEYS = frozenset({" + builtin + "})\n"
             + "\nEXPECTED_EXPORTER_KINDS = (" + kinds + (",)\n" if kinds else ")\n")
@@ -1621,7 +1651,9 @@ def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
 # ---------------------------------------------------------------------------
 
 def load_registry(path: Optional[str] = None) -> dict:
-    """Load the committed registry document (the whole doc, not just keys)."""
+    """Load the committed registry document (the whole doc, not just keys),
+    each ``<base>_critical`` key given its derived ``critical_of``
+    (`derive_critical_of`)."""
     if yaml is None:
         raise RuntimeError("pyyaml required")
     p = path or _repo_path_or_raise(REGISTRY_PATH, "the threshold registry")
@@ -1630,7 +1662,34 @@ def load_registry(path: Optional[str] = None) -> dict:
     # one silently — the extraction's two-packs collision check never sees it.
     from _lib_io import strict_safe_load  # noqa: PLC0415  (scripts/tools, on the path above)
     with open(p, encoding="utf-8") as fh:
-        return strict_safe_load(fh) or {}
+        return derive_critical_of(strict_safe_load(fh) or {})
+
+
+def derive_critical_of(doc: dict) -> dict:
+    """*doc* with ``critical_of: <base>`` on every key that ends in
+    ``_critical`` and whose base key is in the same pack — the rule
+    `build_registry_doc` extracts by. The file never carries the field:
+    one written there is refused (ValueError), as a second copy of a
+    derived fact. An entry that is not a mapping is left for the schema
+    and fixed-point checks to name."""
+    keys = doc.get("keys") if isinstance(doc, dict) else None
+    if not isinstance(keys, dict):
+        return doc
+    authored = sorted(k for k, e in keys.items()
+                      if isinstance(e, dict) and "critical_of" in e)
+    if authored:
+        raise ValueError(
+            f"keys {authored} carry critical_of, which is derived (a "
+            "`<base>_critical` key in its base's pack), never written in "
+            "rule-packs/threshold-registry.yaml")
+    for key, entry in keys.items():
+        if not (isinstance(key, str) and key.endswith(CRITICAL_SUFFIX)
+                and isinstance(entry, dict)):
+            continue
+        base = keys.get(key[: -len(CRITICAL_SUFFIX)])
+        if isinstance(base, dict) and base.get("pack") == entry.get("pack"):
+            entry["critical_of"] = key[: -len(CRITICAL_SUFFIX)]
+    return doc
 
 
 def validate_registry(
@@ -1902,7 +1961,7 @@ def require_counterexample(ce: dict) -> dict:
         raise ValueError(
             f"value_counterexample.direction={ce['direction']!r} is not one of "
             f"{sorted(COUNTEREXAMPLE_DIRECTION['zh'])} (key metadata in "
-            f"scaffold_tenant.RULE_PACKS / threshold-registry.yaml). The two "
+            f"rule-packs/threshold-registry.yaml). The two "
             f"directions mean opposite things, so there is no safe default.")
     for field in ("observed", "observed_zh"):
         if field not in ce:
@@ -2269,12 +2328,12 @@ def surface_specs(doc: dict) -> list[dict]:
         "rule_file": True,
     })
     grouped = keys_by_pack(doc)
-    for pack_name, pack_meta in (doc.get("packs", {}) or {}).items():
+    for pack_name in (doc.get("packs", {}) or {}):
         if not grouped.get(pack_name):
             continue
         specs.append({
             "id": f"pack-{pack_name}",
-            "path": os.path.join(root, *pack_meta["rule_pack_file"].split("/")),
+            "path": os.path.join(root, *pack_rule_file(pack_name).split("/")),
             "indent": "",
             "body": render_pack_header_lines(doc, pack_name),
             # a Prometheus rule file: read back by Prometheus' rule loader
@@ -2503,9 +2562,9 @@ def plan_surfaces(doc: dict) -> "list[tuple[str, str, bool]]":
     planned: dict[str, list] = {}
     rule_files: set = set()
     for spec in surface_specs(doc):
-        # Containment: surface paths derive from committed registry fields
-        # (e.g. rule_pack_file) that --regen consumes WITHOUT schema
-        # validation — a `..`-carrying value must fail loud, not splice a
+        # Containment: surface paths derive from the registry's pack names
+        # (`pack_rule_file`), which --regen consumes WITHOUT schema
+        # validation — a `..`-carrying path must fail loud, not splice a
         # file outside the repo (CodeRabbit #1222 nitpick).
         real = os.path.realpath(spec["path"])
         if not real.startswith(repo_root + os.sep):

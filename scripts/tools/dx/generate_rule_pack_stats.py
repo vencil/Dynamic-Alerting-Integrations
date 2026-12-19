@@ -26,6 +26,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+import _lib_pack_catalog  # noqa: E402  (each pack's label and exporter short name)
 from _lib_output import (  # noqa: E402  (#2128, #3981, #4250)
     check_repo_artifact, exit_on_output_write_error, write_repo_artifacts)
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -43,66 +44,26 @@ REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 RULE_PACKS_DIR = REPO_ROOT / _lib_consumer_read.RULE_PACKS.directory
 INCLUDE_DIR = REPO_ROOT / "docs" / "includes"
 
-# Exporter name mapping (pack name → display name + exporter)
-PACK_META = {
-    "mariadb": ("MariaDB", "mysqld_exporter (Percona)"),
-    "postgresql": ("PostgreSQL", "postgres_exporter"),
-    "kubernetes": ("Kubernetes", "cAdvisor + kube-state-metrics"),
-    "redis": ("Redis", "redis_exporter"),
-    "mongodb": ("MongoDB", "mongodb_exporter"),
-    "elasticsearch": ("Elasticsearch", "elasticsearch_exporter"),
-    "oracle": ("Oracle", "query-exporter"),
-    "db2": ("DB2", "query-exporter"),
-    "clickhouse": ("ClickHouse", "built-in /metrics"),
-    "kafka": ("Kafka", "kafka_exporter"),
-    "rabbitmq": ("RabbitMQ", "built-in rabbitmq_prometheus"),
-    "jvm": ("JVM", "Micrometer / client_java / jmx_exporter"),
-    "nginx": ("Nginx", "nginx-prometheus-exporter"),
-    # liveness 先前不在此表，exporter 欄位因此 fallback 成 pack 名 "liveness"。
-    # #1267 把這張表搬進 architecture-and-design 後它會被讀者看到，故補上。
-    # exporter 欄由 LANG_STRINGS["<lang>"]["liveness_exporter"] 覆寫（此處僅為 fallback）——
-    # PACK_META 是跨語系共用的，直接放中文會讓英文表出現中文（外審抓到）。
-    "liveness": ("Exporter Liveness", "threshold-exporter heartbeat"),
-    "operational": ("Operational", "threshold-exporter 運營模式"),
-    "platform": ("Platform", "threshold-exporter 自監控"),
-}
-
 # Bilingual table headers / totals
 LANG_STRINGS = {
     "zh": {
         "header": "| 規則包 | Exporter | Recording | Alert |",
         "sep": "|--------|----------|-----------|-------|",
         "total": "合計",
-        "operational_exporter": "threshold-exporter 運營模式",
-        "platform_exporter": "threshold-exporter 自監控",
-        "liveness_exporter": "threshold-exporter 心跳",
     },
     "en": {
         "header": "| Rule Pack | Exporter | Recording | Alert |",
         "sep": "|-----------|----------|-----------|-------|",
         "total": "Total",
-        "operational_exporter": "threshold-exporter operational mode",
-        "platform_exporter": "threshold-exporter self-monitoring",
-        "liveness_exporter": "threshold-exporter heartbeat",
     },
 }
 
 
-def _pack_order() -> list:
-    """Canonical pack ordering, imported rather than re-declared (#1277).
-
-    `generate_platform_data.PACK_ORDER` is the single place this order lives;
-    re-typing it here would add a hand-maintained copy of rule-pack
-    metadata — the exact class of defect #1267/#1277 exist to remove.
-    """
-    from generate_platform_data import PACK_ORDER  # noqa: E402  (lazy: avoids import cycle)
-    return list(PACK_ORDER)
-
-
-def _pack_label(key: str) -> str:
-    """Display name, from the same SoT `platform-data.json` serialises as `label`."""
-    from generate_platform_data import PACK_LABELS  # noqa: E402
-    return PACK_LABELS.get(key, key)
+def _catalog_packs() -> dict:
+    """The packs of rule-packs/pack-catalog.yaml, in its order: each one's
+    label and exporter short name, the same source `platform-data.json`
+    serialises (#1277: no hand-kept copy of rule-pack metadata here)."""
+    return _lib_pack_catalog.load_pack_catalog()["packs"]
 
 
 def _get_stats_file(lang: str) -> Path:
@@ -156,39 +117,40 @@ def render_design_table(stats: dict, lang: str = "zh") -> str:
     治理面的擁有權正本是 CODEOWNERS；本表只放「查得證的事實」，示意性的團隊
     切分改放在表格下方明確標示的區塊，讓讀者分得出哪些是庫存、哪些是舉例。
 
-    來源刻意是 `PACK_LABELS` / `PACK_ORDER`（import 自 generate_platform_data）
-    ＋ `gather_stats()`，而不是已生成的 platform-data.json——避免「生成物依賴
-    另一個生成物」的重生順序問題。實測三者對 16 個 pack 逐筆一致。
+    來源刻意是 rule-packs/pack-catalog.yaml（顯示名與順序）＋ `gather_stats()`，
+    而不是已生成的 platform-data.json——避免「生成物依賴另一個生成物」的重生
+    順序問題。
     """
     s = DESIGN_LANG[lang]
     per_pack = stats["per_pack"]
-    order = _pack_order()
+    catalog = _catalog_packs()
+    order = list(catalog)
 
-    # ⚠️ FAIL LOUD on a set mismatch. The rows come from PACK_ORDER while the
+    # ⚠️ FAIL LOUD on a set mismatch. The rows come from the catalog while the
     # totals come from gather_stats(); if those two disagree the table
     # CONTRADICTS ITSELF — a pack silently gets no row while its counts still
     # land in the total — and `--check` stays green because both sides are
     # internally consistent with their own source. Measured: adding a
-    # rule-pack YAML without touching PACK_ORDER produced 16 rows summing to
-    # 166/160 under a total row reading 167/161, with rc=0. Nothing else
-    # enforces PACK_ORDER completeness (generate_platform_data.py iterates the
-    # same list, so it is green too). Same class the sibling
+    # rule-pack YAML without touching the pack order produced 16 rows summing to
+    # 166/160 under a total row reading 167/161, with rc=0.
+    # (check_threshold_registry.py --ci now holds the catalog to the shipped
+    # pack files; this stays so the table can never contradict itself.) Same class the sibling
     # generate_byo_rulepack_table.py fails loud on; found by adversarial review.
     missing = [k for k in order if k not in per_pack]
     extra = [k for k in per_pack if k not in order]
     if missing or extra:
         raise ValueError(
-            "PACK_ORDER 與實際掃到的 Rule Pack 不一致，表格會靜默漏列且總計對不上各列。\n"
-            f"  只在 PACK_ORDER（無來源檔）：{sorted(missing)}\n"
-            f"  只在來源檔（未列入 PACK_ORDER）：{sorted(extra)}\n"
-            "新增/移除 rule pack 時要同步 generate_platform_data.PACK_ORDER。"
+            "rule-packs/pack-catalog.yaml 與實際掃到的 Rule Pack 不一致，表格會靜默漏列且總計對不上各列。\n"
+            f"  只在目錄（無來源檔）：{sorted(missing)}\n"
+            f"  只在來源檔（目錄沒有）：{sorted(extra)}\n"
+            "新增/移除 rule pack 時要同步 rule-packs/pack-catalog.yaml。"
         )
 
     lines = [s["header"], s["sep"]]
     for key in order:
         counts = per_pack[key]
         lines.append(
-            f"| {_pack_label(key)} | `prometheus-rules-{key}` "
+            f"| {catalog[key]['label']} | `prometheus-rules-{key}` "
             f"| {counts['recording']} | {counts['alert']} |"
         )
     lines.append(
@@ -252,18 +214,15 @@ def generate_markdown_table(stats: dict, lang: str = "zh") -> str:
         s["sep"],
     ]
 
+    catalog = _catalog_packs()
     for name, counts in stats["per_pack"].items():
-        display, exporter = PACK_META.get(name, (name, name))
-        # Language-specific exporter names
-        if name == "operational":
-            exporter = s["operational_exporter"]
-        elif name == "platform":
-            exporter = s["platform_exporter"]
-        elif name == "liveness":
-            exporter = s["liveness_exporter"]
+        entry = catalog.get(name)
+        if entry is None:  # a caller error in main (rc 2), not drift
+            raise ValueError(f"Rule Pack {name!r} 有來源規則檔，但 "
+                             "rule-packs/pack-catalog.yaml 沒有它。")
         lines.append(
-            f"| {display.lower() if display == name else name} "
-            f"| {exporter} "
+            f"| {name} "
+            f"| {entry['exporter_short']} "
             f"| {counts['recording']} "
             f"| {counts['alert']} |"
         )
@@ -350,7 +309,7 @@ def main():
         return
 
     # ⚠️ 兩階段：先把**所有**語言 × 所有輸出面算完，再開始寫。若邊算邊寫，
-    # 第二個語言算到一半失敗（例如某個 pack 的來源檔被移除 → KeyError）就會
+    # 第二個語言算到一半失敗（例如某個 pack 不在 pack-catalog.yaml → ValueError）就會
     #留下「ZH 已更新、EN 還是舊值」的分岔樹，而且 exit code 是 Python 預設的
     # 1——與「有 drift，跑 --generate 就好」同碼，但 --generate 同樣會炸。
     # 姊妹生成器 generate_byo_rulepack_table.py 在 #1267 已建立「非零退出 ⇒
@@ -412,12 +371,8 @@ def main():
                      _replace_block(d_cur, render_design_table(stats, lang=lang),
                                     d_rel, DESIGN_SENTINEL_START, DESIGN_SENTINEL_END))
     except ValueError as exc:
-        # 缺 sentinel／PACK_ORDER 與來源不一致 —— caller error，不是 drift。
+        # 缺 sentinel／pack-catalog.yaml 與來源不一致 —— caller error，不是 drift。
         print(f"ERROR: {exc}", file=sys.stderr)
-        return 2
-    except KeyError as exc:
-        print(f"ERROR: Rule Pack {exc} 在 PACK_ORDER 內但找不到來源規則檔——"
-              f"新增/移除 pack 時要同步 generate_platform_data.PACK_ORDER。", file=sys.stderr)
         return 2
     except OSError as exc:
         print(f"ERROR: 讀取目標文件失敗：{exc}", file=sys.stderr)

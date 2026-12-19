@@ -161,9 +161,16 @@ def _symlinks_usable(tmp) -> bool:
 class TestRulePackCatalog:
     """Tests for RULE_PACK_CATALOG — catalog structure and completeness."""
 
-    def test_catalog_has_15_packs(self):
-        """Verify catalog contains exactly 15 rule packs."""
-        assert len(_init_confd_content.RULE_PACK_CATALOG) == 15
+    def test_catalog_is_the_pack_catalog(self):
+        """The packs, their order and labels are rule-packs/pack-catalog.yaml's;
+        `auto_enabled` is its `required`."""
+        import _lib_pack_catalog
+        packs = _lib_pack_catalog.load_pack_catalog()['packs']
+        assert list(_init_confd_content.RULE_PACK_CATALOG) == list(packs)
+        for name, entry in packs.items():
+            got = _init_confd_content.RULE_PACK_CATALOG[name]
+            assert got['label'] == entry['label']
+            assert bool(got.get('auto_enabled')) is entry['required']
 
     def test_all_packs_have_label_and_no_own_defaults(self):
         """Every pack has a label; none carries its own `defaults:` copy.
@@ -197,14 +204,14 @@ class TestRulePackCatalog:
         expected = [
             'mariadb', 'postgresql', 'redis', 'mongodb', 'elasticsearch',
             'oracle', 'db2', 'clickhouse', 'kafka', 'rabbitmq', 'jvm',
-            'nginx', 'kubernetes', 'operational', 'platform',
+            'nginx', 'kubernetes', 'liveness', 'operational', 'platform',
         ]
         for pack in expected:
             assert pack in _init_confd_content.RULE_PACK_CATALOG, f"{pack} not in catalog"
 
     def test_operational_and_platform_have_empty_defaults(self):
-        """Operational and platform packs have auto-enabled marker, empty defaults."""
-        for pack_name in ['operational', 'platform']:
+        """The required packs (liveness, operational, platform) are auto-enabled."""
+        for pack_name in ['liveness', 'operational', 'platform']:
             pack = _init_confd_content.RULE_PACK_CATALOG[pack_name]
             assert pack.get('auto_enabled') is True
 
@@ -222,9 +229,10 @@ class TestRulePackPartitioning:
         assert len(selectable) == 13
 
     def test_auto_enabled_rule_packs_count(self):
-        """Should return 2 auto-enabled packs (operational, platform)."""
+        """Should return 3 auto-enabled packs (liveness, operational, platform)."""
         auto = _init_confd_content._auto_enabled_rule_packs()
-        assert len(auto) == 2
+        assert len(auto) == 3
+        assert 'liveness' in auto
         assert 'operational' in auto
         assert 'platform' in auto
 

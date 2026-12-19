@@ -35,7 +35,7 @@ lang: zh
 
 ---
 
-## DB2 Rule Pack
+## IBM DB2 Rule Pack
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -94,7 +94,7 @@ lang: zh
 
 ---
 
-## Kafka Rule Pack
+## Apache Kafka Rule Pack
 
 > 本 pack 的告警以 `danielqsj/kafka-exporter` v1.11.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--kafka.server=<伺服器位址>`。
 
@@ -133,7 +133,7 @@ lang: zh
 
 ---
 
-## liveness
+## Exporter Liveness Rule Pack
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -147,7 +147,7 @@ lang: zh
 
 ---
 
-## MariaDB Rule Pack
+## MariaDB / MySQL Rule Pack
 
 > 本 pack 的告警以 `prometheus/mysqld_exporter` v0.21.0 的實際輸出核對過。
 

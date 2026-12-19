@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/vencil/Dynamic-Alerting-Integrations/docs/schemas/pack-catalog.schema.json",
+  "title": "Rule-pack catalog — the human face of every shipped rule pack",
+  "version": "v2.9.0",
+  "description": "Shape contract for rule-packs/pack-catalog.yaml: per shipped rule pack its display label, category, short exporter name, whether it is required or on by default for a new tenant, and the packs it suggests alongside. The order of `packs` is the order every surface lists packs in. Validated by scripts/tools/lint/check_threshold_registry.py (pre-commit + CI); scripts/tools/_lib_pack_catalog.py is its reader.",
+  "$comment": "Cross-entry constraints JSON Schema cannot express — every category names a declared category, every suggests entry names another catalog pack, suggests and suggest_reason come together, a required pack is not also default_on — are enforced by _lib_pack_catalog.parse_pack_catalog. Which packs the catalog holds (exactly the shipped rule-pack files less the compiled ones, a superset of the threshold registry's packs, every platform pack required) is enforced by check_threshold_registry.py.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["categories", "packs"],
+  "definitions": {
+    "bilingual": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "zh"],
+      "properties": {
+        "en": { "type": "string", "minLength": 1 },
+        "zh": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "properties": {
+    "categories": {
+      "type": "object",
+      "title": "Pack categories: id -> display name in each language",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9_]*$": { "$ref": "#/definitions/bilingual" }
+      }
+    },
+    "packs": {
+      "type": "object",
+      "title": "One entry per shipped rule pack, in display order",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["label", "category", "exporter_short"],
+          "dependencies": {
+            "suggests": ["suggest_reason"],
+            "suggest_reason": ["suggests"]
+          },
+          "properties": {
+            "label": { "type": "string", "minLength": 1, "description": "The pack's display name, shared by every surface." },
+            "category": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "description": "A key of `categories`." },
+            "exporter_short": { "type": "string", "minLength": 1, "description": "Short exporter name for tables and the portal. The threshold registry's packs.<pack>.exporter is the full name." },
+            "required": { "type": "boolean", "description": "Always deployed; a tenant cannot deselect it. Default false." },
+            "default_on": { "type": "boolean", "description": "Selected by default for a new tenant. Default false." },
+            "suggests": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "description": "Packs suggested alongside this one."
+            },
+            "suggest_reason": { "$ref": "#/definitions/bilingual" }
+          }
+        }
+      }
+    }
+  }
+}

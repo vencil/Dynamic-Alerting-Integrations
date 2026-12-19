@@ -35,7 +35,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## DB2 Rule Pack
+## IBM DB2 Rule Pack
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -94,7 +94,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## Kafka Rule Pack
+## Apache Kafka Rule Pack
 
 > This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
 
@@ -133,7 +133,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## liveness
+## Exporter Liveness Rule Pack
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
@@ -147,7 +147,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## MariaDB Rule Pack
+## MariaDB / MySQL Rule Pack
 
 > This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves.
 

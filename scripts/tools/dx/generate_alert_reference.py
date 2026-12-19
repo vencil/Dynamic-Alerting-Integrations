@@ -35,6 +35,7 @@ from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#3981: the two references are repo artifacts)
     exit_on_output_write_error, write_repo_artifacts)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+import _lib_pack_catalog  # noqa: E402  (each pack's display label)
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 # The metadata annotation templates (#3483): shown as the bare label name, so a
 # summary reads `[tier] {{ $labels.tenant }}: …` — nothing that could pass for a
@@ -168,40 +169,14 @@ def get_rule_pack_name(yaml_file: str) -> str:
     return member if member is not None else Path(yaml_file).stem
 
 
-def get_display_name(rule_pack: str) -> Dict[str, str]:
-    """Get human-readable display names for rule packs."""
-    names = {
-        "mariadb": {"zh": "MariaDB Rule Pack", "en": "MariaDB Rule Pack"},
-        "postgresql": {
-            "zh": "PostgreSQL Rule Pack",
-            "en": "PostgreSQL Rule Pack",
-        },
-        "redis": {"zh": "Redis Rule Pack", "en": "Redis Rule Pack"},
-        "mongodb": {"zh": "MongoDB Rule Pack", "en": "MongoDB Rule Pack"},
-        "elasticsearch": {
-            "zh": "Elasticsearch Rule Pack",
-            "en": "Elasticsearch Rule Pack",
-        },
-        "oracle": {"zh": "Oracle Database Rule Pack", "en": "Oracle Database Rule Pack"},
-        "db2": {"zh": "DB2 Rule Pack", "en": "DB2 Rule Pack"},
-        "clickhouse": {
-            "zh": "ClickHouse Rule Pack",
-            "en": "ClickHouse Rule Pack",
-        },
-        "kafka": {"zh": "Kafka Rule Pack", "en": "Kafka Rule Pack"},
-        "rabbitmq": {"zh": "RabbitMQ Rule Pack", "en": "RabbitMQ Rule Pack"},
-        "nginx": {"zh": "Nginx Rule Pack", "en": "Nginx Rule Pack"},
-        "jvm": {"zh": "JVM Rule Pack", "en": "JVM Rule Pack"},
-        "kubernetes": {
-            "zh": "Kubernetes Rule Pack",
-            "en": "Kubernetes Rule Pack",
-        },
-        "operational": {
-            "zh": "Operational Rule Pack",
-            "en": "Operational Rule Pack",
-        },
-    }
-    return names.get(rule_pack, {"zh": rule_pack, "en": rule_pack})
+def pack_heading(rule_pack: str) -> str:
+    """The section heading of *rule_pack*: its rule-packs/pack-catalog.yaml
+    label (the one display name every surface shares) + " Rule Pack".
+    A pack the catalog lacks is refused (ValueError), never shown by id."""
+    entry = _lib_pack_catalog.load_pack_catalog()["packs"].get(rule_pack)
+    if entry is None:
+        raise ValueError(f"rule pack {rule_pack!r} is not in rule-packs/pack-catalog.yaml")
+    return f"{entry['label']} Rule Pack"
 
 
 def extract_alerts(yaml_content: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -378,10 +353,9 @@ def generate_markdown_zh(alerts_by_pack: Dict[str, List[Dict]]) -> str:
     ]
 
     for pack_name in sorted(alerts_by_pack.keys()):
-        display_name = get_display_name(pack_name)
         alerts = alerts_by_pack[pack_name]
 
-        lines.append(f"## {display_name['zh']}")
+        lines.append(f"## {pack_heading(pack_name)}")
         lines.append("")
         lines += exporter_note(pack_name, "zh")
         lines.append(
@@ -440,10 +414,9 @@ def generate_markdown_en(alerts_by_pack: Dict[str, List[Dict]]) -> str:
     ]
 
     for pack_name in sorted(alerts_by_pack.keys()):
-        display_name = get_display_name(pack_name)
         alerts = alerts_by_pack[pack_name]
 
-        lines.append(f"## {display_name['en']}")
+        lines.append(f"## {pack_heading(pack_name)}")
         lines.append("")
         lines += exporter_note(pack_name, "en")
         lines.append("| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |")
@@ -552,9 +525,14 @@ def main():
         print("Error: No alerts found in rule packs", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    # Generate markdown
-    content_zh = generate_markdown_zh(alerts_by_pack)
-    content_en = generate_markdown_en(alerts_by_pack)
+    # Generate markdown. A pack the catalog does not name has no heading to
+    # give it: a caller error, not a section titled by its file name.
+    try:
+        content_zh = generate_markdown_zh(alerts_by_pack)
+        content_en = generate_markdown_en(alerts_by_pack)
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
 
     if args.dry_run:
         print("=== ALERT-REFERENCE.md (Chinese) ===")

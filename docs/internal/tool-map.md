@@ -285,6 +285,7 @@ lang: zh
 - `scripts/tools/_lib_label.py`：`safe_label`: neutralise control characters in a value before it is printed.
 - `scripts/tools/_lib_metric_sources.py`：Where each metric a rule reads comes from — and whether a Prometheus Operator install has that source.
 - `scripts/tools/_lib_output.py`：The output entry points: every write to an output path goes through here.
+- `scripts/tools/_lib_pack_catalog.py`：The rule-pack catalog (rule-packs/pack-catalog.yaml), read and checked.
 - `scripts/tools/_lib_parse_cache.py`：the conf.d reader of the routing tools, with a cache.
 - `scripts/tools/_lib_parse_tree.py`：read `da-guard parse-tree`'s document (ADR-036 §2).
 - `scripts/tools/_lib_partition_owner.py`：Partition ownership of a shared database: the join the rule packs are written with (#4391, #4581, ADR-040).
@@ -339,7 +340,7 @@ lang: zh
 - `scripts/tools/ops/_observed_map_lib.py`：Shared SoT extractor for the threshold observed-map (#719).
 - `scripts/tools/ops/_registry_lib.py`：threshold-registry SoT loader / validator / query lib (TRK-339 WS1a / #1200).
 - `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-037).
-- `scripts/tools/ops/_rule_packs_generated.py`：GENERATED from rule-packs/threshold-registry.yaml — DO NOT EDIT.
+- `scripts/tools/ops/_rule_packs_generated.py`：GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
 - `scripts/tools/ops/_threshold_alerts.py`：Which alerts read a threshold key — looked up in the rule packs, not guessed.
 - `scripts/tools/dx/_recipe_preview.py`：recipe would-fire preview core (#657).
 - `scripts/tools/dx/_waveform_lib.py`：fault-waveform pack 合成核心（ADR-030 決策層驗證，純函式庫）

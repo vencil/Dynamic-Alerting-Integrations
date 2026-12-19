@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """generate_platform_data.py — 共用平台資料產生器
 
-從 rule-packs/*.yaml（權威 recording/alert 計數）、scaffold_tenant.py（metadata）
-萃取出 docs/assets/platform-data.json，供所有 JSX 互動工具共用。
+從 rule-packs/*.yaml（權威 recording/alert 計數）、rule-packs/pack-catalog.yaml
+（每個 pack 的顯示名、分類、exporter 簡稱、必選／預設開啟、建議搭配、順序）、
+scaffold_tenant.py（閾值 metadata）萃取出 docs/assets/platform-data.json，供所有 JSX 互動工具共用。
 
 消除 JSX 工具間的硬編碼數據不一致問題。
 
@@ -27,6 +28,7 @@ sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206 rule files as Prometheus reads them; ADR-036 §12 Chart.yaml, read Helm's way)
+import _lib_pack_catalog  # noqa: E402  (each pack's label, category, exporter, required / default_on, suggestions)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, OutputNotSerializable, Report, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
@@ -180,75 +182,10 @@ def gather_rule_counts() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Category & dependency metadata
+# Category & dependency metadata: rule-packs/pack-catalog.yaml, the one place
+# each pack's label, category, exporter short name, required / default_on and
+# suggestions are written (read through `_lib_pack_catalog`).
 # ---------------------------------------------------------------------------
-CATEGORIES = {
-    "database": {"en": "Databases", "zh": "資料庫"},
-    "messaging": {"en": "Messaging", "zh": "訊息佇列"},
-    "runtime": {"en": "Runtime Environments", "zh": "運行環境"},
-    "webserver": {"en": "Web Servers", "zh": "網頁伺服器"},
-    "infrastructure": {"en": "Infrastructure", "zh": "基礎設施"},
-}
-
-PACK_CATEGORY = {
-    "mariadb": "database",
-    "postgresql": "database",
-    "redis": "database",
-    "mongodb": "database",
-    "elasticsearch": "database",
-    "oracle": "database",
-    "db2": "database",
-    "clickhouse": "database",
-    "kafka": "messaging",
-    "rabbitmq": "messaging",
-    "jvm": "runtime",
-    "nginx": "webserver",
-    "kubernetes": "infrastructure",
-    "liveness": "infrastructure",
-    "operational": "infrastructure",
-    "platform": "infrastructure",
-}
-
-# Short exporter name for UI display (label column in matrix)
-EXPORTER_SHORT = {
-    "mariadb": "mysqld_exporter",
-    "postgresql": "postgres_exporter",
-    "redis": "redis_exporter",
-    "mongodb": "mongodb_exporter",
-    "elasticsearch": "elasticsearch_exporter",
-    "oracle": "query-exporter",
-    "db2": "query-exporter",
-    "clickhouse": "built-in /metrics",
-    "kafka": "kafka_exporter",
-    "rabbitmq": "built-in rabbitmq_prometheus",
-    "jvm": "Micrometer / client_java / jmx_exporter",
-    "nginx": "nginx-prometheus-exporter",
-    "kubernetes": "cAdvisor + kube-state-metrics",
-    "liveness": "threshold-exporter",
-    "operational": "threshold-exporter",
-    "platform": "threshold-exporter",
-}
-
-# Display labels
-PACK_LABELS = {
-    "mariadb": "MariaDB/MySQL",
-    "postgresql": "PostgreSQL",
-    "redis": "Redis",
-    "mongodb": "MongoDB",
-    "elasticsearch": "Elasticsearch",
-    "oracle": "Oracle",
-    "db2": "DB2",
-    "clickhouse": "ClickHouse",
-    "kafka": "Kafka",
-    "rabbitmq": "RabbitMQ",
-    "jvm": "JVM",
-    "nginx": "Nginx",
-    "kubernetes": "Kubernetes",
-    "liveness": "Exporter Liveness",
-    "operational": "Operational",
-    "platform": "Platform",
-}
-
 def covered_keys(pack_id: str, registry_keys: dict) -> list:
     """The "Metrics Covered" of a pack (portal matrix): its threshold keys in
     registry order, less each critical tier (a key the registry derives a
@@ -259,38 +196,12 @@ def covered_keys(pack_id: str, registry_keys: dict) -> list:
             if e.get("pack") == pack_id and "critical_of" not in e]
 
 
-# Dependency suggestions (for rule-pack-selector)
-DEPENDENCIES = {
-    "mariadb": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "postgresql": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "redis": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "mongodb": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "elasticsearch": {"suggests": ["kubernetes", "jvm"], "reason": {"en": "ES runs on JVM; K8s monitors container resources", "zh": "ES 運行在 JVM 上；K8s 監控容器資源"}},
-    "oracle": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "db2": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "clickhouse": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement DB monitoring", "zh": "容器資源告警補充 DB 監控"}},
-    "kafka": {"suggests": ["kubernetes", "jvm"], "reason": {"en": "Kafka brokers run on JVM; K8s monitors pods", "zh": "Kafka broker 運行在 JVM 上；K8s 監控 Pod"}},
-    "rabbitmq": {"suggests": ["kubernetes"], "reason": {"en": "Container resource alerts complement MQ monitoring", "zh": "容器資源告警補充 MQ 監控"}},
-    "jvm": {"suggests": ["kubernetes"], "reason": {"en": "JVM apps typically run in K8s pods", "zh": "JVM 應用通常運行在 K8s Pod 中"}},
-    "nginx": {"suggests": ["kubernetes"], "reason": {"en": "Ingress/proxy pods benefit from K8s resource alerts", "zh": "Ingress/proxy Pod 受益於 K8s 資源告警"}},
-}
-
-# Required packs (always included, cannot be deselected). Every declared
-# platform pack is required (#1595 D1a: `PLATFORM_PACKS` is the one place that
-# names them); operational and liveness are required TENANT packs — required
-# is not platform.
-REQUIRED_PACKS = {"operational", "liveness"} | _lib_consumer_read.PLATFORM_PACKS
-
-# Default-on packs (selected by default for new tenants)
-DEFAULT_ON_PACKS = {"kubernetes", "mariadb"}
-
-# Canonical order for display
-PACK_ORDER = [
-    "mariadb", "postgresql", "redis", "mongodb",
-    "elasticsearch", "oracle", "db2", "clickhouse",
-    "kafka", "rabbitmq", "jvm", "nginx",
-    "kubernetes", "liveness", "operational", "platform",
-]
+def pack_dependencies(entry: dict):
+    """The `dependencies` of a catalog pack entry for platform-data.json
+    (``{"suggests": [...], "reason": {en, zh}}``), or None when it suggests none."""
+    if not entry["suggests"]:
+        return None
+    return {"suggests": list(entry["suggests"]), "reason": dict(entry["suggest_reason"])}
 
 
 # ---------------------------------------------------------------------------
@@ -645,7 +556,7 @@ def _builtin_default_keys() -> frozenset:
     return BUILTIN_DEFAULT_KEYS
 
 
-def build_declared_keys(scaffold_packs: dict) -> dict:
+def build_declared_keys(scaffold_packs: dict, order: "list | None" = None) -> dict:
     """Top-level `declaredKeys`: keys the platform RECOGNISES but gives no value.
 
     Every flat registry key without a platform value (`arming: operator`,
@@ -676,7 +587,9 @@ def build_declared_keys(scaffold_packs: dict) -> dict:
 
     builtin = _builtin_default_keys()
     declared: dict = {}
-    for pack_id in PACK_ORDER:
+    if order is None:
+        order = list(_lib_pack_catalog.load_pack_catalog()["packs"])
+    for pack_id in order:
         entries = (scaffold_packs.get(pack_id) or {}).get("thresholds") or {}
         rows = [
             {
@@ -746,20 +659,22 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
     from _registry_lib import committed_registry_doc  # noqa: E402
     registry_keys = committed_registry_doc()["keys"]
 
+    catalog = _lib_pack_catalog.load_pack_catalog()
+    order = list(catalog["packs"])
     rule_packs = {}
-    for key in PACK_ORDER:
+    for key, entry in catalog["packs"].items():
         counts = rule_counts.get(key, {"recording": 0, "alert": 0})
         scaffold = scaffold_packs.get(key, {})
 
         pack_data = {
-            "label": PACK_LABELS.get(key, key),
-            "category": PACK_CATEGORY.get(key, "unknown"),
-            "exporter": EXPORTER_SHORT.get(key, key),
+            "label": entry["label"],
+            "category": entry["category"],
+            "exporter": entry["exporter_short"],
             "configMap": f"prometheus-rules-{key}",
             "recordingRules": counts["recording"],
             "alertRules": counts["alert"],
-            "required": key in REQUIRED_PACKS,
-            "defaultOn": key in DEFAULT_ON_PACKS,
+            "required": entry["required"],
+            "defaultOn": entry["default_on"],
             "metrics": covered_keys(key, registry_keys),
         }
 
@@ -794,19 +709,20 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
                 }
 
         # Dependencies
-        if key in DEPENDENCIES:
-            pack_data["dependencies"] = DEPENDENCIES[key]
+        dependencies = pack_dependencies(entry)
+        if dependencies:
+            pack_data["dependencies"] = dependencies
 
         rule_packs[key] = pack_data
 
     # Totals
-    total_rec = sum(rule_counts.get(k, {}).get("recording", 0) for k in PACK_ORDER)
-    total_alert = sum(rule_counts.get(k, {}).get("alert", 0) for k in PACK_ORDER)
+    total_rec = sum(rule_counts.get(k, {}).get("recording", 0) for k in order)
+    total_alert = sum(rule_counts.get(k, {}).get("alert", 0) for k in order)
     # The alerts a tenant can select: every pack but the declared platform
     # packs (PLATFORM_PACKS, the one declaration). It is the row count of
     # rule-packs/ALERT-REFERENCE.md and the portal wizard's ALERT_COUNT reads
     # it, so neither restates which pack is the platform one (#4012).
-    tenant_alert = sum(rule_counts.get(k, {}).get("alert", 0) for k in PACK_ORDER
+    tenant_alert = sum(rule_counts.get(k, {}).get("alert", 0) for k in order
                        if not _lib_consumer_read.is_platform_pack(k))
 
     # v2.3.0: Integrate tenant metadata if conf.d/ exists
@@ -821,14 +737,14 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
         "_comment": "Auto-generated by generate_platform_data.py — DO NOT EDIT",
         "generated": at,
         "generator": "scripts/tools/generate_platform_data.py",
-        "packOrder": PACK_ORDER,
+        "packOrder": order,
         "images": build_wizard_images(),
         "charts": build_wizard_charts() if release_charts else carried_wizard_charts(),
         "rulePacks": rule_packs,
-        "declaredKeys": build_declared_keys(scaffold_packs),
-        "categories": CATEGORIES,
+        "declaredKeys": build_declared_keys(scaffold_packs, order),
+        "categories": catalog["categories"],
         "totals": {
-            "packs": len(PACK_ORDER),
+            "packs": len(order),
             "recordingRules": total_rec,
             "alertRules": total_alert,
             "tenantAlertRules": tenant_alert,
