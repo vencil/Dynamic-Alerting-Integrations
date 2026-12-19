@@ -785,11 +785,11 @@ class TestCheckInputs:
 
     def test_links_runs_for_any_target_it_can_lose_and_for_its_exemptions(self):
         """#4820 review: a link's target is a file of any kind; deleting a
-        .py under docs/ breaks a link to it. .doclinkignore holds the
-        exemptions the check reads."""
+        .py under docs/ breaks a link to it. lint-exemptions.toml holds the
+        `doc-links` exemptions the check reads (#5021)."""
         assert self._unselected("links", [
             "docs/internal/audit-reports/x/counterfactual.py",
-            "docs/assets/image.png", ".doclinkignore"]) == []
+            "docs/assets/image.png", "lint-exemptions.toml"]) == []
 
     def test_an_unreadable_config_is_none(self, tmp_path, capsys):
         bad = tmp_path / ".pre-commit-config.yaml"

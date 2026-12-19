@@ -900,8 +900,10 @@ repos:
         # pre-commit 因觸發面不合完全不啟動該 hook。
         # Any file under docs/, rule-packs/, .agents/, not only .md: a link's
         # target is a file of any kind, and deleting one breaks the link.
-        # .doclinkignore: the exemptions the check reads.
-        files: ^((docs|rule-packs|\.agents)/.*|(AGENTS|README(\.en)?|CHANGELOG|CLAUDE)\.md|\.doclinkignore)$
+        # lint-exemptions.toml: the `doc-links` exemptions the check reads
+        # (stale entries fail); rule_packs_bridge.py: RULE_PACK_DOCS decides
+        # which pages resolve their links from docs/rule-packs/ (#5021).
+        files: ^((docs|rule-packs|\.agents)/.*|(AGENTS|README(\.en)?|CHANGELOG|CLAUDE)\.md|lint-exemptions\.toml|scripts/mkdocs/rule_packs_bridge\.py)$
 
       - id: html-doc-links-check
         name: Raw HTML doc-link validation (MkDocs-aware)
@@ -1221,14 +1223,15 @@ repos:
       # it sat red with 11 orphans). The scan set is the TRACKED .md under
       # docs/, components/, rule-packs/ plus the root entry docs, so `files:`
       # is that set — a link removed from a component README orphans a doc as
-      # surely as one removed under docs/ — plus the tool and its ignore list.
+      # surely as one removed under docs/ — plus the tool and the exemption
+      # file whose `orphan-docs` entries it reads (stale entries fail).
       # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint-docs.
       - id: orphan-doc-check
         name: Orphan document detection
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
         language: python
         pass_filenames: false
-        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG|CLAUDE)\.md|\.docorphan-ignore|scripts/tools/lint/check_orphan_docs\.py)$
+        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG|CLAUDE)\.md|lint-exemptions\.toml|scripts/tools/lint/check_orphan_docs\.py)$
 
       # Layer 2 glossary-driven codename gate (#469). PROMOTED to blocking in
       # Phase B (#710): `--ci` hard-fails on confirmed INTERNAL codename leaks

@@ -190,7 +190,16 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 
 **範圍規則不是例外**：指名檔案的範圍排除（例如 datools-version-literals 的 `GENERATED_FILES`、codename-leak 的 `CODENAME_SUBJECT_FILES`）說的是「這支 lint 不看這個檔」，屬於該 lint 的掃描範圍，寫在程式碼裡；`in_exemption_scope` 對這些檔答否，所以豁免檔裡寫不進指向它們的條目。它們不列在上表。
 
-**lint 檔外的清單檔**另有一批（`.sed-damage-allowlist`、各種 `*_baseline.*`、`.trivyignore.yaml` 等），多半是逐步收斂用的 baseline，不在本節範圍。cross-ns-url 的例外原本放在 `cross_ns_url_lint.config.yaml`、changelog-tag-parity 的原本是 `UNTAGGED_HEADINGS`，兩者都能以檔＋唯一文字定位，已併進豁免檔（#4941）；cross-ns-url 原本逐筆必填的退場條件改成 `tracking` 指向的票，不另設「這支 lint 的條目必填 tracking」的特例。
+**lint 檔外的清單檔**：根目錄的 `.doclinkignore`、`.docorphan-ignore` 已併進豁免檔（doc-links、orphan-docs；後者原本的類別排除改成碼內範圍規則），`.sed-damage-allowlist` 刪除、改成只放行當次 commit 的環境變數（#5021，見下）。cross-ns-url 的例外原本放在 `cross_ns_url_lint.config.yaml`、changelog-tag-parity 的原本是 `UNTAGGED_HEADINGS`，兩者也都併進豁免檔（#4941）；cross-ns-url 原本逐筆必填的退場條件改成 `tracking` 指向的票，不另設「這支 lint 的條目必填 tracking」的特例。仍留在豁免檔外的清單檔是這幾份，各有自己的鍵：
+
+| 清單檔 | 鍵 | 為何不進豁免檔 | 過期怎麼抓 |
+|---|---|---|---|
+| `.changelog-lint-ignore` | commit SHA | 發現是 commit 的主旨，不在任何檔裡 | `generate_changelog.py --check`：條目不在 `<最新 tag>..HEAD`（tag 取自 `get_latest_tag()`，任何發布線都算）、解析不到或不在 HEAD 歷史上 → 1 |
+| `.trufflehogignore` | 路徑 ERE | secret-scan L1 的路徑排除，一筆關掉該路徑上所有偵測器；格式由 `check_secrets_staged.sh` 解讀 | ⚠️ 沒有過期檢查；目前 0 筆 |
+| `.trivyignore.yaml`（`components/da-tools/`、`.github/trivy-waivers/<image>/`） | CVE ID（＋路徑） | Trivy 原生格式，發現在映像裡 | 每筆要有同目錄 OpenVEX 證據、第三方映像的釘版要與 nightly 矩陣一致（`tests/ops/test_trivy_waiver_evidence.py`） |
+| 各種 `*_baseline.*` | 依 baseline 而定 | 逐步收斂用的量測快照，不是「這筆合法」 | 各自的守衛，不在本節範圍 |
+
+**`sed-damage-guard` 的放行不是清單**：截斷檢查（檔案縮到 HEAD 的一半以下）在合法重構時也會響，放行寫在那次 commit 的環境裡：`SED_DAMAGE_ALLOW_SHRINK=<path>[,<path>] git commit ...`，只放行這一次、這幾個檔，NUL bytes 檢查照跑。原本的 `.sed-damage-allowlist` 在重構落地後沒人刪，累積 76 筆，那些檔日後真的被 `sed` 截斷時永遠抓不到。
 
 ### 業界對照
 

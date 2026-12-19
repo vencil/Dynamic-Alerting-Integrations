@@ -7,6 +7,15 @@
   python3 scripts/tools/lint/check_doc_links.py              # 顯示報告
   python3 scripts/tools/lint/check_doc_links.py --ci          # CI 模式（exit 1 if broken）
   python3 scripts/tools/lint/check_doc_links.py --verbose     # 顯示所有掃描的連結
+
+例外：合法但在 repo 檔案系統上解析不到的連結（例如指向本機才會產生、不進 git 的
+檔案）寫進 repo 根目錄的 lint-exemptions.toml，lint 名稱 ``doc-links``，``path`` 是
+連結所在的 Markdown 檔、``match`` 是連結目標（``[text](<這段>)`` 括號內的原文）。
+掃描每次都整檔讀，沒比對到任何壞連結的條目算過期（rc 1）。豁免檔讀不了是 rc 2。
+
+由 mkdocs 在建置時搬進站內的頁面（``scripts/mkdocs/rule_packs_bridge.py`` 的
+``RULE_PACK_DOCS``）以它們在站上的位置（``docs/rule-packs/<name>``）解析相對連結：
+那是它們被讀的地方，``../index.md`` 在那裡指向 ``docs/index.md``。這是規則，不是例外。
 """
 
 import os
@@ -26,6 +35,27 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_site_pages import BRIDGED_DOCS_SUBDIR, bridged_pages  # noqa: E402  (#5021)
+from _lint_exemptions import (  # noqa: E402  (#5021)
+    ExemptionFileError, LintExemptions, stale_message)
+
+# 掃描範圍。`.agents/` is the neutral agent-instruction SSOT (TRK-361).
+# Scanned here rather than its generated `.claude/**` mirror: the mirror is a
+# byte-copy at the same depth, so the two carry identical links, and scanning
+# both would double-report every break. Measured before this line existed: a
+# deliberately broken link in AGENTS.md left all four doc gates green.
+SCAN_DIRS = ("docs", "rule-packs", ".agents")
+ROOT_MD_FILES = ("README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md", "AGENTS.md")
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """A lint-exemptions.toml path this lint scans: a Markdown file under
+    ``SCAN_DIRS`` or one of ``ROOT_MD_FILES`` (the selection
+    ``DocLinkChecker._get_all_md_files`` makes, before dropping gitignored
+    files, which the exemption checker refuses anyway as untracked)."""
+    if rel in ROOT_MD_FILES:
+        return True
+    return rel.endswith(".md") and rel.split("/", 1)[0] in SCAN_DIRS
 
 
 # ---------------------------------------------------------------------------
@@ -131,16 +161,9 @@ class DocLinkChecker:
         self.repo_root = Path(repo_root).resolve()
         self.verbose = verbose
 
-        # 掃描範圍
-        # `.agents/` is the neutral agent-instruction SSOT (TRK-361). Scanned
-        # here rather than its generated `.claude/**` mirror: the mirror is a
-        # byte-copy at the same depth, so the two carry identical links, and
-        # scanning both would double-report every break. Measured before this
-        # line existed: a deliberately broken link in AGENTS.md left all four
-        # doc gates green.
-        self.scan_dirs = ["docs", "rule-packs", ".agents"]
-        self.root_md_files = ["README.md", "README.en.md", "CHANGELOG.md",
-                              "CLAUDE.md", "AGENTS.md"]
+        # 掃描範圍：見模組頂層的 SCAN_DIRS / ROOT_MD_FILES。
+        self.scan_dirs = list(SCAN_DIRS)
+        self.root_md_files = list(ROOT_MD_FILES)
 
         # Bilingual exemption list
         # Internal docs (docs/internal/) are exempt from bilingual requirements per project policy.
@@ -161,9 +184,19 @@ class DocLinkChecker:
             "docs/vcs-integration-guide.md",
         }
 
-        # Load ignore patterns from .doclinkignore
-        self._ignore_patterns: Set[str] = self._load_ignore_file()
-        
+        # lint-exemptions.toml (#5021). Raises ExemptionFileError (rc 2 in
+        # _run): an unreadable file never reads as "nothing exempted".
+        self.exemptions = LintExemptions("doc-links", scope="full",
+                                         root=self.repo_root)
+        self.stale_exemptions: list = []
+
+        # Bridged site pages: their links resolve from where the site serves
+        # them (docs/rule-packs/<name>), not from rule-packs/ on disk.
+        self._bridged_site_dir = {
+            page.resolve(): self.repo_root / "docs" / BRIDGED_DOCS_SUBDIR
+            for page in bridged_pages(self.repo_root)
+        }
+
         # 統計
         self.total_links_checked = 0
         self.broken_links = []
@@ -189,34 +222,13 @@ class DocLinkChecker:
         # 已知的 section 集合 (從 CLAUDE.md 和其他文件中解析)
         self.known_sections = self._extract_sections()
 
-    def _load_ignore_file(self) -> Set[str]:
-        """Load .doclinkignore patterns.
-
-        Each non-empty, non-comment line is a pattern of the form:
-          file.md:link_url
-        or just:
-          link_url
-        Lines starting with # are comments.
-        """
-        ignore_file = self.repo_root / ".doclinkignore"
-        if not ignore_file.exists():
-            return set()
-        patterns: Set[str] = set()
-        for line in ignore_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#"):
-                continue
-            patterns.add(line)
-        return patterns
-
     def _is_ignored(self, source_file: Path, link_url: str) -> bool:
-        """Check if a broken link should be ignored."""
-        if not self._ignore_patterns:
-            return False
+        """True when lint-exemptions.toml excuses this link (recording the use).
+
+        The finding text an entry's ``match`` is compared against is the
+        link target exactly as written between the parentheses."""
         rel = source_file.relative_to(self.repo_root).as_posix()
-        # Match "file:link" or just "link"
-        return (f"{rel}:{link_url}" in self._ignore_patterns
-                or link_url in self._ignore_patterns)
+        return self.exemptions.exempt(rel, link_url) is not None
 
     def _extract_sections(self) -> Set[str]:
         """從 Markdown 文件中提取已知的 section 編號。"""
@@ -567,9 +579,12 @@ class DocLinkChecker:
         # 相對於來源檔案的目錄 — resolve() 讓 symlink (如 docs/README-root.md
         # → ../README.md) 產生的相對連結能正確指向 repo root。
         try:
-            source_dir = source_file.resolve().parent
+            resolved_source = source_file.resolve()
+            source_dir = resolved_source.parent
         except OSError:
-            source_dir = source_file.parent
+            resolved_source, source_dir = source_file, source_file.parent
+        # A bridged page is read on the site, at docs/rule-packs/<name>.
+        source_dir = self._bridged_site_dir.get(resolved_source, source_dir)
         joined = source_dir / file_part
 
         # 用 lexical normpath 先做一次路徑計算（不 follow symlink），
@@ -794,6 +809,10 @@ class DocLinkChecker:
         
         for md_file in md_files:
             self.scan_file(md_file)
+        # Every scanned file was read whole: an entry for one of them that
+        # excused no broken link is stale.
+        self.stale_exemptions = self.exemptions.unmatched(
+            f.relative_to(self.repo_root).as_posix() for f in md_files)
 
         # Cross-language counterpart check
         self.check_cross_language_counterparts()
@@ -815,7 +834,7 @@ class DocLinkChecker:
         print(f"Broken links found: {len(self.broken_links)}")
         print(f"Broken anchors found: {len(self.broken_anchors)}")
         if self.ignored_count:
-            print(f"Ignored (via .doclinkignore): {self.ignored_count}")
+            print(f"Ignored (via lint-exemptions.toml): {self.ignored_count}")
         print(f"Section references checked: {self.section_refs_checked}")
         print(f"Broken section references: {len(self.broken_section_refs)}")
         if self.missing_counterparts:
@@ -872,10 +891,15 @@ class DocLinkChecker:
                 print(f"  Missing: {entry['missing']}")
                 print(f"  Direction: {entry['direction']}")
 
+        if self.stale_exemptions:
+            print("\n" + "=" * 70)
+            print(stale_message(self.stale_exemptions))
+
         print("\n" + "=" * 70)
 
         # 返回 exit code
-        if self.broken_links or self.broken_anchors or self.broken_section_refs:
+        if (self.broken_links or self.broken_anchors or self.broken_section_refs
+                or self.stale_exemptions):
             return EXIT_VIOLATION
         else:
             print("✓ All links and section references are valid!")
@@ -987,7 +1011,11 @@ def _run(args):
         print(f"       Expected to find 'docs/' or 'README.md' in repo root", file=sys.stderr)
         return EXIT_CALLER_ERROR
     
-    checker = DocLinkChecker(str(repo_root), verbose=args.verbose)
+    try:
+        checker = DocLinkChecker(str(repo_root), verbose=args.verbose)
+    except ExemptionFileError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
     exit_code = checker.run()
 
     # --fix-anchors: auto-fix broken anchors with fuzzy match
