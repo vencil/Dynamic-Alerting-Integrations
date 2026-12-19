@@ -36,7 +36,6 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM  # noqa: E402
 import _helm  # noqa: E402
 
 _WINDOW_SECS = 60
@@ -65,7 +64,7 @@ def test_default_cap_is_at_least_the_gateway_per_tenant_admission() -> None:
         "admitted requests alone would exceed it. Raise it with the gateway's limits.")
 
 
-@pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+@pytest.mark.needs_helm
 def test_rendered_throttle_uses_the_window_the_formula_assumes() -> None:
     out = _helm.render(_REPO / "helm/vector", "-n", "x", "--set", "logProjection.enabled=true",
                        "--set", "logProjection.state.namespace=a",

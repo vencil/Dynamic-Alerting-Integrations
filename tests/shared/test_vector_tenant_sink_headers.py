@@ -46,9 +46,9 @@ import pytest
 import yaml
 import _helm
 
-_HAS_HELM = shutil.which("helm") is not None
 _HAS_VECTOR = shutil.which("vector") is not None
-pytestmark = pytest.mark.skipif(not (_HAS_HELM and _HAS_VECTOR), reason="helm+vector CLIs not on PATH")
+pytestmark = [pytest.mark.skipif(not _HAS_VECTOR, reason="vector CLI not on PATH"),
+              pytest.mark.needs_helm]
 
 REPO = Path(__file__).resolve().parents[2]
 

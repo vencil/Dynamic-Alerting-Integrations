@@ -31,10 +31,9 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM  # noqa: E402
 import _helm  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 _HOST = "vl-store.invalid"
 _METRIC = "vector_component_discarded_events_total"

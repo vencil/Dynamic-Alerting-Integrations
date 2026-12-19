@@ -32,7 +32,6 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM  # noqa: E402
 import _helm  # noqa: E402
 
 _CHART = str(_REPO / "helm" / "vector")
@@ -41,7 +40,7 @@ _PROJ = ["--set", "logProjection.enabled=true",
          "--set", "logProjection.confd.namespace=monitoring",
          "--set", "logProjection.generator.image.tag=v9.9.9"]
 
-pytestmark = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 
 def _render(*args: str) -> list[dict]:
