@@ -694,6 +694,145 @@ def test_flap_detail_on_another_shape_is_refused(tmp_path):
     assert "shape_class 要填 flap" in r.stderr
 
 
+# ── 回讀圖：flap 的每次發作都要畫出來（#5023）───────────────────────────
+
+_REFVAL = _REPO / "tests" / "rulepacks" / "reference-validation"
+
+
+def _runs(flags: list[bool]) -> int:
+    """連續為 True 的段數。"""
+    return sum(1 for i, f in enumerate(flags) if f and (i == 0 or not flags[i - 1]))
+
+
+def _readback_shapes(pack: dict) -> list[str]:
+    """render_readback 輸出中，每條 signature 的形狀那一行（依序）。"""
+    lines = wf.render_readback(pack).splitlines()
+    return [lines[i + 1].strip() for i, ln in enumerate(lines)
+            if ln.strip().startswith("形狀（乾淨包絡")]
+
+
+def _glyph_excursions(shape: str, sig: dict) -> int:
+    """形狀行裡離開正常水位的段數；正常水位畫在離故障遠的那一端。"""
+    normal_glyph = (wf._SPARK_BLOCKS[0]
+                    if float(sig["normal_level"]) < float(sig["fault_level"])
+                    else wf._SPARK_BLOCKS[-1])
+    return _runs([ch != normal_glyph for ch in shape])
+
+
+def _data_excursions(sig: dict) -> int:
+    values, _fw = wf._base_waveform(sig)
+    normal = float(sig["normal_level"])
+    return _runs([v != normal for v in values])
+
+
+def _repo_flap_signatures() -> list:
+    out = []
+    for path in sorted(_REFVAL.glob("*.yaml")):
+        with open(path, encoding="utf-8") as fh:
+            doc = yaml.safe_load(fh)
+        if not isinstance(doc, dict) or "signatures" not in doc:
+            continue
+        out.extend(pytest.param(path, i, id=f"{path.stem}-sig{i + 1}")
+                   for i, sig in enumerate(doc["signatures"])
+                   if sig.get("shape_class") == "flap")
+    return out
+
+
+@pytest.mark.parametrize("path,index", _repo_flap_signatures())
+def test_readback_draws_every_flap_excursion_of_repo_packs(path, index):
+    """SME 簽核看的是這張圖：資料裡有幾次發作，圖上就要有幾個尖峰。逐點抽樣
+    會把只占一個樣本的發作抽掉（negative-oracle 第 9 條 12 次只畫出 5 次）。"""
+    pack = wf.load_pack(str(path))
+    sig = pack["signatures"][index]
+    shape = _readback_shapes(pack)[index]
+    assert _glyph_excursions(shape, sig) == _data_excursions(sig)
+
+
+def test_readback_cache_expiry_burst_shows_hold_over_period_spikes():
+    """#5023 的原案例：每 5 分鐘發作 30 秒、持續 1 小時 → 12 個尖峰。"""
+    pack = wf.load_pack(str(_REFVAL / "negative-oracle.yaml"))
+    index = next(i for i, s in enumerate(pack["signatures"])
+                 if s.get("shape_class") == "flap"
+                 and s["flap_detail"] == {"high_duration": "30s", "period": "5m"})
+    sig = pack["signatures"][index]
+    expected = wf.parse_duration(sig["hold_duration"]) // wf.parse_duration(
+        sig["flap_detail"]["period"])
+    assert expected == 12
+    assert _glyph_excursions(_readback_shapes(pack)[index], sig) == expected
+
+
+def _flap_pack(tmp_path, normal, fault, high, period, hold) -> dict:
+    def mut(pack):
+        _as_flap(high, period)(pack)
+        sig = pack["signatures"][0]
+        sig["hold_duration"] = hold
+        sig["normal_level"], sig["fault_level"] = normal, fault
+    p = _mutate_fixture(tmp_path, _DISK, mut)
+    with open(p, encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+_FAULT_SIDES = pytest.mark.parametrize(
+    "normal,fault", [(42.0, 96.0), (96.0, 42.0)], ids=["fault-above", "fault-below"])
+
+
+@_FAULT_SIDES
+@pytest.mark.parametrize("high,period,hold", [
+    ("30s", "5m", "1h"),
+    ("1m", "4m", "40m"),
+    ("30s", "26m", "2h"),    # 長週期：原本 5 次只畫出 2 次
+    ("30s", "1m", "1h"),     # 間隙只有 1 個樣本：圖要加寬才分得開
+    ("1m", "4m", "3h"),      # 長 hold：一欄跨好幾個樣本
+])
+def test_readback_flap_excursions_survive_downsampling(
+        tmp_path, normal, fault, high, period, hold):
+    pack = _flap_pack(tmp_path, normal, fault, high, period, hold)
+    sig = pack["signatures"][0]
+    values, _fw = wf._base_waveform(sig)
+    assert wf._sparkline_width(sig, len(values)) is not None   # 這組都在圖寬上限內
+    out = wf.render_readback(pack)
+    assert "圖寬有限" not in out
+    assert _glyph_excursions(_readback_shapes(pack)[0], sig) == _data_excursions(sig)
+
+
+@_FAULT_SIDES
+@pytest.mark.parametrize("high,period,hold", [
+    ("2m", "3m", "6h"),      # 間隙 2 個樣本：要 740 欄才分得開
+    ("30s", "5m", "12h"),    # 要 292 欄
+])
+def test_readback_flap_too_dense_to_draw_says_so(
+        tmp_path, normal, fault, high, period, hold):
+    """分不開時不硬撐出幾百上千欄的一行（終端機折行後一樣數不了）：退回預設寬度，
+    在形狀行標明，次數交給發作行。"""
+    pack = _flap_pack(tmp_path, normal, fault, high, period, hold)
+    sig = pack["signatures"][0]
+    values, _fw = wf._base_waveform(sig)
+    assert wf._sparkline_width(sig, len(values)) is None
+    out = wf.render_readback(pack)
+    assert "圖寬有限" in out
+    assert len(_readback_shapes(pack)[0]) == 64
+    assert f"故障期間共發作 {_data_excursions(sig)} 次" in out
+
+
+@pytest.mark.parametrize("path,index", _repo_flap_signatures())
+def test_readback_states_the_flap_excursion_count(path, index):
+    """發作行的次數取自實際注入的資料，不是 hold／period 的推算。"""
+    pack = wf.load_pack(str(path))
+    sig = pack["signatures"][index]
+    assert f"故障期間共發作 {_data_excursions(sig)} 次" in wf.render_readback(pack)
+
+
+def test_sparkline_keeps_the_extreme_of_each_column():
+    """單一樣本的偏離不論落在欄內哪個位置都要畫出來，方向依 normal 判斷。"""
+    for pos in range(10):
+        up = [0.0] * 200
+        up[100 + pos] = 5.0
+        assert wf._sparkline(up, 20, 0.0).count(wf._SPARK_BLOCKS[-1]) == 1
+        down = [5.0] * 200
+        down[100 + pos] = 0.0
+        assert wf._sparkline(down, 20, 5.0).count(wf._SPARK_BLOCKS[0]) == 1
+
+
 def test_noise_actually_perturbs():
     """LOW-7 強化：wobble>0 時 noise 變體確實偏離 base（非恆等）——σ 用錯 /
     Box-Muller 壞掉會被抓（原界內斷言在 wobble→0 時 vacuous）。"""
