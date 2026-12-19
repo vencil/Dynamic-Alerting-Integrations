@@ -845,6 +845,13 @@ ROWS: list[Row] = [
             "matrix",
       out_name="waveform-score.json",
       prefix="ERROR [ERR_OUTPUT]: "),
+    # #5009: gate mode on a change that touches no manifest scans nothing and
+    # needs no trivy, so it reaches --out (the directory and scan.json) offline.
+    R("dx/scan_dep_manifests.py", "--out", "dir", "operator",
+      lambda c, out: ["--mode", "gate", "--out", str(out), "--changed", "README.md"],
+      reach="gate mode with no manifest changed: no trivy, writes scan.json only",
+      # `ensure_dir` creates a missing parent, so only the blocked parent fails.
+      shapes=("parent_is_file",)),
     R("dx/waveform_compile.py", "--out", "dir", "operator",
       lambda c, out: ["--compile", "--out", str(out), "--allow-selftest",
                       str(WAVEFORM_FIXTURE)],
@@ -4482,6 +4489,11 @@ UNREACHED_WRITER_CALLS: dict[tuple[str, str, str], int] = {
     # tests/ops/test_inject_default_key.py
     # (test_an_existing_file_that_cannot_be_replaced_is_rc2_one_line).
     ("../ops/inject_default_key.py", "inject", "write_repo_artifact"): 1,
+    # #5009: the per-manifest report and the closing scan.json of a scan that
+    # runs trivy; the row's control run (gate mode, nothing changed) writes
+    # only the early scan.json. Held by tests/dx/test_scan_dep_manifests.py
+    # (test_a_report_that_cannot_be_written_is_rc2_naming_out, both writes).
+    ("dx/scan_dep_manifests.py", "scan", "write_operator_output"): 2,
     # #3981, twenty-second batch: `generate` rewrites the traced workflows and
     # their trace files, and `record` / `merge` the trace file — paths under
     # --root, which names a checkout, not an output (flag=None). The row runs
