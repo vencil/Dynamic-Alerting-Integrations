@@ -3,7 +3,7 @@ package keyverdict
 // value_unread: a reserved value the exporter does not read is an
 // error in the tenant's own file and a notice in a layer the tenant
 // inherits, and only the judged tenants are named. Tenant ids are fixture
-// names (CLAUDE.md #9).
+// names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"reflect"

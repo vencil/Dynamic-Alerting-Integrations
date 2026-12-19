@@ -9,7 +9,7 @@ lang: zh
 
 # Hook / Skill 邊界稽核矩陣（TRK-304）
 
-盤點每道品質閘門的 **owner**：哪些機械擋（不必重做）、哪些只在 CI 擋（push 才紅）、哪些只有 skill／文件在講（漏做就進 repo）。本檔不寫計數：hook 數的 SSOT 是 `.pre-commit-config.yaml` 的 YAML parse，由 CI 的 `bump_docs --sync-counts --check` 對 CLAUDE.md 校驗（[#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664)；grep 數 hook 會配到註解，TRK-307）。
+盤點每道品質閘門的 **owner**：哪些機械擋（不必重做）、哪些只在 CI 擋（push 才紅）、哪些只有 skill／文件在講（漏做就進 repo）。本檔不寫計數：hook 數的 SSOT 是 `.pre-commit-config.yaml` 的 YAML parse，由 CI 的 `bump_docs --sync-counts --check` 對 AGENTS.md 校驗（[#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664)；grep 數 hook 會配到註解，TRK-307）。
 
 ## TL;DR — 四類 owner
 
@@ -32,7 +32,7 @@ lang: zh
 | 要求 preflight marker | 每個被推的 branch（main/master 交給擋直推 main；刪除、tag、notes 不判） | `make pr-preflight` 跑過 | push 被拒 | `scripts/ops/require_preflight_pass.sh` |
 | mkdocs strict | 每個被推的 branch 的 tip（不判斷是否改到文件；刪除、tag、notes 不建） | dev-rule #4 site-root 語意 | push 被拒（Tier 1）/ CI backstop（Tier 2） | `scripts/ops/pre_push_mkdocs_strict.sh` |
 
-- 不是 pre-commit hook。安裝配方只有一條：`bash scripts/ops/install_prepush_hook.sh`（冪等；取代既有的 git-lfs hook，`git lfs pre-push` 由 dispatcher 執行）；⛔ 別假設有人替你跑過：自動呼叫端是 `session-init.py` 與 `.claude/hooks/session-start.sh`，而事後才 `add_repo` 進來的 web session 兩個都不跑（[#1719](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1719)）。「接上了沒」由 `make pr-preflight` 的 `Local hooks` 回答，`--skip-hooks` 略不過（[#1689](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1689)、[#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664)、[#1811](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1811)）。`pre-commit install --hook-type pre-push` 不是替代方案。
+- 不是 pre-commit hook。安裝配方只有一條：`bash scripts/ops/install_prepush_hook.sh`（冪等；取代既有的 git-lfs hook，`git lfs pre-push` 由 dispatcher 執行）；⛔ 別假設有人替你跑過：自動呼叫端在雲端 session 是 `.claude/hooks/session-start.sh`（連同 commit-msg 與 `pre-commit install`），其他 session 是 `session-init.py`（連同 commit-msg），而事後才 `add_repo` 進來的 web session 兩個都不跑（[#1719](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1719)）。「接上了沒」由 `make pr-preflight` 的 `Local hooks` 回答，`--skip-hooks` 略不過（[#1689](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1689)、[#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664)、[#1811](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1811)）。`pre-commit install --hook-type pre-push` 不是替代方案。
 - 多 refspec 同推時最多只看得到一列的殘差已由 #1689 修掉（dispatcher 自己讀 stdin；釘在 `tests/ops/test_prepush_hook_wiring.py`）；mkdocs 守衛對被推的那顆 commit 建站而非工作樹（[#1690](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1690)）。
 - 動到 `docs/**` 想提早看：`make lint-docs-mkdocs`。
 
@@ -40,10 +40,12 @@ lang: zh
 
 ## 2. PreToolUse session-guards — 🔧 僅限 project root == 本 repo 的 checkout
 
+`.claude/settings.json` 每個 event 只掛一個入口：`run-hooks.sh dispatch.py PreToolUse`／`run-hooks.sh dispatch.py Stop`。dispatcher 在同一個行程裡依 [`_registry.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/session-guards/_registry.py) 的順序跑這次呼叫涉及的 guard；任一支 block 就 block（理由全列，其他 guard 的 context 一併附上），其餘 context 合併成一則。guard 的判定是不綁廠商的純函式（`_guardlib.Call` → `Outcome`），Claude Code 的 payload 與輸出格式只在 `_claude_code.py`。下表的 guard 與觸發工具由 `tests/lint/test_check_session_guard_liveness.py` 對 `_registry.py` 比對，改一邊沒改另一邊會紅。
+
 | Guard | 觸發 | 涵蓋 | Reference |
 |---|---|---|---|
-| `session-init.py` | 第一次 `Bash`/`Write`/`Edit`/`MultiEdit` | 關 VS Code Git + session marker + liveness heartbeat | `scripts/session-guards/session-init.py` |
-| `preflight_bash.py` | 每次 `Bash`/`Write` | 攔 `sed -i` 掛載路徑（dev-rule #11）+ 攔 `_*.bat`/`_*.ps1`/`_*.cmd` 出 whitelist（Trap #54） | `scripts/session-guards/preflight_bash.py` |
+| `session-init.py` | 第一次 `Bash`/`Write`/`Edit`/`MultiEdit` | 每個 session 一次：關 VS Code Git（`scripts/ops/vscode_git_toggle.py off`）、本機 session 裝 commit-msg 與 pre-push 守衛（雲端 session 由 `session-start.sh` 裝，這裡跳過；pre-push 沒裝上時以 context 告訴模型）、寫 session marker、liveness heartbeat 與一筆 telemetry。之後的呼叫只 stat 一次 marker，什麼都不寫 | `scripts/session-guards/session-init.py` |
+| `preflight_bash.py` | 每次 `Bash`/`Write` | 攔目標在掛載路徑上的就地編輯（dev-rule #11）：`sed -i`／`sed --in-place`／`perl -i`，含 `xargs`、`find -exec`、`bash -c` 包著的；目標依 shell 的解析判斷（相對路徑對 payload 的 `cwd`，同一條指令前面的 `cd` 也算；沒有檔案參數時看 `cwd` 與整條 pipeline），引號裡的文字不算指令。另攔 `_*.bat`/`_*.ps1`/`_*.cmd` 出 whitelist（Trap #54） | `scripts/session-guards/preflight_bash.py` |
 | `skill_usage.py` | 每次 `Skill` | skill 觸發帳本（JSONL；`--stats` 給 quarterly audit 的汰除判準） | `scripts/session-guards/skill_usage.py` |
 | `paths_map.py` | 每次 `Edit`/`Write`/`MultiEdit`/`Bash` | 命中 `.agents/paths-map.json` 的 glob 就以 `additionalContext` 注入「先讀哪一節＋一句約束」；每 session 每列最多兩次（Bash 命中一次、編輯類命中一次，唯讀的 `cat` 不會吃掉編輯時的那次）；Bash 只認指令裡**存在於磁碟**的路徑。同一支也讀 map 頂層的 `commands`：以正規式比對整條 Bash 指令（rebase／merge、刪分支、`gh pr create` 這類沒有路徑可比對的時點），每列每 session 注入一次；只有 Claude Code 有這一半，Cursor／Copilot 的投影沒有 | `scripts/session-guards/paths_map.py` |
 | `stop_evidence.py` | `Stop`（主 agent 每回合結束） | 最後一則訊息含宣稱詞卻無 `$ ` 證據區塊、或任一 fence 裡的 `$ 指令`（任意縮排）不等於本回合 transcript 的 Bash/PowerShell tool_use 跑過的整條指令或其 `&&`／`;`／`\|` 一段 ⇒ exit 2 **一次**（`stop_hook_active` 與 per-prompt marker 保證不迴圈；transcript 還沒寫到這個 prompt 時只查形狀並在 stderr 說明；子代理跑的指令不算本回合） | `scripts/session-guards/stop_evidence.py` |
@@ -51,9 +53,10 @@ lang: zh
 已知不涵蓋：
 - 啟動時沒掛 repo、事後才 `add_repo` 的 web session（project root 是本 repo 上層；單 repo session 實測正常、多 repo 未量）整份 `.claude/settings.json` 不載入，上表全部涵蓋為零（[#1719](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1719)；起手式先查 `/tmp/vibe-session-start-hook.ran`）。
 - matcher 不含 `PowerShell` 工具與 MCP 寫入類工具（`stop_evidence.py` 的來源比對認 PowerShell tool_use，但 `paths_map.py` 不看它的指令——路徑與 `commands` 兩半都一樣，在 PowerShell 裡跑 `git rebase` 不會觸發）。
-- `sed -i` 攔截只認絕對掛載路徑；相對路徑放行（#824）。
+- 就地編輯攔截看不到 shell 展開後才知道的目標（變數、`$(…)`、glob 展開到掛載目錄外的情形）；payload 沒有 `cwd` 時相對路徑放行。
 - `paths_map.py` 看不見 Bash 即將**建立**的檔案（存在性是它過濾雜訊 token 的唯一方法）；`stop_evidence.py` 不套 `SubagentStop`、不是 required check。
-- hook 失敗不 block 也不餵 stderr（只有 exit 2 會）；launcher 對「找不到直譯器」以 `additionalContext` fail-loud，其餘由 `session-guard-liveness-check` 在 commit 時攔（它從命令字串推導 guard 檔、釘五支的 event／matcher 接線、並驗 paths-map）。
+- hook 失敗不 block 也不餵 stderr（只有 exit 2 會）；launcher 對「找不到直譯器」以 `additionalContext`（Stop 用 `systemMessage`）fail-loud，guard 名單讀自 `_registry.py`；單支 guard crash 由 dispatcher 在 stderr 報出、跳過它、其餘照跑。其餘由 `session-guard-liveness-check` 在 commit 時攔（它從 `_registry.py` 推導每支 guard 該有的 event／matcher 接線、擋直接接線的 guard、並驗 paths-map）。
+- 本機 log：`skill-usage.log`（quarterly audit 讀，`skill_usage.py --stats`）、`session-init.log`（每個 session 一筆，`session-init.py --stats`）；過 1 MiB 輪替成 `.1`，`--stats` 兩份都讀。`stop_evidence.py` 不寫 log。
 
 | 失敗策略（#824） | 類型 | 理由 |
 |---|---|---|
@@ -107,7 +110,7 @@ lang: zh
 | **AST SAST 契約**（`tests/shared/test_sast.py`） | `pytest tests/shared/test_sast.py` | `scripts/tools/` 全檔 AST（eval / 硬編碼機密等）＋全部 tracked `.py` 的 BOM；`open()` encoding 與 `subprocess-timeout` 不在此，它們是本機 hook | 改 `scripts/tools/**` 後 |
 | **Python SAST（bandit）**（`security-audit.yaml`） | `bandit -c bandit.yaml -r . -ll -ii`（不掃的只有 `bandit.yaml` 的 `exclude_dirs`） | dev-rules §5 items 2/4/5/6；hard-fail 但未列 required check | 改任何 Python 檔後 |
 | **工具 exit-code / bilingual-help 契約** | `pytest tests/shared/test_tool_exit_codes.py tests/shared/test_bilingual_help_contract.py` | da-tools exit 0/1/2（#452）、`--help` 雙語 | 改工具 CLI / help 後 |
-| **pre-commit hook 計數一致性** | `make version-check`（漂了用 `make sync-counts` 寫回） | CLAUDE.md 的 hook 計數 | 增刪 pre-commit hook 後 |
+| **pre-commit hook 計數一致性** | `make version-check`（漂了用 `make sync-counts` 寫回） | AGENTS.md 的 hook 計數 | 增刪 pre-commit hook 後 |
 | **OpenAPI spec drift** | `make api-docs` | tenant-api swag 標註 ↔ spec | 改 handler 標註、**或標註可達的任何 struct**（`internal/rbac`、`internal/platform`、`internal/federation/fedpolicy` 的型別也在 spec 的 definitions 裡）後；CI 上紅在 `go-tests-tenant-api` 的「Verify OpenAPI spec is up-to-date」步驟，看起來像 Go 測試失敗 |
 | **契約測試**（schemathesis） | `make contract-test` | tenant-api 全 method fuzz | 改 tenant-api API 後 |
 | **執行期 encoding 閘門**（`tests/_encoding_gate.py`，[#2005](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2005)） | `PYTHONWARNDEFAULTENCODING=1 pytest tests/`（沒設這個變數時閘門不作用，結尾會印 `encoding gate: INACTIVE`） | `scripts/`、`components/` 的程式在測試中讀寫文字檔沒帶 `encoding=`，含 `Path.open`／`read_text`／`write_text`；只看得到測試實際走到的路徑，`subprocess(text=True)` 與在子行程裡跑的程式不在內 | 改任何讀寫檔的 Python 後 |
@@ -138,7 +141,7 @@ lang: zh
 
 | engineering: skill | Vibe 對應 owner | 結論 |
 |---|---|---|
-| `engineering:code-review` | CLAUDE.md／AGENTS.md 不可協商項 + dev-rules.md + pre-commit + commit-msg hook | git/commit/trailer 部分以 repo 規範為準 |
+| `engineering:code-review` | AGENTS.md 不可協商項 + dev-rules.md + pre-commit + commit-msg hook | git/commit/trailer 部分以 repo 規範為準 |
 | `engineering:debug` | `vibe-playbook-nav`（debug 章節） | reproduce 方法用 engineering，環境 trap 用 playbook |
 | `engineering:testing-strategy` | `test-map.md` | 策略用 engineering，Vibe 專屬 seam 用 test-map |
 | `engineering:deploy-checklist` | `github-release-playbook` + `make pre-tag` | Vibe release 用 playbook + `vibe-release` |
@@ -150,8 +153,8 @@ lang: zh
 
 ### 🔁 Overlap（多為刻意冗餘）
 
-- **Commit trailer 規則 = 3 層**：dev-rules §P1 + `commit-msg` hook `validate_pass2_trailer_placement`（唯一機械擋）+ CLAUDE.md／AGENTS.md 不可協商項。
-- **`sed -i` 檔案衛生 = 5 層**：dev-rule #11 + `preflight_bash.py`（PreToolUse）+ `sed-damage-guard`（pre-commit）+ CLAUDE.md 高頻地雷 + `vibe-workflow`。web session 形態下 PreToolUse 那層不存在（§2）。
+- **Commit trailer 規則 = 3 層**：dev-rules §P1 + `commit-msg` hook `validate_pass2_trailer_placement`（唯一機械擋）+ AGENTS.md 不可協商項 `NN-trailer`。
+- **`sed -i` 檔案衛生 = 5 層**：dev-rule #11 + `preflight_bash.py`（PreToolUse）+ `sed-damage-guard`（pre-commit）+ AGENTS.md 不可協商 `NN-no-sed-i` + `vibe-workflow`。web session 形態下 PreToolUse 那層不存在（§2）。
 - **「散文裡指名的東西必須存在」= 4 層，互不涵蓋、沒有一層是全樹的**（TRK-379）：
 
   | 機制 | 述詞 | 範圍 | 跑在哪 |
@@ -186,11 +189,11 @@ lang: zh
 1. Commit / push 前先掃 🕳️ 與 🧠——沒人機械擋。
 2. 不要重做 🔧（先確認 project root 是本 repo，否則見 §2）；⚙️ CI-only 本地不跑、push 才紅，改到對應輸入時手動跑。
 3. 改對應檔後記得跑 §4 manual hooks。
-4. trailer 格式照 CLAUDE.md 高頻地雷 #2 寫對，省一輪 commit 重試。
+4. trailer 格式照 AGENTS.md 不可協商 `NN-trailer` 寫對，省一輪 commit 重試。
 
 ## 關聯
 
-- [CLAUDE.md §Pre-commit 品質閘門](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CLAUDE.md)
+- [AGENTS.md §品質閘門](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/AGENTS.md)
 - [`dev-rules.md`](dev-rules.md)
 - [`.pre-commit-config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.pre-commit-config.yaml)
 - epic [#570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/570) / TRK-307 / TRK-310

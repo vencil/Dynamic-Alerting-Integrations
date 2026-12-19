@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (matcher `Edit|Write|MultiEdit|Bash`): path-triggered guidance.
+"""Session guard (actions `command` / `write` / `edit`): path-triggered guidance.
 
 Why
 ---
@@ -11,9 +11,9 @@ hook closes that gap for Claude Code and, more importantly, reads the same
 
 What it does
 ------------
-1. Collect candidate paths from the payload: `tool_input.file_path` for the
-   editing tools, and every token of a Bash command that exists on disk
-   (relative to the payload's `cwd`, or absolute). Existence is the filter
+1. Collect candidate paths from the call: the file path of a write / edit,
+   and every token of a command that exists on disk (relative to the call's
+   `cwd`, or absolute). Existence is the filter
    that keeps `origin/main` and `--tb=short` out; a path that a command is
    about to *create* is therefore invisible here (Write covers the common
    case).
@@ -22,21 +22,25 @@ What it does
    worktree), so an edit inside `vibe-wt/impl-x/helm/...` matches `helm/**`
    exactly like one inside the main checkout does.
 3. Match against every entry's globs; each entry is injected as
-   `additionalContext` at most **once per session per tool class** (once for
-   a command, once for an edit; marker in the harness scratchpad dir), so
+   context at most **once per session per tool class** (once for a command,
+   once for a write / edit; marker in the harness scratchpad dir), so
    the map costs tokens once or twice, not on every tool call, and a
    read-only `cat` does not spend the injection the later `Edit` is for.
    A directory token (`ls helm`) matches `helm/**` like a file under it.
-4. For Bash, also search the whole command string with each regex of the
+4. For a command, also search the whole command string with each regex of the
    map's top-level `commands` list (a rebase, a branch deletion, opening a
    PR — moments no path marks). Each command entry fires at most once per
    session. Claude-only: the other vendors' projections have no such
    trigger. The hook runs *before* the command, so a note phrases its advice
    as "after this, run X".
 
+The marker is read, merged and replaced atomically (`_guardlib.replace_text`):
+two calls of one session racing can at worst both inject an entry, never
+corrupt the marker into "nothing has fired" for the rest of the session.
+
 Failure policy: never blocks. An unreadable map is reported once per session
-through `additionalContext` (fail-loud, like run-hooks.sh does for a missing
-interpreter) — a silent skip here is the #824 failure shape.
+as context (fail-loud, like run-hooks.sh does for a missing interpreter) — a
+silent skip here is the #824 failure shape.
 
 Manual use
 ----------
@@ -47,7 +51,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shlex
 import sys
@@ -55,22 +58,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _guardlib as gl  # noqa: E402
+import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
+_lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
 from _paths_map_schema import (  # noqa: E402,F401  (shared with gen_agent_adapters)
     MapError, _check_read_and_note, validate_commands, validate_map)
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
-_lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
-try:
-    from _lib_compat import try_utf8_stdout
-except Exception:  # pragma: no cover — standalone fallback, never block
-    def try_utf8_stdout() -> None:  # type: ignore
-        return None
-
 TAG = "paths-map"
 MAP_REL = ".agents/paths-map.json"
-EDIT_TOOLS = ("Edit", "Write", "MultiEdit")  # == the settings.json matcher minus Bash
-COMMAND_TOOLS = ("Bash",)
+EDIT_ACTIONS = (gl.ACTION_WRITE, gl.ACTION_EDIT)
 LOAD_ERROR_ID = "__load_error__"
 
 
@@ -196,39 +191,31 @@ def bash_tokens(command: str) -> list[str]:
     return out
 
 
-def tool_class(tool: str) -> str | None:
-    """`edit` for the editing tools, `bash` for command tools, else None."""
-    if tool in EDIT_TOOLS:
+def tool_class(action: str) -> str | None:
+    """`edit` for writes and edits, `bash` for commands, else None."""
+    if action in EDIT_ACTIONS:
         return "edit"
-    if tool in COMMAND_TOOLS:
+    if action == gl.ACTION_COMMAND:
         return "bash"
     return None
 
 
-def candidate_paths(payload: dict) -> list[str]:
-    tool = payload.get("tool_name") or ""
-    tool_input = payload.get("tool_input") or {}
-    if not isinstance(tool_input, dict):
-        return []
-    cwd = payload.get("cwd") or None
+def candidate_paths(call: gl.Call) -> list[str]:
     cands: list[str] = []
-    if tool in EDIT_TOOLS:
-        fp = tool_input.get("file_path") or ""
-        if isinstance(fp, str) and fp:
-            rel = to_repo_relative(fp, cwd)
+    if call.action in EDIT_ACTIONS:
+        if call.path:
+            rel = to_repo_relative(call.path, call.cwd)
             if rel is None:
                 # A file about to be created: fall back to the path relative
                 # to cwd's repo, without requiring existence.
-                rel = _relative_without_existence(fp, cwd)
+                rel = _relative_without_existence(call.path, call.cwd)
             if rel:
                 cands.append(rel)
-    elif tool in COMMAND_TOOLS:
-        cmd = tool_input.get("command") or ""
-        if isinstance(cmd, str):
-            for tok in bash_tokens(cmd):
-                rel = to_repo_relative(tok, cwd)
-                if rel:
-                    cands.append(rel)
+    elif call.action == gl.ACTION_COMMAND:
+        for tok in bash_tokens(call.command):
+            rel = to_repo_relative(tok, call.cwd)
+            if rel:
+                cands.append(rel)
     # de-dup, keep order
     seen: set[str] = set()
     return [c for c in cands if not (c in seen or seen.add(c))]
@@ -269,9 +256,8 @@ def render_hit(entry: dict, rel_path: str, pattern: str) -> str:
     return "\n".join(lines)
 
 
-def marker_path(payload: dict) -> Path:
-    sid = str(payload.get("session_id") or "nosession")
-    return gl.state_dir(payload) / f"vibe-paths-map.{gl.sid_digest(sid)}.json"
+def marker_path(call: gl.Call) -> Path:
+    return call.state_dir() / f"vibe-paths-map.{gl.sid_digest(call.session_id or 'nosession')}.json"
 
 
 def load_fired(marker: Path) -> set[str]:
@@ -290,8 +276,10 @@ def load_fired(marker: Path) -> set[str]:
 
 
 def save_fired(marker: Path, fired: set[str]) -> None:
+    """Merge *fired* into the marker and replace it atomically: what another
+    call of this session saved since our read is kept, not overwritten."""
     try:
-        marker.write_text(json.dumps(sorted(fired)), encoding="utf-8", newline="\n")
+        gl.replace_text(marker, json.dumps(sorted(fired | load_fired(marker))))
     except OSError as exc:
         print(f"[{TAG}] warning: could not write marker {marker}: {exc}", file=sys.stderr)
 
@@ -317,12 +305,6 @@ def select_hits(entries: list[dict], paths: list[str], fired: set[str],
 
 
 COMMAND_CLASS = "cmd"  # fired-key class for command entries: once per session each
-
-
-def command_text(payload: dict) -> str:
-    tool_input = payload.get("tool_input") or {}
-    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
-    return cmd if isinstance(cmd, str) else ""
 
 
 def select_command_hits(commands: list[dict], command: str,
@@ -353,51 +335,44 @@ def render_command_hit(entry: dict, matched: str) -> str:
     return "\n".join(lines)
 
 
-def emit_context(text: str) -> None:
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
-                                             "additionalContext": text}},
-                     ensure_ascii=False))
-
-
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
-def run_hook(payload: dict, map_path: Path) -> int:
-    marker = marker_path(payload)
+DEFAULT_MAP = gl.repo_root_from(__file__) / MAP_REL
+
+
+def handle(call: gl.Call, map_path: Path = DEFAULT_MAP) -> gl.Outcome:
+    klass = tool_class(call.action)
+    if klass is None:
+        return gl.ALLOW
+    marker = marker_path(call)
     fired = load_fired(marker)
     try:
         entries, commands = load_all(map_path)
     except MapError as exc:
-        if LOAD_ERROR_ID not in fired:
-            fired.add(LOAD_ERROR_ID)
-            save_fired(marker, fired)
-            emit_context(f"[{TAG}] WARNING: {MAP_REL} unreadable — path-triggered guidance is "
-                         f"OFF for this session ({exc}). Fix the map; the pre-commit gate "
-                         f"`session-guard-liveness-check` validates it.")
         print(f"[{TAG}] warning: {exc}", file=sys.stderr)
-        return 0
-    klass = tool_class(payload.get("tool_name") or "")
-    if klass is None:
-        return 0
-    paths = candidate_paths(payload)
+        if LOAD_ERROR_ID in fired:
+            return gl.ALLOW
+        save_fired(marker, {LOAD_ERROR_ID})
+        return gl.Outcome(context=(
+            f"[{TAG}] WARNING: {MAP_REL} unreadable — path-triggered guidance is "
+            f"OFF for this session ({exc}). Fix the map; the pre-commit gate "
+            f"`session-guard-liveness-check` validates it."))
+    paths = candidate_paths(call)
     hits = select_hits(entries, paths, fired, klass) if paths else []
-    cmd_hits = (select_command_hits(commands, command_text(payload), fired)
-                if klass == "bash" else [])
+    cmd_hits = select_command_hits(commands, call.command, fired) if klass == "bash" else []
     if not hits and not cmd_hits:
-        return 0
-    for entry, _rel, _pat in hits:
-        fired.add(fired_key(entry["id"], klass))
-    for entry, _m in cmd_hits:
-        fired.add(fired_key(entry["id"], COMMAND_CLASS))
-    save_fired(marker, fired)
-    emit_context("\n".join([render_hit(e, rel, pat) for e, rel, pat in hits]
-                           + [render_command_hit(e, m) for e, m in cmd_hits]))
-    return 0
+        return gl.ALLOW
+    new = {fired_key(entry["id"], klass) for entry, _rel, _pat in hits}
+    new |= {fired_key(entry["id"], COMMAND_CLASS) for entry, _m in cmd_hits}
+    save_fired(marker, new)
+    return gl.Outcome(context="\n".join([render_hit(e, rel, pat) for e, rel, pat in hits]
+                                        + [render_command_hit(e, m) for e, m in cmd_hits]))
 
 
 def main(argv: list[str] | None = None) -> int:
-    try_utf8_stdout()
+    gl.try_utf8_stdout()
     parser = argparse.ArgumentParser(description="Path-triggered guidance hook.")
     parser.add_argument("--map", default=None, help=f"map file (default <repo>/{MAP_REL})")
     parser.add_argument("--validate", action="store_true", help="validate the map and exit (rc 1 on error)")
@@ -407,7 +382,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="print the command entries these Bash commands hit, then exit")
     args = parser.parse_args(argv)
 
-    map_path = Path(args.map) if args.map else gl.repo_root_from(__file__) / MAP_REL
+    map_path = Path(args.map) if args.map else DEFAULT_MAP
 
     if args.validate or args.match is not None or args.match_command is not None:
         try:
@@ -434,16 +409,10 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[{TAG}] `{rel}`: no entry")
         return 0
 
-    payload = gl.read_payload()
-    if payload is None:
-        return 0
-    try:
-        return run_hook(payload, map_path)
-    except Exception as exc:  # noqa: BLE001 — never block on a hook bug
-        print(f"[{TAG}] warning: hook crashed ({exc}); allowing", file=sys.stderr)
-        return 0
+    import functools
+    import _claude_code
+    return _claude_code.run_single(functools.partial(handle, map_path=map_path), TAG)
 
 
 if __name__ == "__main__":
-    import _lib_exitcodes
     _lib_exitcodes.run(main)

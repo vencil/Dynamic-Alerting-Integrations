@@ -407,9 +407,9 @@ class TestSyncCountsEmitsLF:
             newline="\n",
         )
 
-        claude_md = root / "CLAUDE.md"
+        claude_md = root / "AGENTS.md"
         claude_md.write_text(
-            "# CLAUDE.md\n"
+            "# AGENTS.md\n"
             "\n"
             "## 工具\n"
             "\n"

@@ -267,7 +267,7 @@ def test_an_e2e_or_jsx_file_it_cannot_read_is_rc_2_not_a_finding(tmp_path, targe
     assert f.name in proc.stdout and why in proc.stdout, proc.stdout
 
 
-@pytest.mark.parametrize("source", ["CLAUDE_MD", "DA_TOOLS_VERSION", "CHART_YAML"])
+@pytest.mark.parametrize("source", ["PLATFORM_DOC", "DA_TOOLS_VERSION", "CHART_YAML"])
 @pytest.mark.parametrize("case", ["fifo", "not_utf8", "dangling"])
 def test_a_version_source_it_cannot_read_is_named(tmp_path, source, case):
     """The files the versions are read from go through the same read as the
@@ -436,7 +436,7 @@ class TestReadSourceVersions:
         chart = tmp_path / "Chart.yaml"
         _write(chart, 'apiVersion: v2\nappVersion: "2.5.0"\n')
         # CLAUDE.md
-        claude = tmp_path / "CLAUDE.md"
+        claude = tmp_path / "AGENTS.md"
         _write(claude,
             "# CLAUDE.md\n\n"
             "## 專案概覽 (v2.7.0)\n\n"
@@ -444,7 +444,7 @@ class TestReadSourceVersions:
         )
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", ver_file)
         monkeypatch.setattr(mod, "CHART_YAML", chart)
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
 
         result = mod.read_source_versions()
         assert result.get("tools") == "2.7.0"
@@ -456,7 +456,7 @@ class TestReadSourceVersions:
         # contribute their key to the dict.
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "no")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "no2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", tmp_path / "no3")
+        monkeypatch.setattr(mod, "PLATFORM_DOC", tmp_path / "no3")
 
         result = mod.read_source_versions()
         assert result == {}
@@ -468,7 +468,7 @@ class TestReadSourceVersions:
         _write(ver_file, "not-a-version")
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", ver_file)
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "no")
-        monkeypatch.setattr(mod, "CLAUDE_MD", tmp_path / "no")
+        monkeypatch.setattr(mod, "PLATFORM_DOC", tmp_path / "no")
 
         result = mod.read_source_versions()
         assert "tools" not in result
@@ -839,7 +839,7 @@ class TestPlatformVersionSourceIsLoadBearing:
 
     @staticmethod
     def _claude(tmp_path, body):
-        path = tmp_path / "CLAUDE.md"
+        path = tmp_path / "AGENTS.md"
         path.write_bytes(body.encode("utf-8"))
         return path
 
@@ -850,7 +850,7 @@ class TestPlatformVersionSourceIsLoadBearing:
             "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — ...\n"))
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert mod.read_source_versions().get("platform") == "3.4.5"
 
     def test_still_reads_the_historical_inline_spelling(self, tmp_path,
@@ -860,7 +860,7 @@ class TestPlatformVersionSourceIsLoadBearing:
                               "# CLAUDE.md\n\n## 專案概覽 (v3.4.5)\n\nBody\n")
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert mod.read_source_versions().get("platform") == "3.4.5"
 
     def test_a_bare_version_below_the_heading_is_not_the_platform_version(
@@ -879,7 +879,7 @@ class TestPlatformVersionSourceIsLoadBearing:
             tmp_path, "# CLAUDE.md\n\n## 專案概覽\n" + "\n" * 10 + "(v9.9.9)\n")
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert "platform" not in mod.read_source_versions()
 
     def test_a_stray_product_line_above_the_heading_does_not_win(
@@ -900,7 +900,7 @@ class TestPlatformVersionSourceIsLoadBearing:
             "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — the real one\n"))
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert mod.read_source_versions().get("platform") == "3.4.5"
 
     def test_a_toc_entry_cannot_move_the_anchor(self, tmp_path, monkeypatch):
@@ -917,7 +917,7 @@ class TestPlatformVersionSourceIsLoadBearing:
             "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — the real one\n"))
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert mod.read_source_versions().get("platform") == "3.4.5"
 
     def test_no_overview_heading_yields_no_platform_key(
@@ -928,7 +928,7 @@ class TestPlatformVersionSourceIsLoadBearing:
             "**Multi-Tenant Dynamic Alerting 平台 (v1.0.0)** — stray\n"))
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert "platform" not in mod.read_source_versions()
 
     def test_reads_the_file_it_is_told_to_read(self, tmp_path, monkeypatch):
@@ -945,14 +945,14 @@ class TestPlatformVersionSourceIsLoadBearing:
             "**Multi-Tenant Dynamic Alerting 平台 (v99.98.97)** — ...\n"))
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert mod.read_source_versions().get("platform") == "99.98.97"
 
     def test_absent_anchor_yields_no_platform_key(self, tmp_path, monkeypatch):
         claude = self._claude(tmp_path, "# CLAUDE.md\n\nNo overview heading.\n")
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         assert "platform" not in mod.read_source_versions()
 
     def test_every_source_of_truth_fails_closed_not_just_the_platform_one(
@@ -976,7 +976,7 @@ class TestPlatformVersionSourceIsLoadBearing:
         claude = self._claude(tmp_path, (
             "# CLAUDE.md\n\n## 專案概覽\n\n"
             "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — ...\n"))
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         # The shape that actually happens: a stray `v` the reader refuses.
         bad = tmp_path / "VERSION"
         bad.write_text("v9.9.9\n", encoding="utf-8")
@@ -1065,7 +1065,7 @@ class TestPlatformVersionSourceIsLoadBearing:
         baseline_errors = before["summary"]["errors"]
 
         claude = self._claude(tmp_path, "# CLAUDE.md\n\nNo overview heading.\n")
-        monkeypatch.setattr(mod, "CLAUDE_MD", claude)
+        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         after, code = self._run_json(monkeypatch, capsys)
 
         sources = [i for i in after["issues"]
@@ -1705,7 +1705,7 @@ class TestTheHookFiresOnEverythingTheGateReads:
         assert len(opened) >= 100, (
             "only %d files recorded — the driver, not the tree, is the "
             "likely explanation: %s" % (len(opened), opened[:20]))
-        for expected in ("CLAUDE.md",
+        for expected in ("AGENTS.md",
                          "components/da-tools/app/VERSION",
                          "helm/threshold-exporter/Chart.yaml",
                          "mkdocs.yml",

@@ -30,6 +30,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
+from _lib_versions import PLATFORM_VERSION_DOC, read_platform_version  # noqa: E402  (#5022)
 
 # Playbook 檔案清單（相對於 repo root）
 PLAYBOOK_PATHS = [
@@ -92,11 +93,10 @@ def get_project_version(repo_root: Path) -> Optional[str]:
         if match:
             return match.group(1)
 
-    # fallback: 從 CLAUDE.md 找版號
-    claude_md = repo_root / "CLAUDE.md"
-    if claude_md.exists():
-        text = claude_md.read_text(encoding="utf-8")
-        match = re.search(r"\(v(\d+\.\d+\.\d+)\)", text)
+    # fallback: 專案概覽的平台版號（#5022 起在 AGENTS.md，由共用讀取器讀）
+    platform = read_platform_version(default="", doc=repo_root / PLATFORM_VERSION_DOC)
+    if platform:
+        match = re.fullmatch(r"v(\d+\.\d+\.\d+)", platform)
         if match:
             return match.group(1)
 

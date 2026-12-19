@@ -10,7 +10,7 @@ container and runs no pip.
 
 Why this exists (#1254)
 -----------------------
-CLAUDE.md makes the dev container the MAIN PATH for running tests
+AGENTS.md makes the dev container the MAIN PATH for running tests
 (`make dc-test`). But its `postCreateCommand` declared a SMALLER package set
 than the CI job that runs the same suite, and the missing packages do not
 fail — the affected tests `pytest.importorskip`/skip themselves. Measured on

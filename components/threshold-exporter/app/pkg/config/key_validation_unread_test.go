@@ -4,7 +4,7 @@ package config
 // key is the shared key verdict's, so ValidateTenantKeys judges no key name
 // and keeps every value check.
 //
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"reflect"

@@ -1266,18 +1266,18 @@ class TestVersionLineExpectation:
     def test_missing_version_lines_reports_unreadable_line(self, tmp_path,
                                                            monkeypatch):
         """SSOT 讀不到 → 出現在 missing_version_lines()，而不是安靜消失。"""
-        # REPO_ROOT 指到空目錄 → CLAUDE.md 不在 → platform 讀不到；
+        # REPO_ROOT 指到空目錄 → AGENTS.md 不在 → platform 讀不到；
         # 其餘五條的 SSOT 是模組層絕對路徑，仍讀真 repo。
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
         missing = dict((line, src) for line, src, _ in
                        bump_docs.missing_version_lines())
         assert "platform" in missing
-        assert missing["platform"] == "CLAUDE.md"
+        assert missing["platform"] == "AGENTS.md"
 
-    def test_reworded_claude_md_is_reported_not_dropped(self, tmp_path,
-                                                        monkeypatch):
+    def test_reworded_platform_doc_is_reported_not_dropped(self, tmp_path,
+                                                           monkeypatch):
         """審查者的原始 repro：同一個版號、換句話說，platform 線不可以消失。"""
-        (tmp_path / "CLAUDE.md").write_text(
+        (tmp_path / "AGENTS.md").write_text(
             "## 專案概覽\n\n**Dynamic Alerting 多租戶平台 v2.9.0** — …\n",
             encoding="utf-8")
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
@@ -1285,7 +1285,7 @@ class TestVersionLineExpectation:
         assert "platform" not in versions          # 確實讀不到（前提成立）
         assert any(line == "platform"
                    for line, _, _ in bump_docs.missing_version_lines(versions)), (
-            "CLAUDE.md 換了句型之後，platform 必須被報成 NO-SSOT——"
+            "AGENTS.md 換了句型之後，platform 必須被報成 NO-SSOT——"
             "而不是變成「沒有 platform 這條線」。")
 
     def test_check_fails_when_a_line_has_no_ssot(self, monkeypatch, capsys,
@@ -3211,7 +3211,7 @@ class TestRoundSevenMutationSurvivors:
         沒有任何東西釘住它**接受**什麼形狀。
         """
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        md = tmp_path / "CLAUDE.md"
+        md = tmp_path / "AGENTS.md"
         md.write_text(
             "**Multi-Tenant Dynamic Alerting 平台 (v2.9.0)** — Config-driven\n",
             encoding="utf-8", newline="\n")

@@ -7,7 +7,7 @@
 檢查項目:
   1. da-tools image tag 是否與 VERSION 檔一致
   2. exporter image tag / OCI chart version 是否與 Chart.yaml 一致
-  3. 平台版號（docs 與 portal JSX 的 frontmatter、tests/e2e/package.json）是否與 CLAUDE.md 一致
+  3. 平台版號（docs 與 portal JSX 的 frontmatter、tests/e2e/package.json）是否與 AGENTS.md 一致
   4. Rule Pack／alert badge 計數是否與實際 YAML 一致；手寫散文不得寫 Rule Pack 數字
   5. 雙語文件配對數量是否與 badge 一致
 
@@ -30,7 +30,7 @@ from _version_patterns import (
     REPO_ROOT,
     CHART_YAML,
     DA_TOOLS_VERSION,
-    CLAUDE_MD,
+    PLATFORM_DOC,
     RULE_PACKS_DIR,
     DOCS_DIR,
     SCANNABLE_EXTENSIONS,
@@ -99,7 +99,7 @@ from _lib_versions import read_platform_version  # noqa: E402
 # Resolved lazily through globals() so that tests which monkeypatch the
 # constants still see the path they injected.
 _SSOT_SOURCE_ATTRS = {
-    "platform": "CLAUDE_MD",
+    "platform": "PLATFORM_DOC",
     "tools": "DA_TOOLS_VERSION",
     "exporter": "CHART_YAML",
 }
@@ -135,7 +135,7 @@ def read_source_versions() -> Dict[str, str]:
         if m:
             versions["exporter"] = m.group(1)
 
-    # Platform version from CLAUDE.md.
+    # Platform version from PLATFORM_DOC (AGENTS.md since #5022).
     #
     # #1480: this used to be a fourth local regex (`PLATFORM_VERSION_PATTERN`,
     # anchored on `專案概覽 (vX.Y.Z)`). It went dead on 2026-04-09 when
@@ -154,11 +154,11 @@ def read_source_versions() -> Dict[str, str]:
     # instead of maintaining yet another copy of the same lookup. The explicit
     # empty default keeps "could not read it" distinguishable — its own
     # fallback would otherwise hand back a stale release string.
-    # #4295: read it here first so a FIFO or non-UTF-8 CLAUDE.md is a named
+    # #4295: read it here first so a FIFO or non-UTF-8 PLATFORM_DOC is a named
     # read error (rc 2), not a hang or a traceback inside the shared reader.
-    if os.path.lexists(CLAUDE_MD):
-        _read_doc(CLAUDE_MD)
-    platform = read_platform_version(default="", claude_md=CLAUDE_MD)
+    if os.path.lexists(PLATFORM_DOC):
+        _read_doc(PLATFORM_DOC)
+    platform = read_platform_version(default="", doc=PLATFORM_DOC)
     if platform:
         versions["platform"] = platform.lstrip("v")
 
@@ -264,7 +264,7 @@ def _collect_scannable_files(extensions: Tuple[str, ...] = SCANNABLE_EXTENSIONS,
     # Docs
     for ext in extensions:
         files.extend(_cached_rglob(DOCS_DIR,f"*{ext}"))
-    # Root READMEs + CLAUDE.md + mkdocs.yml
+    # Root READMEs + AGENTS.md / CLAUDE.md + mkdocs.yml
     for name in ROOT_FILES:
         p = REPO_ROOT / name
         if os.path.lexists(p):  # #4295: a dangling or special file is read, and named

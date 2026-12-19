@@ -10,7 +10,7 @@ schema（`definitions.routingEnforced.match`，`type: array`）與文件只記�
 validate-config 回 1；輸出模式照常產出、結束碼不變。較早的根目錄檔已啟用的區塊保留。
 `match` 缺或 null 仍是「不加 matcher」。跨語言判定由
 tests/shared/routing_policy_parity_matrix.json 的 `routing-enforced-match-*-2989`
-四棵樹釘住；這裡釘 CLI 與各讀者的行為。租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+四棵樹釘住；這裡釘 CLI 與各讀者的行為。租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 
 #4368（檔尾 `TestMigratedLabel`）：生效中區塊的 `match` 有 matcher 寫在
 `da_migrated`（`MIGRATED_LABEL`，只有 migrate-rule 的告警帶）上時，給

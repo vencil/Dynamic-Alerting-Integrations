@@ -7,7 +7,7 @@ load-time check too, and the answer is a function of the pattern alone. It
 parsed the pattern each time (~15µs against ~1µs for the search). These pin
 one judgement per pattern, and that a refused pattern still never matches.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

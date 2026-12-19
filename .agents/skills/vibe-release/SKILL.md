@@ -1,6 +1,6 @@
 ---
 name: vibe-release
-description: Vibe 多線版號 release 收尾 SOP — CHANGELOG distill + project-face refresh → 未發布 draft advisory 檢查 → make pre-tag → 各線 tag push → 每條線一個 gh release。Use when wrapping a Vibe release：user 說「release 收尾 / 進入 phase e / 準備 release」、問「release 準備好了嗎」、branch 名 `chore/v*-release-wrapup`、或動到 `make pre-tag` / 各線 tag push / `gh release create`。延伸 #474 Layer 3 的 inline checklist 為系統化流程。
+description: Vibe 多線版號 release 收尾 SOP（CHANGELOG distill → advisory 檢查 → make pre-tag → 各線 tag push → gh release）。Use when wrapping a release：「release 收尾 / 準備 release」、branch `chore/v*-release-wrapup`、動到 make pre-tag / tag push / gh release create。SKIP for 日常 PR 與非發版變更。
 ---
 
 # vibe-release — 多線版號 release 收尾

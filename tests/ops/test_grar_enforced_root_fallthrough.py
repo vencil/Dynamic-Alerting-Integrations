@@ -17,7 +17,7 @@ route 之後放一條沒有 matcher、送往 root receiver 的 route，其餘路
 raise——fail-closed，不猜）；PATH 上有 `amtool` 時同一組期望值再交給
 `amtool config routes test --verify.receivers` 對一次，確認模擬與 Alertmanager 一致。
 CI 的 docker amtool 版本在 test_alertmanager_routing_correctness.py。
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 
