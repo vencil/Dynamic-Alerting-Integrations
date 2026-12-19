@@ -180,7 +180,11 @@ def _strip_jsonc_comments(text: str) -> str:
             i = n if j < 0 else j
         elif text.startswith("/*", i):
             j = text.find("*/", i + 2)
-            end = n if j < 0 else j + 2
+            if j < 0:
+                # Dropping the rest would let a truncated file parse as the
+                # object before it; JSON itself would reject it.
+                raise ParityError(f"unterminated /* comment at offset {i}")
+            end = j + 2
             out.append("\n" * text.count("\n", i, end))
             i = end
         else:
@@ -197,7 +201,11 @@ def load_devcontainer(path: Path) -> dict:
     if not path.is_file():
         raise ParityError(f"devcontainer.json not found: {path}")
     try:
-        data = json.loads(_strip_jsonc_comments(path.read_text(encoding="utf-8")))
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ParityError(f"cannot read {path.name}: {exc}") from exc
+    try:
+        data = json.loads(_strip_jsonc_comments(text))
     except json.JSONDecodeError as exc:
         raise ParityError(f"cannot parse {path.name}: {exc}") from exc
     if not isinstance(data, dict):

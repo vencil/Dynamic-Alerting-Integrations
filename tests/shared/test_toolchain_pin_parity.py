@@ -364,7 +364,12 @@ def test_contract_requirements_name_only_constrained_packages() -> None:
     latest release, and the dependency scan reads the constraints file, not
     this one (#5021 PR-4 review): every name must be pinned in the constraints."""
     path = _REPO / "tests" / "contract" / "requirements.txt"
-    lines = [ln.split("#", 1)[0].strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    raw = path.read_text(encoding="utf-8").splitlines()
+    # pip joins a `\` continuation before it strips comments; this reading
+    # strips per physical line, so a continuation could hide a name or option.
+    assert not [ln for ln in raw if ln.rstrip().endswith("\\")], (
+        f"{path.name}: no line continuations; one requirement or option per line")
+    lines = [ln.split("#", 1)[0].strip() for ln in raw]
     lines = [ln for ln in lines if ln]
     constraint = "-c ../../requirements/ci-constraints.txt"
     assert constraint in lines, (

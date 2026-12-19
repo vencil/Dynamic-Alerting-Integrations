@@ -46,6 +46,13 @@ def alpine_minor(ref: str) -> tuple[str, str] | None:
     return (name, m.group(1)) if m else None
 
 
+def _unquote(value: str) -> str:
+    """A compose `image:` may be a quoted YAML scalar. PURE."""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
 def _sites() -> list[tuple[str, str, str]]:
     out = []
     for path in repo_files():
@@ -58,7 +65,7 @@ def _sites() -> list[tuple[str, str, str]]:
         else:
             continue
         for ref in rx.findall((REPO / rel).read_text(encoding="utf-8")):
-            hit = alpine_minor(ref)
+            hit = alpine_minor(_unquote(ref))
             if hit:
                 out.append((rel, hit[0], hit[1]))
     return out
@@ -105,3 +112,5 @@ def test_alpine_minor_reads_the_tag_shapes() -> None:
     assert alpine_minor("docker.io/library/nginx:1.31-alpine3.23-slim") == ("nginx", "3.23")
     assert alpine_minor("python:3.14.10-slim") is None
     assert alpine_minor("scratch") is None
+    for quoted in ('"python:3.14.10-alpine3.23"', "'python:3.14.10-alpine3.23'"):
+        assert alpine_minor(_unquote(quoted)) == ("python", "3.23")

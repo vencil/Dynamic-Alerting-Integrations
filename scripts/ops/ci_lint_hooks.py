@@ -7,13 +7,15 @@ Which hooks that is follows from two files, not from a list in ci.yml:
   minus every hook tests/lint/precommit-ci-ledger.yaml accounts for
   (another job runs the same check, a pytest reds on it, or it cannot mean
   anything in CI — the ledger says which, with evidence)
-  minus every hook a workflow step already calls by id (`pre-commit run <id>`,
+  minus every hook a ci.yml step already calls by id (`pre-commit run <id>`,
   such as ci-lock-check, which needs PyPI and so runs only when its inputs
   change: running it here too would undo that).
 
-The by-id set is read the way tests/lint/test_precommit_ci_ledger.py reads it,
-which holds a hook to EITHER a by-id call OR a ledger entry, never both;
-tests/lint/test_ci_lint_hooks.py pins the two readings to the same set.
+Only ci.yml counts, the workflow that holds this Lint job: a by-id call in a
+scheduled or otherwise narrower workflow must not take a hook out of every
+PR's Lint run. A hook called there and nowhere in ci.yml simply runs twice.
+The by-id calls are read the way tests/lint/test_precommit_ci_ledger.py reads
+them; tests/ops/test_ci_lint_hooks.py pins the two readings to the same set.
 
 The Lint job used to name each hook on its own line (87 of them). A hook added
 to the config then had no CI entry point until someone also added the line,
@@ -43,7 +45,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".pre-commit-config.yaml"
 LEDGER = REPO / "tests" / "lint" / "precommit-ci-ledger.yaml"
-WORKFLOWS = REPO / ".github" / "workflows"
+CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
 AUTO_STAGES = {"pre-commit", "commit"}
@@ -100,8 +102,8 @@ def called_by_id(workflows) -> set[str]:
 
 
 def _workflows() -> dict:
-    return {p.name: _yaml(p) for p in sorted(WORKFLOWS.iterdir())
-            if p.suffix in (".yml", ".yaml")}
+    """The workflows whose by-id calls take a hook out of Lint: ci.yml only."""
+    return {CI_WORKFLOW.name: _yaml(CI_WORKFLOW)}
 
 
 def select(config, ledger, by_id=frozenset()) -> list[tuple[str, bool]]:

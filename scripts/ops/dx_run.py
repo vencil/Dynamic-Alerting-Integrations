@@ -79,6 +79,8 @@ def devcontainer_container_name(path: Path = DEVCONTAINER_JSON) -> str:
     """The value after `--name` in devcontainer.json's `runArgs`. Required: a
     guessed default is how the literal used to live in three places (#5021 PR-4)."""
     args = _devcontainer(path).get("runArgs") or []
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        raise DevcontainerError(f"{path.name}: `runArgs` must be a list of strings, got {args!r}")
     names = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--name"]
     names += [a.split("=", 1)[1] for a in args if isinstance(a, str) and a.startswith("--name=")]
     if len(names) != 1 or not isinstance(names[0], str) or not names[0]:

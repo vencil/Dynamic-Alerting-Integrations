@@ -507,12 +507,13 @@ def test_no_copy_of_the_container_name_or_workspace_folder():
     """The literals used to live in dx_run.py's defaults, the Makefile's
     contract-test and comments that had drifted from both. Docs (*.md) and
     tests may show them; code reads devcontainer.json."""
-    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=_REPO_ROOT, capture_output=True,
-                             check=True, timeout=60).stdout.decode().split("\0")
+    sys.path.insert(0, str(_REPO_ROOT / "tests"))
+    from _tree import repo_files  # noqa: PLC0415  (tracked AND new untracked files)
+
     files = {}
-    for rel in filter(None, tracked):
-        p = _REPO_ROOT / rel
-        if p.is_file() and not p.is_symlink():
+    for p in repo_files():
+        rel = p.relative_to(_REPO_ROOT).as_posix()
+        if not p.is_symlink():
             try:
                 files[rel] = p.read_text(encoding="utf-8")
             except UnicodeDecodeError:
@@ -593,3 +594,29 @@ def test_jsonc_comments_outside_strings_are_dropped(tmp_path):
     assert mod.devcontainer_settings(p) == ("a", "/w")
     import check_devcontainer_dep_parity as parity  # noqa: PLC0415  (on sys.path via _load)
     assert parity.load_devcontainer(p)["image"] == "https://example.invalid/x//y"
+
+
+@pytest.mark.parametrize("raw", [
+    pytest.param(b'{"runArgs": true, "workspaceFolder": "/w"}', id="runArgs-not-a-list"),
+    pytest.param(b'{"runArgs": ["--name", 3], "workspaceFolder": "/w"}', id="runArgs-not-strings"),
+    pytest.param(b'{"runArgs": ["--name", "a"], "workspaceFolder": "/w"}/*', id="unterminated-comment"),
+    pytest.param(b'{"runArgs": ["--name", "\xff"], "workspaceFolder": "/w"}', id="not-utf-8"),
+])
+def test_a_malformed_devcontainer_is_a_devcontainer_error(tmp_path, raw):
+    """Each of these used to escape as a traceback (or, for the unterminated
+    comment, be accepted); main() only turns DevcontainerError into EXIT_ENV
+    with the override hint (#5036 review)."""
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_bytes(raw)
+    with pytest.raises(mod.DevcontainerError):
+        mod.devcontainer_settings(p)
+
+
+def test_an_unreadable_devcontainer_is_a_devcontainer_error(tmp_path):
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text("{}", encoding="utf-8")
+    with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+        with pytest.raises(mod.DevcontainerError):
+            mod.devcontainer_settings(p)

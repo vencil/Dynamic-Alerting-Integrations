@@ -70,8 +70,8 @@ def test_called_by_id_reads_run_scripts(script, want):
 
 
 def test_called_by_id_matches_the_ledger_reading():
-    """The ledger test holds a hook to a by-id call OR an entry; this script
-    must skip the same by-id set, or a hook runs twice (or not at all)."""
+    """The script reads by-id calls the way the ledger test does, so a hook it
+    skips is one that test credits to a ci.yml step."""
     sys.path.insert(0, str(REPO / "tests" / "lint"))
     from test_precommit_ci_ledger import hooks_called_by_id  # noqa: PLC0415
 
@@ -79,6 +79,13 @@ def test_called_by_id_matches_the_ledger_reading():
     workflows = mod._workflows()
     assert mod.called_by_id(workflows) == set(hooks_called_by_id(workflows))
     assert "ci-lock-check" in mod.called_by_id(workflows)
+
+
+def test_only_ci_yml_calls_take_a_hook_out_of_lint():
+    """A by-id call in a scheduled or conditional workflow would otherwise drop
+    the hook from every PR's Lint run (#5036 review)."""
+    mod = _load()
+    assert set(mod._workflows()) == {"ci.yml"}
 
 
 def test_default_stages_apply():
