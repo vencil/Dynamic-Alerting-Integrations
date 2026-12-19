@@ -250,7 +250,7 @@ def scan(mode: str, out: Path, changed: Sequence[str], root: Path = rp._REPO_ROO
                 else:
                     parsed = subtract(parsed, twin)
                     findings = _lib_engine._trivy_findings(parsed)
-                    text = json.dumps(parsed, indent=2)
+                    text = json_file_text(parsed, flag="--out")
             reports[m.name] = parsed
             write_operator_output(str(out / f"{m.name}.json"), text, flag="--out")
             print(f"   {m.name} ({m.path}): {len(findings)} finding(s)")
