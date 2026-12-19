@@ -28,8 +28,8 @@ Coverage:
   - role tiers (#5022): tier/capability -> Claude model/tools, unmappable or
     vendor-keyed roles and a malformed tier table are rc 2, every real tier is
     in the table, validator tier != hunter tier; multi-line descriptions are
-    refused; VENDORS drives OUT_ROOTS / owns / --list-outputs; --check and
-    --generate share one up-to-date judgement (bytes and mode)
+    refused; VENDORS drives OUT_ROOTS / owns / --list-outputs; --check judges
+    bytes only (git does not track 0644 vs 0664), --generate also restores mode
 """
 from __future__ import annotations
 
@@ -1054,15 +1054,24 @@ def test_list_outputs_prints_one_pattern_per_vendor_root(capsys):
     assert ".claude/skills/" in lines and ".cursor/skills/vibe-paths-*" in lines
 
 
-def test_check_reports_what_generate_would_rewrite_including_mode(tmp_path, monkeypatch,
-                                                                  capsys):
-    """One predicate for both modes: a right-bytes, wrong-mode adapter that
-    `--generate` rewrites is one `--check` reports."""
+def test_check_ignores_mode_that_git_does_not_track_but_generate_restores_it(
+        tmp_path, monkeypatch, capsys):
+    """A right-bytes adapter checked out as 0664 (umask 002) is clean for
+    `--check` — git does not record that bit, so a mode-aware drift gate
+    would go red on a tree git calls clean — while `--generate` still puts
+    it back to 0644. An execute bit, which git does record, is drift."""
+    import stat as stat_mod
     if os.name == "nt":
         pytest.skip("POSIX mode bits")
     _fake_ssot(tmp_path, monkeypatch)
     assert gaa.main(["--generate"]) == gaa.EXIT_OK
-    (tmp_path / gaa.OUT_ROLES / "r.md").chmod(0o755)
+    role = tmp_path / gaa.OUT_ROLES / "r.md"
+    role.chmod(0o664)
+    capsys.readouterr()
+    assert gaa.main(["--check"]) == gaa.EXIT_OK
+    assert gaa.main(["--generate"]) == gaa.EXIT_OK
+    assert stat_mod.S_IMODE(role.stat().st_mode) == 0o644
+    role.chmod(0o755)
     capsys.readouterr()
     assert gaa.main(["--check"]) == gaa.EXIT_VIOLATION
     assert f"{gaa.OUT_ROLES}/r.md" in capsys.readouterr().err

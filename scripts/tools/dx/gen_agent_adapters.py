@@ -715,10 +715,12 @@ def owns(dest_rel):
 def diff_against_disk(plan):
     """(missing, stale, extra) — the three ways an adapter tree can drift.
 
-    `stale` is judged by `_up_to_date`, the same predicate `--generate` uses
-    to decide what to rewrite, so the two modes cannot disagree: a file
-    `--generate` would rewrite (wrong bytes OR wrong mode) is one `--check`
-    reports.
+    `stale` is judged on what git records (`_same_bytes`: bytes and the
+    execute bit). The other permission bits are deliberately NOT drift:
+    git does not record them, so a fresh checkout under umask 002 holds every adapter as 0664 and a
+    mode-aware `--check` would go red on a tree git calls clean. The mode is
+    the writer's business: `--generate` (`_up_to_date`) also rewrites a
+    right-bytes, wrong-mode adapter back to ADAPTER_MODE.
     """
     on_disk = existing_outputs()
     missing, stale = [], []
@@ -726,7 +728,7 @@ def diff_against_disk(plan):
         abs_path = os.path.join(REPO_ROOT, dest_rel)
         if not os.path.isfile(abs_path):
             missing.append(dest_rel)
-        elif not _up_to_date(abs_path, want):
+        elif not _same_bytes(abs_path, want):
             stale.append(dest_rel)
     extra = sorted(on_disk - set(plan))
     return missing, stale, extra
@@ -749,6 +751,18 @@ def _has_adapter_mode(st_mode):
     return stat.S_IMODE(st_mode) == ADAPTER_MODE
 
 
+def _same_bytes(abs_path, data):
+    """Whether *abs_path* holds exactly *data* and no execute bit — the two
+    things git records about a file; unreadable counts as not."""
+    try:
+        if os.name != "nt" and os.stat(abs_path).st_mode & 0o111:
+            return False
+        with open(abs_path, "rb") as fh:
+            return fh.read() == data
+    except OSError:
+        return False
+
+
 def _up_to_date(abs_path, data):
     """Whether *abs_path* already holds *data* with the adapter mode. Called
     after `check_repo_artifact`, so a file that is there is a regular one;
@@ -757,10 +771,9 @@ def _up_to_date(abs_path, data):
     try:
         if not _has_adapter_mode(os.stat(abs_path).st_mode):
             return False
-        with open(abs_path, "rb") as fh:
-            return fh.read() == data
     except OSError:
         return False
+    return _same_bytes(abs_path, data)
 
 
 def write_outputs(plan):
