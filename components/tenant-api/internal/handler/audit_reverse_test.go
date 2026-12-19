@@ -81,7 +81,7 @@ func newAuditReverseFixture(t *testing.T) *Deps {
 	t.Helper()
 	mgr := newRBACManagerWithClaims(t, auditReverseRBACYAML,
 		map[string]string{"org": auditOrgClaimHeader})
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		auditTenantLabeled: {auditOrgCovered, auditOrgUnpinned},
 	}})}
 	return &Deps{RBAC: mgr, TenantOrg: torg}

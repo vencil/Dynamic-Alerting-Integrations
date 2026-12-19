@@ -147,7 +147,7 @@ func TestPutTenantFederation_OverBodyCapIs413AndWritesNothing(t *testing.T) {
 			ConfigDir: configDir,
 			State:     newDirState(t, configDir),
 			Writer:    newTestWriter(configDir),
-			FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+			FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 				Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 			})},
 			RBAC:         newRBACManager(t, logVisAdminRBAC), // admin on bodyCapTenant

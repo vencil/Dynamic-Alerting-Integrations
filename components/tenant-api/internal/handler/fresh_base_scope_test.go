@@ -304,7 +304,7 @@ func TestPRModeScopeRejudgeAddsNoOrgCount(t *testing.T) {
 		mgr.SetScopeAuditor(audit)
 		f.deps.RBAC = mgr
 		f.deps.ClaimHeaders = claimHeaders
-		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
+		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
 		req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 			bytes.NewBufferString("tenants:\n  db-a:\n    _profile: prodprof\n    mysql_connections: '90'\n"))
 
@@ -347,7 +347,7 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		mgr.SetScopeAuditor(audit)
 		f.deps.RBAC = mgr
 		f.deps.ClaimHeaders = claimHeaders
-		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
+		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
 		var req *http.Request
 		if kind == "PUT" {
 			req = testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",

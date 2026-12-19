@@ -176,7 +176,7 @@ func TestIssue3123_PRs_SyncedBatchPRHidden(t *testing.T) {
     permissions: [read]
     environments: ["production"]
 `)
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{})}
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{})}
 	p := &rbac.VerifiedPrincipal{Groups: []string{orgReadGroup}}
 	if !mgr.AllowedInOrgRead(p, "batch", rbac.PermRead, nil) || mgr.PlatformUnrestricted(p, rbac.PermRead) {
 		t.Fatal("premise: the rule must read tenant \"batch\" without reading every tenant")

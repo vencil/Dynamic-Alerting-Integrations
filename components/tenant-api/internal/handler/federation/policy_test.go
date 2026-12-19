@@ -373,7 +373,7 @@ func TestPutTenantFederation_RejectsMetricOutsideWhitelist(t *testing.T) {
 	configDir := testutil.ConfigDir(t, nil)
 	testutil.InitGitRepo(t, configDir)
 	// Whitelist allows mysql_up only.
-	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 	})}
 	d := &handler.Deps{
@@ -398,7 +398,7 @@ func TestPutTenantFederation_Success(t *testing.T) {
 	t.Parallel()
 	configDir := testutil.ConfigDir(t, nil)
 	testutil.InitGitRepo(t, configDir)
-	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}, {Metric: "pg_up"}},
 	})}
 	d := &handler.Deps{
@@ -431,7 +431,7 @@ func TestGetTenantFederation_ReadRepairDropsStaleMetric(t *testing.T) {
 		[]byte("metrics:\n  - mysql_up\n  - redis_up\n"), 0644); err != nil {
 		t.Fatalf("write stale subset: %v", err)
 	}
-	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 	})}
 	d := &handler.Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), State: newDirState(t, configDir), FederationPolicy: mgr, RBAC: newRBACManager(t, "")}

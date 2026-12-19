@@ -91,7 +91,7 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 		}
 	}
 	mgr := newRBACManagerWithClaims(t, rules, map[string]string{orgClaim: "X-Auth-Request-Org"})
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: tenantOrgs})}
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: tenantOrgs})}
 
 	rows, err := LoadTenantScopeLabels(dir)
 	if err != nil {
@@ -198,7 +198,7 @@ func TestScopeGapsRootPlatformUnreadableIsUnknownOnEveryPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 	mgr := newRBACManagerWithClaims(t, "groups:\n  - name: g-env\n    tenants: [\"*\"]\n    permissions: [read, write]\n    environments: [production]\n", nil)
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
 	rows, err := LoadTenantScopeLabels(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +252,7 @@ func TestScopeGaps_NoOwnFileWritePlaneReadsTheDeclaringFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	mgr := newRBACManagerWithClaims(t, "groups:\n  - name: g-env\n    tenants: [\"*\"]\n    permissions: [read, write]\n    environments: [production]\n  - name: g-none\n    tenants: [\"*\"]\n    permissions: [read, write]\n", nil)
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
 	rows, err := LoadTenantScopeLabels(dir)
 	if err != nil {
 		t.Fatal(err)

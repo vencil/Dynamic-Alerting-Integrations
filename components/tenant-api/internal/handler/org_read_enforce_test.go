@@ -68,7 +68,7 @@ const orgReadPlainRBACYAML = `groups:
 func newOrgReadManager(t *testing.T, yaml string) (*rbac.Manager, *tenantorg.Manager, *ScopeDeniedMetrics) {
 	t.Helper()
 	mgr := newRBACManagerWithClaims(t, yaml, map[string]string{"org": orgReadClaimHeader})
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		orgReadTenantIn:  {orgReadMemberOrg},
 		orgReadTenantOut: {orgReadOutsiderOrg},
 	}})}

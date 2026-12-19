@@ -36,7 +36,7 @@ func (r *recordingObserver) RecordReload(component string, ok bool) {
 }
 
 // newWiringManagers builds main's config manager list (configManagers) with the
-// same constructors main uses (not a path-less configwatcher.NewForTest
+// same constructors main uses (not a path-less configwatcher.NewStatic
 // snapshot, whose label is the caller's choice), against an empty conf.d and an
 // empty state store.
 func newWiringManagers(t *testing.T) []configManager {
@@ -118,7 +118,7 @@ func TestWireConfigReloadObserver_HealthyManagersReadOne(t *testing.T) {
 // under internal/ must be exactly the labels of the managers configManagers
 // returns.
 //
-// configwatcher.NewForTest is not a construction site here: it is path-less
+// configwatcher.NewStatic is not a construction site here: it is path-less
 // (WatchLoop and Reload are no-ops), and its one production caller,
 // rbac.NewCandidate, builds a dry-run snapshot that never reloads.
 func TestConfigManagers_CoverEveryWatcherLabel(t *testing.T) {

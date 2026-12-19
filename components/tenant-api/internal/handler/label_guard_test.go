@@ -98,7 +98,7 @@ func lgRBACManager(t *testing.T) (*rbac.Manager, *tenantorg.Manager, map[string]
 	t.Helper()
 	claims := map[string]string{"org": lgOrgHeader}
 	mgr := newRBACManagerWithClaims(t, lgRBAC, claims)
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		lgTenant: {lgOrg}, lgProfiled: {lgOrg}, lgNewTenant: {lgOrg},
 	}})}
 	return mgr, orgs, claims

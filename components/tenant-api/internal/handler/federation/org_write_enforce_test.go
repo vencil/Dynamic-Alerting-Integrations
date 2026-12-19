@@ -60,7 +60,7 @@ func newFedOrgEnforceRBACFrom(t *testing.T, rbacYAML string) *rbac.Manager {
 }
 
 func newFedOrgTenantOrg() *tenantorg.Manager {
-	return &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	return &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		fedOrgTenant: {fedOrgMember},
 	}})}
 }

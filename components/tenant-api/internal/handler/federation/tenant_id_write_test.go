@@ -33,7 +33,7 @@ func TestPutTenantFederation_InvalidTenantID(t *testing.T) {
 				State:     newDirState(t, configDir),
 				Writer:    newTestWriter(configDir),
 				RBAC:      newRBACManager(t, platformAdminRBAC),
-				FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+				FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 					Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 				})},
 			}

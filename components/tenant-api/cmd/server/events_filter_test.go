@@ -34,7 +34,7 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"tenant-ev-in":  {"ORG-ALPHA"},
 		"tenant-ev-out": {"ORG-BETA"},
 	}})}

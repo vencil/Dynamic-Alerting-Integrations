@@ -31,5 +31,5 @@ func ParseCandidateConfig(data []byte, declaredClaimKeys map[string]string) (*RB
 // scope axis is enforced and an empty rule set denies everything (ADR-027 §7),
 // so the same bytes evaluate the same way in any deployment.
 func NewCandidate(cfg *RBACConfig) *Manager {
-	return &Manager{Watcher: configwatcher.NewForTest("rbac-candidate", cfg)}
+	return &Manager{Watcher: configwatcher.NewStatic("rbac-candidate", cfg)}
 }

@@ -152,7 +152,7 @@ func TestFederationStateWrites_IgnoreTheGitTree(t *testing.T) {
 					ConfigDir: dir,
 					Writer:    gitopstest.NewWriter(dir, ""),
 					State:     newDirState(t, t.TempDir()),
-					FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+					FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 						Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 					})},
 					RBAC: newRBACManager(t, scopedAdminRBAC),

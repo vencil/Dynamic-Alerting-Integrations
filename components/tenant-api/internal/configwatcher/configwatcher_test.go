@@ -154,10 +154,10 @@ func TestOverride_StoresValueAndClearsHash(t *testing.T) {
 	}
 }
 
-func TestNewForTest_NoIO(t *testing.T) {
+func TestNewStatic_NoIO(t *testing.T) {
 	t.Parallel()
 	cfg := &testConfig{Items: map[string]string{"a": "1"}}
-	w := NewForTest("test", cfg)
+	w := NewStatic("test", cfg)
 
 	// Get returns the supplied config.
 	if got := w.Get().Items["a"]; got != "1" {

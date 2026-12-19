@@ -503,20 +503,17 @@ func (w *Watcher[T]) Override(cfg *T) {
 	w.store(cfg, "")
 }
 
-// NewForTest constructs a Watcher pre-populated with `cfg`. No file
-// path is configured, so WatchLoop is a no-op, Reload is a no-op
-// (just clears the hash), and Get returns cfg directly. Intended
-// for unit tests that exercise permission / lookup logic against
-// an in-memory config without disk I/O.
+// NewStatic constructs a Watcher that serves cfg and never reloads. No
+// source is configured, so WatchLoop is a no-op, Reload is a no-op (it only
+// clears the dedup hash), and Get returns cfg until an Override.
 //
-// NOTE: rbac.NewCandidate is a PRODUCTION caller (the P7 dry-run builds an
-// in-memory candidate snapshot this way — no path, no watch, unanchored is
-// exactly what a candidate wants). Renaming or test-gating this must not
-// silently break that path; see internal/rbac/candidate.go.
+// Production uses it for rbac.NewCandidate: a dry-run snapshot of a candidate
+// _rbac.yaml, judged in memory and never watched. Tests use it to exercise
+// permission and lookup logic against an in-memory config without disk I/O.
 //
 // Caller is responsible for keeping `cfg` alive for the lifetime
 // of the returned Watcher; the snapshot is stored by pointer.
-func NewForTest[T any](label string, cfg *T) *Watcher[T] {
+func NewStatic[T any](label string, cfg *T) *Watcher[T] {
 	w := &Watcher[T]{
 		path:  "",
 		label: label,

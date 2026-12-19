@@ -127,7 +127,7 @@ func newOrgEnfFixture(t *testing.T, files map[string]string) *orgEnfFixture {
 	f.rbacMgr = newRBACManagerWithClaims(t, orgEnfRBACYAML,
 		map[string]string{"org": orgEnfClaimHeader})
 
-	f.tenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	f.tenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		orgEnfTenantIn:  {orgEnfMemberOrg},
 		orgEnfTenantOut: {orgEnfOutsiderOrg},
 	}})}
