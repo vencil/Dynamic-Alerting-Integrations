@@ -11,7 +11,7 @@ purpose: |
   are placeholders, not the tenant's metadata.
 
   Memoised: a card re-renders only when its own props change. Hover and
-  keyboard focus are CSS (TenantGrid's <style>), not props.
+  keyboard focus are CSS (TenantGrid.css), not props.
 
   Props: name, data, isSelected, pendingPR (PRInfo | null), modeColors,
   onToggleSelect(name) — one function for every card.

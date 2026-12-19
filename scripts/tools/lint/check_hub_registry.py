@@ -20,7 +20,8 @@ What it checks
    ``tags`` is ``{en: [...], zh: [...]}`` with the same number of non-empty
    tags in each language.
 3. Every tool's ``icon`` is a key of ``icons``, and every ``icons`` key has
-   a ``.card-icon.<key>`` style in the Hub.
+   a ``.card-icon.<key>`` style in the Hub (the stylesheets it links from
+   ``tools/portal/src/pages``, i.e. ``hub.css``; #4984).
 4. ``journey_phase`` is one the Hub has a section for (``internal`` tools are
    kept out of the public Hub, so they need none).
 5. ``roles``: each has ``role`` (not ``all``: ``?role=all`` is the Hub's
@@ -54,6 +55,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_portal_pages import PortalPagesError, page_styles  # noqa: E402  (#4984)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTRY = REPO_ROOT / "docs" / "assets" / "tool-registry.yaml"
@@ -233,7 +235,15 @@ def main() -> int:
             return EXIT_CALLER_ERROR
     with REGISTRY.open(encoding="utf-8") as f:
         registry = strict_safe_load(f)
-    issues = check(registry, HUB_HTML.read_text(encoding="utf-8"))
+    try:
+        # The Hub's styles are in the stylesheets it links (hub.css), not in
+        # its markup: read both, so `.card-icon.<key>` is found where it is.
+        hub = HUB_HTML.read_text(encoding="utf-8") + "".join(
+            "\n" + s.read_text(encoding="utf-8") for s in page_styles(HUB_HTML, REPO_ROOT))
+    except PortalPagesError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+    issues = check(registry, hub)
 
     if not issues:
         print("OK: tool-registry.yaml gives the Hub complete, public entries.")
