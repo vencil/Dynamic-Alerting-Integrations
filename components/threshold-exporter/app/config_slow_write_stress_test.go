@@ -183,9 +183,12 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	// hashes now can catch a reload still in flight. Wait, bounded, until
 	// every counted fire has recorded its reload sample; invariant (2)
 	// below still judges what that reload produced.
-	waitFor(t, settleTimeout, func() bool {
+	if !waitFor(t, settleTimeout, func() bool {
 		return histogramSampleCount(t, fresh.ReloadDuration)-baseReload >= fireCount
-	})
+	}) {
+		t.Fatalf("reload samples never caught up with fires within %v: reloads=%d < fires=%d",
+			settleTimeout, histogramSampleCount(t, fresh.ReloadDuration)-baseReload, fireCount)
+	}
 
 	// (3) Fire-count observability — informational only.
 	t.Logf("debounce fires after quiescence: %d "+

@@ -476,10 +476,13 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	// diffAndReload slower than the quiescence window leaves our own
 	// reload sample unrecorded, and reading it now gives deltaReload=0.
 	// So wait, bounded, until every fire we counted has
-	// recorded its reload; invariant 2 below still judges the result.
-	waitFor(t, 5*time.Second, func() bool {
+	// recorded its reload, and fail here, naming the gap, if they never do.
+	if !waitFor(t, 5*time.Second, func() bool {
 		return histogramSampleCount(t, fresh.ReloadDuration)-baseReload >= deltaFire
-	})
+	}) {
+		t.Fatalf("reload samples never caught up with fires within 5s: deltaReload=%d < deltaFire=%d",
+			histogramSampleCount(t, fresh.ReloadDuration)-baseReload, deltaFire)
+	}
 	deltaReload := histogramSampleCount(t, fresh.ReloadDuration) - baseReload
 	deltaBatchCount := histogramSampleCount(t, fresh.DebounceBatch) - baseBatchCount
 
