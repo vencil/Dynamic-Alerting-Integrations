@@ -107,7 +107,7 @@ What is deliberately NOT modelled (under-detection, the safe direction):
     partial (`pkg/config/x`) — whose basename does not clear the bare-name
     bounds three lines down. Since #1452 the basename is asked when the whole
     token resolves to nothing, so `../check_pint.py` is caught; `./__init__.py`
-    (under `_MIN_BARE_NAME`), `./.claudeignore` (no separator) and
+    (under `_MIN_BARE_NAME`), `./.trufflehogignore` (no separator) and
     `./_defaults.yaml` (not repo-unique) are not. ⚠️ Measured, because the first
     wording of this bullet named only non-uniqueness and used `./utils.py` as
     its example — and `utils.py` names no file in this repo at all, so it was
@@ -341,7 +341,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Longest extension worth treating as one. What the cap EXCLUDES is measured
 # rather than guessed: the tails longer than it are the dotfile family
 # (`gitattributes`, `trufflehogignore`, `dockerignore`, `doclinkignore`,
-# `claudeignore`, `helmignore`, `gitignore`, `nojekyll`, `gitkeep`, `example`),
+# `helmignore`, `gitignore`, `nojekyll`, `gitkeep`, `example`),
 # and every one of them is a REAL extension — not the dotted version fragment an
 # earlier wording claimed. Nothing is lost: a path the extension pattern cannot
 # fullmatch is exactly what `_extensionless_token` takes, so those files are

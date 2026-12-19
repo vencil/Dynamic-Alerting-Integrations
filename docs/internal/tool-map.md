@@ -261,7 +261,6 @@ lang: zh
 | `trufflehog_to_sarif.py` | convert trufflehog JSON findings to SARIF 2.1.0 |
 | `validate_docs_versions.py` | 文件版號與計數一致性檢查 |
 | `validate_mermaid.py` | Mermaid 圖渲染驗證 |
-| `validate_planning_session_row.py` | Detect bloated §12.1 Session Ledger rows in versioned planning docs. |
 
 ## 共用函式庫
 
@@ -308,7 +307,6 @@ lang: zh
 - `scripts/tools/_lib_validation.py`：Validation and parsing helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_versions.py`：Version SSOT readers for the dx doc-generation tools.
 - `scripts/tools/_lib_write_check.py`：a writer's check of the tree it writes into (#3206).
-- `scripts/tools/_lib_yaml.py`：CRD YAML serialization helper for operator tooling.
 - `scripts/tools/_lib_yaml_strict.py`：Strict YAML reading: a duplicate mapping key is an error (#2123).
 - `scripts/tools/ops/_federation_revocation_reconciler.py`：Federation revocation reconciler — ADR-028 §偵測主體 detective control (#924).
 - `scripts/tools/ops/_grar_merge.py`：Routing-config merging + tenant substitution + receiver building.

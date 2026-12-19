@@ -18,10 +18,9 @@ stop someone with direct `kubectl`/`helm --set` cluster access — that is
 a RBAC / GitOps-only-write-boundary concern, documented in
 docs/internal/platform-log-aggregation-runbook.md §7.5.
 
-The policy is mirrored as illustrative rego in
-policies/examples/log-egress.rego (the seam for a future OPA Gatekeeper
-runtime control — see runbook §7.5); THIS Python lint is the live gate,
-consistent with the repo's other check_*.py gates.
+THIS Python lint is the live gate, consistent with the repo's other
+check_*.py gates; a runtime control (e.g. OPA Gatekeeper) is out of scope —
+see runbook §7.5.
 
 Data flow (per the multi-document YAML caveat):
   helm template <chart> [-f values]

@@ -136,7 +136,7 @@ STDOUT_PATH = "-"
 #: (``tests/shared/test_output_path_write_failure.py``): the population of
 #: "tools that name an output flag at a writer", and "which entry did this
 #: write come from" under the run-time write audit. A function added here or
-#: in ``_lib_yaml`` / ``_lib_atomic_write`` that takes ``flag=`` and is not
+#: in ``_lib_io`` / ``_lib_atomic_write`` that takes ``flag=`` and is not
 #: named below turns that file's ``test_the_entry_point_list_is_complete`` red.
 OUTPUT_ENTRY_POINTS: dict[str, tuple[str, ...]] = {
     # A path the operator named on a flag: opened by the kernel, in place.
@@ -159,7 +159,7 @@ OUTPUT_ENTRY_POINTS: dict[str, tuple[str, ...]] = {
                         # #3798: the refusal of a file this run already wrote.
                         "_lib_output._refuse_written_twice"),
     # Call one of the above with the caller's ``flag``.
-    "wrapper": ("_lib_io.write_onboard_hints", "_lib_yaml.write_yaml_crd"),
+    "wrapper": ("_lib_io.write_onboard_hints", "_lib_io.write_yaml_crd"),
 }
 
 

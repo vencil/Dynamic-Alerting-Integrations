@@ -56,7 +56,7 @@ from _lib_io import OutputWriteError, ensure_dir  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule packs as Prometheus reads them)
 import _lib_metric_sources  # noqa: E402  (#1595 D1b: which platform rules operator mode can run)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_yaml import write_yaml_crd  # noqa: E402
+from _lib_io import write_yaml_crd  # noqa: E402
 from _lib_constants import OPERATOR_ROUTING_REMEDY_EN, OPERATOR_ROUTING_REMEDY_ZH  # noqa: E402  (#3572)
 from _lib_paths import supplied  # noqa: E402  (#3392)
 import _lib_input  # noqa: E402  (#3462: what --rule-packs-dir selects)
