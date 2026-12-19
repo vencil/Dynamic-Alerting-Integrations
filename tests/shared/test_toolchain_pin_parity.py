@@ -267,6 +267,54 @@ def test_every_python_image_is_the_version_file() -> None:
         f"python image tags must start with .python-version {want!r}:\n  " + "\n  ".join(bad))
 
 
+# Python images whose interpreter is NOT .python-version, by design, with the
+# minor they carry (#5021 B10). A distroless image has no `python:<ver>` tag to
+# read — its Python is whatever the Debian release ships (debian13 → 3.13) and
+# the tag is a variant (`nonroot`) — so the walker above cannot see it, and
+# "the repo pins 3.14.10" silently excluded one shipped workload running 3.13.
+# Each entry is therefore a declared FLOOR: code that runs in that image must
+# stay 3.13-compatible, whatever .python-version moves to.
+# ⚠️ The version is declared, not measured (no docker here): moving the image
+# to another Debian release means editing this entry, which this test forces
+# by refusing an image name it does not list.
+DISTROLESS_PYTHON_FLOORS = {
+    "gcr.io/distroless/python3-debian13": "3.13",
+}
+# Charts whose appVersion is the Python inside such an image.
+_DISTROLESS_APP_VERSION_CHARTS = {"chargeback-aggregator": "gcr.io/distroless/python3-debian13"}
+
+_DISTROLESS_PY_RE = re.compile(r"gcr\.io/distroless/python3[A-Za-z0-9._-]*")
+
+
+def test_every_distroless_python_image_declares_its_python() -> None:
+    want = _python_version()
+    found: dict[str, list[str]] = {}
+    for path in repo_files("Dockerfile", ".yaml", ".yml"):
+        rel = path.relative_to(_REPO).as_posix()
+        for name in _DISTROLESS_PY_RE.findall(path.read_text(encoding="utf-8")):
+            found.setdefault(name, []).append(rel)
+    assert found, "no distroless python image found — the walker lost its sites"
+    undeclared = {n: f for n, f in found.items() if n not in DISTROLESS_PYTHON_FLOORS}
+    assert not undeclared, (
+        "distroless python image(s) with no declared Python — add each to "
+        f"DISTROLESS_PYTHON_FLOORS with the minor it ships: {undeclared}")
+    dead = sorted(set(DISTROLESS_PYTHON_FLOORS) - set(found))
+    assert not dead, f"DISTROLESS_PYTHON_FLOORS lists images nothing uses: {dead}"
+    repo_minor = tuple(int(x) for x in want.split(".")[:2])
+    for name, floor in DISTROLESS_PYTHON_FLOORS.items():
+        assert re.fullmatch(r"3\.\d+", floor), f"{name}: floor {floor!r} is not `3.N`"
+        assert tuple(int(x) for x in floor.split(".")) <= repo_minor, (
+            f"{name}: declared Python {floor} is newer than .python-version {want}")
+    for chart, image in _DISTROLESS_APP_VERSION_CHARTS.items():
+        doc = _load(_REPO / "helm" / chart / "Chart.yaml")
+        assert str(doc.get("appVersion")) == DISTROLESS_PYTHON_FLOORS[image], (
+            f"helm/{chart}/Chart.yaml appVersion {doc.get('appVersion')!r} != the "
+            f"Python declared for {image} ({DISTROLESS_PYTHON_FLOORS[image]})")
+        values = _load(_REPO / "helm" / chart / "values.yaml")
+        assert (values.get("image") or {}).get("repository") == image, (
+            f"helm/{chart}/values.yaml image.repository is not {image}")
+
+
 _PIP_PIN_RE = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)==([^\s\\&;]+)")
 
 
@@ -808,6 +856,25 @@ def test_a_package_pinned_in_one_hook_is_pinned_in_every_hook() -> None:
              for name, ver in deps.items() if name in pinned and not ver]
     assert not loose, ("hook deps pinned elsewhere but unpinned here:\n  "
                        + "\n  ".join(loose))
+
+
+def test_a_package_ci_constraints_pins_is_pinned_in_every_hook() -> None:
+    """#5021 B7: the two checks above only see deps written with `==`, so a
+    package no hook happened to pin (`pyyaml` in 69 hooks) floated to the
+    newest release in every hook env while CI's pytest of the same lint ran
+    the ci-constraints version — and both checks stayed green. ci-constraints
+    is the SSOT: a hook dep it pins must carry `==` (the version itself is
+    then held by `test_precommit_hook_dependency_pins_match_ci_constraints`).
+    ⚠️ YAML cannot merge sequences, so there is no anchor to share: a bump
+    edits every hook line, and this test names any it misses."""
+    pins = _constraint_pins()
+    hooks = _hook_deps()
+    seen = [name for _, deps in hooks for name in deps if name in pins]
+    assert seen, "no additional_dependencies shared with ci-constraints found"
+    loose = [f"{hid}: {name} (ci-constraints: {pins[name]})" for hid, deps in hooks
+             for name, ver in deps.items() if name in pins and not ver]
+    assert not loose, ("hook deps that requirements/ci-constraints.txt pins but "
+                       "the hook leaves unpinned:\n  " + "\n  ".join(loose))
 
 
 @pytest.mark.parametrize("path", [_DEVCONTAINER, _INSTALL_TRIVY, _MAKEFILE, _IAC_HELM,

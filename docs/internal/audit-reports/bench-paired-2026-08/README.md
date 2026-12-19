@@ -3,6 +3,7 @@
 > [ADR-032](../../../adr/032-paired-interleaved-bench-measurement.md) 第一段（量測管線）上線後的頭六夜。
 > 主要消費者是 [#1439](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1439)（TRK-359）**第二段**的門檻決策與驗收 harness，
 > 以及 [#1497](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1497)（單一 benchmark 雙峰）。
+> ADR-032 §待決 6 的逐夜原始觀測是另一份：[`bench-paired-observation-2026-08/`](../bench-paired-observation-2026-08/README.md)（單位與用途不同，不可混用）。
 
 ## 為什麼這份資料要進 repo
 

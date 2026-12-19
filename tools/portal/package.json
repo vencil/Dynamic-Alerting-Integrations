@@ -8,8 +8,7 @@
     "build": "node build.mjs",
     "build:watch": "node build.mjs --watch",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "test:ui": "vitest --ui"
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@eslint-community/eslint-plugin-eslint-comments": "^4.8.1",

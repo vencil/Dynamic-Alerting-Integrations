@@ -175,7 +175,6 @@ EXEMPTIONS = {
     "docs/x/examples/a.yaml": None,
     "docs/fixtures/a.yaml": None,
     "k8s/crd/examples/example-thresholdconfig.yaml": None,
-    "policies/examples/naming.rego": None,
     "helm/threshold-exporter/values.yaml": None,
     "helm/tenant-api/ci/values.yaml": None,
     "tools/portal/src/interactive/tools/x.jsx": None,
