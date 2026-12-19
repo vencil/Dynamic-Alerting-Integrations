@@ -1,11 +1,15 @@
 package confd
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 	"github.com/vencil/threshold-exporter/pkg/parsetree"
+	"gopkg.in/yaml.v3"
 )
 
 // ⛔ ONE VERDICT ON WHICH conf.d BYTES CAN BE READ, ALSO IN tenant-api'S OWN
@@ -17,7 +21,8 @@ import (
 // whole-file write replaces (the end-of-life guard's baseline), and its own
 // management files — `_tenant_orgs.yaml`, the RBAC file, the groups and views
 // records and the legacy AccountID registry the state store imports. Each of
-// those calls Judge before its first decode, so it refuses exactly the bytes
+// those calls Judge before its first decode (the management files through
+// DecodeDoc), so it refuses exactly the bytes
 // parse-tree refuses (`da-guard parse-tree`, which the route generator reads),
 // with the same parsetree.Kind, and decodes only bytes parse-tree reads.
 //
@@ -37,6 +42,27 @@ import (
 func Judge(data []byte) error {
 	if bad := parsetree.Judge(data); bad != nil {
 		return &cfg.UnreadableFileError{Kind: bad.Kind, Message: bad.Message()}
+	}
+	return nil
+}
+
+// DecodeDoc is the verdict-then-decode every management-file parser runs:
+// Judge first, and only bytes it reads are decoded into out. knownFields
+// selects the strict decode (yaml.Decoder.KnownFields: an unknown key is an
+// error); otherwise it is yaml.Unmarshal. An empty or comment-only document
+// decodes to nothing and returns nil, leaving out as it was, in both modes.
+// The errors are Judge's and yaml.v3's own, unwrapped.
+func DecodeDoc(data []byte, out any, knownFields bool) error {
+	if err := Judge(data); err != nil {
+		return err
+	}
+	if !knownFields {
+		return yaml.Unmarshal(data, out)
+	}
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(out); err != nil && !errors.Is(err, io.EOF) {
+		return err
 	}
 	return nil
 }

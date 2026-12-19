@@ -28,10 +28,7 @@
 package rbac
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
-	"io"
 	"iter"
 	"log/slog"
 	"slices"
@@ -229,16 +226,8 @@ func emptyConfig() *RBACConfig { return &RBACConfig{} }
 // conf.d: tenant-api is its one reader (ADR-036 §12), and a second rule for
 // the same file depending on its path would be two loaders.
 func parseConfig(data []byte, declaredClaimKeys map[string]string) (*RBACConfig, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var cfg RBACConfig
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil {
-		if errors.Is(err, io.EOF) {
-			return &RBACConfig{}, nil
-		}
+	if err := confd.DecodeDoc(data, &cfg, true); err != nil {
 		return nil, err
 	}
 	// A present-but-null `match:` decodes to a nil *MatchBlock — structurally

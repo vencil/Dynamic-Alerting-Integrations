@@ -31,16 +31,13 @@
 package tenantorg
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/configwatcher"
-	"gopkg.in/yaml.v3"
 )
 
 // Config is the parsed _tenant_orgs.yaml structure: tenant ID → org list.
@@ -109,16 +106,8 @@ func emptyConfig() *Config {
 // mapping. yaml.v3 alone reads the first document and ignores the rest, so a
 // mapping split over two documents silently lost every org of the second.
 func parseConfig(data []byte) (*Config, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var cfg Config
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil {
-		if errors.Is(err, io.EOF) {
-			return emptyConfig(), nil
-		}
+	if err := confd.DecodeDoc(data, &cfg, true); err != nil {
 		return nil, err
 	}
 	if cfg.TenantOrgs == nil {

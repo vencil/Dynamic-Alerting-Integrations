@@ -134,11 +134,8 @@ func MarshalConfig(cfg *ViewsConfig) ([]byte, error) {
 // here (the watcher keeps its last good snapshot; a write refuses to rebuild
 // the record from it), never the empty config.
 func ParseConfig(data []byte) (*ViewsConfig, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var cfg ViewsConfig
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	if err := confd.DecodeDoc(data, &cfg, false); err != nil {
 		return nil, err
 	}
 	if cfg.Views == nil {
