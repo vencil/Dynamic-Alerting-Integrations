@@ -107,7 +107,7 @@ charset-normalizer==3.5.2
 click==8.5.0
 distlib==0.4.4
 execnet==2.1.2
-filelock==4.2.8
+filelock==4.3.0
 identify==2.6.20
 idna==3.20
 iniconfig==2.3.1

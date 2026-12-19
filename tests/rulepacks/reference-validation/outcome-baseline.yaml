@@ -335,6 +335,12 @@ libraries:
     - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: false, alerts: {}, status: fn, fn_reason: no_fire}
     - {fault_class: checkpoint-incomplete-stall, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 1, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 630, runs: 1, longest: 3360}}, status: hit}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 1, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 630, runs: 1, longest: 3360}}, status: hit}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 1, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 630, runs: 1, longest: 3360}}, status: hit}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 1, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 630, runs: 1, longest: 3360}}, status: hit}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 1, variant: noise, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 630, runs: 1, longest: 3360}}, status: hit}
+    - {fault_class: checkpoint-incomplete-stall, occurrence: 1, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
     - {fault_class: enqueue-lock-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
     - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
     - {fault_class: enqueue-lock-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {OracleHighWaitTime: {first: 720, runs: 1, longest: 1740}}, status: hit}
@@ -392,7 +398,7 @@ known_false_negatives:
   reason: '簽章描述沒有設定 PGA_AGGREGATE_LIMIT，所以沒有分母 companion：OracleHighPGAUsage 是佔上限的比例（#1320），沒有上限就無從比，對這類故障不會響。簽章寫明上限、或 #4044 為沒有上限的資料庫加訊號時重審。'
 - library: oracle-reference.yaml
   fault_class: checkpoint-incomplete-stall
-  reason: '每 4 分鐘卡 1 分鐘：active session 每次都湧到約 380，但每段只維持 1 分鐘，OracleHighActiveSessions 的 for: 5m 在每次排空時重置，五個變體都不響。出貨規則（warning 與 critical 皆 for: 5m）同樣會被重置。同一故障在 oracledb_wait_time_seconds_total（Configuration 類）上的 5m 速率可能仍偏高，但本簽章只注入 active session，那條路徑未量。要不要改出貨規則（例如 keep_firing_for 或改看視窗內最大值）另案決定（#4875）。'
+  reason: '第 8 條（active session 面）每 4 分鐘卡 1 分鐘：session 每次都湧到約 380，但每段只維持 1 分鐘，OracleHighActiveSessions 的 for: 5m 在每次排空時重置，五個變體都不響；出貨規則（warning 與 critical 皆 for: 5m）同樣會被重置。同一故障由 wait time 路徑涵蓋：第 9 條（oracledb_wait_time_seconds_total，Configuration 類）五個變體都由 OracleHighWaitTime 接住、一段響到底，所以不改出貨規則（#4899）。第 9 條漏接時重審。'
 - library: oracle-reference.yaml
   fault_class: pga-bloat-exporter-starved
   reason: '簽章描述沒有設定 PGA_AGGREGATE_LIMIT，所以沒有分母 companion：OracleHighPGAUsage 是佔上限的比例（#1320），沒有上限就無從比，對這類故障不會響。簽章寫明上限、或 #4044 為沒有上限的資料庫加訊號時重審。'
