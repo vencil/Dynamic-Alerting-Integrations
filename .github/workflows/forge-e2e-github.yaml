@@ -70,7 +70,12 @@ jobs:
   github-e2e:
     name: GitHub real-forge E2E
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 20 -> 30 (#4999): the scenario step's `go test -timeout 20m` equalled the
+    # job cap, so with checkout, setup-go and the janitor in front of it the
+    # runner killed the job before the test binary could report which test
+    # hung. The cap must stay above every inner -timeout
+    # (tests/ops/test_workflow_job_timeouts.py).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       # BEGIN GENERATED path-trace-env job=github-e2e

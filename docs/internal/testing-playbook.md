@@ -248,6 +248,12 @@ echo "$1" | python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.s
 
 CI workflow 與 build script 的工具清單容易 drift。用守衛測試自動偵測。`bump_docs.py` 的 rules 應涵蓋所有帶版號的檔案。
 
+### CI job 逾時上限
+
+每個 workflow job 都要有 job 層級的 `timeout-minutes`，值是正整數字面值（不是 `${{ }}`）；沒設就沿用 GitHub 預設的 6 小時，卡住的 job 會佔住 runner 與 required check 一整天（[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。reusable workflow 呼叫（job 層級 `uses:`）例外。job 內的預算與內層逾時（`BUDGET_MIN`、`BUDGET_S`、Go 的 `-timeout`、`ci_flake_retry.py --timeout`）必須**小於**該 job 的上限，好讓內層機制先講話（成本閘門自己的訊息、Go 測試的 goroutine dump），而不是 runner 直接砍掉。兩條都由 `tests/ops/test_workflow_job_timeouts.py` 離線檢查。
+
+上限該多少不在 repo 裡存快照：`make workflow-timeouts` 依 Actions 最近成功 run 算每個 job 的 p95／最大值，與公式值（只定義在 `scripts/tools/dx/workflow_timeouts.py`）並列，標出 `TOO_TIGHT`（低於公式或低於歷史最長）與 `NO_SAMPLES`。它只報告；刻意偏離公式的上限（綁內層預算的、release 一族）一律**高於**公式並在 workflow 裡就地寫理由。公式是全部 job 的下限，報告出現 `TOO_TIGHT` 就代表有上限漂移到下限之下（或耗時變長），該調。
+
 ### 文件計數驗證
 
 CHANGELOG / CLAUDE.md 的測試計數必須在 `pytest -v` 執行後才寫入。先跑 pytest → 逐 class 加總交叉驗證 → 再更新文件。
@@ -1475,7 +1481,7 @@ esbuild 的 dep graph 強制 import-target 在 importer 之前 evaluate；這是
 - `html` 仍然產生 artifact 給深度 trace 看
 - 兩個 reporter 互補，沒有 trade-off
 
-`timeout-minutes` 是 cap，不是設計目標。smoke suite 在 workers=4 + threaded server 下 1.5 min 跑完；CI cap 設 10 min 已經有 6× headroom。**不要再用「bump timeout」當第一反應**——先看是不是 server bottleneck（`python -m http.server` 是單執行緒）或 module-load race。
+`timeout-minutes` 是 cap，不是設計目標。smoke suite 在 workers=4 + threaded server 下 1.5 min 跑完，CI cap 遠高於此（實際耗時與上限見 `make workflow-timeouts`）。**不要再用「bump timeout」當第一反應**——先看是不是 server bottleneck（`python -m http.server` 是單執行緒）或 module-load race。
 
 ### 適用範圍
 

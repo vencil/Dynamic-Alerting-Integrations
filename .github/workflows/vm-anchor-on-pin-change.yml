@@ -52,7 +52,9 @@ jobs:
       # The runner image has go, so conftest would build; these tests read
       # no Go binary (tests/lint/test_workflow_pytest_declares_go_binaries.py).
       VIBE_TEST_GO_BINARIES: skip
-    timeout-minutes: 15   # cheap always-run gate — a hang in gh pr diff / docker pull /
+    # 15 -> 20: raised to the formula floor (p95 0.1 min, n=30,
+    # 2026-12-19); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 20   # cheap always-run gate — a hang in gh pr diff / docker pull /
                           # health-check must fail fast, not burn the 6h default (CodeRabbit #959)
     steps:
       - name: Scope — did this PR change the VM engine pin / anchor?

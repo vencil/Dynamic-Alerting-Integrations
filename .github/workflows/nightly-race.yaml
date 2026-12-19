@@ -81,6 +81,9 @@ jobs:
   plan:
     name: plan race shards
     runs-on: ubuntu-24.04
+    # p95 0.5 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read # list earlier runs of this workflow and download their timings artifacts
@@ -128,6 +131,11 @@ jobs:
     name: Race Detector (${{ matrix.module }} ${{ matrix.shard }}/${{ matrix.shards }})
     needs: [plan]
     runs-on: ubuntu-24.04
+    # Twice the go test -timeout=30m below, so the test binary's own timeout
+    # (which prints the stuck goroutines) fires before the runner kills the
+    # job (p95 21.4 min, n=240, 2026-12-19). The guard
+    # tests/ops/test_workflow_job_timeouts.py holds the inner < cap order.
+    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -269,6 +277,9 @@ jobs:
     # for any module and reports each as no-result.
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
+    # p95 1.3 min, n=60 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -375,6 +386,9 @@ jobs:
     # nightly-image-scan.yaml.
     if: always()
     runs-on: ubuntu-24.04
+    # p95 0.4 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     permissions:
       contents: read
       issues: write

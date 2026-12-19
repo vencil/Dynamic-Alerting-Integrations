@@ -136,6 +136,7 @@ lang: zh
 | `verify_diff.py` | diff-scoped Python test selector (rule mapping + fail-closed; testing-ROI W6-E MVP) |
 | `waveform_compile.py` | fault-waveform pack 驗證 / 回讀 / 物化編譯器（ADR-030 決策層驗證） |
 | `waveform_score.py` | temporal-match + episode 對帳 + catch-rate 報告器（ADR-030） |
+| `workflow_timeouts.py` | Compare each CI job's timeout-minutes with how long it really runs. |
 
 ## 文件 Lint / CI 工具
 

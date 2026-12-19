@@ -76,7 +76,9 @@ jobs:
     # Nominal run is a few minutes (the replay windows are SIMULATED time —
     # ≤1800 s at 30 s step is ~60 evals per rule, wall-clock seconds); the cap
     # covers docker pull + cold binary downloads.
-    timeout-minutes: 15
+    # 15 -> 20: raised to the formula floor (p95 0.8 min, n=30,
+    # 2026-12-19); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     steps:
       # persist-credentials: false — everything below is local (docker, pinned
       # downloads, pytest against localhost); the issue-on-failure step uses

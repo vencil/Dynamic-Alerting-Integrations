@@ -7,8 +7,8 @@ time, and a test may call them under a short subprocess timeout or under
 the generator's ``RLIMIT_DATA`` — so the build happens up front, never inside
 a test. On a CI runner with a cold Go build cache that costs minutes, which a
 job running only a handful of tests that never touch Go (Playwright's
-``E2E Spec Lint`` step, ``timeout-minutes: 5``) pays in full and times out
-on.
+``E2E Spec Lint`` step, under what was then a 5-minute cap) pays in full
+and times out on.
 
 Such a job sets ``VIBE_TEST_GO_BINARIES=skip``: nothing is built and no
 ``*_BINARY`` variable is set, so a test that does need one fails with the
