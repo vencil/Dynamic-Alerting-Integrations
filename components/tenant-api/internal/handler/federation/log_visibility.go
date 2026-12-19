@@ -114,7 +114,7 @@ func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 func PutTenantLogVisibility(d *handler.Deps) *handler.BodyRoute {
 	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, sel *logvis.Selection) {
 		tenantID := handler.PathID(r)
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
+		if !handler.TenantAdmin(d, r, tenantID) {
 			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its log visibility")
 			return

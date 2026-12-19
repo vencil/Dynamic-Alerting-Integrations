@@ -393,7 +393,7 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, subset *fedpolicy.Subset) {
 		tenantID := handler.PathID(r)
 		// Org-scope-aware (ADR-027 §7) — same bar as token issuance.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
+		if !handler.TenantAdmin(d, r, tenantID) {
 			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its federation subset")
 			return

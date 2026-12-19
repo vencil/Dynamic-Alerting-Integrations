@@ -302,6 +302,13 @@ func OrgAllowed(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager,
 	return rbacMgr.AllowedInOrg(p, tenantID, want, orgs, environment, domain)
 }
 
+// TenantAdmin reports whether r's caller holds admin on tenantID: OrgAllowed
+// with PermAdmin over d's RBAC, org map and write-scope metadata — the
+// federation endpoints' per-tenant bar.
+func TenantAdmin(d *Deps, r *http.Request, tenantID string) bool {
+	return OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, WriteScopeMeta(d))
+}
+
 // OrgAllowedRead is the READ/VISIBILITY-plane sibling of OrgAllowed (ADR-027 /
 // LD-6 P4c): it resolves the tenant's org list and routes through
 // rbac.AllowedInOrgRead, which records a scope denial on axis="org" (the same
