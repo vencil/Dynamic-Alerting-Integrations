@@ -38,7 +38,7 @@
           "type": "array",
           "minItems": 1,
           "title": "Permissions",
-          "description": "At least one of read / write / admin. An absent, null or empty list, or any other value, is a load error: a rule that grants nothing would still match the caller.",
+          "description": "At least one of read / write / admin. An absent, null or empty list, or any other value, is a load error: a rule that grants nothing would still match the caller. A null element inside the list is rejected here but dropped silently by the tenant-api loader.",
           "items": { "type": "string", "enum": ["read", "write", "admin"] }
         },
         "environments": {

@@ -21,7 +21,7 @@ func TestForgeE2E_GitLab_Forbidden403(t *testing.T) {
 	project := freshGitLabProject(t, s, "e2e-403-"+runID())
 
 	branch := uniqueBranch(e2eTenant("gl-403"))
-	s.createBranch(t, project, branch, "main")
+	s.createBranch(t, project, branch, cfg.targetBranch)
 
 	ro := cfg.roClientForProject(t, project)
 	if err := ro.ValidateToken(); err != nil {
