@@ -72,11 +72,16 @@ CORRECT_REPO = 'Dynamic-Alerting-Integrations'
 WRONG_REPO_URL = 'github.com/vencil/vibe-k8s-lab'
 CORRECT_REPO_URL = f'github.com/vencil/{CORRECT_REPO}'
 
-# File extensions to scan
+# File extensions to scan. '.go' and the Dockerfiles (SCAN_FILENAMES): the
+# old name once survived in tenant-api's error responses and image label
+# because neither was scanned (#5000).
 SCAN_EXTENSIONS = {
     '.md', '.yaml', '.yml', '.py', '.jsx', '.html', '.json',
-    '.toml', '.cfg', '.ini', '.sh', '.bash',
+    '.toml', '.cfg', '.ini', '.sh', '.bash', '.go',
 }
+
+# Whole file names to scan (no extension to go by)
+SCAN_FILENAMES = {'Dockerfile'}
 
 # Directories to skip
 SKIP_DIRS = {
@@ -170,14 +175,16 @@ def in_exemption_scope(rel):
     # a separator (#2024).
     parts = rel.split('/')
     return (parts[-1] not in SKIP_FILES
-            and os.path.splitext(parts[-1])[1].lower() in SCAN_EXTENSIONS
+            and (os.path.splitext(parts[-1])[1].lower() in SCAN_EXTENSIONS
+                 or parts[-1] in SCAN_FILENAMES)
             and not any(p in SKIP_DIRS for p in parts[:-1]))
 
 
 def iter_scan_targets(full_scan, base):
     """Yield (filepath, rel_path) tuples for files to scan.
 
-    Full-scan walks REPO_ROOT honoring SKIP_DIRS / SKIP_FILES / SCAN_EXTENSIONS.
+    Full-scan walks REPO_ROOT honoring SKIP_DIRS / SKIP_FILES / SCAN_EXTENSIONS /
+    SCAN_FILENAMES.
     Diff-only asks git for changed files in current diff vs base, then applies
     the same filters.
     """
