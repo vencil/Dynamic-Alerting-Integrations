@@ -968,11 +968,53 @@ def build_metadata(pack: dict, series_list: list[Series], seed: int, fanout: int
 
 # ── Readback rendering (SME sign-off) ────────────────────────────────
 
-def _sparkline(values: list[float], width: int = 64) -> str:
+SPARK_MAX_WIDTH = 240        # readback columns before a flap chart gives up separating excursions
+
+
+def _sparkline_width(sig: dict, n: int, width: int = 64) -> int | None:
+    """Columns needed so a flap signature's excursions stay apart, or None
+    when that would exceed SPARK_MAX_WIDTH (a line wrapped over many terminal
+    rows is no easier to count than a merged one; the caller then draws the
+    default width and says so).
+
+    A column that straddles two excursions draws them as one. Two excursions
+    are separated by ``period - high`` normal samples; that gap contains one
+    whole column whenever a column spans at most ``(gap + 1) // 2`` samples.
+    Non-flap shapes keep the default width."""
+    if sig.get("shape_class") != "flap" or n <= width:
+        return width
+    high, period = _flap_cycle_steps(sig)
+    max_span = max(1, (period - high + 1) // 2)
+    needed = max(width, -(-n // max_span))
+    return needed if needed <= SPARK_MAX_WIDTH else None
+
+
+def _excursion_count(values: list[float], normal: float) -> int:
+    """Number of contiguous runs away from ``normal``."""
+    return sum(1 for i, v in enumerate(values)
+               if v != normal and (i == 0 or values[i - 1] == normal))
+
+
+def _sparkline(values: list[float], width: int = 64,
+               normal: float | None = None) -> str:
+    """Render ``values`` as one block character per column.
+
+    When the series is longer than ``width``, each column covers a contiguous
+    slice and shows the sample in that slice farthest from ``normal`` (the
+    first sample when ``normal`` is None) — never one picked point: a 30 s
+    excursion is one sample, and point-picking aliases it in or out depending
+    on where the column happens to fall. Only the count and timing of
+    excursions is faithful: a column holding part of one is drawn whole, so
+    an excursion can look wider than it is (the flap cadence line says how
+    long each one lasts)."""
     if not values:
         return ""
-    if len(values) > width:
-        picked = [values[round(i * (len(values) - 1) / (width - 1))] for i in range(width)]
+    n = len(values)
+    if n > width:
+        ref = values[0] if normal is None else normal
+        picked = [max(values[i * n // width:(i + 1) * n // width],
+                      key=lambda v: abs(v - ref))
+                  for i in range(width)]
     else:
         picked = list(values)
     lo, hi = min(picked), max(picked)
@@ -1003,9 +1045,14 @@ def render_readback(pack: dict) -> str:
         else:
             dip_txt = "不會"
         fd = sig.get("flap_detail") if sig.get("shape_class") == "flap" else None
-        flap_lines = ([f"  時好時壞: 每 {fd['period']} 發作一次，每次維持 {fd['high_duration']}"
+        normal = float(sig["normal_level"])
+        width = _sparkline_width(sig, len(base_values))
+        flap_lines = ([f"  時好時壞: 每 {fd['period']} 發作一次，每次維持 {fd['high_duration']}，"
+                       f"故障期間共發作 {_excursion_count(base_values, normal)} 次"
                        "（每次發作在一個取樣內到達故障水位，不用惡化歷時）"]
                       if fd else [])
+        shape_note = ("" if width is not None else
+                      "（發作太密，圖寬有限，相鄰發作在圖上會黏在一起；次數以上面的發作行為準）")
         agent_txt = "仍持續回報" if sig.get("agent_keeps_reporting") else "會停止回報（資料中斷）"
         wake_txt = "是（must_detect）" if sig.get("must_detect") else "否"
         wobble = sig.get("typical_wobble")
@@ -1021,8 +1068,8 @@ def render_readback(pack: dict) -> str:
             f"  故障期間短暫掉回正常: {dip_txt}",
             f"  故障時監控代理: {agent_txt}",
             f"  半夜想被叫醒: {wake_txt}",
-            "  形狀（乾淨包絡，時間 →）:",
-            f"    {_sparkline(base_values)}",
+            f"  形狀（乾淨包絡，時間 →）:{shape_note}",
+            f"    {_sparkline(base_values, width or 64, normal)}",
             "",
         ])
     lines.extend([
