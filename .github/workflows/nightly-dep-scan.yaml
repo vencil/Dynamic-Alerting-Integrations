@@ -109,6 +109,9 @@ jobs:
     needs: [scan]
     if: always()
     runs-on: ubuntu-24.04
+    # No successful run in the window (2026-12-19): the formula's suggestion for
+    # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions:
       contents: read
       issues: write
