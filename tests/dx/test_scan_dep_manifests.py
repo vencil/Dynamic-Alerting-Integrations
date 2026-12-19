@@ -14,6 +14,7 @@ import pytest
 
 import release_publish as rp
 import scan_dep_manifests as sdm
+from _platform_fs import symlink_or_skip
 from _tree import REPO_ROOT, repo_files
 
 #: File names that declare third-party dependencies, in any ecosystem the repo
@@ -300,7 +301,7 @@ def test_the_summary_reads_only_what_scan_json_lists(tmp_path):
     import os  # noqa: PLC0415
     import subprocess  # noqa: PLC0415
     run = next(s["run"] for s in _workflow_steps() if s.get("name") == "Summarize")
-    (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts")
+    symlink_or_skip(REPO_ROOT / "scripts", tmp_path / "scripts")
     scan = tmp_path / "dep-scan"
     scan.mkdir()
     report = {"ArtifactType": "filesystem", "Results": [{"Target": "go.mod", "Type": "gomod"}]}
@@ -310,7 +311,10 @@ def test_the_summary_reads_only_what_scan_json_lists(tmp_path):
     (scan / "scan.json").write_text(json.dumps({"manifests": [
         {"name": "shipped-go-da-read"}, {"name": "toolchain-go-pss"}]}), encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
-    proc = subprocess.run(["bash", "-c", run], cwd=tmp_path, env=env, capture_output=True,
+    import shutil  # noqa: PLC0415
+    bash = shutil.which("bash")
+    assert bash, "bash is required to run the workflow step"
+    proc = subprocess.run([bash, "-c", run], cwd=tmp_path, env=env, capture_output=True,
                           text=True, encoding="utf-8", timeout=120)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert sorted(p.name for p in (tmp_path / "frags-dep").iterdir()) == [
