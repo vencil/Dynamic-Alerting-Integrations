@@ -23,6 +23,7 @@ SAST Rules:
 import os
 import sys
 import difflib
+import functools
 from pathlib import Path
 from typing import Dict, List, Tuple, Any
 
@@ -169,11 +170,18 @@ def get_rule_pack_name(yaml_file: str) -> str:
     return member if member is not None else Path(yaml_file).stem
 
 
+@functools.lru_cache(maxsize=1)
+def _pack_catalog() -> dict:
+    """rule-packs/pack-catalog.yaml, read once per run (both languages'
+    headings come from it)."""
+    return _lib_pack_catalog.load_pack_catalog()
+
+
 def pack_heading(rule_pack: str) -> str:
     """The section heading of *rule_pack*: its rule-packs/pack-catalog.yaml
     label (the one display name every surface shares) + " Rule Pack".
     A pack the catalog lacks is refused (ValueError), never shown by id."""
-    entry = _lib_pack_catalog.load_pack_catalog()["packs"].get(rule_pack)
+    entry = _pack_catalog()["packs"].get(rule_pack)
     if entry is None:
         raise ValueError(f"rule pack {rule_pack!r} is not in rule-packs/pack-catalog.yaml")
     return f"{entry['label']} Rule Pack"
