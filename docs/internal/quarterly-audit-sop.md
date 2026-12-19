@@ -43,7 +43,7 @@ report 寫到 `docs/internal/audit-reports/rules-drift-YYYY-MM.md`（atomic writ
 
 動到 always-on tier-1 context（AGENTS.md 不可協商項 / dev-rules Top 4 / skill 清單）後——尤其**為瘦身而壓縮**時——跑 recall test 驗死線沒被埋：
 
-1. 開**乾淨 subagent**（`Agent` general-purpose），只餵改後的 CLAUDE.md，要它窮舉所有 must-follow / ⛔ 規則（禁讀其他檔、禁腦補）。
+1. 開**乾淨 subagent**（`Agent` general-purpose），只餵改後的 AGENTS.md 與 CLAUDE.md（CLAUDE.md 的 `@AGENTS.md` 匯入只有 Claude Code 會展開，subagent 直接讀檔看不到，所以兩份都要給），要它窮舉所有 must-follow / ⛔ 規則（禁讀其他檔、禁腦補）。
 2. 比對 ground truth（AGENTS.md 每一條不可協商項 + dev-rules Top 4）：**critical 規則須 100% 被抽出**；漏任一條 = 壓過頭，回補 salience（獨立 bullet / ⛔ / bold）。
 3. subagent 標「模糊 / 半條」的多半是被 inline 的 advisory——可接受（**salience 分級**：critical 保持 atomic、advisory 可壓）。
 

@@ -1,6 +1,6 @@
 ---
 name: vibe-subagent-review
-description: IaC-aware 兩階段 review（code 走 spec→quality、IaC 走 blast-radius）加對抗式紀律。Use after a multi-file PR or agent implementation run before commit（尤其 Helm values / .gotmpl / Prometheus rules / VRL），或派 >15 min 的長時 reviewer 前。SKIP for single-file doc-only or test-only changes.
+description: IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。
 ---
 
 # vibe-subagent-review

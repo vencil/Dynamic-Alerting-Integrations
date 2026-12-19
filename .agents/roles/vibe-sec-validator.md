@@ -1,6 +1,6 @@
 ---
 name: vibe-sec-validator
-description: Independent adversarial validator for security-audit findings — deliberately a different tier (so a different model) than the hunter; job is to DISPROVE each finding by reading actual source. Read-only.
+description: Independent adversarial validator for security-audit findings — deliberately a different tier than the hunter (a different model wherever model-tiers.yaml maps tiers to models); job is to DISPROVE each finding by reading actual source. Read-only.
 tier: standard
 capability: read-only
 ---

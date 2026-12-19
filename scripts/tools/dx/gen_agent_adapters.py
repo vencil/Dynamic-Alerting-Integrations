@@ -423,8 +423,11 @@ def project_role(raw, source_rel, tiers):
         raise ValueError(
             f"{source_rel}: names the vendor key(s) {clash}; a role states "
             f"`{TIER_KEY}:` and `{CAPABILITY_KEY}:` and {SSOT_MODEL_TIERS} maps them")
-    if TIER_KEY not in fields:
-        raise ValueError(f"{source_rel}: `{TIER_KEY}:` is required")
+    for required in (TIER_KEY, CAPABILITY_KEY):
+        # A role with no capability would project with no `tools:` line,
+        # i.e. every tool: a read-only role silently losing its limit.
+        if required not in fields:
+            raise ValueError(f"{source_rel}: `{required}:` is required")
     spec = tiers["vendors"][CLAUDE]
     table = {TIER_KEY: spec["tiers"], CAPABILITY_KEY: spec["capabilities"]}
     out = []
@@ -575,7 +578,8 @@ def read_frontmatter_field(raw, field):
 
     A hand-rolled reader rather than a YAML parse: the index needs single-line
     scalars only. A block scalar (`>` / `|`, with any chomping or indent
-    indicator) is refused with ValueError instead of returned: reading it
+    indicator) or a plain scalar continued on an indented next line is
+    refused with ValueError instead of returned: reading it
     line-wise would put the indicator itself into the index, and the vendors'
     own loaders do not all fold it the same way.
     """
@@ -586,12 +590,19 @@ def read_frontmatter_field(raw, field):
     block = raw[body_start:insert_at - len(eol) - len(FRONTMATTER_FENCE)].decode(
         "utf-8", "replace")
     prefix = field + ":"
-    for line in block.splitlines():
+    lines = block.splitlines()
+    for k, line in enumerate(lines):
         if line.startswith(prefix):
             value = line[len(prefix):].strip()
             if re.fullmatch(r"[>|][0-9+-]*", value):
                 raise ValueError(
                     f"frontmatter `{field}:` is a multi-line block scalar ({value}); "
+                    "write it on one line")
+            if k + 1 < len(lines) and lines[k + 1][:1] in (" ", "\t"):
+                # A plain scalar folded onto an indented next line: a YAML
+                # loader reads all of it, this reader only the first line.
+                raise ValueError(
+                    f"frontmatter `{field}:` continues on the next line; "
                     "write it on one line")
             return value
     return None

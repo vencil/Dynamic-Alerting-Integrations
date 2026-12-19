@@ -109,7 +109,7 @@ def check_tool_map(repo: Path) -> tuple[bool, str]:
     if "Traceback" in stderr or rc not in (0, 1):
         last_err = stderr.strip().splitlines()[-1] if stderr.strip() else "(no stderr)"
         # rc 2 with no Traceback is the tool REFUSING (EXIT_CALLER_ERROR:
-        # argparse, an unreadable CLAUDE.md version anchor) — not a crash;
+        # argparse, an unreadable AGENTS.md version anchor) — not a crash;
         # either way it is not drift, and the stderr line is the reason.
         if "Traceback" in stderr:
             return False, f"tool-map generator crashed: {last_err}"

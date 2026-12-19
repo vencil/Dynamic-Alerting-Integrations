@@ -168,7 +168,7 @@ def _fake_ssot(tmp_path, monkeypatch, skills=("alpha",), base_text=None):
             f"---\nname: {name}\ndescription: does {name}\n---\nbody\n".encode())
     (tmp_path / gaa.SSOT_ROLES).mkdir(parents=True)
     (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(
-        b"---\nname: r\ndescription: a role\ntier: standard\n---\nrole\n")
+        b"---\nname: r\ndescription: a role\ntier: standard\ncapability: read-only\n---\nrole\n")
     (tmp_path / gaa.SSOT_MODEL_TIERS).write_text(_TIERS_YAML, encoding="utf-8")
     if base_text is None:
         base_text = f"# Head\n\n{gaa.INDEX_BEGIN}\nstale\n{gaa.INDEX_END}\n\ntail\n"
@@ -805,7 +805,7 @@ def test_an_adapter_that_is_a_fifo_is_rc2_and_nothing_is_written(tmp_path, monke
     role = tmp_path / gaa.OUT_ROLES / "r.md"
     before = role.read_bytes()
     (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(
-        b"---\nname: r\ntier: standard\n---\nrole, edited\n")
+        b"---\nname: r\ntier: standard\ncapability: read-only\n---\nrole, edited\n")
     skill = tmp_path / gaa.OUT_SKILLS / "alpha" / "SKILL.md"
     skill.unlink()
     os.mkfifo(skill)
@@ -969,16 +969,18 @@ def test_a_role_tier_and_capability_become_claude_model_and_tools(tmp_path, monk
 
 
 def test_a_crlf_role_keeps_crlf_through_the_rewrite(tmp_path, monkeypatch):
-    src = b"---\r\nname: r\r\ntier: fast\r\n---\r\nbody\r\n"
+    src = b"---\r\nname: r\r\ntier: fast\r\ncapability: read-only\r\n---\r\nbody\r\n"
     out = _role_plan(tmp_path, monkeypatch, src)[f"{gaa.OUT_ROLES}/r.md"]
-    assert out.startswith(b"---\r\nname: r\r\nmodel: haiku\r\n---\r\n<!-- ")
+    assert out.startswith(
+        b"---\r\nname: r\r\nmodel: haiku\r\ntools: Read, Grep, Glob\r\n---\r\n<!-- ")
     assert b"\n" not in out.replace(b"\r\n", b"")
 
 
 @pytest.mark.parametrize("role,needle", [
-    (b"---\nname: r\ntier: huge\n---\n", "unknown tier"),
+    (b"---\nname: r\ntier: huge\ncapability: read-only\n---\n", "unknown tier"),
     (b"---\nname: r\ntier: deep\ncapability: write-all\n---\n", "unknown capability"),
     (b"---\nname: r\n---\n", "`tier:` is required"),
+    (b"---\nname: r\ntier: deep\n---\n", "`capability:` is required"),
     (b"---\nname: r\ntier: deep\nmodel: opus\n---\n", "vendor key"),
     (b"---\nname: r\ntier: deep\ntools: Read\n---\n", "vendor key"),
     (b"no frontmatter\n", "needs YAML frontmatter"),
@@ -1030,6 +1032,16 @@ def test_a_multi_line_description_is_refused_not_indexed(tmp_path, monkeypatch, 
     err = capsys.readouterr().err
     assert "alpha/SKILL.md" in err and "multi-line" in err
     assert f"| {indicator} |" not in (tmp_path / gaa.OUT_ENTRY).read_text(encoding="utf-8")
+
+
+def test_a_plain_description_folded_onto_the_next_line_is_refused(tmp_path, monkeypatch,
+                                                                    capsys):
+    """A YAML loader reads both lines; the index would keep only the first."""
+    _fake_ssot(tmp_path, monkeypatch)
+    (tmp_path / gaa.SSOT_SKILLS / "alpha" / "SKILL.md").write_bytes(
+        b"---\nname: alpha\ndescription: first half\n  second half\n---\nbody\n")
+    assert gaa.main(["--generate"]) == gaa.EXIT_CALLER_ERROR
+    assert "continues on the next line" in capsys.readouterr().err
 
 
 # ============================================================

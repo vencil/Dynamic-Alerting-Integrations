@@ -1,6 +1,6 @@
 # AGENTS.md — 跨 AI agent 的專案指引（共通背景正本）
 
-> 本檔是 [AGENTS.md 開放標準](https://agents.md/)（Linux Foundation AAIF）的實作。各家 agent 是否預設讀它不一樣（例如 Gemini CLI 預設只讀 `GEMINI.md`，要在 `settings.json` 設 `context.fileName` 才讀本檔），逐家的實測與設定見 [`review-bots.md` §8](docs/internal/review-bots.md#8-各家-agent-讀哪個指示檔)。
+> 本檔是 [AGENTS.md 開放標準](https://agents.md/)（Linux Foundation AAIF）的實作。各家 agent 是否預設讀它不一樣（例如 Gemini CLI 預設只讀 `GEMINI.md`，要在 `settings.json` 設 `context.fileName` 才讀本檔），逐家依官方文件的讀檔規則與設定見 [`review-bots.md` §8](docs/internal/review-bots.md#8-各家-agent-讀哪個指示檔)。
 >
 > **本檔是所有 agent 共通背景的正本**：不可協商項、路由表、常用指令、品質閘門、專案概覽、開發環境都只寫在這裡。Claude Code 在 repo 有 `CLAUDE.md` 時**不會**自動讀本檔、沒有時才讀，所以 [`CLAUDE.md`](CLAUDE.md) 以一行 `@AGENTS.md` 匯入本檔，自己只留 Claude Code 專屬的接線（session 起手的 hook 檢查、skill 載入與仲裁）。
 >
@@ -127,14 +127,14 @@ review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merg
 
 | Skill | When it applies |
 |---|---|
-| [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) | Routes a claim to the agent-rulebook rule that governs it. Use before writing "tests pass / lint clean / fixed / CI green", "nothing covers X", any count, "fixed file:line", or when fix rounds keep finding new issues or an assertion is to be relaxed. SKIP for design opinions and read-only questions. |
+| [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) | Routes a claim to its agent-rulebook rule. Use before writing "tests pass / lint clean / fixed / CI green", "nothing covers X", any count, "adds detection", "reviewed", "fixed file:line"; when designing a guard predicate, relaxing an assertion, or fix rounds keep finding issues. SKIP: opinions. |
 | [`vibe-adr-writing`](.agents/skills/vibe-adr-writing/SKILL.md) | ADR 的寫作規範 —— 讀者讀完要知道什麼（決策、脈絡、選項與取捨、後果與限制、可對照的範例）、要拿掉什麼（內部代號、波次與裁決代號、PR／票號堆疊的歷史敘事、專案內縮寫、未解釋的外部名詞）、改完怎麼自檢。Use when 新寫或修改 `docs/adr/**`（中英兩份、修訂段落、狀態欄位都算），或被要求「讓 ADR 好讀一點」。SKIP for 還在決定要做什麼的設計階段（用 `vibe-brainstorm`）、只動 ADR 索引或 frontmatter 版號這類機械更新、以及 ADR 以外的文件。 |
 | [`vibe-brainstorm`](.agents/skills/vibe-brainstorm/SKILL.md) | 設計階段的 Socratic ideation：用提問逼出 MVP 範圍、explicit trade-off、defer-with-trigger，再經內部對抗與外部 adversarial review。Use when designing a new ADR / component / epic decomposition / RFC 討論 / 技術選型。SKIP for code debugging（`engineering:debug`）、PR review（`vibe-subagent-review`）。 |
-| [`vibe-converge`](.agents/skills/vibe-converge/SKILL.md) | 多輪修正的收斂協議：decidability gate、跨輪交接契約、面積預算、輪數上限 5 輪；停止條件不是「審到零 finding」。Use when 同一缺陷進入第 2 輪（含）後的修正，或每修一輪就冒新洞。SKIP for 第一輪實作、單檔 doc-only、設計階段（用 `vibe-brainstorm`）。 |
-| [`vibe-playbook-nav`](.agents/skills/vibe-playbook-nav/SKILL.md) | Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, PowerShell REST, or when unsure which Playbook section applies. SKIP if no playbook topic is involved. |
+| [`vibe-converge`](.agents/skills/vibe-converge/SKILL.md) | 多輪修正的收斂協議：先問「手上證據判不判得出來」（decidability gate）、跨輪交接契約、面積預算、輪數上限 5 輪；停止條件不是「審到零 finding」。Use when 拿到 review finding 要開始修、同一缺陷進入第 2 輪後，或每修一輪就冒新洞。SKIP for 第一輪實作、單檔 doc-only、設計階段（用 `vibe-brainstorm`）。 |
+| [`vibe-playbook-nav`](.agents/skills/vibe-playbook-nav/SKILL.md) | Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, PowerShell REST, Windows git 逃生門, or unsure which section applies. SKIP if no playbook topic is involved. |
 | [`vibe-release`](.agents/skills/vibe-release/SKILL.md) | Vibe 多線版號 release 收尾 SOP（CHANGELOG distill → advisory 檢查 → make pre-tag → 各線 tag push → gh release）。Use when wrapping a release：「release 收尾 / 準備 release」、branch `chore/v*-release-wrapup`、動到 make pre-tag / tag push / gh release create。SKIP for 日常 PR 與非發版變更。 |
 | [`vibe-security-audit`](.agents/skills/vibe-security-audit/SKILL.md) | 全 component 週期性深度安全稽核（Recon→平行 Hunt→對抗式 Validate→Synthesize，隔離 worktree 快照）。Use before 新信任邊界 GA、incident 後 sweep、季度深稽核。SKIP for per-PR diff review（`/security-review`）、debug（`engineering:debug`）、單檔 review（`vibe-subagent-review`）。 |
-| [`vibe-subagent-review`](.agents/skills/vibe-subagent-review/SKILL.md) | IaC-aware 兩階段 review（code 走 spec→quality、IaC 走 blast-radius）加對抗式紀律。Use after a multi-file PR or agent implementation run before commit（尤其 Helm values / .gotmpl / Prometheus rules / VRL），或派 >15 min 的長時 reviewer 前。SKIP for single-file doc-only or test-only changes. |
+| [`vibe-subagent-review`](.agents/skills/vibe-subagent-review/SKILL.md) | IaC-aware 兩階段 review（code 走 spec→quality；IaC 走 blast-radius，例如改 label/selector 會牽動哪些物件）＋對抗式紀律（找問題與驗證問題分開、finding 分類與 reject）。Use after a multi-file PR or agent run before commit（Helm values/.gotmpl/Prometheus rules/VRL），或派長時 reviewer 前。SKIP for 單檔 doc-only／test-only。 |
 | [`vibe-workflow`](.agents/skills/vibe-workflow/SKILL.md) | Vibe session 起手式、7 個常踩坑與從改動到 PR 的標準流程。Use at session start (first Bash/Edit/Write) or on FUSE phantom lock / stale index.lock / docker exec 無輸出 / port-forward residue / ad-hoc script rejection / commit 亂碼 / win-commit。SKIP for 與 Vibe dev loop 無關的純程式問題。 |
 
 | Role | Tier | What it does |
@@ -142,7 +142,7 @@ review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merg
 | [`vibe-sec-hunter`](.agents/roles/vibe-sec-hunter.md) | `deep` | Offensive security hunter for a Vibe component — given an attack class + recon map, try to BREAK defenses (not check they exist) and report only exploitable findings with concrete attack scenarios. Read-only. |
 | [`vibe-sec-recon`](.agents/roles/vibe-sec-recon.md) | `standard` | Security-audit reconnaissance for a Vibe component — map trust boundaries, input surfaces, auth model, and the concrete tenant-isolation mechanism so hunters can attack it. Read-only. |
 | [`vibe-sec-synthesizer`](.agents/roles/vibe-sec-synthesizer.md) | `standard` | Final synthesis for a Vibe security audit — turns the coverage table and the validated findings into a coverage-aware verdict and next steps; judges from what it is handed, does not re-hunt. Read-only. |
-| [`vibe-sec-validator`](.agents/roles/vibe-sec-validator.md) | `standard` | Independent adversarial validator for security-audit findings — deliberately a different tier (so a different model) than the hunter; job is to DISPROVE each finding by reading actual source. Read-only. |
+| [`vibe-sec-validator`](.agents/roles/vibe-sec-validator.md) | `standard` | Independent adversarial validator for security-audit findings — deliberately a different tier than the hunter (a different model wherever model-tiers.yaml maps tiers to models); job is to DISPROVE each finding by reading actual source. Read-only. |
 
 <!-- END GENERATED SKILL INDEX -->
 

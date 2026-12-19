@@ -1,6 +1,6 @@
 ---
 name: vibe-converge
-description: 多輪修正的收斂協議：decidability gate、跨輪交接契約、面積預算、輪數上限 5 輪；停止條件不是「審到零 finding」。Use when 同一缺陷進入第 2 輪（含）後的修正，或每修一輪就冒新洞。SKIP for 第一輪實作、單檔 doc-only、設計階段（用 `vibe-brainstorm`）。
+description: 多輪修正的收斂協議：先問「手上證據判不判得出來」（decidability gate）、跨輪交接契約、面積預算、輪數上限 5 輪；停止條件不是「審到零 finding」。Use when 拿到 review finding 要開始修、同一缺陷進入第 2 輪後，或每修一輪就冒新洞。SKIP for 第一輪實作、單檔 doc-only、設計階段（用 `vibe-brainstorm`）。
 ---
 
 # vibe-converge

@@ -1,6 +1,6 @@
 ---
 name: verifying-claims
-description: Routes a claim to the agent-rulebook rule that governs it. Use before writing "tests pass / lint clean / fixed / CI green", "nothing covers X", any count, "fixed file:line", or when fix rounds keep finding new issues or an assertion is to be relaxed. SKIP for design opinions and read-only questions.
+description: Routes a claim to its agent-rulebook rule. Use before writing "tests pass / lint clean / fixed / CI green", "nothing covers X", any count, "adds detection", "reviewed", "fixed file:line"; when designing a guard predicate, relaxing an assertion, or fix rounds keep finding issues. SKIP: opinions.
 ---
 <!-- 此檔為產生物，來源 .agents/skills/verifying-claims/SKILL.md —— 請改那份 SSOT，再跑 `make agent-adapters`；不要直接編輯這份複本。 -->
 

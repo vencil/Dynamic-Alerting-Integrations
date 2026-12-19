@@ -1,6 +1,6 @@
 ---
 name: vibe-playbook-nav
-description: Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, PowerShell REST, or when unsure which Playbook section applies. SKIP if no playbook topic is involved.
+description: Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, PowerShell REST, Windows git 逃生門, or unsure which section applies. SKIP if no playbook topic is involved.
 ---
 
 # vibe-playbook-nav — 任務分流 + Playbook 索引
