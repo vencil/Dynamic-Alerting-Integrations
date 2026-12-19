@@ -358,6 +358,7 @@ from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
 sys.path.insert(0, str(_TESTS_DIR))
 from _tree import repo_files  # noqa: E402
 from _pysource import parse_py  # noqa: E402
+import _helm as _helm_cli  # noqa: E402
 from _workflow_steps import load_workflow  # noqa: E402
 
 
@@ -6985,10 +6986,9 @@ def test_the_helm_apply_inputs_render_a_chart_that_mounts_the_shards(
     names = yaml.safe_load((out / "values.yaml").read_text(encoding="utf-8"))[
         "thresholdConfig"]["configMaps"]
     assert names, "the split listed no shard"
-    rendered = subprocess.run(
-        [_HELM, "template", "threshold-exporter", str(_CHART_DIR), "-n", "monitoring",
-         "-f", str(root / _HELM_VALUES), "-f", str(out / "values.yaml")],
-        capture_output=True, text=True, encoding="utf-8", timeout=120)
+    rendered = _helm_cli.render(
+        _CHART_DIR, "-n", "monitoring", "-f", str(root / _HELM_VALUES),
+        "-f", str(out / "values.yaml"), release="threshold-exporter")
     assert rendered.returncode == 0, rendered.stderr
     docs = [d for d in yaml.safe_load_all(rendered.stdout) if isinstance(d, dict)]
     assert not [d for d in docs if d.get("kind") == "ConfigMap"

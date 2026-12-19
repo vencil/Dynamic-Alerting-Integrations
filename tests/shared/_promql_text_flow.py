@@ -132,8 +132,7 @@ UNKNOWN = ("?",)
 
 def shape_kinds(repo: pathlib.Path) -> frozenset:
     """The node kinds of a da-read parse tree, read off `_SHAPE_KEYS`'s AST."""
-    src = (repo / "scripts/tools/_lib_consumer_read.py").read_text(encoding="utf-8")
-    for node in ast.parse(src).body:
+    for node in parse_py(repo / "scripts/tools/_lib_consumer_read.py").body:
         if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_SHAPE_KEYS"
                                                  for t in node.targets)
                 and isinstance(node.value, ast.Dict)):

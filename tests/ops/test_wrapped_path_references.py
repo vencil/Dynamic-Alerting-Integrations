@@ -1944,20 +1944,16 @@ def test_tracked_is_never_narrowed_at_a_use_site() -> None:
     local bound from the call, and a wrapper call are recognised; `islice`
     and filtering comprehensions are not.
     """
-    # ⛔ `utf-8-sig` and a `filename=`, for the same reason the tree scan above
-    # carries them — and this site is the one that had NEITHER. Blind review
-    # measured it: prepend a BOM to THIS module (it still runs; `compile(bytes)`
-    # drops one leading U+FEFF) and the tree scan sails through while this line
-    # dies with a bare `SyntaxError ... File "<unknown>", line 1` — no path, no
-    # ticket — in the file whose neighbouring twenty lines exist to defend that
-    # exact diagnostic. Two planes in one module, opposite answers, same bytes.
-    # ⚠️ `utf-8-sig` rather than the tree scan's `removeprefix`: this reads its
-    # OWN file directly, one read and one strip, so there is no second stripper
-    # to collide with. The same choice `check_build_completeness.py` made.
-    # ⚠️ Four sibling modules self-parse the same way and are still bare; that
-    # is a separate ticket, not silence.
-    source = Path(__file__).resolve().read_text(encoding="utf-8-sig")
-    tree = ast.parse(source, filename=__file__)
+    # ⛔ BOM-tolerant and with a `filename=`, for the same reason the tree scan
+    # above is. Blind review measured it: prepend a BOM to THIS module (it still
+    # runs; `compile(bytes)` drops one leading U+FEFF) and a bare
+    # `ast.parse(read_text())` here dies with `File "<unknown>", line 1` — no
+    # path — in the file whose neighbouring lines defend that exact diagnostic.
+    # `parse_py` does both, in one read and one strip (#1632). Imported here,
+    # not at the top: another interpreter loads this module on its own, with
+    # no tests/ on sys.path (`test_implicit_concat_verdicts_agree_across_interpreters`).
+    from _pysource import parse_py
+    tree = parse_py(Path(__file__).resolve())
 
     def _is_call(node: ast.AST) -> bool:
         return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)

@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _platform_fs import require_tool  # noqa: E402
+from _pysource import parse_py
 
 # Add scripts/tools to path
 
@@ -1615,8 +1616,7 @@ class TestCountSourceUnreadable:
         and the exemption stays as narrow as its evidence.
         """
         import ast as _ast
-        src = (Path(bump_docs.__file__)).read_text(encoding="utf-8")
-        tree = _ast.parse(src)
+        tree = parse_py(bump_docs.__file__)
         docstrings = set()
         for node in _ast.walk(tree):
             if isinstance(node, (_ast.Module, _ast.ClassDef,

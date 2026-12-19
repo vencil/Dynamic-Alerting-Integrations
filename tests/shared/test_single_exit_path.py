@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from _pysource import parse_py
+from _pysource import parse_py, read_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
@@ -757,7 +757,7 @@ def _gated_sources() -> dict[str, str]:
         rel = path.relative_to(TREE_ROOT).as_posix()
         if not rel.startswith(GATED_TREES):
             continue
-        source = path.read_text(encoding="utf-8")
+        source = read_py(path)
         if "__main__" not in source:
             continue
         tree = ast.parse(source, filename=rel)  # a file that cannot parse fails here

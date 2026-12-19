@@ -148,10 +148,9 @@ def test_no_file_restates_a_render_base_value_by_value() -> None:
 def test_the_retired_copies_do_not_come_back() -> None:
     hits = []
     for f in _files(suffix=".py"):
-        text = (_REPO / f).read_text(encoding="utf-8")
         if f == "tests/shared/test_render_base_single_source.py":
             continue
-        tree = ast.parse(text, filename=f)
+        tree = parse_py(_REPO / f)
         used = {getattr(n, "id", None) or getattr(n, "attr", None) for n in ast.walk(tree)}
         hits += [f"{f}: {n}" for n in _RETIRED_NAMES if n in used]
     assert not hits, "a pre-#4735 render-base copy is back:\n  " + "\n  ".join(hits)

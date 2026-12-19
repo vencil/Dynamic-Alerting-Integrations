@@ -29,11 +29,11 @@ re-export would escape the completeness check.
 """
 import ast
 import importlib
-from pathlib import Path
 
 import pytest
 
 import generate_alertmanager_routes as facade
+from _pysource import read_py
 
 
 # ── Pinned re-export map (module → symbols) ──────────────────────────
@@ -151,10 +151,10 @@ class TestFacadeReexportIdentity:
 def _f401_reexports_in_facade_source() -> set[tuple[str, str]]:
     """Parse the facade source; collect (module, name) for every import
     whose ``from`` line carries an F401 noqa marker (= re-export marker)."""
-    source = Path(facade.__file__).read_text(encoding="utf-8")
+    source = read_py(facade.__file__)
     lines = source.splitlines()
     pairs = set()
-    for node in ast.walk(ast.parse(source)):
+    for node in ast.walk(ast.parse(source, filename=facade.__file__)):
         if isinstance(node, ast.ImportFrom) and node.module:
             # The `# noqa: ..., F401` comment sits on the `from X import (`
             # header line, which is the ImportFrom node's lineno.

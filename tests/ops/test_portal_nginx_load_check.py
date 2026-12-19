@@ -20,6 +20,8 @@ from pathlib import Path
 import pytest
 import yaml
 from _workflow_steps import load_workflow
+import _helm as _helm_cli
+from _helm_gate import skip_or_fail_without_helm
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "portal_nginx_load_check.sh"
@@ -46,14 +48,10 @@ exit "${FAKE_RC:-0}"
 
 
 def _helm() -> str:
-    helm = shutil.which("helm")
-    if not helm:
-        from _helm_gate import helm_required
-        reason = helm_required()
-        if reason:
-            pytest.fail(f"{reason}: but `helm` is not on PATH")
-        pytest.skip("helm is not on PATH")
-    return helm
+    """helm's path (its directory goes on the stub PATH); skip or fail first
+    when it is absent, per tests/_helm_gate.py."""
+    skip_or_fail_without_helm()
+    return shutil.which("helm")
 
 
 def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None = None,
@@ -75,9 +73,9 @@ def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None 
 
 
 def _configmap_conf(*helm_args: str) -> str:
-    out = subprocess.run([_helm(), "template", "portal", str(REPO / "helm" / "da-portal"), *helm_args,
-                          "--show-only", "templates/configmap-nginx.yaml"],
-                         capture_output=True, text=True, encoding="utf-8", timeout=120, check=True).stdout
+    out = _helm_cli.render(REPO / "helm" / "da-portal", *helm_args,
+                           "--show-only", "templates/configmap-nginx.yaml",
+                           release="portal", check=True).stdout
     return yaml.safe_load(out)["data"]["default.conf"]
 
 

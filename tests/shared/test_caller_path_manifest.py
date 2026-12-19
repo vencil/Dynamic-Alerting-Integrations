@@ -186,11 +186,7 @@ def parsed_arguments(specs: "dict | None" = None, actions: "dict | None" = None,
     *actions* with (command, argument) -> (the argparse action, the parser
     that owns it)."""
     import argparse
-    sys.path[:0] = [str(TOOLS / "lint"), str(TOOLS)]
-    try:
-        import check_cli_contract as cli
-    finally:
-        del sys.path[:2]
+    import check_cli_contract as cli  # scripts/tools/lint: on sys.path via conftest.py
     captured, unscoreable, blind, faults = cli.introspect_parsers()
     assert not blind and not faults, (blind, faults)
     command_map = cli.parse_command_map()
@@ -514,11 +510,7 @@ def test_kubectls_refusal_of_a_kubeconfig_is_relayed(tmp_path, command, script, 
 def test_the_go_dispatchers_dispatch_to_go():
     """`dispatched_to_go` takes a command out of the walk; only a script that
     is a Go dispatcher (`_lib_godispatch`) may be there."""
-    sys.path[:0] = [str(TOOLS / "lint"), str(TOOLS)]
-    try:
-        import check_cli_contract as cli
-    finally:
-        del sys.path[:2]
+    import check_cli_contract as cli  # scripts/tools/lint: on sys.path via conftest.py
     command_map = cli.parse_command_map()
     dispatched = load_manifest()["dispatched_to_go"]
     assert dispatched, "dispatched_to_go is empty: the loop checked nothing"

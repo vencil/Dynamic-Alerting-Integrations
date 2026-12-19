@@ -1382,6 +1382,7 @@ class TestSendNotification:
 
 
 from validate_all import _smart_detect  # noqa: E402
+from _pysource import parse_py
 
 
 def _z(lines: str) -> bytes:
@@ -2425,9 +2426,8 @@ def _parser_boolean_flags():
     """
     import ast
     from pathlib import Path
-    src = Path(va.__file__).with_suffix(".py").read_text(encoding="utf-8")
     flags = []
-    for node in ast.walk(ast.parse(src)):
+    for node in ast.walk(parse_py(Path(va.__file__).with_suffix(".py"))):
         if not isinstance(node, ast.Call):
             continue
         if getattr(node.func, "attr", None) != "add_argument":

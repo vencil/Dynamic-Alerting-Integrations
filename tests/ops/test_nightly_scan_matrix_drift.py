@@ -3175,8 +3175,7 @@ def _dockerfile_contexts() -> dict[str, str]:
     with no file behind it is harmless by construction. Do not restate this
     reader as "the literal is the whole story, asserted".
     """
-    src = _IAC_RULES.read_text(encoding="utf-8")
-    tree = ast.parse(src)
+    tree = parse_py(_IAC_RULES)
     rel = _IAC_RULES.relative_to(ROOT).as_posix()
     # ⛔ ast.walk, not tree.body: a rebinding nested in `if` / `try` / `for` is
     # still a rebinding, and the module-level-only scan missed it.

@@ -53,6 +53,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 # #2115 0-B／B3: validate-config 的 profiles 列經 da-guard 讀租戶，每次都需要 da-guard
 # （conftest 以 `go build` 建出；建不起來就 fail、不 skip）。
@@ -648,8 +649,7 @@ def test_every_path_interpolation_in_the_loaders_shows_the_value():
     ]
     offenders = []
     for rel, fname, var in targets:
-        src = (REPO_ROOT / rel).read_text(encoding="utf-8")
-        tree = _ast.parse(src, filename=rel)
+        tree = parse_py(REPO_ROOT / rel)
         fn = next(n for n in _ast.walk(tree)
                   if isinstance(n, _ast.FunctionDef) and n.name == fname)
         for node in _ast.walk(fn):
