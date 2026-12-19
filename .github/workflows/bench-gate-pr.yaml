@@ -165,7 +165,9 @@ jobs:
   preflight:
     name: Preflight (merge-base)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # p95 0.4 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     outputs:
       merge_base_sha: ${{ steps.merge_base.outputs.sha }}
     steps:

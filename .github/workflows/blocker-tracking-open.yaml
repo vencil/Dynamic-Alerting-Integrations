@@ -54,7 +54,9 @@ jobs:
   check:
     name: Blocker tracking issues are open
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # p95 0.4 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     permissions:
       contents: read
       # Only to comment on the closed issue or open/comment the tracking

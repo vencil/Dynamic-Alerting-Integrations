@@ -1199,7 +1199,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 5
+    # p95 0.4 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     outputs:
       packs: ${{ steps.list.outputs.packs }}
     steps:
@@ -1237,7 +1239,9 @@ jobs:
       packages: read   # the CI image mirror (#4917)
     # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
     # pulls included. The script exits 2 by name when a pull fails 3 times.
-    timeout-minutes: 15
+    # 15 -> 20: raised to the formula floor (p95 1.9 min, n=300,
+    # 2026-12-19); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -2149,9 +2153,9 @@ jobs:
   go-tests-tenant-api:
     name: Go Tests — tenant-api
     runs-on: ubuntu-24.04
-    # p95 5.0 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 9.5 min, n=30 successful executions (2026-12-19; was 5.0 earlier the
+    # same day, 20 -> 25); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 25
     # No test of
     # this leg reads tenant-config.schema.json: the tenant file's top-level key
     # set it once pinned there is the exporter's (config.TenantFileTopLevelKey,
@@ -2361,9 +2365,9 @@ jobs:
     # descend into the nested bench-canary module.
     name: Go Tests — small modules
     runs-on: ubuntu-24.04
-    # p95 1.8 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 5.6 min, n=30 successful executions (2026-12-19; was 1.8 earlier the
+    # same day, 20 -> 25); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions:
       contents: read
     steps:
@@ -2579,7 +2583,9 @@ jobs:
       contents: read
     # TRK-233: workers=4 runs the suite in ~1.5 min; 10 min is ~6x
     # headroom (history in playwright.yml before #1428).
-    timeout-minutes: 10
+    # 10 -> 20: raised to the formula floor (p95 3.1 min, n=30,
+    # 2026-12-19); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

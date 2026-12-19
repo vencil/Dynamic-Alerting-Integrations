@@ -42,7 +42,9 @@ jobs:
     # The headroom is deliberate — ADR-032 §待決 4 records that the real nightly
     # cost is ESTIMATED, not measured, and this job's own timing is the
     # measurement. Tighten this once a few nights have reported.
-    timeout-minutes: 45
+    # 45 -> 50: raised to the formula floor (p95 24.2 min, n=30,
+    # 2026-12-19); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 50
 
     steps:
       # persist-credentials: false — same rationale as bench-attrib-main:
