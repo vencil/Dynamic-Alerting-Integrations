@@ -14,6 +14,7 @@ from unittest.mock import patch
 import pytest
 
 import check_orphan_docs as cod
+from _platform_fs import symlink_or_skip
 
 _ENTRY = """[[exemption]]
 lint = "orphan-docs"
@@ -38,7 +39,7 @@ def _repo(tmp_path: Path, files: dict, exemptions: str = "") -> Path:
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(body, tuple):
-            os.symlink(body[1], path)
+            symlink_or_skip(body[1], path)
         else:
             path.write_text(body, encoding="utf-8")
     _git(root, "add", "-A")
