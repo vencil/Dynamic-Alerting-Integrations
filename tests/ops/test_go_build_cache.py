@@ -37,7 +37,9 @@ is faster than the build. That is measured on the runs after the merge.
 from __future__ import annotations
 
 import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -109,7 +111,14 @@ def _make_database() -> str:
     return proc.stdout
 
 
-TARGETS = go_build_targets(_make_database())
+@pytest.fixture(scope="module")
+def targets() -> dict[str, set[tuple[str, str]]]:
+    """The real Makefile's Go build targets. Read lazily so a host without GNU
+    make (Windows) skips the tests that need it instead of failing to collect
+    the module; the rules on synthetic input still run there."""
+    if sys.platform == "win32" or shutil.which("make") is None:
+        pytest.skip("needs GNU make to answer for its own rule database")
+    return go_build_targets(_make_database())
 
 
 def _uses(step: dict) -> str:
@@ -158,15 +167,15 @@ def _pr_jobs():
             yield f"{path.name}:{name}", job
 
 
-def test_the_makefile_reading_sees_the_builders() -> None:
+def test_the_makefile_reading_sees_the_builders(targets) -> None:
     # Anchors the population: a regex that matched nothing would leave
     # builds_go() reading only the other signals, and the warm-workflow test
     # comparing against an empty set.
     assert {"da-guard-build", "da-read-build", "da-crdecode-build",
-            "tenant-api-build"} <= set(TARGETS), TARGETS
+            "tenant-api-build"} <= set(targets), targets
 
 
-def test_every_listed_go_binary_has_a_generated_build_target() -> None:
+def test_every_listed_go_binary_has_a_generated_build_target(targets) -> None:
     """The `<name>-build` targets come from go-binaries.txt (#5021 PR-4): each
     row is one target building that row's module and package, nothing more."""
     rows = subprocess.run(["sh", str(ROOT / "scripts/ops/da_tools_go_binaries.sh"), "--rows"],
@@ -175,14 +184,14 @@ def test_every_listed_go_binary_has_a_generated_build_target() -> None:
             for r in rows.splitlines() if r.strip()}
     assert want, "go-binaries.txt lists nothing"
     want["tenant-api-build"] = {("components/tenant-api", "./cmd/server")}
-    assert TARGETS == want, (TARGETS, want)
+    assert targets == want, (targets, want)
 
 
-def test_pull_request_builder_jobs_use_the_composite() -> None:
+def test_pull_request_builder_jobs_use_the_composite(targets) -> None:
     jobs = list(_pr_jobs())
-    builders = [w for w, j in jobs if builds_go(j, TARGETS)]
+    builders = [w for w, j in jobs if builds_go(j, targets)]
     assert len(builders) >= 5, builders  # the scan sees the builders at all
-    problems = [p for w, j in jobs for p in job_problems(w, j, TARGETS)]
+    problems = [p for w, j in jobs for p in job_problems(w, j, targets)]
     assert not problems, "\n".join(problems)
 
 
@@ -210,8 +219,8 @@ def _composite() -> dict:
     return _load(ACTION_FILE)
 
 
-def _module_dirs() -> set[str]:
-    return {d for pairs in TARGETS.values() for d, _pkg in pairs}
+def _module_dirs(targets) -> set[str]:
+    return {d for pairs in targets.values() for d, _pkg in pairs}
 
 
 def composite_problems(action: dict, module_dirs) -> list[str]:
@@ -239,14 +248,14 @@ def composite_problems(action: dict, module_dirs) -> list[str]:
     return out
 
 
-def test_the_composite_restores_a_key_of_what_the_build_reads() -> None:
-    problems = composite_problems(_composite(), _module_dirs())
+def test_the_composite_restores_a_key_of_what_the_build_reads(targets) -> None:
+    problems = composite_problems(_composite(), _module_dirs(targets))
     assert not problems, "\n".join(problems)
 
 
-def test_the_composite_rule_can_fail() -> None:
+def test_the_composite_rule_can_fail(targets) -> None:
     action = _composite()
-    dirs = _module_dirs()
+    dirs = _module_dirs(targets)
     for mutate, why in [
         (lambda s: s.replace("cache: false", "cache: true"), "setup-go cache on"),
         (lambda s: s.replace("HEAD:scripts/ops/go_build.sh", ""), "flags not hashed"),
@@ -294,14 +303,13 @@ def warm_problems(wf: dict, targets) -> list[str]:
     return out
 
 
-def test_the_warm_workflow_writes_what_the_builders_restore() -> None:
-    problems = warm_problems(_load(WORKFLOWS / WARM), TARGETS)
+def test_the_warm_workflow_writes_what_the_builders_restore(targets) -> None:
+    problems = warm_problems(_load(WORKFLOWS / WARM), targets)
     assert not problems, "\n".join(problems)
 
 
-def test_the_warm_rule_can_fail() -> None:
+def test_the_warm_rule_can_fail(targets) -> None:
     sound = _load(WORKFLOWS / WARM)
-    targets = TARGETS
     assert not warm_problems(sound, targets)
     on_pr = dict(sound, on={"pull_request": {}, "push": {"branches": ["main"]}})
     assert warm_problems(on_pr, targets)
