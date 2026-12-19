@@ -62,7 +62,7 @@ def parse(path: pathlib.Path) -> ast.AST | None:
     honest answer (nothing was derived).
     """
     try:
-        return parse_py(path)
+        return parse_py(path, errors="replace")
     except SyntaxError:
         return None
 

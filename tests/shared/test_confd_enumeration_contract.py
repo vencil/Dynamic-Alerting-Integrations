@@ -322,7 +322,7 @@ def _flat_scopes_without_guard(path: pathlib.Path) -> list[str]:
     the "gate exists but never fires" shape this repo has paid for. Same
     enclosing function is a cheap, derivable reachability proxy.
     """
-    tree = parse_py(path)
+    tree = parse_py(path, errors="replace")
     bad = []
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):

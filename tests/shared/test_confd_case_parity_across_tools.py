@@ -643,7 +643,7 @@ def test_no_tool_declares_flags_the_population_walk_cannot_read() -> None:
             if path.name.startswith("_") or path.name == "__init__.py":
                 continue
             try:
-                tree = parse_py(path)
+                tree = parse_py(path, errors="replace")
             except SyntaxError:
                 continue
             for node in ast.walk(tree):

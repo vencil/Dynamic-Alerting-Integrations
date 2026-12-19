@@ -31,11 +31,21 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
 
 
-def parse_py(path: Path | str) -> ast.Module:
-    """``ast.parse`` of ``path``, BOM-tolerant, with the path in diagnostics."""
-    path = Path(path)
-    source = path.read_bytes().decode("utf-8").removeprefix("\ufeff")
-    return ast.parse(source, filename=str(path))
+def read_py(path: Path | str, *, errors: str = "strict") -> str:
+    """The text of ``path`` as the interpreter reads it: UTF-8, BOM dropped.
+    For a caller that needs the source as well as the tree:
+    ``source = read_py(p); tree = ast.parse(source, filename=str(p))``.
+
+    *errors* is ``bytes.decode``'s: the default refuses a file that is not
+    UTF-8 (``UnicodeDecodeError``); ``"replace"`` is for a scan whose answer
+    for such a file is "parse what can be parsed", not a crash."""
+    return Path(path).read_bytes().decode("utf-8", errors).removeprefix("\ufeff")
+
+
+def parse_py(path: Path | str, *, errors: str = "strict") -> ast.Module:
+    """``ast.parse`` of ``path``, BOM-tolerant, with the path in diagnostics.
+    *errors* as in ``read_py``."""
+    return ast.parse(read_py(path, errors=errors), filename=str(path))
 
 
 @functools.cache
