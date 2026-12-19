@@ -87,8 +87,9 @@ def test_hold_is_window_over_threshold_minus_one():
     )
 
 
-def _reads(name: str) -> set[str]:
-    """Every record `name` reads, following records through records."""
+def _reads(name: str, stop: frozenset[str] = frozenset()) -> set[str]:
+    """Every record `name` reads, following records through records; a record
+    in `stop` is still reported but not followed."""
     records = {r["record"]: r["expr"] for r in _rules() if "record" in r}
     seen: set[str] = set()
     todo = [_expr(name)]
@@ -97,12 +98,13 @@ def _reads(name: str) -> set[str]:
         for rec, body in records.items():
             if rec not in seen and re.search(re.escape(rec) + r"(?![\w:])", expr):
                 seen.add(rec)
-                todo.append(body)
+                if rec not in stop:
+                    todo.append(body)
     return seen
 
 
 def test_both_alerts_read_the_held_record():
     for alert in READERS:
-        direct = _reads(alert) - _reads(LOOP)
-        assert LOOP in direct, f"{alert} does not read {LOOP}"
-        assert LOOP_NOW not in direct, f"{alert} reads the unheld {LOOP_NOW} besides the hold"
+        reads = _reads(alert, stop=frozenset({LOOP}))
+        assert LOOP in reads, f"{alert} does not read {LOOP}"
+        assert LOOP_NOW not in reads, f"{alert} reads the unheld {LOOP_NOW} besides the hold"
