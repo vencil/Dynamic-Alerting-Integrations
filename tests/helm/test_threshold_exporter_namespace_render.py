@@ -21,6 +21,7 @@ import pytest
 import yaml
 from _render_baseline import EXPORTER_BASELINE_CONFIGMAPS, baseline_args
 import _helm
+from _tree import repo_files
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
@@ -110,9 +111,10 @@ def test_the_raw_manifests_no_longer_pin_the_exporters_policies():
 _INGRESS_PORT = [{"protocol": "TCP", "port": "http"}]
 # Derived from the tree, not listed: a hand list has to be edited for every
 # overlay added or removed (#5021 removed `ci`), and misses one nobody adds.
+# Tracked files only: a local, git-ignored overlay must not join the matrix.
 _REPO_OVERLAYS = sorted(
-    d.name for d in (_REPO_ROOT / "environments").iterdir()
-    if (d / "threshold-exporter.yaml").is_file())
+    p.parent.name for p in repo_files("threshold-exporter.yaml")
+    if p.parent.parent == _REPO_ROOT / "environments")
 assert _REPO_OVERLAYS, "no environments/<env>/threshold-exporter.yaml overlay found"
 
 

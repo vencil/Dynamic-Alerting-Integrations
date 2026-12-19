@@ -41,6 +41,9 @@ jobs:
   delta:
     name: Post coverage delta comment
     runs-on: ubuntu-24.04
+    # p95 0.4 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # Only proceed when the triggering CI run was on a pull_request and
     # actually finished (success OR failure — not cancelled/skipped).
     # `failure` is included on purpose: the `Python Tests` gate applies the

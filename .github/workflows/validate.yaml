@@ -101,6 +101,9 @@ jobs:
   go-lint:
     name: Go Lint
     runs-on: ubuntu-24.04
+    # p95 8.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 30
     env:
       # The ONE spelling of the golangci-lint version: the binary cache key and
       # the install step both read it (#5021 B8; the key used to restate it).
@@ -375,6 +378,9 @@ jobs:
   validate-config:
     name: Validate Tenant Config & Routes
     runs-on: ubuntu-24.04
+    # p95 1.2 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -476,6 +482,9 @@ jobs:
   version-check:
     name: Version Consistency
     runs-on: ubuntu-24.04
+    # p95 1.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0

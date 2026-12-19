@@ -116,12 +116,12 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append(f"> **所有 {pack_count} 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。")
     lines.append("> 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。")
     lines.append(">")
-    # MkDocs-relative paths: rule_packs_bridge.py copies this file to
-    # docs/rule-packs/README.md at build time, so `../X.md` resolves to
-    # docs/X.md. These are intentionally allowlisted in .doclinkignore
-    # (check_doc_links.py traverses from the repo-root rule-packs/ dir where
-    # they look broken). Do NOT "fix" to ../README.md / ../docs/X.md — that
-    # breaks `mkdocs build --strict` (→ docs/docs/X.md, which does not exist).
+    # Site-relative paths: scripts/mkdocs/rule_packs_bridge.py copies this
+    # file to docs/rule-packs/README.md at build time, so `../X.md` resolves
+    # to docs/X.md. check_doc_links.py resolves a bridged page's links from
+    # that site location too (#5021), so they need no exemption. Do NOT
+    # "fix" to ../README.md / ../docs/X.md — that breaks `mkdocs build
+    # --strict` (→ docs/docs/X.md, which does not exist).
     lines.append("> **其他文件：** [Home](../index.md) (概覽) · [Migration Guide](../migration-guide.md) (遷移指南) · [Architecture & Design](../architecture-and-design.md) (技術深度)")
     lines.append("")
     lines.append("## 支援的整合 (Supported Integrations)")

@@ -41,10 +41,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 def _tree(tmp_path: Path) -> Path:
     """A directory both doc tools accept: `docs/` with one Markdown file that
-    has front matter and no link."""
+    has front matter and no link, and the (empty) `lint-exemptions.toml`
+    check_doc_links reads (#5021: missing is rc 2, as for every consumer)."""
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "zdoc.md").write_text("---\ntitle: z\n---\n\n# z\n", encoding="utf-8")
+    (tmp_path / "lint-exemptions.toml").write_text("", encoding="utf-8")
     return tmp_path
 
 

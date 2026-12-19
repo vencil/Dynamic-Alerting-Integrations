@@ -100,6 +100,10 @@ jobs:
   # ----------------------------------------------------------------
   release-exporter:
     runs-on: ubuntu-24.04
+    # Release family: a fixed 60 for every leg (p95 1.5 min, n=7, 2026-12-19); a
+    # tag push is rare and a retried release costs more than idle minutes.
+    # `make workflow-timeouts` compares it with run history.
+    timeout-minutes: 60
     if: startsWith(github.ref, 'refs/tags/exporter/')
     permissions:
       contents: read
@@ -279,6 +283,10 @@ jobs:
   # docs/migration-toolkit-installation.md for the install matrix.
   release-da-tools:
     runs-on: ubuntu-24.04
+    # Release family: a fixed 60 for every leg (p95 5.4 min, n=7, 2026-12-19); a
+    # tag push is rare and a retried release costs more than idle minutes.
+    # `make workflow-timeouts` compares it with run history.
+    timeout-minutes: 60
     if: startsWith(github.ref, 'refs/tags/tools/')
     permissions:
       contents: write   # gh release create / upload
@@ -634,6 +642,10 @@ jobs:
   # ----------------------------------------------------------------
   release-portal:
     runs-on: ubuntu-24.04
+    # Release family: a fixed 60 for every leg (p95 1.1 min, n=8, 2026-12-19); a
+    # tag push is rare and a retried release costs more than idle minutes.
+    # `make workflow-timeouts` compares it with run history.
+    timeout-minutes: 60
     if: startsWith(github.ref, 'refs/tags/portal/')
     permissions:
       contents: read
@@ -794,6 +806,10 @@ jobs:
   # is CI-enforced (tests/preview/test_promtool_pin_parity.py).
   release-recipe-preview:
     runs-on: ubuntu-24.04
+    # Release family: a fixed 60 for every leg (no successful run in the window, 2026-12-19); a
+    # tag push is rare and a retried release costs more than idle minutes.
+    # `make workflow-timeouts` compares it with run history.
+    timeout-minutes: 60
     if: startsWith(github.ref, 'refs/tags/tools/')
     permissions:
       contents: read
@@ -911,6 +927,10 @@ jobs:
   # ----------------------------------------------------------------
   release-tenant-api:
     runs-on: ubuntu-24.04
+    # Release family: a fixed 60 for every leg (p95 2.8 min, n=8, 2026-12-19); a
+    # tag push is rare and a retried release costs more than idle minutes.
+    # `make workflow-timeouts` compares it with run history.
+    timeout-minutes: 60
     if: startsWith(github.ref, 'refs/tags/tenant-api/')
     permissions:
       contents: read

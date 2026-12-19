@@ -756,6 +756,7 @@ class TestMain:
             ("abc123def456", "broken legacy subject"),
         ])
         monkeypatch.setattr(gc, "load_ignored_commits", lambda: ["abc123def456"])
+        monkeypatch.setattr(gc, "stale_ignored_commits", lambda prefixes, tag: [])
         cli_argv('generate_changelog.py', '--check')
         assert gc.main() == 0
         err = capsys.readouterr().err
@@ -1327,3 +1328,76 @@ def test_a_mode_that_does_not_write_o_refuses_it(tmp_path, mode):
     assert r.returncode == EXIT_CALLER_ERROR, (r.returncode, r.stderr[-500:])
     assert "-o/--output is not read by" in r.stderr, r.stderr[-500:]
     assert not out.exists()
+
+
+class TestStaleIgnoredCommits:
+    """#5021: a `.changelog-lint-ignore` entry outside `<latest tag>..HEAD`
+    excuses nothing and fails `--check` (real repository, no stubs)."""
+
+    @pytest.fixture
+    def repo(self, tmp_path, monkeypatch):
+        repo = tmp_path / "r"
+        repo.mkdir()
+
+        def run(*a):
+            return subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True,
+                                  text=True, encoding="utf-8", timeout=60).stdout.strip()
+
+        run("init", "-q")
+        run("config", "user.email", "t@t")
+        run("config", "user.name", "t")
+        shas = {}
+        for name in ("old", "tagged", "new"):
+            (repo / name).write_text(name, encoding="utf-8")
+            run("add", name)
+            run("commit", "-q", "-m", f"{name} subject")
+            shas[name] = run("rev-parse", "HEAD")[:12]
+            if name == "tagged":
+                run("tag", "exporter/v9.9.9")  # any tag line counts
+        run("checkout", "-q", "-b", "side", shas["old"])
+        (repo / "side").write_text("side", encoding="utf-8")
+        run("add", "side")
+        run("commit", "-q", "-m", "side subject")
+        shas["side"] = run("rev-parse", "HEAD")[:12]
+        run("checkout", "-q", "-")
+        monkeypatch.chdir(repo)
+        return shas
+
+    def test_entry_in_window_is_live(self, repo):
+        assert gc.stale_ignored_commits([repo["new"]], gc.get_latest_tag()) == []
+
+    def test_entry_before_latest_tag_is_stale(self, repo):
+        assert gc.get_latest_tag() == "exporter/v9.9.9"
+        for name in ("old", "tagged"):
+            [msg] = gc.stale_ignored_commits([repo[name]], gc.get_latest_tag())
+            assert "outside the exporter/v9.9.9..HEAD window" in msg
+
+    def test_entry_not_reachable_from_head_is_stale(self, repo):
+        [msg] = gc.stale_ignored_commits([repo["side"]], gc.get_latest_tag())
+        assert "not reachable from HEAD" in msg
+
+    def test_unresolvable_entry_fails_rather_than_passing(self, repo):
+        [msg] = gc.stale_ignored_commits(["0123456789ab"], gc.get_latest_tag())
+        assert "does not resolve" in msg and "--unshallow" in msg
+
+    def test_no_tag_judges_reachability_only(self, repo):
+        assert gc.stale_ignored_commits([repo["old"]], None) == []
+
+    def test_check_mode_fails_on_a_stale_entry(self, repo, capsys, cli_argv):
+        Path(".changelog-lint-ignore").write_text(f"{repo['old']}  # pre-tag\n",
+                                                  encoding="utf-8")
+        cli_argv("generate_changelog.py", "--check")
+        assert gc.main() == EXIT_VIOLATION
+        err = capsys.readouterr().err
+        assert "stale .changelog-lint-ignore entry" in err and repo["old"] in err
+
+    def test_check_mode_passes_with_a_live_entry(self, repo, capsys, cli_argv):
+        Path(".changelog-lint-ignore").write_text(f"{repo['new']}\n", encoding="utf-8")
+        cli_argv("generate_changelog.py", "--check")
+        assert gc.main() == 0, capsys.readouterr().err
+
+    def test_shipped_ignore_file_has_no_stale_entry(self):
+        """The repo's own file holds only entries inside the current window
+        (an entry a shallow clone cannot resolve fails here too: deepen it)."""
+        prefixes = gc.load_ignored_commits()
+        assert gc.stale_ignored_commits(prefixes, gc.get_latest_tag()) == []

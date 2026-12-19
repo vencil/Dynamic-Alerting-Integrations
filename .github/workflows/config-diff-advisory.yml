@@ -178,6 +178,9 @@ jobs:
   config-diff:
     name: Config Diff Advisory (rendered)
     runs-on: ubuntu-24.04
+    # p95 1.3 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     env:
       CONF_D: components/threshold-exporter/config/conf.d
     steps:
