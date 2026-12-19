@@ -200,7 +200,7 @@ class TestHealthzEndpoint:
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestSpaFallback:
-    """驗證單頁應用（SPA）後備路由。"""
+    """驗證頁面的 try_files 與根目錄設定。"""
 
     def test_try_files_fallback_exists(self, nginx_conf_content: str) -> None:
         """驗證 try_files 指令存在用於 SPA 路由。"""
@@ -208,14 +208,8 @@ class TestSpaFallback:
             "nginx.conf 應包含 try_files 指令以支援 SPA 路由"
         )
 
-    def test_try_files_fallback_to_index(self, nginx_conf_content: str) -> None:
-        """驗證 try_files 後備至 index.html。"""
-        assert re.search(
-            r"try_files\s+[^;]*index\.html",
-            nginx_conf_content
-        ), (
-            "try_files 應後備至 index.html 以支援 SPA 路由"
-        )
+    # 不存在的路徑轉址回 Hub（不是就地回 Hub 的 HTML）：見
+    # tests/shared/test_portal_unknown_path.py，四份出貨設定一起驗。
 
     def test_root_directory_configured(self, nginx_conf_content: str) -> None:
         """驗證根目錄配置為靜態檔案位置。"""
