@@ -16,6 +16,18 @@ subagent ran are not this turn's (AGENTS.md NN-evidence: agent 回報成功不�
 boundary: the transcript records tool *calls*, not exit codes, so the `B` of a
 `A && B` that never executed still counts as run.
 
+Commands are compared as shell tokens, not raw text: the split on
+`&&`/`||`/`;`/`|` ignores operators inside quotes (a quoted `jq '.a | .b' f` is
+one command, not two), and redirections (`> f`, `2>&1`,
+`>> log`) are dropped on both sides, so citing `make x` for a run of
+`make x > log 2>&1` matches. A quoted `'>'` stays an argument.
+
+A question whose claim word only states a condition (「CI 綠了後要合併嗎？」,
+"Merge once it has passed?") is not a claim: every clause that holds a claim
+word must carry a condition marker (後／如果／若／一旦／的話／等／時, if／once／
+when／after／until) or be the question clause itself. A claim stated before
+the question (「測試通過了，要合併嗎？」, 「CI 綠了。要合併嗎？」) still counts.
+
 How "this turn" is found
 ------------------------
 The Stop payload carries `prompt_id`; the prompt record (a human message or a
@@ -49,6 +61,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -67,7 +80,6 @@ COMMAND_TOOLS = ("Bash", "PowerShell")
 # broad by design: the cost of a false positive is bounded to one re-issue per
 # prompt (see module docstring), the cost of a missed claim is not.
 CLAIM_RE = re.compile(r"通過|乾淨|修好|綠|\bpassed\b|\bfixed\b", re.IGNORECASE)
-_SENTENCE_SPLIT_RE = re.compile(r"[。！？\n]|(?<=[.!?])\s")
 _INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
 
 
@@ -99,10 +111,38 @@ def prose_only(body: str) -> str:
 
 
 _LINE_LEAD_RE = re.compile(r"^[\s>*+\-]*(?:\d+[.)]\s*)?")
+# A clause that sets a condition rather than reporting an outcome (#5041):
+# 「CI 全綠後要合併嗎？」 asks; it does not claim CI is green.
+_CONDITION_RE = re.compile(r"後|如果|若|一旦|的話|等到?|時|\b(?:if|once|when|after|until)\b",
+                           re.IGNORECASE)
+_CLAUSE_SPLIT_RE = re.compile(r"[，,；;]")
+
+
+def _is_conditional_question(sentence: str) -> bool:
+    """A question whose every claim-bearing clause is the asking clause itself
+    or states a condition. `測試通過了，要合併嗎？` still counts as a claim:
+    its first clause reports an outcome and sets no condition."""
+    if not sentence.endswith(("？", "?")):
+        return False
+    clauses = [c for c in _CLAUSE_SPLIT_RE.split(sentence) if c.strip()]
+    for k, clause in enumerate(clauses):
+        if CLAIM_RE.search(clause) and k != len(clauses) - 1 and not _CONDITION_RE.search(clause):
+            return False
+    return True
+
+
+def _sentences(line: str) -> list[str]:
+    """Split a line into sentences, keeping each one's own `。！？` ending."""
+    marked = re.sub(r"([。！？])", "\\1\n", line)
+    out: list[str] = []
+    for chunk in marked.split("\n"):
+        out.extend(re.split(r"(?<=[.!?])\s", chunk))
+    return out
 
 
 def claim_sentences(body: str) -> list[str]:
-    """Sentences outside fences that contain a claim word, minus `[未驗]` lines.
+    """Sentences outside fences that contain a claim word, minus `[未驗]` lines
+    and conditional questions.
 
     The exemption unit is the LINE, and the mark must LEAD it — exactly the
     shape the rule text prescribes (`[未驗] <宣稱>`, one line each). A mark
@@ -113,10 +153,10 @@ def claim_sentences(body: str) -> list[str]:
     for line in prose.split("\n"):
         if _LINE_LEAD_RE.sub("", line, count=1).startswith(UNVERIFIED_MARK):
             continue
-        for sent in _SENTENCE_SPLIT_RE.split(line):
+        for sent in _sentences(line):
             s = sent.strip()
-            if s and CLAIM_RE.search(s):
-                found.append(s)
+            if s and CLAIM_RE.search(s) and not _is_conditional_question(s):
+                found.append(s.rstrip("。！？"))
     return found
 
 
@@ -124,33 +164,108 @@ def normalize_command(cmd: str) -> str:
     return " ".join(cmd.strip().rstrip("\\").split())
 
 
-_SEGMENT_SPLIT_RE = re.compile(r"\s*(?:&&|\|\||;|\|)\s*")
+def _split_unquoted(cmd: str) -> list[str]:
+    """Split on `&&` / `||` / `;` / `|` / newline OUTSIDE quotes (#5041).
+
+    A plain regex split cut `grep -n "a\\|b" f` at the `|` inside the quotes,
+    so an honest verbatim citation of that grep matched nothing that ran."""
+    segs: list[str] = []
+    buf: list[str] = []
+    quote = None
+    i, n = 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if quote:
+            buf.append(c)
+            if c == "\\" and quote == '"' and i + 1 < n:
+                buf.append(cmd[i + 1])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            buf.append(cmd[i:i + 2])
+            i += 2
+            continue
+        if c in "'\"":
+            quote = c
+            buf.append(c)
+            i += 1
+            continue
+        if cmd.startswith("&&", i) or cmd.startswith("||", i):
+            segs.append("".join(buf))
+            buf = []
+            i += 2
+            continue
+        if c in ";|\n":
+            segs.append("".join(buf))
+            buf = []
+            i += 1
+            continue
+        buf.append(c)
+        i += 1
+    segs.append("".join(buf))
+    return [x for x in (seg.strip() for seg in segs) if x]
 
 
-def command_segments(cmd: str) -> set[str]:
-    """The whole command plus each `&&` / `||` / `;` / `|` separated segment,
-    whitespace-normalised. A citation must EQUAL one of these: quoting the
-    interesting half of `cd x && pytest -q t.py` is honest, quoting `$ pytest`
-    or `$ pytest tests/` when only one file ran is not (substring matching
-    let exactly that over-claim through)."""
+_REDIRECT_OP_RE = re.compile(r"^\d*(?:>>?|<|&>)$")              # `>`, `2>`, `>>`, `<`, `&>`
+_REDIRECT_TOKEN_RE = re.compile(r"^\d*(?:>>?|<|&>)(?:&\d+|\S+)$")  # `2>&1`, `>/tmp/x`
+
+
+def _canonical(segment: str) -> tuple[str, ...]:
+    """A segment as its words, quotes kept, redirections dropped (#5041).
+
+    Dropping `> out.txt 2>&1` from a citation claims nothing that did not run
+    — the same program with the same arguments ran; only where its output
+    went differs. Tokens are split without unquoting, so a quoted `'>'`
+    argument is never mistaken for a redirection."""
+    try:
+        lex = shlex.shlex(segment, posix=False)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        tokens = segment.split()
+    out: list[str] = []
+    skip = False
+    for tok in tokens:
+        if skip:
+            skip = False
+            continue
+        if _REDIRECT_OP_RE.match(tok):
+            skip = True
+            continue
+        if _REDIRECT_TOKEN_RE.match(tok):
+            continue
+        out.append(tok)
+    return tuple(out)
+
+
+def command_segments(cmd: str) -> set[tuple[str, ...]]:
+    """The whole command plus each `&&` / `||` / `;` / `|` separated segment
+    (split outside quotes), each as `_canonical` words. A citation must EQUAL
+    one of these: quoting the interesting half of `cd x && pytest -q t.py` is
+    honest, quoting `$ pytest` or `$ pytest tests/` when only one file ran is
+    not (substring matching let exactly that over-claim through)."""
     whole = normalize_command(cmd)
-    segs = {whole}
-    for part in _SEGMENT_SPLIT_RE.split(whole):
-        part = part.strip()
-        if part:
-            segs.add(part)
+    segs = {_canonical(whole)}
+    for part in _split_unquoted(cmd):
+        segs.add(_canonical(normalize_command(part)))
+    segs.discard(())
     return segs
 
 
 def missing_commands(cited: list[str], executed: list[str]) -> list[str]:
     """Cited commands that equal no executed command nor one of its segments."""
-    ran: set[str] = set()
+    ran: set[tuple[str, ...]] = set()
     for e in executed:
         ran |= command_segments(e)
     out: list[str] = []
     for c in cited:
         nc = normalize_command(c)
-        if nc and nc not in ran:
+        if nc and _canonical(nc) not in ran:
             out.append(nc)
     return out
 
@@ -178,7 +293,7 @@ def verdict(message: str, executed: list[str] | None) -> tuple[bool, list[str]]:
             shown = "；".join(f"`$ {m[:80]}`" for m in missing[:3])
             reasons.append(
                 f"證據區塊引用的指令在本回合沒有跑過：{shown}。只准逐字引用這一回合自己透過 "
-                f"Bash／PowerShell 執行的指令（整條或 `&&`／`;`／`|` 切出的一段；子代理跑的不算；"
+                f"Bash／PowerShell 執行的指令（整條或 `&&`／`;`／`|` 切出的一段，重導向可省略；子代理跑的不算；"
                 f"輸出節錄裡以 `$ ` 開頭的行請刪掉或去掉 `$ `），或整行改成 `{UNVERIFIED_MARK} <宣稱>`。")
     return (not reasons), reasons
 
