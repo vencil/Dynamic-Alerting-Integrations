@@ -2427,9 +2427,11 @@ repos:
         # edited into a shape the compile does not produce, fails (rc 1).
         # Needs PyPI (uv resolves against the index); a failed compile is
         # rc 2 with its own message, not reported as drift. Called directly,
-        # not via make, so a Windows host without make can still run it. The uv version is the one ci.in pins, so the
-        # hook and `make ci-lock` write the same lock
-        # (test_precommit_hook_dependency_pins_match_ci_constraints).
+        # not via make, so a Windows host without make can still run it.
+        # The uv version is the one ci.in pins, so the hook and `make ci-lock`
+        # write the same lock
+        # (test_precommit_hook_dependency_pins_match_ci_constraints). CI (Lint)
+        # calls it with --from-ref/--to-ref, so `files:` below decides there too.
         entry: bash scripts/ops/ci_lock.sh --check
         language: python
         additional_dependencies: ['uv==0.13.17']

@@ -215,10 +215,6 @@ jobs:
           # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
           # reading of the charts' Go source; tenant_presence trusts it.
           pre-commit run metric-labels-check --all-files
-          # #5011: requirements/ci-constraints.txt is the uv compile of
-          # requirements/ci.in; recompiles against PyPI and diffs (rc 1 drift,
-          # rc 2 could not compile).
-          pre-commit run ci-lock-check --all-files
           # #5021 B2: a manual-stage hook (conf.d path vs _metadata); it had no
           # CI execution point. `--hook-stage manual` or pre-commit skips it.
           pre-commit run path-metadata-consistency-check --hook-stage manual --all-files
@@ -700,6 +696,22 @@ jobs:
           tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
           sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
           promtool --version
+
+      # #5011: requirements/ci-constraints.txt is the uv compile of
+      # requirements/ci.in. The check recompiles against PyPI, so it runs only
+      # when the diff touches its inputs (the hook's `files:`, applied by
+      # --from-ref/--to-ref): a PyPI outage or a yanked pin can then block only
+      # a PR that changes the lock, never an unrelated one. A push to main
+      # diffs against the previous main head.
+      - name: CI lock is the compile of requirements/ci.in (lock-input changes only)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            pre-commit run ci-lock-check --all-files
+          else
+            pre-commit run ci-lock-check --from-ref "$BASE" --to-ref HEAD
+          fi
 
       # #4958: on a PR that moves the deployed Prometheus or the promtool pin,
       # and only there, the promtool above must be byte-identical to the

@@ -725,7 +725,7 @@ ci-lock: ## 由 requirements/ci.in 重編 requirements/ci-constraints.txt（uv�
 	@bash scripts/ops/ci_lock.sh $(if $(UPGRADE),--upgrade-package $(UPGRADE))
 
 .PHONY: ci-lock-check
-ci-lock-check: ## 檢查 requirements/ci-constraints.txt 正是 ci.in 的編譯結果（需連 PyPI；rc 1＝不一致，rc 2＝沒比成）
+ci-lock-check: ## 檢查 requirements/ci-constraints.txt 正是 ci.in 的編譯結果（需連 PyPI；make 對兩種失敗都回 2，要分辨看訊息或直接跑 bash scripts/ops/ci_lock.sh --check：rc 1＝不一致，rc 2＝沒比成）
 	@bash scripts/ops/ci_lock.sh --check
 
 .PHONY: pre-tag
