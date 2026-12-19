@@ -132,6 +132,21 @@ class TestScopeRules:
                                 "docs/alias.md": ("link", "../scripts/notes.md")})
         assert _run(root)[0] == cod.EXIT_VIOLATION
 
+    def test_symlink_to_an_untracked_doc_is_judged(self, tmp_path):
+        """The target looks scanned (docs/, .md) but is not tracked, so the
+        scan never reads it: the alias is the only copy judged, not neither."""
+        root = _repo(tmp_path, {"docs/alias.md": ("link", "local.md")})
+        (root / "docs" / "local.md").write_text("# local\n", encoding="utf-8")
+        rc, out = _run(root, capsys=None)
+        assert rc == cod.EXIT_VIOLATION
+
+    def test_self_link_read_through_an_alias_does_not_count(self, tmp_path):
+        """A page's own ToC link, read again through its symlink copy, is
+        still a self-link: the page stays an orphan."""
+        root = _repo(tmp_path, {"docs/lonely.md": "# Top\n[self](lonely.md#top)\n",
+                                "docs/alias.md": ("link", "lonely.md")})
+        assert _run(root)[0] == cod.EXIT_VIOLATION
+
     def test_scope_matches_the_scan_pathspec(self):
         assert cod.in_exemption_scope("docs/a.md")
         assert cod.in_exemption_scope("components/x/README.md")

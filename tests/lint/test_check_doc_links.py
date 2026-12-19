@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -428,6 +429,44 @@ class TestExemptions:
         checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
         assert checker.run() == cdl.EXIT_VIOLATION
         assert [e.path for e in checker.stale_exemptions] == ["docs/guide.md"]
+
+    def test_entry_needs_the_exact_target(self, tmp_path):
+        """`match` is the whole link target, not a substring of it: a typo'd
+        `.bak` next to the exempted name is a broken link of its own."""
+        checker = self._tree(tmp_path, "[a](./local-only.json.bak)\n")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        assert checker.run() == cdl.EXIT_VIOLATION
+        assert [b["link"] for b in checker.broken_links] == ["./local-only.json.bak"]
+        assert [e.path for e in checker.stale_exemptions] == ["docs/guide.md"]
+
+    def test_gitignored_target_present_locally_still_uses_the_entry(self, tmp_path):
+        """The generated file exists on the reader's machine but is
+        git-ignored: the link reads as in a clean checkout, so the entry is
+        used (not stale) whether or not the file was generated."""
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, timeout=60)
+        (tmp_path / ".gitignore").write_text("docs/local-only.json\n", encoding="utf-8")
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "local-only.json").write_text("{}", encoding="utf-8")
+        checker = self._tree(tmp_path, "[a](./local-only.json)\n")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        assert checker.run() == cdl.EXIT_OK
+        assert checker.ignored_count == 1
+        assert checker.stale_exemptions == []
+
+    @pytest.mark.parametrize("heading, broken", [("# Other", True), ("# Fixed", False)])
+    def test_anchor_entry_is_used_only_while_the_anchor_is_broken(
+            self, tmp_path, heading, broken):
+        (tmp_path / "lint-exemptions.toml").write_text(
+            _ENTRY.replace("./local-only.json", "./target.md#fixed"), encoding="utf-8")
+        checker = _make_checker(tmp_path)
+        (tmp_path / "docs" / "guide.md").write_text("[a](./target.md#fixed)\n",
+                                                    encoding="utf-8")
+        (tmp_path / "docs" / "target.md").write_text(f"{heading}\n", encoding="utf-8")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        checker.run()
+        assert checker.broken_anchors == []
+        assert checker.ignored_count == (1 if broken else 0)
+        assert [e.path for e in checker.stale_exemptions] == ([] if broken else ["docs/guide.md"])
 
     def test_unreadable_exemption_file_is_rc2(self, tmp_path):
         (tmp_path / "docs").mkdir()

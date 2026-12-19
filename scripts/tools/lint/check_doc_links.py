@@ -218,9 +218,55 @@ class DocLinkChecker:
         
         # Cache md file list (rglob is expensive on mounted fs)
         self._md_files_cache: List[Path] = []
+        self._gitignored: Optional[Set[str]] = None
 
         # 已知的 section 集合 (從 CLAUDE.md 和其他文件中解析)
         self.known_sections = self._extract_sections()
+
+    def _gitignored_paths(self) -> Set[str]:
+        """Untracked, git-ignored paths (mirrors generate_doc_map.py logic).
+
+        Uses --directory so whole ignored subdirs show up as single entries;
+        ``_is_gitignored`` walks the ancestor chain. Computed once per run."""
+        if self._gitignored is None:
+            import subprocess  # noqa: PLC0415
+            found: Set[str] = set()
+            try:
+                out = subprocess.run(
+                    ["git", "ls-files", "--others", "--ignored",
+                     "--exclude-standard", "--directory"],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                    cwd=str(self.repo_root), timeout=10,
+                )
+                if out.returncode == 0:
+                    for line in out.stdout.splitlines():
+                        found.add(line.rstrip("/"))
+            except (subprocess.SubprocessError, FileNotFoundError, OSError):
+                pass  # git unavailable → no exclusion (safe default)
+            self._gitignored = found
+        return self._gitignored
+
+    def _is_gitignored(self, p: Path) -> bool:
+        # Lexical, not resolve(): a tracked symlink is judged by its own path.
+        rel = os.path.relpath(os.path.normpath(str(p)), str(self.repo_root))
+        if rel.startswith(os.pardir):
+            return False  # outside the repository: not ours to judge
+        rel = Path(rel).as_posix()
+        ignored = self._gitignored_paths()
+        if rel in ignored:
+            return True
+        ancestor = Path(rel).parent
+        while ancestor.as_posix() not in {"", "."}:
+            if ancestor.as_posix() in ignored:
+                return True
+            ancestor = ancestor.parent
+        return False
+
+    def _target_exists(self, target_path: Path) -> bool:
+        """Exists in the tree CI checks out: a git-ignored file that only a
+        reader's machine has (a generated snapshot) counts as missing, so a
+        link to it reads the same on a workstation as on a clean checkout."""
+        return target_path.exists() and not self._is_gitignored(target_path)
 
     def _is_ignored(self, source_file: Path, link_url: str) -> bool:
         """True when lint-exemptions.toml excuses this link (recording the use).
@@ -228,7 +274,7 @@ class DocLinkChecker:
         The finding text an entry's ``match`` is compared against is the
         link target exactly as written between the parentheses."""
         rel = source_file.relative_to(self.repo_root).as_posix()
-        return self.exemptions.exempt(rel, link_url) is not None
+        return self.exemptions.exempt(rel, link_url, exact=True) is not None
 
     def _extract_sections(self) -> Set[str]:
         """從 Markdown 文件中提取已知的 section 編號。"""
@@ -261,34 +307,7 @@ class DocLinkChecker:
         if self._md_files_cache:
             return self._md_files_cache
 
-        # Build gitignored-path set (mirrors generate_doc_map.py logic).
-        # Uses --directory so whole ignored subdirs show up as single entries;
-        # we then walk ancestor chain when checking each candidate.
-        import subprocess
-        _gitignored: set = set()
-        try:
-            out = subprocess.run(
-                ["git", "ls-files", "--others", "--ignored",
-                 "--exclude-standard", "--directory"],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(self.repo_root),
-                timeout=10,
-            )
-            if out.returncode == 0:
-                for line in out.stdout.splitlines():
-                    _gitignored.add(line.rstrip("/"))
-        except (subprocess.SubprocessError, FileNotFoundError, OSError):
-            pass  # git unavailable → no exclusion (safe default)
-
-        def _is_ignored(p: Path) -> bool:
-            rel = p.relative_to(self.repo_root).as_posix()
-            if rel in _gitignored:
-                return True
-            ancestor = Path(rel).parent
-            while ancestor.as_posix() not in {"", "."}:
-                if ancestor.as_posix() in _gitignored:
-                    return True
-                ancestor = ancestor.parent
-            return False
+        _is_ignored = self._is_gitignored
 
         md_files = []
 
@@ -515,6 +534,9 @@ class DocLinkChecker:
             # selection does not span whole lines; rejecting those reports a
             # link that actually resolves.
             if not re.fullmatch(r"L\d+(C\d+)?(-L\d+(C\d+)?)?", anchor):
+                if self._is_ignored(source_file, link_url):
+                    self.ignored_count += 1
+                    return
                 self.broken_anchors.append({
                     "file": source_file.relative_to(self.repo_root),
                     "line": line_num,
@@ -530,6 +552,9 @@ class DocLinkChecker:
             # No headings extracted — skip (might be non-standard format)
             return
         if anchor not in headings:
+            if self._is_ignored(source_file, link_url):
+                self.ignored_count += 1
+                return
             best = self._fuzzy_best(anchor, headings)
             self.broken_anchors.append({
                 "file": source_file.relative_to(self.repo_root),
@@ -690,14 +715,14 @@ class DocLinkChecker:
                 target_path, is_valid = self._resolve_link_path(md_file, link_url)
                 
                 if self.verbose:
-                    status = "OK" if target_path.exists() else "BROKEN"
+                    status = "OK" if self._target_exists(target_path) else "BROKEN"
                     self.verbose_links.append(
                         f"  {md_file.relative_to(self.repo_root)}:{line_num} "
                         f"[{status}] {link_url} -> {target_path.relative_to(self.repo_root) if target_path.exists() else '(not found)'}"
                     )
                 
                 # 檢查目標是否存在
-                if not target_path.exists():
+                if not self._target_exists(target_path):
                     if self._is_ignored(md_file, link_url):
                         self.ignored_count += 1
                         continue
@@ -711,10 +736,8 @@ class DocLinkChecker:
                         "source_line": line.strip()
                     })
                 elif "#" in link_url:
-                    # File exists — validate anchor
-                    if self._is_ignored(md_file, link_url):
-                        self.ignored_count += 1
-                        continue
+                    # File exists — validate anchor (an exemption is applied,
+                    # and recorded as used, only when the anchor is broken)
                     anchor = link_url.split("#", 1)[1]
                     self._check_anchor(
                         target_path, anchor, md_file, line_num, link_url)

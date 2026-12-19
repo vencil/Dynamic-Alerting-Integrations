@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, Set
+from typing import Dict, Optional, Set
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
 # Migrated in #489 Phase B (was missing encoding setup → would crash on
@@ -70,12 +70,15 @@ OUT_OF_SCOPE_PREFIXES = (
 )
 
 
-def _is_out_of_scope(rel: str, repo_root: Path) -> bool:
+def _is_out_of_scope(rel: str, repo_root: Path,
+                     scanned: Optional[Set[str]] = None) -> bool:
     """True when the orphan rule does not apply to *rel* (see the constants).
 
     A symlink to another scanned .md (docs/README-root.md -> ../README.md,
     docs/CHANGELOG.md -> ../CHANGELOG.md) is the site's copy of that page:
-    the content is the target's, judged under the target's own name."""
+    the content is the target's, judged under the target's own name. With
+    *scanned* (the files this run collected) the target must be one of
+    them: a symlink to an untracked file would otherwise judge neither."""
     if rel in ENTRY_POINTS or rel in OUT_OF_SCOPE_FILES:
         return True
     if rel.startswith(OUT_OF_SCOPE_PREFIXES):
@@ -86,7 +89,7 @@ def _is_out_of_scope(rel: str, repo_root: Path) -> bool:
             target = path.resolve().relative_to(repo_root).as_posix()
         except (OSError, ValueError):
             return False  # dangling or leaves the repo: judge it like a file
-        return _is_scanned(target)
+        return target in scanned if scanned is not None else _is_scanned(target)
     return False
 
 
@@ -116,10 +119,11 @@ class OrphanDocChecker:
         # reads as "nothing exempted".
         self.exemptions = LintExemptions("orphan-docs", scope="full",
                                          whole_file=True, root=self.repo_root)
+        self._scanned: Optional[Set[str]] = None  # set by run()
 
     def _should_ignore(self, rel_path: str) -> bool:
         """Out of the orphan rule's scope (a rule, not an exemption)."""
-        return _is_out_of_scope(rel_path, self.repo_root)
+        return _is_out_of_scope(rel_path, self.repo_root, self._scanned)
 
     def _collect_md_files(self) -> Set[str]:
         """The tracked .md files under SCAN_DIRS, plus the root entry docs.
@@ -185,16 +189,23 @@ class OrphanDocChecker:
     def run(self) -> int:
         """Execute orphan check. Return 0 if clean, 1 if orphans found."""
         all_md = self._collect_md_files()
+        self._scanned = all_md
 
         # Build reference graph: which files are referenced by others
         referenced: Set[str] = set()
         for md_rel in all_md:
             filepath = self.repo_root / md_rel
             links = self._extract_links_from_file(filepath)
+            # The page's own identity: a symlink copy's links resolve to its
+            # target, so its self-links name the target, not the copy.
+            try:
+                self_id = filepath.resolve().relative_to(self.repo_root).as_posix()
+            except (OSError, ValueError):
+                self_id = md_rel
             for link in links:
                 # A page linking to itself (a ToC anchor written with its
                 # own file name) does not make it reachable.
-                if link in all_md and link != md_rel:
+                if link in all_md and link not in (md_rel, self_id):
                     referenced.add(link)
             if self.verbose:
                 print(f"  {md_rel}: {len(links)} links extracted")

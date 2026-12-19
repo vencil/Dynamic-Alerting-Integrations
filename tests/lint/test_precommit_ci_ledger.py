@@ -67,7 +67,9 @@ LEDGER = REPO_ROOT / "tests" / "lint" / "precommit-ci-ledger.yaml"
 WORKFLOW_DIR = ".github/workflows"
 
 HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
-MANUAL_STAGE_FLAG = re.compile(r"--hook-stage(?:=|\s+)manual(?!\S)")
+MANUAL_STAGE_FLAG = re.compile(r"--hook-stage(?:=|\s+)manual(?=[\s;&|)]|$)")
+# One command of a compound line: a flag on the NEXT command does not count.
+SHELL_SEPARATOR = re.compile(r"&&|\|\||[;|&]")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
 AUTO_STAGES = {"pre-commit", "commit"}
 # Stages whose hooks need a CI execution point: auto, plus `manual` (#5021 B2).
@@ -128,7 +130,10 @@ def manual_only_hooks(config: Mapping) -> set[str]:
 
 
 def _by_id_calls(workflows: Mapping[str, object]):
-    """(hook id, "<workflow>::<job>", logical line) per by-id `pre-commit run`."""
+    """(hook id, "<workflow>::<job>", command) per by-id `pre-commit run`.
+
+    The command is the piece of the logical line between shell separators, so
+    a stage flag is credited only to the call it belongs to."""
     for name, workflow in sorted(workflows.items()):
         if not isinstance(workflow, Mapping) or not isinstance(
                 workflow.get("jobs"), Mapping):
@@ -137,8 +142,9 @@ def _by_id_calls(workflows: Mapping[str, object]):
             for step in (job or {}).get("steps") or []:
                 for line in _logical_shell_lines(str(step.get("run") or "")):
                     line = TRAILING_COMMENT.sub("", line)
-                    for match in HOOK_CALL.finditer(line):
-                        yield match.group(1), f"{name}::{job_id}", line
+                    for segment in SHELL_SEPARATOR.split(line):
+                        for match in HOOK_CALL.finditer(segment):
+                            yield match.group(1), f"{name}::{job_id}", segment
 
 
 def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
@@ -361,6 +367,7 @@ GREEN_HOOKS = [{"id": "called"}, {"id": "by-job"}, {"id": "by-test"},
                {"id": "push-only", "stages": ["pre-push"]}]
 GREEN_WORKFLOWS = {"ci.yml": _wf("pre-commit run called --all-files",
                                  "pre-commit run manual-called --hook-stage manual --all-files",
+                                 "pre-commit run manual-called --hook-stage manual; echo done",
                                  "# pre-commit run push-only --all-files",
                                  "pre-commit run --all-files")}
 
@@ -395,6 +402,12 @@ def test_synthetic_green(tmp_path: Path) -> None:
                                 "pre-commit run manual-called --all-files  # --hook-stage manual")},
                  GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
                  id="stage-flag-in-a-comment-does-not-count"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files && "
+                                "pre-commit run manual-called --hook-stage manual --all-files")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="stage-flag-on-the-next-command-does-not-count"),
     pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("push-only")],
                  "push-only", "neither an auto- nor a manual-stage hook",
                  id="ledger-hook-not-gated"),
