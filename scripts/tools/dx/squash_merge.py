@@ -227,12 +227,42 @@ class StaleCheckError(RuntimeError):
     merge base). The merge is refused: no verdict is not a pass."""
 
 
-def _git(repo_root: Path, *args: str) -> str:
+_LOCAL_ENV_VARS: List[str] = []
+
+
+def _git_env() -> dict:
+    """The inherited environment less what would point git at another
+    repository (an inherited GIT_DIR / GIT_INDEX_FILE: a git hook sets them).
+    Which variables those are is git's own answer, `git rev-parse
+    --local-env-vars`, not a list kept here (as `_gsvc_child.git_env`)."""
+    if not _LOCAL_ENV_VARS:
+        try:
+            proc = subprocess.run(["git", "rev-parse", "--local-env-vars"],
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  timeout=60, check=False)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise StaleCheckError(f"git rev-parse --local-env-vars: {exc}") from exc
+        names = proc.stdout.split()
+        if proc.returncode != 0 or "GIT_DIR" not in names:
+            raise StaleCheckError("`git rev-parse --local-env-vars` did not list the "
+                                  f"repository variables (rc {proc.returncode})")
+        _LOCAL_ENV_VARS.extend(n for n in names if not n.startswith("GIT_CONFIG"))
+    env = {k: v for k, v in os.environ.items() if k not in _LOCAL_ENV_VARS}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def _run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess:
     try:
-        proc = subprocess.run(["git", *args], cwd=repo_root, capture_output=True,
-                              text=True, encoding="utf-8", timeout=300, check=False)
+        return subprocess.run(["git", *args], cwd=repo_root, capture_output=True,
+                              text=True, encoding="utf-8", timeout=300, check=False,
+                              env=_git_env())
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise StaleCheckError(f"git {args[0]}: {exc}") from exc
+
+
+def _git(repo_root: Path, *args: str) -> str:
+    proc = _run_git(repo_root, *args)
     if proc.returncode != 0:
         raise StaleCheckError(f"git {' '.join(args[:2])}: rc {proc.returncode}: "
                               f"{proc.stderr.strip()}")
@@ -298,8 +328,7 @@ def fetch_pr_and_base(repo_root: Path, number: int, base_branch: str,
     if _git(repo_root, "rev-parse", _HEAD_REF).strip() != head_sha:
         raise StaleCheckError("the PR head moved since it was read; run again")
     for _ in range(5):
-        if subprocess.run(["git", "merge-base", _BASE_REF, _HEAD_REF], cwd=repo_root,
-                          capture_output=True, timeout=120, check=False).returncode == 0:
+        if _run_git(repo_root, "merge-base", _BASE_REF, _HEAD_REF).returncode == 0:
             break
         if _git(repo_root, "rev-parse", "--is-shallow-repository").strip() != "true":
             break
@@ -375,6 +404,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"   {f}", file=sys.stderr)
         return EXIT_VIOLATION
     if not args.merge:
+        why = stale_refusal(repo_root, args.pr, (pr.get("base") or {}).get("ref") or "main",
+                            pr["head"]["sha"])
+        if why:
+            print(f"\n⚠️ --merge would refuse: {why}", file=sys.stderr)
         print("\n(printed only; add --merge to merge)", file=sys.stderr)
         return EXIT_OK
 

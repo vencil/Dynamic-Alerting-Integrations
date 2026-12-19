@@ -282,7 +282,10 @@ class TestMain:
         assert sm.main(["7"]) == 2
 
 
-_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+# Strip inherited GIT_* (a git hook running pytest sets GIT_DIR / GIT_INDEX_FILE:
+# init and commit would land in the real repository), then pin a clean config.
+_GIT_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+_GIT_ENV |= {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x.invalid",
             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x.invalid"}
 
@@ -303,7 +306,7 @@ class _Repo:
     def git(self, *a: str) -> str:
         return subprocess.run(["git", *a], cwd=self.root, check=True, capture_output=True,
                               text=True, encoding="utf-8", timeout=30,
-                              env={**os.environ, **_GIT_ENV}).stdout.strip()
+                              env=_GIT_ENV).stdout.strip()
 
     def write(self, files: dict) -> None:
         for rel, text in files.items():
@@ -377,6 +380,40 @@ class TestStaleOverlap:
             sm.stale_overlap(repo.root, repo.git("rev-parse", "main"), other)
 
 
+class TestFetchPrAndBase:
+    """Against a real origin: a bare repository with a `refs/pull/7/head`,
+    cloned shallow as a remote session's checkout is."""
+
+    @pytest.fixture
+    def clone(self, repo, tmp_path):
+        head = repo.commit_on("pr", {CHART: "version: 0.12.1\n"})
+        for i in range(3):
+            repo.commit_on("main", {f"m{i}.txt": "x\n"})
+        base = repo.commit_on("main", {CHART: "version: 0.12.1\n"})
+        origin = tmp_path / "origin.git"
+        repo.git("clone", "-q", "--bare", str(repo.root), str(origin))
+        repo.git("--git-dir", str(origin), "update-ref", "refs/pull/7/head", head)
+        work = tmp_path / "work"
+        repo.git("clone", "-q", "--depth=1", f"file://{origin}", str(work))
+        return work, base, head
+
+    def test_fetches_deepens_and_finds_the_overlap(self, clone):
+        work, base, head = clone
+        assert sm.fetch_pr_and_base(work, 7, "main", head) == base
+        assert sm.stale_overlap(work, base, head) == (4, [CHART])
+        assert sm.stale_refusal(work, 7, "main", head) is not None
+
+    def test_a_head_that_moved_is_refused(self, clone):
+        work, _, _ = clone
+        why = sm.stale_refusal(work, 7, "main", "0" * 40)
+        assert why and "head moved" in why
+
+    def test_an_inherited_git_dir_does_not_redirect_it(self, clone, monkeypatch, repo):
+        work, base, head = clone
+        monkeypatch.setenv("GIT_DIR", str(repo.root / ".git"))
+        assert sm.fetch_pr_and_base(work, 7, "main", head) == base
+
+
 class TestStaleRefusal:
     def test_failing_to_decide_refuses(self, monkeypatch):
         def boom(*a):
@@ -395,6 +432,13 @@ class TestStaleRefusal:
         monkeypatch.setattr(sm, "fetch_pr_and_base", lambda *a: "b" * 40)
         monkeypatch.setattr(sm, "stale_overlap", lambda *a: (3, []))
         assert sm.stale_refusal(ROOT, 7, "main", "f00d" * 10) is None
+
+    def test_print_only_warns_but_does_not_fail(self, monkeypatch, capsys):
+        gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
+        monkeypatch.setattr(sm, "_gh", gh)
+        monkeypatch.setattr(sm, "stale_refusal", lambda *a: "stale: " + CHART)
+        assert sm.main(["7"]) == 0
+        assert "--merge would refuse" in capsys.readouterr().err
 
     def test_main_does_not_merge_a_stale_pr(self, monkeypatch, capsys):
         gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
