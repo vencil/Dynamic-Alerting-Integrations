@@ -13,10 +13,18 @@ release.yaml" in a comment and nothing checked it.
 Discovery is by parsing every workflow and every step that `uses:`
 aquasecurity/trivy-action, so a new scan anywhere joins the contract without
 being listed. A workflow that fails to parse is a failure, not a skip.
+
+The trivy CLI is the other way in, and it is held to the same single source
+from the other side: no workflow `run:` invokes a trivy scan subcommand
+itself. A CLI scan goes through a script that takes its filter from Python —
+release_publish.py (SCAN_FILTER) or scan_dep_manifests.py (#5009: SCAN_FILTER
+for its PR gate, its own NIGHTLY_FILTER of every severity for the nightly
+report, by ruling) — so the flags are never retyped in shell.
 """
 from __future__ import annotations
 
 import copy
+import re
 from pathlib import Path
 
 import pytest
@@ -94,3 +102,54 @@ def test_a_consumer_that_loses_its_trivy_step_is_named() -> None:
                         if not str(st.get("uses") or "").startswith(_TRIVY_ACTION)]
     problems = check(wfs)
     assert problems and "component-docker-build.yaml" in problems[0], problems
+
+
+#: A trivy SCAN in command position: start of line, after a separator, an
+#: opening paren or `$(`, a shell keyword (`if`, `then`, `!`…), `sudo` /
+#: `env` / `exec`, and VAR=value prefixes — optionally through a path. Global
+#: flags may sit before the subcommand, with or without a value. `trivy
+#: --version` and the installer are not scans.
+_TRIVY_SCAN_CMD = re.compile(
+    r"(?:^|[;&|(]|\$\()\s*"
+    r"(?:(?:if|then|else|elif|do|while|until|!|sudo|env|exec|time|command)\s+"
+    r"|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
+    r"(?:\S*/)?trivy\s+(?:--?[^\s=]+(?:=\S*|\s+(?!(?:fs|filesystem|image|i|rootfs|repo"
+    r"|repository|sbom|config|k8s|vm)\b)[^-\s]\S*)?\s+)*"
+    r"(?:fs|filesystem|image|i|rootfs|repo|repository|sbom|config|k8s|vm)\b")
+
+
+def _run_lines(run: str) -> list[str]:
+    joined = re.sub(r"\\\n\s*", " ", run)
+    return [ln.strip() for ln in joined.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+
+
+def test_the_command_matcher_sees_a_scan_and_only_a_scan() -> None:
+    for scan in ("trivy fs --severity LOW .", "/usr/local/bin/trivy image x",
+                 "set -e; trivy --quiet fs .", "out=$(trivy fs .)", "trivy \\\n  fs .",
+                 # found by review: a flag with a value, a keyword, sudo, an env prefix
+                 "trivy --cache-dir /tmp/c fs --severity LOW .", "if trivy fs .; then",
+                 "sudo trivy image x", "TRIVY_SEVERITY=LOW trivy fs .",
+                 "trivy --cache-dir=/tmp/c image x"):
+        assert any(_TRIVY_SCAN_CMD.search(ln) for ln in _run_lines(scan)), scan
+    for other in ("trivy --version", "bash .devcontainer/install-trivy.sh",
+                  "echo trivy-fs-report", "# trivy fs .", "python3 scan_dep_manifests.py"):
+        assert not any(_TRIVY_SCAN_CMD.search(ln) for ln in _run_lines(other)), other
+
+
+def test_no_workflow_runs_a_trivy_scan_itself() -> None:
+    hits = []
+    runs = 0
+    for wf_name, wf in _workflows().items():
+        for job_name, job in (wf.get("jobs") or {}).items():
+            for step in (job or {}).get("steps") or []:
+                run = step.get("run")
+                if not isinstance(run, str):
+                    continue
+                runs += 1
+                hits += [f"{wf_name}::{job_name}: {ln[:120]}" for ln in _run_lines(run)
+                         if _TRIVY_SCAN_CMD.search(ln)]
+    assert runs > 100, f"anti-vacuity: only {runs} run: steps parsed"
+    assert not hits, (
+        "a workflow runs trivy directly, with its filter flags typed in shell where "
+        "no contract sees them:\n  " + "\n  ".join(hits) + "\nScan through "
+        "release_publish.py or scan_dep_manifests.py (or trivy-action, held above).")

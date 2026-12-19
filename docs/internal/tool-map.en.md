@@ -129,6 +129,7 @@ lang: en
 | `run_chaos_soak.py` | v2.8.0 readiness harness: compressed-time chaos soak runner. |
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
 | `scan_component_health.py` | JSX 元件健康快照（v2.7.0 Phase .a A-1 首發） |
+| `scan_dep_manifests.py` | scan the repo's dependency manifests for known vulnerabilities (#5009). |
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |

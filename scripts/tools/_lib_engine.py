@@ -774,6 +774,40 @@ def _trivy_image(proc: subprocess.CompletedProcess, expect: dict) -> list[str]:
     return findings
 
 
+def _trivy_fs(proc: subprocess.CompletedProcess, expect: dict) -> list[str]:
+    """``trivy fs --format json --output <expect.output> --exit-code 1 <dir>``
+    read the one manifest it was staged to read (#5009): the report is a
+    ``filesystem`` scan of ``expect["dir"]`` and its ``Results`` hold a
+    ``Target`` named ``expect["target"]`` of ``Type`` ``expect["type"]``.
+    Trivy recognises a manifest by its FILE NAME — a ``ci-constraints.txt``
+    is no ``requirements.txt`` to it — and a file it does not recognise is
+    simply absent from ``Results``: an empty report reads exactly like a
+    clean one (measured, v0.74.0). That absence is what this refuses. The
+    exit status is the report's own verdict, as for ``image``. The findings."""
+    _requires(proc, "--format", "--output", "--exit-code")
+    if proc.returncode not in (0, 1):
+        raise NoProof(f"trivy exited {proc.returncode}")
+    try:
+        report = json.loads(Path(expect["output"]).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError) as exc:
+        raise NoProof(f"no readable report ({exc})") from exc
+    if not isinstance(report, dict):
+        raise NoProof("the report is not an object")
+    if report.get("ArtifactType") != "filesystem" or report.get("ArtifactName") != expect["dir"]:
+        raise NoProof(f"the report is of {report.get('ArtifactType')} "
+                      f"{report.get('ArtifactName')!r}, not filesystem {expect['dir']!r}")
+    read = [(r.get("Target"), r.get("Type")) for r in report.get("Results") or []
+            if isinstance(r, dict)]
+    if (expect["target"], expect["type"]) not in read:
+        raise NoProof(f"trivy read no {expect['type']} manifest {expect['target']!r} "
+                      f"(it read {read!r}) — a file it does not recognise is not scanned")
+    findings = _trivy_findings(report)
+    if bool(findings) != (proc.returncode == 1):
+        raise NoProof(f"exit {proc.returncode} with {len(findings)} finding(s) in the "
+                      f"report — the two disagree")
+    return findings
+
+
 #: (engine, subcommand) → proof. The key is the pair, not the engine: one
 #: engine's subcommands prove a run differently (helm ``template`` vs
 #: ``package``; node runs a different driver for each tool).
@@ -804,4 +838,5 @@ PROOFS: dict[tuple[str, str], Callable[[subprocess.CompletedProcess, dict], Any]
     ("promtool", "test-rules"): _promtool_test_rules,
     ("trivy", "version"): _trivy_version,
     ("trivy", "image"): _trivy_image,  # #3898: release_publish.py image
+    ("trivy", "fs"): _trivy_fs,  # #5009: scan_dep_manifests.py
 }
