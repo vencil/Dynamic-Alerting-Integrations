@@ -198,8 +198,7 @@ func markWriteFault(w http.ResponseWriter) {
 
 func writeWriteResultMetrics(w io.Writer) {
 	m := processWriteResults.Load()
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_writes_total Write attempts to the config repository by result: one per git commit or PR/MR attempt (a batch counts once). ok = 2xx, conflict = 409, error = server-side failure: 5xx/429, the forge refusing tenant-api's own token (403), a batch committed but not finished cleanly (409 committed: true; its commit is written). Requests refused as invalid or forbidden, and failures after the client went away, are not counted.\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_writes_total counter\n")
+	famWritesTotal.writeHeader(w)
 	for i, l := range writeResultLabels {
 		_, _ = fmt.Fprintf(w, "tenant_api_writes_total{result=%q} %d\n", l, m.counters[i].Load())
 	}

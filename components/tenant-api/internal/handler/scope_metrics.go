@@ -105,8 +105,7 @@ func writeScopeDeniedMetrics(w io.Writer) {
 	if m := activeScopeDenied.Load(); m != nil {
 		snap = m.Snapshot()
 	}
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_scope_denied_total Decisions a scope axis denied, by axis: a rule matched the caller and the tenant but its environments/domains or org-scope did not pass, and no other rule granted (an unlabeled tenant fails every restricting rule; ADR-027 §7). The list plane counts each hidden tenant per list request.\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_scope_denied_total counter\n")
+	famScopeDeniedTotal.writeHeader(w)
 	// Deterministic order for stable exposition / golden tests.
 	axes := make([]string, len(scopeDeniedAxes))
 	copy(axes, scopeDeniedAxes[:])

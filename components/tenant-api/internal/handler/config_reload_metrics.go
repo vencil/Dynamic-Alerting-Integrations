@@ -178,8 +178,7 @@ func writeConfigReloadFailureMetrics(w io.Writer) {
 	if m := activeConfigReloadMetrics.Load(); m != nil {
 		snap = m.Snapshot()
 	}
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_config_reload_failures_total Config reload failures by manager, from either reload path (periodic WatchLoop tick or post-write Reload). On failure the manager keeps serving the LAST-GOOD snapshot, so the edited config silently does not take effect — alert on a sustained increase() (monotonic counter).\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_config_reload_failures_total counter\n")
+	famConfigReloadFailuresTotal.writeHeader(w)
 	for _, c := range sortedComponents() {
 		_, _ = fmt.Fprintf(w, "tenant_api_config_reload_failures_total{component=%q} %d\n", c, snap[c])
 	}
@@ -195,8 +194,7 @@ func writeConfigReloadStateMetrics(w io.Writer) {
 	if m := activeConfigReloadMetrics.Load(); m != nil {
 		snap = m.StateSnapshot()
 	}
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_config_last_reload_successful Whether each config manager's LAST reload succeeded (1), or failed and is serving stale last-good config — or was never reported because the manager is not wired to the observer (0). Unlike the failure counter, whose growth depends on the retry cadence, it is 0 from the first failure and stays 0 until a load succeeds — alert on == 0.\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_config_last_reload_successful gauge\n")
+	famConfigLastReloadSuccessful.writeHeader(w)
 	for _, c := range sortedComponents() {
 		_, _ = fmt.Fprintf(w, "tenant_api_config_last_reload_successful{component=%q} %d\n", c, snap[c])
 	}
