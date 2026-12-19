@@ -449,14 +449,8 @@ func (m *Manager) PlatformAdminNonOrgScoped(p *VerifiedPrincipal) bool {
 //
 // Zero groups returns false.
 func (m *Manager) PlatformNonOrgScoped(p *VerifiedPrincipal, want Permission) bool {
-	cfg := m.Get()
-	subject := subjectFor(p)
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
+	for rule := range m.once(p).matched() {
 		if rule.OrgScope != "" {
-			continue
-		}
-		if !subject.ruleMatches(rule) {
 			continue
 		}
 		if !tenantMatches(rule.Tenants, "*") {
@@ -497,14 +491,8 @@ func (m *Manager) PlatformAdminUnrestricted(p *VerifiedPrincipal) bool {
 // carrying org-scope / environments / domains does not qualify: it reaches
 // only the tenants labeled into its scope. Zero groups returns false.
 func (m *Manager) PlatformUnrestricted(p *VerifiedPrincipal, want Permission) bool {
-	cfg := m.Get()
-	subject := subjectFor(p)
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
+	for rule := range m.once(p).matched() {
 		if rule.OrgScope != "" || len(rule.Environments) != 0 || len(rule.Domains) != 0 {
-			continue
-		}
-		if !subject.ruleMatches(rule) {
 			continue
 		}
 		if !tenantMatches(rule.Tenants, "*") {
