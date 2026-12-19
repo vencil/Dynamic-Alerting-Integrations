@@ -67,16 +67,14 @@ const AssuranceHopAttested = "hop-attested"
 // singleton — so metric state stays test-isolatable). Shared across scope axes.
 type ScopeAuditRecorder interface {
 	// IncScopeDenied records one decision that the given scope axis (one of
-	// the scopeAxis* constants) denied. Backs tenant_api_scope_denied_total{axis}.
+	// ScopeDeniedAxes) denied. Backs tenant_api_scope_denied_total{axis}.
 	IncScopeDenied(axis string)
 }
 
 // Scope axis labels for tenant_api_scope_denied_total{axis}. Fixed set
 // (bounded cardinality, no user-controlled values). All are emitted in this
-// package via recordScopeDenied; the handler's exposition uses the same string
-// literals for the {axis} label and MUST keep its scopeDeniedAxes array in
-// sync with this set (a compile-time guard in scope_metrics.go binds the
-// counter array length to the label count).
+// package via recordScopeDenied; the handler's exposition takes the label set
+// from ScopeDeniedAxes.
 const (
 	// scopeAxisMetadata is the environment/domain axis on the LIST plane
 	// (ScopeAllowed).
@@ -94,6 +92,16 @@ const (
 	scopeAxisMetadataWrite = "metadata_write"
 )
 
+// ScopeDeniedAxes is every axis label recordScopeDenied can emit — the label
+// set the handler exposes on tenant_api_scope_denied_total. An axis added
+// above must be added here. Read-only: callers must not modify it.
+var ScopeDeniedAxes = [...]string{
+	scopeAxisMetadata,
+	scopeAxisOrg,
+	scopeAxisOrgWrite,
+	scopeAxisMetadataWrite,
+}
+
 // HeaderResolver turns the identity headers the same pod's oauth2-proxy
 // injects into a VerifiedPrincipal (ADR-027 §2). It is used in exactly one
 // place, ResolveIdentity, which only the UDS router mounts: a request on the
@@ -103,15 +111,12 @@ const (
 // (--oauth2-proxy-config, read by proxyconfig.Load). An empty EmailHeader or
 // GroupsHeader reads the conventional X-Forwarded-Email / X-Forwarded-Groups;
 // tenant-api itself always fills both from the file.
+//
+// ClaimHeaders maps a claim key to the header carrying its value (claim name →
+// headerName), as the config file injects it. nil means no claim axes are
+// declared and Claims stays nil.
 type HeaderResolver struct {
-	// EmailHeader carries the session's email claim.
-	EmailHeader string
-	// GroupsHeader carries the session's groups claim, comma-joined.
-	GroupsHeader string
-	// ClaimHeaders maps a claim key to the header carrying its value
-	// (claim name → headerName), as the config file injects it. nil means no
-	// claim axes are declared and Claims stays nil.
-	ClaimHeaders map[string]string
+	proxyconfig.Identity
 }
 
 func (h HeaderResolver) emailHeader() string {

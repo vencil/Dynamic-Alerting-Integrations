@@ -9,23 +9,13 @@ import (
 )
 
 // TestForgeE2E_GitHub_FullLoop exercises the real round-trip against
-// api.github.com (dedicated sandbox repo): CreateBranch/DeleteBranch lifecycle
-// + branch→commit→PR→ListOpenPRs (tenant extracted from branch prefix, state
+// api.github.com (dedicated sandbox repo): branch→commit→PR→ListOpenPRs (tenant extracted from branch prefix, state
 // open). Teardown (close PR + delete branch) runs via seedPR's t.Cleanup — the
 // sandbox repo persists, so cleanup is mandatory.
 func TestForgeE2E_GitHub_FullLoop(t *testing.T) {
 	cfg := loadGitHubCfg(t)
 	cl := cfg.clientWithToken(t, cfg.token)
 	s := newGHSeeder(cfg)
-
-	// CreateBranch + DeleteBranch directly (platform.Client methods).
-	lifecycle := uniqueBranch(e2eTenant("branchlifecycle"))
-	if err := cl.CreateBranch(lifecycle); err != nil {
-		t.Fatalf("CreateBranch %s: %v", lifecycle, err)
-	}
-	if err := cl.DeleteBranch(lifecycle); err != nil {
-		t.Fatalf("DeleteBranch %s: %v", lifecycle, err)
-	}
 
 	tenant := e2eTenant("loop")
 	branch := seedPR(t, cl, s, tenant)
@@ -57,7 +47,7 @@ func TestForgeE2E_GitHub_FullLoop(t *testing.T) {
 // E2E_GITHUB_JANITOR=1 so it runs only when the workflow invokes it.
 //
 // Branch-primary: closing open PRs alone misses PHANTOM branches — ones created
-// when a run died after CreateBranch but before CreatePR (no PR → the PR-based
+// when a run died after creating the branch but before CreatePR (no PR → the PR-based
 // sweep never sees them → permanent leak). So we (1) close open PRs + delete
 // their head branches, then (2) sweep ALL remaining tenant-api/ branches.
 //
@@ -89,7 +79,7 @@ func TestForgeE2E_GitHub_Janitor(t *testing.T) {
 			continue // preserve the pagination fixture (#636)
 		}
 		s.closePRBestEffort(t, pr.Number)
-		_ = cl.DeleteBranch(pr.HeadRef)
+		s.deleteBranchBestEffort(t, pr.HeadRef)
 		closed++
 	}
 	// 2. Sweep remaining tenant-api/ branches — the phantoms with no PR (skip the fixture).
@@ -99,7 +89,7 @@ func TestForgeE2E_GitHub_Janitor(t *testing.T) {
 		if strings.HasPrefix(b, fixtureBranchPrefix) {
 			continue // preserve the pagination fixture branches (#636)
 		}
-		_ = cl.DeleteBranch(b)
+		s.deleteBranchBestEffort(t, b)
 		swept++
 	}
 	t.Logf("janitor closed %d PR(s) + swept %d branch(es); preserved %d fixture PR(s)", closed, swept, kept)

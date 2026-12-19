@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/proxyconfig"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -40,5 +41,5 @@ func NewManager(t testing.TB, path string, claimHeaders map[string]string) *rbac
 func Identity(m *rbac.Manager) rbac.HeaderResolver {
 	v, _ := declared.Load(m)
 	claims, _ := v.(map[string]string)
-	return rbac.HeaderResolver{ClaimHeaders: claims}
+	return rbac.HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: claims}}
 }

@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/proxyconfig"
 )
 
 // captureHandler records the identity object it observes on the request
@@ -80,7 +82,7 @@ func TestResolveIdentity_IgnoresHeadersOnTCP(t *testing.T) {
 // The email and groups headers are the ones the oauth2-proxy config names.
 func TestResolveIdentity_ReadsTheConfiguredHeaderNames(t *testing.T) {
 	var gotEmail, gotGroups string
-	h := ResolveIdentity(HeaderResolver{EmailHeader: "X-Auth-Request-Email", GroupsHeader: "X-Auth-Request-Groups"})(
+	h := ResolveIdentity(HeaderResolver{Identity: proxyconfig.Identity{EmailHeader: "X-Auth-Request-Email", GroupsHeader: "X-Auth-Request-Groups"}})(
 		captureHandler(&gotEmail, &gotGroups))
 	req := httptest.NewRequest("GET", "/api/v1/me", nil)
 	req.Header.Set("X-Forwarded-Email", "conventional@example.com")

@@ -63,11 +63,8 @@ type Violation struct {
 // the widest selection — so they are refused instead (the caller answers
 // 500), the direction a damaged record must fail in.
 func Parse(data []byte) (*Selection, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var probe map[string]yaml.Node
-	if err := yaml.Unmarshal(data, &probe); err != nil {
+	if err := confd.DecodeDoc(data, &probe, false); err != nil {
 		return nil, err
 	}
 	if _, ok := probe["fields"]; !ok {

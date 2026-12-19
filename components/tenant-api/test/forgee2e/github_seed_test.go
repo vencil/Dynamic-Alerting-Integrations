@@ -20,8 +20,9 @@ import (
 // for fixtures the platform.Client interface doesn't expose: commit a file
 // onto a branch (Contents API → gives the PR a diff) and close a PR (the
 // interface has no close method — teardown needs it because the dummy repo
-// PERSISTS, unlike GitLab's ephemeral per-test project). The methods under
-// test (CreateBranch / CreatePR / ListOpenPRs / DeleteBranch) run via gh.Client.
+// PERSISTS, unlike GitLab's ephemeral per-test project), plus branch
+// create/delete for seeding and teardown. The methods under test (CreatePR /
+// ListOpenPRs) run via gh.Client.
 type ghSeeder struct {
 	baseURL    string // https://api.github.com (or GHE)
 	repo       string // owner/repo
@@ -72,8 +73,8 @@ func (s *ghSeeder) baseSHA(t *testing.T) string {
 	return ref.Object.SHA
 }
 
-// createBranchRaw creates a branch via the git-refs API. Unlike gh.Client.CreateBranch
-// it RETRIES (via do), so a bulk fixture seed survives GitHub's secondary rate limit.
+// createBranchRaw creates a branch via the git-refs API. It RETRIES (via do), so a
+// bulk fixture seed survives GitHub's secondary rate limit.
 func (s *ghSeeder) createBranchRaw(t *testing.T, branch, sha string) {
 	t.Helper()
 	s.do(t, true, "POST", fmt.Sprintf("/repos/%s/git/refs", s.repo),
@@ -180,6 +181,12 @@ func (s *ghSeeder) commitFile(t *testing.T, branch, path, content, msg string) {
 		})
 }
 
+// deleteBranchBestEffort deletes a branch ref — best-effort teardown.
+func (s *ghSeeder) deleteBranchBestEffort(t *testing.T, branch string) {
+	t.Helper()
+	s.do(t, false, "DELETE", fmt.Sprintf("/repos/%s/git/refs/heads/%s", s.repo, branch), nil)
+}
+
 // closePRBestEffort closes a PR (PATCH state=closed) — best-effort teardown.
 func (s *ghSeeder) closePRBestEffort(t *testing.T, number int) {
 	t.Helper()
@@ -189,7 +196,7 @@ func (s *ghSeeder) closePRBestEffort(t *testing.T, number int) {
 
 // listE2EBranches returns every branch under the tenant-api/ prefix (matching-refs
 // API), best-effort. The janitor uses it to sweep PHANTOM branches — ones left
-// when a run died after CreateBranch but before CreatePR, so the PR-based sweep
+// when a run died after creating the branch but before CreatePR, so the PR-based sweep
 // (ListOpenPRs) never sees them and they'd leak forever.
 //
 // MUST page: the >100-PR pagination fixture (#636) parks ~105 long-lived branches
@@ -231,26 +238,24 @@ func (s *ghSeeder) listE2EBranches(t *testing.T) []string {
 	return branches
 }
 
-// seedPR creates one tenant-api-prefixed OPEN PR with a real diff: CreateBranch
-// off the base (gh.Client) → commit a file (Contents API) → CreatePR (gh.Client).
+// seedPR creates one tenant-api-prefixed OPEN PR with a real diff: create the
+// branch off the base (git-refs API) → commit a file (Contents API) → CreatePR (gh.Client).
 // Registers best-effort teardown (close PR + delete branch) — critical because
 // the dummy repo persists across runs. Returns the branch name.
 func seedPR(t *testing.T, cl *gh.Client, s *ghSeeder, tenant string) string {
 	t.Helper()
 	branch := uniqueBranch(tenant)
-	if err := cl.CreateBranch(branch); err != nil {
-		t.Fatalf("CreateBranch %s: %v", branch, err)
-	}
+	s.createBranchRaw(t, branch, s.baseSHA(t))
 	s.commitFile(t, branch, "e2e/"+tenant+".txt", "e2e "+runID(), "e2e seed "+tenant)
 	pr, err := cl.CreatePR("[tenant-api][e2e] "+tenant, "seed", branch, []string{"tenant-api", "e2e"})
 	if err != nil {
 		// branch was created but PR failed — still clean up the branch.
-		_ = cl.DeleteBranch(branch)
+		s.deleteBranchBestEffort(t, branch)
 		t.Fatalf("CreatePR %s: %v", branch, err)
 	}
 	t.Cleanup(func() {
 		s.closePRBestEffort(t, pr.Number)
-		_ = cl.DeleteBranch(branch)
+		s.deleteBranchBestEffort(t, branch)
 	})
 	return branch
 }

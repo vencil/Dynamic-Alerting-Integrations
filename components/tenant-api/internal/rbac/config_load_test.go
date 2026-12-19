@@ -74,6 +74,14 @@ var invalidConfigTable = []struct {
 	// collide with /me's ["*"] = "no restriction" wire value.
 	{"environments: literal star", "groups:\n  - name: r\n    tenants: [\"*\"]\n    environments: [production, \"*\"]\n    permissions: [read]\n", `environments contains "*"`},
 	{"domains: literal star", "groups:\n  - name: r\n    tenants: [\"*\"]\n    domains: [\"*\"]\n    permissions: [read]\n", `domains contains "*"`},
+	// Permissions: a rule that grants nothing still matches the caller, so an
+	// absent / null / empty list or an unknown value is a load error.
+	{"permissions: absent", "groups:\n  - name: r\n    tenants: [\"*\"]\n", "permissions is empty"},
+	{"permissions: null", "groups:\n  - name: r\n    tenants: [\"*\"]\n    permissions:\n", "permissions is empty"},
+	{"permissions: empty list", "groups:\n  - name: r\n    tenants: [\"*\"]\n    permissions: []\n", "permissions is empty"},
+	{"permissions: unknown value", "groups:\n  - name: r\n    tenants: [\"*\"]\n    permissions: [readonly]\n", `unknown permission "readonly"`},
+	{"permissions: wrong case", "groups:\n  - name: r\n    tenants: [\"*\"]\n    permissions: [Read]\n", `unknown permission "Read"`},
+	{"permissions: one unknown among known", "groups:\n  - name: r\n    tenants: [\"*\"]\n    permissions: [read, wirte]\n", `unknown permission "wirte"`},
 	// Unparseable YAML.
 	{"malformed YAML", "{{not valid yaml", ""},
 	// parse-tree's verdict (ADR-036 §7 step 7, #3206): yaml.v3 alone reads

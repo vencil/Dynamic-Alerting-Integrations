@@ -72,20 +72,6 @@ func (c *Client) projectAPI() string {
 	return url.PathEscape(c.projectPath)
 }
 
-// CreateBranch creates a new branch from the target branch HEAD.
-func (c *Client) CreateBranch(branchName string) error {
-	body := map[string]string{
-		"branch": branchName,
-		"ref":    c.targetBranch,
-	}
-	_, err := c.doRequest("POST",
-		fmt.Sprintf("/api/v4/projects/%s/repository/branches", c.projectAPI()), body)
-	if err != nil {
-		return fmt.Errorf("create branch: %w", err)
-	}
-	return nil
-}
-
 // CreatePR creates a merge request and returns its metadata as a platform.PRInfo.
 func (c *Client) CreatePR(title, body, sourceBranch string, labels []string) (*platform.PRInfo, error) {
 	payload := map[string]interface{}{
@@ -191,18 +177,6 @@ func (c *Client) ListOpenPRs() ([]platform.PRInfo, error) {
 	}
 
 	return result, nil
-}
-
-// DeleteBranch deletes a branch after a merge request is merged or closed.
-// Used for cleanup of feature branches created by tenant-api.
-func (c *Client) DeleteBranch(branchName string) error {
-	encodedBranch := url.PathEscape(branchName)
-	_, err := c.doRequest("DELETE",
-		fmt.Sprintf("/api/v4/projects/%s/repository/branches/%s", c.projectAPI(), encodedBranch), nil)
-	if err != nil {
-		return fmt.Errorf("delete branch: %w", err)
-	}
-	return nil
 }
 
 // normalizeState maps provider-specific MR states to platform-neutral values.

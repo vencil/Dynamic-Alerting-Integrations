@@ -218,7 +218,7 @@ func TestWatchLoop_PicksUpChangeOnTick(t *testing.T) {
 	}
 }
 
-// lastHash names only bytes the stored snapshot is the full parse of: a
+// dedupHash names only bytes the stored snapshot is the full parse of: a
 // missing file stores empty() and must forget the hash, or the same content
 // put back (a revert of the delete) is deduped and empty() stays. load(),
 // not Reload: Reload clears the hash itself.
@@ -249,7 +249,7 @@ func TestLoad_FileRestoredAfterDeleteIsReparsed(t *testing.T) {
 }
 
 // A NewWithReader parse that fails for part of its sources stores the
-// partial snapshot and clears lastHash; the same bytes on the next load are
+// partial snapshot and clears its hash; the same bytes on the next load are
 // parsed again and fail again, so the failure is reported on every tick.
 func TestLoad_PartialStoreKeepsReportingFailure(t *testing.T) {
 	t.Parallel()

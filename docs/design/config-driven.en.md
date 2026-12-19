@@ -975,7 +975,7 @@ Before writing, the API compares the current HEAD against its snapshot: if `conf
 
 **RBAC Hot-Reload:**
 
-`_rbac.yaml` maps IdP groups to tenant subsets. The API server stores parsed RBAC structures in `sync/atomic.Value` with periodic SHA-256 comparison for lock-free hot-reload — the same pattern used by threshold-exporter's config reload. Handler goroutines read via `atomic.Load()` with zero lock contention.
+`_rbac.yaml` maps IdP groups to tenant subsets. The API server stores parsed RBAC structures behind an atomic pointer (`sync/atomic.Pointer`, swapping the config and its SHA-256 together) with periodic SHA-256 comparison for lock-free hot-reload — the same pattern used by threshold-exporter's config reload. Handler goroutines read via `Load()` with zero lock contention.
 
 **Shared Validation Logic:**
 

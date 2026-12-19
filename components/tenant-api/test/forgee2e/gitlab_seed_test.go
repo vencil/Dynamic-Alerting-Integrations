@@ -18,9 +18,9 @@ import (
 
 // glSeeder drives the GitLab API directly (raw HTTP, api-scoped token) to set
 // up fixtures the platform.Client interface doesn't expose: create/delete
-// projects and commit files onto branches (so MRs carry a real diff). The
-// methods actually UNDER TEST — CreateBranch / CreatePR / ListOpenPRs /
-// DeleteBranch — are still exercised via gl.Client, never here.
+// projects, create branches, and commit files onto branches (so MRs carry a
+// real diff). The methods actually UNDER TEST — CreatePR / ListOpenPRs — are
+// still exercised via gl.Client, never here.
 type glSeeder struct {
 	baseURL string
 	token   string
@@ -109,14 +109,21 @@ func freshGitLabProject(t *testing.T, s *glSeeder, name string) string {
 		}
 	})
 	// README commit + repo materialization can lag a beat; a tiny settle
-	// avoids a flaky "branch not found" on the first CreateBranch off main.
+	// avoids a flaky "branch not found" on the first branch created off main.
 	time.Sleep(2 * time.Second)
 	return fmt.Sprintf("%d", p.ID)
 }
 
+// createBranch creates `branch` off `ref` via the Branches API (no commit).
+func (s *glSeeder) createBranch(t *testing.T, projectID, branch, ref string) {
+	t.Helper()
+	s.do(t, "POST", fmt.Sprintf("/api/v4/projects/%s/repository/branches", projectID),
+		map[string]any{"branch": branch, "ref": ref})
+}
+
 // commitFileNewBranch atomically creates `branch` off `startBranch` AND commits
 // a file on it in a single Files-API call (the `start_branch` param). This is
-// race-free under bulk seeding: the separate CreateBranch-then-commit path hit
+// race-free under bulk seeding: the separate create-branch-then-commit path hit
 // 400 "You can only create or edit files when you are on a branch" around MR
 // #36 because the just-created branch hadn't propagated to Gitaly before the
 // file commit fired. One atomic server-side op removes that cross-call race.
@@ -129,8 +136,7 @@ func (s *glSeeder) commitFileNewBranch(t *testing.T, projectID, branch, startBra
 
 // seedMR creates one tenant-api-prefixed OPEN MR carrying a real diff:
 // atomically create-branch-and-commit off main (Files API start_branch) →
-// CreatePR (gl.Client). Returns the branch name. CreateBranch/DeleteBranch are
-// exercised directly in the full-loop scenario; here we optimise for reliable
+// CreatePR (gl.Client). Returns the branch name. Optimised for reliable
 // bulk MR seeding (pagination needs >100). startBranch is the project default
 // "main" (freshGitLabProject initializes with a README on main).
 func seedMR(t *testing.T, cl *gl.Client, s *glSeeder, projectID, tenant string) string {

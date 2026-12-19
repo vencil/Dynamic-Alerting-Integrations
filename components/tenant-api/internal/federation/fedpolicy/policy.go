@@ -40,7 +40,6 @@ import (
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/statestore"
-	"gopkg.in/yaml.v3"
 )
 
 // WhitelistEntry is one metric the platform allows tenants to federate.
@@ -109,11 +108,8 @@ func emptyPolicyConfig() *Config {
 // is a parse error (the watcher keeps its last good whitelist), never the
 // whitelist of its first document.
 func ParsePolicyConfig(data []byte) (*Config, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var cfg Config
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	if err := confd.DecodeDoc(data, &cfg, false); err != nil {
 		return nil, err
 	}
 	if cfg.Whitelist == nil {
@@ -126,17 +122,23 @@ func ParsePolicyConfig(data []byte) (*Config, error) {
 // yields an empty (non-nil) subset. parse-tree's verdict first, as for the
 // whitelist (#3206): the record may be a conf.d subset file imported verbatim.
 func ParseSubset(data []byte) (*Subset, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var s Subset
-	if err := yaml.Unmarshal(data, &s); err != nil {
+	if err := confd.DecodeDoc(data, &s, false); err != nil {
 		return nil, err
 	}
 	if s.Metrics == nil {
 		s.Metrics = []string{}
 	}
 	return &s, nil
+}
+
+// MetricSet returns the set of metric names the whitelist lists.
+func (c *Config) MetricSet() map[string]bool {
+	set := make(map[string]bool, len(c.Whitelist))
+	for _, e := range c.Whitelist {
+		set[e.Metric] = true
+	}
+	return set
 }
 
 // ValidateWhitelist checks a proposed platform whitelist: every entry
@@ -178,10 +180,7 @@ func ValidateWhitelist(cfg *Config) []PolicyViolation {
 // solely by the proxy's `tenant` label injection), so an over-broad
 // stored subset is a consistency wart, not a breach.
 func EffectiveSubset(subset *Subset, whitelist *Config) *Subset {
-	allowed := make(map[string]bool, len(whitelist.Whitelist))
-	for _, e := range whitelist.Whitelist {
-		allowed[e.Metric] = true
-	}
+	allowed := whitelist.MetricSet()
 	out := &Subset{Metrics: []string{}}
 	for _, m := range subset.Metrics {
 		if allowed[m] {
@@ -197,10 +196,7 @@ func EffectiveSubset(subset *Subset, whitelist *Config) *Subset {
 // rule: a tenant subset can never exceed the platform whitelist.
 // Returns an empty slice when the subset is valid.
 func ValidateSubset(subset *Subset, whitelist *Config) []PolicyViolation {
-	allowed := make(map[string]bool, len(whitelist.Whitelist))
-	for _, e := range whitelist.Whitelist {
-		allowed[e.Metric] = true
-	}
+	allowed := whitelist.MetricSet()
 	var v []PolicyViolation
 	seen := make(map[string]bool, len(subset.Metrics))
 	for i, metric := range subset.Metrics {

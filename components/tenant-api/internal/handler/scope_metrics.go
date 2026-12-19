@@ -24,21 +24,16 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
-// numScopeAxes binds the axis-label array and the counter array to a SINGLE
-// length so the two can never drift. A counters array SHORTER than the label
-// set would panic (index out of range) inside IncScopeDenied's range-store; a
-// label added without growing counters is exactly that hazard. Because both the
-// label array and the counter array are sized by this const, adding a label
-// forces a compile step: the array literal below rejects more elements than the
-// size, so a new axis must bump numScopeAxes (which grows counters in lockstep)
-// AND add its rbac.scopeAxis* constant. Bump all three together.
-const numScopeAxes = 4
+// numScopeAxes binds the counter array to the axis-label set: both are sized
+// by the length of rbac.ScopeDeniedAxes, so a counter can never be missing
+// for an axis rbac records.
+const numScopeAxes = len(rbac.ScopeDeniedAxes)
 
 // scopeDeniedAxes is the fixed, known label set for
-// tenant_api_scope_denied_total{axis}. Fixing it means every series is
-// emitted from process start (value 0) so a dashboard/alert never sees a
-// missing series, and it bounds cardinality (no user-controlled label values).
-// Order must match the rbac.scopeAxis* string constants:
+// tenant_api_scope_denied_total{axis}, taken from the rbac package that
+// records it. Fixing it means every series is emitted from process start
+// (value 0) so a dashboard/alert never sees a missing series, and it bounds
+// cardinality (no user-controlled label values):
 //
 //   - metadata: environments/domains on the list plane (ScopeAllowed);
 //   - org: org-scope on the read/visibility plane (ScopeAllowed list +
@@ -50,12 +45,7 @@ const numScopeAxes = 4
 // scales with list traffic × out-of-scope tenants; a jump right after an
 // upgrade, or after a labeling change, is the signal to look at, not the
 // absolute value.
-var scopeDeniedAxes = [numScopeAxes]string{
-	"metadata",
-	"org",
-	"org_write",
-	"metadata_write",
-}
+var scopeDeniedAxes = rbac.ScopeDeniedAxes
 
 // ScopeDeniedMetrics holds the per-axis scope-denied counters. It satisfies
 // rbac.ScopeAuditRecorder. Counters are atomic so recording (which runs on

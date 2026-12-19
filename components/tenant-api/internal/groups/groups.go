@@ -150,11 +150,8 @@ func ParseConfig(data []byte) (*GroupsConfig, error) {
 // to — the seam a test asserts the log lines through, without swapping the
 // process-wide default.
 func parseConfig(data []byte, log *slog.Logger) (*GroupsConfig, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var cfg GroupsConfig
-	if err := yaml.Unmarshal(data, &cfg); err != nil {
+	if err := confd.DecodeDoc(data, &cfg, false); err != nil {
 		return nil, err
 	}
 	if cfg.Groups == nil {

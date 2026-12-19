@@ -74,36 +74,6 @@ func (c *Client) ValidateToken() error {
 	return nil
 }
 
-// CreateBranch creates a new branch from the base branch HEAD.
-func (c *Client) CreateBranch(branchName string) error {
-	// 1. Get base branch SHA
-	resp, err := c.doRequest("GET",
-		fmt.Sprintf("/repos/%s/%s/git/ref/heads/%s", c.owner, c.repo, c.baseBranch), nil)
-	if err != nil {
-		return fmt.Errorf("get base branch: %w", err)
-	}
-	var ref struct {
-		Object struct {
-			SHA string `json:"sha"`
-		} `json:"object"`
-	}
-	if err := json.Unmarshal(resp, &ref); err != nil {
-		return fmt.Errorf("parse base ref: %w", err)
-	}
-
-	// 2. Create new ref
-	body := map[string]string{
-		"ref": "refs/heads/" + branchName,
-		"sha": ref.Object.SHA,
-	}
-	_, err = c.doRequest("POST",
-		fmt.Sprintf("/repos/%s/%s/git/refs", c.owner, c.repo), body)
-	if err != nil {
-		return fmt.Errorf("create branch: %w", err)
-	}
-	return nil
-}
-
 // CreatePR creates a pull request and returns its metadata as platform.PRInfo.
 func (c *Client) CreatePR(title, body, headBranch string, labels []string) (*platform.PRInfo, error) {
 	payload := map[string]interface{}{
@@ -147,16 +117,6 @@ func (c *Client) CreatePR(title, body, headBranch string, labels []string) (*pla
 		HeadRef:   pr.Head.Ref,
 		CreatedAt: pr.CreatedAt,
 	}, nil
-}
-
-// DeleteBranch deletes a feature branch (cleanup after merge/close).
-func (c *Client) DeleteBranch(branchName string) error {
-	_, err := c.doRequest("DELETE",
-		fmt.Sprintf("/repos/%s/%s/git/refs/heads/%s", c.owner, c.repo, branchName), nil)
-	if err != nil {
-		return fmt.Errorf("delete branch: %w", err)
-	}
-	return nil
 }
 
 // ListOpenPRs returns all open PRs created by tenant-api (filtered by head prefix).

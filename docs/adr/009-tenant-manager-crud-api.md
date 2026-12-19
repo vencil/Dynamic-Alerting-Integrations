@@ -89,7 +89,7 @@ groups:
 
 `name` 對應 IdP 群組名稱，也就是 oauth2-proxy 放在 `X-Forwarded-Groups` 裡的值；`tenants` 可以寫完整租戶 ID、`*` 或前綴樣式（`db-a-*`）。結果：`X-Forwarded-Groups` 含 `db-operators` 的使用者，可以讀寫 ID 以 `db-a-` 或 `db-b-` 開頭的租戶，其他租戶不行。
 
-`_rbac.yaml` 解析後存放在 `sync/atomic.Value` 裡，handler 讀取時不必加鎖；背景定期比對檔案的 SHA-256，內容變了才重新解析、替換，與 threshold-exporter 的設定熱更新同一個模式。
+`_rbac.yaml` 解析後存放在原子指標（`sync/atomic.Pointer`）後面，handler 讀取時不必加鎖；背景定期比對檔案的 SHA-256，內容變了才重新解析、替換，與 threshold-exporter 的設定熱更新同一個模式。
 
 ### 範例：批量操作的回應
 

@@ -28,11 +28,10 @@
 package rbac
 
 import (
-	"bytes"
-	"errors"
 	"fmt"
-	"io"
+	"iter"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/vencil/tenant-api/internal/confd"
@@ -48,6 +47,21 @@ const (
 	PermWrite Permission = "write"
 	PermAdmin Permission = "admin"
 )
+
+// KnownPermissions is the closed set of values a rule's permissions list may
+// hold. validateRule rejects anything else at load, and the `permissions`
+// enum in docs/schemas/rbac.schema.json must list exactly these values
+// (TestKnownPermissions_MatchSchemaEnum).
+var KnownPermissions = []Permission{PermRead, PermWrite, PermAdmin}
+
+func knownPermission(p Permission) bool {
+	for _, k := range KnownPermissions {
+		if p == k {
+			return true
+		}
+	}
+	return false
+}
 
 // GroupRule maps an IdP group to a set of tenants and permissions.
 //
@@ -212,16 +226,8 @@ func emptyConfig() *RBACConfig { return &RBACConfig{} }
 // conf.d: tenant-api is its one reader (ADR-036 §12), and a second rule for
 // the same file depending on its path would be two loaders.
 func parseConfig(data []byte, declaredClaimKeys map[string]string) (*RBACConfig, error) {
-	if err := confd.Judge(data); err != nil {
-		return nil, err
-	}
 	var cfg RBACConfig
-	dec := yaml.NewDecoder(bytes.NewReader(data))
-	dec.KnownFields(true)
-	if err := dec.Decode(&cfg); err != nil {
-		if errors.Is(err, io.EOF) {
-			return &RBACConfig{}, nil
-		}
+	if err := confd.DecodeDoc(data, &cfg, true); err != nil {
 		return nil, err
 	}
 	// A present-but-null `match:` decodes to a nil *MatchBlock — structurally
@@ -297,6 +303,9 @@ func detectNullMatchBlocks(data []byte) error {
 //   - Empty entries — a blank match.groups name, an empty match.claims
 //     value list, a blank claim value — are errors: they could only arise
 //     from an authoring mistake and would otherwise be silently unmatchable.
+//   - An absent, null or empty permissions list, or a value outside
+//     KnownPermissions, is an error: such a rule grants nothing, yet still
+//     matches the caller, so it would be a silently-dead rule.
 func validateConfig(cfg *RBACConfig, declaredClaimKeys map[string]string) error {
 	for i := range cfg.Groups {
 		if err := validateRule(&cfg.Groups[i], declaredClaimKeys); err != nil {
@@ -308,12 +317,20 @@ func validateConfig(cfg *RBACConfig, declaredClaimKeys map[string]string) error 
 
 // validateRule enforces the per-rule fail-closed guarantees of validateConfig
 // for a single rule (ADR-027 §7). It returns nil when THIS rule
-// passes every guard — tenant patterns, org-scope declaration, and (when
+// passes every guard — permissions, tenant patterns, org-scope declaration, and (when
 // present) the match block — and a fail-loud error otherwise. The guards and
 // their messages are byte-identical to the inline loop body they were
 // extracted from: the historical `continue` on a nil match block becomes a
 // `return nil` here (this rule is done, no error).
 func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
+	if len(rule.Permissions) == 0 {
+		return fmt.Errorf("rbac: rule %q: permissions is empty (a rule must grant at least one of read, write, admin)", rule.Name)
+	}
+	for _, p := range rule.Permissions {
+		if !knownPermission(p) {
+			return fmt.Errorf("rbac: rule %q: unknown permission %q (allowed: read, write, admin)", rule.Name, p)
+		}
+	}
 	// Tenant patterns are validated for EVERY rule (independently of the
 	// match block, exactly like org-scope below): a rule can be legacy
 	// name-matched AND still carry tenants. The grammar is "*" (full
@@ -403,34 +420,79 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 // match, so every check denies.
 
 // matchSubject is the precomputed view of the caller that ruleMatches
-// evaluates each GroupRule against. It is built once per evaluation call
-// (subjectFor) and shared by the four evaluation methods.
+// evaluates each GroupRule against (subjectFor).
 type matchSubject struct {
+	groups []string
+	// groupSet indexes groups when there are more than groupSetThreshold of
+	// them; nil means groups is scanned. A short list is the common case, and
+	// scanning it keeps a single decision free of heap allocation.
 	groupSet map[string]bool
 	claims   map[string]string
 }
 
+// groupSetThreshold is the group count above which subjectFor indexes the
+// caller's groups instead of scanning them.
+const groupSetThreshold = 8
+
 // subjectFor precomputes the matchSubject for principal p. A nil principal
-// (anonymous caller) yields an empty group set and nil claims, so no rule
-// can match — identical to how a nil groups slice has always evaluated.
+// (anonymous caller) yields no groups and nil claims, so no rule can match —
+// identical to how a nil groups slice has always evaluated.
 func subjectFor(p *VerifiedPrincipal) matchSubject {
-	var groups []string
-	var claims map[string]string
-	if p != nil {
-		groups = p.Groups
-		claims = p.Claims
+	if p == nil {
+		return matchSubject{}
 	}
-	set := make(map[string]bool, len(groups))
-	for _, g := range groups {
-		set[g] = true
+	s := matchSubject{groups: p.Groups, claims: p.Claims}
+	if len(p.Groups) > groupSetThreshold {
+		s.groupSet = make(map[string]bool, len(p.Groups))
+		for _, g := range p.Groups {
+			s.groupSet[g] = true
+		}
 	}
-	return matchSubject{groupSet: set, claims: claims}
+	return s
 }
 
-// ruleMatches is THE single rule-matching predicate shared by Allowed,
-// ScopeAllowed, AccessibleEnvironmentsFor, AccessibleDomainsFor and
-// RulesMatching (/me). Rule-matching semantics must never be implemented
-// anywhere else.
+// inGroup reports whether the caller carries IdP group g.
+func (s matchSubject) inGroup(g string) bool {
+	if s.groupSet != nil {
+		return s.groupSet[g]
+	}
+	return slices.Contains(s.groups, g)
+}
+
+// evaluator is one caller's view of one RBAC snapshot: every evaluation
+// method decides on one, so the snapshot read and the caller's group lookup
+// are prepared once per decision. The zero value is not usable; build one
+// with Manager.once.
+type evaluator struct {
+	m       *Manager
+	cfg     *RBACConfig
+	subject matchSubject
+}
+
+// once is the evaluator behind a single Manager decision. It decides which
+// rules apply while iterating, so it allocates nothing up front (a caller
+// with more than groupSetThreshold groups gets its group index built).
+func (m *Manager) once(p *VerifiedPrincipal) evaluator {
+	return evaluator{m: m, cfg: m.Get(), subject: subjectFor(p)}
+}
+
+// matched yields, in config order, every rule that applies to the caller
+// (ruleMatches). It is the one rule iteration every evaluation method ranges
+// over, so which rules apply to a caller is decided in one place.
+func (e evaluator) matched() iter.Seq[*GroupRule] {
+	return func(yield func(*GroupRule) bool) {
+		for i := range e.cfg.Groups {
+			rule := &e.cfg.Groups[i]
+			if e.subject.ruleMatches(rule) && !yield(rule) {
+				return
+			}
+		}
+	}
+}
+
+// ruleMatches is THE single rule-matching predicate. Evaluation methods reach
+// it through evaluator.matched; rule-matching semantics must never be
+// implemented anywhere else.
 //
 // Without a match: block a rule applies iff its Name is one of the caller's
 // IdP groups — byte-identical to the groupSet[rule.Name] test the evaluation
@@ -453,7 +515,7 @@ func subjectFor(p *VerifiedPrincipal) matchSubject {
 func (s matchSubject) ruleMatches(rule *GroupRule) bool {
 	m := rule.Match
 	if m == nil {
-		return s.groupSet[rule.Name]
+		return s.inGroup(rule.Name)
 	}
 	if len(m.Groups) == 0 && len(m.Claims) == 0 {
 		return false // empty match ≠ match-all (defense-in-depth; see above)
@@ -461,7 +523,7 @@ func (s matchSubject) ruleMatches(rule *GroupRule) bool {
 	if len(m.Groups) > 0 {
 		anyGroup := false
 		for _, g := range m.Groups {
-			if s.groupSet[g] {
+			if s.inGroup(g) {
 				anyGroup = true
 				break
 			}
@@ -525,7 +587,10 @@ type scopeEval struct {
 // scopeQuery describes one scope evaluation. checkPerm=false is the list
 // plane (visibility: any matching rule counts, whatever it grants); metaLive=false
 // leaves the metadata axis out of the decision (read-by-id, which has never
-// bound environments/domains).
+// bound environments/domains). metaUnknown means the tenant's environment and
+// domain cannot be read right now: a rule that restricts either metadata axis
+// is skipped — neither granting nor counted as blocked — because unknown is
+// not unlabeled (see ScopeAllowedUnknownMetadata).
 type scopeQuery struct {
 	tenantID    string
 	want        Permission
@@ -534,6 +599,7 @@ type scopeQuery struct {
 	environment string
 	domain      string
 	metaLive    bool
+	metaUnknown bool
 }
 
 // evalScope is the single per-tenant scope evaluation core.
@@ -550,41 +616,49 @@ type scopeQuery struct {
 // recording and logging.
 //
 // An empty rule set grants nothing (ADR-027 §7: no open mode).
-func (m *Manager) evalScope(p *VerifiedPrincipal, q scopeQuery) scopeEval {
+func (e evaluator) evalScope(q scopeQuery) scopeEval {
 	var out scopeEval
-	cfg := m.Get()
-	subject := subjectFor(p)
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
-		if !subject.ruleMatches(rule) {
-			continue
-		}
-		if !tenantMatches(rule.Tenants, q.tenantID) {
-			continue
-		}
-		if q.checkPerm && !ruleGrants(rule, q.want) {
-			continue
-		}
-		metaOK := true
-		if q.metaLive {
-			metaOK = scopeFieldPasses(rule.Environments, q.environment) &&
-				scopeFieldPasses(rule.Domains, q.domain)
-		}
-		orgOK := true // no org-scope on this rule = no org restriction
-		if rule.OrgScope != "" {
-			orgOK = scopeSetPasses(subject.claims[rule.OrgScope], q.tenantOrgs)
-		}
-		if metaOK && orgOK {
-			out.granted = true
-			return out
-		}
-		out.metaBlocked = out.metaBlocked || !metaOK
-		out.orgBlocked = out.orgBlocked || !orgOK
-		if out.blockedRule == "" {
-			out.blockedRule = rule.Name
+	for rule := range e.matched() {
+		if out.fold(rule, &q, e.subject.claims) {
+			break
 		}
 	}
 	return out
+}
+
+// fold applies one rule the caller matches to out and reports whether it
+// grants. A rule outside the query (tenant pattern, permission, a metadata
+// axis whose value is unknown) leaves out unchanged. Kept out of evalScope's
+// loop body so that body stays small enough to inline into matched.
+func (out *scopeEval) fold(rule *GroupRule, q *scopeQuery, claims map[string]string) bool {
+	if !tenantMatches(rule.Tenants, q.tenantID) {
+		return false
+	}
+	if q.checkPerm && !ruleGrants(rule, q.want) {
+		return false
+	}
+	if q.metaUnknown && ruleRestrictsMetadata(rule) {
+		return false // restricted on a metadata axis whose value is unknown
+	}
+	metaOK := true
+	if q.metaLive {
+		metaOK = scopeFieldPasses(rule.Environments, q.environment) &&
+			scopeFieldPasses(rule.Domains, q.domain)
+	}
+	orgOK := true // no org-scope on this rule = no org restriction
+	if rule.OrgScope != "" {
+		orgOK = scopeSetPasses(claims[rule.OrgScope], q.tenantOrgs)
+	}
+	if metaOK && orgOK {
+		out.granted = true
+		return true
+	}
+	out.metaBlocked = out.metaBlocked || !metaOK
+	out.orgBlocked = out.orgBlocked || !orgOK
+	if out.blockedRule == "" {
+		out.blockedRule = rule.Name
+	}
+	return false
 }
 
 // Allowed checks whether the caller p is granted the wanted permission for
@@ -614,11 +688,8 @@ func (m *Manager) evalScope(p *VerifiedPrincipal, q scopeQuery) scopeEval {
 //
 // Allowed records nothing: a scope-blind decision cannot be denied by scope.
 func (m *Manager) Allowed(p *VerifiedPrincipal, tenantID string, want Permission) bool {
-	cfg := m.Get()
-	subject := subjectFor(p)
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
-		if subject.ruleMatches(rule) && tenantMatches(rule.Tenants, tenantID) && ruleGrants(rule, want) {
+	for rule := range m.once(p).matched() {
+		if tenantMatches(rule.Tenants, tenantID) && ruleGrants(rule, want) {
 			return true
 		}
 	}
@@ -671,17 +742,15 @@ func (m *Manager) Allowed(p *VerifiedPrincipal, tenantID string, want Permission
 //
 // Records nothing: this is not a per-tenant decision.
 func (m *Manager) GrantsSomeTenant(p *VerifiedPrincipal, want Permission) bool {
-	cfg := m.Get()
-	subject := subjectFor(p)
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
-		if !subject.ruleMatches(rule) || !ruleGrants(rule, want) {
+	e := m.once(p)
+	for rule := range e.matched() {
+		if !ruleGrants(rule, want) {
 			continue
 		}
 		if !namesSomeTenant(rule.Tenants) {
 			continue
 		}
-		if rule.OrgScope != "" && subject.claims[rule.OrgScope] == "" {
+		if rule.OrgScope != "" && e.subject.claims[rule.OrgScope] == "" {
 			continue // no org claim: matches no labeled tenant, and unlabeled ones are denied
 		}
 		return true
@@ -733,7 +802,7 @@ func (m *Manager) AllowedInOrg(p *VerifiedPrincipal, tenantID string, want Permi
 // organizations do — so a write is counted once per value it is judged on.
 func (m *Manager) AllowedInOrgRejudge(p *VerifiedPrincipal, tenantID string, want Permission,
 	tenantOrgs []string, environment, domain string, countMetadata, countOrg bool) bool {
-	ev := m.evalScope(p, scopeQuery{
+	ev := m.once(p).evalScope(scopeQuery{
 		tenantID: tenantID, want: want, checkPerm: true,
 		tenantOrgs: tenantOrgs, environment: environment, domain: domain, metaLive: true,
 	})
@@ -770,7 +839,7 @@ func (m *Manager) AllowedInOrgRead(p *VerifiedPrincipal, tenantID string, want P
 // the metadata axis is not bound on this plane); plane names the plane in the
 // deny log line.
 func (m *Manager) allowedScopedOnAxes(p *VerifiedPrincipal, q scopeQuery, metaAxis, orgAxis, plane string) bool {
-	ev := m.evalScope(p, q)
+	ev := m.once(p).evalScope(q)
 	if ev.granted {
 		return true
 	}
@@ -805,7 +874,7 @@ func (m *Manager) allowedScopedOnAxes(p *VerifiedPrincipal, q scopeQuery, metaAx
 // nil/empty means the tenant is unlabeled. rbac does not import tenantorg — the
 // handler resolves the orgs and passes them in.
 func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, domain string, tenantOrgs []string) bool {
-	ev := m.evalScope(p, scopeQuery{
+	ev := m.once(p).evalScope(scopeQuery{
 		tenantID: tenantID, tenantOrgs: tenantOrgs,
 		environment: environment, domain: domain, metaLive: true,
 	})
@@ -840,26 +909,11 @@ func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, doma
 // Denial recording: the ORG axis only. A broken file is an incident state,
 // not a labeling gap, so the metadata axis records nothing here.
 func (m *Manager) ScopeAllowedUnknownMetadata(p *VerifiedPrincipal, tenantID string, tenantOrgs []string) bool {
-	cfg := m.Get()
-	subject := subjectFor(p)
-	orgBlocked := false
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
-		if !subject.ruleMatches(rule) {
-			continue
-		}
-		if !tenantMatches(rule.Tenants, tenantID) {
-			continue
-		}
-		if ruleRestrictsMetadata(rule) {
-			continue // restricted on a metadata axis whose value is unknown
-		}
-		if rule.OrgScope == "" || scopeSetPasses(subject.claims[rule.OrgScope], tenantOrgs) {
-			return true
-		}
-		orgBlocked = true
+	ev := m.once(p).evalScope(scopeQuery{tenantID: tenantID, tenantOrgs: tenantOrgs, metaUnknown: true})
+	if ev.granted {
+		return true
 	}
-	if orgBlocked {
+	if ev.orgBlocked {
 		m.recordScopeDenied(scopeAxisOrg)
 	}
 	return false // includes the empty rule set: no open mode (ADR-027 §7)
@@ -876,15 +930,9 @@ func (m *Manager) ScopeAllowedUnknownMetadata(p *VerifiedPrincipal, tenantID str
 // renders it as ["*"] vs [] in handler.accessScopeWire (#962), which is why
 // validateRule refuses a literal "*" environment / domain value.
 func (m *Manager) accessibleFieldFor(p *VerifiedPrincipal, selector func(*GroupRule) []string) []string {
-	cfg := m.Get()
-	subject := subjectFor(p)
 	hasWildcard := false
 	values := make(map[string]bool)
-	for i := range cfg.Groups {
-		rule := &cfg.Groups[i]
-		if !subject.ruleMatches(rule) {
-			continue
-		}
+	for rule := range m.once(p).matched() {
 		field := selector(rule)
 		if len(field) == 0 {
 			hasWildcard = true
@@ -928,13 +976,9 @@ func (m *Manager) AccessibleDomainsFor(p *VerifiedPrincipal) []string {
 // Read-only contract: the copies share slice/map backing storage with the
 // live config snapshot; callers must not mutate the returned rules.
 func (m *Manager) RulesMatching(p *VerifiedPrincipal) []GroupRule {
-	cfg := m.Get()
-	subject := subjectFor(p)
 	var out []GroupRule
-	for i := range cfg.Groups {
-		if subject.ruleMatches(&cfg.Groups[i]) {
-			out = append(out, cfg.Groups[i])
-		}
+	for rule := range m.once(p).matched() {
+		out = append(out, *rule)
 	}
 	return out
 }

@@ -278,3 +278,15 @@ func TestNewManager_ParseTreeRefusalStartsEmpty(t *testing.T) {
 		t.Fatal("m1 of a refused whitelist record is federatable")
 	}
 }
+
+func TestConfigMetricSet(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{Whitelist: []WhitelistEntry{{Metric: "up"}, {Metric: "tenant:cpu:rate5m"}, {Metric: "up"}}}
+	got := cfg.MetricSet()
+	if len(got) != 2 || !got["up"] || !got["tenant:cpu:rate5m"] {
+		t.Errorf("MetricSet = %v, want {up, tenant:cpu:rate5m}", got)
+	}
+	if got := (&Config{}).MetricSet(); len(got) != 0 {
+		t.Errorf("empty whitelist MetricSet = %v, want empty", got)
+	}
+}

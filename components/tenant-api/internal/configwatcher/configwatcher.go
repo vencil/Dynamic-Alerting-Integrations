@@ -3,7 +3,7 @@
 // policy / groups / views).
 //
 // Pre-PR-8 each of those four packages had its own Manager type with
-// near-identical scaffolding — atomic.Value cache, SHA-256-keyed
+// near-identical scaffolding — atomic cache, SHA-256-keyed
 // dedup of disk reads, missing-file → empty-config fallback,
 // WatchLoop for periodic re-reads (rbac / policy) or Reload for
 // post-write refresh (groups / views). The boilerplate was ~80 LoC
@@ -15,7 +15,8 @@
 // tenantorg, ListGroups for groups, etc.). Get / Reload / WatchLoop
 // promote through the embed.
 //
-// Concurrency: reads are lock-free (atomic.Value). Writes are
+// Concurrency: reads are lock-free (one atomic pointer to the snapshot and
+// its hash). Writes are
 // serialised by loadMu — load() can be entered concurrently by the
 // WatchLoop ticker and by a caller-driven Reload (federation-policy
 // has both), and the read+hash+store sequence must be atomic as a
@@ -109,14 +110,20 @@ type Watcher[T any] struct {
 	// then only the description in logs and Path().
 	read ReadFunc
 
-	value atomic.Value // stores *T
+	// current is the served snapshot together with the hash of the bytes it
+	// is the full parse of, stored as one pointer so a reader never pairs a
+	// config with another reload's hash (Snapshot).
+	current atomic.Pointer[snapshot[T]]
 
-	// loadMu guards lastHash and serialises the whole read+parse+store
+	// loadMu guards dedupHash and serialises the whole read+parse+store
 	// sequence in load(). Get() does not take it — reads stay lock-free
-	// off atomic.Value — so a slow (FUSE-stalled) ReadFile under this
+	// off the atomic pointer — so a slow (FUSE-stalled) ReadFile under this
 	// lock delays only other reloads, never request-path reads.
-	loadMu   sync.Mutex
-	lastHash string
+	loadMu sync.Mutex
+	// dedupHash is the hash load() compares the next read against to skip an
+	// unchanged source. It is the stored snapshot's hash, except that Reload
+	// and ReloadAsync clear it to force a re-read while the snapshot stays.
+	dedupHash string
 
 	// lastOK is the outcome (err == nil) of the most recent load(), captured
 	// unconditionally (even before an observer is installed). SetReloadObserver
@@ -129,7 +136,7 @@ type Watcher[T any] struct {
 	//
 	// Concurrency: both the WRITE (loadLocked's defer) and the READ
 	// (SetReloadObserver's replay) hold loadMu, so lastOK is fully serialised with
-	// lastHash and with itself — no race and no dependence on startup ordering.
+	// dedupHash and with itself — no race and no dependence on startup ordering.
 	lastOK bool
 
 	// reloadObs is the optional reload-outcome metric sink (instance-method DI,
@@ -145,6 +152,18 @@ type Watcher[T any] struct {
 	// and cleared, under loadMu, just before that goroutine reads. See
 	// ReloadAsync for why it means "waiting", not "running".
 	asyncPending atomic.Bool
+}
+
+// snapshot is one stored config and the SHA-256 of the bytes it is the full
+// parse of ("" for empty(), an Override, or a partial snapshot).
+type snapshot[T any] struct {
+	cfg  *T
+	hash string
+}
+
+// store publishes cfg with hash as the served snapshot.
+func (w *Watcher[T]) store(cfg *T, hash string) {
+	w.current.Store(&snapshot[T]{cfg: cfg, hash: hash})
 }
 
 // New constructs a Watcher and runs an initial load. The initial
@@ -172,7 +191,7 @@ func New[T any](path, label string, parse ParseFunc[T], empty EmptyFunc[T]) (*Wa
 		lastOK: true, // healthy until a load() proves otherwise (no-file stays true)
 	}
 	// Always start with empty so Get is non-nil even before load().
-	w.value.Store(empty())
+	w.store(empty(), "")
 	if path == "" {
 		slog.Info("config: no path provided, running with empty config", "component", label)
 		return w, nil
@@ -200,7 +219,7 @@ func NewWithReader[T any](desc, label string, read ReadFunc, parse ParseFunc[T],
 		read:   read,
 		lastOK: true,
 	}
-	w.value.Store(empty())
+	w.store(empty(), "")
 	if err := w.load(); err != nil {
 		return w, err
 	}
@@ -209,12 +228,20 @@ func NewWithReader[T any](desc, label string, read ReadFunc, parse ParseFunc[T],
 
 // Get returns the current config snapshot. Lock-free; never nil.
 func (w *Watcher[T]) Get() *T {
-	if v := w.value.Load(); v != nil {
-		if t, ok := v.(*T); ok {
-			return t
-		}
+	cfg, _ := w.Snapshot()
+	return cfg
+}
+
+// Snapshot returns the current config together with the SHA-256 of the bytes
+// it is the full parse of, read in one atomic load: the pair always comes from
+// the same reload. The hash is "" when the config is not the parse of any
+// bytes (no file, a missing file, an Override, a partial snapshot). Lock-free;
+// the config is never nil.
+func (w *Watcher[T]) Snapshot() (*T, string) {
+	if s := w.current.Load(); s != nil && s.cfg != nil {
+		return s.cfg, s.hash
 	}
-	return w.empty()
+	return w.empty(), ""
 }
 
 // Reload forces a re-read on the next call (clears the dedup hash).
@@ -230,7 +257,7 @@ func (w *Watcher[T]) Get() *T {
 func (w *Watcher[T]) Reload() error {
 	w.loadMu.Lock()
 	defer w.loadMu.Unlock()
-	w.lastHash = ""
+	w.dedupHash = ""
 	// loadLocked (not load) — we already hold loadMu; load() would re-lock and
 	// self-deadlock. loadLocked's defer records the outcome (lastOK + observer)
 	// under the lock (a cheap atomic update in config_reload_metrics.go, no
@@ -266,7 +293,7 @@ func (w *Watcher[T]) reloadAsync() {
 	w.loadMu.Lock()
 	defer w.loadMu.Unlock()
 	w.asyncPending.Store(false)
-	w.lastHash = ""
+	w.dedupHash = ""
 	_ = w.loadLocked()
 }
 
@@ -338,7 +365,7 @@ func (w *Watcher[T]) load() error {
 }
 
 // loadLocked is the read+parse+store cycle. Caller must hold loadMu:
-// the whole sequence is serialised, not just the lastHash write, so a
+// the whole sequence is serialised, not just the dedupHash write, so a
 // load that reads an older file generation can never overwrite the
 // snapshot stored by a concurrent load that read a newer one.
 //
@@ -350,10 +377,10 @@ func (w *Watcher[T]) load() error {
 // config_reload_test.go TestLoad_DeletedFile (internal/rbac).
 //
 // SHA-256 dedup avoids re-parsing unchanged files on every WatchLoop
-// tick. Invariant: a non-empty lastHash means the stored snapshot is
-// exactly the full, successful parse of those bytes; every other Store
+// tick. Invariant: a non-empty dedupHash means the stored snapshot is
+// exactly the full, successful parse of those bytes; every other store
 // (empty path, missing file, a partial snapshot) clears it. On a parse
-// failure that stores nothing lastHash is left untouched (holding the
+// failure that stores nothing dedupHash is left untouched (holding the
 // last GOOD hash), so the next tick re-reads the still-broken file
 // and fails again rather than silently deduping the failure away —
 // which is what lets the reload-failure counter keep climbing while
@@ -364,7 +391,7 @@ func (w *Watcher[T]) load() error {
 // covered from ONE point (this is the single funnel every caller reaches: New→load,
 // WatchLoop→load, Reload→loadLocked, ReloadAsync→loadLocked), keeping the failure counter and the
 // last-reload-successful gauge consistent. The defer ALWAYS records w.lastOK — held
-// under loadMu, so its write is serialised with lastHash — and forwards to the
+// under loadMu, so its write is serialised with dedupHash — and forwards to the
 // observer when one is present. During New()'s initial load reloadObs is nil (it is
 // installed post-construction), so that load emits no live metric — but its outcome
 // is preserved in lastOK and REPLAYED by SetReloadObserver (it matters until the
@@ -388,8 +415,8 @@ func (w *Watcher[T]) loadLocked() (err error) {
 		}
 	}()
 	if w.path == "" {
-		w.value.Store(w.empty())
-		w.lastHash = ""
+		w.store(w.empty(), "")
+		w.dedupHash = ""
 		return nil
 	}
 	data, exists, err := w.readSource()
@@ -400,13 +427,13 @@ func (w *Watcher[T]) loadLocked() (err error) {
 		// empty() is not a parse of any bytes: forget the hash, or the same
 		// content put back (a revert of the delete) would be deduped away and
 		// the empty snapshot would stay.
-		w.value.Store(w.empty())
-		w.lastHash = ""
+		w.store(w.empty(), "")
+		w.dedupHash = ""
 		return nil
 	}
 
 	hash := fmt.Sprintf("%x", sha256.Sum256(data))
-	if hash == w.lastHash {
+	if hash == w.dedupHash {
 		return nil
 	}
 
@@ -415,20 +442,20 @@ func (w *Watcher[T]) loadLocked() (err error) {
 		// NewWithReader only: a parse that fails for PART of its sources
 		// returns the snapshot it could still build beside the error (see
 		// ReadFunc). It is stored, so the sound sources take effect, and
-		// lastHash is cleared: the stored snapshot is no longer the parse of
+		// its hash is cleared: the stored snapshot is no longer the parse of
 		// the last good bytes, so those bytes coming back (a revert) must be
 		// parsed again, not deduped against a hash that now names nothing
 		// stored. The next tick re-parses these bytes too (hash != "") and
 		// the failure keeps being reported. A New watcher never stores on an
 		// error.
 		if w.read != nil && cfg != nil {
-			w.value.Store(cfg)
-			w.lastHash = ""
+			w.store(cfg, "")
+			w.dedupHash = ""
 		}
 		return fmt.Errorf("parse %s: %w", w.path, err)
 	}
-	w.value.Store(cfg)
-	w.lastHash = hash
+	w.store(cfg, hash)
+	w.dedupHash = hash
 	slog.Info("config loaded", "component", w.label, "path", w.path)
 	return nil
 }
@@ -451,13 +478,12 @@ func (w *Watcher[T]) readSource() (data []byte, exists bool, err error) {
 
 // LastHash returns the SHA-256 of the bytes the current snapshot is the
 // full parse of (empty string before any successful load, and after a
-// missing-file or partial-snapshot store). Intended for
-// observability and tests verifying the dedup-on-reload contract;
-// not part of the production hot-path.
+// missing-file, Override or partial-snapshot store). A failed reload keeps
+// the last good snapshot and so its hash. To pair the hash with the config
+// it names, use Snapshot.
 func (w *Watcher[T]) LastHash() string {
-	w.loadMu.Lock()
-	defer w.loadMu.Unlock()
-	return w.lastHash
+	_, hash := w.Snapshot()
+	return hash
 }
 
 // Override stores cfg as the current snapshot and clears the dedup
@@ -469,8 +495,8 @@ func (w *Watcher[T]) LastHash() string {
 func (w *Watcher[T]) Override(cfg *T) {
 	w.loadMu.Lock()
 	defer w.loadMu.Unlock()
-	w.lastHash = ""
-	w.value.Store(cfg)
+	w.dedupHash = ""
+	w.store(cfg, "")
 }
 
 // NewForTest constructs a Watcher pre-populated with `cfg`. No file
@@ -494,6 +520,6 @@ func NewForTest[T any](label string, cfg *T) *Watcher[T] {
 		// for path="" — Override / Get always have a value stored.
 		empty: func() *T { return cfg },
 	}
-	w.value.Store(cfg)
+	w.store(cfg, "")
 	return w
 }

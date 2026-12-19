@@ -220,6 +220,13 @@ func TestWatchLoop_StopsOnClose(t *testing.T) {
 		t.Fatalf("NewManager: %v", err)
 	}
 
+	// Every WatchLoop tick records one reload on the observer; the replay
+	// SetReloadObserver sends happens before the loop starts, so every
+	// send on ticks after this point is a tick.
+	ticks := make(chan struct{}, 64)
+	m.SetReloadObserver(tickObserver(ticks))
+	<-ticks
+
 	stopCh := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -227,14 +234,30 @@ func TestWatchLoop_StopsOnClose(t *testing.T) {
 		close(done)
 	}()
 
-	// Let it tick a couple times
-	time.Sleep(30 * time.Millisecond)
+	for i := range 2 {
+		select {
+		case <-ticks:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("WatchLoop ticked %d time(s) within 5s, want 2", i)
+		}
+	}
 	close(stopCh)
 
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Error("WatchLoop didn't stop")
+	}
+}
+
+// tickObserver forwards each RecordReload call to a channel without
+// blocking the reloading goroutine (a full buffer drops the signal).
+type tickObserver chan<- struct{}
+
+func (o tickObserver) RecordReload(string, bool) {
+	select {
+	case o <- struct{}{}:
+	default:
 	}
 }
 

@@ -99,11 +99,8 @@ func Parse(data []byte) (*Registry, error) {
 	if isBlank(data) {
 		return newRegistry(), nil
 	}
-	if err := confd.Judge(data); err != nil {
-		return nil, fmt.Errorf("parse account registry: %w", err)
-	}
 	var reg Registry
-	if err := yaml.Unmarshal(data, &reg); err != nil {
+	if err := confd.DecodeDoc(data, &reg, false); err != nil {
 		return nil, fmt.Errorf("parse account registry: %w", err)
 	}
 	if reg.SchemaVersion != "" && reg.SchemaVersion != schemaVersion {

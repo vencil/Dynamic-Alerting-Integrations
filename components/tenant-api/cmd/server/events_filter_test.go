@@ -9,6 +9,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/handler"
+	"github.com/vencil/tenant-api/internal/proxyconfig"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	"github.com/vencil/tenant-api/internal/testutil"
@@ -50,7 +51,7 @@ func TestEventsRoute_FiltersPerSubscriber(t *testing.T) {
 	w := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() {
-		rbac.ResolveIdentity(rbac.HeaderResolver{ClaimHeaders: claims})(mgr.MiddlewareAnyTenant(rbac.PermRead)(handler.EventStream(d, hub))).ServeHTTP(w, req)
+		rbac.ResolveIdentity(rbac.HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: claims}})(mgr.MiddlewareAnyTenant(rbac.PermRead)(handler.EventStream(d, hub))).ServeHTTP(w, req)
 		close(done)
 	}()
 	deadline := time.Now().Add(2 * time.Second)

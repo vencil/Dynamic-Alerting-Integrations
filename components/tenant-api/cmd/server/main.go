@@ -639,18 +639,17 @@ func main() {
 	// MUST be installed
 	// BEFORE the WatchLoop goroutines below start AND before the server serves
 	// (handlers reach the observer via Reload) — both hold at this point in startup.
-	wireConfigReloadObserver(handler.NewConfigReloadObserver(),
-		rbacMgr, tenantOrgMgr, federationPolicyMgr, groupMgr, viewMgr)
+	managers := configManagers(rbacMgr, tenantOrgMgr, federationPolicyMgr, groupMgr, viewMgr)
+	wireConfigReloadObserver(handler.NewConfigReloadObserver(), managers)
 
-	// ── RBAC + policy hot-reload goroutines ───────────────────────────────────
+	// ── config hot-reload goroutines ──────────────────────────────────────────
+	// Every config manager reloads on the same cadence. #2856: a state
+	// ConfigMap can be edited out of band (kubectl), so groups and views
+	// reload like the file-backed managers.
 	stopCh := make(chan struct{})
-	go rbacMgr.WatchLoop(*reloadInterval, stopCh)
-	go tenantOrgMgr.WatchLoop(*reloadInterval, stopCh)
-	go federationPolicyMgr.WatchLoop(*reloadInterval, stopCh)
-	// #2856: a state ConfigMap can be edited out of band (kubectl), so groups
-	// and views reload on the same cadence as every other manager.
-	go groupMgr.WatchLoop(*reloadInterval, stopCh)
-	go viewMgr.WatchLoop(*reloadInterval, stopCh)
+	for _, m := range managers {
+		go m.WatchLoop(*reloadInterval, stopCh)
+	}
 	if prTracker != nil {
 		go prTracker.WatchLoop(stopCh)
 	}
@@ -733,14 +732,10 @@ func main() {
 	// P4b §5b) so the route-manifest test can enumerate every write-method
 	// route against the org-gate manifest. Behavior-identical extraction.
 	r := buildRouter(routerDeps{
-		Deps:   deps,
-		RBAC:   rbacMgr,
-		Events: handler.EventStream(deps, eventHub), // #3123: filtered per subscriber
-		Identity: rbac.HeaderResolver{
-			EmailHeader:  proxyIdentity.EmailHeader,
-			GroupsHeader: proxyIdentity.GroupsHeader,
-			ClaimHeaders: claimHeaders,
-		},
+		Deps:            deps,
+		RBAC:            rbacMgr,
+		Events:          handler.EventStream(deps, eventHub), // #3123: filtered per subscriber
+		Identity:        rbac.HeaderResolver{Identity: proxyIdentity},
 		DevBypass:       *devBypassAuth,
 		DevBypassEmail:  *devBypassEmail,
 		DevBypassGroups: *devBypassGroups,
@@ -1092,24 +1087,59 @@ func recipePreviewer(socket string) handler.RecipePreviewer {
 	return recipepreview.NewClient(socket)
 }
 
+// configManager is what main does with every hot-reloading config manager:
+// install the reload observer, then run its WatchLoop. It holds the two
+// method values rather than the manager behind an interface: converting the
+// managers to an interface would make every exported method of their method
+// sets look reachable to deadcode (tests/ops/test_tenant_api_deadcode_ratchet.py),
+// hiding unused ones.
+type configManager struct {
+	SetReloadObserver func(configwatcher.ReloadObserver)
+	WatchLoop         func(interval time.Duration, stopCh <-chan struct{})
+}
+
+// reloadingManager is the method pair configManagerOf takes the values of.
+type reloadingManager interface {
+	SetReloadObserver(configwatcher.ReloadObserver)
+	WatchLoop(interval time.Duration, stopCh <-chan struct{})
+}
+
+// configManagerOf captures m's two methods. Instantiated per concrete
+// manager type, so no manager is converted to an interface value.
+func configManagerOf[M reloadingManager](m M) configManager {
+	return configManager{SetReloadObserver: m.SetReloadObserver, WatchLoop: m.WatchLoop}
+}
+
+// configManagers is the one list of config managers main runs. Both the
+// reload-observer wiring and the WatchLoop goroutines range over it, so a
+// manager cannot get one without the other. Its parameters name each manager
+// type, so a new manager that main builds is added here by the compiler's
+// help rather than by remembering several places.
+func configManagers(rbacMgr *rbac.Manager, tenantOrgMgr *tenantorg.Manager,
+	federationPolicyMgr *fedpolicy.Manager, groupMgr *groups.Manager, viewMgr *views.Manager,
+) []configManager {
+	return []configManager{
+		configManagerOf(rbacMgr),
+		configManagerOf(tenantOrgMgr),
+		configManagerOf(federationPolicyMgr),
+		configManagerOf(groupMgr),
+		configManagerOf(viewMgr),
+	}
+}
+
 // wireConfigReloadObserver installs the one shared reload observer into every
 // config manager. Each SetReloadObserver replays that manager's initial-load
 // outcome, which is what moves its last-reload-successful gauge off the
-// observer's starting 0 ("not yet confirmed", #1073). A manager left out here
-// keeps reading 0 and fires TenantApiConfigReloadStale — and
+// observer's starting 0 ("not yet confirmed", #1073). A manager left out of
+// configManagers keeps reading 0 and fires TenantApiConfigReloadStale — and
 // TestWireConfigReloadObserver_CoversEveryComponent fails first, comparing the
-// components this function wires against handler.ConfigReloadComponents().
-// Split out of main (and not inlined there) so that test can call the wiring
-// main actually runs.
-func wireConfigReloadObserver(obs configwatcher.ReloadObserver,
-	rbacMgr *rbac.Manager, tenantOrgMgr *tenantorg.Manager,
-	federationPolicyMgr *fedpolicy.Manager, groupMgr *groups.Manager, viewMgr *views.Manager,
-) {
-	rbacMgr.SetReloadObserver(obs)
-	tenantOrgMgr.SetReloadObserver(obs)
-	federationPolicyMgr.SetReloadObserver(obs)
-	groupMgr.SetReloadObserver(obs)
-	viewMgr.SetReloadObserver(obs)
+// components wired here against handler.ConfigReloadComponents(). Split out of
+// main (and not inlined there) so that test can call the wiring main actually
+// runs.
+func wireConfigReloadObserver(obs configwatcher.ReloadObserver, managers []configManager) {
+	for _, m := range managers {
+		m.SetReloadObserver(obs)
+	}
 }
 
 // startupTree is the part of *gitops.Writer settleTreeThenLoadRBAC drives.

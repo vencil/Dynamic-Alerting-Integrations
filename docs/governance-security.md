@@ -61,7 +61,7 @@ rule-packs/                          @<org>/dba-team
 
 ### API RBAC (v2.5.0+)
 
-tenant-api 透過 `_rbac.yaml` 控制 API 層級的讀寫權限。RBAC Manager 使用 `atomic.Value` 熱更新，檔案變更後無需重啟（輪詢間隔為 `reloadInterval`，預設 `30s`）。
+tenant-api 透過 `_rbac.yaml` 控制 API 層級的讀寫權限。RBAC Manager 以原子指標（`atomic.Pointer`）熱更新，檔案變更後無需重啟（輪詢間隔為 `reloadInterval`，預設 `30s`）。
 
 ⛔ **`_rbac.yaml` 的位置隨部署姿態而異，出貨預設不在 `conf.d/`**：
 
@@ -72,6 +72,8 @@ tenant-api 透過 `_rbac.yaml` 控制 API 層級的讀寫權限。RBAC Manager �
 | try-local / QUICKSTART | `/conf.d/_rbac.yaml` | `conf.d` 目錄本身 |
 
 **沒有 open mode：沒有規則就一律拒絕，含讀取**。完全沒有設定 RBAC 路徑（既不帶 `--rbac`、也不設 `TA_RBAC_PATH`）、檔案不存在、或檔內沒有任何規則（群組為空），都 **拒絕所有存取，含讀取**。早期版本在未設 RBAC 路徑時進入 open-read mode（所有已認證使用者可讀、無人可寫），並有 `--rbac-empty-open` / `TA_RBAC_EMPTY_OPEN` 可在空設定下恢復它；兩者都已刪除（[ADR-027](adr/027-tenant-api-caller-identity.md) §7），部署仍帶著該環境變數時，tenant-api 以「未知 `TA_*` 變數」拒絕啟動。`--rbac=` 或 `TA_RBAC_PATH` 設成空字串則拒絕啟動：模板沒渲染到值是設定錯誤，該在啟動時就看見（[#2491](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2491)）。
+
+**每條規則至少要授予一種權限**：`permissions` 不寫、寫成 null 或空清單，或含 `read`／`write`／`admin` 以外的值（大小寫須相符），整份 `_rbac.yaml` 都是載入錯誤——啟動即失敗，熱更新則保留上一份可用的設定並記 WARN。這類規則不授予任何權限，卻仍算命中呼叫者，先前會讓列表端點列出以 id 讀取時回 403 的租戶。`docs/schemas/rbac.schema.json` 以同一條規則在提交前把關。唯一的差異是清單內的 null 元素（`[read, null]`）：YAML 解碼器會在 loader 看到之前把它丟掉，loader 因此以剩下的值保留這條規則，只有 schema 會拒收。
 
 ### RBAC 救援 SOP（Break-Glass Procedure）
 

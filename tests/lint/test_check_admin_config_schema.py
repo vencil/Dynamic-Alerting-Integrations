@@ -174,12 +174,12 @@ class TestValidateFile:
         assert any("permissons" in v and "tenant-api refuses it" in v for v in viol), viol
 
     def test_rbac_bad_permission_enum_rejected(self, tmp, rbac_schema):
-        # Parser-legal (Permission is an unconstrained string): the schema's
-        # authoring enum on the decoded config catches it.
+        # An unknown permission is a load error (validateRule); the gate
+        # reports tenant-api's refusal.
         p = _write(tmp, "_rbac.yaml",
                    "groups:\n  - name: x\n    permissions: [readonly]\n    tenants: [\"*\"]\n")
         viol = validate_file(p, rbac_schema, jsonschema, _readers())
-        assert any("readonly" in v and "refuses" not in v for v in viol), viol
+        assert len(viol) == 1 and "readonly" in viol[0] and "tenant-api refuses it" in viol[0], viol
 
     def test_rbac_match_claims_value_non_empty_non_blank(self, tmp, rbac_schema):
         readers = _readers(_values_declaring(tmp, {"org-code": "X-Org-Code"}))
@@ -626,8 +626,10 @@ class TestParserParity:
     (on what the parser decoded) would block a legitimate commit."""
 
     def test_rbac_rule_null_lists(self, tmp, rbac_schema):
-        # (A config with zero groups is refused on purpose: TestValidateFile.)
-        p = _write(tmp, "_rbac.yaml", "groups:\n  - name: x\n    tenants:\n    permissions:\n")
+        # (A config with zero groups is refused on purpose: TestValidateFile;
+        # a null permissions list is refused too: TestPermissionsParity.)
+        p = _write(tmp, "_rbac.yaml",
+                   "groups:\n  - name: x\n    tenants:\n    environments:\n    permissions: [read]\n")
         assert validate_file(p, rbac_schema, jsonschema, _readers()) == []
 
     def test_tenant_orgs_null_org_list(self, tmp, tenant_orgs_schema):
@@ -664,6 +666,42 @@ class TestParserParity:
                    "domain_policies:\n  finance:\n    constraints:\n"
                    "      max_repeat_interval: 1.5h\n")
         assert validate_file(p, domain_policy_schema, jsonschema, _readers()) == []
+
+
+# --- permissions: absent / null / empty / unknown — both readers refuse it --
+
+class TestPermissionsParity:
+    """A rule must grant at least one of read / write / admin. The rule lives
+    in tenant-api's validateRule and in rbac.schema.json (required, non-null,
+    minItems 1, enum); validate_file stops at the parser's refusal, so the
+    schema side is fed the decoded document directly."""
+
+    _BAD = {
+        "absent": "",
+        "null": "    permissions:\n",
+        "empty": "    permissions: []\n",
+        "unknown": "    permissions: [readonly]\n",
+    }
+
+    @pytest.mark.parametrize("case", sorted(_BAD))
+    def test_parser_refuses(self, tmp, rbac_schema, case):
+        p = _write(tmp, "_rbac.yaml",
+                   "groups:\n  - name: x\n    tenants: [\"*\"]\n" + self._BAD[case])
+        viol = validate_file(p, rbac_schema, jsonschema, _readers())
+        assert len(viol) == 1 and "tenant-api refuses it" in viol[0], viol
+
+    @pytest.mark.parametrize("perms", ["absent", None, [], ["readonly"]])
+    def test_schema_refuses(self, rbac_schema, perms):
+        rule = {"name": "x", "tenants": ["*"]}
+        if perms != "absent":
+            rule["permissions"] = perms
+        assert _validate_doc({"groups": [rule]}, "_rbac.yaml", rbac_schema, jsonschema) != []
+
+    def test_both_accept_every_known_permission(self, tmp, rbac_schema):
+        p = _write(tmp, "_rbac.yaml",
+                   "groups:\n  - name: x\n    tenants: [\"*\"]\n"
+                   "    permissions: [read, write, admin]\n")
+        assert validate_file(p, rbac_schema, jsonschema, _readers()) == []
 
 
 # --- a literal "*" environment / domain: both readers refuse it ------------
