@@ -61,7 +61,7 @@ See [GitOps Deployment Guide](integration/gitops-deployment.en.md) for tenant se
 
 ### API RBAC (v2.5.0+)
 
-tenant-api enforces API-level read/write permissions via `_rbac.yaml`. RBAC Manager uses `atomic.Value` for hot-reload — no restart required after file changes (poll interval `reloadInterval`, default `30s`).
+tenant-api enforces API-level read/write permissions via `_rbac.yaml`. RBAC Manager uses an atomic pointer (`atomic.Pointer`) for hot-reload — no restart required after file changes (poll interval `reloadInterval`, default `30s`).
 
 ⛔ **Where `_rbac.yaml` lives depends on the deployment posture — the shipped default is NOT `conf.d/`**:
 

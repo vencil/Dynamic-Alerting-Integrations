@@ -945,7 +945,7 @@ tenant-api 不使用任何資料庫。所有寫入操作（PUT / PATCH / DELETE�
 
 **RBAC 熱重載：**
 
-`_rbac.yaml` 將 IdP group 對應到 tenant 子集。API server 將解析後的 RBAC 結構存於 `sync/atomic.Value`，搭配週期性 SHA-256 比對做無鎖熱重載——與 threshold-exporter 的 config reload 相同模式。Handler goroutine 透過 `atomic.Load()` 讀取，零鎖競爭。
+`_rbac.yaml` 將 IdP group 對應到 tenant 子集。API server 將解析後的 RBAC 結構存於原子指標（`sync/atomic.Pointer`，設定與其 SHA-256 一起換），搭配週期性 SHA-256 比對做無鎖熱重載——與 threshold-exporter 的 config reload 相同模式。Handler goroutine 透過 `Load()` 讀取，零鎖競爭。
 
 **共用驗證邏輯：**
 

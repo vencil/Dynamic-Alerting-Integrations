@@ -279,9 +279,9 @@ type ReverseReportOptions struct {
 // — rbac does not import tenantorg (the SetOrgResolver seam convention). An
 // empty tenantOrgsHash is reported as AnchorUnanchored.
 //
-// Snapshot pairing (round-1 C6): the rbac config hash is read before and
-// after taking the snapshot; on mismatch the pair is re-taken once, and a
-// still-torn (or absent — Override/NewCandidate) hash is reported as
+// Snapshot pairing: the rbac config and its hash come from one
+// configwatcher Snapshot, so the anchor always names the bytes the report was
+// enumerated from; an absent hash (Override/NewCandidate) is reported as
 // AnchorUnanchored rather than an empty string posing as an anchor. The
 // enumeration itself always runs against the ONE snapshot taken here.
 //
@@ -305,16 +305,7 @@ type ReverseReportOptions struct {
 func (m *Manager) ReverseAccessReport(tenantID string, orgs []string, orgsKnown bool,
 	tenantOrgsHash string, opts ReverseReportOptions) ReverseReport {
 
-	// Snapshot pairing: hash → snapshot → hash, one retry, else unanchored.
-	rbacHash := m.LastHash()
-	cfg := m.Get()
-	if h2 := m.LastHash(); h2 != rbacHash {
-		rbacHash = h2
-		cfg = m.Get()
-		if h3 := m.LastHash(); h3 != rbacHash {
-			rbacHash = ""
-		}
-	}
+	cfg, rbacHash := m.Snapshot()
 	rbacAnchor := AnchorUnanchored
 	if rbacHash != "" {
 		rbacAnchor = rbacHash

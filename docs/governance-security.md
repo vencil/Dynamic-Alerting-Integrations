@@ -61,7 +61,7 @@ rule-packs/                          @<org>/dba-team
 
 ### API RBAC (v2.5.0+)
 
-tenant-api 透過 `_rbac.yaml` 控制 API 層級的讀寫權限。RBAC Manager 使用 `atomic.Value` 熱更新，檔案變更後無需重啟（輪詢間隔為 `reloadInterval`，預設 `30s`）。
+tenant-api 透過 `_rbac.yaml` 控制 API 層級的讀寫權限。RBAC Manager 以原子指標（`atomic.Pointer`）熱更新，檔案變更後無需重啟（輪詢間隔為 `reloadInterval`，預設 `30s`）。
 
 ⛔ **`_rbac.yaml` 的位置隨部署姿態而異，出貨預設不在 `conf.d/`**：
 

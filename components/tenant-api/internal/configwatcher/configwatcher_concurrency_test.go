@@ -1,11 +1,14 @@
 package configwatcher
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -47,7 +50,7 @@ func TestReload_RacesWatchLoop(t *testing.T) {
 	// is stopped once they finish, so the test's duration is bounded by the
 	// bounded workers, NOT by a wall-clock time.Sleep. The race pressure does not
 	// depend on how many times the ticker happens to fire: the four concurrent
-	// Reload goroutines already exercise the lastHash race against each other, and
+	// Reload goroutines already exercise the dedupHash race against each other, and
 	// the loop's own load() calls add the WatchLoop-vs-Reload dimension on top.
 	var loopWg sync.WaitGroup
 	loopWg.Add(1)
@@ -141,7 +144,7 @@ func newBrokenWatcher(t *testing.T) (*Watcher[testConfig], string) {
 
 // TestLoad_ParseFailure_KeepsLastGoodHashSoFailuresRepeat covers the
 // WatchLoop path (load() without the Reload hash reset). A parse error
-// leaves lastHash holding the last GOOD hash, so the next tick re-reads
+// leaves dedupHash holding the last GOOD hash, so the next tick re-reads
 // the still-broken file, sees a different hash, re-parses and re-fails
 // rather than deduping the failure into a silent success.
 //
@@ -169,21 +172,74 @@ func TestLoad_ParseFailure_KeepsLastGoodHashSoFailuresRepeat(t *testing.T) {
 }
 
 // TestReload_ParseFailure_KeepsLastGoodSnapshot covers the handler path.
-// Reload() clears lastHash before loading, so on failure the hash is left
-// empty (forcing an uncached re-read next time) while the snapshot stays
-// last-good. The handler is therefore serving a config that no longer
-// matches disk — the divergence this error return must not be discarded.
+// Reload() clears the dedup hash before loading, so on failure it is left
+// empty (forcing an uncached re-read next time) while the snapshot — and the
+// hash LastHash reports with it — stays last-good. The handler is therefore
+// serving a config that no longer matches disk — the divergence this error
+// return must not be discarded.
 func TestReload_ParseFailure_KeepsLastGoodSnapshot(t *testing.T) {
 	t.Parallel()
-	w, _ := newBrokenWatcher(t)
+	w, goodHash := newBrokenWatcher(t)
 
 	if err := w.Reload(); err == nil {
 		t.Fatal("Reload of unparseable file = nil, want error")
 	}
-	if got := w.Get().Items["a"]; got != "1" {
+	cfg, hash := w.Snapshot()
+	if got := cfg.Items["a"]; got != "1" {
 		t.Errorf("snapshot after failed reload = %q, want last-good %q", got, "1")
 	}
-	if got := w.LastHash(); got != "" {
-		t.Errorf("lastHash after failed reload = %q, want \"\" (uncached re-read next time)", got)
+	if hash != goodHash || w.LastHash() != goodHash {
+		t.Errorf("hash after failed reload = %q / LastHash %q, want the last-good snapshot's %q", hash, w.LastHash(), goodHash)
 	}
+	w.loadMu.Lock()
+	dedup := w.dedupHash
+	w.loadMu.Unlock()
+	if dedup != "" {
+		t.Errorf("dedupHash after failed reload = %q, want \"\" (uncached re-read next time)", dedup)
+	}
+}
+
+// TestSnapshot_ConfigAndHashComeFromTheSameReload pins Snapshot's pairing: a
+// reader racing reloads of alternating sources always gets the hash of the
+// bytes the config it got was parsed from.
+func TestSnapshot_ConfigAndHashComeFromTheSameReload(t *testing.T) {
+	t.Parallel()
+	bodies := map[string]string{"a": "v: a\n", "b": "v: b\n"}
+	hashes := map[string]string{}
+	for k, b := range bodies {
+		hashes[k] = fmt.Sprintf("%x", sha256.Sum256([]byte(b)))
+	}
+	var turn atomic.Int64
+	read := func() ([]byte, bool, error) {
+		if turn.Add(1)%2 == 0 {
+			return []byte(bodies["a"]), true, nil
+		}
+		return []byte(bodies["b"]), true, nil
+	}
+	w, err := NewWithReader("alternating", "test", read, parseTestConfig, emptyTestConfig)
+	if err != nil {
+		t.Fatalf("NewWithReader: %v", err)
+	}
+
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = w.load()
+			}
+		}
+	})
+	for range 20000 {
+		cfg, hash := w.Snapshot()
+		if want := hashes[cfg.Items["v"]]; hash != want {
+			t.Errorf("Snapshot paired config v=%q with hash %q, want %q", cfg.Items["v"], hash, want)
+			break
+		}
+	}
+	close(stop)
+	wg.Wait()
 }

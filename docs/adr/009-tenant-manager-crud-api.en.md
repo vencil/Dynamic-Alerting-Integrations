@@ -83,7 +83,7 @@ groups:
 
 `name` is the IdP group name, i.e. the value oauth2-proxy puts in `X-Forwarded-Groups`; `tenants` can hold full tenant IDs, `*`, or prefix patterns (`db-a-*`). Result: a user whose `X-Forwarded-Groups` contains `db-operators` can read and write tenants whose ID starts with `db-a-` or `db-b-`, and no others.
 
-The parsed `_rbac.yaml` is stored in a `sync/atomic.Value`, so handlers read it without locking; a background loop periodically compares the file's SHA-256 and only re-parses and swaps it in when the content changed — the same pattern as threshold-exporter's config hot reload.
+The parsed `_rbac.yaml` is stored behind an atomic pointer (`sync/atomic.Pointer`), so handlers read it without locking; a background loop periodically compares the file's SHA-256 and only re-parses and swaps it in when the content changed — the same pattern as threshold-exporter's config hot reload.
 
 ### Example: batch operation response
 
