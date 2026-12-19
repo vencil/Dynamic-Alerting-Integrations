@@ -91,7 +91,7 @@ def test_the_gate_shares_the_release_filter_and_the_nightly_counts_everything(mo
     sdm.scan("nightly", tmp_path / "n", [])
     assert seen == {rp.SCAN_FILTER["severity"]: ["shipped-go-tenant-api"],
                     sdm.NIGHTLY_FILTER["severity"]: [m.name for m in sdm.MANIFESTS]}
-    assert sdm.main(["--mode", "gate", "--out", "-", "--print-severity"]) == 0
+    assert sdm.main(["--mode", "gate", "--print-severity"]) == 0
 
 
 @pytest.mark.parametrize("changed,want", [
@@ -218,3 +218,100 @@ def test_a_report_that_cannot_be_written_is_rc2_naming_out(monkeypatch, tmp_path
     assert exc.value.code == 2
     err = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("ERROR: ")]
     assert len(err) == 1 and fail_on in err[0] and "--out" in err[0], err
+
+
+_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "nightly-dep-scan.yaml"
+
+
+def _workflow_steps() -> list[dict]:
+    import yaml  # noqa: PLC0415
+    doc = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+    return [s for job in doc["jobs"].values() for s in job["steps"]]
+
+
+def _workflow_invocations() -> list[list[str]]:
+    """Every argument list the workflow passes this script, as the shell
+    would split it (the command ends at the first `)`, `;`, `|` or newline)."""
+    import shlex  # noqa: PLC0415
+    out = []
+    for step in _workflow_steps():
+        for m in re.finditer(r"python3 scripts/tools/dx/scan_dep_manifests\.py([^)\n;|]*)", step.get("run", "")):
+            out.append(shlex.split(m.group(1)))
+    return out
+
+
+def test_every_workflow_invocation_parses(capsys):
+    """The workflow's own command lines, run as written. `--print-severity`
+    once required `--out` the workflow does not pass: rc 2, under set -e, so
+    the nightly summarized nothing and filed nothing (CodeRabbit on #5016).
+    A test that added `--out` itself could not see that."""
+    calls = _workflow_invocations()
+    severity = [a for a in calls if "--print-severity" in a]
+    assert len(severity) == 2 and len(calls) == 3, calls
+    for args in severity:
+        assert sdm.main(args) == 0, args
+    printed = capsys.readouterr().out.split()
+    assert printed == [sdm.NIGHTLY_FILTER["severity"]] * 2
+    # Scanning still requires --out.
+    with pytest.raises(SystemExit) as exc:
+        sdm.main(["--mode", "nightly"])
+    assert exc.value.code == 2
+
+
+def test_a_manifest_that_cannot_be_read_costs_only_itself(monkeypatch, tmp_path, capsys):
+    """An OSError while staging one manifest is that manifest's failure: the
+    rest are scanned and scan.json names it (CodeRabbit on #5016)."""
+    import shutil  # noqa: PLC0415
+    real_copy = shutil.copyfile
+
+    def copy(src, dst, *a, **k):
+        if str(src).endswith("tests/pss/go.mod"):
+            raise PermissionError(13, "Permission denied", str(src))
+        return real_copy(src, dst, *a, **k)
+
+    def fake_scan_one(m, staged, workdir, scan_filter):
+        report = Path(workdir) / f"{m.name}.report.json"
+        report.write_text("{}", encoding="utf-8")
+        return report, []
+
+    monkeypatch.setattr(sdm.shutil, "copyfile", copy)
+    monkeypatch.setattr(sdm, "scan_one", fake_scan_one)
+    monkeypatch.setattr(rp, "_check_trivy_version", lambda workdir: "0.0.0")
+    out = tmp_path / "out"
+    assert sdm.main(["--mode", "nightly", "--out", str(out)]) == 2
+    summary = json.loads((out / "scan.json").read_text(encoding="utf-8"))
+    assert [f["name"] for f in summary["failed"]] == ["toolchain-go-pss"]
+    assert "could not be staged" in summary["failed"][0]["error"]
+    assert len(summary["manifests"]) == len(sdm.MANIFESTS) - 1
+
+
+def test_only_a_run_on_main_files_the_issue():
+    """The issue describes main: a manual run on another ref with file_issue
+    checked must not overwrite or close it (CodeRabbit on #5016)."""
+    do_file = [s["env"]["DO_FILE"] for s in _workflow_steps() if "DO_FILE" in s.get("env", {})]
+    assert len(do_file) == 1
+    assert re.fullmatch(r"\$\{\{ github\.ref == 'refs/heads/main' && \(.+\) \}\}", do_file[0]), do_file
+
+
+def test_the_summary_reads_only_what_scan_json_lists(tmp_path):
+    """The Summarize step summarizes the reports scan.json lists, not every
+    *.json in the directory: a report the scan left unfinished is skipped,
+    and one summary that fails does not stop the others."""
+    import os  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    run = next(s["run"] for s in _workflow_steps() if s.get("name") == "Summarize")
+    (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts")
+    scan = tmp_path / "dep-scan"
+    scan.mkdir()
+    report = {"ArtifactType": "filesystem", "Results": [{"Target": "go.mod", "Type": "gomod"}]}
+    for name in ("shipped-go-da-read", "toolchain-go-pss"):
+        (scan / f"{name}.json").write_text(json.dumps(report), encoding="utf-8")
+    (scan / "shipped-go-tenant-api.json").write_text('{"Results": [', encoding="utf-8")
+    (scan / "scan.json").write_text(json.dumps({"manifests": [
+        {"name": "shipped-go-da-read"}, {"name": "toolchain-go-pss"}]}), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GITHUB_")}
+    proc = subprocess.run(["bash", "-c", run], cwd=tmp_path, env=env, capture_output=True,
+                          text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert sorted(p.name for p in (tmp_path / "frags-dep").iterdir()) == [
+        "frag-shipped-go-da-read.txt", "frag-toolchain-go-pss.txt"]

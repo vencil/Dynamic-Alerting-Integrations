@@ -158,11 +158,17 @@ def stage(m: Manifest, root: Path, into: Path) -> Path:
     target, extras = _STAGE[m.kind]
     d = into / m.name
     d.mkdir()
-    shutil.copyfile(src, d / target)
-    for extra in extras:
-        beside = src.parent / extra
-        if beside.is_file():
-            shutil.copyfile(beside, d / extra)
+    try:
+        shutil.copyfile(src, d / target)
+        for extra in extras:
+            beside = src.parent / extra
+            if beside.is_file():
+                shutil.copyfile(beside, d / extra)
+    except OSError as exc:
+        # A manifest that cannot be read is that manifest's failure, not the
+        # run's: the caller records it and scans the rest. *into* is a private
+        # temporary directory, never the operator's --out.
+        raise CallerError(f"{m.path} ({m.name}) could not be staged: {exc}") from exc
     return d
 
 
@@ -270,7 +276,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         "掃描 repo 的依賴清單（go.mod、package-lock.json、pip 釘版）已知漏洞。",
         "Scan the repo's dependency manifests (go.mod, package-lock.json, pip pins) for known vulnerabilities."))
     parser.add_argument("--mode", required=True, choices=MODES)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--out", help=i18n_text("報告目錄（掃描時必填；--print-severity 不需要）",
+                                              "report directory (required to scan; not with --print-severity)"))
     parser.add_argument("--changed", nargs="*", default=[],
                         help=i18n_text("gate 模式：PR 改到的檔案（repo 相對路徑）",
                                        "gate mode: files the PR changed (repo-relative)"))
@@ -281,6 +288,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.print_severity:
         print((NIGHTLY_FILTER if args.mode == "nightly" else rp.SCAN_FILTER)["severity"])
         return EXIT_OK
+    if args.out is None:
+        parser.error("the following arguments are required: --out")
     try:
         summary = scan(args.mode, Path(args.out), args.changed)
     except CallerError as exc:
