@@ -58,10 +58,9 @@ test.describe('Operator Setup Wizard @critical', () => {
       .toContainText('--namespace=observability');
   });
 
-  // The namespace field shows "monitoring" (its stated default) but leaves
-  // the wizard's namespace unset, and Next requires it: a user who keeps the
-  // default cannot leave the step.
-  test.fixme('keeping the default namespace lets Next leave the CRD step', {
+  // The namespace field starts at its stated default "monitoring", and that
+  // value is in the wizard's state, so a user who keeps it can press Next.
+  test('keeping the default namespace lets Next leave the CRD step', {
     annotation: { type: 'issue', description: '#4970' },
   }, async ({ page }) => {
     await chooseEnvironment(page);

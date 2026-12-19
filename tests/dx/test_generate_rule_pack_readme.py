@@ -49,10 +49,10 @@ def test_default_rule_packs_dir_resolves_to_repo_root():
 def test_prose_pack_count_is_derived_and_matches_authoritative():
     """Prose count derives from the authoritative pack SET, not a literal.
 
-    count_preloaded_packs (configmap set − custom-alerts) must equal
-    validate_docs_versions.count_rule_packs()['pack_count'] (rule-packs ∪
-    configmaps − custom-alerts) — the same set, so they must agree now and as
-    packs are added. (Guards against the old hardcoded "11" / "15" and against
+    count_preloaded_packs must equal
+    validate_docs_versions.count_rule_packs()['pack_count'] (rule-packs less
+    the compiled packs) — the same set, so they must agree now and as packs
+    are added. (Guards against the old hardcoded "11" / "15" and against
     a derivation that only coincidentally lands on the right number.)
     """
     generated = grpr.count_preloaded_packs(grpr.DEFAULT_RULE_PACKS_DIR)
@@ -218,8 +218,7 @@ def test_a_pack_without_a_configmap_still_counts(tmp_path):
     """舊版只數 configmap：有 rule-pack-*.yaml 卻還沒產 configmap 的 pack 會漏算。"""
     rp = _tree(tmp_path, ["a", "b"], ["a"])
     assert grpr.count_preloaded_packs(rp) == 2
-    assert grpr.count_preloaded_packs(rp) == vdv.count_rule_packs(
-        rp, tmp_path / "k8s" / "03-monitoring")["pack_count"]
+    assert grpr.count_preloaded_packs(rp) == vdv.count_rule_packs(rp)["pack_count"]
 
 
 def test_a_configmap_without_a_pack_is_not_counted(tmp_path):
@@ -229,14 +228,15 @@ def test_a_configmap_without_a_pack_is_not_counted(tmp_path):
     assert grpr.count_preloaded_packs(rp) == 1
 
 
-def test_no_k8s_tree_is_an_error_not_an_approximation(tmp_path):
-    """舊版會改數 rule-pack 檔（含 custom-alerts 充當 platform）湊出近似值。"""
+def test_a_detached_copy_counts_its_own_packs(tmp_path):
+    """The count reads the packs only: a --rule-packs-dir with no k8s tree
+    beside it counts its packs, the compiled custom-alerts left out (舊版會改
+    數 rule-pack 檔、拿 custom-alerts 充當 platform 湊出近似值)."""
     rp = _tree(tmp_path, ["a", "custom-alerts"], [], with_k8s=False)
-    with pytest.raises(FileNotFoundError, match="configmap copies"):
-        grpr.count_preloaded_packs(rp)
+    assert grpr.count_preloaded_packs(rp) == 1
 
 
-def test_check_on_a_detached_copy_exits_caller_error(tmp_path):
+def test_check_on_a_detached_copy_judges_it(tmp_path):
     rp = _tree(tmp_path, ["a"], [], with_k8s=False)
     (rp / "README.md").write_text("x\n", encoding="utf-8")
     result = subprocess.run(
@@ -244,5 +244,4 @@ def test_check_on_a_detached_copy_exits_caller_error(tmp_path):
          str(REPO_ROOT / "scripts" / "tools" / "dx" / "generate_rule_pack_readme.py"),
          "--check", "--rule-packs-dir", str(rp)],
         capture_output=True, text=True, encoding="utf-8", timeout=60)
-    assert result.returncode == 2, (result.returncode, result.stderr)
-    assert "03-monitoring" in result.stderr
+    assert result.returncode == 1, (result.returncode, result.stdout, result.stderr)

@@ -93,5 +93,5 @@ EXPOSE 8080
 # Labels (OCI image spec)
 LABEL org.opencontainers.image.title="tenant-api" \
       org.opencontainers.image.description="Tenant Management API — Dynamic Alerting Platform" \
-      org.opencontainers.image.source="https://github.com/vencil/vibe-k8s-lab" \
+      org.opencontainers.image.source="https://github.com/vencil/Dynamic-Alerting-Integrations" \
       org.opencontainers.image.version="2.9.25"

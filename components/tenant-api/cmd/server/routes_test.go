@@ -19,6 +19,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -158,11 +159,25 @@ const (
 	gateReadPlatformAdmin = "platform-admin bar in handler (non-org-scoped, constant 403)"
 )
 
+// readGateLabelTable: the route-table gate (apiRoute.Gate) each read-plane
+// label stands for. gateReadNoAuth stands for no table row at all: those
+// endpoints are mounted outside /api/v1 with no RBAC middleware.
+var readGateLabelTable = map[string]gate{
+	gateReadByIDOrg:        gateTenantRead,
+	gateReadAnyTenant:      gateAnyTenantRead,
+	gateReadPlatformNonOrg: gatePlatformRead,
+	gateReadAuthenticated:  gateAuthenticated,
+	gateReadPlatformAdmin:  gateAudit,
+	gateReadNoAuth:         0,
+}
+
 // readRouteManifest: GET pattern → its read-plane org-gate story. Same
 // bidirectional discipline as writeRouteManifest — a new GET route missing here
 // (a read endpoint added without deciding its org-gate story) OR a stale entry
-// fails TestReadRoutesMatchOrgGateManifest. The five gateReadByIDOrg entries are
-// the read-by-id IDOR surface P4c closed.
+// fails TestReadRoutesMatchOrgGateManifest. Each entry starts with its gate
+// label, and TestReadRouteManifestMatchesTableGates holds the label to the
+// route table's Gate for that route (readGateLabelTable). The five
+// gateReadByIDOrg entries are the read-by-id IDOR surface P4c closed.
 var readRouteManifest = map[string]string{
 	// per-tenant reads — org-gated by the middleware (P4c)
 	"GET /api/v1/tenants/{id}/":                          gateReadByIDOrg + " — primary IDOR: full tenant config incl. thresholds",
@@ -330,5 +345,60 @@ func TestReadRoutesMatchOrgGateManifest(t *testing.T) {
 			"or fix its pattern):\n  %s",
 			map[bool]string{true: "y", false: "ies"}[len(stale) == 1],
 			strings.Join(stale, "\n  "))
+	}
+}
+
+// TestReadRouteManifestMatchesTableGates: the gate label each
+// readRouteManifest entry starts with is the gate the route table mounts on
+// that route (apiRoute.Gate, which registerAPIRoute turns into the
+// middleware). TestReadRoutesMatchOrgGateManifest compares only the set of
+// GET paths, so without this a read-by-id route moved off gateTenantRead
+// (dropping the org check) would keep the same path and pass.
+func TestReadRouteManifestMatchesTableGates(t *testing.T) {
+	t.Parallel()
+
+	rbacMgr, err := rbac.NewManager("", nil)
+	if err != nil {
+		t.Fatalf("rbac.NewManager: %v", err)
+	}
+	deps := &handler.Deps{RBAC: rbacMgr, Federation: &token.Manager{}, PRTracker: routeStubTracker{}}
+	tableGate := map[string]gate{}
+	for _, rt := range apiRoutes(deps) {
+		if rt.Method == http.MethodGet {
+			tableGate[rt.Method+" "+apiV1Prefix+rt.Mount+rt.Path] = rt.Gate
+		}
+	}
+
+	var bad []string
+	for key, story := range readRouteManifest {
+		var labels []string
+		for label := range readGateLabelTable {
+			if strings.HasPrefix(story, label) {
+				labels = append(labels, label)
+			}
+		}
+		if len(labels) != 1 {
+			bad = append(bad, fmt.Sprintf("%s: the entry starts with %d gate labels, want exactly one of readGateLabelTable", key, len(labels)))
+			continue
+		}
+		want := readGateLabelTable[labels[0]]
+		got, inTable := tableGate[key]
+		switch {
+		case want == 0 && inTable:
+			bad = append(bad, fmt.Sprintf("%s: declared %q, but the route table mounts gate %d on it", key, labels[0], got))
+		case want != 0 && !inTable:
+			bad = append(bad, fmt.Sprintf("%s: declared %q, but the route table has no such GET row", key, labels[0]))
+		case want != 0 && got != want:
+			bad = append(bad, fmt.Sprintf("%s: declared %q (gate %d), but the route table mounts gate %d", key, labels[0], want, got))
+		}
+	}
+	for key := range tableGate {
+		if _, ok := readRouteManifest[key]; !ok {
+			bad = append(bad, fmt.Sprintf("%s: a GET row of the route table with no readRouteManifest entry", key))
+		}
+	}
+	sort.Strings(bad)
+	if len(bad) > 0 {
+		t.Errorf("readRouteManifest and the route table disagree on a read route's gate:\n  %s", strings.Join(bad, "\n  "))
 	}
 }

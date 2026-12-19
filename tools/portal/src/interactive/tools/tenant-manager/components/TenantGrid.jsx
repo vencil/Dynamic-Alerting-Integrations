@@ -29,16 +29,6 @@ const MODE_COLORS = {
   unknown: 'var(--da-color-muted)',
 };
 
-// Hover and keyboard focus lift a card in CSS, not in React state: moving
-// the pointer across the grid re-renders nothing.
-const cardCss = (
-  <style>{`
-.da-tm-grid article { box-shadow: var(--da-shadow-subtle); transition: box-shadow var(--da-transition-base), transform var(--da-transition-base); }
-.da-tm-grid article:hover, .da-tm-grid article:focus-visible, .da-tm-grid article:has(:focus-visible) { box-shadow: var(--da-shadow-hover); transform: translateY(calc(var(--da-space-1) / -2)); }
-@media (prefers-reduced-motion: reduce) { .da-tm-grid article, .da-tm-grid article:hover, .da-tm-grid article:focus-visible, .da-tm-grid article:has(:focus-visible) { transition: none; transform: none; } }
-`}</style>
-);
-
 const virtualContainerStyle = {
   height: '70vh',
   overflowY: 'auto',
@@ -74,7 +64,6 @@ function TenantGrid({ items, selected, prByTenant, onToggleSelect }) {
   if (items.length <= VIRTUAL_GRID_THRESHOLD) {
     return (
       <div className="da-tm-grid" style={styles.grid} role="region" aria-label={t('租戶列表', 'Tenant list')}>
-        {cardCss}
         {items.map(([name, data]) => card(name, data))}
       </div>
     );
@@ -91,7 +80,6 @@ function TenantGrid({ items, selected, prByTenant, onToggleSelect }) {
       role="region"
       aria-label={t('租戶列表', 'Tenant list')}
     >
-      {cardCss}
       <div style={{ position: 'relative', height: virtualGrid.totalHeight, width: '100%' }}>
         {virtualGrid.visibleItems.map(({ item: [name, data], top, left }) => (
           <div

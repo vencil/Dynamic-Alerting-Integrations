@@ -71,13 +71,13 @@ $ curl -si --unix-socket "$SOCK" http://localhost/api/v1/me
 HTTP/1.1 200 OK
 X-Dev-Auth-Bypass: active
 ...
-{"email":"dev@local","user":"dev","groups":["demo-admins"],"accessible_tenants":["*"],"permissions":{"demo-admins":["admin","read","write"]}}
+{"email":"dev@local","user":"dev","groups":["demo-admins"],"accessible_tenants":["*"],"accessible_environments":["*"],"accessible_domains":["*"],"permissions":{"demo-admins":["admin","read","write"]}}
 
 $ curl -si --unix-socket "$SOCK" -H 'X-Forwarded-Email: real@corp.example' -H 'X-Forwarded-Groups: nobody' http://localhost/api/v1/me
 HTTP/1.1 200 OK
 X-Dev-Auth-Bypass: active
 ...
-{"email":"real@corp.example","user":"real","groups":["nobody"],"accessible_tenants":[],"permissions":{}}
+{"email":"real@corp.example","user":"real","groups":["nobody"],"accessible_tenants":[],"accessible_environments":[],"accessible_domains":[],"permissions":{}}
 
 $ curl -si --unix-socket "$SOCK" http://rebind.attacker.example/api/v1/me
 HTTP/1.1 401 Unauthorized

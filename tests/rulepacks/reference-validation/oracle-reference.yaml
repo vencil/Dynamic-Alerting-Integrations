@@ -12,9 +12,9 @@ pack:
   domain: oracle-dba
   author_role: oracle-database-reliability-sme
   independent_of_rule_conversion: true
-  # 第 1–7 條已回讀簽核；第 8 條（checkpoint-incomplete-stall，#4875）是後加的，
-  # 還沒有人回讀，所以整份標 false，回讀後再改回 true。
-  readback_signed_off: false
+  # 第 8、9 條（checkpoint-incomplete-stall，#4875／#4899）由未讀過規則與門檻的
+  # 獨立 SME 回讀，照其意見改敘述、補第 9 條後簽核。
+  readback_signed_off: true
 
 signatures:
   # 1) 實例當機／節點失效 —— liveness 查詢停止成功，query_timestamp 不再前進（counter 速率 1→0）。
@@ -228,7 +228,7 @@ signatures:
   # 為什麼會時好時壞：重量級 DML 下 redo 產生得快，太小的 online redo log 每幾分鐘就
   # 要切換一次；要重用的那組 log 的 checkpoint 還沒寫完時，LGWR 只能等 DBWR，
   # alert log 出現 "Thread 1 cannot allocate new log ... Checkpoint not complete"，
-  # 所有要 commit 的 session 都掛在 log file switch (checkpoint incomplete) 上。
+  # 所有要產生 redo 的 session 都掛在 log file switch (checkpoint incomplete) 上。
   # checkpoint 一寫完就放行，session 排空、回到正常，直到下一次切換又卡住。
   # Oracle 建議 log 切換間隔約 15–20 分鐘；出事的庫常見每 3–5 分鐘切一次、每次卡
   # 半分鐘到一分多鐘。這裡取每 4 分鐘一次、每次卡 1 分鐘。
@@ -237,10 +237,11 @@ signatures:
   - description: >-
       online redo log 太小：重量級批次寫入讓 redo log 每約 4 分鐘就切換一次，
       每次切換都撞上 "checkpoint not complete"，LGWR 必須等 DBWR 把舊 log
-      的 checkpoint 寫完，期間所有要 commit 的 session 都卡在 log file
-      switch (checkpoint incomplete)。每次卡住約 1 分鐘，應用端連線池在這
+      的 checkpoint 寫完，期間所有要產生 redo 的 session（DML 與 commit；
+      純查詢不受影響）都卡在 log file switch (checkpoint incomplete)。每次卡住約 1 分鐘，應用端連線池在這
       1 分鐘內被借光、使用者看到交易逾時；checkpoint 完成後 session 排空，
-      直到下一次切換又重來。不加大 redo log 或增加 log 組數就不會自己好。
+      直到下一次切換又重來。只要重量級寫入還在跑就每次重演；不加大 redo log、
+      增加 log 組數或改善 DBWR 寫入速度就不會好。
     source: vendor-doc
     normal_level: 35
     fault_level: 380
@@ -248,7 +249,7 @@ signatures:
     hold_duration: 1h
     typical_wobble: 6
     dips_back: false
-    agent_keeps_reporting: true      # v$session 查詢本身不需要 commit，exporter 照常回報
+    agent_keeps_reporting: true      # exporter 的查詢只讀 v$ 視圖、不產生 redo，常駐連線照常回報；卡住時若要重連，logon 稽核要寫 redo，該輪 scrape 會逾時
     must_detect: true                # 每 4 分鐘全庫凍結 1 分鐘，使用者端交易逾時
     flap_detail:
       high_duration: 1m
@@ -261,3 +262,44 @@ signatures:
     labels:
       instance: oracle-ref-01
     min_value: 0
+
+  # 9) 同一個故障（#4875 第 8 條）的等待時間面：卡住期間要產生 redo 的 session 全部
+  #    掛在 "log file switch (checkpoint incomplete)"（Configuration 類別）。
+  # 入帳方式：v$system_wait_class 在每次 wait 結束時才入帳，但這個事件的單次 wait
+  # 最長 1 秒（Oracle Database Reference, Descriptions of Wait Events："Wait Time: 1 second"），
+  # 逾時後就再等一次，所以每個在等的 session 每秒入帳約 1 秒 ⇒ 15 秒取樣下 counter
+  # 在卡住期間近似連續爬升，用 flap 表達。不是卡住結束時一次跳一大階。
+  # fault_level：高原約 360 個 session 在等（池上限 380 − 在 CPU 上或兩次呼叫之間約 20
+  # ＋ 批次與背景 session 約 7），開頭約 7 秒從約 10 爬上來，1 分鐘平均 ≈ 340。
+  # normal_level：健康 instance 的 Configuration 類別幾乎為零，約 0.05。兩次卡住之間
+  # 的 free buffer waits／log buffer space 殘留（約 0.5–2）沒有建模。
+  # typical_wobble 以基線為準取 0.02，所以高原比真實情況（約 ±15）平滑。
+  - description: >-
+      online redo log 太小（與第 8 條同一個故障的等待時間面）：每約 4 分鐘一次
+      log 切換撞上 "checkpoint not complete"，約 1 分鐘內所有要產生 redo 的
+      session（DML 與 commit）都掛在 log file switch (checkpoint incomplete)，
+      這個等待屬於 Configuration 類別。每個在等的 session 每秒累積約 1 秒等待，
+      所以這段期間 Configuration 類別以每秒約 340 秒的速率累積；健康時這個類別
+      幾乎為零。checkpoint 完成後掉回基線，下一次切換又重來。只要重量級寫入還在
+      跑就每次重演，不加大 redo log、增加 log 組數或改善 DBWR 寫入速度就不會好。
+      此處速率為原生單位（每秒累積的等待秒數）。
+    source: vendor-doc
+    normal_level: 0.05
+    fault_level: 340
+    onset_duration: 30s              # flap 不用：每次卡住都在一個取樣內到頂
+    hold_duration: 1h
+    typical_wobble: 0.02
+    dips_back: false
+    agent_keeps_reporting: true      # exporter 只讀 v$system_wait_class，不產生 redo；常駐連線照常回報
+    must_detect: true                # 每 4 分鐘全庫寫入凍結 1 分鐘，使用者端交易逾時
+    flap_detail:
+      high_duration: 1m
+      period: 4m
+    metric: oracledb_wait_time_seconds_total
+    metric_kind: counter
+    shape_class: flap
+    noise_kind: gaussian
+    fault_class: checkpoint-incomplete-stall
+    labels:
+      instance: oracle-ref-01
+      wait_class: Configuration

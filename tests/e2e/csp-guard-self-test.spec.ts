@@ -10,7 +10,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  test, expect, guardContext, shippedCsp, cspRecordOf, assertNoCspViolations, NGINX_CONF,
+  test, expect, guardContext, shippedCsp, cspRecordOf, assertNoCspViolations, HEADERS_CONF,
 } from './fixtures/portal-test';
 
 /** A request the shipped `connect-src 'self'` refuses. */
@@ -25,20 +25,23 @@ test.describe('CSP guard self-test (#4961)', () => {
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("connect-src 'self'");
 
-    const stripped = testInfo.outputPath('nginx-without-csp.conf');
-    writeFileSync(stripped, readFileSync(NGINX_CONF, 'utf-8')
+    const stripped = testInfo.outputPath('headers-without-csp.conf');
+    writeFileSync(stripped, readFileSync(HEADERS_CONF, 'utf-8')
       .replace(/^\s*add_header\s+Content-Security-Policy\b.*$/m, ''));
     expect(() => shippedCsp(stripped)).toThrow(/found 0/);
     expect(() => shippedCsp(testInfo.outputPath('missing.conf'))).toThrow(/cannot read/);
   });
 
-  test('records an inline script the policy blocks, and an outside fetch', async ({ browser }, testInfo) => {
-    // The shipped policy without 'unsafe-inline' in script-src: what it is,
-    // or is to become (#4984). The probe brings its own inline script, so it
-    // tests the guard whatever the pages carry (they carry none since #4984).
-    const strict = shippedCsp().replace(/(script-src\b[^;]*?)\s+'unsafe-inline'/, '$1');
-    expect(strict, 'no script-src in the shipped policy').toMatch(/script-src\b/);
-    expect(strict.match(/script-src\b[^;]*/)![0]).not.toContain("'unsafe-inline'");
+  test('records an inline script and style the policy blocks, and an outside fetch', async ({ browser }, testInfo) => {
+    // The shipped policy has no 'unsafe-inline' in script-src or style-src
+    // (#4984). The probe brings its own inline script and style attribute, so
+    // it tests the guard whatever the pages carry (they carry none since #4984).
+    const strict = shippedCsp();
+    for (const name of ['script-src', 'style-src']) {
+      const directive = strict.match(new RegExp(`${name}\\b[^;]*`))?.[0];
+      expect(directive, `no ${name} in the shipped policy`).toBeTruthy();
+      expect(directive).not.toContain("'unsafe-inline'");
+    }
 
     const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
     try {
@@ -49,6 +52,9 @@ test.describe('CSP guard self-test (#4961)', () => {
         const s = document.createElement('script');
         s.textContent = 'window.__cspProbeRan = 1;';
         document.head.appendChild(s);
+        const d = document.createElement('div');
+        d.innerHTML = '<b style="color: red">probe</b>';
+        document.body.appendChild(d);
       });
       expect(await page.evaluate(() => (window as { __cspProbeRan?: number }).__cspProbeRan),
         'the inline probe ran: the policy did not block it').toBeUndefined();
@@ -56,6 +62,7 @@ test.describe('CSP guard self-test (#4961)', () => {
 
       const directives = record.violations.map((v) => v.directive);
       expect(directives, JSON.stringify(record, null, 2)).toContain('script-src-elem');
+      expect(directives, JSON.stringify(record, null, 2)).toContain('style-src-attr');
       expect(directives, JSON.stringify(record, null, 2)).toContain('connect-src');
       expect(record.violations.find((v) => v.directive === 'connect-src')?.blockedURI)
         .toContain('example.com');
@@ -66,7 +73,7 @@ test.describe('CSP guard self-test (#4961)', () => {
 
   test('records a directive the browser does not understand', async ({ browser }, testInfo) => {
     // Chromium drops an unknown or malformed directive with a console error
-    // and no event; a typo in nginx.conf would otherwise switch a rule off
+    // and no event; a typo in security-headers.conf would otherwise switch a rule off
     // without anything failing.
     const typo = `${shippedCsp()}; worker-scr 'self'; frame-src: 'none'`;
     const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });

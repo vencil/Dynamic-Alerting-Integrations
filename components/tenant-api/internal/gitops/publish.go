@@ -187,9 +187,27 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 	return nil
 }
 
+// gitSymlinkMode is the tree-entry mode git records a symlink with.
+const gitSymlinkMode = "120000"
+
+// lsTreeEntry is the mode and object id of the one entry `ls-tree -z`
+// printed (`<mode> SP <type> SP <oid> TAB <path> NUL`).
+func lsTreeEntry(listed []byte) (mode, oid string, ok bool) {
+	meta, _, found := strings.Cut(string(listed), "\t")
+	if !found {
+		return "", "", false
+	}
+	fields := strings.Fields(meta)
+	if len(fields) != 3 || fields[1] != "blob" {
+		return "", "", false
+	}
+	return fields[0], fields[2], true
+}
+
 // writeServingFiles writes each path's content at commit into the serving
 // worktree (writeFileAtomic, its directory created when missing — a split's
-// first shard, #4570) and returns their absolute names; the index is not
+// first shard, #4570; a symlink entry as a symlink, writeSymlinkAtomic) and
+// returns their absolute names; the index is not
 // touched. A path commit does not have — the branch moved on and deleted it
 // after an interrupted publish, or a split's shard the commit removed
 // (#4570) — is removed from the worktree, not treated as an error:
@@ -221,12 +239,28 @@ func (w *Writer) writeServingFiles(commit string, rels []string) ([]string, erro
 			}
 			continue
 		}
-		content, err := w.git(readAt(w.gitDir), "show", commit+":"+filepath.ToSlash(rel))
+		// The entry's type and its content come from the one ls-tree line
+		// (`<mode> <type> <oid>\t<path>`): reading the blob by its object id,
+		// not by commit:path again, keeps them from two different trees when
+		// the ref commit names moves in between (an operator's git on the
+		// same volume).
+		mode, oid, ok := lsTreeEntry(listed)
+		if !ok {
+			return nil, fmt.Errorf("look up %s in %s: unexpected ls-tree output %q", filepath.ToSlash(rel), commit, listed)
+		}
+		content, err := w.git(readAt(w.gitDir), "cat-file", "blob", oid)
 		if err == nil {
 			err = os.MkdirAll(filepath.Dir(serving[i]), 0o755)
 		}
 		if err == nil {
-			err = writeFileAtomic(serving[i], content, cfg.ConfDFileMode)
+			// A symlink in the commit (mode 120000; its blob is the link's
+			// target) becomes a symlink, as `git checkout` makes it: the
+			// serving worktree is the commit checked out.
+			if mode == gitSymlinkMode {
+				err = writeSymlinkAtomic(serving[i], string(content))
+			} else {
+				err = writeFileAtomic(serving[i], content, cfg.ConfDFileMode)
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("update the serving worktree: %w", err)

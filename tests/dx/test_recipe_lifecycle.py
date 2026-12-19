@@ -3,15 +3,15 @@
 `status: [active|deprecated|eol]` is platform-authored recipe versioning (distinct
 from capability-A APP versioning). It is written once, in the exporter's recipe
 contract (pkg/config/recipe_contract.json); the `status:` field of
-rule-packs/recipes/*.yaml is generated from it (gen_recipe_contract.py), and
+rule-packs/recipes/*.yaml is generated from it (gen_recipe_contract.py, whose
+--check is the drift gate), and
 da-guard compile-custom-alerts names the non-active recipes in use
 (`lifecycle`; Go's TestCompileCustomAlerts_LifecycleNamesNonActiveRecipesInUse
 pins which tenants are named).
 
 Pinned here:
 1. SSOT completeness — every shipped recipe has a status; every value is valid.
-2. Drift guard — each governance yaml's `status:` equals the contract's.
-3. Compiler notices — an all-active tree is silent; a deprecated / eol recipe in
+2. Compiler notices — an all-active tree is silent; a deprecated / eol recipe in
    use yields a non-fatal notice naming the affected tenant(s) (no silent alert
    loss; the eol *write* rejection is tenant-api-side).
 """
@@ -21,7 +21,6 @@ import json
 from pathlib import Path
 
 import pytest
-import yaml
 
 
 import compile_custom_alerts as cc  # noqa: E402
@@ -29,7 +28,6 @@ import _lib_tenant_values as tv  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
 _EXAMPLES = _REPO / "rule-packs" / "recipes" / "examples" / "conf.d"
-_RECIPE_YAMLS = sorted((_REPO / "rule-packs" / "recipes").glob("*.yaml"))
 _CONTRACT = json.loads((_REPO / "components" / "threshold-exporter" / "app" / "pkg" / "config"
                         / "recipe_contract.json").read_text(encoding="utf-8"))
 _STATUS = {r["name"]: r["status"] for r in _CONTRACT["recipes"]}
@@ -45,27 +43,12 @@ def test_status_ssot_values_are_valid():
 
 def test_all_shipped_recipes_currently_active():
     # Baseline guard: nothing is deprecated/eol yet. Flipping a status is a
-    # deliberate governance act that must also update the matching yaml (drift
-    # test below) — this assertion documents the current baseline.
+    # deliberate governance act in recipe_contract.json (`make recipe-contract`
+    # regenerates the yamls) — this assertion documents the current baseline.
     assert all(s == "active" for s in _STATUS.values())
 
 
-# --- 2. Drift guard: governance yaml <-> contract ----------------------------
-
-def test_governance_yaml_status_matches_code_ssot():
-    assert _RECIPE_YAMLS, "no governance recipe yamls found"
-    for path in _RECIPE_YAMLS:
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        recipe = doc.get("recipe")
-        assert recipe in _STATUS, f"{path.name}: unknown recipe {recipe!r}"
-        assert "status" in doc, f"{path.name}: missing `status:` field"
-        assert doc["status"] == _STATUS[recipe], (
-            f"{path.name}: status {doc['status']!r} drifted from the contract "
-            f"{_STATUS[recipe]!r} (edit recipe_contract.json, then `make recipe-contract`)"
-        )
-
-
-# --- 3. Compiler lifecycle notices ------------------------------------------
+# --- 2. Compiler lifecycle notices ------------------------------------------
 
 @pytest.mark.usefixtures("da_guard_env")
 def test_an_all_active_tree_names_no_lifecycle():

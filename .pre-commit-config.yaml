@@ -694,8 +694,9 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
         language: python
         pass_filenames: false
-        # = check_repo_name.SCAN_EXTENSIONS, so a change it would scan runs it.
-        files: \.(md|yaml|yml|py|jsx|html|json|toml|cfg|ini|sh|bash)$
+        # = check_repo_name.SCAN_EXTENSIONS + SCAN_FILENAMES, so a change it
+        # would scan runs it.
+        files: (\.(md|yaml|yml|py|jsx|html|json|toml|cfg|ini|sh|bash|go)|(^|/)Dockerfile)$
 
       - id: codename-leak-check
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
@@ -818,8 +819,8 @@ repos:
         # en/zh titles, descriptions and tags, no internal-code tags (c-3,
         # adr-024), icons the Hub has a glyph and style for, and three public
         # tasks per role entry that the role can see. Reads the registry and
-        # the Hub at fixed paths.
-        files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html|scripts/tools/lint/check_hub_registry\.py)$
+        # the Hub at fixed paths, and the stylesheets the Hub links (hub.css).
+        files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html|tools/portal/src/pages/.*\.css|scripts/tools/_lib_portal_pages\.py|scripts/tools/lint/check_hub_registry\.py)$
 
       - id: tool-registry-jsx-parity-check
         name: tool-registry.yaml entries ↔ portal tool JSX files (both directions)
@@ -1563,7 +1564,10 @@ repos:
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|k8s/03-monitoring/configmap-rules-.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|k8s/03-monitoring/configmap-rules-.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/tools/(dx/generate_rulepack_configmaps|lint/_rulepack_sync)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        # The one copy guard: the ConfigMaps are rebuilt from the packs and
+        # compared rule by rule (_rulepack_sync's normalisation), a missing
+        # copy and an orphan included.
         # The deployed configmaps must never silently drift from source (the
         # ~2-month drift caused the onboarding-vacuum bug, #709). Edit a rule pack
         # but forget to regenerate its configmap → this fails locally before the
@@ -1590,26 +1594,6 @@ repos:
         pass_filenames: false
         files: '^components/tenant-api/.*\.go$|^scripts/tools/lint/(check_tenant_api_comment_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
 
-      - id: rulepack-3copy-drift
-        name: "ADR-024: rules ConfigMap copies must match rule-packs/ source semantically (hard gate)"
-        # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
-        # loader reads them (`da-read prometheus-rules`), a ConfigMap /
-        # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
-        # build both when unset; a run without go fails by name, never a
-        # PyYAML fallback. The reader and the binaries' sources are in `files:`.
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_sync.py --ci
-        language: python
-        additional_dependencies: ['pyyaml']
-        pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-.*\.ya?ml|k8s/03-monitoring/configmap-rules-.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
-        # Semantic copy guard (the hook id keeps its old "3copy" name for the
-        # ledger). The third copy — committed PrometheusRule CRDs under
-        # operator-manifests/ — is gone (#3427): it drifted on metadata this
-        # gate never compared (the `release` selector label). The CRDs are
-        # generated on demand (`da-tools operator-generate --components rules
-        # --output-dir <dir>`), and what the generator writes is pinned by
-        # tests/ops/test_operator_generate_rule_copies.py.
-
       - id: custom-alerts-compile-check
         name: "#741 S3b: rule-pack-custom-alerts.yaml must match the live conf.d _custom_alerts source"
         # #3229: the pack is da-guard compile-custom-alerts', so the wrapper
@@ -1624,7 +1608,7 @@ repos:
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(rule-packs/rule-pack-custom-alerts\.yaml|components/threshold-exporter/config/conf\.d/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/check_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^(rule-packs/rule-pack-custom-alerts\.yaml|components/threshold-exporter/config/conf\.d/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: runtime-canary-compile-check
         name: "#3679: runtime canary's compiled rules must match its recipe through the real compiler"
@@ -1638,7 +1622,7 @@ repos:
         language: python
         additional_dependencies: ['pyyaml']
         pass_filenames: false
-        files: (?:^(tests/rulepacks/runtime-canary\.compiled\.rules\.yaml|tests/rulepacks/runtime-canary-recipe/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/check_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^(tests/rulepacks/runtime-canary\.compiled\.rules\.yaml|tests/rulepacks/runtime-canary-recipe/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
       - id: retire-drift-check
         name: "#869: forbid removing a K8s exporter target while its conf.d _expected_exporters declaration remains (false-positive guard)"

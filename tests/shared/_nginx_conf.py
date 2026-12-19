@@ -3,7 +3,8 @@
 Tests that ask "what does the shipped portal send for this URL" read the
 configs here, not by grepping the repo:
 
-* ``shipped_configs()`` — the image's nginx.conf as COPYed, and the Helm
+* ``shipped_configs()`` — the image's nginx.conf as COPYed, with the files
+  it includes (``IMAGE_INCLUDES``) written in their place, and the Helm
   charts as ``helm template`` renders them (da-portal with its defaults and
   with ``customData.enabled``; tenant-api with the render baseline), so a
   rule a template condition drops is not counted;
@@ -30,7 +31,8 @@ nginx reads: ``\\t``, ``\\r``, ``\\n`` as the characters, ``\\"``, ``\\'``,
 ``\\\\`` as themselves; any other backslash is kept.
 
 What this module does not model is refused, not skipped: ``parse()``
-raises ``ConfigError`` on ``if``, ``include`` (other than ``mime.types``),
+raises ``ConfigError`` on ``if``, ``include`` (other than ``mime.types``,
+and the image's own files, which ``shipped_config()`` expands first),
 ``rewrite``, ``error_page``, ``more_set_headers``, ``add_header_inherit``, a
 named location (``location @x``) and a ``try_files`` falling back to one —
 each can send a response whose headers come from somewhere ``select()`` does
@@ -57,6 +59,12 @@ from _render_baseline import baseline_args  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 IMAGE_CONF = REPO / "components" / "da-portal" / "nginx.conf"
+# What the image's nginx.conf includes: the path the Dockerfile COPYs each
+# file to → the file (test_portal_image_nginx_conf.py pins the COPY).
+IMAGE_INCLUDES = {
+    "/etc/nginx/da-portal/security-headers.conf": "components/da-portal/security-headers.conf",
+}
+_INCLUDE = re.compile(r"^(?P<indent>[ \t]*)include[ \t]+(?P<path>[^\s;#]+)[ \t]*;[ \t]*$")
 # (id, chart, extra helm args): what each chart serves the portal with.
 RENDERS = [
     ("helm/da-portal", "helm/da-portal", []),
@@ -67,6 +75,7 @@ SHIPPED_IDS = ["components/da-portal/nginx.conf"] + [r[0] for r in RENDERS]
 # The files those configs are written in: a CSP anywhere else is not read.
 SOURCE_FILES = (
     "components/da-portal/nginx.conf",
+    "components/da-portal/security-headers.conf",
     "helm/da-portal/templates/configmap-nginx.yaml",
     "helm/tenant-api/templates/_helpers.tpl",
 )
@@ -299,10 +308,25 @@ def render(chart: str, extra: list[str]) -> list[str]:
     return _nginx_texts(proc.stdout)
 
 
+def expand_image_includes(text: str) -> str:
+    """*text* with each ``include`` of an ``IMAGE_INCLUDES`` path replaced by
+    that file, re-indented to the include; any other include is left for
+    ``parse()`` to refuse."""
+    out = []
+    for line in text.split("\n"):
+        m = _INCLUDE.match(line)
+        if m and m["path"] in IMAGE_INCLUDES:
+            body = (REPO / IMAGE_INCLUDES[m["path"]]).read_text(encoding="utf-8")
+            out += [m["indent"] + b if b.strip() else "" for b in body.rstrip("\n").split("\n")]
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def shipped_config(config_id: str) -> str:
     """The one portal nginx config *config_id* ships."""
     if config_id == SHIPPED_IDS[0]:
-        return IMAGE_CONF.read_text(encoding="utf-8")
+        return expand_image_includes(IMAGE_CONF.read_text(encoding="utf-8"))
     _, chart, extra = next(r for r in RENDERS if r[0] == config_id)
     texts = render(chart, extra)
     assert len(texts) == 1, f"{config_id}: {len(texts)} nginx configs in the rendered ConfigMaps"

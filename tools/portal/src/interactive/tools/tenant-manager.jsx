@@ -178,9 +178,20 @@ export default function TenantManager() {
   // #2068: the dialog leaves a degraded row out and lists it instead.
   const modalTenants = () => Array.from(selected, (name) => ({ name, configError: tenants[name]?.config_error || '' }));
 
+  // Rendered on the loading screen too: a 429 on the first load sets the
+  // "retrying" warning while the page still waits for its data (#4969).
+  const toast = (
+    <ApiNotificationToast
+      notification={apiNotification}
+      onDismiss={() => setApiNotification(null)}
+      t={t}
+    />
+  );
+
   if (loading) {
     return (
       <div style={{ ...styles.container, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {toast}
         <Loading size="lg" message={t('載入租戶數據中...', 'Loading tenant data...')} />
       </div>
     );
@@ -191,20 +202,7 @@ export default function TenantManager() {
 
   return (
     <main role="main" className="da-tm-page" style={styles.container}>
-      {/* Below 48rem the group sidebar stacks above the list and the page
-          padding shrinks: a phone-width screen never scrolls sideways. */}
-      <style>{`
-@media (max-width: 48rem) {
-  .da-tm-page { padding: var(--da-space-3) !important; }
-  .da-tm-layout { grid-template-columns: minmax(0, 1fr) !important; }
-  .da-tm-layout > [role="complementary"] { position: static !important; }
-}
-`}</style>
-      <ApiNotificationToast
-        notification={apiNotification}
-        onDismiss={() => setApiNotification(null)}
-        t={t}
-      />
+      {toast}
       <div style={styles.header}>
         <div style={styles.title}>{t('租戶管理器', 'Tenant Manager')}</div>
         <div style={styles.subtitle}>{t('查看、搜尋和批量操作多租戶配置', 'View, search, and batch-operate tenant configurations')}</div>

@@ -482,7 +482,7 @@ JSON_CALLS: dict[str, int] = {
     "lint/check_exporter_capture.py": 1,
     "lint/check_open_encoding.py": 1,
     "lint/check_retired_keys_not_taught.py": 1,
-    "lint/check_rulepack_sync.py": 2,
+    "lint/_rulepack_sync.py": 2,
     "lint/lint_jsx_syntax.py": 1,
     "ops/_grar_validate.py": 1,
     "ops/_gsvc_child.py": 2,

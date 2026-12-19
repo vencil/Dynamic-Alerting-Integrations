@@ -72,7 +72,7 @@ data:
     \"db-.+\\\", container!=\\\"\\\", container!=\\\"POD\\\"}[1h])\\n    -\\n    min_over_time(container_oom_events_total{namespace=~\\\
     \"db-.+\\\", container!=\\\"\\\", container!=\\\"POD\\\"}[1h])\\n  ),\\n  \\\"\
     tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n- name: kubernetes-restart-normalization\n\
-    \  interval: 1m\n  rules:\n  - record: tenant:container_restart_loop:by_container\n\
+    \  interval: 1m\n  rules:\n  - record: tenant:container_restart_burst:by_container\n\
     \    expr: \"label_replace(\\n  (\\n    sum by(namespace, pod, container, da_cluster)\
     \ (\\n      max by(namespace, pod, uid, container, da_cluster) (\\n        (\\\
     n          max_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
@@ -80,13 +80,14 @@ data:
     \"db-.+\\\"}[1h])\\n          unless\\n          resets(kube_pod_container_status_restarts_total{namespace=~\\\
     \"db-.+\\\"}[1h]) > 0\\n        )\\n        or\\n        (\\n          last_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
     \"db-.+\\\"}[1h])\\n          and\\n          resets(kube_pod_container_status_restarts_total{namespace=~\\\
-    \"db-.+\\\"}[1h]) > 0\\n        )\\n      )\\n    ) >= 3\\n  )\\n  and on(namespace,\
-    \ pod, container, da_cluster)\\n  (max by(namespace, pod, container, da_cluster)\
-    \ (changes(kube_pod_container_status_restarts_total{namespace=~\\\"db-.+\\\"}[20m]))\
-    \ > 0),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\\
-    n\"\n- name: kubernetes-state-matching\n  interval: 15s\n  rules:\n  - record:\
-    \ tenant:container_waiting_reason:count\n    expr: \"label_replace(\\n  count\
-    \ by(namespace, reason, da_cluster) (\\n    kube_pod_container_status_waiting_reason{namespace=~\\\
+    \"db-.+\\\"}[1h]) > 0\\n        )\\n      )\\n    ) >= 3\\n  ),\\n  \\\"tenant\\\
+    \", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:container_restart_loop:by_container\n\
+    \    expr: 'max_over_time(tenant:container_restart_burst:by_container[1h])\n\n\
+    \      and on(namespace, pod, container, da_cluster)\n\n      (max by(namespace,\
+    \ pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total{namespace=~\"\
+    db-.+\"}[20m])) > 0)\n\n      '\n- name: kubernetes-state-matching\n  interval:\
+    \ 15s\n  rules:\n  - record: tenant:container_waiting_reason:count\n    expr:\
+    \ \"label_replace(\\n  count by(namespace, reason, da_cluster) (\\n    kube_pod_container_status_waiting_reason{namespace=~\\\
     \"db-.+\\\"} > 0\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"\
     (.*)\\\"\\n)\\n\"\n  - record: tenant:container_crashloop_waiting:by_container\n\
     \    expr: \"label_replace(\\n  max by(namespace, pod, container, da_cluster)\
@@ -343,10 +344,11 @@ data:
     \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
     \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
     \ $value }} container(s) crash-looping: in CrashLoopBackOff now, or restarted\
-    \ >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container\
-    \ and tenant:container_restart_loop:by_container'\n      description_zh: '{{ $value\
-    \ }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container\
-    \ 與 tenant:container_restart_loop:by_container'\n      owner: '{{ with query (printf\
+    \ >=3 times within an hour, any such hour in the last two (once within 20m) —\
+    \ per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container'\n\
+    \      description_zh: '{{ $value }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟\
+    \ >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與\
+    \ tenant:container_restart_loop:by_container'\n      owner: '{{ with query (printf\
     \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
     \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\

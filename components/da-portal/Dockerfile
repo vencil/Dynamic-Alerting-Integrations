@@ -35,10 +35,12 @@ WORKDIR /src/tools/portal
 COPY tools/portal/package.json tools/portal/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tools/portal/ ./
-# The Tailwind check reads the stylesheets the loader loads (tailwind-build.mjs):
-# a class they define is not missing from the generated CSS. The registry is
-# the tool list the build bundles; it writes dist/tool-registry.json from it.
-COPY docs/assets/design-tokens.css docs/assets/jsx-loader.html docs/assets/tool-registry.yaml /src/docs/assets/
+# The Tailwind check reads the stylesheets jsx-loader.html links
+# (tailwind-build.mjs shellCssOf: design-tokens.css here, src/pages/loader.css
+# with tools/portal/): a class they define is not missing from the generated
+# CSS. The registry is the tool list the build bundles; it writes
+# dist/tool-registry.json from it.
+COPY docs/assets/jsx-loader.html docs/assets/design-tokens.css docs/assets/tool-registry.yaml /src/docs/assets/
 RUN npm run build
 
 # ── Stage 2: the nginx image that serves them ───────────────────────
@@ -77,6 +79,11 @@ RUN rm -rf /usr/share/nginx/html/*
 # Static server block only (ADR-027 §5): the stock main config is used as is.
 # The tenant-api chart runs this image with its own full config (`nginx -c`).
 COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/default.conf
+# The security headers default.conf includes (#4984). Outside conf.d: the
+# da-portal chart mounts its own conf.d over default.conf, and this file must
+# stay where a config can include it. Path pinned by tests/shared/_nginx_conf.py
+# (IMAGE_INCLUDES).
+COPY --chown=nginx:nginx components/da-portal/security-headers.conf /etc/nginx/da-portal/security-headers.conf
 
 # ── Interactive Tools Hub ─────────────────────────────────────
 COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/

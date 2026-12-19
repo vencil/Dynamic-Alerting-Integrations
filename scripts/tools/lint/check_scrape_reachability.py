@@ -185,8 +185,6 @@ import _lib_cluster_identity  # noqa: E402  (the one reading of a Prometheus' cl
 from _rule_tree import _rule_containers  # noqa: E402
 
 PROM_CONFIGMAP = PROJECT_ROOT / "k8s" / "03-monitoring" / "configmap-prometheus.yaml"
-RULE_PACKS_DIR = PROJECT_ROOT / "rule-packs"
-K8S_RULES_DIR = PROJECT_ROOT / "k8s" / "03-monitoring"
 K8S_MANIFESTS_DIR = PROJECT_ROOT / "k8s"
 
 SCRAPE_ANNOTATION = "prometheus.io/scrape"

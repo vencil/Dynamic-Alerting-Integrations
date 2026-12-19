@@ -2298,7 +2298,7 @@ class TestSentinelLabelContract:
         # ⛔ Counted over the DEPLOYED tree (every reading but the rule-packs/
         # sources). Since #1595 D1a the heartbeat has a source pack AND its
         # generated copy — one rule, two readings. Every source pack ships a
-        # copy (check_rulepack_sync), so a second `Watchdog` in any pack still
+        # copy (generate_rulepack_configmaps.py --check), so a second `Watchdog` in any pack still
         # shows up here as a second deployed holder.
         sources = _lib_consumer_read.RULE_PACKS.directory + "/"
         holders = [(w, r) for w, r in _iter_repo_alert_rules()

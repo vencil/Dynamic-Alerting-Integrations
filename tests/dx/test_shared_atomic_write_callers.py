@@ -247,13 +247,13 @@ CALLERS: dict[str, Caller] = {
         "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:144",
         None, _setup_test_infra_table),
     "rule_pack_readme": Caller(
-        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:361",
+        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:331",
         None, _setup_rule_pack_readme),
     "alert_reference_zh": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:637",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:634",
         None, _setup_alert_reference_zh),
     "alert_reference_en": Caller(
-        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:637",
+        "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:634",
         None, _setup_alert_reference_en),
     "repo_name_fix": Caller(
         "check_repo_name", "scripts/tools/lint/check_repo_name.py:120",
@@ -262,10 +262,10 @@ CALLERS: dict[str, Caller] = {
         "add_frontmatter", "scripts/tools/dx/add_frontmatter.py:281",
         None, _setup_add_frontmatter),
     "rule_pack_stats_fragment": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:432",
         None, _setup_rule_pack_stats_fragment),
     "rule_pack_stats_inject": Caller(
-        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:496",
+        "generate_rule_pack_stats", "scripts/tools/dx/generate_rule_pack_stats.py:432",
         None, _setup_rule_pack_stats_inject),
     "tool_map": Caller(
         "generate_tool_map", "scripts/tools/dx/generate_tool_map.py:413", None,

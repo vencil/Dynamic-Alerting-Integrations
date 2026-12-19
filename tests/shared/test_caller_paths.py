@@ -481,13 +481,6 @@ def test_measure_judgement_budget_tree(too_long, monkeypatch):
     assert str(exc.value) == f"--tree {too_long}: {TOO_LONG}"
 
 
-def test_rule_pack_readme_k8s_tree(tmp_path):
-    readme = _dx("generate_rule_pack_readme")
-    with pytest.raises(FileNotFoundError) as exc:
-        readme.count_preloaded_packs(tmp_path / ("n" * 300) / "rule-packs")
-    assert f"{tmp_path / ('n' * 300) / 'k8s' / '03-monitoring'}: {TOO_LONG}" in str(exc.value)
-
-
 def test_list_subprocess_only_modules_coverage_data(too_long):
     pytest.importorskip("coverage")
     lsom = _dx("list_subprocess_only_modules")
