@@ -2427,7 +2427,7 @@ repos:
         # (test_precommit_hook_dependency_pins_match_ci_constraints).
         entry: bash scripts/ops/ci_lock.sh --check
         language: python
-        additional_dependencies: ['uv==0.11.32']
+        additional_dependencies: ['uv==0.13.17']
         pass_filenames: false
         files: ^(requirements/(ci\.in|ci-constraints\.txt)|\.python-version|scripts/ops/ci_lock\.sh)$
 
