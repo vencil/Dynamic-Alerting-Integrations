@@ -134,15 +134,8 @@ func GetTenantEffective(d *Deps) http.HandlerFunc {
 			var dup *cfg.DuplicateTenantError
 			var decodeErr *cfg.DecodeError
 			switch {
-			case errors.Is(err, cfg.ErrTenantNotFound):
-				WriteJSONError(w, r, http.StatusNotFound, "tenant not found: "+tenantID)
-			case errors.As(err, &dup):
-				// The typed error carries both files' ABSOLUTE paths; they go
-				// to the log only (#2511: they used to reach the body as a 500).
-				slog.Warn("tenant effective: tenant declared by more than one conf.d file",
-					"tenant", tenantID, "error", err)
-				k, msg := effectiveDuplicate(d.ConfigDir, tenantID, dup)
-				WriteKind(w, r, k, msg)
+			case errors.Is(err, cfg.ErrTenantNotFound), errors.As(err, &dup):
+				writeWalkError(w, r, d, tenantID, err, "tenant effective: cannot resolve")
 			case errors.As(err, &decodeErr):
 				// Its text is the decoder's own (`parse defaults[i]: …` /
 				// `parse tenant: …`) and names no path — pinned by
@@ -170,8 +163,7 @@ func GetTenantEffective(d *Deps) http.HandlerFunc {
 			default:
 				// Walker and read failures carry server paths (a missing root
 				// answers `stat "/…/conf.d": …`): fixed text, full error logged.
-				slog.Error("tenant effective: cannot resolve", "tenant", tenantID, "error", err)
-				WriteJSONError(w, r, http.StatusInternalServerError, msgEffectiveUnresolved)
+				writeWalkError(w, r, d, tenantID, err, "tenant effective: cannot resolve")
 			}
 			return
 		}

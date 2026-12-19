@@ -29,12 +29,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// toViolations adapts federation schema failures to the handler's
-// validation-error shape (both are {field, reason} — a plain copy).
-func toViolations(pv []fedpolicy.PolicyViolation) []handler.Violation {
-	out := make([]handler.Violation, len(pv))
-	for i, v := range pv {
-		out[i] = handler.Violation{Field: v.Field, Reason: v.Reason}
+// fieldViolations adapts a federation package's validation failures
+// (fedpolicy.PolicyViolation, logvis.Violation) to the handler's
+// validation-error shape: the same {field, reason} struct, converted.
+func fieldViolations[V ~struct {
+	Field  string `json:"field"`
+	Reason string `json:"reason"`
+}](in []V) []handler.Violation {
+	out := make([]handler.Violation, len(in))
+	for i, v := range in {
+		out[i] = handler.Violation(v)
 	}
 	return out
 }
@@ -110,7 +114,7 @@ func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
 
 		cfg := fedpolicy.Config{Whitelist: req.Whitelist}
 		if pv := fedpolicy.ValidateWhitelist(&cfg); len(pv) > 0 {
-			handler.WriteValidationErrors(w, r, toViolations(pv))
+			handler.WriteValidationErrors(w, r, fieldViolations(pv))
 			return
 		}
 
@@ -398,7 +402,7 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 
 		// 2-tier containment: the subset must not exceed the whitelist.
 		if pv := fedpolicy.ValidateSubset(subset, d.FederationPolicy.Get()); len(pv) > 0 {
-			handler.WriteValidationErrors(w, r, toViolations(pv))
+			handler.WriteValidationErrors(w, r, fieldViolations(pv))
 			return
 		}
 

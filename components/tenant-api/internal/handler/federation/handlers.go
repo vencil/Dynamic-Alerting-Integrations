@@ -138,8 +138,7 @@ func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
 		// gateway and, for logs, a fresh AccountID committed to the
 		// registry. Checked after the admin bar, so a caller without admin
 		// cannot tell an absent tenant from an existing one.
-		if _, err := handler.LocateTenant(d, req.TenantID); err != nil {
-			handler.WriteLocateTenantError(w, r, d, req.TenantID, err)
+		if !handler.RequireDeclaredTenant(w, r, d, req.TenantID) {
 			return
 		}
 

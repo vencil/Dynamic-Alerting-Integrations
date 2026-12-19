@@ -56,14 +56,6 @@ func logVisibilityResponse(tenantID string, s *logvis.Selection) LogVisibilityRe
 	}
 }
 
-func toLogVisViolations(lv []logvis.Violation) []handler.Violation {
-	out := make([]handler.Violation, len(lv))
-	for i, v := range lv {
-		out[i] = handler.Violation{Field: v.Field, Reason: v.Reason}
-	}
-	return out
-}
-
 // GetTenantLogVisibility handles GET /api/v1/tenants/{id}/federation/log-visibility.
 // A tenant with no record gets the platform default (fields: null).
 //
@@ -130,7 +122,7 @@ func PutTenantLogVisibility(d *handler.Deps) *handler.BodyRoute {
 		email := rbac.RequestEmail(r)
 
 		if pv := logvis.Validate(sel); len(pv) > 0 {
-			handler.WriteValidationErrors(w, r, toLogVisViolations(pv))
+			handler.WriteValidationErrors(w, r, fieldViolations(pv))
 			return
 		}
 
