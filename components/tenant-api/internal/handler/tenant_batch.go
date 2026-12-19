@@ -199,42 +199,72 @@ func BatchTenants(d *Deps) *BodyRoute {
 			return
 		}
 
-		// #3123: an opaque random id (it used to be batch-<date>-<op count>).
-		taskID := async.NewTaskID()
-
-		// v2.6.0: PR-based write-back mode for batch operations (ADR-011)
-		// All operations are consolidated into a single PR/MR.
-		// Supports both GitHub PRs and GitLab MRs via platform interfaces.
-		if d.prWritePath() {
-			batchTenantsPRMode(d, rw, r, *req, email, p)
-			return
-		}
-
-		// v2.6.0: Async mode — submit to goroutine pool and return immediately
-		if runAsync && d.Tasks != nil {
-			submitTask(rw, r, d, taskID, p, batchTaskFunc(d, req.Operations, email, p))
-			return
-		}
-
-		// Synchronous mode (default). #2900: all or nothing.
-		run := d.executeBatch(r.Context(), r.Context(), req.Operations, email, p, batchResultsAnswer)
-		switch {
-		case run.Err != nil && generatorRejectsBatch(run.Err):
-			// #2903: refused by the generator — a rejected batch, as any.
-			writeJSON(rw, http.StatusUnprocessableEntity, rejectedByGenerator(d, r, taskID, run.Results, run.Err))
-		case run.Err != nil:
-			writeBatchFailure(rw, r, d, run.Err)
-		case run.Rejected:
-			writeJSON(rw, http.StatusUnprocessableEntity, rejectedBatchResponse(taskID, run.Results))
-		default:
-			writeJSON(rw, http.StatusOK, BatchResponse{
-				Status:  "completed",
-				TaskID:  taskID,
-				Results: run.Results,
-				Summary: summarizeBatchResults(run.Results),
-			})
+		if resp, status, ok := runBatch(d, rw, r, req.Operations, email, p, runAsync, batchSpec{pr: tenantBatchPRMeta}); ok {
+			writeJSON(rw, status, resp)
 		}
 	})
+}
+
+// batchSpec is what one batch endpoint adds to the run they share
+// (runBatch).
+type batchSpec struct {
+	pr batchPRMeta
+	// visible keeps the results the caller may read; nil keeps them all.
+	visible func([]BatchResult) []BatchResult
+}
+
+// runBatch is the one skeleton of POST /tenants/batch and POST
+// /groups/{id}/batch once the endpoint has its ops: in PR write-back mode
+// one PR/MR (runBatchPR); with ?async=true a 202 and a task; else one
+// synchronous all-or-nothing run (#2900). It returns the body and its status
+// (200, or 422 for a rejected batch) for the caller to write, or ok=false
+// when it wrote the answer itself (the 202, or an error envelope). The
+// summary is rendered over the results the caller may read (#1530).
+func runBatch(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOperation, email string, p *rbac.VerifiedPrincipal, runAsync bool, ep batchSpec) (BatchResponse, int, bool) {
+	visible := ep.visible
+	if visible == nil {
+		visible = func(results []BatchResult) []BatchResult { return results }
+	}
+	// ADR-011: all operations are consolidated into a single PR/MR.
+	if d.prWritePath() {
+		resp, status, ok := runBatchPR(d, rw, r, ops, email, p, ep.pr)
+		if !ok {
+			return BatchResponse{}, 0, false
+		}
+		resp.Results = visible(resp.Results)
+		if resp.Status == batchStatusRejected {
+			resp.Summary = summarizeBatchResults(resp.Results)
+		} else {
+			resp.Summary = prBatchSummary(resp.Status, resp.Results)
+		}
+		return resp, status, true
+	}
+
+	// #3123: an opaque random id.
+	taskID := async.NewTaskID()
+	if runAsync && d.Tasks != nil {
+		submitTask(rw, r, d, taskID, p, batchTaskFunc(d, ops, email, p))
+		return BatchResponse{}, 0, false
+	}
+
+	run := d.executeBatch(r.Context(), r.Context(), ops, email, p, batchResultsAnswer)
+	results := visible(run.Results)
+	switch {
+	case run.Err != nil && generatorRejectsBatch(run.Err):
+		// #2903: refused by the generator — a rejected batch, as any.
+		return rejectedByGenerator(d, r, taskID, results, run.Err), http.StatusUnprocessableEntity, true
+	case run.Err != nil:
+		writeBatchFailure(rw, r, d, run.Err)
+		return BatchResponse{}, 0, false
+	case run.Rejected:
+		return rejectedBatchResponse(taskID, results), http.StatusUnprocessableEntity, true
+	}
+	return BatchResponse{
+		Status:  "completed",
+		TaskID:  taskID,
+		Results: results,
+		Summary: summarizeBatchResults(results),
+	}, http.StatusOK, true
 }
 
 // batchPRMeta is what a batch PR/MR says about where it came from. Everything
@@ -252,18 +282,6 @@ var tenantBatchPRMeta = batchPRMeta{
 	labels: []string{"tenant-api", "auto-generated", "batch"},
 }
 
-// batchTenantsPRMode handles a batch request in PR write-back mode (ADR-011):
-// all operations are consolidated into a single PR/MR (GitHub or GitLab via
-// the platform interfaces). Split out of BatchTenants (Cycle 10 refactor) to
-// keep the handler readable — behavior is unchanged. The caller must have
-// verified IsPRMode && PRClient != nil && PRTracker != nil. Always writes a
-// response.
-func batchTenantsPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, req BatchRequest, email string, p *rbac.VerifiedPrincipal) {
-	if resp, status, ok := runBatchPR(d, rw, r, req.Operations, email, p, tenantBatchPRMeta); ok {
-		writeJSON(rw, status, resp)
-	}
-}
-
 // runBatchPR is the PR write-back core shared by POST /tenants/batch and
 // POST /groups/{id}/batch (#2339): per-op RBAC, one
 // WritePRBatch, one PR/MR with one commit. All or nothing (#2900): an op
@@ -277,99 +295,47 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 	// caller may read.
 	r = withTenantNames(r, d)
 	names := gitops.TenantNamesOf(r.Context())
-	// Pre-validate all ops (RBAC) before creating any branch
-	var batchOps []gitops.PRBatchOp
-	var batchResults []BatchResult
-	// included[t]: t's ops already taken into this PR, in order — each with
-	// its patch AND its unset. WritePRBatch merges them all onto one base in
-	// that order, so the metadata post-state check must see them stacked
-	// (postStateScopeMeta). A refused op is never appended: nothing of it
-	// lands.
-	included := map[string][]BatchOperation{}
-	metaOf := WriteScopeMeta(d) // one resolver: the root platform files are read once per batch
-	// lastPost[t]: the local post-state pair of t's last op taken into the PR.
-	lastPost := map[string]writeGate{}
+	// The gates on this server's copy of the tree, before any branch.
+	judged, rejected := batchGates{reads: newBatchReads(d.ConfigDir, d.Writer), p: p, rbacMgr: d.RBAC, tenantOrg: d.TenantOrg}.judge(ops)
+	if rejected != nil {
+		return rejectedBatchResponse("", rejected), http.StatusUnprocessableEntity, true
+	}
 	judge := prTreeJudge(d, p)
-	// skipped: per op taken into the PR, its result's index and whether the
-	// in-lock merge found its tenant absent (#2882); read after WritePRBatch.
-	var skipped []skippedOp
-	for i, op := range ops {
-		if err := confd.ValidateWritableTenantID(op.TenantID); err != nil {
-			batchResults = append(batchResults, gateRefusal(op.TenantID, errkind.InvalidTenantID, err.Error()))
-			continue
-		}
-		gatePre := writeGate{scopePairOf(metaOf, op.TenantID), gateOrgs(d, op.TenantID)}
-		if !OrgAllowed(d.RBAC, d.TenantOrg, p, op.TenantID, rbac.PermWrite, fixedScopeMeta(gatePre.pair)) {
-			batchResults = append(batchResults, gateRefusal(op.TenantID, errkind.Forbidden, "insufficient permissions"))
-			continue
-		}
-		gatePost := writeGate{scopePairOf(postStateScopeMeta(d.ConfigDir, included[op.TenantID], op), op.TenantID), gatePre.orgs}
-		if res, refused := gateBatchOpPostStateAt(gatePost.pair, op, p, d.RBAC, d.TenantOrg); refused {
-			batchResults = append(batchResults, res)
-			continue
-		}
-		// ADR-027 §7: only a platform administrator changes the labels
-		// (label_guard.go); judged again on the fresh base below.
-		labelsBefore := batchLabelsBefore(d.ConfigDir, included[op.TenantID], op)
-		if res, refused := gateBatchOpLabelsAt(d.RBAC, p, op, labelsBefore, gatePost.pair); refused {
-			batchResults = append(batchResults, res)
-			continue
-		}
+	batchOps := make([]gitops.PRBatchOp, len(judged))
+	batchResults := make([]BatchResult, len(judged))
+	// absent[i]: set by FreshMerge, the in-lock merge onto the fresh base,
+	// when op i's tenant is absent there and the op skips it (#2882); read
+	// after WritePRBatch.
+	absent := make([]*bool, len(judged))
+	for i, bo := range judged {
+		op := bo.op
 		// #1097: carry a merge closure, not pre-built content, so the
 		// authoritative partial merge runs under the writer lock against
-		// the fresh base (preserving untouched keys). op is per-iteration
-		// (Go 1.22+), so the closure binds this op's TenantID/Patch/Unset.
-		merge := func(existing []byte) (string, error) {
+		// the fresh base (preserving untouched keys).
+		bo.merge = func(existing []byte) (string, error) {
 			if op.skipAbsent && tenantAbsentIn(existing, op.TenantID) {
 				return "", gitops.ErrMergeNoOp
 			}
 			return mergePatchYAML(existing, op.TenantID, op.Patch, op.Unset, names)
 		}
-		// #2882: set only by FreshMerge, the in-lock merge onto the fresh
-		// base (merge above is what it runs there).
-		absent := new(bool)
-		skipped = append(skipped, skippedOp{result: len(batchResults), absent: absent})
-		// #2857: the checks above read the pod's local tree, which may lag
+		bo.absent = new(bool)
+		absent[i] = bo.absent
+		// #2857: the gates above read the pod's local tree, which may lag
 		// the base the branch is cut from, so they can only refuse early.
 		// The authoritative verdict is FreshMerge's, on that base, in the
 		// same order: the metadata write scope before and after the op; the
 		// writer validates after, and the generator judges the result
-		// (#2903). existing there is
-		// the tenant's file on the base with this request's earlier ops for
-		// it already applied. A refusal aborts the whole batch, nothing
-		// written.
-		//
-		// The pairs passed down are the ones judged on the local tree, not
-		// read again. On the base, the pre-state of an op after the tenant's
-		// first is its file with this request's earlier ops applied, so it
-		// is compared with the local post-state of the op before it.
-		comparePre := gatePre
-		prev, seen := lastPost[op.TenantID]
-		if seen {
-			comparePre = prev
-		}
-		firstOp := !seen
-		lastPost[op.TenantID] = gatePost
-		batchOps = append(batchOps, gitops.PRBatchOp{
+		// (#2903). existing there is the tenant's file on the base with
+		// this request's earlier ops for it already applied. A refusal
+		// aborts the whole batch, nothing written. The pairs passed down are
+		// the ones judged on the local tree, not read again (batchOp).
+		batchOps[i] = gitops.PRBatchOp{
 			TenantID: op.TenantID,
-			Merge:    merge,
+			Merge:    bo.merge,
 			// baseDir: conf.d of the staging worktree at the fresh base (#2900).
-			FreshMerge: judge.batchOpMerge(batchOp{index: i, op: op, comparePre: comparePre, gatePost: gatePost,
-				firstOp: firstOp, merge: merge, absent: absent}),
-		})
-		batchResults = append(batchResults, BatchResult{TenantID: op.TenantID, Status: "included"})
-		included[op.TenantID] = append(included[op.TenantID], op)
-	}
-
-	// #2900: one refused op rejects the whole batch — no branch, no PR/MR.
-	// The ops the checks let through are reported as not applied.
-	if len(batchOps) < len(ops) {
-		for i := range batchResults {
-			if batchResults[i].Status == "included" {
-				batchResults[i] = BatchResult{TenantID: batchResults[i].TenantID, Status: resultNotApplied, Message: msgNotApplied}
-			}
+			FreshMerge: judge.batchOpMerge(bo),
 		}
-		return rejectedBatchResponse("", batchResults), http.StatusUnprocessableEntity, true
+		batchResults[i] = BatchResult{TenantID: op.TenantID, Status: "included"}
 	}
 
 	// #3054: one write attempt for the whole batch (the branch and the
@@ -388,9 +354,9 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 	// their results and the PR's tenant list say so. Meaningful only when
 	// the batch was not aborted (every FreshMerge ran).
 	var written []gitops.PRBatchOp
-	for i, s := range skipped {
-		if *s.absent {
-			batchResults[s.result] = BatchResult{TenantID: batchOps[i].TenantID, Status: "skipped", Message: msgTenantAbsent}
+	for i, a := range absent {
+		if *a {
+			batchResults[i] = BatchResult{TenantID: batchOps[i].TenantID, Status: "skipped", Message: msgTenantAbsent}
 			continue
 		}
 		written = append(written, batchOps[i])
@@ -401,16 +367,16 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		// refusal the local pre-check finds, nothing written, no PR/MR.
 		var rejected *gitops.BatchRejectedError
 		if errors.As(err, &rejected) {
-			for i, s := range skipped {
+			for i, a := range absent {
 				o := rejected.Outcomes[i]
 				id := batchOps[i].TenantID
 				switch {
 				case o.Err != nil:
-					batchResults[s.result] = freshBaseOpResult(id, o.Err, treePathsVisible(d.RBAC, p))
-				case *s.absent:
-					batchResults[s.result] = BatchResult{TenantID: id, Status: "skipped", Message: msgTenantAbsent}
+					batchResults[i] = freshBaseOpResult(id, o.Err, treePathsVisible(d.RBAC, p))
+				case *a:
+					batchResults[i] = BatchResult{TenantID: id, Status: "skipped", Message: msgTenantAbsent}
 				default:
-					batchResults[s.result] = BatchResult{TenantID: id, Status: resultNotApplied, Message: msgNotApplied}
+					batchResults[i] = BatchResult{TenantID: id, Status: resultNotApplied, Message: msgNotApplied}
 				}
 			}
 			return answer(rejectedBatchResponse("", batchResults), http.StatusUnprocessableEntity)
@@ -418,13 +384,13 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		// #2903: the generator container refused the batch as a whole — a
 		// rejected batch (422, every op carrying the refusal), as above.
 		if generatorRejectsBatch(err) {
-			for i, s := range skipped {
+			for i, a := range absent {
 				id := batchOps[i].TenantID
-				if *s.absent {
-					batchResults[s.result] = BatchResult{TenantID: id, Status: "skipped", Message: msgTenantAbsent}
+				if *a {
+					batchResults[i] = BatchResult{TenantID: id, Status: "skipped", Message: msgTenantAbsent}
 					continue
 				}
-				batchResults[s.result], _ = generatorOpResult(id, err)
+				batchResults[i], _ = generatorOpResult(id, err)
 			}
 			return answer(rejectedByGenerator(d, r, "", batchResults, err), http.StatusUnprocessableEntity)
 		}
@@ -687,58 +653,9 @@ const (
 // afterGates, when not nil, runs after the gates passed and before the write
 // (depsHooks.afterWriteGates).
 func executeBatchOpsShown(ctx context.Context, w *gitops.Writer, configDir string, ops []BatchOperation, email string, p *rbac.VerifiedPrincipal, rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, treeVisible bool, afterGates func()) directBatchRun {
-	results := make([]BatchResult, len(ops))
-	refused := make([]bool, len(ops))
-	anyRefused := false
-	refuse := func(i int, res BatchResult) {
-		results[i], refused[i], anyRefused = res, true, true
-	}
-	// included[t]: t's earlier ops of this request that passed, in order.
-	included := map[string][]BatchOperation{}
-	// lastPost[t]: the post-state gate of t's last op that passed.
-	lastPost := map[string]writeGate{}
-	// judged[i]: what the gates judged op i on, for its in-lock verdict.
-	judged := make([]batchOp, len(ops))
-	// One walk for the request, if any op's tenant has no root file
-	// declaring it (#4628): its declaring file is found on it.
-	declaring := newDeclaringLookup(configDir, w)
-	for i, op := range ops {
-		// A resolver per op: its metadata, the root platform layer included
-		// (#2370), is read when that op is judged.
-		pre := writeGate{scopePairOf(writeScopeMetaWith(configDir, declaring), op.TenantID), tenantOrgsKey(tenantOrg, op.TenantID)}
-		if res, failed := gateBatchOp(op.TenantID, p, rbacMgr, tenantOrg, fixedScopeMeta(pre.pair)); failed {
-			refuse(i, res)
-			continue
-		}
-		post := writeGate{scopePairOf(postStateScopeMeta(configDir, included[op.TenantID], op), op.TenantID), pre.orgs}
-		if res, failed := gateBatchOpPostStateAt(post.pair, op, p, rbacMgr, tenantOrg); failed {
-			refuse(i, res)
-			continue
-		}
-		// ADR-027 §7: only a platform administrator changes the labels
-		// (label_guard.go).
-		if res, failed := gateBatchOpLabelsAt(rbacMgr, p, op, batchLabelsBefore(configDir, included[op.TenantID], op), post.pair); failed {
-			refuse(i, res)
-			continue
-		}
-		// The in-lock pre-state of a tenant's later op is its file with the
-		// earlier ops laid over it: compared with the post-state of the op
-		// before it (as runBatchPR).
-		prev, seen := lastPost[op.TenantID]
-		if !seen {
-			prev = pre
-		}
-		lastPost[op.TenantID] = post
-		judged[i] = batchOp{index: i, op: op, comparePre: prev, gatePost: post, firstOp: !seen}
-		included[op.TenantID] = append(included[op.TenantID], op)
-	}
-	if anyRefused {
-		for i, op := range ops {
-			if !refused[i] {
-				results[i] = BatchResult{TenantID: op.TenantID, Status: resultNotApplied, Message: msgNotApplied}
-			}
-		}
-		return directBatchRun{Results: results, Rejected: true}
+	judged, rejected := batchGates{reads: newBatchReads(configDir, w), p: p, rbacMgr: rbacMgr, tenantOrg: tenantOrg}.judge(ops)
+	if rejected != nil {
+		return directBatchRun{Results: rejected, Rejected: true}
 	}
 	if afterGates != nil {
 		afterGates()
@@ -1075,13 +992,6 @@ const msgBatchRejected = "Batch rejected: nothing was written. Fix or remove the
 // msgTenantAbsent is the message of a group member skipped because it does
 // not exist (#2882).
 const msgTenantAbsent = "tenant does not exist"
-
-// skippedOp ties an op taken into a PR-mode batch to its result, for the
-// in-lock absence verdict (#2882).
-type skippedOp struct {
-	result int
-	absent *bool
-}
 
 // tenantAbsentIn reports whether existing — the tenant's file as the writer
 // read it — declares no `tenants.<tenantID>` section: the file is missing or

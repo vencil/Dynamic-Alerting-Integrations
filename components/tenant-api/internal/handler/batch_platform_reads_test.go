@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/errcode"
 )
 
 // countPlatformReads counts every read of dir's root platform layer
@@ -28,11 +30,13 @@ const platformReadsBatchOps = `[
 	{"tenant_id":"t-dirty","patch":{"_profile":"small"}}
 ]`
 
-// How often one batch request reads the conf.d root platform layer of the
-// served tree. Pinned so the number only goes down.
+// One batch request reads the conf.d root platform layer of the served tree
+// once, however many ops it carries: every op's gates share the read
+// (batchReads). The in-lock verdicts read the tree the batch lands on, not
+// this one.
 func TestBatch_RootPlatformReadsPerRequest(t *testing.T) {
 	t.Parallel()
-	for mode, want := range map[WriteMode]int64{WriteModeDirect: 12, WriteModePRGitHub: 9} {
+	for mode, want := range map[WriteMode]int64{WriteModeDirect: 1, WriteModePRGitHub: 1} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
 			files := batchTree()
@@ -50,6 +54,41 @@ func TestBatch_RootPlatformReadsPerRequest(t *testing.T) {
 			}
 			if got := reads.Load(); got != want {
 				t.Errorf("%d reads of the root platform layer, want %d", got, want)
+			}
+		})
+	}
+}
+
+// A batch op the caller may not write is refused with the same text and code
+// in both write-back modes: one gating loop judges both.
+func TestBatch_WriteDeniedAnswerSameInBothModes(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []WriteMode{WriteModeDirect, WriteModePRGitHub} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			dir := seedGitTree(t, batchTree())
+			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, WriteMode: mode, RBAC: newRBACManager(t, `groups:
+  - name: admins
+    tenants: ["*"]
+    permissions: [read]
+  - name: admins
+    tenants: ["t-ok"]
+    permissions: [read, write]
+`)}
+			if mode == WriteModePRGitHub {
+				d.PRClient = &mockPlatformClient{providerName: "github"}
+				d.PRTracker = &mockPlatformTracker{}
+			}
+			resp := runTenantBatch(t, dir, d, `[{"tenant_id":"t-ok","patch":{"cpu_usage_percent":"70"}},{"tenant_id":"t-dirty","patch":{"cpu_usage_percent":"71"}}]`)
+			if resp.Status != batchStatusRejected || len(resp.Results) != 2 {
+				t.Fatalf("response %+v, want a rejected batch with two results", resp)
+			}
+			got := resp.Results[1]
+			if got.Status != "error" || got.Code != errcode.Forbidden || got.Message != batchOpWriteDeniedText("t-dirty") {
+				t.Errorf("t-dirty: %+v, want error FORBIDDEN %q", got, batchOpWriteDeniedText("t-dirty"))
+			}
+			if ok := resp.Results[0]; ok.Status != resultNotApplied {
+				t.Errorf("t-ok: %+v, want not_applied", ok)
 			}
 		})
 	}

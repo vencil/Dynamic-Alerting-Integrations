@@ -36,7 +36,7 @@ func TestBatchTenants_UnsetTheBlocksLastKey(t *testing.T) {
 				}
 				d.PRTracker = &mockPlatformTracker{}
 			}
-			resp := runBatch(t, configDir, d, "["+unsetRoutingOp+"]")
+			resp := runTenantBatch(t, configDir, d, "["+unsetRoutingOp+"]")
 			if got := statuses(resp.Results); got != okStatus(mode) {
 				t.Fatalf("statuses = %s, want %s: %+v", got, okStatus(mode), resp.Results)
 			}

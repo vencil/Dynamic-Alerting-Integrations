@@ -298,7 +298,7 @@ func TestWriteScopeMeta_WalksOncePerResolverAndOnlyWhenNeeded(t *testing.T) {
 	lookup := newDeclaringLookup(dir, newTestWriter(dir))
 	scan := lookup.tenants
 	lookup.tenants = func() (cfg.TenantSet, error) { walks++; return scan() }
-	meta := writeScopeMetaWith(dir, lookup)
+	meta := writeScopeMetaWith(&platformMetadataSource{configDir: dir}, lookup)
 
 	if env, _ := meta("t-own"); env != "production" || walks != 0 {
 		t.Fatalf("t-own: env %q after %d walks; want production after 0 (its root file declares it)", env, walks)
@@ -321,7 +321,7 @@ func TestWriteScopeMeta_FailedWalkReadsAsUnlabeled(t *testing.T) {
 	walks := 0
 	lookup := newDeclaringLookup(dir, newTestWriter(dir))
 	lookup.tenants = func() (cfg.TenantSet, error) { walks++; return cfg.TenantSet{}, errors.New("walk stuck") }
-	meta := writeScopeMetaWith(dir, lookup)
+	meta := writeScopeMetaWith(&platformMetadataSource{configDir: dir}, lookup)
 	for _, id := range []string{"t-a", "t-b"} {
 		if env, dm := meta(id); env != "" || dm != "" {
 			t.Errorf("%s: (%q, %q), want unlabeled", id, env, dm)

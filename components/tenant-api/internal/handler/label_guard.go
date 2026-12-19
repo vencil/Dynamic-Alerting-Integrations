@@ -187,19 +187,6 @@ func requireLabelsUnchangedAt(w http.ResponseWriter, r *http.Request, d *Deps, t
 	return false
 }
 
-// batchLabelsBefore is the "before" of a batch op's label check outside the
-// lock, after its scope gates: the tenant's block on disk with prior (the
-// tenant's earlier ops of the request) laid over it, read as a proposed body
-// is (stackedScopeMeta). Labels its file holds that cannot be read are left to
-// the verdict under the lock (unknown here, which the early check lets
-// through).
-func batchLabelsBefore(configDir string, prior []BatchOperation, op BatchOperation) labelState {
-	if !touchesScopeMetadata(op) || !scopeLabelsOnTree(configDir, op.TenantID).known {
-		return labelState{}
-	}
-	return labelState{scopePairOf(stackedScopeMeta(configDir, op.TenantID, prior), op.TenantID), true}
-}
-
 // gateBatchOpLabelsAt is a batch op's label check outside the lock: an op that
 // sets a scopeMetadataKeys key is refused when the labels it leaves (after)
 // differ from the ones before it.

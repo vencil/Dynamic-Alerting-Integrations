@@ -166,9 +166,19 @@ func TestPostStateScopeMetaKeepsUntouchedKeys(t *testing.T) {
 		[]byte("tenants:\n  db-a:\n    _profile: devprof\n    _metadata:\n      environment: production\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	reads := newBatchReads(dir, newTestWriter(dir))
 	op := BatchOperation{TenantID: "db-a", Patch: map[string]string{"_profile": "prodalt"}}
-	if env, domain := postStateScopeMeta(dir, nil, op)("db-a"); env != "production" || domain != "" {
+	if env, domain := reads.stackedMeta("db-a", []BatchOperation{op})("db-a"); env != "production" || domain != "" {
 		t.Errorf("post-state = (%q, %q), want (production, \"\"): the tenant's own _metadata wins over the profile", env, domain)
+	}
+	// The block is read once per request; an op laid over it is not left in
+	// it for the next read.
+	unset := BatchOperation{TenantID: "db-a", Unset: []string{"_metadata"}}
+	if env, _ := reads.stackedMeta("db-a", []BatchOperation{unset})("db-a"); env == "production" {
+		t.Errorf("with _metadata unset the tenant still reads production: unset did not reach the block")
+	}
+	if env, _ := reads.stackedMeta("db-a", nil)("db-a"); env != "production" {
+		t.Errorf("block on disk = %q, want production: an earlier read's ops were left in the cached block", env)
 	}
 }
 

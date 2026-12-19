@@ -44,8 +44,8 @@ func routingPolicyTree() map[string]string {
 
 const pdReceiver = "      receiver:\n        type: pagerduty\n        service_key: main-key\n"
 
-// runBatch posts ops through BatchTenants over a git-backed copy of files.
-func runBatch(t *testing.T, configDir string, d *Deps, ops string) BatchResponse {
+// runTenantBatch posts ops through BatchTenants over a git-backed copy of files.
+func runTenantBatch(t *testing.T, configDir string, d *Deps, ops string) BatchResponse {
 	t.Helper()
 	w := postTenantBatch(t, d, ops)
 	// #2900: a batch with a refused op is rejected whole — 422 with the same
@@ -63,7 +63,7 @@ func runBatch(t *testing.T, configDir string, d *Deps, ops string) BatchResponse
 	return resp
 }
 
-// postTenantBatch is runBatch without the status assertion.
+// postTenantBatch is runTenantBatch without the status assertion.
 func postTenantBatch(t *testing.T, d *Deps, ops string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(`{"operations":`+ops+`}`))
@@ -161,7 +161,7 @@ func runOffBatch(t *testing.T, mode WriteMode, disk, ops string) ([]BatchResult,
 		}
 		d.PRTracker = &mockPlatformTracker{}
 	}
-	resp := runBatch(t, configDir, d, ops)
+	resp := runTenantBatch(t, configDir, d, ops)
 	if mode != WriteModePRGitHub {
 		b, _ := os.ReadFile(filepath.Join(configDir, "t-off.yaml"))
 		return resp.Results, string(b)

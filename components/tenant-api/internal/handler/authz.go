@@ -225,13 +225,13 @@ func (l *declaringLookup) block(tenantID string) (cfg.ThresholdConfig, bool) {
 // when that file is absent or does not declare it, its block in the file that
 // declares it (#4628), as GET /tenants reads it.
 func WriteScopeMeta(d *Deps) ScopeMetaFunc {
-	return writeScopeMetaWith(d.ConfigDir, newDeclaringLookup(d.ConfigDir, d.Writer))
+	return writeScopeMetaWith(&platformMetadataSource{configDir: d.ConfigDir}, newDeclaringLookup(d.ConfigDir, d.Writer))
 }
 
-// writeScopeMetaWith is WriteScopeMeta over a declaringLookup the caller
-// shares across resolvers (a batch: one per op, one walk per request).
-func writeScopeMetaWith(configDir string, declaring *declaringLookup) ScopeMetaFunc {
-	src := &platformMetadataSource{configDir: configDir}
+// writeScopeMetaWith is WriteScopeMeta over a root platform read and a
+// declaringLookup the caller shares (a batch: one of each per request).
+func writeScopeMetaWith(src *platformMetadataSource, declaring *declaringLookup) ScopeMetaFunc {
+	configDir := src.configDir
 	return func(tenantID string) (string, string) {
 		if configDir == "" {
 			return "", ""
