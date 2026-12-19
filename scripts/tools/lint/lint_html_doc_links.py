@@ -21,7 +21,10 @@ This linter catches that class of bug in raw ``.html`` files under ``docs/``.
 
 Rules enforced
 --------------
-For every ``href=`` / ``src=`` attribute in ``docs/**/*.html``:
+For every ``href=`` / ``src=`` attribute in ``docs/**/*.html``, and in the
+page scripts a page loads (``tools/portal/src/pages/*.js``, read off its
+``<script src>`` tags by ``_lib_portal_pages``): the Hub's and the loader's
+code builds links too, and it is no longer inline (#4984).
 
 - **R1** — Forbid ``../../`` (two-level parent). From any file under
   ``docs/interactive/`` or ``docs/getting-started/``, two levels up exits the
@@ -73,7 +76,8 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+from _lib_portal_pages import PortalPagesError, page_scripts  # noqa: E402  (#4984)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -228,6 +232,11 @@ def main() -> int:
     if not files:
         print("✓ No HTML files found under docs/")
         return EXIT_OK
+    try:
+        files += sorted({s for f in files for s in page_scripts(f)})
+    except PortalPagesError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     all_violations: list[Violation] = []
     for f in files:
@@ -236,7 +245,7 @@ def main() -> int:
         all_violations.extend(scan_file(f))
 
     if not all_violations:
-        print(f"✓ {len(files)} HTML file(s) — no link-pattern violations")
+        print(f"✓ {len(files)} HTML file(s) and page script(s) — no link-pattern violations")
         return EXIT_OK
 
     # Group violations by file for cleaner reporting

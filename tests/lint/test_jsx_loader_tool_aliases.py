@@ -1,4 +1,6 @@
-"""`jsx-loader.html` 的 `TOOL_ALIASES` 只把舊 key 導向現存的工具（#4783）。
+"""jsx-loader 的 `TOOL_ALIASES` 只把舊 key 導向現存的工具（#4783）。
+
+表寫在 loader 的 page script `tools/portal/src/pages/loader.js`（#4984 起不再 inline）。
 
 為什麼
 ------
@@ -24,7 +26,7 @@ from pathlib import Path
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
-LOADER = REPO / "docs" / "assets" / "jsx-loader.html"
+LOADER = REPO / "tools" / "portal" / "src" / "pages" / "loader.js"
 REGISTRY = REPO / "docs" / "assets" / "tool-registry.yaml"
 
 _ENTRY = re.compile(r"^\s*'([a-z0-9-]+)':\s*(null|'([^']*)')\s*,?\s*$")
@@ -32,7 +34,7 @@ _ENTRY = re.compile(r"^\s*'([a-z0-9-]+)':\s*(null|'([^']*)')\s*,?\s*$")
 
 def _object_block(text: str, var: str) -> dict[str, str | None]:
     m = re.search(r"var " + var + r" = \{\n(.*?)\n\s*\};", text, re.S)
-    assert m, f"{var} not found in jsx-loader.html"
+    assert m, f"{var} not found in {LOADER.relative_to(REPO)}"
     out: dict[str, str | None] = {}
     for line in m.group(1).splitlines():
         if not line.strip():

@@ -11,7 +11,8 @@
  * So the allowlist can only shrink (the eslint-suppressions prune idea).
  *
  * Two passes, both over the same mirror:
- *   all         entries = the build's entry files + every Vitest spec;
+ *   all         entries = the build's entry files (page scripts included)
+ *               + every Vitest spec;
  *               reports code nothing reaches at all (unused-file,
  *               unused-export, unused-type).
  *   production  entries = the build's entry files only; whatever it reports
@@ -73,6 +74,9 @@ const MOUNT_ENTRY = 'entries/mount-tool.jsx';
 /** Where the mirror gets one file per generated entry (see generatedEntries). */
 const GENERATED_DIR = 'entries/generated';
 
+/** build.mjs's PAGES_DIR, relative to tools/portal. */
+const PAGES_DIR = 'src/pages';
+
 /**
  * The registry's tools as {key, rel}: *rel* is the tool's `file:` relative to
  * tools/portal. Every `file:` must be a file under tools/portal/src/.
@@ -127,6 +131,19 @@ export function generatedEntries(portalDir = PORTAL_DIR) {
       + `import { mountTool } from '../mount-tool.jsx';\n`
       + `mountTool(Tool, ${JSON.stringify(key)});\n`,
   }));
+}
+
+/**
+ * The page scripts build.mjs copies to dist/page-*.js (writePageScripts): the
+ * Hub and jsx-loader.html load them with <script src>, so each is an entry of
+ * its own. They are classic scripts: nothing imports them and they export
+ * nothing, so knip would otherwise call every one an unused file. A page
+ * script no page loads is caught by tests/shared/test_portal_no_inline_script.py.
+ */
+export function pageEntryFiles(portalDir = PORTAL_DIR) {
+  const dir = join(portalDir, PAGES_DIR);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.js')).sort().map((f) => `${PAGES_DIR}/${f}`);
 }
 
 /** Every Vitest spec, as vitest.config.ts's `include` picks them. */
@@ -311,7 +328,7 @@ const show = (f) => `${f.kind.padEnd(16)} ${f.file}${f.name ? `  ${f.name}` : ''
 /** Both passes over a fresh mirror; the merged findings. */
 export function scan(portalDir = PORTAL_DIR) {
   const generated = generatedEntries(portalDir);
-  const buildEntries = [...generated.map((g) => g.rel), MOUNT_ENTRY];
+  const buildEntries = [...generated.map((g) => g.rel), MOUNT_ENTRY, ...pageEntryFiles(portalDir)];
   const testEntries = testEntryFiles(portalDir);
   const mirror = buildMirror(portalDir);
   try {

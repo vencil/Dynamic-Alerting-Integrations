@@ -173,6 +173,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
 import _lib_portal_bundle  # noqa: E402
+import _lib_portal_pages  # noqa: E402  (#4984)
 import check_portal_asset_shipping as _asset_shipping  # noqa: E402
 from _lint_helpers import (  # noqa: E402
     DiffBaseMissingError,
@@ -906,10 +907,18 @@ _LOADED_DATA_SUFFIXES = (".json",)
 PORTAL_PAGE_SUFFIXES = (".html",)
 
 
+#: The host pages' own scripts (#4984): what was inline in the pages.
+PORTAL_PAGE_SCRIPTS = "tools/portal/src/pages/"
+
+
 def is_scope_page(rel: str) -> bool:
     """A page whose load sites decide the portal's runtime data (the HTML
-    ``check_portal_asset_shipping.scan_files`` reads): not scanned itself,
-    but an edit to it can move the scope, so the hooks fire on it."""
+    ``check_portal_asset_shipping.scan_files`` reads), or one of the scripts
+    a page loads from ``tools/portal/src/pages/`` (its inline code before
+    #4984): not scanned itself, but an edit to it can move the scope, so the
+    hooks fire on it."""
+    if rel.startswith(PORTAL_PAGE_SCRIPTS) and rel.endswith(".js"):
+        return True
     if not rel.endswith(PORTAL_PAGE_SUFFIXES):
         return False
     return rel.startswith(("docs/assets/", "docs/interactive/"))
@@ -1068,6 +1077,8 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
     among them), appending to *unknown* every load site whose URL cannot be
     told and that lint has not registered as not an asset.
 
+    The pages' own scripts (``tools/portal/src/pages``, :mod:`_lib_portal_pages`)
+    count as the pages: they are what used to be inline in them (#4984).
     The sources are the bundle inputs only: a source no entry imports never
     ships, and its loads never run. The pages are the HTML files that lint
     reads (``scan_files``: ``docs/assets/**.html``, ``docs/interactive/**.html``)
@@ -1077,6 +1088,13 @@ def _loaded_data_files(sources: list[Path], unknown: list[str]) -> set[Path]:
     assets = REPO_ROOT / PORTAL_PAGE_DIR
     pages = [p for p in _asset_shipping.scan_files(REPO_ROOT)
              if p.suffix.lower() in PORTAL_PAGE_SUFFIXES]
+    # The pages' own scripts (#4984): what was inline in them, so their loads
+    # (the Hub's and jsx-loader's fetch('flows.json')) resolve against the
+    # page that loads them.
+    try:
+        pages += sorted({s for p in pages for s in _lib_portal_pages.page_scripts(p, REPO_ROOT)})
+    except _lib_portal_pages.PortalPagesError as e:
+        raise PortalParseUnavailable(str(e)) from e
     page_set = set(pages)
     for path in sorted(page_set | {s for s in sources if s.is_relative_to(REPO_ROOT)}):
         rel = path.relative_to(REPO_ROOT).as_posix()

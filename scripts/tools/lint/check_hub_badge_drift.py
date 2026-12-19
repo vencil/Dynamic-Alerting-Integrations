@@ -24,8 +24,13 @@ What it does NOT flag
 - Counts in comments or in unrelated strings and elements.
 - The literal `{N}` placeholder.
 
-Exemption: `<!-- hub-badge-drift: ignore -->` within the 3 lines above the
-flagged line.
+Where: the Hub's markup, and for (1)–(2) the page scripts it loads
+(`tools/portal/src/pages/hub-*.js`, read off its `<script src>` tags by
+`_lib_portal_pages`): the i18n values live there since its code stopped
+being inline (#4984).
+
+Exemption: `<!-- hub-badge-drift: ignore -->` (in a page script:
+`// hub-badge-drift: ignore`) within the 3 lines above the flagged line.
 
 Usage
 -----
@@ -47,6 +52,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_portal_pages import page_scripts  # noqa: E402  (#4984)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 HUB_HTML = REPO_ROOT / "docs" / "interactive" / "index.html"
@@ -78,13 +84,15 @@ _RE_DIGIT = re.compile(r"\d")
 _RE_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 _IGNORE_MARKER = "<!-- hub-badge-drift: ignore -->"
+_IGNORE_MARKER_JS = "// hub-badge-drift: ignore"
 _IGNORE_LOOKBACK_LINES = 3
 
 
 def _line_is_ignored(lines: list[str], idx: int) -> bool:
     """True if any of the previous N lines carry the ignore marker."""
     start = max(0, idx - _IGNORE_LOOKBACK_LINES)
-    return any(_IGNORE_MARKER in lines[i] for i in range(start, idx))
+    return any(_IGNORE_MARKER in lines[i] or _IGNORE_MARKER_JS in lines[i]
+               for i in range(start, idx))
 
 
 def _display_path(path: Path) -> str:
@@ -100,18 +108,11 @@ def _display_path(path: Path) -> str:
         return str(path)
 
 
-def scan_hub(path: Path = HUB_HTML) -> list[str]:
-    """Return list of violation messages (empty if clean)."""
-    if not path.exists():
-        return [f"ERROR: {path} not found"]
-
-    text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
-    violations: list[str] = []
+def _scan_lines(path: Path, violations: list[str]) -> None:
+    """The line patterns (1)–(2), over one file: the page or a script of it."""
+    lines = path.read_text(encoding="utf-8").splitlines()
     display = _display_path(path)
-
     for i, line in enumerate(lines):
-        line_no = i + 1
         if _line_is_ignored(lines, i):
             continue
 
@@ -122,10 +123,29 @@ def scan_hub(path: Path = HUB_HTML) -> list[str]:
         ):
             if rx.search(line):
                 violations.append(
-                    f"{display}:{line_no} hardcoded "
+                    f"{display}:{i + 1} hardcoded "
                     f"count in {label} — use {{N}} placeholder; counts "
                     f"are populated by renderTools() at fetch-time."
                 )
+
+
+def scan_hub(path: Path = HUB_HTML, scripts: list[Path] | None = None) -> list[str]:
+    """Return list of violation messages (empty if clean).
+
+    *scripts*: the page scripts to read with the page; by default the ones
+    the real Hub loads (a synthetic page elsewhere loads none).
+    """
+    if not path.exists():
+        return [f"ERROR: {path} not found"]
+    if scripts is None:
+        scripts = page_scripts(path) if path.resolve() == HUB_HTML.resolve() else []
+
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    violations: list[str] = []
+    display = _display_path(path)
+    for f in [path, *scripts]:
+        _scan_lines(f, violations)
 
     # Element scan over the whole text: hero-desc's prose sits on the lines
     # after its opening tag. Comments are blanked (same length) so a
