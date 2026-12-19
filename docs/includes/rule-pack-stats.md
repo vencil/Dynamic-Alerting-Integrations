@@ -3,20 +3,20 @@
 
 | 規則包 | Exporter | Recording | Alert |
 |--------|----------|-----------|-------|
-| clickhouse | built-in /metrics | 12 | 9 |
-| db2 | query-exporter | 17 | 13 |
-| elasticsearch | elasticsearch_exporter | 14 | 12 |
-| jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
-| kafka | kafka_exporter | 8 | 6 |
-| kubernetes | cAdvisor + kube-state-metrics | 37 | 17 |
-| liveness | threshold-exporter 心跳 | 1 | 7 |
-| mariadb | mysqld_exporter (Percona) | 11 | 18 |
-| mongodb | mongodb_exporter | 10 | 11 |
-| nginx | nginx-prometheus-exporter | 9 | 7 |
-| operational | threshold-exporter 運營模式 | 0 | 4 |
-| oracle | query-exporter | 15 | 13 |
-| platform | threshold-exporter 自監控 | 1 | 68 |
+| mariadb | mysqld_exporter | 11 | 18 |
 | postgresql | postgres_exporter | 8 | 8 |
-| rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 16 | 14 |
+| mongodb | mongodb_exporter | 10 | 11 |
+| elasticsearch | elasticsearch_exporter | 14 | 12 |
+| oracle | query-exporter | 15 | 13 |
+| db2 | query-exporter | 17 | 13 |
+| clickhouse | built-in /metrics | 12 | 9 |
+| kafka | kafka_exporter | 8 | 6 |
+| rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
+| jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
+| nginx | nginx-prometheus-exporter | 9 | 7 |
+| kubernetes | cAdvisor + kube-state-metrics | 37 | 17 |
+| liveness | threshold-exporter | 1 | 7 |
+| operational | threshold-exporter | 0 | 4 |
+| platform | threshold-exporter | 1 | 68 |
 | **合計** | | **184** | **226** |

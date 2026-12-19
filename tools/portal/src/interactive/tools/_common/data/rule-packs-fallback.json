@@ -300,7 +300,7 @@
   },
   "rulePacks": {
     "mariadb": {
-      "label": "MariaDB/MySQL",
+      "label": "MariaDB / MySQL",
       "category": "database",
       "exporter": "mysqld_exporter",
       "configMap": "prometheus-rules-mariadb",
@@ -468,7 +468,7 @@
       }
     },
     "oracle": {
-      "label": "Oracle",
+      "label": "Oracle Database",
       "category": "database",
       "exporter": "query-exporter",
       "configMap": "prometheus-rules-oracle",
@@ -508,7 +508,7 @@
       }
     },
     "db2": {
-      "label": "DB2",
+      "label": "IBM DB2",
       "category": "database",
       "exporter": "query-exporter",
       "configMap": "prometheus-rules-db2",
@@ -580,7 +580,7 @@
       }
     },
     "kafka": {
-      "label": "Kafka",
+      "label": "Apache Kafka",
       "category": "messaging",
       "exporter": "kafka_exporter",
       "configMap": "prometheus-rules-kafka",
@@ -752,7 +752,7 @@
       "dependencies": null
     },
     "platform": {
-      "label": "Platform",
+      "label": "Platform Self-Monitoring",
       "category": "infrastructure",
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",

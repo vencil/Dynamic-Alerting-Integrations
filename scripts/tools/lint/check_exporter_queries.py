@@ -95,7 +95,7 @@ def bindings() -> list[tuple[str, Path, Path]]:
     for name, meta in sorted((doc.get("packs") or {}).items()):
         q = (meta or {}).get("queries")
         if q:
-            out.append((name, _REPO / meta["rule_pack_file"], _REPO / q))
+            out.append((name, _REPO / _registry_lib.pack_rule_file(name), _REPO / q))
     return out
 
 
