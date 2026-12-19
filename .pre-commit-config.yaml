@@ -2415,6 +2415,20 @@ repos:
         # the dead auto-commit step was removed). This hook makes a future
         # instance of the same mistake fail loudly instead of silently.
 
+      - id: ci-lock-check
+        name: "requirements/ci-constraints.txt is the uv compile of requirements/ci.in (#5011)"
+        # `make ci-lock-check` recompiles the lock into a temp copy and diffs it,
+        # so a hand edit, a changed ci.in without `make ci-lock`, or a lock
+        # written by another uv version all fail. Needs PyPI (uv resolves
+        # against the index). The uv version is the one ci.in pins, so the
+        # hook and `make ci-lock` write the same lock
+        # (test_precommit_hook_dependency_pins_match_ci_constraints).
+        entry: make ci-lock-check
+        language: python
+        additional_dependencies: ['uv==0.11.32']
+        pass_filenames: false
+        files: ^(requirements/(ci\.in|ci-constraints\.txt)|\.python-version|Makefile)$
+
       - id: unpinned-deps-check
         name: "Block unpinned pip/go/npm dependency installs in CI/build (#1158)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_unpinned_deps.py --ci

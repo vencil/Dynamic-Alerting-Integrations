@@ -1,0 +1,104 @@
+# CI / test Python dependencies — the SOURCE of requirements/ci-constraints.txt
+# (#1158 root-solve, #5011 compiled lock).
+#
+# HOW THIS IS USED
+#   This file lists the packages CI names, each pinned `==` on purpose.
+#   requirements/ci-constraints.txt is NOT hand-written: `make ci-lock`
+#   compiles it from this file with uv (`uv pip compile`, Python and platform
+#   from .python-version / linux), so it holds these pins plus every package
+#   they pull in, each pinned and annotated `# via`. Every `pip install <pkgs>`
+#   step in .github/workflows/** and the devcontainer passes that lock with
+#   `-c requirements/ci-constraints.txt`: as a pip *constraints* file it
+#   installs nothing on its own, it only pins a package IF that package is
+#   being installed. So each job keeps its own readable dependency list; only
+#   the versions are centralized.
+#
+# WHY PINNED
+#   `pip install <pkg>` with no version tracks *latest* on every CI run. For
+#   behavior-affecting tools (test runner / generator / coverage / schema
+#   validation) a new release can silently drift test outcomes, rename a
+#   health check, or flip a coverage gate — the "local green, CI first-run
+#   red" version-drift class (#1158, originally surfaced by the schemathesis
+#   `filter_too_much` seed-flake). Transitive deps are pinned too (#3538:
+#   pytest-cov's `coverage` moved 7.17.0 -> 7.17.1 and turned a CI shard
+#   red); the compile pins all of them, so none floats.
+#
+#   ⛔ Renovate does NOT open those PRs, and watches neither file.
+#   `renovate.json` enables no pip manager (`enabledManagers` is
+#   custom.regex + github-actions + dockerfile + devcontainer + pyenv:
+#   images, actions and the interpreter, plus gomod for the components/**
+#   Go modules only, #5010), and none of its customManagers match
+#   `requirements/**`. Whether to hand this lock to Renovate's pip-compile
+#   manager is a later decision (#5011); tests/ops/test_renovate_config.py
+#   pins the manager set (ENABLED_MANAGERS).
+#
+# UPGRADE
+#   A direct dep: change its line HERE, then `make ci-lock`, in its own PR
+#   (the new version lands in every CI lane that installs it). A transitive
+#   dep: `make ci-lock UPGRADE=<name>`. Never edit ci-constraints.txt by hand.
+#   The `ci-lock-check` pre-commit hook (Lint) recompiles and fails on any
+#   difference; tests/shared/test_ci_constraints_lock.py fails offline on a
+#   lock pin that disagrees with this file or that the compile did not write.
+#   A new unpinned `pip install` is blocked by the `check_unpinned_deps` gate
+#   (scripts/tools/lint/).
+#   The compile keeps every pin already in the lock that still satisfies this
+#   file, so adding a line here moves nothing else. The flip side: a
+#   transitive pin hand-moved to another version that still satisfies this
+#   file is kept too, and neither check sees it. To HOLD a transitive dep at
+#   a version, pin it here with a comment saying why (as coverage above).
+#
+# Versions below = the latest at pin time = what unpinned installs were
+# already pulling, so pinning was behavior-preserving.
+
+# --- test runner + plugins (drift = flaky / false CI) --------------------
+pytest==9.1.1
+pytest-cov==7.1.0
+# coverage: pytest-cov's dependency (it asks coverage[toml]>=7.10.6). Held at
+# 7.17.0 because 7.17.1 makes a subprocess-measured child that dies of an
+# unhandled Ctrl-C exit 1 instead of by SIGINT (#3538).
+coverage==7.17.0
+pytest-timeout==2.4.0
+pytest-xdist==3.8.0
+pytest-benchmark==5.2.3
+
+# --- property-based generation (same family as the schemathesis flake) ---
+# hypothesis is also pinned in tests/contract/requirements.txt for the
+# contract-fuzz job; keep the two in lockstep when bumping (#1158).
+hypothesis==6.156.9
+
+# --- parsers / validators (behavior-affecting on major bumps) ------------
+jsonschema==4.26.0
+# check-jsonschema vendors the GitLab CI schema that #1347's generated-pipeline
+# gate validates against; an upstream schema refresh arrives as a version bump,
+# so pin it like any other behavior-affecting validator.
+check-jsonschema==0.37.4
+# query-exporter (#3833): the rule packs whose registry entry names a `queries:`
+# file get their raw metrics from albertodonato/query-exporter running it.
+# check_exporter_queries.py derives the served names with this package's own code
+# (pre-commit hook, same pin), and CI's Lint Rule Packs runs the image of the SAME
+# version (adonato/query-exporter:<this version>, read from this line) against
+# gvenzl/oracle-free. Bump the two together by bumping this line.
+query-exporter==5.2.3
+pathspec==1.1.1
+pyyaml==6.0.3
+# Python-Markdown: tests/lint/test_mkdocs_gfm_slugify.py renders headings with
+# the mkdocs hook's toc settings (#1375). Same version mkdocs pulls in.
+markdown==3.10.3
+# vulture: tests/ops/test_datools_deadcode_ratchet.py lists what it reports
+# unused in the da-tools shipped set; another version may report a different
+# set, so the test refuses any version but this one. Bump with a re-taken
+# tests/ops/datools_deadcode_allowlist.txt in the same PR.
+vulture==2.16
+
+# --- hook + docs toolchain (drift breaks lint / strict docs build) -------
+pre-commit==4.6.0
+mkdocs-material==9.7.7
+mkdocs-static-i18n==1.3.1
+pymdown-extensions==11.0.1
+
+# --- lock tooling (#5011) --------------------------------------------------
+# uv compiles this file into ci-constraints.txt (`make ci-lock`) and the
+# `ci-lock-check` pre-commit hook installs this version to recompile it; another
+# uv version may write a different lock, so the hook and `make ci-lock` agree
+# only on this one.
+uv==0.11.32
