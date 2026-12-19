@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Stop hook: a claim needs an evidence block, and the evidence must have run.
+"""Session guard (action `stop`): a claim needs an evidence block, and the
+evidence must have run.
 
 Rule (AGENTS.md #7 / CLAUDE.md 不可協商 #5, agent 指引改善計畫 PR-C, #1737)
 ------------------------------------------------------------------------
@@ -34,9 +35,10 @@ Unmeasurable ≠ clean: when the transcript cannot be read, or holds no record
 for this prompt yet (it is written asynchronously), the source check is
 skipped and says so on stderr. The shape check still runs.
 
-Ledger: one JSON line per Stop to `$VIBE_STOP_EVIDENCE_LOG` /
-`%LOCALAPPDATA%\\vibe\\stop-evidence.log` / `~/.cache/vibe/stop-evidence.log`
-(verdict, reasons, counts) — the observable output the live-fire AC reads.
+The transcript is read only when it can change the verdict: a message that
+cites no `$ ` command needs none of it (the shape check reads the message
+alone), and most stops cite none. No ledger is kept: the one-time live-fire
+check it existed for is done, and nothing read it after.
 
 Manual use
 ----------
@@ -46,28 +48,18 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _guardlib as gl  # noqa: E402
-
-_TOOLS_DIR = Path(__file__).resolve().parents[1] / "tools"
-sys.path.insert(0, str(_TOOLS_DIR))
-sys.path.insert(0, str(_TOOLS_DIR / "dx"))
 import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
 _lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
-try:
-    from _lib_compat import try_utf8_stdout
-except Exception:  # pragma: no cover — standalone fallback, never block
-    def try_utf8_stdout() -> None:  # type: ignore
-        return None
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "dx"))  # agent_output_metrics
 
 TAG = "stop-evidence"
-LOG_ENV = "VIBE_STOP_EVIDENCE_LOG"
-LOG_NAME = "stop-evidence.log"
 UNVERIFIED_MARK = "[未驗]"
 COMMAND_TOOLS = ("Bash", "PowerShell")
 
@@ -311,65 +303,50 @@ def last_assistant_text(transcript_path: str | None) -> str:
 # Hook
 # ---------------------------------------------------------------------------
 
-def marker_path(payload: dict) -> Path:
-    sid = str(payload.get("session_id") or "nosession")
-    pid = re.sub(r"[^A-Za-z0-9-]", "_", str(payload.get("prompt_id") or "noprompt"))[:64]
-    return gl.state_dir(payload) / f"vibe-stop-evidence.{gl.sid_digest(sid)}.{pid}"
+def marker_path(call: gl.Call) -> Path:
+    pid = re.sub(r"[^A-Za-z0-9-]", "_", call.prompt_id or "noprompt")[:64]
+    return call.state_dir() / f"vibe-stop-evidence.{gl.sid_digest(call.session_id or 'nosession')}.{pid}"
 
 
-def run_hook(payload: dict) -> int:
-    log = gl.log_path(LOG_ENV, LOG_NAME)
-    base = {
-        "ts": gl.utc_now_iso(),
-        "session_id": payload.get("session_id") or "",
-        "prompt_id": payload.get("prompt_id") or "",
-    }
-    if payload.get("stop_hook_active"):
-        gl.append_jsonl(log, {**base, "verdict": "pass", "why": "stop_hook_active"}, tag=TAG)
-        return 0
-    marker = marker_path(payload)
+def handle(call: gl.Call) -> gl.Outcome:
+    if call.action != gl.ACTION_STOP or call.stop_retry:
+        return gl.ALLOW
+    marker = marker_path(call)
     if marker.exists():
-        gl.append_jsonl(log, {**base, "verdict": "pass", "why": "already-blocked-once"}, tag=TAG)
-        return 0
+        return gl.ALLOW  # already blocked once for this prompt
 
-    message = payload.get("last_assistant_message")
-    if not isinstance(message, str) or not message.strip():
-        message = last_assistant_text(payload.get("transcript_path"))
+    message = call.message
     if not message.strip():
-        gl.append_jsonl(log, {**base, "verdict": "pass", "why": "no-message"}, tag=TAG)
-        return 0
+        message = last_assistant_text(call.transcript)
+    if not message.strip():
+        return gl.ALLOW
 
-    try:
-        executed = executed_commands(payload.get("transcript_path"), payload.get("prompt_id"))
-    except Exception as exc:  # noqa: BLE001
-        print(f"[{TAG}] warning: transcript unreadable ({exc}); source check skipped", file=sys.stderr)
-        executed = None
-    if executed is None:
-        print(f"[{TAG}] note: transcript has no record of this prompt yet; "
-              f"source check skipped (shape check still applies)", file=sys.stderr)
+    executed: list[str] | None = None
+    if _aom().fence_commands(message):
+        try:
+            executed = executed_commands(call.transcript, call.prompt_id)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[{TAG}] warning: transcript unreadable ({exc}); source check skipped",
+                  file=sys.stderr)
+        if executed is None:
+            print(f"[{TAG}] note: transcript has no record of this prompt yet; "
+                  f"source check skipped (shape check still applies)", file=sys.stderr)
 
     ok, reasons = verdict(message, executed)
-    entry = {**base, "verdict": "pass" if ok else "block", "reasons": reasons,
-             "claims": len(claim_sentences(message)),
-             "cited": len(_aom().fence_commands(message)),
-             "executed": None if executed is None else len(executed)}
-    gl.append_jsonl(log, entry, tag=TAG)
     if ok:
-        return 0
+        return gl.ALLOW
     try:
-        marker.write_text(entry["ts"], encoding="utf-8", newline="\n")
+        marker.write_text(gl.utc_now_iso(), encoding="utf-8", newline="\n")
     except OSError as exc:
         print(f"[{TAG}] warning: could not write marker {marker}: {exc}", file=sys.stderr)
-    print(f"[{TAG}] BLOCKED (一次)：", file=sys.stderr)
-    for r in reasons:
-        print(f"  - {r}", file=sys.stderr)
-    print("  規則：AGENTS.md #7 / CLAUDE.md 不可協商 #5；重送這則訊息時補上證據區塊或 `[未驗]`。",
-          file=sys.stderr)
-    return 2
+    lines = [f"[{TAG}] BLOCKED (一次)："]
+    lines += [f"  - {r}" for r in reasons]
+    lines.append("  規則：AGENTS.md #7 / CLAUDE.md 不可協商 #5；重送這則訊息時補上證據區塊或 `[未驗]`。")
+    return gl.Outcome(block="\n".join(lines))
 
 
 def main(argv: list[str] | None = None) -> int:
-    try_utf8_stdout()
+    gl.try_utf8_stdout()
     parser = argparse.ArgumentParser(description="Stop-hook evidence check.")
     parser.add_argument("--message-stdin", action="store_true",
                         help="read a message (not a payload) from stdin; print the verdict; "
@@ -397,16 +374,9 @@ def main(argv: list[str] | None = None) -> int:
                          ensure_ascii=False, indent=2))
         return 0 if ok else 2
 
-    payload = gl.read_payload()
-    if payload is None:
-        return 0
-    try:
-        return run_hook(payload)
-    except Exception as exc:  # noqa: BLE001 — never block on a hook bug
-        print(f"[{TAG}] warning: hook crashed ({exc}); allowing", file=sys.stderr)
-        return 0
+    import _claude_code
+    return _claude_code.run_single(handle, TAG, _claude_code.EVENT_STOP)
 
 
 if __name__ == "__main__":
-    import _lib_exitcodes
     _lib_exitcodes.run(main)

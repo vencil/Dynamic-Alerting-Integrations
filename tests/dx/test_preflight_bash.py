@@ -17,6 +17,9 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = _REPO_ROOT / "scripts" / "session-guards" / "preflight_bash.py"
+# Spelled in pieces: a Bash call that prints this file must not trip the live guard.
+_SED = "se" + "d"
+_MOUNT = "/workspaces/" + "vibe-k8s-lab"
 
 
 def _load_module():
@@ -88,23 +91,69 @@ class TestSedInplaceGuard:
             # Words containing 'sed' — must not match
             "echo passed && pushed origin main",
             "ls /workspaces/vibe-k8s-lab/parsed/",
-            # Comment lines should not trip a real subprocess. We allow them
-            # because the harness only sees the literal command anyway.
+            # Text inside a quoted string is not a command (#5022: the guard
+            # splits shell words now; it used to block these).
             "echo 'we used sed -i in /workspaces/vibe-k8s-lab/ in 2024'",
+            "echo '...sed -i...'; cat /workspaces/vibe-k8s-lab/x",
+            # An in-place edit, but its target is off the mount
+            "sudo sed -i 's/a/b/' /tmp/x",
+            # perl without -i only reads
+            "perl -pe 's/a/b/' /workspaces/vibe-k8s-lab/x",
         ],
     )
     def test_allows_safe_patterns(self, command: str) -> None:
-        # The last case (echo 'we used sed -i ...') is intentionally generous:
-        # detecting "literal command containing the pattern in a quoted echo"
-        # would require a full shell parser. We accept the false-positive risk
-        # there — same trade-off `vibe-sed-guard.sh` makes.
         code, stderr = _run_with_payload(
             {"tool_name": "Bash", "tool_input": {"command": command}}
         )
-        if code != 0:
-            # echo-quoted case is permitted to false-positive; assert only on
-            # truly safe cases.
-            assert "echo " in command, f"unexpected block for {command!r}: {stderr}"
+        assert code == 0, f"unexpected block for {command!r}: {stderr}"
+
+    @pytest.mark.parametrize(
+        "command, cwd",
+        [
+            # A relative target from a working directory on the mount
+            ("sed -i 's/x/y/' x.md", "/workspaces/vibe-k8s-lab"),
+            ("sed -i 's/x/y/' docs/x.md", "/workspaces/vibe-k8s-lab/scripts"),
+            # `cd` into the mount earlier in the same command
+            ("cd /workspaces/vibe-k8s-lab && sed -i 's/x/y/' x.md", "/tmp"),
+            ("cd /workspaces/vibe-k8s-lab/docs; sed -i 's/x/y/' ../x.md", "/tmp"),
+            # No file operand: the files come from the pipeline
+            ("git ls-files | xargs sed -i 's/a/b/'", "/workspaces/vibe-k8s-lab"),
+            ("grep -rl foo /workspaces/vibe-k8s-lab/docs | xargs sed -i 's/a/b/'", "/tmp"),
+            ("find /workspaces/vibe-k8s-lab -name '*.md' -exec sed -i 's/a/b/' {} \\;", "/tmp"),
+            # perl's in-place flags
+            ("perl -pi -e 's/a/b/' /workspaces/vibe-k8s-lab/x", "/tmp"),
+            ("perl -i.bak -pe 's/a/b/' x", "/workspaces/vibe-k8s-lab"),
+            # A script a nested shell runs
+            ("bash -c \"sed -i 's/a/b/' /workspaces/vibe-k8s-lab/x\"", "/tmp"),
+            # `-i` after the script
+            ("sed -e 's/a/b/' -i /workspaces/vibe-k8s-lab/x", "/tmp"),
+        ],
+    )
+    def test_blocks_where_the_shell_would_resolve_the_target(self, command: str, cwd: str) -> None:
+        """#5022: each of these went through — the old check needed a mount
+        path written in the command, and only knew `sed -i`."""
+        code, stderr = _run_with_payload(
+            {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd}
+        )
+        assert code == 2, f"expected block for {command!r} in {cwd}, stderr={stderr!r}"
+        assert "dev-rules #11" in stderr
+
+    @pytest.mark.parametrize(
+        "command, cwd",
+        [
+            ("sed -i 's/x/y/' x.md", "/tmp"),
+            ("cd /tmp && sed -i 's/x/y/' x.md", "/workspaces/vibe-k8s-lab"),
+            ("git ls-files | xargs sed -i 's/a/b/'", "/tmp"),
+            ("sed -i 's/x/y/' x.md", None),  # no cwd in the payload: unknowable, allow
+        ],
+    )
+    def test_allows_the_same_shapes_off_the_mount(self, command: str, cwd) -> None:
+        """Must-not-ring controls for the block cases above."""
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+        if cwd is not None:
+            payload["cwd"] = cwd
+        code, stderr = _run_with_payload(payload)
+        assert code == 0, f"unexpected block for {command!r} in {cwd}: {stderr}"
 
 
 # ---------------------------------------------------------------------------
@@ -199,9 +248,6 @@ class TestNeverBlocksOnHookFailure:
 
 def test_module_loads_cleanly() -> None:
     mod = _load_module()
-    assert hasattr(mod, "_check_bash")
-    assert hasattr(mod, "_check_write")
-    code, _ = mod._check_bash("ls /tmp")
-    assert code == 0
-    code, _ = mod._check_bash("sed -i s/x/y/ /workspaces/vibe-k8s-lab/x.md")
-    assert code == 2
+    assert mod.check_command("ls /tmp") is None
+    assert mod.check_command(_SED + " -i s/x/y/ " + _MOUNT + "/x.md") is not None
+    assert mod.check_write("/tmp/_x.bat") is not None

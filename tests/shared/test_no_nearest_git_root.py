@@ -63,18 +63,18 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("scripts/ops/fuse_plumbing_commit.py", TOPLEVEL):
         "commits in the work tree the caller is in; the FUSE escape hatch "
         "runs from wherever the stuck checkout is",
+    ("scripts/ops/vscode_git_toggle.py", WALK):
+        "toggles VS Code's git integration for the opened workspace",
     # ── Claude Code session guards: the project the session opened ──
     ("scripts/session-guards/paths_map.py", WALK):
         "maps paths in the session's project (CLAUDE_PROJECT_DIR / cwd), "
         "which is what a hook is asked about",
     ("scripts/session-guards/session-init.py", WALK):
         "walks up from its own file (cwd only as a fallback) to the checkout "
-        "it is installed in, whose .git/hooks it heals. It cannot use the "
+        "it is installed in, whose .git/hooks it installs into. It cannot use the "
         "helper: it runs under the hook protocol, where exit 2 BLOCKS the "
         "tool call, and the helper refuses with SystemExit(2). It runs no "
         "git ls-files / git log over the tree",
-    ("scripts/session-guards/vscode_git_toggle.py", WALK):
-        "toggles VS Code's git integration for the opened workspace",
     # ── a customer's repository ──
     ("scripts/tools/dx/migrate_conf_d.py", TOPLEVEL):
         "asks which repository the CUSTOMER's conf.d sits in, to plan git mv",

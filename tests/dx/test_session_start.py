@@ -364,6 +364,36 @@ def test_a_linked_worktree_no_ops_and_reinstalls_the_commit_hook(tmp_path, commi
     assert _result(marker) == ["RESULT=ok"]
 
 
+@pytest.mark.parametrize("where", ["main", "linked-worktree"])
+@pytest.mark.parametrize("marker_text", [None, "RESULT=ok\n"])
+def test_the_commit_msg_hook_is_installed_on_every_run(tmp_path, where, marker_text):
+    """#5022: in a cloud session this script is the only installer of git
+    hooks (session-init.py skips them there), so a session that ran it by hand
+    (#1719) must leave with commit-msg too — on the no-op path as well, and in
+    a linked worktree, whose hooks are the common dir's."""
+    repo = _repo(tmp_path)
+    src = _REPO_ROOT / "scripts" / "hooks" / "commit-msg"
+    (repo / "scripts" / "hooks").mkdir(parents=True)
+    shutil.copy2(src, repo / "scripts" / "hooks" / "commit-msg")
+    tree = repo
+    if where == "linked-worktree":
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)  # subprocess-timeout: ignore
+        subprocess.run(["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", "-c", "user.name=t",  # subprocess-timeout: ignore
+                        "-c", "user.email=t@e", "commit", "-q", "-m", "hook"], check=True)
+        tree = tmp_path / "wt"
+        subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", str(tree)],  # subprocess-timeout: ignore
+                       check=True)
+    installed = repo / ".git" / "hooks" / "commit-msg"
+    assert not installed.exists()
+
+    r, marker, _ = _run(tmp_path, tree, marker_text)
+
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert installed.read_bytes() == src.read_bytes()
+    assert os.access(installed, os.X_OK)
+    assert _result(marker) == ["RESULT=ok"]
+
+
 @pytest.mark.parametrize("commit_hook", ["0644", "absent"])
 def test_a_no_op_reinstalls_a_commit_hook_git_would_not_run(tmp_path, commit_hook):
     """#2790: a commit hook that exists may still not run (0644), and none at

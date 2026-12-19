@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (matcher `Skill`): one JSON line per skill invocation.
+"""Session guard (action `skill`): one JSON line per skill invocation.
 
 Why
 ---
@@ -8,15 +8,17 @@ triggers, and until now "zero" was unmeasurable — nothing recorded whether a
 skill was ever invoked. This ledger is the local measurement. It is written
 by the harness, not by the model, so a skill listed here was really loaded.
 
-Payload contract this relies on (the `Skill` matcher is not named in the hook
-docs' examples; the wiring is pinned by `check_session_guard_liveness.py`):
-`tool_name == "Skill"`, `tool_input.skill`, plus `session_id` / `prompt_id`.
+What it reads from a call: the skill name, plus session / prompt ids. The
+Claude Code side of it (`tool_name == "Skill"`, `tool_input.skill`) is in
+`_claude_code.py`; the wiring is pinned by `check_session_guard_liveness.py`.
 
 Ledger
 ------
 Path: `$VIBE_SKILL_USAGE_LOG` / `%LOCALAPPDATA%\\vibe\\skill-usage.log` /
 `$XDG_CACHE_HOME/vibe/skill-usage.log` / `~/.cache/vibe/skill-usage.log`
-(same resolver policy as session-init.py; `/dev/null` or `NUL` disables).
+(`_guardlib.resolve_log_path`; `/dev/null` or `NUL` disables). Past
+`_guardlib.LOG_MAX_BYTES` it rotates to `skill-usage.log.1`, and `--stats`
+reads both, so a quarter of history survives the cap.
 Fields: ts / session_id / prompt_id / skill / cwd / repo_root / pid. The
 skill's `args` are deliberately NOT recorded: the ledger exists to count
 triggers, and args are free-form user text with no place in a durable log.
@@ -40,60 +42,40 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _guardlib as gl  # noqa: E402
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
 _lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
-try:
-    from _lib_compat import try_utf8_stdout
-except Exception:  # pragma: no cover — standalone fallback, never block
-    def try_utf8_stdout() -> None:  # type: ignore
-        return None
 
 TAG = "skill-usage"
 LOG_ENV = "VIBE_SKILL_USAGE_LOG"
 LOG_NAME = "skill-usage.log"
 
 
-def record_from_payload(payload: dict, *, env: dict, pid: int) -> dict | None:
-    """The ledger line for one payload, or None when it is not a Skill call."""
-    if payload.get("tool_name") != "Skill":
-        return None
-    tool_input = payload.get("tool_input") or {}
-    if not isinstance(tool_input, dict):
-        tool_input = {}
-    skill = tool_input.get("skill")
-    if not isinstance(skill, str) or not skill:
+def record(call: gl.Call, *, pid: int) -> dict | None:
+    """The ledger line for one call, or None when it is not a skill load."""
+    if call.action != gl.ACTION_SKILL or not call.skill:
         return None
     return {
         "ts": gl.utc_now_iso(),
-        "session_id": payload.get("session_id") or "",
-        "prompt_id": payload.get("prompt_id") or "",
-        "skill": skill,
-        "cwd": payload.get("cwd") or "",
-        "repo_root": env.get("CLAUDE_PROJECT_DIR") or "",
+        "session_id": call.session_id,
+        "prompt_id": call.prompt_id,
+        "skill": call.skill,
+        "cwd": call.cwd or "",
+        "repo_root": call.project_dir,
         "pid": pid,
     }
 
 
 def read_ledger(path: Path) -> list[dict]:
-    """Every parsable line; malformed lines are skipped, not fatal."""
-    rows: list[dict] = []
-    try:
-        with path.open(encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    row = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(row, dict) and isinstance(row.get("skill"), str):
-                    rows.append(row)
-    except OSError:
-        return []
-    return rows
+    """Every parsable line with a skill name, the rotated half included (the
+    quarterly audit reads two quarters back)."""
+    return [r for r in gl.read_jsonl(path) if isinstance(r.get("skill"), str)]
+
+
+def handle(call: gl.Call) -> gl.Outcome:
+    entry = record(call, pid=os.getpid())
+    if entry is not None:
+        gl.append_jsonl(gl.log_path(LOG_ENV, LOG_NAME), entry, tag=TAG)
+    return gl.ALLOW
 
 
 def summarize(rows: list[dict], *, since: _dt.datetime | None = None) -> dict:
@@ -141,7 +123,7 @@ def _print_stats(summary: dict, *, path: Path, as_json: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    try_utf8_stdout()
+    gl.try_utf8_stdout()
     parser = argparse.ArgumentParser(description="Skill telemetry hook / ledger stats.")
     parser.add_argument("--stats", action="store_true", help="summarize the ledger and exit")
     parser.add_argument("--json", action="store_true", help="with --stats: JSON output")
@@ -149,27 +131,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="with --stats: only count records newer than N days")
     args = parser.parse_args(argv)
 
-    path = gl.log_path(LOG_ENV, LOG_NAME)
-
     if args.stats:
+        path = gl.log_path(LOG_ENV, LOG_NAME)
         since = None
         if args.since_days is not None:
             since = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(days=args.since_days)
         _print_stats(summarize(read_ledger(path), since=since), path=path, as_json=args.json)
         return 0
 
-    payload = gl.read_payload()
-    if payload is None:
-        return 0
-    try:
-        entry = record_from_payload(payload, env=dict(os.environ), pid=os.getpid())
-        if entry is not None:
-            gl.append_jsonl(path, entry, tag=TAG)
-    except Exception as exc:  # noqa: BLE001 — never block on a hook bug
-        print(f"[{TAG}] warning: hook crashed ({exc}); allowing", file=sys.stderr)
-    return 0
+    import _claude_code
+    return _claude_code.run_single(handle, TAG)
 
 
 if __name__ == "__main__":
-    import _lib_exitcodes
     _lib_exitcodes.run(main)

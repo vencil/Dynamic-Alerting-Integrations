@@ -27,7 +27,7 @@ import pytest
 SCRIPT_PATH = (
     Path(__file__).resolve().parents[2]
     / "scripts"
-    / "session-guards"
+    / "ops"
     / "git_check_lock.sh"
 )
 
@@ -351,6 +351,27 @@ class TestLockLocation:
         assert "一切正常" not in result.stdout, result.stdout
         for name in names:
             assert name in result.stdout, f"{name} not listed:\n{result.stdout}"
+
+    def test_linked_worktree_corrupt_head_is_caught(self, tmp_path):
+        """A linked tree's HEAD lives in `.git/worktrees/<name>/HEAD`; the old
+        script read `<tree>/.git/HEAD`, which in a linked tree is not a
+        directory entry at all, so a NUL-padded HEAD exited 0 (#5022)."""
+        repo = _real_repo(tmp_path)
+        linked = tmp_path / "linked"
+        _git(repo, "worktree", "add", "-q", "-b", "feat", str(linked))
+        head = Path(_git(linked, "rev-parse", "--path-format=absolute", "--git-path", "HEAD"))
+        assert head.parent != repo / ".git", "control: the linked tree has no own HEAD"
+        head.write_bytes(b"ref: refs/heads/feat\n" + b"\x00" * 60)
+        result = _run_script(linked, "--check-head")
+        assert result.returncode == 2, result.stdout + result.stderr
+
+    def test_linked_worktree_sane_head_passes(self, tmp_path):
+        """Must-not-ring control for the test above."""
+        repo = _real_repo(tmp_path)
+        linked = tmp_path / "linked"
+        _git(repo, "worktree", "add", "-q", "-b", "feat", str(linked))
+        result = _run_script(linked, "--check-head")
+        assert result.returncode == 0, result.stdout + result.stderr
 
     def test_main_tree_lists_its_locks(self, tmp_path):
         """Must-not-ring control: the main tree was already covered."""
