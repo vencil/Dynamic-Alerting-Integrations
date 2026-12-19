@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -186,7 +187,7 @@ func (w *Writer) applyBatchOp(st *stagingTree, op BatchOp, names TenantNames, at
 	if _, seen := st.changed[rel]; !seen {
 		st.order = append(st.order, rel)
 	}
-	if !containsString(st.changed[rel], op.TenantID) {
+	if !slices.Contains(st.changed[rel], op.TenantID) {
 		st.changed[rel] = append(st.changed[rel], op.TenantID)
 	}
 	return BatchOpOutcome{Notices: notices}, target
@@ -296,15 +297,6 @@ func (w *Writer) applyBatch(ctx context.Context, st *stagingTree, ops []BatchOp,
 	return outcomes, nil
 }
 
-func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-
 // WriteBatch is the direct-mode single-commit batch (#2900). See the file
 // comment. Every op is judged even after one is refused, so the caller can
 // report every refusal.
@@ -401,7 +393,7 @@ func batchCommitMessage(changed map[string][]string) string {
 	var tenants []string
 	for _, ts := range changed {
 		for _, t := range ts {
-			if !containsString(tenants, t) {
+			if !slices.Contains(tenants, t) {
 				tenants = append(tenants, t)
 			}
 		}

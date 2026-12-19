@@ -3,6 +3,7 @@ package handler
 import (
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -258,7 +259,7 @@ func applyFilters(in []TenantSummary, p *searchParams) []TenantSummary {
 		if p.kind != "" && !declaresExporter(t.ExpectedExporters, p.kind) {
 			continue
 		}
-		if p.tag != "" && !containsString(t.Tags, p.tag) {
+		if p.tag != "" && !slices.Contains(t.Tags, p.tag) {
 			continue
 		}
 		if qLower != "" && !matchesFreeText(t, qLower) {
@@ -309,15 +310,6 @@ func matchesFreeText(t TenantSummary, qLower string) bool {
 	}
 	for _, tag := range t.Tags {
 		if strings.Contains(strings.ToLower(tag), qLower) {
-			return true
-		}
-	}
-	return false
-}
-
-func containsString(haystack []string, needle string) bool {
-	for _, s := range haystack {
-		if s == needle {
 			return true
 		}
 	}

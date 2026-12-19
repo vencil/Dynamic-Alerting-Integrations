@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -24,12 +26,53 @@ func createAtomicTemp(filePath string) (*os.File, error) {
 // then a dot, the decimal random part and ".tmp".
 var atomicTempName = regexp.MustCompile(`^.+\.[0-9]+\.tmp$`)
 
+// symlinkTempName matches the names createSymlinkTemp gives:
+// <base>.<random>.lnk.tmp. It never matches a name atomicTempName does (the
+// part before ".tmp" is not all digits), so a symlink is removed only under
+// a name this package makes symlinks with.
+var symlinkTempName = regexp.MustCompile(`^.+\.[0-9]+\.lnk\.tmp$`)
+
+// createSymlinkTemp makes writeSymlinkAtomic's temp: a symlink to target in
+// filePath's own directory, named <base>.<random>.lnk.tmp, and returns its
+// name. The one place the name is built.
+func createSymlinkTemp(filePath, target string) (string, error) {
+	for range 10000 {
+		name := filepath.Join(filepath.Dir(filePath),
+			filepath.Base(filePath)+"."+strconv.FormatUint(uint64(rand.Uint32()), 10)+".lnk.tmp")
+		err := os.Symlink(target, name)
+		if err == nil {
+			return name, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("create a temp symlink beside %s: no free name", filePath)
+}
+
+// writeSymlinkAtomic makes filePath a symlink to target: a temp symlink
+// beside it renamed over it, so a reader sees the old entry or the new one,
+// never none — as writeFileAtomic does for a regular file.
+func writeSymlinkAtomic(filePath, target string) error {
+	tmpName, err := createSymlinkTemp(filePath, target)
+	if err != nil {
+		return fmt.Errorf("create temp symlink: %w", err)
+	}
+	// No-op once the rename succeeds; cleans up on every error path.
+	defer func() { _ = os.Remove(tmpName) }()
+	if err := os.Rename(tmpName, filePath); err != nil {
+		return fmt.Errorf("rename temp symlink: %w", err)
+	}
+	return nil
+}
+
 // markerTempName is atomicTempName for the publish marker's base alone.
 var markerTempName = regexp.MustCompile(`^` + regexp.QuoteMeta(publishMarkerName) + `\.[0-9]+\.tmp$`)
 
-// PruneAtomicTemps removes the temp files writeFileAtomic leaves when the
-// process is killed between creating the temp and renaming it into place:
-// writeFileAtomic removes its own with a defer, which SIGKILL / OOMKilled /
+// PruneAtomicTemps removes the temp files writeFileAtomic (and the temp
+// symlinks writeSymlinkAtomic) leaves when the process is killed between
+// creating the temp and renaming it into place: each removes its own with a
+// defer, which SIGKILL / OOMKilled /
 // a node crash skips (#1070). With conf.d on a PersistentVolumeClaim (what
 // the chart recommends for production) nothing else ever removes them — the
 // worktree is not cloned afresh at boot — so they would pile up for good.
@@ -39,7 +82,8 @@ var markerTempName = regexp.MustCompile(`^` + regexp.QuoteMeta(publishMarkerName
 //   - the serving worktree, recursively, below the repository top level:
 //     tenant files anywhere in conf.d, and the generator's split shards
 //     beside it (syncServingPaths, #4570). Only regular files whose whole
-//     name is one createAtomicTemp makes, and only those git does NOT track
+//     name is one createAtomicTemp makes, and symlinks whose whole name is
+//     one createSymlinkTemp makes, and only those git does NOT track
 //     (a committed file that merely looks like one is the repository's, and
 //     removing it would leave the tree dirty). Neither a .git entry nor a
 //     directory holding one (a submodule's or nested repository's work
@@ -94,7 +138,9 @@ func (w *Writer) pruneWorktreeTemps() error {
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || !atomicTempName.MatchString(d.Name()) {
+		ours := (d.Type().IsRegular() && atomicTempName.MatchString(d.Name())) ||
+			(d.Type()&fs.ModeSymlink != 0 && symlinkTempName.MatchString(d.Name()))
+		if !ours {
 			return nil
 		}
 		rel, err := filepath.Rel(top, p)

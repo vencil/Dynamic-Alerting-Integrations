@@ -352,6 +352,25 @@ def test_the_hook_runs_on_every_extension_the_lint_scans():
     assert len(hooks) == 1
     pattern = re.compile(hooks[0]["files"])
     assert sorted(e for e in crn.SCAN_EXTENSIONS if not pattern.search(f"a/b{e}")) == []
+    assert sorted(n for n in crn.SCAN_FILENAMES if not pattern.search(f"a/{n}")) == []
+    assert sorted(n for n in crn.SCAN_FILENAMES if not pattern.search(n)) == []
+
+
+def test_go_files_and_dockerfiles_are_scanned():
+    """#5000: the old name survived in a Go error response and in a
+    Dockerfile's OCI source label because neither was scanned."""
+    assert crn.in_exemption_scope("components/tenant-api/internal/rbac/middleware.go")
+    assert crn.in_exemption_scope("components/tenant-api/Dockerfile")
+    assert crn.in_exemption_scope("Dockerfile")
+    assert not crn.in_exemption_scope("components/x/Dockerfile.dockerignore")
+
+
+def test_a_wrong_url_in_a_dockerfile_is_found(tmp_path):
+    """#5000: a full scan reports the old URL in a Dockerfile label."""
+    df = tmp_path / "Dockerfile"
+    df.write_text('LABEL org.opencontainers.image.source="https://github.com/vencil/vibe-k8s-lab"\n',
+                  encoding="utf-8")
+    assert [n for n, _ in crn.scan_file_full(str(df))] == [1]
 
 
 def test_the_exemption_file_is_not_scanned():
