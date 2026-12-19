@@ -36,10 +36,10 @@ const REGISTRY_KEYS = new Set(
   [...read('docs/assets/tool-registry.yaml').matchAll(/^- key: ([a-z0-9-]+)$/gm)].map((m) => m[1]),
 );
 
-// jsx-loader.html's TOOL_ALIASES, as written there.
+// jsx-loader's TOOL_ALIASES, as written in its page script (#4984: not inline).
 function loaderAliases(): Record<string, string | null> {
-  const block = read('docs/assets/jsx-loader.html').match(/var TOOL_ALIASES = \{\n([\s\S]*?)\n\s*\};/);
-  expect(block, 'TOOL_ALIASES not found in jsx-loader.html').not.toBeNull();
+  const block = read('tools/portal/src/pages/loader.js').match(/var TOOL_ALIASES = \{\n([\s\S]*?)\n\s*\};/);
+  expect(block, 'TOOL_ALIASES not found in tools/portal/src/pages/loader.js').not.toBeNull();
   const out: Record<string, string | null> = {};
   for (const line of block![1].split('\n')) {
     const m = line.match(/^\s*'([a-z0-9-]+)':\s*(null|'([^']*)')/);

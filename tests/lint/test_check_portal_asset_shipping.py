@@ -726,7 +726,11 @@ class TestLiveRepoIsClean:
             "tools/portal/src/interactive/tools/template-gallery.jsx":
                 "/assets/template-data.json",
             "docs/assets/jsx-loader.html": "/assets/design-tokens.css",
-            "docs/interactive/index.html": "/assets/dist/tool-registry.json",
+            # The Hub's code is a page script since #4984: the page loads
+            # it, and it loads the registry.
+            "docs/interactive/index.html": "/assets/dist/page-hub-render.js",
+            "tools/portal/src/pages/hub-render.js": "/assets/dist/tool-registry.json",
+            "tools/portal/src/pages/loader.js": "/assets/flows.json",
         }
         for rel, url in expected.items():
             path = gate.REPO_ROOT / rel
@@ -735,6 +739,29 @@ class TestLiveRepoIsClean:
                 gate.extract_references(rel, path.read_text(encoding="utf-8"))
             }
             assert url in urls, f"{rel} no longer yields {url}: saw {sorted(urls)}"
+
+    def test_a_page_script_resolves_against_the_page_that_loads_it(self):
+        """A page script runs in the page whose <script src> loads it (#4984),
+        not in /assets/jsx-loader.html like a bundle input."""
+        assert gate.page_base("tools/portal/src/pages/hub-render.js") == "/interactive/"
+        assert gate.page_base("tools/portal/src/pages/loader.js") == "/assets/"
+        with pytest.raises(gate.DockerfileParseError, match="no host page loads"):
+            gate.page_base("tools/portal/src/pages/no-such-page.js")
+
+    def test_a_page_script_resolves_in_the_audited_repo(self, tmp_path):
+        """page_base reads the host pages of the repo it is given (audit's
+        root), not the real one: a fixture repo's page script is found there."""
+        (tmp_path / "docs" / "interactive").mkdir(parents=True)
+        (tmp_path / "docs" / "assets" / "deep").mkdir(parents=True)
+        pages = tmp_path / "tools" / "portal" / "src" / "pages"
+        pages.mkdir(parents=True)
+        (pages / "fixture.js").write_text("var x = 1;\n", encoding="utf-8")
+        (tmp_path / "docs" / "assets" / "deep" / "p.html").write_text(
+            '<script src="../../assets/dist/page-fixture.js"></script>', encoding="utf-8")
+        rel = "tools/portal/src/pages/fixture.js"
+        assert gate.page_base(rel, tmp_path) == "/assets/deep/"
+        refs = gate.extract_references(rel, "fetch('x.json')", root=tmp_path)
+        assert [u for _e, u in refs] == ["/assets/deep/x.json"]
 
     def test_precommit_files_regex_covers_every_scanned_suffix(self):
         """The hook's `files:` regex must admit every suffix the gate scans.
@@ -777,7 +804,8 @@ class TestLiveRepoIsClean:
     def test_dist_directory_reference_is_seen_and_covered(self):
         """The one live dynamic-prefix path: `'../assets/dist/' + name + '.js'`
         assigned to `script.src` must resolve to the DIRECTORY requirement."""
-        rel = "docs/assets/jsx-loader.html"
+        # jsx-loader's own script, which it loads from dist (#4984).
+        rel = "tools/portal/src/pages/loader.js"
         text = (gate.REPO_ROOT / rel).read_text(encoding="utf-8")
         urls = {u for _, u in gate.extract_references(rel, text)}
         assert "/assets/dist/" in urls

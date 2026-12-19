@@ -1314,10 +1314,13 @@ def test_the_hook_files_are_exactly_the_scan_paths(hook_id):
 
 def test_the_scope_pages_are_the_pages_asset_shipping_reads():
     """The live tree: the tracked pages is_scope_page names (and the hooks
-    fire on) are the HTML scan_files reads, and they include both loaders."""
+    fire on) are the HTML scan_files reads and the page scripts those pages
+    load (#4984), and they include both loaders."""
     tracked = set(_tracked())
-    read = {p.relative_to(REPO_ROOT).as_posix() for p in ccl._asset_shipping.scan_files(REPO_ROOT)
-            if p.suffix in ccl.PORTAL_PAGE_SUFFIXES}
+    html = [p for p in ccl._asset_shipping.scan_files(REPO_ROOT) if p.suffix in ccl.PORTAL_PAGE_SUFFIXES]
+    scripts = [s for p in html for s in ccl._lib_portal_pages.page_scripts(p, REPO_ROOT)]
+    assert scripts, "the pages load no page script"
+    read = {p.relative_to(REPO_ROOT).as_posix() for p in [*html, *scripts]}
     named = {f for f in tracked if ccl.is_scope_page(f)}
     assert named == read & tracked, sorted(named ^ (read & tracked))
     assert {"docs/assets/jsx-loader.html", "docs/interactive/index.html"} <= named

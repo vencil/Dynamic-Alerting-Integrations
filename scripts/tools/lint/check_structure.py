@@ -80,6 +80,7 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_partition_owner.py",  # #4391: the partition-owner join of the Oracle / DB2 tablespace records and its 3 alerts (ADR-040)
     "_lib_doc_yaml_inventory.py",  # #3416: the one inventory of the docs' ```yaml examples (drift / unit-sanity lints, Go loader test)
     "_lib_portal_bundle.py",  # #4402: the portal files the production bundle ships (esbuild metafile inputs; both codename lints)
+    "_lib_portal_pages.py",  # #4984: which host page loads which tools/portal/src/pages script (the lints that read page JS)
     "metric_labels.json",  # #4387: generated beside _lib_metric_sources.py (same-dir lookup; the image ships tools flat)
     "validate_all.py",
     "__init__.py",       # in case it's ever added

@@ -46,6 +46,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_portal_pages import PortalPagesError, page_text  # noqa: E402  (#4984)
 
 # Resolve project root (three levels up: scripts/tools/lint/ -> repo root)
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -400,7 +401,8 @@ def check_flow_components(tools: list, errors: list, warnings: list):
 
 
 def check_loader_flow_infrastructure(loader_html: str, errors: list):
-    """Verify jsx-loader.html still carries the guided-flow infrastructure.
+    """Verify jsx-loader.html (with the page scripts it loads) still carries
+    the guided-flow infrastructure.
 
     Ported from the retired manual-stage flow-e2e-check script. The
     render/load path (renderFlowUI / filterSteps / flow-stepper) is also
@@ -432,7 +434,8 @@ def check_loader_flow_infrastructure(loader_html: str, errors: list):
 
 
 def check_hub_flow_section(hub_html: str, errors: list):
-    """Verify Hub index.html still wires up the guided-flow section.
+    """Verify Hub index.html (with the page scripts it loads) still wires up
+    the guided-flow section.
 
     Ported from the retired manual-stage flow-e2e-check script — this was
     the Hub side's only gate (no Playwright spec covers the Hub flow
@@ -567,8 +570,14 @@ def main():
         sys.exit(EXIT_CALLER_ERROR)
 
     tools = parse_registry(str(REGISTRY_PATH))
-    hub_html = load_text(HUB_PATH) if HUB_PATH.exists() else ""
-    loader_html = load_text(LOADER_PATH) if LOADER_PATH.exists() else ""
+    # Each page with the scripts it loads: their code is no longer inline
+    # (#4984), and the names below live in it.
+    try:
+        hub_html = page_text(HUB_PATH) if HUB_PATH.exists() else ""
+        loader_html = page_text(LOADER_PATH) if LOADER_PATH.exists() else ""
+    except PortalPagesError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
 
     errors: list = []
     warnings: list = []

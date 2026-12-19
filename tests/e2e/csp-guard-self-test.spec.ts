@@ -33,16 +33,25 @@ test.describe('CSP guard self-test (#4961)', () => {
   });
 
   test('records an inline script the policy blocks, and an outside fetch', async ({ browser }, testInfo) => {
-    const strict = shippedCsp().replace(/script-src 'self' 'unsafe-inline'/, "script-src 'self'");
-    expect(strict, 'the shipped script-src changed; update this probe').not.toBe(shippedCsp());
+    // The shipped policy without 'unsafe-inline' in script-src: what it is,
+    // or is to become (#4984). The probe brings its own inline script, so it
+    // tests the guard whatever the pages carry (they carry none since #4984).
+    const strict = shippedCsp().replace(/(script-src\b[^;]*?)\s+'unsafe-inline'/, '$1');
+    expect(strict, 'no script-src in the shipped policy').toMatch(/script-src\b/);
+    expect(strict.match(/script-src\b[^;]*/)![0]).not.toContain("'unsafe-inline'");
 
     const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
     try {
       const record = await guardContext(context, strict);
       const page = await context.newPage();
       await page.goto('./');
-      expect(await page.locator('script:not([src])').count(),
-        'the Hub has no inline script left, so this probe tests nothing; pick another page').toBeGreaterThan(0);
+      await page.evaluate(() => {
+        const s = document.createElement('script');
+        s.textContent = 'window.__cspProbeRan = 1;';
+        document.head.appendChild(s);
+      });
+      expect(await page.evaluate(() => (window as { __cspProbeRan?: number }).__cspProbeRan),
+        'the inline probe ran: the policy did not block it').toBeUndefined();
       await fetchElsewhere(page);
 
       const directives = record.violations.map((v) => v.directive);

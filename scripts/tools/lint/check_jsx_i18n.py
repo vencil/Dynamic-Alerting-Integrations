@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """check_jsx_i18n.py — JSX 工具 i18n 完整性 lint
 
-掃描 jsx-loader.html 確認:
+掃描 jsx-loader.html 與它載入的 page script（`tools/portal/src/pages/loader*.js`，
+由 `_lib_portal_pages` 從它的 `<script src>` 讀出；#4984 起 loader 的程式碼
+不再 inline）確認:
   (a) window.__t 呼叫的兩參數不相同（防止 copy-paste bug）
   (b) 語言切換函式的兩分支回傳不同值
 
@@ -35,9 +37,11 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_portal_pages import page_scripts  # noqa: E402  (#4984)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 JSX_LOADER = REPO_ROOT / "docs" / "assets" / "jsx-loader.html"
+_REAL_LOADER = JSX_LOADER
 
 
 # ---------------------------------------------------------------------------
@@ -141,33 +145,51 @@ def run_checks() -> Tuple[List[Dict], Dict]:
         })
         return issues, {}
 
-    content = JSX_LOADER.read_text(encoding="utf-8")
+    # The real loader with the page scripts it loads; a loader given
+    # elsewhere (a test's) is read alone.
+    real = JSX_LOADER.resolve() == _REAL_LOADER.resolve()
+    files = [JSX_LOADER, *page_scripts(JSX_LOADER)] if real else [JSX_LOADER]
+    stats: dict = {"files": [], "t_calls": 0}
+    for path in files:
+        content = path.read_text(encoding="utf-8")
+        rel = path.relative_to(REPO_ROOT).as_posix() if path.resolve().is_relative_to(REPO_ROOT) else path.name
+        stats["files"].append(rel)
+        stats["t_calls"] += len(re.findall(r"window\.__t\(", content))
 
-    stats: dict = {}
+        # Check (a): window.__t duplicate params in the loader. (Portal
+        # .jsx scanning was removed in the TRK-242 residue cleanup — zero
+        # `window.__t(` call sites in tools/portal/src/interactive/ and the
+        # findings were invisible warnings; see module docstring 歷史 #2.)
+        for d in find_duplicate_t_params(content):
+            issues.append({
+                "severity": "error",
+                "check": "t-duplicate-param",
+                "message": (
+                    f"window.__t() 兩參數相同 '{d['zh']}' — 可能是 copy-paste bug"
+                ),
+                "file": rel,
+                "line": d["line"],
+            })
 
-    # Check (a): window.__t duplicate params in the loader. (Portal
-    # .jsx scanning was removed in the TRK-242 residue cleanup — zero
-    # `window.__t(` call sites in tools/portal/src/ and the findings
-    # were invisible warnings; see module docstring 歷史 #2.)
-    dup_t = find_duplicate_t_params(content)
-    for d in dup_t:
+        # Check (b): language toggle returns
+        for t in check_language_toggle(content):
+            issues.append({
+                "severity": "error",
+                "check": "toggle-same-value",
+                "message": t["message"],
+                "file": rel,
+                "line": t["line"],
+            })
+
+    # Nothing to read is not "nothing wrong": the loader's code moved once
+    # already (#4984), and a check over no call passes.
+    if real and stats["t_calls"] == 0:
         issues.append({
             "severity": "error",
-            "check": "t-duplicate-param",
-            "message": (
-                f"window.__t() 兩參數相同 '{d['zh']}' — 可能是 copy-paste bug"
-            ),
-            "line": d["line"],
-        })
-
-    # Check (b): language toggle returns
-    toggle_issues = check_language_toggle(content)
-    for t in toggle_issues:
-        issues.append({
-            "severity": "error",
-            "check": "toggle-same-value",
-            "message": t["message"],
-            "line": t["line"],
+            "check": "no-t-calls",
+            "message": "jsx-loader.html 與它載入的 page script 中找不到任何 window.__t( 呼叫：程式碼搬家了？",
+            "file": stats["files"][0],
+            "line": 0,
         })
 
     return issues, stats
@@ -201,7 +223,7 @@ def main():
         else:
             for issue in issues:
                 icon = "✗" if issue["severity"] == "error" else "⚠"
-                print(f"  {icon} [{issue['check']}] L{issue['line']}: "
+                print(f"  {icon} [{issue['check']}] {issue.get('file', '')}:{issue['line']}: "
                       f"{issue['message']}")
             print()
             print(f"總計: {len(errors)} 錯誤, {len(warnings)} 警告")

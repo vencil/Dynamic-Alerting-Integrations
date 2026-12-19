@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
-  PORTAL_DIR, buildEntryFiles, compare, findingsOf, mergePasses, parseAllowlist, scan,
+  PORTAL_DIR, buildEntryFiles, compare, pageEntryFiles, findingsOf, mergePasses, parseAllowlist, scan,
 } from '../scripts/dead-code-check.mjs';
 
 const exp = (file: string, name: string, kind = 'unused-export') => ({ kind, file, name });
@@ -89,6 +89,15 @@ describe('findingsOf / mergePasses', () => {
   it('what only the production pass reports is test-only', () => {
     const merged = mergePasses([exp('src/a.js', 'dead')], [exp('src/a.js', 'dead'), exp('src/a.js', 'seam')]);
     expect(merged).toEqual([exp('src/a.js', 'seam', 'test-only-export'), exp('src/a.js', 'dead')]);
+  });
+});
+
+describe('pageEntryFiles (the page scripts build.mjs copies)', () => {
+  it('is every src/pages/*.js, so knip does not call them unused files', () => {
+    const pages = pageEntryFiles();
+    expect(pages).toContain('src/pages/loader.js');
+    expect(pages).toContain('src/pages/hub-render.js');
+    expect(pages.every((p) => /^src\/pages\/[^/]+\.js$/.test(p))).toBe(true);
   });
 });
 
