@@ -520,9 +520,9 @@ func main() {
 	// RateLimit().
 	rlMw, _ := handler.RateLimit(rlCfg, stopCh)
 
-	// Route table + middleware chain live in routes.go::buildRouter (LD-6
-	// P4b §5b) so the route-manifest test can enumerate every write-method
-	// route against the org-gate manifest. Behavior-identical extraction.
+	// The middleware chain is routes.go::buildRouter and the API routes are
+	// the table in routes_table.go, so the route-manifest tests can build the
+	// same router and enumerate every route against the org-gate manifests.
 	r := buildRouter(routerDeps{
 		Deps:            deps,
 		RBAC:            rbacMgr,

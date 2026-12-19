@@ -54,7 +54,6 @@ internal/apidoc refs
 internal/apidoc region
 internal/apidoc setRequest
 internal/apidoc writeRegion
-internal/configwatcher Watcher.Override
 internal/errcode Lookup
 internal/platform ResetMetricsRegistriesForTest
 

@@ -18,9 +18,6 @@ import (
 	"github.com/vencil/tenant-api/internal/handler"
 )
 
-// patternParam is one {name} or {name:regexp} of a chi route pattern.
-var patternParam = regexp.MustCompile(`\{([^}:]+)(?::[^}]*)?\}`)
-
 // runBeforeTheirDeclarations lists the routes whose path parameters are
 // declared after other middlewares, and how many run first: the platform
 // read gate and the /audit bar, which answers an unauthorized caller one

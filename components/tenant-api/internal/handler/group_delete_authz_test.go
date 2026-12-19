@@ -12,7 +12,8 @@ package handler
 // then.
 //
 // The middleware here is mounted with PermRead purely to populate the verified
-// principal; production mounts DELETE with PermWrite (cmd/server/routes.go).
+// principal; production mounts DELETE behind the any-tenant write gate
+// (cmd/server/routes_table.go).
 // This test is about the handler's per-member gate, which is a separate,
 // finer-grained check than the route's platform-scope one.
 
