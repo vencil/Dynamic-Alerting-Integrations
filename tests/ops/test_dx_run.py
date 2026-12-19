@@ -547,3 +547,49 @@ def test_settings_are_read_without_pyyaml(tmp_path):
                           env={**os.environ, "PYTHONPATH": str(tmp_path)}, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "vibe-dev-container" in proc.stdout, proc.stdout
+
+
+@pytest.mark.parametrize("folder,want", [("/", "/"), ("/w/", "/w"), ("/w", "/w")])
+def test_workspace_root_stays_root(tmp_path, folder, want):
+    """`rstrip("/")` alone turns `/` into "" — passed to `docker exec -w` as nothing."""
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text('{"runArgs": ["--name", "a"], "workspaceFolder": "%s"}' % folder, encoding="utf-8")
+    assert mod.devcontainer_workspace(p) == want
+
+
+@pytest.mark.parametrize("env,text,call,want", [
+    # DX_WORKSPACE set: the name is still read, a missing workspaceFolder is not.
+    ({"DX_WORKSPACE": "/x"}, '{"runArgs": ["--name", "a"]}', "_container", "a"),
+    ({"DX_WORKSPACE": "/x"}, '{"runArgs": ["--name", "a"]}', "_workspace", "/x"),
+    # DX_CONTAINER set: a missing --name does not block the workspace.
+    ({"DX_CONTAINER": "c"}, '{"workspaceFolder": "/w"}', "_workspace", "/w"),
+    ({"DX_CONTAINER": "c"}, '{"workspaceFolder": "/w"}', "_container", "c"),
+])
+def test_an_override_stands_in_for_its_own_field_only(tmp_path, monkeypatch, env, text, call, want):
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(mod, "DEVCONTAINER_JSON", p)
+    for k in ("DX_CONTAINER", "DX_WORKSPACE"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert getattr(mod, call)() == want
+
+
+def test_jsonc_comments_outside_strings_are_dropped(tmp_path):
+    """Dev Container tooling reads JSONC: a comment after a value, a block
+    comment, and a `//` inside a string value must all be handled."""
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text(
+        '{\n'
+        '  // whole-line comment\n'
+        '  "runArgs": ["--name", "a"], // trailing comment\n'
+        '  /* block\n     comment */ "workspaceFolder": "/w", /* inline */\n'
+        '  "image": "https://example.invalid/x//y"\n'
+        '}\n', encoding="utf-8")
+    assert mod.devcontainer_settings(p) == ("a", "/w")
+    import check_devcontainer_dep_parity as parity  # noqa: PLC0415  (on sys.path via _load)
+    assert parity.load_devcontainer(p)["image"] == "https://example.invalid/x//y"

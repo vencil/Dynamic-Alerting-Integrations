@@ -14,9 +14,10 @@ compose files under tests/ that pin an Alpine python.
 from __future__ import annotations
 
 import re
-import subprocess
 from collections import Counter
 from pathlib import Path
+
+from _tree import repo_files
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -46,10 +47,9 @@ def alpine_minor(ref: str) -> tuple[str, str] | None:
 
 
 def _sites() -> list[tuple[str, str, str]]:
-    files = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True,
-                           encoding="utf-8", check=True, timeout=60).stdout.split()
     out = []
-    for rel in files:
+    for path in repo_files():
+        rel = path.relative_to(REPO).as_posix()
         base = rel.rsplit("/", 1)[-1]
         if base.startswith("Dockerfile"):
             rx = _FROM

@@ -203,8 +203,8 @@ overrides:
     tests: [tests/ops/test_go_lint_module_coverage.py]
     justification: 守衛斷言每份 config 的 linter 下限與 run.build-tags；自動映射選得到別的測試，選不到這一支
   - source: "**/Dockerfile*"
-    tests: [tests/ops/test_alpine_minor.py]
-    justification: 守衛從 git ls-files 收集每份 Dockerfile 的 FROM 判 Alpine minor（#5021 PR-4）；受測物是 Dockerfile 非 .py，掃描構不到
+    tests: [tests/ops/test_alpine_minor.py, tests/ops/test_nightly_scan_matrix_drift.py]
+    justification: 兩支守衛都從 Dockerfile 清單判定——Alpine minor 一致、每份 Dockerfile 都在 nightly 掃描矩陣（新增 Dockerfile 時後者必須被選到，#5021 PR-4 review）；受測物是 Dockerfile 非 .py，掃描構不到
   - source: ".agents/skills/**"
     tests: [tests/dx/test_skill_trigger_evals.py]
     justification: 受測物是 skill 目錄下的 evals/trigger.json 資料檔與 SKILL.md 的存在，非 .py 來源；測試經 REPO_ROOT 常數列目錄，掃描構不到

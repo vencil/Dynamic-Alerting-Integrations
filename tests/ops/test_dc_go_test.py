@@ -23,7 +23,10 @@ needs_bash = pytest.mark.skipif(_BASH is None, reason="needs bash")
 
 
 def _tracked_modules() -> set[str]:
-    out = subprocess.run(["git", "ls-files", "*go.mod"], cwd=REPO, capture_output=True,
+    # The same safe.directory as dc_go_test.sh: `make dc-test` runs this as root
+    # through docker exec, over a checkout another uid may own (#5021 PR-4 review).
+    out = subprocess.run(["git", "-c", f"safe.directory={REPO}", "ls-files", "*go.mod"],
+                         cwd=REPO, capture_output=True,
                          text=True, encoding="utf-8", check=True, timeout=60).stdout
     lines = [ln for ln in out.splitlines() if ln == "go.mod" or ln.endswith("/go.mod")]
     return {"." if ln == "go.mod" else ln[: -len("/go.mod")] for ln in lines}

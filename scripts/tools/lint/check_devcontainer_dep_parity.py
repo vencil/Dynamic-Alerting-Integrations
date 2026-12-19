@@ -151,12 +151,42 @@ def packages_from_pip_command(command: str) -> set[str]:
 
 
 def _strip_jsonc_comments(text: str) -> str:
-    """Drop `//` line comments so devcontainer.json (JSONC) parses as JSON.
+    """Drop `//` and `/* */` comments so devcontainer.json (JSONC) parses as JSON.
 
-    Only strips `//` that starts a line (after optional whitespace). A naive
-    strip would corrupt URLs like `https://...` inside string values.
-    """
-    return re.sub(r"^[ \t]*//.*$", "", text, flags=re.MULTILINE)
+    Scans string state, so a `//` inside a value (`https://...`) stays and a
+    comment after a value on the same line goes (#5021 PR-4 review). Line
+    breaks inside a block comment are kept, so json's error positions still
+    point at the right line."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    in_str = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+        elif c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            end = n if j < 0 else j + 2
+            out.append("\n" * text.count("\n", i, end))
+            i = end
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def load_devcontainer(path: Path) -> dict:

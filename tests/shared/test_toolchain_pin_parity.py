@@ -358,6 +358,27 @@ def test_image_pip_pins_are_the_ci_constraints() -> None:
     assert not bad, "Dockerfile pip pins must equal requirements/ci-constraints.txt:\n  " + "\n  ".join(bad)
 
 
+def test_contract_requirements_name_only_constrained_packages() -> None:
+    """tests/contract/requirements.txt lists names only and takes versions from
+    the CI constraints via `-c`. A name with no pin there would install the
+    latest release, and the dependency scan reads the constraints file, not
+    this one (#5021 PR-4 review): every name must be pinned in the constraints."""
+    path = _REPO / "tests" / "contract" / "requirements.txt"
+    lines = [ln.split("#", 1)[0].strip() for ln in path.read_text(encoding="utf-8").splitlines()]
+    lines = [ln for ln in lines if ln]
+    assert "-c ../../requirements/ci-constraints.txt" in lines, (
+        f"{path.name} no longer constrains against requirements/ci-constraints.txt")
+    names = [ln for ln in lines if not ln.startswith("-")]
+    assert names, f"{path.name} lists no package — re-derive this test"
+    want = _constraints()
+    bad = [n for n in names
+           if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", n)
+           or re.sub(r"[-_.]+", "-", n).lower() not in want]
+    assert not bad, (
+        f"{path.name}: write the bare name and pin it in requirements/ci-constraints.txt:\n  "
+        + "\n  ".join(bad))
+
+
 # ── Trivy ───────────────────────────────────────────────────────────────────
 
 

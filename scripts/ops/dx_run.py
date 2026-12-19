@@ -63,32 +63,43 @@ class DevcontainerError(Exception):
     """devcontainer.json does not say what dx-run needs. Never a silent default."""
 
 
-def devcontainer_settings(path: Path = DEVCONTAINER_JSON) -> tuple[str, str]:
-    """(container name, workspace folder) as devcontainer.json declares them.
-
-    The name is the value after `--name` in `runArgs`; the folder is
-    `workspaceFolder`. Both are required: a guessed default is how the literal
-    used to live in three places (#5021 PR-4)."""
+def _devcontainer(path: Path) -> dict:
     lint_dir = Path(__file__).resolve().parents[1] / "tools" / "lint"
     if str(lint_dir) not in sys.path:
         sys.path.insert(0, str(lint_dir))
     import check_devcontainer_dep_parity as parity  # noqa: PLC0415
 
     try:
-        data = parity.load_devcontainer(path)
+        return parity.load_devcontainer(path)
     except parity.ParityError as exc:
         raise DevcontainerError(str(exc)) from exc
-    args = data.get("runArgs") or []
+
+
+def devcontainer_container_name(path: Path = DEVCONTAINER_JSON) -> str:
+    """The value after `--name` in devcontainer.json's `runArgs`. Required: a
+    guessed default is how the literal used to live in three places (#5021 PR-4)."""
+    args = _devcontainer(path).get("runArgs") or []
     names = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--name"]
     names += [a.split("=", 1)[1] for a in args if isinstance(a, str) and a.startswith("--name=")]
     if len(names) != 1 or not isinstance(names[0], str) or not names[0]:
         raise DevcontainerError(
             f"{path.name}: expected exactly one `--name <container>` in runArgs, got {names}")
-    ws = data.get("workspaceFolder")
+    return names[0]
+
+
+def devcontainer_workspace(path: Path = DEVCONTAINER_JSON) -> str:
+    """devcontainer.json's `workspaceFolder`, absolute, without a trailing `/`
+    (but `/` itself stays `/`)."""
+    ws = _devcontainer(path).get("workspaceFolder")
     if not isinstance(ws, str) or not ws.startswith("/"):
         raise DevcontainerError(
             f"{path.name}: `workspaceFolder` must be an absolute path, got {ws!r}")
-    return names[0], ws.rstrip("/")
+    return ws.rstrip("/") or "/"
+
+
+def devcontainer_settings(path: Path = DEVCONTAINER_JSON) -> tuple[str, str]:
+    """(container name, workspace folder) as devcontainer.json declares them."""
+    return devcontainer_container_name(path), devcontainer_workspace(path)
 
 # ── Live dependency doctor (#1254 follow-up) ─────────────────────────
 #
@@ -205,11 +216,13 @@ def _run_dep_doctor(name: str, ws: str) -> int:
 
 
 def _container() -> str:
-    return os.environ.get("DX_CONTAINER") or devcontainer_settings()[0]
+    # Each override stands in for its own field only: the other field is not
+    # read, so a devcontainer.json missing it does not block (#5021 PR-4 review).
+    return os.environ.get("DX_CONTAINER") or devcontainer_container_name(DEVCONTAINER_JSON)
 
 
 def _workspace() -> str:
-    return os.environ.get("DX_WORKSPACE") or devcontainer_settings()[1]
+    return os.environ.get("DX_WORKSPACE") or devcontainer_workspace(DEVCONTAINER_JSON)
 
 
 def _docker_exists() -> bool:
