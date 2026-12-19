@@ -20,7 +20,7 @@ import (
 	"net/http"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/logvis"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -123,7 +123,7 @@ func PutTenantLogVisibility(d *handler.Deps) *handler.BodyRoute {
 	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, sel *logvis.Selection) {
 		tenantID := handler.PathID(r)
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its log visibility")
 			return
 		}

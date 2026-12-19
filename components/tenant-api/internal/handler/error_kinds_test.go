@@ -113,7 +113,7 @@ func TestKindTable_CoversEveryKindOnce(t *testing.T) {
 	// (a batch op's permission gate), picks them.
 	for _, k := range []errkind.Kind{errkind.BadRequest, errkind.Internal, errkind.ForgeCreateFailed, errkind.Forbidden,
 		errkind.FederationNotConfigured, errkind.PreviewNotConfigured, errkind.RouteNotFound, errkind.MethodNotAllowed, errkind.CrossOriginRefused,
-		errkind.RequestTimeout} {
+		errkind.RequestTimeout, errkind.TenantFileDecode, errkind.GroupIDUnavailable, errkind.GroupLastMember} {
 		if ruled[k] {
 			t.Errorf("fallback kind %q has a kindRules row", k)
 		}

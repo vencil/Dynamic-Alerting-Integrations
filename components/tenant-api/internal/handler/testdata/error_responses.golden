@@ -1437,6 +1437,9 @@ state_unavailable => 503 UPSTREAM_ERROR retryable retry_after_s=5
 state_full => 507 STATE_FULL
 state_reload_failed => 503 STATE_RELOAD_FAILED
 config_file_parse => 500 CONFIG_DECODE_ERROR
+tenant_file_decode => 500 CONFIG_DECODE_ERROR
+group_id_unavailable => 409 GROUP_ID_UNAVAILABLE
+group_last_member => 409 GROUP_LAST_MEMBER
 forge_forbidden => 403 FORGE_FORBIDDEN fault
 forge_circuit_open => 503 FORGE_UNAVAILABLE retryable retry_after_s=5
 forge_create_failed => 503 UPSTREAM_ERROR retryable retry_after_s=5

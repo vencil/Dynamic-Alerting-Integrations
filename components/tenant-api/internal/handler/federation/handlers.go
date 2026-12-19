@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/token"
@@ -126,7 +125,7 @@ func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
 		// (ADR-027 §7): an org-scoped rule only grants admin on
 		// a tenant inside the caller's org.
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), req.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+req.TenantID+" to issue a federation token")
 			return
 		}
@@ -217,7 +216,7 @@ func ListFederationTokens(d *handler.Deps) http.HandlerFunc {
 		// token records are an enumeration oracle for federation activity,
 		// so the list gate matches the issue/revoke gates.
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID)
 			return
 		}

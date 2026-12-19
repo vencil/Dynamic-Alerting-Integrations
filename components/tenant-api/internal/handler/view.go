@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/views"
@@ -31,14 +31,14 @@ func requireViewsAccess(w http.ResponseWriter, r *http.Request, d *Deps, want rb
 		if readsViews(d.RBAC, p) {
 			return true
 		}
-		WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		WriteKind(w, r, errkind.Forbidden,
 			"platform read permission (non-org-scoped) required to read saved views")
 		return false
 	}
 	if d.RBAC.PlatformNonOrgScoped(p, want) {
 		return true
 	}
-	WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+	WriteKind(w, r, errkind.Forbidden,
 		"platform write permission (non-org-scoped) required to edit saved views")
 	return false
 }

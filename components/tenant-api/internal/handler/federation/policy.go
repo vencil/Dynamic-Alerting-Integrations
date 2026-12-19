@@ -21,6 +21,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -101,7 +102,7 @@ func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
 		// Allowed(p, "*", admin) is org-blind and would let an org-scoped
 		// "*" admin rewrite the whole fleet's whitelist.
 		if !d.RBAC.PlatformAdminNonOrgScoped(rbac.RequestPrincipal(r)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"platform admin (non-org-scoped) permission required to edit the federation whitelist")
 			return
 		}
@@ -389,7 +390,7 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 		tenantID := handler.PathID(r)
 		// Org-scope-aware (ADR-027 §7) — same bar as token issuance.
 		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its federation subset")
 			return
 		}

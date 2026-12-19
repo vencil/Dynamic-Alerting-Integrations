@@ -130,6 +130,9 @@ var kindTable = []KindSpec{
 	// between; a resent DELETE answers 404 once a reload has loaded it).
 	{Kind: errkind.StateReloadFailed, Status: http.StatusServiceUnavailable, Code: errcode.StateReloadFailed},
 	{Kind: errkind.ConfigFileParse, Status: http.StatusInternalServerError, Code: errcode.ConfigDecode},
+	{Kind: errkind.TenantFileDecode, Status: http.StatusInternalServerError, Code: errcode.ConfigDecode},
+	{Kind: errkind.GroupIDUnavailable, Status: http.StatusConflict, Code: errcode.GroupIDUnavailable},
+	{Kind: errkind.GroupLastMember, Status: http.StatusConflict, Code: errcode.GroupLastMember},
 
 	{Kind: errkind.ForgeForbidden, Status: http.StatusForbidden, Code: errcode.ForgeForbidden, Fault: true},
 	{Kind: errkind.ForgeCircuitOpen, Status: http.StatusServiceUnavailable, Code: errcode.ForgeUnavailable, Retryable: true, RetryAfterS: 5},

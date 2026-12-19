@@ -11,7 +11,6 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -215,7 +214,7 @@ const msgGroupIDUnavailable = "group id is not available; choose another id"
 // What it no longer tells is anything about the group: its members, whether
 // the caller could see some of them, or that it is empty.
 func writeGroupIDUnavailable(w http.ResponseWriter, r *http.Request) {
-	WriteJSONErrorWithCode(w, r, http.StatusConflict, errcode.GroupIDUnavailable, msgGroupIDUnavailable)
+	WriteKind(w, r, errkind.GroupIDUnavailable, msgGroupIDUnavailable)
 }
 
 // errGroupIDUnavailable is PutGroup's transform error for writeGroupIDUnavailable.
@@ -882,7 +881,7 @@ func groupMemberWrite(d *Deps, verb string, change func(stored groups.Group, ten
 			case errors.Is(err, errGroupNotVisible):
 				writeGroupNotFound(w, r, groupID)
 			case errors.Is(err, errGroupLastMember):
-				WriteJSONErrorWithCode(w, r, http.StatusConflict, errcode.GroupLastMember, msgGroupLastMember)
+				WriteKind(w, r, errkind.GroupLastMember, msgGroupLastMember)
 			case errors.Is(err, errGroupFull):
 				WriteJSONError(w, r, http.StatusBadRequest, fmt.Sprintf("the group already holds %d members, the most it may", maxGroupMembers))
 			default:

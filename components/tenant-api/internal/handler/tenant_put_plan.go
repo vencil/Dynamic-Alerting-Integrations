@@ -62,7 +62,6 @@ import (
 	"strings"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -114,7 +113,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 	p.gatePre, allowed = orgWriteAt(r, d, tenantID)
 	if !allowed {
 		if ep != endpointDiff {
-			WriteJSONErrorWithCode(verdict, r, http.StatusForbidden, errcode.Forbidden, orgWriteDeniedText(tenantID))
+			WriteKind(verdict, r, errkind.Forbidden, orgWriteDeniedText(tenantID))
 			return nil, false
 		}
 		p.masked = true // #1560: canSeeCredentials is this very predicate
@@ -125,7 +124,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 			// (one line, a source_hash's shape: the route refused any
 			// other with 400, whoever sent it) gets the 403 PUT gives this
 			// caller at this same gate.
-			WriteJSONErrorWithCode(verdict, r, http.StatusForbidden, errcode.Forbidden, orgWriteDeniedText(tenantID))
+			WriteKind(verdict, r, errkind.Forbidden, orgWriteDeniedText(tenantID))
 			return nil, false
 		}
 	}

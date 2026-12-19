@@ -47,7 +47,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/credmask"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 )
 
@@ -167,7 +166,7 @@ func GetTenantEffective(d *Deps) http.HandlerFunc {
 					slog.Warn("tenant effective: decode error withheld", "tenant", tenantID, "error", err)
 					msg = msgEffectiveDecodeWithheld
 				}
-				WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.ConfigDecode, msg)
+				WriteKind(w, r, errkind.TenantFileDecode, msg)
 			default:
 				// Walker and read failures carry server paths (a missing root
 				// answers `stat "/…/conf.d": …`): fixed text, full error logged.

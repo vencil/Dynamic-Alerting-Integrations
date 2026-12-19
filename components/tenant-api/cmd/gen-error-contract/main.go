@@ -24,7 +24,10 @@
 // contract has no third value.
 // retry_after_s is the kind table's Retry-After when every kind of the code
 // has the same one, else null; an answer's own Retry-After header /
-// retry_after_s always wins over it.
+// retry_after_s always wins over it. Every answer under a retry_after code
+// says when to retry, unless retryAfterExempt names it with a reason; a
+// WriteJSONErrorWithCode call whose (status, code) a kind table row answers
+// is the same answer written twice. Either stops the command (exit 2).
 //
 // extra (#3272) is the envelope fields beyond the fixed ones the code's
 // answers may carry, with their JSON types: internal/errcode's declarations
@@ -43,6 +46,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -165,6 +169,10 @@ func build(codes []errcode.Spec, kinds []handler.KindSpec, direct []directUse) (
 	if len(bad) > 0 {
 		return contract{}, fmt.Errorf("kinds whose retryable contradicts their code's remedy (one code, two meanings):\n  %s", strings.Join(bad, "\n  "))
 	}
+	if bad = redundantWithCode(kinds, direct); len(bad) > 0 {
+		return contract{}, fmt.Errorf("WriteJSONErrorWithCode calls whose status and code a kind table row answers "+
+			"(answer them with WriteKind, so the table stays their one source):\n  %s", strings.Join(bad, "\n  "))
+	}
 	out := contract{Generated: generatedNote, Codes: make([]entry, 0, len(codes))}
 	for _, c := range codes {
 		e := entry{Code: c.Code, Remedy: c.Remedy, Statuses: []int{}, Kinds: []string{}, Extra: []extraEntry{}}
@@ -203,6 +211,98 @@ func build(codes []errcode.Spec, kinds []handler.KindSpec, direct []directUse) (
 	}
 	slices.SortFunc(out.Codes, func(a, b entry) int { return strings.Compare(string(a.Code), string(b.Code)) })
 	return out, nil
+}
+
+// redundantWithCode lists the WriteJSONErrorWithCode calls whose (status,
+// code) is a kind table row's: the same answer written in two places, which
+// drift apart the day the row changes.
+func redundantWithCode(kinds []handler.KindSpec, direct []directUse) []string {
+	var bad []string
+	for _, d := range direct {
+		if !d.WithCode {
+			continue
+		}
+		var same []string
+		for _, k := range kinds {
+			if k.Status == d.Status && k.Code == d.Code {
+				same = append(same, string(k.Kind))
+			}
+		}
+		if len(same) > 0 {
+			bad = append(bad, fmt.Sprintf("%s: %d %s (kind %s)", d.Site, d.Status, d.Code, strings.Join(same, ", ")))
+		}
+	}
+	return bad
+}
+
+// retryAfterExempt names the answers under a retry_after code that may leave
+// out when to retry, each with why: no wait the server could name would be
+// true for them. A key is "kind <kind>" for a kind table row, or
+// "<file> <status> <code>" for a direct answer. An entry that matches no
+// answer is reported too, so the list cannot outlive what it excuses.
+var retryAfterExempt = map[string]string{
+	"kind write_cancelled": "the caller's own context or a git deadline stopped the write; " +
+		"resending at once is fine, and the server knows of no backlog to wait out",
+	"internal/handler/discovery.go 502 UPSTREAM_ERROR": "Prometheus failed in a way the proxy cannot time " +
+		"(unreachable, timeout, bad response); any Retry-After would be a guess",
+}
+
+// checkRetryAfter fails when retryAfterMissing reports anything for the
+// codes, the kind table and the direct answers as read from the source,
+// against retryAfterExempt — which is about this source, so it is checked
+// here rather than in build, whose inputs may be any.
+func checkRetryAfter(codes []errcode.Spec, kinds []handler.KindSpec, direct []directUse) error {
+	remedy := map[errcode.Code]errcode.Remedy{}
+	for _, c := range codes {
+		remedy[c.Code] = c.Remedy
+	}
+	if bad := retryAfterMissing(remedy, kinds, direct, retryAfterExempt); len(bad) > 0 {
+		return fmt.Errorf("answers under a retry_after code that do not say when to retry "+
+			"(a kind table row needs RetryAfterS; a direct answer, retry_after_s; or a reasoned entry in retryAfterExempt):\n  %s", strings.Join(bad, "\n  "))
+	}
+	return nil
+}
+
+// retryAfterMissing lists the answers under a code whose remedy is
+// retry_after (resend later) that do not say when — a kind table row with
+// no RetryAfterS, a direct answer that sets no retry_after_s — other than
+// the ones exempt names, and the exempt entries no answer matches.
+func retryAfterMissing(remedy map[errcode.Code]errcode.Remedy, kinds []handler.KindSpec, direct []directUse, exempt map[string]string) []string {
+	var bad []string
+	used := map[string]bool{}
+	for _, k := range kinds {
+		if k.Code == "" || remedy[k.Code] != errcode.RemedyRetryAfter {
+			continue
+		}
+		key := "kind " + string(k.Kind)
+		if _, ok := exempt[key]; ok {
+			used[key] = true
+			continue
+		}
+		if k.RetryAfterS <= 0 {
+			bad = append(bad, fmt.Sprintf("kind %s: %d %s", k.Kind, k.Status, k.Code))
+		}
+	}
+	for _, d := range direct {
+		if remedy[d.Code] != errcode.RemedyRetryAfter {
+			continue
+		}
+		file, _, _ := strings.Cut(d.Site, ":")
+		key := fmt.Sprintf("%s %d %s", file, d.Status, d.Code)
+		if _, ok := exempt[key]; ok {
+			used[key] = true
+			continue
+		}
+		if !d.RetryAfter {
+			bad = append(bad, fmt.Sprintf("%s: %d %s", d.Site, d.Status, d.Code))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(exempt)) {
+		if !used[key] {
+			bad = append(bad, fmt.Sprintf("exemption %q matches no answer under a retry_after code: drop it", key))
+		}
+	}
+	return bad
 }
 
 // checkExtra holds the Extra fields the handlers set (uses, extra_scan.go) to
@@ -367,6 +467,10 @@ func runWith(args []string, stdout, stderr io.Writer, scan func(mod string) ([]d
 	}
 	c, err := build(specs, handler.KindSpecs(), direct)
 	if err != nil {
+		fmt.Fprintf(stderr, "ERROR: %v\n", err)
+		return 2
+	}
+	if err := checkRetryAfter(specs, handler.KindSpecs(), direct); err != nil {
 		fmt.Fprintf(stderr, "ERROR: %v\n", err)
 		return 2
 	}

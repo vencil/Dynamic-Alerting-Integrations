@@ -15,7 +15,6 @@ import (
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/credmask"
 	"github.com/vencil/tenant-api/internal/customalerts"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -347,7 +346,7 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		merged, err := d.loadMergedConfig(data, now)
 		if err != nil {
 			slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
-			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
+			WriteKind(w, r, errkind.Internal, msgRootPlatformRead)
 			return
 		}
 
@@ -459,7 +458,7 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 	merged, err := d.loadMergedConfig(data, now)
 	if err != nil {
 		slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
-		WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
+		WriteKind(w, r, errkind.Internal, msgRootPlatformRead)
 		return
 	}
 	// #3039: the file may declare other tenants; messages about those the

@@ -35,7 +35,7 @@ import (
 	"sync"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
@@ -499,7 +499,7 @@ func requireOrgWriteWithMeta(w http.ResponseWriter, r *http.Request, d *Deps,
 	if OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, want, meta) {
 		return true
 	}
-	WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, denyMsg)
+	WriteKind(w, r, errkind.Forbidden, denyMsg)
 	return false
 }
 

@@ -41,7 +41,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -59,7 +59,7 @@ func AuditBar(m *rbac.Manager) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !m.PlatformAdminNonOrgScoped(rbac.RequestPrincipal(r)) {
-				WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, auditReverseForbiddenMsg)
+				WriteKind(w, r, errkind.Forbidden, auditReverseForbiddenMsg)
 				return
 			}
 			next.ServeHTTP(w, r)
