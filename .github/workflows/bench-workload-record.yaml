@@ -78,7 +78,7 @@ jobs:
     name: Record workload-definition effect (never judges)
     runs-on: ubuntu-24.04
     # 與 bench-gate-pr.yaml 的 bench job 同一組參數（ROUNDS=6、BENCHTIME=1s），
-    # 所以沿用它的 20 分鐘上限與理由（名目 ~8-10 分，約 2× 餘裕）。
+    # 名目 ~8-10 分；上限依實測 p95 由公式決定，不再沿用那邊的數字。
     # 20 -> 30: raised to the formula floor (p95 10.9 min, n=30,
     # 2026-12-19); cap from the formula in `make workflow-timeouts`.
     timeout-minutes: 30

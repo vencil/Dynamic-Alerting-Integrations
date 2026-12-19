@@ -469,7 +469,9 @@ jobs:
     needs: bench-record
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # No successful run in the window (2026-12-19): raised to the formula's
+    # minimum for any job, MIN_CAP in `make workflow-timeouts`.
+    timeout-minutes: 20
     # ⛔ The job must not be able to fail the run. `gh run list --status
     # success` keys on the WORKFLOW RUN's conclusion — one failed job fails the
     # run — and `release-attach-bench-baseline.yaml` and

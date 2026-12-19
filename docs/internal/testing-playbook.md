@@ -250,9 +250,9 @@ CI workflow 與 build script 的工具清單容易 drift。用守衛測試自動
 
 ### CI job 逾時上限
 
-每個 workflow job 都要有 job 層級的 `timeout-minutes`，值是正整數字面值（不是 `${{ }}`）；沒設就沿用 GitHub 預設的 6 小時，卡住的 job 會佔住 runner 與 required check 一整天（[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。reusable workflow 呼叫（job 層級 `uses:`）例外。job 內的預算與內層逾時（`BUDGET_MIN`、`BUDGET_S`、Go 的 `-timeout`、`ci_flake_retry.py --timeout`）必須**小於**該 job 的上限，好讓內層機制先講話（成本閘門自己的訊息、Go 測試的 goroutine dump），而不是 runner 直接砍掉。兩條都由 `tests/ops/test_workflow_job_timeouts.py` 離線檢查。
+每個 workflow job 都要有 job 層級的 `timeout-minutes`，值是正整數字面值（不是 `${{ }}`）；沒設就沿用 GitHub 預設的 6 小時，卡住的 job 會佔住 runner 與 required check 一整天（[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。reusable workflow 呼叫（job 層級 `uses:`）例外。job 內的預算與內層逾時（`BUDGET_MIN`、`BUDGET_S`、Go 的 `-timeout`、coreutils `timeout`、`ci_flake_retry.py --timeout`，沒寫時取該腳本的預設值）必須**小於**該 job 的上限；值不是字面值（變數、`${{ }}`）時守衛直接紅，要改成字面值或在守衛裡列例外，好讓內層機制先講話（成本閘門自己的訊息、Go 測試的 goroutine dump），而不是 runner 直接砍掉。每個上限也不得低於公式對「耗時大於 0 的 job」給出的最小值（`MIN_CAP`，從報告工具 import）。這三條都由 `tests/ops/test_workflow_job_timeouts.py` 離線檢查。
 
-上限該多少不在 repo 裡存快照：`make workflow-timeouts` 依 Actions 最近成功 run 算每個 job 的 p95／最大值，與公式值（只定義在 `scripts/tools/dx/workflow_timeouts.py`）並列，標出 `TOO_TIGHT`（低於公式或低於歷史最長）與 `NO_SAMPLES`。它只報告；刻意偏離公式的上限（綁內層預算的、release 一族）一律**高於**公式並在 workflow 裡就地寫理由。公式是全部 job 的下限，報告出現 `TOO_TIGHT` 就代表有上限漂移到下限之下（或耗時變長），該調。
+上限該多少不在 repo 裡存快照：`make workflow-timeouts` 依 Actions 最近成功 run 算每個 job 的 p95／最大值，與公式值（只定義在 `scripts/tools/dx/workflow_timeouts.py`）並列，標出 `TOO_TIGHT`（低於公式或低於歷史最長）與 `NO_SAMPLES`。它只報告；刻意偏離公式的上限（綁內層預算的、release 一族）一律**高於**公式並在 workflow 裡就地寫理由。公式是全部 job 的下限，報告出現 `TOO_TIGHT` 就代表有上限漂移到下限之下（或耗時變長），該調。`TOO_TIGHT` 比的是未進位的下限、建議值才進位到 5 的倍數；上限都是 5 的倍數時兩者判定相同，所以剛好等於建議值的上限，p95 一漲就會被標，這不是雜訊。
 
 ### 文件計數驗證
 

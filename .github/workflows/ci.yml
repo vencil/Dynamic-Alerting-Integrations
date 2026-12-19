@@ -2137,8 +2137,12 @@ jobs:
         # unlisted failure fails immediately (regression doesn't get
         # masked by retry). Pass-through behavior is identical when all
         # tests pass on first try, which is the normal case.
+        # --timeout 1080 (18 min) per attempt: under the job's cap with room
+        # for checkout and setup-go before it; the script's own default (30
+        # min) is above the cap and could never fire (#5018 review). The job
+        # runs ~10 min at p95 (`make workflow-timeouts`).
         run: |
-          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
+          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./... -race -count=1 -coverprofile=coverage.out
 
 
@@ -2207,8 +2211,12 @@ jobs:
         working-directory: components/tenant-api
         # Only cmd/... and internal/... contain testable code (test/forgee2e is
         # build-tag gated: compile-checked in its own step below).
+        # --timeout 1080 (18 min) per attempt: under the job's cap with room
+        # for checkout and setup-go before it; the script's own default (30
+        # min) is above the cap and could never fire (#5018 review). The job
+        # runs ~10 min at p95 (`make workflow-timeouts`).
         run: |
-          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
+          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./cmd/... ./internal/... -race -count=1 -coverprofile=coverage.out
 
       # ADR-027 §9 item 7: the offline scope check over the repo's sample
