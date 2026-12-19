@@ -215,7 +215,13 @@ def generate_markdown_table(stats: dict, lang: str = "zh") -> str:
     ]
 
     catalog = _catalog_packs()
-    for name, counts in stats["per_pack"].items():
+    per_pack = stats["per_pack"]
+    # Catalog order (pack-catalog.yaml's packs:); a pack the catalog lacks
+    # comes last, to be refused below.
+    order = ([n for n in catalog if n in per_pack]
+             + sorted(n for n in per_pack if n not in catalog))
+    for name in order:
+        counts = per_pack[name]
         entry = catalog.get(name)
         if entry is None:  # a caller error in main (rc 2), not drift
             raise ValueError(f"Rule Pack {name!r} 有來源規則檔，但 "

@@ -177,6 +177,15 @@ def _pack_catalog() -> dict:
     return _lib_pack_catalog.load_pack_catalog()
 
 
+def packs_in_catalog_order(packs) -> list:
+    """*packs* in rule-packs/pack-catalog.yaml's order (the order every
+    surface lists packs in); a pack the catalog lacks comes last, sorted,
+    for `pack_heading` to refuse."""
+    catalog = _pack_catalog()["packs"]
+    return ([p for p in catalog if p in packs]
+            + sorted(p for p in packs if p not in catalog))
+
+
 def pack_heading(rule_pack: str) -> str:
     """The section heading of *rule_pack*: its rule-packs/pack-catalog.yaml
     label (the one display name every surface shares) + " Rule Pack".
@@ -360,7 +369,7 @@ def generate_markdown_zh(alerts_by_pack: Dict[str, List[Dict]]) -> str:
         "",
     ]
 
-    for pack_name in sorted(alerts_by_pack.keys()):
+    for pack_name in packs_in_catalog_order(alerts_by_pack):
         alerts = alerts_by_pack[pack_name]
 
         lines.append(f"## {pack_heading(pack_name)}")
@@ -421,7 +430,7 @@ def generate_markdown_en(alerts_by_pack: Dict[str, List[Dict]]) -> str:
         "",
     ]
 
-    for pack_name in sorted(alerts_by_pack.keys()):
+    for pack_name in packs_in_catalog_order(alerts_by_pack):
         alerts = alerts_by_pack[pack_name]
 
         lines.append(f"## {pack_heading(pack_name)}")

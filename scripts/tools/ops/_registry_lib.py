@@ -955,13 +955,15 @@ def packaged_registry_doc() -> dict:
     return build_registry_doc(packs, strict_metric_class=True)
 
 
-def check_rule_packs_module(doc: dict, path: Optional[str] = None) -> Optional[str]:
-    """None when the generated module is fresh, else what is wrong with it."""
+def check_rule_packs_module(doc: dict, path: Optional[str] = None,
+                            catalog: Optional[dict] = None) -> Optional[str]:
+    """None when the generated module is fresh, else what is wrong with it
+    (*catalog* as in `scaffold_packs`)."""
     p = path or RULE_PACKS_MODULE_PATH
     if not os.path.isfile(p):
         return f"{p} (surface {RULE_PACKS_MODULE_ID!r}) does not exist"
     with open(p, encoding="utf-8") as fh:
-        if fh.read() != render_rule_packs_module(doc):
+        if fh.read() != render_rule_packs_module(doc, catalog):
             return (f"{p} (surface {RULE_PACKS_MODULE_ID!r}) is not what the "
                     "registry generates")
     return None

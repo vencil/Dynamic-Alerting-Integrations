@@ -17,41 +17,90 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## ClickHouse Rule Pack
+## MariaDB / MySQL Rule Pack
 
-> This pack's alerts were checked against what `clickhouse/clickhouse-server` 25.8.33.6 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `-- --prometheus.endpoint=/metrics --prometheus.port=9363`.
+> This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| ClickHouseHighQueryRate | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse query rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_queries:rate5m |
-| ClickHouseHighConnections | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse connections exceeded  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:clickhouse_active_connections:max |
-| ClickHouseHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: ClickHouse connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:clickhouse_active_connections:max |
-| ClickHouseHighPartCount | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse partition merge pressure  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_max_part_count:max |
-| ClickHouseReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse replication queue high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_replication_queue:max |
-| ClickHouseHighFailedQueryRate | warning | muted | Failed query rate: {{ $value \| printf "%.1f" }} queries/sec | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_failed_queries:rate5m |
-| ClickHouseRejectedConnections | critical | muted | [tier] {{ $labels.tenant }}: ClickHouse refused connections  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_rejected_connections:increase5m |
-| ClickHouseRejectedInserts | critical | muted | [tier] {{ $labels.tenant }}: ClickHouse rejected INSERTs with Too many parts  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_rejected_inserts:increase5m |
-| ClickHouseThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+| MariaDBDown | warning | muted | mysql_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
+| MariaDBClusterDown | critical | fires | No mysqld reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
+| MariaDBNoPrimary | critical | fires | All instances are read_only for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_read_only |
+| MariaDBSemiSyncDegraded | warning | muted | [tier] {{ $labels.tenant }}: semi-sync fell back to async  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
+| MariaDBSemiSyncReplicasGone | critical | fires | [tier] {{ $labels.tenant }}: no semi-sync replica connected  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
+| MariaDBReplicaIOThreadDown | critical | fires | Replica IO thread is stopped (Slave_IO_Running=No) for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_slave_status_slave_io_running |
+| MariaDBReplicaSQLThreadDown | critical | fires | Replica SQL thread is stopped (Slave_SQL_Running=No) for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_slave_status_slave_sql_running |
+| MariaDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: replication lag threshold breached  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_replication_lag:max |
+| MariaDBReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: CRITICAL replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_replication_lag:max |
+| MariaDBHighConnections | warning | muted | [tier] {{ $labels.tenant }}: connection threshold breached  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mysql_connection_usage:percent |
+| MariaDBHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:mysql_connection_usage:percent |
+| MariaDBHighThreadsRunning | warning | muted | [tier] {{ $labels.tenant }}: running-thread saturation (threads_running, NOT host CPU%) breached  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_threads_running:avg1m |
+| MariaDBHighThreadsRunningCritical | critical | muted | [tier] {{ $labels.tenant }}: CRITICAL running-thread saturation (threads_running, NOT host CPU%)  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_threads_running:avg1m |
+| MariaDBSystemBottleneck | critical | muted | [tier] {{ $labels.tenant }}: running-thread saturation + connections both exceeded  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_connection_usage:percent |
+| MariaDBRecentRestart | info | muted | Uptime is only {{ $value }}s (< 5 min) | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_status_uptime |
+| MariaDBHighSlowQueries | warning | muted | [tier] {{ $labels.tenant }}: slow query rate elevated  | Check slow query logs, identify optimization candidates; consider parameter tuning | tenant:mysql_slow_queries:rate5m |
+| MariaDBHighAbortedConnections | warning | muted | [tier] {{ $labels.tenant }}: aborted connection rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_aborted_connections:rate5m |
+| MariaDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
 
-## IBM DB2 Rule Pack
+## PostgreSQL Rule Pack
+
+> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster`.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| DB2DatabaseDown | critical | fires | The DB2 liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
-| DB2QueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
-| DB2HighConnections | warning | muted | [tier] {{ $labels.tenant }}: DB2 connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:db2_connections_active:max |
-| DB2HighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: DB2 connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:db2_connections_active:max |
-| DB2LowBufferpoolHitRatio | warning | muted | [tier] {{ $labels.tenant }}: DB2 bufferpool hit ratio low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_bufferpool_hit_ratio:min |
-| DB2HighLogUsage | warning | muted | [tier] {{ $labels.tenant }}: DB2 transaction log usage high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_log_usage_percent:max |
-| DB2HighDeadlockRate | warning | muted | [tier] {{ $labels.tenant }}: DB2 deadlocks elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_deadlocks:increase5m |
-| DB2TablespaceAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: DB2 tablespace nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_tablespace_used_percent:max |
-| DB2StoragePathAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: DB2 storage path file system nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_storage_path_used_percent:max |
-| DB2HighLockWaitTime | warning | muted | [tier] {{ $labels.tenant }}: DB2 lock wait time high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_lock_wait_time:rate5m |
-| DB2HighLockWaitTimeCritical | critical | muted | [tier] {{ $labels.tenant }}: DB2 lock waits at critical level  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_lock_wait_time:rate5m |
-| DB2HighSortOverflow | warning | muted | [tier] {{ $labels.tenant }}: DB2 sort overflow ratio high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_sort_overflow_ratio:avg |
-| DB2ThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+| PostgreSQLDown | critical | fires | pg_up=0 for 15s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | pg_up |
+| PostgreSQLHighConnections | warning | muted | [tier] {{ $labels.tenant }}: connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:pg_connection_usage:ratio |
+| PostgreSQLHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:pg_connection_usage:ratio |
+| PostgreSQLHighReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: replication lag elevated  | Check replication status and network connectivity; inspect queue buildup | tenant:pg_replication_lag:max |
+| PostgreSQLHighReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: critical replication lag  | Immediately check replica health; consider manual catch-up or resync | tenant:pg_replication_lag:max |
+| PostgreSQLHighDeadlocks | warning | muted | [tier] {{ $labels.tenant }}: deadlocks detected  | Analyze deadlock query logs, adjust application logic to reduce contention; consider increasing lock timeout | tenant:pg_deadlocks:increase5m |
+| PostgreSQLHighRollbackRatio | warning | muted | [tier] {{ $labels.tenant }}: high rollback ratio  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_rollback_ratio:rate5m |
+| PostgreSQLRecentRestart | info | muted | PostgreSQL uptime is only {{ $value \| printf "%.0f" }}s (< 5 min) | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_postmaster_start_time_seconds |
+
+---
+
+## Redis Rule Pack
+
+> This pack's alerts were checked against what `oliver006/redis_exporter` v1.97.0 serves.
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| RedisDown | critical | fires | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | Immediately check server status and network connectivity; review system logs | redis_up |
+| RedisHighMemory | warning | muted | [tier] {{ $labels.tenant }}: Redis memory threshold breached  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
+| RedisHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis memory at critical level  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
+| RedisHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Redis connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:redis_connected_clients:max |
+| RedisHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:redis_connected_clients:max |
+| RedisHighKeyEvictions | warning | muted | [tier] {{ $labels.tenant }}: key eviction rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_evicted_keys:rate5m |
+| RedisReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: Redis replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_replication_lag:max |
+| RedisReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis replica far behind  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_replication_lag:max |
+| RedisConnectionSaturation | warning | muted | [tier] {{ $labels.tenant }}: Redis connections near maxclients  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_connection_usage:ratio |
+| RedisMemoryNearMaxmemory | warning | muted | [tier] {{ $labels.tenant }}: Redis memory near maxmemory under noeviction  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_memory_usage_noeviction:ratio |
+| RedisRejectedConnections | critical | muted | [tier] {{ $labels.tenant }}: Redis refused connections at maxclients  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_rejected_connections:increase5m |
+| RedisOOMRejectingWrites | critical | muted | [tier] {{ $labels.tenant }}: Redis answered OOM to writes  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_oom_errors:increase5m |
+| RedisLowHitRatio | warning | muted | [tier] {{ $labels.tenant }}: low cache hit ratio  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_keyspace_hit_ratio:avg |
+| RedisThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
+## MongoDB Rule Pack
+
+> This pack's alerts were checked against what `percona/mongodb_exporter` 0.54.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`.
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| MongoDBDown | warning | muted | mongodb_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
+| MongoDBClusterDown | critical | fires | No mongod reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
+| MongoDBNoPrimary | critical | fires | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_state |
+| MongoDBHighConnections | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection threshold breached  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mongodb_connections_current:max |
+| MongoDBHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: MongoDB connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:mongodb_connections_current:max |
+| MongoDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: MongoDB replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_replication_lag:max |
+| MongoDBReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: MongoDB secondary far behind primary  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_replication_lag:max |
+| MongoDBHighOperations | warning | muted | [tier] {{ $labels.tenant }}: MongoDB operation rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_opcounters:rate5m |
+| MongoDBHighPageFaults | warning | muted | [tier] {{ $labels.tenant }}: MongoDB page fault rate high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_page_faults:rate5m |
+| MongoDBConnectionSaturation | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection pool near saturation  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_connection_usage:ratio |
+| MongoDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
 
@@ -76,6 +125,100 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
+## Oracle Database Rule Pack
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| OracleDatabaseDown | critical | fires | The Oracle liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
+| OracleQueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
+| OracleHighActiveSessions | warning | muted | [tier] {{ $labels.tenant }}: Oracle active sessions elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
+| OracleHighActiveSessionsCritical | critical | muted | [tier] {{ $labels.tenant }}: Oracle active sessions at critical level  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
+| OracleTablespaceAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: Oracle tablespace nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_tablespace_used_percent:max |
+| OracleTablespaceAlmostFullCritical | critical | muted | [tier] {{ $labels.tenant }}: Oracle tablespace almost out of space  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_tablespace_used_percent:max |
+| OracleHighWaitTime | warning | muted | [tier] {{ $labels.tenant }}: Oracle wait time elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_wait_time:rate5m |
+| OracleHighProcessCount | warning | muted | [tier] {{ $labels.tenant }}: Oracle processes near the PROCESSES limit  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_process_usage:percent |
+| OracleHighPGAUsage | warning | muted | [tier] {{ $labels.tenant }}: Oracle PGA near PGA_AGGREGATE_LIMIT  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_pga_usage:percent |
+| OracleHighHardParseTime | warning | muted | [tier] {{ $labels.tenant }}: Oracle hard parse share of DB time high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_hard_parse_time:percent |
+| OraclePGALimitNotSet | info | muted | {{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot fire  | Set PGA_AGGREGATE_LIMIT on the database the instance label names, and its PGA share is computed again; write "disable" for oracle_pga_usage_percent if the PGA alert is not wanted, which also ends the notice | oracledb_pga_aggregate_limit_bytes |
+| OracleHighSessionUtilization | warning | muted | [tier] {{ $labels.tenant }}: Oracle session limit approaching  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_session_utilization:ratio |
+| OracleThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
+## IBM DB2 Rule Pack
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| DB2DatabaseDown | critical | fires | The DB2 liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
+| DB2QueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
+| DB2HighConnections | warning | muted | [tier] {{ $labels.tenant }}: DB2 connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:db2_connections_active:max |
+| DB2HighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: DB2 connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:db2_connections_active:max |
+| DB2LowBufferpoolHitRatio | warning | muted | [tier] {{ $labels.tenant }}: DB2 bufferpool hit ratio low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_bufferpool_hit_ratio:min |
+| DB2HighLogUsage | warning | muted | [tier] {{ $labels.tenant }}: DB2 transaction log usage high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_log_usage_percent:max |
+| DB2HighDeadlockRate | warning | muted | [tier] {{ $labels.tenant }}: DB2 deadlocks elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_deadlocks:increase5m |
+| DB2TablespaceAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: DB2 tablespace nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_tablespace_used_percent:max |
+| DB2StoragePathAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: DB2 storage path file system nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_storage_path_used_percent:max |
+| DB2HighLockWaitTime | warning | muted | [tier] {{ $labels.tenant }}: DB2 lock wait time high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_lock_wait_time:rate5m |
+| DB2HighLockWaitTimeCritical | critical | muted | [tier] {{ $labels.tenant }}: DB2 lock waits at critical level  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_lock_wait_time:rate5m |
+| DB2HighSortOverflow | warning | muted | [tier] {{ $labels.tenant }}: DB2 sort overflow ratio high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:db2_sort_overflow_ratio:avg |
+| DB2ThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
+## ClickHouse Rule Pack
+
+> This pack's alerts were checked against what `clickhouse/clickhouse-server` 25.8.33.6 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `-- --prometheus.endpoint=/metrics --prometheus.port=9363`.
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| ClickHouseHighQueryRate | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse query rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_queries:rate5m |
+| ClickHouseHighConnections | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse connections exceeded  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:clickhouse_active_connections:max |
+| ClickHouseHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: ClickHouse connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:clickhouse_active_connections:max |
+| ClickHouseHighPartCount | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse partition merge pressure  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_max_part_count:max |
+| ClickHouseReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: ClickHouse replication queue high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_replication_queue:max |
+| ClickHouseHighFailedQueryRate | warning | muted | Failed query rate: {{ $value \| printf "%.1f" }} queries/sec | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_failed_queries:rate5m |
+| ClickHouseRejectedConnections | critical | muted | [tier] {{ $labels.tenant }}: ClickHouse refused connections  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_rejected_connections:increase5m |
+| ClickHouseRejectedInserts | critical | muted | [tier] {{ $labels.tenant }}: ClickHouse rejected INSERTs with Too many parts  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:clickhouse_rejected_inserts:increase5m |
+| ClickHouseThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
+## Apache Kafka Rule Pack
+
+> This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| KafkaHighConsumerLag | warning | muted | [tier] {{ $labels.tenant }}: consumer lag elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_consumer_lag:max |
+| KafkaHighConsumerLagCritical | critical | muted | [tier] {{ $labels.tenant }}: critical consumer lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_consumer_lag:max |
+| KafkaUnderReplicatedPartitions | warning | muted | [tier] {{ $labels.tenant }}: under-replicated partitions  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_under_replicated_partitions:sum |
+| KafkaUnderReplicatedPartitionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical under-replication  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_under_replicated_partitions:sum |
+| KafkaLowBrokerCount | warning | muted | [tier] {{ $labels.tenant }}: broker count below minimum  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_broker_count:max |
+| KafkaThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
+## RabbitMQ Rule Pack
+
+> This pack's alerts were checked against what `rabbitmq` 4.4.1 serves. The server's configuration file must hold these lines, or some alerts have no data: `prometheus.return_per_object_metrics = true`.
+
+| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
+|---|---|---|---|---|---|
+| RabbitMQHighQueueDepth | warning | muted | [tier] {{ $labels.tenant }}: queue depth threshold exceeded  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_queue_messages:max |
+| RabbitMQHighQueueDepthCritical | critical | muted | [tier] {{ $labels.tenant }}: critical queue depth  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_queue_messages:max |
+| RabbitMQHighMemory | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ memory usage high  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:rabbitmq_node_mem_percent:ratio |
+| RabbitMQHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: critical RabbitMQ memory  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:rabbitmq_node_mem_percent:ratio |
+| RabbitMQHighConnections | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:rabbitmq_connections:max |
+| RabbitMQHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection count  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:rabbitmq_connections:max |
+| RabbitMQLowConsumers | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ consumer count low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_consumers:min |
+| RabbitMQHighUnackedMessages | warning | muted | [tier] {{ $labels.tenant }}: unacked messages piling up  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unacked_messages:max |
+| RabbitMQHighUnackedMessagesCritical | critical | muted | [tier] {{ $labels.tenant }}: critical unacked backlog  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unacked_messages:max |
+| RabbitMQMemoryAlarm | critical | muted | [tier] {{ $labels.tenant }}: RabbitMQ memory alarm  | Free memory (drain queues, add consumers) or raise vm_memory_high_watermark; a watermark of 0 blocks publishers by design | tenant:rabbitmq_memory_alarm:max |
+| RabbitMQDiskAlarm | critical | muted | [tier] {{ $labels.tenant }}: RabbitMQ disk alarm  | Free disk space on the node (purge or move data, grow the volume); lowering disk_free_limit only narrows the margin before the disk fills | tenant:rabbitmq_disk_alarm:max |
+| RabbitMQThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+
+---
+
 ## JVM Rule Pack
 
 > This pack's alerts were checked against what `prometheus/client_java` (on eclipse-temurin 25.0.5.1_2-jdk) serves. The metrics come from libraries inside the application; the check ran with: `io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0` `io.prometheus:prometheus-metrics-core:1.10.0` `io.prometheus:prometheus-metrics-model:1.10.0` `io.prometheus:prometheus-metrics-config:1.10.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.10.0`.
@@ -94,18 +237,19 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## Apache Kafka Rule Pack
+## Nginx Rule Pack
 
-> This pack's alerts were checked against what `danielqsj/kafka-exporter` v1.11.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--kafka.server=<server address>`.
+> This pack's alerts were checked against what `nginx/nginx-prometheus-exporter` 1.5.3 serves.
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
-| KafkaHighConsumerLag | warning | muted | [tier] {{ $labels.tenant }}: consumer lag elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_consumer_lag:max |
-| KafkaHighConsumerLagCritical | critical | muted | [tier] {{ $labels.tenant }}: critical consumer lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_consumer_lag:max |
-| KafkaUnderReplicatedPartitions | warning | muted | [tier] {{ $labels.tenant }}: under-replicated partitions  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_under_replicated_partitions:sum |
-| KafkaUnderReplicatedPartitionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical under-replication  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_under_replicated_partitions:sum |
-| KafkaLowBrokerCount | warning | muted | [tier] {{ $labels.tenant }}: broker count below minimum  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:kafka_broker_count:max |
-| KafkaThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
+| NginxHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Nginx connection threshold exceeded  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:nginx_connections_active:max |
+| NginxHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical Nginx connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:nginx_connections_active:max |
+| NginxRequestRateSpike | warning | muted | [tier] {{ $labels.tenant }}: request rate spike  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_requests:rate5m |
+| NginxRequestRateSpikeCritical | critical | muted | [tier] {{ $labels.tenant }}: critical request rate  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_requests:rate5m |
+| NginxConnectionBacklog | warning | muted | [tier] {{ $labels.tenant }}: connection backlog building  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_connections_waiting:max |
+| NginxConnectionBacklogCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection backlog  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_connections_waiting:max |
+| NginxThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---
 
@@ -147,69 +291,6 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 ---
 
-## MariaDB / MySQL Rule Pack
-
-> This pack's alerts were checked against what `prometheus/mysqld_exporter` v0.21.0 serves.
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| MariaDBDown | warning | muted | mysql_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
-| MariaDBClusterDown | critical | fires | No mysqld reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_up |
-| MariaDBNoPrimary | critical | fires | All instances are read_only for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_read_only |
-| MariaDBSemiSyncDegraded | warning | muted | [tier] {{ $labels.tenant }}: semi-sync fell back to async  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
-| MariaDBSemiSyncReplicasGone | critical | fires | [tier] {{ $labels.tenant }}: no semi-sync replica connected  | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_variables_rpl_semi_sync_master_enabled |
-| MariaDBReplicaIOThreadDown | critical | fires | Replica IO thread is stopped (Slave_IO_Running=No) for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_slave_status_slave_io_running |
-| MariaDBReplicaSQLThreadDown | critical | fires | Replica SQL thread is stopped (Slave_SQL_Running=No) for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mysql_slave_status_slave_sql_running |
-| MariaDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: replication lag threshold breached  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_replication_lag:max |
-| MariaDBReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: CRITICAL replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_replication_lag:max |
-| MariaDBHighConnections | warning | muted | [tier] {{ $labels.tenant }}: connection threshold breached  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mysql_connection_usage:percent |
-| MariaDBHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:mysql_connection_usage:percent |
-| MariaDBHighThreadsRunning | warning | muted | [tier] {{ $labels.tenant }}: running-thread saturation (threads_running, NOT host CPU%) breached  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_threads_running:avg1m |
-| MariaDBHighThreadsRunningCritical | critical | muted | [tier] {{ $labels.tenant }}: CRITICAL running-thread saturation (threads_running, NOT host CPU%)  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_threads_running:avg1m |
-| MariaDBSystemBottleneck | critical | muted | [tier] {{ $labels.tenant }}: running-thread saturation + connections both exceeded  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_connection_usage:percent |
-| MariaDBRecentRestart | info | muted | Uptime is only {{ $value }}s (< 5 min) | Check alert metrics and review related logs; contact platform team for assistance if needed | mysql_global_status_uptime |
-| MariaDBHighSlowQueries | warning | muted | [tier] {{ $labels.tenant }}: slow query rate elevated  | Check slow query logs, identify optimization candidates; consider parameter tuning | tenant:mysql_slow_queries:rate5m |
-| MariaDBHighAbortedConnections | warning | muted | [tier] {{ $labels.tenant }}: aborted connection rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mysql_aborted_connections:rate5m |
-| MariaDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
-
----
-
-## MongoDB Rule Pack
-
-> This pack's alerts were checked against what `percona/mongodb_exporter` 0.54.0 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`.
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| MongoDBDown | warning | muted | mongodb_up=0 on {{ $labels.instance }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
-| MongoDBClusterDown | critical | fires | No mongod reports up=1 for tenant {{ $labels.tenant }}  | Immediately check server status and network connectivity; review system logs | mongodb_up |
-| MongoDBNoPrimary | critical | fires | Replica-set members are reachable but none is PRIMARY for tenant {{ $labels.tenant }}  | Check alert metrics and review related logs; contact platform team for assistance if needed | mongodb_rs_members_state |
-| MongoDBHighConnections | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection threshold breached  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:mongodb_connections_current:max |
-| MongoDBHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: MongoDB connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:mongodb_connections_current:max |
-| MongoDBReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: MongoDB replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_replication_lag:max |
-| MongoDBReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: MongoDB secondary far behind primary  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_replication_lag:max |
-| MongoDBHighOperations | warning | muted | [tier] {{ $labels.tenant }}: MongoDB operation rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_opcounters:rate5m |
-| MongoDBHighPageFaults | warning | muted | [tier] {{ $labels.tenant }}: MongoDB page fault rate high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_page_faults:rate5m |
-| MongoDBConnectionSaturation | warning | muted | [tier] {{ $labels.tenant }}: MongoDB connection pool near saturation  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:mongodb_connection_usage:ratio |
-| MongoDBThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
-
----
-
-## Nginx Rule Pack
-
-> This pack's alerts were checked against what `nginx/nginx-prometheus-exporter` 1.5.3 serves.
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| NginxHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Nginx connection threshold exceeded  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:nginx_connections_active:max |
-| NginxHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical Nginx connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:nginx_connections_active:max |
-| NginxRequestRateSpike | warning | muted | [tier] {{ $labels.tenant }}: request rate spike  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_requests:rate5m |
-| NginxRequestRateSpikeCritical | critical | muted | [tier] {{ $labels.tenant }}: critical request rate  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_requests:rate5m |
-| NginxConnectionBacklog | warning | muted | [tier] {{ $labels.tenant }}: connection backlog building  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_connections_waiting:max |
-| NginxConnectionBacklogCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection backlog  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:nginx_connections_waiting:max |
-| NginxThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
-
----
-
 ## Operational Rule Pack
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
@@ -218,86 +299,5 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 | TenantSilentCritical | none | fires | [tier] {{ $labels.tenant }}: silent mode on for critical  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_silent_mode |
 | TenantSeverityDedupEnabled | none | fires | [tier] {{ $labels.tenant }}: severity dedup on  | Check alert metrics and review related logs; contact platform team for assistance if needed | user_severity_dedup |
 | TenantConfigEvent | warning | fires | [tier] {{ $labels.tenant }}: timed config expired and was deactivated ({{ $labels.event }})  | Check alert metrics and review related logs; contact platform team for assistance if needed | da_config_event |
-
----
-
-## Oracle Database Rule Pack
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| OracleDatabaseDown | critical | fires | The Oracle liveness query has not succeeded for 90s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | query_timestamp |
-| OracleQueryStalled | warning | muted | [tier] {{ $labels.tenant }}: query {{ $labels.query }} stopped while the database answers  | Check alert metrics and review related logs; contact platform team for assistance if needed | queries_total |
-| OracleHighActiveSessions | warning | muted | [tier] {{ $labels.tenant }}: Oracle active sessions elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
-| OracleHighActiveSessionsCritical | critical | muted | [tier] {{ $labels.tenant }}: Oracle active sessions at critical level  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_sessions_active:max |
-| OracleTablespaceAlmostFull | warning | muted | [tier] {{ $labels.tenant }}: Oracle tablespace nearing capacity  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_tablespace_used_percent:max |
-| OracleTablespaceAlmostFullCritical | critical | muted | [tier] {{ $labels.tenant }}: Oracle tablespace almost out of space  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_tablespace_used_percent:max |
-| OracleHighWaitTime | warning | muted | [tier] {{ $labels.tenant }}: Oracle wait time elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_wait_time:rate5m |
-| OracleHighProcessCount | warning | muted | [tier] {{ $labels.tenant }}: Oracle processes near the PROCESSES limit  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_process_usage:percent |
-| OracleHighPGAUsage | warning | muted | [tier] {{ $labels.tenant }}: Oracle PGA near PGA_AGGREGATE_LIMIT  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_pga_usage:percent |
-| OracleHighHardParseTime | warning | muted | [tier] {{ $labels.tenant }}: Oracle hard parse share of DB time high  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_hard_parse_time:percent |
-| OraclePGALimitNotSet | info | muted | {{ $labels.tenant }}: PGA_AGGREGATE_LIMIT is 0, so OracleHighPGAUsage cannot fire  | Set PGA_AGGREGATE_LIMIT on the database the instance label names, and its PGA share is computed again; write "disable" for oracle_pga_usage_percent if the PGA alert is not wanted, which also ends the notice | oracledb_pga_aggregate_limit_bytes |
-| OracleHighSessionUtilization | warning | muted | [tier] {{ $labels.tenant }}: Oracle session limit approaching  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:oracle_session_utilization:ratio |
-| OracleThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
-
----
-
-## PostgreSQL Rule Pack
-
-> This pack's alerts were checked against what `prometheus-community/postgres_exporter` v0.21.1 serves. Start the exporter (the server itself, where there is no separate exporter) with these arguments, in this order, or some alerts have no data: `--collector.postmaster`.
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| PostgreSQLDown | critical | fires | pg_up=0 for 15s on {{ $labels.instance }} | Immediately check server status and network connectivity; review system logs | pg_up |
-| PostgreSQLHighConnections | warning | muted | [tier] {{ $labels.tenant }}: connection usage high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:pg_connection_usage:ratio |
-| PostgreSQLHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection saturation  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:pg_connection_usage:ratio |
-| PostgreSQLHighReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: replication lag elevated  | Check replication status and network connectivity; inspect queue buildup | tenant:pg_replication_lag:max |
-| PostgreSQLHighReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: critical replication lag  | Immediately check replica health; consider manual catch-up or resync | tenant:pg_replication_lag:max |
-| PostgreSQLHighDeadlocks | warning | muted | [tier] {{ $labels.tenant }}: deadlocks detected  | Analyze deadlock query logs, adjust application logic to reduce contention; consider increasing lock timeout | tenant:pg_deadlocks:increase5m |
-| PostgreSQLHighRollbackRatio | warning | muted | [tier] {{ $labels.tenant }}: high rollback ratio  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:pg_rollback_ratio:rate5m |
-| PostgreSQLRecentRestart | info | muted | PostgreSQL uptime is only {{ $value \| printf "%.0f" }}s (< 5 min) | Check alert metrics and review related logs; contact platform team for assistance if needed | pg_postmaster_start_time_seconds |
-
----
-
-## RabbitMQ Rule Pack
-
-> This pack's alerts were checked against what `rabbitmq` 4.4.1 serves. The server's configuration file must hold these lines, or some alerts have no data: `prometheus.return_per_object_metrics = true`.
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| RabbitMQHighQueueDepth | warning | muted | [tier] {{ $labels.tenant }}: queue depth threshold exceeded  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_queue_messages:max |
-| RabbitMQHighQueueDepthCritical | critical | muted | [tier] {{ $labels.tenant }}: critical queue depth  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_queue_messages:max |
-| RabbitMQHighMemory | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ memory usage high  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:rabbitmq_node_mem_percent:ratio |
-| RabbitMQHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: critical RabbitMQ memory  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:rabbitmq_node_mem_percent:ratio |
-| RabbitMQHighConnections | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:rabbitmq_connections:max |
-| RabbitMQHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: critical connection count  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:rabbitmq_connections:max |
-| RabbitMQLowConsumers | warning | muted | [tier] {{ $labels.tenant }}: RabbitMQ consumer count low  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_consumers:min |
-| RabbitMQHighUnackedMessages | warning | muted | [tier] {{ $labels.tenant }}: unacked messages piling up  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unacked_messages:max |
-| RabbitMQHighUnackedMessagesCritical | critical | muted | [tier] {{ $labels.tenant }}: critical unacked backlog  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:rabbitmq_unacked_messages:max |
-| RabbitMQMemoryAlarm | critical | muted | [tier] {{ $labels.tenant }}: RabbitMQ memory alarm  | Free memory (drain queues, add consumers) or raise vm_memory_high_watermark; a watermark of 0 blocks publishers by design | tenant:rabbitmq_memory_alarm:max |
-| RabbitMQDiskAlarm | critical | muted | [tier] {{ $labels.tenant }}: RabbitMQ disk alarm  | Free disk space on the node (purge or move data, grow the volume); lowering disk_free_limit only narrows the margin before the disk fills | tenant:rabbitmq_disk_alarm:max |
-| RabbitMQThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
-
----
-
-## Redis Rule Pack
-
-> This pack's alerts were checked against what `oliver006/redis_exporter` v1.97.0 serves.
-
-| Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
-|---|---|---|---|---|---|
-| RedisDown | critical | fires | [tier] {{ $labels.tenant }}: Redis {{ $labels.instance }} does not answer its exporter (redis_up=0)  | Immediately check server status and network connectivity; review system logs | redis_up |
-| RedisHighMemory | warning | muted | [tier] {{ $labels.tenant }}: Redis memory threshold breached  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
-| RedisHighMemoryCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis memory at critical level  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | tenant:redis_memory_used_bytes:max |
-| RedisHighConnections | warning | muted | [tier] {{ $labels.tenant }}: Redis connection count high  | Check connection pool configuration and potential leaks; consider increasing max connections | tenant:redis_connected_clients:max |
-| RedisHighConnectionsCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis connections at critical level  | Immediate intervention required; check active connections, kill idle sessions; consider app-level throttling | tenant:redis_connected_clients:max |
-| RedisHighKeyEvictions | warning | muted | [tier] {{ $labels.tenant }}: key eviction rate elevated  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_evicted_keys:rate5m |
-| RedisReplicationLag | warning | muted | [tier] {{ $labels.tenant }}: Redis replication lag  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_replication_lag:max |
-| RedisReplicationLagCritical | critical | muted | [tier] {{ $labels.tenant }}: Redis replica far behind  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_replication_lag:max |
-| RedisConnectionSaturation | warning | muted | [tier] {{ $labels.tenant }}: Redis connections near maxclients  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_connection_usage:ratio |
-| RedisMemoryNearMaxmemory | warning | muted | [tier] {{ $labels.tenant }}: Redis memory near maxmemory under noeviction  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_memory_usage_noeviction:ratio |
-| RedisRejectedConnections | critical | muted | [tier] {{ $labels.tenant }}: Redis refused connections at maxclients  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_rejected_connections:increase5m |
-| RedisOOMRejectingWrites | critical | muted | [tier] {{ $labels.tenant }}: Redis answered OOM to writes  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_oom_errors:increase5m |
-| RedisLowHitRatio | warning | muted | [tier] {{ $labels.tenant }}: low cache hit ratio  | Check alert metrics and review related logs; contact platform team for assistance if needed | tenant:redis_keyspace_hit_ratio:avg |
-| RedisThresholdNotConfigured | info | muted | {{ $labels.key }}: no threshold, so its alert never fires | Write a threshold for the key in the tenant config to arm it; the root need not declare it first (#4163). Write "disable" if the alert is not wanted, which also ends the notice | user_threshold_unset |
 
 ---

@@ -90,7 +90,7 @@ def parse_pack_catalog(doc: Any, source: str = CATALOG_NAME) -> dict:
         unknown = set(entry) - set(_PACK_REQUIRED) - set(_PACK_OPTIONAL)
         missing = [f for f in _PACK_REQUIRED if f not in entry]
         if unknown or missing:
-            raise ValueError(f"{where}: unknown fields {sorted(unknown)}, "
+            raise ValueError(f"{where}: unknown fields {sorted(map(repr, unknown))}, "
                              f"missing fields {missing}")
         for f in _PACK_REQUIRED:
             if not isinstance(entry[f], str) or not entry[f]:

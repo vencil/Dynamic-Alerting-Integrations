@@ -1000,3 +1000,35 @@ def test_a_platform_pack_that_is_not_required_is_named(tmp_path):
     path = _catalog_variant(tmp_path, lambda d: d["packs"]["platform"].pop("required"))
     problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
     assert "pack-catalog: the platform pack 'platform' must be `required: true`" in problems
+
+
+def test_a_pack_name_no_file_can_carry_is_named_not_a_crash(tmp_path):
+    """A catalog pack whose name holds a path separator is a violation the
+    gate lists with the rest, not a ValueError out of RULE_PACKS.file_name."""
+    def add(d):
+        d["packs"]["bad/name"] = {"label": "Bad", "category": "database",
+                                  "exporter_short": "bad_exporter"}
+    problems = gate.pack_catalog_problems(
+        lib.load_registry(), catalog_path=_catalog_variant(tmp_path, add))
+    assert any("'bad/name' has an entry but no shipped rule pack file" in p
+               for p in problems), problems
+
+
+def test_a_catalog_that_does_not_parse_is_a_violation_not_a_crash(tmp_path):
+    """A key written twice: run_check reports it (rc 1 in --ci), and the
+    RULE_PACKS module step that reads the same catalog does not crash it."""
+    real = (REPO_ROOT / "rule-packs" / "pack-catalog.yaml").read_text(encoding="utf-8")
+    p = tmp_path / "pack-catalog.yaml"
+    p.write_text(real + "\ncategories: {}\n", encoding="utf-8")
+    errors = gate.run_check(catalog_path=str(p))["errors"]
+    assert any(e.startswith("pack-catalog:") and "unparseable" in e for e in errors), errors
+    assert any("RULE_PACKS module cannot be rendered" in e for e in errors), errors
+
+
+def test_unknown_fields_of_mixed_key_types_are_a_value_error():
+    import _lib_pack_catalog
+    doc = {"categories": {"database": {"en": "D", "zh": "D"}},
+           "packs": {"x": {"label": "X", "category": "database",
+                           "exporter_short": "x", 1: "v", "typo": True}}}
+    with pytest.raises(ValueError, match="unknown fields"):
+        _lib_pack_catalog.parse_pack_catalog(doc)

@@ -90,6 +90,7 @@ from _lib_io import safe_label  # noqa: E402
 from _lib_parse_tree import ParseTreeError as _ParseTreeError  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3471: which files are rule packs)
 import _lib_pack_catalog  # noqa: E402  (the pack catalog: its reader and own rules)
+import yaml  # noqa: E402  (a catalog YAML cannot parse: reported, not a crash)
 
 #: The pack catalog's shape contract.
 PACK_CATALOG_SCHEMA = os.path.join(PROJECT_ROOT, "docs", "schemas", "pack-catalog.schema.json")
@@ -204,8 +205,12 @@ def pack_catalog_problems(
         problems.append(f"pack-catalog: the rule pack {name!r} ships but has no "
                         "entry in the catalog")
     for name in sorted(set(packs) - shipped):
+        try:
+            expected = _lib_consumer_read.RULE_PACKS.file_name(name)
+        except ValueError:  # a name no file can carry (the schema names it too)
+            expected = "no rule-pack file name can carry it"
         problems.append(f"pack-catalog: {name!r} has an entry but no shipped rule "
-                        f"pack file ({_lib_consumer_read.RULE_PACKS.file_name(name)})")
+                        f"pack file ({expected})")
     for name in sorted(set(doc.get("packs") or {}) - set(packs)):
         problems.append(f"pack-catalog: the threshold registry's pack {name!r} "
                         "is not in the catalog")
@@ -288,8 +293,10 @@ def run_check(
     #     display / default_on from the pack catalog).
     module_path = (surface_paths or {}).get(registry_lib.RULE_PACKS_MODULE_ID)
     try:
-        msg = registry_lib.check_rule_packs_module(doc, module_path)
-    except (ValueError, OSError) as exc:  # a broken catalog: named in step 5 too
+        catalog = (_lib_pack_catalog.load_pack_catalog(catalog_path)
+                   if catalog_path else None)  # the one step 5 judges
+        msg = registry_lib.check_rule_packs_module(doc, module_path, catalog)
+    except (ValueError, OSError, yaml.YAMLError) as exc:  # a broken catalog: named in step 5 too
         msg = f"the RULE_PACKS module cannot be rendered: {exc}"
     if msg:
         errors.append(f"stale-surface: {msg}")
