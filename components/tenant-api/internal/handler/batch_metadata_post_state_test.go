@@ -19,6 +19,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/platform"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // postStateRBAC: an environment-restricted "*" admin. These tests pin the
@@ -63,7 +64,7 @@ func postStateBatchOn(t *testing.T, tree map[string]string, mode WriteMode, ops 
 	t.Helper()
 	dir := seedGitTree(t, tree)
 	mgr := newRBACManager(t, postStateRBAC)
-	if env, _ := WriteScopeMeta(&Deps{ConfigDir: dir})("db-a"); env != "production" {
+	if env, _ := WriteScopeMeta(newTestDeps(dir))("db-a"); env != "production" {
 		t.Fatalf("precondition: db-a environment on disk = %q, want production", env)
 	}
 	prCalls := 0
@@ -160,7 +161,7 @@ func TestBatchInScopeMetadataEditsWritableUnderEnforce(t *testing.T) {
 // read over the root platform layer: a key the op does not touch is kept.
 func TestPostStateScopeMetaKeepsUntouchedKeys(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, postStateTree())
+	dir := testutil.ConfigDir(t, postStateTree())
 	if err := os.WriteFile(filepath.Join(dir, "db-a.yaml"),
 		[]byte("tenants:\n  db-a:\n    _profile: devprof\n    _metadata:\n      environment: production\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -187,7 +188,7 @@ func TestBatchPRModeScopeJudgedOnFreshBase(t *testing.T) {
 	{
 		f := newStaleFixture(t, local, origin)
 		f.deps.RBAC = newRBACManager(t, postStateRBAC)
-		if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir})("db-a"); env != "production" {
+		if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir, Writer: newTestWriter(f.dir)})("db-a"); env != "production" {
 			t.Fatalf("precondition: db-a on the local tree = %q, want production", env)
 		}
 		before := gitRev(t, f.bare, "main")

@@ -18,8 +18,7 @@ package handler
 // the read path's stuck-walk breaker, so a blocked walk here never fails a
 // write); the resolve's reads of those few files after it are not bounded.
 // The walk is never shared with another request's walk: a GET after a
-// PUT walks after the PUT returned. A Deps without a Writer (handler-test
-// literals) walks cold per request, as every request did before.
+// PUT walks after the PUT returned.
 //
 // Parity: the merged_hash returned here is byte-identical to
 // describe_tenant.py's computed hash for the shapes the golden fixtures
@@ -131,11 +130,7 @@ func GetTenantEffective(d *Deps) http.HandlerFunc {
 		var err error
 		// The request's one instant (#3368): not_served reads `expires:` at it.
 		now := time.Now()
-		if d.Writer != nil {
-			ec, err = d.Writer.ResolveEffective(tenantID, now)
-		} else {
-			ec, err = cfg.ResolveEffective(d.ConfigDir, tenantID, now)
-		}
+		ec, err = d.Writer.ResolveEffective(tenantID, now)
 		if err != nil {
 			var dup *cfg.DuplicateTenantError
 			var decodeErr *cfg.DecodeError

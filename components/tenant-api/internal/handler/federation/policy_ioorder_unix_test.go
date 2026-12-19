@@ -10,8 +10,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/vencil/tenant-api/internal/handler"
 )
 
 // TestReadFederationSubset_RejectsBeforeTouchingDisk pins the ORDER of
@@ -49,7 +47,7 @@ func TestReadFederationSubset_RejectsBeforeTouchingDisk(t *testing.T) {
 		t.Fatalf("mkfifo %s: %v", target, err)
 	}
 
-	d := &handler.Deps{ConfigDir: configDir}
+	d := newTestDeps(configDir)
 	done := make(chan error, 1)
 	go func() {
 		_, err := readFederationSubset(context.Background(), d, escaping)

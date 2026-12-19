@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const truncTenantID = "trunc-t"
@@ -45,8 +46,9 @@ func TestPutTenant_OverBodyCapIs413NotTruncatedWrite(t *testing.T) {
 	d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: rbacMgr,
 		WriteMode: WriteModeDirect, MaxBodyBytes: limit}
 
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+truncTenantID, "id", truncTenantID,
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+truncTenantID, "id", truncTenantID,
 		bytes.NewBufferString(body))
+
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -67,8 +69,9 @@ func TestPutTenant_OverBodyCapIs413NotTruncatedWrite(t *testing.T) {
 	// the 413 above could come from anything that rejects this body.
 	d2 := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: rbacMgr,
 		WriteMode: WriteModeDirect, MaxBodyBytes: int64(len(body))}
-	req2 := newRequestWithChiParam("PUT", "/api/v1/tenants/"+truncTenantID, "id", truncTenantID,
+	req2 := testutil.ChiRequest("PUT", "/api/v1/tenants/"+truncTenantID, "id", truncTenantID,
 		bytes.NewBufferString(body))
+
 	req2.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req2.Header.Set("X-Forwarded-Groups", "admins")
 	w2 := httptest.NewRecorder()

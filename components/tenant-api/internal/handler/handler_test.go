@@ -22,34 +22,6 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// newRequestWithChiParam creates an *http.Request with a chi URL parameter
-// set, and Content-Type: application/json when it carries a body.
-func newRequestWithChiParam(method, path, paramName, paramValue string, body *bytes.Buffer) *http.Request {
-	if body == nil {
-		body = bytes.NewBuffer(nil)
-	}
-	req := httptest.NewRequest(method, path, body)
-	if body.Len() > 0 {
-		// A JSON route refuses a body without this (415, #4821); the tenant
-		// YAML routes read their body whatever it says.
-		req.Header.Set("Content-Type", "application/json")
-	}
-	rctx := chi.NewRouteContext()
-	rctx.URLParams.Add(paramName, paramValue)
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
-	return req
-}
-
-// setupConfigDir creates a temp directory with optional tenant YAML files.
-func setupConfigDir(t *testing.T, files map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for name, content := range files {
-		testutil.WriteYAML(t, dir, name, content)
-	}
-	return dir
-}
-
 // mustDirState is a directory state store over dir: tests that wrote the old
 // conf.d state files (_groups.yaml, _views.yaml) find the records where they
 // always were (#2856).
@@ -61,9 +33,16 @@ func mustDirState(dir string) statestore.Store {
 	return s
 }
 
-// newTestWriter creates a gitops.Writer for test use.
+// newTestWriter is the Writer a handler test wires: a real one on configDir,
+// as cmd/server wires every Deps (handlers have no Writer-less path).
 func newTestWriter(configDir string) *gitops.Writer {
 	return gitopstest.NewWriter(configDir, "")
+}
+
+// newTestDeps is the Deps a handler test starts from: conf.d at dir and a
+// real Writer on it. A test sets the other fields it needs on the result.
+func newTestDeps(dir string) *Deps {
+	return &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
 }
 
 // newRBACManager creates an RBAC manager from a YAML string.
@@ -158,7 +137,7 @@ func TestHealth(t *testing.T) {
 func TestReady(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	handler := Ready(&Deps{ConfigDir: dir})
+	handler := Ready(newTestDeps(dir))
 
 	req := httptest.NewRequest("GET", "/ready", nil)
 	w := httptest.NewRecorder()
@@ -186,7 +165,7 @@ func TestReady(t *testing.T) {
 func TestReady_MissingDir(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "does-not-exist")
-	handler := Ready(&Deps{ConfigDir: missing})
+	handler := Ready(newTestDeps(missing))
 
 	req := httptest.NewRequest("GET", "/ready", nil)
 	w := httptest.NewRecorder()
@@ -213,7 +192,7 @@ func TestReady_NotADirectory(t *testing.T) {
 	if err := os.WriteFile(filePath, []byte("not a dir"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	handler := Ready(&Deps{ConfigDir: filePath})
+	handler := Ready(newTestDeps(filePath))
 
 	req := httptest.NewRequest("GET", "/ready", nil)
 	w := httptest.NewRecorder()
@@ -228,12 +207,12 @@ func TestReady_NotADirectory(t *testing.T) {
 
 func TestGetTenant_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
 
-	h := GetTenant(&Deps{ConfigDir: configDir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a", "id", "db-a", nil)
+	h := GetTenant(newTestDeps(configDir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -260,10 +239,10 @@ func TestGetTenant_Success(t *testing.T) {
 
 func TestGetTenant_NotFound(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 
-	h := GetTenant(&Deps{ConfigDir: configDir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/nonexistent", "id", "nonexistent", nil)
+	h := GetTenant(newTestDeps(configDir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/nonexistent", "id", "nonexistent", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -274,10 +253,10 @@ func TestGetTenant_NotFound(t *testing.T) {
 
 func TestGetTenant_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 
-	h := AcceptPathID(TenantRead)(GetTenant(&Deps{ConfigDir: configDir})).ServeHTTP
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/../etc", "id", "../etc", nil)
+	h := AcceptPathID(TenantRead)(GetTenant(newTestDeps(configDir))).ServeHTTP
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/../etc", "id", "../etc", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -288,13 +267,13 @@ func TestGetTenant_InvalidID(t *testing.T) {
 
 func TestGetTenant_WithDefaults(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"db-a.yaml":      "tenants:\n  db-a:\n    mysql_connections: \"70\"\n",
 	})
 
-	h := GetTenant(&Deps{ConfigDir: configDir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a", "id", "db-a", nil)
+	h := GetTenant(newTestDeps(configDir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -315,10 +294,10 @@ func TestGetTenant_WithDefaults(t *testing.T) {
 
 func TestGetTenant_EmptyID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 
-	h := AcceptPathID(TenantRead)(GetTenant(&Deps{ConfigDir: configDir})).ServeHTTP
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/", "id", "", nil)
+	h := AcceptPathID(TenantRead)(GetTenant(newTestDeps(configDir))).ServeHTTP
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/", "id", "", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -331,9 +310,9 @@ func TestGetTenant_EmptyID(t *testing.T) {
 
 func TestListTenants_Empty(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(configDir))
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -352,12 +331,12 @@ func TestListTenants_Empty(t *testing.T) {
 
 func TestListTenants_MultipleTenants(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n    _profile: \"high-perf\"\n",
 		"db-b.yaml": "tenants:\n  db-b:\n    _state_maintenance: \"enable\"\n",
 	})
 
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(configDir))
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -392,14 +371,14 @@ func TestListTenants_MultipleTenants(t *testing.T) {
 
 func TestListTenants_SkipsHiddenAndDefaults(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml":      "tenants:\n  db-a:\n    mysql_threads_running: \"80\"\n",
 		"_defaults.yaml": "defaults:\n  mysql_threads_running: 90\n",
 		".hidden.yaml":   "tenants:\n  hidden:\n    x: \"1\"\n",
 		"not-yaml.txt":   "not yaml",
 	})
 
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(configDir))
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -415,11 +394,11 @@ func TestListTenants_SkipsHiddenAndDefaults(t *testing.T) {
 
 func TestListTenants_WithYmlExtension(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-c.yml": "tenants:\n  db-c:\n    mysql_threads_running: \"75\"\n",
 	})
 
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(configDir))
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -438,12 +417,12 @@ func TestListTenants_WithYmlExtension(t *testing.T) {
 
 func TestListTenants_MalformedYAML(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"bad.yaml":  "{{not valid yaml",
 		"acme.yaml": "tenants:\n  acme:\n    mysql_threads_running: \"80\"\n",
 	})
 
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(configDir))
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -470,13 +449,13 @@ func TestListTenants_MalformedYAML(t *testing.T) {
 
 func TestValidateTenant_Valid(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 	})
 
-	h := ValidateTenant(&Deps{ConfigDir: configDir})
+	h := ValidateTenant(newTestDeps(configDir))
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_connections: \"70\"\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -494,11 +473,11 @@ func TestValidateTenant_Valid(t *testing.T) {
 
 func TestValidateTenant_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 
-	h := AcceptPathID(TenantWrite)(ValidateTenant(&Deps{ConfigDir: configDir})).ServeHTTP
+	h := AcceptPathID(TenantWrite)(ValidateTenant(newTestDeps(configDir))).ServeHTTP
 	body := bytes.NewBufferString("tenants:\n  bad:\n    x: \"1\"\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/../bad/validate", "id", "../bad", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/../bad/validate", "id", "../bad", body)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -509,12 +488,12 @@ func TestValidateTenant_InvalidID(t *testing.T) {
 
 func TestValidateTenant_WithWarnings(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil) // no defaults
+	configDir := testutil.ConfigDir(t, nil) // no defaults
 
-	h := ValidateTenant(&Deps{ConfigDir: configDir})
+	h := ValidateTenant(newTestDeps(configDir))
 	// unknown_key is not in defaults and not a reserved key -> warning
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    unknown_key_xyz: \"70\"\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -537,12 +516,12 @@ func TestValidateTenant_WithWarnings(t *testing.T) {
 
 func TestDiffTenant_NewTenant(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := DiffTenant(&Deps{Writer: gw})
 	body := bytes.NewBufferString("tenants:\n  new-db:\n    _silent_mode: \"warning\"\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/new-db/diff", "id", "new-db", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/new-db/diff", "id", "new-db", body)
 	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -568,14 +547,15 @@ func TestDiffTenant_NewTenant(t *testing.T) {
 func TestDiffTenant_NoDiff(t *testing.T) {
 	t.Parallel()
 	content := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": content,
 	})
+
 	gw := newTestWriter(configDir)
 
 	h := DiffTenant(&Deps{Writer: gw})
 	body := bytes.NewBufferString(content)
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
 	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -594,14 +574,15 @@ func TestDiffTenant_NoDiff(t *testing.T) {
 
 func TestDiffTenant_RawYAML(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
+
 	gw := newTestWriter(configDir)
 
 	h := DiffTenant(&Deps{Writer: gw})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/diff", "id", "db-a", body)
 	req.Header.Set("Content-Type", "application/yaml")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -620,11 +601,11 @@ func TestDiffTenant_RawYAML(t *testing.T) {
 
 func TestDiffTenant_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := DiffTenant(&Deps{Writer: gw})
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/../bad/diff", "id", "../bad", nil)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/../bad/diff", "id", "../bad", nil)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -733,12 +714,12 @@ func TestMetricsMiddleware_NoErrorFor2xx(t *testing.T) {
 
 func TestPutTenant_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect})
 	body := bytes.NewBufferString("tenants:\n  bad:\n    x: \"1\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/../bad", "id", "../bad", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/../bad", "id", "../bad", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -752,12 +733,12 @@ func TestPutTenant_ReservedControlFileID(t *testing.T) {
 	// "_"-prefixed ids map onto scanner-reserved control files; a writable
 	// "_domain_policy" would overwrite conf.d/_domain_policy.yaml and blank
 	// out the domain policy gate.
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect})
 	body := bytes.NewBufferString("tenants:\n  _domain_policy:\n    x: \"1\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/_domain_policy", "id", "_domain_policy", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/_domain_policy", "id", "_domain_policy", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -768,12 +749,12 @@ func TestPutTenant_ReservedControlFileID(t *testing.T) {
 
 func TestPutTenant_EmptyID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect})
 	body := bytes.NewBufferString("tenants:\n  test:\n    x: \"1\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/", "id", "", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/", "id", "", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -785,13 +766,13 @@ func TestPutTenant_EmptyID(t *testing.T) {
 func TestPutTenant_ValidationFailure(t *testing.T) {
 	t.Parallel()
 	// Writer.Put does schema validation: the YAML must contain tenants.<id> section
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect})
 	// Valid ID but YAML doesn't contain the matching tenant section
 	body := bytes.NewBufferString("tenants:\n  other-tenant:\n    x: \"1\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -803,12 +784,12 @@ func TestPutTenant_ValidationFailure(t *testing.T) {
 
 func TestPutTenant_InvalidYAML(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 
 	h := PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect})
 	body := bytes.NewBufferString("{{invalid yaml")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -840,8 +821,8 @@ func TestValidateAndWrite_AgreeOnTenantOnlyMetricBody(t *testing.T) {
 
 	// Path 1 — dry-run POST /validate → must say valid.
 	vw := httptest.NewRecorder()
-	ValidateTenant(&Deps{ConfigDir: configDir}).ServeHTTP(
-		vw, newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", bytes.NewBufferString(body)))
+	ValidateTenant(newTestDeps(configDir)).ServeHTTP(
+		vw, testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", bytes.NewBufferString(body)))
 	if vw.Code != http.StatusOK {
 		t.Fatalf("validate status = %d, body: %s", vw.Code, vw.Body.String())
 	}
@@ -875,8 +856,8 @@ func TestValidateAndWrite_AgreeRejectingFullConfigBody(t *testing.T) {
 
 	// Path 1 — dry-run /validate → must say NOT valid.
 	vw := httptest.NewRecorder()
-	ValidateTenant(&Deps{ConfigDir: configDir}).ServeHTTP(
-		vw, newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", bytes.NewBufferString(body)))
+	ValidateTenant(newTestDeps(configDir)).ServeHTTP(
+		vw, testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", bytes.NewBufferString(body)))
 	if vw.Code != http.StatusOK {
 		t.Fatalf("validate status = %d, body: %s", vw.Code, vw.Body.String())
 	}
@@ -898,7 +879,7 @@ func TestValidateAndWrite_AgreeRejectingFullConfigBody(t *testing.T) {
 
 func TestBatchTenants_EmptyOperations(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
@@ -917,7 +898,7 @@ func TestBatchTenants_EmptyOperations(t *testing.T) {
 
 func TestBatchTenants_InvalidJSON(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
@@ -935,7 +916,7 @@ func TestBatchTenants_InvalidJSON(t *testing.T) {
 
 func TestBatchTenants_InvalidTenantID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
@@ -966,7 +947,7 @@ func TestBatchTenants_InvalidTenantID(t *testing.T) {
 
 func TestBatchTenants_PermissionDenied(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	gw := newTestWriter(configDir)
 	// RBAC with only read permissions for db-ops
 	rbacMgr := newRBACManager(t, `groups:
@@ -1065,7 +1046,7 @@ func mergedRowValue(rows []cfg.ResolvedThreshold, tenant, component, metric stri
 
 func TestMergeOver_NoDefaults(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
 	merged := mergeOver(cfg.LoadRootPlatform(configDir), tenantData, fixedLoadAt)
 
@@ -1076,9 +1057,10 @@ func TestMergeOver_NoDefaults(t *testing.T) {
 
 func TestMergeOver_WithDefaults(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 	})
+
 	tenantData := []byte("tenants:\n  db-a:\n    mysql_threads_running: \"70\"\n")
 	merged := mergeOver(cfg.LoadRootPlatform(configDir), tenantData, fixedLoadAt)
 	rows := merged.ResolveAt(fixedLoadAt)
@@ -1146,7 +1128,7 @@ func TestStatusWriter(t *testing.T) {
 
 func TestFullRouter_GetTenant(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
 
@@ -1158,7 +1140,7 @@ func TestFullRouter_GetTenant(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
-		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
+		Get("/api/v1/tenants/{id}", GetTenant(newTestDeps(configDir)))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -1173,7 +1155,7 @@ func TestFullRouter_GetTenant(t *testing.T) {
 
 func TestFullRouter_GetTenant_Unauthorized(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
 
@@ -1185,7 +1167,7 @@ func TestFullRouter_GetTenant_Unauthorized(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
-		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
+		Get("/api/v1/tenants/{id}", GetTenant(newTestDeps(configDir)))
 
 	// No identity headers
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
@@ -1199,7 +1181,7 @@ func TestFullRouter_GetTenant_Unauthorized(t *testing.T) {
 
 func TestFullRouter_GetTenant_Forbidden(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
 
@@ -1211,7 +1193,7 @@ func TestFullRouter_GetTenant_Forbidden(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), AcceptPathID(TenantRead), rbacMgr.Middleware(rbac.PermRead, PathID)).
-		Get("/api/v1/tenants/{id}", GetTenant(&Deps{ConfigDir: configDir}))
+		Get("/api/v1/tenants/{id}", GetTenant(newTestDeps(configDir)))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants/db-a", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -1226,7 +1208,7 @@ func TestFullRouter_GetTenant_Forbidden(t *testing.T) {
 
 func TestFullRouter_ListTenants(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    mysql_threads_running: \"80\"\n",
 	})
 
@@ -1238,7 +1220,7 @@ func TestFullRouter_ListTenants(t *testing.T) {
 
 	r := chi.NewRouter()
 	r.With(rbac.ResolveIdentity(rbac.HeaderResolver{}), rbacMgr.Middleware(rbac.PermRead, nil)).
-		Get("/api/v1/tenants", asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir}))
+		Get("/api/v1/tenants", asUnrestrictedOn(t, ListTenants, newTestDeps(configDir)))
 
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
@@ -1492,13 +1474,14 @@ func TestMeEmptyEmailDirect(t *testing.T) {
 // reported (Valid=false) without writing — matching the PUT boundary.
 func TestValidateTenant_CustomAlertPreflight(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 	})
-	h := ValidateTenant(&Deps{ConfigDir: configDir})
+
+	h := ValidateTenant(newTestDeps(configDir))
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _custom_alerts:\n" +
 		"      - {recipe: bogus, name: x, metric: m, op: \">\", window: 5m, threshold: \"1:warning\"}\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {

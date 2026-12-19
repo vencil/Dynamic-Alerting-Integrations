@@ -17,18 +17,20 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestGetTenant_ConcurrentGETsShareOneStuckRootRead(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"90\"\n",
 	})
+
 	guard := &boundedcall.Guard{Timeout: 200 * time.Millisecond}
-	d := &Deps{ConfigDir: configDir, RootReadGuard: guard}
+	d := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), hooks: depsHooks{rootReadGuard: guard}}
 	release := holdRootReads(t, d)
 	get := func() int {
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/tx", "id", "tx", nil)
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/tx", "id", "tx", nil)
 		w := httptest.NewRecorder()
 		GetTenant(d)(w, req)
 		return w.Code

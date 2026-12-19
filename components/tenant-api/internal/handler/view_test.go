@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -42,7 +41,7 @@ const testViewsYAML = `views:
 // TestListViews_Empty tests listing views when none exist.
 func TestListViews_Empty(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := ListViews(&Deps{State: mustDirState(configDir), Views: mgr})
@@ -66,7 +65,7 @@ func TestListViews_Empty(t *testing.T) {
 // TestListViews_WithData tests listing views with existing data.
 func TestListViews_WithData(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 
@@ -114,12 +113,12 @@ func TestListViews_WithData(t *testing.T) {
 // TestGetView_Success tests retrieving a single view.
 func TestGetView_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := GetView(&Deps{State: mustDirState(configDir), Views: mgr})
-	req := newRequestWithChiParam("GET", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -154,11 +153,11 @@ func TestGetView_Success(t *testing.T) {
 // TestGetView_NotFound tests retrieving a view that doesn't exist.
 func TestGetView_NotFound(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := GetView(&Deps{State: mustDirState(configDir), Views: mgr})
-	req := newRequestWithChiParam("GET", "/api/v1/views/nonexistent", "id", "nonexistent", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/views/nonexistent", "id", "nonexistent", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -170,11 +169,11 @@ func TestGetView_NotFound(t *testing.T) {
 // TestGetView_InvalidID tests retrieving a view with an invalid ID.
 func TestGetView_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 
 	h := AcceptPathID(View)(GetView(&Deps{State: mustDirState(configDir), Views: mgr})).ServeHTTP
-	req := newRequestWithChiParam("GET", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -188,8 +187,8 @@ func TestGetView_InvalidID(t *testing.T) {
 // TestPutView_Create tests creating a new view.
 func TestPutView_Create(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -201,8 +200,9 @@ func TestPutView_Create(t *testing.T) {
 			"tier": "tier-2"
 		}
 	}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/my-view", "id", "my-view",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/my-view", "id", "my-view",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 
@@ -255,9 +255,9 @@ func TestPutView_Create(t *testing.T) {
 // TestPutView_Update tests updating an existing view.
 func TestPutView_Update(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -269,8 +269,9 @@ func TestPutView_Update(t *testing.T) {
 			"domain": "finance"
 		}
 	}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/prod-finance", "id", "prod-finance",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/prod-finance", "id", "prod-finance",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 
@@ -300,7 +301,7 @@ func TestPutView_Update(t *testing.T) {
 // TestPutView_MissingLabel tests creating a view without a label.
 func TestPutView_MissingLabel(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -310,8 +311,9 @@ func TestPutView_MissingLabel(t *testing.T) {
 			"environment": "prod"
 		}
 	}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/my-view", "id", "my-view",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/my-view", "id", "my-view",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -331,7 +333,7 @@ func TestPutView_MissingLabel(t *testing.T) {
 // TestPutView_EmptyFilters tests creating a view with empty filters.
 func TestPutView_EmptyFilters(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -339,8 +341,9 @@ func TestPutView_EmptyFilters(t *testing.T) {
 		"label": "Empty Filters",
 		"filters": {}
 	}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/my-view", "id", "my-view",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/my-view", "id", "my-view",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -355,12 +358,13 @@ func TestPutView_EmptyFilters(t *testing.T) {
 // TestPutView_InvalidJSON tests creating a view with malformed JSON.
 func TestPutView_InvalidJSON(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
-	req := newRequestWithChiParam("PUT", "/api/v1/views/my-view", "id", "my-view",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/my-view", "id", "my-view",
 		bytes.NewBufferString("not json"))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -375,7 +379,7 @@ func TestPutView_InvalidJSON(t *testing.T) {
 // TestPutView_InvalidViewID tests creating a view with an invalid ID.
 func TestPutView_InvalidViewID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -383,8 +387,9 @@ func TestPutView_InvalidViewID(t *testing.T) {
 		"label": "Invalid ID",
 		"filters": {"env": "prod"}
 	}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/INVALID!", "id", "INVALID!",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/INVALID!", "id", "INVALID!",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -401,9 +406,9 @@ func TestPutView_InvalidViewID(t *testing.T) {
 // TestDeleteView_Success tests deleting an existing view.
 func TestDeleteView_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -413,7 +418,7 @@ func TestDeleteView_Success(t *testing.T) {
 		t.Fatal("view should exist before deletion")
 	}
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
 	setRequestIdentity(req, "test@example.com")
 
 	h := DeleteView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
@@ -447,11 +452,11 @@ func TestDeleteView_Success(t *testing.T) {
 // TestDeleteView_NotFound tests deleting a view that doesn't exist.
 func TestDeleteView_NotFound(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/views/nonexistent", "id", "nonexistent", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/views/nonexistent", "id", "nonexistent", nil)
 	setRequestIdentity(req, "test@example.com")
 
 	h := DeleteView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
@@ -465,11 +470,11 @@ func TestDeleteView_NotFound(t *testing.T) {
 // TestDeleteView_InvalidID tests deleting a view with an invalid ID.
 func TestDeleteView_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/views/INVALID!", "id", "INVALID!", nil)
 	setRequestIdentity(req, "test@example.com")
 
 	h := http.HandlerFunc(AcceptPathID(View)(DeleteView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})).ServeHTTP)
@@ -477,41 +482,5 @@ func TestDeleteView_InvalidID(t *testing.T) {
 
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("DeleteView() status = %d, want %d", w.Code, http.StatusBadRequest)
-	}
-}
-
-// TestPutView_Conflict tests handling a git conflict during view creation.
-func TestPutView_Conflict(t *testing.T) {
-	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	setupViewsFile(t, configDir, testViewsYAML)
-	initGitRepo(t, configDir)
-	mgr := views.NewManager(testutil.DirStore(configDir))
-	writer := newTestWriter(configDir)
-
-	body := `{
-		"label": "Conflict Test",
-		"filters": {"env": "prod"}
-	}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/conflict-view", "id", "conflict-view",
-		bytes.NewBufferString(body))
-	req.Header.Set("Content-Type", "application/json")
-	setRequestIdentity(req, "test@example.com")
-
-	// Simulate a conflict by modifying the git HEAD before the write
-	// This is a simple test; in production, conflicts can happen due to concurrent writes
-	cmd := exec.Command("bash", "-c", "cd "+configDir+" && git rev-parse HEAD > /tmp/head.txt")
-	if err := cmd.Run(); err != nil {
-		t.Logf("note: git conflict test setup failed: %v", err)
-		t.SkipNow()
-	}
-
-	h := PutView(&Deps{State: mustDirState(configDir), Views: mgr, Writer: writer})
-	w := executeWithRBAC(t, h.ServeHTTP, req)
-
-	// The request should succeed even if there was a pre-existing HEAD
-	// (actual conflict detection happens at the gitops layer)
-	if w.Code != http.StatusOK && w.Code != http.StatusConflict {
-		t.Logf("PutView() status = %d (conflict or success expected)", w.Code)
 	}
 }

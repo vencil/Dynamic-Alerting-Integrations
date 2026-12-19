@@ -6,7 +6,7 @@ package handler
 // The generator is the fake one: its key verdict retires retiredGateKey
 // wherever the tree after the write holds it, as `da-guard key-verdict`
 // does. The committed registry retires no key, so the unset admission is
-// Deps.RetiredThresholdKeys (the seam), not the generated table. Tenant ids
+// Deps.hooks.retiredThresholdKeys (the seam), not the generated table. Tenant ids
 // and the retired key are fixture names (CLAUDE.md #9).
 
 import (
@@ -83,7 +83,7 @@ func TestRetiredKeyOnDisk_RefusesWritesUntilABatchUnsetRemovesIt(t *testing.T) {
 	}
 
 	// (b) the batch unset removes it, and the tenant can be written again.
-	f.deps.RetiredThresholdKeys = []string{retiredGateKey}
+	f.deps.hooks.retiredThresholdKeys = []string{retiredGateKey}
 	if code, res, _ := f.run(t, "", unset, false); code != http.StatusOK || res[0].Status != "ok" {
 		t.Fatalf("unset: %d %+v", code, res)
 	}

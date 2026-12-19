@@ -20,6 +20,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -38,7 +39,7 @@ func metadataOf(s TenantSummary) listedMetadata {
 // response code and the rows by id.
 func listTenantRows(t *testing.T, configDir string) (int, map[string]TenantSummary) {
 	t.Helper()
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: configDir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(configDir))
 	w := httptest.NewRecorder()
 	h(w, httptest.NewRequest("GET", "/api/v1/tenants", nil))
 	if w.Code != http.StatusOK {
@@ -157,7 +158,7 @@ func TestListTenants_MetadataMergesPlatformLayerPerKey(t *testing.T) {
 			for k, v := range tc.files {
 				files[k] = v
 			}
-			code, rows := listTenantRows(t, setupConfigDir(t, files))
+			code, rows := listTenantRows(t, testutil.ConfigDir(t, files))
 			if code != http.StatusOK {
 				t.Fatalf("LIST status = %d, want 200", code)
 			}
@@ -177,7 +178,7 @@ func TestListTenants_MetadataMergesPlatformLayerPerKey(t *testing.T) {
 // A platform entry for an id no tenant file declares adds no row.
 func TestListTenants_PlatformMetadataForUndeclaredTenantAddsNoRow(t *testing.T) {
 	t.Parallel()
-	code, rows := listTenantRows(t, setupConfigDir(t, map[string]string{
+	code, rows := listTenantRows(t, testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tz:\n    _metadata:\n      owner: plat-team\n",
 		"ty.yaml":        listControlTenantFile,
 	}))
@@ -201,11 +202,12 @@ func writeDanglingPlatformFile(t *testing.T, dir string) {
 // platform file unreadable: list falls back to tenant-file metadata.
 func TestListTenants_UnreadablePlatformFileFallsBackToTenantFileMetadata(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      region: r-1\n",
 		"ty.yaml":        listControlTenantFile,
 	})
+
 	writeDanglingPlatformFile(t, dir)
 	code, rows := listTenantRows(t, dir)
 	if code != http.StatusOK {
@@ -224,15 +226,16 @@ func TestListTenants_UnreadablePlatformFileFallsBackToTenantFileMetadata(t *test
 func TestMetadataReadersMergePlatformLayerPerKey(t *testing.T) {
 	t.Parallel()
 	const platform = "tenants:\n  tx:\n    _metadata:\n      environment: production\n      domain: finance\n      owner: plat-team\n"
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": platform,
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      region: r-1\n",
 		"ty.yaml":        listControlTenantFile,
 	})
-	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "production" || domain != "finance" {
+
+	if env, domain := WriteScopeMeta(newTestDeps(dir))("tx"); env != "production" || domain != "finance" {
 		t.Errorf("on-disk read for tx = (%q, %q), want (production, finance)", env, domain)
 	}
-	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("ty"); env != "" || domain != "" {
+	if env, domain := WriteScopeMeta(newTestDeps(dir))("ty"); env != "" || domain != "" {
 		t.Errorf("on-disk read for ty = (%q, %q), want (\"\", \"\")", env, domain)
 	}
 	body := "tenants:\n  tx:\n    _metadata:\n      domain: payments\n"
@@ -246,12 +249,13 @@ func TestMetadataReadersMergePlatformLayerPerKey(t *testing.T) {
 // metadata unknown — not the tenant layer's own values.
 func TestMetadataReadersReadUnlabeledWhenPlatformFileUnreadable(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      environment: staging\n      domain: finance\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
 	})
+
 	writeDanglingPlatformFile(t, dir)
-	if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})("tx"); env != "" || domain != "" {
+	if env, domain := WriteScopeMeta(newTestDeps(dir))("tx"); env != "" || domain != "" {
 		t.Errorf("on-disk read = (%q, %q), want (\"\", \"\")", env, domain)
 	}
 	body := "tenants:\n  tx:\n    _metadata:\n      domain: payments\n"
@@ -269,10 +273,11 @@ func TestMetadataReadersReadUnlabeledWhenPlatformFileUnreadable(t *testing.T) {
 // read answers unknown.
 func TestLabelReadersShareOnePlatformRead(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
 	})
+
 	src := &platformMetadataSource{configDir: dir}
 	if src.platformUnread() {
 		t.Fatal("platform layer unread before it was broken")
@@ -298,10 +303,11 @@ func TestLabelReadersShareOnePlatformRead(t *testing.T) {
 // known empty pair, and the write would pass.
 func TestPutTreeCheck_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
 	})
+
 	mgr := newRBACManager(t, "groups:\n  - name: all-writers\n    tenants: [\"*\"]\n    permissions: [read, write]\n")
 	var calls atomic.Int32
 	j := treeJudge{
@@ -336,10 +342,11 @@ func TestPutTreeCheck_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
 // pre-state reads through the judge at all is the next test's.
 func TestBatchOpMerge_PlatformReadsDisagreeingRefuseLabelChange(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      tier: gold\n",
 	})
+
 	mgr := newRBACManager(t, "groups:\n  - name: all-writers\n    tenants: [\"*\"]\n    permissions: [read, write]\n")
 	var calls atomic.Int32
 	j := treeJudge{
@@ -396,10 +403,11 @@ func TestTreeJudge_PreStateReadsTheJudgesPlatformRead(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{"tx.yaml": tenant})
-			labelled := setupConfigDir(t, map[string]string{
+			dir := testutil.ConfigDir(t, map[string]string{"tx.yaml": tenant})
+			labelled := testutil.ConfigDir(t, map[string]string{
 				"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
 			})
+
 			var calls atomic.Int32
 			j := treeJudge{
 				rbac: newRBACManager(t, putFixtureGroups),
@@ -452,12 +460,13 @@ func TestPutTenant_RootPlatformFileUnreadable(t *testing.T) {
 	} {
 		t.Run(tc.group, func(t *testing.T) {
 			t.Parallel()
-			configDir := setupConfigDir(t, map[string]string{
+			configDir := testutil.ConfigDir(t, map[string]string{
 				"_platform.yaml": "tenants:\n  tx:\n    _metadata:\n      owner: plat-team\n",
 				"tx.yaml":        "tenants:\n  tx:\n    _metadata:\n      environment: production\n",
 			})
+
 			writeDanglingPlatformFile(t, configDir)
-			initGitRepo(t, configDir)
+			testutil.InitGitRepo(t, configDir)
 			rbacMgr := newRBACManager(t, groups)
 			h := PutTenant(&Deps{
 				Writer:    newTestWriter(configDir),
@@ -466,7 +475,7 @@ func TestPutTenant_RootPlatformFileUnreadable(t *testing.T) {
 				WriteMode: WriteModeDirect,
 			})
 			body := "tenants:\n  tx:\n    _metadata:\n      environment: production\n      tier: gold\n"
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/tx", "id", "tx", bytes.NewBufferString(body))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/tx", "id", "tx", bytes.NewBufferString(body))
 			req.Header.Set("X-Forwarded-Email", "ops@example.com")
 			req.Header.Set("X-Forwarded-Groups", tc.group)
 			w := httptest.NewRecorder()
@@ -503,12 +512,13 @@ const platformUnknownRBACYAML = `groups:
 // the platform layer is unreadable; otherwise the key is absent.
 func TestListAndSearch_UnreadablePlatformLayerMakesMetadataUnknown(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_platform.yaml": "tenants:\n  t1:\n    _metadata:\n      environment: production\n",
 		"t1.yaml": "tenants:\n  t1:\n    _metadata:\n      owner: t1-team\n      tier: gold\n" +
 			"      domain: finance\n      tags: [blue]\n    _expected_exporters: [mariadb]\n",
 		"t2.yaml": "tenants:\n  t2:\n    _metadata:\n      environment: production\n",
 	})
+
 	both := []string{"t1", "t2"}
 	type view struct {
 		list, search []string
@@ -551,7 +561,7 @@ func TestListAndSearch_UnreadablePlatformLayerMakesMetadataUnknown(t *testing.T)
 			}
 			return out
 		}
-		h := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(ListTenants(&Deps{ConfigDir: dir, RBAC: mgr})))
+		h := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(ListTenants(&Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr})))
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants", nil)
 		req.Header.Set("X-Forwarded-Email", "test@example.com")
 		req.Header.Set("X-Forwarded-Groups", "all-tenants")
@@ -635,7 +645,7 @@ func TestListAndSearch_UnreadablePlatformLayerMakesMetadataUnknown(t *testing.T)
 // value the exporter does not read lists nothing.
 func TestListTenants_ExpectedExportersThroughTheLayers(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_profiles.yaml": "profiles:\n  web:\n    _expected_exporters: [nginx, jvm]\n",
 		"_platform.yaml": "tenants:\n  tplat:\n    _expected_exporters: [kafka]\n  tover:\n    _expected_exporters: [kafka, redis]\n",
 		"tplat.yaml":     "tenants:\n  tplat: {}\n",
@@ -645,6 +655,7 @@ func TestListTenants_ExpectedExportersThroughTheLayers(t *testing.T) {
 		"tbad.yaml":      "tenants:\n  tbad:\n    _expected_exporters: [mariadb, nope]\n",
 		"told.yaml":      "tenants:\n  told:\n    _metadata:\n      db_type: mariadb\n",
 	})
+
 	code, rows := listTenantRows(t, dir)
 	if code != http.StatusOK {
 		t.Fatalf("list: %d", code)

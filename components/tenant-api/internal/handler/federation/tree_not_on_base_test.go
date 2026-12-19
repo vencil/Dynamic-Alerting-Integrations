@@ -29,6 +29,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/platform"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const fedStrandedBranch = platform.BranchPrefix + "db-z/20260101-000000"
@@ -54,8 +55,8 @@ func fedRevParse(t *testing.T, dir, ref string) string {
 // refs as they stand before any request.
 func fedStrandedRepo(t *testing.T, mainFiles, branchFiles map[string]string) (string, map[string]string) {
 	t.Helper()
-	dir := setupConfigDir(t, mainFiles)
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, mainFiles)
+	testutil.InitGitRepo(t, dir)
 	fedRunGit(t, dir, "branch", "-M", "main")
 	fedRunGit(t, dir, "checkout", "-b", fedStrandedBranch)
 	for name, content := range branchFiles {

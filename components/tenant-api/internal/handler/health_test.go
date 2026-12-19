@@ -80,7 +80,8 @@ func TestReady_HumanSocketHealthy(t *testing.T) {
 	ln, path := listenUDS(t)
 	serveHealthOnUDS(t, ln, http.StatusOK)
 
-	code, body := callReady(t, &Deps{ConfigDir: t.TempDir(), HumanSocketPath: path})
+	confDir := t.TempDir()
+	code, body := callReady(t, &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), HumanSocketPath: path})
 	if code != http.StatusOK || body["status"] != "ready" {
 		t.Fatalf("Ready = (%d, %v), want 200/ready", code, body)
 	}
@@ -103,7 +104,8 @@ func TestReady_HumanSocketAbsent(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "never-created.sock")
 	logs := &syncBuffer{}
-	code, body := callReady(t, &Deps{ConfigDir: t.TempDir(), HumanSocketPath: path, readyLog: jsonLogger(logs)})
+	confDir := t.TempDir()
+	code, body := callReady(t, &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), HumanSocketPath: path, hooks: depsHooks{readyLog: jsonLogger(logs)}})
 	if code != http.StatusServiceUnavailable {
 		t.Fatalf("Ready over an absent socket = %d, want 503", code)
 	}
@@ -142,7 +144,8 @@ func TestReady_HumanSocketAcceptsButNeverResponds(t *testing.T) {
 	}()
 
 	start := time.Now()
-	code, body := callReady(t, &Deps{ConfigDir: t.TempDir(), HumanSocketPath: path})
+	confDir := t.TempDir()
+	code, body := callReady(t, &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), HumanSocketPath: path})
 	if code != http.StatusServiceUnavailable || body["reason"] != "human_socket_down" {
 		t.Fatalf("Ready over a wedged listener = (%d, %v), want 503/human_socket_down", code, body)
 	}
@@ -164,7 +167,8 @@ func TestReady_HumanSocketNon2xx(t *testing.T) {
 	serveHealthOnUDS(t, ln, http.StatusInternalServerError)
 
 	logs := &syncBuffer{}
-	code, body := callReady(t, &Deps{ConfigDir: t.TempDir(), HumanSocketPath: path, readyLog: jsonLogger(logs)})
+	confDir := t.TempDir()
+	code, body := callReady(t, &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), HumanSocketPath: path, hooks: depsHooks{readyLog: jsonLogger(logs)}})
 	if code != http.StatusServiceUnavailable || body["reason"] != "human_socket_down" {
 		t.Fatalf("Ready over a 500 /health = (%d, %v), want 503/human_socket_down", code, body)
 	}

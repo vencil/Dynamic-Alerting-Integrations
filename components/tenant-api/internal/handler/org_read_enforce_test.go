@@ -31,6 +31,7 @@ import (
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -125,7 +126,7 @@ func TestOrgReadGate_MiddlewareMatrix(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			})
 			wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, PathID)
-			req := newRequestWithChiParam("GET", "/api/v1/tenants/"+tc.tenant+"/", "id", tc.tenant, nil)
+			req := testutil.ChiRequest("GET", "/api/v1/tenants/"+tc.tenant+"/", "id", tc.tenant, nil)
 			req = orgReadIdentity(req, tc.callerOrg)
 			w := httptest.NewRecorder()
 			wrapped.ServeHTTP(w, req)
@@ -147,7 +148,7 @@ func TestOrgReadGate_ScopeDeniedRecordsOrgAxis(t *testing.T) {
 	mgr, _, rec := newOrgReadManager(t, orgReadRBACYAML)
 	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, PathID)
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgReadTenantUnlabeled+"/", "id", orgReadTenantUnlabeled, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/"+orgReadTenantUnlabeled+"/", "id", orgReadTenantUnlabeled, nil)
 	req = orgReadIdentity(req, orgReadMemberOrg)
 	w := httptest.NewRecorder()
 	wrapped.ServeHTTP(w, req)
@@ -177,7 +178,7 @@ func TestOrgReadGate_LabeledMismatchCountedOnce(t *testing.T) {
 	mgr, _, rec := newOrgReadManager(t, orgReadRBACYAML)
 	inner := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	wrapped := wrapWithRBACMiddleware(inner, mgr, rbac.PermRead, PathID)
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgReadTenantOut+"/", "id", orgReadTenantOut, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/"+orgReadTenantOut+"/", "id", orgReadTenantOut, nil)
 	req = orgReadIdentity(req, orgReadMemberOrg) // member org != tenant-out's org
 	w := httptest.NewRecorder()
 	wrapped.ServeHTTP(w, req)
@@ -195,15 +196,16 @@ func TestOrgReadGate_LabeledMismatchCountedOnce(t *testing.T) {
 // (raw YAML / thresholds), while the member gets 200 with the config.
 func TestOrgReadGate_GetTenantIDORClosed(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		orgReadTenantIn + ".yaml": "tenants:\n  " + orgReadTenantIn + ":\n    cpu: \"80\"\n",
 	})
+
 	run := func(t *testing.T, callerOrg string) *httptest.ResponseRecorder {
 		t.Helper()
 		mgr, _, _ := newOrgReadManager(t, orgReadRBACYAML)
-		d := &Deps{ConfigDir: dir}
+		d := newTestDeps(dir)
 		wrapped := wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, PathID)
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgReadTenantIn+"/", "id", orgReadTenantIn, nil)
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/"+orgReadTenantIn+"/", "id", orgReadTenantIn, nil)
 		req = orgReadIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
 		wrapped.ServeHTTP(w, req)
@@ -239,8 +241,9 @@ func TestOrgReadGate_RecipePreview(t *testing.T) {
 		mgr, _, _ := newOrgReadManager(t, orgReadRBACYAML)
 		fp := &fakePreviewer{verdict: []byte(previewVerdict)}
 		wrapped := wrapWithRBACMiddleware(PreviewRecipe(&Deps{RecipePreview: fp}).ServeHTTP, mgr, rbac.PermRead, PathID)
-		req := newRequestWithChiParam("POST", "/api/v1/tenants/"+tenant+"/recipe-preview", "id", tenant,
+		req := testutil.ChiRequest("POST", "/api/v1/tenants/"+tenant+"/recipe-preview", "id", tenant,
 			bytes.NewBufferString(previewBody))
+
 		req = orgReadIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
 		wrapped.ServeHTTP(w, req)

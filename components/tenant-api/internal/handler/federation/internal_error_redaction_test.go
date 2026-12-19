@@ -20,7 +20,7 @@ import (
 
 func TestGetTenantFederation_UnreadableSubsetNamesNoServerPath(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	// A self-referencing symlink: os.ReadFile fails with ELOOP. (The issue's
 	// EISDIR shape — the path made a directory — is now skipped by the
 	// resolver; ELOOP is the other shape it named that still reaches the read.)
@@ -29,7 +29,7 @@ func TestGetTenantFederation_UnreadableSubsetNamesNoServerPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &handler.Deps{
-		ConfigDir:        configDir,
+		ConfigDir: configDir, Writer: newTestWriter(configDir),
 		State:            newDirState(t, configDir),
 		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, ""),
@@ -55,8 +55,8 @@ func TestGetTenantFederation_UnreadableSubsetNamesNoServerPath(t *testing.T) {
 // logged; the Reason the client reads says only that the query failed.
 func TestPutFederationPolicy_UnreachablePrometheusNamesNoUpstream(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &handler.Deps{
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),

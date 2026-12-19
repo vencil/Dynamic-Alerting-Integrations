@@ -18,6 +18,7 @@ import (
 	gh "github.com/vencil/tenant-api/internal/github"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -35,7 +36,7 @@ type familyAnswer struct {
 func askFamily(t *testing.T, role, file, body, contentType string, baseHash []string) familyAnswer {
 	t.Helper()
 	serve := func(h http.HandlerFunc, f *orgEnfFixture, perm rbac.Permission, method string) *httptest.ResponseRecorder {
-		req := newRequestWithChiParam(method, "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
+		req := testutil.ChiRequest(method, "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 		if contentType != "" {
 			req.Header.Set("Content-Type", contentType)
 		}
@@ -177,12 +178,12 @@ func TestPutFamily_BaseHashInPRModeIs501(t *testing.T) {
 		"PUT": asHandlerFunc(PutTenant), "/diff": asHandlerFunc(DiffTenant), "/validate": asHandlerFunc(ValidateTenant),
 	} {
 		t.Run(name, func(t *testing.T) {
-			configDir := setupConfigDir(t, nil)
+			configDir := testutil.ConfigDir(t, nil)
 			cleanupForgeMetricsRegistries(t)
 			ghClient, _ := gh.NewClient("token", "owner/repo", "main")
 			h := mk(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModePRGitHub,
 				PRClient: ghClient, PRTracker: platform.NewPollingTracker(ghClient.ListOpenPRs, "github", 1<<30)})
-			req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(baseHashUpdate))
+			req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(baseHashUpdate))
 			req.Header.Set("X-Forwarded-Email", "op@example.com")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(baseHashSeed)))
 			w := httptest.NewRecorder()

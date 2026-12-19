@@ -9,6 +9,7 @@ import (
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // TestPutTenantFederation_InvalidTenantID (ADR-035): the subset PUT is a
@@ -25,8 +26,8 @@ func TestPutTenantFederation_InvalidTenantID(t *testing.T) {
 	} {
 		t.Run(id, func(t *testing.T) {
 			t.Parallel()
-			configDir := setupConfigDir(t, nil)
-			initGitRepo(t, configDir)
+			configDir := testutil.ConfigDir(t, nil)
+			testutil.InitGitRepo(t, configDir)
 			d := &handler.Deps{
 				ConfigDir: configDir,
 				State:     newDirState(t, configDir),

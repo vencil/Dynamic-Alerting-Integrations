@@ -554,14 +554,11 @@ func rootFileServedElsewhere(d *Deps, tenantID string, data []byte) bool {
 
 // declaredElsewhereFor is GET's declared_elsewhere (#3172): the Writer's
 // judgement (gitops.Writer.DeclaredElsewhere — the #2078 guard's condition,
-// on the shared read walk), or nil when it cannot be given: no
-// Writer (handler-test literals), or a walk that failed or timed out. A nil
+// on the shared read walk), or nil when it cannot be given: a walk that
+// failed or timed out. A nil
 // is omitted from the body, so an unjudged tree never reads as "no". The
 // walk's error carries server paths: log only.
 func declaredElsewhereFor(d *Deps, tenantID string) *bool {
-	if d.Writer == nil {
-		return nil
-	}
 	v, err := d.Writer.DeclaredElsewhere(tenantID)
 	if err != nil {
 		slog.Warn("tenant GET: cannot judge whether another conf.d file declares the tenant",
@@ -581,7 +578,7 @@ const msgCustomAlertsUnparseable = "failed to parse tenant custom alerts"
 const msgRootPlatformRead = "cannot read the conf.d root platform files in time; " +
 	"the tenant's effective thresholds cannot be computed"
 
-// defaultRootReadGuard is the process-wide bound behind Deps.RootReadGuard
+// defaultRootReadGuard is the process-wide bound behind depsHooks.rootReadGuard
 // when that field is nil.
 var defaultRootReadGuard = &boundedcall.Guard{}
 
@@ -599,7 +596,7 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // would hang this GET — before #2208 only a file named like the defaults
 // carrier could. So:
 //
-//   - bounded: the read runs under RootReadGuard (boundedcall, the writer's
+//   - bounded: the read runs under depsHooks.rootReadGuard (boundedcall, the writer's
 //     conf.d-walk mechanism, on its own guard so a stuck GET read does not
 //     fail writes);
 //   - shared: the read is tenant-independent, so concurrent GETs for one
@@ -618,11 +615,11 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // cache). The per-tenant merge then runs on this goroutine — a panic there
 // reaches chi's Recoverer, as before the bound.
 func (d *Deps) loadMergedConfig(tenantData []byte, at time.Time) (cfg.TenantMerge, error) {
-	guard := d.RootReadGuard
+	guard := d.hooks.rootReadGuard
 	if guard == nil {
 		guard = defaultRootReadGuard
 	}
-	load := d.loadRoot
+	load := d.hooks.loadRoot
 	if load == nil {
 		load = cfg.LoadRootPlatform
 	}

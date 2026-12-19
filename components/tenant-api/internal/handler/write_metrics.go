@@ -93,14 +93,14 @@ func (m *WriteResults) Snapshot() map[string]int64 {
 }
 
 // processWriteResults is what /metrics renders and every Deps without its own
-// WriteResults counts into.
+// depsHooks.writeResults counts into.
 var processWriteResults atomic.Pointer[WriteResults]
 
 func init() { processWriteResults.Store(&WriteResults{}) }
 
 func (d *Deps) writeResults() *WriteResults {
-	if d != nil && d.WriteResults != nil {
-		return d.WriteResults
+	if d != nil && d.hooks.writeResults != nil {
+		return d.hooks.writeResults
 	}
 	return processWriteResults.Load()
 }

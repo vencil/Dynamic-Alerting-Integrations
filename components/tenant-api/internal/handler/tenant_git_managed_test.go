@@ -147,8 +147,9 @@ func gmGroupBatch(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 	setupGroupsFile(t, stateDir, "groups:\n  g1:\n    label: G1\n    members:\n      - "+orgEnfTenantIn+"\n")
 	d := f.deps()
 	d.Groups = groups.NewManager(testutil.DirStore(stateDir))
-	req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/g1/batch", "id", "g1",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
+
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(groupBatchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 	return w

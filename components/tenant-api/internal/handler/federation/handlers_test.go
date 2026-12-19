@@ -14,6 +14,7 @@ import (
 	"github.com/vencil/tenant-api/internal/federation/token/tokentest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const fedAdminRBAC = `groups:
@@ -40,7 +41,8 @@ func newTestFederation(t *testing.T) *token.Manager {
 func TestCreateFederationToken_Success(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, fedAdminRBAC)
-	d := &handler.Deps{ConfigDir: tenantConfigDir(t, "tenant-alpha"), RBAC: rbacMgr, Federation: newTestFederation(t)}
+	confDir := tenantConfigDir(t, "tenant-alpha")
+	d := &handler.Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), RBAC: rbacMgr, Federation: newTestFederation(t)}
 
 	req := httptest.NewRequest("POST", "/api/v1/federation/tokens",
 		bytes.NewBufferString(`{"tenant_id":"tenant-alpha","description":"grafana pull"}`))
@@ -219,7 +221,7 @@ func TestDeleteFederationToken_Success(t *testing.T) {
 	}
 	d := &handler.Deps{RBAC: rbacMgr, Federation: fed}
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
 	req.Header.Set("X-Forwarded-Email", "ops@example.com")
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 
@@ -239,7 +241,7 @@ func TestDeleteFederationToken_NotFound(t *testing.T) {
 	rbacMgr := newRBACManager(t, fedAdminRBAC)
 	d := &handler.Deps{RBAC: rbacMgr, Federation: newTestFederation(t)}
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/ftk_missing", "id", "ftk_missing", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/ftk_missing", "id", "ftk_missing", nil)
 	req.Header.Set("X-Forwarded-Email", "ops@example.com")
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 
@@ -261,7 +263,7 @@ func TestDeleteFederationToken_ForbiddenWithoutAdmin(t *testing.T) {
 	}
 	d := &handler.Deps{RBAC: rbacMgr, Federation: fed}
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
 	req.Header.Set("X-Forwarded-Email", "viewer@example.com")
 	req.Header.Set("X-Forwarded-Groups", "fed-viewers")
 
@@ -320,7 +322,8 @@ func TestListFederationTokens_RejectsInvalidTenantID(t *testing.T) {
 func TestCreateFederationToken_RateLimited(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, fedAdminRBAC)
-	d := &handler.Deps{ConfigDir: tenantConfigDir(t, "tenant-burst"), RBAC: rbacMgr, Federation: newTestFederation(t)}
+	confDir := tenantConfigDir(t, "tenant-burst")
+	d := &handler.Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), RBAC: rbacMgr, Federation: newTestFederation(t)}
 	h := wrapWithRBACMiddleware(CreateFederationToken(d), rbacMgr, rbac.PermRead, nil)
 
 	var last *httptest.ResponseRecorder

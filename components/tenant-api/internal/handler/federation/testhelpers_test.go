@@ -1,22 +1,18 @@
 package federation
 
-// Test helpers duplicated from internal/handler/{handler,group}_test.go.
-// They are kept here (rather than exported from internal/handler) so the
-// handler package's production API stays unaffected by sub-package test
-// scaffolding. If a helper diverges, that is acceptable — these are test
-// fixtures, not production contracts.
+// Test helpers of the federation handlers. The fixtures with no handler or
+// rbac type in them (ConfigDir, InitGitRepo, ChiRequest) are testutil's, shared
+// with internal/handler; the rbac ones stay per package because testutil
+// cannot import rbac (rbac's own tests import testutil).
 
 import (
-	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
@@ -27,46 +23,11 @@ import (
 	"github.com/vencil/tenant-api/internal/testutil"
 )
 
-// initGitRepo initializes a git repo in the given directory with an initial commit.
-func initGitRepo(t *testing.T, dir string) {
-	t.Helper()
-	cmds := [][]string{
-		{"git", "init"},
-		{"git", "config", "user.email", "test@test.com"},
-		{"git", "config", "user.name", "Test"},
-		{"git", "add", "."},
-		{"git", "commit", "--allow-empty", "-m", "init"},
-	}
-	for _, args := range cmds {
-		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git command %v failed: %v\n%s", args, err, out)
-		}
-	}
-}
-
-func newRequestWithChiParam(method, path, paramName, paramValue string, body *bytes.Buffer) *http.Request {
-	if body == nil {
-		body = bytes.NewBuffer(nil)
-	}
-	req := httptest.NewRequest(method, path, body)
-	if body.Len() > 0 {
-		// A JSON route refuses a body without this (415, #4821); the tenant
-		// YAML routes read their body whatever it says.
-		req.Header.Set("Content-Type", "application/json")
-	}
-	rctx := chi.NewRouteContext()
-	rctx.URLParams.Add(paramName, paramValue)
-	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
-	return req
-}
-
 // tenantConfigDir is a conf.d holding a minimal file for each id: since #4601
 // a federation token is issued only for a tenant that exists.
 func tenantConfigDir(t *testing.T, ids ...string) string {
 	t.Helper()
-	return setupConfigDir(t, tenantFiles(ids...))
+	return testutil.ConfigDir(t, tenantFiles(ids...))
 }
 
 // tenantFiles is tenantConfigDir's file map, for helpers that take one.
@@ -76,15 +37,6 @@ func tenantFiles(ids ...string) map[string]string {
 		files[id+".yaml"] = "tenants:\n  " + id + ": {}\n"
 	}
 	return files
-}
-
-func setupConfigDir(t *testing.T, files map[string]string) string {
-	t.Helper()
-	dir := t.TempDir()
-	for name, content := range files {
-		testutil.WriteYAML(t, dir, name, content)
-	}
-	return dir
 }
 
 // newDirState is a directory state store over dir: tests that wrote the old
@@ -98,8 +50,17 @@ func newDirState(t *testing.T, dir string) statestore.Store {
 	return s
 }
 
+// newTestWriter is the Writer a federation handler test wires: a real one
+// on configDir, as cmd/server wires every Deps.
 func newTestWriter(configDir string) *gitops.Writer {
 	return gitopstest.NewWriter(configDir, "")
+}
+
+// newTestDeps is the Deps a federation handler test starts from: conf.d at
+// dir and a real Writer on it (the handler package's newTestDeps; Deps
+// cannot be built in a package both test packages import).
+func newTestDeps(dir string) *handler.Deps {
+	return &handler.Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
 }
 
 func newRBACManager(t *testing.T, yaml string) *rbac.Manager {

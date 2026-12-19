@@ -17,6 +17,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
 
@@ -56,7 +57,7 @@ func TestPutTenant_InvalidTenantID(t *testing.T) {
 			rb := adminRBAC(t)
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rb, WriteMode: WriteModeDirect}
 			body := "tenants:\n  \"" + id + "\":\n    cpu_usage_percent: '85'\n"
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/x", "id", id, bytes.NewBufferString(body))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/x", "id", id, bytes.NewBufferString(body))
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			w := httptest.NewRecorder()

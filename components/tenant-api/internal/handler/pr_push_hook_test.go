@@ -92,8 +92,9 @@ func TestPutTenant_PRMode_PushHookCannotStrandTheServingTree(t *testing.T) {
 	}
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: newTestWriter(dir), WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"))
+
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	rec := httptest.NewRecorder()

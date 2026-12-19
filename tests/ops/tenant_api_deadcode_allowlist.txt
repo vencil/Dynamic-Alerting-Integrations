@@ -9,9 +9,12 @@ internal/gitops/gitopstest Permissive.ValidateWrites
 internal/rbac/rbactest Identity
 internal/rbac/rbactest NewManager
 internal/testutil BuildConfdEntry
+internal/testutil ChiRequest
+internal/testutil ConfigDir
 internal/testutil DirStore
 internal/testutil DisableGitAutoMaintenance
 internal/testutil ErrorTypesWithoutLogValuer
+internal/testutil InitGitRepo
 internal/testutil FakeGenerator.Requests
 internal/testutil FakeGenerator.SetMetrics
 internal/testutil FakeGenerator.SetStatus

@@ -37,6 +37,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -150,7 +151,7 @@ func dryRunBody(t *testing.T, candidateYAML string) string {
 func serveDryRun(t *testing.T, d *Deps, id, query, groups, orgClaim, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	target := "/api/v1/audit/tenants/" + id + "/access-report/dry-run" + query
-	req := newRequestWithChiParam("POST", target, "id", id, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("POST", target, "id", id, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "dryrun-auditor@example.com")
 	req.Header.Set("X-Forwarded-Groups", groups)
 	if orgClaim != "" {
@@ -202,8 +203,9 @@ func TestDryRun_BarConstant403(t *testing.T) {
 	}
 
 	// Cross-endpoint parity: the SAME caller on the GET endpoint.
-	req := newRequestWithChiParam("GET",
+	req := testutil.ChiRequest("GET",
 		"/api/v1/audit/tenants/"+dryrunTenantLabeled+"/access-report", "id", dryrunTenantLabeled, nil)
+
 	req.Header.Set("X-Forwarded-Email", "dryrun-auditor@example.com")
 	req.Header.Set("X-Forwarded-Groups", "dryrun-readers")
 	get := httptest.NewRecorder()

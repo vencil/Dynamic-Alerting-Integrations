@@ -117,7 +117,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// MVP scope (ADR-024 §3): the in-UI write targets DIRECT
 		// write-back mode. In PR/MR mode the recipe author uses the
 		// standalone recipe-builder + their normal PR flow (S6b-1).
-		if d.WriteMode.IsPRMode() {
+		if d.prWritePath() {
 			WriteJSONError(w, r, http.StatusNotImplemented,
 				"custom-alert editing via the UI is not yet supported in PR write-back mode; "+
 					"use the standalone recipe builder and your GitOps PR flow")
@@ -171,13 +171,11 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// unreadability (TENANT_CONFIG_NOT_LOADABLE), an unresolvable link
 		// elsewhere, a declaration elsewhere. The write is judged again
 		// under the lock.
-		if d.Writer != nil {
-			if err := d.Writer.JudgeWrite(tenantID); err != nil {
-				if h, _ := writeErr(w, r, d, err, errCtx{accept: kindsPlacement}); !h {
-					WriteJSONError(w, r, http.StatusInternalServerError, writeErrorText(r, err))
-				}
-				return
+		if err := d.Writer.JudgeWrite(tenantID); err != nil {
+			if h, _ := writeErr(w, r, d, err, errCtx{accept: kindsPlacement}); !h {
+				WriteJSONError(w, r, http.StatusInternalServerError, writeErrorText(r, err))
 			}
+			return
 		}
 		// gitops.ReadTenantFile: an unresolvable symlink (dangling, looping)
 		// reads as missing — there is no tenant to merge recipes into.

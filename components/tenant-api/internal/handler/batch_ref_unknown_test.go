@@ -22,7 +22,6 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -31,6 +30,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/rbac"

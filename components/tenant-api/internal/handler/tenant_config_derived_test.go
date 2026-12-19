@@ -84,11 +84,11 @@ func derivedByID(t *testing.T, items []TenantSummary) map[string]ConfigDerivedSt
 
 func TestTenantList_ConfigDerivedStateIsTheExportersReading(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, derivedFixture())
+	dir := testutil.ConfigDir(t, derivedFixture())
 
 	t.Run("list", func(t *testing.T) {
 		t.Parallel()
-		items := getList(t, &Deps{ConfigDir: dir, RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()})
+		items := getList(t, &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()})
 		if got := derivedByID(t, items); !reflect.DeepEqual(got, derivedWant) {
 			t.Errorf("config_derived\n got: %+v\nwant: %+v", got, derivedWant)
 		}
@@ -121,8 +121,8 @@ func TestTenantList_ConfigDerivedStateIsTheExportersReading(t *testing.T) {
 
 func TestTenantSnapshotCache_SecondRequestDoesNotReload(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, derivedFixture())
-	d := &Deps{ConfigDir: dir, RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
+	dir := testutil.ConfigDir(t, derivedFixture())
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
 
 	first := derivedByID(t, getList(t, d))
 	// Silence t-plain on disk. Within the TTL, and with no write signal, the
@@ -137,9 +137,9 @@ func TestTenantSnapshotCache_SecondRequestDoesNotReload(t *testing.T) {
 
 func TestTenantSnapshotCache_ReloadsAfterAChange(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, derivedFixture())
+	dir := testutil.ConfigDir(t, derivedFixture())
 	cache := NewTenantSnapshotCache()
-	d := &Deps{ConfigDir: dir, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	_ = getList(t, d)
 
 	testutil.WriteYAML(t, dir, "t-plain.yaml", "tenants:\n  t-plain:\n    _silent_mode: all\n")
@@ -167,7 +167,7 @@ func TestSearchTenants_ReportsParseFailedFiles(t *testing.T) {
 	files := derivedFixture()
 	files["t-broken.yaml"] = "tenants:\n  t-broken:\n    cpu: {unclosed\n"
 	files["t-shape.yaml"] = "tenants:\n  - t-shape\n"
-	dir := setupConfigDir(t, files)
+	dir := testutil.ConfigDir(t, files)
 	for sub, body := range map[string]string{
 		"team/_defaults.yaml":          "defaults: [unclosed\n",
 		"org-beta-secret/t-nested.yml": "tenants:\n  t-nested:\n    cpu: {unclosed\n",
@@ -280,11 +280,12 @@ func TestSearchTenants_ReportsParseFailedFiles(t *testing.T) {
 // config.LoadDirAt fails with a message naming both files.
 func dupTenantTree(t *testing.T) string {
 	t.Helper()
-	return setupConfigDir(t, map[string]string{
+	return testutil.ConfigDir(t, map[string]string{
 		orgReadTenantIn + ".yaml":  "tenants:\n  " + orgReadTenantIn + ":\n    cpu: \"70\"\n",
 		orgReadTenantOut + ".yaml": "tenants:\n  " + orgReadTenantOut + ":\n    cpu: \"70\"\n",
 		"zz-dup.yaml":              "tenants:\n  " + orgReadTenantOut + ":\n    cpu: \"1\"\n",
 	})
+
 }
 
 func searchAs(t *testing.T, d *Deps, mw func(http.Handler) http.Handler, decorate func(*http.Request)) (*SearchResponse, []byte) {
@@ -316,7 +317,7 @@ func TestSearchTenants_LoadErrorIsContentFreeForScopedCallers(t *testing.T) {
 	t.Run("org-scoped caller", func(t *testing.T) {
 		t.Parallel()
 		mgr, torg, _ := newOrgReadManager(t, orgReadRBACYAML)
-		d := &Deps{ConfigDir: dir, RBAC: mgr, TenantOrg: torg, SearchCache: NewTenantSnapshotCache()}
+		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr, TenantOrg: torg, SearchCache: NewTenantSnapshotCache()}
 		resp, body := searchAs(t, d, mgr.Middleware(rbac.PermRead, nil), func(r *http.Request) { orgReadIdentity(r, orgReadMemberOrg) })
 		if resp.ConfigDerivation.LoadError != scopedLoadError {
 			t.Errorf("load_error = %q, want the fixed %q", resp.ConfigDerivation.LoadError, scopedLoadError)
@@ -337,7 +338,7 @@ func TestSearchTenants_LoadErrorIsContentFreeForScopedCallers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			mgr := newRBACManager(t, "groups:\n  - name: scoped-admins\n    tenants: [\"*\"]\n    permissions: [read, write, admin]\n"+restriction)
-			d := &Deps{ConfigDir: dir, RBAC: mgr, SearchCache: NewTenantSnapshotCache()}
+			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr, SearchCache: NewTenantSnapshotCache()}
 			resp, body := searchAs(t, d, mgr.Middleware(rbac.PermRead, nil), func(r *http.Request) { r.Header.Set("X-Forwarded-Groups", "scoped-admins") })
 			if resp.ConfigDerivation.LoadError != scopedLoadError {
 				t.Errorf("load_error = %q, want the fixed %q", resp.ConfigDerivation.LoadError, scopedLoadError)
@@ -357,7 +358,7 @@ func TestSearchTenants_LoadErrorIsContentFreeForScopedCallers(t *testing.T) {
     tenants: ["*"]
     permissions: [read, write, admin]
 `)
-		d := &Deps{ConfigDir: dir, RBAC: mgr, SearchCache: NewTenantSnapshotCache()}
+		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr, SearchCache: NewTenantSnapshotCache()}
 		resp, body := searchAs(t, d, mgr.Middleware(rbac.PermRead, nil), func(r *http.Request) { r.Header.Set("X-Forwarded-Groups", "platform-admins") })
 		got := resp.ConfigDerivation.LoadError
 		if !strings.Contains(got, "zz-dup.yaml") || !strings.Contains(got, orgReadTenantOut) {
@@ -383,7 +384,8 @@ func TestSearchTenants_LoadErrorIsContentFreeForScopedCallers(t *testing.T) {
 // not write into it (run under -race).
 func TestTenantSnapshotCache_ConcurrentReadersShareOneLoad(t *testing.T) {
 	t.Parallel()
-	d := &Deps{ConfigDir: setupConfigDir(t, derivedFixture()), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
+	confDir := testutil.ConfigDir(t, derivedFixture())
+	d := &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
 	var wg sync.WaitGroup
 	recs := make([]*httptest.ResponseRecorder, 8)
 	for i := range recs {
@@ -483,8 +485,8 @@ func TestListTenants_LoadErrorDropsRawState(t *testing.T) {
 	t.Parallel()
 	files := derivedFixture()
 	files["t-dup.yaml"] = "tenants:\n  t-silent:\n    cpu: \"1\"\n" // the exporter rejects the tree
-	dir := setupConfigDir(t, files)
-	for _, it := range getList(t, &Deps{ConfigDir: dir, RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}) {
+	dir := testutil.ConfigDir(t, files)
+	for _, it := range getList(t, &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}) {
 		if it.ConfigDerived != nil || it.SilentMode != "" || it.Maintenance != "" {
 			t.Errorf("load-error row carries state: %+v", it)
 		}

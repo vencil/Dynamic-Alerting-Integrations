@@ -35,7 +35,7 @@ const rebuildRBAC = `groups:
 
 func rebuildRequest(t *testing.T, method, path, id, body string) *http.Request {
 	t.Helper()
-	req := newRequestWithChiParam(method, path, "id", id, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, path, "id", id, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	return req
@@ -43,8 +43,8 @@ func rebuildRequest(t *testing.T, method, path, id, body string) *http.Request {
 
 func TestPutGroup_RebuildsFromDiskNotSnapshot(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
 		Groups: groups.NewManager(testutil.DirStore(configDir)),
@@ -85,8 +85,8 @@ func TestPutGroup_RebuildsFromDiskNotSnapshot(t *testing.T) {
 
 func TestDeleteGroup_RemovesOnlyItsOwnEntry(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
 		Groups: groups.NewManager(testutil.DirStore(configDir)),
@@ -114,8 +114,8 @@ func TestDeleteGroup_RemovesOnlyItsOwnEntry(t *testing.T) {
 
 func TestPutView_RebuildsFromDiskNotSnapshot(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &Deps{State: mustDirState(configDir),
 		Writer: gitopstest.NewWriter(configDir, configDir),
 		Views:  views.NewManager(testutil.DirStore(configDir)),

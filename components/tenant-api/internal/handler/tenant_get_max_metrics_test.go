@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -50,8 +51,8 @@ func TestGetTenantHonoursRootMaxMetricsPerTenant(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			configDir := setupConfigDir(t, maxMetricsTree(tc.capLine, tc.keys))
-			detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+			configDir := testutil.ConfigDir(t, maxMetricsTree(tc.capLine, tc.keys))
+			detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 			if got := len(rowsOf(detail.Resolved)); got != tc.wantRows {
 				t.Errorf("resolved_thresholds has %d rows, want %d (the cap /metrics applies)", got, tc.wantRows)
 			}

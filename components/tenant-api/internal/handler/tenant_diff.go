@@ -92,7 +92,7 @@ func DiffTenant(d *Deps) *BodyRoute {
 		// file comment of tenant_put_plan.go). The current file is
 		// API-shaped — the tenant's own — or the verdict refused it (#3064).
 		if !plan.masked {
-			diff, err := previewWriter(d).DiffTexts(tenantID, string(res.Existing), res.Exists, res.Content)
+			diff, err := d.Writer.DiffTexts(tenantID, string(res.Existing), res.Exists, res.Content)
 			if err != nil {
 				WriteJSONError(rw, r, http.StatusInternalServerError, err.Error())
 				return
@@ -128,7 +128,7 @@ func DiffTenant(d *Deps) *BodyRoute {
 			writeMaskedPreviewUnavailable(rw, r, "the proposal")
 			return
 		}
-		diff, err := previewWriter(d).DiffTexts(tenantID, string(maskedCurrent), res.Exists, string(maskedProposed))
+		diff, err := d.Writer.DiffTexts(tenantID, string(maskedCurrent), res.Exists, string(maskedProposed))
 		if err != nil {
 			WriteJSONError(rw, r, http.StatusInternalServerError, err.Error())
 			return

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // listedRowsByID runs the list's load (loadAllTenants) and returns its rows
@@ -42,9 +43,10 @@ func listedRowsByID(t *testing.T, dir string) map[string]TenantSummary {
 // failure takes the same fallback: platformMetadataOrNone.)
 func TestListTenants_PlatformFIFOFallsBackThenRecovers(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"tx.yaml": "tenants:\n  tx:\n    _metadata:\n      region: r-1\n",
 	})
+
 	fifo := filepath.Join(dir, "_x.yaml")
 	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
 		t.Skipf("mkfifo: %v", err)

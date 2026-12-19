@@ -141,7 +141,7 @@ func GroupBatch(d *Deps) *BodyRoute {
 		// validation. #2339: the patch values get the same range check as
 		// /tenants/batch. B2: so do the unset keys.
 		violations := ValidateStructTags(req)
-		violations = append(violations, validateBatchEdit(req.Patch, req.Unset, "", d.RetiredThresholdKeys)...)
+		violations = append(violations, validateBatchEdit(req.Patch, req.Unset, "", d.hooks.retiredThresholdKeys)...)
 		if len(violations) > 0 {
 			WriteValidationErrors(w, r, violations)
 			return

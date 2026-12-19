@@ -192,7 +192,7 @@ func BatchTenants(d *Deps) *BodyRoute {
 		violations := ValidateStructTags(req)
 		for i, op := range req.Operations {
 			fieldPrefix := fmt.Sprintf("operations[%d]", i)
-			violations = append(violations, validateBatchEdit(op.Patch, op.Unset, fieldPrefix, d.RetiredThresholdKeys)...)
+			violations = append(violations, validateBatchEdit(op.Patch, op.Unset, fieldPrefix, d.hooks.retiredThresholdKeys)...)
 		}
 		if len(violations) > 0 {
 			WriteValidationErrors(rw, r, violations)
@@ -627,7 +627,7 @@ func executeBatchOps(ctx context.Context, w *gitops.Writer, configDir string, op
 // that failed because the client went away is not counted, clientGone) and
 // nil for an async task, which no client's leaving cancels.
 func (d *Deps) executeBatch(ctx, client context.Context, ops []BatchOperation, email string, p *rbac.VerifiedPrincipal, results batchResultsUse) directBatchRun {
-	run := executeBatchOps(ctx, d.Writer, d.ConfigDir, ops, email, p, d.RBAC, d.TenantOrg, results, d.afterWriteGates)
+	run := executeBatchOps(ctx, d.Writer, d.ConfigDir, ops, email, p, d.RBAC, d.TenantOrg, results, d.hooks.afterWriteGates)
 	if res, counted := batchRunResult(run); counted && (res == writeResultOK || !clientGone(client)) {
 		d.writeResults().record(res)
 	}
@@ -685,7 +685,7 @@ const (
 // executeBatchOpsShown is executeBatchOps with the disclosure decided:
 // treeVisible names the entries of a TENANT_TREE_UNREADABLE result.
 // afterGates, when not nil, runs after the gates passed and before the write
-// (Deps.afterWriteGates).
+// (depsHooks.afterWriteGates).
 func executeBatchOpsShown(ctx context.Context, w *gitops.Writer, configDir string, ops []BatchOperation, email string, p *rbac.VerifiedPrincipal, rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, treeVisible bool, afterGates func()) directBatchRun {
 	results := make([]BatchResult, len(ops))
 	refused := make([]bool, len(ops))

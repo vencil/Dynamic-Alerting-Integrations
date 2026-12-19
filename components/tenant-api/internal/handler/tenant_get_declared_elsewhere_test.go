@@ -17,6 +17,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -37,13 +38,13 @@ func deOwnBody() string {
 // It is a git repository (the diff resolves against HEAD).
 func deTree(t *testing.T, ownBody string, dup bool) string {
 	t.Helper()
-	dir := setupConfigDir(t, map[string]string{deSubject + ".yaml": ownBody})
+	dir := testutil.ConfigDir(t, map[string]string{deSubject + ".yaml": ownBody})
 	other := "tenants:\n  " + deNeighbour + ":\n    _silent_mode: \"critical\"\n"
 	if dup {
 		other += "  " + deSubject + ":\n    _silent_mode: \"critical\"\n"
 	}
 	writeFile(t, filepath.Join(dir, filepath.FromSlash(deOtherFile)), other)
-	initGitRepo(t, dir)
+	testutil.InitGitRepo(t, dir)
 	return dir
 }
 
@@ -72,7 +73,7 @@ func getDeclaredElsewhere(t *testing.T, h http.Handler, req *http.Request) (*boo
 }
 
 func getSubjectReq() *http.Request {
-	return newRequestWithChiParam("GET", "/api/v1/tenants/"+deSubject, "id", deSubject, nil)
+	return testutil.ChiRequest("GET", "/api/v1/tenants/"+deSubject, "id", deSubject, nil)
 }
 
 // The flag is the verdict /effective and /diff give on the same tree: true
@@ -87,7 +88,7 @@ func TestGetTenant_DeclaredElsewhereAgreesWithEffectiveAndDiff(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := deTree(t, deOwnBody(), tc.dup)
-			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
+			d := newTestDeps(dir)
 
 			got, body := getDeclaredElsewhere(t, GetTenant(d), getSubjectReq())
 			if got == nil || *got != tc.dup {
@@ -96,14 +97,14 @@ func TestGetTenant_DeclaredElsewhereAgreesWithEffectiveAndDiff(t *testing.T) {
 			assertNoDeOtherLeak(t, body, dir)
 
 			ew := httptest.NewRecorder()
-			GetTenantEffective(d)(ew, newRequestWithChiParam("GET",
+			GetTenantEffective(d)(ew, testutil.ChiRequest("GET",
 				"/api/v1/tenants/"+deSubject+"/effective", "id", deSubject, nil))
 			if (ew.Code == http.StatusConflict) != *got {
 				t.Errorf("/effective status = %d while GET declared_elsewhere = %v; body=%s", ew.Code, *got, ew.Body.String())
 			}
 
 			dw := httptest.NewRecorder()
-			DiffTenant(d).ServeHTTP(dw, newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
+			DiffTenant(d).ServeHTTP(dw, testutil.ChiRequest("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 				bytes.NewBufferString(deOwnBody())))
 			refused := dw.Code == http.StatusConflict && strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere))
 			if refused != *got {
@@ -121,14 +122,14 @@ func TestGetTenant_DeclaredElsewhereAgreesWithEffectiveAndDiff(t *testing.T) {
 func TestGetTenant_DeclaredElsewhereWhenOwnFileIsAShell(t *testing.T) {
 	t.Parallel()
 	dir := deTree(t, "tenants: {}\n", true)
-	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
+	d := newTestDeps(dir)
 
 	got, body := getDeclaredElsewhere(t, GetTenant(d), getSubjectReq())
 	if got == nil || !*got {
 		t.Fatalf("declared_elsewhere = %v, want true; body=%s", fmtBoolPtr(got), body)
 	}
 	dw := httptest.NewRecorder()
-	DiffTenant(d).ServeHTTP(dw, newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
+	DiffTenant(d).ServeHTTP(dw, testutil.ChiRequest("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 		bytes.NewBufferString(deOwnBody())))
 	if dw.Code != http.StatusConflict || !strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere)) {
 		t.Errorf("/diff = %d %s, want 409 %s", dw.Code, dw.Body.String(), errcode.TenantDeclaredElsewhere)
@@ -149,7 +150,7 @@ func TestGetTenant_DeclaredElsewhereOnEveryShape(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := deTree(t, tc.own, true)
-			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
+			d := newTestDeps(dir)
 			got, body := getDeclaredElsewhere(t, GetTenant(d), getSubjectReq())
 			var shape struct {
 				ManagedBy   string `json:"managed_by"`
@@ -195,13 +196,13 @@ func TestGetTenant_DeclaredElsewhereReaderSeesOnlyTheBit(t *testing.T) {
 	// read permission, already answer 409 for it (hardening doc §3.1).
 	ew := httptest.NewRecorder()
 	wrapWithRBACMiddleware(GetTenantEffective(d), mgr, rbac.PermRead, PathID).ServeHTTP(ew,
-		as(newRequestWithChiParam("GET", "/api/v1/tenants/"+deSubject+"/effective", "id", deSubject, nil)))
+		as(testutil.ChiRequest("GET", "/api/v1/tenants/"+deSubject+"/effective", "id", deSubject, nil)))
 	if ew.Code != http.StatusConflict {
 		t.Errorf("/effective as the reader = %d %s, want 409", ew.Code, ew.Body.String())
 	}
 	dw := httptest.NewRecorder()
 	wrapWithRBACMiddleware(DiffTenant(d).ServeHTTP, mgr, rbac.PermRead, PathID).ServeHTTP(dw,
-		as(newRequestWithChiParam("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
+		as(testutil.ChiRequest("POST", "/api/v1/tenants/"+deSubject+"/diff", "id", deSubject,
 			bytes.NewBufferString(deOwnBody()))))
 	if dw.Code != http.StatusConflict || !strings.Contains(dw.Body.String(), string(errcode.TenantDeclaredElsewhere)) {
 		t.Errorf("/diff as the reader = %d %s, want 409 %s", dw.Code, dw.Body.String(), errcode.TenantDeclaredElsewhere)
@@ -209,25 +210,21 @@ func TestGetTenant_DeclaredElsewhereReaderSeesOnlyTheBit(t *testing.T) {
 
 	// Control: the caller really cannot read the neighbour.
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, as(newRequestWithChiParam("GET", "/api/v1/tenants/"+deNeighbour, "id", deNeighbour, nil)))
+	h.ServeHTTP(w, as(testutil.ChiRequest("GET", "/api/v1/tenants/"+deNeighbour, "id", deNeighbour, nil)))
 	if w.Code != http.StatusForbidden {
 		t.Errorf("GET %s as the subject-only reader = %d, want 403 (the fixture must not grant it)", deNeighbour, w.Code)
 	}
 }
 
-// Unjudged is absent, never false: without a Writer, and when the conf.d
-// walk cannot run (the Writer's conf.d does not exist).
+// Unjudged is absent, never false: when the conf.d walk cannot run (the
+// Writer's conf.d does not exist).
 func TestGetTenant_DeclaredElsewhereAbsentWhenNotJudged(t *testing.T) {
 	t.Parallel()
 	dir := deTree(t, deOwnBody(), true)
-	for name, d := range map[string]*Deps{
-		"no writer":   {ConfigDir: dir},
-		"walk failed": {ConfigDir: dir, Writer: newTestWriter(filepath.Join(dir, "conf.d-missing"))},
-	} {
-		got, body := getDeclaredElsewhere(t, GetTenant(d), getSubjectReq())
-		if got != nil {
-			t.Errorf("%s: declared_elsewhere = %v, want the key absent; body=%s", name, *got, body)
-		}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(filepath.Join(dir, "conf.d-missing"))}
+	got, body := getDeclaredElsewhere(t, GetTenant(d), getSubjectReq())
+	if got != nil {
+		t.Errorf("declared_elsewhere = %v, want the key absent; body=%s", *got, body)
 	}
 }
 

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,6 +20,7 @@ import (
 	gh "github.com/vencil/tenant-api/internal/github"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // adminRBAC returns an RBAC manager whose "admins" group has write on all
@@ -138,12 +141,14 @@ func TestListPRs_WithPRs(t *testing.T) {
 	h(w, req)
 
 	var resp PRListResponse
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
-	// tracker hasn't synced yet, so it should return 0 PRs
-	// (sync is explicit in tests)
+	// The tracker has not synced (a test syncs explicitly), so the PRs it
+	// was built with are not listed yet.
 	if resp.Count != 0 {
-		t.Logf("count = %d (tracker hasn't synced)", resp.Count)
+		t.Errorf("count = %d, want 0 before the tracker syncs", resp.Count)
 	}
 }
 
@@ -166,7 +171,9 @@ func TestListPRs_WithRegisteredPR(t *testing.T) {
 	h(w, req)
 
 	var resp PRListResponse
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
 	if resp.Count != 1 {
 		t.Fatalf("count = %d, want 1", resp.Count)
@@ -195,7 +202,9 @@ func TestListPRs_FilterByTenant(t *testing.T) {
 	h(w, req)
 
 	var resp PRListResponse
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
 	if resp.Count != 1 {
 		t.Fatalf("count = %d, want 1", resp.Count)
@@ -218,7 +227,9 @@ func TestListPRs_FilterByNonexistentTenant(t *testing.T) {
 	h(w, req)
 
 	var resp PRListResponse
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
 	if resp.Count != 0 {
 		t.Errorf("count = %d, want 0 for nonexistent tenant", resp.Count)
@@ -229,32 +240,35 @@ func TestListPRs_FilterByNonexistentTenant(t *testing.T) {
 
 func TestPutTenant_DirectMode(t *testing.T) {
 	t.Parallel()
-	// In direct mode, PR params are nil — should fall through to normal behavior
-	configDir := setupConfigDir(t, map[string]string{
+	// In direct mode the PR fields are nil: the write commits to the repo.
+	configDir := seedGitTree(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
-	writer := newTestWriter(configDir)
 
-	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModeDirect})
+	rb := adminRBAC(t)
+	d := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), RBAC: rb, WriteMode: WriteModeDirect}
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
-	// Set identity headers for RBAC
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
+	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, rb, rbac.PermWrite, PathID).ServeHTTP(w, req)
 
-	// In non-git mode, the write may fail on git commit, but the validation
-	// and write-mode routing should work correctly.
-	// We just verify it doesn't panic and returns some response.
-	if w.Code != http.StatusOK && w.Code != http.StatusBadRequest {
-		t.Logf("PutTenant direct mode: status=%d body=%s", w.Code, w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
+	}
+	got, err := os.ReadFile(filepath.Join(configDir, "db-a.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(got), "critical") {
+		t.Errorf("db-a.yaml after the direct write:\n%s\nwant the new _silent_mode", got)
 	}
 }
 
 func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 
 	// Mock GitHub server returns PR #99 — required since #644: the 409 path
@@ -283,7 +297,7 @@ func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: ghClient, PRTracker: tracker})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -293,7 +307,9 @@ func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 	}
 
 	var resp map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
 	if resp["error"] != "pending_pr_exists" {
 		t.Errorf("error = %q, want 'pending_pr_exists'", resp["error"])
@@ -313,7 +329,7 @@ func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 
 func TestPutTenant_PRMode_InvalidTenantID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 
 	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -328,7 +344,7 @@ func TestPutTenant_PRMode_InvalidTenantID(t *testing.T) {
 
 	h := AcceptPathID(TenantWrite)(PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: ghClient, PRTracker: tracker})).ServeHTTP
 	body := bytes.NewBufferString("content")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/../etc/passwd", "id", "../etc/passwd", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/../etc/passwd", "id", "../etc/passwd", body)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -341,7 +357,7 @@ func TestPutTenant_PRMode_InvalidTenantID(t *testing.T) {
 
 func TestPutTenant_GitLabMode_PendingMRConflict(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 
 	// Mock server returns the PR — required since #644 (see PendingPRConflict above).
@@ -370,7 +386,7 @@ func TestPutTenant_GitLabMode_PendingMRConflict(t *testing.T) {
 	// Use pr-gitlab write mode with the tracker
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitLab, PRClient: ghClient, PRTracker: tracker})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
@@ -380,7 +396,9 @@ func TestPutTenant_GitLabMode_PendingMRConflict(t *testing.T) {
 	}
 
 	var resp map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
 	if resp["error"] != "pending_pr_exists" {
 		t.Errorf("error = %q, want 'pending_pr_exists'", resp["error"])
@@ -463,13 +481,14 @@ func (m *mockPlatformTracker) RefreshNow(ctx context.Context) {
 	}
 }
 
-// --- Happy-path test: PutTenant in PR mode (successful PR creation) ---
+// --- PutTenant in PR mode takes the PR write path ---
 
-func TestPutTenant_PRMode_HappyPath(t *testing.T) {
+func TestPutTenant_PRMode_TakesThePRPath(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
+
 	writer := newTestWriter(configDir)
 
 	mockClient := &mockPlatformClient{
@@ -488,50 +507,32 @@ func TestPutTenant_PRMode_HappyPath(t *testing.T) {
 
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	// PutPR requires git, so in test env it will fail at git operations.
-	// We verify the handler correctly routes to PR mode (not direct mode).
-	// If it returns 500 with "PR write failed", it means PR routing worked.
-	switch w.Code {
-	case http.StatusOK:
-		// If git was available, verify the PR response format
-		var resp PutTenantResponse
-		json.Unmarshal(w.Body.Bytes(), &resp)
-		if resp.Status != "pending_review" {
-			t.Errorf("status = %q, want 'pending_review'", resp.Status)
-		}
-		if resp.PRNumber != 42 {
-			t.Errorf("pr_number = %d, want 42", resp.PRNumber)
-		}
-	case http.StatusInternalServerError:
-		// Expected in test env without git — verify it's the PR write path, not direct
-		// #1700: the PR path's unexpected git failure is an INTERNAL_ERROR
-		// whose text is withheld; the direct path never answers this way
-		// (its unrecognized write failure is a 400), so the shape still
-		// tells the two paths apart.
-		bodyStr := w.Body.String()
-		if !strings.Contains(bodyStr, `"error":"`+msgInternal+`"`) {
-			t.Errorf("expected the PR write path's withheld 500, got: %s", bodyStr)
-		}
-	case http.StatusConflict:
-		// 409 means pending_pr_exists check is working
-		t.Log("PR mode routing verified (conflict path)")
-	default:
-		t.Logf("PutTenant PR mode: status=%d body=%s", w.Code, w.Body.String())
+	assertPRWritePath(t, w)
+}
+
+// assertPRWritePath asserts a PUT over a conf.d that is no git repository
+// took the PR write path: that path fails at git with the withheld
+// INTERNAL_ERROR (msgInternal), where the direct path answers msgWriteFailed.
+func assertPRWritePath(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `"error":"`+msgInternal+`"`) {
+		t.Errorf("status %d body %s; want the PR write path's withheld 500", w.Code, w.Body.String())
 	}
 }
 
-// --- Happy-path test: PutTenant GitLab MR mode ---
+// --- PutTenant in GitLab MR mode takes the PR write path ---
 
-func TestPutTenant_GitLabMode_HappyPath(t *testing.T) {
+func TestPutTenant_GitLabMode_TakesThePRPath(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 	})
+
 	writer := newTestWriter(configDir)
 
 	mockClient := &mockPlatformClient{providerName: "gitlab"}
@@ -539,31 +540,19 @@ func TestPutTenant_GitLabMode_HappyPath(t *testing.T) {
 
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitLab, PRClient: mockClient, PRTracker: mockTracker})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
-	// In test env, PutPR will fail on git operations. We verify the routing.
-	if w.Code == http.StatusInternalServerError {
-		// #1700: the PR path's unexpected git failure is an INTERNAL_ERROR
-		// whose text is withheld; the direct path never answers this way
-		// (its unrecognized write failure is a 400), so the shape still
-		// tells the two paths apart.
-		bodyStr := w.Body.String()
-		if !strings.Contains(bodyStr, `"error":"`+msgInternal+`"`) {
-			t.Errorf("expected the PR write path's withheld 500, got: %s", bodyStr)
-		}
-	}
-	// Any non-panic, non-direct-mode response confirms correct routing
-	t.Logf("GitLab MR mode routing verified: status=%d", w.Code)
+	assertPRWritePath(t, w)
 }
 
 // --- Batch PR mode tests ---
 
 func TestBatchTenants_PRMode_AllInvalid(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 
@@ -586,7 +575,9 @@ func TestBatchTenants_PRMode_AllInvalid(t *testing.T) {
 	}
 
 	var resp BatchResponse
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 
 	if resp.Status != batchStatusRejected || statuses(resp.Results) != "error" {
 		t.Errorf("response = %+v, want rejected with one error result", resp)
@@ -661,7 +652,9 @@ func TestBatchTenants_PRMode_ForgeForbidden(t *testing.T) {
 		t.Fatalf("expected 403, got %d: %s", w.Code, w.Body.String())
 	}
 	var resp map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 	if resp["code"] != string(errcode.ForgeForbidden) {
 		t.Errorf("code = %v, want %q", resp["code"], errcode.ForgeForbidden)
 	}
@@ -727,7 +720,7 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -737,7 +730,9 @@ func TestPutTenant_PRMode_ForgeForbidden(t *testing.T) {
 		t.Fatalf("expected 403, got %d: %s", w.Code, w.Body.String())
 	}
 	var resp map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &resp)
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v; body=%s", err, w.Body.String())
+	}
 	if resp["code"] != string(errcode.ForgeForbidden) {
 		t.Errorf("code = %v, want %q", resp["code"], errcode.ForgeForbidden)
 	}
@@ -769,7 +764,7 @@ func TestPutTenant_PRMode_MalformedYAMLReturns400(t *testing.T) {
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	// tenants.db-a is absent → validate() returns "must contain tenants.db-a".
 	body := bytes.NewBufferString("tenants:\n  other-tenant:\n    _silent_mode: \"warning\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -803,7 +798,7 @@ func TestPutTenant_PRMode_GenericForgeErrorNoLeak(t *testing.T) {
 
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -842,7 +837,7 @@ func TestPutTenant_PRMode_RateLimited403MapsTo503(t *testing.T) {
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -902,7 +897,7 @@ func TestPutTenant_PRMode_ConcurrentSameTenant(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			w := httptest.NewRecorder()
@@ -955,7 +950,7 @@ func TestPutTenant_PRMode_RefreshClearsStaleCache(t *testing.T) {
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -974,7 +969,7 @@ func TestPutTenant_PRMode_RefreshClearsStaleCache(t *testing.T) {
 // Asserts refreshCalls=1 (we DID try) — the 409 is correct, not a missed refresh.
 func TestPutTenant_PRMode_RefreshKeepsRealPending(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 
 	mt := &mockPlatformTracker{
@@ -985,7 +980,7 @@ func TestPutTenant_PRMode_RefreshKeepsRealPending(t *testing.T) {
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -1004,7 +999,7 @@ func TestPutTenant_PRMode_RefreshKeepsRealPending(t *testing.T) {
 // request mid-creation). Refresh would not help and is NOT called → 409 directly.
 func TestPutTenant_PRMode_InFlightClaimNoRefresh(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 
 	mt := &mockPlatformTracker{
@@ -1014,7 +1009,7 @@ func TestPutTenant_PRMode_InFlightClaimNoRefresh(t *testing.T) {
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mt, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()

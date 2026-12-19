@@ -9,6 +9,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // TestPutTenant_PRAttribution pins the single-tenant PR's title, labels and
@@ -41,7 +42,7 @@ func TestPutTenant_PRAttribution(t *testing.T) {
 
 			h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: mockTracker, RBAC: rbacMgr})
 			body := bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n")
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			if header != "" {

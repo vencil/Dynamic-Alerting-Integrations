@@ -94,9 +94,10 @@ func TestLoadAllTenants_DegradedRowHasOnlyIDAndReason(t *testing.T) {
 // A healthy row is unchanged, and config_error is absent from its JSON.
 func TestLoadAllTenants_HealthyRowUnchanged(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"acme.yaml": fixtureTenantYAML("acme", "production", "tier1", "db", "mariadb", "alice"),
 	})
+
 	got, err := loadAllTenants(dir)
 	if err != nil {
 		t.Fatalf("loadAllTenants: %v", err)
@@ -150,7 +151,7 @@ const degradedRBACYAML = `groups:
 
 func listTenantsAs(t *testing.T, dir string, mgr *rbac.Manager, group string) []TenantSummary {
 	t.Helper()
-	h := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(ListTenants(&Deps{ConfigDir: dir, RBAC: mgr})))
+	h := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(ListTenants(&Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr})))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
@@ -176,9 +177,10 @@ func idsOf(rows []TenantSummary) []string {
 
 func TestListTenants_DegradedRowVisibleOnlyToMetadataUnrestricted(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"healthy.yaml": fixtureTenantYAML("healthy", "production", "tier1", "db", "mariadb", "alice"),
 	})
+
 	testutil.BuildConfdEntry(t, dir, "broken", testutil.ConfdMalformedYAML)
 
 	cases := []struct {
@@ -226,9 +228,10 @@ func TestListTenants_DegradedRowVisibleOnlyToMetadataUnrestricted(t *testing.T) 
 // than absent. It sorts like any row with empty metadata.
 func TestSearchTenants_DegradedRows(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"healthy.yaml": fixtureTenantYAML("healthy", "production", "tier1", "db", "mariadb", "alice"),
 	})
+
 	testutil.BuildConfdEntry(t, dir, "broken", testutil.ConfdDanglingSymlink)
 	mgr := newRBACManager(t, degradedRBACYAML)
 
@@ -283,7 +286,7 @@ func TestSearchTenants_DegradedRows(t *testing.T) {
 // handler-decided invalid_config — not malformed_yaml.
 func TestLoadAllTenants_DuplicateKeysAreInvalidConfig(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"acme.yaml": "tenants: {}\ntenants: {}\n"})
+	dir := testutil.ConfigDir(t, map[string]string{"acme.yaml": "tenants: {}\ntenants: {}\n"})
 	got, err := loadAllTenants(dir)
 	if err != nil {
 		t.Fatalf("loadAllTenants: %v", err)

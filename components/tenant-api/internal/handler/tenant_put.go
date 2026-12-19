@@ -123,8 +123,8 @@ func PutTenant(d *Deps) *BodyRoute {
 		// earlier queued write may change it; the verdict that counts is
 		// taken again under the writer lock, after the base hash
 		// (tree_judge.go).
-		if d.afterWriteGates != nil {
-			d.afterWriteGates()
+		if d.hooks.afterWriteGates != nil {
+			d.hooks.afterWriteGates()
 		}
 		notices, err := d.Writer.Put(r.Context(), gitops.PutRequest{
 			TenantID: tenantID, Author: email, Body: body,

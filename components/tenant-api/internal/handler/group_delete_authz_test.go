@@ -44,8 +44,8 @@ const partialWriterRBAC = `groups:
 
 func TestDeleteGroup_AuthorizesStoredMembersNotSnapshot(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	path := filepath.Join(configDir, "_groups.yaml")
 
 	writeAndCommit := func(content, msg string) {
@@ -69,7 +69,7 @@ func TestDeleteGroup_AuthorizesStoredMembersNotSnapshot(t *testing.T) {
 	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: gm, RBAC: rbacMgr}
 	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers,owners")
 	w := httptest.NewRecorder()
@@ -102,8 +102,8 @@ func TestDeleteGroup_AuthorizesStoredMembersNotSnapshot(t *testing.T) {
 // 403'd everything.
 func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	path := filepath.Join(configDir, "_groups.yaml")
 
 	if err := os.WriteFile(path, []byte("groups:\n  g-x:\n    label: gx\n    members:\n      - t-owned\n"), 0o644); err != nil {
@@ -120,7 +120,7 @@ func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 	}
 	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers,owners")
 	w := httptest.NewRecorder()
@@ -147,15 +147,16 @@ func TestDeleteGroup_StoredMembersAllWritableDeletes(t *testing.T) {
 // refuses is kept and still needs write: TestDeleteGroup_LegacyMemberStillNeedsWrite.
 func TestDeleteGroup_InvalidStoredMembersDoNotBlockTheOwner(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_groups.yaml": "groups:\n  g-x:\n    label: gx\n    members:\n      - t-owned\n      - ../x\n      - _defaults\n      - t-owned\n",
 	})
+
 	gm := groups.NewManager(testutil.DirStore(configDir))
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
 	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: gm, RBAC: rbacMgr}
 	h := wrapWithRBACMiddleware(DeleteGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(nil))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers,owners")
 	w := httptest.NewRecorder()

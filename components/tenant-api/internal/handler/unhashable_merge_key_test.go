@@ -26,6 +26,7 @@ import (
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const unhashableTenant = "t-2913"
@@ -75,8 +76,9 @@ func TestPutTenant_UnhashableMergeKeyIsInvalidYAML(t *testing.T) {
 			})
 			rb := adminRBAC(t)
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rb, WriteMode: WriteModeDirect}
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+unhashableTenant, "id", unhashableTenant,
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+unhashableTenant, "id", unhashableTenant,
 				bytes.NewBufferString(doc))
+
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			w := httptest.NewRecorder()

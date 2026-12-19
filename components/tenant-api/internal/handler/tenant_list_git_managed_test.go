@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -54,7 +55,7 @@ func rowByID(t *testing.T, rows []TenantSummary, id string) TenantSummary {
 
 func TestLoadAllTenants_ManagementMarkers(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, lgFiles())
+	dir := testutil.ConfigDir(t, lgFiles())
 	rows, err := loadAllTenants(dir)
 	if err != nil {
 		t.Fatalf("loadAllTenants: %v", err)
@@ -105,8 +106,8 @@ func TestLoadAllTenants_ManagementMarkers(t *testing.T) {
 // git_managed_reason, and no row names a declared id that is not a file name.
 func TestListTenants_ManagementMarkersJSON(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, lgFiles())
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: dir})
+	dir := testutil.ConfigDir(t, lgFiles())
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(dir))
 	w := httptest.NewRecorder()
 	h(w, httptest.NewRequest(http.MethodGet, "/api/v1/tenants", nil))
 	if w.Code != http.StatusOK {
@@ -138,7 +139,7 @@ func TestListTenants_ManagementMarkersJSON(t *testing.T) {
 			t.Errorf("row %s JSON = %v; want managed_by git, git_managed_reason no_own_file", id, r)
 		}
 		w := httptest.NewRecorder()
-		GetTenant(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil))
+		GetTenant(newTestDeps(dir))(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+id, "id", id, nil))
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"git_managed_reason":"no_own_file"`) {
 			t.Errorf("GET %s = %d %s; want 200, git_managed_reason no_own_file", id, w.Code, w.Body.String())
 		}
@@ -164,7 +165,7 @@ func TestListTenants_ManagementMatchesGet(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{id + ".yaml": c.file})
+			dir := testutil.ConfigDir(t, map[string]string{id + ".yaml": c.file})
 
 			rows, err := loadAllTenants(dir)
 			if err != nil {
@@ -176,7 +177,7 @@ func TestListTenants_ManagementMatchesGet(t *testing.T) {
 			}
 
 			w := httptest.NewRecorder()
-			GetTenant(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil))
+			GetTenant(newTestDeps(dir))(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+id, "id", id, nil))
 			if w.Code != http.StatusOK {
 				t.Fatalf("GET status %d: %s", w.Code, w.Body.String())
 			}
@@ -201,10 +202,11 @@ func TestListTenants_ManagementMatchesGet(t *testing.T) {
 // restricts neither axis still sees it.
 func TestListTenants_IDMismatchRowVisibility(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		lgOwn + ".yaml":  fixtureTenantYAML(lgOwn, "production", "tier1", "db", "mariadb", "alice"),
 		lgStem + ".yaml": fixtureTenantYAML(lgDeclared, "staging", "tier2", "web", "redis", "bob"),
 	})
+
 	for _, c := range []struct {
 		group string
 		want  []string
@@ -253,7 +255,7 @@ func TestLoadAllTenants_GitManagedMetadataIncomplete(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{id + ".yaml": c.file})
+			dir := testutil.ConfigDir(t, map[string]string{id + ".yaml": c.file})
 			rows, err := loadAllTenants(dir)
 			if err != nil {
 				t.Fatalf("loadAllTenants: %v", err)
@@ -271,10 +273,11 @@ func TestLoadAllTenants_GitManagedMetadataIncomplete(t *testing.T) {
 // link answers 400 would be a dead end. The exporter does serve it.
 func TestLoadAllTenants_UnaddressableIDIsNoRow(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		lgOwn + ".yaml":    fixtureTenantYAML(lgOwn, "production", "tier1", "db", "mariadb", "alice"),
 		"slashed-ids.yaml": "tenants:\n  \"a/b\":\n    _silent_mode: \"warning\"\n",
 	})
+
 	served, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt)
 	if err != nil {
 		t.Fatal(err)
@@ -299,7 +302,7 @@ func TestLoadAllTenants_UnaddressableIDIsNoRow(t *testing.T) {
 func TestLoadAllTenants_NoOwnFileDeclaredTwice(t *testing.T) {
 	t.Parallel()
 	body := fixtureTenantYAML(lgDeclared, "staging", "tier2", "web", "redis", "bob")
-	dir := setupConfigDir(t, map[string]string{"team-a/one.yaml": body, "team-b/two.yaml": body})
+	dir := testutil.ConfigDir(t, map[string]string{"team-a/one.yaml": body, "team-b/two.yaml": body})
 	rows, err := loadAllTenants(dir)
 	if err != nil {
 		t.Fatal(err)

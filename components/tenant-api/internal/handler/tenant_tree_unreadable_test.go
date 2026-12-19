@@ -55,8 +55,8 @@ type treeFixture struct {
 
 func newTreeFixture(t *testing.T) *treeFixture {
 	t.Helper()
-	dir := setupConfigDir(t, map[string]string{"tu-a.yaml": "tenants:\n  tu-a:\n    _silent_mode: \"warning\"\n"})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"tu-a.yaml": "tenants:\n  tu-a:\n    _silent_mode: \"warning\"\n"})
+	testutil.InitGitRepo(t, dir)
 	mgr := newRBACManager(t, treeRBACYAML)
 	return &treeFixture{dir: dir, mgr: mgr,
 		d: &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: mgr, WriteMode: WriteModeDirect}}
@@ -73,7 +73,7 @@ func (f *treeFixture) do(t *testing.T, h http.HandlerFunc, perm rbac.Permission,
 // (#4800); baseHash "" sends no header.
 func (f *treeFixture) doWithBaseHash(t *testing.T, h http.HandlerFunc, perm rbac.Permission, group, method, path, tenantID, baseHash, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam(method, path, "id", tenantID, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, path, "id", tenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
 	if baseHash != "" {

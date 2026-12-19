@@ -37,8 +37,8 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 			path := filepath.Join(dir, "db-a.yaml")
 			before := snapshotFile(t, path)
@@ -59,20 +59,21 @@ func TestPutCustomAlerts_OneReadingOfTheBody(t *testing.T) {
 // PUT body is accepted — its id matches the URL, its created_by is ignored.
 func TestPutView_GETResponseRoundTrips(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Views: mgr, Writer: newTestWriter(configDir)}
 
 	get := httptest.NewRecorder()
-	GetView(deps)(get, newRequestWithChiParam("GET", "/api/v1/views/prod-finance", "id", "prod-finance", nil))
+	GetView(deps)(get, testutil.ChiRequest("GET", "/api/v1/views/prod-finance", "id", "prod-finance", nil))
 	if get.Code != http.StatusOK || !strings.Contains(get.Body.String(), `"created_by":"admin@example.com"`) {
 		t.Fatalf("GET: status %d body %s", get.Code, get.Body.String())
 	}
 
-	req := newRequestWithChiParam("PUT", "/api/v1/views/prod-finance", "id", "prod-finance",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/prod-finance", "id", "prod-finance",
 		bytes.NewBuffer(get.Body.Bytes()))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 	w := executeWithRBAC(t, PutView(deps).ServeHTTP, req)
@@ -87,15 +88,16 @@ func TestPutView_GETResponseRoundTrips(t *testing.T) {
 
 func TestPutView_BodyIDNotTheURLs(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupViewsFile(t, configDir, testViewsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := views.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Views: mgr, Writer: newTestWriter(configDir)}
 
 	body := `{"id":"critical-silent","label":"X","filters":{"tier":"tier-2"}}`
-	req := newRequestWithChiParam("PUT", "/api/v1/views/prod-finance", "id", "prod-finance",
+	req := testutil.ChiRequest("PUT", "/api/v1/views/prod-finance", "id", "prod-finance",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 	w := executeWithRBAC(t, PutView(deps).ServeHTTP, req)
@@ -111,13 +113,13 @@ func TestPutView_BodyIDNotTheURLs(t *testing.T) {
 
 func TestPutGroup_GETResponseRoundTrips(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Groups: mgr, Writer: newTestWriter(configDir), RBAC: permissiveRBACManager(t)}
 
-	greq := newRequestWithChiParam("GET", "/api/v1/groups/production-dba", "id", "production-dba", nil)
+	greq := testutil.ChiRequest("GET", "/api/v1/groups/production-dba", "id", "production-dba", nil)
 	setRequestIdentity(greq, "test@example.com")
 	get := executeWithRBAC(t, GetGroup(deps), greq)
 	if get.Code != http.StatusOK || !strings.Contains(get.Body.String(), `"id":"production-dba"`) {
@@ -125,7 +127,7 @@ func TestPutGroup_GETResponseRoundTrips(t *testing.T) {
 	}
 
 	put := func(body []byte) *httptest.ResponseRecorder {
-		req := newRequestWithChiParam("PUT", "/api/v1/groups/production-dba", "id", "production-dba", bytes.NewBuffer(body))
+		req := testutil.ChiRequest("PUT", "/api/v1/groups/production-dba", "id", "production-dba", bytes.NewBuffer(body))
 		req.Header.Set("Content-Type", "application/json")
 		setRequestIdentity(req, "test@example.com")
 		return executeWithRBAC(t, PutGroup(deps).ServeHTTP, req)
@@ -148,16 +150,17 @@ func TestPutGroup_GETResponseRoundTrips(t *testing.T) {
 
 func TestPutGroup_BodyIDNotTheURLs(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	deps := &Deps{State: mustDirState(configDir), Groups: mgr, Writer: newTestWriter(configDir), RBAC: permissiveRBACManager(t)}
 
 	before, _ := mgr.GetGroup("production-dba")
 	body := `{"id":"some-other-group","label":"X","members":["db-a"]}`
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/production-dba", "id", "production-dba",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/production-dba", "id", "production-dba",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 	w := executeWithRBAC(t, PutGroup(deps).ServeHTTP, req)

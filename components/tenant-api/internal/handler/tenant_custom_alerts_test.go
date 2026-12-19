@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -39,8 +40,9 @@ const caWriteRBACWithZ = caWriteRBAC + `  - name: dba
 // the X-DA-Base-Hash header (#4800); baseHash "" sends no header at all.
 func putCustomAlerts(t *testing.T, deps *Deps, tenantID, baseHash, bodyJSON, email string, groups []string) *http.Response {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenantID+"/custom-alerts", "id", tenantID,
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenantID+"/custom-alerts", "id", tenantID,
 		bytes.NewBufferString(bodyJSON))
+
 	req.Header.Set("Content-Type", "application/json")
 	if baseHash != "" {
 		req.Header.Set(BaseHashHeader, baseHash)
@@ -83,8 +85,8 @@ func assertFileUnchanged(t *testing.T, path string, before []byte) {
 
 func TestPutCustomAlerts_AddPreservesComments(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
@@ -120,8 +122,8 @@ tenants:
         threshold: "1"
         window: 5m
 `
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": withAlert, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": withAlert, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	h := cfg.ComputeSourceHash([]byte(withAlert))
@@ -141,8 +143,8 @@ tenants:
 
 func TestPutCustomAlerts_BaseHashMismatch409(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	path := filepath.Join(dir, "db-a.yaml")
 	before := snapshotFile(t, path)
@@ -157,8 +159,8 @@ func TestPutCustomAlerts_BaseHashMismatch409(t *testing.T) {
 
 func TestPutCustomAlerts_MatchingBaseHashSucceeds(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	hash := cfg.ComputeSourceHash([]byte(caTenantYAML))
 
@@ -200,8 +202,8 @@ func TestPutCustomAlerts_PreExistingPoisonLocatable(t *testing.T) {
         threshold: "1"
         window: 5m
 `
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": poisoned, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": poisoned, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	h := cfg.ComputeSourceHash([]byte(poisoned))
 	path := filepath.Join(dir, "db-a.yaml")
@@ -224,8 +226,8 @@ func TestPutCustomAlerts_PreExistingPoisonLocatable(t *testing.T) {
 
 func TestPutCustomAlerts_InvalidRecipe400WithViolations(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	path := filepath.Join(dir, "db-a.yaml")
@@ -250,7 +252,7 @@ func TestPutCustomAlerts_InvalidRecipe400WithViolations(t *testing.T) {
 func TestPutCustomAlerts_NotFound404(t *testing.T) {
 	t.Parallel()
 	// RBAC grants write on any tenant ("*"); the file simply doesn't exist.
-	dir := setupConfigDir(t, map[string]string{})
+	dir := testutil.ConfigDir(t, map[string]string{})
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, `groups:
   - name: all
     tenants: ["*"]
@@ -267,8 +269,8 @@ func TestPutCustomAlerts_NotFound404(t *testing.T) {
 func TestPutCustomAlerts_AbsentFieldRejected(t *testing.T) {
 	t.Parallel()
 	// self-review F1: an absent custom_alerts must NOT be read as delete-all.
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	path := filepath.Join(dir, "db-a.yaml")
@@ -285,8 +287,8 @@ func TestPutCustomAlerts_AbsentFieldRejected(t *testing.T) {
 func TestPutCustomAlerts_MissingBaseHashRejected(t *testing.T) {
 	t.Parallel()
 	// self-review F2: the X-DA-Base-Hash header is required (OCC is the safe default).
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	path := filepath.Join(dir, "db-a.yaml")
@@ -301,8 +303,9 @@ func TestPutCustomAlerts_MissingBaseHashRejected(t *testing.T) {
 
 func TestPutCustomAlerts_PRMode501(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteMode: WriteModePRGitHub}
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteMode: WriteModePRGitHub,
+		PRClient: &mockPlatformClient{}, PRTracker: &mockPlatformTracker{}}
 	path := filepath.Join(dir, "db-a.yaml")
 	before := snapshotFile(t, path)
 
@@ -322,8 +325,8 @@ func TestPutCustomAlerts_PRMode501(t *testing.T) {
 // gate (quantile type: string) would reject the committed file anyway.
 func TestPutCustomAlerts_NumberQuantileRejected400(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	path := filepath.Join(dir, "db-a.yaml")
 	before := snapshotFile(t, path)
@@ -349,8 +352,8 @@ func TestPutCustomAlerts_NumberQuantileRejected400(t *testing.T) {
 // readers see the same text.
 func TestPutCustomAlerts_StringQuantileWrittenQuoted(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
@@ -383,8 +386,8 @@ func TestPutCustomAlerts_UnloadableSelectorValueRejected400(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 			path := filepath.Join(dir, "db-a.yaml")
 			before := snapshotFile(t, path)

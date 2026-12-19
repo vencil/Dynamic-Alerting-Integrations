@@ -13,6 +13,7 @@ import (
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // #4601: a federation token names a tenant that exists in conf.d. Before,
@@ -54,8 +55,9 @@ func TestIssue4601_NoTokenForATenantThatDoesNotExist(t *testing.T) {
 			t.Parallel()
 			rbacMgr := newRBACManager(t, prefixAdminRBAC)
 			fed := newTestFederation(t)
+			confDir := testutil.ConfigDir(t, map[string]string{"team-a-one.yaml": "tenants:\n  team-a-one: {}\n"})
 			d := &handler.Deps{
-				ConfigDir:  setupConfigDir(t, map[string]string{"team-a-one.yaml": "tenants:\n  team-a-one: {}\n"}),
+				ConfigDir: confDir, Writer: newTestWriter(confDir),
 				RBAC:       rbacMgr,
 				Federation: fed,
 				Accounts:   account.NewAllocator(noWriteRegistry{t}, nil),
@@ -76,8 +78,9 @@ func TestIssue4601_NoTokenForATenantThatDoesNotExist(t *testing.T) {
 func TestIssue4601_TokenForAnExistingTenant(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, prefixAdminRBAC)
+	confDir := testutil.ConfigDir(t, map[string]string{"team-a-one.yaml": "tenants:\n  team-a-one: {}\n"})
 	d := &handler.Deps{
-		ConfigDir:  setupConfigDir(t, map[string]string{"team-a-one.yaml": "tenants:\n  team-a-one: {}\n"}),
+		ConfigDir: confDir, Writer: newTestWriter(confDir),
 		RBAC:       rbacMgr,
 		Federation: newTestFederation(t),
 	}
@@ -92,8 +95,9 @@ func TestIssue4601_TokenForAnExistingTenant(t *testing.T) {
 func TestIssue4601_RefusalDoesNotRevealExistence(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, prefixAdminRBAC)
+	confDir := testutil.ConfigDir(t, map[string]string{"team-b-one.yaml": "tenants:\n  team-b-one: {}\n"})
 	d := &handler.Deps{
-		ConfigDir:  setupConfigDir(t, map[string]string{"team-b-one.yaml": "tenants:\n  team-b-one: {}\n"}),
+		ConfigDir: confDir, Writer: newTestWriter(confDir),
 		RBAC:       rbacMgr,
 		Federation: newTestFederation(t),
 	}
@@ -112,7 +116,7 @@ func TestIssue4601_RefusalDoesNotRevealExistence(t *testing.T) {
 // "Exists" is the exporter's view (its walker): a tenant in a subdirectory
 // and one declared in a file that declares several are served, so they get
 // tokens; a tenant two files declare is refused like /effective refuses it.
-// Both the cold walk (no Writer) and the Writer's read-path walk answer.
+// Both Deps shapes answer alike: a plain one and the logs-federation one.
 func TestIssue4601_ExistsAsTheExporterSeesIt(t *testing.T) {
 	t.Parallel()
 	files := map[string]string{
@@ -128,19 +132,20 @@ func TestIssue4601_ExistsAsTheExporterSeesIt(t *testing.T) {
 		"team-a-pair":   http.StatusNotFound, // a file name is not a tenant
 		"team-a-dup":    http.StatusConflict,
 	}
-	for _, withWriter := range []bool{false, true} {
+	for _, logsDeps := range []bool{false, true} {
 		rbacMgr := newRBACManager(t, prefixAdminRBAC)
 		var d *handler.Deps
-		if withWriter {
+		if logsDeps {
 			d, _ = newLogsFederationDeps(t, prefixAdminRBAC, files)
 			d.RBAC = rbacMgr
 		} else {
-			d = &handler.Deps{ConfigDir: setupConfigDir(t, files), RBAC: rbacMgr, Federation: newTestFederation(t)}
+			confDir := testutil.ConfigDir(t, files)
+			d = &handler.Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), RBAC: rbacMgr, Federation: newTestFederation(t)}
 		}
 		for id, code := range want {
 			w := issue4601Mint(t, d, rbacMgr, "team-a-admins", `{"tenant_id":"`+id+`"}`)
 			if w.Code != code {
-				t.Errorf("writer=%v %s: status %d %s, want %d", withWriter, id, w.Code, w.Body.String(), code)
+				t.Errorf("logs deps=%v %s: status %d %s, want %d", logsDeps, id, w.Code, w.Body.String(), code)
 			}
 		}
 	}
@@ -152,8 +157,9 @@ func TestIssue4601_UnwalkableConfDIsNotAnAnswer(t *testing.T) {
 	t.Parallel()
 	rbacMgr := newRBACManager(t, prefixAdminRBAC)
 	fed := newTestFederation(t)
+	confDir := filepath.Join(t.TempDir(), "missing")
 	d := &handler.Deps{
-		ConfigDir:  filepath.Join(t.TempDir(), "missing"),
+		ConfigDir: confDir, Writer: newTestWriter(confDir),
 		RBAC:       rbacMgr,
 		Federation: fed,
 	}

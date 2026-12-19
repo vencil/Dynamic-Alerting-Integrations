@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // ADR-036 §7 step 7 (#3206): a PUT body parse-tree refuses is the 400 every
@@ -30,10 +31,10 @@ func TestPutTenant_ParseTreeRefusedBodyIs400(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			configDir := setupConfigDir(t, nil)
+			configDir := testutil.ConfigDir(t, nil)
 			h := PutTenant(&Deps{Writer: newTestWriter(configDir), WriteMode: WriteModeDirect})
 			w := httptest.NewRecorder()
-			h.ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/t1", "id", "t1", bytes.NewBufferString(c.body)))
+			h.ServeHTTP(w, testutil.ChiRequest("PUT", "/api/v1/tenants/t1", "id", "t1", bytes.NewBufferString(c.body)))
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400; body: %s", w.Code, w.Body.String())
 			}

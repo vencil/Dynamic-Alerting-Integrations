@@ -4,7 +4,7 @@ package handler
 // outside the auth middleware), so its body must not carry the config dir,
 // the human socket path or an error's text — those name server paths
 // (#2811). Each failure branch answers a fixed reason; the details go to the
-// log under the request_id. Logs are captured through Deps.readyLog, a per-Deps
+// log under the request_id. Logs are captured through Deps.hooks.readyLog, a per-Deps
 // seam, so these tests never swap the process-wide slog default.
 
 import (
@@ -99,7 +99,7 @@ func TestReady_MissingDir_BodyWithholdsPathAndError(t *testing.T) {
 	}
 	logs := &syncBuffer{}
 
-	got := serveReady(t, &Deps{ConfigDir: missing, readyLog: jsonLogger(logs)})
+	got := serveReady(t, &Deps{ConfigDir: missing, Writer: newTestWriter(missing), hooks: depsHooks{readyLog: jsonLogger(logs)}})
 
 	assertRedacted(t, got, readyReasonConfigDirUnavailable, missing, statErr.Error(), "no such file")
 	assertLogged(t, logs, got, readyReasonConfigDirUnavailable, missing, statErr.Error())
@@ -113,7 +113,7 @@ func TestReady_NotADirectory_BodyWithholdsPath(t *testing.T) {
 	}
 	logs := &syncBuffer{}
 
-	got := serveReady(t, &Deps{ConfigDir: file, readyLog: jsonLogger(logs)})
+	got := serveReady(t, &Deps{ConfigDir: file, Writer: newTestWriter(file), hooks: depsHooks{readyLog: jsonLogger(logs)}})
 
 	assertRedacted(t, got, readyReasonConfigDirNotADir, file, "not a directory")
 	assertLogged(t, logs, got, readyReasonConfigDirNotADir, file)
@@ -129,7 +129,7 @@ func TestReady_HumanSocketDown_BodyWithholdsSocketAndError(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "never-created.sock")
 	logs := &syncBuffer{}
 
-	got := serveReady(t, &Deps{ConfigDir: dir, HumanSocketPath: sock, readyLog: jsonLogger(logs)})
+	got := serveReady(t, &Deps{ConfigDir: dir, Writer: newTestWriter(dir), HumanSocketPath: sock, hooks: depsHooks{readyLog: jsonLogger(logs)}})
 
 	assertRedacted(t, got, readyReasonHumanSocketDown, sock, dir, "dial")
 	assertLogged(t, logs, got, readyReasonHumanSocketDown, sock, dir, "dial")
@@ -140,7 +140,7 @@ func TestReady_OK_BodyIsStatusOnly(t *testing.T) {
 	dir := t.TempDir()
 	logs := &syncBuffer{}
 
-	got := serveReady(t, &Deps{ConfigDir: dir, readyLog: jsonLogger(logs)})
+	got := serveReady(t, &Deps{ConfigDir: dir, Writer: newTestWriter(dir), hooks: depsHooks{readyLog: jsonLogger(logs)}})
 
 	if got.code != http.StatusOK || got.raw != `{"status":"ready"}`+"\n" {
 		t.Errorf("Ready = (%d, %q), want 200 {\"status\":\"ready\"}", got.code, got.raw)

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -60,11 +61,11 @@ func TestGetTenant_ResolvedMatchesExporterOnANestedTree(t *testing.T) {
 		}
 	}
 
-	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
+	d := newTestDeps(dir)
 	compared := map[string]bool{}
 	for _, tid := range []string{"root-t", "nested-t", "shell-t"} {
 		w := httptest.NewRecorder()
-		GetTenant(d)(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+tid, "id", tid, nil))
+		GetTenant(d)(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+tid, "id", tid, nil))
 		if w.Code != http.StatusOK {
 			continue
 		}

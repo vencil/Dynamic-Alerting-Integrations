@@ -196,8 +196,7 @@ type declaringLookup struct {
 }
 
 func newDeclaringLookup(configDir string, w *gitops.Writer) *declaringLookup {
-	d := &Deps{ConfigDir: configDir, Writer: w}
-	return &declaringLookup{configDir: configDir, tenants: func() (cfg.TenantSet, error) { return Tenants(d) }}
+	return &declaringLookup{configDir: configDir, tenants: w.Tenants}
 }
 
 // block is the decode of the one file that declares tenantID, false when no

@@ -19,6 +19,7 @@ import (
 	"github.com/vencil/tenant-api/internal/federation/token/tokentest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // fakeRegistryWriter is an account.RegistryStore whose every write fails with
@@ -35,8 +36,8 @@ func (f fakeRegistryWriter) Mutate(_ context.Context, _ string, _ statestore.Met
 // token.Manager, and the account.Allocator over that store.
 func newLogsFederationDeps(t *testing.T, rbacYAML string, tenantFiles map[string]string) (*handler.Deps, string) {
 	t.Helper()
-	configDir := setupConfigDir(t, tenantFiles)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, tenantFiles)
+	testutil.InitGitRepo(t, configDir)
 	writer := newTestWriter(configDir)
 
 	fed := tokentest.NewManager(t)
@@ -283,8 +284,9 @@ func TestCreateFederationToken_LogsAllocatorErrorMapping(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			confDir := tenantConfigDir(t, "tenant-alpha")
 			d := &handler.Deps{
-				ConfigDir:  tenantConfigDir(t, "tenant-alpha"),
+				ConfigDir: confDir, Writer: newTestWriter(confDir),
 				RBAC:       newRBACManager(t, platformAdminRBAC),
 				Federation: fed,
 				Accounts:   account.NewAllocator(fakeRegistryWriter{err: tc.err}, nil),

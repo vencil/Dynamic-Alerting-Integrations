@@ -17,6 +17,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // errkindConstants parses internal/errkind for every constant of type Kind:
@@ -253,7 +254,7 @@ func TestNotRegularFile_BatchAnswerNamesNoTenant(t *testing.T) {
 		"writePRBatchError": func(w http.ResponseWriter, r *http.Request) { writePRBatchError(w, r, &Deps{}, err) },
 	} {
 		w := httptest.NewRecorder()
-		write(w, newRequestWithChiParam("POST", "/api/v1/groups/team-payments/batch", "id", "team-payments", nil))
+		write(w, testutil.ChiRequest("POST", "/api/v1/groups/team-payments/batch", "id", "team-payments", nil))
 		if w.Code != http.StatusConflict {
 			t.Fatalf("%s: status %d, want 409; body %s", name, w.Code, w.Body.String())
 		}

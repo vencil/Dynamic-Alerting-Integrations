@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -159,11 +160,12 @@ func TestGetTenant_RefusedThresholdIsANotice(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			configDir := setupConfigDir(t, map[string]string{
+			configDir := testutil.ConfigDir(t, map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 				"tx.yaml":        file,
 			})
-			detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+
+			detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 			all := strings.Join(append(append([]string(nil), detail.Warnings...), detail.Notices...), "\n")
 			if name == "null" {
 				if strings.Contains(all, "is not a threshold the exporter reads") {

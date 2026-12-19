@@ -94,7 +94,7 @@ func fedReq(t *testing.T, method, path, paramKey, paramVal, body string) *http.R
 	t.Helper()
 	var req *http.Request
 	if paramKey != "" {
-		req = newRequestWithChiParam(method, path, paramKey, paramVal, bytes.NewBufferString(body))
+		req = testutil.ChiRequest(method, path, paramKey, paramVal, bytes.NewBufferString(body))
 	} else {
 		req = httptest.NewRequest(method, path, bytes.NewBufferString(body))
 	}
@@ -105,7 +105,7 @@ func fedReq(t *testing.T, method, path, paramKey, paramVal, body string) *http.R
 
 func TestGetFederationPolicy_Empty(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	d := &handler.Deps{
 		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, ""),
@@ -125,8 +125,8 @@ func TestGetFederationPolicy_Empty(t *testing.T) {
 
 func TestPutFederationPolicy_ForbiddenForNonPlatformAdmin(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -144,8 +144,8 @@ func TestPutFederationPolicy_ForbiddenForNonPlatformAdmin(t *testing.T) {
 
 func TestPutFederationPolicy_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -169,8 +169,8 @@ func TestPutFederationPolicy_Success(t *testing.T) {
 
 func TestPutFederationPolicy_AdmissionHardBlock(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	// No tenant-labelled series, but the metric has data — hard block:
 	// not whitelistable, not forceable.
 	promURL := fakePrometheus(t, nil, []map[string]string{{"__name__": "m", "instance": "x"}})
@@ -194,8 +194,8 @@ func TestPutFederationPolicy_AdmissionHardBlock(t *testing.T) {
 
 func TestPutFederationPolicy_AdmissionWarnNeedsForce(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	// Both probes empty — no samples in the window → soft Warn.
 	promURL := fakePrometheus(t, nil, nil)
 	rec := &recordingState{Store: newDirState(t, configDir)}
@@ -233,8 +233,8 @@ func TestPutFederationPolicy_AdmissionWarnNeedsForce(t *testing.T) {
 
 func TestPutFederationPolicy_AdmissionPass(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	// A tenant-labelled series exists → Pass, no force needed.
 	promURL := fakePrometheus(t, []map[string]string{{"__name__": "m", "tenant": "db-a"}}, nil)
 	d := &handler.Deps{
@@ -254,8 +254,8 @@ func TestPutFederationPolicy_AdmissionPass(t *testing.T) {
 
 func TestPutFederationPolicy_AdmissionMultipleMetricsConcurrent(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	// Five metrics added in one PUT; m3 is the only hard block. The
 	// admission checks run concurrently — this verifies the fan-out
 	// maps each verdict back to the right metric (m3, not m1/m2/...).
@@ -280,8 +280,8 @@ func TestPutFederationPolicy_AdmissionMultipleMetricsConcurrent(t *testing.T) {
 
 func TestPutFederationPolicy_RejectsTooManyNewMetrics(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &handler.Deps{
 		ConfigDir:          configDir,
 		State:              newDirState(t, configDir),
@@ -311,8 +311,8 @@ func TestPutFederationPolicy_RejectsTooManyNewMetrics(t *testing.T) {
 
 func TestPutFederationPolicy_CancelledContextSkipsGitWrite(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	// Validator disabled so admission is skipped — isolates the
 	// point-of-no-return context guard right before the git write.
 	d := &handler.Deps{
@@ -333,8 +333,8 @@ func TestPutFederationPolicy_CancelledContextSkipsGitWrite(t *testing.T) {
 
 func TestPutFederationPolicy_RejectsInvalidMetricName(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -351,8 +351,8 @@ func TestPutFederationPolicy_RejectsInvalidMetricName(t *testing.T) {
 
 func TestPutTenantFederation_ForbiddenWithoutTenantAdmin(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -370,8 +370,8 @@ func TestPutTenantFederation_ForbiddenWithoutTenantAdmin(t *testing.T) {
 
 func TestPutTenantFederation_RejectsMetricOutsideWhitelist(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	// Whitelist allows mysql_up only.
 	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
@@ -396,8 +396,8 @@ func TestPutTenantFederation_RejectsMetricOutsideWhitelist(t *testing.T) {
 
 func TestPutTenantFederation_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}, {Metric: "pg_up"}},
 	})}
@@ -424,7 +424,7 @@ func TestPutTenantFederation_Success(t *testing.T) {
 
 func TestGetTenantFederation_ReadRepairDropsStaleMetric(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	// Simulate a subset file that went stale: it still lists redis_up,
 	// but the platform whitelist now allows only mysql_up.
 	if err := os.WriteFile(federationSubsetPath(configDir, "db-a"),
@@ -434,7 +434,7 @@ func TestGetTenantFederation_ReadRepairDropsStaleMetric(t *testing.T) {
 	mgr := &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
 		Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 	})}
-	d := &handler.Deps{ConfigDir: configDir, State: newDirState(t, configDir), FederationPolicy: mgr, RBAC: newRBACManager(t, "")}
+	d := &handler.Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), State: newDirState(t, configDir), FederationPolicy: mgr, RBAC: newRBACManager(t, "")}
 
 	w := executeWithRBAC(t, GetTenantFederation(d), fedReq(t, "GET", "/api/v1/tenants/db-a/federation", "id", "db-a", ""))
 	if w.Code != http.StatusOK {
@@ -452,9 +452,9 @@ func TestGetTenantFederation_ReadRepairDropsStaleMetric(t *testing.T) {
 
 func TestGetTenantFederation_NoFileYieldsEmptySubset(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	d := &handler.Deps{
-		ConfigDir:        configDir,
+		ConfigDir: configDir, Writer: newTestWriter(configDir),
 		State:            newDirState(t, configDir),
 		FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		RBAC:             newRBACManager(t, ""),
@@ -537,7 +537,7 @@ func TestReadFederationSubset_SinkGuard(t *testing.T) {
 
 	root := t.TempDir()
 	configDir := filepath.Join(root, "conf.d")
-	d := &handler.Deps{ConfigDir: configDir, State: newDirState(t, configDir)}
+	d := &handler.Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), State: newDirState(t, configDir)}
 
 	// Written before any subtest starts, read-only thereafter.
 	markers := make(map[string]string, len(federationJoinIDs))
@@ -607,7 +607,7 @@ func TestReadFederationSubset_SinkGuard(t *testing.T) {
 func TestFederationJoinSites_AgreeOnEveryID(t *testing.T) {
 	t.Parallel()
 	configDir := t.TempDir()
-	d := &handler.Deps{ConfigDir: configDir, State: newDirState(t, configDir)}
+	d := &handler.Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), State: newDirState(t, configDir)}
 
 	for _, tc := range federationJoinIDs {
 		t.Run(tc.name, func(t *testing.T) {

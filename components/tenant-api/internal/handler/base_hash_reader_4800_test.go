@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -27,7 +28,7 @@ import (
 func askCustomAlerts(t *testing.T, body string, baseHash []string) *httptest.ResponseRecorder {
 	t.Helper()
 	f := wFixture(t, "writer", gmOwnFile)
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	for _, v := range baseHash {
 		req.Header.Add(BaseHashHeader, v)

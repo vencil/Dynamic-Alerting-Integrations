@@ -51,7 +51,7 @@ func repoState(t *testing.T, f *aonFixture) string {
 
 func putTenantAs(t *testing.T, d *Deps, tenant, body, group string, header map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenant, "id", tenant, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenant, "id", tenant, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
 	for k, v := range header {

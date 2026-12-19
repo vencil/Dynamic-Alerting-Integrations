@@ -21,6 +21,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -96,7 +97,7 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 		dir := seedElsewhereTree(t)
 		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), WriteMode: WriteModeDirect}
 		w := httptest.NewRecorder()
-		PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
+		PutTenant(d).ServeHTTP(w, testutil.ChiRequest("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
 			bytes.NewBufferString(elsewhereBody())))
 		assertDeclaredElsewhere409(t, w)
 		assertNoTopLevelFile(t, dir)
@@ -113,7 +114,7 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 		d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), WriteMode: WriteModePRGitHub,
 			PRClient: gh, PRTracker: &mockPlatformTracker{}}
 		w := httptest.NewRecorder()
-		PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
+		PutTenant(d).ServeHTTP(w, testutil.ChiRequest("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
 			bytes.NewBufferString(elsewhereBody())))
 		assertDeclaredElsewhere409(t, w)
 		assertNoTopLevelFile(t, dir)
@@ -125,9 +126,10 @@ func TestPutTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 func TestDiffTenant_DeclaredElsewhereIsConflict(t *testing.T) {
 	dir := seedElsewhereTree(t)
 	w := httptest.NewRecorder()
-	DiffTenant(&Deps{ConfigDir: dir, Writer: newTestWriter(dir)}).ServeHTTP(w,
-		newRequestWithChiParam("POST", "/api/v1/tenants/"+elsewhereTenant+"/diff", "id", elsewhereTenant,
-			bytes.NewBufferString(elsewhereBody())))
+	DiffTenant(newTestDeps(dir)).ServeHTTP(w,
+		testutil.ChiRequest("POST", "/api/v1/tenants/"+elsewhereTenant+"/diff", "id", elsewhereTenant,
+			bytes.NewBufferString(elsewhereBody())),
+	)
 	assertDeclaredElsewhere409(t, w)
 }
 
@@ -140,7 +142,7 @@ func TestPutTenant_TreeScanFailureIsInternalError(t *testing.T) {
 	dir := filepath.Join(repo, "conf.d-missing")
 	d := &Deps{ConfigDir: dir, Writer: gitopstest.NewWriter(dir, repo), WriteMode: WriteModeDirect}
 	w := httptest.NewRecorder()
-	PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
+	PutTenant(d).ServeHTTP(w, testutil.ChiRequest("PUT", "/api/v1/tenants/"+elsewhereTenant, "id", elsewhereTenant,
 		bytes.NewBufferString(elsewhereBody())))
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500; body=%s", w.Code, w.Body.String())
@@ -164,7 +166,7 @@ func TestPutTenant_TreeScanFailureIsInternalError(t *testing.T) {
 // declares the id, the writer refuses and the handler must say 409 with the
 // stable code, not the 400 fallback — and without naming the other file.
 func TestPutCustomAlerts_DeclaredElsewhereIsConflict(t *testing.T) {
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
 	sub := filepath.Join(dir, elsewhereDirName)
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
@@ -173,11 +175,11 @@ func TestPutCustomAlerts_DeclaredElsewhereIsConflict(t *testing.T) {
 		[]byte("tenants:\n  db-a:\n    mysql_connections: \"60\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	initGitRepo(t, dir)
+	testutil.InitGitRepo(t, dir)
 	deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 	h := cfg.ComputeSourceHash([]byte(caTenantYAML))
 	body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(BaseHashHeader, h)
 	w := servePopulatingRBAC(t, PutTenantCustomAlerts(deps).ServeHTTP, req, "alice@example.com", []string{"dba"})

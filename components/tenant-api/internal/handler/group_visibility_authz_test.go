@@ -27,6 +27,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // visGroupsYAML: g-mixed has one member the caller's org owns and one it does
@@ -46,7 +47,7 @@ func visCall(t *testing.T, f *orgEnfFixture, d *Deps, h http.HandlerFunc, perm r
 	if strings.HasSuffix(method, "+batch") {
 		method, path = "POST", path+"/batch"
 	}
-	req := newRequestWithChiParam(method, path, "id", groupID, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, path, "id", groupID, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
@@ -199,7 +200,7 @@ func TestDeleteGroup_403NamesReadableAndAcknowledgesHidden(t *testing.T) {
 `, map[string]string{"org": orgEnfClaimHeader})
 	d := f.deps()
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/g3", "id", "g3", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/g3", "id", "g3", nil)
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	req.Header.Set("X-Forwarded-Groups", orgEnfGroup+",ro-extra")
 	w := httptest.NewRecorder()
@@ -320,7 +321,7 @@ func TestListGroups_EmptyGroupVisibleToUnrestrictedAdminOnly(t *testing.T) {
 		}
 	}
 	call := func(h http.HandlerFunc, perm rbac.Permission, method, path, group string) *httptest.ResponseRecorder {
-		req := newRequestWithChiParam(method, path, "id", "g-empty", nil)
+		req := testutil.ChiRequest(method, path, "id", "g-empty", nil)
 		req = as(group)(req)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(h, d.RBAC, perm, nil).ServeHTTP(w, req)

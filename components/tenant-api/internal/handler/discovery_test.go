@@ -12,6 +12,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // fakeMetricsProm is a stand-in Prometheus label-values API for handler
@@ -32,7 +33,7 @@ func fakeMetricsProm(t *testing.T, capture *string, data []string) *httptest.Ser
 func TestDiscoverMetrics_DisabledReturns503(t *testing.T) {
 	t.Parallel()
 	h := discoverRoute(&Deps{MetricDiscoverer: nil})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -48,7 +49,7 @@ func TestDiscoverMetrics_BadQCharsetReturns400(t *testing.T) {
 	h := discoverRoute(deps)
 
 	for _, bad := range []string{`a"b`, `a.*`, `a{b`, `a b`, `a\b`} {
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 		// Encode the bad value so it survives the URL but decodes back to
 		// the raw injection attempt the handler must reject.
 		req.URL.RawQuery = url.Values{"q": {bad}}.Encode()
@@ -66,7 +67,7 @@ func TestDiscoverMetrics_OverlongQReturns400(t *testing.T) {
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
 	h := discoverRoute(deps)
 
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 	req.URL.RawQuery = url.Values{"q": {strings.Repeat("a", 257)}}.Encode()
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -82,7 +83,7 @@ func TestDiscoverMetrics_SuccessAndTenantIsolation(t *testing.T) {
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
 	h := discoverRoute(deps)
 
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics?q=queue", "id", "db-a", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/metrics?q=queue", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -115,7 +116,7 @@ func TestDiscoverMetrics_EmptyQListsAll(t *testing.T) {
 	deps := &Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(srv.URL)}
 	h := discoverRoute(deps)
 
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
