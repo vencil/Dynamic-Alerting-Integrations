@@ -54,8 +54,6 @@ var (
 		"Forge circuit breaker state (0=closed, 1=half-open, 2=open)."}
 	famForgePrConflicts = metricFamily{"# TYPE tenant_api_forge_pr_conflicts gauge\n",
 		"Tracked PRs/MRs in merge conflict at the last tracker sync."}
-	famSseClients = metricFamily{"# TYPE tenant_api_sse_clients gauge\n",
-		"Currently-connected SSE (/api/v1/events) clients."}
 	famBuiltinDefaultsInfo = metricFamily{"# TYPE tenant_api_builtin_defaults_info gauge\n",
 		"The built-in defaults table this tenant-api was compiled with (#3832): the default-armed thresholds and their platform values its write check and /effective lay under the root _defaults.yaml. Info metric, always 1; digest names the table. The threshold-exporter serves its own as da_config_builtin_defaults_info; the platform rule pack fires BuiltinDefaultsDigestMismatch while it differs from the pack's."}
 	famWritesTotal = metricFamily{"# TYPE tenant_api_writes_total counter\n",
@@ -101,7 +99,6 @@ var metricFamilies = []metricFamily{
 	famHumanSocketUp,
 	famForgeCircuitState,
 	famForgePrConflicts,
-	famSseClients,
 	famBuiltinDefaultsInfo,
 	famWritesTotal,
 	famFederationTokenHistoryWriteErrorsTotal,

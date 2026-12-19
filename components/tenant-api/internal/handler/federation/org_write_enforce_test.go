@@ -10,6 +10,7 @@ package federation
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -197,10 +198,11 @@ func TestOrgWriteEnforce_PutTenantFederation(t *testing.T) {
 		testutil.InitGitRepo(t, configDir)
 		writer := newTestWriter(configDir)
 		var writes atomic.Int32
-		st, err := statestore.NewDir(configDir, func(string) { writes.Add(1) })
+		inner, err := statestore.NewDir(configDir)
 		if err != nil {
 			t.Fatal(err)
 		}
+		st := countingStore{Store: inner, writes: &writes}
 		tenantOrg := newFedOrgTenantOrg()
 		// PUT /tenants/{id}/federation mounts PermRead middleware (the handler does
 		// its own PermAdmin check), so the P4c read-by-id middleware gate applies.
@@ -312,10 +314,11 @@ func TestOrgWriteEnforce_PutTenantLogVisibility(t *testing.T) {
 		rbacMgr := newFedOrgEnforceRBACFrom(t, rbacYAML)
 		dir := t.TempDir()
 		var writes atomic.Int32
-		st, err := statestore.NewDir(dir, func(string) { writes.Add(1) })
+		inner, err := statestore.NewDir(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
+		st := countingStore{Store: inner, writes: &writes}
 		tenantOrg := newFedOrgTenantOrg()
 		rbacMgr.SetOrgResolver(func(tid string) []string { orgs, _ := tenantOrg.OrgsForTenant(tid); return orgs })
 		d := &handler.Deps{RBAC: rbacMgr, TenantOrg: tenantOrg, ConfigDir: dir, Writer: newTestWriter(dir), State: st}
@@ -529,4 +532,18 @@ func TestPlatformWriteBar_OrgScopedStarAdminDenied(t *testing.T) {
 			t.Fatalf("status = %d, want 403 for a non-matching caller; body=%s", w.Code, w.Body.String())
 		}
 	})
+}
+
+// countingStore counts the Mutate calls of Store that wrote a record.
+type countingStore struct {
+	statestore.Store
+	writes *atomic.Int32
+}
+
+func (s countingStore) Mutate(ctx context.Context, key string, m statestore.Meta, t statestore.Transform) (bool, error) {
+	changed, err := s.Store.Mutate(ctx, key, m, t)
+	if changed {
+		s.writes.Add(1)
+	}
+	return changed, err
 }

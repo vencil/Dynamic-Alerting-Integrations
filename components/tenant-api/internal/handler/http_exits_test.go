@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/errcode"
-	"github.com/vencil/tenant-api/internal/ws"
 )
 
 // exitEnvelope decodes w's body as the error envelope with status.
@@ -90,7 +89,7 @@ func TestRecoverer_AnswersAPanicInTheEnvelope(t *testing.T) {
 		serve(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 	}()
 
-	// The writer it hands on keeps what the SSE stream needs.
+	// The writer it hands on can still flush and unwrap.
 	Recoverer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if _, ok := w.(http.Flusher); !ok {
 			t.Error("Recoverer's writer is not an http.Flusher")
@@ -162,28 +161,6 @@ func TestMethodNotAllowedEnvelope(t *testing.T) {
 	})
 	if env := exitEnvelope(t, "own 405", w, http.StatusMethodNotAllowed); env.Code != "OWN_CODE" {
 		t.Errorf("own 405 rewritten: %+v", env)
-	}
-}
-
-// #3226: the event stream's refusals are envelopes — 500 when the writer
-// cannot flush, 503 with Retry-After while shutting down.
-func TestRefuseEventStream(t *testing.T) {
-	t.Parallel()
-	serve := func(err error) *httptest.ResponseRecorder {
-		w := httptest.NewRecorder()
-		RequestID(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			refuseEventStream(w, r, err)
-		})).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/events", nil))
-		return w
-	}
-	env := exitEnvelope(t, "no flusher", serve(ws.ErrStreamingUnsupported), http.StatusInternalServerError)
-	if env.Code != errcode.Internal || env.Error != msgStreamingUnsupported {
-		t.Errorf("no flusher: %+v, want %s with msgStreamingUnsupported shown", env, errcode.Internal)
-	}
-	w := serve(ws.ErrShuttingDown)
-	env = exitEnvelope(t, "shutting down", w, http.StatusServiceUnavailable)
-	if env.Code != errcode.Upstream || env.RetryAfterS != 1 || w.Header().Get("Retry-After") != "1" {
-		t.Errorf("shutting down: %+v Retry-After %q, want %s with Retry-After 1", env, w.Header().Get("Retry-After"), errcode.Upstream)
 	}
 }
 

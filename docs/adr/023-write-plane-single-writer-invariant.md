@@ -77,7 +77,7 @@ Helm chart 的 Deployment 模板在 `replicaCount > 1` 時直接中止渲染（�
 
 #### Recreate 部署策略
 
-預設的 RollingUpdate 會先起新 pod、等它 Ready 才停舊的，兩個 pod 短暫並存、各持自己的鎖。Recreate 先停舊再起新，沒有交疊。代價是每次發版有一段短暫的不可用，包括 SSE（伺服器持續推送事件給瀏覽器的長連線）連線被關閉（處理方式見 [`tenant-api-hardening.md`](../api/tenant-api-hardening.md) §5.6）。
+預設的 RollingUpdate 會先起新 pod、等它 Ready 才停舊的，兩個 pod 短暫並存、各持自己的鎖。Recreate 先停舊再起新，沒有交疊。代價是每次發版有一段短暫的不可用，讀取與寫入都是（見 [`tenant-api-hardening.md`](../api/tenant-api-hardening.md) §5.6）。
 
 #### 執行期偵測
 
@@ -170,7 +170,7 @@ $ DA_CRDECODE_BINARY=.build/da-crdecode python3 scripts/tools/lint/check_single_
 - **為何現在不做**：「讀取需要高可用」沒有實際數據支持，讀取路徑是低頻的管理介面。
 - **何時重啟**：同時使用 tenant-api 的人持續多於一個管理者時。告警 `TenantApiReadHANeeded`（`info`，不 page）量的是 `tenant_api_rate_limit_active_callers`：最近一分鐘內有發出請求的不同呼叫者數（以登入 email 區分，沒有身分的請求以來源 IP 區分；健康檢查與 `/metrics` 不計）。它的 7 天平均大於 2、且這 7 天至少有 150 個小時取樣點時觸發。量人數而不量請求量，是因為一個管理者操作 Portal 就會發出大量請求，請求量高不代表多人在用；取平均而不取峰值，是只認持續的多人使用，不被單日尖峰觸發；取樣點下限防止剛部署、資料不滿 7 天時誤觸。行為由 `tests/rulepacks/platform-read-ha-trigger_test.yaml` 釘住。
 - **訊號的前提**：這個數字由每個呼叫者的速率限制器順帶算出，限制器關閉時（`TA_RATE_LIMIT_PER_MIN=0`）恆為 0，告警永遠不會觸發。預設是開啟的（每人每分鐘 100 次）。
-- 先前的訊號是 SSE 事件流（`/api/v1/events`）的同時連線數。repo 內沒有任何客戶端連那條事件流，這個數字恆為 0，告警永遠不會觸發，所以換掉。
+- 先前的訊號是 SSE 事件流（`/api/v1/events`）的同時連線數。repo 內沒有任何客戶端連那條事件流，這個數字恆為 0，告警永遠不會觸發；事件流已移除，訊號也一併換掉。
 - 它只讓**讀取**發版不中斷，寫入仍會中斷，所以要與 Lease 一起排，不要單獨做。
 
 ### 寫入優先級分流（延後）
@@ -188,5 +188,5 @@ $ DA_CRDECODE_BINARY=.build/da-crdecode python3 scripts/tools/lint/check_single_
 ## 相關
 
 - [ADR-009](009-tenant-manager-crud-api.md)（commit-on-write GitOps）、[ADR-011](011-pr-based-write-back.md)（PR 寫回）、[ADR-020](020-tenant-federation.md)（federation 元件無狀態、可多副本）
-- [`tenant-api-hardening.md`](../api/tenant-api-hardening.md) §5.6（Recreate 與 SSE 重連）、§5.7（執行期多寫者偵測）
+- [`tenant-api-hardening.md`](../api/tenant-api-hardening.md) §5.6（Recreate 與讀取中斷）、§5.7（執行期多寫者偵測）
 - 實作位置：`helm/tenant-api/templates/deployment.yaml`（`fail` 守衛與 Recreate）、`scripts/tools/lint/check_single_writer_invariant.py`、`components/tenant-api/internal/gitops/`（`admission.go` 過載卸載、`writer_base.go` 寫入前 fetch、`gitcmd.go` 逾時）、`components/tenant-api/internal/platform/circuitbreaker.go`

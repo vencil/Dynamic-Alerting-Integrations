@@ -165,11 +165,11 @@ func TestDirectWrite_FailureLeavesOutOfBandStagedChange(t *testing.T) {
 				head := gitRevParse(t, dir, "HEAD")
 				t.Cleanup(func() { _ = os.Remove(lock) })
 				w.hooks.beforeCASAdvance = func() { t.Error("reached the ref update with the index locked") }
-				w.SetOnWrite(func(string) {
+				w.hooks.onCommitted = func(string) {
 					if gitRevParse(t, dir, "HEAD") != head {
 						t.Error("published with the index locked")
 					}
-				})
+				}
 			},
 			check: func(t *testing.T, err error) {
 				if !errors.Is(err, ErrWriteOverloaded) {

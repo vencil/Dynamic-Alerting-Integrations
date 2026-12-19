@@ -76,28 +76,23 @@ linters:
         # tests excluded: handler.RequestID is the one id source.
         - pattern: '^middleware\.(RequestID|RealIP)$'
           msg: 'chi middleware.RequestID / RealIP read caller-supplied headers into the request log; mount handler.RequestID (a fresh id) and keep RemoteAddr (#4798, ADR-027).'
-        # #1279 trigger (1), made mechanical. TestMetricsHandler_Golden reads
-        # two process-globals that have NO reset seam: ws.activeHub (written by
-        # every NewHub/NewHubWithConfig, and never un-set — once stored,
-        # ClientCountSnapshot's ok stays true for the rest of the binary) and
-        # orphan's gauges (written only by Detector.scanOnce, reachable solely
-        # through a Detector built by NewDetector, then Run). Today no other
-        # internal/handler test touches either, so the seams are deliberately
-        # NOT built. The first test that does would turn the golden's
-        # preconditions flaky under -count=N — that is the moment to build
-        # them, and this rule makes that moment a red lint instead of a nightly
-        # surprise. Scoped to internal/handler tests by the exclusions below.
+        # #1279, made mechanical. TestMetricsHandler_Golden reads orphan's
+        # gauges, a process-global with NO reset seam (written only by
+        # Detector.scanOnce, reachable solely through a Detector built by
+        # NewDetector, then Run). Today no other internal/handler test touches
+        # them, so the seam is deliberately NOT built. The first test that does
+        # would turn the golden's preconditions flaky under -count=N — that is
+        # the moment to build it, and this rule makes that moment a red lint
+        # instead of a nightly surprise. Scoped to internal/handler tests by the
+        # exclusions below.
         #
         # ⛔ Do NOT silence a hit with //nolint or by widening the exclusion:
-        # build the idempotent reset seams #1279 describes (NOT save/restore —
-        # last-cleanup-wins under t.Parallel()), then delete these two rules.
+        # build the idempotent reset seam #1279 describes (NOT save/restore —
+        # last-cleanup-wins under t.Parallel()), then delete this rule.
         #
         # analyze-types (above) matches the package-qualified name, so an
-        # import alias (`w "…/internal/ws"`) no longer evades it. scanOnce is
-        # unexported in package orphan, so NewDetector is the only way a
-        # handler test can rescan.
-        - pattern: 'ws\.NewHub'
-          msg: 'constructing a real ws hub writes ws.activeHub, a process-global with no reset seam that TestMetricsHandler_Golden reads; build the reset seam first (#1279).'
+        # import alias no longer evades it. scanOnce is unexported in package
+        # orphan, so NewDetector is the only way a handler test can rescan.
         - pattern: 'orphan\.NewDetector'
           msg: 'a real orphan Detector rescan writes the orphan gauges, process-globals with no reset seam that TestMetricsHandler_Golden reads; build the reset seam first (#1279).'
         # #2778 follow-up, #4821: a handler never reads its request body
@@ -269,7 +264,6 @@ linters:
             - "**/internal/tenantorg/**"
             - "**/internal/testutil/**"
             - "**/internal/views/**"
-            - "**/internal/ws/**"
           deny:
             - pkg: github.com/vencil/tenant-api/internal/handler
               desc: domain packages must not import the HTTP handler layer
@@ -315,17 +309,17 @@ linters:
       # and use raw clients against real forges, not the unit-test httptest pool.
       #
       # ⚠️ Keyed on `text: '#932'` (every #932 msg above carries the tag) so the
-      # #1279 rules are NOT swept up by it. Consequence: a future forbidigo rule
+      # #1279 rule is NOT swept up by it. Consequence: a future forbidigo rule
       # IS reported in tests unless it is added here too — this rule used to be
       # a blanket, and is now scoped to the #932 family by name.
       - path: _test\.go
         text: '#932'
         linters:
           - forbidigo
-      # #1279 rules report ONLY in internal/handler's own tests: that package's
-      # test binary is the one TestMetricsHandler_Golden shares process-globals
-      # with. Production (cmd/server/main.go builds the real hub and detector)
-      # and every other package — including the internal/handler/federation
+      # The #1279 rule reports ONLY in internal/handler's own tests: that
+      # package's test binary is the one TestMetricsHandler_Golden shares
+      # process-globals with. Production (cmd/server/main.go builds the real
+      # detector) and every other package — including the internal/handler/federation
       # subpackage, a separate test binary — are exempt. `[^/]*` keeps the
       # subpackage out.
       - path-except: internal/handler/[^/]*_test\.go

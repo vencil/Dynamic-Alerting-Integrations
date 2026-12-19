@@ -8,7 +8,7 @@ package main
 // Source side: the production buildRouter with every conditional route
 // registered (buildRouterAllRoutes, shared with the org-gate manifests in
 // routes_test.go), enumerated by chi.Walk. That is what the server serves, so
-// routes without swag annotations (/health, /ready, /metrics, /events) need
+// routes without swag annotations (/health, /ready, /metrics) need
 // no exemption list.
 //
 // README side: every table row in the section. The first cell is one or more

@@ -9,8 +9,7 @@ import (
 	"github.com/vencil/tenant-api/internal/views"
 )
 
-// viewsEntity is the state-record entity of a saved-views write: the change
-// event's tenant_id, which eventVisible keys the views read bar off.
+// viewsEntity is the state-record entity of a saved-views write.
 const viewsEntity = "views"
 
 // requireViewsAccess is the saved-views bar (#3160), checked first in every
@@ -262,4 +261,22 @@ func DeleteView(d *Deps) http.HandlerFunc {
 func parseViewsFile(current []byte) (*views.ViewsConfig, error) {
 	return parseStateRecord(current, statestore.KeyViews, "views", views.ParseConfig,
 		func() *views.ViewsConfig { return &views.ViewsConfig{Views: make(map[string]views.View)} })
+}
+
+// readsViews reports whether p may read the saved views (GET /views, GET
+// /views/{id}): a rule granting read on the literal "*" with no org-scope
+// (rbac.PlatformNonOrgScoped, #3160). A view belongs to no tenant and no
+// org, so an org-scoped "*" rule does not reach it; environments / domains are
+// not consulted — a view's filters name label values, not tenants, and the
+// write bar ignores those axes the same way.
+func readsViews(m *rbac.Manager, p *rbac.VerifiedPrincipal) bool {
+	return m != nil && readsPlatform(m, p, m.PlatformNonOrgScoped)
+}
+
+// readsPlatform is the shape every platform-level READ bar shares: bar at
+// read level. With no rules the bar finds no rule and denies (ADR-027 §7:
+// there is no open mode).
+func readsPlatform(_ *rbac.Manager, p *rbac.VerifiedPrincipal,
+	bar func(*rbac.VerifiedPrincipal, rbac.Permission) bool) bool {
+	return bar(p, rbac.PermRead)
 }

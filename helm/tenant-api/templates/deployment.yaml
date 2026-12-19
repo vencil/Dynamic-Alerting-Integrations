@@ -331,17 +331,6 @@ spec:
               value: {{ include "tenant-api.intEnv" (list "tenantApi.server.maxTenantDocBytes" .maxTenantDocBytes) }}
             {{- end }}
             {{- end }}
-            {{- with .Values.tenantApi.sse }}
-            {{- if .heartbeat }}
-            {{- include "tenant-api.taEnv" (list "TA_SSE_HEARTBEAT" .heartbeat "tenantApi.sse.heartbeat") | nindent 12 }}
-            {{- end }}
-            {{- if .writeTimeout }}
-            {{- include "tenant-api.taEnv" (list "TA_SSE_WRITE_TIMEOUT" .writeTimeout "tenantApi.sse.writeTimeout") | nindent 12 }}
-            {{- end }}
-            {{- if .maxLifetime }}
-            {{- include "tenant-api.taEnv" (list "TA_SSE_MAX_LIFETIME" .maxLifetime "tenantApi.sse.maxLifetime") | nindent 12 }}
-            {{- end }}
-            {{- end }}
           ports:
             - name: api
               containerPort: {{ include "tenant-api.apiPort" . }}

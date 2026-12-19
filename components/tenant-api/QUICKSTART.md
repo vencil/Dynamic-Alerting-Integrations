@@ -128,7 +128,7 @@ curl -s $H -X PUT localhost:8080/api/v1/tenants/db-a \
   --data-binary $'tenants:\n  db-a:\n    mysql_connection_usage_percent: "90"\n'
 ```
 
-> 其他整合面:批次 `POST /api/v1/tenants/batch`(`?async=true` 走 task 池,`/api/v1/tasks/{id}` polling)、即時事件 `GET /api/v1/events`(SSE)、聯邦 token 簽發 `POST /api/v1/federation/tokens`。完整端點與權限見 **[README §API 參考](README.md#api-參考)**。
+> 其他整合面:批次 `POST /api/v1/tenants/batch`(`?async=true` 走 task 池,`/api/v1/tasks/{id}` polling)、聯邦 token 簽發 `POST /api/v1/federation/tokens`。完整端點與權限見 **[README §API 參考](README.md#api-參考)**。
 
 ---
 

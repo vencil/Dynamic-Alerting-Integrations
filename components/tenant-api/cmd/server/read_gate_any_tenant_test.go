@@ -36,7 +36,6 @@ import (
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	"github.com/vencil/tenant-api/internal/views"
-	"github.com/vencil/tenant-api/internal/ws"
 )
 
 // The rules the fixture serves. Callers pick one by IdP group:
@@ -90,7 +89,6 @@ func (gatePRTracker) RefreshNow(context.Context) {}
 
 type gateFixture struct {
 	router *chi.Mux
-	hub    *ws.Hub
 	tasks  *async.Manager
 }
 
@@ -112,7 +110,7 @@ func newGateFixture(t *testing.T, rbacYAML string) *gateFixture {
 // newGateFixtureWith is newGateFixture with the router knobs a test sets
 // itself: RequestTimeout, RateLimit (nil = pass-through) and the dev bypass
 // (DevBypass, DevBypassEmail, DevBypassGroups) are taken from over; Deps,
-// RBAC and Events are always the fixture's.
+// and RBAC are always the fixture's.
 func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFixture {
 	t.Helper()
 	confd := t.TempDir()
@@ -129,7 +127,7 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	writeFixtureFile(t, stateDir, statestore.KeyViews, `views:
   v-all: {label: everything, filters: {environment: production}}
 `)
-	store, err := statestore.NewDir(stateDir, nil)
+	store, err := statestore.NewDir(stateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +153,6 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 
 	tasks := async.NewManager(1)
 	t.Cleanup(func() { _ = tasks.Close() })
-	hub := ws.NewHubWithConfig(ws.Config{})
 	deps := &handler.Deps{
 		ConfigDir:   confd,
 		Writer:      gitopstest.NewWriter(confd, ""),
@@ -181,14 +178,13 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 		Deps:            deps,
 		RBAC:            mgr,
 		Identity:        rbac.HeaderResolver{Identity: proxyconfig.Identity{ClaimHeaders: claims}},
-		Events:          handler.EventStream(deps, hub),
 		RateLimit:       rateLimit,
 		RequestTimeout:  over.RequestTimeout,
 		DevBypass:       over.DevBypass,
 		DevBypassEmail:  over.DevBypassEmail,
 		DevBypassGroups: over.DevBypassGroups,
 	})
-	return &gateFixture{router: router, hub: hub, tasks: tasks}
+	return &gateFixture{router: router, tasks: tasks}
 }
 
 // caller is one identity: its IdP group and, optionally, its org claim.
@@ -463,52 +459,6 @@ func TestAnyTenantGate_PRs(t *testing.T) {
 	}
 }
 
-// /events: the stream is reachable and carries only the caller's tenants.
-func TestAnyTenantGate_Events(t *testing.T) {
-	t.Parallel()
-	f := newGateFixture(t, anyTenantRBACYAML)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/events", nil).WithContext(ctx)
-	req.Header.Set("X-Forwarded-Email", exactCaller.email())
-	req.Header.Set("X-Forwarded-Groups", exactCaller.group)
-	w := httptest.NewRecorder()
-	done := make(chan struct{})
-	go func() {
-		f.router.ServeHTTP(w, req)
-		close(done)
-	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for f.hub.ClientCount() != 1 {
-		select {
-		case <-done:
-			t.Fatalf("stream closed before subscribing: status=%d body=%s (want 200 — #2520)", w.Code, w.Body.String())
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no subscriber; status=%d body=%s", w.Code, w.Body.String())
-		}
-		time.Sleep(time.Millisecond)
-	}
-	f.hub.Broadcast(handler.ConfigChangeEvent("alpha-two"))
-	f.hub.Broadcast(handler.StateChangeEvent("groups"))
-	f.hub.Broadcast(handler.ConfigChangeEvent("alpha-one"))
-	cancel()
-	<-done
-
-	body := w.Body.String()
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body=%s", w.Code, body)
-	}
-	if strings.Contains(body, "alpha-two") || strings.Contains(body, `"groups"`) {
-		t.Errorf("stream carried events the caller may not see: %s", body)
-	}
-	if !strings.Contains(body, `"tenant_id":"alpha-one"`) {
-		t.Errorf("stream lost the caller's own tenant's event: %s", body)
-	}
-}
-
 // Federation tokens are reachable by scoped callers now; the handler's
 // per-tenant admin bar answers a tenant that exists and one that does not
 // with the same body.
@@ -610,7 +560,7 @@ func TestAnyTenantGate_DeniesCallersWithoutAnyGrant(t *testing.T) {
 func TestAnyTenantGate_EmptyConfigFailsClosed(t *testing.T) {
 	t.Parallel()
 	f := newGateFixture(t, "groups: []\n")
-	for _, p := range []string{"/api/v1/tenants", "/api/v1/groups", "/api/v1/prs", "/api/v1/events"} {
+	for _, p := range []string{"/api/v1/tenants", "/api/v1/groups", "/api/v1/prs"} {
 		if w := f.do(t, adminCaller, http.MethodGet, p, ""); w.Code != http.StatusForbidden {
 			t.Errorf("%s with an empty configured _rbac.yaml: %d, want 403 (MED-8); body=%s", p, w.Code, w.Body.String())
 		}

@@ -64,7 +64,6 @@ func TestCrossOrigin_EveryUnsafeRouteRefusesABrowsersCrossOriginRequest(t *testi
 		r := buildRouter(routerDeps{
 			Deps:            &handler.Deps{RBAC: rbacMgr, Federation: &token.Manager{}, PRTracker: routeStubTracker{}},
 			RBAC:            rbacMgr,
-			Events:          func(http.ResponseWriter, *http.Request) {},
 			RateLimit:       func(next http.Handler) http.Handler { return next },
 			DevBypass:       devBypass,
 			DevBypassEmail:  "dev@example.com",

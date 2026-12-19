@@ -181,7 +181,6 @@ var readRouteManifest = map[string]string{
 	"GET /api/v1/views/{id}/":               gateReadPlatformNonOrg + " — single view; same as the list",
 	"GET /api/v1/tasks/{id}":                gateReadAnyTenant + " — submitter-only (taskOwnedBy, else 404) + results org-filtered in-handler (filterTaskResults)",
 	"GET /api/v1/prs":                       gateReadAnyTenant + " — PR list filtered in-handler (prVisible via filterAccessiblePRs / ?tenant=)",
-	"GET /api/v1/events":                    gateReadAnyTenant + " — SSE stream filtered per subscriber per event (eventVisible)",
 	"GET /api/v1/federation/policy/":        gateReadAnyTenant + " — platform metric whitelist, names no tenant; tenant admins need it to choose their subset",
 	"GET /api/v1/federation/tokens/":        gateReadAnyTenant + " — token list; per-tenant admin (OrgAllowed) enforced in-handler",
 	"GET /api/v1/federation/tokens/history": gateReadAnyTenant + " — ended-token history (#4828); per-tenant admin (OrgAllowed) enforced in-handler, same bar as the list",
@@ -226,7 +225,6 @@ func buildRouterAllRoutes(t *testing.T) *chi.Mux {
 	return buildRouter(routerDeps{
 		Deps:      deps,
 		RBAC:      rbacMgr,
-		Events:    func(http.ResponseWriter, *http.Request) {},
 		RateLimit: func(next http.Handler) http.Handler { return next },
 	})
 }

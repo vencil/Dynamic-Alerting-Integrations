@@ -15,8 +15,8 @@
 | nginx | nginx-prometheus-exporter | 9 | 7 |
 | operational | threshold-exporter operational mode | 0 | 4 |
 | oracle | query-exporter | 15 | 13 |
-| platform | threshold-exporter self-monitoring | 1 | 69 |
+| platform | threshold-exporter self-monitoring | 1 | 68 |
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 16 | 14 |
-| **Total** | | **183** | **227** |
+| **Total** | | **183** | **226** |

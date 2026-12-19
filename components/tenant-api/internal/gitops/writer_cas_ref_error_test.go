@@ -47,7 +47,7 @@ func TestDirectWrite_RefUpdateErrorAfterRefMoved_IsCommitted(t *testing.T) {
 	w.SetValidator(&recordingValidator{})
 	w.gitBinary = updateRefFailingGit(t, true)
 	notified := false
-	w.SetOnWrite(func(string) { notified = true })
+	w.hooks.onCommitted = func(string) { notified = true }
 	base := gitRevParse(t, dir, "HEAD")
 	body := oobBody(oobWritten, "70")
 
@@ -70,7 +70,7 @@ func TestDirectWrite_RefUpdateErrorAfterRefMoved_IsCommitted(t *testing.T) {
 		t.Errorf("git status shows the written path: %q", st)
 	}
 	if !notified {
-		t.Error("onWrite not called for a write that committed")
+		t.Error("onCommitted not called for a write that committed")
 	}
 	assertOOBStillStaged(t, dir)
 }

@@ -13,9 +13,9 @@ package handler
 //   - The org axis is fail-closed (ADR-027 §7: always enforced).
 //   - A REAL tenantorg manager labeling orgEnfTenantIn with the caller's org
 //     and orgEnfTenantOut with a different org.
-//   - A git-backed gitops.Writer with an onWrite spy: a denied request must
-//     not merely answer 403 / per-item error — the spy pins that NO commit
-//     happened (the forgot-to-return safety net).
+//   - A git-backed gitops.Writer and a counted state store: a denied request
+//     must not merely answer 403 / per-item error — written() pins that NO
+//     commit and no state write happened (the forgot-to-return safety net).
 //
 // Caller rows: the "member" caller carries the org that the target tenant is
 // labeled with; the "outsider" carries a different org. Outsider → 403 (or
@@ -47,6 +47,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -89,7 +90,28 @@ type orgEnfFixture struct {
 	state     statestore.Store // #2856: groups/views writes; counted with the commits
 	rbacMgr   *rbac.Manager
 	tenantOrg *tenantorg.Manager
-	writes    atomic.Int32
+	// stateWrites counts the state store's writes; base is main's commit
+	// the commits written() counts start after.
+	stateWrites atomic.Int32
+	base        string
+}
+
+// written is the number of writes since the fixture was built: commits on
+// main (a direct write or a batch is one; a PR-mode write commits on its own
+// branch, not main) plus state store writes.
+func (f *orgEnfFixture) written(t *testing.T) int32 {
+	t.Helper()
+	return commitsSince(t, f.configDir, f.base) + f.stateWrites.Load()
+}
+
+// commitsSince counts the commits on dir's main branch after base.
+func commitsSince(t *testing.T, dir, base string) int32 {
+	t.Helper()
+	n, err := strconv.Atoi(strings.TrimSpace(gitOut(t, dir, "rev-list", "--count", base+"..main")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return int32(n)
 }
 
 // newOrgEnfFixture builds the harness. files seeds configDir (may be nil);
@@ -117,12 +139,12 @@ func newOrgEnfFixture(t *testing.T, files map[string]string) *orgEnfFixture {
 
 	f := &orgEnfFixture{configDir: configDir}
 	f.writer = newTestWriter(configDir)
-	f.writer.SetOnWrite(func(string) { f.writes.Add(1) })
-	st, err := statestore.NewDir(configDir, func(string) { f.writes.Add(1) })
+	f.base = strings.TrimSpace(gitOut(t, configDir, "rev-parse", "main"))
+	st, err := statestore.NewDir(configDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.state = st
+	f.state = countingStore{Store: st, writes: &f.stateWrites}
 
 	f.rbacMgr = newRBACManagerWithClaims(t, orgEnfRBACYAML,
 		map[string]string{"org": orgEnfClaimHeader})
@@ -161,6 +183,7 @@ func (f *orgEnfFixture) shareOut(t *testing.T) {
 	}
 	runGit(t, f.configDir, "add", "_tenant_orgs.yaml")
 	runGit(t, f.configDir, "-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "-m", "share out")
+	f.base = strings.TrimSpace(gitOut(t, f.configDir, "rev-parse", "main"))
 }
 
 // orgEnfIdentity stamps the org-scoped caller identity onto a request.
@@ -197,14 +220,14 @@ func TestOrgWriteEnforce_PutTenant_Direct(t *testing.T) {
 				if w.Code != http.StatusForbidden {
 					t.Fatalf("outsider: status = %d, want 403; body=%s", w.Code, w.Body.String())
 				}
-				if n := f.writes.Load(); n != 0 {
+				if n := f.written(t); n != 0 {
 					t.Errorf("outsider: writer committed %d time(s), want 0 (denied request must not write)", n)
 				}
 			} else {
 				if w.Code != http.StatusOK {
 					t.Fatalf("member: status = %d, want 200; body=%s", w.Code, w.Body.String())
 				}
-				if n := f.writes.Load(); n != 1 {
+				if n := f.written(t); n != 1 {
 					t.Errorf("member: writer commits = %d, want 1", n)
 				}
 			}
@@ -236,7 +259,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 	if len(tracker.claimed) != 0 || len(tracker.prs) != 0 {
 		t.Errorf("denied PR-mode request touched the tracker: claimed=%v prs=%v", tracker.claimed, tracker.prs)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("denied PR-mode request committed %d time(s), want 0", n)
 	}
 }
@@ -289,7 +312,7 @@ func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 		t.Errorf("error = %q, want it to contain %q — that suffix is what separates the\n"+
 			"pre-state gate from the middleware and the post-state gate", errText, want)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("denied request committed %d time(s), want 0", n)
 	}
 }
@@ -320,7 +343,7 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403; body=%s", w.Code, w.Body.String())
 		}
-		if n := f.writes.Load(); n != 0 {
+		if n := f.written(t); n != 0 {
 			t.Errorf("denied request committed %d time(s), want 0", n)
 		}
 	})
@@ -407,7 +430,7 @@ func TestOrgWriteEnforce_BatchTenants_Sync(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	orgEnfCheckBatchResults(t, resp.Results)
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("writer commits = %d, want 0 (the batch is rejected whole)", n)
 	}
 }
@@ -444,7 +467,7 @@ func TestOrgWriteEnforce_BatchTenants_Async(t *testing.T) {
 		results = append(results, BatchResult{TenantID: r.TenantID, Status: r.Status, Message: r.Message, Code: r.Code})
 	}
 	orgEnfCheckBatchResults(t, results)
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("writer commits = %d, want 0 (the batch is rejected whole)", n)
 	}
 }
@@ -515,7 +538,7 @@ func TestOrgWriteEnforce_BatchTenants_Async_ResolvesOrgsAtExecutionTime(t *testi
 	if len(final.Results) != 1 || final.Results[0].Status == "error" {
 		t.Fatalf("execution-time resolution failed: op must be authorized after the reload, got %+v", final.Results)
 	}
-	if n := f.writes.Load(); n != 1 {
+	if n := f.written(t); n != 1 {
 		t.Errorf("writer commits = %d, want exactly 1 (op authorized at execution time)", n)
 	}
 }
@@ -576,7 +599,7 @@ func TestOrgWriteEnforce_PutGroup(t *testing.T) {
 		if !strings.Contains(w.Body.String(), orgEnfTenantOut) {
 			t.Errorf("403 body should list the forbidden member id: %s", w.Body.String())
 		}
-		if n := f.writes.Load(); n != 0 {
+		if n := f.written(t); n != 0 {
 			t.Errorf("denied request committed %d time(s), want 0", n)
 		}
 	})
@@ -592,7 +615,7 @@ func TestOrgWriteEnforce_PutGroup(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 		}
-		if n := f.writes.Load(); n != 1 {
+		if n := f.written(t); n != 1 {
 			t.Errorf("writer commits = %d, want 1", n)
 		}
 	})
@@ -626,7 +649,7 @@ func TestOrgWriteEnforce_DeleteGroup(t *testing.T) {
 		if strings.Contains(w.Body.String(), orgEnfTenantOut) {
 			t.Errorf("404 body names the hidden member: %s", w.Body.String())
 		}
-		if n := f.writes.Load(); n != 0 {
+		if n := f.written(t); n != 0 {
 			t.Errorf("denied request committed %d time(s), want 0", n)
 		}
 	})
@@ -641,7 +664,7 @@ func TestOrgWriteEnforce_DeleteGroup(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 		}
-		if n := f.writes.Load(); n != 1 {
+		if n := f.written(t); n != 1 {
 			t.Errorf("writer commits = %d, want 1", n)
 		}
 	})
@@ -691,7 +714,7 @@ func TestOrgWriteEnforce_GroupBatch_Sync(t *testing.T) {
 	// rollout, not a decision to disclose the member. The summary counts only
 	// what is shown, or it would disclose the member as a number.
 	orgEnfCheckGroupBatchVisible(t, resp.Results, resp.Summary)
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("writer commits = %d, want 0 (the batch is rejected whole)", n)
 	}
 }
@@ -776,7 +799,7 @@ func TestOrgWriteEnforce_GroupBatch_Async(t *testing.T) {
 	}
 	// The task manager keeps every result (both members, as executed)...
 	orgEnfCheckBatchResults(t, results)
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("writer commits = %d, want 0 (the batch is rejected whole)", n)
 	}
 
@@ -900,7 +923,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 				if w.Code != c.code {
 					t.Fatalf("readable=%v: status %d, want %d: %s", readable, w.Code, c.code, body)
 				}
-				if n := f.writes.Load(); n != 0 {
+				if n := f.written(t); n != 0 {
 					t.Errorf("writer commits = %d, want 0", n)
 				}
 				if c.wantGitManaged {
@@ -1003,7 +1026,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 						t.Errorf("readable=%v: the refusal names %q: %s", readable, h, body)
 					}
 				}
-				if n := f.writes.Load(); n != 0 {
+				if n := f.written(t); n != 0 {
 					t.Errorf("writer commits = %d, want 0", n)
 				}
 				if br := foreignPRBranchFile(t, f); br != "" {
@@ -1077,7 +1100,21 @@ func TestValidationMessagesAsyncBatchNamesNoOtherTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("stored results", string(raw))
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("writer commits = %d, want 0", n)
 	}
+}
+
+// countingStore counts the Mutate calls of Store that wrote a record.
+type countingStore struct {
+	statestore.Store
+	writes *atomic.Int32
+}
+
+func (s countingStore) Mutate(ctx context.Context, key string, m statestore.Meta, t statestore.Transform) (bool, error) {
+	changed, err := s.Store.Mutate(ctx, key, m, t)
+	if changed {
+		s.writes.Add(1)
+	}
+	return changed, err
 }

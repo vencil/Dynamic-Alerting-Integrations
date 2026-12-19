@@ -215,7 +215,7 @@ func TestWritePaths_RefuseGitManagedTenant(t *testing.T) {
 					t.Fatalf("status %d (want %d %s): %s", w.Code, p.refused, errcode.TenantGitManaged, w.Body.String())
 				}
 				assertNoOtherTenant(t, p.name, w.Body.Bytes(), shared)
-				if n := f.writes.Load(); n != 0 {
+				if n := f.written(t); n != 0 {
 					t.Errorf("writer commits = %d, want 0", n)
 				}
 				if after := foreignFile(t, f); after != before {

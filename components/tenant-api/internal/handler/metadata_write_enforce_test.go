@@ -30,8 +30,8 @@ package handler
 //     treats an unresolved domain as UNLABELED, which denies
 //     every write a `domains:` rule covers. That is a hard false-403, so the
 //     half that would cause it gets its own rows.
-//   - A git-backed writer with an onWrite spy: a denied request must not merely
-//     answer 403 — the spy pins that NO commit happened.
+//   - A git-backed writer: a denied request must not merely answer 403 —
+//     written() pins that NO commit happened.
 
 import (
 	"bytes"
@@ -40,7 +40,6 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
@@ -93,7 +92,7 @@ const metaEnfRBACYAML = `groups:
 // `mode` exists so a PUT body can differ from what the fixture seeded on disk.
 // It is not cosmetic: gitops.Writer commits nothing when the rendered file is
 // byte-identical to the current one, so a body echoing the seed makes an
-// ALLOWED write indistinguishable from a denied one at the onWrite spy — the
+// ALLOWED write indistinguishable from a denied one by written() — the
 // allow-rows below would pass while proving nothing. Seed with seedMode, PUT
 // with putMode.
 func tenantYAMLWithMeta(tenantID, env, domain, mode string) string {
@@ -106,7 +105,13 @@ type metaEnfFixture struct {
 	configDir string
 	writer    *gitops.Writer
 	rbacMgr   *rbac.Manager
-	writes    atomic.Int32
+	base      string // main's commit the commits written() counts start after
+}
+
+// written is the number of commits on main since the fixture was built.
+func (f *metaEnfFixture) written(t *testing.T) int32 {
+	t.Helper()
+	return commitsSince(t, f.configDir, f.base)
 }
 
 // newMetaEnfFixture builds the harness. The axis is fail-closed (ADR-027 §7:
@@ -139,7 +144,7 @@ func newMetaEnfFixtureWith(t *testing.T, files map[string]string) *metaEnfFixtur
 
 	f := &metaEnfFixture{configDir: configDir}
 	f.writer = newTestWriter(configDir)
-	f.writer.SetOnWrite(func(string) { f.writes.Add(1) })
+	f.base = strings.TrimSpace(gitOut(t, configDir, "rev-parse", "main"))
 	f.rbacMgr = newRBACManagerWithClaims(t, metaEnfRBACYAML, nil)
 	return f
 }
@@ -236,7 +241,7 @@ func TestMetadataWriteEnforce_EndToEnd_PreStateDenied(t *testing.T) {
 					"\"insufficient permissions\" prefix is also what the middleware emits",
 					errText, metaEnfHandlerPreStateFrag)
 			}
-			if n := f.writes.Load(); n != 0 {
+			if n := f.written(t); n != 0 {
 				t.Errorf("denied request committed %d time(s), want 0", n)
 			}
 		})
@@ -255,7 +260,7 @@ func TestMetadataWriteEnforce_EndToEnd_InScopeTenantAllowed(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if n := f.writes.Load(); n != 1 {
+	if n := f.written(t); n != 1 {
 		t.Errorf("allowed request commits = %d, want 1", n)
 	}
 }
@@ -279,7 +284,7 @@ func TestMetadataWriteEnforce_EndToEnd_GateRunsBeforeHeaderParsing(t *testing.T)
 		t.Fatalf("status = %d, want 403 — authorization must precede judging %s against the file; body=%s",
 			w.Code, BaseHashHeader, w.Body.String())
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("denied request committed %d time(s), want 0", n)
 	}
 }
@@ -309,7 +314,7 @@ func TestMetadataWriteEnforce_EndToEnd_RelabelOutOfScopeDenied(t *testing.T) {
 				tenantYAMLWithMeta(metaEnfTenantIn, metaEnfScopedEnv, metaEnfScopedDomain, metaEnfPutMode), nil); w.Code != http.StatusOK {
 				t.Fatalf("precondition: in-scope write status = %d, want 200; body=%s", w.Code, w.Body.String())
 			}
-			before := f.writes.Load()
+			before := f.written(t)
 
 			// Same tenant, same caller — a body that moves it out of scope.
 			w := f.putTenant(t, metaEnfTenantIn,
@@ -326,7 +331,7 @@ func TestMetadataWriteEnforce_EndToEnd_RelabelOutOfScopeDenied(t *testing.T) {
 				" outside your scope"; !strings.Contains(errText, want) {
 				t.Errorf("error = %q, want it to contain %q", errText, want)
 			}
-			if n := f.writes.Load(); n != before {
+			if n := f.written(t); n != before {
 				t.Errorf("relabel: commits went %d → %d, want no additional commit", before, n)
 			}
 		})
@@ -368,7 +373,7 @@ func TestMetadataWriteEnforce_EndToEnd_CreateNewTenantDenied(t *testing.T) {
 	if !strings.Contains(errText, metaEnfHandlerPreStateFrag) {
 		t.Errorf("error = %q, want it to contain %q", errText, metaEnfHandlerPreStateFrag)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("denied create committed %d time(s), want 0", n)
 	}
 }
@@ -393,7 +398,7 @@ func TestMetadataWriteEnforce_EndToEnd_UnrestrictedRuleCreatesNewTenant(t *testi
 	if w.Code != http.StatusOK {
 		t.Fatalf("unrestricted rule: status = %d, want 200; body=%s", w.Code, w.Body.String())
 	}
-	if n := f.writes.Load(); n != 1 {
+	if n := f.written(t); n != 1 {
 		t.Errorf("unrestricted rule: commits = %d, want 1", n)
 	}
 }

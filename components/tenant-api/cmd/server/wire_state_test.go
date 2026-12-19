@@ -20,12 +20,12 @@ func TestWireStateStore_RefusesWithoutAnExplicitStore(t *testing.T) {
 		{stateFlags{Kind: "dir", Dir: "/conf.d/state", ConfigDir: "/conf.d"}, "must lie outside --config-dir"},
 		{stateFlags{Kind: "dir", Dir: "/conf.d", ConfigDir: "/conf.d/"}, "must lie outside --config-dir"},
 	} {
-		if _, err := wireStateStore(tc.f, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+		if _, err := wireStateStore(tc.f); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("wireStateStore(%+v) err = %v, want %q", tc.f, err, tc.want)
 		}
 	}
 	root := t.TempDir()
-	s, err := wireStateStore(stateFlags{Kind: "dir", Dir: root + "/state", ConfigDir: root + "/conf.d"}, nil)
+	s, err := wireStateStore(stateFlags{Kind: "dir", Dir: root + "/state", ConfigDir: root + "/conf.d"})
 	if err != nil || s == nil || !strings.HasPrefix(s.Describe(), "dir ") {
 		t.Fatalf("dir store: %v, %v", s, err)
 	}
