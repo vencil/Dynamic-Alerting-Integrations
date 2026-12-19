@@ -179,15 +179,15 @@ def _own(nodes: list, at: int, name: str) -> list[tuple[str, ...]]:
 
 
 @pytest.mark.parametrize("values_file", VALUE_SETS)
-def test_the_entry_page_and_spa_fallback_are_files_the_image_ships(values_file: str | None) -> None:
+def test_the_entry_page_is_a_file_the_image_ships(values_file: str | None) -> None:
+    """The address "/" answers with the Hub, and every address with no file
+    is sent to "/" (tests/shared/test_portal_unknown_path.py): that page is
+    where every address ends."""
     _helm_or_skip()
-    nodes, at = _served(_nginx_conf(_render(values_file)), "/interactive/some/route")
-    index = nc.effective(nodes, nc.select(nodes, "/", nc.servers(nodes)[0]), "index")
-    fallback = _own(nodes, at, "try_files")
-    assert len(index) == 1 and len(index[0]) == 1, f"index: {index}"
-    assert len(fallback) == 1 and fallback[0][:2] == ("$uri", "$uri/"), f"try_files: {fallback}"
-    assert _image_has("/" + index[0][0]), f"index {index[0][0]} is not in the image"
-    assert _image_has(fallback[0][-1]), f"SPA fallback {fallback[0][-1]} is not in the image"
+    nodes, at = _served(_nginx_conf(_render(values_file)), "/")
+    tries = _own(nodes, at, "try_files")
+    assert len(tries) == 1 and tries[0][-1] == "=404", f"/ try_files: {tries}"
+    assert _image_has(tries[0][0]), f"entry page {tries[0][0]} is not in the image"
 
 
 @pytest.mark.parametrize("values_file", VALUE_SETS)
