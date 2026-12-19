@@ -471,6 +471,22 @@ jobs:
           # before enabling.
           pre-commit run shellcheck --all-files
 
+      # #5011: requirements/ci-constraints.txt is the uv compile of
+      # requirements/ci.in. The check recompiles against PyPI, so it runs only
+      # when the diff touches its inputs (the hook's `files:`, applied by
+      # --from-ref/--to-ref): a PyPI outage or a yanked pin can then block only
+      # a PR that changes the lock, never an unrelated one. A push to main
+      # diffs against the previous main head.
+      - name: CI lock is the compile of requirements/ci.in (lock-input changes only)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            pre-commit run ci-lock-check --all-files
+          else
+            pre-commit run ci-lock-check --from-ref "$BASE" --to-ref HEAD
+          fi
+
       # #3643: the wrapper's contract with the PINNED hadolint — the canary
       # comes back at the registered levels; HADOLINT_* variables, ignore
       # pragmas and a config file change nothing; every comment hadolint acts
@@ -696,22 +712,6 @@ jobs:
           tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
           sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
           promtool --version
-
-      # #5011: requirements/ci-constraints.txt is the uv compile of
-      # requirements/ci.in. The check recompiles against PyPI, so it runs only
-      # when the diff touches its inputs (the hook's `files:`, applied by
-      # --from-ref/--to-ref): a PyPI outage or a yanked pin can then block only
-      # a PR that changes the lock, never an unrelated one. A push to main
-      # diffs against the previous main head.
-      - name: CI lock is the compile of requirements/ci.in (lock-input changes only)
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            pre-commit run ci-lock-check --all-files
-          else
-            pre-commit run ci-lock-check --from-ref "$BASE" --to-ref HEAD
-          fi
 
       # #4958: on a PR that moves the deployed Prometheus or the promtool pin,
       # and only there, the promtool above must be byte-identical to the
