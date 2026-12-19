@@ -210,38 +210,6 @@ const styles = {
   },
 };
 
-// Apply webkit appearance to sliders
-const createSliderStyles = () => {
-  const style = document.createElement('style');
-  style.textContent = `
-    input[type="range"]::-webkit-slider-thumb {
-      appearance: none;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: var(--da-color-accent);
-      cursor: pointer;
-      box-shadow: var(--da-shadow-subtle);
-    }
-    input[type="range"]::-moz-range-thumb {
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: var(--da-color-accent);
-      cursor: pointer;
-      box-shadow: var(--da-shadow-subtle);
-      border: none;
-    }
-  `;
-  if (typeof document !== 'undefined') {
-    document.head.appendChild(style);
-  }
-};
-
-if (typeof document !== 'undefined') {
-  createSliderStyles();
-}
-
 // ---------------------------------------------------------------------------
 // UI Components
 // ---------------------------------------------------------------------------
@@ -257,6 +225,7 @@ function Slider({ label, value, onChange, min, max, step = 1, unit = '' }) {
       </div>
       <input
         type="range"
+        className="da-roi-range"
         min={min}
         max={max}
         step={step}

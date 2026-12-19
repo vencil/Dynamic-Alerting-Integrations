@@ -1,0 +1,6 @@
+/*
+ * Loading's spinner (its animation: daSpin)'s styles. tailwind-build.mjs appends a bundled source's sibling
+ * .css to dist/tailwind.css: no <style> at runtime, so the CSP's style-src
+ * needs no 'unsafe-inline' (#4984).
+ */
+@keyframes daSpin { to { transform: rotate(360deg); } }

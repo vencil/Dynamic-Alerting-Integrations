@@ -293,7 +293,7 @@ lang: en
 - `scripts/tools/_lib_paths.py`: The one judgement of a path the caller gave (#3276).
 - `scripts/tools/_lib_policy_rules.py`: Policy-as-Code rules as written: read, checked, and refused when unreadable.
 - `scripts/tools/_lib_portal_bundle.py`: The repo files the portal's production bundle ships, as esbuild reports them (#4402).
-- `scripts/tools/_lib_portal_pages.py`: The portal host pages and the scripts each one loads (#4984).
+- `scripts/tools/_lib_portal_pages.py`: The portal host pages and the scripts and stylesheets each one loads (#4984).
 - `scripts/tools/_lib_prometheus.py`: HTTP and Prometheus query helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_prompt.py`: The one read of an interactive answer from stdin, and the questions on it.
 - `scripts/tools/_lib_python.py`: Shared library for Dynamic Alerting Python tools.

@@ -1,0 +1,12 @@
+/*
+ * The Tenant Manager page's styles. tailwind-build.mjs appends a bundled source's sibling
+ * .css to dist/tailwind.css: no <style> at runtime, so the CSP's style-src
+ * needs no 'unsafe-inline' (#4984).
+ */
+/* Below 48rem the group sidebar stacks above the list and the page
+   padding shrinks: a phone-width screen never scrolls sideways. */
+@media (max-width: 48rem) {
+  .da-tm-page { padding: var(--da-space-3) !important; }
+  .da-tm-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .da-tm-layout > [role="complementary"] { position: static !important; }
+}
