@@ -281,10 +281,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--changed", nargs="*", default=[],
                         help=i18n_text("gate 模式：PR 改到的檔案（repo 相對路徑）",
                                        "gate mode: files the PR changed (repo-relative)"))
+    parser.add_argument("--picked", action="store_true",
+                        help=i18n_text("只印出這次會掃的清單名稱（每行一個）後結束；不需要 trivy",
+                                       "print the names of the manifests this run would scan, "
+                                       "one per line, and exit; needs no trivy"))
     parser.add_argument("--print-severity", action="store_true",
                         help=i18n_text("只印出這個模式的嚴重度清單後結束",
                                        "print this mode's severity list and exit"))
     args = parser.parse_args(argv)
+    if args.picked:
+        for m in manifests_for(args.mode, args.changed):
+            print(m.name)
+        return EXIT_OK
     if args.print_severity:
         print((NIGHTLY_FILTER if args.mode == "nightly" else rp.SCAN_FILTER)["severity"])
         return EXIT_OK
