@@ -8,8 +8,8 @@ purpose: |
   are layout widths of this page or values with no token (ADR-013).
 
   What inline styles cannot say (:hover / :focus-visible, the narrow-screen
-  layout) is a <style> next to its className: TenantGrid for the cards,
-  tenant-manager.jsx for the page.
+  layout) is a sibling .css of the component that uses the class:
+  components/TenantGrid.css for the cards, tenant-manager.css for the page.
 ---
 
 const styles = {

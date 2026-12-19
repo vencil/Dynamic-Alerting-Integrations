@@ -202,15 +202,6 @@ export default function TenantManager() {
 
   return (
     <main role="main" className="da-tm-page" style={styles.container}>
-      {/* Below 48rem the group sidebar stacks above the list and the page
-          padding shrinks: a phone-width screen never scrolls sideways. */}
-      <style>{`
-@media (max-width: 48rem) {
-  .da-tm-page { padding: var(--da-space-3) !important; }
-  .da-tm-layout { grid-template-columns: minmax(0, 1fr) !important; }
-  .da-tm-layout > [role="complementary"] { position: static !important; }
-}
-`}</style>
       {toast}
       <div style={styles.header}>
         <div style={styles.title}>{t('租戶管理器', 'Tenant Manager')}</div>

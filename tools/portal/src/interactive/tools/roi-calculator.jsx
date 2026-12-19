@@ -271,7 +271,7 @@ function Slider({ label, value, onChange, min, max, step = 1, unit = '' }) {
         <span style={styles.sliderLabelValue}>{value.toLocaleString()}{unit}</span>
       </div>
       <input
-        type="range" min={min} max={max} step={step} value={value}
+        type="range" className="da-roi-range" min={min} max={max} step={step} value={value}
         onChange={e => onChange(Number(e.target.value))}
         style={{...styles.sliderInput}}
         aria-label={label}

@@ -818,8 +818,8 @@ repos:
         # en/zh titles, descriptions and tags, no internal-code tags (c-3,
         # adr-024), icons the Hub has a glyph and style for, and three public
         # tasks per role entry that the role can see. Reads the registry and
-        # the Hub at fixed paths.
-        files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html|scripts/tools/lint/check_hub_registry\.py)$
+        # the Hub at fixed paths, and the stylesheets the Hub links (hub.css).
+        files: ^(docs/assets/tool-registry\.yaml|docs/interactive/index\.html|tools/portal/src/pages/.*\.css|scripts/tools/_lib_portal_pages\.py|scripts/tools/lint/check_hub_registry\.py)$
 
       - id: tool-registry-jsx-parity-check
         name: tool-registry.yaml entries ↔ portal tool JSX files (both directions)
