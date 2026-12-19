@@ -1220,7 +1220,7 @@
         "scripts/tools/_lib_yaml_strict.py",
         "scripts/tools/dx/_recipe_preview.py",
         "scripts/tools/dx/compile_custom_alerts.py",
-        "scripts/tools/lint/check_rulepack_sync.py",
+        "scripts/tools/lint/_rulepack_sync.py",
         "scripts/tools/ops/guard_dispatch.py"
       ],
       "import_dirs": [

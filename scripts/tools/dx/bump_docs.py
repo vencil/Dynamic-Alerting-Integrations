@@ -1257,8 +1257,7 @@ def _count_rule_packs():
     try:
         return count_rule_packs()["pack_count"]
     except _lib_consumer_read.ConsumerReadError as exc:
-        # #3471: an undeclared YAML among the rule packs / rules ConfigMaps,
-        # two files of one pack, or a rule file the loader refuses — named,
+        # #3471: an undeclared YAML among the rule packs, two files of one pack, or a rule file the loader refuses — named,
         # never a traceback and never a count taken around it.
         print(f"ERROR: cannot count the rule packs: {_lib_consumer_read.error_text(exc)}",
               file=sys.stderr)
@@ -1572,7 +1571,7 @@ def _build_count_rules():
         "replacement": lambda _: f"badge/rule%20packs-{rule_packs}-orange",
         "is_count": True,
         "source": "validate_docs_versions.count_rule_packs "
-                  "(rule-packs/ ∪ k8s/03-monitoring/ configmaps)",
+                  "(rule-packs/, the compiled packs left out)",
         "source_ok": rule_packs > 0,
     })
 

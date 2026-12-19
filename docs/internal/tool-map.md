@@ -233,7 +233,6 @@ lang: zh
 | `check_retired_keys_not_taught.py` | a retired threshold key is not taught anywhere (#1200). |
 | `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-007). |
 | `check_rulepack_header_history.py` | Rule-pack header gate: no delivery history in pack, registry and recipe headers. |
-| `check_rulepack_sync.py` | Rule-pack copy drift guard. |
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
 | `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-023). |
@@ -349,6 +348,7 @@ lang: zh
 - `scripts/tools/lint/_lint_helpers.py`：Shared utilities for lint tools.
 - `scripts/tools/lint/_rule_tree.py`：Rule-tree reader — what alerting rules this repo actually ships.
 - `scripts/tools/lint/_rule_tripwire.py`：Coverage tripwire: rule-shaped YAML outside the rule-source declaration (#3438).
+- `scripts/tools/lint/_rulepack_sync.py`：Rule-pack copy comparison: the normalisation the rule-pack copy guards share.
 - `scripts/tools/lint/_shipped_set.py`：The files the da-tools image ships, computed.
 - `scripts/tools/lint/_version_patterns.py`：Version pattern registry for validate_docs_versions.py
 - `scripts/_lib.sh`：Shell scenario/benchmark 共用

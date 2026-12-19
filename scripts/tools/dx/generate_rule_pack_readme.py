@@ -40,19 +40,6 @@ from _lib_versions import read_platform_version  # noqa: E402  (#4251: frontmatt
 DEFAULT_RULE_PACKS_DIR = Path(__file__).resolve().parents[3] / _lib_consumer_read.RULE_PACKS.directory
 
 
-def _rule_counts(groups: list) -> Tuple[int, int]:
-    """(recording_rules_count, alert_rules_count) in *groups*."""
-    record_count = 0
-    alert_count = 0
-    for group in groups:
-        for rule in group.get("rules") or []:
-            if "record" in rule:
-                record_count += 1
-            elif "alert" in rule:
-                alert_count += 1
-    return record_count, alert_count
-
-
 def generate_table_rows(rule_packs_dir: Path) -> Tuple[List[Dict], int, int]:
     """
     Scan rule-packs directory and generate table rows.
@@ -60,14 +47,12 @@ def generate_table_rows(rule_packs_dir: Path) -> Tuple[List[Dict], int, int]:
     Returns:
         (list_of_rows, total_records, total_alerts)
     """
-    # #741 S3b: exclude the tenant-authored custom-alerts deployed pack from the
-    # platform rule-pack README table / counts (not platform coverage). Shared
-    # exclusion set, consistent with generate_rule_pack_stats.py / validate_docs_versions.py.
-    _EXCLUDE = {"custom-alerts"}
+    # The compiled packs (custom-alerts) are tenant-authored, not platform
+    # coverage: left out as every pack count leaves them out (COMPILED_PACKS).
     # #3471: the rule packs are the one declaration's (rule-pack-*.yaml|yml;
     # an undeclared YAML beside them raises `SourcesUnlisted`, named).
     yaml_files = [f for f in _lib_consumer_read.rule_pack_files(rule_packs_dir)
-                  if _lib_consumer_read.RULE_PACKS.member(f) not in _EXCLUDE]
+                  if _lib_consumer_read.RULE_PACKS.member(f) not in _lib_consumer_read.COMPILED_PACKS]
 
     if not yaml_files:
         raise FileNotFoundError(f"No rule pack YAML files found in {rule_packs_dir}")
@@ -89,7 +74,7 @@ def generate_table_rows(rule_packs_dir: Path) -> Tuple[List[Dict], int, int]:
         # Special cases for acronyms
         display_name = display_name.replace("Jvm", "JVM").replace("Db2", "DB2")
 
-        records, alerts = _rule_counts(rule_file.groups)
+        records, alerts = _lib_consumer_read.rule_counts(rule_file.groups)
         total = records + alerts
 
         total_records += records
@@ -258,25 +243,9 @@ def count_preloaded_packs(rule_packs_dir: Path) -> int:
 
     ⛔ #1451: delegates to `validate_docs_versions.count_rule_packs`, the same
     counter the README badge is written and checked with. This used to count
-    the configmaps itself (missing any rule-pack-*.yaml without a configmap)
-    and, with no k8s tree beside `rule_packs_dir`, fell back to a different
-    set that approximated the right number by counting custom-alerts in place
-    of `platform`.
-
-    Raises FileNotFoundError when that k8s tree is missing (a
-    `--rule-packs-dir` pointed at a detached copy): the count reads the
-    configmap copies beside the packs as well, and refuses to count without
-    them.
+    the configmaps itself (missing any rule-pack-*.yaml without a configmap).
     """
-    k8s_rules_dir = rule_packs_dir.parent / _lib_consumer_read.CONFIGMAP_RULES.directory
-    # #3276: the shared judgement of a path derived from --rule-packs-dir —
-    # one under a parent the caller cannot enter is named, not a traceback.
-    problem = classify_path(k8s_rules_dir, "dir", lang="en")
-    if problem is not None:
-        raise FileNotFoundError(
-            f"{problem.message} — the pack count needs {k8s_rules_dir} beside "
-            f"{rule_packs_dir} (it reads the configmap copies too)")
-    return count_rule_packs(rule_packs_dir, k8s_rules_dir)["pack_count"]
+    return count_rule_packs(rule_packs_dir)["pack_count"]
 
 
 def _readme_path(rule_packs_dir: Path) -> Path:

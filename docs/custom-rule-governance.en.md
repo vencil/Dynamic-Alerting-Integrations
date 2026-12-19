@@ -407,7 +407,7 @@ A rule here is not a single entity — its lifecycle mechanism differs by tier (
 
 Rule state spans **three source-of-truth layers** that drift pairwise: (1) Git (declared intent) → (2) K8s ConfigMap / projected volume (the deployed artifact) → (3) Prometheus runtime (the rules actually loaded).
 
-- **(1)↔(2) is already a HARD gate**: CI's "Rule-pack configmap drift" and "Rule-pack copy sync" HARD gates compare rule-pack sources against their configmaps and copies at **PR time** (`tests/ops/test_operator_generate_rule_copies.py` guards the copy generator).
+- **(1)↔(2) is already a HARD gate**: CI's "Rule-pack configmap drift" HARD gate rebuilds the configmaps from the rule-pack sources at **PR time** and compares the committed copies rule by rule (a missing or orphan copy included) (`tests/ops/test_operator_generate_rule_copies.py` guards the copy generator).
 - **(1)/(2)↔(3) is the only uncovered runtime leg**: reload failure, projected-volume lag, hand-edited configmap, orphan rules surviving — none visible to PR-time gates. Covered by `da-tools runtime-audit` (**read-only**, queries `/api/v1/rules` rule identity + health), classifying MISSING / UNHEALTHY / ORPHAN (usage: [CLI Reference](cli-reference.en.md#runtime-audit)).
 
 **Boundary decision (locked)**: runtime reconciliation is always **detect → report (exit code / metric) → a human decides**, matching the platform's established silent-failure idiom (#631 phantom reload / #643 silent parse / #652 cardinality truncation).

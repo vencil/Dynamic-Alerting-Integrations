@@ -51,7 +51,7 @@ on:
       - "components/recipe-preview/**"
       - "scripts/tools/dx/_recipe_preview.py"          # recipe-preview Dockerfile COPY source (bundled eval core)
       - "scripts/tools/dx/compile_custom_alerts.py"    # recipe-preview COPY source (bundled compiler)
-      - "scripts/tools/lint/check_rulepack_sync.py"    # recipe-preview COPY source
+      - "scripts/tools/lint/_rulepack_sync.py"    # recipe-preview COPY source
       - "scripts/tools/_lib_exitcodes.py"              # recipe-preview COPY source
       - "scripts/tools/_lib_compat.py"                 # recipe-preview COPY source
       - "scripts/tools/_lib_io.py"                      # recipe-preview COPY source (#2873)
