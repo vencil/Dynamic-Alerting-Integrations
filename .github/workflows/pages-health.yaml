@@ -45,6 +45,9 @@ jobs:
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     steps:
       - name: Check Pages build_type matches expectation
         env:
@@ -67,6 +70,9 @@ jobs:
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap from the
+    # formula in `make workflow-timeouts`.
+    timeout-minutes: 20
     steps:
       - name: Probe production root and /en/
         env:
