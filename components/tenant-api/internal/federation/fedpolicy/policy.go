@@ -132,6 +132,15 @@ func ParseSubset(data []byte) (*Subset, error) {
 	return &s, nil
 }
 
+// MetricSet returns the set of metric names the whitelist lists.
+func (c *Config) MetricSet() map[string]bool {
+	set := make(map[string]bool, len(c.Whitelist))
+	for _, e := range c.Whitelist {
+		set[e.Metric] = true
+	}
+	return set
+}
+
 // ValidateWhitelist checks a proposed platform whitelist: every entry
 // must carry a non-empty, syntactically valid metric name, and no
 // metric may appear twice. Returns an empty slice when the whitelist
@@ -171,10 +180,7 @@ func ValidateWhitelist(cfg *Config) []PolicyViolation {
 // solely by the proxy's `tenant` label injection), so an over-broad
 // stored subset is a consistency wart, not a breach.
 func EffectiveSubset(subset *Subset, whitelist *Config) *Subset {
-	allowed := make(map[string]bool, len(whitelist.Whitelist))
-	for _, e := range whitelist.Whitelist {
-		allowed[e.Metric] = true
-	}
+	allowed := whitelist.MetricSet()
 	out := &Subset{Metrics: []string{}}
 	for _, m := range subset.Metrics {
 		if allowed[m] {
@@ -190,10 +196,7 @@ func EffectiveSubset(subset *Subset, whitelist *Config) *Subset {
 // rule: a tenant subset can never exceed the platform whitelist.
 // Returns an empty slice when the subset is valid.
 func ValidateSubset(subset *Subset, whitelist *Config) []PolicyViolation {
-	allowed := make(map[string]bool, len(whitelist.Whitelist))
-	for _, e := range whitelist.Whitelist {
-		allowed[e.Metric] = true
-	}
+	allowed := whitelist.MetricSet()
 	var v []PolicyViolation
 	seen := make(map[string]bool, len(subset.Metrics))
 	for i, metric := range subset.Metrics {
