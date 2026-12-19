@@ -71,6 +71,40 @@ THRESHOLD_EXPORTER_UP_QUERY = f'up{{job="{THRESHOLD_EXPORTER_JOB}"}}'
 #: tests/ops/test_byo_check.py.
 THRESHOLD_EXPORTER_MIN_REPLICAS = 2
 
+#: Step 3: the rule group names of the shipped rule packs (rule-packs/
+#: rule-pack-*.yaml), matched exactly. A keyword match on the name missed the
+#: groups without a pack prefix (tenant-liveness, federation-audit, …) and
+#: counted a customer's own group whose name held a pack word. The image does
+#: not carry every pack, so the set is written here;
+#: tests/ops/test_byo_check.py holds it equal to the packs' groups.
+DA_RULE_GROUPS = frozenset({
+    'builtin-defaults-alignment', 'clickhouse-alerts', 'clickhouse-normalization',
+    'clickhouse-threshold-normalization', 'clickhouse-unset-thresholds', 'custom-alerts',
+    'custom-alerts-info', 'custom-alerts-normalization', 'db2-alerts', 'db2-normalization',
+    'db2-threshold-normalization', 'db2-unset-thresholds', 'elasticsearch-alerts',
+    'elasticsearch-normalization', 'elasticsearch-threshold-normalization',
+    'elasticsearch-unset-thresholds', 'federation-audit', 'jvm-alerts',
+    'jvm-normalization', 'jvm-threshold-normalization', 'jvm-unset-thresholds',
+    'kafka-alerts', 'kafka-normalization', 'kafka-threshold-normalization',
+    'kafka-unset-thresholds', 'kubernetes-container-alerts',
+    'kubernetes-container-normalization', 'kubernetes-custom-disk-recipe-sentinel',
+    'kubernetes-ha-replicas', 'kubernetes-metric-source-sentinels',
+    'kubernetes-node-health', 'kubernetes-oom-normalization',
+    'kubernetes-pod-state-alerts', 'kubernetes-restart-normalization',
+    'kubernetes-state-matching', 'kubernetes-threshold-normalization',
+    'kubernetes-version-aware-sentinel', 'mariadb-alerts', 'mariadb-normalization',
+    'mariadb-threshold-normalization', 'mariadb-unset-thresholds', 'mongodb-alerts',
+    'mongodb-normalization', 'mongodb-threshold-normalization', 'mongodb-unset-thresholds',
+    'nginx-alerts', 'nginx-normalization', 'nginx-threshold-normalization',
+    'nginx-unset-thresholds', 'operational-mode-sentinel', 'oracle-alerts',
+    'oracle-normalization', 'oracle-threshold-normalization', 'oracle-unset-thresholds',
+    'partition-owner', 'platform-self-monitoring', 'postgresql-alerts',
+    'postgresql-normalization', 'postgresql-threshold-normalization', 'rabbitmq-alerts',
+    'rabbitmq-normalization', 'rabbitmq-threshold-normalization',
+    'rabbitmq-unset-thresholds', 'redis-alerts', 'redis-normalization',
+    'redis-threshold-normalization', 'redis-unset-thresholds', 'tenant-liveness',
+})
+
 #: Step 2b: how many user_threshold rows the exporter serves, replica-independent.
 THRESHOLD_ROWS_QUERY = f"count({collapse_replicas('user_threshold')})"
 
@@ -293,13 +327,7 @@ def _judge_step3_rule_packs_loaded(groups, err):
             "caller_error": True,
             "detail": f"Rules API failed: {err[:60]}",
         }
-    da_groups = [g for g in groups if any(
-        kw in g.get("name", "").lower()
-        for kw in ["normalization", "threshold", "mariadb", "postgresql",
-                    "redis", "mongodb", "elasticsearch", "oracle",
-                    "db2", "clickhouse", "kafka", "rabbitmq",
-                    "kubernetes", "operational", "platform"]
-    )]
+    da_groups = [g for g in groups if str(g.get("name")) in DA_RULE_GROUPS]
     # Check for evaluation errors
     eval_errors = []
     for g in da_groups:

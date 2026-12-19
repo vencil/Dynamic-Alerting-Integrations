@@ -1460,8 +1460,11 @@ var MaxCustomRecipesDefault = contract.Cap
 // name / (recipe_id, severity) uniqueness and the OWN-recipe cap. STATELESS w.r.t.
 // the rest of the conf.d tree: cross-inheritance collisions and compiler template
 // bugs are the CI compiler's authority (ADR §S5 OQ-S5-1 — the local disk is not
-// the authoritative global SOT). `threshold: "disable"` (three-state opt-out) is
-// VALID and does not count toward the cap.
+// the authoritative global SOT). `threshold: "disable"` (three-state opt-out)
+// is valid and does not count toward the cap, even when the entry switched
+// back on would be rejected (da-guard reports no finding for it). An entry
+// duplicating an earlier one's shape+severity is reported and, as the
+// exporter drops it, not counted either.
 func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledValue, maxOwnRecipes int) []string {
 	specs, err := customAlertSpecsOf(overrides)
 	if err != nil {
@@ -1472,22 +1475,22 @@ func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledVal
 	sevSeen := map[string]int{}  // "recipe_id|severity" → index
 	ownCount := 0
 	for i, spec := range specs {
+		label := spec.Name
+		if label == "" {
+			label = "<unnamed>"
+		}
 		rts, err := resolveOneCustomAlert(tenant, spec)
 		if errors.Is(err, errCustomAlertDisabled) {
-			continue // three-state opt-out: valid, not counted toward the cap
+			// three-state opt-out: valid and not counted toward the cap, even
+			// when switching it back on would be rejected — the same verdict as
+			// da-guard (guard.CustomAlertFindingKind reports no finding for a
+			// switched-off entry), so a parked entry never blocks a write.
+			continue
 		}
 		if err != nil {
-			label := spec.Name
-			if label == "" {
-				label = "<unnamed>"
-			}
 			violations = append(violations, fmt.Sprintf("_custom_alerts[%d] (%s): %v", i, label, err))
 			continue
 		}
-		// A declaration counts toward the cap per emitted user_threshold row —
-		// one for every recipe except slo_burn_rate, whose fixed critical+warning
-		// fan-out counts as 2 (ADR-031: the cap tracks data-plane series budget).
-		ownCount += len(rts)
 		// within-tenant uniqueness — the CI compiler enforces these globally; the
 		// preflight catches the within-PUT subset for fast feedback (PUT is a
 		// full-overlay, so the body is the tenant's complete own set).
@@ -1499,15 +1502,26 @@ func ValidateTenantCustomAlerts(tenant string, overrides map[string]ScheduledVal
 		}
 		// per-row shape+severity uniqueness: slo_burn_rate registers BOTH its
 		// severities, so two slo declarations sharing a shape collide on each.
+		// An entry with a colliding row serves nothing (the walk drops it as
+		// duplicated), so it neither registers its rows nor counts toward the cap.
+		dupRow := false
 		for _, rt := range rts {
-			sevKey := rt.CustomLabels["recipe_id"] + "|" + rt.Severity
-			if prev, dup := sevSeen[sevKey]; dup {
+			if prev, dup := sevSeen[rt.CustomLabels["recipe_id"]+"|"+rt.Severity]; dup {
+				dupRow = true
 				violations = append(violations,
 					fmt.Sprintf("_custom_alerts[%d]: a %s alert with the same shape already exists at [%d] (one per shape+severity)", i, rt.Severity, prev))
-			} else {
-				sevSeen[sevKey] = i
 			}
 		}
+		if dupRow {
+			continue
+		}
+		for _, rt := range rts {
+			sevSeen[rt.CustomLabels["recipe_id"]+"|"+rt.Severity] = i
+		}
+		// A declaration counts toward the cap per emitted user_threshold row —
+		// one for every recipe except slo_burn_rate, whose fixed critical+warning
+		// fan-out counts as 2 (ADR-031: the cap tracks data-plane series budget).
+		ownCount += len(rts)
 	}
 	if ownCount > maxOwnRecipes {
 		violations = append(violations,

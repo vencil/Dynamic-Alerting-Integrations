@@ -1055,3 +1055,25 @@ class TestTheStampsDoNotMoveWithoutACause:
         assert calls == [self.NOW]
         assert mod.build_platform_data(at="2019-12-31T00:00:00Z")["generated"] == "2019-12-31T00:00:00Z"
         assert calls == [self.NOW]  # not asked again
+
+
+def test_covered_keys_drops_the_keys_the_registry_derives_a_critical_of_for():
+    mod = _load_module()
+    keys = {"a": {"pack": "p"}, "a_critical": {"pack": "p", "critical_of": "a"},
+            "b_critical": {"pack": "p"}, "c": {"pack": "p"}, "d": {"pack": "q"}}
+    assert mod.covered_keys("p", keys) == ["a", "b_critical", "c"]
+    assert mod.covered_keys("r", keys) == []
+
+
+def test_shipped_metrics_covered_are_threshold_keys_of_their_pack():
+    """The portal matrix's "Metrics Covered" names only keys the registry
+    gives that pack: a hand list here named retired keys (mariadb
+    `connections`) and alerts no pack had (kafka `isr_shrink`)."""
+    import json
+    from _rule_packs_generated import THRESHOLD_PACKS
+    data = json.loads(
+        (_REPO_ROOT / "docs" / "assets" / "platform-data.json").read_text(encoding="utf-8"))
+    for pack, entry in data["rulePacks"].items():
+        keys = (THRESHOLD_PACKS.get(pack) or {}).get("thresholds") or {}
+        stray = [m for m in entry.get("metrics", []) if m not in keys]
+        assert not stray, (pack, stray)

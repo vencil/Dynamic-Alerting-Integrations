@@ -744,6 +744,40 @@ func TestAbsenceCoreIsDeclaredTenantWide(t *testing.T) {
 	}
 }
 
+// An absence alert's value is the threshold row (a presence flag it never
+// compares), so its description names the missing data and prints no value
+// as a crossed threshold.
+func TestAbsenceAlertDescribesTheMissingData(t *testing.T) {
+	t.Parallel()
+
+	abs := caEntry(t, CustomAlertServed, []string{"critical"},
+		`- {recipe: absence, name: f, metric: m_abs, window: 10m, threshold: "0:critical"}`)
+	p, err := CompileCustomAlertPack([]TenantCustomAlerts{{Tenant: "t", Entries: []CustomAlertEntry{abs}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ann := packRules(t, p)["Custom_"+abs.RecipeID+"/critical"].get("annotations").(orderedMap)
+	for _, k := range []string{"description", "description_zh"} {
+		d := ann.get(k).(string)
+		if strings.Contains(d, "$value") || !strings.Contains(d, "10m") {
+			t.Errorf("%s = %q, want the missing-data text for the 10m window, no value", k, d)
+		}
+	}
+}
+
+// A recipe metricRecord has no metric side for fails loudly at compile time
+// (as instanceAgg does), never as an empty expression Prometheus refuses.
+func TestMetricRecordPanicsOnARecipeWithoutAMetricSide(t *testing.T) {
+	t.Parallel()
+
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), "metricRecord") {
+			t.Errorf("recover() = %v, want metricRecord's panic", r)
+		}
+	}()
+	metricRecord("x", customAlertShape{Recipe: "bogus", Metric: "m"}, "")
+}
+
 // A metric the platform scrapes itself (cAdvisor, the kubelet's volume
 // stats, kube-state-metrics: namespaceKeyedPrefixes, generated from the
 // threshold registry) names the tenant only as `namespace` on every install.

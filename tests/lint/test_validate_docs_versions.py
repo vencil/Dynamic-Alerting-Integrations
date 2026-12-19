@@ -541,6 +541,36 @@ class TestCountRulePacks:
         # max(1, 3) = 3 alerts
         assert counts["per_pack"]["db"]["alert"] == 3
 
+    def test_orphan_configmap_is_not_a_pack(self, tmp_path, monkeypatch):
+        # A ConfigMap is a copy of a pack: one with no rule-packs/ source is
+        # refused by generate_rulepack_configmaps --check, never counted.
+        rule_packs = tmp_path / "rule-packs"
+        k8s = tmp_path / "k8s"
+        rule_packs.mkdir()
+        k8s.mkdir()
+        _write(rule_packs / "rule-pack-db.yaml",
+            "groups:\n  - name: db\n    rules:\n"
+            "      - alert: A1\n        expr: x > 1\n"
+        )
+        _write(k8s / "configmap-rules-ghost.yaml",
+            "kind: ConfigMap\n"
+            "metadata: { name: prometheus-rules-ghost }\n"
+            "data:\n"
+            "  rules.yaml: |\n"
+            "    groups:\n"
+            "      - name: ghost\n"
+            "        rules:\n"
+            "          - alert: G1\n"
+            "            expr: x > 1\n"
+        )
+        monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
+        monkeypatch.setattr(mod, "K8S_RULES_DIR", k8s)
+
+        counts = mod.count_rule_packs()
+        assert counts["pack_count"] == 1
+        assert counts["alert"] == 1
+        assert "ghost" not in counts["per_pack"]
+
     def test_empty_dirs_yield_zero(self, tmp_path, monkeypatch):
         rule_packs = tmp_path / "rule-packs"
         k8s = tmp_path / "k8s"

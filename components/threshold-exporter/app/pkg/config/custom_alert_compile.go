@@ -524,6 +524,8 @@ func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
 	case "p99_latency":
 		inner = "histogram_quantile(" + sh.Quantile + ",\n" +
 			"  sum by(le, tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric+"_bucket", sh.Window)) + "))"
+	default:
+		panic(fmt.Sprintf("metricRecord: recipe %q has no metric side", sh.Recipe))
 	}
 	return record("custom:metric:"+id, normVersion(inner))
 }
@@ -800,7 +802,13 @@ func alertRule(id string, sh customAlertShape, sev, sel, op string) orderedMap {
 	}
 	descEn := `value {{ $value | printf "%.2f" }} crossed the configured threshold`
 	descZh := `值 {{ $value | printf "%.2f" }} 已越過設定閾值`
-	if op == "==" {
+	switch {
+	case sh.Recipe == "absence":
+		// The core's value is the threshold row itself (a presence flag the
+		// alert does not compare), so the text names the missing data, not a value.
+		descEn = "no sample in the last " + sh.Window
+		descZh = "最近 " + sh.Window + " 內沒有樣本"
+	case op == "==":
 		descEn = `value {{ $value | printf "%.0f" }} matched the configured code`
 		descZh = `值 {{ $value | printf "%.0f" }} 等於設定代碼`
 	}

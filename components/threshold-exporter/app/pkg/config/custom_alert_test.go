@@ -364,6 +364,13 @@ func TestValidateTenantCustomAlerts(t *testing.T) {
 	if got := v(disabled, 1); got != nil { // 1 active + 1 disabled, cap 1 → OK
 		t.Errorf("disable must be valid and not counted toward cap, got %v", got)
 	}
+	// a switched-off entry that switched back on would be rejected is still a
+	// valid opt-out: da-guard reports no finding for it
+	// (guard.CustomAlertFindingKind), so the write check must not refuse it.
+	offBogus := "      - {recipe: threshold, name: off, metric: m2, op: \">\", window: 5m, threshold: \"disable\", mode: bogus}\n"
+	if got := v(offBogus, 20); got != nil {
+		t.Errorf("a parked switched-off entry must stay valid, got %v", got)
+	}
 	// a tenant with NO overrides (nil map) → no violations. Reading a nil map is
 	// safe in Go (returns the zero value), so nil is the cleanest "no _custom_alerts".
 	if got := ValidateTenantCustomAlerts("shop-a", nil, 20); got != nil {
@@ -374,9 +381,8 @@ func TestValidateTenantCustomAlerts(t *testing.T) {
 // The per-tenant cap is judged on CustomAlertRowCount in CI (da-guard
 // custom_alert_over_cap, which validate-config's guard_errors reports) and on
 // ValidateTenantCustomAlerts' own count at tenant-api's write. Both count one
-// per user_threshold row; they part only on a duplicate, which the exporter
-// drops (so CustomAlertRowCount does not count it) and the write check
-// counts and refuses.
+// per user_threshold row, and neither counts a duplicate: the exporter drops
+// it, and the write check refuses it as a duplicate, not over the cap.
 func TestCustomAlertRowCount_CountsAsTheWriteCheck(t *testing.T) {
 	t.Parallel()
 
@@ -406,7 +412,7 @@ func TestCustomAlertRowCount_CountsAsTheWriteCheck(t *testing.T) {
 		"one row per threshold recipe":   {thr("a", "m1", "1:warning") + thr("b", "m2", "1:critical") + thr("c", "m3", "1:warning"), 3, 3},
 		"two rows per slo_burn_rate":     {slo("s1", "e1") + slo("s2", "e2") + thr("a", "m1", "1:warning"), 5, 5},
 		"a switched-off recipe, none":    {thr("a", "m1", "1:warning") + thr("off", "m2", "disable"), 1, 1},
-		"a duplicate the exporter drops": {thr("a", "m1", "1:warning") + thr("b", "m1", "2:warning"), 1, 2},
+		"a duplicate the exporter drops": {thr("a", "m1", "1:warning") + thr("b", "m1", "2:warning"), 1, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
