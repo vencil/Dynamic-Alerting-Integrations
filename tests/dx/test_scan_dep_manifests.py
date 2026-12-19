@@ -319,3 +319,29 @@ def test_the_summary_reads_only_what_scan_json_lists(tmp_path):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert sorted(p.name for p in (tmp_path / "frags-dep").iterdir()) == [
         "frag-shipped-go-da-read.txt", "frag-toolchain-go-pss.txt"]
+
+
+def test_picked_prints_what_the_gate_would_scan(capsys):
+    assert sdm.main(["--mode", "gate", "--picked",
+                     "--changed", "components/tenant-api/go.sum", "README.md"]) == 0
+    assert capsys.readouterr().out.split() == ["shipped-go-tenant-api"]
+
+
+def test_the_ci_gate_scans_changed_manifests_in_gate_mode():
+    """ci.yml's Dependency Vulnerability Gate (#5009) runs on every PR (#3756:
+    no `if:`), asks the script what changed, and scans in GATE mode — the
+    nightly filter would block on a LOW."""
+    import yaml  # noqa: PLC0415
+
+    ci = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    jobs = [j for j in ci["jobs"].values() if j.get("name") == "Dependency Vulnerability Gate"]
+    assert len(jobs) == 1, "ci.yml has no single 'Dependency Vulnerability Gate' job"
+    job = jobs[0]
+    assert "if" not in job and "needs" not in job and "strategy" not in job, job
+    runs = "\n".join(st.get("run") or "" for st in job["steps"])
+    calls = re.findall(r"scan_dep_manifests\.py\"?\s+(--mode\s+\S+)|\"\$tool\"\s+(--mode\s+\S+)", runs)
+    modes = {a or b for a, b in calls}
+    assert modes == {"--mode gate"}, f"the gate must scan in gate mode only, found {modes}"
+    assert "--picked" in runs and "git diff --name-only HEAD^1 HEAD" in runs
+    checkout = next(st for st in job["steps"] if str(st.get("uses", "")).startswith("actions/checkout"))
+    assert checkout.get("with", {}).get("fetch-depth") == 2, "HEAD^1 needs a depth-2 checkout"
