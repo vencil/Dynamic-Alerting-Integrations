@@ -1,8 +1,8 @@
 # promtool unit test — ContainerCrashLoop (#1177): one alert per tenant counting
 # crash-looping containers, from two arms joined per container:
 #   waiting  tenant:container_crashloop_waiting:by_container (CrashLoopBackOff now)
-#   restart  tenant:container_restart_loop:by_container (>=3 restarts in 1h, one
-#            within 20m; OOM restarts count too)
+#   restart  tenant:container_restart_loop:by_container (>=3 restarts within an
+#            hour, held for an hour; one within 20m; OOM restarts count too)
 # keep_firing_for: 10m bridges the arms' gaps; it resolves ~30m after the last restart.
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-crashloop_test.yaml
 rule_files:
@@ -90,8 +90,8 @@ tests:
               summary_zh: "db-a 偵測到容器崩潰迴圈"
               platform_summary: "[gold] db-a: crash loop detected — check deployment and image health"
               platform_summary_zh: "[gold] db-a: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: "http://rb/a"
               owner: "team-a"
               tier: "gold"
@@ -105,8 +105,8 @@ tests:
               summary_zh: "db-c 偵測到容器崩潰迴圈"
               platform_summary: "[] db-c: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-c: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -120,8 +120,8 @@ tests:
               summary_zh: "db-g 偵測到容器崩潰迴圈"
               platform_summary: "[] db-g: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-g: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -135,8 +135,8 @@ tests:
               summary_zh: "db-h 偵測到容器崩潰迴圈"
               platform_summary: "[] db-h: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-h: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -172,8 +172,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -190,8 +190,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -208,8 +208,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -226,8 +226,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -244,8 +244,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -262,8 +262,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -280,8 +280,8 @@ tests:
               summary_zh: "db-k 偵測到容器崩潰迴圈"
               platform_summary: "[] db-k: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-k: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -312,8 +312,8 @@ tests:
               summary_zh: "db-l 偵測到容器崩潰迴圈"
               platform_summary: "[] db-l: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-l: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -341,8 +341,8 @@ tests:
               summary_zh: "db-m 偵測到容器崩潰迴圈"
               platform_summary: "[] db-m: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-m: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -370,8 +370,8 @@ tests:
               summary_zh: "db-o 偵測到容器崩潰迴圈"
               platform_summary: "[] db-o: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-o: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -399,8 +399,8 @@ tests:
               summary_zh: "db-p 偵測到容器崩潰迴圈"
               platform_summary: "[] db-p: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-p: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -431,8 +431,8 @@ tests:
               summary_zh: "db-q 偵測到容器崩潰迴圈"
               platform_summary: "[] db-q: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-q: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -449,8 +449,8 @@ tests:
               summary_zh: "db-q 偵測到容器崩潰迴圈"
               platform_summary: "[] db-q: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-q: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -467,8 +467,8 @@ tests:
               summary_zh: "db-q 偵測到容器崩潰迴圈"
               platform_summary: "[] db-q: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-q: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -485,8 +485,8 @@ tests:
               summary_zh: "db-q 偵測到容器崩潰迴圈"
               platform_summary: "[] db-q: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-q: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -503,8 +503,8 @@ tests:
               summary_zh: "db-q 偵測到容器崩潰迴圈"
               platform_summary: "[] db-q: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-q: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -534,8 +534,8 @@ tests:
               summary_zh: "db-r 偵測到容器崩潰迴圈"
               platform_summary: "[] db-r: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-r: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -552,8 +552,8 @@ tests:
               summary_zh: "db-r 偵測到容器崩潰迴圈"
               platform_summary: "[] db-r: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-r: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -570,8 +570,8 @@ tests:
               summary_zh: "db-r 偵測到容器崩潰迴圈"
               platform_summary: "[] db-r: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-r: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -588,8 +588,8 @@ tests:
               summary_zh: "db-r 偵測到容器崩潰迴圈"
               platform_summary: "[] db-r: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-r: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -606,8 +606,8 @@ tests:
               summary_zh: "db-r 偵測到容器崩潰迴圈"
               platform_summary: "[] db-r: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-r: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
@@ -624,8 +624,574 @@ tests:
               summary_zh: "db-r 偵測到容器崩潰迴圈"
               platform_summary: "[] db-r: crash loop detected — check deployment and image health"
               platform_summary_zh: "[] db-r: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times in the last hour (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去一小時內重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+              description: "1 container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
+              description_zh: "1 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
               runbook_url: ""
               owner: ""
               tier: ""
+
+  # ── #4900: a loop on the 2-3/h boundary stays ONE alert; a slower one is not
+  #    caught. db-s crashes every 26 minutes (restarts at 5..161m): with
+  #    ">=3 in the rolling hour" alone it met the bar for only part of each cycle
+  #    and resolved ~9 min every cycle even with keep_firing_for 10m; the restart
+  #    record's one-hour hold keeps it firing at every minute from 59m to
+  #    189m and it has resolved at 193m (20m recency + 10m
+  #    keep_firing_for; the exact resolve minute races keep_firing_for's strict
+  #    comparison across the 15s/60s groups in promtool, so it is not pinned).
+  #    db-t crashes every 30 minutes: never three restarts in one hour, so the
+  #    restart arm never fires — the accepted gap (#4900). If a change starts
+  #    catching it, decide that on purpose and move this pin.
+  - interval: 1m
+    input_series:
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-s", pod="p", uid="u-db-s", container="app"}'
+        values: '0x4 1x25 2x25 3x25 4x25 5x25 6x25 7x79'
+      - series: 'user_state_filter{tenant="db-s", filter="container_crashloop"}'
+        values: '1x240'
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-t", pod="p", uid="u-db-t", container="app"}'
+        values: '0x4 1x29 2x29 3x29 4x29 5x29 6x29 7x55'
+      - series: 'user_state_filter{tenant="db-t", filter="container_crashloop"}'
+        values: '1x240'
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 59m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 60m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 61m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 62m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 63m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 64m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 65m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 66m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 67m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 68m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 69m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 70m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 71m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 72m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 73m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 74m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 75m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 76m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 77m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 78m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 79m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 80m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 81m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 82m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 83m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 84m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 85m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 86m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 87m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 88m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 89m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 90m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 91m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 92m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 93m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 94m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 95m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 96m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 97m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 98m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 99m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 100m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 101m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 102m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 103m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 104m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 105m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 106m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 107m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 108m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 109m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 110m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 111m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 112m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 113m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 114m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 115m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 116m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 117m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 118m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 119m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 120m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 121m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 122m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 123m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 124m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 125m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 126m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 127m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 128m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 129m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 130m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 131m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 132m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 133m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 134m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 135m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 136m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 137m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 138m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 139m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 140m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 141m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 142m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 143m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 144m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 145m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 146m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 147m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 148m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 149m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 150m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 151m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 152m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 153m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 154m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 155m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 156m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 157m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 158m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 159m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 160m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 161m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 162m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 163m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 164m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 165m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 166m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 167m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 168m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 169m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 170m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 171m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 172m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 173m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 174m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 175m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 176m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 177m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 178m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 179m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 180m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 181m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 182m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 183m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 184m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 185m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 186m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 187m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 188m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-s"})'
+        eval_time: 189m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-s"})'
+        eval_time: 193m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 0m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 5m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 10m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 15m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 20m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 25m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 30m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 35m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 40m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 45m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 50m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 55m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 60m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 65m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 70m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 75m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 80m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 85m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 90m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 95m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 100m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 105m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 110m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 115m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 120m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 125m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 130m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 135m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 140m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 145m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 150m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 155m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 160m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 165m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 170m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 175m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 180m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 185m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 190m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 195m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 200m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 205m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 210m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 215m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 220m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 225m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 230m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 235m
+        exp_samples: []
+      - expr: 'count(ALERTS{alertname="ContainerCrashLoop", tenant="db-t"})'
+        eval_time: 240m
+        exp_samples: []
