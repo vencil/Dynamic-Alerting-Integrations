@@ -102,6 +102,8 @@ ALLOWED = {
         (1, 'the commit-scope source of truth, a repo data file read only by lints'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'load_config'):
         (1, "this lint's own config data file"),
+    ('scripts/tools/dx/workflow_timeouts.py', 'load_specs'):
+        (1, 'GitHub workflows (their jobs, names and timeout-minutes); read by GitHub Actions, no Go consumer'),
     ('scripts/tools/dx/renovate_fixup.py', '_yaml'):
         (1, 'the federation-e2e and try-local docker compose files (read by compose-go) and the nightly-image-scan workflow (read by GitHub Actions); no Go consumer in this repo'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'scan_compose'):

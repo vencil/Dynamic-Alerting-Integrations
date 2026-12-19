@@ -261,7 +261,8 @@ jobs:
       # ⚠️ `BUDGET_MIN` 與上面的 `timeout-minutes` 是兩個數字，關係要一起看：
       #    預算刻意低於上限，好讓**閘門先講話**而不是讓 timeout 先殺。若有人把
       #    `timeout-minutes` 調到預算以下，這道閘門就會失效（timeout 仍然保護，
-      #    但又回到「燒滿才死」）。改任一個都要看另一個。
+      #    但又回到「燒滿才死」）。改任一個都要看另一個——預算 < 上限由
+      #    tests/ops/test_workflow_job_timeouts.py 機械檢查。
       - name: Cost guard (ask the toolchain how many benchmarks bench_re selects)
         id: cost
         env:

@@ -46,6 +46,9 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-24.04
+    # p95 7.3 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -290,6 +293,9 @@ jobs:
     name: Lint Rule Packs — run
     needs: [image-mirror]
     runs-on: ubuntu-24.04
+    # p95 17.2 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 40
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
@@ -914,7 +920,9 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 5
+    # p95 0.4 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     outputs:
       packs: ${{ steps.list.outputs.packs }}
     steps:
@@ -952,7 +960,9 @@ jobs:
       packages: read   # the CI image mirror (#4917)
     # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
     # pulls included. The script exits 2 by name when a pull fails 3 times.
-    timeout-minutes: 15
+    # 15 -> 25: raised to the formula's suggestion, one bucket above
+    # the floor (p95 1.9 min, n=300, 2026-12-19) — `make workflow-timeouts`.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -996,6 +1006,9 @@ jobs:
     # matrix leg, and `skipped` fails here.
     name: Exporter Capture
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions: {}
     needs: [exporter-capture-packs, exporter-capture]
     if: always()
@@ -1028,6 +1041,9 @@ jobs:
     # (`kind: job` in .github/required-checks.yaml).
     name: Container SAST (Helm L2 + raw k8s L4)
     runs-on: ubuntu-24.04
+    # p95 1.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -1125,7 +1141,9 @@ jobs:
   dep-vuln-gate:
     name: Dependency Vulnerability Gate
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # 15 -> 25: no successful run in the window (2026-12-19): the formula's
+    # suggestion for any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       # Depth 2: HEAD is the PR's merge commit (a push: the commit pushed), and
       # HEAD^1 is the base it merges into, so HEAD^1..HEAD is what this change
@@ -1160,6 +1178,9 @@ jobs:
     name: Python Tests — run (${{ matrix.shard }}/4)
     needs: [image-mirror]
     runs-on: ubuntu-24.04
+    # p95 26.1 min, n=120 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 60
     # Least-privilege token (CodeQL: workflow-missing-permissions, same
     # class as the Go split jobs): tests + coverage-artifact upload need
     # nothing beyond repo read.
@@ -1636,6 +1657,9 @@ jobs:
     # anything else (failure, cancelled, skipped, unresolved) fails.
     name: Lint Rule Packs
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions: {}
     needs: [lint-rule-packs]
     if: always()
@@ -1658,6 +1682,9 @@ jobs:
     # anything else (failure, cancelled, skipped, unresolved) fails.
     name: Exporter Queries Runtime (DB2)
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions: {}
     needs: [exporter-queries-db2]
     if: always()
@@ -1680,6 +1707,9 @@ jobs:
     # anything else (failure, cancelled, skipped, unresolved) fails.
     name: Federation E2E (ADR-020 IV-2j)
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions: {}
     needs: [federation-e2e]
     if: always()
@@ -1721,6 +1751,9 @@ jobs:
     # uploaded.
     name: Python Tests
     runs-on: ubuntu-24.04
+    # p95 0.6 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # contents: read for the checkout the coverage report resolves files
     # against; the verdict step itself touches nothing.
     permissions:
@@ -1803,6 +1836,9 @@ jobs:
   go-tests-threshold-exporter:
     name: Go Tests — threshold-exporter
     runs-on: ubuntu-24.04
+    # p95 10.2 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 35
     # Reads docs/** as well as its own module:
     # pkg/config/docs_defaults_sample_test.go decodes every documented
     # `_defaults.yaml` sample through the real loader.
@@ -1862,8 +1898,12 @@ jobs:
         # unlisted failure fails immediately (regression doesn't get
         # masked by retry). Pass-through behavior is identical when all
         # tests pass on first try, which is the normal case.
+        # --timeout 1080 (18 min) per attempt, written here rather than left to
+        # the script's 30-minute default: it must stay below the job's cap with
+        # room for checkout and setup-go in front, and the guard reads it
+        # (#5018 review). The tests run ~10 min at p95 (`make workflow-timeouts`).
         run: |
-          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
+          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./... -race -count=1 -coverprofile=coverage.out
 
 
@@ -1878,6 +1918,9 @@ jobs:
   go-tests-tenant-api:
     name: Go Tests — tenant-api
     runs-on: ubuntu-24.04
+    # p95 10.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 35
     # No test of
     # this leg reads tenant-config.schema.json: the tenant file's top-level key
     # set it once pinned there is the exporter's (config.TenantFileTopLevelKey,
@@ -1929,8 +1972,12 @@ jobs:
         working-directory: components/tenant-api
         # Only cmd/... and internal/... contain testable code (test/forgee2e is
         # build-tag gated: compile-checked in its own step below).
+        # --timeout 1080 (18 min) per attempt, written here rather than left to
+        # the script's 30-minute default: it must stay below the job's cap with
+        # room for checkout and setup-go in front, and the guard reads it
+        # (#5018 review). The tests run ~10 min at p95 (`make workflow-timeouts`).
         run: |
-          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" -- \
+          python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
             go test ./cmd/... ./internal/... -race -count=1 -coverprofile=coverage.out
 
       # ADR-027 §9 item 7: the offline scope check over the repo's sample
@@ -2087,6 +2134,9 @@ jobs:
     # descend into the nested bench-canary module.
     name: Go Tests — small modules
     runs-on: ubuntu-24.04
+    # p95 8.2 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -2183,6 +2233,9 @@ jobs:
     # enforcing from the first green run.
     name: Go Tests
     runs-on: ubuntu-24.04
+    # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # Pure result-aggregation gate — touches no repo content, needs no token.
     permissions: {}
     needs: [go-tests-threshold-exporter, go-tests-tenant-api, go-tests-small-modules]
@@ -2223,6 +2276,9 @@ jobs:
     # and needs no aggregate gate in front of it (#4224).
     name: Portal Tests
     runs-on: ubuntu-24.04
+    # p95 1.7 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # Least-privilege token (CodeQL: workflow-missing-permissions). Checkout +
     # local npm build/test only — no writes, no PR/API access.
     permissions:
@@ -2296,7 +2352,9 @@ jobs:
       contents: read
     # TRK-233: workers=4 runs the suite in ~1.5 min; 10 min is ~6x
     # headroom (history in playwright.yml before #1428).
-    timeout-minutes: 10
+    # 10 -> 25: raised to the formula's suggestion, one bucket above
+    # the floor (p95 3.3 min, n=30, 2026-12-19) — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -2391,6 +2449,9 @@ jobs:
   lint-docs:
     name: Lint Documentation
     runs-on: ubuntu-24.04
+    # p95 1.6 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # No `needs: lint` (#1398): this is a required check, and a job whose
     # dependency failed reports `skipped`, which branch protection counts as a
     # pass — so while `Lint` was red, `make lint-docs` had no CI run at all.
@@ -2514,7 +2575,11 @@ jobs:
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    timeout-minutes: 20
+    # 20 -> 35 (#4999): p95 4.9 min, but the longest successful run took 19.7
+    # min, 16 of them in a slow `Set up Go`. Runner jitter adds minutes rather
+    # than multiplying them, so the cap needs room above the slowest success.
+    # `make workflow-timeouts` compares it with run history.
+    timeout-minutes: 35
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
