@@ -60,7 +60,7 @@ def test_pint_config_scopes_to_rule_pack_sources():
     """The gate must scope to the canonical rule-pack sources.
 
     The GENERATED `configmap-rules-*.yaml` copies stay out (they carry
-    `DO NOT EDIT` and are synced by check_rulepack_sync.py) — the platform one
+    `DO NOT EDIT` and are guarded by generate_rulepack_configmaps.py --check) — the platform one
     included since #1595 D1a.
     """
     hcl = _read(".pint.hcl")

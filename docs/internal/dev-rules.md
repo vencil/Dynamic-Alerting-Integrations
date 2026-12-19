@@ -217,10 +217,9 @@ repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔�
 
 **新增 / 修改 Rule Pack：**
 ```
-1. make platform-data  # 產生 platform-data.json ＋ portal 離線 fallback 兩個檔
-   ⛔ 沒有「同步 fallback」這一步；rule-packs-fallback.json 是生成物，不要手改
-2. 新增 *_zh 雙語 annotation
-3. python scripts/tools/lint/check_bilingual_annotations.py --check
+1. 改 rule-packs/ 的 pack（告警附 *_zh 雙語 annotation）與 threshold-registry.yaml
+2. make rulepack-regen  # 所有從 pack／registry 生成的面一次重生，生成物不要手改
+3. pre-commit run --all-files  # 還要手改的地方由各自的 gate 點名，照紅燈補
 ```
 
 **新增 / 修改 Guided Flow：**

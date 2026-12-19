@@ -1040,9 +1040,9 @@ func resolveSloBurnRate(tenant string, spec CustomAlertSpec) ([]ResolvedThreshol
 		// unreachable: sloPeriod only returns keys of sloBurnMultipliers.
 		return nil, fmt.Errorf("no burn multipliers for slo_period %q", period)
 	}
-	// error budget fraction; expression order (M × (1 − obj/100)) MUST match the
-	// re-computation in tests/dx/test_compile_custom_alerts.py, which pins the
-	// multiplier fixture to the locked multipliers bit-identically.
+	// error budget fraction; the expression order (M × (1 − obj/100)) is what
+	// slo_burn_multiplier_vectors.json pins bit-identically
+	// (TestSloBurnRate_MultiplierVectors).
 	budget := 1 - objective/100
 	row := func(value float64, severity string) ResolvedThreshold {
 		return ResolvedThreshold{

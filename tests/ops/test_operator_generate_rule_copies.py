@@ -1,7 +1,7 @@
 """operator-generate 產出的 PrometheusRule 就是唯一的那份副本（#3427）。
 
 repo 曾提交一份 `operator-manifests/`（每個 rule pack 一份 PrometheusRule），
-由 `check_rulepack_sync.py` 只比 rule 內容。生成器後來開始帶
+由當時的 `check_rulepack_sync.py` 只比 rule 內容。生成器後來開始帶
 `release: kube-prometheus-stack` selector label，提交的那份沒跟上，閘門照樣
 綠——因為它比的是「內容」，而落後的是 metadata。
 
@@ -11,7 +11,7 @@ repo 曾提交一份 `operator-manifests/`（每個 rule pack 一份 PrometheusR
 
 * 每個 rule pack 恰好一份 PrometheusRule，檔名／物件名是宣告給的
   （`_lib_consumer_read.OPERATOR_RULES`），沒有多、沒有少；
-* 每份的 rule 內容與來源 pack 語意相等（沿用 `check_rulepack_sync` 的
+* 每份的 rule 內容與來源 pack 語意相等（沿用 `_rulepack_sync` 的
   `_extract` / `_diff_maps` 正規化，與 ConfigMap 副本受同一把尺）；平台 pack
   （#1595 D1b）等於來源去掉 annotation 點名的那幾條，而那幾條恰是
   `_lib_metric_sources.operator_split` 的推導、也恰是字面錨點與文件表列的那幾條；
@@ -40,7 +40,7 @@ import yaml
 
 import _lib_consumer_read as cr
 import _lib_metric_sources as ms
-import check_rulepack_sync as sync
+import _rulepack_sync as sync
 import generate_rule_pack_split as grps
 import migrate_to_operator as mto
 import operator_generate as og

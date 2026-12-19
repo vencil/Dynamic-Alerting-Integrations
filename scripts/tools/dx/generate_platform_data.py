@@ -19,8 +19,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import yaml
-
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
 # Migrated in #489 Phase B (was missing encoding setup → would crash on
 # legacy Windows cp950/cp936 consoles when printing emoji to stdout).
@@ -28,10 +26,9 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, str(_THIS_DIR))
 sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
-import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+import _lib_consumer_read  # noqa: E402  (#3206 rule files as Prometheus reads them; ADR-036 §12 Chart.yaml, read Helm's way)
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION, OutputNotSerializable, Report, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-import _lib_consumer_read  # noqa: E402  (ADR-036 §12: Chart.yaml, read Helm's way)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
@@ -50,10 +47,9 @@ from _lib_tenant_values import (  # noqa: E402  (#2115 0-B/B4)
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 
-# #3471: where the rule packs and the rules ConfigMaps sit, and which files
-# there are rule files, is the one declaration (`_lib_consumer_read.RULE_SOURCES`).
+# #3471: where the rule packs sit, and which files there are rule files, is
+# the one declaration (`_lib_consumer_read.RULE_PACKS`).
 RULE_PACKS_DIR = REPO_ROOT / _lib_consumer_read.RULE_PACKS.directory
-K8S_RULES_DIR = REPO_ROOT / _lib_consumer_read.CONFIGMAP_RULES.directory
 OUTPUT_PATH = REPO_ROOT / "docs" / "assets" / "platform-data.json"
 
 # ⛔ The portal's OFFLINE fallback, generated from the same build (#1226 §2).
@@ -176,54 +172,11 @@ def load_scaffold_rule_packs() -> dict:
 # ---------------------------------------------------------------------------
 # Count rules from YAML source files (authoritative)
 # ---------------------------------------------------------------------------
-def _count(groups: list) -> tuple:
-    """(recording, alert) rules in *groups*, as Prometheus loads them."""
-    rec = alert = 0
-    for g in groups:
-        for r in g.get("rules") or []:
-            if "alert" in r:
-                alert += 1
-            elif "record" in r:
-                rec += 1
-    return rec, alert
-
-
 def gather_rule_counts() -> dict:
-    """Gather authoritative rule counts from the rule packs and the rules
-    ConfigMaps, each read the way its consumer reads it (#3206): one
-    `da-read` run for the packs, one for the ConfigMaps. Any rule file
-    Prometheus would refuse raises `RuleFilesRefused` — a generator does not
-    count around it."""
-    packs = {}
-
-    # rule-packs/ directory
-    pack_files = _lib_consumer_read.RULE_PACKS.files_in(RULE_PACKS_DIR)
-    for f, rf in zip(pack_files, _lib_consumer_read.prometheus_rule_files(pack_files)):
-        name = _lib_consumer_read.RULE_PACKS.member(f)
-        rec, alert = _count(rf.groups)
-        packs[name] = {"recording": rec, "alert": alert}
-
-    # k8s ConfigMaps: the generated copies of the packs counted above
-    cm_files = _lib_consumer_read.CONFIGMAP_RULES.files_in(K8S_RULES_DIR)
-    per_cm: dict = {str(f): [0, 0] for f in cm_files}
-    for rf in _lib_consumer_read.require_read(
-            _lib_consumer_read.manifest_rule_file_results(cm_files)):
-        if rf.kind == "ConfigMap":
-            r, a = _count(rf.groups)
-            per_cm[rf.manifest][0] += r
-            per_cm[rf.manifest][1] += a
-    for f in cm_files:
-        name = _lib_consumer_read.CONFIGMAP_RULES.member(f)
-        # A ConfigMap is a copy of a pack, never a pack of its own: one with
-        # no rule-packs/ source is refused by `generate_rulepack_configmaps.py
-        # --check`, not counted here.
-        if name not in packs:
-            continue
-        rec, alert = per_cm[str(f)]
-        packs[name]["recording"] = max(packs[name]["recording"], rec)
-        packs[name]["alert"] = max(packs[name]["alert"], alert)
-
-    return packs
+    """{pack: {"recording": n, "alert": n}}: the per-pack counts of
+    ``_lib_consumer_read.rule_pack_stats``. Any rule file Prometheus would
+    refuse raises `RuleFilesRefused` — a generator does not count around it."""
+    return _lib_consumer_read.rule_pack_stats(RULE_PACKS_DIR)["per_pack"]
 
 
 # ---------------------------------------------------------------------------

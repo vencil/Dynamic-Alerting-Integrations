@@ -479,11 +479,6 @@ def load_rule_packs(rule_packs_dir: str) -> Dict[str, List[Dict]]:
     """Load and parse all rule pack YAML files, return alerts grouped by pack."""
     alerts_by_pack = {}
 
-    # #741 S3b: skip the tenant-authored custom-alerts deployed pack — it is not
-    # platform alert coverage (shared exclusion set, consistent with
-    # generate_rule_pack_stats.py / validate_docs_versions.py).
-    _EXCLUDE = {"custom-alerts"}
-
     # The rule packs are the one declaration's (#3471: `rule_pack_files`,
     # rule-pack-*.yaml|yml; an undeclared YAML beside them is named, not
     # passed over), read the way Prometheus' rule loader reads them (#3206,
@@ -494,7 +489,8 @@ def load_rule_packs(rule_packs_dir: str) -> Dict[str, List[Dict]]:
         # #1595 D1a: a tenant-facing reference — the declared platform packs
         # (`PLATFORM_PACKS`) are left out by the declaration, not by name.
         yaml_files = [f for f in _lib_consumer_read.tenant_rule_pack_files(rule_packs_dir)
-                      if _lib_consumer_read.RULE_PACKS.member(f) not in _EXCLUDE]
+                      if _lib_consumer_read.RULE_PACKS.member(f)
+                      not in _lib_consumer_read.COMPILED_PACKS]
         rule_files = _lib_consumer_read.prometheus_rule_files(yaml_files)
     except _lib_consumer_read.ConsumerReadError as e:
         print(f"Error reading rule packs: {_lib_consumer_read.error_text(e)}", file=sys.stderr)

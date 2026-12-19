@@ -35,7 +35,7 @@ copy generated from the rule packs already linted here — the platform one too
 since #1595 (it used to be hand-maintained and read through ``parser.relaxed``);
 see ``.pint.hcl``.
 
-Copies are sync-guarded by ``check_rulepack_sync.py``. Runs ``--offline`` (no
+Copies are sync-guarded by ``generate_rulepack_configmaps.py --check``. Runs ``--offline`` (no
 Prometheus). Baseline = 0 blocking.
 
 The engine is REQUIRED with or without ``--ci`` (#3611, owner 2026-11-06):

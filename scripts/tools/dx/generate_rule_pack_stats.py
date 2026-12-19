@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """generate_rule_pack_stats.py — Rule Pack 統計單一來源產生器
 
-從 rule-packs/*.yaml 和 k8s/03-monitoring/configmap-rules-*.yaml
-讀取實際規則數量，產生 Markdown include 片段供文件引用。
+從 rule-packs/ 的 rule pack 讀取實際規則數量（`_lib_consumer_read.rule_pack_stats`），
+產生 Markdown include 片段供文件引用。
 
 用法:
   python3 scripts/tools/dx/generate_rule_pack_stats.py              # 印出統計
@@ -41,7 +41,6 @@ REPO_ROOT = SCRIPT_DIR.parent.parent.parent
 # #3471: the directories and which files there are rule files are the one
 # declaration (`_lib_consumer_read.RULE_SOURCES`).
 RULE_PACKS_DIR = REPO_ROOT / _lib_consumer_read.RULE_PACKS.directory
-K8S_RULES_DIR = REPO_ROOT / _lib_consumer_read.CONFIGMAP_RULES.directory
 INCLUDE_DIR = REPO_ROOT / "docs" / "includes"
 
 # Exporter name mapping (pack name → display name + exporter)
@@ -232,77 +231,12 @@ def _replace_arch_block(content: str, body: str, rel: str) -> str:
     return _replace_block(content, body, rel, ARCH_SENTINEL_START, ARCH_SENTINEL_END)
 
 
-def _count(groups: list) -> tuple:
-    """(recording, alert) rules in *groups*, as Prometheus loads them."""
-    rec = alert = 0
-    for g in groups:
-        for r in g.get("rules") or []:
-            if "alert" in r:
-                alert += 1
-            elif "record" in r:
-                rec += 1
-    return rec, alert
-
-
 def gather_stats() -> dict:
-    """Gather Rule Pack statistics from source YAML files.
-
-    The rule packs and the rules ConfigMaps are read the way their consumers
-    read them (#3206, ADR-036 §12): a pack by Prometheus' rule loader
-    (`da-read prometheus-rules`), a ConfigMap the way kubectl reads it and
-    each of its data values by the rule loader — one `da-read` run each. A
-    rule file the loader refuses raises `RuleFilesRefused` (a generator does
-    not count around it); a missing binary raises `ConsumerReadError`.
-
-    Returns dict with pack_count, recording, alert, total, per_pack.
-    """
-    packs = {}
-
-    # #741 S3b: custom-alerts is a TENANT-authored deployed pack, not platform
-    # coverage — exclude it from the platform "Rule Packs / Alerts" stats badge
-    # (mirrors its omission from generate_platform_data.py's PACK_ORDER).
-    _EXCLUDE = {"custom-alerts"}
-
-    # rule-packs/ directory
-    packs_src = _lib_consumer_read.RULE_PACKS
-    pack_files = [f for f in packs_src.files_in(RULE_PACKS_DIR)
-                  if packs_src.member(f) not in _EXCLUDE]
-    for f, rf in zip(pack_files, _lib_consumer_read.prometheus_rule_files(pack_files)):
-        rec, alert = _count(rf.groups)
-        packs[packs_src.member(f)] = {"recording": rec, "alert": alert}
-
-    # k8s ConfigMaps: the generated copies of the packs counted above
-    cms_src = _lib_consumer_read.CONFIGMAP_RULES
-    cm_files = [f for f in cms_src.files_in(K8S_RULES_DIR)
-                if cms_src.member(f) not in _EXCLUDE]
-    per_cm: dict = {str(f): [0, 0] for f in cm_files}
-    for rf in _lib_consumer_read.require_read(
-            _lib_consumer_read.manifest_rule_file_results(cm_files)):
-        if rf.kind == "ConfigMap":
-            r, a = _count(rf.groups)
-            per_cm[rf.manifest][0] += r
-            per_cm[rf.manifest][1] += a
-    for f in cm_files:
-        name = cms_src.member(f)
-        # A ConfigMap is a copy of a pack, never a pack of its own: one with
-        # no rule-packs/ source is refused by `generate_rulepack_configmaps.py
-        # --check`, not counted here.
-        if name not in packs:
-            continue
-        rec, alert = per_cm[str(f)]
-        packs[name]["recording"] = max(packs[name]["recording"], rec)
-        packs[name]["alert"] = max(packs[name]["alert"], alert)
-
-    total_rec = sum(p["recording"] for p in packs.values())
-    total_alert = sum(p["alert"] for p in packs.values())
-
-    return {
-        "pack_count": len(packs),
-        "recording": total_rec,
-        "alert": total_alert,
-        "total": total_rec + total_alert,
-        "per_pack": packs,
-    }
+    """The rule-pack counts of rule-packs/: ``_lib_consumer_read.rule_pack_stats``
+    (pack_count, recording, alert, total, per_pack). A pack Prometheus' rule
+    loader refuses raises `RuleFilesRefused`; a missing binary raises
+    `ConsumerReadError`."""
+    return _lib_consumer_read.rule_pack_stats(RULE_PACKS_DIR)
 
 
 def generate_markdown_table(stats: dict, lang: str = "zh") -> str:

@@ -29,7 +29,6 @@ CHART_YAML = REPO_ROOT / "helm" / "threshold-exporter" / "Chart.yaml"
 DA_TOOLS_VERSION = REPO_ROOT / "components" / "da-tools" / "app" / "VERSION"
 PLATFORM_DOC = REPO_ROOT / PLATFORM_VERSION_DOC  # the 專案概覽 sentence (_lib_versions)
 RULE_PACKS_DIR = REPO_ROOT / "rule-packs"
-K8S_RULES_DIR = REPO_ROOT / "k8s" / "03-monitoring"
 DOCS_DIR = REPO_ROOT / "docs"
 
 # The one tree whose `.jsx` front matter `version:` tracks the platform

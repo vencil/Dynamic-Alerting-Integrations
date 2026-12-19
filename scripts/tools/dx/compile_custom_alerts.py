@@ -35,7 +35,7 @@ nothing about it is blocking, and `cwd` isolation does not help either because t
 default is `__file__`-anchored. `--check` still defaults: it compares, not writes.
 
 `--check` regenerates in memory and SEMANTICALLY compares against the committed
-pack (via check_rulepack_sync), so a stale / hand-edited pack is a hard failure.
+pack (via _rulepack_sync), so a stale / hand-edited pack is a hard failure.
 
 ⛔ A compile that produces NOTHING will not overwrite a pack that has rules
 (`--allow-empty` to override, refused while declarations go unserved). A source
@@ -76,7 +76,7 @@ import yaml
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-import check_rulepack_sync as sync  # noqa: E402
+import _rulepack_sync as sync  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import find_project_root  # noqa: E402  (#2852)
@@ -126,25 +126,6 @@ def _str_representer(dumper: yaml.Dumper, data: str):
 
 
 _BlockDumper.add_representer(str, _str_representer)
-
-
-def _safe_log(value) -> str:
-    """Deprecated alias for :func:`_lib_io.safe_label` (#1538).
-
-    This function WAS the rule — added for #1008 so a malformed tenant id /
-    origin / exception text could not inject forged log lines or terminal
-    escapes into a quarantine line. #1538 found the same defect in 18 more
-    tools and promoted this implementation to the shared output layer.
-
-    ⚠️ The character class DID change in the promotion, and an earlier wording
-    here said it did not: the shared rule adds **C1** (``\\x80``–``\\x9f``), so a
-    value that reaches this function with ``\\x85`` now becomes ``?`` where the
-    pre-#1538 body passed it through. Behaviour change, deliberate, disclosed. The name is kept because callers and
-    ``tests/dx/test_compile_custom_alerts.py`` reference it; the body is now a
-    delegate so there is exactly ONE definition of the escaping rule in the
-    repo rather than a copy per tool.
-    """
-    return safe_label(value)
 
 
 def build_pack(config_dir, binary=None, timeout=tv.DEFAULT_TIMEOUT) -> "tv.CustomAlertPack":
@@ -739,10 +720,10 @@ def main() -> int:
     # same way — never a pack without its tenants.
     if pack.parse_failed or pack.unreadable:
         for path in pack.parse_failed:
-            print(f"ERROR: the exporter's load skips {_safe_log(path)} (it does not decode)",
+            print(f"ERROR: the exporter's load skips {safe_label(path)} (it does not decode)",
                   file=sys.stderr)
         for u in pack.unreadable:
-            print(f"ERROR: the exporter's load cannot read {_safe_log(u.file)} ({u.reason})",
+            print(f"ERROR: the exporter's load cannot read {safe_label(u.file)} ({u.reason})",
                   file=sys.stderr)
         print(f"ERROR: the conf.d at {config_dir} changed while it was read; nothing is "
               f"written (run it again)", file=sys.stderr)
@@ -752,12 +733,12 @@ def main() -> int:
     # said here, never silently. Not a failure: the exporter's own report
     # (da-guard, tenant-api's write check) is where such an entry is refused.
     for tenant, reason in sorted(pack.block_errors.items()):
-        print(f"  ⚠ tenant={_safe_log(tenant)}: the exporter serves none of its "
-              f"_custom_alerts, not compiled: {_safe_log(reason)}", file=sys.stderr)
+        print(f"  ⚠ tenant={safe_label(tenant)}: the exporter serves none of its "
+              f"_custom_alerts, not compiled: {safe_label(reason)}", file=sys.stderr)
     for e in pack.not_compiled:
-        print(f"  ⚠ tenant={_safe_log(e.tenant)} _custom_alerts[{e.index}] "
-              f"name={_safe_log(e.name)!r}: {e.status} by the exporter, not compiled: "
-              f"{_safe_log(e.reason)}", file=sys.stderr)
+        print(f"  ⚠ tenant={safe_label(e.tenant)} _custom_alerts[{e.index}] "
+              f"name={safe_label(e.name)!r}: {e.status} by the exporter, not compiled: "
+              f"{safe_label(e.reason)}", file=sys.stderr)
     not_served = _not_served_count(pack)
 
     # Non-fatal recipe-lifecycle notices (ADR-024 #6): deprecated/eol recipes in
@@ -856,7 +837,6 @@ def main() -> int:
             # Measured: renaming one tenant file to `.yml` turns this gate red, and
             # following the instruction this line used to print unconditionally
             # emptied the shipped pack (7016 -> 447 bytes) and turned the gate green.
-            dropped = _rules_regenerating_would_drop(produced, committed)
             if _erases_committed_rules(produced, committed):
                 print(f"\n❌ custom-alerts rule pack out of sync — and the source now "
                       f"compiles to NOTHING while the committed pack has "

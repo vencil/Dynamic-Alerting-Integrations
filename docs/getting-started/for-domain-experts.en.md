@@ -151,7 +151,7 @@ python3 scripts/tools/lint/check_threshold_reachability.py --ci
 python3 scripts/tools/lint/check_threshold_registry.py --ci
 ```
 
-A Rule Pack change also has three generated artifacts to regenerate: the ConfigMap copies (`make rulepack-configmaps`), the Rule Pack statistics (`python3 scripts/tools/dx/generate_rule_pack_stats.py --generate --lang all`), and the platform data (`make platform-data`). Each has its own pre-commit drift check; regenerating only one of them leaves the other two red.
+After a Rule Pack or threshold-registry change, `make rulepack-regen` regenerates every generated artifact in one run (the ConfigMap copies, the Rule Pack statistics, the platform data and the rest). Each has its own pre-commit drift check; regenerating only one of them leaves the others red.
 
 ### Create a new Rule Pack (new database type)
 

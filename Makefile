@@ -1028,6 +1028,18 @@ crd-schemas-check: $(DA_CRDECODE_PREREQ) ## 只比對上游 CRD 是否已在同�
 rulepack-configmaps-check: $(DA_READ_PREREQ) ## 驗 configmap 副本與 rule-packs/ 源語意一致（drift guard）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rulepack_configmaps.py --check
 
+.PHONY: rulepack-regen
+rulepack-regen: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 改了 rule-packs/（pack 或 threshold-registry.yaml）後的單一重生入口：依序跑 registry --regen、presence --write、maintenance 子句、ConfigMap 副本、rule-pack README、ALERT-REFERENCE、stats、BYO 表、platform-data。基線檔（vmalert coverage、percent render）刻意不在內：它們記的是要人判斷的缺口
+	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/lint/check_threshold_registry.py --regen
+	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/_lib_exporter_presence.py --write
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rulepack_derived.py
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rulepack_configmaps.py
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rule_pack_readme.py --update
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_alert_reference.py
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rule_pack_stats.py --generate --lang all
+	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_byo_rulepack_table.py --generate --lang all
+	@$(DA_GUARD_ENV) $(DA_READ_ENV) python3 ./scripts/tools/dx/generate_platform_data.py
+
 .PHONY: rulepack-promtool-test
 rulepack-promtool-test: ## promtool 行為單元測試（rule pack 告警 fire/no-fire 契約）
 	@promtool test rules tests/rulepacks/*_test.yaml

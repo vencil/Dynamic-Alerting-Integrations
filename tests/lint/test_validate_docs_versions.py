@@ -498,7 +498,6 @@ class TestCountRulePacks:
             "        expr: x > 100\n"
         )
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
-        monkeypatch.setattr(mod, "K8S_RULES_DIR", tmp_path / "no-k8s")
 
         counts = mod.count_rule_packs()
         assert counts["pack_count"] == 1
@@ -507,79 +506,55 @@ class TestCountRulePacks:
         assert counts["total"] == 3
         assert "db" in counts["per_pack"]
 
-    def test_k8s_configmap_merged(self, tmp_path, monkeypatch):
-        # Property: when both rule-packs/ source AND k8s ConfigMap
-        # have rules for the same pack, the larger count wins per
-        # category (handles partial-shipping packs).
+    def test_the_configmap_copies_are_not_counted(self, tmp_path, monkeypatch):
+        # A ConfigMap is a copy of a pack, held equal to it (and an orphan
+        # refused) by generate_rulepack_configmaps --check: the count reads
+        # the packs only, so neither a copy with more rules nor a ghost one
+        # changes it.
         rule_packs = tmp_path / "rule-packs"
-        k8s = tmp_path / "k8s"
+        k8s = tmp_path / "k8s" / "03-monitoring"
         rule_packs.mkdir()
-        k8s.mkdir()
-        # Source has 1 alert
+        k8s.mkdir(parents=True)
         _write(rule_packs / "rule-pack-db.yaml",
             "groups:\n  - name: db\n    rules:\n"
             "      - alert: A1\n        expr: x > 1\n"
         )
-        # ConfigMap has 3 alerts (more than source)
-        _write(k8s / "configmap-rules-db.yaml",
-            "kind: ConfigMap\n"
-            "metadata: { name: rules-db }\n"
-            "data:\n"
-            "  rules.yaml: |\n"
-            "    groups:\n"
-            "      - name: db\n"
-            "        rules:\n"
-            "          - alert: A1\n"
-            "            expr: x > 1\n"
-            "          - alert: A2\n"
-            "            expr: x > 2\n"
-            "          - alert: A3\n"
-            "            expr: x > 3\n"
-        )
+        for name in ("db", "ghost"):
+            _write(k8s / f"configmap-rules-{name}.yaml",
+                "kind: ConfigMap\n"
+                f"metadata: {{ name: prometheus-rules-{name} }}\n"
+                "data:\n"
+                "  rules.yaml: |\n"
+                "    groups:\n"
+                f"      - name: {name}\n"
+                "        rules:\n"
+                "          - alert: G1\n"
+                "            expr: x > 1\n"
+                "          - alert: G2\n"
+                "            expr: x > 2\n"
+            )
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
-        monkeypatch.setattr(mod, "K8S_RULES_DIR", k8s)
-
-        counts = mod.count_rule_packs()
-        # max(1, 3) = 3 alerts
-        assert counts["per_pack"]["db"]["alert"] == 3
-
-    def test_orphan_configmap_is_not_a_pack(self, tmp_path, monkeypatch):
-        # A ConfigMap is a copy of a pack: one with no rule-packs/ source is
-        # refused by generate_rulepack_configmaps --check, never counted.
-        rule_packs = tmp_path / "rule-packs"
-        k8s = tmp_path / "k8s"
-        rule_packs.mkdir()
-        k8s.mkdir()
-        _write(rule_packs / "rule-pack-db.yaml",
-            "groups:\n  - name: db\n    rules:\n"
-            "      - alert: A1\n        expr: x > 1\n"
-        )
-        _write(k8s / "configmap-rules-ghost.yaml",
-            "kind: ConfigMap\n"
-            "metadata: { name: prometheus-rules-ghost }\n"
-            "data:\n"
-            "  rules.yaml: |\n"
-            "    groups:\n"
-            "      - name: ghost\n"
-            "        rules:\n"
-            "          - alert: G1\n"
-            "            expr: x > 1\n"
-        )
-        monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
-        monkeypatch.setattr(mod, "K8S_RULES_DIR", k8s)
 
         counts = mod.count_rule_packs()
         assert counts["pack_count"] == 1
-        assert counts["alert"] == 1
-        assert "ghost" not in counts["per_pack"]
+        assert counts["per_pack"] == {"db": {"recording": 0, "alert": 1}}
+
+    def test_a_compiled_pack_is_not_platform_coverage(self, tmp_path, monkeypatch):
+        rule_packs = tmp_path / "rule-packs"
+        rule_packs.mkdir()
+        for name in ("db", "custom-alerts"):
+            _write(rule_packs / f"rule-pack-{name}.yaml",
+                "groups:\n  - name: g\n    rules:\n"
+                "      - alert: A1\n        expr: x > 1\n"
+            )
+        monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
+
+        assert set(mod.count_rule_packs()["per_pack"]) == {"db"}
 
     def test_empty_dirs_yield_zero(self, tmp_path, monkeypatch):
         rule_packs = tmp_path / "rule-packs"
-        k8s = tmp_path / "k8s"
         rule_packs.mkdir()
-        k8s.mkdir()
         monkeypatch.setattr(mod, "RULE_PACKS_DIR", rule_packs)
-        monkeypatch.setattr(mod, "K8S_RULES_DIR", k8s)
 
         counts = mod.count_rule_packs()
         assert counts["pack_count"] == 0

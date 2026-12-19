@@ -32,7 +32,6 @@ from _version_patterns import (
     DA_TOOLS_VERSION,
     PLATFORM_DOC,
     RULE_PACKS_DIR,
-    K8S_RULES_DIR,
     DOCS_DIR,
     SCANNABLE_EXTENSIONS,
     ROOT_FILES,
@@ -166,90 +165,20 @@ def read_source_versions() -> Dict[str, str]:
     return versions
 
 
-def count_rule_packs(rule_packs_dir: Path = None,
-                     k8s_rules_dir: Path = None) -> Dict[str, object]:
-    """Count Rule Packs and rules from actual YAML files.
+def count_rule_packs(rule_packs_dir: Path = None) -> Dict[str, object]:
+    """Count Rule Packs and rules: ``_lib_consumer_read.rule_pack_stats``.
 
     Returns dict with keys: pack_count, recording, alert, total,
     and per_pack detail list.
 
     ⛔ The ONE pack counter (#1451): `bump_docs` writes the README badge and
     `generate_rule_pack_readme` writes rule-packs/README.md from this same
-    function. The directories default to the module constants, read at call
-    time so tests that monkeypatch those still take effect.
+    function. The directory defaults to the module constant, read at call
+    time so tests that monkeypatch it still take effect.
     """
     if rule_packs_dir is None:
         rule_packs_dir = RULE_PACKS_DIR
-    if k8s_rules_dir is None:
-        k8s_rules_dir = K8S_RULES_DIR
-    packs = {}
-
-    # #741 S3b: custom-alerts is a TENANT-authored deployed pack, not platform
-    # coverage — exclude it from the platform "Rule Packs / Alerts" counts that
-    # gate the docs (mirrors generate_rule_pack_stats.py + PACK_ORDER).
-    _EXCLUDE = {"custom-alerts"}
-
-    def _count(groups: list) -> "tuple[int, int]":
-        rec = alert = 0
-        for g in groups:
-            for r in g.get("rules") or []:
-                if "alert" in r:
-                    alert += 1
-                elif "record" in r:
-                    rec += 1
-        return rec, alert
-
-    # #3206 (ADR-036 §12): every rule file is read the way Prometheus' rule
-    # loader reads it (`da-read prometheus-rules`), a ConfigMap's outer layer
-    # the way kubectl reads it — one run for the packs, one for the
-    # ConfigMaps. A file the loader refuses raises `RuleFilesRefused`: the
-    # count is never taken around it.
-    # rule-packs/ directory (recording rules + operational alerts)
-    # #3471: which files are rule packs / rules ConfigMaps is the one
-    # declaration (`RULE_SOURCES`); an undeclared YAML there is named. A
-    # directory that is not there counts nothing — `bump_docs` reports that
-    # empty count as NO-SOURCE, as before.
-    packs_src = _lib_consumer_read.RULE_PACKS
-    pack_files = [f for f in (packs_src.files_in(rule_packs_dir)
-                              if Path(rule_packs_dir).is_dir() else [])
-                  if packs_src.member(f) not in _EXCLUDE]
-    for f, rf in zip(pack_files, _lib_consumer_read.prometheus_rule_files(pack_files)):
-        rec, alert = _count(rf.groups)
-        packs[packs_src.member(f)] = {"recording": rec, "alert": alert}
-
-    # k8s ConfigMaps: the generated copies of the packs counted above
-    cms_src = _lib_consumer_read.CONFIGMAP_RULES
-    cm_files = [f for f in (cms_src.files_in(k8s_rules_dir)
-                            if Path(k8s_rules_dir).is_dir() else [])
-                if cms_src.member(f) not in _EXCLUDE]
-    per_cm: "dict[str, list[int]]" = {str(f): [0, 0] for f in cm_files}
-    for rf in _lib_consumer_read.require_read(
-            _lib_consumer_read.manifest_rule_file_results(cm_files)):
-        if rf.kind == "ConfigMap":
-            r, a = _count(rf.groups)
-            per_cm[rf.manifest][0] += r
-            per_cm[rf.manifest][1] += a
-    for f in cm_files:
-        name = cms_src.member(f)
-        # A ConfigMap is a copy of a pack, never a pack of its own: one with
-        # no rule-packs/ source is refused by `generate_rulepack_configmaps.py
-        # --check`, not counted here.
-        if name not in packs:
-            continue
-        rec, alert = per_cm[str(f)]
-        packs[name]["recording"] = max(packs[name]["recording"], rec)
-        packs[name]["alert"] = max(packs[name]["alert"], alert)
-
-    total_rec = sum(p["recording"] for p in packs.values())
-    total_alert = sum(p["alert"] for p in packs.values())
-
-    return {
-        "pack_count": len(packs),
-        "recording": total_rec,
-        "alert": total_alert,
-        "total": total_rec + total_alert,
-        "per_pack": packs,
-    }
+    return _lib_consumer_read.rule_pack_stats(rule_packs_dir)
 
 
 def count_bilingual_pairs() -> int:

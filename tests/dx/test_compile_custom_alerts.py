@@ -436,13 +436,6 @@ def test_disabled_entries_compile_rejected_and_duplicate_do_not(tmp_path):
         ("w2", "duplicate"), ("typo", "rejected")]
 
 
-def test_safe_log_strips_control_chars():
-    # #1008: the quarantine CI-log line sanitizes control chars (newline / ANSI ESC / tab)
-    # from tenant-controlled fields so a malformed value can't inject forged log lines or
-    # terminal escapes.
-    assert cc._safe_log("a\nFAKE\x1b[2Jb\tc") == "a?FAKE?[2Jb?c"
-
-
 # --- 6. which list a tenant has: the exporter's answer (#3042) --------------
 def _c(name: str, metric: str) -> str:
     return (f'{{recipe: threshold, name: {name}, metric: {metric}, op: ">", '
@@ -717,32 +710,6 @@ def test_slo_rule_count_ledger(tmp_path):
         f"custom:{rid}:critical:core",
         f"custom:{rid}:warning:core",
     }
-
-
-def test_slo_burn_multiplier_vectors_lockstep():
-    # ADR-031 burn-threshold lockstep (Wave 2 companion): the Go exporter derives
-    # user_threshold values as M × (1 − objective/100) with LOCKED multipliers
-    # (fast = "1h burns 2%", slow = "6h burns 5%"; M = ratio × period ÷ window →
-    # 30d: 14.4/6, 28d: 13.44/5.6). The shared fixture pins the resulting float64
-    # BIT-IDENTICALLY on both sides (same IEEE-754 expression order); Go asserts
-    # its resolveSloBurnRate output (TestSloBurnRate_MultiplierVectors), Python
-    # re-computes here. The constants live in this TEST on purpose — the compiler
-    # never derives thresholds (they are exporter/data-plane), so this is a pure
-    # contract pin, not compiler logic.
-    multipliers = {"30d": (14.4, 6.0), "28d": (13.44, 5.6)}
-    fixture = _REPO / "tests" / "dx" / "fixtures" / "slo_burn_multiplier_vectors.json"
-    vectors = json.loads(fixture.read_text(encoding="utf-8"))["vectors"]
-    assert len(vectors) >= 4, "multiplier fixture undershot"
-    assert {v["period"] for v in vectors} == set(multipliers), "both periods must be pinned"
-    for v in vectors:
-        fast, slow = multipliers[v["period"]]
-        budget = 1 - float(v["objective"]) / 100
-        assert v["thr_critical"] == fast * budget, (
-            f"{v['period']}/{v['objective']}: thr_critical drifted from fast-M × budget"
-        )
-        assert v["thr_warning"] == slow * budget, (
-            f"{v['period']}/{v['objective']}: thr_warning drifted from slow-M × budget"
-        )
 
 
 def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
