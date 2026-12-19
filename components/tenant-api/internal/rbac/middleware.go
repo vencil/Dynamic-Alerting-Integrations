@@ -206,7 +206,7 @@ func (m *Manager) writeForbiddenAnyTenant(w http.ResponseWriter, r *http.Request
 	writeEnvelope(w, r, http.StatusForbidden, errorEnvelope{
 		Error: "insufficient permissions: no tenant grants " + string(want),
 		Code:  errcode.Forbidden,
-		Help:  "https://github.com/vencil/vibe-k8s-lab/blob/main/docs/governance-security.md",
+		Help:  "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/governance-security.md",
 		Action: "Check your _rbac.yaml group rules. Ensure your IdP group has '" + string(want) +
 			"' permission for at least one tenant.",
 	})
@@ -229,7 +229,7 @@ func (m *Manager) writeForbidden(w http.ResponseWriter, r *http.Request, tenantI
 	writeEnvelope(w, r, http.StatusForbidden, errorEnvelope{
 		Error:  "insufficient permissions for tenant " + tenantID,
 		Code:   errcode.Forbidden,
-		Help:   "https://github.com/vencil/vibe-k8s-lab/blob/main/docs/governance-security.md",
+		Help:   "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/governance-security.md",
 		Action: action + ".",
 	})
 }

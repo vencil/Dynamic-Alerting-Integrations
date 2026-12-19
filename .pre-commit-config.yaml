@@ -694,8 +694,9 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_repo_name.py --ci
         language: python
         pass_filenames: false
-        # = check_repo_name.SCAN_EXTENSIONS, so a change it would scan runs it.
-        files: \.(md|yaml|yml|py|jsx|html|json|toml|cfg|ini|sh|bash)$
+        # = check_repo_name.SCAN_EXTENSIONS + SCAN_FILENAMES, so a change it
+        # would scan runs it.
+        files: (\.(md|yaml|yml|py|jsx|html|json|toml|cfg|ini|sh|bash|go)|(^|/)Dockerfile)$
 
       - id: codename-leak-check
         name: Codename leak guard (Phase .c / Track A / TD-NNN in user-facing files)
