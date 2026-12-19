@@ -10,6 +10,7 @@ import (
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/views"
+	"gopkg.in/yaml.v3"
 )
 
 // mutateGroups is mutateState on _groups.yaml, read as parseGroupsFile reads
@@ -43,6 +44,55 @@ func configTransform[T any](parse func([]byte) (T, error), marshal func(T) ([]by
 		}
 		return marshal(cfg)
 	}
+}
+
+// parseStateRecord decodes a keyed state record (file, e.g. _groups.yaml)
+// as read inside the state store's read-modify-write, for a write that
+// rebuilds the whole record from what it read. A missing record (current ==
+// nil, the first-ever write) starts from empty(); an existing but
+// unparseable record is an ERROR, never an empty start — silently treating a
+// malformed record as "no entries" would let one bad edit wipe every entry on
+// the next unrelated write.
+//
+// "Unparseable" has to mean more than "yaml.Unmarshal returned an error".
+// yaml.v3 is not strict by default, so a document that is valid YAML but the
+// wrong SHAPE — a typo'd top-level key, someone's ConfigMap wrapper, another
+// file entirely — decodes cleanly into a zero config. That is
+// indistinguishable from "no entries" to the code above, and rebuilding the
+// record from it is precisely the one-bad-edit wipe this function exists to
+// refuse. So the top-level key has to be probed for PRESENCE, not read for
+// its value. An explicit `<key>:` with a null or empty value stays legal: the
+// shape is recognised and the record is genuinely declaring zero entries.
+// parse (groups.ParseConfig / views.ParseConfig) returns a config whose map
+// is never nil.
+func parseStateRecord[T any](current []byte, file, key string, parse func([]byte) (*T, error), empty func() *T) (*T, error) {
+	if len(current) == 0 {
+		return empty(), nil
+	}
+	if err := requireTopLevelKey(current, key); err != nil {
+		return nil, &configFileParseError{fmt.Errorf("read current %s: %w", file, err)}
+	}
+	parsed, err := parse(current)
+	if err != nil {
+		return nil, &configFileParseError{fmt.Errorf("read current %s: %w", file, err)}
+	}
+	return parsed, nil
+}
+
+// requireTopLevelKey fails unless data is a YAML mapping carrying key at its
+// top level (parseStateRecord: a write that rebuilds a whole record from what
+// it read needs the shape of what it read to be the shape it thinks it is).
+func requireTopLevelKey(data []byte, key string) error {
+	var doc map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	if _, present := doc[key]; !present {
+		return fmt.Errorf("no top-level %q key — refusing to rebuild the file from a document "+
+			"whose shape is not recognised (a wipe of every existing entry would look identical "+
+			"to a legitimate write)", key)
+	}
+	return nil
 }
 
 // mutateState writes one of tenant-api's own records (#2856). transform has

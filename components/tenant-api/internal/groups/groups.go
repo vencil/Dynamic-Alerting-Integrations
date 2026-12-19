@@ -105,24 +105,9 @@ type GroupWithID struct {
 	Group
 }
 
-// ValidateGroupID checks that a group ID is safe.
+// ValidateGroupID checks that a group ID is safe (statestore.ValidateEntryID).
 func ValidateGroupID(id string) error {
-	if id == "" {
-		return fmt.Errorf("group ID must not be empty")
-	}
-	if len(id) > 128 {
-		return fmt.Errorf("group ID must not exceed 128 characters")
-	}
-	for _, c := range id {
-		if !isGroupIDChar(c) {
-			return fmt.Errorf("group ID contains invalid character: %c (allowed: a-z, 0-9, -, _)", c)
-		}
-	}
-	return nil
-}
-
-func isGroupIDChar(c rune) bool {
-	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+	return statestore.ValidateEntryID("group", id)
 }
 
 // MarshalConfig serializes the groups config back to YAML.

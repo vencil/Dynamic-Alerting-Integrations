@@ -14,8 +14,8 @@ import (
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
-	"gopkg.in/yaml.v3"
 )
 
 // GroupResponse is the response body for a single group.
@@ -880,53 +880,11 @@ func groupMemberWrite(d *Deps, verb string, change func(stored groups.Group, ten
 	}
 }
 
-// parseGroupsFile decodes _groups.yaml bytes as read inside the state store's read-modify-write.
-// A missing file (current == nil, the first-ever write) starts from an empty
-// config; an existing but unparseable file is an ERROR, never an empty start —
-// silently treating a malformed file as "no groups" would let one bad edit wipe
-// every group on the next unrelated write.
-//
-// "Unparseable" has to mean more than "yaml.Unmarshal returned an error".
-// yaml.v3 is not strict by default, so a document that is valid YAML but the
-// wrong SHAPE — a typo'd top-level key, someone's ConfigMap wrapper, another
-// file entirely — decodes cleanly into a zero GroupsConfig. That is
-// indistinguishable from "no groups" to the code above, and rebuilding the
-// file from it is precisely the one-bad-edit wipe this function exists to
-// refuse. So the top-level key has to be probed for PRESENCE, not read for its
-// value. An explicit `groups:` with a null or empty value stays legal: the
-// shape is recognised and the file is genuinely declaring zero groups.
+// parseGroupsFile decodes _groups.yaml bytes as read inside the state
+// store's read-modify-write (parseStateRecord).
 func parseGroupsFile(current []byte) (*groups.GroupsConfig, error) {
-	if len(current) == 0 {
-		return &groups.GroupsConfig{Groups: make(map[string]groups.Group)}, nil
-	}
-	if err := requireTopLevelKey(current, "groups"); err != nil {
-		return nil, &configFileParseError{fmt.Errorf("read current _groups.yaml: %w", err)}
-	}
-	cfg, err := groups.ParseConfig(current)
-	if err != nil {
-		return nil, &configFileParseError{fmt.Errorf("read current _groups.yaml: %w", err)}
-	}
-	if cfg.Groups == nil {
-		cfg.Groups = make(map[string]groups.Group)
-	}
-	return cfg, nil
-}
-
-// requireTopLevelKey fails unless data is a YAML mapping carrying key at its
-// top level. Shared by parseGroupsFile / parseViewsFile: both rebuild a whole
-// shared config file from what they read, so both need the shape of what they
-// read to be the shape they think it is.
-func requireTopLevelKey(data []byte, key string) error {
-	var doc map[string]yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return err
-	}
-	if _, present := doc[key]; !present {
-		return fmt.Errorf("no top-level %q key — refusing to rebuild the file from a document "+
-			"whose shape is not recognised (a wipe of every existing entry would look identical "+
-			"to a legitimate write)", key)
-	}
-	return nil
+	return parseStateRecord(current, statestore.KeyGroups, "groups", groups.ParseConfig,
+		func() *groups.GroupsConfig { return &groups.GroupsConfig{Groups: make(map[string]groups.Group)} })
 }
 
 // errGroupMemberForbidden is returned by the PutGroup / DeleteGroup transforms
