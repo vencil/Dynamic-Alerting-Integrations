@@ -61,7 +61,7 @@ test.describe('Operator Setup Wizard @critical', () => {
   // The namespace field shows "monitoring" (its stated default) but leaves
   // the wizard's namespace unset, and Next requires it: a user who keeps the
   // default cannot leave the step.
-  test.fixme('keeping the default namespace lets Next leave the CRD step', {
+  test('keeping the default namespace lets Next leave the CRD step', {
     annotation: { type: 'issue', description: '#4970' },
   }, async ({ page }) => {
     await chooseEnvironment(page);
