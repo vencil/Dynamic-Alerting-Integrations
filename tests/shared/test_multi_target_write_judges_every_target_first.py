@@ -689,7 +689,7 @@ def _b3_agent_adapters(tmp_path, mp, request):
     skill.parent.mkdir(parents=True)
     role.parent.mkdir(parents=True)
     skill.write_bytes(b"---\nname: alpha\ndescription: does alpha\n---\nbody\n")
-    role.write_bytes(b"---\nname: r\ntier: standard\n---\nrole\n")
+    role.write_bytes(b"---\nname: r\ntier: standard\ncapability: read-only\n---\nrole\n")
     # #5022: roles state a tier, which the generator maps through this table.
     (tmp_path / mod.SSOT_MODEL_TIERS).write_text(
         "tiers: {standard: {use: s}}\ncapabilities: {read-only: {use: r}}\n"
@@ -700,7 +700,7 @@ def _b3_agent_adapters(tmp_path, mp, request):
     mp.setattr(mod, "REPO_ROOT", str(tmp_path))
     assert _rc(lambda: mod.main(["--generate"])) == 0
     skill.write_bytes(b"---\nname: alpha\ndescription: does alpha, edited\n---\nbody\n")
-    role.write_bytes(b"---\nname: r\ntier: standard\n---\nrole, edited\n")
+    role.write_bytes(b"---\nname: r\ntier: standard\ncapability: read-only\n---\nrole, edited\n")
     targets = [tmp_path / mod.OUT_ROLES / "r.md", tmp_path / mod.OUT_SKILLS / "alpha" / "SKILL.md",
                tmp_path / mod.OUT_ENTRY]
     rels = [p.relative_to(tmp_path).as_posix() for p in targets]
