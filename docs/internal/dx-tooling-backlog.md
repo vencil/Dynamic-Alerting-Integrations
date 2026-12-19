@@ -150,9 +150,9 @@ PR-portal-11 ([#213](https://github.com/vencil/Dynamic-Alerting-Integrations/pul
 **兩個必踩坑**：
 
 - **`auth` step 的雙條件** (`currentStep.id === 'auth' && config.tier === 'tier2'`) — `config.tier === 'tier2'` 邏輯**必須留在 orchestrator**（決定 step 是否出現），不要搬進 `StepAuth`；否則 step nav 顯示這個 step 但 component 內 early-return → 一片空白卡關。
-- **sed-damage threshold**：deployment-wizard 抽完 504 → ~150 LOC（70% shrink）+ alert-builder 616 → ~200 LOC（67% shrink）→ 兩個都觸發 `sed-damage-guard`。需把兩個路徑加進 `.sed-damage-allowlist`（PR-portal-9 #211 portal-shared.jsx 已有先例 + PR-portal-6 #208 機制本身）。
+- **sed-damage threshold**：deployment-wizard 抽完 504 → ~150 LOC（70% shrink）+ alert-builder 616 → ~200 LOC（67% shrink）→ 兩個都觸發 `sed-damage-guard`。抽檔那次 commit 以 `SED_DAMAGE_ALLOW_SHRINK=<兩個路徑> git commit ...` 放行（只放行該次、NUL 檢查照跑；原本的 `.sed-damage-allowlist` 已於 #5021 刪除）。
 
-**預估規模**：10 個新檔 + 2 個 orchestrator 改動 + 2 個 allowlist 條目 ≈ -770 LOC orchestrator 總減量；單一 PR ~800 LOC delta（reviewable，跟 PR-portal-10 同級）。
+**預估規模**：10 個新檔 + 2 個 orchestrator 改動 ≈ -770 LOC orchestrator 總減量；單一 PR ~800 LOC delta（reviewable，跟 PR-portal-10 同級）。
 
 **時程：post-v2.8.0**。當前兩個工具功能正常（loader-level boundary from PR-portal-2 仍能接全工具失敗），不是 bug 是 incremental quality。塞進 v2.8.0 release window 會讓 release notes 變雜（已 11 個 portal PR）。若 ship 後客戶遇到「某 step 壞掉拖死整個 wizard」事件再提前。
 

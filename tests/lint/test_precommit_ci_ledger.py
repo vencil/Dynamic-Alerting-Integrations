@@ -17,7 +17,10 @@ reader most easily mistakes for a gate — it sits in the same file, with the
 same `--ci` flag — yet nothing runs it unless someone types
 `--hook-stage manual`: `orphan-doc-check` sat there red (11 orphans) with no
 CI or make entry point. A by-id call for a manual hook must carry
-`--hook-stage manual` to run at all; the call is matched by id either way.
+`--hook-stage manual` to run at all; the call is matched by id either way,
+and a by-id call of a manual-only hook that lacks the flag on its (logical)
+line is its own violation — without it `pre-commit run` looks for the hook at
+the `pre-commit` stage and runs nothing (#5021 PR-3).
 
 And the ledger may not rot: an entry must name a hook that still exists, is
 still auto-stage, is NOT already called by id (the entry would be dead weight),
@@ -64,6 +67,9 @@ LEDGER = REPO_ROOT / "tests" / "lint" / "precommit-ci-ledger.yaml"
 WORKFLOW_DIR = ".github/workflows"
 
 HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+MANUAL_STAGE_FLAG = re.compile(r"--hook-stage(?:=|\s+)manual(?=[\s;&|)]|$)")
+# One command of a compound line: a flag on the NEXT command does not count.
+SHELL_SEPARATOR = re.compile(r"&&|\|\||[;|&]")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
 AUTO_STAGES = {"pre-commit", "commit"}
 # Stages whose hooks need a CI execution point: auto, plus `manual` (#5021 B2).
@@ -111,9 +117,23 @@ def all_hooks(config: Mapping) -> set[str]:
     return {h["id"] for r in config.get("repos") or [] for h in r.get("hooks") or []}
 
 
-def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
-    """hook id -> ["<workflow>::<job>", ...] for every by-id `pre-commit run`."""
-    called: dict[str, list[str]] = {}
+def manual_only_hooks(config: Mapping) -> set[str]:
+    """Ids of the hooks that run ONLY when `--hook-stage manual` is passed."""
+    default = config.get("default_stages")
+    out = set()
+    for repo in config.get("repos") or []:
+        for hook in repo.get("hooks") or []:
+            stages = hook.get("stages", default)
+            if stages is not None and "manual" in stages and not AUTO_STAGES & set(stages):
+                out.add(hook["id"])
+    return out
+
+
+def _by_id_calls(workflows: Mapping[str, object]):
+    """(hook id, "<workflow>::<job>", command) per by-id `pre-commit run`.
+
+    The command is the piece of the logical line between shell separators, so
+    a stage flag is credited only to the call it belongs to."""
     for name, workflow in sorted(workflows.items()):
         if not isinstance(workflow, Mapping) or not isinstance(
                 workflow.get("jobs"), Mapping):
@@ -122,10 +142,29 @@ def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
             for step in (job or {}).get("steps") or []:
                 for line in _logical_shell_lines(str(step.get("run") or "")):
                     line = TRAILING_COMMENT.sub("", line)
-                    for match in HOOK_CALL.finditer(line):
-                        called.setdefault(match.group(1), []).append(
-                            f"{name}::{job_id}")
+                    for segment in SHELL_SEPARATOR.split(line):
+                        for match in HOOK_CALL.finditer(segment):
+                            yield match.group(1), f"{name}::{job_id}", segment
+
+
+def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
+    """hook id -> ["<workflow>::<job>", ...] for every by-id `pre-commit run`."""
+    called: dict[str, list[str]] = {}
+    for hook_id, where, _line in _by_id_calls(workflows):
+        called.setdefault(hook_id, []).append(where)
     return called
+
+
+def manual_calls_without_stage(config: Mapping,
+                               workflows: Mapping[str, object]) -> list[str]:
+    """One message per by-id call of a manual-only hook missing the flag."""
+    manual = manual_only_hooks(config)
+    return [
+        f"{hook_id}: manual-stage hook called in {where} without "
+        f"`--hook-stage manual` — that call runs nothing"
+        for hook_id, where, line in _by_id_calls(workflows)
+        if hook_id in manual and not MANUAL_STAGE_FLAG.search(line)
+    ]
 
 
 def _nonempty_str(value: object) -> bool:
@@ -218,7 +257,7 @@ def ledger_violations(config: Mapping, workflows: Mapping[str, object],
     gated = gated_hooks(config)
     gated_set, every = set(gated), all_hooks(config)
     called = hooks_called_by_id(workflows)
-    out = []
+    out = manual_calls_without_stage(config, workflows)
     for hook_id in gated:
         if hook_id not in called and hook_id not in ledger:
             out.append(
@@ -330,6 +369,7 @@ GREEN_HOOKS = [{"id": "called"}, {"id": "by-job"}, {"id": "by-test"},
                {"id": "push-only", "stages": ["pre-push"]}]
 GREEN_WORKFLOWS = {"ci.yml": _wf("pre-commit run called --all-files",
                                  "pre-commit run manual-called --hook-stage manual --all-files",
+                                 "pre-commit run manual-called --hook-stage manual; echo done",
                                  "# pre-commit run push-only --all-files",
                                  "pre-commit run --all-files")}
 
@@ -354,6 +394,22 @@ def test_synthetic_green(tmp_path: Path) -> None:
     pytest.param([*GREEN_HOOKS, {"id": "new-manual", "stages": ["manual"]}],
                  GREEN_WORKFLOWS, GREEN_LEDGER, "new-manual", "no CI execution point",
                  id="unregistered-manual-hook"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="manual-hook-called-without-stage-flag"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files  # --hook-stage manual")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="stage-flag-in-a-comment-does-not-count"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files && "
+                                "pre-commit run manual-called --hook-stage manual --all-files")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="stage-flag-on-the-next-command-does-not-count"),
     pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("push-only")],
                  "push-only", "neither an auto- nor a manual-stage hook",
                  id="ledger-hook-not-gated"),
