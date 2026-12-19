@@ -26,15 +26,12 @@ package handler
 // ============================================================
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
-	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -243,19 +240,17 @@ func writeScopeMetaWith(src *platformMetadataSource, declaring *declaringLookup)
 		}
 		var environment, domain string
 		rootFound, rootUsable, rootDeclares := true, false, false
-		path, err := confd.ResolveTenantFile(configDir, tenantID)
-		switch {
-		case errors.Is(err, confd.ErrTenantFileNotFound):
+		f := readTenantFile(configDir, tenantID)
+		switch f.state {
+		case tenantFileAbsent:
 			rootFound = false
-		case err != nil:
+		case tenantFileAmbiguous, tenantFileUnresolved:
 			// ambiguous or unsafe id: unknown
 		default:
-			// #2477: confd.ReadTenantFile, not os.ReadFile — it opens
-			// without blocking and refuses a non-regular file on the opened
-			// fd, so the write gate answers at once whatever kind of file is
-			// at the path. Any problem → unknown.
-			data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-			if problem == confd.ProblemNone {
+			// #2477: readTenantFile opens without blocking and refuses a
+			// non-regular file on the opened fd, so the write gate answers at
+			// once whatever kind of file is at the path. Any problem → unknown.
+			if data, ok := f.usable(); ok {
 				environment, domain, rootDeclares, _ = src.declaredIn(data, tenantID)
 				if rootDeclares {
 					rootUsable = true
@@ -462,16 +457,12 @@ func fixedScopeMeta(pair scopePair) ScopeMetaFunc {
 // in-lock verdict reads (treeJudge.platformSource, #4668): the pre-state, the
 // post-state and the labels before the write all answer from one read.
 func freshWriteScope(src *platformMetadataSource, tenantID string) (pair scopePair, judged bool) {
-	configDir := src.configDir
-	path, err := confd.ResolveTenantFile(configDir, tenantID)
-	if errors.Is(err, confd.ErrTenantFileNotFound) {
+	f := readTenantFile(src.configDir, tenantID)
+	if f.state == tenantFileAbsent {
 		return scopePair{}, true
 	}
-	if err != nil {
-		return scopePair{}, false
-	}
-	data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-	if problem != confd.ProblemNone {
+	data, ok := f.usable()
+	if !ok {
 		return scopePair{}, false
 	}
 	meta, ok, decoded := src.resolver().ResolveFile(tenantID, data)

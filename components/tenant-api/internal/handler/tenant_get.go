@@ -3,7 +3,6 @@ package handler
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -257,36 +256,30 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// #1673: resolve the tenant's ACTUAL file rather than assuming the
 		// `.yaml` spelling. A tenant stored as `<id>.yml` is listed by
 		// GET /tenants (the enumerator accepts both) but used to 404 here.
-		filePath, err := confd.ResolveTenantFile(d.ConfigDir, tenantID)
-		switch {
-		case errors.Is(err, confd.ErrTenantFileNotFound):
+		f := readTenantFile(d.ConfigDir, tenantID)
+		switch f.state {
+		case tenantFileAbsent:
 			// #4623: no root file of its name — but the exporter may serve
 			// it from another file. The answer is then the effective view.
 			getTenantWithNoOwnFile(w, r, d, tenantID)
 			return
-		case errors.Is(err, confd.ErrAmbiguousTenantFile):
-			WriteKind(w, r, errkind.AmbiguousTenantFile, err.Error())
+		case tenantFileAmbiguous:
+			WriteKind(w, r, errkind.AmbiguousTenantFile, f.err.Error())
 			return
-		case err != nil:
-			WriteJSONError(w, r, http.StatusInternalServerError, err.Error())
-			return
-		}
-		// #2477: a tenant file that is not a regular file is answered at once
-		// (409, config_error not_regular_file) instead of being read.
-		data, err := confd.ReadRegularFile(filePath)
-		if errors.Is(err, fs.ErrNotExist) {
+		case tenantFileGone:
 			// Lost a race with a delete between resolve and read.
 			WriteJSONError(w, r, http.StatusNotFound, "tenant not found: "+tenantID)
 			return
-		}
-		if errors.Is(err, confd.ErrNotRegularFile) {
+		case tenantFileNotRegular:
+			// #2477: a tenant file that is not a regular file is answered at
+			// once (409, config_error not_regular_file) instead of being read.
 			writeTenantFileNotRegular(w, r, tenantID)
 			return
-		}
-		if err != nil {
-			WriteJSONError(w, r, http.StatusInternalServerError, err.Error())
+		case tenantFileUnresolved, tenantFileUnreadable:
+			WriteJSONError(w, r, http.StatusInternalServerError, f.err.Error())
 			return
 		}
+		data := f.data
 		// #3172: whether another conf.d file declares the id — the #2078
 		// guard's condition as /diff judges it, on the Writer's shared read
 		// walk. Carried on every 200 shape below.

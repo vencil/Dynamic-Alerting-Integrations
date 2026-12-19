@@ -6,12 +6,10 @@ package handler
 // response. Keeping one copy prevents the two paths from drifting apart.
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
-	"path/filepath"
 
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/confd"
@@ -277,13 +275,18 @@ func write202Pending(w http.ResponseWriter, task *async.Task) {
 // ErrMergeBaseNotLoadable; ADR-036 §4).
 func scopeBlockOnDisk(configDir, tenantID string) map[string]any {
 	block := map[string]any{}
-	path, err := confd.ResolveTenantFile(configDir, tenantID)
-	switch {
-	case err == nil:
-		data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-		if problem != confd.ProblemNone {
+	f := readTenantFile(configDir, tenantID)
+	switch f.state {
+	case tenantFileAbsent:
+		// A new tenant: the patches are the whole block.
+	case tenantFileAmbiguous, tenantFileUnresolved:
+		slog.Warn("batch scope check: tenant file not resolved, judging the patch alone",
+			"tenant", tenantID, "error", f.err)
+	default:
+		data, ok := f.usable()
+		if !ok {
 			slog.Warn("batch scope check: tenant file unreadable, judging the patch alone",
-				"tenant", tenantID, "problem", problem)
+				"tenant", tenantID, "problem", f.problem())
 		} else if err := confd.Judge(data); err != nil {
 			// #3206: a file parse-tree refuses is not read either — its first
 			// document is not the tenant's metadata (nothing serves it).
@@ -301,11 +304,6 @@ func scopeBlockOnDisk(configDir, tenantID string) map[string]any {
 		for k, v := range tenantBlockOf(data, tenantID) {
 			block[k] = v
 		}
-	case errors.Is(err, confd.ErrTenantFileNotFound):
-		// A new tenant: the patches are the whole block.
-	default:
-		slog.Warn("batch scope check: tenant file not resolved, judging the patch alone",
-			"tenant", tenantID, "error", err)
 	}
 	return block
 }
