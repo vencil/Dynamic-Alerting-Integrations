@@ -37,7 +37,7 @@ def test_headings_read_release_headings_and_their_dates():
 
 
 def test_the_gate_reads_the_main_file_and_the_archive():
-    assert [p.name for p in ctp.CHANGELOGS] == ["CHANGELOG.md", "CHANGELOG-archive.md"]
+    assert ctp.CHANGELOGS == ("CHANGELOG.md", "CHANGELOG-archive.md")
 
 
 def test_final_tags_drop_prereleases_and_line_tags():
@@ -120,7 +120,7 @@ def test_a_tagged_heading_is_never_offered_to_the_exemptions():
 def test_the_shipped_entry_excuses_the_v0_13_0_heading():
     ex = ctp._exemptions()
     archive = ctp.CHANGELOGS[1]
-    heads = ctp.headings(archive.read_text(encoding="utf-8"), archive.name)
+    heads = ctp.headings((ctp.REPO_ROOT / archive).read_text(encoding="utf-8"), archive)
     (h,) = [h for h in heads if h.version == V("0.13.0")]
     e = ex.exempt(h.source, h.text)
     assert e is not None and e.reason.strip()
@@ -134,7 +134,7 @@ def _run(monkeypatch, tmp_path, capsys, tags, main_text, archive_text="",
     main_p, arch_p = tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG-archive.md"
     main_p.write_text(main_text, encoding="utf-8")
     arch_p.write_text(archive_text, encoding="utf-8")
-    monkeypatch.setattr(ctp, "CHANGELOGS", (main_p, arch_p))
+    monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(ctp, "_git_tag_dates", lambda: tags)
     monkeypatch.setattr(ctp, "_head_date", lambda: head)
     monkeypatch.setattr(ctp, "_is_shallow", lambda: shallow)
@@ -168,17 +168,42 @@ def test_no_tags_is_exit_2_not_a_pass(run):
 def test_an_unreadable_tag_commit_is_exit_2(monkeypatch, tmp_path, capsys):
     def boom():
         raise OSError("tag v2.0.0 does not point to a readable commit")
-    monkeypatch.setattr(ctp, "CHANGELOGS", (tmp_path / "a.md",))
+    monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(ctp, "CHANGELOGS", ("a.md",))
     (tmp_path / "a.md").write_text(f"## [v2.0.0] — x ({D})\n", encoding="utf-8")
     monkeypatch.setattr(ctp, "_git_tag_dates", boom)
     monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", "--ci"])
     assert ctp.main() == 2 and "readable commit" in capsys.readouterr().err
 
 
+def test_headings_carry_the_repo_relative_path_an_entry_names(monkeypatch, tmp_path, capsys):
+    """A CHANGELOG outside the repository root still matches by its whole
+    repo-relative path: a heading's source is that path, not the file name, so
+    the lint-exemptions.toml entry excuses it and the wrap-up excuse still finds
+    the main file's first heading. With the file name as source, both miss."""
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "CHANGELOG.md").write_text(
+        f"## [v2.1.0] — next ({D})\n## [v2.0.0] — a ({D})\n", encoding="utf-8")
+    (tmp_path / "docs" / "CHANGELOG-archive.md").write_text(
+        f"## [v1.0.0] - b ({D})\n## [v0.13.0] - c ({D})\n", encoding="utf-8")
+    monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(ctp, "CHANGELOGS", ("docs/CHANGELOG.md", "docs/CHANGELOG-archive.md"))
+    monkeypatch.setattr(ctp, "_git_tag_dates", lambda: T("2.0.0", "1.0.0"))
+    monkeypatch.setattr(ctp, "_is_shallow", lambda: False)
+    monkeypatch.setattr(ctp, "changelog_changed", lambda base: True)
+    entry = _lint_exemptions.Exemption(
+        "changelog-tag-parity", "docs/CHANGELOG-archive.md", "never tagged", "## [v0.13.0]")
+    monkeypatch.setattr(ctp, "_exemptions", lambda: _lint_exemptions.LintExemptions(
+        "changelog-tag-parity", scope="full", entries=[entry]))
+    monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", "--ci"])
+    rc = ctp.main()
+    out = capsys.readouterr()
+    assert rc == 0, out.out + out.err
+
+
 def test_a_missing_archive_is_exit_2(monkeypatch, tmp_path, capsys):
     (tmp_path / "CHANGELOG.md").write_text(f"## [v2.0.0] — x ({D})\n", encoding="utf-8")
-    monkeypatch.setattr(ctp, "CHANGELOGS",
-                        (tmp_path / "CHANGELOG.md", tmp_path / "CHANGELOG-archive.md"))
+    monkeypatch.setattr(ctp, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(ctp, "_git_tag_dates", lambda: T("2.0.0"))
     monkeypatch.setattr(sys, "argv", ["check_changelog_tag_parity.py", "--ci"])
     assert ctp.main() == 2
@@ -411,8 +436,9 @@ def test_the_repository_headings_all_have_tags():
     tags = _real_tags()
     if not tags:
         pytest.skip("no v* tags in this checkout")
-    heads = [h for p in ctp.CHANGELOGS for h in ctp.headings(p.read_text(encoding="utf-8"), p.name)]
+    heads = [h for rel in ctp.CHANGELOGS
+             for h in ctp.headings((ctp.REPO_ROOT / rel).read_text(encoding="utf-8"), rel)]
     ex = ctp._exemptions()
     f = ctp.compare(heads, tags, lambda h: ex.exempt(h.source, h.text) is not None)
     assert (f.missing_tag, f.duplicate) == ([], [])
-    assert ex.unmatched(p.name for p in ctp.CHANGELOGS) == []
+    assert ex.unmatched(ctp.CHANGELOGS) == []
