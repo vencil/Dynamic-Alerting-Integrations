@@ -26,12 +26,18 @@ purpose: |
 
   Params:
     - setApiNotification:  the page's toast setter; this hook writes only
-                            the 429 "retrying" warning and clears it.
+                            the 429 "retrying" warning and clears it. The
+                            page shows the toast on its loading screen as
+                            well, so a 429 on the first load is visible
+                            while the page waits (#4969).
     - t:                    i18n helper (window.__t), for that warning.
     - q:                    the debounced search text (API mode only).
 
-  Requests go through apiRequest (_common/api/api-request.js): a 429
-  waits for Retry-After (at most 30s) and retries once.
+  Requests go through apiRequest (_common/api/api-request.js). A 429 on
+  the tenant search, first load or later, waits for Retry-After (at most
+  30s; header, else the body's retry_after_s) and retries once; without a
+  usable Retry-After it counts as a failed answer. The groups read is not
+  retried: a 429 there falls through like any other refusal.
 ---
 
 import { useState, useEffect, useRef } from "react";
@@ -253,8 +259,9 @@ function useTenantData({ setApiNotification, t, q = '' }) {
       };
     }
 
-    // A 429 waits for Retry-After (at most 30s) and retries once, with a
-    // toast saying so; the toast is cleared however the wait ends.
+    // The tenant search's 429: wait for Retry-After (at most 30s) and retry
+    // once, with a toast saying so; apiRequest calls onWait(null) however
+    // the wait ends (retried or aborted), which clears the page's toast.
     const rateLimit = {
       maxWaitS: 30,
       onWait: (seconds) => setApiNotification(seconds === null ? null : {
