@@ -148,6 +148,7 @@ var numericCases = []struct {
 	{"TA_RATE_LIMIT_PER_MIN", "250", 250, true},
 	{"TA_RATE_LIMIT_PER_MIN", "100rpm", 0, false},
 	{"TA_RATE_LIMIT_PER_MIN", "-1", 0, false},
+	{"TA_RATE_LIMIT_PER_MIN", "9223372036854775808", 0, false}, // past int on any platform
 	{"TA_WRITE_QUEUE_DEPTH", "0", 0, true},
 	{"TA_WRITE_QUEUE_DEPTH", "10000", 10000, true},
 	{"TA_WRITE_QUEUE_DEPTH", "10001", 0, false},

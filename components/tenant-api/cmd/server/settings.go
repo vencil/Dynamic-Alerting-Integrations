@@ -296,7 +296,10 @@ func parseNumber(s *setting, text string) (int64, error) {
 		}
 		n = int64(d)
 	case typeInt:
-		v, err := strconv.ParseInt(text, 10, 64)
+		// strconv.IntSize, not 64: callers hand the value to an int (flag.IntVar,
+		// the write queue depth), so a value that does not fit int on this
+		// platform must be refused here rather than wrap around there.
+		v, err := strconv.ParseInt(text, 10, strconv.IntSize)
 		if err != nil {
 			return 0, fmt.Errorf("not an integer")
 		}
