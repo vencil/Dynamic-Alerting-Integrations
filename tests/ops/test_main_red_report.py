@@ -36,7 +36,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _workflow_steps import effective_shell, run_step
+from _workflow_steps import effective_shell, load_workflow, run_step
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ops/main_red_report.py"
@@ -1019,7 +1019,7 @@ def test_the_watched_workflows_are_the_ones_that_report_a_required_check(agg) ->
     # path gate: a verdict it does not give on some push is one the detector
     # reads as "nothing new".
     for name in _ALSO_WATCHED:
-        doc = yaml.safe_load((WORKFLOW_DIR / resolved[name]).read_text(encoding="utf-8"))
+        doc = load_workflow(WORKFLOW_DIR / resolved[name])
         assert _on(doc) == {"push": {"branches": ["main"]}}, (name, _on(doc))
 
 

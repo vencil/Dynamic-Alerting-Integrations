@@ -93,6 +93,7 @@ import _confd_population  # noqa: E402
 from _confd_population import confd_flag
 # The prefix every da-guard stderr line a tool passes on carries (#1822).
 from _lib_tenant_values import DA_GUARD_PREFIX as _DA_GUARD_PREFIX
+from _pysource import parse_py
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO / "scripts" / "tools"
@@ -642,8 +643,7 @@ def test_no_tool_declares_flags_the_population_walk_cannot_read() -> None:
             if path.name.startswith("_") or path.name == "__init__.py":
                 continue
             try:
-                tree = ast.parse(path.read_text(encoding="utf-8",
-                                                errors="replace"))
+                tree = parse_py(path, errors="replace")
             except SyntaxError:
                 continue
             for node in ast.walk(tree):
@@ -1313,7 +1313,6 @@ def test_path_metadata_lists_the_tree_once_through_parse_tree(
     (ADR-036 step 4, #2906): its warnings, findings and tail all come from
     ONE `da-guard parse-tree` document, and it walks nothing itself."""
     tree = _unusable_tree(tmp_path / "conf.d")
-    sys.path.insert(0, str(TOOLS_DIR / "lint"))
     import importlib  # noqa: PLC0415
     import _lib_parse_tree  # noqa: PLC0415
     mod = importlib.import_module("check_path_metadata_consistency")
@@ -1385,7 +1384,6 @@ def test_reader_walks_the_tree_once(module_rel: str, call: str,
     monkeypatch.setattr(_lib_parse_tree, "_run", counting_run)
     monkeypatch.chdir(tmp_path)
 
-    sys.path.insert(0, str(TOOLS_DIR / "dx"))
     import importlib  # noqa: PLC0415
     mod = importlib.import_module("describe_tenant")
     with pytest.raises(SystemExit):  # #3206: the tree is refused, once read

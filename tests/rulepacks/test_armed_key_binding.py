@@ -28,6 +28,7 @@ import yaml
 
 import _registry_lib as lib
 import _threshold_alerts
+from _workflow_steps import load_workflow
 
 # Which alerts read a key is the pack's answer, read the way Prometheus reads
 # it (`_threshold_alerts.alerts_for_key` → da-read).
@@ -270,7 +271,7 @@ def test_ci_runs_this_module_where_promtool_is_required():
     """沒有 promtool 的 job 裡這個模組會 skip 掉跑 promtool 的測試，所以 ci.yml 必須在裝了
     promtool 的 job 以硬性模式（`ARMED_PROMTOOL_REQUIRE=1`）跑它：少了那一步，綁定就只在
     開發機上成立。"""
-    jobs = yaml.safe_load((_REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]
+    jobs = load_workflow(_REPO / ".github/workflows/ci.yml")["jobs"]
     module = "tests/rulepacks/test_armed_key_binding.py"
     steps = [(name, step) for name, job in jobs.items() for step in job.get("steps", [])
              if module in str(step.get("run", ""))]

@@ -11,12 +11,16 @@ have helm, and there the skip must turn into a failure:
   session that attached this repo later the hook never runs at all (#1719), and
   that is exactly when the skip must not pass for green.
 
-Each guard asks ``helm_required()`` and asserts helm is there when it returns a
-reason. A test that only needs helm to run uses ``skip_or_fail_without_helm()``
+The one guard, ``test_helm_present_when_required`` in
+tests/shared/test_helm_gate.py, asks ``helm_required()`` and asserts helm is
+there when it returns a reason (one per file used to repeat it; the gate below
+already fails each helm test where helm is required, so a copy per file only
+said it again). A test that only needs helm to run uses ``skip_or_fail_without_helm()``
 (or ``@pytest.mark.needs_helm``, which tests/conftest.py reads before any
 fixture of the test is set up): it skips where a skip is acceptable and fails
 where it is not, so a bare
-``skipif(shutil.which("helm") is None)`` is never the gate.
+``skipif(shutil.which("helm") is None)`` is never the gate. ``_helm.render``
+asks it too, before it runs ``helm template``.
 """
 from __future__ import annotations
 

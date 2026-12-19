@@ -16,6 +16,7 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "ops" / "check_image_refs_resolve.py"
 import _lib_registry  # noqa: E402  (the module main() imports: same object)
+from _workflow_steps import load_workflow  # noqa: E402
 
 # Load the script as a module to unit-test pure helpers directly (no subprocess).
 _spec = importlib.util.spec_from_file_location("_check_image_refs_resolve", SCRIPT)
@@ -310,8 +311,7 @@ def test_release_checks_the_chart_defaults_before_pushing_it() -> None:
     """release-tenant-api runs the rendered scope after its own image is
     promoted (so that ref resolves) and before `helm push` (so a chart whose
     defaults cannot be pulled is never published)."""
-    import yaml
-    wf = yaml.safe_load((_REPO / ".github/workflows/release.yaml").read_text(encoding="utf-8"))
+    wf = load_workflow(_REPO / ".github/workflows/release.yaml")
     runs = [step.get("run") or "" for step in wf["jobs"]["release-tenant-api"]["steps"]]
     check = [i for i, r in enumerate(runs)
              if "check_image_refs_resolve.py --scope rendered --chart helm/tenant-api" in r]
@@ -332,7 +332,6 @@ def test_rendered_scope_renders_every_deployment_shape_on_the_render_base(monkey
     import types
 
     import _lib_engine
-    sys.path.insert(0, str(SCRIPT.parents[1] / "tools" / "lint"))
     import check_iac_helm
 
     calls: list[list[str]] = []

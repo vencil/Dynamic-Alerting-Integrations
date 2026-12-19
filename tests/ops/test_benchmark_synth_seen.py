@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _pysource import parse_py
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "benchmark.sh"
@@ -56,7 +57,7 @@ def _const(name: str) -> str:
 def test_the_exporter_namespace_is_the_one_the_inject_rewrites():
     """bench_synth_tenants.py rewrites the Deployment in its NAMESPACE; the
     query must count that namespace's exporter, not a copy of the literal."""
-    tree = ast.parse(BENCH_SYNTH.read_text(encoding="utf-8"))
+    tree = parse_py(BENCH_SYNTH)
     ns = [n.value.value for n in tree.body
           if isinstance(n, ast.Assign) and len(n.targets) == 1
           and isinstance(n.targets[0], ast.Name) and n.targets[0].id == "NAMESPACE"

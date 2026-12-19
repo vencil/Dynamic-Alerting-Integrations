@@ -20,7 +20,6 @@ Pinned contracts
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import pytest
 
@@ -75,8 +74,6 @@ def test_every_shipped_expression_prints_to_a_fixed_point():
     """Printing a printing gives it back: the identity is stable on the
     tree it guards, so two copies equal by it stay equal after either is
     regenerated from the other."""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]
-                          / "scripts" / "tools" / "lint"))
     from _rule_tree import _rule_containers  # noqa: PLC0415
 
     exprs = [str(rule["expr"]) for _where, doc, _prov in _rule_containers()

@@ -28,9 +28,9 @@ import time
 from pathlib import Path
 
 import pytest
-import yaml
 from _child_signals import signals_to_default  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _workflow_steps import load_precommit
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _OPS = _REPO_ROOT / "scripts" / "ops"
@@ -1226,9 +1226,7 @@ def test_the_shipped_wiring_runs_exactly_the_three_guards() -> None:
     one repo, where any edit should force a review. Set equality both ways, so
     adding a fourth guard also reds and gets a look.
     """
-    config = yaml.safe_load(
-        (_REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-    )
+    config = load_precommit(_REPO_ROOT / ".pre-commit-config.yaml")
     # Both spellings of the same stage, and the inherited default.
     push_stages = {"pre-push", "push"}
     defaults = set(config.get("default_stages") or [])

@@ -44,7 +44,6 @@ what a given CNI enforces is out of scope.
 from __future__ import annotations
 
 import ipaddress
-import subprocess
 import sys
 from pathlib import Path
 
@@ -54,7 +53,7 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "tests"))
 
-from _helm_gate import HAS_HELM, helm_required  # noqa: E402
+import _helm  # noqa: E402
 
 _RAW = _REPO_ROOT / "k8s" / "03-monitoring"
 _MON = "monitoring"
@@ -84,13 +83,7 @@ class Unmodelled(Exception):
     pass
 
 
-def test_helm_present_when_required() -> None:
-    reason = helm_required()
-    if reason:
-        assert HAS_HELM, f"{reason}: but `helm` is not on PATH"
-
-
-_needs_helm = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 
 
 def _docs(text: str) -> list[dict]:
@@ -98,10 +91,8 @@ def _docs(text: str) -> list[dict]:
 
 
 def _render(chart: str, ns: str, extra: list[str]) -> list[dict]:
-    out = subprocess.run(
-        ["helm", "template", Path(chart).name, str(_REPO_ROOT / chart), "-n", ns, *extra],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        check=True, timeout=120)
+    out = _helm.render(_REPO_ROOT / chart, "-n", ns, *extra, release=Path(chart).name,
+                       check=True)
     docs = _docs(out.stdout)
     for d in docs:
         d.setdefault("metadata", {}).setdefault("namespace", ns)

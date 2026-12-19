@@ -20,13 +20,14 @@ import yaml
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from _tree import repo_files  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 REPO = HERE.parents[1]
 SNIPPET = re.compile(r'^\s*--8<--\s+"([^"]+)"\s*$', re.M)
 
 
 def _deploy_paths() -> "list[str]":
-    wf = yaml.safe_load((REPO / ".github/workflows/mkdocs-deploy.yaml").read_text(encoding="utf-8"))
+    wf = load_workflow(REPO / ".github/workflows/mkdocs-deploy.yaml")
     on = wf.get("on", wf.get(True))   # PyYAML reads the key `on` as True
     return on["push"]["paths"]
 

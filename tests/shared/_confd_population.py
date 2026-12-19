@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+from _pysource import parse_py
 
 # Every spelling a Vibe tool uses for "the tenant conf.d directory" as a
 # CLI flag. ⛔ This is a legitimate enumeration only because argparse is
@@ -61,7 +62,7 @@ def parse(path: pathlib.Path) -> ast.AST | None:
     honest answer (nothing was derived).
     """
     try:
-        return ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        return parse_py(path, errors="replace")
     except SyntaxError:
         return None
 

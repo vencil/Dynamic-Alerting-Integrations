@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _render_baseline import baseline_args
+import _helm
 
 _TENANT_API = "helm/tenant-api"
 
@@ -34,7 +35,7 @@ def repo_root() -> Path:
 
 # ── tenant-api: the provider entry of the oauth2-proxy config file ───────────
 def _tenant_api_provider(repo_root: Path, *set_args: str) -> tuple[dict, list[str]]:
-    cmd = ["helm", "template", "t", str(repo_root / _TENANT_API), *baseline_args(_TENANT_API)]
+    cmd = _helm.argv(repo_root / _TENANT_API, *baseline_args(_TENANT_API))
     for kv in set_args:
         cmd += ["--set", kv]
     res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",

@@ -69,6 +69,7 @@ from file_race_report import (  # noqa: E402
     parse_state,
     render_state,
 )
+from _workflow_steps import load_workflow  # noqa: E402
 
 # Anything that WRITES an issue. Both spellings: github-script and the gh CLI.
 FILING_RE = re.compile(
@@ -119,7 +120,7 @@ def _run_main(tmp_path: Path, frag: dict | None, script, monkeypatch,
 
 
 def _workflow() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def _jobs() -> dict:

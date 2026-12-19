@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ops"))
 
 import grafana_plugin_smoke as smoke  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 WORKFLOW = ROOT / ".github/workflows/grafana-plugin-smoke.yaml"
 SCRIPT = "scripts/ops/grafana_plugin_smoke.py"
@@ -518,7 +519,7 @@ def test_a_pin_bump_goes_on_to_grafana(monkeypatch) -> None:
 
 
 def _workflow() -> dict:
-    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    return load_workflow(WORKFLOW)
 
 
 def test_the_workflow_starts_on_every_pr() -> None:

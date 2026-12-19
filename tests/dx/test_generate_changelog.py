@@ -18,6 +18,7 @@ import _lint_helpers as lint_helpers
 from _tree import repo_files
 import generate_changelog as gc
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION
+from _workflow_steps import load_precommit
 
 # A base ref that exists nowhere and is never resolved: the autouse fixture
 # hands it to `main()` so a test that does not care about base resolution
@@ -567,9 +568,8 @@ class TestLintWiring:
 
     @staticmethod
     def _lint_hooks():
-        import yaml
         repo = Path(__file__).resolve().parents[2]
-        cfg = yaml.safe_load((repo / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        cfg = load_precommit(repo / ".pre-commit-config.yaml")
         hooks = [h for r in cfg["repos"] for h in r.get("hooks", [])]
         return repo, [h for h in hooks
                       if "generate_changelog.py --lint" in h.get("entry", "")]

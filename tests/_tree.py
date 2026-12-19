@@ -20,6 +20,10 @@ are dropped because they are not on disk.
 ⛔ Fail-closed: if git is unavailable or this is not a repository, the
 helper raises. A silent fallback to ``rglob`` would make "the scan found
 nothing" indistinguishable from "the scan ran on the wrong tree".
+
+The other direction, a fixture tree a test builds under ``tmp_path``:
+``write_tree(root, {rel: text_or_bytes})`` (#4966: it replaced nine copies
+of the same loop, in seven test files and two harness modules).
 """
 from __future__ import annotations
 
@@ -72,3 +76,15 @@ def repo_files(*suffixes: str, root: Path = REPO_ROOT) -> list[Path]:
         if p.is_file():
             out.append(p)
     return out
+
+
+def write_tree(root: Path, files: "dict[str, str | bytes]") -> Path:
+    """*files* (root-relative path -> text or bytes) under *root*, parent
+    directories made; returns *root*. Text is written as UTF-8 bytes, so the
+    file holds exactly what the test wrote on every platform (no newline
+    translation). The one copy of the fixture-tree writer (#4966)."""
+    for rel, content in files.items():
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+    return root

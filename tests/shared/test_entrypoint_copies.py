@@ -31,6 +31,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENTRYPOINT = REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py"
@@ -146,7 +147,7 @@ def normalised(func: ast.FunctionDef, constants: "dict[str, object]") -> str:
 # ── finding the two sides ──────────────────────────────────────────────────
 
 def _parse(path: Path) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+    return parse_py(path)
 
 
 def _top_level(tree: ast.Module, name: str, kind=ast.FunctionDef):

@@ -119,6 +119,7 @@ from pathlib import Path
 from typing import Callable
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DX_DIR = REPO_ROOT / "scripts" / "tools" / "dx"
@@ -159,7 +160,7 @@ _HAVE_VMALERT = shutil.which("vmalert") is not None
 # ═══════════════════════════════════════════════════════════════════════════
 def _declares_json_output_flag(path: Path) -> bool:
     try:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py(path)
     except SyntaxError:
         return False
     for node in ast.walk(tree):

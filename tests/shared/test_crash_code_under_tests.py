@@ -2,7 +2,8 @@
 
 A crash ends at rc 2 (#3090), the same code as every named caller error, so a
 test that only checks ``returncode == 2`` cannot tell "the tool named the
-error" from "the tool crashed". tests/conftest.py therefore sets
+error" from "the tool crashed". tests/conftest.py (through
+tests/_crash_exit_code.py) therefore sets
 ``DA_TEST_CRASH_EXIT_CODE=70`` for the whole run, and ``_lib_exitcodes`` and
 the da-tools entrypoint end every crash there; a child given its own ``env=``
 gets the variable from conftest's Popen shim. Production never sets it.
@@ -43,15 +44,12 @@ _ENV_AT_IMPORT = dict(os.environ)
 _PRELUDE = f"import os, sys\nsys.path.insert(0, {str(TOOLS_DIR)!r})\nimport _lib_exitcodes\n"
 
 
-def _conftest(pytestconfig):
-    """tests/conftest.py as pytest loaded it — by path, from the plugin
-    manager: ``sys.modules["conftest"]`` is whichever conftest was imported
-    last (tests/federation-e2e has its own) in a run that collects both."""
-    want = REPO_ROOT / "tests" / "conftest.py"
-    mods = [m for m in pytestconfig.pluginmanager.get_plugins()
-            if getattr(m, "__file__", None) and Path(m.__file__).resolve() == want]
-    assert len(mods) == 1, mods
-    return mods[0]
+def _crash_plugin(pytestconfig):
+    """tests/_crash_exit_code.py, the module tests/conftest.py armed the
+    session with (``pytestconfig`` is kept so a caller reads like before)."""
+    import _crash_exit_code
+    assert Path(_crash_exit_code.__file__).resolve() == REPO_ROOT / "tests" / "_crash_exit_code.py"
+    return _crash_exit_code
 
 
 def _script(tmp_path: Path, body: str) -> Path:
@@ -73,9 +71,8 @@ def _run(script: Path, **kwargs) -> subprocess.CompletedProcess:
 
 def test_the_session_moves_the_crash_code_off_2(pytestconfig):
     assert os.environ.get(ENV) == str(SESSION_CODE)
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
-    assert ec.TEST_CRASH_EXIT_CODE_ENV == _conftest(pytestconfig).TEST_CRASH_EXIT_CODE_ENV == ENV
+    assert ec.TEST_CRASH_EXIT_CODE_ENV == _crash_plugin(pytestconfig).TEST_CRASH_EXIT_CODE_ENV == ENV
     assert ec.effective_crash_exit_code() == SESSION_CODE
     assert ec.get_crash_exit_code() == ec.EXIT_CALLER_ERROR  # the tool's own choice
 
@@ -128,11 +125,11 @@ def test_an_env_that_names_the_variable_keeps_its_own_value(tmp_path):
 
 def test_the_shim_never_changes_the_callers_mapping(monkeypatch, pytestconfig):
     env = _minimal_env()
-    out = _conftest(pytestconfig)._with_test_crash_exit_code(env)
+    out = _crash_plugin(pytestconfig)._with_test_crash_exit_code(env)
     assert ENV not in env
     assert out[ENV] == str(SESSION_CODE) and out is not env
     monkeypatch.delenv(ENV)  # as under the opt-out
-    stripped = _conftest(pytestconfig)._with_test_crash_exit_code(out)
+    stripped = _crash_plugin(pytestconfig)._with_test_crash_exit_code(out)
     assert ENV not in stripped and out[ENV] == str(SESSION_CODE)
 
 
@@ -158,7 +155,6 @@ def test_it_wins_over_the_tools_own_crash_code(tmp_path, how):
     ("７０", None),  # full-width digits: isdigit() is True, isascii() is not
 ])
 def test_only_3_to_255_count(monkeypatch, raw, expected):
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     monkeypatch.setenv(ENV, raw)
     assert ec.crash_exit_code_from_env() == expected

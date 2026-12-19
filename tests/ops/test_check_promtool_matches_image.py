@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from _workflow_steps import load_workflow
 
 _REPO = Path(__file__).resolve().parents[2]
 _SCRIPT = _REPO / "scripts" / "ops" / "check_promtool_matches_image.sh"
@@ -189,8 +190,7 @@ def test_a_scratch_dir_it_cannot_make_is_rc2_not_a_mismatch(stub_env, tmp_path):
 def test_ci_runs_it_after_installing_promtool_on_the_pr_base():
     """Wired into Lint Rule Packs right after Install promtool, with the PR's
     base commit (empty on a push: the script then skips)."""
-    import yaml
-    job = yaml.safe_load((_REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]["lint-rule-packs"]
+    job = load_workflow(_REPO / ".github/workflows/ci.yml")["jobs"]["lint-rule-packs"]
     names = [s.get("name") for s in job["steps"]]
     i = names.index("promtool is the deployed image's (bump PRs only)")
     assert names[i - 1] == "Install promtool", names[i - 1]

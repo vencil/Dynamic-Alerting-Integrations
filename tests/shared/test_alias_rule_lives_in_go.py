@@ -22,6 +22,7 @@ from pathlib import Path
 
 from _registry_lib import DEPRECATED_KEY_ALIASES
 from _tree import REPO_ROOT, repo_files
+from _pysource import parse_py
 
 _TABLE_HOME = Path("scripts/tools/ops/_registry_lib.py")
 
@@ -32,7 +33,7 @@ def _scripts() -> list[tuple[Path, ast.AST]]:
         rel = path.relative_to(REPO_ROOT)
         if rel.parts[0] != "scripts" or rel == _TABLE_HOME:
             continue
-        out.append((rel, ast.parse(path.read_text(encoding="utf-8"), filename=str(rel))))
+        out.append((rel, parse_py(path)))
     return out
 
 

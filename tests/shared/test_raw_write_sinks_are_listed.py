@@ -91,6 +91,7 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 from _tree import repo_files  # noqa: E402
 
 import test_output_write_sites_stay_guarded as _floor  # noqa: E402  (the sink vocabulary)
+from _pysource import parse_py  # noqa: E402
 
 DEBT_CLASSES = ("artifact", "operator", "ci_env_file", "work_dir")
 REGISTERED_CLASSES = ("scratch", "state", "not_a_file", "entry")
@@ -506,7 +507,6 @@ def base_commit() -> str:
     was not made is not a comparison that passed. ``fetch-depth: 0`` does
     not guarantee an ``origin/<base>`` ref; the CI jobs that run this fetch
     it in a step of their own."""
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "lint"))
     from _lint_helpers import DiffBaseMissingError, resolve_diff_base_ref
     try:
         _ref, commit = resolve_diff_base_ref()
@@ -635,7 +635,7 @@ def test_no_key_of_either_list_is_written_twice():
     """A dict literal keeps the LAST of two equal keys and says nothing: a
     file or a site written twice would drop an entry, and the sums above
     would be of what is left. Read from this file's own source."""
-    module = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    module = parse_py(Path(__file__))
     seen = 0
     for node in ast.walk(module):
         if not (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
@@ -677,7 +677,7 @@ def test_no_file_reaches_a_sink_module_under_another_name():
              | {name for opens in _floor.OPEN_MODULE_NAMES.values() for name in opens})
     renamed = []
     for rel in population():
-        for node in ast.walk(ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"), rel)):
+        for node in ast.walk(parse_py(REPO_ROOT / rel)):
             if isinstance(node, ast.Import):
                 renamed += [f"{rel}:{node.lineno} import {a.name} as {a.asname}"
                             for a in node.names

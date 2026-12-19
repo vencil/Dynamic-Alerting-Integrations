@@ -37,6 +37,8 @@ REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
 
 import _lib_write_check  # noqa: E402
+from _pysource import parse_py_cached  # noqa: E402
+from _tree import write_tree  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("da_guard_env", "da_read_env", "da_crdecode_env")
 
@@ -132,7 +134,7 @@ def _derived_writers(root: Path = TOOLS) -> frozenset:
             mods.setdefault(p.stem, p)
     uses: dict = {}
     for stem, path in mods.items():
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py_cached(path)
         alias, imported = {}, {}
         for n in ast.walk(tree):
             if isinstance(n, ast.Import):
@@ -259,16 +261,9 @@ def _validate_conclusion(root: Path) -> tuple:
     return r.returncode, tuple(m.group(0) for m in _CHECK_LINE.finditer(r.stdout))
 
 
-def _write_tree(root: Path, files: dict) -> Path:
-    for rel, body in files.items():
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(body, encoding="utf-8")
-    return root
-
-
 @pytest.fixture(scope="module")
 def served_baseline(tmp_path_factory):
-    live = _write_tree(tmp_path_factory.mktemp("baseline") / "live", _SERVED_TREE)
+    live = write_tree(tmp_path_factory.mktemp("baseline") / "live", _SERVED_TREE)
     served, conclusion = _served(live), _validate_conclusion(live)
     assert sorted(served["tenants"]) == ["tenant-a"], served
     assert conclusion[0] == 0, conclusion  # the tree is clean to begin with
@@ -289,7 +284,7 @@ def _run(tool, args, out=None, cwd=None):
 @pytest.mark.parametrize("tool", sorted(DRAFT_WRITERS))
 def test_a_draft_writer_run_into_a_served_tree_changes_nothing_it_serves(
         tool, where, tmp_path, served_baseline):
-    live = _write_tree(tmp_path / "live", _SERVED_TREE)
+    live = write_tree(tmp_path / "live", _SERVED_TREE)
     args = DRAFT_WRITERS[tool](_inputs(tmp_path / "in"))
     if where == "o_is_the_tree":
         out = live

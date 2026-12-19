@@ -13,9 +13,22 @@ In a workflow's or composite action's `run:`, `$?` is read only as
 `cmd || rc=$?` (or `|| exit $?` / `|| return $?`) at the end of the same
 logical line, after `rc=0`: under errexit a `cmd` newline `rc=$?` never runs
 when `cmd` fails. tests/ops/test_workflow_status_reads.py holds that rule.
+
+  * `load_workflow` / `load_precommit` — a workflow (by file name under
+    `.github/workflows/`, or any path) or `.pre-commit-config.yaml`, parsed
+    once per process with libyaml's
+    `CSafeLoader` when PyYAML has it (about ten times faster than the pure
+    Python `SafeLoader`, which is the fallback). Each call returns its own
+    deep copy, so a test may change what it got. Only files inside this
+    checkout are kept (keyed by path, mtime and size); a file under a test's
+    `tmp_path` is read every time, since a rewrite there can land within the
+    same timestamp tick at the same size. YAML 1.1 reads the bare key
+    `on` as the boolean True; `load_workflow` hands it back under `"on"`.
 """
 from __future__ import annotations
 
+import copy
+import functools
 import os
 import shutil
 import subprocess
@@ -27,6 +40,47 @@ import yaml
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW_DIR = REPO_ROOT / ".github/workflows"
 ACTIONS_DIR = REPO_ROOT / ".github/actions"
+PRECOMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
+
+#: libyaml's loader when PyYAML was built with it; the same safe constructors.
+SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def safe_load(text: str):
+    """`yaml.safe_load(text)` through `SAFE_LOADER`."""
+    return yaml.load(text, Loader=SAFE_LOADER)  # nosec B506 - a SafeLoader
+
+
+@functools.cache
+def _parsed(path: str, _mtime_ns: int, _size: int):
+    return safe_load(Path(path).read_text(encoding="utf-8"))
+
+
+def _load_cached(path: Path):
+    path = Path(path).resolve()
+    if not path.is_relative_to(REPO_ROOT):
+        return safe_load(path.read_text(encoding="utf-8"))
+    st = os.stat(path)
+    return copy.deepcopy(_parsed(str(path), st.st_mtime_ns, st.st_size))
+
+
+def load_workflow(name: str | Path) -> dict:
+    """A workflow parsed as GitHub reads its keys: `name` is a file name under
+    `.github/workflows/` or a path. The trigger block is under `"on"` (YAML
+    1.1 would have made the key True). A copy: the caller may change it."""
+    path = Path(name)
+    if not path.is_absolute() and path.parent == Path("."):
+        path = WORKFLOW_DIR / path
+    doc = _load_cached(path)
+    if isinstance(doc, dict) and True in doc and "on" not in doc:
+        doc = {("on" if k is True else k): v for k, v in doc.items()}
+    return doc
+
+
+def load_precommit(path: Path = PRECOMMIT_CONFIG) -> dict:
+    """`.pre-commit-config.yaml` (or another config at *path*), parsed once
+    per process. A copy: the caller may change it."""
+    return _load_cached(path)
 
 # What GitHub documents for `jobs.<id>.steps[*].shell`. Only these two are
 # modelled; any other value is refused by `step_shell_argv`, never guessed.
@@ -117,7 +171,7 @@ def run_steps(workflow_dir: Path = WORKFLOW_DIR,
                   sorted([*actions_dir.rglob("action.yml"), *actions_dir.rglob("action.yaml")])]
     for path, file in paths:
         try:
-            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc = _load_cached(path)
             if file.startswith("actions/"):
                 if not isinstance(doc, dict) or not isinstance(doc.get("runs"), dict):
                     raise TypeError("no `runs:` mapping")

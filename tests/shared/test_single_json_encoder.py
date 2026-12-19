@@ -40,6 +40,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import _lib_exitcodes as lib  # noqa: E402
 from _json_refs import ENCODE, json_counts  # noqa: E402
 from _lib_parse_tree import Timestamp  # noqa: E402
+from _pysource import parse_py_cached  # noqa: E402
 
 
 # ── the encoder ──────────────────────────────────────────────────────────
@@ -333,7 +334,7 @@ def _parsed(root: pathlib.Path, *, with_lib: bool = False):
     *with_lib* — its formatters count, its own prints do not."""
     for path in sorted(root.rglob("*.py")):
         if with_lib or path.name != LIB:
-            yield path, ast.parse(path.read_text(encoding="utf-8"))
+            yield path, parse_py_cached(path)
 
 
 def json_formatters(root: pathlib.Path = TOOLS) -> dict[str, set[str]]:

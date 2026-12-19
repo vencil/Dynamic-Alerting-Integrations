@@ -34,6 +34,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -306,7 +307,7 @@ class TestKillTestNamesAnchored:
             files = [_py_pilot.REPO_ROOT / t for t in mutation.test_file.split()]
 
             def defines(path: Path) -> bool:
-                tree = ast.parse(path.read_text(encoding="utf-8"))
+                tree = parse_py(path)
                 return any(
                     isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                     and node.name == mutation.kill_test

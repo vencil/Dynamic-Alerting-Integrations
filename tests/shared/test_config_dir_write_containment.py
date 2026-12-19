@@ -49,6 +49,7 @@ import yaml
 
 import _lib_consumer_read as cr  # noqa: E402  (#3471: the rule-source declaration)
 import _confd_population  # noqa: E402  (#3572: a hidden flag is no reader)
+from _pysource import parse_py_cached
 
 pytestmark = pytest.mark.usefixtures("da_guard_env", "da_crdecode_env")
 
@@ -72,7 +73,7 @@ def config_dir_tools(root: Path) -> list[str]:
     for p in sorted((root / TOOLS_REL).rglob("*.py")):
         if "__pycache__" in p.parts or p.name.startswith("_"):
             continue
-        tree = ast.parse(p.read_text(encoding="utf-8"))
+        tree = parse_py_cached(p)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue

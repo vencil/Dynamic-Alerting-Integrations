@@ -37,6 +37,7 @@ from pathlib import Path
 
 TOOLS_DIR = Path(__file__).parent.parent.parent / "scripts" / "tools"
 from _lib_toolcount import tool_map_scope  # noqa: E402
+from _pysource import parse_py_cached  # noqa: E402
 
 
 def collect_tools():
@@ -157,7 +158,6 @@ def test_invalid_args_exits_nonzero(tool_path):
 
 def test_lib_exitcodes_constants_are_canonical():
     """SSOT constants must be 0/1/2 (Go da-guard/da-parser mirror)."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec  # noqa: E402
     assert (ec.EXIT_OK, ec.EXIT_VIOLATION, ec.EXIT_CALLER_ERROR) == (0, 1, 2)
 
@@ -275,7 +275,6 @@ def test_interactive_is_the_interpreters_own_test(monkeypatch, interactive, insp
                                                   ps1, tty, expected):
     """#3237: `_interactive()` answers "does a prompt follow the script" the way
     CPython decides it, PYTHONINSPECT (flags.inspect alone) included."""
-    sys.path.insert(0, str(TOOLS_DIR))
     import _lib_exitcodes as ec
     real = sys.flags
 
@@ -355,7 +354,6 @@ def test_no_tool_moves_the_crash_or_caller_error_code():
     — the inversion #3393 removed. Read as the AST's calls, not as text:
     the setters' names also appear in comments and in the lints' save /
     restore (which call them with the saved value, and are allowed)."""
-    import ast
     allowed = {TOOLS_DIR / "_lib_exitcodes.py",
                # save / restore around an in-process tool run
                TOOLS_DIR / "lint" / "check_cli_contract.py",
@@ -371,7 +369,7 @@ def test_no_tool_moves_the_crash_or_caller_error_code():
         if path in allowed:
             continue
         scanned += 1
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py_cached(path)
         offenders += [f"{path.relative_to(scripts)}:{line} {name}"
                       for line, name in _setter_calls(tree)]
     assert scanned > 100, scanned  # the walk reached the tools
@@ -499,7 +497,6 @@ class TestCrashExitInProcess:
 
     @staticmethod
     def _ec(monkeypatch):
-        sys.path.insert(0, str(TOOLS_DIR))
         import _lib_exitcodes as ec  # noqa: E402
         # idempotent reset (not save-then-restore): every test starts from 2
         monkeypatch.setattr(ec, "_crash_exit_code", ec.EXIT_CALLER_ERROR)

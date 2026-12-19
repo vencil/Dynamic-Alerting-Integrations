@@ -354,9 +354,12 @@ import _init_plan  # noqa: E402
 import _init_precommit  # noqa: E402
 import _init_summary  # noqa: E402
 from test_init_project import CI_DEPLOY_COMBINATIONS  # noqa: E402
-from _platform_fs import symlink_or_skip  # noqa: E402
+from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
 sys.path.insert(0, str(_TESTS_DIR))
 from _tree import repo_files  # noqa: E402
+from _pysource import parse_py  # noqa: E402
+import _helm as _helm_cli  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 
 # ============================================================
@@ -2757,7 +2760,7 @@ def _da_tools_subcommands() -> dict[str, set[str]]:
         if not hits:
             continue
         flags: set[str] = set()
-        for n in ast.walk(ast.parse(hits[0].read_text(encoding="utf-8"))):
+        for n in ast.walk(parse_py(hits[0])):
             # #3693: `_lib_input.add_input(parser, "--old-dir", ...)` declares
             # the flag too (its first argument is the parser, not a literal).
             if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
@@ -2816,7 +2819,7 @@ def _da_tools_positionals() -> dict[str, tuple[str, ...]]:
         if not hits:
             continue
         names: list[str] = []
-        for n in ast.walk(ast.parse(hits[0].read_text(encoding="utf-8"))):
+        for n in ast.walk(parse_py(hits[0])):
             if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                     and n.func.attr == "add_argument" and n.args):
                 first = n.args[0]
@@ -3331,9 +3334,7 @@ def test_github_permissions_grant_what_the_steps_actually_need(
     asks for the scope to be re-derived rather than silently blessing a
     write scope nothing uses.
     """
-    workflow = yaml.safe_load(
-        (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8")
-    )
+    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
     steps = [s for job in workflow["jobs"].values() for s in (job.get("steps") or [])]
     commenters = [s for s in steps if "sticky-pull-request-comment" in str(s.get("uses", ""))]
     assert commenters, (
@@ -4716,7 +4717,7 @@ def test_generate_stage_body_is_pinned_on_both_legs(generated, ci, deploy) -> No
     root = generated[(ci, deploy)]
 
     if ci in ("github", "both"):
-        wf = yaml.safe_load((root / _GH_WORKFLOW).read_text(encoding="utf-8"))
+        wf = load_workflow(root / _GH_WORKFLOW)
         got: list[str] = []
         for step in wf["jobs"]["generate"]["steps"]:
             if "run" in step:
@@ -5564,7 +5565,7 @@ _SHELL_TOOLS = ("git", "bash", "tar")
 
 def _extract_step(root: Path, step_name: str) -> tuple[dict, dict, dict]:
     """Return (the named step, the workflow-level env, the job-level env)."""
-    wf = yaml.safe_load((root / _GH_WORKFLOW).read_text(encoding="utf-8"))
+    wf = load_workflow(root / _GH_WORKFLOW)
     job = wf["jobs"]["generate"]
     steps = job["steps"]
     for step in steps:
@@ -5724,14 +5725,7 @@ def _tenant_yaml(cpu: str, tenant: str = "db-a") -> str:
 
 def _symlinks_usable(tmp: Path) -> bool:
     """Can this host create a symlink at all? (Windows without privilege: no.)"""
-    probe = tmp / "_symlink_probe"
-    probe.mkdir(parents=True, exist_ok=True)
-    (probe / "target").write_text("x\n", encoding="utf-8", newline="\n")
-    try:
-        symlink_or_skip("target", probe / "link")
-    except (OSError, NotImplementedError):
-        return False
-    return (probe / "link").is_symlink()
+    return can_symlink()   # _platform_fs's probe: tried once, cached
 
 
 def _synthetic_repo(root: Path, *, base_has_config: bool,
@@ -6183,7 +6177,7 @@ def test_apply_stage_body_is_pinned_on_both_legs(generated, ci, deploy) -> None:
     root = generated[(ci, deploy)]
 
     if ci in ("github", "both"):
-        wf = yaml.safe_load((root / _GH_WORKFLOW).read_text(encoding="utf-8"))
+        wf = load_workflow(root / _GH_WORKFLOW)
         got: list[str] = []
         for step in wf["jobs"]["apply"]["steps"]:
             if "run" in step:
@@ -6266,7 +6260,7 @@ def test_declared_variable_values_match_their_source(tmp_path, ci, deploy) -> No
 
     checked = 0
     if ci in ("github", "both"):
-        wf = yaml.safe_load((root / _GH_WORKFLOW).read_text(encoding="utf-8"))
+        wf = load_workflow(root / _GH_WORKFLOW)
         env = wf.get("env") or {}
         assert env.get("CONFIG_DIR") == config_dir, (
             f"GitHub leg declares CONFIG_DIR={env.get('CONFIG_DIR')!r} but "
@@ -6992,10 +6986,9 @@ def test_the_helm_apply_inputs_render_a_chart_that_mounts_the_shards(
     names = yaml.safe_load((out / "values.yaml").read_text(encoding="utf-8"))[
         "thresholdConfig"]["configMaps"]
     assert names, "the split listed no shard"
-    rendered = subprocess.run(
-        [_HELM, "template", "threshold-exporter", str(_CHART_DIR), "-n", "monitoring",
-         "-f", str(root / _HELM_VALUES), "-f", str(out / "values.yaml")],
-        capture_output=True, text=True, encoding="utf-8", timeout=120)
+    rendered = _helm_cli.render(
+        _CHART_DIR, "-n", "monitoring", "-f", str(root / _HELM_VALUES),
+        "-f", str(out / "values.yaml"), release="threshold-exporter")
     assert rendered.returncode == 0, rendered.stderr
     docs = [d for d in yaml.safe_load_all(rendered.stdout) if isinstance(d, dict)]
     assert not [d for d in docs if d.get("kind") == "ConfigMap"
@@ -7193,8 +7186,7 @@ def test_the_github_filter_matches_the_real_files_under_a_subdirectory(
     this tool's own remedy.
     """
     target = generated_subdir[(ci, deploy)]
-    workflow = yaml.safe_load(
-        (target / _GH_WORKFLOW).read_text(encoding="utf-8"))
+    workflow = load_workflow(target / _GH_WORKFLOW)
     filters = _gh_trigger_paths(workflow)
     assert filters, "the generated workflow declares no `paths:` filter"
     real = _watchable(_real_repo_paths(target))
@@ -7480,7 +7472,7 @@ def test_a_spaced_offset_stays_one_value_in_every_yaml_face(
     "fix" does not add quotes that end up inside the matched value.
     """
     target = generated_spaced[deploy]
-    workflow = yaml.safe_load((target / _GH_WORKFLOW).read_text(encoding="utf-8"))
+    workflow = load_workflow(target / _GH_WORKFLOW)
     pipeline = yaml.safe_load((target / _GL_PIPELINE).read_text(encoding="utf-8"))
     values = (
         _gh_trigger_paths(workflow)
@@ -7730,7 +7722,7 @@ def test_the_cli_spells_the_da_tools_image_exactly_once() -> None:
     # The tool is init_project.py plus its `_init_*` siblings.
     consts = [(f.name, n) for f in (_INIT_PROJECT,
                                     *sorted(_INIT_PROJECT.parent.glob("_init_*.py")))
-              for n in ast.walk(ast.parse(f.read_text(encoding="utf-8")))
+              for n in ast.walk(parse_py(f))
               if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     frozen = [f"{f}:{n.lineno}" for f, n in consts
               if n.value == _init_pins.DA_TOOLS_IMAGE]
@@ -8379,9 +8371,7 @@ def test_the_delivered_action_pins_track_the_platforms_own(
     generated, ci, deploy,
 ) -> None:
     """`da-tools init`'s workflow does not ship a major we abandoned."""
-    workflow = yaml.safe_load(
-        (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8")
-    )
+    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
     _assert_pins_track_the_platform(
         _uses_refs(workflow), f"da-tools init --ci {ci} --deploy {deploy}",
     )
@@ -8583,9 +8573,7 @@ def test_the_blast_radius_comment_is_refreshed_on_every_path(
     generated, ci, deploy,
 ) -> None:
     """`da-tools init`'s artifact never leaves a stale report standing."""
-    workflow = yaml.safe_load(
-        (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8")
-    )
+    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
     _assert_comment_survives_failure(
         workflow, f"CLI artifact (--ci {ci} --deploy {deploy})",
     )
@@ -8734,9 +8722,7 @@ def _assert_step_caps_fit_under_the_job_cap(workflow: dict, label: str) -> None:
 def test_step_timeouts_leave_room_under_the_job_timeout(
     generated, ci, deploy,
 ) -> None:
-    workflow = yaml.safe_load(
-        (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8")
-    )
+    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
     _assert_step_caps_fit_under_the_job_cap(
         workflow, f"CLI artifact (--ci {ci} --deploy {deploy})",
     )
@@ -8754,9 +8740,7 @@ def test_every_generated_job_is_bounded_and_serialised(
     generated, ci, deploy,
 ) -> None:
     """Timeouts and concurrency, with the apply job's semantics inverted."""
-    workflow = yaml.safe_load(
-        (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8")
-    )
+    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
     _assert_jobs_are_bounded_and_serialised(
         workflow, f"CLI artifact (--ci {ci} --deploy {deploy})",
     )
@@ -8865,8 +8849,7 @@ def test_github_helm_apply_installs_the_pinned_helm_before_using_it(
     literal here: the two platforms deploy with one helm, and that is the
     property, whatever version it is.
     """
-    workflow = yaml.safe_load(
-        (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8"))
+    workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
     steps = workflow["jobs"]["apply"]["steps"]
     setup = [i for i, s in enumerate(steps)
              if str(s.get("uses", "")).split("@")[0] == "azure/setup-helm"]
@@ -9062,8 +9045,7 @@ def test_every_deploy_job_waits_for_validation_wherever_it_runs(
     label = f"--ci {ci} --deploy {deploy}"
     legs = []
     if (ci, deploy) in GH_COMBOS:
-        workflow = yaml.safe_load(
-            (generated[(ci, deploy)] / _GH_WORKFLOW).read_text(encoding="utf-8"))
+        workflow = load_workflow(generated[(ci, deploy)] / _GH_WORKFLOW)
         deploy_jobs = {n for n, j in workflow["jobs"].items() if j.get("environment")}
         legs.append(("github", deploy_jobs, _gh_gate_contexts(workflow, label)))
     if (ci, deploy) in GL_COMBOS:

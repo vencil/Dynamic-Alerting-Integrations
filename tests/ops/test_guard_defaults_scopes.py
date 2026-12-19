@@ -20,7 +20,6 @@ import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
-import yaml
 
 from _platform_fs import symlink_or_skip
 from _tree import repo_files
@@ -29,6 +28,7 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "scripts" / "ops"))
 
 import guard_defaults_scopes as mod  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 _WORKFLOW = _REPO / ".github" / "workflows" / "guard-defaults-impact.yml"
 
@@ -238,7 +238,7 @@ class TestWorkflowContract:
 
     @staticmethod
     def _wf() -> dict:
-        return yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+        return load_workflow(_WORKFLOW)
 
     @staticmethod
     def _steps() -> list[dict]:
@@ -307,7 +307,7 @@ class TestWorkflowContract:
         那句是錯的）——留下這條斷言避免再犯。
         """
         wf = self._wf()
-        paths = wf[True]["pull_request"]["paths"]
+        paths = wf["on"]["pull_request"]["paths"]
         non_defaults = [p for p in paths if "_defaults.yaml" not in p]
         assert non_defaults, (
             "觸發面只剩 _defaults.yaml 的話本斷言就沒有守護對象了；"
@@ -438,7 +438,7 @@ class TestTriggerCoversEveryRootPlatformFile:
 
     @staticmethod
     def _paths() -> list[str]:
-        paths = TestWorkflowContract._wf()[True]["pull_request"]["paths"]
+        paths = TestWorkflowContract._wf()["on"]["pull_request"]["paths"]
         assert paths, "workflow 沒有 paths: ——下面每條斷言都會空虛"
         return paths
 
@@ -512,7 +512,7 @@ def _topic_paths() -> list[str]:
     depth. The rest of the list is the tool's own code, generated from what
     the job reads (#3756, owner ruling 2026-11-28; see
     TestTheSubjectIsDeclaredAndTheCodeMeasured)."""
-    paths = TestWorkflowContract._wf()[True]["pull_request"]["paths"]
+    paths = TestWorkflowContract._wf()["on"]["pull_request"]["paths"]
     topic = [p for p in paths if p.startswith("**/_")]
     assert topic, "no `**/_…` entry in paths: the comparison below would be empty"
     return topic
@@ -531,7 +531,7 @@ class TestTopicSetOverTheWholeTree:
                                   *_scope_pathspecs()).split("\0") if f}
         assert listed, "the pathspec lists no tracked file: nothing was compared"
         topic = _topic_paths()
-        paths = TestWorkflowContract._wf()[True]["pull_request"]["paths"]
+        paths = TestWorkflowContract._wf()["on"]["pull_request"]["paths"]
         triggered = {f for f in tracked if _gh_paths_trigger(topic, f)}
         assert listed - triggered == set(), (
             "listed by the scope step but not triggered by the topic entries")
@@ -640,7 +640,7 @@ class TestScopeListingPlacesPlatformFiles:
 
         觸發了卻列不出來 = 驗錯樹；列得出來卻不觸發 = 根本不跑。
         """
-        paths = TestWorkflowContract._wf()[True]["pull_request"]["paths"]
+        paths = TestWorkflowContract._wf()["on"]["pull_request"]["paths"]
         listed = bool(self._listing(tmp_path, changed))
         assert listed is _gh_paths_trigger(paths, changed)
 

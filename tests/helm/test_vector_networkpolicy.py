@@ -23,7 +23,6 @@ WHAT IS CHECKED (rendered with `helm template`):
 """
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
@@ -33,7 +32,7 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM  # noqa: E402
+import _helm  # noqa: E402
 
 _CHART = str(_REPO / "helm" / "vector")
 _PROJ = ["--set", "logProjection.enabled=true",
@@ -41,12 +40,11 @@ _PROJ = ["--set", "logProjection.enabled=true",
          "--set", "logProjection.confd.namespace=monitoring",
          "--set", "logProjection.generator.image.tag=v9.9.9"]
 
-pytestmark = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 
 def _render(*args: str) -> list[dict]:
-    out = subprocess.run(["helm", "template", "t", _CHART, "-n", "x", *args],
-                         check=True, capture_output=True, text=True, encoding="utf-8", timeout=120).stdout
+    out = _helm.render(_CHART, "-n", "x", *args, check=True).stdout
     return [d for d in yaml.safe_load_all(out) if d]
 
 

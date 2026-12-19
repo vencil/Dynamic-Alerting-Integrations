@@ -47,6 +47,7 @@ import pytest
 import yaml
 
 from _pysource import parse_py
+from _workflow_steps import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
 _GLOB_SPEC = importlib.util.spec_from_file_location(
@@ -65,9 +66,10 @@ import workflow_path_filter as _WPF  # noqa: E402  (scripts/ops, appended above)
 
 @lru_cache(maxsize=None)
 def _load_workflow(path: Path) -> dict:
-    """Parse a workflow once. `ci.yml` is long and the importers of this
-    helper (tests/_ci_lint_wiring.py and others) want it per job."""
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
+    """A workflow through the shared loader (`_workflow_steps.load_workflow`:
+    parsed once per process, a copy per call). Kept under this name for its
+    importers (tests/_ci_lint_wiring.py and others)."""
+    return load_workflow(path)
 
 
 _MIN_TRACKED = 1000

@@ -23,13 +23,13 @@ STORE = REPO / "helm" / "victorialogs"
 GATEWAY = REPO / "helm" / "federation-gateway"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import render_base_file  # noqa: E402
+import _helm as _helm_cli  # noqa: E402
 BASELINE = render_base_file("victorialogs")
 pytestmark = pytest.mark.needs_helm
 
 
 def _helm(chart: Path, *args: str, ns: str = "monitoring") -> subprocess.CompletedProcess:
-    return subprocess.run(["helm", "template", "t", str(chart), "-n", ns, *args],
-                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    return _helm_cli.render(chart, "-n", ns, *args)
 
 
 def _one_consumer(frm: str) -> list[str]:

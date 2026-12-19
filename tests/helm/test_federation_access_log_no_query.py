@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _CHART = "helm/federation-gateway"
 _ENVOY_FILE = "helm/federation-gateway/files/envoy.yaml"
@@ -41,7 +42,7 @@ def test_envoy_source_never_logs_the_full_path(repo_root: Path):
 
 # ── render layer (helm-gated) ────────────────────────────────────────────────
 def _render(repo_root: Path, sets: dict[str, str]) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(repo_root / _CHART)]
+    cmd = _helm.argv(repo_root / _CHART)
     for k, v in sets.items():
         cmd += ["--set", f"{k}={v}"]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)

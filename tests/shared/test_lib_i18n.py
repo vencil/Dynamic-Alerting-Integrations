@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 import _lib_i18n as li
+from _pysource import parse_py
 
 TOOLS = Path(__file__).resolve().parents[2] / "scripts" / "tools"
 
@@ -60,7 +61,7 @@ def _table_node(tree: ast.Module, name: str) -> ast.Dict:
 @pytest.mark.parametrize("rel", sorted(TABLES))
 def test_the_table_is_key_major_with_both_languages(rel):
     name, _ = TABLES[rel]
-    table = _table_node(ast.parse((TOOLS / rel).read_text(encoding="utf-8")), name)
+    table = _table_node(parse_py(TOOLS / rel), name)
     for key, entry in zip(table.keys, table.values):
         k = ast.literal_eval(key)
         assert isinstance(entry, ast.Dict), f"{rel} {name}[{k!r}]: 不是 {{'zh': ..., 'en': ...}}"
@@ -71,7 +72,7 @@ def test_the_table_is_key_major_with_both_languages(rel):
 @pytest.mark.parametrize("rel", sorted(r for r, (_, fn) in TABLES.items() if fn))
 def test_every_literal_id_asked_for_is_in_the_table(rel):
     name, fn = TABLES[rel]
-    tree = ast.parse((TOOLS / rel).read_text(encoding="utf-8"))
+    tree = parse_py(TOOLS / rel)
     have = {ast.literal_eval(k) for k in _table_node(tree, name).keys}
     asked = {n.args[0].value for n in ast.walk(tree)
              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == fn

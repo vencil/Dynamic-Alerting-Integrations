@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+import _helm
 
 _CHART = "helm/federation-gateway"
 _LUA = "helm/federation-gateway/files/inflight_limit.lua"
@@ -56,7 +57,7 @@ def test_the_lua_reads_the_direct_response_marker(repo_root: Path):
 # ── render layer (helm-gated) ────────────────────────────────────────────────
 def _render(repo_root: Path, sets: dict[str, str] | None = None,
             set_strings: dict[str, str] | None = None) -> subprocess.CompletedProcess:
-    cmd = ["helm", "template", "t", str(repo_root / _CHART)]
+    cmd = _helm.argv(repo_root / _CHART)
     for k, v in (sets or {}).items():
         cmd += ["--set", f"{k}={v}"]
     for k, v in (set_strings or {}).items():

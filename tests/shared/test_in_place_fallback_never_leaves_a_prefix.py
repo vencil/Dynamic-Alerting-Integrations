@@ -141,7 +141,6 @@ def test_the_preflight_writes_through_its_descriptor_not_the_name(tmp_path, monk
     write the directory swap it for a symlink in between. The pre-check
     writes through the descriptor mkstemp returned; writing by name here is
     a failure of this test, not a write."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
 
     def by_name(*_a, **_k):
@@ -174,7 +173,6 @@ def test_a_file_created_by_someone_else_meanwhile_is_never_touched(tmp_path, mon
     """CodeRabbit on #4324: "no file" is true only when it was looked at. A
     file another process creates before the write must be neither written
     nor removed: the create is exclusive, so it fails, naming the target."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
     from _lib_output import OutputWriteError
 
@@ -193,7 +191,6 @@ def test_the_preflight_runs_beside_the_file_the_write_reaches(tmp_path, monkeypa
     target's directory — perhaps another filesystem than the link's. The
     pre-check must measure that one: beside the link it refuses a write that
     fits (the link's filesystem full) and passes one that does not."""
-    sys.path.insert(0, str(TOOLS))
     import tempfile
     import _lib_atomic_write as law
 
@@ -218,7 +215,6 @@ def test_a_failed_create_never_acts_on_the_name(tmp_path, monkeypatch):
     another process can put its own file there. After a failed write the
     file this call created is emptied through its descriptor; whatever now
     stands at the name is not touched."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
     from _lib_output import OutputWriteError
 
@@ -255,7 +251,6 @@ def test_a_failed_rewrite_puts_the_old_bytes_back_only_into_its_own_file(tmp_pat
     old bytes go back through the descriptor the write used. A file someone
     renamed over the name meanwhile keeps its own bytes; the file that was
     written — still reachable by its other hard link — gets the old ones."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
     from _lib_output import OutputWriteError
 
@@ -292,7 +287,6 @@ def test_a_failure_that_is_not_an_os_error_still_puts_the_old_bytes_back(tmp_pat
     """Blind review on #4324: text the encoding cannot take fails after the
     truncate with a UnicodeEncodeError — not an OSError. The old bytes go
     back all the same, and the error is not swallowed."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
 
     target = tmp_path / "artifact.yaml"
@@ -309,7 +303,6 @@ def test_old_bytes_of_another_file_at_the_same_inode_are_not_put_back(tmp_path, 
     filesystems, so (st_dev, st_ino) alone does not say the file opened is
     the one read. Here the file read is changed in between — same inode,
     other content: what was read is not written back into it."""
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
     from _lib_output import OutputWriteError
 
@@ -338,7 +331,6 @@ def test_old_bytes_of_another_file_at_the_same_inode_are_not_put_back(tmp_path, 
 
 
 def _law():
-    sys.path.insert(0, str(TOOLS))
     import _lib_atomic_write as law
     return law
 

@@ -19,6 +19,7 @@ import pytest
 import policy_opa_bridge as pob  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
+from _tree import write_tree
 
 
 def _whole_day(value):
@@ -67,14 +68,6 @@ class TestPolicyResult:
 # 只讀根目錄租戶檔、平面檔以檔名當租戶、不存在的目錄回 {}）。現在 `tenants` 來自
 # `da-guard effective`、`served` 來自 `da-guard served-values`；平面檔不是租戶（WARN），
 # 子目錄的租戶在，值寫在哪一層都一樣（tests/shared/test_served_values_policy_readers_matrix.py）。
-def _write_tree(root, files):
-    for rel, body in files.items():
-        f = root / rel
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(body, encoding="utf-8")
-    return root
-
-
 def _without_builtin(per_tenant):
     """Each tenant's map minus the built-in layer's keys (#3832): the
     platform's default-armed thresholds, in every tenant's effective config
@@ -87,7 +80,7 @@ def _without_builtin(per_tenant):
 @pytest.mark.usefixtures("da_guard_env")
 class TestLoadTenantInputs:
     def test_tenants_are_written_plus_inherited_and_served_is_the_metrics_numbers(self, tmp_path):
-        d = _write_tree(tmp_path, {
+        d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 50\n",
             "tenant-a.yaml": "tenants:\n  tenant-a:\n    mysql_cpu: '500'\n    _silent_mode: disable\n",
             "team/tenant-b.yaml": "tenants:\n  tenant-b: {}\n",
@@ -107,7 +100,7 @@ class TestLoadTenantInputs:
                                       "mysql_threads_running": _whole_day(50.0)}
 
     def test_flat_file_is_not_a_tenant(self, tmp_path, capsys):
-        d = _write_tree(tmp_path, {
+        d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
             "flat-a.yaml": "mysql_connections: '70'\n",
         })
@@ -891,7 +884,7 @@ class _RawServer:
 class TestOpaNotEvaluatedIsCallerError:
     @pytest.fixture
     def tree(self, tmp_path):
-        return str(_write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
+        return str(write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
 
     def _run(self, monkeypatch, capsys, argv):
         monkeypatch.setattr(pob, "detect_cli_lang", lambda: "en")
@@ -1184,7 +1177,7 @@ class TestRealOpa:
                              ids=["violates", "clean"])
     def test_binary_default_package(self, monkeypatch, capsys, tmp_path, real_opa,
                                     rego_file, files, rc_want):
-        tree = str(_write_tree(tmp_path / "conf.d", files))
+        tree = str(write_tree(tmp_path / "conf.d", files))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-binary", real_opa,
             "--policy-path", str(rego_file / "thr.rego"), "--ci"])
@@ -1196,14 +1189,14 @@ class TestRealOpa:
                              ids=["violates", "clean"])
     @pytest.mark.parametrize("package", ["dynamic_alerting.policy", "dynamic_alerting/policy"])
     def test_rest(self, monkeypatch, capsys, tmp_path, opa_server, files, rc_want, package):
-        tree = str(_write_tree(tmp_path / "conf.d", files))
+        tree = str(write_tree(tmp_path / "conf.d", files))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-url", opa_server,
             "--policy-package", package, "--ci"])
         assert rc == rc_want, (out, err)
 
     def test_binary_undefined_package(self, monkeypatch, capsys, tmp_path, real_opa, rego_file):
-        tree = str(_write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
+        tree = str(write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-binary", real_opa,
             "--policy-path", str(rego_file / "thr.rego"),
@@ -1211,14 +1204,14 @@ class TestRealOpa:
         assert rc == EXIT_CALLER_ERROR and "undefined" in err, (out, err)
 
     def test_rest_undefined_package(self, monkeypatch, capsys, tmp_path, opa_server):
-        tree = str(_write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
+        tree = str(write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-url", opa_server,
             "--policy-package", "no.such.pkg", "--ci"])
         assert rc == EXIT_CALLER_ERROR and "undefined" in err, (out, err)
 
     def test_binary_broken_rego(self, monkeypatch, capsys, tmp_path, real_opa, rego_file):
-        tree = str(_write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
+        tree = str(write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-binary", real_opa,
             "--policy-path", str(rego_file / "broken.rego"), "--ci"])
@@ -1228,7 +1221,7 @@ class TestRealOpa:
                                                rego_file):
         """`violations contains msg if {...}` evaluates fine in OPA, but its
         items are strings: rc 2 naming the shape, not a pass (#2724)."""
-        tree = str(_write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
+        tree = str(write_tree(tmp_path / "conf.d", _TENANT_VIOLATES))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-binary", real_opa,
             "--policy-path", str(rego_file / "strings.rego"), "--ci"])
@@ -1246,7 +1239,7 @@ class TestRealOpa:
             "  input.defaults.defaults.mysql_connections == 80\n"
             '  v := {"msg": "seen", "severity": "error", "tenant": "-", "field": "d"}\n}\n',
             encoding="utf-8")
-        tree = str(_write_tree(tmp_path / "conf.d", _TENANT_CLEAN))
+        tree = str(write_tree(tmp_path / "conf.d", _TENANT_CLEAN))
         rc, out, err = self._run(monkeypatch, capsys, [
             "--config-dir", tree, "--opa-binary", real_opa,
             "--policy-path", str(d / "d.rego"), "--ci"])
@@ -1285,7 +1278,7 @@ class TestServedWholeDay:
     def test_the_same_tree_gives_the_same_input_at_any_hour(self, tmp_path, capsys):
         # #4025: inside the disabled window the key was gone from
         # input.served, outside it was a number — one tree, two inputs.
-        conf_d = _write_tree(tmp_path, _SCHEDULED)
+        conf_d = write_tree(tmp_path, _SCHEDULED)
         docs = []
         for at in _AT_HOURS:
             rc, out, err = _dry_run(conf_d, capsys, "--at", at)
@@ -1306,7 +1299,7 @@ class TestServedWholeDay:
         # the day is not in it; nor is a `_` key; a retired spelling is keyed
         # by its current one, as `served` is; a disable time-boxed by an
         # `expires:` not yet passed is in it (judged at --at, as `served` is).
-        conf_d = _write_tree(tmp_path, {
+        conf_d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n  redis_memory: 70\n",
             "ta.yaml": ("tenants:\n  ta:\n    mysql_cpu: disable\n    _namespaces: [\"a\"]\n"
                         "    mysql_connection_usage_percent:\n      default: disable\n      overrides:\n"
@@ -1329,7 +1322,7 @@ class TestServedWholeDay:
         # #4108 review: a retired spelling the tenant shadows by also writing
         # the current one is unserved as written; keyed canonically it would
         # sit in `unserved` and `served` at once. Served wins.
-        conf_d = _write_tree(tmp_path, {
+        conf_d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_threads_running: 50\n",
             "ta.yaml": "tenants:\n  ta:\n    mysql_cpu: disable\n    mysql_threads_running: \"40\"\n",
         })
@@ -1342,7 +1335,7 @@ class TestServedWholeDay:
     def test_two_spellings_of_one_unserved_key_keep_the_current_one(self, tmp_path, capsys):
         # #4108: both spellings unserved (no root default: no row), keyed by
         # one canonical key — the value written under the current spelling.
-        conf_d = _write_tree(tmp_path, {
+        conf_d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
             "ta.yaml": "tenants:\n  ta:\n    mysql_cpu: \"1\"\n    mysql_threads_running: disable\n",
         })
@@ -1352,7 +1345,7 @@ class TestServedWholeDay:
 
     def test_a_part_of_the_day_not_gathered_is_exit_2_at_any_hour(self, tmp_path, capsys):
         # #4025: rc 2 inside the window, rc 0 outside it.
-        conf_d = _write_tree(tmp_path, _UNGATHERED)
+        conf_d = write_tree(tmp_path, _UNGATHERED)
         for at in _AT_HOURS:
             with pytest.raises(SystemExit) as exc:  # exit_on_served_values_error
                 _dry_run(conf_d, capsys, "--at", at)
@@ -1362,7 +1355,7 @@ class TestServedWholeDay:
             assert "01:00-01:29 UTC" in err and "nothing is judged" in err, err
 
     def test_a_time_boxed_key_is_named_until_it_expires(self, tmp_path, capsys):
-        conf_d = _write_tree(tmp_path, {
+        conf_d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
             "ta.yaml": ("tenants:\n  ta:\n    mysql_connections:\n      default: \"60\"\n"
                         "      expires: \"2026-11-13T18:00:00Z\"\n"),
@@ -1377,7 +1370,7 @@ class TestServedWholeDay:
         assert "time-boxed" not in err, err
 
     def test_an_empty_at_is_refused(self, tmp_path, capsys):
-        conf_d = _write_tree(tmp_path, _SCHEDULED)
+        conf_d = write_tree(tmp_path, _SCHEDULED)
         rc, out, err = _dry_run(conf_d, capsys, "--at", "")
         assert rc == 2 and out == "", (out, err)
         assert "--at takes an RFC3339 instant" in err, err
@@ -1386,7 +1379,7 @@ class TestServedWholeDay:
         # #4025 review: three readings (effective, schedules, facts) must name
         # one tenant set; one short of a tenant is rc 2 naming it, never a
         # KeyError traceback.
-        conf_d = _write_tree(tmp_path, {**_SCHEDULED,
+        conf_d = write_tree(tmp_path, {**_SCHEDULED,
                                         "tb.yaml": "tenants:\n  tb: {}\n"})
         # The three are read in `_lib_tenant_values.load_whole_day` (#4073),
         # which evaluate-policy shares.
@@ -1406,7 +1399,7 @@ class TestServedWholeDay:
     def test_the_note_escapes_a_tenant_id(self, tmp_path, capsys):
         # #4025 review: the one line of this tool that printed a tenant id
         # unescaped (#1538).
-        conf_d = _write_tree(tmp_path, {
+        conf_d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
             "ta.yaml": ('tenants:\n  "t\\u001b[31mX":\n    mysql_connections:\n'
                         '      default: "60"\n      expires: "2099-01-01T00:00:00Z"\n'),

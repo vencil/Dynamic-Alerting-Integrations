@@ -25,6 +25,7 @@ import pytest
 
 
 import check_portal_asset_shipping as gate  # noqa: E402
+from _workflow_steps import load_precommit
 
 
 # ── fixture builders ────────────────────────────────────────────────
@@ -774,11 +775,8 @@ class TestLiveRepoIsClean:
         """
         import re
 
-        import yaml
 
-        cfg = yaml.safe_load(
-            (gate.REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-        )
+        cfg = load_precommit(gate.REPO_ROOT / ".pre-commit-config.yaml")
         patterns = [
             hook["files"]
             for repo in cfg["repos"]

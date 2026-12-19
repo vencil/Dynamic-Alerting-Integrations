@@ -89,6 +89,7 @@ _REPO = Path(__file__).resolve().parents[2]
 _TOOLS_DIR = _REPO / "scripts" / "tools" / "dx"
 
 import paired_trend_watch as ptw  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 DATASET = _REPO / "docs" / "internal" / "audit-reports" / "bench-paired-2026-08"
 
@@ -951,9 +952,7 @@ def test_never_writes_the_workflow_job_has_no_issue_token():
     pinning in CI.
     """
     yaml = pytest.importorskip("yaml")
-    workflow = yaml.safe_load(
-        (_REPO / ".github" / "workflows" / "bench-record.yaml").read_text(
-            encoding="utf-8"))
+    workflow = load_workflow(_REPO / ".github" / "workflows" / "bench-record.yaml")
     job = workflow["jobs"]["paired-trend-watch"]
     assert "issues" not in job["permissions"]
     assert job["permissions"] == {"contents": "read", "actions": "read"}
@@ -2057,9 +2056,7 @@ def test_the_new_job_cannot_take_the_nights_data_down_with_it():
     that conservative default.
     """
     yaml = pytest.importorskip("yaml")
-    workflow = yaml.safe_load(
-        (_REPO / ".github" / "workflows" / "bench-record.yaml").read_text(
-            encoding="utf-8"))
+    workflow = load_workflow(_REPO / ".github" / "workflows" / "bench-record.yaml")
     assert workflow["jobs"]["paired-trend-watch"]["continue-on-error"] is True
     # The window query this depends on, pinned at the real object rather than
     # at the file's text: a literal search passes on a decoy and on a line that

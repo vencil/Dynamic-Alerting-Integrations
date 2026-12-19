@@ -480,9 +480,6 @@ class TestDuplicateDeclaration:
     def test_validate_config_flags_the_same_tenant_and_files(self, tmp_path, shape):
         # One predicate (`_lib_confd.duplicate_declarations`) behind both
         # tools: the linter must fail on exactly what this tool refuses.
-        ops_dir = os.path.join(REPO_ROOT, "scripts", "tools", "ops")
-        if ops_dir not in sys.path:
-            sys.path.insert(0, ops_dir)
         import validate_config as vc
         conf_d, files = self._tree(tmp_path, shape)
         res = vc.check_tenant_uniqueness(str(conf_d))

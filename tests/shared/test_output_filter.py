@@ -22,6 +22,7 @@ import pytest
 
 from _gha_runner import legacy_commands, runner_commands  # noqa: E402  (tests/shared on sys.path)
 from _tree import repo_files  # noqa: E402
+from _pysource import parse_py
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -316,7 +317,7 @@ def test_the_unfiltered_writers_are_the_listed_ones():
         rel = path.relative_to(REPO).as_posix()
         if not rel.startswith(("scripts/", "components/")) or rel in _OWNERS:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py(path)
         if any(isinstance(n, ast.Attribute) and n.attr == "write_document_bytes"
                for n in ast.walk(tree)):
             found.add(rel)

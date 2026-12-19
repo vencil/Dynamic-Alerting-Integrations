@@ -46,8 +46,6 @@ image's config and helm/da-portal's ConfigMap in the built image's nginx
 from __future__ import annotations
 
 import re
-import shutil
-import subprocess
 import sys
 from pathlib import Path
 from typing import NamedTuple
@@ -295,16 +293,8 @@ def _nginx_texts(rendered: str) -> list[str]:
 
 def render(chart: str, extra: list[str]) -> list[str]:
     """The nginx configs in *chart*'s rendered ConfigMaps."""
-    import pytest
-    from _helm_gate import helm_required
-    helm = shutil.which("helm")
-    if not helm:
-        reason = helm_required()
-        if reason:
-            pytest.fail(f"{reason}: but `helm` is not on PATH")
-        pytest.skip("helm is not on PATH")
-    proc = subprocess.run([helm, "template", "t", str(REPO / chart), *baseline_args(REPO / chart), *extra],
-                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    import _helm
+    proc = _helm.render(REPO / chart, *baseline_args(REPO / chart), *extra)
     assert proc.returncode == 0, proc.stderr
     return _nginx_texts(proc.stdout)
 

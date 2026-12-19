@@ -70,6 +70,7 @@ TOOLS = REPO_ROOT / "scripts" / "tools"
 import _lib_io as lio  # noqa: E402
 import _lib_python as lp  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 # Pure-ASCII carrier name on purpose: the NAME axis is #1634's; only the
 # content is bad here.
@@ -532,7 +533,6 @@ def test_backtest_baseline_side_is_wrapped_too(fx, monkeypatch, capsys):
     cannot decode): rc 2, the file named (the recipe scan reads
     ``--config-dir`` first, so the bad byte sits on the baseline side here
     on purpose)."""
-    sys.path.insert(0, str(OPS))
     import backtest_threshold as bt
     monkeypatch.setattr(bt, "prometheus_available", lambda _url: True)
     monkeypatch.setattr(sys, "argv", [
@@ -646,7 +646,7 @@ def _module_reexports_lib_root(modname: str, attr: str) -> bool:
     for d in (TOOLS, OPS, LINT):
         p = d / f"{modname}.py"
         if p.is_file():
-            t = ast.parse(p.read_text(encoding="utf-8"))
+            t = parse_py(p)
             defines = any(isinstance(n, ast.FunctionDef) and n.name == attr for n in t.body)
             return (not defines) and attr in _lib_aliases(t).values()
     return False
@@ -707,7 +707,7 @@ def _tool_modules() -> list[Path]:
 
 
 def _scan(path: Path) -> _Sites:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = parse_py(path)
     v = _Sites(tree)
     v.visit(tree)
     return v
@@ -764,7 +764,7 @@ def test_every_lib_load_site_is_guarded_or_the_entry_is_wrapped(path):
             f"{rel}: every lib load site is now lexically guarded — delete its "
             "_HAND_GUARDED row so the list keeps shrinking")
         func, handler = _HAND_GUARDED[rel]
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        tree = parse_py(path)
         fdefs = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == func]
         assert fdefs, f"{rel}: hand-guard function {func} is gone"
         handlers = [h for n in ast.walk(fdefs[0]) if isinstance(n, ast.Try)
@@ -868,7 +868,6 @@ def test_onboard_rule_file_loop_still_isolates_per_file(tmp_path):
     continue` branch for a file it could not load; the entry-level rc-2
     wrapper must not make that branch unreachable. One bad rule file is one
     error line and the good file is still analysed."""
-    sys.path.insert(0, str(OPS))
     import onboard_platform as ob
     bad = tmp_path / "bad.yaml"
     bad.write_bytes(b"groups:\n  - name: \xff\n")
@@ -934,7 +933,6 @@ def test_onboard_rule_files_json_keeps_envelope_with_errors(tmp_path):
 def test_routing_lint_reports_the_bad_file_and_still_reads_the_rest(tmp_path):
     """A lint isolates per file (#1008): the unreadable file is one ERROR
     finding (rc 1) and the other control files are still collected."""
-    sys.path.insert(0, str(LINT))
     import check_routing_profiles as crp
     import _lib_parse_cache
     confd = tmp_path / "conf.d"

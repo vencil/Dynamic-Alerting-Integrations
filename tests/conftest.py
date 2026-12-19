@@ -13,124 +13,48 @@ import tempfile
 
 import pytest
 
-# ── sys.path: scripts/tools + all subdirs ────────────────────────────
+# ── sys.path: scripts/tools + all subdirs, and the da-tools entrypoint ──
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _TOOLS_DIR = os.path.join(REPO_ROOT, "scripts", "tools")
+_DA_TOOLS_DIR = os.path.join(
+    REPO_ROOT, "components", "da-tools", "app",
+)  # for test_entrypoint.py
 
-for _path in [
+#: Every directory this file puts on sys.path, in insertion order. A test
+#: module inserting one of them again is a second copy of this list
+#: (tests/lint/test_test_source_shapes.py reads it).
+SYS_PATH_DIRS = (
     _TOOLS_DIR,
     os.path.join(_TOOLS_DIR, "ops"),
     os.path.join(_TOOLS_DIR, "dx"),
     os.path.join(_TOOLS_DIR, "lint"),
-]:
+    os.path.abspath(_DA_TOOLS_DIR),
+)
+for _path in SYS_PATH_DIRS:
     if _path not in sys.path:
         sys.path.insert(0, _path)
-
-# ── sys.path: da-tools entrypoint (for test_entrypoint.py) ──────────
-_DA_TOOLS_DIR = os.path.join(
-    REPO_ROOT, "components", "da-tools", "app",
-)
-if _DA_TOOLS_DIR not in sys.path:
-    sys.path.insert(0, os.path.abspath(_DA_TOOLS_DIR))
 
 # ── Local imports (factories helper) ──────────────────────────────────
 from factories import populate_routing_dir  # noqa: E402
 from _go_build import go_build_argv  # noqa: E402  (#3425: 建置旗標的單一來源，與出貨同形)
+from _go_binaries import (  # noqa: E402
+    _SESSION_DA_GUARD_ENV,
+    provide_session_go_binaries,
+    remove_session_go_binaries,
+)
+from _crash_exit_code import (  # noqa: E402
+    REAL_CRASH_MARKER,
+    TEST_CRASH_EXIT_CODE_ENV,
+    arm_test_crash_exit_code,
+)
 
 # ── Runtime encoding gate (#2005): see tests/_encoding_gate.py ─────────
-pytest_plugins = ["_encoding_gate"]
+pytest_plugins = ["_encoding_gate", "_hypothesis_profile"]
 
-
-# ── Hypothesis: repo-wide settings profile ───────────────────────────
-#
-# Repo default: NO per-example deadline. A deadline is an OPT-IN tripwire
-# a test may add for itself (see the rule at the bottom of this block).
-#
-# Why: Hypothesis's stock 200ms per-example deadline measures the HOST'S
-# I/O SCHEDULER, not the property under test, for any example that touches
-# the filesystem — and the FIRST example of a run additionally pays warm-up
-# cost. When that first call crosses the budget but the replay does not,
-# Hypothesis raises `FlakyFailure: ... Falsified on the first call but did
-# not on a subsequent one`. That is a timing artefact, not a property
-# violation.
-#
-# The giveaway: tests/ops/test_property_based.py::TestFileSha256::
-# test_same_content_same_hash asserts "identical content produces an
-# identical hash" — a property that CANNOT be falsified — yet it failed at
-# 290.92ms against the 200ms deadline (replay: 2.11ms).
-#
-# Measured scope, stated honestly so nobody over-reads it:
-#   - Reproduces on a Windows dev host, but only UNDER LOAD. It is not
-#     reliably reproducible: a later idle sweep on the same host ran 14
-#     consecutive green runs at the stock deadline. Treat it as a
-#     load-dependent flake, NOT a fixed failure rate of the test.
-#   - A Linux container stayed green over 5 quiet runs and 3 full `-n 16`
-#     contention runs (7235 tests each) at the stock deadline, and recent
-#     CI "Python Tests" failures were traced to unrelated causes.
-# So this is a DX fix that also removes a LATENT CI risk, not a fix for an
-# active CI fire. The latent risk is real: the module is NOT in the
-# --ignore list of the job that actually runs pytest — `Python Tests —
-# run (K/3)` (ci.yml; "Python Tests" is the aggregation gate that
-# runs no tests) — and that job uses `-n auto` with `-x`, so if the timing
-# margin ever closes there, one trip reddens a required check.
-#
-# What this does NOT replace: CI's `pytest-timeout --timeout=300` is a
-# per-test HANG backstop only. It is 1500x coarser than a per-example
-# deadline and cannot catch the algorithmic regression a deadline is meant
-# to catch — it is a different guarantee, not an equivalent substitute.
-# `HealthCheck.too_slow` does still apply to tests that don't suppress it.
-#
-# THE RULE (apply per test, never per file):
-#   - touches I/O            -> no deadline (this profile's default)
-#   - pure function, and you
-#     want a perf tripwire   -> opt in with an explicit
-#                               `@settings(deadline=...)`, which OVERRIDES
-#                               this profile.
-# tests/shared/test_property_tools.py does exactly that: 79 pure-function
-# properties opt into deadline=500, while its 3 filesystem-touching ones
-# opt back out via PILOT_SETTINGS_IO — one of those was observed failing
-# at 916.75ms against that same 500ms budget.
-#
-# Escape hatch: `HYPOTHESIS_PROFILE=strict` restores the stock 200ms.
-# CAVEAT: it only affects tests with NO explicit deadline. Every property
-# in test_property_tools.py sets one, so `strict` is a no-op there —
-# don't read a green run under `strict` as "no timing problem".
-#
-# The import is guarded because several CI jobs run `pytest tests/...`
-# with only `pip install pytest [pyyaml]` and no hypothesis — e.g. ci.yml's
-# recipe-preview, promtool-goldens and vm-alert-parity steps,
-# vm-anchor-on-pin-change.yml, nightly-vm-replay.yaml, and
-# scripts/ops/federation_e2e_run.sh's venv. (Non-exhaustive: verify before
-# relying on this list.) This conftest loads for those runs too, so an
-# unguarded import would break their collection.
-#
-# The guard is deliberately narrow — it swallows ONLY "hypothesis itself
-# is absent". A broken install (hypothesis present but raising ImportError
-# from its own dependencies) propagates instead of silently leaving the
-# stock deadline in place, which would be a fail-open.
-try:
-    from hypothesis import settings as _hypothesis_settings  # noqa: E402
-except ModuleNotFoundError as _exc:  # pragma: no cover - env-dependent
-    if _exc.name != "hypothesis":
-        raise  # broken dependency, not "hypothesis not installed"
-else:
-    _hypothesis_settings.register_profile("vibe", deadline=None)
-    _hypothesis_settings.register_profile("strict", deadline=200)
-    # `or "vibe"`: an env var set-but-empty (common with `docker run -e VAR`
-    # when VAR is unset on the host) must not brick collection. An unknown
-    # name falls back with a warning rather than raising, because
-    # load_profile() raising here aborts the ENTIRE tests/ tree with a
-    # traceback pointing at conftest — and "ci"/"dev" are names a developer
-    # may already export globally for an unrelated project.
-    _profile = os.environ.get("HYPOTHESIS_PROFILE") or "vibe"
-    if _profile not in ("vibe", "strict"):
-        print(
-            f"[conftest] unknown HYPOTHESIS_PROFILE={_profile!r}; "
-            f"falling back to 'vibe' (valid: vibe, strict)",
-            file=sys.stderr,
-        )
-        _profile = "vibe"
-    _hypothesis_settings.load_profile(_profile)
+# ── Moved out of this file (#4966), behaviour unchanged ──────────────
+#   tests/_hypothesis_profile.py — the repo-wide Hypothesis profile (plugin)
+#   tests/_crash_exit_code.py    — crash code off 2 + Popen shim (#3092)
+#   tests/_go_binaries.py        — the session's Go builds, up front (#2906)
 
 
 # ── Session-scoped subprocess UTF-8 setup ────────────────────────────
@@ -692,237 +616,25 @@ def pytest_collection_modifyitems(config, items):
     items[:] = keep
 
 
-_SESSION_DA_GUARD_ENV = "VIBE_TEST_DA_GUARD_BINARY"
-_SESSION_DA_GUARD_DIR: "str | None" = None
-
-#: A session that runs no test needing a Go binary declares it with
-#: `VIBE_TEST_GO_BINARIES=skip`: nothing below is built and no `*_BINARY`
-#: variable is set (one inherited from the environment is left alone). A test
-#: that reads the session's binary then fails with the tool's "binary
-#: missing" error; a few resolve one themselves (the `da_guard_binary`
-#: fixture builds it, a tool may find one on PATH, a test may skip), so
-#: `skip` is for jobs that run none of them. The builds are up front,
-#: not lazy, on purpose: tests call these tools under short subprocess
-#: timeouts and the generator calls da-guard under RLIMIT_DATA within a
-#: judgement deadline, so a build inside the first call would fail them.
-#: Cold-cache CI pays minutes for it, so every CI step that runs pytest
-#: declares `build` or `skip` (tests/lint/test_workflow_pytest_declares_go_binaries.py;
-#: behaviour: tests/shared/test_session_go_binaries_opt_out.py).
-_GO_BINARIES_ENV = "VIBE_TEST_GO_BINARIES"
-
-
-def _session_go_binaries_skipped() -> bool:
-    value = os.environ.get(_GO_BINARIES_ENV, "")
-    if value == "" and os.environ.get("GITHUB_ACTIONS") == "true":
-        # In CI the choice is written down. The workflow lint sees the steps
-        # that run pytest themselves; a pytest started by a script it cannot
-        # see (the mutation pilot, the federation E2E driver) is caught here.
-        raise pytest.UsageError(
-            f"{_GO_BINARIES_ENV} is not set: in CI every pytest session declares "
-            "'build' or 'skip' (step, job or workflow env)")
-    if value in ("", "build"):
-        return False
-    if value == "skip":
-        return True
-    raise pytest.UsageError(
-        f"{_GO_BINARIES_ENV}={value!r}: 'build' (or unset / empty) builds the Go "
-        "binaries up front, 'skip' builds none for this session")
-
-
-def _provide_session_da_guard() -> None:
-    """ADR-036 步驟 4（#2906）：路由產生器與經它讀 conf.d 的工具（validate-config、
-    policy-engine、explain-route、notification-tester、check_routing_profiles、產生器
-    容器）都經 `da-guard parse-tree` 讀 conf.d，沒有 da-guard 就是結束碼 2。呼叫它們
-    的測試遍布各處，還有在收集期（模組層）就讀 conf.d 的，fixture 管不到——所以在
-    pytest_configure 從本 checkout 建一次，設進 `$DA_GUARD_BINARY`（子行程與 xdist
-    worker 都繼承）。沒有 go 就不設：要它的測試照樣以 da-guard 缺失失敗，不 skip。
-    要量「沒有 da-guard」的測試自己 `monkeypatch.delenv`。"""
-    global _SESSION_DA_GUARD_DIR
-    if _session_go_binaries_skipped():
-        return
-    built = os.environ.get(_SESSION_DA_GUARD_ENV, "")
-    if built and os.path.isfile(built):  # an xdist worker: the controller built it
-        os.environ["DA_GUARD_BINARY"] = built
-        return
-    import subprocess
-    go = shutil.which("go")
-    if go is None:
-        return
-    d = tempfile.mkdtemp(prefix="vibe-da-guard-")
-    out = os.path.join(d, "da-guard")
-    proc = subprocess.run(
-        go_build_argv(os.path.join(REPO_ROOT, "components", "threshold-exporter", "app"),
-                      "./cmd/da-guard", out),
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        check=False, timeout=600)
-    if proc.returncode != 0:
-        shutil.rmtree(d, ignore_errors=True)
-        return  # da_guard_binary fails with go's message where it is asked for
-    # #3178: tests that run as root drop to `nobody` (`setpriv --reuid=65534`)
-    # so a chmod-000 directory really is unreadable, and the tool they run
-    # reaches this da-guard. `mkdtemp` makes the directory 0700 and `go build`
-    # follows the umask, so `nobody` could not execute it and the child died
-    # with PermissionError before reading conf.d. Open both to read + execute
-    # for every uid — never write: in /tmp that would let another uid swap
-    # the binary the whole session executes.
-    os.chmod(d, 0o755)
-    os.chmod(out, 0o755)
-    _SESSION_DA_GUARD_DIR = d
-    os.environ[_SESSION_DA_GUARD_ENV] = out
-    os.environ["DA_GUARD_BINARY"] = out
-
-
-#: #3206（ADR-036 §12）：conf.d 以外的檔案以消費者的讀法讀——Kubernetes manifest
-#: 經 da-crdecode、Alertmanager 設定經 da-read。讀它們的工具（onboard_platform、
-#: check_retire_drift）同樣遍布各處的測試在呼叫，理由與做法同 da-guard：
-#: (binary 名, 環境變數, 給 xdist worker 的 session 變數, 模組目錄, go build 的套件)。
-#: 清單與來源取自 `_lib_consumer_read.READER_BUILD_SOURCES`（唯一一份；da-guard
-#: 由上面的 `_provide_session_da_guard` 另外處理），不在這裡另寫（#3343）。
-def _consumer_binaries() -> "tuple[tuple[str, str, str, tuple[str, ...], str], ...]":
-    from _lib_consumer_read import DA_GUARD_ENV, READER_BUILD_SOURCES
-    return tuple(
-        (name, env, "VIBE_TEST_" + env, tuple(module.split("/")), pkg)
-        for env, (module, pkg, name) in READER_BUILD_SOURCES.items()
-        if env != DA_GUARD_ENV)
-
-
-_SESSION_CONSUMER_BINARIES = _consumer_binaries()
-_SESSION_CONSUMER_DIRS: "list[str]" = []
-
-
-def _provide_session_consumer_binaries() -> None:
-    """da-crdecode 與 da-read，比照 `_provide_session_da_guard`：從本 checkout 建一次
-    （經 scripts/ops/go_build.sh，與出貨同形：產生器的判定在 RLIMIT_DATA 下也跑它們，
-    CGO_ENABLED=0 的理由見該腳本頂部）、
-    設進環境變數（子行程與 xdist worker 繼承）；沒有 go 或建不起來就不設，要它的
-    測試照樣以缺失失敗、不 skip。要量「沒有它」的測試自己 `monkeypatch.delenv`。"""
-    if _session_go_binaries_skipped():
-        return
-    import subprocess
-    go = shutil.which("go")
-    for name, env, session_env, module, pkg in _SESSION_CONSUMER_BINARIES:
-        built = os.environ.get(session_env, "")
-        if built and os.path.isfile(built):  # an xdist worker
-            os.environ[env] = built
-            continue
-        if go is None:
-            continue
-        d = tempfile.mkdtemp(prefix=f"vibe-{name}-")
-        out = os.path.join(d, name)
-        proc = subprocess.run(
-            go_build_argv(os.path.join(REPO_ROOT, *module), pkg, out),
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-            check=False, timeout=600)
-        if proc.returncode != 0:
-            shutil.rmtree(d, ignore_errors=True)
-            continue  # the session fixtures fail with go's message where asked for
-        # Same permissions reasoning as da-guard's (#3178).
-        os.chmod(d, 0o755)
-        os.chmod(out, 0o755)
-        _SESSION_CONSUMER_DIRS.append(d)
-        os.environ[session_env] = out
-        os.environ[env] = out
-
-
-def pytest_unconfigure(config):
-    if _SESSION_DA_GUARD_DIR is not None:
-        shutil.rmtree(_SESSION_DA_GUARD_DIR, ignore_errors=True)
-    for d in _SESSION_CONSUMER_DIRS:
-        shutil.rmtree(d, ignore_errors=True)
-
-
-# ── A crash is not a named rc 2 (#3092) ──────────────────────────────
-#
-# A crash ends at rc 2 (#3090), like every named caller error, so a test that
-# only checks `returncode == 2` stays green when the tool's own error handler
-# is gone and it crashes instead. For the whole run the crash code is moved
-# off 2: `_lib_exitcodes` and the da-tools entrypoint read
-# DA_TEST_CRASH_EXIT_CODE at every crash and end there (production never
-# sets it). Every child inherits it — and a child given its own `env=`
-# gets it too, through the Popen shim below, unless that env names the
-# variable itself.
-#
-# A test that pins the REAL crash code (2, or a tool's own) opts out with
-# `@pytest.mark.real_crash_exit_code`: the variable is removed from
-# os.environ for that test, and the shim then removes it from an explicit
-# `env=` as well (a module-level `dict(os.environ)` copied it at import).
-# Gate: tests/shared/test_crash_code_under_tests.py.
-TEST_CRASH_EXIT_CODE_ENV = "DA_TEST_CRASH_EXIT_CODE"  # = _lib_exitcodes' (pinned)
-TEST_CRASH_EXIT_CODE = "70"
-_REAL_CRASH_MARKER = "real_crash_exit_code"
-
-
-def _with_test_crash_exit_code(env):
-    """*env* as the child should get it — a new mapping when it changes, the
-    caller's is never touched: plus DA_TEST_CRASH_EXIT_CODE from os.environ
-    unless *env* names it; without it when the test opted out (os.environ
-    has none)."""
-    value = os.environ.get(TEST_CRASH_EXIT_CODE_ENV)
-    as_bytes = any(isinstance(k, bytes) for k in env)
-    key = TEST_CRASH_EXIT_CODE_ENV.encode() if as_bytes else TEST_CRASH_EXIT_CODE_ENV
-    if value is None:
-        if key not in env:
-            return env
-        return {k: v for k, v in env.items() if k != key}
-    if key in env:
-        return env
-    out = dict(env)
-    out[key] = value.encode() if as_bytes else value
-    return out
-
-
-# Popen(args, bufsize, executable, stdin, stdout, stderr, preexec_fn,
-# close_fds, shell, cwd, env, ...): env's position, for a positional call.
-_POPEN_ENV_INDEX = 10
-
-
-def _install_popen_env_shim():
-    """Wrap ``subprocess.Popen.__init__`` (once per process) so an explicit
-    ``env=`` carries the test crash code. ``__init__``, not the name
-    ``subprocess.Popen``: ``subprocess.run`` / ``check_output`` and a module
-    that did ``from subprocess import Popen`` all end up there."""
-    import functools
-    import subprocess
-    inner = subprocess.Popen.__init__
-    if getattr(inner, "_da_test_crash_exit_code_shim", False):
-        return
-
-    @functools.wraps(inner)
-    def __init__(self, *args, **kwargs):
-        if kwargs.get("env") is not None:
-            kwargs["env"] = _with_test_crash_exit_code(kwargs["env"])
-        elif len(args) > _POPEN_ENV_INDEX and args[_POPEN_ENV_INDEX] is not None:
-            args = (*args[:_POPEN_ENV_INDEX],
-                    _with_test_crash_exit_code(args[_POPEN_ENV_INDEX]),
-                    *args[_POPEN_ENV_INDEX + 1:])
-        return inner(self, *args, **kwargs)
-
-    __init__._da_test_crash_exit_code_shim = True
-    subprocess.Popen.__init__ = __init__
-
-
-def _arm_test_crash_exit_code():
-    # The marker itself is registered in pyproject.toml with the others.
-    os.environ[TEST_CRASH_EXIT_CODE_ENV] = TEST_CRASH_EXIT_CODE
-    _install_popen_env_shim()
-
-
 @pytest.fixture(autouse=True)
 def _real_crash_exit_code(request, monkeypatch):
     """`@pytest.mark.real_crash_exit_code`: no test crash code for this test
     (os.environ, so its children and the Popen shim see none either)."""
-    if request.node.get_closest_marker(_REAL_CRASH_MARKER) is not None:
+    if request.node.get_closest_marker(REAL_CRASH_MARKER) is not None:
         monkeypatch.delenv(TEST_CRASH_EXIT_CODE_ENV, raising=False)
 
 
+def pytest_unconfigure(config):
+    remove_session_go_binaries()
+
+
 def pytest_configure(config):
-    """Build the session's da-guard (`_provide_session_da_guard`) and the
-    other Go readers, unless `VIBE_TEST_GO_BINARIES=skip`; move the
-    crash code off 2 (`_arm_test_crash_exit_code`); make subprocess-invoked
+    """Build the session's da-guard and the other Go readers, unless
+    `VIBE_TEST_GO_BINARIES=skip` (tests/_go_binaries.py); move the crash code
+    off 2 (tests/_crash_exit_code.py); make subprocess-invoked
     tools visible to coverage, when coverage is on."""
-    _provide_session_da_guard()
-    _provide_session_consumer_binaries()
-    _arm_test_crash_exit_code()
+    provide_session_go_binaries()
+    arm_test_crash_exit_code()
     plugin = config.pluginmanager.get_plugin("_cov")
     if plugin is None or getattr(plugin, "_disabled", False):
         return

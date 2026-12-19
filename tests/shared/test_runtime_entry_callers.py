@@ -50,6 +50,7 @@ sys.path.insert(0, str(REPO_ROOT / "tests"))
 from _tree import repo_files  # noqa: E402
 
 import _lib_output  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 MANIFEST = Path(__file__).with_name("caller_path_manifest.yaml")
 ENTRY_MODULE = "_lib_output"
@@ -152,7 +153,7 @@ def callers() -> dict[str, bool]:
         rel = path.relative_to(REPO_ROOT).as_posix()
         if not rel.startswith("scripts/") or rel == f"scripts/tools/{ENTRY_MODULE}.py":
             continue
-        imported, called = reaches(ast.parse(path.read_text(encoding="utf-8"), rel), entries)
+        imported, called = reaches(parse_py(path), entries)
         if imported or called:
             found[rel] = called
     return found
@@ -168,7 +169,6 @@ def runtime_commands(manifest: dict) -> list[str]:
 def command_scripts() -> dict[str, str]:
     """da-tools command → its script, repo-relative: ``COMMAND_MAP`` gives
     the file name, the one file of that name under ``scripts/tools``."""
-    sys.path.insert(0, str(TOOLS / "lint"))
     try:
         from _lint_helpers import parse_command_map
     finally:
@@ -190,7 +190,7 @@ def imported_modules(script: str) -> frozenset[str]:
     """The repo files *script* imports by name (``import X`` / ``from X
     import …``, absolute), found the way its ``sys.path`` finds them: beside
     it first, then in ``scripts/tools``."""
-    tree = ast.parse((REPO_ROOT / script).read_text(encoding="utf-8"), script)
+    tree = parse_py(REPO_ROOT / script)
     heads: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

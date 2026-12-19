@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -102,7 +101,6 @@ def test_one_tenants_two_alerts_of_one_shape_leave_the_shared_rule_working(tmp_p
     the shape alerted. Driven end to end: the rows are what da-guard
     served-values says the exporter serves, the rules are the compiled pack."""
     import yaml
-    sys.path.insert(0, str(_REPO / "scripts" / "tools"))
     import _lib_tenant_values as tv
 
     confd = tmp_path / "conf.d"

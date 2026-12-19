@@ -35,23 +35,19 @@ from __future__ import annotations
 
 import posixpath
 import shlex
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
 from _render_baseline import baseline_args
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ One literal path string per chart (verify_diff.py text_map, #1313).
 _CHART = _REPO_ROOT / "helm/tenant-api"
 _COMPOSE = _REPO_ROOT / "try-local" / "docker-compose.yaml"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
-_REQUIRE_HELM = helm_required()  # tests/_helm_gate.py: CI or a remote session
+_needs_helm = pytest.mark.needs_helm
 
 #: Where a container is told a socket path, by role. `--socket` is a flag (Go's
 #: and argparse's spellings alike: `-socket=<path>`, `--socket <path>` — every
@@ -148,8 +144,7 @@ def _model(units: list[Unit], in_memory, side: str) -> dict[str, dict]:
 
 # ── the chart ────────────────────────────────────────────────────────────────
 def _chart_model() -> dict[str, dict]:
-    out = subprocess.run(["helm", "template", "t", str(_CHART), *baseline_args(_CHART)],
-                         capture_output=True, text=True, encoding="utf-8", timeout=120)
+    out = _helm.render(_CHART, *baseline_args(_CHART))
     assert out.returncode == 0, out.stderr
     docs = [d for d in yaml.safe_load_all(out.stdout) if d]
     configmaps = {d["metadata"]["name"]: d.get("data") or {}
@@ -228,11 +223,6 @@ def _compose_model() -> dict[str, dict]:
 
 
 # ── tests ────────────────────────────────────────────────────────────────────
-def test_helm_present_when_required() -> None:
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — the parity check below "
-            "would have skipped silently")
 
 
 @_needs_helm

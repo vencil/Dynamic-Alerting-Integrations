@@ -18,11 +18,12 @@ contract is pinned here, on the function itself.
 from __future__ import annotations
 
 import ast
+import os
 from pathlib import Path
 
 import pytest
 
-from _pysource import parse_py
+from _pysource import TOOLS_DIR, parse_py, parse_py_cached, tool_modules
 
 _BOM = b"\xef\xbb\xbf"
 _SOURCE = b"import os\nP = 'docs/index.md'\n"
@@ -80,3 +81,27 @@ def test_bytes_that_are_not_utf8_are_not_swallowed(tmp_path: Path) -> None:
     latin.write_bytes(b"P = '\xe9'\n")
     with pytest.raises(UnicodeDecodeError):
         parse_py(latin)
+
+
+def test_the_cached_parse_keeps_checkout_files_only(tmp_path: Path) -> None:
+    """A file of this checkout is parsed once; one under `tmp_path` every
+    time (a rewrite there can keep size and timestamp tick). Counterfactual:
+    caching every path makes the second `tmp_path` read return `A`."""
+    repo_file = TOOLS_DIR / "_lib_exitcodes.py"
+    assert parse_py_cached(repo_file) is parse_py_cached(repo_file)
+    src = tmp_path / "m.py"
+    src.write_text("A = 1\n", encoding="utf-8")
+    first = parse_py_cached(src)
+    stamp = os.stat(src).st_mtime_ns
+    src.write_text("B = 2\n", encoding="utf-8")
+    os.utime(src, ns=(stamp, stamp))   # same size, same tick: the hard case
+    assert ast.dump(parse_py_cached(src)) == ast.dump(parse_py(src))
+    assert parse_py_cached(src) is not first
+
+
+def test_tool_modules_is_every_python_file_under_scripts_tools() -> None:
+    """Same set as a fresh `rglob`, so a scan that switches to it reads no
+    fewer files (and never a `__pycache__` one)."""
+    fresh = sorted(p for p in TOOLS_DIR.rglob("*.py") if "__pycache__" not in p.parts)
+    assert fresh, f"no Python file under {TOOLS_DIR}"
+    assert list(tool_modules()) == fresh

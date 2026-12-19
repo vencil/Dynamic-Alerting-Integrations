@@ -41,6 +41,7 @@ import patch_config as pc
 from _go_build import go_build_argv  # #3425: 建置旗標的單一來源，與出貨同形
 import _lib_parse_cache
 from _go_refusal import assert_refused, go_refused  # noqa: E402  (#3206)
+from _tree import write_tree
 
 REPO = Path(__file__).resolve().parents[2]
 APP = REPO / "components" / "threshold-exporter" / "app"
@@ -131,13 +132,6 @@ def _multi_file() -> dict[str, str]:
     return files
 
 
-def _write_tree(root: Path, files: dict[str, str]) -> Path:
-    root.mkdir(parents=True, exist_ok=True)
-    for name, text in files.items():
-        (root / name).write_text(text, encoding="utf-8")
-    return root
-
-
 def _read_tree(root: Path) -> dict[str, str]:
     return {p.name: p.read_text(encoding="utf-8") for p in sorted(root.iterdir())}
 
@@ -201,7 +195,7 @@ def _minus(served: dict, key: str, tenants=None) -> dict:
 
 @needs_go
 def test_deprecate_rule_changes_only_the_deprecated_key(tmp_path, da_guard):
-    d = _write_tree(tmp_path / "conf.d", _multi_file())
+    d = write_tree(tmp_path / "conf.d", _multi_file())
     before = _served(d, da_guard)
     p = subprocess.run([sys.executable, str(DEPRECATE), "mysql_slave_lag",
                         "--config-dir", str(d), "--execute"],
@@ -225,7 +219,7 @@ def _patched(tmp_path: Path, files: dict[str, str], tid: str, key: str,
              value: str) -> dict[str, str]:
     """*files* as a conf.d under *tmp_path*, *tid*'s *key* patched to
     *value* by patch-config in place: every file's text after."""
-    root = _write_tree(tmp_path / "patched", files)
+    root = write_tree(tmp_path / "patched", files)
     doc = pc.patch(str(root), tid, key, value, dry_run=False)
     assert doc["written"], doc
     return {name: (root / name).read_text(encoding="utf-8") for name in files}
@@ -236,9 +230,9 @@ def _patched(tmp_path: Path, files: dict[str, str], tid: str, key: str,
 def test_patch_config_changes_only_the_patched_key(tmp_path, da_guard, da_guard_env, tid):
     files = _multi_file()
     key = "mysql_threads_running"
-    before = _served(_write_tree(tmp_path / "before", files), da_guard)
+    before = _served(write_tree(tmp_path / "before", files), da_guard)
     written = _patched(tmp_path, files, tid, key, "50")
-    after = _served(_write_tree(tmp_path / "after", written), da_guard)
+    after = _served(write_tree(tmp_path / "after", written), da_guard)
     assert _changes(_minus(before, key, {tid}),
                     _minus(after, key, {tid})) == []
     assert after[tid][0][key] == 50.0
@@ -276,7 +270,7 @@ def test_deprecate_rule_does_not_rewrite_a_file_its_scan_cannot_read(
              "t.yaml": _unreadable_tenant(bad)}
     if where == "defaults":
         files["_defaults.yaml"] += f"_metadata: {{owner: {bad}}}\n"
-    d = _write_tree(tmp_path / "conf.d", files)
+    d = write_tree(tmp_path / "conf.d", files)
     target = "t.yaml" if where == "tenant" else "_defaults.yaml"
     p = subprocess.run([sys.executable, str(DEPRECATE), "mysql_slave_lag",
                         "--config-dir", str(d), "--execute"],
@@ -303,7 +297,7 @@ def test_patch_config_refuses_a_file_its_reader_cannot_read(tmp_path, bad):
     """Run as its own process (the CLI), so that no process-global import
     in this worker can mask the refusal (a `!!value` constructor once
     registered on the global `yaml.SafeLoader`, #2335)."""
-    root = _write_tree(tmp_path / "conf.d", {"_defaults.yaml": "defaults:\n  m: 1\n",
+    root = write_tree(tmp_path / "conf.d", {"_defaults.yaml": "defaults:\n  m: 1\n",
                                              "t.yaml": _unreadable_tenant(bad)})
     before = (root / "t.yaml").read_text(encoding="utf-8")
     p = subprocess.run([sys.executable, str(Path(pc.__file__).resolve()), "--config-dir",

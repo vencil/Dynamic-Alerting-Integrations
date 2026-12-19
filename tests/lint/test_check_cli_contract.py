@@ -25,8 +25,6 @@ SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_cli_contract.py"
 
 
 def _load():
-    sys.path.insert(0, str(SCRIPT.parent))
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools"))
     spec = importlib.util.spec_from_file_location("check_cli_contract", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     assert spec.loader is not None

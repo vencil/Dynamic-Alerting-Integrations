@@ -32,13 +32,10 @@ from __future__ import annotations
 import json
 
 import yaml
-import os
 import sys
 from pathlib import Path
 
 import pytest
-
-_TOOLS = os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "tools")
 
 import _lib_consumer_read  # noqa: E402
 import check_cluster_identity as cid  # noqa: E402
@@ -613,7 +610,6 @@ def test_every_compiled_recipe_keeps_the_cluster_and_absence_says_it_does_not(tm
     compiled pack is judged here: nothing in it drops the cluster but the
     absence cores, and those carry the compiler's own tenant-wide
     declaration — rendered without it, they are the findings."""
-    sys.path.insert(0, os.path.join(_TOOLS, "dx"))
     import compile_custom_alerts as cc
 
     pack = cc.build_pack(cid.PROJECT_ROOT / "rule-packs" / "recipes" / "examples" / "conf.d")

@@ -23,6 +23,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from _pysource import parse_py
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUARDS = REPO_ROOT / "scripts" / "session-guards"
@@ -101,7 +102,7 @@ def _stdin_readers() -> list[str]:
     for path in sorted(GUARDS.glob("*.py")):
         if path.name == READER:
             continue
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        tree = parse_py(path)
         found += [f"{path.name}:{line}" for line in _readers_in(tree)]
     return found
 

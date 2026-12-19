@@ -43,6 +43,7 @@ _INIT_PROJECT = _REPO_ROOT / "scripts/tools/ops/init_project.py"
 import _init_ci_common  # noqa: E402
 import _init_generate  # noqa: E402
 import _init_pins  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 _GH_WORKFLOW = Path(".github") / "workflows" / "dynamic-alerting.yaml"
 _GL_PIPELINE = Path(".gitlab-ci.d") / "dynamic-alerting.yml"
@@ -88,7 +89,7 @@ def generated(request, tmp_path_factory) -> Path:
 
 
 def _workflow(root: Path) -> dict:
-    return yaml.safe_load((root / _GH_WORKFLOW).read_text(encoding="utf-8"))
+    return load_workflow(root / _GH_WORKFLOW)
 
 
 def _gh_step(wf: dict, job: str, name: str) -> dict:

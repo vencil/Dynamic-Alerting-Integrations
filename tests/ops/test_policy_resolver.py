@@ -28,6 +28,7 @@ import notification_tester as nt  # noqa: E402
 import explain_route as er  # noqa: E402
 from factories import make_tenant_yaml, write_yaml  # noqa: E402
 from _go_refusal import go_refused, refuses  # noqa: E402  (#3206)
+from _pysource import parse_py  # noqa: E402
 
 _OPS = Path(_TOOLS_DIR) / "ops"
 _TESTER = _OPS / "notification_tester.py"
@@ -234,7 +235,7 @@ def test_every_tool_reads_policy_through_the_one_resolver(tool):
     document，讀一次；validate-config 也自己解析一次、把結果交給產生器的
     `validate_tree`），不直接叫 `load_policy` / `load_policy_document`，也不自己
     宣告 `--policy`（一律 `add_policy_argument`）。"""
-    tree = ast.parse(tool.read_text(encoding="utf-8"))
+    tree = parse_py(tool)
     # the resolver's (and the flag's) own body is where the file is read
     tree.body = [n for n in tree.body
                  if not (isinstance(n, ast.FunctionDef)
@@ -248,7 +249,7 @@ def test_every_tool_reads_policy_through_the_one_resolver(tool):
         assert "resolve_policy" in names, tool.name
     else:
         assert "resolve_policy" in names or "resolve_policy" in {
-            f.name for f in ast.parse(tool.read_text(encoding="utf-8")).body
+            f.name for f in parse_py(tool).body
             if isinstance(f, ast.FunctionDef)}, tool.name
     assert not names & {"load_policy", "load_policy_document"}, tool.name
     own_flag = [n for n in ast.walk(tree) if isinstance(n, ast.Call)

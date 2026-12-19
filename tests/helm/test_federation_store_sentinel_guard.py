@@ -53,8 +53,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
 from _render_baseline import baseline_args
+from _pysource import parse_py
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ ONE literal path string per chart, never `/ "helm" / "..."`.
@@ -68,24 +69,13 @@ _SCRIPT = _REPO_ROOT / "scripts/tools/ops/_federation_revocation_reconciler.py"
 
 _PREFLIGHT_CONTAINER = "federation-store-preflight"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 # Set to "1" by the CI job that installs helm (ci.yml python-tests-run ``env:``).
 # When set, a missing binary is a FAILURE, not a skip — a broken setup-helm step
 # would otherwise turn every render assertion here into a green no-op (#1300).
-_REQUIRE_HELM = helm_required()  # tests/_helm_gate.py: CI or a remote session
 
 _SH = shutil.which("sh")
 _needs_sh = pytest.mark.skipif(_SH is None, reason="no POSIX sh on PATH")
-
-
-def test_helm_present_when_required() -> None:
-    """Fail-closed guard against silent disarmament."""
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — every render assertion "
-            "in this file would have skipped silently"
-        )
 
 
 def test_sh_present_on_posix() -> None:
@@ -102,7 +92,7 @@ def _values(chart: Path) -> dict:
 
 
 def _render(chart: Path, *overrides: str, namespace: str = "ns-under-test") -> list[dict]:
-    cmd = ["helm", "template", "rel", str(chart), *baseline_args(chart), "--namespace", namespace]
+    cmd = _helm.argv(chart, *baseline_args(chart), "--namespace", namespace, release="rel")
     for o in overrides:
         cmd += ["--set", o]
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=True, timeout=90)
@@ -110,7 +100,7 @@ def _render(chart: Path, *overrides: str, namespace: str = "ns-under-test") -> l
 
 
 def _render_fails(chart: Path, *overrides: str) -> str:
-    cmd = ["helm", "template", "rel", str(chart), *baseline_args(chart)]
+    cmd = _helm.argv(chart, *baseline_args(chart), release="rel")
     for o in overrides:
         cmd += ["--set", o]
     res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", timeout=90)
@@ -134,7 +124,7 @@ def _preflight_env(container: dict) -> dict[str, str]:
 
 def _python_const(name: str) -> str:
     """Read a reconciler constant by parsing, not grepping."""
-    tree = ast.parse(_SCRIPT.read_text(encoding="utf-8"))
+    tree = parse_py(_SCRIPT)
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == name for t in node.targets
@@ -245,15 +235,11 @@ def test_the_missing_query_admits_both_producers_and_the_others_do_not() -> None
     warnings mean "read it and could not use it", which needs an actual reload
     attempt the preflight never makes, so admitting the preflight there could
     only add a way to miscount."""
-    import sys
 
     # Same import shape tests/ops/test_federation_revocation_reconciler.py uses.
     # ⛔ NOT importlib.util.spec_from_file_location: the module defines frozen
     # dataclasses, and a module that is not registered in sys.modules makes
     # dataclasses' own type resolution fail with an unrelated AttributeError.
-    tools_dir = str(_REPO_ROOT / "scripts/tools/ops")
-    if tools_dir not in sys.path:
-        sys.path.insert(0, tools_dir)
     import _federation_revocation_reconciler as mod  # noqa: PLC0415
 
     missing = mod.build_missing_query(600, 60)
@@ -418,16 +404,12 @@ def test_a_consumer_names_the_yaml_11_trap_for_an_unquoted_off(chart: Path, tmp_
     file says `off` and the error says nothing about quoting."""
     vf = tmp_path / "v.yaml"
     vf.write_text("preflight:\n  mode: off\n", encoding="utf-8")
-    res = subprocess.run(
-        ["helm", "template", "rel", str(chart), *baseline_args(chart), "-f", str(vf)],
-        capture_output=True, text=True, encoding="utf-8", timeout=90)
+    res = _helm.render(chart, *baseline_args(chart), "-f", str(vf), release="rel", timeout=90)
     assert res.returncode != 0, "an unquoted `off` rendered — it is the boolean false, not the mode"
     assert "BOOLEAN" in res.stderr and "Quote it" in res.stderr, res.stderr[-400:]
     # ...and the quoted form must work, or the advice in the error is wrong.
     vf.write_text('preflight:\n  mode: "off"\n', encoding="utf-8")
-    ok = subprocess.run(
-        ["helm", "template", "rel", str(chart), *baseline_args(chart), "-f", str(vf)],
-        capture_output=True, text=True, encoding="utf-8", timeout=90)
+    ok = _helm.render(chart, *baseline_args(chart), "-f", str(vf), release="rel", timeout=90)
     assert ok.returncode == 0, ok.stderr[-400:]
 
 

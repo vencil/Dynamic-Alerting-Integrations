@@ -20,15 +20,14 @@ from pathlib import Path
 import pytest
 import yaml
 from _render_baseline import baseline_args
+import _helm
 
 _REPO = Path(__file__).resolve().parents[2]
 _needs_helm = pytest.mark.needs_helm
 
 
 def _render(chart: str, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["helm", "template", "t", str(_REPO / chart), *baseline_args(_REPO / chart), *args],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    return _helm.render(_REPO / chart, *baseline_args(_REPO / chart), *args, timeout=60)
 
 
 def _docs(out: str) -> list[dict]:

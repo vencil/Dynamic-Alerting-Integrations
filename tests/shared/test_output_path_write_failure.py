@@ -283,6 +283,7 @@ import test_json_stdout_contract as _jsc  # noqa: E402  (tests/shared on sys.pat
 from _platform_fs import DIR_WRITE_ERROR, has_posix_modes, symlink_or_skip
 from _tree import repo_files
 from _go_refusal import assert_refused  # (#3206)
+from _pysource import parse_py
 
 
 def _migration_mapping(c) -> str:
@@ -2863,7 +2864,7 @@ def _cli_modules() -> list[tuple[str, Path, ast.Module]]:
     for py in sorted(repo_files(".py")):
         if py in own or py.relative_to(REPO_ROOT).parts[0] == "tests":
             continue
-        tree = ast.parse(py.read_text(encoding="utf-8"), str(py))
+        tree = parse_py(py)
         out.append((Path(os.path.relpath(py, TOOLS_DIR)).as_posix(), py, tree))
     return out
 
@@ -3568,7 +3569,7 @@ def test_the_entry_point_list_is_complete():
     takes_flag: dict[str, ast.FunctionDef] = {}
     for py in sorted(f for f in repo_files(".py")
                      if f.parent == TOOLS_DIR and f.name.startswith("_")):
-        for fn in ast.parse(py.read_text(encoding="utf-8")).body:
+        for fn in parse_py(py).body:
             if isinstance(fn, ast.FunctionDef) and "flag" in [
                     a.arg for a in fn.args.args + fn.args.kwonlyargs]:
                 takes_flag[f"{py.stem}.{fn.name}"] = fn
@@ -4529,7 +4530,7 @@ def _writer_calls(tool: str) -> list[tuple[str, str, int, int]]:
     import _lib_output
     silent = {name.split(".")[1] for name in _lib_output.OUTPUT_ENTRY_POINTS["names_flag_only"]}
     names = _writer_names() - silent
-    module = ast.parse((TOOLS_DIR / tool).read_text(encoding="utf-8"))
+    module = parse_py(TOOLS_DIR / tool)
     parents = {child: node for node in ast.walk(module)
                for child in ast.iter_child_nodes(node)}
     calls = []

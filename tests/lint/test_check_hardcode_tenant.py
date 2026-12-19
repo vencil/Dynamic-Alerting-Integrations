@@ -31,6 +31,7 @@ import pytest
 
 
 import check_hardcode_tenant as lint  # noqa: E402
+from _workflow_steps import load_precommit
 
 
 def _scan(source: str, fake_path: str = "fake.go"):
@@ -343,11 +344,8 @@ class TestScopeParity:
     def _hook_files_regex():
         import re
 
-        import yaml
 
-        cfg = yaml.safe_load(
-            (lint.PROJECT_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-        )
+        cfg = load_precommit(lint.PROJECT_ROOT / ".pre-commit-config.yaml")
         hooks = [
             h
             for repo in cfg["repos"]

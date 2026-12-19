@@ -29,6 +29,7 @@ from _lib_tenant_values import DaGuardError, DaGuardNotFoundError  # noqa: E402
 from _go_refusal import refuses  # noqa: E402  (#3206: the shared refusal)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from _builtin_layer import without_builtin  # noqa: E402  (#3832)
+from _pysource import parse_py  # noqa: E402
 
 
 _REAL_RUN = subprocess.run
@@ -1295,7 +1296,7 @@ class TestPerTenantTimeout:
         import ast
         import inspect
         import diagnose
-        tree = ast.parse(Path(diagnose.__file__).read_text(encoding="utf-8"))
+        tree = parse_py(Path(diagnose.__file__))
         calls = sum(1 for n in ast.walk(tree) if isinstance(n, ast.Call)
                     and isinstance(n.func, ast.Name) and n.func.id == "query_prometheus")
         per_query = inspect.signature(

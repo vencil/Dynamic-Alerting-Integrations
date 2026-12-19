@@ -29,34 +29,19 @@ from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CHART = _REPO_ROOT / "helm" / "threshold-exporter"
 _SCRIPT = _CHART / "files" / "shard-owner.sh"
 _NAMES = ["threshold-config-3f9a1c2b7d", "threshold-config-8e04d6a1f2"]
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
-_REQUIRE_HELM = helm_required()
+_needs_helm = pytest.mark.needs_helm
 _SH = shutil.which("sh")
 
 
-def test_helm_present_when_required() -> None:
-    """Fail-closed guard against silent disarmament."""
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — every render assertion "
-            "in this file would have skipped silently"
-        )
-
-
 def _docs(*args: str) -> list[dict]:
-    proc = subprocess.run(
-        ["helm", "template", "t", str(_CHART), *args],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=120,
-    )
+    proc = _helm.render(_CHART, *args)
     assert proc.returncode == 0, proc.stderr
     return [d for d in yaml.safe_load_all(proc.stdout) if d]
 

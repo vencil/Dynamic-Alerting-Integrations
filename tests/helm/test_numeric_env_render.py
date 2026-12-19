@@ -36,6 +36,7 @@ _needs_helm = pytest.mark.needs_helm
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _render_baseline import baseline_args  # noqa: E402
+import _helm  # noqa: E402
 
 # values path -> env var. Every numeric key the deployment template writes as
 # an env value; a new one belongs here.
@@ -50,10 +51,7 @@ _BIG = 2097152  # >= 1e6: the size at which a float64 prints in exponent form
 
 
 def _render(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        ["helm", "template", "t", str(_REPO_ROOT / _CHART), *baseline_args(_CHART), *args],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60,
-    )
+    return _helm.render(_REPO_ROOT / _CHART, *baseline_args(_CHART), *args, timeout=60)
 
 
 def _env(stdout: str) -> dict[str, str]:

@@ -42,13 +42,13 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 import _lib_portal_bundle  # noqa: E402
 import check_codename_leak as ccl  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_codename_leak.py"
 _PORTAL = REPO_ROOT / "tools" / "portal"
@@ -1209,7 +1209,7 @@ class _HookFilter:
 
 
 def _hook_files_regex(hook_id: str) -> _HookFilter:
-    cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])
              if h.get("id") == hook_id]
     assert len(hooks) == 1, hooks

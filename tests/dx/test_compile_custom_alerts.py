@@ -40,6 +40,7 @@ import compile_custom_alerts as cc  # noqa: E402
 from _go_refusal import refuses  # noqa: E402  (#3206)
 from _platform_fs import symlink_or_skip  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402
+from _tree import write_tree
 
 # #3042: the compiler reads a tree as the exporter serves it (da-guard served-values).
 pytestmark = pytest.mark.usefixtures("da_guard_env")
@@ -49,13 +50,6 @@ _EXAMPLES = _REPO / "rule-packs" / "recipes" / "examples" / "conf.d"
 
 
 # --- helpers ---------------------------------------------------------------
-def _write_tree(root: Path, files: dict) -> None:
-    for rel, content in files.items():
-        p = root / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(content, encoding="utf-8")
-
-
 def _shapes(tree: Path):
     """(shapes, not compiled) of the tree's pack: each shape read back from its
     rules as {recipe_id, recipe, metric, severities, for}, in recipe_id order."""
@@ -101,7 +95,7 @@ def _alert_names(pack) -> list:
 # --- 2. shape dedup (O(M)) -------------------------------------------------
 def test_same_shape_multi_tenant_one_rule(tmp_path):
     inst = "{recipe: threshold, name: cpu_hot, metric: node_cpu, op: \">\", window: 5m, threshold: \"80:warning\"}"
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": f"tenants:\n  ta:\n    _custom_alerts:\n      - {inst}\n",
         "b.yaml": f"tenants:\n  tb:\n    _custom_alerts:\n      - {inst}\n",
     })
@@ -120,7 +114,7 @@ def _alert_rules(pack) -> list:
 
 def test_s7s8_component_label_and_silent_sentinel(tmp_path):
     # one page recipe + one silent recipe (different metrics → 2 shapes)
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": (
             "tenants:\n  ta:\n    _custom_alerts:\n"
             '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">", window: 5m, threshold: "80:warning", mode: page}\n'
@@ -153,7 +147,7 @@ def test_s7s8_component_label_and_silent_sentinel(tmp_path):
 
 
 def test_same_name_different_metric_two_rules(tmp_path):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: high, metric: node_cpu, op: ">", window: 5m, threshold: "80:warning"}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -166,7 +160,7 @@ def test_same_name_different_metric_two_rules(tmp_path):
 # --- 3. severity union (no forced mirror) ----------------------------------
 def test_severity_union_emits_declared_branches_only(tmp_path):
     # one tenant warning, another tenant critical, SAME shape → both branches
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: w, metric: m, op: ">", window: 5m, threshold: "10:warning"}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -182,7 +176,7 @@ def test_not_compiled_is_exactly_what_the_exporter_does_not_serve(tmp_path):
     (here: a duplicate of an earlier entry's shape+severity). A `disable`
     threshold / objective is a `disabled` entry WITH a recipe_id — it
     compiles."""
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: first, metric: m_own, op: ">", window: 5m, threshold: "10:warning"}\n'
                   '      - {recipe: threshold, name: again, metric: m_own, op: ">", window: 5m, threshold: "20:warning"}\n'
@@ -202,7 +196,7 @@ def test_not_compiled_is_exactly_what_the_exporter_does_not_serve(tmp_path):
 
 
 def test_single_severity_no_critical_mirror(tmp_path):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: w, metric: m, op: ">", window: 5m, threshold: "10:warning"}\n',
     })
@@ -215,7 +209,7 @@ def test_a_repeated_name_is_not_judged_here(tmp_path):
     # #3042: name uniqueness per tenant is tenant-api's write check. The exporter
     # serves both entries (different shapes), so both compile — a compiler that
     # dropped one would leave a served series with no rule.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: dup, metric: m1, op: ">", window: 5m, threshold: "1:warning"}\n'
                   '      - {recipe: rate, name: dup, metric: m2, op: ">", window: 5m, threshold: "1:warning"}\n',
@@ -228,7 +222,7 @@ def test_a_repeated_name_is_not_judged_here(tmp_path):
 def test_two_same_severity_same_shape_is_the_exporters_duplicate(tmp_path):
     # The second warning alert on the SAME shape is the exporter's `duplicate` (it
     # serves only the first; keeps the group_left(name) join 1:1) — not compiled.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: w1, metric: m, op: ">", window: 5m, threshold: "10:warning"}\n'
                   '      - {recipe: threshold, name: w2, metric: m, op: ">", window: 5m, threshold: "20:warning"}\n',
@@ -241,7 +235,7 @@ def test_two_same_severity_same_shape_is_the_exporters_duplicate(tmp_path):
 def test_warning_and_critical_on_one_shape_are_not_duplicates(tmp_path):
     # warning + critical of the SAME shape are two served rows, so ONE shape with
     # BOTH branches — the duplicate drop is per shape AND severity.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: threshold, name: w, metric: m, op: ">", window: 5m, threshold: "1:warning"}\n'
             '      - {recipe: threshold, name: c, metric: m, op: ">", window: 5m, threshold: "2:critical"}\n',
@@ -256,7 +250,7 @@ def test_for_divergence_produces_distinct_shapes(tmp_path):
     # DIFFERENT `for`. Pre-fix, `for` was absent from recipe_id/shape_signature
     # and build_shapes froze the FIRST-seen `for`, silently dropping the other's.
     # Now `for` is in the slug → two distinct shapes, each tenant keeps its `for`.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: fast, metric: m, op: ">", window: 5m, threshold: "1:warning", for: 1m}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -273,7 +267,7 @@ def test_for_divergence_produces_distinct_shapes(tmp_path):
 def test_same_for_still_vectorizes_one_shape(tmp_path):
     # O(M) preserved: two tenants with the SAME for + shape → still ONE rule
     # (enum-bounding `for` caps the per-base-shape fan-out at a small constant).
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: x, metric: m, op: ">", window: 5m, threshold: "1:warning", for: 5m}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -289,7 +283,7 @@ def test_f3_lossy_selector_collision_resolved(tmp_path):
     # S1: selector values differing only in a sanitise-folded char ('us-east-1' vs
     # 'us_east_1') USED to collapse to one recipe_id → cross-tenant compile abort. The
     # injective __x{hash} suffix now yields TWO distinct shapes, no collision.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: threshold, name: r, metric: m, selectors: {region: "us-east-1"}, op: ">", window: 5m, threshold: "1:warning"}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -304,7 +298,7 @@ def test_f3_separator_aliasing_collision_resolved(tmp_path):
     # S2: NON-lossy separator aliasing — {region_x:"1"} and {region:"x_1"} both flatten to
     # the slug part `s_region_x_1` with NO lossy char, yet are distinct shapes. The hash
     # is over the STRUCTURED signature (not the flat join), so they no longer collide.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: threshold, name: r, metric: m, selectors: {region_x: "1"}, op: ">", window: 5m, threshold: "1:warning"}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -318,7 +312,7 @@ def test_f3_separator_aliasing_collision_resolved(tmp_path):
 def test_f3_same_shape_still_vectorizes(tmp_path):
     # the injective suffix must NOT break vectorization: two tenants with the SAME
     # selector value still share one recipe_id → ONE rule (O(M) preserved).
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: threshold, name: r, metric: m, selectors: {region: "us-east-1"}, op: ">", window: 5m, threshold: "1:warning"}\n',
         "b.yaml": 'tenants:\n  tb:\n    _custom_alerts:\n'
@@ -333,7 +327,7 @@ def test_ratio_missing_denominator_is_rejected_and_the_rest_compiles(tmp_path):
     # F-A: a ratio recipe without denominator_metric used to raise an uncaught KeyError
     # (exit 1 = whole-platform DoS). The exporter rejects that one entry; a sibling
     # valid recipe still compiles.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: ratio, name: bad, metric: m, op: ">", window: 5m, threshold: "0.5:warning"}\n'
             '      - {recipe: threshold, name: ok, metric: m2, op: ">", window: 5m, threshold: "1:warning"}\n',
@@ -348,7 +342,7 @@ def test_a_non_mapping_entry_makes_the_whole_list_unserved(tmp_path):
     # dropped, as the old per-recipe quarantine had it: the exporter's decode of the
     # list fails as a whole, so it serves NONE of the tenant's custom alerts — and
     # the compiler, building what is served, compiles none, and says why.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - just_a_bare_string\n'
             '      - {recipe: threshold, name: ok, metric: m, op: ">", window: 5m, threshold: "1:warning"}\n',
@@ -371,7 +365,7 @@ def test_a_file_the_exporter_cannot_decode_stops_the_compile(tmp_path):
     # silently absent. #3206: it is a path da-guard validation names, so the
     # compiler compiles nothing from the tree and names it (the shared refusal) —
     # not a pack of "the rest".
-    _write_tree(tmp_path, _BAD_FILE_TREE)
+    write_tree(tmp_path, _BAD_FILE_TREE)
     with refuses("bad.yaml") as err:
         cc.build_pack(tmp_path)
     assert "(syntax_error: " in err.getvalue(), err.getvalue()
@@ -382,7 +376,7 @@ def test_the_cli_names_a_file_the_exporter_cannot_decode(tmp_path, monkeypatch, 
     # compile that drops a file's tenants without a word is the #1008 incident shape.
     # #3206: the shared refusal — rc 2, the file named, no pack written.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _BAD_FILE_TREE)
+    write_tree(src, _BAD_FILE_TREE)
     with refuses("bad.yaml"):
         _compile_into(src, out, monkeypatch)
     assert not out.exists(), "a refused compile must not write --out"
@@ -392,7 +386,7 @@ def test_the_cli_names_a_path_the_exporter_cannot_read(tmp_path, monkeypatch):
     # The other half of the shared refusal: a path the load cannot read (a
     # symlink loop: stat fails) — named with its reason, rc 2, no pack written.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, {"good.yaml": _BAD_FILE_TREE["good.yaml"]})
+    write_tree(src, {"good.yaml": _BAD_FILE_TREE["good.yaml"]})
     symlink_or_skip(src / "loop.yaml", src / "loop.yaml")
     with refuses("loop.yaml") as err:
         _compile_into(src, out, monkeypatch)
@@ -406,7 +400,7 @@ def test_a_file_that_breaks_after_the_refusal_is_still_refused(tmp_path, monkeyp
     # file that breaks in between reaches the pack's parse_failed/unreadable.
     # rc 2, named, nothing written — never a ✅ pack without its tenants.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, {"good.yaml": _BAD_FILE_TREE["good.yaml"]})
+    write_tree(src, {"good.yaml": _BAD_FILE_TREE["good.yaml"]})
     real = cc.build_pack
 
     def raced(config_dir, *a, **kw):
@@ -428,7 +422,7 @@ def test_disabled_entries_compile_rejected_and_duplicate_do_not(tmp_path):
     # switching it back on needs no recompile — with the severity it would serve
     # (`disable:critical` → critical). A rejected or duplicate entry is not served
     # and gets none.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: threshold, name: off, metric: m_off, op: ">", window: 5m, threshold: "disable:critical"}\n'
             '      - {recipe: threshold, name: w1, metric: m, op: ">", window: 5m, threshold: "10:warning"}\n'
@@ -463,7 +457,7 @@ def test_a_tenants_list_is_the_one_the_exporter_serves_replaced_not_unioned(tmp_
     and the metrics that must NOT compile are the union's (pm, sm) and the
     lists t-own's own list replaces (rm2 from the platform file, prm from its
     profile)."""
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "_defaults.yaml": ("defaults:\n  m: 1\n"
                            f"_custom_alerts:\n  - {_c('plat', 'pm')}\n"
                            "tenants:\n"
@@ -569,7 +563,7 @@ def test_forecast_ratio_mode_slug_and_records(tmp_path):
     # ratio mode: capacity_metric set → headroom ratio avail/capacity; horizon
     # (not window) enters the slug; lookback is platform-derived = max(2·4h,1h)
     # = 8h = 28800s; cold-start gate `> 3`; horizon 4h = 14400s.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: disk, metric: avail, capacity_metric: cap, op: "<", horizon: 4h, threshold: "0.15:warning"}\n',
     })
@@ -589,7 +583,7 @@ def test_forecast_raw_mode_no_capacity(tmp_path):
     # raw mode: no capacity_metric → predict each instance of the gauge itself
     # (custom:fcinst, unaggregated), then max by(tenant, version, da_cluster) (#4665
     # review); no den_ part; lookback 2·12h = 24h = 86400s, horizon 12h = 43200s.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: q, metric: queue_depth, op: ">", horizon: 12h, threshold: "10000:warning"}\n',
     })
@@ -610,7 +604,7 @@ def test_forecast_raw_mode_no_capacity(tmp_path):
 def test_forecast_requires_horizon_rejected_by_the_exporter(tmp_path):
     # #3042: a forecast recipe missing `horizon` is an entry the exporter rejects —
     # not compiled, not a whole-compile abort.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: q, metric: m, op: ">", threshold: "1:warning"}\n',
     })
@@ -625,7 +619,7 @@ def test_forecast_ratio_threshold_at_or_above_band_rejected(tmp_path):
     # is silently neutered by `custom:fcbase < band`, so the exporter rejects it (Go's
     # twin of shape.validate_forecast_ratio_threshold). 0.5 itself is rejected (>= band).
     for bad in ("0.6:warning", "0.5:warning"):
-        _write_tree(tmp_path, {
+        write_tree(tmp_path, {
             "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                 f'      - {{recipe: forecast, name: d, metric: avail, capacity_metric: cap, op: "<", horizon: 4h, threshold: "{bad}"}}\n',
         })
@@ -637,7 +631,7 @@ def test_forecast_ratio_threshold_at_or_above_band_rejected(tmp_path):
 
 def test_forecast_ratio_threshold_below_band_ok(tmp_path):
     # a sensible low disk-fill floor (< 0.5) is served, and compiles.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: d, metric: avail, capacity_metric: cap, op: "<", horizon: 4h, threshold: "0.15:warning"}\n',
     })
@@ -648,7 +642,7 @@ def test_forecast_ratio_threshold_below_band_ok(tmp_path):
 def test_forecast_raw_mode_threshold_not_bounded_by_band(tmp_path):
     # raw mode (no capacity_metric) has NO band → a large absolute threshold (>= 0.5)
     # is fine; the band guard is ratio-mode only.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: forecast, name: q, metric: queue_depth, op: ">", horizon: 12h, threshold: "10000:warning"}\n',
     })
@@ -673,7 +667,7 @@ _SLO_DECL = ('{recipe: slo_burn_rate, name: co_avail, metric: co_errors_total, '
 def test_slo_one_declaration_fans_out_both_severities(tmp_path):
     # severity is decided by the RECIPE (fast→critical, slow→warning): ONE
     # declaration → ONE shape carrying BOTH severity branches.
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": f'tenants:\n  ta:\n    _custom_alerts:\n      - {_SLO_DECL}\n',
     })
     shapes, not_compiled = _shapes(tmp_path)
@@ -688,7 +682,7 @@ def test_slo_one_declaration_fans_out_both_severities(tmp_path):
 def test_slo_duplicate_same_shape_is_the_exporters_duplicate(tmp_path):
     # a second slo declaration on the SAME shape collides on both fixed
     # severities → the exporter's duplicate (keeps the group_left(name) join 1:1).
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": ('tenants:\n  ta:\n    _custom_alerts:\n'
                    f'      - {_SLO_DECL}\n'
                    '      - {recipe: slo_burn_rate, name: co_avail2, metric: co_errors_total, '
@@ -704,7 +698,7 @@ def test_slo_rule_count_ledger(tmp_path):
     # yields 9 recording (1 threshold + 4 SLI ratio windows + 2 bad-event windows
     # + 2 per-severity cores) + 2 alerts = 11; build_pack adds 1 custom_recipe_info
     # → 12 rules total for one slo shape (plus the global silent sentinel).
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": f'tenants:\n  ta:\n    _custom_alerts:\n      - {_SLO_DECL}\n',
     })
     pack = cc.build_pack(tmp_path)
@@ -752,7 +746,7 @@ def test_slo_burn_multiplier_vectors_lockstep():
 
 
 def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": f'tenants:\n  ta:\n    _custom_alerts:\n      - {_SLO_DECL}\n',
     })
     pack = cc.build_pack(tmp_path)
@@ -784,7 +778,7 @@ def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
 
 
 def test_slo_alert_labels_metric_group_and_slo_burn(tmp_path):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": f'tenants:\n  ta:\n    _custom_alerts:\n      - {_SLO_DECL}\n',
     })
     pack = cc.build_pack(tmp_path)
@@ -801,7 +795,7 @@ def test_slo_alert_labels_metric_group_and_slo_burn(tmp_path):
 
 
 def test_slo_selectors_apply_to_both_sides(tmp_path):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": ('tenants:\n  ta:\n    _custom_alerts:\n'
                    '      - {recipe: slo_burn_rate, name: co_avail, metric: co_errors_total, '
                    'denominator_metric: co_requests_total, objective: "99.9", '
@@ -821,7 +815,7 @@ def test_slo_selectors_apply_to_both_sides(tmp_path):
 def test_slo_objective_disable_still_compiles(tmp_path):
     # tri-state opt-out is DATA-PLANE (the exporter never emits user_threshold);
     # the compiled rule set is unchanged — consistent with threshold "disable".
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": ('tenants:\n  ta:\n    _custom_alerts:\n'
                    '      - {recipe: slo_burn_rate, name: co_avail, metric: co_errors_total, '
                    'denominator_metric: co_requests_total, objective: "disable"}\n'),
@@ -839,7 +833,7 @@ def test_slo_objective_disable_still_compiles(tmp_path):
 # `namespace` itself, #4178, so no relabel is asked for). main() surfaces it at author-time
 # (honest: it INFORMS, does not assert). byo_check.py verifies the live flow.
 def test_disk_recipe_emits_prereq_notice(tmp_path, capsys):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: disk_chk, metric: kubelet_volume_stats_available_bytes,'
                   ' op: ">", window: 5m, threshold: "1000000:warning"}\n',
@@ -855,7 +849,7 @@ def test_disk_recipe_emits_prereq_notice(tmp_path, capsys):
 
 
 def test_nondisk_recipe_no_prereq_notice(tmp_path, capsys):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
                   ' window: 5m, threshold: "80:warning"}\n',
@@ -875,7 +869,7 @@ def test_nondisk_recipe_no_prereq_notice(tmp_path, capsys):
 @pytest.mark.parametrize("refused", [True, False], ids=["refused", "not_run"])
 def test_a_reading_that_cannot_be_had_writes_nothing(tmp_path, monkeypatch, capsys, refused):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, {
+    write_tree(src, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
                   ' window: 5m, threshold: "80:warning"}\n',
@@ -903,7 +897,7 @@ def test_a_committed_pack_that_cannot_be_read_is_left_as_it_was(tmp_path, monkey
     # committed bytes stay. (A pack da-read REFUSES is the corrupt pack, {} by
     # design — that is _committed_rules' own contract, not this exit.)
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, {
+    write_tree(src, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
                   ' window: 5m, threshold: "80:warning"}\n',
@@ -929,7 +923,7 @@ def test_a_committed_pack_that_cannot_be_read_is_left_as_it_was(tmp_path, monkey
 # blkio (network volumes bypass it). main() surfaces it at author-time; byo_check is
 # the live fidelity gate.
 def test_iops_recipe_emits_prereq_notice(tmp_path, capsys):
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: rate, name: iops_chk, metric: container_fs_writes_total,'
                   ' op: ">", window: 5m, threshold: "500:warning"}\n',
@@ -945,7 +939,7 @@ def test_iops_recipe_emits_prereq_notice(tmp_path, capsys):
 def test_prereq_notices_go_by_the_metric_read_not_the_text(tmp_path, capsys):
     """#4264: the notices ask which metrics the compiled rules read (their parse
     trees); a metric that only CONTAINS the family's name is not that family."""
-    _write_tree(tmp_path, {
+    write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: rate, name: lookalike, metric: app_container_fs_writes_total,'
                   ' op: ">", window: 5m, threshold: "500:warning"}\n'
@@ -1036,12 +1030,12 @@ def test_predicate_only_fires_when_the_write_would_leave_nothing():
 
 def test_write_refuses_to_erase_and_leaves_the_pack_byte_identical(tmp_path, monkeypatch):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     before = out.read_bytes()
     assert cc._committed_rules(out), "fixture precondition: the pack must have rules to protect"
 
-    _write_tree(src, _EMPTY_SOURCE)
+    write_tree(src, _EMPTY_SOURCE)
     (src / "a.yaml").write_text(_EMPTY_SOURCE["a.yaml"], encoding="utf-8")
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_VIOLATION
     assert out.read_bytes() == before, "refusal must not touch the file at all"
@@ -1049,7 +1043,7 @@ def test_write_refuses_to_erase_and_leaves_the_pack_byte_identical(tmp_path, mon
 
 def test_allow_empty_is_the_way_through(tmp_path, monkeypatch, capsys):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1062,7 +1056,7 @@ def test_empty_source_writes_freely_when_there_is_nothing_to_protect(tmp_path, m
     # Two shapes that must stay writable, or a first compile / an already-empty pack
     # would need a flag nobody would know to pass.
     src = tmp_path / "src"
-    _write_tree(src, _EMPTY_SOURCE)
+    write_tree(src, _EMPTY_SOURCE)
 
     absent = tmp_path / "absent.yaml"
     assert _compile_into(src, absent, monkeypatch) == cc.EXIT_OK
@@ -1078,7 +1072,7 @@ def test_unreadable_committed_pack_does_not_block_the_repair(tmp_path, monkeypat
     # the repair. Raising here would turn "your pack is corrupt" into "the compiler
     # no longer runs" — taking away the only way out.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     out.write_text("groups: [ this is not: valid: yaml\n", encoding="utf-8")
     assert cc._committed_rules(out) == {}
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
@@ -1088,7 +1082,7 @@ def test_unreadable_committed_pack_does_not_block_the_repair(tmp_path, monkeypat
 def test_check_does_not_name_the_destructive_remedy_when_source_compiles_to_nothing(
         tmp_path, monkeypatch, capsys):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1111,7 +1105,7 @@ def test_check_still_names_the_remedy_on_ordinary_drift(tmp_path, monkeypatch, c
     # that changed is whether the source still compiles to something. Without this,
     # deleting the remedy line altogether would keep that test green.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1138,7 +1132,7 @@ def test_partial_loss_names_the_rules_regenerating_would_remove(tmp_path, monkey
     # The write is still allowed (retiring one recipe is ordinary work); what must
     # not happen is being told to regenerate without being told what that removes.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, {
+    write_tree(src, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
                   '      - {recipe: threshold, name: a_hot, metric: a_m, op: ">",'
                   ' window: 5m, threshold: "80:warning"}\n',
@@ -1195,14 +1189,14 @@ def test_an_empty_compile_never_reports_success_with_a_tick(tmp_path, monkeypatc
     # every downstream gate agrees. `✅ Compiled 0 shape(s)` + rc=0 is the exact
     # signature of the incident this whole change exists for.
     src, out = tmp_path / "src", tmp_path / "absent.yaml"
-    _write_tree(src, _EMPTY_SOURCE)
+    write_tree(src, _EMPTY_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     cap = capsys.readouterr()
     assert "✅" not in cap.out
     assert "0 shape(s)" in cap.out and str(src) in cap.err
 
     # Positive control: a compile that DID produce rules still gets its tick.
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     assert "✅" in capsys.readouterr().out
 
@@ -1215,7 +1209,7 @@ def test_a_rejected_entry_is_diagnosed_as_itself_and_the_flag_is_refused(
     # with "--allow-empty" would delete every committed rule to work around a
     # one-character typo.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     before = out.read_bytes()
     capsys.readouterr()
@@ -1245,7 +1239,7 @@ def test_a_rejected_entry_is_diagnosed_as_itself_and_the_flag_is_refused(
 
     # Positive control: with the typo fixed, the same flag writes as before.
     capsys.readouterr()
-    _write_tree(src, _EMPTY_SOURCE)
+    write_tree(src, _EMPTY_SOURCE)
     (src / "a.yaml").write_text(_EMPTY_SOURCE["a.yaml"], encoding="utf-8")
     assert _compile_into(src, out, monkeypatch, extra=("--allow-empty",)) == cc.EXIT_OK
 
@@ -1255,7 +1249,7 @@ def test_refusal_prints_a_command_the_reader_can_actually_run(tmp_path, monkeypa
     # no arguments — so naming a bare flag leaves the reader to reconstruct the whole
     # invocation, or to hard-wire the flag into the Makefile and disarm the guard.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1294,7 +1288,7 @@ def test_not_served_never_swallows_which_tree_was_read(tmp_path, monkeypatch, ca
     # line the version BEFORE it printed unconditionally, so that fix was a net loss
     # of disclosure.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _TWO_TENANTS)
+    write_tree(src, _TWO_TENANTS)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1313,13 +1307,13 @@ def test_an_empty_compile_blames_the_exporters_rejection_when_that_is_what_happe
     # only thing said at all — and "the compiler did not see their declarations" is
     # false when they were read and the exporter rejected them.
     src, out = tmp_path / "src", tmp_path / "greenfield.yaml"
-    _write_tree(src, {
+    write_tree(src, {
         "a.yaml": _ONE_RECIPE_SOURCE["a.yaml"].replace("window: 5m", "window: 5x")})
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     assert _NOT_SERVED in capsys.readouterr().err
 
     # Positive control: a genuinely empty source gets the discovery checklist instead.
-    _write_tree(src, _EMPTY_SOURCE)
+    write_tree(src, _EMPTY_SOURCE)
     (src / "a.yaml").write_text(_EMPTY_SOURCE["a.yaml"], encoding="utf-8")
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     err2 = capsys.readouterr().err
@@ -1331,7 +1325,7 @@ def test_the_write_that_drops_rules_says_so_too(tmp_path, monkeypatch, capsys):
     # The casualty note used to live only on --check, i.e. on the branch that changes
     # nothing, while the write that actually removed the rules printed a tick.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _TWO_TENANTS)
+    write_tree(src, _TWO_TENANTS)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1352,7 +1346,7 @@ def test_the_printed_command_survives_a_path_with_a_space(tmp_path, monkeypatch,
     # conf.d` (rc=2) for a --config-dir under "…/my conf.d". `C:/Users/First Last/…`
     # and `OneDrive - Company/…` are ordinary on the hosts this runs on.
     src, out = tmp_path / "my src", tmp_path / "my pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1433,7 +1427,7 @@ def test_no_message_forbids_and_offers_the_same_thing(
         label, seed_files, files, seed, extra, check, tmp_path, monkeypatch, capsys):
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
     if seed:
-        _write_tree(src, seed_files)
+        write_tree(src, seed_files)
         assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
         capsys.readouterr()
     present = files or _TYPO_SOURCE
@@ -1443,7 +1437,7 @@ def test_no_message_forbids_and_offers_the_same_thing(
     for stale in list(src.glob("*.yaml")) + list(src.glob("*.yml")):
         if stale.name not in present:
             stale.unlink()
-    _write_tree(src, present)
+    write_tree(src, present)
 
     argv = ["compile", "--config-dir", str(src), "--out", str(out), *extra]
     if check:
@@ -1517,7 +1511,7 @@ def test_a_write_without_out_is_refused(tmp_path, monkeypatch, capsys):
     src, fake_repo = tmp_path / "src", tmp_path / "repo"
     (fake_repo / Path(cc.OUT_REL).parent).mkdir(parents=True)
     monkeypatch.setattr(cc, "_repo_root", lambda: fake_repo)
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     monkeypatch.setattr(sys, "argv", ["compile", "--config-dir", str(src)])
 
     assert cc.main() == cc.EXIT_CALLER_ERROR
@@ -1541,7 +1535,7 @@ def test_the_same_source_writes_when_out_is_named(tmp_path, monkeypatch):
     # keeping — it is the only thing asserting a named `--out` still WRITES — but not
     # for the reason that was written here.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     # ⛔ NOT `"cpu_hot" in out.read_text()`. ADR-024 rules are VECTORISED — one rule
     # per shape, with the recipe name arriving at runtime through `group_left` on
@@ -1612,7 +1606,7 @@ def test_a_withheld_offer_says_why_instead_of_going_quiet(tmp_path, monkeypatch,
     # Returning "" from the offer builder without this branch would leave a message
     # that stops mid-sentence, which reads as a bug rather than a decision.
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     assert _compile_into(src, out, monkeypatch) == cc.EXIT_OK
     capsys.readouterr()
 
@@ -1737,9 +1731,9 @@ def test_the_extension_a_tenant_typed_does_not_change_what_compiles(
     ever added to the exporter's set.
     """
     a, b = tmp_path / "A", tmp_path / "B"
-    _write_tree(a, {"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+    write_tree(a, {"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
                     "db-b.yaml": _RECIPE_BODY})
-    _write_tree(b, {"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
+    write_tree(b, {"_defaults.yaml": "defaults:\n  mysql_threads_running: 80\n",
                     "db-b.yml": _RECIPE_BODY})
     # The only difference between the trees is the four characters of the extension.
     assert (a / "db-b.yaml").read_bytes() == (b / "db-b.yml").read_bytes()
@@ -1792,7 +1786,7 @@ def _described_alert_names(conf_d: Path, tenant: str) -> list:
 
 def _hidden_or_visible_tree(root: Path, hidden: bool) -> None:
     snap, ghost = (".snap", ".ghost.yaml") if hidden else ("snap", "ghost.yaml")
-    _write_tree(root, {
+    write_tree(root, {
         "acme.yaml": _ca_tenant("acme", _ca("a1")),
         f"{snap}/acme.yaml": _ca_tenant("acme", _ca("GHOST", "ghost_metric")),
         ghost: _ca_tenant("ghost", _ca("GHOST", "ghost_metric")),
@@ -1823,7 +1817,7 @@ def _configmap_tree(root: Path, payload: str, data: str) -> None:
     """A ConfigMap volume: files live in `payload/`, `data` links to it, and
     each key at the root is a link through `data`. The kubelet's names are
     `..<timestamp>` / `..data`; the control renames them visible."""
-    _write_tree(root, {f"{payload}/acme.yaml": _ca_tenant("acme", _ca("a1"))})
+    write_tree(root, {f"{payload}/acme.yaml": _ca_tenant("acme", _ca("a1"))})
     symlink_or_skip(payload, root / data, target_is_directory=True)
     symlink_or_skip(f"{data}/acme.yaml", root / "acme.yaml")
 
@@ -1862,7 +1856,7 @@ def test_a_configmap_mount_reads_each_tenant_once(tmp_path):
 def test_a_default_with_no_tree_root_is_a_caller_error(tmp_path, monkeypatch, capsys, argv):
     monkeypatch.setattr(cc, "_repo_root", lambda: None)
     monkeypatch.chdir(tmp_path)
-    _write_tree(tmp_path / "src", _ONE_RECIPE_SOURCE)
+    write_tree(tmp_path / "src", _ONE_RECIPE_SOURCE)
     monkeypatch.setattr(sys, "argv", argv)
     assert cc.main() == cc.EXIT_CALLER_ERROR
     err = capsys.readouterr().err
@@ -1874,7 +1868,7 @@ def test_both_paths_named_compile_with_no_tree_root(tmp_path, monkeypatch):
     """Must-fire control for the test above: the gate is about defaults only."""
     monkeypatch.setattr(cc, "_repo_root", lambda: None)
     src, out = tmp_path / "src", tmp_path / "out.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     monkeypatch.setattr(sys, "argv", ["compile", "--config-dir", str(src),
                                       "--out", str(out)])
     assert cc.main() == cc.EXIT_OK
@@ -1896,7 +1890,7 @@ def test_a_failed_write_leaves_the_previous_pack_whole(tmp_path):
     import subprocess
     resource = pytest.importorskip("resource")
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     tool = [sys.executable, cc.__file__, "--config-dir", str(src), "--out", str(out)]
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("COV_CORE_", "COVERAGE_"))}
@@ -1925,7 +1919,7 @@ def test_a_fifo_out_is_refused_before_it_is_read(tmp_path, monkeypatch, capsys, 
     writer blocked that read forever. Refused first, rc 2, named."""
     import threading
     src, out = tmp_path / "src", tmp_path / "pack.fifo"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     os.mkfifo(out)
     done = threading.Event()
 
@@ -1952,7 +1946,7 @@ def test_the_pack_keeps_a_checkouts_mode(tmp_path, monkeypatch, existing):
     had (the in-place write kept 0600 / 0664 — independent review)."""
     import stat
     src, out = tmp_path / "src", tmp_path / "pack.yaml"
-    _write_tree(src, _ONE_RECIPE_SOURCE)
+    write_tree(src, _ONE_RECIPE_SOURCE)
     if existing is not None:
         out.write_text("groups: []\n", encoding="utf-8")
         out.chmod(existing)
@@ -1967,7 +1961,7 @@ def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monke
     the pack as WRITTEN carries the comment directly above each — where
     check_cluster_identity.py reads it — and above no other rule; `--check`
     compares that same text, so a pack without the comment is drift."""
-    _write_tree(tmp_path / "conf.d", {"t.yaml": (
+    write_tree(tmp_path / "conf.d", {"t.yaml": (
         "tenants:\n  t1:\n    _custom_alerts:\n"
         "      - {recipe: absence, name: gone, metric: hb_total, window: 10m, threshold: '0:critical'}\n"
         "      - {recipe: threshold, name: high, metric: qd, op: '>', window: 5m, threshold: '5:warning'}\n")})

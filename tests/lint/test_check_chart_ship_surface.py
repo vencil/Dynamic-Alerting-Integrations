@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
+from _workflow_steps import load_precommit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_chart_ship_surface.py"
@@ -509,9 +509,7 @@ class TestHookTriggers:
 
     @staticmethod
     def _hook_files_regex() -> "re.Pattern[str]":
-        cfg = yaml.safe_load(
-            (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
-        )
+        cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
         hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", [])]
         hook = next(h for h in hooks if h.get("id") == "chart-ship-surface")
         return re.compile(hook["files"])

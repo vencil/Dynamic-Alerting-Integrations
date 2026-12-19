@@ -34,6 +34,7 @@ _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 from check_iac_helm import RENDER_BASE_VALUES  # noqa: E402
 from _tree import REPO_ROOT, repo_files  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 #: Files that may name a render-base file by its path. Each holds a reason.
 _MAY_NAME_A_BASE_FILE = {
@@ -147,10 +148,9 @@ def test_no_file_restates_a_render_base_value_by_value() -> None:
 def test_the_retired_copies_do_not_come_back() -> None:
     hits = []
     for f in _files(suffix=".py"):
-        text = (_REPO / f).read_text(encoding="utf-8")
         if f == "tests/shared/test_render_base_single_source.py":
             continue
-        tree = ast.parse(text, filename=f)
+        tree = parse_py(_REPO / f)
         used = {getattr(n, "id", None) or getattr(n, "attr", None) for n in ast.walk(tree)}
         hits += [f"{f}: {n}" for n in _RETIRED_NAMES if n in used]
     assert not hits, "a pre-#4735 render-base copy is back:\n  " + "\n  ".join(hits)
@@ -172,7 +172,7 @@ def test_every_lint_that_renders_a_chart_takes_the_base_from_the_list() -> None:
     own, or none, to a chart that needs one."""
     renderers, missing = [], []
     for f in _files("scripts/", ".py"):
-        tree = ast.parse((_REPO / f).read_text(encoding="utf-8"), filename=f)
+        tree = parse_py(_REPO / f)
         if not _helm_template_lists(tree):
             continue
         renderers.append(f)

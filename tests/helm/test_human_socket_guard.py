@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _render_baseline import baseline_args
+import _helm
 
 
 def _ta_env(out: str, name: str):
@@ -123,7 +124,7 @@ def _socket_mounters(out: str) -> list[str]:
 
 
 def _helm_template(repo_root: Path, *set_args: str, template: str | None = None):
-    cmd = ["helm", "template", "t", str(repo_root / _CHART), *baseline_args(_CHART)]
+    cmd = _helm.argv(repo_root / _CHART, *baseline_args(_CHART))
     if template:
         cmd += ["-s", template]
     for kv in set_args:

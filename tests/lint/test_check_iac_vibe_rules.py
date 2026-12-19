@@ -48,6 +48,7 @@ _TOOLS_DIR = os.path.join(
 
 import check_iac_vibe_rules as iac  # noqa: E402
 import _lint_exemptions  # noqa: E402
+from _workflow_steps import load_precommit, load_workflow  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -504,9 +505,7 @@ def test_ci_runs_this_file_against_the_pinned_hadolint_and_requires_it():
     ungated — a path filter would let a hadolint re-pin skip it."""
     import shlex
 
-    import yaml
-    workflow = yaml.safe_load(
-        (iac.REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    workflow = load_workflow(iac.REPO_ROOT / ".github" / "workflows" / "ci.yml")
     job = workflow["jobs"]["lint"]
     assert "if" not in job and "needs" not in job, "the Lint job became conditional"
     this_file = "tests/lint/test_check_iac_vibe_rules.py"
@@ -847,8 +846,7 @@ def test_the_hook_s_files_pattern_covers_what_the_wrapper_reads():
     reads `<Dockerfile>.dockerignore` or the context root's `.dockerignore`."""
     import re
 
-    import yaml
-    config = yaml.safe_load((iac.REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    config = load_precommit(iac.REPO_ROOT / ".pre-commit-config.yaml")
     hooks = [h for repo in config["repos"] for h in repo["hooks"] if h["id"] == "iac-sast-check"]
     assert len(hooks) == 1
     fires = re.compile(hooks[0]["files"]).search

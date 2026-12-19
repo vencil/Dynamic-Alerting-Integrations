@@ -24,6 +24,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 from _shipped_set import compute_tree  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 ENTRYPOINT = "components/da-tools/app/entrypoint.py"
 #: The claim as a module makes it of itself: a sentence that starts with it
@@ -43,7 +44,7 @@ _SHIPPED = {os.path.basename(p)[:-3]: p for p in compute_tree(REPO_ROOT).python}
 
 def _eager_imports(path: str) -> "set[str]":
     """Top-level names *path* imports when it is imported."""
-    tree = ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))
+    tree = parse_py(REPO_ROOT / path)
     out: set[str] = set()
 
     def walk(nodes):
@@ -81,7 +82,7 @@ def _not_stdlib(module: str) -> "list[str]":
 def _claimed_in_docstring() -> "list[str]":
     out = []
     for name, path in sorted(_SHIPPED.items()):
-        doc = ast.get_docstring(ast.parse((REPO_ROOT / path).read_text(encoding="utf-8")))
+        doc = ast.get_docstring(parse_py(REPO_ROOT / path))
         if doc and CLAIM_RE.search(doc):
             out.append(name)
     return out

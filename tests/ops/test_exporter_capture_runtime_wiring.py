@@ -66,6 +66,7 @@ import _registry_lib as registry_lib  # noqa: E402
 import ci_image_mirror  # noqa: E402
 import check_exporter_capture as cec  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 
 DOC = registry_lib.committed_registry_doc()
@@ -977,7 +978,7 @@ def test_an_unknown_pack_is_a_usage_error() -> None:
 
 
 def test_the_static_half_is_a_pre_commit_hook() -> None:
-    config = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    config = load_precommit(ROOT / ".pre-commit-config.yaml")
     hooks = [h for repo in config["repos"] for h in repo.get("hooks", [])
              if "scripts/tools/lint/check_exporter_capture.py" in str(h.get("entry", ""))]
     assert len(hooks) == 1, hooks

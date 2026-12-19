@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from _tree import write_tree  # noqa: F401  (callers spell it h.write_tree)
+
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
 OPS = TOOLS / "ops"
@@ -92,14 +94,6 @@ def commit_tree(repo: Path, files: dict[str, str], subdir: str = "conf.d") -> st
     run_git(repo, "add", "-A")
     run_git(repo, "commit", "-q", "--allow-empty", "-m", "tree")
     return run_git(repo, "rev-parse", "HEAD")
-
-
-def write_tree(root: Path, files: dict[str, str]) -> Path:
-    for rel, body in files.items():
-        p = root / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(body, encoding="utf-8")
-    return root
 
 
 def stub(bin_dir: Path, name: str, script: str) -> Path:

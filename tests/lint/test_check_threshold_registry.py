@@ -16,6 +16,7 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+from _workflow_steps import load_precommit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_threshold_registry.py"
@@ -909,8 +910,7 @@ def test_ratio_pending_is_not_a_portability_state(tmp_path):
 
 def _hook_files_regex():
     import re
-    import yaml
-    cfg = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     hooks = [h for repo in cfg["repos"] for h in repo["hooks"]
              if h["id"] == "threshold-registry-check"]
     assert len(hooks) == 1, hooks

@@ -22,7 +22,6 @@ WHAT IS CHECKED:
 from __future__ import annotations
 
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -32,9 +31,9 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 
-from _helm_gate import HAS_HELM  # noqa: E402
+import _helm  # noqa: E402
 
-pytestmark = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+pytestmark = pytest.mark.needs_helm
 
 _HOST = "vl-store.invalid"
 _METRIC = "vector_component_discarded_events_total"
@@ -49,14 +48,12 @@ def _rendered_sinks(tmp_path: Path) -> dict:
         {"name": "siem_sink", "type": "http", "inputs": ["demux", "federation_evidence"],
          "uri": "http://siem.invalid/ingest", "encoding": {"codec": "json"}},
     ]}), encoding="utf-8")
-    out = subprocess.run(
-        ["helm", "template", "t", str(_REPO / "helm/vector"), "-n", "x", "-f", str(extra),
-         "--set", f"victorialogs.host={_HOST}",
-         "--set", "logProjection.enabled=true",
-         "--set", "logProjection.state.namespace=a",
-         "--set", "logProjection.confd.namespace=b",
-         "--set", "logProjection.generator.image.tag=v9.9.9"],
-        check=True, capture_output=True, text=True, encoding="utf-8", timeout=120).stdout
+    out = _helm.render(_REPO / "helm/vector", "-n", "x", "-f", str(extra),
+                       "--set", f"victorialogs.host={_HOST}",
+                       "--set", "logProjection.enabled=true",
+                       "--set", "logProjection.state.namespace=a",
+                       "--set", "logProjection.confd.namespace=b",
+                       "--set", "logProjection.generator.image.tag=v9.9.9", check=True).stdout
     cm = next(d for d in yaml.safe_load_all(out)
               if d and d["kind"] == "ConfigMap" and "vector-template.yaml" in (d.get("data") or {}))
     return yaml.safe_load(cm["data"]["vector-template.yaml"])["sinks"]

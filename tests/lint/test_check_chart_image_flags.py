@@ -24,6 +24,7 @@ _GATE = _REPO_ROOT / "scripts/tools/lint/check_chart_image_flags.py"
 
 
 import check_chart_image_flags as gate  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 _IMAGE = "ghcr.io/vencil/threshold-exporter"
 _OLD_MAIN = ('package main\nfunc main() {\n'
@@ -202,8 +203,7 @@ def test_the_exporter_release_job_runs_the_gate_before_it_packages_the_chart():
     """#4570: `make pre-tag` is a local step a tag can be pushed without; the
     `release-exporter` job asks the same question before the chart is
     packaged, with the helm, Go (da-crdecode) and tags it needs in place."""
-    import yaml  # noqa: PLC0415
-    wf = yaml.safe_load((_REPO_ROOT / ".github/workflows/release.yaml").read_text(encoding="utf-8"))
+    wf = load_workflow(_REPO_ROOT / ".github/workflows/release.yaml")
     steps = wf["jobs"]["release-exporter"]["steps"]
 
     def at(pred) -> int:

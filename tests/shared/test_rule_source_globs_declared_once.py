@@ -59,6 +59,7 @@ from _platform_fs import symlink_or_skip
 import check_rulepack_sync as sync
 import generate_rulepack_configmaps as grc
 import operator_generate as og
+from _workflow_steps import load_precommit
 
 REPO = Path(__file__).resolve().parents[2]
 _LIB = "scripts/tools/_lib_consumer_read.py"
@@ -170,7 +171,7 @@ _CONTROL = "zz-unrelated-dir/x.yaml"   # a hook that matches this is file-type g
 
 
 def _precommit_hooks():
-    cfg = yaml.safe_load((REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(REPO / ".pre-commit-config.yaml")
     for repo in cfg["repos"]:
         for hook in repo["hooks"]:
             if hook.get("files"):

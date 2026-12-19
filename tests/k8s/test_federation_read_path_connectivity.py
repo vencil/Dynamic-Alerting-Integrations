@@ -28,6 +28,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_log_store_connectivity as ev  # noqa: E402  (the shared evaluator)
+import _helm  # noqa: E402
 
 CHART = ev._REPO_ROOT / "helm" / "federation-proxy"
 _PROM_PORT = 9090
@@ -91,9 +92,8 @@ def test_the_proxy_reaches_nothing_else(world) -> None:
 
 
 def _render(*args: str, ns: str = "obs") -> subprocess.CompletedProcess:
-    return subprocess.run(["helm", "template", "fp", str(CHART), "-n", ns,
-                           "--show-only", "templates/networkpolicy.yaml", *args],
-                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    return _helm.render(CHART, "-n", ns, "--show-only", "templates/networkpolicy.yaml", *args,
+                        release="fp")
 
 
 def _target(*args: str) -> tuple[str, int]:

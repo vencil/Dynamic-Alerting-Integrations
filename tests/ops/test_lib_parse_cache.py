@@ -44,6 +44,8 @@ import _lib_confd  # noqa: E402
 import _lib_parse_cache as pc  # noqa: E402
 import _lib_parse_tree as pt  # noqa: E402
 import generate_alertmanager_routes as gar  # noqa: E402
+from _pysource import parse_py  # noqa: E402
+from _tree import write_tree  # noqa: E402
 
 REPO = cases.REPO
 TOOLS = REPO / "scripts" / "tools"
@@ -69,7 +71,7 @@ NOT_CONFD: "set[tuple[str, str]]" = set()
 
 def _parser_calls(path: Path) -> set[tuple[str, str]]:
     """(file, enclosing function) of every call to a PyYAML entry point."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     found: set[tuple[str, str]] = set()
 
     def walk(node, func):
@@ -142,12 +144,7 @@ _EVERY_READ = {
 
 
 def _write_tree(root: Path, files: dict[str, str]) -> Path:
-    d = root / "conf.d"
-    for rel, body in files.items():
-        p = d / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(body, encoding="utf-8")
-    return d
+    return write_tree(root / "conf.d", files)
 
 
 def test_runtime_no_pyyaml_reader_is_built_for_a_confd_file(tmp_path, monkeypatch):

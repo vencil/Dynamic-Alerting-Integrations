@@ -600,7 +600,6 @@ class TestRoutingProfileNotAName:
         {"default": "p1"}, 1, True, ["p1"],
     ])
     def test_is_the_generators_error(self, config_dir, value):
-        sys.path.insert(0, os.path.join(_REPO, 'scripts', 'tools', 'ops'))
         from _grar_parse import load_tenant_tree  # noqa: E402
         _write(config_dir, '_routing_profiles.yaml',
                {'routing_profiles': {'p1': {'receiver': {'type': 'slack'}}}})

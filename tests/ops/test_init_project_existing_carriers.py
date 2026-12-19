@@ -274,7 +274,6 @@ _OWN_WITH_EXTRA = "tenants:\n  db-a: {}\n  db-z:\n    x: \"1\"\n"
 
 
 def _plan(base: Path, tenants: list):
-    sys.path.insert(0, str(TOOL.parent))
     import _init_pins
     import _init_plan
     return _init_plan._plan_confd(

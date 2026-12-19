@@ -31,6 +31,7 @@ import ast
 import re
 
 from _tree import REPO_ROOT, repo_files
+from _pysource import parse_py
 
 #: The run functions: each records a program that did not run.
 RUN_FUNCTIONS = {
@@ -95,7 +96,7 @@ def _functions() -> "dict[tuple[str, str], ast.AST]":
         rel = path.relative_to(REPO_ROOT).as_posix()
         if not rel.startswith("scripts/tools/"):
             continue
-        for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=rel)):
+        for fn in ast.walk(parse_py(path)):
             if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 out[(rel, fn.name)] = fn
     return out
@@ -170,7 +171,7 @@ def test_the_predicate_sees_a_direct_run() -> None:
 def _imported_modules(rel: str) -> "set[str]":
     """Every module *rel* imports, at any depth (a lazy import in a function
     included): the top-level name of each ``import``/``from … import``."""
-    tree = ast.parse((REPO_ROOT / rel).read_text(encoding="utf-8"), filename=rel)
+    tree = parse_py(REPO_ROOT / rel)
     out: "set[str]" = set()
     for n in ast.walk(tree):
         if isinstance(n, ast.Import):

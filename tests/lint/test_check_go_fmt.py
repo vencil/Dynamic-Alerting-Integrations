@@ -18,13 +18,13 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 _TOOLS_DIR = ROOT / "scripts" / "tools" / "lint"
 
 import check_go_fmt as lint  # noqa: E402
 from _platform_fs import require_shebang_scripts  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 SCRIPT = _TOOLS_DIR / "check_go_fmt.py"
 UNFORMATTED = "package x\nfunc  F( ){ }\n"
@@ -244,7 +244,7 @@ def test_real_gofmt_dash_leading_name(tmp_path, monkeypatch):
 # --- pre-commit wiring --------------------------------------------------------
 
 def _hook() -> dict:
-    cfg = yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(ROOT / ".pre-commit-config.yaml")
     hooks = [h for r in cfg["repos"] for h in r["hooks"] if h["id"] == lint.HOOK_ID]
     assert len(hooks) == 1, f"expected exactly one {lint.HOOK_ID!r} hook, got {len(hooks)}"
     return hooks[0]

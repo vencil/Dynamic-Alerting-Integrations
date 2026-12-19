@@ -20,6 +20,7 @@ TOOLS = REPO_ROOT / "scripts" / "tools"
 import _lib_consumer_read as cr  # noqa: E402
 import _rule_tree  # noqa: E402
 import _rule_tripwire  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 RULES = {"groups": [{"name": "g", "rules": [{"alert": "FromValues", "expr": "up == 0"}]}]}
 
@@ -42,7 +43,7 @@ def test_no_tool_imports_the_tripwire():
     module under scripts/tools imports it — only the contract tests call it."""
     importers = sorted(p.relative_to(TOOLS).as_posix() for p in TOOLS.rglob("*.py")
                        if p.name != "_rule_tripwire.py"
-                       and _imports_tripwire(ast.parse(p.read_text(encoding="utf-8"))))
+                       and _imports_tripwire(parse_py(p)))
     assert importers == [], (
         f"{importers} import _rule_tripwire: its answer is an alarm for a test, "
         "never a list of files to read — declare the files in "

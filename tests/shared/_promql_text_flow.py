@@ -82,6 +82,7 @@ import ast
 import pathlib
 from collections import defaultdict
 from dataclasses import dataclass
+from _pysource import parse_py
 
 #: da-read readers and their PromQL arguments (a list of expressions), by
 #: position and by keyword name (as each reader's signature names it).
@@ -131,8 +132,7 @@ UNKNOWN = ("?",)
 
 def shape_kinds(repo: pathlib.Path) -> frozenset:
     """The node kinds of a da-read parse tree, read off `_SHAPE_KEYS`'s AST."""
-    src = (repo / "scripts/tools/_lib_consumer_read.py").read_text(encoding="utf-8")
-    for node in ast.parse(src).body:
+    for node in parse_py(repo / "scripts/tools/_lib_consumer_read.py").body:
         if (isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_SHAPE_KEYS"
                                                  for t in node.targets)
                 and isinstance(node.value, ast.Dict)):
@@ -302,7 +302,7 @@ def _own_nodes(node):
 class Module:
     def __init__(self, path: pathlib.Path, rel: str):
         self.path, self.rel, self.stem = path, rel, path.stem
-        self.tree = ast.parse(path.read_text(encoding="utf-8"))
+        self.tree = parse_py(path)
         self.top: dict[str, Function] = {}
         self.classes: dict[str, dict[str, Function]] = {}
 

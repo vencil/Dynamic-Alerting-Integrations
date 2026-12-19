@@ -14,7 +14,6 @@ import subprocess
 import sys
 
 import pytest
-import yaml
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +23,7 @@ _spec = importlib.util.spec_from_file_location("check_threshold_reachability", _
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 import _lint_exemptions  # noqa: E402  (on sys.path once the gate is loaded)
+from _workflow_steps import load_precommit  # noqa: E402
 
 
 
@@ -510,8 +510,7 @@ def test_the_hook_filter_is_as_case_insensitive_as_the_predicate():
     import re
 
 
-    config = yaml.safe_load(
-        (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    config = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     hooks = [h for repo in config["repos"] for h in repo["hooks"]
              if h["id"] == "threshold-reachability-check"]
     assert len(hooks) == 1
@@ -886,7 +885,6 @@ def test_the_real_repo_is_clean_and_reads_every_face():
 
 
 def test_the_real_spellings_cover_the_registry_and_its_aliases():
-    sys.path.insert(0, str(REPO_ROOT / "scripts" / "tools" / "ops"))
     import _registry_lib as lib
     doc = lib.load_registry()
     spellings = gate._registry_spellings(doc)
@@ -1069,8 +1067,7 @@ def test_precommit_filter_covers_every_input_this_gate_reads(tmp_path):
         assert expected in inputs, (expected, sorted(inputs))
     assert any(p.startswith("rule-packs/") for p in inputs), sorted(inputs)
 
-    config = yaml.safe_load(
-        (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    config = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
     hooks = [h for repo in config["repos"] for h in repo["hooks"]
              if h["id"] == "threshold-reachability-check"]
     assert len(hooks) == 1, "hook id moved or was duplicated"

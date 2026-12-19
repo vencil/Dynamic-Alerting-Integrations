@@ -21,6 +21,7 @@ import yaml
 
 
 import gen_recipe_contract as gen  # noqa: E402
+from _workflow_steps import load_precommit
 
 _REPO = Path(__file__).resolve().parents[2]
 _SCRIPT = _REPO / "scripts" / "tools" / "dx" / "gen_recipe_contract.py"
@@ -238,7 +239,7 @@ def test_malformed_inputs_are_caller_errors(tmp_path, case):
 def test_the_precommit_hook_sees_every_input_and_target():
     # Derived from the generator's own target list, so a new target cannot be
     # left outside the hook's `files` (the hook would then never run for it).
-    cfg = yaml.safe_load((_REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+    cfg = load_precommit(_REPO / ".pre-commit-config.yaml")
     hooks = [h for repo in cfg["repos"] for h in repo.get("hooks", []) if h.get("id") == "recipe-contract-check"]
     assert len(hooks) == 1
     files = re.compile(hooks[0]["files"])

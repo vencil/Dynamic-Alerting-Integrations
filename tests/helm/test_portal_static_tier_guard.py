@@ -14,22 +14,20 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
+from _helm_gate import skip_or_fail_without_helm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
 import _nginx_conf as nc  # noqa: E402
+import _helm  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
 _CHART = _REPO / "helm" / "da-portal"
-_HAS_HELM = shutil.which("helm") is not None
-_REQUIRE_HELM = helm_required()
 
 #: The value sets every render-time assertion runs against.
 VALUE_SETS = (None, "ci/pss-all-on-values.yaml", "ci/pss-custom-data-emptydir-values.yaml")
@@ -53,16 +51,11 @@ REMOVED_SETS = (
 
 
 def _helm_or_skip() -> None:
-    if not _HAS_HELM:
-        if _REQUIRE_HELM:
-            pytest.fail("helm is required in this environment but not on PATH")
-        pytest.skip("helm CLI not on PATH")
+    skip_or_fail_without_helm()
 
 
 def _run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["helm", "template", "t", str(_CHART), "-n", "monitoring", *args],
-                          capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=60)
+    return _helm.render(_CHART, "-n", "monitoring", *args, timeout=60)
 
 
 def _render(values_file: str | None) -> list[dict]:

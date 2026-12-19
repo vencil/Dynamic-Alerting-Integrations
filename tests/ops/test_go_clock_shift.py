@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 
 import go_clock_shift as gcs  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 # The shape of Go 1.26's Now(), trimmed to what the edit looks at.
 NOW_GO = textwrap.dedent("""\
@@ -383,8 +384,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "weekly-clock-shift.yaml"
 
 
 def _steps() -> list[dict]:
-    import yaml
-    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    doc = load_workflow(WORKFLOW)
     (job,) = doc["jobs"].values()
     return job["steps"]
 

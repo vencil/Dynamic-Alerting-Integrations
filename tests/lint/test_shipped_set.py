@@ -16,9 +16,9 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_LINT_DIR = str(REPO_ROOT / "scripts" / "tools" / "lint")
 
 import _shipped_set as ss  # noqa: E402
+from _pysource import parse_py
 
 
 # ── a synthetic checkout ───────────────────────────────────────────────────
@@ -376,7 +376,6 @@ class TestCLI:
 class TestRealTree:
 
     def test_it_computes_and_covers_every_command(self):
-        sys.path.insert(0, _LINT_DIR)
         from _lint_helpers import parse_command_map
         shipped = ss.compute_tree()
         missing = set(parse_command_map().values()) - shipped.basenames
@@ -394,9 +393,8 @@ class TestRealTree:
         no import names it, so only the SHIPS_WITH carries it into the image."""
         assert ss.compute_tree().reasons["scripts/tools/dx/describe_tenant.py"] == \
             "SHIPS_WITH of scripts/tools/dx/tenant_verify.py"
-        src = (REPO_ROOT / "scripts/tools/dx/tenant_verify.py").read_text(encoding="utf-8")
-        import ast
-        assert ss.ships_with_of(ast.parse(src), "tenant_verify.py") == (
+        tree = parse_py(REPO_ROOT / "scripts/tools/dx/tenant_verify.py")
+        assert ss.ships_with_of(tree, "tenant_verify.py") == (
             "scripts/tools/dx/describe_tenant.py",)
 
     def test_the_cli_prints_what_compute_tree_returns(self):

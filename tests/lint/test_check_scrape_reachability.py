@@ -18,7 +18,6 @@ from __future__ import annotations
 import functools
 import importlib.util
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -1025,6 +1024,7 @@ _RENDER_NAMESPACE = "da-render-probe"
 # the shared render baseline (tests/helm/_render_baseline.py).
 sys.path.insert(0, str(REPO_ROOT / "tests" / "helm"))
 from _render_baseline import baseline_args  # noqa: E402
+import _helm  # noqa: E402
 
 _RENDER_MINIMUM = {
     chart: baseline_args(REPO_ROOT / chart)
@@ -1045,10 +1045,8 @@ _KNOWN_UNRENDERED_UNDER_DEFAULTS: dict[str, str] = {}
 
 def _helm_template(chart_rel: str, *extra: str) -> list[dict]:
     """Render a chart with its DEFAULT values (plus _RENDER_MINIMUM and *extra*)."""
-    out = subprocess.run(
-        ["helm", "template", "t", str(REPO_ROOT / chart_rel), "-n", _RENDER_NAMESPACE,
-         *_RENDER_MINIMUM.get(chart_rel, []), *extra],
-        capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
+    out = _helm.render(REPO_ROOT / chart_rel, "-n", _RENDER_NAMESPACE,
+                       *_RENDER_MINIMUM.get(chart_rel, []), *extra, check=True)
     return [d for d in yaml.safe_load_all(out.stdout) if d]
 
 

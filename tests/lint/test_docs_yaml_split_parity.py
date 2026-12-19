@@ -12,9 +12,7 @@ that states the RULE rather than a snapshot of the live docs.
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -25,13 +23,13 @@ SCRIPT = REPO / "scripts" / "tools" / "_lib_doc_yaml_inventory.py"
 
 
 def _load_checker_module():
-    """Import the inventory module by path (it is a script, not a package member)."""
-    if str(SCRIPT.parent) not in sys.path:
-        sys.path.insert(0, str(SCRIPT.parent))
-    spec = importlib.util.spec_from_file_location("_lib_doc_yaml_inventory", SCRIPT)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    """The inventory module, imported by name (tests/conftest.py puts
+    scripts/tools on sys.path). Not `spec_from_file_location` + `exec_module`:
+    a module left out of sys.modules breaks its own dataclasses
+    (`sys.modules.get(cls.__module__)` is None), so this file was red whenever
+    no earlier test in the process had imported the module by name."""
+    import _lib_doc_yaml_inventory as mod
+    assert Path(mod.__file__).resolve() == SCRIPT.resolve()
     return mod
 
 

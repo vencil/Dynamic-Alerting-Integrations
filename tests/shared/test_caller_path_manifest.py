@@ -122,6 +122,7 @@ import sys
 
 import pytest
 import yaml
+from _pysource import parse_py
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
@@ -185,11 +186,7 @@ def parsed_arguments(specs: "dict | None" = None, actions: "dict | None" = None,
     *actions* with (command, argument) -> (the argparse action, the parser
     that owns it)."""
     import argparse
-    sys.path[:0] = [str(TOOLS / "lint"), str(TOOLS)]
-    try:
-        import check_cli_contract as cli
-    finally:
-        del sys.path[:2]
+    import check_cli_contract as cli  # scripts/tools/lint: on sys.path via conftest.py
     captured, unscoreable, blind, faults = cli.introspect_parsers()
     assert not blind and not faults, (blind, faults)
     command_map = cli.parse_command_map()
@@ -251,7 +248,7 @@ def _test_strings(ref: str) -> "list[str]":
     substring search of the source took that for a pin of --work-dir)."""
     import ast
     file, _, name = ref.partition("::")
-    tree = ast.parse((REPO / file).read_text(encoding="utf-8"))
+    tree = parse_py(REPO / file)
     scopes = [tree.body] + [n.body for n in tree.body if isinstance(n, ast.ClassDef)]
     for body in scopes:
         for node in body:
@@ -284,7 +281,7 @@ def _test_exists(ref: str) -> bool:
     if not (file.startswith("tests/") and path.name.startswith("test_")
             and path.suffix == ".py" and name.startswith("test_") and path.is_file()):
         return False
-    tree = ast.parse(path.read_text(encoding="utf-8"))
+    tree = parse_py(path)
     scopes = [tree.body] + [n.body for n in tree.body if isinstance(n, ast.ClassDef)]
     return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name
                for body in scopes for n in body)
@@ -292,7 +289,6 @@ def _test_exists(ref: str) -> bool:
 
 def _url_lib():
     """``_lib_validation`` — the URL judgement and its ``type=`` mark."""
-    sys.path.insert(0, str(TOOLS))
     try:
         import _lib_validation
     finally:
@@ -514,11 +510,7 @@ def test_kubectls_refusal_of_a_kubeconfig_is_relayed(tmp_path, command, script, 
 def test_the_go_dispatchers_dispatch_to_go():
     """`dispatched_to_go` takes a command out of the walk; only a script that
     is a Go dispatcher (`_lib_godispatch`) may be there."""
-    sys.path[:0] = [str(TOOLS / "lint"), str(TOOLS)]
-    try:
-        import check_cli_contract as cli
-    finally:
-        del sys.path[:2]
+    import check_cli_contract as cli  # scripts/tools/lint: on sys.path via conftest.py
     command_map = cli.parse_command_map()
     dispatched = load_manifest()["dispatched_to_go"]
     assert dispatched, "dispatched_to_go is empty: the loop checked nothing"
@@ -1059,7 +1051,6 @@ def test_url_problem_is_the_one_judgement():
         assert lib.url_problem(good) is None, good
     for bad in UNUSABLE_URLS + ("", "http://h:99999", "file:///etc/passwd"):
         assert lib.url_problem(bad), bad
-    sys.path.insert(0, str(TOOLS))
     try:
         import _lib_prometheus
     finally:

@@ -30,12 +30,12 @@ bottom holds that narrower line for every module under ``scripts/``.
 import ast
 import os
 import re
-import sys
 from pathlib import Path
 
 import pytest
 
 from _tree import repo_files
+from _pysource import parse_py
 
 _REPO_ROOT = os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -55,7 +55,6 @@ def _command_map():
     Deriving the population from the entry point rather than listing tools
     here means a newly dispatched tool is covered the day it is added.
     """
-    sys.path.insert(0, os.path.join(_REPO_ROOT, "scripts", "tools", "lint"))
     from _lint_helpers import parse_command_map
     return parse_command_map(Path(_ENTRYPOINT))
 
@@ -131,7 +130,7 @@ def _printed_strings(tree):
 
 
 def _dangling_invocations(source_path):
-    tree = ast.parse(open(source_path, encoding="utf-8").read())
+    tree = parse_py(source_path)
     out = []
     for lineno, text in _printed_strings(tree):
         for match in _INVOCATION.finditer(text):
@@ -242,7 +241,7 @@ class TestPrintedSubcommandsExist:
 
     @staticmethod
     def _printed_subcommands(source_path):
-        tree = ast.parse(open(source_path, encoding="utf-8").read())
+        tree = parse_py(source_path)
         found = set()
         for _lineno, text in _printed_strings(tree):
             found.update(_SUBCOMMAND.findall(text))
@@ -333,7 +332,7 @@ def _module_docstring_dead_invocations(source_path):
     not history, it is a wrong instruction (#1464).  Function and class
     docstrings stay exempt for the reason ``_docstring_lines`` gives.
     """
-    tree = ast.parse(open(source_path, encoding="utf-8").read())
+    tree = parse_py(source_path)
     doc = ast.get_docstring(tree, clean=False) or ""
     return sorted({m.group(1) for m in _INVOCATION.finditer(doc)
                    if not os.path.exists(os.path.join(_REPO_ROOT, m.group(1)))})

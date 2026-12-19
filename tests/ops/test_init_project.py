@@ -151,15 +151,7 @@ def _symlinks_usable(tmp) -> bool:
     而一條在整類開發機上必紅的斷言，最後會被某個為了無關理由趕時間的人
     直接刪掉。與 `test_generated_ci_artifacts.py::_symlinks_usable` 同款。
     """
-    from pathlib import Path as _P
-    probe = _P(tmp) / '_symlink_probe'
-    probe.mkdir(parents=True, exist_ok=True)
-    (probe / 'target').write_text('x\n', encoding='utf-8', newline='\n')
-    try:
-        symlink_or_skip('target', probe / 'link')
-    except (OSError, NotImplementedError):
-        return False
-    return (probe / 'link').is_symlink()
+    return can_symlink()   # _platform_fs's probe: tried once, cached
 
 
 # ============================================================
@@ -459,7 +451,8 @@ class TestGenTenantYaml:
 # ── 5b. _gen_tenant_yaml — declared-key stub block (#1321) ──
 # ============================================================
 
-from _platform_fs import symlink_or_skip  # noqa: E402
+from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 
 # ============================================================
@@ -2794,7 +2787,6 @@ class TestDaToolsImagePinnedToThisRelease:
     def test_the_version_grammar_is_bump_docs_own(self):
         """g：VERSION 的合法形狀與 bump_docs 的 `_SEMVER` 是同一個物件，不是第二份。"""
         import _lib_compat
-        sys.path.insert(0, os.path.join(REPO_ROOT, 'scripts', 'tools', 'dx'))
         import bump_docs
         assert bump_docs._SEMVER is _lib_compat.SEMVER_PATTERN
 
@@ -5031,8 +5023,7 @@ class TestRoundEightMutationSurvivors:
         # 兩個方向都要守：產出帶著 offset，且去掉之後那一步看得見。
         with tempfile.TemporaryDirectory() as tmpdir:
             sub, config, created, out = self._subdir_run(tmpdir)
-            gh = yaml.safe_load(
-                (sub / _init_layout._GH_WORKFLOW_REL).read_text(encoding='utf-8'))
+            gh = load_workflow(sub / _init_layout._GH_WORKFLOW_REL)
             assert gh['env']['CONFIG_DIR'] == 'alerting/conf.d', (
                 f"CONFIG_DIR 是 {gh['env']['CONFIG_DIR']!r}，沒吃到 offset——"
                 'docker 會建出一個空目錄，validate-config 解析 0 個檔然後 PASS')

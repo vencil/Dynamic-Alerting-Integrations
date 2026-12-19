@@ -39,6 +39,7 @@ import _grar_parse as gp  # noqa: E402
 import _lib_exitcodes  # noqa: E402
 import _grar_validate as gv  # noqa: E402
 import generate_alertmanager_routes as gar  # noqa: E402
+from _pysource import parse_py  # noqa: E402
 
 REPO = cases.REPO
 OPS = REPO / "scripts" / "tools" / "ops"
@@ -564,7 +565,7 @@ def test_every_kind_literal_is_in_the_catalog():
     bad = []
     seen = set()
     for path in _producer_sources():
-        for lineno, kind in _kind_literals(ast.parse(path.read_text(encoding="utf-8"))):
+        for lineno, kind in _kind_literals(parse_py(path)):
             seen.add(kind)
             if kind not in gm.FINDING_KINDS:
                 bad.append(f"{path.name}:{lineno}: {kind}")

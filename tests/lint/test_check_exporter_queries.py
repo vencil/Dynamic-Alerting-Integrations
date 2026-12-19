@@ -53,6 +53,7 @@ import yaml
 
 
 import check_exporter_queries as ceq  # noqa: E402
+from _workflow_steps import load_workflow
 
 _REAL_SERVED_NAMES = ceq.served_names   # the `tree` fixture replaces it
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -321,7 +322,7 @@ def test_ci_runs_this_module_where_query_exporter_is_installed():
     """The Python Tests job has no query-exporter, so the tests above that need
     it skip there. Some job must install it and then run this module with
     QUERY_EXPORTER_REQUIRED=1 (a skip would be a failure), in that order."""
-    ci = yaml.safe_load((_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+    ci = load_workflow(_REPO_ROOT / ".github/workflows/ci.yml")
     for job in ci["jobs"].values():
         steps = job.get("steps") or []
         installs = [i for i, s in enumerate(steps)

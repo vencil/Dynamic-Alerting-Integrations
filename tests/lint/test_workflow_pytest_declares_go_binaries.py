@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _workflow_steps import load_workflow
 
 _REPO = Path(__file__).resolve().parents[2]
 _WORKFLOWS = _REPO / ".github" / "workflows"
@@ -110,7 +111,7 @@ def pytest_steps_without_a_declaration(path: Path) -> list[str]:
 def test_the_scan_sees_the_known_pytest_steps() -> None:
     names = {p.name for p in _workflow_files()}
     assert {"ci.yml", "playwright.yml"} <= names
-    ci = yaml.safe_load((_WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    ci = load_workflow(_WORKFLOWS / "ci.yml")
     runs = [s.get("run", "") for s in ci["jobs"]["python-tests-run"]["steps"]]
     assert any(runs_pytest(r) for r in runs if isinstance(r, str))
 

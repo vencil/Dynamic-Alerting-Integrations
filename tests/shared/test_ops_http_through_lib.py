@@ -39,6 +39,7 @@ import pytest
 import test_json_stdout_contract as contract  # noqa: E402  (tests/shared on sys.path)
 from test_json_stdout_contract import (  # noqa: E402,F401  (fixtures)
     fake_kubectl_dir, sandbox_repo, stub_url)
+from _pysource import parse_py
 
 OPS_DIR = contract.OPS_DIR
 RUNNER = Path(__file__).with_name("_net_hook_runner.py")
@@ -79,7 +80,7 @@ def _imports(path: Path) -> set[str]:
     """Modules a file imports, ``module.name`` for a from-import, and the
     dotted attributes it reads (``urllib.request`` after a bare ``import urllib``)."""
     out: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for node in ast.walk(parse_py(path)):
         if isinstance(node, ast.Import):
             out |= {a.name for a in node.names}
         elif isinstance(node, ast.ImportFrom) and node.module:

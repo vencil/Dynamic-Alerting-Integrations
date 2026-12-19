@@ -17,7 +17,6 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "tests"))
-from _helm_gate import HAS_HELM, helm_required  # noqa: E402
 
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_chart_version_bump.py"
 _spec = importlib.util.spec_from_file_location("check_chart_version_bump", _SCRIPT)
@@ -26,7 +25,7 @@ sys.modules["check_chart_version_bump"] = gate
 assert _spec.loader is not None
 _spec.loader.exec_module(gate)
 
-needs_helm = pytest.mark.skipif(not HAS_HELM, reason="helm CLI not on PATH")
+needs_helm = pytest.mark.needs_helm
 
 CHART_YAML = """\
 apiVersion: v2
@@ -34,12 +33,6 @@ name: demo
 # history: 0.1.0 initial
 version: {version}
 """
-
-
-def test_helm_present_when_required() -> None:
-    reason = helm_required()
-    if reason:
-        assert HAS_HELM, f"{reason}: but `helm` is not on PATH"
 
 
 def _git(repo: Path, *args: str) -> str:

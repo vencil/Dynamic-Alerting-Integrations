@@ -38,13 +38,14 @@ _needs_helm = pytest.mark.needs_helm
 # Applied before any --set.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "helm"))
 from _render_baseline import baseline_args  # noqa: E402
+import _helm  # noqa: E402
 
 
 def _render(chart_dir: Path, *, sets: dict[str, str] | None = None,
             values_file: Path | None = None) -> list[dict]:
     """helm template the chart, return list of parsed manifests."""
-    cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
-           *baseline_args(chart_dir)]
+    cmd = _helm.argv(chart_dir, "-n", "monitoring", *baseline_args(chart_dir),
+                     release="test-release")
     for k, v in (sets or {}).items():
         cmd += ["--set", f"{k}={v}"]
     if values_file is not None:
@@ -55,8 +56,8 @@ def _render(chart_dir: Path, *, sets: dict[str, str] | None = None,
 
 def _render_failing(chart_dir: Path, sets: dict[str, str]) -> subprocess.CompletedProcess:
     """helm template expected to fail; return CompletedProcess so caller asserts stderr."""
-    cmd = ["helm", "template", "test-release", str(chart_dir), "-n", "monitoring",
-           *baseline_args(chart_dir)]
+    cmd = _helm.argv(chart_dir, "-n", "monitoring", *baseline_args(chart_dir),
+                     release="test-release")
     for k, v in sets.items():
         cmd += ["--set", f"{k}={v}"]
     return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False, timeout=30)

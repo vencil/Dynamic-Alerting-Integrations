@@ -51,6 +51,8 @@ _TOOLS_DIR = str(REPO_ROOT / "scripts" / "tools")
 
 import _lib_toolcount as _toolcount  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
+from _pysource import parse_py  # noqa: E402
+from _workflow_steps import load_precommit  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("validate_docs_versions", _SCRIPT)
 mod = importlib.util.module_from_spec(_spec)
@@ -77,7 +79,7 @@ def _checks_called_by_main() -> set:
     stale when a check is added or retired (#1611).
     """
     import ast
-    tree = ast.parse(_SCRIPT.read_text(encoding="utf-8"))
+    tree = parse_py(_SCRIPT)
     main = next(n for n in tree.body
                 if isinstance(n, ast.FunctionDef) and n.name == "main")
     return {n.func.id for n in ast.walk(main)
@@ -1684,9 +1686,7 @@ class TestTheHookFiresOnEverythingTheGateReads:
 
     @staticmethod
     def _hook_pattern():
-        import yaml
-        cfg = yaml.safe_load(
-            (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8"))
+        cfg = load_precommit(REPO_ROOT / ".pre-commit-config.yaml")
         hooks = [h for repo in cfg["repos"] for h in repo["hooks"]
                  if h["id"] == "version-consistency"]
         assert len(hooks) == 1, "hook id moved or was duplicated"

@@ -253,7 +253,6 @@ def test_every_liveness_selector_of_a_pack_is_bound_to_its_declaration(monkeypat
 
 
 def test_maintenance_tail_is_the_derived_generators():
-    sys.path.insert(0, str(ROOT / "scripts" / "tools" / "dx"))
     import generate_rulepack_derived
     assert po._MAINTENANCE_TAIL == generate_rulepack_derived.MAINTENANCE_TAIL
     for name in ALERTS:

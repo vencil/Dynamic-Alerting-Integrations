@@ -22,6 +22,7 @@ _GATE = _REPO_ROOT / "scripts/tools/lint/check_init_chart_pin_published.py"
 
 
 import check_init_chart_pin_published as gate  # noqa: E402
+from _workflow_steps import load_workflow  # noqa: E402
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -151,7 +152,6 @@ def test_cli_exit_codes(repo: Path) -> None:
 
 
 def test_the_real_pin_is_the_one_init_uses() -> None:
-    sys.path.insert(0, str(_REPO_ROOT / "scripts" / "tools" / "ops"))
     import _init_pins
     assert gate.read_pin(_REPO_ROOT) == _init_pins.THRESHOLD_EXPORTER_CHART_VERSION
 
@@ -191,9 +191,7 @@ def test_is_packed_follows_helm_rules(rel: str, packed: bool) -> None:
 
 def test_the_tools_release_job_runs_the_gate_with_require_tag() -> None:
     """Dropping the release.yaml step or its flag must turn this red."""
-    import yaml
-    wf = yaml.safe_load((_REPO_ROOT / ".github/workflows/release.yaml")
-                        .read_text(encoding="utf-8"))
+    wf = load_workflow(_REPO_ROOT / ".github/workflows/release.yaml")
     steps = wf["jobs"]["release-da-tools"]["steps"]
     runs = [str(s.get("run", "")) for s in steps]
     gate_at = [i for i, run in enumerate(runs)

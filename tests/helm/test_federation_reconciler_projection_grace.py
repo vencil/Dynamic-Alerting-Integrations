@@ -33,13 +33,13 @@ when two of the three drift together.
 from __future__ import annotations
 
 import ast
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
-from _helm_gate import helm_required
+from _pysource import parse_py
+import _helm
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # ⛔ ONE literal "helm/federation-reconciler" string, not `/ "helm" / "federation-reconciler"`.
@@ -52,26 +52,15 @@ _SCRIPT = _REPO_ROOT / "scripts/tools/ops/_federation_revocation_reconciler.py"
 
 _FLAG = "--projection-grace"
 
-_HAS_HELM = shutil.which("helm") is not None
-_needs_helm = pytest.mark.skipif(not _HAS_HELM, reason="helm CLI not on PATH")
+_needs_helm = pytest.mark.needs_helm
 # Set to "1" by the CI job that installs helm (ci.yml python-tests-run ``env:``).
 # When set, a missing binary is a FAILURE, not a skip — a broken setup-helm step
 # would otherwise turn every render assertion here into a green no-op (#1300).
-_REQUIRE_HELM = helm_required()  # tests/_helm_gate.py: CI or a remote session
-
-
-def test_helm_present_when_required() -> None:
-    """Fail-closed guard against silent disarmament."""
-    if _REQUIRE_HELM:
-        assert _HAS_HELM, (
-            f"{_REQUIRE_HELM}: but no `helm` on PATH — every render assertion "
-            "in this file would have skipped silently"
-        )
 
 
 def _rendered_grace(*overrides: str) -> str:
     """The value the container actually receives after ``--projection-grace``."""
-    cmd = ["helm", "template", "fr", str(_CHART)]
+    cmd = _helm.argv(_CHART, release="fr")
     for o in overrides:
         cmd += ["--set", o]
     out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=60)
@@ -87,7 +76,7 @@ def _rendered_grace(*overrides: str) -> str:
 
 def _script_default() -> int:
     """DEFAULT_PROJECTION_GRACE_S, read by parsing rather than grepping."""
-    tree = ast.parse(_SCRIPT.read_text(encoding="utf-8"))
+    tree = parse_py(_SCRIPT)
     for node in tree.body:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "DEFAULT_PROJECTION_GRACE_S"

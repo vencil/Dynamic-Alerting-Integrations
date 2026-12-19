@@ -19,6 +19,9 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _workflow_steps import load_workflow
+import _helm as _helm_cli
+from _helm_gate import skip_or_fail_without_helm
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "portal_nginx_load_check.sh"
@@ -45,14 +48,10 @@ exit "${FAKE_RC:-0}"
 
 
 def _helm() -> str:
-    helm = shutil.which("helm")
-    if not helm:
-        from _helm_gate import helm_required
-        reason = helm_required()
-        if reason:
-            pytest.fail(f"{reason}: but `helm` is not on PATH")
-        pytest.skip("helm is not on PATH")
-    return helm
+    """helm's path (its directory goes on the stub PATH); skip or fail first
+    when it is absent, per tests/_helm_gate.py."""
+    skip_or_fail_without_helm()
+    return shutil.which("helm")
 
 
 def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None = None,
@@ -74,9 +73,9 @@ def _run(tmp_path: Path, *args: str, rc: str = "0", path_dirs: list[str] | None 
 
 
 def _configmap_conf(*helm_args: str) -> str:
-    out = subprocess.run([_helm(), "template", "portal", str(REPO / "helm" / "da-portal"), *helm_args,
-                          "--show-only", "templates/configmap-nginx.yaml"],
-                         capture_output=True, text=True, encoding="utf-8", timeout=120, check=True).stdout
+    out = _helm_cli.render(REPO / "helm" / "da-portal", *helm_args,
+                           "--show-only", "templates/configmap-nginx.yaml",
+                           release="portal", check=True).stdout
     return yaml.safe_load(out)["data"]["default.conf"]
 
 
@@ -124,7 +123,7 @@ def test_no_image_or_no_tool_is_exit_2(tmp_path: Path) -> None:
 
 
 def test_the_da_portal_leg_runs_it_after_the_build() -> None:
-    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    wf = load_workflow(WORKFLOW)
     steps = wf["jobs"]["build"]["steps"]
     names = [s.get("name", "") for s in steps]
     run_at = next(i for i, s in enumerate(steps) if "portal_nginx_load_check.sh" in str(s.get("run", "")))
