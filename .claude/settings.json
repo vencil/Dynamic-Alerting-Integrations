@@ -40,15 +40,9 @@
       "Bash(make help)",
       "Bash(make version-check)",
       "Bash(go version)",
-      "Bash(go vet:*)",
-      "Bash(go test:*)",
       "Bash(golangci-lint --version)",
-      "Bash(golangci-lint run:*)",
       "Bash(ruff --version)",
-      "Bash(ruff check:*)",
-      "Bash(python3 -m pytest:*)",
       "Bash(pre-commit --version)",
-      "Bash(helm template:*)",
       "WebFetch(domain:github.com)"
     ]
   }

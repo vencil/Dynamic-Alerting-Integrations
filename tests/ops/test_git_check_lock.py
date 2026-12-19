@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test_git_check_lock — covers PR #52 ADD-1 hardening of
-`scripts/session-guards/git_check_lock.sh`:
+`scripts/ops/git_check_lock.sh`:
 
   - Trap #58 codify: self-PID + parent-PID filter so Makefile-spawned
     bash subshell is not mis-counted as "active git"

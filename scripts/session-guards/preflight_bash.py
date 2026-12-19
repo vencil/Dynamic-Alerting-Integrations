@@ -256,6 +256,38 @@ def _resolve(path: str, cwd: str | None) -> str | None:
     return posixpath.normpath(posixpath.join(cwd.replace("\\", "/"), p))
 
 
+_SHELL_C_FLAG = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
+_SCRIPT_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=(.*\s.*)$", re.S)
+
+
+def _embedded_scripts(seg: list[str]) -> list[str]:
+    """The shell scripts *seg* passes on: the argument of `<shell> -c`
+    wherever the shell sits in the segment, and the value of any
+    `NAME=<value with spaces>` word."""
+    out: list[str] = []
+    for k, w in enumerate(seg):
+        if posixpath.basename(w.replace("\\", "/")) in _SHELLS:
+            j = k + 1
+            while j < len(seg) and seg[j].startswith("-"):
+                if _SHELL_C_FLAG.match(seg[j]):
+                    j += 1
+                    if j < len(seg) and seg[j] == "--":
+                        j += 1
+                    if j < len(seg):
+                        out.append(seg[j])
+                    break
+                j += 1
+        m = _SCRIPT_ASSIGN.match(w)
+        if m:
+            out.append(m.group(1))
+    return out
+
+
+def _unresolvable(word: str) -> bool:
+    """Whether the shell rewrites *word* before the editor sees it."""
+    return "$" in word or "`" in word
+
+
 def find_mount_edit(command: str, cwd: str | None, _depth: int = 0) -> str | None:
     """The in-place edit in *command* that writes to a mounted path (the
     words that show it), else None.
@@ -275,12 +307,17 @@ def find_mount_edit(command: str, cwd: str | None, _depth: int = 0) -> str | Non
         if joined_by not in ("|", "|&"):
             pipeline = []
         pipeline.extend(seg)
-        # `bash -c '<script>'`: judge the script the shell will run.
-        if (_depth < 3 and posixpath.basename(seg[0]) in _SHELLS
-                and len(seg) > 2 and seg[1] == "-c"):
-            hit = find_mount_edit(seg[2], here, _depth + 1)
-            if hit:
-                return hit
+        # Scripts this segment hands to another shell are judged as the
+        # shell will run them: `<shell> -c '<script>'` anywhere in the
+        # segment (`sudo`, `timeout`, `docker exec <c>`, `wsl -e` in front;
+        # `-lc`, `-c --` spellings), and `NAME=<script>` words such as
+        # `make dc-run CMD="..."`. Quoted text given to `echo` / `grep` /
+        # a commit message is NOT a script and is not judged.
+        if _depth < 3:
+            for script in _embedded_scripts(seg):
+                hit = find_mount_edit(script, here, _depth + 1)
+                if hit:
+                    return hit
         if seg[0] == "cd":
             target = seg[1] if len(seg) > 1 else "~"
             here = _resolve(target, here) if target != "-" else None
@@ -290,6 +327,12 @@ def find_mount_edit(command: str, cwd: str | None, _depth: int = 0) -> str | Non
             continue
         at, operands = edit
         shown = " ".join(seg)
+        # An operand the shell expands at run time (`"$f"` from a `for`
+        # loop, `$F`, `$(ls ...)`) cannot be resolved here. Fall back to the
+        # coarse rule the guard had before it parsed commands: the edit is
+        # blocked when the mount appears anywhere in the command.
+        if any(_unresolvable(w) for w in seg[at + 1:]) and _mounted(command):
+            return shown
         # Words before the editor feed it its files (`find <dir> -exec`,
         # `xargs -a <list>`): a mounted one is enough. Only path-shaped
         # words: `sudo` / `xargs` / `env` are commands, not files.

@@ -396,7 +396,7 @@ Remove-Item "C:/Users/<user>/AppData/Local/Temp/release-body.txt" -Force
 | 24 | Repo rename 導致 POST API 靜默失敗 | Repo 改名後舊 URL 的 GET 自動 redirect，但 POST 回 307 且 `Invoke-RestMethod` 不跟隨 POST redirect，靜默回 401 Unauthorized。必須用新 repo name（如 `Dynamic-Alerting-Integrations`）或 repo ID URL（`/repositories/{id}/releases`） |
 | 25 | Fine-grained PAT 權限不足建立 Release | 詳見 [GitHub Release Playbook §PAT 權限](github-release-playbook.md)。摘要：需 **Contents: Read and Write** scope |
 | 26 | PAT 查 GHCR packages 回 403 | 需 `packages:read` scope；驗證 image 最快用瀏覽器開 `github.com/{owner}?tab=packages` |
-| 27 | `.git/*.lock` 殘留阻擋 git 操作 | **首選**：`bash scripts/session-guards/git_check_lock.sh --clean`（列出每把 lock 與刪除指令，本身一律不刪，[#2328](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2328)；確認沒有 git 在用後再手動 `rm -f`）。VM 無法刪除時 fallback Windows MCP `Remove-Item "path\.git\*.lock" -Force`。若連 Windows MCP 也沒有（純 Cowork sandbox + phantom dentry），見 [§修復層 B Level 6 rename-trick](#修復層-bfuse-cache-重建level-1--5)。詳細背景：[§ FUSE Phantom Lock 防治](#fuse-phantom-lock-防治) |
+| 27 | `.git/*.lock` 殘留阻擋 git 操作 | **首選**：`bash scripts/ops/git_check_lock.sh --clean`（列出每把 lock 與刪除指令，本身一律不刪，[#2328](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2328)；確認沒有 git 在用後再手動 `rm -f`）。VM 無法刪除時 fallback Windows MCP `Remove-Item "path\.git\*.lock" -Force`。若連 Windows MCP 也沒有（純 Cowork sandbox + phantom dentry），見 [§修復層 B Level 6 rename-trick](#修復層-bfuse-cache-重建level-1--5)。詳細背景：[§ FUSE Phantom Lock 防治](#fuse-phantom-lock-防治) |
 | 28 | `Invoke-RestMethod` 對 GitHub API 頻繁 timeout | Windows MCP PowerShell 的 `Invoke-RestMethod` 對 HTTPS API 極不穩定（模組初始化 + TLS 握手 → 常超過 60s timeout）。改用 `curl.exe` 替代：寫 JSON 到 temp 檔（`[IO.File]::WriteAllText` 無 BOM）→ `curl.exe --data-binary @file` |
 | 29 | `mkdocs gh-deploy` site/ 權限錯誤 | MkDocs 建置產生 `site/` 後 Cowork VM 無法再次 `clean_directory`；部署前用 Windows MCP `Remove-Item site/ -Recurse -Force`。也可手動 push：temp repo → `gh-pages` branch → `git push --force` |
 | 30 | `ghp_import` TypeError bytes vs str | Python 3.10 + 新版 ghp_import 的 `sys.stdout.write(enc(...))` 回傳 bytes 而非 str。Workaround：手動建 temp git repo、複製 `site/*`、push 到 `gh-pages` branch |
@@ -427,7 +427,7 @@ Remove-Item "C:/Users/<user>/AppData/Local/Temp/release-body.txt" -Force
 | 55 | `.bat` wrapper 三要素（Short path + CRLF + ASCII）沒有全備 | PR #41 新增 `win_gh.bat` 初次執行時三次失敗：(1) 行尾 LF → cmd 報 `'REM' is not recognized`（每個 token 當 command 找）；(2) 忘 `set PATH=...Git\cmd...` → gh 報 `unable to find git executable in PATH`；(3) `"C:\Program Files\GitHub CLI\gh.exe"` 在 PowerShell 下被多層 quote 破壞，不管怎麼逃脫都失敗。**三個對策一次到位**：(a) 8.3 short path `C:\PROGRA~1\GITHUB~1\gh.exe`（避免任何 quote 問題）；(b) wrapper 開頭強制 `set "PATH=C:\Program Files\Git\cmd;C:\Program Files\Git\bin;%PATH%"`；(c) 檔案以 CRLF 儲存、全 ASCII（驗證：`Get-Content -Encoding Byte -TotalCount 200` 看到 `0D 0A`）。詳見 [§MCP Shell Pitfalls](#mcp-shell-pitfalls編寫-bat--ps1-wrapper-時必讀) |
 | 56 | Squash-merge base PR 造成下游 stacked PR 進入 `mergeStateStatus: DIRTY` → GH 靜默跳過 `pull_request` CI（零 workflow 觸發） | PR #41 堆在 PR #40 分支上推開；PR #40 以 **squash** merge 到 main，PR #40 原 commits (`f5ccb7d`, `84e6ab5`) 在 PR #41 分支還在，跟 main 的 squashed 版本 (`23c189c`) 在 GH server 比對時算「重複但不同 hash」→ 無法自動合成 merge-ref → `mergeStateStatus=DIRTY`。**關鍵副作用**：`on: pull_request` 的 workflow **完全不觸發**（`gh run list --branch <br>` 空，`gh pr checks` 回 `no checks reported`），很容易被誤判成「GH Actions 壞了」或「path filter 過濾掉」。**正解**：(1) 在 Windows 側 `git rebase origin/main`（squashed commits 會自動丟掉，重複 diff 被 cherry-pick 去重）→ `git push --force-with-lease`；(2) 若 squash diff 不完全對得上，手動 `git rebase -i origin/main` drop 掉重複 commits。**常伴陷阱**：同時確認 wrapper 的 `PATHEXT` 有設（#34）—— PR #41 首次 dogfood 時雖然 playbook template 寫了 `set PATHEXT=...` 但 `win_gh.bat` / `win_git_escape.bat` 實際程式碼忘設，撞到使用者 profile 的 `PATHEXT=.CPL` 直接讓 gh 回 `unable to find git executable in PATH`（雖然 PATH 有 Git\cmd）。Template ↔ actual code 之間會 drift，wrapper 起手式固定六行（`setlocal` / `PYTHONUTF8` / `chcp 65001` / `PATHEXT` / `PATH` / `GH_CMD` 或 `GIT_CMD`）缺一不可 🛡️ |
 | 57 | `pre-commit` 跑 `head-blob-hygiene` hook 長時間 0-output 疑似卡死 | **🟢 Resolved（v2.8.0, PR #164）**：實際有**兩個正交根因**，治哪個取決於症狀。<br><br>**根因 A — FUSE stale temp 累積（S#18, FUSE 側才會發生）**：`make fuse-reset` 串 Level 1+3 含 stale temp 清除；S#18 親手清掉 288 個 >60min stale 後 hook 從 17+ 分鐘恢復 6 秒。**recovery 路徑**：(a) `kill pre-commit` + `make fuse-locks` 確認 phantom；(b) `make commit-bypass-hh MSG=_msg.txt` 走窄 bypass；(c) Windows 側 `git fsck --no-reflog` 清 stale；(d) 復活後 `~/.cache/pre-commit/patch{TS}-{PID}` backup 可 `git apply` 還原 unstaged-stash 吃掉的檔（S#31）。<br><br>**根因 B — Popen pipe deadlock（PR #164 / S#74，NTFS / FUSE 都會發生）**：`_batch_cat_blobs` 用 single-thread write-then-read-loop pattern + `git cat-file --batch --buffer`。`--buffer` 讓 git 累積全部 stdout 到 stdin EOF 才一次 flush；total output > OS pipe buffer (~64KB on Windows) 時 git 阻塞在 stdout write，script 在另一個 path 的 body 裡 read，**單執行緒就無法 drain** → 經典 Popen pipe deadlock。1040 個 blob × 平均 ~2KB = ~2.18MB output，遠超 buffer threshold，**每次 commit 都會 hang**。**正解（PR #164 已落地）**：改用 `proc.communicate(input=request, timeout=60)`，內部用 thread 同時 drain stdin/stdout/stderr。fix 後 0.57s for 1040 blobs。`tests/lint/test_check_head_blob_hygiene.py` 含 deadlock regression（300 / 1000 file 場景），下次有人改回 write-then-read-loop 會被 CI 攔下。<br><br>**辨識**：症狀都是「hook stuck，0 output」。判斷哪個根因：(i) Windows 原生 NTFS（不經 FUSE）→ 100% 是根因 B；(ii) FUSE 側 + `make fuse-locks` 看到 phantom → 根因 A；(iii) FUSE 側但 fuse-locks 乾淨 → 可能是根因 B（PR #164 前 FUSE 側也會撞 Popen deadlock，只是 stale temp 案例壓過去）。<br><br>**Hang-localization milestones（PR #165）**：hook 現在主動印三個 observation point — `Reading N HEAD blob(s)...` (進入 batch read) → `✓ batch read complete: N loaded in Xs` (batch read 完) → `...scanned I/N` 每 100 個 (scan 進度，default mode) → 最後 summary。三層讓「hang 在哪」清楚可辨：(a) 看到 "Reading..." 但沒 "✓ batch read complete" → 還在 `_batch_cat_blobs` 內（根因 B class）；(b) batch read complete 但 scan 進度停 → scan_blob 對某個 path 卡住；(c) default mode > 60s 沒輸出 → 跑 `--verbose` 看 per-file 定位。`tests/lint/test_check_head_blob_hygiene.py::TestMainProgressMilestones` 鎖定這三條 milestones 不被誤刪 🛡️ |
-| 58 | `make git-preflight` 把自身 bash 程序誤判為「活躍 git 程序」跳過清理 | preflight helper `scripts/session-guards/git_check_lock.sh` 用 `pgrep git` 偵測 active git 程序決定要不要清 `.git/*.lock`，卻把 Makefile 本身啟動的 bash subshell（其 argv 含 `git` 字串的 path）當成活 git，於是**永遠跳過清理**。**表現**：`make git-preflight` 回報「lock exists but git active → skip」但實際沒有 git 在跑，lock 永久存在。**修法**：過濾自身 PID + parent PID：`pgrep git \| grep -v -E "^($$\|$PPID)$"`；或改偵測 `.git/index.lock` 的 mtime（> 60s 無進度視為 stale）。歸檔於 `v2.8.0-planning.md` §12.4 #2，排入 A-12 子項 (v) 施工週。**手動繞道**：直接 `rm -f .git/*.lock` 或 Windows 側 `Remove-Item .git\*.lock -Force` |
+| 58 | `make git-preflight` 把自身 bash 程序誤判為「活躍 git 程序」跳過清理 | preflight helper `scripts/ops/git_check_lock.sh` 用 `pgrep git` 偵測 active git 程序決定要不要清 `.git/*.lock`，卻把 Makefile 本身啟動的 bash subshell（其 argv 含 `git` 字串的 path）當成活 git，於是**永遠跳過清理**。**表現**：`make git-preflight` 回報「lock exists but git active → skip」但實際沒有 git 在跑，lock 永久存在。**修法**：過濾自身 PID + parent PID：`pgrep git \| grep -v -E "^($$\|$PPID)$"`；或改偵測 `.git/index.lock` 的 mtime（> 60s 無進度視為 stale）。歸檔於 `v2.8.0-planning.md` §12.4 #2，排入 A-12 子項 (v) 施工週。**手動繞道**：直接 `rm -f .git/*.lock` 或 Windows 側 `Remove-Item .git\*.lock -Force` |
 | 59 | `.git/HEAD` 被 null byte 填充至 57 bytes（正常 45）→ `git rev-parse HEAD` fatal | FUSE 寫 cache 在 context compaction 被 drop 時，部分檔案沒 flush 完整，`.git/HEAD` 尾巴殘 NUL bytes。正常內容 `ref: refs/heads/<branch>\n` 約 40-50 bytes；若檔案 ≥ 55 bytes 且尾端 hexdump 全是 `00 00 00`，基本是 FUSE cache loss（見 trap #9）。**診斷**：`wc -c .git/HEAD` + `hexdump -C .git/HEAD \| tail`。**修法**（不需 full fuse-reset）：`printf 'ref: refs/heads/<branch>\n' > .git/HEAD`（若在 FUSE 側失敗則走 Windows 側 `[IO.File]::WriteAllText("C:\...\.git\HEAD", "ref: refs/heads/<branch>`n", [Text.UTF8Encoding]::new($false))`）。**長期**：`scripts/ops/git_check_lock.sh` 加 HEAD 長度 + 首行格式 sanity check，異常即 report + auto-repair。歸檔於 §12.4 #4，排入 A-12 子項 (v) |
 | 60 | `generate_doc_map.py` / 類似 regen 工具執行途中遭 FUSE fsync 中斷 → HEAD corruption + 全檔假 "new file" | **✅ Codified（PR #56, v2.8.0）**：regen 工具經 `_lib_io.write_repo_artifact`（底下是 `scripts/tools/_lib_atomic_write.py::atomic_write_text()`）寫 tmp → chmod → `os.replace` 原子搬檔；目標檔不再短暫以半寫狀態存在。`generate_doc_map.py --generate` / `generate_tool_map.py --generate` 每次執行都這樣寫（輸出檔有多個 hard link、屬於別人、帶 xattr 或目錄不可寫時退回就地寫入並印 `WARN`，那條退路不是原子的）——原本要另外帶的 `--safe` 旗標已移除（[#3981](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3981)）。**出事救援**：`make recover-index`（PR #44 plumbing 逃生門）或 `git reset HEAD -- .`。原 RCA + 手動 recovery SOP → [`archive/automation-origins/trap-60-fuse-fsync.md`](archive/automation-origins/trap-60-fuse-fsync.md) |
 | 61 | PowerShell `Out-File -Encoding utf8` 寫 commit message 加 U+FEFF BOM → commitlint 三層 fail | **✅ Codified（PR #56, v2.8.0）**：`scripts/tools/dx/pr_preflight.py::check_commit_msg_file()` 讀檔前先 `detect_commit_msg_bom()` 掃首 3 bytes 偵測 UTF-8 / UTF-16 LE / UTF-16 BE BOM；命中時 stderr 直接印對應 PS `[IO.File]::WriteAllText(…, UTF8Encoding(false))` / bash `printf` 修法 + `git filter-branch --msg-filter sed` recovery SOP。commit-msg hook 以 exit 1 擋 commit，不會流到 commitlint cascade。原 RCA + 修法矩陣 → [`archive/automation-origins/trap-61-bom.md`](archive/automation-origins/trap-61-bom.md) |
@@ -579,7 +579,7 @@ FUSE 跨層掛載（Windows NTFS → VirtioFS → Cowork VM → Docker bind moun
 | `docker exec vibe-dev-container git add ...`（在 FUSE mount 上） | Dev Container bind-mount 看到的是 FUSE 側的 `.git/`，index 讀取在 stat cache 層可能不一致；與 Windows 側併用時會互踩 index lock | git write 操作全集中在 **Windows 原生 git**；Dev Container 只做 `git log` / `git status` / Go test / pre-commit 等唯讀或可重跑的操作 |
 | `.bat` 檔案內含 CJK 註解或字串（e.g. 中文的 `rem`） | Desktop Commander `start_process` 讀取 `.bat` 的 encoding 不一致 → batch parser 看到截斷指令；`cmd /c` 間接呼叫同樣失敗 | `.bat` 內**全 ASCII 註解與字串**；CJK 內容只放對應 `.md` playbook。範例：`win_git_escape.bat` 在 commit `e55d9af` 已改全英文註解 🛡️（詳見 [陷阱 #45](#已知陷阱速查)） |
 | 任何 git 子命令的 `-i` / `--interactive` flag | MCP shell 無法開啟編輯器；rebase/add/commit 會 hang 直到 timeout | 用非互動替代：`git -c sequence.editor=true -c core.editor=true rebase --autosquash`、`git commit -F file.txt`、`git rm --cached` 直接下 path（詳見 [陷阱 #41](#已知陷阱速查)） |
-| 從 FUSE 側用 `rm -f .git/*.lock` 清 phantom lock | FUSE dentry cache 薛丁格態：`ls` 看得到、`unlink` 回 EPERM；清了也只是假象 | 用 `bash scripts/session-guards/git_check_lock.sh --clean`（會自動偵測並給出正確動作建議）；真正清不掉時走 Windows MCP `Remove-Item` 或 §修復層 B Level 6 rename-trick |
+| 從 FUSE 側用 `rm -f .git/*.lock` 清 phantom lock | FUSE dentry cache 薛丁格態：`ls` 看得到、`unlink` 回 EPERM；清了也只是假象 | 用 `bash scripts/ops/git_check_lock.sh --clean`（會自動偵測並給出正確動作建議）；真正清不掉時走 Windows MCP `Remove-Item` 或 §修復層 B Level 6 rename-trick |
 
 > **決策助記**：FUSE 側可以 **read** (stat/cat/diff)，但一切會**寫 NTFS metadata** 的操作（commit / add / lock acquire / 清 lock）都走 Windows 原生 git。
 
@@ -592,9 +592,9 @@ FUSE 跨層掛載（Windows NTFS → VirtioFS → Cowork VM → Docker bind moun
 僅以下情境需手動：(a) 非 Claude Code 的人類 dev session；(b) hook 失效偵錯；(c) session 結束後恢復 IDE 體驗：
 
 ```bash
-python scripts/session-guards/vscode_git_toggle.py off    # 關
-python scripts/session-guards/vscode_git_toggle.py on     # 開
-python scripts/session-guards/vscode_git_toggle.py        # 查看
+python scripts/ops/vscode_git_toggle.py off    # 關
+python scripts/ops/vscode_git_toggle.py on     # 開
+python scripts/ops/vscode_git_toggle.py        # 查看
 ```
 
 切換靠 VS Code hot-reload `.vscode/settings.json`，立即生效。`session-init` telemetry 寫到 `~/.cache/vibe/session-init.log`（Windows `%LOCALAPPDATA%\vibe\`）。
@@ -630,10 +630,10 @@ Add-MpPreference -ExclusionPath "C:\Users\<USERNAME>\vibe-k8s-lab\.git"
 
 ```bash
 # 診斷：列出每把 lock 與手動刪除指令（一律不刪，#2328）
-bash scripts/session-guards/git_check_lock.sh
+bash scripts/ops/git_check_lock.sh
 
 # 同上，另外修復被 NUL 填滿的 .git/HEAD
-bash scripts/session-guards/git_check_lock.sh --clean
+bash scripts/ops/git_check_lock.sh --clean
 ```
 
 手動 `rm -f` 刪不掉（`Operation not permitted`，FUSE phantom lock）時，改走 `make fuse-commit` 或 Windows 側 `Remove-Item -Force`。
@@ -663,7 +663,7 @@ bash scripts/session-guards/git_check_lock.sh --clean
 git commit 失敗，錯誤訊息是 ...
 │
 ├─ "Unable to create '.git/index.lock': File exists"
-│   └─ 先跑 `bash scripts/session-guards/git_check_lock.sh` 列出鎖（它不刪）；
+│   └─ 先跑 `bash scripts/ops/git_check_lock.sh` 列出鎖（它不刪）；
 │      確認沒有 git 在用再手動 `rm -f`；刪不掉 → `make fuse-locks` 看 phantom 狀態；
 │      仍卡 → `python3 scripts/ops/fuse_plumbing_commit.py --auto --msg <file> <paths>`（繞過 index.lock）
 │

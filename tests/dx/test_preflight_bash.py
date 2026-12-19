@@ -251,3 +251,42 @@ def test_module_loads_cleanly() -> None:
     assert mod.check_command("ls /tmp") is None
     assert mod.check_command(_SED + " -i s/x/y/ " + _MOUNT + "/x.md") is not None
     assert mod.check_write("/tmp/_x.bat") is not None
+
+
+# ---------------------------------------------------------------------------
+# #5022 review: shapes the command parser must not let through
+# ---------------------------------------------------------------------------
+
+_E = f"{_SED} -i s/a/b/"
+
+
+@pytest.mark.parametrize("command", [
+    # a script handed to a shell, wherever the shell sits in the segment
+    f'docker exec vibe-dev-container bash -c "{_E} {_MOUNT}/x.md"',
+    f"sudo bash -c '{_E} {_MOUNT}/x.md'",
+    f"timeout 30 bash -c '{_E} {_MOUNT}/x.md'",
+    f"bash -lc '{_E} {_MOUNT}/x.md'",
+    f"bash -c -- '{_E} {_MOUNT}/x.md'",
+    f'wsl -e bash -c "{_E} {_MOUNT}/x.md"',
+    # a script passed as NAME=<value>
+    f'make dc-run CMD="{_E} {_MOUNT}/x.md"',
+    # operands the shell expands at run time
+    f'for f in {_MOUNT}/*.md; do {_E} "$f"; done',
+    f"ls {_MOUNT}/docs/*.md | while read f; do {_E} \"$f\"; done",
+    f"F={_MOUNT}/x.md; {_E} $F",
+    f"{_E} $(ls {_MOUNT}/docs/*.md)",
+])
+def test_blocks_edits_the_parser_cannot_see_through(command: str) -> None:
+    """Each of these was blocked by the coarse pre-parser guard; the
+    parser must keep blocking them (reverting the #5022 fix turns them
+    green)."""
+    assert _load_module().check_command(command, "/home/u") is not None
+
+
+@pytest.mark.parametrize("command", [
+    f"echo '{_E} {_MOUNT}/x.md'",
+    f"grep -rn '{_E}' {_MOUNT}/docs",
+    f'for f in /tmp/*.md; do {_E} "$f"; done',
+])
+def test_mentions_and_off_mount_loops_stay_allowed(command: str) -> None:
+    assert _load_module().check_command(command, "/home/u") is None
