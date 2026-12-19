@@ -8,8 +8,9 @@
  *      rule means a `dark:` class reached the source.
  *   2. Every class a bundled file passes to a `className` / `class` /
  *      `*ClassName` attribute has a class selector in the generated CSS, in a
- *      stylesheet the portal shell loads (design-tokens.css and
- *      src/pages/loader.css, both linked by jsx-loader.html). The generated CSS includes each bundled file's
+ *      stylesheet the portal shell loads (what jsx-loader.html's
+ *      `<link rel="stylesheet">` tags name: design-tokens.css and
+ *      src/pages/loader.css today; see shellCssOf). The generated CSS includes each bundled file's
  *      sibling .css (`Loading.jsx` → `Loading.css`). The values are read
  *      with the TypeScript parser, independently of Tailwind's own content
  *      scan, so the check measures Tailwind's output instead of repeating it:
@@ -478,8 +479,8 @@ export async function readSources(metafileInputs) {
  * portal's own sources are read by classAttributeTokens instead.
  */
 const RUNTIME_STYLE = new RegExp([
-  /\bcreateElement\(\s*(["'`])style\1\s*[,)]/.source,
-  /\bcreateElementNS\([^,()]*,\s*(["'`])style\2\s*[,)]/.source,
+  /\bcreateElement\)?\(\s*(["'`])style\1\s*[,)]/.source,
+  /\bcreateElementNS\)?\([^,()]*,\s*(["'`])style\2\s*[,)]/.source,
   /\bjsxs?\)?\(\s*(["'`])style\3\s*,/.source,
   /<style[\s>/]/.source,
   /<[a-z][\w-]*(?:\s[^<>]*?)?\sstyle\s*=/.source,
@@ -491,10 +492,31 @@ export function runtimeStyleAt(text) {
   return m ? m.index : -1;
 }
 
-/** The stylesheets jsx-loader.html links besides tailwind.css, as one text. */
+const LOADER_HTML = 'docs/assets/jsx-loader.html';
+
+/**
+ * The stylesheets jsx-loader.html links besides tailwind.css, as one text:
+ * read from its `<link rel="stylesheet">` tags, so a stylesheet the loader
+ * stops linking stops counting (a page-X.css is read from its source,
+ * src/pages/X.css). A link to anything else throws.
+ */
 export async function shellCssOf(repoRoot) {
-  return (await readFile(resolve(repoRoot, 'docs/assets/design-tokens.css'), 'utf8'))
-    + (await readFile(resolve(repoRoot, 'tools/portal/src/pages/loader.css'), 'utf8'));
+  const html = (await readFile(resolve(repoRoot, LOADER_HTML), 'utf8')).replace(/<!--[\s\S]*?-->/g, '');
+  const dir = resolve(repoRoot, 'docs/assets');
+  const dist = resolve(dir, 'dist');
+  const texts = [];
+  for (const [tag] of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (!/\brel\s*=\s*["']?stylesheet\b/i.test(tag)) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+    const file = href && resolve(dir, href);
+    if (file === resolve(dist, 'tailwind.css')) continue;
+    const page = file && relative(dist, file).match(/^page-([\w-]+)\.css$/);
+    const source = page ? resolve(repoRoot, 'tools/portal/src/pages', `${page[1]}.css`)
+      : file && !relative(dir, file).includes(sep) && file.endsWith('.css') ? file : null;
+    if (!source) throw new Error(`${LOADER_HTML}: links stylesheet ${JSON.stringify(href)}, which the Tailwind check cannot read`);
+    texts.push(await readFile(source, 'utf8'));
+  }
+  return texts.join('');
 }
 
 /**

@@ -6,9 +6,9 @@
  * "no class silently lost" true without committing the CSS.
  */
 import { describe, it, expect, afterAll } from 'vitest';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { bundleInputs, PORTAL } from './helpers/bundle-inputs';
 import {
   measure, compareBaseline, baselineOf, classAttributeTokens, contentFiles, cssClasses, stripSelectorStrings,
@@ -243,6 +243,7 @@ describe('runtimeStyleAt (the build outputs, #4984)', () => {
   it.each([
     'document.createElement("style")', "x.createElement('STYLE')", 'e.createElement(`style`,null)',
     'd.createElementNS(ns,"style")', '(0,b.jsx)("style",{children:a})', '(0,b.jsxs)("style",{})',
+    '(0,p.createElement)("style",null)', '(0,p.createElementNS)(ns,"style")',
     'e.innerHTML="<style>a{}</style>"', "h.insertAdjacentHTML('beforeend','<STYLE media=x>')",
     'e.innerHTML=\'<div style="width:1px">\'', 'e.innerHTML="<b style=\\"x\\">"',
   ])('finds %s', (code) => {
@@ -254,6 +255,37 @@ describe('runtimeStyleAt (the build outputs, #4984)', () => {
     'let style="dark"', "var style = 'default'", 'e.innerHTML="<div data-style=1>"', 'a<b&&style="x"',
   ])('leaves %s', (code) => {
     expect(runtimeStyleAt(code)).toBe(-1);
+  });
+});
+
+describe('shellCssOf (what jsx-loader.html links, #4984)', () => {
+  const repo = (links: string) => {
+    const root = mkdtempSync(join(tmp, 'shell-'));
+    for (const [rel, text] of [
+      ['docs/assets/jsx-loader.html', `<head>${links}</head>`],
+      ['docs/assets/design-tokens.css', '.tok{}'],
+      ['tools/portal/src/pages/loader.css', '.ldr{}'],
+    ]) {
+      const path = join(root, rel);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
+    return root;
+  };
+  const tokens = '<link rel="stylesheet" href="design-tokens.css">';
+  const tw = '<link rel="stylesheet" href="../assets/dist/tailwind.css">';
+  const loader = '<link rel="stylesheet" href="../assets/dist/page-loader.css">';
+
+  it('reads each linked stylesheet, a page one from src/pages, and skips tailwind.css', async () => {
+    expect(await shellCssOf(repo(tokens + tw + loader))).toBe('.tok{}.ldr{}');
+  });
+  it('does not credit a stylesheet the loader does not link, or links only in a comment', async () => {
+    expect(await shellCssOf(repo(tokens + tw + `<!-- ${loader} -->`))).toBe('.tok{}');
+    expect(await shellCssOf(repo(tokens + loader.replace('stylesheet', 'preload')))).toBe('.tok{}');
+  });
+  it('throws on a link it cannot read', async () => {
+    await expect(shellCssOf(repo('<link rel="stylesheet" href="https://cdn.example/x.css">'))).rejects.toThrow(/cannot read/);
+    await expect(shellCssOf(repo('<link rel="stylesheet" href="../assets/dist/page-gone.css">'))).rejects.toThrow(/ENOENT/);
   });
 });
 
