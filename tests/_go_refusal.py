@@ -15,7 +15,6 @@ import json
 import os
 import shutil
 import subprocess
-from pathlib import Path
 
 
 def go_refused(conf_d: "str | os.PathLike[str]", binary: "str | None" = None) -> "list[str]":
@@ -39,15 +38,6 @@ def assert_refused(rc: int, stderr: str, paths: "list[str]", *, code: int = 2) -
     for p in paths:
         assert f"ERROR: {p}:" in stderr, (p, stderr[-2000:])
     assert "da-guard validation names; this tool cannot read its whole input" in stderr, stderr[-2000:]
-
-
-def write_tree(root: Path, files: "dict[str, str | bytes]") -> Path:
-    """*files* (root-relative path → text or bytes) under *root*."""
-    for rel, content in files.items():
-        p = root / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
-    return root
 
 
 @contextlib.contextmanager

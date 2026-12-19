@@ -20,6 +20,7 @@ import pytest
 
 import policy_engine as pe
 from _lib_exitcodes import CallerError, emit_result  # noqa: E402  (#3216: in-process main() → exit status)
+from _tree import write_tree
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -683,14 +684,6 @@ policies:
 # TestLoadPolicyInputs（#2115 0-B：讀 Go 的答案，不讀租戶檔字面）
 # ═══════════════════════════════════════════════════════════════════
 
-def _write_tree(root, files):
-    for rel, body in files.items():
-        f = root / rel
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(body, encoding="utf-8")
-    return root
-
-
 @pytest.mark.usefixtures("da_guard_env")
 class TestLoadPolicyInputs:
     """`load_policy_inputs`：閾值看 served-values，保留鍵看 effective，`_routing` 看路由產生器。
@@ -701,7 +694,7 @@ class TestLoadPolicyInputs:
     """
 
     def test_thresholds_are_served_and_reserved_keys_are_written_plus_inherited(self, tmp_path):
-        d = _write_tree(tmp_path, {
+        d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
             "tenant-a.yaml": "tenants:\n  tenant-a:\n    _silent_mode: disable\n",
             "team/tenant-b.yaml": "tenants:\n  tenant-b:\n    mysql_connection_usage_percent: '70'\n",
@@ -723,7 +716,7 @@ class TestLoadPolicyInputs:
         finds it configured."""
         from _registry_lib import DEPRECATED_KEY_ALIASES
         legacy, canon = next(iter(DEPRECATED_KEY_ALIASES.items()))
-        d = _write_tree(tmp_path, {
+        d = write_tree(tmp_path, {
             "_defaults.yaml": f"defaults:\n  {canon}: 80\n",
             "tenant-a.yaml": f"tenants:\n  tenant-a:\n    {legacy}_critical{{db=\"a\"}}: '90'\n",
         })
@@ -732,7 +725,7 @@ class TestLoadPolicyInputs:
 
     def test_flat_and_empty_files_are_not_tenants(self, tmp_path, capsys):
         """行為變更：沒有 `tenants:` 的檔（含空檔）不再以檔名當租戶，stderr 逐檔 WARN。"""
-        d = _write_tree(tmp_path, {
+        d = write_tree(tmp_path, {
             "_defaults.yaml": "defaults:\n  mysql_connection_usage_percent: 80\n",
             "flat-a.yaml": "mysql_connection_usage_percent: '70'\n",
             "placeholder.yaml": "# tenant placeholder, no keys yet\n",
@@ -746,7 +739,7 @@ class TestLoadPolicyInputs:
 
     def test_routing_is_the_route_generators_resolution(self, tmp_path):
         """`_routing`：`_routing_defaults` 與租戶 `_routing` 合併、`{{tenant}}` 代換後的結果。"""
-        d = _write_tree(tmp_path, {
+        d = write_tree(tmp_path, {
             "_defaults.yaml": ("defaults:\n  mysql_connection_usage_percent: 80\n_routing_defaults:\n"
                                "  receiver:\n    type: webhook\n"
                                "    url: https://hooks.example.com/{{tenant}}\n"

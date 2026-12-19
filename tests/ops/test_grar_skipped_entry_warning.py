@@ -32,6 +32,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _tree import write_tree
 
 # #2115 0-B／B3: validate-config 的 profiles 列經 da-guard 讀租戶，每次都需要 da-guard
 # （conftest 以 `go build` 建出；建不起來就 fail、不 skip）。
@@ -56,12 +57,7 @@ def _legacy_blocking(warnings: list[str]) -> list[str]:
 
 
 def _write_tree(root: Path, files: dict[str, str]) -> Path:
-    d = root / "conf.d"
-    for rel, text in files.items():
-        p = d / rel
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
-    return d
+    return write_tree(root / "conf.d", files)
 
 
 def _tenant(routing_body: str, tenant: str = "t1") -> dict[str, str]:
