@@ -503,11 +503,11 @@ var federationJoinIDs = []struct {
 }
 
 // plantSubset writes a subset record carrying a unique marker metric at
-// the exact path the directory state store would read for id's subset key
-// (the store rooted at configDir, as the tests below wire it), derived
-// from federationSubsetPath rather than restating the join here. A
-// hand-written fixture path drifts silently the next time that
-// expression changes; this one cannot.
+// filepath.Join(configDir, SubsetKey(id)) — federationSubsetPath, not a
+// restated join. For an id whose key the directory state store accepts
+// (no separator, no "..", no leading dot) that is the file the store reads;
+// for any other id it is only where a plain join would land, a path the
+// store itself refuses to read (dirStore.path).
 func plantSubset(t *testing.T, configDir, id, marker string) string {
 	t.Helper()
 	path := federationSubsetPath(configDir, id)
@@ -522,22 +522,22 @@ func plantSubset(t *testing.T, configDir, id, marker string) string {
 
 // TestReadFederationSubset_SinkGuard pins the read-side sink predicate.
 //
-// EVERY row gets a real file planted at its own join target first. That
-// is what makes each rejection load-bearing: most of these ids land on
-// paths that would otherwise be empty, where a missing guard returns an
-// empty subset rather than a leak, and "the guard rejected" would be
-// indistinguishable from "there was nothing there anyway". With a file
-// planted, dropping the predicate serves it.
-//
 // The subset is read from the state store (here the directory backend,
-// rooted at configDir), under the key `_federation.<id>.yaml`. Only two
-// rows escape that directory (`foo/../../etc/passwd` and
-// `foo/../../../outside/secret`); `../../etc/passwd` lands back inside it,
-// because its first `..` only cancels the `_federation..` segment the
-// prefix makes. The rest never escape at all — they are rejected for not
-// being able to name a subset record, which is a different claim, and the
-// planted files are what let this test hold both kinds to the same
-// standard.
+// rooted at configDir) under the key `_federation.<id>.yaml`. What holds
+// every rejection to the predicate is the sentinel: each unaddressable row
+// must fail with ErrUnaddressableTenantID. Without the predicate the
+// backend still refuses most of these keys itself — any key with a
+// separator or ".." (dirStore.path) — but with its own error, so the
+// sentinel assertion goes red all the same, and the predicate stays the
+// one check that holds for every backend.
+//
+// Every row also gets a file planted at its join target (plantSubset). For
+// `_defaults`, whose key the backend accepts, that file is what dropping
+// the predicate would serve; for the rest it marks where a plain join would
+// have landed — outside the state directory for `foo/../../etc/passwd` and
+// `foo/../../../outside/secret`, back inside it for `../../etc/passwd`,
+// whose first ".." only cancels the `_federation..` segment the prefix
+// makes.
 func TestReadFederationSubset_SinkGuard(t *testing.T) {
 	t.Parallel()
 
@@ -570,8 +570,8 @@ func TestReadFederationSubset_SinkGuard(t *testing.T) {
 			}
 
 			if !errors.Is(err, ErrUnaddressableTenantID) {
-				t.Fatalf("readFederationSubset(%q) err = %v, want ErrUnaddressableTenantID; a subset file carrying %q sits at %s, so dropping the predicate serves it (got subset %+v)",
-					tc.id, err, want, federationSubsetPath(configDir, tc.id), subset)
+				t.Fatalf("readFederationSubset(%q) err = %v, want ErrUnaddressableTenantID — the read-side predicate did not reject it; a plain join for it lands at %s, planted with %q (got subset %+v)",
+					tc.id, err, federationSubsetPath(configDir, tc.id), want, subset)
 			}
 			if subset != nil {
 				t.Errorf("readFederationSubset(%q) returned subset %+v alongside its rejection", tc.id, subset)
