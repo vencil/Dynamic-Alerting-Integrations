@@ -72,24 +72,21 @@ verified-at-version: v2.8.0
 
 ✅ **Sticky `hierarchicalMode`**：一旦 `_defaults.yaml` 被偵測到，模式不會回退到扁平掃描——避免「不小心刪掉中間層 defaults 就丟失 nested tenants」的 footgun
 
-### 3.2 已知 gap（v2.8.0 待強化）
+### 3.2 需要注意的行為
 
-❌ **跨 mode duplicate tenant ID 是 WARN 不是 hard error**
+⚠️ **跨 mode duplicate tenant ID 會讓載入失敗**
 
-如果同一個 tenant ID 同時出現在 `<root>/<id>.yaml`（扁平）和 `<root>/<dir>/<id>.yaml`（階層），manager 行為：
+如果同一個 tenant ID 同時出現在 `<root>/<id>.yaml`（扁平）和 `<root>/<dir>/<id>.yaml`（階層），掃描回 `duplicate tenant ID "<id>": defined in both <路徑 A> and <路徑 B>`，整次載入不提交（[issue #127](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/127)）：
 
-1. `populateHierarchyState` 內部的 `scanDirHierarchical` **正確偵測** duplicate 並回 error，包含**兩個檔案路徑**的 message
-2. 但 `Load()` 把該 error 打成 `WARN: hierarchical scan during Load failed: ...` 然後**繼續執行**（`components/threshold-exporter/app/config.go` L194）
-3. 扁平 mode `loadDir()` 在此前已成功，靜默 last-wins-merge 把 duplicate 收掉
-4. 結果：`Load()` 回傳 `nil` error，tenant 從**其中一個檔案**留下（map iteration order 決定，不可預期）
+- 啟動時 `Load()` 直接回這個 error，不會只印 WARN 後繼續
+- 熱重載時這次 reload 失敗、log 印 `ERROR: … reload failed: … duplicate tenant ID …`，exporter 繼續用上一份已提交的設定，不會半套合併
 
-**目前 mitigation**：
+兩者都由 `config_mixed_mode_test.go` 的 `TestMixedMode_DuplicateAcrossModes_RejectedAtLoad` 與 `TestMixedMode_DuplicateAcrossModes_RejectedAtFullDirLoad` 鎖住。
 
-- 任何 cutover 期間 grep `journalctl -u threshold-exporter | grep "WARN: hierarchical scan during Load failed"`
-- `da-tools tenant-verify <id> --conf-d conf.d/` 能印出 tenant 來源檔案路徑——若兩個檔案都列出，duplicate 確實存在
+**做法**：
+
+- cutover 期間盯 exporter log 裡含 `duplicate tenant ID` 的 ERROR；它會點名兩個檔案路徑，刪掉其中一份即可
 - `migrate_conf_d.py --dry-run` 在規劃階段就能偵測同 tenant 出現在兩處
-
-**長期 fix（已開 [issue #127](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/127) 追蹤，排在 v2.8.x 強化 PR）**：把 hierarchical scan 的 duplicate error **propagate 為 hard error**，讓 `Load()` fail-fast。`config_mixed_mode_test.go::TestMixedMode_DuplicateAcrossModes_DetectedButNotPropagated` 鎖死目前 WARN-only 行為——強化 PR land 時需把 test 改寫為「Load 必須回 error」，這是該 PR 必須觸碰的訊號。
 
 ❌ **`_metadata.{domain,region,environment}` 不從路徑推斷**
 
@@ -140,7 +137,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 | 階段 | 平台保證 | 客戶責任 |
 |---|---|---|
 | Cutover 前（pre-flight）| `migrate_conf_d.py --dry-run` 印出**所有**待移動檔案 + 缺 `_metadata` 警告 | 跑 dry-run + 補完 metadata |
-| Cutover 期間（mixed mode 暫態）| 兩種 layout 並存 OK，root defaults cascade、blast-radius scope 正確 | 監看 §4.3 PromQL；duplicate ID grep WARN |
+| Cutover 期間（mixed mode 暫態）| 兩種 layout 並存 OK，root defaults cascade、blast-radius scope 正確 | 監看 §4.3 PromQL；log 裡的 `duplicate tenant ID` ERROR |
 | Cutover 完成（pure hierarchical）| 性能回到 baseline，所有 cascading + blast-radius features 全可用 | 跑 staging rehearsal 退版測試（v2.8.0 hard gate）|
 
 ### 5.2 升級 / 退版安全
@@ -152,7 +149,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 
 下列任一情況直接升 vencil-on-call：
 
-1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` 連續出現 > 1 hour（duplicate 沒被清掉）
+1. 含 `duplicate tenant ID` 的 reload ERROR 連續出現 > 1 hour（duplicate 沒被清掉，新設定一直進不來）
 2. `da_config_reload_duration_seconds` p99 持續 > 5s（顯著超出 mixed-mode 預期 degradation）
 3. `da_config_parse_failure_total` 任何 `_*` 前綴 file_basename 的 increment（_defaults.yaml 解析失敗會 silently drop 整個 block，cycle-6 RCA 已 codify 為 ERROR-level + metric，但客戶可能沒設 alert）
 4. Cutover 期間 alert 觸發行為變化（例：原本 fire 的 alert 突然不 fire）— 先查租戶檔是不是搬進了子目錄、而 exporter 的解碼被關掉：分層樹組出的 ConfigMap 帶標記，`thresholdConfig.pathEncoded=false` 的 exporter 會拒收它、停在上一份設定（log 點名 `.da-confd-encoding`，`da_config_scan_failures_total{reason="encoded_mount"}` 增加）。用 #4266 之前的版本組出、已經 apply 上去的 ConfigMap 則根本沒有子目錄租戶（見 [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.md) 決策 5）

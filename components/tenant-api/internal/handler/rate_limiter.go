@@ -1,9 +1,7 @@
 package handler
 
-// Per-caller sliding-window rate limiter (v2.8.0 Phase B Track C, B-6
-// tenant-api hardening). Split out of middleware.go (Cycle 3 refactor) so the
-// limiter state machine lives apart from the request-ID/logging middleware it
-// was originally co-located with — no behavior change, pure file move.
+// Per-caller sliding-window rate limiter, kept apart from the
+// request-ID/logging middleware.
 //
 // Deliberately homegrown (no new module dependency): the implementation is tiny
 // and easy to audit, and the tenant-api go.mod surface stays minimal. Returns
@@ -60,9 +58,7 @@ const DefaultRequestsPerMinute = 100
 
 // DefaultRateLimit returns a baseline configuration:
 //
-//   - 100 requests/minute per caller (matches the contract pinned
-//     in `v2.8.0-planning.md` §C-1 for the search API and reused
-//     here for consistency)
+//   - DefaultRequestsPerMinute per caller
 //   - skip the standard probe / metric paths
 //
 // The server sets `RequestsPerMinute` from TA_RATE_LIMIT_PER_MIN /
@@ -92,8 +88,7 @@ type callerBucket struct {
 }
 
 // rateLimiter is the global sliding-window store. The map key is
-// the caller identity. PR-11/11 added two memory-bound features
-// that the original PR-1 design noted as "follow-up if observed":
+// the caller identity. Two features keep its memory bounded:
 //
 //   - rejections atomic counter: every blocked request increments
 //     `rejections`, exposed via /metrics as

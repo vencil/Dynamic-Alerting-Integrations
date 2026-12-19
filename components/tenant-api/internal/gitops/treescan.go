@@ -154,7 +154,6 @@ var discardScanLogger = log.New(io.Discard, "", 0)
 // file, and a file whose read never returns (a hung network mount; a FIFO
 // named *.yaml did until #2939, the walker no longer opens one) would
 // otherwise hang the write — inside a direct or PR write, while holding the single-writer lock, i.e. every later write too.
-// Measured on a 1000-file tree a walk takes ~20 ms.
 const defaultTreeScanTimeout = 5 * time.Second
 
 // errTreeScanTimeout / errTreeScanStuck / errReadScanAborted are wrapped in

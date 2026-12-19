@@ -1,17 +1,13 @@
 package rbac
 
-// Legacy groups-slice evaluation signatures — TEST-ONLY since the
-// principal-based evaluation core landed (ADR-027 §7).
+// Groups-slice evaluation signatures — TEST-ONLY (ADR-027 §7).
 //
-// Why this file exists: Allowed / ScopeAllowed / AccessibleEnvironmentsFor /
-// AccessibleDomainsFor replaced these four as the only production API. Moving
-// the old names into an _test.go file makes any production call of the old
-// shape — from ANY package, including handler and federation — a COMPILE
-// error: a stronger, zero-maintenance version of a lint tripwire. The many
-// pre-existing rbac test call sites keep compiling unchanged, and because
-// each delegate is exactly one line into the production entry point, that
-// historical test matrix doubles as the byte-identical oracle for the
-// refactor (see legacy_equiv_test.go for the explicit equivalence pin).
+// Production decisions take a *VerifiedPrincipal. Keeping the groups-slice
+// names in an _test.go file makes any production call of that shape — from
+// ANY package, including handler and federation — a COMPILE error. Each
+// delegate is exactly one line into the production entry point, so the
+// rbac test call sites exercise production semantics
+// (legacy_equiv_test.go pins the equivalence).
 //
 // ⛔ Do NOT add logic here (no branching, no default-filling, no
 // normalisation): a delegate that diverges from the production entry point

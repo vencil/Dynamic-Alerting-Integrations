@@ -597,8 +597,7 @@ func TestAllowedInOrg_ScopeDeniedRecording(t *testing.T) {
 // immediately before each AllowedInOrg call. Swapping the snapshot between
 // calls flips the decision — proving the gate carries no stale org state of
 // its own and pinning the "resolve inside the execution loop, never at submit
-// time" rule the P4b batch handlers rely on (the handler half of T7 drives
-// executeBatchOps itself in Phase C).
+// time" rule the batch handlers rely on.
 func TestAllowedInOrg_TenantorgSnapshotSwap(t *testing.T) {
 	t.Parallel()
 	m := NewCandidate(orgWriteCfg())

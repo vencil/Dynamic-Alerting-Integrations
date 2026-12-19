@@ -29,7 +29,7 @@ var PRQuery = strictquery.Declare(prTenantParam)
 // Supports optional ?tenant={id} query parameter to filter by tenant.
 // Works with both GitHub PRs and GitLab MRs via platform.Tracker interface.
 //
-// **v2.8.0 B-6 PR-2 hardening**: filters the returned PR list to
+// Tenant-scoped: filters the returned PR list to
 // only include PRs whose `TenantID` is readable by the caller.
 // Without this, any PermRead user could enumerate every pending
 // PR across the platform — info disclosure on tenant existence,

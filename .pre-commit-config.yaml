@@ -530,7 +530,7 @@ repos:
         additional_dependencies: ['pyyaml']
 
       - id: doc-k8s-refs
-        name: Doc k8s manifest refs (path + workload kind)
+        name: Doc code refs (k8s manifest path + workload kind, Go cited by symbol not line)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_doc_k8s_refs.py --ci
         language: python
         pass_filenames: false
@@ -1578,6 +1578,17 @@ repos:
         language: python
         pass_filenames: false
         files: '^rule-packs/(rule-pack-[^/]*\.ya?ml|threshold-registry\.yaml|recipes/[^/]*\.yaml)$|^scripts/tools/lint/(check_rulepack_header_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
+
+      # A tenant-api comment states the contract and the invariant; which PR,
+      # cycle, phase or release delivered the code goes to the commit body. A
+      # ticket number that explains an invariant stays. String literals (metric
+      # HELP, client messages) are not comments and are not read.
+      - id: tenant-api-comment-history
+        name: "tenant-api Go comments carry no delivery history"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_tenant_api_comment_history.py --ci
+        language: python
+        pass_filenames: false
+        files: '^components/tenant-api/.*\.go$|^scripts/tools/lint/(check_tenant_api_comment_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
 
       - id: rulepack-3copy-drift
         name: "ADR-024: rules ConfigMap copies must match rule-packs/ source semantically (hard gate)"

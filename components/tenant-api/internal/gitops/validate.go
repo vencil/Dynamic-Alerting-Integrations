@@ -135,7 +135,7 @@ func (w *Writer) readMerge(tenantID, filePath string, merge MergeFunc) (content 
 // new-tenant case. A merge error means the on-disk file is
 // unparseable/structurally wrong — the caller must NOT fall back to an
 // overwrite (the silent key-loss this path exists to prevent). notices is
-// validate()'s advisory deprecation channel (#1231 1b), meaningful only when
+// validateReplacing's advisory deprecation channel (#1231 1b), meaningful only when
 // err is nil. names is the
 // caller's TenantNames, walk its bounded walk of that tree (validateReplacing).
 // at is the instant the write's entry point took once (#4458): both
@@ -202,18 +202,13 @@ func SetMaxTenantDocBytes(n int64) {
 func MaxTenantDocBytes() int64 { return maxTenantDocBytes }
 
 // CheckTenantDocSize is the pre-parse size gate on one tenant document (#1722).
-//
-// It was exported (#1722) because POST /tenants/{id}/validate then re-assembled
-// validate()'s checks by hand and had to call this gate itself. Since #2124 the
-// dry-run gets its verdict from the write path's own validate() (#3062:
-// PreviewPut), and so from this gate; the handler no longer calls it. It stays exported for the
-// handler-side symmetry test that measures a fixture against the cap.
+// validateShape runs it first, so every write and the dry-run pass through it;
+// the handler's diff endpoint calls it directly on the body and on the file
+// it would replace.
 //
 // ⚠️ WHAT IT MEASURES DEPENDS ON THE CALLER, so the message must not assert one.
-// The merged document reaches it from exactly one place — readMergeValidateIn,
-// i.e. the PATCH paths. Every other arrival carries the
-// caller's own bytes: Put, BOTH of PutPR's validations
-// (it takes a yamlContent string, never a MergeFunc), and the dry-run endpoint.
+// On the PATCH paths (readMergeValidateIn) it is the merged document; on a
+// full-body write or a dry-run it is the caller's own bytes.
 func CheckTenantDocSize(yamlContent string) []string {
 	n := int64(len(yamlContent))
 	if n <= maxTenantDocBytes {
@@ -232,11 +227,11 @@ func CheckTenantDocSize(yamlContent string) []string {
 }
 
 // validateShape runs every check that reads ONLY the request body and the URL
-// id, in the order validate has always run them, and hands back the parsed
+// id, in the order validateReplacing has always run them, and hands back the parsed
 // config so no caller decodes the same bytes twice.
 //
 // ⛔ THE SPLIT LINE IS "DOES IT READ THE WORKING TREE", NOT "DOES IT SOUND
-// STATIC" (#1718). Three of validate's checks read the tree and are therefore
+// STATIC" (#1718). Three of validateReplacing's checks read the tree and are therefore
 // only meaningful against the tree the write lands on:
 //
 //   - ValidateTenantKeys   ← mergeTenantConfig reads <configDir>'s root defaults
@@ -263,7 +258,7 @@ func validateShape(tenantID, yamlContent string) (cfg.ThresholdConfig, []string)
 	// TenantWritesStringMetadata).
 	//
 	// ⛔ WHY THIS IS NOT MERELY A NICE-TO-HAVE. Since #1718 the authoritative
-	// validate() runs INSIDE the single-writer token, so this cost is no longer
+	// validateReplacing runs INSIDE the single-writer token, so this cost is no longer
 	// paid by the sender alone — it is head-of-line blocking for every other
 	// tenant's write. The gate is in bytes, checked before any parse, so
 	// rejecting costs a length compare. For cost figures on your own hardware,
@@ -437,7 +432,7 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 	return out
 }
 
-// validate checks an incoming tenant YAML body before it is written.
+// validateReplacing checks an incoming tenant YAML body before it is written.
 //
 // yamlContent is the tenant-only document the portal sends (the real
 // conf.d/{id}.yaml shape — "Only 'tenants' block"):
@@ -451,13 +446,15 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 //     (cfg.CheckTenantRootKeys, mirroring tenant-config.schema.json's
 //     additionalProperties:false). A stray `defaults:` / `state_filters:` /
 //     `profiles:` (or a typo) is rejected, so the write never persists a file
-//     that violates conf.d's "Only 'tenants' block" invariant (#705). The same
-//     check runs in POST /{id}/validate so the dry-run and the write agree.
+//     that violates conf.d's "Only 'tenants' block" invariant (#705). The
+//     dry-run (POST /{id}/validate, PreviewPut) runs this same function, so
+//     the dry-run and the write agree.
 //  2. Structural — run on the RAW body: it must be valid YAML and declare the
 //     target tenant. Kept separate from the merge so a body missing
 //     tenants.{id} is rejected outright: the merge gives such a tenant
 //     nothing (#3504), which would read as an empty config, not an error.
-//  3. Key validation — the _defaults.yaml at configDir is merged in BEFORE
+//  3. Key validation — the root platform files at configDir
+//     (cfg.LoadRootPlatform) are merged in BEFORE
 //     ValidateTenantKeys, so a tenant-only body's metric keys resolve against
 //     the inherited platform defaults. Without this merge, ValidateTenantKeys
 //     sees an empty Defaults map and flags EVERY metric key as "unknown key
@@ -487,7 +484,8 @@ func twinSpellingWrites(tenantID, yamlContent string, prior []byte) []string {
 // sees the migration signal on the write path itself, not only via GET /
 // POST /validate. Structural failures (bad YAML / root keys / missing tenant
 // section) return nil notices: key validation never ran.
-// validateReplacing is validate with the #2405 permission bit for replacing a
+//
+// replaceUnparseable is the #2405 permission bit for replacing a
 // current file that does not parse (see eolGuardErrs). The merge paths pass
 // false: a merge needs a base it can read, so the bit only means something
 // to the whole-file write paths, which pass replaceUnparseableAllowed(ctx).
@@ -579,7 +577,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	// B2-wide eol-expansion guard (ADR-024 §8) at the SHARED write choke point, so
 	// PutTenant + batch full-config writes are covered, not just the /custom-alerts
 	// endpoint. Unlike the checks above this is STATEFUL: it reads the current
-	// on-disk tenant file — still the OLD state, since validate runs before the
+	// on-disk tenant file — still the OLD state, since validateReplacing runs before the
 	// write commits — to compute the per-eol-recipe delta. Skipped when configDir
 	// is unset (unit-test shape mode). FAIL CLOSED: only a MISSING tenant file
 	// (ENOENT, a brand-new tenant with no existing eol usage) means "no current
@@ -600,7 +598,7 @@ func validateReplacingOver(configDir, tenantID, tenantFilePath, yamlContent stri
 	return errs, notices
 }
 
-// eolGuardErrs is validate's eol-expansion guard (ADR-024 §8): the write may
+// eolGuardErrs is validateReplacing's eol-expansion guard (ADR-024 §8): the write may
 // not grow any end-of-life recipe's instance count over what the file it
 // replaces already has. violations is customalerts.EolExpansionViolations in
 // production; it is a parameter only so a test can mark a recipe eol (the
@@ -666,7 +664,7 @@ func eolGuardErrs(baseRaw []byte, baseErr error, yamlContent, tenantID string, r
 	return violations(oldAlerts, newAlerts)
 }
 
-// keyChecks is validate's key checks (ValidateTenantKeys) on the body
+// keyChecks is validateReplacing's key checks (ValidateTenantKeys) on the body
 // yamlContent, whose plain decode is tcfg, merged over configDir's root
 // platform surface ("" — none).
 //

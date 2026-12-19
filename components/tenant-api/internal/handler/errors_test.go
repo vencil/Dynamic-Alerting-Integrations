@@ -109,8 +109,7 @@ func TestErrorResponse_ExtraInlinedAtTopLevel(t *testing.T) {
 	var resp map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	// Extra fields must appear at the TOP LEVEL — not nested under
-	// some "extra" key. This matches the pre-PR-9 inline shape and
-	// keeps existing client parsers (which expect existing_pr_url at
+	// some "extra" key, so existing client parsers (which expect existing_pr_url at
 	// the top level) working.
 	if resp["existing_pr_url"] != "https://github.com/o/r/pull/42" {
 		t.Errorf("existing_pr_url not at top level: %v", resp)

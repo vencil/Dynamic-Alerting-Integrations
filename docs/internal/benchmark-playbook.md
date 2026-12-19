@@ -602,7 +602,7 @@ func silenceLogs(b *testing.B) {
 |---|---|---|---|---|---|
 | `scanDirHierarchical` (bare walk + hash + graph) | 32.3 | **32.4** | 35.1 | 8.6% | 純掃描熱路徑，A-10 (PR #54) 新的 WatchLoop 入口 |
 | `fullDirLoad` (cold load, 1000 tenants) | 143.0 | **146.0** | 147.0 | 2.7% | 含 YAML parse + merge + populateHierarchyState |
-| `diffAndReload` (no change) | 186.4 | **189.4** | 215.8 | 13.9% | **註**：diffAndReload L341 最後仍會呼 `fullDirLoad` — no-change case 時間 ≈ fullDirLoad，per-tenant diff 階段只 ~5μs |
+| `diffAndReload` (no change) | 186.4 | **189.4** | 215.8 | 13.9% | **註**：diffAndReload 最後仍會呼 `fullDirLoad` — no-change case 時間 ≈ fullDirLoad，per-tenant diff 階段只 ~5μs |
 | `diffAndReload` (1 tenant file change) | 201.5 | **203.0** | 224.6 | 10.2% | 與 NoChange 相近（dominant cost: 尾段 fullDirLoad）|
 | Blast-radius (1 region `_defaults.yaml` change, 21 tenants affected) | 195.8 | **212.0** | 214.3 | 8.4% | 21 tenants re-merged + fullDirLoad |
 
@@ -662,8 +662,8 @@ func silenceLogs(b *testing.B) {
 
 ### 發現（Phase 1 baseline 量測時順手踩出）
 
-1. **`diffAndReload` NoChange/OneTenantChanged/BlastRadius 時間相近**：因為 diffAndReload L341 尾段呼 `fullDirLoad` — per-tenant diff 階段快（5-50μs），但尾段 full-reload 占 dominant 150ms。**Phase 2 優化候選**：當 diff stage 顯示無變化時，skip 尾段 fullDirLoad 可省 ~150ms/tick
-2. **"Quiet defaults edit" noOp 生效**：blast-radius bench 初版用 `container_memory` key（tenants 有 override）→ defaults 變更被 shadowed → `affected-tenants: 0`（對應 `config_debounce.go` L313-318 的 quiet edit detection）。改用 `region_alert_schedule`（tenants 無 override）後 → 21 affected，符合預期。**Bench design 教訓**：測 blast-radius 必用 tenants 不 override 的 key，否則量到的是噪音。**v2.8.0 (Issue #61) production-equivalent metric**：`b.ReportMetric("affected-tenants")` 對應 production 的 `da_config_blast_radius_tenants_affected{effect="applied"}` histogram；當前 bench 量到的 21/42/105 等同於 `_sum / _count` 的單一觀測值。Shadowed/cosmetic 案例在 production 由 `effect={shadowed,cosmetic}` 分流，與此 bench 互補
+1. **`diffAndReload` NoChange/OneTenantChanged/BlastRadius 時間相近**：因為 diffAndReload 尾段呼 `fullDirLoad` — per-tenant diff 階段快（5-50μs），但尾段 full-reload 占 dominant 150ms。**Phase 2 優化候選**：當 diff stage 顯示無變化時，skip 尾段 fullDirLoad 可省 ~150ms/tick
+2. **"Quiet defaults edit" noOp 生效**：blast-radius bench 初版用 `container_memory` key（tenants 有 override）→ defaults 變更被 shadowed → `affected-tenants: 0`（對應 `config_debounce.go` 的 `classifyTenant` 裡的 quiet edit detection）。改用 `region_alert_schedule`（tenants 無 override）後 → 21 affected，符合預期。**Bench design 教訓**：測 blast-radius 必用 tenants 不 override 的 key，否則量到的是噪音。**v2.8.0 (Issue #61) production-equivalent metric**：`b.ReportMetric("affected-tenants")` 對應 production 的 `da_config_blast_radius_tenants_affected{effect="applied"}` histogram；當前 bench 量到的 21/42/105 等同於 `_sum / _count` 的單一觀測值。Shadowed/cosmetic 案例在 production 由 `effect={shadowed,cosmetic}` 分流，與此 bench 互補
 3. **`IncrementalLoad` ≠ hierarchical 熱路徑**：v2.6.0 保留的 `IncrementalLoad` 使用 `scanDirFileHashes`（root-only flat），不走 hierarchical。**A-10 後 production 走 WatchLoop → `diffAndReload` → `scanDirHierarchical`**。Benchmark 作者注意 call site 選對
    - ⚠️ **#1577 後**：`IncrementalLoad()` 已移除，`BenchmarkIncrementalLoad_*` 改走 watch path——`_NoChange` 系列量一次 `tickOnce`（無變更時 production 只跑 `detectChange`，不 reload），`_OneFileChanged` 系列量一次 `diffAndReload`。`buildDirConfig` 的樹含 `_defaults.yaml`，所以 `_OneFileChanged` 量到的是**階層式 reload**，與 #1577 之前（走 `incrementalLoadFrom` 的 tenant-patch 快速路徑）**不可比**；快速路徑只有「整棵樹沒有任何 `_defaults` carrier」時才會被 watch path 走到，目前沒有 benchmark 覆蓋它
 

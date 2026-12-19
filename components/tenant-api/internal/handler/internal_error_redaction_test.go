@@ -51,7 +51,7 @@ func TestWriteErrorEnvelope_WithholdsInternalErrorText(t *testing.T) {
 		t.Errorf("envelope = %+v, want code %s with %q", got, errcode.Internal, msgInternal)
 	}
 	// WriteJSONError infers INTERNAL_ERROR from the status — the shape of
-	// every one of the 21 call sites #1700 counted.
+	// every bare-status 500 call site (#1700).
 	w := httptest.NewRecorder()
 	WriteJSONError(w, nil, http.StatusInternalServerError, leakyText)
 	if strings.Contains(w.Body.String(), "/srv/conf.d") {

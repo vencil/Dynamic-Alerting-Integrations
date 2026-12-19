@@ -186,9 +186,8 @@ func TestDevBypassMiddleware_IgnoresForwardedHost(t *testing.T) {
 }
 
 // A request the bypass turns away leaves a WARN line that names its Host, so
-// a rebinding attempt against a dev machine shows in its log.
-//
-//nolint:paralleltest // swaps the process-wide slog default
+// a rebinding attempt against a dev machine shows in its log. Not parallel:
+// it swaps the process-wide slog default.
 func TestDevBypassMiddleware_LogsANonLoopbackHost(t *testing.T) {
 	prev, prevOut, prevFlags := slog.Default(), log.Writer(), log.Flags()
 	t.Cleanup(func() {

@@ -332,12 +332,12 @@ func admissionMetrics(results []fedpolicy.AdmissionResult) []string {
 
 // GetTenantFederation handles GET /api/v1/tenants/{id}/federation —
 // returns one tenant's *effective* federation metric subset. A tenant
-// with no subset file yet gets an empty subset.
+// with no subset record yet gets an empty subset.
 //
 // Read-repair: the response is the stored subset intersected with the
-// live platform whitelist. The stored file can go stale when the
+// live platform whitelist. The stored record can go stale when the
 // whitelist shrinks; intersecting on read returns a subset that is
-// always consistent with the current policy without rewriting the file
+// always consistent with the current policy without rewriting the record
 // (ADR-020 §白名單收錄檢查).
 //
 // @Summary     Get a tenant's effective federation metric subset
@@ -430,39 +430,24 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 }
 
 // ErrUnaddressableTenantID is the read-side counterpart of
-// gitops.ErrReservedTenantID: an id that cannot name a _federation/
-// subset file. A sentinel rather than a bare fmt.Errorf so a test pins
-// the branch by identity, not by message text.
+// gitops.ErrReservedTenantID: an id that cannot address a tenant, so it
+// names no subset record. A sentinel rather than a bare fmt.Errorf so a
+// test pins the branch by identity, not by message text.
 var ErrUnaddressableTenantID = errors.New("unaddressable tenant id: cannot name a _federation/ subset file")
 
 // readFederationSubset loads tenantID's subset record from the state store
-// (statestore.SubsetKey; #2856 moved it out of conf.d/_federation/). A
-// missing record is not an error — it means the tenant has selected no
-// federation metrics yet, which yields an empty subset. There is exactly one
-// key per tenant id, so no file has to be resolved and no two can claim the
-// same tenant (the #1698 ambiguity of the directory layout).
+// (statestore.SubsetKey). A missing record is not an error — it means the
+// tenant has selected no federation metrics yet, which yields an empty
+// subset. There is exactly one key per tenant id, so no two records can
+// claim the same tenant.
 //
-// The confd predicate below is the read-side twin of guardTenantID's
-// sink-side check on the write path (internal/gitops/validate.go) — the
-// same predicate, so the two _federation/ join sites answer every id
-// alike.
-//
-// What it actually stops, measured on linux/amd64 rather than assumed:
-// only an id combining a separator WITH `..` walks out of the directory
-// —  `foo/../../etc/passwd` lands on <ConfigDir>/etc/passwd.yaml, and
-// `../../etc/passwd` leaves ConfigDir altogether. The rest of the
-// rejected set never escapes at all: on Linux `win\path` and `..` stay
-// inside _federation/ as ordinary filenames, and `sub/nested` merely
-// buries the file one level down. They are refused because the id could
-// not name a subset file, not because each one is its own traversal.
-// (Those measurements were taken against the pre-#1698 `<id>.yaml` join;
-// confd.ResolveTenantFile now refuses the same shapes again with
-// ErrUnsafeTenantID, but the predicate here runs first and keeps its own
-// sentinel.)
-//
-// The predicate runs BEFORE the directory listing and the read, so a
-// rejected id never reaches the filesystem — the file at the escaped path
-// is not opened, not read, and not discarded after the fact.
+// The confd.IsAddressableTenantID check below is the same predicate
+// guardTenantID runs first on the write path (internal/gitops/validate.go),
+// so an id it refuses never becomes part of a state-store key here either
+// (a ConfigMap key has its own charset, and a separator or `..` in it would
+// name no tenant). It runs BEFORE the read, so an id it refuses never
+// reaches the store. The write path refuses more than that predicate
+// (tenantid.Valid, platform.ReservedTenantID); those ids still read here.
 //
 // This is a backstop, not the request-shape gate: the sole caller runs
 // confd.ValidateTenantID on the chi URL param first, so an id

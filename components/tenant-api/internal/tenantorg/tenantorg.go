@@ -4,8 +4,8 @@
 // verified org claim is one of the tenant's organizations.
 //
 // SSOT: the admin-only _tenant_orgs.yaml file under conf.d. Like the other
-// _-prefixed platform state files (_rbac.yaml / _domain_policy.yaml /
-// _account_registry.yaml) the leading underscore makes every tenant-file
+// _-prefixed platform files (_rbac.yaml / _domain_policy.yaml) the leading
+// underscore makes every tenant-file
 // scanner skip it — the threshold-exporter loader, the federation orphan
 // detector, and the tenant-api list scanner all skip _-prefixed names — so
 // it is never mistaken for a tenant. There is NO write API: the org→tenant
@@ -19,8 +19,7 @@
 //	  db-b: [ORG-4821, ORG-1900]
 //	  db-c: []                          # created-but-unassigned (labeled, empty)
 //
-// Parsing is STRICT (yaml KnownFields), like rbac.go and UNLIKE the lenient
-// policy.go: this file defines an authorization boundary, so a typo'd top-level
+// Parsing is STRICT (yaml KnownFields), like rbac.go: this file defines an authorization boundary, so a typo'd top-level
 // key (`tenant_org:` for `tenant_orgs:`) must be a load error, not a silently
 // empty map that would make every org-scoped rule behave as if no tenant has
 // any org. An empty or comment-only file is the one benign empty case and

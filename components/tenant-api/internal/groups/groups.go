@@ -1,14 +1,11 @@
-// Package groups manages custom tenant groups stored in _groups.yaml.
+// Package groups manages custom tenant groups, stored as the state-store
+// record statestore.KeyGroups (outside conf.d, so they never affect metric
+// production).
 //
-// Schema (_groups.yaml):
+// Schema (statestore.KeyGroups):
 //
-//	# Custom tenant groups — managed via tenant-api or manual editing.
 //	# Each group has a unique ID, display label, optional description,
 //	# filter criteria, and a static member list.
-//	#
-//	# Groups are read by tenant-api for UI filtering and batch operations.
-//	# The threshold-exporter loader skips _ prefixed files, so this file
-//	# does not affect metric production.
 //	groups:
 //	  production-dba:
 //	    label: "Production DBA"
@@ -25,8 +22,13 @@
 //	      - staging-pg-01
 //	      - staging-redis-01
 //
-// Concurrency: reads are lock-free (atomic.Value). Writes are serialized
-// through gitops.Writer's sync.Mutex + HEAD conflict detection.
+// Concurrency: reads are lock-free (the embedded configwatcher.Watcher).
+// Writes are a read-modify-write of the record through the state store
+// (handler mutateState). How a concurrent write is kept out depends on the
+// backend: the ConfigMap backend is compare-and-swap on the object's
+// resourceVersion and reports statestore.ErrConflict once its retries run
+// out; the directory backend takes a process mutex and an advisory lock,
+// so a writer outside tenant-api that skips the lock is not detected.
 package groups
 
 import (

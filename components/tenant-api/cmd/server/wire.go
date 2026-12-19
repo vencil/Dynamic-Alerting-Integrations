@@ -7,12 +7,8 @@ package main
 // to: validate required token / repo / project flags, build the
 // platform Client, optionally point it at a self-hosted API endpoint,
 // run a startup ValidateToken probe, and create the matching Tracker.
-//
-// In v2.7.0 this lived inline in main(); the resulting 50+ lines of
-// switch-case made main() hard to read. PR-5 extracts it here so
-// main() shows the wiring shape (flag-parse → managers → backend →
-// router) without a paragraph of GitHub vs GitLab branching in the
-// middle.
+// It lives here so main() shows the wiring shape (flag-parse → managers →
+// backend → router) without the GitHub vs GitLab branching in the middle.
 
 import (
 	"errors"

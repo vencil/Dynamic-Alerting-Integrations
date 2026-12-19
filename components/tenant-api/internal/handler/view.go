@@ -166,7 +166,7 @@ func PutView(d *Deps) *BodyRoute {
 
 		email := rbac.RequestEmail(r)
 
-		// v2.8.0 issue #134 — body-content range validation.
+		// #134: body-content range validation.
 		// Struct-tag rules (above) cover Label / Description /
 		// Filters element-count; per-pair Filters value length goes
 		// through validateFilterMap because validator's `dive` doesn't

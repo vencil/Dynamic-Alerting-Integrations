@@ -72,24 +72,21 @@ The platform **fully supports** flat layout (since v2.7.0; no EOL planned), but 
 
 ✅ **Sticky `hierarchicalMode`**: once any `_defaults.yaml` is detected, the mode does not revert to flat scanning — guards against the "sloppy `git rm` mid-level defaults silently drops nested tenants" footgun
 
-### 3.2 Known gaps (to be hardened in v2.8.0)
+### 3.2 Behaviors to watch
 
-❌ **Cross-mode duplicate tenant ID is WARN, not a hard error**
+⚠️ **A cross-mode duplicate tenant ID fails the load**
 
-If the same tenant ID appears in both `<root>/<id>.yaml` (flat) and `<root>/<dir>/<id>.yaml` (nested), the manager's behavior is:
+If the same tenant ID appears in both `<root>/<id>.yaml` (flat) and `<root>/<dir>/<id>.yaml` (nested), the scan returns `duplicate tenant ID "<id>": defined in both <path A> and <path B>` and nothing from that load is committed ([issue #127](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/127)):
 
-1. `populateHierarchyState`'s internal `scanDirHierarchical` **correctly detects** the duplicate and returns an error naming **both file paths**
-2. But `Load()` demotes that error to `WARN: hierarchical scan during Load failed: ...` and **continues** (`components/threshold-exporter/app/config.go` L194)
-3. The flat-mode `loadDir()` (which ran first) silently last-wins-merged the duplicate via map iteration
-4. Result: `Load()` returns `nil`, the tenant is preserved from **one** of the duplicate files (which one is unpredictable — depends on map iteration order)
+- At startup, `Load()` returns that error; it does not log a WARN and continue
+- On a hot reload, that reload fails and logs `ERROR: … reload failed: … duplicate tenant ID …`; the exporter keeps serving the last committed config, with no half-merged state
 
-**Current mitigations**:
+Both are locked by `TestMixedMode_DuplicateAcrossModes_RejectedAtLoad` and `TestMixedMode_DuplicateAcrossModes_RejectedAtFullDirLoad` in `config_mixed_mode_test.go`.
 
-- During cutover, grep `journalctl -u threshold-exporter | grep "WARN: hierarchical scan during Load failed"`
-- `da-tools tenant-verify <id> --conf-d conf.d/` prints the source file path — if both files appear, the duplicate exists
+**What to do**:
+
+- During cutover, watch the exporter log for ERROR lines containing `duplicate tenant ID`; they name both file paths, so delete one of the two files
 - `migrate_conf_d.py --dry-run` detects this at planning time
-
-**Long-term fix (tracked in [issue #127](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/127), queued for a v2.8.x hardening PR)**: propagate the hierarchical scan's duplicate error to a **hard error** so `Load()` fail-fasts. `config_mixed_mode_test.go::TestMixedMode_DuplicateAcrossModes_DetectedButNotPropagated` locks the current WARN-only behavior — the hardening PR will need to update this test to assert "Load must error", which is the explicit signal that PR must touch.
 
 ❌ **`_metadata.{domain,region,environment}` is NOT inferred from the path**
 
@@ -140,7 +137,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 | Phase | Platform guarantee | Customer responsibility |
 |---|---|---|
 | Pre-flight | `migrate_conf_d.py --dry-run` lists **all** files to move + warns on missing `_metadata` | Run dry-run + complete metadata |
-| Mixed-mode transient | Both layouts coexist OK; root defaults cascade, blast-radius scope correct | Monitor §4.3 PromQL; grep duplicate-ID WARN |
+| Mixed-mode transient | Both layouts coexist OK; root defaults cascade, blast-radius scope correct | Monitor §4.3 PromQL; `duplicate tenant ID` ERROR in the log |
 | Cutover complete (pure hierarchical) | Performance returns to baseline, all cascading + blast-radius features available | Run staging rehearsal rollback test (v2.8.0 hard gate) |
 
 ### 5.2 Upgrade / rollback safety
@@ -152,7 +149,7 @@ sum(rate(da_config_reload_trigger_total[5m])) by (reason)
 
 Any of the following warrants paging vencil on-call:
 
-1. `WARN: hierarchical scan during Load failed: duplicate tenant ID` persists > 1 hour (duplicate not cleaned up)
+1. A reload ERROR containing `duplicate tenant ID` persists > 1 hour (duplicate not cleaned up, so no new config is taking effect)
 2. `da_config_reload_duration_seconds` p99 sustained > 5s (significantly exceeds expected mixed-mode degradation)
 3. `da_config_parse_failure_total` increments for any `_*` prefix file_basename (`_defaults.yaml` parse failure silently drops the entire block — cycle-6 RCA was codified as ERROR-level + metric; customers may not have set up an alert)
 4. Alert firing behavior change during cutover (e.g. previously-firing alert suddenly silent) — first check whether tenant files moved into subdirectories while the exporter's decoding is turned off: a hierarchical tree assembles to a ConfigMap carrying the marker, and an exporter with `thresholdConfig.pathEncoded=false` refuses it and stays on its previous config (the log names `.da-confd-encoding`, `da_config_scan_failures_total{reason="encoded_mount"}` rises). A ConfigMap built before #4266 and already applied lacks the subdirectory tenants altogether (see [ADR-016](../adr/016-conf-d-directory-hierarchy-mixed-mode.en.md) decision 5)

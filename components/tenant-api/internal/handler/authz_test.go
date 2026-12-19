@@ -1,8 +1,7 @@
 package handler
 
 // ============================================================
-// Tests for v2.8.0 Phase B Track C (B-6) PR-2 tenant-scoped
-// authz hardening:
+// Tests for the tenant-scoped authz hardening:
 //
 //   * tenantsLackingPermission helper invariants
 //   * PutGroup forbidden-member rejection
@@ -166,10 +165,10 @@ func TestPutGroup_ForbiddenMember_Returns403(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("response not JSON: %v", err)
 	}
-	if got := resp["error"]; got == "" || !contains(got, "db-b") {
+	if got := resp["error"]; got == "" || !strings.Contains(got, "db-b") {
 		t.Errorf("error message must list forbidden tenant db-b; got %q", got)
 	}
-	if contains(resp["error"], "db-a") {
+	if strings.Contains(resp["error"], "db-a") {
 		t.Errorf("error message must NOT list permitted tenant db-a; got %q", resp["error"])
 	}
 }
@@ -199,7 +198,7 @@ func TestPutGroup_AllMembersForbidden_ListsAllInError(t *testing.T) {
 	var resp map[string]string
 	_ = json.NewDecoder(w.Body).Decode(&resp)
 	for _, tid := range []string{"db-a", "db-b", "db-c"} {
-		if !contains(resp["error"], tid) {
+		if !strings.Contains(resp["error"], tid) {
 			t.Errorf("error message must list %q; got %q", tid, resp["error"])
 		}
 	}
@@ -466,19 +465,4 @@ func joinGroups(g []string) string {
 		out += "," + s
 	}
 	return out
-}
-
-// contains is a tiny strings.Contains wrapper for readable test
-// assertions.
-func contains(haystack, needle string) bool {
-	return len(haystack) >= len(needle) && stringIndex(haystack, needle) >= 0
-}
-
-func stringIndex(haystack, needle string) int {
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		if haystack[i:i+len(needle)] == needle {
-			return i
-		}
-	}
-	return -1
 }

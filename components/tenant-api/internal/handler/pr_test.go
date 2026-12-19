@@ -67,7 +67,7 @@ func initGitConfigDir(t *testing.T) string {
 // package-level maps in internal/platform that nothing ever clears. `go test
 // -count=N` re-runs the package in ONE process, so iteration 1 leaves those
 // maps populated and iterations 2..N fail TestMetricsHandler_Golden's
-// preconditions (metrics_golden_test.go:79/82), which require a fresh-process
+// preconditions, which require a fresh-process
 // empty state. PR CI runs -count=1 and cannot see this; the nightly
 // -race -count=10 job is what fails (#1213).
 //
@@ -271,7 +271,7 @@ func TestPutTenant_PRMode_PendingPRConflict(t *testing.T) {
 	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 
-	// Mock GitHub server returns PR #99 — required since #644: the 409 path
+	// Mock GitHub server returns pull request 99 — required since #644: the 409 path
 	// now force-refreshes the tracker via the forge before returning, so the
 	// mock must confirm the PR is still open (else refresh clears the cache,
 	// 409 turns into a write that proceeds).

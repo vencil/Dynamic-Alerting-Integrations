@@ -14,7 +14,7 @@ import (
 // Returns current task status for polling.
 // If task not found (e.g., pod restarted), returns 404 with hint.
 //
-// **v2.8.0 B-6 PR-2 hardening**: filters `task.Results[*]` to only
+// Tenant-scoped: filters `task.Results[*]` to only
 // include entries for tenants the caller can read. Without this
 // filter, anyone with PermRead on the API could poll any task ID
 // and learn which tenants it touched + their pass/fail status —
@@ -119,8 +119,10 @@ func submitTask(w http.ResponseWriter, r *http.Request, d *Deps, taskID string, 
 }
 
 // filterTaskResults returns the subset of results visible to the
-// caller. Open-mode RBAC (no _rbac.yaml) returns the input as-is
-// (OrgAllowedRead short-circuits). Org-aware read (ADR-027 §7):
+// caller (an empty rule set grants nothing, so it returns none of the
+// results that name a tenant; a result with an empty TenantID is kept, as
+// filterByRBAC keeps every such item). Org-aware
+// read (ADR-027 §7):
 // mirrors filterAccessibleMembers / filterAccessiblePRs via the shared
 // filterByRBAC generic. tenantOrg may be nil (nil-receiver-safe → unlabeled).
 func filterTaskResults(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, p *rbac.VerifiedPrincipal, results []async.TaskResult) []async.TaskResult {

@@ -1,13 +1,8 @@
-// Package configwatcher implements the shared hot-reload-from-disk
-// pattern used by all tenant-api YAML config managers (rbac /
-// policy / groups / views).
-//
-// Pre-PR-8 each of those four packages had its own Manager type with
-// near-identical scaffolding — atomic cache, SHA-256-keyed
-// dedup of disk reads, missing-file → empty-config fallback,
-// WatchLoop for periodic re-reads (rbac / policy) or Reload for
-// post-write refresh (groups / views). The boilerplate was ~80 LoC
-// per package, shipping the same six-step load function four times.
+// Package configwatcher implements the shared hot-reload pattern used by
+// every tenant-api YAML config manager (the list is cmd/server's
+// configManagers): an atomic snapshot, SHA-256-keyed dedup of reads,
+// missing-source → empty-config fallback, WatchLoop for periodic re-reads
+// and Reload for a refresh after a write.
 //
 // `Watcher[T]` is the generic core. Each domain-specific Manager
 // embeds `*Watcher[ConfigType]` and contributes only its own
@@ -103,7 +98,7 @@ type ReloadObserver interface {
 //   - non-empty + file present + parse error — returned to caller.
 type Watcher[T any] struct {
 	path  string
-	label string // log tag, e.g. "rbac" / "policy" / "groups"
+	label string // log tag and metric component, e.g. "RBAC" / "groups"
 	parse ParseFunc[T]
 	empty EmptyFunc[T]
 	// read, when set (NewWithReader), replaces os.ReadFile(path); path is
@@ -171,7 +166,7 @@ func (w *Watcher[T]) store(cfg *T, hash string) {
 // fast (rbac.NewManager: fatal) or log-and-continue (others).
 //
 // path: full filesystem path. Empty = no file (the empty config).
-// label: log line prefix (e.g. "rbac", "policy"). Used as
+// label: log line prefix (e.g. "RBAC", "groups"). Used as
 //
 //	"<label>: loaded ... from <path>" / "WARN: <label> reload failed: %v".
 //

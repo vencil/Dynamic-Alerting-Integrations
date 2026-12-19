@@ -1,6 +1,6 @@
 package gitops
 
-// #1988 D1 PR-3 (review R1 / R4 / R7b): TreeOnBase is a READ that runs under
+// #1988: TreeOnBase is a READ that runs under
 // the writer lock, so it must neither leave a lock behind for the next write
 // nor call a tree dirty for files the loader never reads.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""check_doc_k8s_refs.py — docs must reference k8s manifests accurately.
+"""check_doc_k8s_refs.py — docs must reference k8s manifests and Go code accurately.
 
-Two checks, both targeting the #141 Track B / TB-F4 class (docs called
+The first two checks target the #141 TB-F4 class (docs called
 Prometheus a *StatefulSet*, pointed at a non-existent
 ``prometheus-statefulset.yaml``, and told operators to run
 ``kubectl edit statefulset prometheus`` — which would NotFound against the
@@ -20,9 +20,16 @@ shipped Deployment):
      actually ships in ``k8s/``. The expected kind is derived from the shipped
      manifests (filename convention + the ``kind:`` field).
 
-False-positive controls: lines containing a ``<placeholder>`` (e.g. a
-customer's ``-n <prom-ns>``) or an inline ``k8s-ref-ignore`` comment are
-skipped; component matching is whole-token, so a customer's operator-managed
+  3. **go-line-ref** — a doc names Go code by file and symbol
+     (``Load`` in ``config.go``), never by line number: ``hub.go:172``,
+     ``config.go`` L194, ``config.go#L260-L330``, ``config.go`` line 12
+     (or the Chinese "line N" form).
+     A line number is right only until the next edit above it, and nothing
+     re-checks it; a symbol name is grep-able and fails loudly when renamed.
+
+False-positive controls (checks 1 and 2): lines containing a
+``<placeholder>`` (e.g. a customer's ``-n <prom-ns>``) or an inline
+``k8s-ref-ignore`` comment are skipped; component matching is whole-token, so a customer's operator-managed
 ``prometheus-k8s`` does not collide with our ``prometheus``.
 
 Exit 0 = clean; 1 = findings; usage: ``check_doc_k8s_refs.py [--ci] [--json]``.
@@ -59,6 +66,13 @@ _KUBECTL_RE = re.compile(
 # `<component>-<kind>.yaml` filename form (e.g. prometheus-statefulset.yaml).
 _KIND_FILENAME_RE = re.compile(
     r"([A-Za-z0-9-]+)-(deployment|statefulset|daemonset)\.ya?ml", re.IGNORECASE)
+
+# A Go file named with a line number: `x.go:12`, `x.go` L12 (also inside
+# a code span of any backtick count, e.g. ``x.go`` L12), `x.go#L12` (a
+# GitHub anchor), `x.go` line 12 / 第 12 行.
+_GO_LINE_RE = re.compile(
+    r"[\w./-]*\w\.go`*\)?"
+    r"(?::L?\d+|#L\d+|\s*L\d+\b|\s+lines?\s+\d+|\s*第\s*\d+\s*行)")
 
 # Skip a line that carries an unresolved placeholder or an explicit opt-out.
 _PLACEHOLDER_CHARS = "<>${}"
@@ -167,11 +181,31 @@ def check_workload_kind(doc_files: List[Path],
     return issues
 
 
+def check_go_line_refs(doc_files: List[Path], repo_root: Path) -> List[Issue]:
+    """Doc references to Go code name a symbol, never a line number."""
+    issues: List[Issue] = []
+    for f in doc_files:
+        try:
+            lines = f.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            continue
+        for i, line in enumerate(lines, 1):
+            for m in _GO_LINE_RE.finditer(line):
+                issues.append(Issue(
+                    "go-line-ref",
+                    str(f.relative_to(repo_root)).replace("\\", "/"), i,
+                    f"'{m.group(0)}' cites Go code by line number; name the "
+                    f"file and symbol instead",
+                ))
+    return issues
+
+
 def run(repo_root: Path = REPO_ROOT) -> List[Issue]:
     docs = _doc_files(repo_root / "docs")
     kind_map = build_workload_kind_map(repo_root / "k8s")
     return (check_manifest_paths(docs, repo_root)
-            + check_workload_kind(docs, kind_map, repo_root))
+            + check_workload_kind(docs, kind_map, repo_root)
+            + check_go_line_refs(docs, repo_root))
 
 
 def main() -> "int | Report":
@@ -195,9 +229,9 @@ def main() -> "int | Report":
         for it in issues:
             print(f"  ❌ [{it.check}] {it.file}:{it.line} — {it.message}",
                   file=sys.stderr)
-        print(f"\n❌ {len(issues)} k8s-reference issue(s)", file=sys.stderr)
+        print(f"\n❌ {len(issues)} doc code-reference issue(s)", file=sys.stderr)
     else:
-        print("✅ k8s manifest references are accurate")
+        print("✅ k8s manifest and Go code references are accurate")
     return status
 
 

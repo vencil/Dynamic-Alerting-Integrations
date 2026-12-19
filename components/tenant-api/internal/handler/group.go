@@ -133,7 +133,7 @@ func groupPrecondition(baseHash string, stored groups.Group, present bool, shown
 
 // ListGroups handles GET /api/v1/groups
 //
-// v2.5.0 Phase C: Permission-filtered — only returns groups where the user
+// Permission-filtered — only returns groups where the user
 // has access to at least one member tenant (based on RBAC tenant patterns).
 //
 // @Summary     List all custom groups
@@ -149,7 +149,7 @@ func ListGroups(d *Deps) http.HandlerFunc {
 		list := d.Groups.ListGroups()
 		resp := make([]GroupResponse, 0, len(list))
 		for _, g := range list {
-			// v2.5.0: Skip groups where user has no accessible members
+			// Skip groups where user has no accessible members
 			if !groupVisible(d, p, g.Members) {
 				continue
 			}
@@ -367,7 +367,7 @@ var errGroupEditForbidden = errors.New("caller may write no member of the group"
 //
 // Create: `members` is required (#3123: at least one), each a writable
 // tenant id listed once (#4801), and the caller needs PermWrite on every one
-// of them (v2.8.0 B-6 PR-2) — else 403 naming each forbidden id (the ids
+// of them — else 403 naming each forbidden id (the ids
 // come from the request, so naming them tells the caller nothing new).
 //
 // Edit (#4839, breaking): `members` is refused (400 INVALID_BODY on
@@ -433,7 +433,7 @@ func putGroup(d *Deps) *BodyRoute {
 		// #4828: the precondition, its shape judged by the route (#4821).
 		baseHash, _ := RequestBaseHash(r)
 
-		// v2.8.0 issue #134 — body-content range validation. Struct-tag
+		// #134: body-content range validation. Struct-tag
 		// rules cover Label / Description / Members; per-pair Filters
 		// length checks need the imperative path because validator's
 		// `dive` doesn't render the offending key in the field path.
@@ -501,7 +501,7 @@ func putGroup(d *Deps) *BodyRoute {
 					if len(req.Members) == 0 {
 						return false, errGroupMembersOnCreate
 					}
-					// v2.8.0 B-6 PR-2: a create needs PermWrite on every
+					// A create needs PermWrite on every
 					// member it names — judged once the PUT is known to be a
 					// create, so a PUT of an existing group carrying members
 					// gets the 400 above whatever they are (#4839 review).
@@ -623,7 +623,7 @@ func DeleteGroup(d *Deps) *BodyRoute {
 			return
 		}
 
-		// v2.8.0 B-6 PR-2: tenant-scoped authz. Caller must have
+		// Tenant-scoped authz. Caller must have
 		// PermWrite on every member of the to-be-deleted group.
 		// Without this, a malicious operator could destroy a
 		// group whose members they don't own — a denial-of-

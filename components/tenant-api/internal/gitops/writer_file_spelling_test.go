@@ -89,7 +89,7 @@ func TestDiff_ReadsTheTenantsActualFile(t *testing.T) {
 	}
 }
 
-// CodeRabbit finding on PR #1682: PutPR resolved the tenant's file BEFORE
+// PutPR once resolved the tenant's file BEFORE
 // checkoutBaseClean + resolveFreshBaseRef, then wrote that pre-checkout path
 // after the branch was cut. When the fresh base carries a rename, the write
 // recreates the OLD spelling beside the new one — the exact duplicate #1673

@@ -27,7 +27,7 @@ package handler
 //
 // ⚠️ WHAT A GREEN RUN OF THIS FAMILY DOES NOT MEAN (#1710). "The family passes"
 // is not "every gate is pinned". Site #10 has TWO org gates — pre-state
-// (tenant_put.go:81) and post-state (:109) — and org membership lives in the
+// (planPut's gatePre) and post-state (its gatePost) — and org membership lives in the
 // admin-only `_tenant_orgs.yaml`, which no request body can move, so both gates
 // receive the SAME org input and answer identically. Measured: short-circuit
 // either one ALONE and this whole family still exits 0; only removing BOTH

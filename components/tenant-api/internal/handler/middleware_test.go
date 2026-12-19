@@ -1,7 +1,7 @@
 package handler
 
 // ============================================================
-// Tests for v2.8.0 Phase B Track C (B-6) PR-1 middleware:
+// Tests for the request middleware:
 //   * RateLimit
 //   * RequestID
 // ============================================================
@@ -349,7 +349,7 @@ func TestDeps_MaxBody_FallbackOnUnset(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// SlogRequestLogger tests (PR-10/11)
+// SlogRequestLogger tests
 // ─────────────────────────────────────────────────────────────────
 
 // TestSlogRequestLogger_EmitsStructuredLine verifies the middleware
@@ -444,7 +444,7 @@ func TestSlogRequestLogger_5xxLogsAtWarn(t *testing.T) {
 }
 
 // ─────────────────────────────────────────────────────────────────
-// PR-11/11: rate-limiter polish (rejections counter, sweeper)
+// Rate limiter: rejections counter, sweeper
 // ─────────────────────────────────────────────────────────────────
 
 // TestRateLimit_RejectionsCounter verifies that every blocked request
@@ -537,8 +537,8 @@ func TestRateLimit_SweepLoopExitsOnStop(t *testing.T) {
 	}
 }
 
-// TestMetricsHandler_IncludesRateLimitMetrics asserts the new
-// PR-11 metrics render in the /metrics text output with HELP +
+// TestMetricsHandler_IncludesRateLimitMetrics asserts the rate
+// limiter's metrics render in the /metrics text output with HELP +
 // TYPE lines.
 func TestMetricsHandler_IncludesRateLimitMetrics(t *testing.T) {
 	t.Parallel()

@@ -1,36 +1,21 @@
 package handler
 
-// PR-9/11: unified error envelope.
+// Unified error envelope.
 //
-// Pre-PR-9 there were six different shapes for an error response
-// scattered across the handler package:
+// Every error response is one ErrorResponse shape with optional fields
+// (violations, help, retry_after_s, existing_pr_url, …), with `code` and
+// `request_id` always included for clients that want to switch on
+// machine-readable error codes and correlate against log lines via the
+// X-Request-ID response header (#4798: tenant-api mints it; a caller's
+// X-Request-ID is never read).
 //
-//   * WriteJSONError       → {error}
-//   * writeValidationErrors→ {error, code, violations}
-//   * writePolicyViolation → {error, violations, help, action}
-//   * RateLimit middleware → {error, code, retry_after_s}
-//   * pending-PR check     → {error, existing_pr_url, pr_number, message}
-//   * task-not-found       → {error, hint}
-//
-// This package now produces a single ErrorResponse shape with
-// optional fields. ALL existing keys are preserved (additive
-// migration — no client should observe a removed field), with
-// `code` and `request_id` always included for clients that want
-// to switch on machine-readable error codes and correlate against
-// log lines via the X-Request-ID response header (#4798: tenant-api
-// mints it; a caller's X-Request-ID is never read).
-//
-// New universally-included fields (additive, not breaking):
+// Fields every envelope carries:
 //   * code        — machine-readable error code (e.g. INVALID_BODY,
 //                   RATE_LIMITED, NOT_FOUND). Always present.
 //   * request_id  — the id RequestID mints (#4798), populated from
 //                   r.Context() so logs and HTTP responses share
 //                   the same correlator. Always present when r is
 //                   passed (test-only call sites can pass nil).
-//
-// Future migrations toward per-error-class enums or i18n message
-// catalogs hook through this single helper without touching call
-// sites.
 
 import (
 	"encoding/json"
@@ -206,8 +191,7 @@ type ErrorResponse struct {
 // github_com_vencil_tenant-api_internal_handler.ErrorResponse).
 
 // MarshalJSON inlines Extra at the top level so clients reading
-// e.g. `existing_pr_url` find it next to `error`, matching the
-// pre-PR-9 inline shape.
+// e.g. `existing_pr_url` find it next to `error`.
 //
 // #3272: only the Extra fields e.Code declares (errcode.Carries) are sent;
 // any other is dropped and logged (logDroppedExtra). The declarations never
@@ -429,9 +413,8 @@ func logWithheldError(r *http.Request, status int, requestID, text string) {
 // request_id}. The `code` is inferred from the HTTP status when
 // not supplied explicitly — see codeFromStatus.
 //
-// Pre-PR-9 signature was (w, status, msg); migrated to include `r`
-// so request_id is populated. Test-only call sites that don't have
-// a request can pass nil (request_id will simply be omitted).
+// r populates request_id. Test-only call sites that don't have a
+// request can pass nil (request_id will simply be omitted).
 func WriteJSONError(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	WriteErrorEnvelope(w, r, status, ErrorResponse{
 		Error: msg,
@@ -504,9 +487,7 @@ func codeFromStatus(status int) errcode.Code {
 // `violations` array. Caller has decided there's at least one
 // violation; this just renders the response.
 //
-// Response shape (per #134 spec, extended in PR-9 with code +
-// request_id which were already present for body-validation but
-// now consistently sourced):
+// Response shape (per #134 spec):
 //
 //	{
 //	  "error":      "validation failed",

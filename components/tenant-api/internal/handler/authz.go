@@ -1,7 +1,7 @@
 package handler
 
 // ============================================================
-// v2.8.0 Phase B Track C (B-6) PR-2 — tenant-scoped authz helpers.
+// Tenant-scoped authz helpers.
 //
 // The chi-route-level RBAC middleware grants PermRead/PermWrite on
 // the route's primary tenant (extracted from `{id}` path param).

@@ -137,8 +137,8 @@ func TestTenantFilePathForWrite(t *testing.T) {
 	})
 }
 
-// The sink-side backstop (CodeQL "uncontrolled data used in path expression",
-// PR #1682): an id that is not a bare filename must never be joined onto
+// The sink-side backstop (CodeQL "uncontrolled data used in path
+// expression"): an id that is not a bare filename must never be joined onto
 // configDir. Measured before the guard existed: `foo/../../etc/passwd`
 // escaped the directory AND satisfied IsTenantConfigFile, so guardTenantID —
 // which gates on the reserved-NAME predicate alone — let it through.

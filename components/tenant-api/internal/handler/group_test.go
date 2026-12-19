@@ -45,7 +45,7 @@ func executeWithRBAC(t *testing.T, handler http.HandlerFunc, req *http.Request) 
 // permissiveRBACManager returns an RBAC manager that grants admin
 // (read+write) on all tenants to the test caller's IDP group
 // `platform-admins` (set by setRequestIdentity). Used by tests that
-// invoke handlers requiring v2.8.0 B-6 PR-2 tenant-scoped write
+// invoke handlers requiring tenant-scoped write
 // authz on member tenants — with no rules nothing is granted (ADR-027
 // §7), so those tests need an explicit permissive config.
 func permissiveRBACManager(t *testing.T) *rbac.Manager {
@@ -325,7 +325,7 @@ func TestPutGroup_Create(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 
-	// permissiveRBACManager: v2.8.0 B-6 PR-2 hardening requires
+	// permissiveRBACManager: the tenant-scoped authz requires
 	// PermWrite on every member tenant, so the test caller needs an
 	// explicit admin grant.
 	h := PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: permissiveRBACManager(t)})

@@ -175,7 +175,7 @@ lang: en
 | `check_devcontainer_dep_parity.py` | dev container must declare every Python dep CI installs. |
 | `check_devrules_size.py` | Dev-rules 尺寸上限檢查。 |
 | `check_doc_datools_cmds.py` | documented `da-tools` binary-wrapper subcommands |
-| `check_doc_k8s_refs.py` | docs must reference k8s manifests accurately. |
+| `check_doc_k8s_refs.py` | docs must reference k8s manifests and Go code accurately. |
 | `check_doc_links.py` | 文件間交叉引用一致性檢查 |
 | `check_doc_quotes.py` | a declared quote in docs/ must match its source line for line (#1558). |
 | `check_docs_site_loads.py` | the built docs site loads no third-party file unpinned (#4918). |
@@ -240,6 +240,7 @@ lang: en
 | `check_skip_a11y_justification.py` | Require ticket-justification for `skipA11y: true` in E2E specs (testing-playbook §LL §5, TD-039). |
 | `check_structure.py` | Project structure enforcement. |
 | `check_subprocess_timeout.py` | flag subprocess calls without explicit timeout. |
+| `check_tenant_api_comment_history.py` | tenant-api Go comments carry no delivery history. |
 | `check_threshold_observed_map.py` | Drift-guard for the threshold observed-map (#719). |
 | `check_threshold_reachability.py` | Threshold-key reachability, and the producer policy (TRK-337, #3924). |
 | `check_threshold_registry.py` | Threshold-registry gate — schema + self-consistency + generated-surface freshness + header-prose membership (TRK-339 WS1a / #1200). |

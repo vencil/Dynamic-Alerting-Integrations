@@ -1,7 +1,7 @@
 package handler
 
 // ============================================================
-// GET /api/v1/tenants/{id}/effective — v2.7.0 tests
+// GET /api/v1/tenants/{id}/effective tests
 // ============================================================
 //
 // Coverage:

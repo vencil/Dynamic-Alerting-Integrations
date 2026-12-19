@@ -1,6 +1,6 @@
 package handler
 
-// #2208 follow-up (PR #2214 security review): a root platform read that never
+// #2208: a root platform read that never
 // returns must cost ONE stuck goroutine, however many GETs arrive inside the
 // first timeout window. The root read is tenant-independent, so concurrent
 // GETs for one conf.d share a single in-flight read (and its bound) instead

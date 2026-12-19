@@ -1,6 +1,6 @@
 package handler
 
-// #1988 D1 PR-3 review P2 / P3 / P5a: the tenant snapshot cache against a real
+// #1988: the tenant snapshot cache against a real
 // gitops.Writer, wired by the same WireTenantSnapshots cmd/server calls.
 //
 // The oracle is always "what a fresh, uncached load of conf.d says right now":

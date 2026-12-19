@@ -587,7 +587,7 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // validate / write all merge identically (the consolidation that closed the
 // #704 write-vs-read asymmetry).
 //
-// ⛔ THE ROOT READ IS BOUNDED AND SHARED (#2208, PR #2214 review). It reads
+// ⛔ THE ROOT READ IS BOUNDED AND SHARED (#2208). It reads
 // every root `_*.yaml`, and a read that never returns (a hung mount)
 // would hang this GET — before #2208 only a file named like the defaults
 // carrier could. So:

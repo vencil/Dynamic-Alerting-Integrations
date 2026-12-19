@@ -68,7 +68,7 @@ func (op BatchOp) mergeIn(configDir string) MergeFunc {
 //
 // Err is nil when the op was accepted. NoOp marks an accepted op that changed
 // nothing (ErrMergeNoOp, or a merge equal to the file). Notices is
-// validate()'s advisory channel for an accepted op (#1231 1b).
+// validateReplacing's advisory channel for an accepted op (#1231 1b).
 type BatchOpOutcome struct {
 	Err     error
 	NoOp    bool

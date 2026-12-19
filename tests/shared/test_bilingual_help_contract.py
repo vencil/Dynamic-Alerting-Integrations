@@ -256,6 +256,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_skip_a11y_justification.py": _R_LINT,
     "check_structure.py": _R_LINT,
     "check_subprocess_timeout.py": _R_LINT,
+    "check_tenant_api_comment_history.py": _R_LINT,
     "check_threshold_observed_map.py": _R_LINT,
     "check_tool_registry_jsx_parity.py": _R_LINT,
     "check_undefined_tokens.py": _R_LINT,

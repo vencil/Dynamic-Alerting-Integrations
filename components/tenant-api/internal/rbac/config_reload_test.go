@@ -265,13 +265,10 @@ func (o tickObserver) RecordReload(string, bool) {
 
 func TestGet_EmptyConfig(t *testing.T) {
 	t.Parallel()
-	// PR-8/11: with the configwatcher embed, a Manager constructed
-	// via NewCandidate(&RBACConfig{}) is the canonical empty config
-	// shape (which grants nothing — ADR-027 §7). Pre-PR-8 this test exercised the
-	// uninitialized-Manager case (`&Manager{}`); that's no longer
-	// constructible without panic since Get is promoted through
-	// a possibly-nil Watcher pointer. The behavior under test
-	// (Get returns a non-nil empty-Groups config) is preserved.
+	// A Manager constructed via NewCandidate(&RBACConfig{}) is the
+	// canonical empty config shape (which grants nothing — ADR-027 §7).
+	// `&Manager{}` is not usable: Get is promoted through a possibly-nil
+	// Watcher pointer.
 	m := NewCandidate(&RBACConfig{})
 	cfg := m.Get()
 	if cfg == nil {

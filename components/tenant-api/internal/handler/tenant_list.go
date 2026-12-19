@@ -14,8 +14,8 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
-// TenantSummary is the list-view representation of a single tenant.
-// v2.5.0: Extended with metadata fields for UI grouping and filtering.
+// TenantSummary is the list-view representation of a single tenant, with
+// metadata fields for UI grouping and filtering.
 type TenantSummary struct {
 	ID string `json:"id"`
 	// Raw `_silent_mode` value from the tenant's own config file, not the tenant's state (see config_derived); omitted when config_derived cannot be derived.
@@ -91,7 +91,7 @@ func (t TenantSummary) metadataIsUnknown() bool {
 
 // ListTenants handles GET /api/v1/tenants
 //
-// v2.5.0 Phase C: Permission-filtered — only returns tenants the user has
+// Permission-filtered — only returns tenants the user has
 // access to based on RBAC group rules (tenant patterns + environments + domains).
 //
 // #1680: a tenant whose conf.d file is not usable is returned as a degraded
@@ -148,7 +148,7 @@ func ListTenants(d *Deps) http.HandlerFunc {
 			return
 		}
 
-		// v2.5.0: Filter by RBAC (tenant pattern + env/domain metadata).
+		// Filter by RBAC (tenant pattern + env/domain metadata).
 		// P4: also feeds the org-scope axis from _tenant_orgs.yaml (d.TenantOrg).
 		filtered := filterTenantsByRBAC(snap.summaries, d.RBAC, d.TenantOrg, p)
 
@@ -475,7 +475,7 @@ func (t *TenantSummary) fillDeclared(partial *cfg.ThresholdConfig, metadata cfg.
 	if sv, exists := overrides["_profile"]; exists {
 		t.Profile = sv.Default
 	}
-	// v2.5.0: _metadata for filtering and UI display. partial is
+	// _metadata for filtering and UI display. partial is
 	// ParseConfigFile's decode (ParseTenantFile), the one the resolver
 	// reads, so the file is not decoded a second time.
 	meta, decoded := metadata.Resolve(t.ID, overrides)

@@ -99,7 +99,8 @@ curl -s localhost:8080/api/v1/me
 
 ```json
 {"email":"dev@local","user":"dev","groups":["demo-admins"],
- "accessible_tenants":["*"],"permissions":{"demo-admins":["admin","read","write"]}}
+ "accessible_tenants":["*"],"accessible_environments":["*"],"accessible_domains":["*"],
+ "permissions":{"demo-admins":["admin","read","write"]}}
 ```
 
 全程**沒有任何資料庫**——身分來自 RBAC 規則、租戶 config 是檔案。清理:`docker rm -f tenant-api tenant-api-proxy`,再停掉背景的產生器服務(`kill %1`)。

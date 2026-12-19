@@ -147,7 +147,7 @@ func TestGroupBatch_EmptyEditRefused(t *testing.T) {
 	}
 }
 
-// B2 round 3 (B-2): a no-op is not refused for what the file already holds —
+// A no-op is not refused for what the file already holds —
 // a file with no section for the tenant, or a key the write validator
 // rejects. Before the fix, its notices validation turned these into a 400
 // (PR mode: the whole batch).
