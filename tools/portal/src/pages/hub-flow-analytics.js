@@ -38,7 +38,7 @@
 
         var stepsReached = completed ? total : Math.min(progressVal + 1, total);
         var pct = Math.round((stepsReached / total) * 100);
-        // State classes, not colours: the Hub's <style> maps them to --da-* tokens.
+        // State classes, not colours: hub.css maps them to --da-* tokens.
         var state = completed ? 'is-done' : (pct >= 50 ? 'is-half' : 'is-started');
 
         var statusText = completed
@@ -58,7 +58,7 @@
         cards.push(
           '<div class="flow-stat-card">' +
             '<div class="flow-stat-name">' + title + '</div>' +
-            '<div class="flow-stat-bar"><div class="flow-stat-fill ' + state + '" style="width:' + pct + '%"></div></div>' +
+            '<div class="flow-stat-bar"><div class="flow-stat-fill ' + state + '" data-pct="' + pct + '"></div></div>' +
             '<div class="flow-stat-detail">' + statusText + ' (' + pct + '%)' + '</div>' +
             dropOffHtml +
           '</div>'
@@ -76,7 +76,7 @@
           cards.push(
             '<div class="flow-stat-card">' +
               '<div class="flow-stat-name">' + (lang === 'zh' ? '自定義流程' : 'Custom Flow') + '</div>' +
-              '<div class="flow-stat-bar"><div class="flow-stat-fill ' + (customCompleted ? 'is-done' : 'is-custom') + '" style="width:100%"></div></div>' +
+              '<div class="flow-stat-bar"><div class="flow-stat-fill ' + (customCompleted ? 'is-done' : 'is-custom') + '" data-pct="100"></div></div>' +
               '<div class="flow-stat-detail">' + cStatus + '</div>' +
             '</div>'
           );
@@ -89,6 +89,11 @@
           '</div>';
       } else {
         content.innerHTML = '<div class="flow-analytics-grid">' + cards.join('') + '</div>';
+        // The width goes through the CSSOM, not a style="…" in the markup:
+        // the CSP's style-src has no 'unsafe-inline' for attributes (#4984).
+        Array.prototype.forEach.call(content.querySelectorAll('.flow-stat-fill[data-pct]'), function(fill) {
+          fill.style.width = fill.getAttribute('data-pct') + '%';
+        });
       }
     })
     .catch(function() {});

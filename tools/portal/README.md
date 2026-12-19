@@ -26,7 +26,7 @@ make portal-build-watch
 make test-portal
 ```
 
-`make portal-build` 也產生 `docs/assets/dist/tailwind.css`，並檢查交給 `className` 的 class 都有 CSS（[ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。追不到的值與沒有 CSS 的 class 逐檔記在 `tailwind-baseline.json`、只能減少；計數降了、build 要你調低 baseline 時，跑 `cd tools/portal && node build.mjs --tailwind-baseline`。watch 模式下檢查失敗只印錯誤，dist 裡留著上一次的 CSS。
+`make portal-build` 也產生 `docs/assets/dist/tailwind.css`，並檢查交給 `className` 的 class 都有 CSS（[ADR-015](../../docs/adr/015-data-theme-single-track-dark-mode.md)）。追不到的值與沒有 CSS 的 class 逐檔記在 `tailwind-baseline.json`、只能減少；計數降了、build 要你調低 baseline 時，跑 `cd tools/portal && node build.mjs --tailwind-baseline`。watch 模式下檢查失敗只印錯誤，dist 裡留著上一次的 CSS。元件旁同名的 `.css`（`Foo.jsx` → `Foo.css`）會接在 `tailwind.css` 後面；它不是 import，watch 模式不會因為只改它而重建，改了要重 build。
 
 source map（`*.js.map`）只有 watch 模式與 `node build.mjs --sourcemap` 會產生。da-portal 映像與 Pages 部署出貨的是 `npm run build`（`make portal-build` 跑的也是它），不寫 map，也會清掉 watch 留下的舊 map。要除錯某個已出貨的版本，checkout 它的 tag 後跑 `cd tools/portal && npm ci && node build.mjs --sourcemap`（這個旗標從 #4868 起才有；更早的版本出貨時本來就附 map）：map 另存、不在 bundle 裡留 `sourceMappingURL`，.js 除了 chunk 檔名的 8 碼雜湊外與出貨版相同，出貨版堆疊的行列號可直接對照，map 要在 DevTools 手動載入。Portal Tests 在 build 後以 `tests/shared/test_portal_no_source_maps.py` 檢查產物裡沒有 map 檔、也沒有 `sourceMappingURL`（[#4868](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4868)）。
 
@@ -35,13 +35,13 @@ source map（`*.js.map`）只有 watch 模式與 `node build.mjs --sourcemap` �
 | 路徑 | 內容 |
 |---|---|
 | `package.json`／`package-lock.json` | esbuild、Vitest、React Testing Library 等依賴（釘版） |
-| `build.mjs`（＋ `esbuild-shared.mjs`、`tailwind-build.mjs`） | build：剝掉 JSX 的 YAML front matter、為 `docs/assets/tool-registry.yaml` 的每個工具 bundle 一份、產 `tailwind.css` 與 `tool-registry.json`、複製 `src/pages/` 的頁面 script |
+| `build.mjs`（＋ `esbuild-shared.mjs`、`tailwind-build.mjs`） | build：剝掉 JSX 的 YAML front matter、為 `docs/assets/tool-registry.yaml` 的每個工具 bundle 一份、產 `tailwind.css`（含元件旁同名的 `.css`）與 `tool-registry.json`、複製 `src/pages/` 的頁面 script 與樣式；輸出裡有執行期建立 `<style>` 就失敗 |
 | `registry-entries.mjs` | 讀 registry，為每個工具產生 build entry |
 | `entries/mount-tool.jsx` | 每個產生出來的 entry 都呼叫它（ErrorBoundary ＋ 選用的頁面殼） |
 | `vitest.config.ts`、`test-setup.ts` | Vitest 設定（jsdom、front matter 剝除）與全域 mock |
 | `src/interactive/tools/` | 各工具的 JSX 原始碼；共用模組在 `_common/`（見其 [README](src/interactive/tools/_common/README.md)） |
 | `src/getting-started/wizard.jsx` | 入門精靈 |
-| `src/pages/` | Hub 首頁與 `jsx-loader.html` 的頁面 script：每個檔對應頁面上的一個 `<script src>`，build 原樣複製成 `dist/page-<名稱>.js`（只先解析一次，語法錯誤就讓 build 失敗），不打包、不轉譯。頁面上不寫 inline script，CSP 因此不需要 `'unsafe-inline'`；`tests/shared/test_portal_no_inline_script.py` 守著頁面沒有 inline script、`on*` 屬性與 `javascript:` 網址，且每個檔恰好被一個頁面載入（[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。改了要重 build（watch 模式只在啟動時複製一次） |
+| `src/pages/` | Hub 首頁與 `jsx-loader.html` 的頁面 script 與樣式：每個 `.js` 對應頁面上的一個 `<script src>`、每個 `.css` 對應一個 `<link rel="stylesheet">`，build 原樣複製成 `dist/page-<名稱>.js`／`.css`（只先解析一次，語法錯誤就讓 build 失敗），不打包、不轉譯。頁面上不寫 inline script 與 inline style，CSP 因此不需要 `'unsafe-inline'`；`tests/shared/test_portal_no_inline_script.py` 守著頁面沒有 inline script、`on*` 屬性、`javascript:` 網址、`<style>` 與 `style=` 屬性，且每個檔恰好被一個頁面載入（[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。改了要重 build（watch 模式只在啟動時複製一次） |
 | `tests/` | Vitest spec |
 
 build 產物寫到 `docs/assets/dist/`（gitignored，[#3738](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3738)）；Hub 首頁 `docs/interactive/index.html` 是真的文件頁，留在 `docs/`。
