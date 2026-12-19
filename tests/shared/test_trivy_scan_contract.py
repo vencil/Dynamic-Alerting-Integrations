@@ -104,18 +104,38 @@ def test_a_consumer_that_loses_its_trivy_step_is_named() -> None:
     assert problems and "component-docker-build.yaml" in problems[0], problems
 
 
-#: A trivy SCAN in command position: start of line, after a separator, an
-#: opening paren or `$(`, a shell keyword (`if`, `then`, `!`…), `sudo` /
-#: `env` / `exec`, and VAR=value prefixes — optionally through a path. Global
-#: flags may sit before the subcommand, with or without a value. `trivy
-#: --version` and the installer are not scans.
-_TRIVY_SCAN_CMD = re.compile(
-    r"(?:^|[;&|(]|\$\()\s*"
-    r"(?:(?:if|then|else|elif|do|while|until|!|sudo|env|exec|time|command)\s+"
-    r"|[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*"
-    r"(?:\S*/)?trivy\s+(?:--?[^\s=]+(?:=\S*|\s+(?!(?:fs|filesystem|image|i|rootfs|repo"
-    r"|repository|sbom|config|k8s|vm)\b)[^-\s]\S*)?\s+)*"
-    r"(?:fs|filesystem|image|i|rootfs|repo|repository|sbom|config|k8s|vm)\b")
+#: Trivy's scan subcommands (aliases included).
+_TRIVY_SCANS = frozenset({"fs", "filesystem", "image", "i", "rootfs", "repo", "repository",
+                          "sbom", "config", "k8s", "vm"})
+#: Words that may stand before a command in the same position.
+_PREFIX_WORDS = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!",
+                           "sudo", "env", "exec", "time", "command"})
+_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def _is_trivy_scan(line: str) -> bool:
+    """A trivy SCAN in command position: after a separator, `(` or `$(`, a
+    shell keyword, `sudo` / `env` / `exec` or VAR=value prefixes, optionally
+    through a path; global flags may sit before the subcommand, with or
+    without a value. Walked token by token rather than one regex: the regex
+    form backtracked exponentially (CodeQL, #5016). `trivy --version` and
+    the installer are not scans."""
+    for segment in re.split(r"[;&|(]|\$\(", line):
+        words = segment.split()
+        i = 0
+        while i < len(words) and (words[i] in _PREFIX_WORDS or _ASSIGNMENT.match(words[i])):
+            i += 1
+        if i >= len(words) or words[i].rsplit("/", 1)[-1] != "trivy":
+            continue
+        i += 1
+        while i < len(words) and words[i].startswith("-"):
+            takes_value = ("=" not in words[i] and i + 1 < len(words)
+                           and not words[i + 1].startswith("-")
+                           and words[i + 1] not in _TRIVY_SCANS)
+            i += 2 if takes_value else 1
+        if i < len(words) and words[i] in _TRIVY_SCANS:
+            return True
+    return False
 
 
 def _run_lines(run: str) -> list[str]:
@@ -130,10 +150,10 @@ def test_the_command_matcher_sees_a_scan_and_only_a_scan() -> None:
                  "trivy --cache-dir /tmp/c fs --severity LOW .", "if trivy fs .; then",
                  "sudo trivy image x", "TRIVY_SEVERITY=LOW trivy fs .",
                  "trivy --cache-dir=/tmp/c image x"):
-        assert any(_TRIVY_SCAN_CMD.search(ln) for ln in _run_lines(scan)), scan
+        assert any(_is_trivy_scan(ln) for ln in _run_lines(scan)), scan
     for other in ("trivy --version", "bash .devcontainer/install-trivy.sh",
                   "echo trivy-fs-report", "# trivy fs .", "python3 scan_dep_manifests.py"):
-        assert not any(_TRIVY_SCAN_CMD.search(ln) for ln in _run_lines(other)), other
+        assert not any(_is_trivy_scan(ln) for ln in _run_lines(other)), other
 
 
 def test_no_workflow_runs_a_trivy_scan_itself() -> None:
@@ -147,7 +167,7 @@ def test_no_workflow_runs_a_trivy_scan_itself() -> None:
                     continue
                 runs += 1
                 hits += [f"{wf_name}::{job_name}: {ln[:120]}" for ln in _run_lines(run)
-                         if _TRIVY_SCAN_CMD.search(ln)]
+                         if _is_trivy_scan(ln)]
     assert runs > 100, f"anti-vacuity: only {runs} run: steps parsed"
     assert not hits, (
         "a workflow runs trivy directly, with its filter flags typed in shell where "
