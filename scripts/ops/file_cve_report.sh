@@ -67,6 +67,18 @@ EXPECTED="${4:?expected}"
 KIND="${5:?kind}"            # human noun, e.g. "self-built component" / "third-party upstream image"
 EXTRA_NOTE="${6:-}"          # optional bucket-specific remediation sentence
 
+# What one scanned thing is, and which severities count (#5009). The defaults
+# are the image scans' wording; the dependency-manifest report passes
+# SCAN_UNIT=manifest, SCAN_FAILURE=scan, SCAN_LOG_HINT (where a failed scan
+# is explained) and the severities its filter counts.
+UNIT="${SCAN_UNIT:-image}"
+UNIT_CAP="${UNIT^}"
+if [[ "$UNIT" =~ ^[aeiou] ]]; then A_UNIT="an ${UNIT}"; else A_UNIT="a ${UNIT}"; fi
+FAIL_VERB="${SCAN_FAILURE:-build/scan}"
+LOG_HINT="${SCAN_LOG_HINT:-the matrix jobs}"
+SEV_LABEL="${FINDING_SEVERITIES:-HIGH,CRITICAL}"
+SEV_LABEL="${SEV_LABEL//,//}"
+
 DO_FILE="${DO_FILE:-false}"
 DRY_RUN="${DRY_RUN:-0}"
 RUN_URL="${RUN_URL:-(local)}"
@@ -88,7 +100,7 @@ shopt -s nullglob
 frags=("$FRAGS_DIR"/frag-*.txt)
 present="${#frags[@]}"
 total=0
-table=$'| Image | Fixable HIGH/CRITICAL |\n|---|---|\n'
+table="| ${UNIT_CAP} | Fixable ${SEV_LABEL} |"$'\n|---|---|\n'
 details=""
 # Image-scoped finding tokens ("<image>/CVE-2026-1234"). Image-scoped, not bare
 # CVE ids: the same CVE landing in a SECOND image is new information, and a bare
@@ -197,12 +209,12 @@ fi
 unresolved="$ex_gone"
 
 {
-  echo "# Nightly Image CVE Scan — ${KIND} — $(date -u +%F)"
+  echo "# Nightly ${UNIT_CAP} CVE Scan — ${KIND} — $(date -u +%F)"
   echo ""
-  echo "Fixable HIGH/CRITICAL across ${present}/${EXPECTED} ${KIND} images: **${total}**"
+  echo "Fixable ${SEV_LABEL} across ${present}/${EXPECTED} ${KIND} ${UNIT}s: **${total}**"
   if [ "$missing" -gt 0 ]; then
     echo ""
-    echo "⚠️ ${missing} image(s) failed to build/scan — see the matrix jobs above."
+    echo "⚠️ ${missing} ${UNIT}(s) failed to ${FAIL_VERB} — see ${LOG_HINT} above."
   fi
   if [ "$existence_on" -eq 1 ]; then
     echo ""
@@ -226,7 +238,7 @@ gh_do() { if [ "$DRY_RUN" = "1" ]; then echo "DRY_RUN gh $*"; else gh "$@"; fi; 
 # Clamp rather than 422: an over-long description must not be the reason a
 # security alert goes undelivered. The offline contract test keeps the real call
 # sites well inside the cap, so this clamp is a backstop, not the normal path.
-label_desc="Nightly image scan: fixable HIGH/CRITICAL CVEs / scan failures (${KIND})"
+label_desc="Nightly ${UNIT} scan: fixable ${SEV_LABEL} CVEs / scan failures (${KIND})"
 if [ "${#label_desc}" -gt "$LABEL_DESC_MAX" ]; then
   echo "::warning title=CVE report::label description ${#label_desc} > ${LABEL_DESC_MAX} chars — clamping. Shorten the KIND arg or the template in file_cve_report.sh."
   label_desc="${label_desc:0:$LABEL_DESC_MAX}"
@@ -361,7 +373,7 @@ degraded_note=""
 if [ "$missing" -gt 0 ]; then
   # Direct expansion + $'\n\n', NOT $(printf '...\n\n') whose command substitution
   # strips trailing newlines → the note would run into the next sentence.
-  degraded_note="🚨 **Scan degraded** — ${missing} of ${EXPECTED} ${KIND} images failed to build/scan (see the matrix jobs in ${RUN_URL}). Results below are PARTIAL."$'\n\n'
+  degraded_note="🚨 **Scan degraded** — ${missing} of ${EXPECTED} ${KIND} ${UNIT}s failed to ${FAIL_VERB} (see ${LOG_HINT} in ${RUN_URL}). Results below are PARTIAL."$'\n\n'
 fi
 
 # Live count in the title so the issue LIST alone shows the posture. Title edits
@@ -441,11 +453,11 @@ if [ "$problem" -eq 1 ]; then
   # inheritance, on the run where the bucket is doing its most valuable work.
   # Default preserves the previous wording for callers that do not set it.
   failure_cause_note="${FAILURE_CAUSE_NOTE:-A failed build/scan is a Dockerfile/COPY break or a bad/missing image ref to fix directly.}"
-  comment_rule="it comments only when a NEW CVE appears or more images fail to scan"
+  comment_rule="it comments only when a NEW CVE appears or more ${UNIT}s fail to scan"
   if [ "$existence_on" -eq 1 ]; then
     comment_rule="${comment_rule}, and EVERY night while the existence check reports a ref that does not resolve"
   fi
-  body="$(printf '%s%sNightly image scan on `main` (%s): **%s** fixable HIGH/CRITICAL CVE(s) across %s/%s %s images scanned.\n\n%s\n%s\n**Remediate**: %s%s This issue is REFRESHED in place (body edited — no comment spam); %s, and auto-closes once clean.\n\n%s' \
+  body="$(printf '%s%sNightly '"${UNIT}"' scan on `main` (%s): **%s** fixable '"${SEV_LABEL}"' CVE(s) across %s/%s %s '"${UNIT}"'s scanned.\n\n%s\n%s\n**Remediate**: %s%s This issue is REFRESHED in place (body edited — no comment spam); %s, and auto-closes once clean.\n\n%s' \
     "$degraded_note" "$existence_block" "$RUN_URL" "$total" "$present" "$EXPECTED" "$KIND" "$table" "$details" "${EXTRA_NOTE:+$EXTRA_NOTE }" "$failure_cause_note" "$comment_rule" "$state_marker")"
   if [ -n "$num" ]; then
     # EDIT in place rather than a daily comment: a comment emails the assignee
@@ -483,7 +495,7 @@ if [ "$problem" -eq 1 ]; then
         # Fail open, but do not pretend to know a direction we cannot compute.
         note="⚠️ Notifying without a comparable baseline ${dated}."$'\n\n'"No readable previous snapshot in this issue, so no direction can be established — treating that as worse on purpose."
       elif [ "$missing" -gt "$prev_missing" ]; then
-        note="⚠️ SCAN COVERAGE REGRESSED ${dated}."$'\n\n'"Images failing to scan: ${prev_missing} → ${missing}. The finding total (${prev_total} → ${total}) is NOT comparable across a coverage change — an unscanned image contributes zero findings, so a total that held steady or fell may simply be hiding whatever the unscanned images carry. Fix the scan first."
+        note="⚠️ SCAN COVERAGE REGRESSED ${dated}."$'\n\n'"${UNIT_CAP}s failing to scan: ${prev_missing} → ${missing}. The finding total (${prev_total} → ${total}) is NOT comparable across a coverage change — an unscanned ${UNIT} contributes zero findings, so a total that held steady or fell may simply be hiding whatever the unscanned ${UNIT}s carry. Fix the scan first."
       elif [ "$totals_comparable" -eq 0 ]; then
         # See the id-shape caveat where totals_comparable is computed: emit the
         # ids, withhold arithmetic we cannot stand behind.
@@ -492,12 +504,12 @@ if [ "$problem" -eq 1 ]; then
         note="⚠️ Posture worsened ${dated}."$'\n\n'"Total: ${prev_total} → ${total}."
         if [ "$missing" -lt "$prev_missing" ]; then
           # Coverage RECOVERED. Findings that were merely invisible now count.
-          note="${note}"$'\n\n'"⚠️ Read with care: coverage also recovered (images failing to scan: ${prev_missing} → ${missing}), so part of this rise is newly VISIBLE rather than newly introduced."
+          note="${note}"$'\n\n'"⚠️ Read with care: coverage also recovered (${UNIT}s failing to scan: ${prev_missing} → ${missing}), so part of this rise is newly VISIBLE rather than newly introduced."
         fi
       elif [ "$total" -lt "$prev_total" ]; then
-        note="ℹ️ New finding id(s) ${dated}, but the TOTAL went DOWN: ${prev_total} → ${total}."$'\n\n'"Not an aggregate regression. Finding ids are image-scoped, so renaming or replacing an image mints ids the previous snapshot never had — check whether the \"new\" ids belong to an image that was just swapped before treating them as fresh exposure."
+        note="ℹ️ New finding id(s) ${dated}, but the TOTAL went DOWN: ${prev_total} → ${total}."$'\n\n'"Not an aggregate regression. Finding ids are ${UNIT}-scoped, so renaming or replacing ${A_UNIT} mints ids the previous snapshot never had — check whether the \"new\" ids belong to ${A_UNIT} that was just swapped before treating them as fresh exposure."
       else
-        note="ℹ️ New finding id(s) ${dated}, with the TOTAL UNCHANGED at ${total}."$'\n\n'"An equal total with different ids is what a like-for-like image swap looks like — confirm before treating these as fresh exposure."
+        note="ℹ️ New finding id(s) ${dated}, with the TOTAL UNCHANGED at ${total}."$'\n\n'"An equal total with different ids is what a like-for-like ${UNIT} swap looks like — confirm before treating these as fresh exposure."
       fi
       # Only ever claim new ids when there ARE new ids: `worse` can also be set
       # by a coverage regression alone, and the old wording announced "new
@@ -532,7 +544,7 @@ if [ "$problem" -eq 1 ]; then
 else
   # problem==0 ⇒ total==0 AND missing==0 ⇒ genuinely all-clean, all scanned.
   if [ -n "$num" ]; then
-    echo "all ${EXPECTED} ${KIND} images clean — closing ${LABEL} issue #${num}"
+    echo "all ${EXPECTED} ${KIND} ${UNIT}s clean — closing ${LABEL} issue #${num}"
     # #1246 follow-up: REFRESH before closing. Previously this path only
     # commented + closed, so the issue kept the LAST FAILING title and body —
     # #1058 closed reading "— 5 fixable" over a table of 5 CVEs and yesterday's
@@ -541,11 +553,11 @@ else
     # reader cannot tell which half is current. Title/body edits do not notify,
     # so this costs nothing but truthfulness. The state marker is written too,
     # giving a clean (empty) baseline if the issue is ever reopened.
-    clean_body="$(printf 'Nightly image scan on `main` (%s): **0** fixable HIGH/CRITICAL CVE(s) across %s/%s %s images scanned — all clean, so this issue was auto-closed.\n\nIt reopens (as a NEW issue) the next night a fixable finding or an unscannable image appears.\n\n%s' \
+    clean_body="$(printf 'Nightly '"${UNIT}"' scan on `main` (%s): **0** fixable '"${SEV_LABEL}"' CVE(s) across %s/%s %s '"${UNIT}"'s scanned — all clean, so this issue was auto-closed.\n\nIt reopens (as a NEW issue) the next night a fixable finding or an unscannable '"${UNIT}"' appears.\n\n%s' \
       "$RUN_URL" "$present" "$EXPECTED" "$KIND" "$state_marker")"
     gh_do issue edit "$num" --repo "$REPO" --title "$title_now" --body "$clean_body"
     gh_do issue comment "$num" --repo "$REPO" \
-      --body "✅ All ${EXPECTED} ${KIND} images clean (0 fixable HIGH/CRITICAL) as of $(date -u +%F). Auto-closing. (${RUN_URL})"
+      --body "✅ All ${EXPECTED} ${KIND} ${UNIT}s clean (0 fixable ${SEV_LABEL}) as of $(date -u +%F). Auto-closing. (${RUN_URL})"
     gh_do issue close "$num" --repo "$REPO"
   else
     echo "[${LABEL}] all clean, no open issue — nothing to do."

@@ -60,7 +60,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 import yaml
@@ -3626,6 +3626,23 @@ def test_report_expected_counts_match_matrix_sizes() -> None:
     )
 
 
+def test_dependency_report_expected_count_is_the_manifest_table() -> None:
+    """The dependency report's EXPECTED is the length of MANIFESTS (#5009).
+
+    That bucket has no matrix: one job scans every entry of
+    scan_dep_manifests.MANIFESTS. Same failure as the image buckets if it
+    drifts — an EXPECTED one too low turns an unscanned manifest into a clean
+    night.
+    """
+    import scan_dep_manifests  # noqa: PLC0415  (scripts/tools/dx on sys.path)
+
+    calls = [a for a in _report_calls() if a[0] == "frags-dep"]
+    assert len(calls) == 1, f"expected one frags-dep report call, found {len(calls)}"
+    assert int(calls[0][3]) == len(scan_dep_manifests.MANIFESTS), (
+        f"dependency report EXPECTED={calls[0][3]} != "
+        f"{len(scan_dep_manifests.MANIFESTS)} entries in scan_dep_manifests.MANIFESTS")
+
+
 # ── GitHub API contract guard (the 33-night alerting outage) ─────────────────
 
 
@@ -3735,7 +3752,9 @@ def _report_call_scan() -> list[dict]:
     """Per-step scan: how often the script is NAMED vs how many calls parsed.
 
     Both numbers are kept because their disagreement is the interesting event —
-    see `test_every_script_mention_is_an_accounted_call_site`.
+    see `test_every_script_mention_is_an_accounted_call_site`. The step's
+    `env:` rides along: SCAN_UNIT there changes the wording the label
+    description is composed from (#5009).
     """
     scan: list[dict] = []
     for path in sorted(WORKFLOWS_DIR.glob("*.y*ml")):
@@ -3750,6 +3769,8 @@ def _report_call_scan() -> list[dict]:
                 flat = re.sub(r"\\\n\s*", " ", _strip_shell_comments(run))
                 scan.append({
                     "where": f"{path.name}::{job_name}::{step.get('name') or '?'}",
+                    "env": {k: str(v) for k, v in (step.get("env") or {}).items()},
+                    "run": run,
                     "mentions": flat.count(REPORT_SH_NAME),
                     "chunks": [
                         chunk.split("|| rc=")[0].splitlines()[0]
@@ -3785,7 +3806,7 @@ def _shell_const(name: str) -> int:
 def test_report_call_sites_are_parseable() -> None:
     """Guard the guard: if this stops matching, the checks below go vacuous."""
     calls = _report_calls()
-    assert len(calls) == 3, f"expected 3 file_cve_report.sh calls, parsed {len(calls)}"
+    assert len(calls) == 4, f"expected 4 file_cve_report.sh calls, parsed {len(calls)}"
     for args in calls:
         assert len(args) >= 5, f"call site missing positional args: {args}"
     # One dir per bucket. Two calls pointed at the same fragment dir would double-
@@ -3799,9 +3820,10 @@ def test_report_call_sites_are_parseable() -> None:
         "key, so two buckets sharing one would overwrite each other's issue nightly")
 
 
-def _failure_explainer_run() -> str:
-    """The `run:` of the report job's failure-explainer step."""
-    steps = _workflow()["jobs"]["report"]["steps"]
+def _failure_explainer_run(workflow: str = "nightly-image-scan.yaml") -> str:
+    """The `run:` of *workflow*'s report job failure-explainer step."""
+    doc = yaml.safe_load((WORKFLOWS_DIR / workflow).read_text(encoding="utf-8"))
+    steps = doc["jobs"]["report"]["steps"]
     step = next(
         (s for s in steps if "Explain" in (s.get("name") or "")), None)
     assert step is not None, (
@@ -3828,6 +3850,12 @@ def test_the_failure_explainer_names_every_report_label() -> None:
     assert len(labels) >= 2, (
         f"only {len(labels)} report call site(s) parsed ({labels}) — "
         "_report_calls() stopped matching and this check would be vacuous")
+    # Each label belongs to the workflow whose run it reds (#5009 added a
+    # second one): that workflow's explainer is the one that must name it.
+    by_workflow: dict[str, set[str]] = {}
+    for rec in _report_call_scan():
+        wf = rec["where"].split("::")[0]
+        by_workflow.setdefault(wf, set()).update(shlex.split(c)[1] for c in rec["chunks"])
 
     # ⛔ Whole-token match, not `lbl in text`. Substring matching reports a label
     # as present when only a LONGER label containing it was written: with the
@@ -3842,16 +3870,17 @@ def test_the_failure_explainer_names_every_report_label() -> None:
     # ("add the label to the step") is already done — the failure mode that
     # trains readers to ignore it. Lookarounds on `[\w-]` are what make
     # `nightly-cve` distinct from `nightly-cve-thirdparty` without any literal.
-    text = _failure_explainer_run()
-    missing = sorted(lbl for lbl in set(labels) if not _names_label(text, lbl))
+    missing = sorted(f"{wf}: {lbl}" for wf, wf_labels in by_workflow.items()
+                     for lbl in wf_labels
+                     if not _names_label(_failure_explainer_run(wf), lbl))
+    text = " | ".join(_failure_explainer_run(wf) for wf in sorted(by_workflow))
     assert not missing, (
         f"the failure-explainer step does not mention these tracking label(s): "
         f"{missing}\n"
         f"  it names: {text.strip()[:200]}…\n"
         "Any one of them going missing reds this job, and this message is the "
         "only diagnosis on the run page. Add the label(s) to the "
-        "'Explain a likely failure cause' step in "
-        ".github/workflows/nightly-image-scan.yaml."
+        "'Explain a likely failure cause' step of the workflow named beside it."
     )
 
 
@@ -4201,15 +4230,22 @@ def test_remediation_text_names_only_real_components() -> None:
     `components/<name>/` directory are checked, so ordinary prose ("first-party",
     "pinned-dependency") cannot trip it.
     """
+    import scan_dep_manifests  # noqa: PLC0415
+
     matrix_names = {e["name"] for e in _matrix_include("scan")}
+    # The dependency report (#5009) names components by their manifests, not
+    # by an image: what it may name is what its MANIFESTS table scans.
+    manifest_components = {PurePosixPath(m.path).parts[1] for m in scan_dep_manifests.MANIFESTS
+                           if m.path.startswith("components/")}
     for args in _report_calls():
         remediation = args[-1]
+        names = manifest_components if args[0] == "frags-dep" else matrix_names
         for token in set(re.findall(r"\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b", remediation)):
             if not (ROOT / "components" / token).is_dir():
                 continue  # not a component name at all — ordinary prose
-            assert token in matrix_names, (
-                f"remediation text names component {token!r}, but the self-built scan "
-                f"matrix holds {sorted(matrix_names)}. Either the component was "
+            assert token in names, (
+                f"remediation text names component {token!r}, but what its report "
+                f"scans is {sorted(names)}. Either the component was "
                 f"renamed/removed from the matrix or the advice is stale — a reader "
                 f"following it would reason about an image that is no longer scanned."
             )
@@ -4231,15 +4267,30 @@ def test_label_descriptions_fit_the_github_api_cap() -> None:
     assert m is not None, "could not find the label_desc template in file_cve_report.sh"
     template = m.group(1)
 
-    for args in _report_calls():
-        kind = args[4]
-        desc = template.replace("${KIND}", kind)
-        assert len(desc) <= cap, (
-            f"label description for KIND={kind!r} is {len(desc)} chars (cap {cap}):\n"
+    # FINDING_SEVERITIES is composed at run time (the dependency report prints
+    # it from its script), so it is checked at its longest: every severity
+    # Trivy has. SCAN_UNIT must therefore be a literal in the step's env.
+    worst_severities = "UNKNOWN/LOW/MEDIUM/HIGH/CRITICAL"
+    checked = 0
+    for rec in _report_call_scan():
+        unit = rec["env"].get("SCAN_UNIT", "image")
+        severities = (worst_severities if "FINDING_SEVERITIES" in rec["run"]
+                      or "FINDING_SEVERITIES" in rec["env"] else "HIGH/CRITICAL")
+        assert "$" not in unit, f"{rec['where']}: SCAN_UNIT must be a literal, got {unit!r}"
+        for chunk in rec["chunks"]:
+            kind = shlex.split(chunk)[4]
+            desc = (template.replace("${KIND}", kind).replace("${UNIT}", unit)
+                    .replace("${SEV_LABEL}", severities))
+            assert "$" not in desc, f"unrendered variable in the label template: {desc!r}"
+            checked += 1
+            assert len(desc) <= cap, (
+                f"label description for KIND={kind!r} is {len(desc)} chars (cap {cap}):\n"
             f"  {desc}\n"
             "GitHub rejects this with HTTP 422 and the tracking issue never gets filed. "
             "Shorten the template in file_cve_report.sh or the KIND argument."
         )
+    assert checked == len(_report_calls()), (
+        f"rendered {checked} label descriptions for {len(_report_calls())} call sites")
 
 
 def test_issue_titles_fit_the_github_api_cap() -> None:
