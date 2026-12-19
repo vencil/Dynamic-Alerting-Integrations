@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -23,6 +24,9 @@ def _make_checker(tmp_path, verbose=False):
     docs.mkdir(exist_ok=True)
     readme = tmp_path / "README.md"
     readme.write_text("# Readme\n", encoding="utf-8")
+    exemptions = tmp_path / "lint-exemptions.toml"
+    if not exemptions.exists():
+        exemptions.write_text("", encoding="utf-8")
     return cdl.DocLinkChecker(str(tmp_path), verbose=verbose)
 
 
@@ -395,36 +399,121 @@ class TestResolveLinkPath:
 
 
 # ---------------------------------------------------------------------------
-# _load_ignore_file
+# lint-exemptions.toml (`doc-links`, #5021)
 # ---------------------------------------------------------------------------
-class TestLoadIgnoreFile:
-    def test_no_ignore_file(self, tmp_path):
-        checker = _make_checker(tmp_path)
-        assert checker._ignore_patterns == set()
+_ENTRY = """[[exemption]]
+lint = "doc-links"
+path = "docs/guide.md"
+match = "./local-only.json"
+reason = "generated on the reader's machine"
+"""
 
-    def test_with_patterns(self, tmp_path):
-        (tmp_path / ".doclinkignore").write_text(
-            "# comment\nbroken-link.md\ndocs/old.md:../legacy.md\n",
-            encoding="utf-8",
-        )
-        checker = _make_checker(tmp_path)
-        assert "broken-link.md" in checker._ignore_patterns
-        assert "docs/old.md:../legacy.md" in checker._ignore_patterns
 
-    def test_is_ignored(self, tmp_path):
-        (tmp_path / ".doclinkignore").write_text(
-            "legacy.md\ndocs/guide.md:../old.md\n", encoding="utf-8"
-        )
+class TestExemptions:
+    def _tree(self, tmp_path, body):
+        (tmp_path / "lint-exemptions.toml").write_text(_ENTRY, encoding="utf-8")
         checker = _make_checker(tmp_path)
-        # Generic match
-        assert checker._is_ignored(
-            tmp_path / "docs" / "any.md", "legacy.md") is True
-        # File-specific match
-        assert checker._is_ignored(
-            tmp_path / "docs" / "guide.md", "../old.md") is True
-        # No match
-        assert checker._is_ignored(
-            tmp_path / "docs" / "guide.md", "other.md") is False
+        (tmp_path / "docs" / "guide.md").write_text(body, encoding="utf-8")
+        return checker
+
+    def test_entry_excuses_its_link_only(self, tmp_path):
+        checker = self._tree(tmp_path, "[a](./local-only.json)\n[b](./missing.md)\n")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        assert checker.run() == cdl.EXIT_VIOLATION
+        assert [b["link"] for b in checker.broken_links] == ["./missing.md"]
+        assert checker.ignored_count == 1
+        assert checker.stale_exemptions == []
+
+    def test_entry_matching_no_broken_link_is_stale(self, tmp_path):
+        checker = self._tree(tmp_path, "[a](./guide.md)\n")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        assert checker.run() == cdl.EXIT_VIOLATION
+        assert [e.path for e in checker.stale_exemptions] == ["docs/guide.md"]
+
+    def test_entry_needs_the_exact_target(self, tmp_path):
+        """`match` is the whole link target, not a substring of it: a typo'd
+        `.bak` next to the exempted name is a broken link of its own."""
+        checker = self._tree(tmp_path, "[a](./local-only.json.bak)\n")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        assert checker.run() == cdl.EXIT_VIOLATION
+        assert [b["link"] for b in checker.broken_links] == ["./local-only.json.bak"]
+        assert [e.path for e in checker.stale_exemptions] == ["docs/guide.md"]
+
+    def test_gitignored_target_present_locally_still_uses_the_entry(self, tmp_path):
+        """The generated file exists on the reader's machine but is
+        git-ignored: the link reads as in a clean checkout, so the entry is
+        used (not stale) whether or not the file was generated."""
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, timeout=60)
+        (tmp_path / ".gitignore").write_text("docs/local-only.json\n", encoding="utf-8")
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "local-only.json").write_text("{}", encoding="utf-8")
+        checker = self._tree(tmp_path, "[a](./local-only.json)\n")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        assert checker.run() == cdl.EXIT_OK
+        assert checker.ignored_count == 1
+        assert checker.stale_exemptions == []
+
+    @pytest.mark.parametrize("heading, broken", [("# Other", True), ("# Fixed", False)])
+    def test_anchor_entry_is_used_only_while_the_anchor_is_broken(
+            self, tmp_path, heading, broken):
+        (tmp_path / "lint-exemptions.toml").write_text(
+            _ENTRY.replace("./local-only.json", "./target.md#fixed"), encoding="utf-8")
+        checker = _make_checker(tmp_path)
+        (tmp_path / "docs" / "guide.md").write_text("[a](./target.md#fixed)\n",
+                                                    encoding="utf-8")
+        (tmp_path / "docs" / "target.md").write_text(f"{heading}\n", encoding="utf-8")
+        checker._md_files_cache = [tmp_path / "docs" / "guide.md"]
+        checker.run()
+        assert checker.broken_anchors == []
+        assert checker.ignored_count == (1 if broken else 0)
+        assert [e.path for e in checker.stale_exemptions] == ([] if broken else ["docs/guide.md"])
+
+    def test_unreadable_exemption_file_is_rc2(self, tmp_path):
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "README.md").write_text("# r\n", encoding="utf-8")
+        (tmp_path / "lint-exemptions.toml").write_text("not = [valid", encoding="utf-8")
+        args = cdl.ToolArgumentParser().parse_args([])
+        args.repo_root, args.verbose, args.fix_anchors, args.ci = str(tmp_path), False, False, True
+        assert cdl._run(args) == cdl.EXIT_CALLER_ERROR
+
+    def test_scope_matches_the_scanned_set(self):
+        assert cdl.in_exemption_scope("docs/a/b.md")
+        assert cdl.in_exemption_scope(".agents/skills/x/SKILL.md")
+        assert cdl.in_exemption_scope("AGENTS.md")
+        assert not cdl.in_exemption_scope("docs/assets/x.json")
+        assert not cdl.in_exemption_scope("components/x/README.md")
+
+
+class TestBridgedPagesResolveFromTheSite:
+    """rule-packs/README.md is served at docs/rule-packs/README.md, so its
+    `../index.md` means docs/index.md — a rule, not an exemption (#5021)."""
+
+    def test_site_relative_link_from_a_bridged_page_resolves(self, tmp_path):
+        checker = _make_checker(tmp_path)
+        (tmp_path / "docs" / "index.md").write_text("# i\n", encoding="utf-8")
+        (tmp_path / "rule-packs").mkdir()
+        page = tmp_path / "rule-packs" / "README.md"
+        page.write_text("[h](../index.md)\n", encoding="utf-8")
+        checker = _make_checker(tmp_path)  # bridged set is read at construction
+        target, ok = checker._resolve_link_path(page, "../index.md")
+        assert ok and target == (tmp_path / "docs" / "index.md").resolve()
+
+    def test_sibling_link_from_a_bridged_page_maps_back_to_rule_packs(self, tmp_path):
+        (tmp_path / "rule-packs").mkdir()
+        page = tmp_path / "rule-packs" / "ALERT-REFERENCE.md"
+        page.write_text("x\n", encoding="utf-8")
+        (tmp_path / "rule-packs" / "ALERT-REFERENCE.en.md").write_text("x\n", encoding="utf-8")
+        checker = _make_checker(tmp_path)
+        target, _ = checker._resolve_link_path(page, "./ALERT-REFERENCE.en.md")
+        assert target == tmp_path / "rule-packs" / "ALERT-REFERENCE.en.md"
+
+    def test_unbridged_file_keeps_filesystem_resolution(self, tmp_path):
+        (tmp_path / "rule-packs").mkdir()
+        page = tmp_path / "rule-packs" / "NOTES.md"
+        page.write_text("x\n", encoding="utf-8")
+        checker = _make_checker(tmp_path)
+        target, _ = checker._resolve_link_path(page, "../index.md")
+        assert target == (tmp_path / "index.md").resolve()
 
 
 # ---------------------------------------------------------------------------
@@ -661,6 +750,7 @@ class TestCIGate:
         (root / "docs" / "target.md").write_text("# Target\n", encoding="utf-8")
         (root / "docs" / "a.md").write_text(
             f"# A\n\n[x]({target})\n", encoding="utf-8")
+        (root / "lint-exemptions.toml").write_text("", encoding="utf-8")
         return root
 
     @staticmethod

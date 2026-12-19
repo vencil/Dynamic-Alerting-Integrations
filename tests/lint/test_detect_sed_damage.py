@@ -1,16 +1,17 @@
 """Unit tests for detect_sed_damage.py (PR-portal-6).
 
 Covers two layers:
-  1. Existing detection logic (NUL bytes appearing, >50% shrink)
-  2. NEW exemption marker via .sed-damage-allowlist (PR-portal-6) —
-     allows legitimate inline shrink refactors to land without
-     disabling the guard repo-wide.
+  1. Detection logic (NUL bytes appearing, >50% shrink)
+  2. The one-shot exemption: SED_DAMAGE_ALLOW_SHRINK names the paths whose
+     shrink THIS commit allows (#5021; replaced the `.sed-damage-allowlist`
+     file, whose entries outlived their refactors).
 
 Implementation isolates check_file() from git: pass head_content via
 monkeypatched get_head_content() so tests are hermetic.
 """
 from __future__ import annotations
 
+from pathlib import Path
 
 import pytest
 
@@ -89,7 +90,7 @@ class TestTruncationDetection:
 
 
 # ---------------------------------------------------------------------------
-# NEW: allowlist-based exemption (PR-portal-6)
+# Per-run exemption (check_file's allowlist argument)
 # ---------------------------------------------------------------------------
 
 
@@ -139,57 +140,64 @@ class TestAllowlistExemption:
 
 
 # ---------------------------------------------------------------------------
-# Allowlist file parsing
+# SED_DAMAGE_ALLOW_SHRINK parsing (#5021)
 # ---------------------------------------------------------------------------
 
 
-class TestLoadAllowlist:
-    def test_missing_file_returns_empty(self, tmp_path):
-        absent = tmp_path / "nonexistent"
-        assert detect_sed_damage.load_allowlist(absent) == set()
+class TestAllowedShrinks:
+    def test_unset_or_empty_allows_nothing(self):
+        assert detect_sed_damage.allowed_shrinks({}) == set()
+        assert detect_sed_damage.allowed_shrinks({"SED_DAMAGE_ALLOW_SHRINK": " , "}) == set()
 
-    def test_simple_paths_parsed(self, tmp_path):
-        f = tmp_path / "allow"
-        f.write_text("a/b.jsx\nc/d.js\n", encoding="utf-8")
-        assert detect_sed_damage.load_allowlist(f) == {"a/b.jsx", "c/d.js"}
+    def test_comma_and_space_separated(self):
+        env = {"SED_DAMAGE_ALLOW_SHRINK": "a/b.jsx, c/d.js  e.md"}
+        assert detect_sed_damage.allowed_shrinks(env) == {"a/b.jsx", "c/d.js", "e.md"}
 
-    def test_comments_and_blanks_ignored(self, tmp_path):
-        f = tmp_path / "allow"
-        f.write_text(
-            "# comment line\n"
-            "\n"
-            "real/path.jsx\n"
-            "  # indented comment\n"
-            "another/path.js\n",
-            encoding="utf-8",
-        )
-        assert detect_sed_damage.load_allowlist(f) == {
-            "real/path.jsx",
-            "another/path.js",
-        }
+    def test_windows_separator_and_dot_slash_normalized(self):
+        env = {"SED_DAMAGE_ALLOW_SHRINK": "docs\\foo\\bar.jsx,./x/y.py"}
+        assert detect_sed_damage.allowed_shrinks(env) == {"docs/foo/bar.jsx", "x/y.py"}
 
-    def test_inline_trailing_comment_stripped(self, tmp_path):
-        f = tmp_path / "allow"
-        f.write_text("real/path.jsx  # PR-7 shim\n", encoding="utf-8")
-        assert detect_sed_damage.load_allowlist(f) == {"real/path.jsx"}
+    def test_default_reads_the_process_environment(self, monkeypatch):
+        monkeypatch.setenv("SED_DAMAGE_ALLOW_SHRINK", "p/q.md")
+        assert detect_sed_damage.allowed_shrinks() == {"p/q.md"}
 
-    def test_windows_separator_normalized_to_posix(self, tmp_path):
-        f = tmp_path / "allow"
-        f.write_text("docs\\foo\\bar.jsx\n", encoding="utf-8")
-        # Loader normalizes to forward slash so it matches both
-        # POSIX and Windows-style staged paths.
-        assert detect_sed_damage.load_allowlist(f) == {"docs/foo/bar.jsx"}
 
-    def test_real_repo_allowlist_parses_cleanly(self):
-        """The shipped `.sed-damage-allowlist` at repo root must parse
-        without error. Currently it has only commented examples; the
-        set should be empty.
-        """
-        result = detect_sed_damage.load_allowlist()
-        # Don't assert the EXACT set (it'll grow over time); just that
-        # parsing succeeds and returns a set of strings.
-        assert isinstance(result, set)
-        for entry in result:
-            assert isinstance(entry, str)
-            assert "#" not in entry  # comments stripped
-            assert entry.strip() == entry  # leading/trailing ws stripped
+class TestMainUsesTheEnvironment:
+    """End to end through main(): the variable, and nothing on disk, decides."""
+
+    def _shrunk(self, tmp_path, monkeypatch, fake_head, content=b"a" * 100):
+        fake_head["value"] = b"a" * 1000
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / "shim.jsx").write_bytes(content)
+        return "shim.jsx"
+
+    def test_shrink_blocked_without_the_variable(self, tmp_path, monkeypatch, fake_head,
+                                                 capsys, cli_argv):
+        monkeypatch.delenv("SED_DAMAGE_ALLOW_SHRINK", raising=False)
+        rel = self._shrunk(tmp_path, monkeypatch, fake_head)
+        cli_argv("detect_sed_damage.py", rel)
+        assert detect_sed_damage.main() == 1
+        out = capsys.readouterr().out
+        assert "SED_DAMAGE_ALLOW_SHRINK=shim.jsx git commit" in out
+
+    def test_shrink_allowed_for_the_named_path(self, tmp_path, monkeypatch, fake_head,
+                                               cli_argv):
+        monkeypatch.setenv("SED_DAMAGE_ALLOW_SHRINK", "shim.jsx")
+        rel = self._shrunk(tmp_path, monkeypatch, fake_head)
+        cli_argv("detect_sed_damage.py", rel)
+        assert detect_sed_damage.main() == 0
+
+    def test_nul_bytes_still_blocked_for_the_named_path(self, tmp_path, monkeypatch,
+                                                        fake_head, cli_argv):
+        monkeypatch.setenv("SED_DAMAGE_ALLOW_SHRINK", "shim.jsx")
+        rel = self._shrunk(tmp_path, monkeypatch, fake_head, b"a\x00" * 50)
+        cli_argv("detect_sed_damage.py", rel)
+        assert detect_sed_damage.main() == 1
+
+
+def test_no_file_based_allowlist_comes_back():
+    """A file-based list outlives its refactor and then hides real truncation
+    of the same file (#5021): the guard reads only the environment."""
+    root = Path(detect_sed_damage.__file__).resolve().parents[3]
+    assert not (root / ".sed-damage-allowlist").exists()
+    assert not hasattr(detect_sed_damage, "load_allowlist")

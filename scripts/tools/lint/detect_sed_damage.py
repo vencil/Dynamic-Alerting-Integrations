@@ -8,19 +8,24 @@ Pre-commit hook that checks if staged files show signs of sed -i damage:
 This is a DETECTION layer — the prevention layer is vibe-sed-guard.sh.
 The REPAIR layer is fix_file_hygiene.py.
 
-Allowlist for legitimate large refactors (PR-portal-6)
-------------------------------------------------------
-The truncation heuristic (>50% shrink) blocks legitimate refactors that
-inline-shrink a file (e.g. converting an authoritative module into a
-thin BC re-export shim). To allow such a refactor without disabling the
-guard repo-wide, list the file path in `.sed-damage-allowlist` at the
-repo root, one path per line, # for comments.
+Allowing one legitimate shrink (#5021)
+--------------------------------------
+The truncation heuristic (>50% shrink) also fires on legitimate refactors
+that shrink a file (an extraction, a module turned into a thin re-export).
+Allow it for the commit that does it, and only that one, by naming the
+path in the environment of that commit:
 
-Allowlist semantics:
+    SED_DAMAGE_ALLOW_SHRINK=path/to/file.jsx git commit ...
+    SED_DAMAGE_ALLOW_SHRINK="a.py,b.md" git commit ...   # comma or space
+
   - ONLY suppresses the truncation check, NOT the NUL-byte check
     (NUL bytes are always damage, never legitimate)
-  - Path is matched verbatim against the staged path; no glob support
-  - Empty / missing allowlist file → no exemption (default behaviour)
+  - Repo-relative paths, matched verbatim against the checked path; no globs
+  - Unset / empty → no exemption (default behaviour)
+
+There is deliberately no file-based allowlist any more: a path listed once
+stayed listed after its refactor landed, so a later sed truncation of the
+same file passed unseen (the old `.sed-damage-allowlist` held 78 such paths).
 
 Usage:
     python3 detect_sed_damage.py [files...]
@@ -44,7 +49,7 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 # Repo root: this file is at <repo>/scripts/tools/lint/detect_sed_damage.py
 _REPO_ROOT = Path(__file__).resolve().parents[3]
-_ALLOWLIST_FILE = _REPO_ROOT / ".sed-damage-allowlist"
+ALLOW_ENV = "SED_DAMAGE_ALLOW_SHRINK"
 
 
 def get_head_content(path: str) -> bytes | None:
@@ -62,37 +67,30 @@ def get_head_content(path: str) -> bytes | None:
     return None
 
 
-def load_allowlist(path: Path = _ALLOWLIST_FILE) -> set[str]:
-    """Load the truncation-check allowlist from `.sed-damage-allowlist`.
+def _normalize(path: str) -> str:
+    path = path.replace("\\", "/")
+    while path.startswith("./"):
+        path = path[2:]
+    return path
 
-    Returns an empty set if the file is missing — the default behaviour
-    is no exemption.
 
-    Format: one path per line, `#` starts a comment, blank lines ignored.
-    Trailing inline comments (after `#`) are supported.
+def allowed_shrinks(environ=None) -> set[str]:
+    """Paths whose >50% shrink this run allows, from ``SED_DAMAGE_ALLOW_SHRINK``.
+
+    Comma- and/or whitespace-separated repo-relative paths; unset or empty
+    means none. Meant to be set on the one commit that does the refactor.
     """
-    if not path.exists():
-        return set()
-    allowed: set[str] = set()
-    with path.open(encoding="utf-8") as f:
-        for line in f:
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            # Strip inline trailing comment.
-            if "#" in stripped:
-                stripped = stripped.split("#", 1)[0].strip()
-            if stripped:
-                # Normalize separators so allowlist works on both
-                # POSIX and Windows-style staged paths.
-                allowed.add(stripped.replace("\\", "/"))
-    return allowed
+    raw = (os.environ if environ is None else environ).get(ALLOW_ENV, "")
+    return {_normalize(p) for p in raw.replace(",", " ").split()}
 
 
 def check_file(path: str, allowlist: set[str] | None = None) -> list[str]:
-    """Check a single file for sed -i damage. Returns list of issues."""
+    """Check a single file for sed -i damage. Returns list of issues.
+
+    *allowlist*: paths whose shrink is allowed (default: :func:`allowed_shrinks`).
+    """
     if allowlist is None:
-        allowlist = load_allowlist()
+        allowlist = allowed_shrinks()
 
     issues = []
 
@@ -112,17 +110,17 @@ def check_file(path: str, allowlist: set[str] | None = None) -> list[str]:
             )
 
     # Check 2: Significant truncation (file shrank >50%).
-    # Suppressed for paths listed in `.sed-damage-allowlist`.
+    # Suppressed for paths named in SED_DAMAGE_ALLOW_SHRINK for this run.
     if head_content is not None and len(head_content) > 100:
-        normalized = path.replace("\\", "/")
-        if normalized not in allowlist:
+        if _normalize(path) not in allowlist:
             ratio = len(current) / len(head_content)
             if ratio < 0.5:
                 issues.append(
                     f"File truncated to {ratio:.0%} of HEAD size "
                     f"({len(head_content)}→{len(current)} bytes) — "
                     f"possible sed -i on file without EOF newline. "
-                    f"If intentional refactor, add path to .sed-damage-allowlist."
+                    f"If this commit shrinks it on purpose: "
+                    f"{ALLOW_ENV}={_normalize(path)} git commit ..."
                 )
 
     return issues
@@ -140,7 +138,7 @@ def main() -> int:
     if not files:
         return EXIT_OK
 
-    allowlist = load_allowlist()
+    allowlist = allowed_shrinks()
 
     all_issues: dict[str, list[str]] = {}
     for f in files:
@@ -161,7 +159,8 @@ def main() -> int:
     print("修復方式：")
     print("  git checkout HEAD -- <file>    # 還原後用 Read+Edit 重做修改")
     print("  或: fix_file_hygiene.py <file>  # 移除 NUL bytes + 補 EOF newline")
-    print("  或（重構縮減合法）: 把路徑加入 .sed-damage-allowlist")
+    print(f"  或（本次 commit 的重構縮減合法）: {ALLOW_ENV}=<path>[,<path>] git commit ...")
+    print("     只放行這一次、這幾個檔的截斷檢查；NUL bytes 檢查照跑。")
     print("")
     return EXIT_VIOLATION
 
