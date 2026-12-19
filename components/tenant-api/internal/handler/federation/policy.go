@@ -233,10 +233,7 @@ const admissionConcurrency = 8
 // addedFederationMetrics returns the metric names in proposed that are
 // not already in current — the set a whitelist PUT newly introduces.
 func addedFederationMetrics(current, proposed *fedpolicy.Config) []string {
-	have := make(map[string]bool, len(current.Whitelist))
-	for _, e := range current.Whitelist {
-		have[e.Metric] = true
-	}
+	have := current.MetricSet()
 	var added []string
 	for _, e := range proposed.Whitelist {
 		if !have[e.Metric] {
