@@ -117,11 +117,10 @@ func TestNewWriter_EmptyGitDir(t *testing.T) {
 	}
 }
 
-func TestNewWriter_ReadsEnvVars(t *testing.T) {
-	t.Setenv("GIT_COMMITTER_NAME", "Test Bot")
-	t.Setenv("GIT_COMMITTER_EMAIL", "bot@test.com")
-
+func TestSetCommitter(t *testing.T) {
+	t.Parallel()
 	w := newTestWriter("/config", "")
+	w.SetCommitter("Test Bot", "bot@test.com")
 	if w.committerName != "Test Bot" {
 		t.Errorf("committerName = %q, want 'Test Bot'", w.committerName)
 	}
@@ -374,15 +373,14 @@ func TestWrite_AuthorEmailParsing(t *testing.T) {
 	}
 }
 
-func TestWrite_CommitterFromEnv(t *testing.T) {
-	// When GIT_COMMITTER_NAME/EMAIL are set, they're used as committer identity
+func TestWrite_CommitterIdentity(t *testing.T) {
+	// A committer identity set on the Writer is the commits' committer.
+	t.Parallel()
 	dir := t.TempDir()
 	initGitRepo(t, dir)
 
-	t.Setenv("GIT_COMMITTER_NAME", "DA Portal Bot")
-	t.Setenv("GIT_COMMITTER_EMAIL", "bot@da.local")
-
 	w := newTestWriter(dir, dir)
+	w.SetCommitter("DA Portal Bot", "bot@da.local")
 
 	yaml := "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
 	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "operator@example.com", Body: yaml}); err != nil {

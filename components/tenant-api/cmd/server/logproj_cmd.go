@@ -161,7 +161,7 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("tenant-api log-projection run", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprintln(stderr, logProjCmdUsage) }
-	sf := registerStateFlags(fs)
+	sf := registerStateFlags(fs, processEnv)
 	tplPath := fs.String("template", "", "The template helm/vector renders")
 	outCM := fs.String("out-configmap", "", "The ConfigMap Vector mounts (must exist)")
 	outNS := fs.String("out-namespace", "", "Namespace of --out-configmap (default: the pod's own)")

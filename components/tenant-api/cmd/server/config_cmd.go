@@ -93,7 +93,7 @@ func runConfigCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprintln(stderr, configCmdUsage) }
 	kind := fs.String("kind", "", "What to check: rbac, tenant-orgs, oauth2-proxy (one FILE) or scope (--config-dir)")
-	proxyConfig := registerOAuth2ProxyConfigFlag(fs)
+	proxyConfig := registerOAuth2ProxyConfigFlag(fs, processEnv)
 	configDir := fs.String("config-dir", "", "--kind scope: the conf.d directory (tenant files)")
 	rbacPath := fs.String("rbac", "", "--kind scope: the RBAC config (default DIR/_rbac.yaml)")
 	tenantOrgsPath := fs.String("tenant-orgs", "", "--kind scope: the tenant-to-organization mapping (default DIR/_tenant_orgs.yaml)")

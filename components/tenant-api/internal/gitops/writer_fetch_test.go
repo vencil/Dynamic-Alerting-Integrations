@@ -17,46 +17,41 @@ import (
 // origin/<base>, closing the stale-local-base window a long-lived pod opens
 // after a remote merge (ADR-023 §寫入前抓最新).
 
-// TestFetchTimeoutFromEnv covers TA_GIT_FETCH_TIMEOUT parsing + the clamp that
-// keeps a fat-fingered 0/negative/garbage value from disabling the fail-loud
-// safety net (an unbounded fetch would re-admit the stale-base hazard).
-func TestFetchTimeoutFromEnv(t *testing.T) {
-	cases := []struct {
-		name string
-		env  string
-		want time.Duration
+// TestSetFetchTimeout: a non-positive deadline is ignored, so the fail-loud
+// safety net (an unbounded fetch would re-admit the stale-base hazard) cannot
+// be switched off.
+func TestSetFetchTimeout(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		d, want time.Duration
 	}{
-		{"unset → default", "", defaultGitFetchTimeout},
-		{"valid duration", "2s", 2 * time.Second},
-		{"valid sub-second", "750ms", 750 * time.Millisecond},
-		{"unparseable → default", "not-a-duration", defaultGitFetchTimeout},
-		{"zero → default", "0s", defaultGitFetchTimeout},
-		{"negative → default", "-3s", defaultGitFetchTimeout},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("TA_GIT_FETCH_TIMEOUT", tc.env)
-			if got := fetchTimeoutFromEnv(); got != tc.want {
-				t.Errorf("fetchTimeoutFromEnv() = %v, want %v", got, tc.want)
-			}
-		})
+		{2 * time.Second, 2 * time.Second},
+		{750 * time.Millisecond, 750 * time.Millisecond},
+		{0, DefaultGitFetchTimeout},
+		{-3 * time.Second, DefaultGitFetchTimeout},
+	} {
+		w := newTestWriter(t.TempDir(), "")
+		w.SetFetchTimeout(tc.d)
+		if w.fetchTimeout != tc.want {
+			t.Errorf("SetFetchTimeout(%v): fetchTimeout = %v, want %v", tc.d, w.fetchTimeout, tc.want)
+		}
 	}
 }
 
-// TestFetchTimeoutIndependentFromGitTimeout proves the two knobs are wired
-// separately on a fresh Writer: a custom git timeout must NOT bleed into the
-// fetch timeout, and vice versa (ADR-023 §寫入前抓最新: TA_GIT_FETCH_TIMEOUT is
-// deliberately independent of TENANT_API_GIT_TIMEOUT).
+// TestFetchTimeoutIndependentFromGitTimeout proves the two knobs are separate
+// on a Writer: a custom git timeout must NOT bleed into the fetch timeout
+// (ADR-023 §寫入前抓最新: TA_GIT_FETCH_TIMEOUT is deliberately independent of
+// TENANT_API_GIT_TIMEOUT).
 func TestFetchTimeoutIndependentFromGitTimeout(t *testing.T) {
-	t.Setenv("TENANT_API_GIT_TIMEOUT", "90s")
-	t.Setenv("TA_GIT_FETCH_TIMEOUT", "")
+	t.Parallel()
 	w := newTestWriter(t.TempDir(), "")
+	w.SetGitTimeout(90 * time.Second)
 	if w.gitTimeout != 90*time.Second {
 		t.Errorf("gitTimeout = %v, want 90s", w.gitTimeout)
 	}
-	if w.fetchTimeout != defaultGitFetchTimeout {
+	if w.fetchTimeout != DefaultGitFetchTimeout {
 		t.Errorf("fetchTimeout = %v, want default %v (must not inherit the git timeout)",
-			w.fetchTimeout, defaultGitFetchTimeout)
+			w.fetchTimeout, DefaultGitFetchTimeout)
 	}
 }
 

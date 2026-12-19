@@ -27,14 +27,14 @@ type Writer struct {
 	mu             sync.Mutex
 	configDir      string        // path to conf.d/ directory (YAML files live here)
 	gitDir         string        // git repository root (may differ from configDir)
-	committerName  string        // cached from GIT_COMMITTER_NAME env var
-	committerEmail string        // cached from GIT_COMMITTER_EMAIL env var
+	committerName  string        // SetCommitter; empty = the author
+	committerEmail string        // SetCommitter; empty = the author
 	onTreeRelease  func()        // #1988: after EVERY w.mu section (success or error), post-unlock; see lockTree
-	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); NewWriter: TENANT_API_GIT_TIMEOUT or defaultGitTimeout
+	gitTimeout     time.Duration // per-git-command wall-clock deadline (#630); NewWriter: DefaultGitTimeout; SetGitTimeout
 	gitWaitDelay   time.Duration // cmd.WaitDelay grace after a deadline kill (#630); NewWriter: defaultGitKillGrace
 	gitBinary      string        // git executable; "git" in prod, overridden in tests (timeout seam)
 	baseBranch     string        // PR-mode base to branch from / return to (#638); NewWriter: defaultBaseBranch
-	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); NewWriter: TA_GIT_FETCH_TIMEOUT or defaultGitFetchTimeout
+	fetchTimeout   time.Duration // in-lock base fetch deadline (TRK-318); NewWriter: DefaultGitFetchTimeout; SetFetchTimeout
 
 	// validator is the generator's verdict every content-changing write asks
 	// for before it commits (#2903, write_validator.go). Required (#1535):
@@ -181,15 +181,13 @@ func NewWriter(configDir, gitDir string) *Writer {
 	w := &Writer{
 		configDir:       configDir,
 		gitDir:          gitDir,
-		committerName:   os.Getenv("GIT_COMMITTER_NAME"),
-		committerEmail:  os.Getenv("GIT_COMMITTER_EMAIL"),
-		gitTimeout:      gitTimeoutFromEnv(),
+		gitTimeout:      DefaultGitTimeout,
 		gitWaitDelay:    defaultGitKillGrace,
-		fetchTimeout:    fetchTimeoutFromEnv(),
+		fetchTimeout:    DefaultGitFetchTimeout,
 		gitBinary:       "git",
 		baseBranch:      defaultBaseBranch,
 		treeScanTimeout: defaultTreeScanTimeout,
-		maxWriteAdmit:   1 + writeQueueDepthFromEnv(), // 1 in-flight + N queued
+		maxWriteAdmit:   1 + DefaultWriteQueueDepth, // 1 in-flight + N queued
 	}
 	w.storeScan.minInterval = defaultStoreScanMinInterval
 	w.storeScan.now = time.Now
@@ -201,8 +199,8 @@ func NewWriter(configDir, gitDir string) *Writer {
 	return w
 }
 
-// gitTimeoutFromEnv reads TENANT_API_GIT_TIMEOUT as a Go duration, falling back
-// to defaultGitTimeout when unset, unparseable, or non-positive (a clamp keeps a
-// fat-fingered "0"/"-5s" from disabling the lock-release safety net).
-// gitTimeoutFromEnv / fetchTimeoutFromEnv live in gitcmd.go alongside the git
-// command runner whose deadlines they configure.
+// SetCommitter sets the committer identity of this Writer's commits; an
+// empty name or email is the commit's author.
+func (w *Writer) SetCommitter(name, email string) {
+	w.committerName, w.committerEmail = name, email
+}

@@ -14,7 +14,7 @@ import (
 
 // #2491: TA_WRITE_MODE and the RBAC path default to the MORE OPEN choice
 // (direct write; for RBAC, formerly open-read). Before the fix an empty value fell through
-// envOrDefault to that default, indistinguishable from choosing it.
+// to that default, indistinguishable from choosing it.
 
 func TestResolveNonEmptyEnvContract(t *testing.T) {
 	for _, tc := range []struct {

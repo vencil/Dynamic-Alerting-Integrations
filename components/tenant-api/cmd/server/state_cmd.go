@@ -101,8 +101,8 @@ func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	author := fs.String("author", "state-restore", "Name recorded in each write's audit event")
 	noBackup := fs.Bool("no-backup", false, "Merge without a backup: the current registry, live logs tokens and the high-water mark")
 	margin := fs.Int64("account-id-margin", -1, "Ids to add to the backup's next_account_id (default: twice the tenants in --config-dir, at least 10000)")
-	sf := registerStateFlags(fs)
-	ff := registerFederationStoreFlags(fs)
+	sf := registerStateFlags(fs, processEnv)
+	ff := registerFederationStoreFlags(fs, processEnv)
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -350,7 +350,7 @@ func runStateShow(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprintln(stderr, stateCmdUsage) }
 	from := fs.String("from", "", "Backup to read instead of the store: a ConfigMap YAML/JSON file, a state directory, or - for stdin")
-	sf := registerStateFlags(fs)
+	sf := registerStateFlags(fs, processEnv)
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

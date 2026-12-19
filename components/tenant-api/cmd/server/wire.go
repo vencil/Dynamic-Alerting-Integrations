@@ -42,13 +42,18 @@ type prBackendFlags struct {
 	GitHubBase     string        // PR target branch
 	GitLabProject  string        // group/project or numeric ID
 	GitLabBranch   string        // MR target branch
+	GitHubToken    string        // TA_GITHUB_TOKEN
+	GitHubAPIURL   string        // TA_GITHUB_API_URL; empty = github.com
+	GitLabToken    string        // TA_GITLAB_TOKEN
+	GitLabAPIURL   string        // TA_GITLAB_API_URL; empty = gitlab.com
 	ReloadInterval time.Duration // tracker poll cadence
 }
 
 // errWriteModeUnknown carries the operator-facing reason a --write-mode /
 // TA_WRITE_MODE value was rejected. Split out from wirePRBackend so the
 // parse contract is testable without the process-exit the real call site
-// needs (#1559), the same split parseEnvBool/envBool uses in main.go.
+// needs (#1559), the same split parseEnvBool makes for the bool settings
+// (settings.go).
 var errWriteModeUnknown = errors.New("not one of the three write-back modes")
 
 // writeModeLegalValues is the set the --write-mode INPUT is checked against.
@@ -77,7 +82,7 @@ var writeModeLegalValues = []handler.WriteMode{
 //
 // Two deliberate calls about what counts as "outside the set":
 //
-//   - Surrounding whitespace is trimmed, matching parseEnvBool in main.go and
+//   - Surrounding whitespace is trimmed, matching parseEnvBool (settings.go) and
 //     for the same reason: env vars are routinely produced by YAML or Compose,
 //     where trailing whitespace is carrier noise rather than operator intent.
 //     Trimming cannot turn an unrecognized value into a legal one — " pr-guthub "
@@ -91,7 +96,7 @@ var writeModeLegalValues = []handler.WriteMode{
 //
 // An empty value is rejected too. It cannot mean "operator said nothing" at
 // this point: an unset TA_WRITE_MODE has already become "direct", and a
-// set-but-empty one was refused by envNonEmptyOrDefault before flags were
+// set-but-empty one was refused by the settings table (typeOpenString) before flags were
 // parsed (#2491). Empty here means someone passed --write-mode= explicitly.
 func parseWriteMode(raw string) (handler.WriteMode, error) {
 	wm := handler.WriteMode(strings.TrimSpace(raw))
@@ -121,7 +126,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 	}
 	switch wm {
 	case handler.WriteModePRGitHub:
-		ghToken := os.Getenv("TA_GITHUB_TOKEN")
+		ghToken := f.GitHubToken
 		if ghToken == "" {
 			log.Fatalf("FATAL: TA_GITHUB_TOKEN is required when write-mode=pr-github")
 		}
@@ -132,7 +137,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 		if err != nil {
 			log.Fatalf("FATAL: github client: %v", err)
 		}
-		if gheURL := os.Getenv("TA_GITHUB_API_URL"); gheURL != "" {
+		if gheURL := f.GitHubAPIURL; gheURL != "" {
 			ghClient.SetBaseURL(gheURL)
 		}
 		if err := ghClient.ValidateToken(); err != nil {
@@ -142,7 +147,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 		return ghClient, platform.NewPollingTracker(ghClient.ListOpenPRs, "github", f.ReloadInterval), wm
 
 	case handler.WriteModePRGitLab:
-		glToken := os.Getenv("TA_GITLAB_TOKEN")
+		glToken := f.GitLabToken
 		if glToken == "" {
 			log.Fatalf("FATAL: TA_GITLAB_TOKEN is required when write-mode=%s", handler.WriteModePRGitLab)
 		}
@@ -153,7 +158,7 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 		if err != nil {
 			log.Fatalf("FATAL: gitlab client: %v", err)
 		}
-		if glURL := os.Getenv("TA_GITLAB_API_URL"); glURL != "" {
+		if glURL := f.GitLabAPIURL; glURL != "" {
 			glClient.SetBaseURL(glURL)
 		}
 		if err := glClient.ValidateToken(); err != nil {

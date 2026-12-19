@@ -9,42 +9,37 @@ import (
 	"time"
 )
 
-// TestGitTimeoutFromEnv covers TENANT_API_GIT_TIMEOUT parsing + the clamp that
-// keeps a fat-fingered 0/negative/garbage value from disabling the #630 safety
-// net (an unbounded git would re-introduce the global write freeze).
-func TestGitTimeoutFromEnv(t *testing.T) {
-	cases := []struct {
-		name string
-		env  string // "" exercises the unset path (gitTimeoutFromEnv treats it as unset)
-		want time.Duration
+// TestSetGitTimeout: a non-positive deadline is ignored, so the #630 safety
+// net (an unbounded git would re-introduce the global write freeze) cannot be
+// switched off.
+func TestSetGitTimeout(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		d, want time.Duration
 	}{
-		{"unset → default", "", defaultGitTimeout},
-		{"valid duration", "5s", 5 * time.Second},
-		{"valid sub-second", "250ms", 250 * time.Millisecond},
-		{"unparseable → default", "not-a-duration", defaultGitTimeout},
-		{"zero → default", "0s", defaultGitTimeout},
-		{"negative → default", "-3s", defaultGitTimeout},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("TENANT_API_GIT_TIMEOUT", tc.env)
-			if got := gitTimeoutFromEnv(); got != tc.want {
-				t.Errorf("gitTimeoutFromEnv() = %v, want %v", got, tc.want)
-			}
-		})
+		{5 * time.Second, 5 * time.Second},
+		{250 * time.Millisecond, 250 * time.Millisecond},
+		{0, DefaultGitTimeout},
+		{-3 * time.Second, DefaultGitTimeout},
+	} {
+		w := newTestWriter(t.TempDir(), "")
+		w.SetGitTimeout(tc.d)
+		if w.gitTimeout != tc.want {
+			t.Errorf("SetGitTimeout(%v): gitTimeout = %v, want %v", tc.d, w.gitTimeout, tc.want)
+		}
 	}
 }
 
 // TestNewWriterGitDefaults verifies a freshly constructed Writer is wired for the
-// timeout path: real "git" binary + the default deadline when the env is unset.
+// timeout path: real "git" binary + the default deadline.
 func TestNewWriterGitDefaults(t *testing.T) {
-	t.Setenv("TENANT_API_GIT_TIMEOUT", "")
+	t.Parallel()
 	w := newTestWriter(t.TempDir(), "")
 	if w.gitBinary != "git" {
 		t.Errorf("gitBinary = %q, want \"git\"", w.gitBinary)
 	}
-	if w.gitTimeout != defaultGitTimeout {
-		t.Errorf("gitTimeout = %v, want %v", w.gitTimeout, defaultGitTimeout)
+	if w.gitTimeout != DefaultGitTimeout {
+		t.Errorf("gitTimeout = %v, want %v", w.gitTimeout, DefaultGitTimeout)
 	}
 }
 

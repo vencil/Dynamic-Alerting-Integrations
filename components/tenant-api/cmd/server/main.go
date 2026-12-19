@@ -31,7 +31,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -40,7 +39,6 @@ import (
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
-	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/orphan"
 	"github.com/vencil/tenant-api/internal/federation/token"
 	"github.com/vencil/tenant-api/internal/generator"
@@ -56,11 +54,11 @@ import (
 
 // configureLogger wires slog's default to a JSON handler on stderr.
 // Called before any other startup work so even early-init failures
-// emit structured lines. Verbosity controlled by TA_LOG_LEVEL
-// (debug / info / warn / error; default info).
-func configureLogger() {
+// emit structured lines. levelName is TA_LOG_LEVEL (debug / info / warn /
+// error; any other value is info).
+func configureLogger(levelName string) {
 	level := slog.LevelInfo
-	switch os.Getenv("TA_LOG_LEVEL") {
+	switch levelName {
 	case "debug":
 		level = slog.LevelDebug
 	case "warn":
@@ -147,151 +145,10 @@ func main() {
 	}
 
 	// ── Flags ──────────────────────────────────────────────────────────────────
-	// --config-dir and the state-store flags are shared with `tenant-api
-	// state restore` (#2884), so they are registered in one place.
-	sf := registerStateFlags(flag.CommandLine)
-	configDir := &sf.ConfigDir
-	gitDir := flag.String("git-dir", envOrDefault("TA_GIT_DIR", ""),
-		"Git repository root for commit-on-write (defaults to config-dir)")
-	rbacPath := flag.String("rbac", envNonEmptyOrDefault("TA_RBAC_PATH", ""),
-		"Path to _rbac.yaml. Without one — or with one that has no rules — every request is denied (ADR-027 §7: no open mode). An empty value is refused (#2491)")
-	// Shared with `tenant-api config check` (ADR-036 §12).
-	oauth2ProxyConfig := registerOAuth2ProxyConfigFlag(flag.CommandLine)
-	listenAddr := flag.String("addr", envOrDefault("TA_ADDR", ":8080"),
-		"HTTP listen address")
-	reloadInterval := flag.Duration("reload-interval", 30*time.Second,
-		"How often to check for RBAC config changes")
-
-	// LOCAL-DEV-ONLY auth bypass (ADR-022). Default off. When on, a dev
-	// identity is injected for requests oauth2-proxy sent without an identity
-	// (try-local / contract tests run oauth2-proxy with login skipped). RBAC still applies
-	// to the injected group. Guarded by a runtime poison pill (panics in k8s)
-	// + /metrics tripwire + #448 SAST (forbids the env var in manifests).
-	devBypassAuth := flag.Bool("dev-bypass-auth", envBool("TA_DEV_BYPASS_AUTH"),
-		"LOCAL DEV ONLY: inject a dev identity when no oauth2-proxy header is present (default off; panics if run in Kubernetes)")
-	devBypassEmail := flag.String("dev-bypass-email", envOrDefault("TA_DEV_BYPASS_EMAIL", "dev@local"),
-		"Identity email injected by --dev-bypass-auth")
-	devBypassGroups := flag.String("dev-bypass-groups", envOrDefault("TA_DEV_BYPASS_GROUPS", "demo-admins"),
-		"Comma-separated IdP groups injected by --dev-bypass-auth (must map to tenants in _rbac.yaml)")
-
-	// v2.6.0: PR-based write-back mode (ADR-011)
-	// Supports: "direct" (default), "pr-github" (GitHub PRs), "pr-gitlab" (GitLab MRs).
-	// "pr" is no longer accepted (#1594): it was an alias the Helm chart never wired.
-	writeMode := flag.String("write-mode", envNonEmptyOrDefault("TA_WRITE_MODE", "direct"),
-		"Write-back mode: 'direct' (commit-on-write), 'pr-github' (GitHub PR), 'pr-gitlab' (GitLab MR)")
-
-	// GitHub flags
-	ghRepo := flag.String("github-repo", envOrDefault("TA_GITHUB_REPO", ""),
-		"GitHub repository in owner/repo format (required for pr-github mode)")
-	ghBaseBranch := flag.String("github-base-branch", envOrDefault("TA_GITHUB_BASE_BRANCH", "main"),
-		"Target branch for GitHub PRs (default: main)")
-
-	// LOCAL git base branch the gitops Writer branches from / returns to in PR mode
-	// (#638). Forge-neutral — distinct from the forge's PR target above. Set to your
-	// conf.d repo's default branch if it isn't "main" (e.g. "master").
-	gitBaseBranch := flag.String("git-base-branch", envOrDefault("TA_GIT_BASE_BRANCH", "main"),
-		"Local base branch the gitops Writer branches from in PR mode (default: main)")
-
-	// v2.6.0 Phase E: GitLab flags
-	glProject := flag.String("gitlab-project", envOrDefault("TA_GITLAB_PROJECT", ""),
-		"GitLab project path (group/project) or numeric ID (required for pr-gitlab mode)")
-	glTargetBranch := flag.String("gitlab-target-branch", envOrDefault("TA_GITLAB_TARGET_BRANCH", "main"),
-		"Target branch for GitLab MRs (default: main)")
-
-	// v2.8.0 Phase B Track C (B-6 hardening): per-caller rate limit.
-	// Numeric requests-per-minute; "0" disables; default 100.
-	rateLimitPerMin := flag.String("rate-limit-per-min", envOrDefault("TA_RATE_LIMIT_PER_MIN", ""),
-		"Per-caller rate limit (requests / 60s rolling window). 0 disables. Default 100.")
-
-	// PR-11/11: HTTP server timeouts. Pre-PR-11 these were
-	// hard-coded (15s read / 30s write / 60s idle). Some long-tail
-	// operations (PR-mode batch with N tenants × per-tenant commit
-	// latency) brushed up against the 30s write deadline; making
-	// these tunable lets operators raise WriteTimeout for
-	// deployments that need it without rebuilding.
-	readTimeout := flag.Duration("read-timeout",
-		parseDurationOrDefault(os.Getenv("TA_READ_TIMEOUT"), 15*time.Second),
-		"HTTP server read timeout (default 15s; TA_READ_TIMEOUT)")
-	writeTimeout := flag.Duration("write-timeout",
-		parseDurationOrDefault(os.Getenv("TA_WRITE_TIMEOUT"), 30*time.Second),
-		"HTTP server write timeout (default 30s; TA_WRITE_TIMEOUT)")
-	idleTimeout := flag.Duration("idle-timeout",
-		parseDurationOrDefault(os.Getenv("TA_IDLE_TIMEOUT"), 60*time.Second),
-		"HTTP server idle timeout (default 60s; TA_IDLE_TIMEOUT)")
-
-	// #144: request body size cap. Pre-issue this was hardcoded to
-	// 1<<20 in every write handler; now configurable via env so
-	// operators with atypical payloads (e.g. tenants with deeply-
-	// nested rule packs) can raise it without rebuilding.
-	maxBodyBytesEnv := os.Getenv("TA_MAX_BODY_BYTES")
-
-	// #1722: the BATCH endpoints get their own, tighter budget. Separate knob
-	// because the constraint is different: WritePRBatch parses the whole body
-	// several times over while holding the single-writer token, so this bounds
-	// cross-tenant write latency, not just memory.
-	maxBatchBodyBytesEnv := os.Getenv("TA_MAX_BATCH_BODY_BYTES")
-
-	// #2856: tenant-api's own records (groups, views, federation whitelist and
-	// subsets, AccountID registry) live in a state store, not in conf.d.
-
-	// v2.9.0 ADR-020 §Token: tenant federation token endpoint.
-	// An empty --federation-key disables the endpoint entirely.
-	ff := registerFederationStoreFlags(flag.CommandLine)
-	federationTTL := flag.Duration("federation-token-ttl",
-		parseDurationOrDefault(os.Getenv("TA_FEDERATION_TOKEN_TTL"), token.DefaultTTL),
-		"Federation token lifetime (default 4h; ADR-020 §Token)")
-	// #4828: the best-effort history of ended (revoked / expired) federation
-	// tokens, in its own ConfigMap beside the token store. Never on the
-	// revocation path; a missing ConfigMap degrades it, never the start.
-	historyFlags := federationHistoryFlags{}
-	flag.StringVar(&historyFlags.ConfigMapName, "federation-history-store",
-		envOrDefault("TA_FEDERATION_HISTORY_STORE", "tenant-federation-history"),
-		"Name of the ConfigMap holding the best-effort federation token history (revoked / expired tokens), in the federation store's namespace. The Helm chart pre-creates it; when it is missing the history is off and everything else works.")
-	flag.DurationVar(&historyFlags.Retention, "federation-history-retention",
-		parseDurationOrDefault(os.Getenv("TA_FEDERATION_HISTORY_RETENTION"), history.DefaultRetention),
-		"How long an ended federation token stays in the history (default 168h)")
-	flag.IntVar(&historyFlags.MaxRevoked, "federation-history-max-revoked",
-		envIntOrDefault("TA_FEDERATION_HISTORY_MAX_REVOKED", history.DefaultMaxRevoked),
-		"Most revoked tokens the history keeps across all tenants, newest first (default 500)")
-	flag.IntVar(&historyFlags.MaxExpired, "federation-history-max-expired",
-		envIntOrDefault("TA_FEDERATION_HISTORY_MAX_EXPIRED", history.DefaultMaxExpired),
-		"Most expired tokens the history keeps across all tenants, newest first; separate from the revoked cap (default 500)")
-	// v2.9.0 ADR-020 §白名單收錄檢查: federation admission validator backend.
-	federationPrometheusURL := flag.String("federation-prometheus-url",
-		envOrDefault("TA_FEDERATION_PROMETHEUS_URL", ""),
-		"Base URL of the Prometheus/VictoriaMetrics backend the federation admission validator queries (Series API). Empty disables admission.")
-	// ADR-028 §證據通道 / #1234: evidence-channel liveness canary. The reconciler's
-	// healthy state ("no revocations happened") and its blind state ("the
-	// tenant-api → Vector → VictoriaLogs evidence path is severed") both look
-	// like zero rows, and the blind one still publishes a clean all-clear. A
-	// content-free heartbeat down the SAME path makes the two distinguishable.
-	//
-	// 5m is chosen against the DETECTION side's windows: the reconciler runs
-	// every 300s over a 30m heartbeat window, so ~5-6 heartbeats land in any one
-	// window and a single missed emission can never drive channel_up to 0.
-	// Raising this toward 30m removes that margin; lowering it only adds volume.
-	federationHeartbeatInterval := flag.Duration("federation-heartbeat-interval",
-		parseDurationOrDefault(os.Getenv("TA_FEDERATION_HEARTBEAT_INTERVAL"), token.DefaultHeartbeatInterval),
-		"ADR-028 evidence channel: cadence of the federation revocation evidence-channel liveness canary (default 5m; must stay well below the reconciler's 30m heartbeat window; TA_FEDERATION_HEARTBEAT_INTERVAL)")
-
-	// ADR-027 §2: the API's only listener. The same pod's oauth2-proxy
-	// routes /api/ to this socket; the TCP --addr listener serves only
-	// /health, /ready and /metrics (tcp_router.go). Required: no socket, no
-	// start. The UDS listener stamps every connection (ConnContext) so
-	// identity is read from headers only on this plane.
-	humanSocket := flag.String("human-socket", envOrDefault("TA_HUMAN_SOCKET", ""),
-		"ADR-027 §2: path of the pod-internal Unix domain socket the API is served on, behind the same pod's oauth2-proxy. Required: tenant-api refuses to start without it. The TCP --addr listener serves only /health, /ready and /metrics")
-
-	// #2903 (ADR-036 §3–§5): the generator container. Every content-changing
-	// conf.d write asks it first, so it is required: no socket, no start.
-	generatorSocket := flag.String("generator-socket", envOrDefault("TA_GENERATOR_SOCKET", ""),
-		"#2903 (ADR-036 §3): Unix socket of the generator container (`da-tools generator-service`), which judges every content-changing conf.d write before it is committed. Required: tenant-api refuses to start without it")
-	// ADR-027 §5: the recipe-preview container of this pod. Optional: unset,
-	// POST /tenants/{id}/recipe-preview answers 503 PREVIEW_NOT_CONFIGURED.
-	recipePreviewSocket := flag.String("recipe-preview-socket", envOrDefault("TA_RECIPE_PREVIEW_SOCKET", ""),
-		"ADR-027 §5: Unix socket of the recipe-preview container in this pod, which answers would-fire previews (POST /api/v1/tenants/{id}/recipe-preview) after tenant-api has authorized the caller. Empty = that route answers 503 PREVIEW_NOT_CONFIGURED")
-	deployPolicy := flag.String("deploy-policy", envOrDefault("TA_DEPLOY_POLICY", ""),
-		"#2903 (ADR-036 §4/§5): read-only path of the deployment policy file the generator container judges with (its --policy). tenant-api hashes it to check that the generator judged with the same file. Empty = the generator runs without one (both sides must agree)")
+	// Every setting is a row of the settings table (settings.go); a flag takes
+	// its default from the row's TA_* variable.
+	f := registerServerFlags(flag.CommandLine, processEnv)
+	envOnly := readServerEnv(processEnv)
 
 	flag.Parse()
 	// ADR-036 §12: an unknown TA_* variable is a usage error, like an unknown
@@ -302,38 +159,38 @@ func main() {
 	// A non-positive --reload-interval is a usage error, exit 2 like a flag
 	// value the flag package rejects: every WatchLoop below hands it to
 	// time.NewTicker, which panics on it.
-	if err := checkReloadInterval(*reloadInterval); err != nil {
+	if err := checkReloadInterval(f.ReloadInterval); err != nil {
 		fmt.Fprintf(os.Stderr, "tenant-api: %v\n", err)
 		os.Exit(2)
 	}
-	if err := checkRBACFlag(flagExplicit(flag.CommandLine, "rbac"), *rbacPath); err != nil {
+	if err := checkRBACFlag(flagExplicit(flag.CommandLine, "rbac"), f.RBACPath); err != nil {
 		log.Fatalf("FATAL: %v (#2491)", err)
 	}
-	if err := checkGeneratorSocketFlag(*generatorSocket); err != nil {
+	if err := checkGeneratorSocketFlag(f.GeneratorSocket); err != nil {
 		log.Fatalf("FATAL: %v", err)
 	}
-	if err := checkIdentityPlaneFlags(*humanSocket, *oauth2ProxyConfig); err != nil {
+	if err := checkIdentityPlaneFlags(f.HumanSocket, f.OAuth2ProxyConfig); err != nil {
 		log.Fatalf("FATAL: %v", err)
 	}
 
 	// PR-10/11: structured (JSON) logging via slog. Configure before
 	// any Manager / Writer / Tracker construction so their initial-
 	// load logs go through the same pipeline.
-	configureLogger()
+	configureLogger(envOnly.LogLevel)
 
-	slog.Info("tenant-api starting", "config_dir", *configDir, "addr", *listenAddr)
+	slog.Info("tenant-api starting", "config_dir", f.State.ConfigDir, "addr", f.Addr)
 
 	// ── dev-auth-bypass safety (ADR-022) ──────────────────────────────────────
 	// Layer 3: runtime poison pill — refuse (panic) to start with the bypass
 	// inside a Kubernetes cluster. Layer 2: loud WARN + /metrics tripwire gauge.
-	if *devBypassAuth {
-		if err := checkDevBypassEmail(*devBypassEmail); err != nil {
+	if f.DevBypassAuth {
+		if err := checkDevBypassEmail(f.DevBypassEmail); err != nil {
 			log.Fatalf("FATAL: %v", err)
 		}
 		rbac.DevBypassK8sGuard(os.Getenv, pathExists)
 		handler.SetDevBypassActive(true)
 		slog.Warn("⚠️  DEV AUTH BYPASS ACTIVE — a dev identity is injected on the Unix-socket (API) plane for requests oauth2-proxy sent without one. LOCAL DEV ONLY; never enable in production.",
-			"inject_email", *devBypassEmail, "inject_groups", *devBypassGroups)
+			"inject_email", f.DevBypassEmail, "inject_groups", f.DevBypassGroups)
 	}
 
 	// ── Dependencies ──────────────────────────────────────────────────────────
@@ -345,16 +202,17 @@ func main() {
 	// validation (a match.claims rule on a claim no header carries is
 	// rejected at load — initial load fatal below, hot-reload keeps
 	// last-good). The INFO line logs claim and header NAMES only.
-	proxyIdentity, err := loadProxyIdentity(*oauth2ProxyConfig)
+	proxyIdentity, err := loadProxyIdentity(f.OAuth2ProxyConfig)
 	if err != nil {
 		log.Fatalf("FATAL: --oauth2-proxy-config: %v", err)
 	}
 	claimHeaders := proxyIdentity.ClaimHeaders
-	slog.Info("identity headers from the oauth2-proxy config", "config", *oauth2ProxyConfig,
+	slog.Info("identity headers from the oauth2-proxy config", "config", f.OAuth2ProxyConfig,
 		"email", proxyIdentity.EmailHeader, "groups", proxyIdentity.GroupsHeader, "claims", formatClaimHeaders(claimHeaders))
 
-	writer := gitops.NewWriter(*configDir, *gitDir)
-	writer.SetBaseBranch(*gitBaseBranch) // #638: explicit PR-mode base (forge-neutral)
+	writer := gitops.NewWriter(f.State.ConfigDir, f.GitDir)
+	writer.SetBaseBranch(f.GitBaseBranch) // #638: explicit PR-mode base (forge-neutral)
+	envOnly.applyToWriter(writer)
 	// #3175: no start while the git config names a filter, diff or merge
 	// driver — before any other git command here (RecoverBatchPublish's
 	// checkout below would run a smudge filter). Every write and preview
@@ -370,15 +228,15 @@ func main() {
 	// #2903 (ADR-036 §4): every content-changing write asks the generator
 	// container before it commits; /metrics reads its state and appends its
 	// own metrics.
-	generatorGate := generator.NewGate(generator.NewClient(*generatorSocket), strings.TrimSpace(*deployPolicy))
+	generatorGate := generator.NewGate(generator.NewClient(f.GeneratorSocket), strings.TrimSpace(f.DeployPolicy))
 	writer.SetValidator(generatorGate)
 	handler.SetGeneratorSource(generatorGate)
-	slog.Info("generator container configured (ADR-036 §3)", "socket", *generatorSocket, "deploy_policy", *deployPolicy)
+	slog.Info("generator container configured (ADR-036 §3)", "socket", f.GeneratorSocket, "deploy_policy", f.DeployPolicy)
 	// #4967: the serving tree is settled (an interrupted publish finished, a
 	// stranded PR branch left) BEFORE _rbac.yaml is loaded: --rbac may name a
 	// file tracked in that tree, and loading it first would serve the policy
 	// of the old branch until the first watcher poll.
-	rbacMgr, err := settleTreeThenLoadRBAC(writer, *configDir, *gitDir, *rbacPath, claimHeaders)
+	rbacMgr, err := settleTreeThenLoadRBAC(writer, f.State.ConfigDir, f.GitDir, f.RBACPath, claimHeaders)
 	if err != nil {
 		log.Fatalf("FATAL: rbac init: %v", err)
 	}
@@ -394,7 +252,7 @@ func main() {
 
 	// #2856: the state store, and the one-time move of these records out of
 	// conf.d. Import never overwrites a record the store already holds.
-	stateStore, err := wireStateStore(*sf)
+	stateStore, err := wireStateStore(*f.State)
 	if err != nil {
 		log.Fatalf("FATAL: %v", err)
 	}
@@ -404,15 +262,15 @@ func main() {
 		// pre-populated volume) has no history to read, so it is skipped
 		// rather than failing the boot.
 		var hist statemigrate.History
-		repoDir := *gitDir
+		repoDir := f.GitDir
 		if repoDir == "" {
-			repoDir = *configDir
+			repoDir = f.State.ConfigDir
 		}
 		if _, err := os.Stat(filepath.Join(repoDir, ".git")); err == nil {
 			hist = writer
 		}
-		ictx, cancel := context.WithTimeout(context.Background(), *writeTimeout)
-		rep, ierr := statemigrate.Import(ictx, stateStore, *configDir, hist, statemigrate.FleetSize(account.FleetSizeOf(writer.Tenants)))
+		ictx, cancel := context.WithTimeout(context.Background(), f.WriteTimeout)
+		rep, ierr := statemigrate.Import(ictx, stateStore, f.State.ConfigDir, hist, statemigrate.FleetSize(account.FleetSizeOf(writer.Tenants)))
 		cancel()
 		if ierr != nil {
 			log.Fatalf("FATAL: move tenant-api state out of conf.d: %v", ierr)
@@ -444,7 +302,7 @@ func main() {
 	// authorization (P4b, AllowedInOrg via handler.OrgAllowed) and read-by-id
 	// (P4c, AllowedInOrgRead via the resolver wired below); an org-scoped rule
 	// grants nothing on an unlabeled tenant (ADR-027 §7).
-	tenantOrgMgr, err := tenantorg.NewManager(*configDir)
+	tenantOrgMgr, err := tenantorg.NewManager(f.State.ConfigDir)
 	if err != nil {
 		log.Fatalf("FATAL: tenantorg init: %v", err)
 	}
@@ -468,7 +326,7 @@ func main() {
 	// v2.9.0 ADR-020 §白名單收錄檢查: federation admission validator. nil when
 	// --federation-prometheus-url is unset — admission is then disabled
 	// and whitelist edits are schema-checked only.
-	federationValidator := fedpolicy.NewAdmissionValidator(*federationPrometheusURL)
+	federationValidator := fedpolicy.NewAdmissionValidator(f.FederationPrometheusURL)
 	if federationValidator == nil {
 		slog.Info("federation admission validator disabled — set --federation-prometheus-url to enable")
 	}
@@ -476,12 +334,12 @@ func main() {
 	// v2.9.0 ADR-024 §3 (#741): metric discovery catalog backing the
 	// portal recipe-authoring UX. Shares the same Prometheus backend as
 	// the admission validator; nil (→ HTTP 503) when the URL is unset.
-	metricDiscoverer := fedpolicy.NewMetricDiscoverer(*federationPrometheusURL)
+	metricDiscoverer := fedpolicy.NewMetricDiscoverer(f.FederationPrometheusURL)
 	if metricDiscoverer == nil {
 		slog.Info("metric discovery disabled — set --federation-prometheus-url to enable")
 	}
 	// ADR-024 §1–§2 (#716): per-tenant version reconciliation, same backend.
-	versionProber := fedpolicy.NewVersionProber(*federationPrometheusURL)
+	versionProber := fedpolicy.NewVersionProber(f.FederationPrometheusURL)
 
 	// v2.6.0: Async task manager for batch operations
 	taskMgr := async.NewManager(async.DefaultWorkerCount)
@@ -494,12 +352,16 @@ func main() {
 	// PR-5/11: bootstrap logic lives in wire.go::wirePRBackend so main()
 	// shows the wiring shape without 50 lines of switch-case noise.
 	prClient, prTracker, wm := wirePRBackend(prBackendFlags{
-		Mode:           *writeMode,
-		GitHubRepo:     *ghRepo,
-		GitHubBase:     *ghBaseBranch,
-		GitLabProject:  *glProject,
-		GitLabBranch:   *glTargetBranch,
-		ReloadInterval: *reloadInterval,
+		Mode:           f.WriteMode,
+		GitHubRepo:     f.GitHubRepo,
+		GitHubBase:     f.GitHubBaseBranch,
+		GitLabProject:  f.GitLabProject,
+		GitLabBranch:   f.GitLabTargetBranch,
+		GitHubToken:    envOnly.GitHubToken,
+		GitHubAPIURL:   envOnly.GitHubAPIURL,
+		GitLabToken:    envOnly.GitLabToken,
+		GitLabAPIURL:   envOnly.GitLabAPIURL,
+		ReloadInterval: f.ReloadInterval,
 	})
 
 	// v2.9.0 ADR-020 §Token: federation token signer. Optional — when
@@ -507,15 +369,14 @@ func main() {
 	// /federation routes below stay unregistered. Token
 	// records live in a Kubernetes ConfigMap so tenant-api stays
 	// stateless and can run multi-replica.
-	ff.TTL = *federationTTL
-	federationMgr, accountHighWater, federationNS, err := wireFederation(*ff)
+	federationMgr, accountHighWater, federationNS, err := wireFederation(*f.Federation)
 	if err != nil {
 		log.Fatalf("FATAL: federation init: %v", err)
 	}
 	// #4828: after wireFederation, so the history hooks the token store's
 	// expiry prune before anything can write.
-	historyFlags.ServerWriteTimeout = *writeTimeout
-	federationHistory := wireFederationHistory(historyFlags, federationNS, federationMgr)
+	f.History.ServerWriteTimeout = f.WriteTimeout
+	federationHistory := wireFederationHistory(f.History, federationNS, federationMgr)
 	// v2.10.0 ADR-021 (#609): monotonic AccountID allocator for log
 	// federation. Shares federation's --federation-key gate — it is only
 	// consulted for capability=logs token issuance and the backfill
@@ -549,7 +410,7 @@ func main() {
 		}
 		slog.Info("federation token endpoint enabled",
 			"token_ttl", federationMgr.TTL(),
-			"store_configmap", ff.ConfigMapName, "store_namespace", federationNS,
+			"store_configmap", f.Federation.ConfigMapName, "store_namespace", federationNS,
 			"account_registry", account.RegistryFileName)
 		if len(rbacMgr.Get().Groups) == 0 {
 			slog.Warn("federation endpoint enabled but _rbac.yaml has no rules — ALL access is denied, including token issuance; fix the _rbac.yaml referenced by --rbac")
@@ -562,10 +423,10 @@ func main() {
 	// #1988: the tenant list / search snapshot (a config.LoadDirAt of conf.d)
 	// loads only under the writer's tree lock, never waits for it, and goes
 	// stale whenever a write section ends — see handler.WireTenantSnapshots.
-	tenantSnapshots := handler.WireTenantSnapshots(writer, *configDir, wm.IsPRMode())
+	tenantSnapshots := handler.WireTenantSnapshots(writer, f.State.ConfigDir, wm.IsPRMode())
 
 	deps := &handler.Deps{
-		ConfigDir:          *configDir,
+		ConfigDir:          f.State.ConfigDir,
 		Writer:             writer,
 		State:              stateStore,
 		RBAC:               rbacMgr,
@@ -584,16 +445,16 @@ func main() {
 		PRClient:           prClient,
 		PRTracker:          prTracker,
 		WriteMode:          wm,
-		HumanSocketPath:    *humanSocket,
+		HumanSocketPath:    f.HumanSocket,
 		SearchCache:        tenantSnapshots,
-		RecipePreview:      recipePreviewer(*recipePreviewSocket),
+		RecipePreview:      recipePreviewer(f.RecipePreviewSocket),
 		// #609 CodeRabbit: the fleet-wide AccountID backfill must be bounded by
 		// the operator's --write-timeout, NOT the global 30s request Timeout
 		// middleware — the handler detaches from the request deadline and uses
 		// this instead (see federation.BackfillAccounts).
-		BackfillTimeoutDur: *writeTimeout,
+		BackfillTimeoutDur: f.WriteTimeout,
 		// #2903: an async batch's deadline (the generator gets what is left).
-		WriteTimeoutDur: *writeTimeout,
+		WriteTimeoutDur: f.WriteTimeout,
 	}
 
 	// Gemini #1056 disposition 3a (+ current-state gauge follow-up): one shared
@@ -616,7 +477,7 @@ func main() {
 	// reload like the file-backed managers.
 	stopCh := make(chan struct{})
 	for _, m := range managers {
-		go m.WatchLoop(*reloadInterval, stopCh)
+		go m.WatchLoop(f.ReloadInterval, stopCh)
 	}
 	if prTracker != nil {
 		go prTracker.WatchLoop(stopCh)
@@ -628,61 +489,33 @@ func main() {
 	// glitch must not nuke live tenants' tokens).
 	if federationMgr != nil {
 		go orphan.NewDetector(writer.Tenants, orphan.SubsetTenants(stateStore), federationMgr.ListAllRecords).
-			Run(*reloadInterval, stopCh)
+			Run(f.ReloadInterval, stopCh)
 		// ADR-028 §證據通道 / #1234: evidence-channel liveness canary. Gated on the
 		// SAME `federationMgr != nil` condition as the orphan detector on
 		// purpose — the canary asserts that the federation REVOCATION evidence
 		// path works, and with federation disabled there is no revocation
 		// producer to assert anything about. Emitting it anyway would report a
 		// healthy evidence channel on a deployment that cannot produce evidence.
-		go token.NewHeartbeater().Run(*federationHeartbeatInterval, stopCh)
+		go token.NewHeartbeater().Run(f.FederationHeartbeatInterval, stopCh)
 	}
 
 	// ── Router ────────────────────────────────────────────────────────────────
 	// v2.8.0 B-6 PR-1: per-caller rate limiter config. The middleware is
 	// mounted inside buildRouter after ResolveIdentity, so the limiter keys
 	// on the resolved caller (ADR-027 §2).
-	rlCfg, rlMalformed := handler.RateLimitConfigFromEnv(*rateLimitPerMin)
-	if rlMalformed {
-		slog.Warn("rate limit env malformed, falling back to default",
-			"env_value", *rateLimitPerMin,
-			"default_per_min", rlCfg.RequestsPerMinute)
-	}
+	rlCfg := handler.DefaultRateLimit()
+	rlCfg.RequestsPerMinute = f.RateLimitPerMin
 
-	// #144: parse TA_MAX_BODY_BYTES. Empty / valid → no warn;
-	// malformed (negative, zero, non-numeric) → WARN + fallback.
-	maxBodyBytes, mbbMalformed := handler.MaxBodyBytesFromEnv(maxBodyBytesEnv)
-	if mbbMalformed {
-		slog.Warn("max body bytes env malformed, falling back to default",
-			"env_value", maxBodyBytesEnv,
-			"default_bytes", maxBodyBytes)
-	}
-	deps.MaxBodyBytes = maxBodyBytes
-	slog.Info("request body size limit", "max_bytes", maxBodyBytes)
-	maxBatchBodyBytes, mbbbMalformed := handler.MaxBatchBodyBytesFromEnv(maxBatchBodyBytesEnv)
-	if mbbbMalformed {
-		slog.Warn("max batch body bytes env malformed, falling back to default",
-			"env_value", maxBatchBodyBytesEnv,
-			"default_bytes", maxBatchBodyBytes)
-	}
-	deps.MaxBatchBodyBytes = maxBatchBodyBytes
+	deps.MaxBodyBytes = envOnly.MaxBodyBytes
+	slog.Info("request body size limit", "max_bytes", envOnly.MaxBodyBytes)
+	deps.MaxBatchBodyBytes = envOnly.MaxBatchBodyBytes
 	// ⛔ Log the EFFECTIVE value, not just the configured one: MaxBatchBody()
 	// clamps to the global TA_MAX_BODY_BYTES, so an operator who lowers the
 	// global cap below this one would otherwise read a startup line stating a
 	// budget the server never enforces.
 	slog.Info("batch request body size limit",
-		"max_bytes", maxBatchBodyBytes,
+		"max_bytes", envOnly.MaxBatchBodyBytes,
 		"effective_max_bytes", deps.MaxBatchBody())
-	// #1722: the per-document ceiling is resolved at gitops package-init (it sits
-	// on a package-level function, not a Writer), which runs BEFORE
-	// configureLogger — so the malformed flag is re-derived and logged HERE,
-	// through the configured JSON handler, rather than warned from init where it
-	// would bypass TA_LOG_LEVEL and the platform's log pipeline.
-	if _, tdbMalformed := gitops.TenantDocBytesFromEnv(os.Getenv("TA_MAX_TENANT_DOC_BYTES")); tdbMalformed {
-		slog.Warn("max tenant doc bytes env malformed, falling back to default",
-			"env_value", os.Getenv("TA_MAX_TENANT_DOC_BYTES"),
-			"default_bytes", gitops.MaxTenantDocBytes())
-	}
 	slog.Info("tenant document size limit", "max_bytes", gitops.MaxTenantDocBytes())
 	if rlCfg.RequestsPerMinute > 0 {
 		slog.Info("rate limiter enabled", "per_min_per_caller", rlCfg.RequestsPerMinute)
@@ -703,9 +536,9 @@ func main() {
 		Deps:            deps,
 		RBAC:            rbacMgr,
 		Identity:        rbac.HeaderResolver{Identity: proxyIdentity},
-		DevBypass:       *devBypassAuth,
-		DevBypassEmail:  *devBypassEmail,
-		DevBypassGroups: *devBypassGroups,
+		DevBypass:       f.DevBypassAuth,
+		DevBypassEmail:  f.DevBypassEmail,
+		DevBypassGroups: f.DevBypassGroups,
 		RateLimit:       rlMw,
 	})
 
@@ -723,21 +556,21 @@ func main() {
 	// test serving `r` directly) is resolved, so every http.Server serving
 	// `r` must stamp ListenerUDS.
 	srvTCP := &http.Server{
-		Addr:         *listenAddr,
+		Addr:         f.Addr,
 		Handler:      buildTCPRouter(deps, proxyIdentity),
-		ReadTimeout:  *readTimeout,
-		WriteTimeout: *writeTimeout,
-		IdleTimeout:  *idleTimeout,
+		ReadTimeout:  f.ReadTimeout,
+		WriteTimeout: f.WriteTimeout,
+		IdleTimeout:  f.IdleTimeout,
 		ConnContext: func(ctx context.Context, _ net.Conn) context.Context {
 			return rbac.WithListener(ctx, rbac.ListenerTCP)
 		},
 	}
 	slog.Info("http server timeouts",
-		"read", *readTimeout, "write", *writeTimeout, "idle", *idleTimeout)
+		"read", f.ReadTimeout, "write", f.WriteTimeout, "idle", f.IdleTimeout)
 
 	// The API's Unix socket. A bind failure is fatal (fail-loud): without it
 	// tenant-api has no API at all.
-	udsListener, err := listenUnix(*humanSocket)
+	udsListener, err := listenUnix(f.HumanSocket)
 	if err != nil {
 		log.Fatalf("FATAL: human socket: %v", err)
 	}
@@ -746,28 +579,28 @@ func main() {
 	handler.SetHumanSocketConfigured(true)
 	srvUDS := &http.Server{
 		Handler:      r,
-		ReadTimeout:  *readTimeout,
-		WriteTimeout: *writeTimeout,
-		IdleTimeout:  *idleTimeout,
+		ReadTimeout:  f.ReadTimeout,
+		WriteTimeout: f.WriteTimeout,
+		IdleTimeout:  f.IdleTimeout,
 		ConnContext: func(ctx context.Context, _ net.Conn) context.Context {
 			return rbac.WithListener(ctx, rbac.ListenerUDS)
 		},
 	}
-	slog.Info("API served on the Unix socket (ADR-027 §2)", "path", *humanSocket)
+	slog.Info("API served on the Unix socket (ADR-027 §2)", "path", f.HumanSocket)
 
 	// Graceful shutdown on SIGTERM / SIGINT
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 
 	go func() {
-		slog.Info("tenant-api listening", "addr", *listenAddr)
+		slog.Info("tenant-api listening", "addr", f.Addr)
 		if err := srvTCP.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("FATAL: listen: %v", err)
 		}
 	}()
 
 	go func() {
-		slog.Info("tenant-api listening (API)", "socket", *humanSocket)
+		slog.Info("tenant-api listening (API)", "socket", f.HumanSocket)
 		// A non-ErrServerClosed error means the API plane died — fatal, so
 		// the kubelet restarts the pod rather than the process serving only
 		// probes.
@@ -800,95 +633,12 @@ func main() {
 	slog.Info("tenant-api stopped")
 }
 
-// parseDurationOrDefault parses a Go duration string ("30s", "1m") and
-// returns def on empty input or parse error. Errors are logged at WARN
-// so misconfigured TA_*_TIMEOUT env vars don't silently fall back —
-// the operator sees the rejected value and the chosen default.
-func parseDurationOrDefault(s string, def time.Duration) time.Duration {
-	if s == "" {
-		return def
-	}
-	d, err := time.ParseDuration(s)
-	if err != nil {
-		slog.Warn("invalid duration env value, using default",
-			"value", s, "default", def, "error", err)
-		return def
-	}
-	return d
-}
-
-// envIntOrDefault parses the environment variable as a positive int, or
-// returns def when it is unset. Like parseDurationOrDefault it is lenient: a
-// value that is not a positive integer is logged and def used — these are
-// tuning knobs, and the Helm chart's values schema refuses a bad one first.
-func envIntOrDefault(key string, def int) int {
-	s := os.Getenv(key)
-	if s == "" {
-		return def
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 {
-		slog.Warn("invalid positive-integer env value, using default",
-			"key", key, "value", s, "default", def)
-		return def
-	}
-	return n
-}
-
-// envOrDefault returns the environment variable value or the default if unset.
-//
-// ⚠️ Set-but-empty also returns def. That is wrong for a value whose default
-// is the MORE OPEN side — use envNonEmptyOrDefault there (#2491).
-func envOrDefault(key, def string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return def
-}
-
-// errEnvSetButEmpty is the reason resolveNonEmptyEnv rejects a value.
-var errEnvSetButEmpty = errors.New("set but empty")
-
-// resolveNonEmptyEnv is envNonEmptyOrDefault's parse contract, split out so it
-// is testable without the process exit (#2491).
-//
-// Unset keeps def. Set to "" or whitespace only is rejected rather than read
-// as "unset": an unrendered Helm/Kustomize/Compose variable produces exactly
-// that, and for the values this guards, def is the more open side — direct
-// write (no review). Landing there from an empty value is
-// indistinguishable from choosing it (ADR-034's failure shape). envBool may
-// treat whitespace as unset because every flag it serves defaults to the
-// fail-closed false; these do not.
-func resolveNonEmptyEnv(raw string, set bool, def string) (string, error) {
-	if !set {
-		return def, nil
-	}
-	if strings.TrimSpace(raw) == "" {
-		return "", errEnvSetButEmpty
-	}
-	return raw, nil
-}
-
-// envNonEmptyOrDefault is envOrDefault for a value whose default is the more
-// open side: unset keeps def, set-but-empty refuses to start. Like envBool it
-// runs while flags are being defined, so it fires before flag.Parse.
-func envNonEmptyOrDefault(key, def string) string {
-	raw, set := os.LookupEnv(key)
-	v, err := resolveNonEmptyEnv(raw, set, def)
-	if err != nil {
-		log.Fatalf("FATAL: %s is %v (%q). Refusing to start: unset it for the default, or give it a value. "+
-			"An empty value is not read as unset because the default here is the more open choice (#2491, ADR-034).",
-			key, err, raw)
-	}
-	return v
-}
-
 // errRBACFlagEmpty is checkRBACFlag's rejection.
 var errRBACFlagEmpty = errors.New("--rbac was given an empty path; give it the path to _rbac.yaml (without one every request is denied)")
 
 // checkRBACFlag rejects --rbac passed explicitly with an empty or whitespace
 // value (#2491, R3): an explicit empty value is the same accident
-// envNonEmptyOrDefault rejects for TA_RBAC_PATH.
+// the settings table rejects for TA_RBAC_PATH (typeOpenString).
 func checkRBACFlag(explicit bool, v string) error {
 	if explicit && strings.TrimSpace(v) == "" {
 		return errRBACFlagEmpty
@@ -954,62 +704,6 @@ func flagExplicit(fs *flag.FlagSet, name string) bool {
 		}
 	})
 	return found
-}
-
-// errEnvBoolUnparseable carries the operator-facing reason a TA_* boolean env
-// var was rejected. Split out from envBool so the parse contract is testable
-// without the process-exit that the real call site needs (#1599).
-var errEnvBoolUnparseable = errors.New("not a boolean")
-
-// parseEnvBool interprets one raw env-var value as a flag default.
-//
-// Unset — or whitespace only, which is what a YAML scalar carrying nothing but
-// layout produces — means "operator said nothing", so the flag keeps its own
-// default. Everything else goes through strconv.ParseBool, which is the exact
-// parser flag.Bool uses for the command line: a value the command line would
-// reject is rejected here too, instead of being silently downgraded.
-//
-// ADR-034: these switches decide whether a check RUNS (e.g. the dev auth
-// bypass), so "false" must not double as the
-// value an unrecognized input lands on — a typo would then be byte-identical
-// to a deliberate opt-out. Two shapes the pre-#1599 parser accepted are gone
-// on purpose: "yes"/"on" (the command line never took them either) and
-// mixed case like "tRuE" (ParseBool already accepts true/True/TRUE).
-//
-// The one deliberate divergence from flag.Bool is the surrounding TrimSpace:
-// a flag value is passed through the shell verbatim, while an env var is
-// routinely produced by YAML or Compose, where trailing whitespace is carrier
-// noise rather than operator intent. Trimming cannot turn an unrecognized
-// value into a legal one — " ture " is still rejected — so it does not
-// reopen the gap ADR-034 closes.
-func parseEnvBool(raw string) (bool, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return false, nil
-	}
-	v, err := strconv.ParseBool(trimmed)
-	if err != nil {
-		return false, errEnvBoolUnparseable
-	}
-	return v, nil
-}
-
-// envBool resolves a TA_* boolean env var into a flag default, and refuses to
-// start on a value it cannot parse.
-//
-// ⚠️ It is called while flags are being DEFINED, so it fires before
-// flag.Parse: an unparseable env var is fatal even when the operator also
-// passes the matching command-line flag explicitly. That is intended — the
-// broken value is still a statement of intent nobody can act on — but it
-// means the process cannot reach --help either.
-func envBool(key string) bool {
-	v, err := parseEnvBool(os.Getenv(key))
-	if err != nil {
-		log.Fatalf("FATAL: %s=%q is %v — accepted: 1, t, T, TRUE, true, True, 0, f, F, FALSE, false, False "+
-			"(and unset for the flag default). Refusing to start rather than silently treating it as false, "+
-			"because this switch decides whether a check runs (ADR-034).", key, os.Getenv(key), err)
-	}
-	return v
 }
 
 // pathExists reports whether a filesystem path exists (used by the

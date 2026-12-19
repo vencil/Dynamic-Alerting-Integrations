@@ -3,9 +3,6 @@ package gitops
 import (
 	"context"
 	"errors"
-	"log/slog"
-	"os"
-	"strconv"
 )
 
 // ErrWriteOverloaded is returned by a write call when the load-shedding
@@ -16,37 +13,28 @@ import (
 // 503 + Retry-After so the client backs off and retries.
 var ErrWriteOverloaded = errors.New("write plane overloaded: admission queue full")
 
-// defaultWriteQueueDepth is how many writes may QUEUE behind the single in-flight
+// DefaultWriteQueueDepth is how many writes may QUEUE behind the single in-flight
 // write before further writes are shed. 5 absorbs a modest burst (config writes
 // are human-triggered and low-frequency) while keeping the worst-case queued
-// goroutine count — and thus tail latency — bounded. Override via
-// TA_WRITE_QUEUE_DEPTH; total admitted = 1 in-flight + this.
-const defaultWriteQueueDepth = 5
+// goroutine count — and thus tail latency — bounded. The server's
+// TA_WRITE_QUEUE_DEPTH sets another (SetWriteQueueDepth); total admitted = 1
+// in-flight + this.
+const DefaultWriteQueueDepth = 5
 
-// maxWriteQueueDepth caps TA_WRITE_QUEUE_DEPTH. A queue deeper than this is
-// pathological — it defeats the whole point of bounding goroutines — and a value
-// near/over int32's range would overflow the conversion below (CodeQL). Either
-// way it's a fat-finger, so we reject it back to the default.
-const maxWriteQueueDepth = 10_000
+// MaxWriteQueueDepth is the deepest queue SetWriteQueueDepth takes. A queue
+// deeper than this is pathological — it defeats the whole point of bounding
+// goroutines — and a value near/over int32's range would overflow the
+// conversion (CodeQL).
+const MaxWriteQueueDepth = 10_000
 
-// writeQueueDepthFromEnv reads TA_WRITE_QUEUE_DEPTH as a non-negative int,
-// falling back to defaultWriteQueueDepth when unset, unparseable, negative, or
-// absurdly large (> maxWriteQueueDepth). A value of 0 is honoured (no queue —
-// only the single in-flight write is admitted, everything else sheds
-// immediately), which is a legitimate aggressive setting. The upper bound also
-// makes the int32 conversion provably overflow-free.
-func writeQueueDepthFromEnv() int32 {
-	v := os.Getenv("TA_WRITE_QUEUE_DEPTH")
-	if v == "" {
-		return defaultWriteQueueDepth
+// SetWriteQueueDepth sets how many writes may queue behind the one in flight
+// (0 = none: every write that finds one running is shed). A depth outside
+// [0, MaxWriteQueueDepth] is ignored. Set it before the Writer serves.
+func (w *Writer) SetWriteQueueDepth(n int) {
+	if n < 0 || n > MaxWriteQueueDepth {
+		return
 	}
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 || n > maxWriteQueueDepth {
-		slog.Warn("gitops: invalid TA_WRITE_QUEUE_DEPTH — using default",
-			"value", v, "default", defaultWriteQueueDepth, "error", err)
-		return defaultWriteQueueDepth
-	}
-	return int32(n)
+	w.maxWriteAdmit = 1 + int32(n)
 }
 
 // acquireWrite is the load-shedding gate every write passes before taking w.mu

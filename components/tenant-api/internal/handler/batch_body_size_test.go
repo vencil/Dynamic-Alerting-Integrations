@@ -234,32 +234,6 @@ func bulkBatchBody(ops, keysPerPatch int) string {
 	return b.String()
 }
 
-func TestMaxBatchBodyBytesFromEnv(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name, env     string
-		want          int64
-		wantMalformed bool
-	}{
-		{"unset", "", DefaultMaxBatchBodyBytes, false},
-		{"valid", "4096", 4096, false},
-		{"zero", "0", DefaultMaxBatchBodyBytes, true},
-		{"negative", "-1", DefaultMaxBatchBodyBytes, true},
-		{"unparseable", "abc", DefaultMaxBatchBodyBytes, true},
-		{"numeric prefix", "262144x", DefaultMaxBatchBodyBytes, true},
-		{"whitespace trimmed", "  8192  ", 8192, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got, malformed := MaxBatchBodyBytesFromEnv(tc.env)
-			if got != tc.want || malformed != tc.wantMalformed {
-				t.Errorf("got (%d, %v), want (%d, %v)", got, malformed, tc.want, tc.wantMalformed)
-			}
-		})
-	}
-}
-
 // TestBatchBudgetIsTighterThanTheGeneralBodyCap pins the RELATIONSHIP rather
 // than either number: the batch endpoint's whole reason for a separate knob is
 // that its body is parsed repeatedly inside the write lock. If someone raises
@@ -507,9 +481,8 @@ func TestShippedConfigLiteralsMatchTheCode(t *testing.T) {
 			"the deployed default and the code have diverged", got, DefaultMaxBatchBodyBytes)
 	}
 	// The compiled-in default, not MaxTenantDocBytes(): helm and the README
-	// document what the binary ships, not whatever TA_MAX_TENANT_DOC_BYTES is
-	// set to in the shell running the tests.
-	defaultDocBytes, _ := gitops.TenantDocBytesFromEnv("")
+	// document what the binary ships.
+	defaultDocBytes := gitops.DefaultMaxTenantDocBytes
 	if got := vals.TenantAPI.Server.MaxTenantDocBytes; got != defaultDocBytes {
 		t.Errorf("helm values maxTenantDocBytes=%d but the code's default is %d — "+
 			"the deployed default and the code have diverged", got, defaultDocBytes)

@@ -19,15 +19,10 @@ import (
 // the environment after parsing their flags: a TA_* name that no reader in
 // this build reads is a usage error (exit 2), named, like an unknown flag.
 //
-// knownTAEnv (known_env.go) is generated from the reading sites themselves:
-// TestKnownTAEnv_IsTheSourceList collects every TA_* name the module reads
-// (the same go/ast walk env_readme_parity_test.go uses — envOrDefault,
-// envBool, envNonEmptyOrDefault, parseDurationOrDefault(os.Getenv(..)) and
-// every bare os.Getenv / os.LookupEnv) and fails when the list differs;
-// `go test ./cmd/server -run TestKnownTAEnv -update-known-env` rewrites it.
-// A list built at run time from the reads would miss the variables read only
-// later (on a write, on a forge call) and those of the server's flags, which a
-// subcommand never defines.
+// knownTAEnv is the TA_* variables of the settings table (settings.go), so a
+// variable joins it by being declared, and everything tenant-api reads is
+// declared there: the flags and env-only settings are read through the table,
+// and code under internal/ reads no TA_* variable (internal_env_test.go).
 
 // The variables Kubernetes injects for every Service in the namespace
 // (enableServiceLinks) are not settings: a Service named `ta-x` yields

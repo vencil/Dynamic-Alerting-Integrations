@@ -538,8 +538,9 @@ def test_raised_tenant_api_limit_raises_the_generators(tmp_path: Path, body, bat
 
 
 def _go_parse_int(raw: str, default: int) -> int:
-    """MaxBodyBytesFromEnv: strings.TrimSpace + strconv.ParseInt(v, 10, 64);
-    an error, 0 or a negative value → default."""
+    """tenant-api's int settings (cmd/server/settings.go parseNumber):
+    strings.TrimSpace + strconv.ParseInt(v, 10, 64); an error, 0 or a negative
+    value is not used, so this computes for the default."""
     v = raw.strip()
     if not re.fullmatch(r"[+-]?[0-9]+", v):
         return default

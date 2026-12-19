@@ -11,7 +11,7 @@ package handler
 //
 // The per-caller sliding-window rate limiter (RateLimit / rateLimiter)
 // lives in rate_limiter.go; the request-body size config
-// (DefaultMaxBodyBytes / MaxBodyBytesFromEnv) is at the bottom of this
+// (DefaultMaxBodyBytes / DefaultMaxBatchBodyBytes) is at the bottom of this
 // file. Both are deliberately homegrown (no new module dependency) so
 // the tenant-api go.mod surface stays minimal.
 // ============================================================
@@ -21,8 +21,6 @@ import (
 	"crypto/rand"
 	"log/slog"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -143,43 +141,3 @@ const DefaultMaxBodyBytes int64 = 1 << 20
 // legal free to exceed this budget and get a 413.
 // Override via `TA_MAX_BATCH_BODY_BYTES`.
 const DefaultMaxBatchBodyBytes int64 = 256 << 10
-
-// MaxBatchBodyBytesFromEnv reads `TA_MAX_BATCH_BODY_BYTES`, mirroring
-// MaxBodyBytesFromEnv exactly (strict full-string parse; "0"/negative/
-// unparseable → default + malformed=true so the caller can WARN at startup).
-func MaxBatchBodyBytesFromEnv(envValue string) (n int64, malformed bool) {
-	v := strings.TrimSpace(envValue)
-	if v == "" {
-		return DefaultMaxBatchBodyBytes, false
-	}
-	parsed, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || parsed <= 0 {
-		return DefaultMaxBatchBodyBytes, true
-	}
-	return parsed, false
-}
-
-// MaxBodyBytesFromEnv reads `TA_MAX_BODY_BYTES` and returns
-// (bytes, malformed). Mirrors RateLimitConfigFromEnv: returns the
-// default fallback on any out-of-range / unparseable input AND
-// flags malformed so the caller can WARN at startup. Zero is NOT
-// a valid value — a 0-byte cap would reject every write and is
-// almost certainly a config error, so it's treated as malformed.
-//
-// Recognised values:
-//   - empty / absent → 1<<20 (default), malformed=false
-//   - any positive integer → that integer, malformed=false
-//   - "0", negative, or unparseable → default, **malformed=true**
-func MaxBodyBytesFromEnv(envValue string) (n int64, malformed bool) {
-	v := strings.TrimSpace(envValue)
-	if v == "" {
-		return DefaultMaxBodyBytes, false
-	}
-	// #795 F4: strict full-string parse (see RateLimitConfigFromEnv) — Sscanf
-	// accepted numeric prefixes like "1048576x", silently using a wrong cap.
-	parsed, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || parsed <= 0 {
-		return DefaultMaxBodyBytes, true
-	}
-	return parsed, false
-}

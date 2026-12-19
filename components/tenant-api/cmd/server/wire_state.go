@@ -27,32 +27,24 @@ type stateFlags struct {
 // registerStateFlags registers --config-dir and the state-store flags on fs.
 // The server and `tenant-api state restore` (#2884) both call it, so the
 // two read the same settings from the same TA_* variables.
-func registerStateFlags(fs *flag.FlagSet) *stateFlags {
+func registerStateFlags(fs *flag.FlagSet, env envSource) *stateFlags {
 	f := &stateFlags{}
-	fs.StringVar(&f.ConfigDir, "config-dir", envOrDefault("TA_CONFIG_DIR", "/conf.d"),
-		"Path to conf.d/ directory containing tenant YAML files")
-	fs.StringVar(&f.Kind, "state-store", envOrDefault("TA_STATE_STORE", ""),
-		"Where tenant-api keeps its own records: configmap (Kubernetes) or dir (single host). Required (#2856).")
-	fs.StringVar(&f.ConfigMapName, "state-configmap", envOrDefault("TA_STATE_CONFIGMAP", "tenant-api-state"),
-		"Name of the state ConfigMap (--state-store=configmap). The Helm chart pre-creates it.")
-	fs.StringVar(&f.Namespace, "state-namespace", envOrDefault("TA_STATE_NAMESPACE", ""),
-		"Namespace of the state ConfigMap. Empty uses the pod's own namespace.")
-	fs.StringVar(&f.Dir, "state-dir", envOrDefault("TA_STATE_DIR", ""),
-		"State directory (--state-store=dir). Must be outside --config-dir.")
+	env.String(fs, &f.ConfigDir, "config-dir")
+	env.String(fs, &f.Kind, "state-store")
+	env.String(fs, &f.ConfigMapName, "state-configmap")
+	env.String(fs, &f.Namespace, "state-namespace")
+	env.String(fs, &f.Dir, "state-dir")
 	return f
 }
 
 // registerFederationStoreFlags registers the federation key and token-store
 // flags on fs, shared like registerStateFlags: the restore reads live logs
 // tokens from the store the server writes them to. TTL is the server's own.
-func registerFederationStoreFlags(fs *flag.FlagSet) *federationFlags {
+func registerFederationStoreFlags(fs *flag.FlagSet, env envSource) *federationFlags {
 	f := &federationFlags{}
-	fs.StringVar(&f.KeyPath, "federation-key", envOrDefault("TA_FEDERATION_KEY", ""),
-		"Path to the RS256 private key (PEM) for signing federation tokens. Empty disables the federation endpoint.")
-	fs.StringVar(&f.ConfigMapName, "federation-store", envOrDefault("TA_FEDERATION_STORE", "tenant-federation-store"),
-		"Name of the ConfigMap holding the federation token record store (ADR-020 §Token). The Helm chart pre-creates it.")
-	fs.StringVar(&f.Namespace, "federation-namespace", envOrDefault("TA_FEDERATION_NAMESPACE", ""),
-		"Namespace of the federation store ConfigMap. Empty uses the pod's own namespace.")
+	env.String(fs, &f.KeyPath, "federation-key")
+	env.String(fs, &f.ConfigMapName, "federation-store")
+	env.String(fs, &f.Namespace, "federation-namespace")
 	return f
 }
 
@@ -166,13 +158,14 @@ func stateSnapshotReader(f stateFlags, newClient func() (kubernetes.Interface, e
 	}
 }
 
-// registerOAuth2ProxyConfigFlag registers --oauth2-proxy-config on fs. The
-// server and `tenant-api config check` (ADR-036 §12) both call it, so an RBAC
-// file is checked against the claims the deployment's oauth2-proxy injects,
-// read from the same flag or TA_OAUTH2_PROXY_CONFIG.
-func registerOAuth2ProxyConfigFlag(fs *flag.FlagSet) *string {
-	return fs.String("oauth2-proxy-config", envOrDefault("TA_OAUTH2_PROXY_CONFIG", ""),
-		"ADR-027 §2: path of the oauth2-proxy structured config file (--alpha-config) the same pod's oauth2-proxy runs with. Its injectRequestHeaders decide which headers carry email, groups and each extra claim; a file whose shape is ambiguous stops tenant-api. Required by the server; for `config check` it is optional (empty = no extra claims).")
+// registerOAuth2ProxyConfigFlag registers --oauth2-proxy-config on fs for
+// `tenant-api config check` (ADR-036 §12), from the same row the server's flag
+// is: an RBAC file is checked against the claims the deployment's oauth2-proxy
+// injects, read from the same flag or TA_OAUTH2_PROXY_CONFIG.
+func registerOAuth2ProxyConfigFlag(fs *flag.FlagSet, env envSource) *string {
+	var p string
+	env.String(fs, &p, "oauth2-proxy-config")
+	return &p
 }
 
 // loadProxyIdentity reads the identity headers from the oauth2-proxy config

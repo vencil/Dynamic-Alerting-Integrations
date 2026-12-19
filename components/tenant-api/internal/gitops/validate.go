@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -170,7 +169,7 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 // PR-mode write-back (PRWriteResult / PutPR / WritePRBatch / PRBatchOp) lives
 // in writer_pr.go.
 
-// defaultMaxTenantDocBytes is the pre-parse ceiling on ONE tenant document
+// DefaultMaxTenantDocBytes is the pre-parse ceiling on ONE tenant document
 // (#1722). Both sides of the choice are derived by tests rather than restated
 // here as numbers: TestRealTenantFilesAreNowhereNearTheCap walks the repo for the
 // largest real tenant config and asserts a two-sided band around this constant,
@@ -178,46 +177,29 @@ func (w *Writer) readMergeValidateIn(configDir, tenantID, filePath string, merge
 // body from the densest real file. For parse cost in seconds, run
 // BenchmarkValidateAtCap on the hardware you care about.
 //
-// Override with TA_MAX_TENANT_DOC_BYTES. Deliberately SEPARATE from the handler's
-// TA_MAX_BODY_BYTES: that bounds what a request may transfer, this bounds what
-// the write path parses while holding the lock — and on the merged paths those
-// are not the same document.
-const defaultMaxTenantDocBytes int64 = 64 << 10
+// The server's TA_MAX_TENANT_DOC_BYTES sets another (SetMaxTenantDocBytes).
+// Deliberately SEPARATE from the handler's TA_MAX_BODY_BYTES: that bounds what
+// a request may transfer, this bounds what the write path parses while holding
+// the lock — and on the merged paths those are not the same document.
+const DefaultMaxTenantDocBytes int64 = 64 << 10
 
-// maxTenantDocBytes is resolved once at package init. CheckTenantDocSize is on
-// the hot path of every write and takes no receiver, so the env read cannot hang
-// off a Writer; a package var keeps the check to one comparison.
-//
-// ⛔ IT DOES NOT WARN FROM HERE. Package-var initialisation runs before main's
-// configureLogger, so a slog.Warn at this point is emitted by the DEFAULT text
-// handler and ignores TA_LOG_LEVEL — i.e. a fat-fingered value would be
-// invisible to the platform's JSON log pipeline, which is the one place an
-// operator would look. The malformed flag rides out through
-// TenantDocBytesFromEnv instead, and main logs it alongside the sibling knobs.
-var maxTenantDocBytes, _ = TenantDocBytesFromEnv(os.Getenv("TA_MAX_TENANT_DOC_BYTES"))
+// maxTenantDocBytes is the ceiling CheckTenantDocSize holds a document to.
+// CheckTenantDocSize is on the hot path of every write and takes no receiver,
+// so the setting is a package var rather than a Writer field.
+var maxTenantDocBytes = DefaultMaxTenantDocBytes
 
-// MaxTenantDocBytes reports the resolved per-document ceiling, for callers that
-// need to describe it (the dry-run endpoint's error text, startup logging).
-func MaxTenantDocBytes() int64 { return maxTenantDocBytes }
-
-// TenantDocBytesFromEnv parses TA_MAX_TENANT_DOC_BYTES as a positive byte count,
-// falling back to defaultMaxTenantDocBytes when unset, unparseable, or
-// non-positive, and reporting malformed so the CALLER can warn once the logger
-// exists. Mirrors handler.MaxBodyBytesFromEnv, including its reasons: a
-// full-string parse (a numeric PREFIX like "65536x" silently meant a wrong cap
-// in #795 F4) and treating "0" as malformed rather than honouring it, since a
-// zero cap would reject every write and is always a fat-finger.
-func TenantDocBytesFromEnv(envValue string) (n int64, malformed bool) {
-	v := strings.TrimSpace(envValue)
-	if v == "" {
-		return defaultMaxTenantDocBytes, false
+// SetMaxTenantDocBytes sets the per-document ceiling; a non-positive n is
+// ignored (a zero cap would reject every write). The server calls it once at
+// startup, before any write; nothing else may.
+func SetMaxTenantDocBytes(n int64) {
+	if n > 0 {
+		maxTenantDocBytes = n
 	}
-	parsed, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || parsed <= 0 {
-		return defaultMaxTenantDocBytes, true
-	}
-	return parsed, false
 }
+
+// MaxTenantDocBytes reports the per-document ceiling, for callers that need to
+// describe it (the dry-run endpoint's error text, startup logging).
+func MaxTenantDocBytes() int64 { return maxTenantDocBytes }
 
 // CheckTenantDocSize is the pre-parse size gate on one tenant document (#1722).
 //

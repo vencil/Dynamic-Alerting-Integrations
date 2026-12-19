@@ -116,24 +116,43 @@ func TestParseEnvBoolMatchesFlagBool(t *testing.T) {
 	}
 }
 
-// TestEnvBoolFatalOnUnparseable proves the wrapper really exits — the whole
+// fakeEnv is an envSource over vars whose fail and warn record instead of
+// exiting or logging.
+type fakeEnv struct {
+	envSource
+	failed []error
+	warned []string
+}
+
+func newFakeEnv(vars map[string]string) *fakeEnv {
+	f := &fakeEnv{}
+	f.envSource = envSource{
+		lookup: func(k string) (string, bool) { v, ok := vars[k]; return v, ok },
+		fail:   func(err error) { f.failed = append(f.failed, err) },
+		warn:   func(s *setting, raw string, err error) { f.warned = append(f.warned, s.Env) },
+	}
+	return f
+}
+
+// TestEnvBoolFatalOnUnparseable proves the real process exits — the whole
 // point of #1599 is that this input must NOT be survivable as false.
 func TestEnvBoolFatalOnUnparseable(t *testing.T) {
 	if os.Getenv("ENVBOOL_CRASHER") == "1" {
-		envBool("TA_ENVBOOL_PROBE")
-		// Unreachable when envBool behaves; reaching it is the failure the
-		// parent asserts against via exit code 0.
+		var b bool
+		processEnv.Bool(flag.NewFlagSet("t", flag.ContinueOnError), &b, "dev-bypass-auth")
+		// Unreachable when the bool setting behaves; reaching it is the
+		// failure the parent asserts against via exit code 0.
 		return
 	}
 
-	cmd := exec.Command(os.Args[0], "-test.run=TestEnvBoolFatalOnUnparseable")
-	cmd.Env = append(os.Environ(), "ENVBOOL_CRASHER=1", "TA_ENVBOOL_PROBE=ture")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestEnvBoolFatalOnUnparseable$")
+	cmd.Env = append(os.Environ(), "ENVBOOL_CRASHER=1", "TA_DEV_BYPASS_AUTH=ture")
 	out, err := cmd.CombinedOutput()
 
 	if err == nil {
-		t.Fatalf("envBool(\"TA_ENVBOOL_PROBE\") with value \"ture\" exited 0; it must be fatal, not a silent false. Output:\n%s", out)
+		t.Fatalf("TA_DEV_BYPASS_AUTH=ture exited 0; it must be fatal, not a silent false. Output:\n%s", out)
 	}
-	for _, want := range []string{"TA_ENVBOOL_PROBE", "ture", "ADR-034"} {
+	for _, want := range []string{"TA_DEV_BYPASS_AUTH", "ture", "ADR-034"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("fatal message does not mention %q — the operator needs the var name, the rejected value and the rule. Got:\n%s", want, out)
 		}
@@ -143,13 +162,16 @@ func TestEnvBoolFatalOnUnparseable(t *testing.T) {
 // TestEnvBoolAcceptsLegalValues guards the other direction: the fatal path
 // must not fire for values the contract accepts.
 func TestEnvBoolAcceptsLegalValues(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		raw  string
 		want bool
 	}{{"", false}, {"1", true}, {"true", true}, {"0", false}, {"FALSE", false}, {" true ", true}} {
-		t.Setenv("TA_ENVBOOL_PROBE", tc.raw)
-		if got := envBool("TA_ENVBOOL_PROBE"); got != tc.want {
-			t.Errorf("envBool with %q = %v; want %v", tc.raw, got, tc.want)
+		env := newFakeEnv(map[string]string{"TA_DEV_BYPASS_AUTH": tc.raw})
+		var got bool
+		env.Bool(flag.NewFlagSet("t", flag.ContinueOnError), &got, "dev-bypass-auth")
+		if got != tc.want || len(env.failed) != 0 {
+			t.Errorf("TA_DEV_BYPASS_AUTH=%q = %v (failures %v); want %v", tc.raw, got, env.failed, tc.want)
 		}
 	}
 }

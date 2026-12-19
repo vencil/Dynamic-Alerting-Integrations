@@ -146,7 +146,7 @@ func TestTreeOnBase_TimeoutTouchesNoLock(t *testing.T) {
 	}
 	_ = treeOnBase(w)
 	w.gitBinary = "git"
-	w.gitTimeout = defaultGitTimeout
+	w.gitTimeout = DefaultGitTimeout
 	if _, err := w.Put(context.Background(), PutRequest{TenantID: "db-a", Author: "alice@example.com", Body: validTenantYAML}); err != nil {
 		t.Errorf("Write after a timed-out TreeOnBase: %v", err)
 	}

@@ -41,36 +41,30 @@ EXPORTER_BASELINE_CONFIGMAPS: list[str] = yaml.safe_load(
 import re  # noqa: E402
 
 _TENANT_API_GO = Path(__file__).resolve().parents[2] / "components" / "tenant-api"
-#: A flag registered with a TA_* variable as its default: `"flag-name",
-#: envOrDefault("TA_X"` (also envBool / envNonEmptyOrDefault — every env*
-#: helper cmd/server reads a flag's default with — and the duration flags'
-#: `parseDurationOrDefault(os.Getenv("TA_X"), …)`).
-_FLAG_ENV = re.compile(r'"([a-z][a-z0-9-]*)",\s*(?:env[A-Za-z]*|parseDurationOrDefault\(\s*os\.Getenv)'
-                       r'\(\s*"(TA_[A-Z0-9_]+)"')
-#: Every TA_* variable the tenant-api build reads — the list its startup check
-#: accepts (cmd/server/known_env.go, generated from the reading sites and held
-#: to them by TestKnownTAEnv_IsTheSourceList).
-_KNOWN_ENV_GO = _TENANT_API_GO / "cmd" / "server" / "known_env.go"
+#: The settings table (cmd/server/settings.go): one row per setting, its Env and
+#: Flag on the row's first line. Every TA_* variable tenant-api reads is a row
+#: (the startup check accepts exactly those; TestNoSettingIsReadOutsideTheTable
+#: keeps reads out of anywhere else), and every flag it registers is one
+#: (TestSettings_ServerFlagsAreTheTable).
+_SETTINGS_GO = _TENANT_API_GO / "cmd" / "server" / "settings.go"
+_ROW = re.compile(r'\{Env:\s*"([A-Z0-9_]*)",\s*Flag:\s*"([a-z0-9-]*)"')
+
+
+def _settings_rows() -> list[tuple[str, str]]:
+    rows = _ROW.findall(_SETTINGS_GO.read_text(encoding="utf-8"))
+    assert len(rows) >= 40, f"{_SETTINGS_GO}: only {len(rows)} settings rows"
+    return rows
 
 
 def tenant_api_known_envs() -> frozenset[str]:
-    """The TA_* names tenant-api accepts in its environment (known_env.go)."""
-    names = frozenset(re.findall(r'"(TA_[A-Z0-9_]+)"', _KNOWN_ENV_GO.read_text(encoding="utf-8")))
-    assert len(names) >= 20, f"{_KNOWN_ENV_GO}: only {len(names)} names"
-    return names
+    """The TA_* names tenant-api accepts in its environment (the settings table)."""
+    return frozenset(env for env, _ in _settings_rows() if env.startswith("TA_"))
 
 
 def tenant_api_flag_envs() -> dict[str, str]:
-    """flag name → the TA_* variable tenant-api reads it from, derived from
-    the Go source (cmd/ and internal/, tests excluded) — never a hand list."""
-    out: dict[str, str] = {}
-    for p in sorted(_TENANT_API_GO.rglob("*.go")):
-        if p.name.endswith("_test.go"):
-            continue
-        for flag, env in _FLAG_ENV.findall(p.read_text(encoding="utf-8")):
-            assert out.get(flag, env) == env, (flag, env, out[flag])
-            out[flag] = env
-    return out
+    """flag name → the TA_* variable tenant-api reads its default from, from
+    the settings table — never a hand list."""
+    return {flag: env for env, flag in _settings_rows() if env.startswith("TA_") and flag}
 
 
 def tenant_api_setting(container: dict, flag: str) -> "str | None":

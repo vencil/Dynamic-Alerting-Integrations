@@ -68,15 +68,15 @@ func TestApplyPatch_MergeErrorNamesTenant(t *testing.T) {
 }
 
 func TestApplyPatch_WriteOverloadedMapsToRetryMessage(t *testing.T) {
-	// TA_WRITE_QUEUE_DEPTH=0 → only the single in-flight write is admitted;
-	// anything else sheds immediately with ErrWriteOverloaded. (t.Setenv —
-	// no t.Parallel.)
-	t.Setenv("TA_WRITE_QUEUE_DEPTH", "0")
+	// Queue depth 0 → only the single in-flight write is admitted; anything
+	// else sheds immediately with ErrWriteOverloaded.
+	t.Parallel()
 	// A repository: WriteBatch reads HEAD and opens its staging tree before
 	// it merges, so in a plain directory it would return before the merge
 	// parks it and this test would wait forever.
 	configDir := seedGitTree(t, map[string]string{"_defaults.yaml": "defaults:\n  mysql_connections: 80\n"})
-	gw := newTestWriter(configDir) // reads the env at construction
+	gw := newTestWriter(configDir)
+	gw.SetWriteQueueDepth(0)
 
 	// Park a write inside its MergeFunc: once `started` closes, the admission
 	// token is provably held and stays held until `release` closes.
