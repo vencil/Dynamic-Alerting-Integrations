@@ -2,7 +2,7 @@
 trees, stub executables, the service started as a real process on a Unix
 socket, and a minimal HTTP/1.1 client.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

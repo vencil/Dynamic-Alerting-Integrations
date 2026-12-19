@@ -50,14 +50,28 @@ def _payload(skill: str = "vibe-workflow", tool: str = "Skill", **extra) -> dict
 
 
 # ---------------------------------------------------------------------------
-# record_from_payload (pure)
+# record (pure, on the vendor-neutral call the Claude Code adapter builds)
 # ---------------------------------------------------------------------------
 
+def _adapter():
+    sys.path.insert(0, str(_SCRIPT.parent))
+    spec = importlib.util.spec_from_file_location("_claude_code", _SCRIPT.parent / "_claude_code.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _record(mod, payload, pid=1):
+    call = _adapter().to_call(payload)
+    return None if call is None else mod.record(call, pid=pid)
+
+
 class TestRecord:
-    def test_skill_payload_is_recorded_with_ids(self):
+    def test_skill_payload_is_recorded_with_ids(self, monkeypatch):
         mod = _load_module()
-        rec = mod.record_from_payload(_payload(args="--fast secret/path"),
-                                      env={"CLAUDE_PROJECT_DIR": "/r"}, pid=7)
+        monkeypatch.setenv("CLAUDE_PROJECT_DIR", "/r")
+        rec = _record(mod, _payload(args="--fast secret/path"), pid=7)
         assert rec["skill"] == "vibe-workflow"
         # args are free-form user text: counted triggers need none of it
         assert "args" not in rec and "secret/path" not in json.dumps(rec)
@@ -70,17 +84,17 @@ class TestRecord:
         """Discriminating: a matcher typo that routes Bash here must not
         inflate the ledger with non-skill calls."""
         mod = _load_module()
-        assert mod.record_from_payload(_payload(tool=tool), env={}, pid=1) is None
+        assert _record(mod, _payload(tool=tool)) is None
 
     def test_missing_or_non_string_skill_is_not_recorded(self):
         mod = _load_module()
         p = _payload()
         p["tool_input"] = {}
-        assert mod.record_from_payload(p, env={}, pid=1) is None
+        assert _record(mod, p) is None
         p["tool_input"] = {"skill": 3}
-        assert mod.record_from_payload(p, env={}, pid=1) is None
+        assert _record(mod, p) is None
         p["tool_input"] = "not a dict"
-        assert mod.record_from_payload(p, env={}, pid=1) is None
+        assert _record(mod, p) is None
 
 
 # ---------------------------------------------------------------------------

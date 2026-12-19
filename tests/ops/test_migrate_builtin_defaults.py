@@ -5,7 +5,7 @@ an operator key equal to the registry's value is kept (it has no built-in
 value); `--keep` keys are kept; deletions are refused when an exporter digest
 differs; a root `null` or `optional_overrides:` listing rewritten to "disable"
 stops serving the key. And the property the tool exists for: removing the copies
-changes no row /metrics serves. Tenant ids are fixture names (CLAUDE.md #9).
+changes no row /metrics serves. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

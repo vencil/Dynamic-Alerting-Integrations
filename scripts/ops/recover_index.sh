@@ -211,7 +211,7 @@ if ! cp "$TMP_IDX" "$STAGE_IDX"; then
 fi
 if ! mv "$STAGE_IDX" "$INDEX"; then
     echo "❌ Failed to rename staged index onto .git/index; it is still the corrupted one." >&2
-    echo "   If it is locked (\`bash scripts/session-guards/git_check_lock.sh\`), clear the lock and re-run this script." >&2
+    echo "   If it is locked (\`bash scripts/ops/git_check_lock.sh\`), clear the lock and re-run this script." >&2
     echo "   Do not fall back to a Windows-side commit (scripts/ops/win_git_escape.bat) yet:" >&2
     echo "   it reads the same .git/index, so it fails the same way until the index is repaired." >&2
     echo "   Once it is, check the staged set (\`git diff --cached --stat\`) before committing." >&2

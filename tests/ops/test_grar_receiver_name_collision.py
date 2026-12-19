@@ -25,7 +25,7 @@ so nothing installed on this machine decides the verdict:
   five platform placeholder names are NOT shadowing;
 * a tree without collisions is unaffected (control).
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

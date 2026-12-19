@@ -6,7 +6,7 @@ package main
 // — and nothing else of that judgement (whether a key is read is the
 // shared key verdict's). As structured records whose only fields
 // carrying the author's text are key and head. Tenant ids are fixture names
-// (CLAUDE.md #9).
+// (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"bytes"

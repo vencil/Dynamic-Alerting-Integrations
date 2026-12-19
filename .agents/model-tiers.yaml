@@ -1,0 +1,41 @@
+# 角色能力等級 → 各家模型對照（#5022）。
+#
+# .agents/roles/*.md 的 frontmatter 只寫 `tier:` 與 `capability:`，不寫任何一家
+# 的模型名或工具清單；scripts/tools/dx/gen_agent_adapters.py 投影到各家時查這份
+# 表翻成該家的欄位（Claude：`model:`／`tools:`）。換模型、加一家，只改這裡。
+#
+# 每一家都必須對應每一個 tier 與 capability（產生器驗證，缺一個就 rc 2）。
+# 沒有 subagent 模型選擇機制、或要沿用使用者當下模型的家，寫 `inherit`。
+
+tiers:
+  deep:
+    use: 最強推理——安全找洞、難題的對抗驗證；花費最高，只給吃推理深度的角色
+  standard:
+    use: 偵察、驗證、彙整、一般實作；預設等級
+  fast:
+    use: 機械式搜尋與彙整（找檔、列清單），不做判斷
+
+capabilities:
+  read-only:
+    use: 只讀不寫——稽核、偵察、驗證類角色
+
+vendors:
+  claude:
+    tiers:
+      deep: opus
+      standard: sonnet
+      fast: haiku
+    capabilities:
+      read-only: Read, Grep, Glob
+  codex:
+    tiers: {deep: inherit, standard: inherit, fast: inherit}
+    capabilities: {read-only: inherit}
+  cursor:
+    tiers: {deep: inherit, standard: inherit, fast: inherit}
+    capabilities: {read-only: inherit}
+  copilot:
+    tiers: {deep: inherit, standard: inherit, fast: inherit}
+    capabilities: {read-only: inherit}
+  gemini:
+    tiers: {deep: inherit, standard: inherit, fast: inherit}
+    capabilities: {read-only: inherit}

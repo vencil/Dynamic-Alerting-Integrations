@@ -3,7 +3,7 @@
 
 Why this exists
 ---------------
-#824：兩支 PreToolUse session-guard（session-init / preflight_bash）在
+#824：當時的兩支 PreToolUse session-guard（session-init / preflight_bash）在
 Windows host 上靜默失效七週 — hook 命令用裸 `python`，解析到 MS Store
 App-Execution-Alias stub（exit 49）；hook 失敗依協議不 block 也不餵模型，
 telemetry 寫了七週沒有任何消費者。本 gate 把「guard 死亡」從靜默變成
@@ -13,9 +13,13 @@ venv → 本身免疫 interpreter-stub class，且是全案唯一證明持續可
 Checks
 ------
 1. `.claude/settings.json` 可解析，且每個指向 `scripts/session-guards/` 的
-   PreToolUse hook command 必須經由 `run-hooks.sh` launcher（裸 `python`
+   hook command 必須經由 `run-hooks.sh` launcher（裸 `python`
    = #824 的回歸路徑，FATAL）。
-2. launcher 與被引用的 guard script 檔案存在。
+1b. 接線由 guard 清單推導（`scripts/session-guards/_registry.py` 的 GUARDS
+   ＋ `_claude_code.ACTION_TOOLS`），不在本檔手寫：每個 event 都要有一個
+   `run-hooks.sh dispatch.py <event>` 入口，且 matcher 涵蓋該 event 上每支
+   guard 的每個工具；guard 不得再被直接接線（會在 dispatch 之外多跑一次）。
+2. launcher、被引用的 script、清單上的每支 guard 檔案存在。
 3. 直譯器功能性探測：`py -3` / `python3` / `python` 至少一個能跑
    `-c "import sys"`（exit 0）。⛔ 存在性探測（shutil.which / command -v）
    不算數 — Store stub 是 PATH 上真實存在的執行檔，會騙過存在性檢查
@@ -55,6 +59,10 @@ _SETTINGS = _REPO_ROOT / ".claude" / "settings.json"
 _LAUNCHER = _REPO_ROOT / "scripts" / "session-guards" / "run-hooks.sh"
 _GUARD_DIR = _REPO_ROOT / "scripts" / "session-guards"
 _HEARTBEAT = _REPO_ROOT / ".vibe" / "guards-heartbeat"
+_DISPATCH = "dispatch.py"
+# The registry is read from THIS checkout, never from a monkeypatched _GUARD_DIR:
+# it is the specification the settings are checked against.
+_REGISTRY_DIR = _REPO_ROOT / "scripts" / "session-guards"
 _HEARTBEAT_MAX_AGE_DAYS = 7
 
 # 與 run-hooks.sh 相同的候選順序：Windows host 真實直譯器是 `py`，
@@ -66,36 +74,78 @@ _INTERPRETER_CANDIDATES: tuple[tuple[str, ...], ...] = (
 )
 
 
-def _guard_scripts(cmd: str) -> list[str]:
-    """launcher 真的會收到的 guard 參數。
+def _launcher_calls(cmd: str) -> list[tuple[str, list[str]]]:
+    """(script, its arguments) for every `run-hooks.sh <script.py> …` in *cmd*.
 
     用 shell 語意切詞（`shlex`：引號剝掉、`#` 註解丟掉），取每個
-    `…/run-hooks.sh` token 的**下一個** token。對原始字串跑 regex 會把註解裡的
-    `run-hooks.sh x.py` 也算成接線——guard 沒被執行，gate 卻綠（#824 的形狀）。
-    切不動（引號不成對）回空清單：該 guard 會被接線檢查報成未接線。
+    `…/run-hooks.sh` token 的**下一個** token 與其後的參數。對原始字串跑 regex
+    會把註解裡的 `run-hooks.sh x.py` 也算成接線——guard 沒被執行，gate 卻綠
+    （#824 的形狀）。切不動（引號不成對）回空清單：該 guard 會被接線檢查報成未接線。
     """
     try:
         tokens = shlex.split(cmd, comments=True, posix=True)
     except ValueError:
         return []
-    out: list[str] = []
+    out: list[tuple[str, list[str]]] = []
     for i, tok in enumerate(tokens[:-1]):
         if tok.replace("\\", "/").rsplit("/", 1)[-1] == "run-hooks.sh":
             arg = tokens[i + 1]
             if arg.endswith(".py"):
-                out.append(arg[2:] if arg.startswith("./") else arg)
+                rest: list[str] = []
+                for t in tokens[i + 2:]:
+                    if t in ("&&", "||", ";", "|"):
+                        break
+                    rest.append(t)
+                out.append((arg[2:] if arg.startswith("./") else arg, rest))
     return out
 
 
-# 每支 guard 該掛的 event 與 matcher 必須涵蓋的工具名。空 tuple ＝ 該 event
-# 不用 matcher（Stop）。要與 hook-vs-skill-coverage.md §2 的觸發欄一致。
-_REQUIRED_WIRING: dict[str, tuple[str, tuple[str, ...]]] = {
-    "session-init.py": ("PreToolUse", ("Bash", "Write", "Edit", "MultiEdit")),
-    "preflight_bash.py": ("PreToolUse", ("Bash", "Write")),
-    "skill_usage.py": ("PreToolUse", ("Skill",)),
-    "paths_map.py": ("PreToolUse", ("Edit", "Write", "MultiEdit", "Bash")),
-    "stop_evidence.py": ("Stop", ()),
-}
+def _guard_scripts(cmd: str) -> list[str]:
+    """launcher 真的會收到的 script 參數（見 `_launcher_calls`）。"""
+    return [script for script, _args in _launcher_calls(cmd)]
+
+
+def _load_registry() -> tuple[list[tuple[str, tuple[str, ...]]], dict[str, tuple[str, ...]]]:
+    """(guards as (script, actions), Claude Code tools per action) from the
+    checked-in registry and adapter. Imported, not parsed: the gate checks
+    against the very objects dispatch.py runs."""
+    import importlib.util
+    sys.path.insert(0, str(_REGISTRY_DIR))
+    try:
+        mods = {}
+        for name in ("_registry", "_claude_code"):
+            spec = importlib.util.spec_from_file_location(
+                f"_sgl_{name}", _REGISTRY_DIR / f"{name}.py")
+            assert spec and spec.loader
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = mod  # a dataclass resolves its module by name
+            spec.loader.exec_module(mod)
+            mods[name] = mod
+    finally:
+        sys.path.remove(str(_REGISTRY_DIR))
+    guards = [(g.script, tuple(g.actions)) for g in mods["_registry"].GUARDS]
+    return guards, dict(mods["_claude_code"].ACTION_TOOLS)
+
+
+def required_wiring() -> dict[str, tuple[str, tuple[str, ...]]]:
+    """guard script → (Claude Code event, tools its matcher must cover).
+
+    推導自 guard 清單，不手寫：清單加一支 guard 或改一個 action，本 gate
+    要求的接線跟著變。空 tuple ＝ 該 event 不用 matcher（Stop）。
+    """
+    guards, action_tools = _load_registry()
+    out: dict[str, tuple[str, tuple[str, ...]]] = {}
+    for script, actions in guards:
+        if actions == ("stop",):
+            out[script] = ("Stop", ())
+        else:
+            tools: list[str] = []
+            for a in actions:
+                for t in action_tools.get(a, ()):
+                    if t not in tools:
+                        tools.append(t)
+            out[script] = ("PreToolUse", tuple(tools))
+    return out
 
 
 def _iter_hook_commands(settings: dict) -> list[str]:
@@ -159,16 +209,20 @@ def check_settings_routing(settings_path: Path) -> list[str]:
         for guard in _guard_scripts(cmd):
             if not (_GUARD_DIR / guard).exists():
                 violations.append(f"guard script 不存在: {_GUARD_DIR / guard}")
+    if guard_cmds:
+        for guard in required_wiring():
+            if not (_GUARD_DIR / guard).exists():
+                violations.append(f"guard 清單上的 script 不存在: {_GUARD_DIR / guard}")
     return violations
 
 
 def check_required_wiring(settings_path: Path) -> list[str]:
-    """Check 1b：每支 guard 都掛在它該掛的 event／matcher 上。
+    """Check 1b：每支 guard 都經 dispatch.py 掛在它該掛的 event／matcher 上。
 
-    這是規格釘，不是推導：hook 被拿掉或 matcher 改成配不到的字串，
-    guard 檔還在、routing 檢查仍綠，但 guard 再也不會被叫到（#824 的另一種
-    死法）。matcher 比對照 Claude Code 的規則——純字元的 `A|B` 是精確字串
-    表；含 regex 字元時當 regex 對工具名 search。
+    規格由 guard 清單推導（`required_wiring`）。hook 被拿掉、matcher 改成配
+    不到的字串、或 dispatch 的 event 參數寫錯，guard 檔還在、routing 檢查仍綠，
+    但 guard 再也不會被叫到（#824 的另一種死法）。matcher 比對照 Claude Code
+    的規則——純字元的 `A|B` 是精確字串表；含 regex 字元時當 regex 對工具名 search。
     """
     violations: list[str] = []
     if not settings_path.exists():
@@ -177,21 +231,36 @@ def check_required_wiring(settings_path: Path) -> list[str]:
         settings = json.loads(settings_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
         return violations  # check_settings_routing 已回報
-    for guard, (event, tools) in _REQUIRED_WIRING.items():
-        wired = False
-        for entry in (settings.get("hooks") or {}).get(event) or []:
+    hooks = settings.get("hooks") or {}
+    required = required_wiring()
+    for event, entries in hooks.items():
+        for entry in entries if isinstance(entries, list) else []:
+            for h in (entry or {}).get("hooks") or []:
+                for script, args in _launcher_calls((h or {}).get("command") or ""):
+                    if script in required:
+                        violations.append(
+                            f"{script} 被直接接線（{event}）：guard 一律經 {_DISPATCH} 跑，"
+                            f"直接接線會讓它每次多跑一次——改成 `run-hooks.sh {_DISPATCH} {event}`")
+                    elif script == _DISPATCH and (not args or args[0] != event):
+                        violations.append(
+                            f"{_DISPATCH} 掛在 {event} 卻帶參數 {args[:1] or '（無）'}："
+                            f"event 參數要與所在的 event 一致")
+    for guard, (event, tools) in required.items():
+        matchers = []
+        for entry in hooks.get(event) or []:
             cmds = [(h or {}).get("command") or "" for h in (entry or {}).get("hooks") or []]
-            # 同一把尺：guard 名由 `_guard_scripts` 推導，不做子字串或原始字串
+            # 同一把尺：script 與參數由 `_launcher_calls` 推導，不做子字串或原始字串
             # 比對（否則註解裡提到檔名也算接線）。
-            if not any(guard in _guard_scripts(c) for c in cmds):
-                continue
-            matcher = (entry or {}).get("matcher")
-            if all(_matcher_hits(matcher, t) for t in tools):
-                wired = True
-                break
-        if not wired:
-            need = f"{event}" + (f" matcher 涵蓋 {'/'.join(tools)}" if tools else "")
-            violations.append(f"{guard} 未接線：需要 {need}（.claude/settings.json）")
+            if any((_DISPATCH, [event]) == (s, a[:1]) for c in cmds for s, a in _launcher_calls(c)):
+                matchers.append((entry or {}).get("matcher"))
+        if not matchers:
+            violations.append(f"{guard} 未接線：需要 {event} 的 "
+                              f"`run-hooks.sh {_DISPATCH} {event}` 入口（.claude/settings.json）")
+            continue
+        missing = [t for t in tools if not any(_matcher_hits(m, t) for m in matchers)]
+        if missing:
+            violations.append(f"{guard} 未接線：{event} 的 {_DISPATCH} 入口 matcher "
+                              f"不涵蓋 {'/'.join(missing)}（.claude/settings.json）")
     return violations
 
 
@@ -251,7 +320,7 @@ def check_heartbeat() -> str | None:
     if age.days >= _HEARTBEAT_MAX_AGE_DAYS:
         return (
             f"heartbeat 已 {age.days} 天未更新 — session-guard 可能又死了"
-            f"（#824 的失效模式）；開 agent session 後此檔應每次 tool call 刷新"
+            f"（#824 的失效模式）；每個 agent session 第一次 tool call 會寫一次"
         )
     return None
 

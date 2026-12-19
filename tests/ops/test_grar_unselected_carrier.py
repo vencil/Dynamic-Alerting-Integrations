@@ -9,7 +9,7 @@ Go 的選擇（`SelectDefaultsCarriers`）只選一份；其餘可讀的那份**
 結果都一樣。#2906 之前，子目錄的未選拼法若含 `_routing_enforced` 會被讀出來
 判 `routing_enforced_below_root`（rc 2），其他情況只有 stderr 一行 WARN、rc 0。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

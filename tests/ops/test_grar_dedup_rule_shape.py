@@ -11,7 +11,7 @@ is recognised however it is spelled (spacing, order, `{}`, several matchers
 in one element, unquoted values, legacy `*_match_re`, repeats, Alertmanager's
 own reading). Any other rule is operator policy — kube-prometheus' rules,
 Silent Mode, a broader critical→warning policy — and merges as written.
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

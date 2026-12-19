@@ -4,7 +4,7 @@ package keyverdict
 // readers ignore is judged as an unread value is — an error in the tenant's
 // own file, a notice in a layer the tenant inherits — under its own kind,
 // and a write that changes the schedule makes a new block. Tenant ids are
-// fixture names (CLAUDE.md #9).
+// fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"reflect"

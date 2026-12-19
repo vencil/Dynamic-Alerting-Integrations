@@ -10,7 +10,7 @@ every case as the generator printed them BEFORE structured findings existed
 additive, so that output must never move. Regenerate it only for a change
 that is meant to alter the generator's text, and say so in the commit.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

@@ -23,7 +23,7 @@ ADR-036 步驟 4 讓產生器改讀 yaml.v3（`da-guard parse-tree`）之後，�
   同樣拒收（步驟 4 之前 PyYAML 讀成布林、照收）；`_severity_dedup: off` exporter
   讀得懂，照收。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

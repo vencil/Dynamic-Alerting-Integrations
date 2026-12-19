@@ -23,6 +23,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # unparseable. The live path is the read below; bump_docs.py keeps the
 # SSOT current on every release.
 _PLATFORM_VERSION_FALLBACK = "v2.8.1"
+
+# The file the platform version is declared in (its `## 專案概覽` section).
+# AGENTS.md is the always-on context SSOT every agent reads (#5022); CLAUDE.md
+# only imports it. Every reader and writer of that sentence names this
+# constant instead of spelling the file, so moving it again is a one-line edit.
+PLATFORM_VERSION_DOC = "AGENTS.md"
 _DA_TOOLS_VERSION_FALLBACK = "1.11.0"
 
 # Two spellings of the platform version are matched, both as *precise*
@@ -70,21 +76,21 @@ _PLATFORM_VERSION_PATTERNS = (
 
 def read_platform_version(
     default: str = _PLATFORM_VERSION_FALLBACK,
-    claude_md: Path | None = None,
+    doc: Path | None = None,
 ) -> str:
-    """Return the platform version (e.g. ``v2.8.1``) from CLAUDE.md.
+    """Return the platform version (e.g. ``v2.8.1``) from PLATFORM_VERSION_DOC.
 
-    Returns *default* when CLAUDE.md is missing or neither spelling matches.
+    Returns *default* when that file is missing or neither spelling matches.
 
     Args:
         default: value returned when the version cannot be read. Pass ``""``
             when the caller needs to *detect* that failure rather than paper
             over it with a stale release string.
-        claude_md: override the file to read. Exists so callers that keep
+        doc: override the file to read. Exists so callers that keep
             their own SSOT-path constant can inject it in tests instead of
             reaching the real repository file.
     """
-    path = Path(claude_md) if claude_md is not None else REPO_ROOT / "CLAUDE.md"
+    path = Path(doc) if doc is not None else REPO_ROOT / PLATFORM_VERSION_DOC
     if not path.exists():
         return default
     text = path.read_text(encoding="utf-8")
@@ -100,7 +106,7 @@ def read_platform_version(
     # reader this replaced *was* anchored, so dropping the anchor was a
     # regression, and the reasoning was the exact "it happens to be correct
     # on today's file" argument this module exists to stop making. The phrase
-    # being unique today is a property of today's CLAUDE.md, not of the
+    # being unique today is a property of today's file, not of the
     # pattern.
     #
     # ⚠️ Anchoring is NOT the six-line window that was rejected above. There
@@ -121,7 +127,7 @@ def read_platform_version(
 
 
 class PlatformVersionUnreadable(RuntimeError):
-    """The platform version could not be read from CLAUDE.md.
+    """The platform version could not be read from PLATFORM_VERSION_DOC.
 
     Raised by :func:`require_platform_version` so that callers which *stamp*
     the version into generated artefacts can fail instead of writing a stale
@@ -130,7 +136,7 @@ class PlatformVersionUnreadable(RuntimeError):
     """
 
 
-def require_platform_version(claude_md: "Path | None" = None) -> str:
+def require_platform_version(doc: "Path | None" = None) -> str:
     """Return the platform version, or raise if it cannot be read.
 
     ⛔ Use this instead of ``read_platform_version()`` whenever the value is
@@ -143,10 +149,10 @@ def require_platform_version(claude_md: "Path | None" = None) -> str:
     frontmatter of `doc-map.md` / `tool-map.md` — the very field the revived
     `check_platform_version` validates.
     """
-    version = read_platform_version(default="", claude_md=claude_md)
+    version = read_platform_version(default="", doc=doc)
     if not version:
         raise PlatformVersionUnreadable(
-            "could not read the platform version from CLAUDE.md; refusing to "
+            f"could not read the platform version from {PLATFORM_VERSION_DOC}; refusing to "
             "stamp the stale fallback %r into generated output. Fix the "
             "anchor in _lib_versions.read_platform_version."
             % _PLATFORM_VERSION_FALLBACK)
