@@ -212,6 +212,10 @@ jobs:
           # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
           # reading of the charts' Go source; tenant_presence trusts it.
           pre-commit run metric-labels-check --all-files
+          # #5011: requirements/ci-constraints.txt is the uv compile of
+          # requirements/ci.in; recompiles against PyPI and diffs (rc 1 drift,
+          # rc 2 could not compile).
+          pre-commit run ci-lock-check --all-files
           # #5021 B2: a manual-stage hook (conf.d path vs _metadata); it had no
           # CI execution point. `--hook-stage manual` or pre-commit skips it.
           pre-commit run path-metadata-consistency-check --hook-stage manual --all-files
