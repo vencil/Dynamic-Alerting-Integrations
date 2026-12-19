@@ -464,7 +464,7 @@
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 37,
+      "recordingRules": 38,
       "alertRules": 17,
       "required": false,
       "defaultOn": true,
@@ -833,10 +833,10 @@
   },
   "totals": {
     "packs": 16,
-    "recordingRules": 184,
+    "recordingRules": 185,
     "alertRules": 226,
     "tenantAlertRules": 158,
-    "total": 410
+    "total": 411
   },
   "tenant_groups": {},
   "tenant_metadata": {

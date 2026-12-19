@@ -697,7 +697,7 @@
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 37,
+      "recordingRules": 38,
       "alertRules": 17,
       "required": false,
       "defaults": {

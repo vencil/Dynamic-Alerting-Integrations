@@ -1,0 +1,166 @@
+# promtool unit test — the shared loop record's hold (#5014).
+# ContainerCrashLoop's restart arm and ContainerOOMKilledCritical both read
+# tenant:container_loop:by_container: ">=3 events within the hour and one within
+# 20m", held 30m (one hour / (3 - 1), guarded by tests/rulepacks/test_container_loop_hold.py).
+# These pins state the notification shape per scenario, both event kinds at once
+# (each namespace's restart and OOM counters move together, except db-r / db-o,
+# which check that each alert reads only its own event kind):
+#   * a loop at any period that still puts three events in one hour (20/26/29m)
+#     fires as ONE stretch on both alerts — no resolve/re-fire per cycle;
+#   * a single event 46m or 80m after a burst never sends a second notification;
+#   * a 30m period never fires;
+#   * the record is held without a maintenance exclusion, so a loop that ended
+#     during maintenance fires once maintenance ends, for at most the hold.
+# Each "min_over_time(... or vector(0))[Nm:1m]" checks every minute of the window,
+# so a one-minute gap fails it.
+# Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-loop-hold_test.yaml
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 1m
+    input_series:
+      # db-u: burst, then one more at 60m (46m after)
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-u", pod="p", uid="u-db-u", container="app"}'
+        values: '0x9 1x1 2x1 3x45 4x179'
+      - series: 'container_oom_events_total{namespace="db-u", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x45 4x179'
+      - series: 'user_state_filter{tenant="db-u", filter="container_crashloop"}'
+        values: '1x239'
+      # db-v: burst, then one more at 94m (80m after)
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-v", pod="p", uid="u-db-v", container="app"}'
+        values: '0x9 1x1 2x1 3x79 4x145'
+      - series: 'container_oom_events_total{namespace="db-v", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x79 4x145'
+      - series: 'user_state_filter{tenant="db-v", filter="container_crashloop"}'
+        values: '1x239'
+      # db-w: every 20m from 5m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-w", pod="p", uid="u-db-w", container="app"}'
+        values: '0x4 1x19 2x19 3x19 4x19 5x19 6x19 7x19 8x19 9x19 10x19 11x19 12x14'
+      - series: 'container_oom_events_total{namespace="db-w", pod="p", container="app"}'
+        values: '0x4 1x19 2x19 3x19 4x19 5x19 6x19 7x19 8x19 9x19 10x19 11x19 12x14'
+      - series: 'user_state_filter{tenant="db-w", filter="container_crashloop"}'
+        values: '1x239'
+      # db-x: every 26m from 5m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-x", pod="p", uid="u-db-x", container="app"}'
+        values: '0x4 1x25 2x25 3x25 4x25 5x25 6x25 7x25 8x25 9x25 10'
+      - series: 'container_oom_events_total{namespace="db-x", pod="p", container="app"}'
+        values: '0x4 1x25 2x25 3x25 4x25 5x25 6x25 7x25 8x25 9x25 10'
+      - series: 'user_state_filter{tenant="db-x", filter="container_crashloop"}'
+        values: '1x239'
+      # db-y: every 29m from 5m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-y", pod="p", uid="u-db-y", container="app"}'
+        values: '0x4 1x28 2x28 3x28 4x28 5x28 6x28 7x28 8x28 9x2'
+      - series: 'container_oom_events_total{namespace="db-y", pod="p", container="app"}'
+        values: '0x4 1x28 2x28 3x28 4x28 5x28 6x28 7x28 8x28 9x2'
+      - series: 'user_state_filter{tenant="db-y", filter="container_crashloop"}'
+        values: '1x239'
+      # db-z: every 30m from 5m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-z", pod="p", uid="u-db-z", container="app"}'
+        values: '0x4 1x29 2x29 3x29 4x29 5x29 6x29 7x29 8x24'
+      - series: 'container_oom_events_total{namespace="db-z", pod="p", container="app"}'
+        values: '0x4 1x29 2x29 3x29 4x29 5x29 6x29 7x29 8x24'
+      - series: 'user_state_filter{tenant="db-z", filter="container_crashloop"}'
+        values: '1x239'
+      # db-m: burst under maintenance until 39m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-m", pod="p", uid="u-db-m", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'container_oom_events_total{namespace="db-m", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'user_state_filter{tenant="db-m", filter="container_crashloop"}'
+        values: '1x239'
+      - series: 'user_state_filter{tenant="db-m", filter="maintenance"}'
+        values: '1x39 0x199'
+      # db-r: restart burst only (OOM counter flat) — the OOM alert must stay silent
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-r", pod="p", uid="u-db-r", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'container_oom_events_total{namespace="db-r", pod="p", container="app"}'
+        values: '0x239'
+      - series: 'user_state_filter{tenant="db-r", filter="container_crashloop"}'
+        values: '1x239'
+      # db-o: OOM burst only (restart counter flat) — the crash-loop restart arm must stay silent
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-o", pod="p", uid="u-db-o", container="app"}'
+        values: '0x239'
+      - series: 'container_oom_events_total{namespace="db-o", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'user_state_filter{tenant="db-o", filter="container_crashloop"}'
+        values: '1x239'
+    promql_expr_test:
+      # db-r / db-o: each alert reads only its own event kind of the shared record
+      - expr: '(count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-r"}) or vector(0))'
+        eval_time: 30m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'max_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", tenant="db-r"}) or vector(0))[239m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: '(count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-o"}) or vector(0))'
+        eval_time: 30m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'max_over_time((count(ALERTS{alertname="ContainerCrashLoop", tenant="db-o"}) or vector(0))[239m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 0}]
+      # db-u ContainerCrashLoop: firing at every minute 17m..100m — the 60m restart extends the stretch, no second notification
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-u"}) or vector(0))[84m:1m])'
+        eval_time: 100m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-u"}) or vector(0))[84m:1m])'
+        eval_time: 100m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-u: and silent from 130m on (crash resolves ~110m, OOM ~100m)
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-u"}) or vector(0))[110m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 0}]
+      # db-v: the burst fires 16m..60m on both alerts
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-v"}) or vector(0))[44m:1m])'
+        eval_time: 60m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-v"}) or vector(0))[44m:1m])'
+        eval_time: 60m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-v: silent from 90m on — the lone restart at 94m does not notify again (shipped C2 re-fired here)
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-v"}) or vector(0))[150m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 0}]
+      # db-w: one stretch, firing at every minute 71m..239m (shipped C2 re-notified the OOM alert every cycle)
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-w"}) or vector(0))[169m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-w"}) or vector(0))[169m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-x: one stretch, firing at every minute 71m..239m (shipped C2 re-notified the OOM alert every cycle)
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-x"}) or vector(0))[169m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-x"}) or vector(0))[169m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-y: one stretch, firing at every minute 71m..239m (shipped C2 re-notified the OOM alert every cycle)
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-y"}) or vector(0))[169m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: 'min_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-y"}) or vector(0))[169m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-z: a 30m period never has three in an hour — never fires (the accepted gap, #4900)
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-z"}) or vector(0))[239m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 0}]
+      # db-m: muted while maintenance is on
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-m"}) or vector(0))[39m:1m])'
+        eval_time: 39m
+        exp_samples: [{labels: '{}', value: 0}]
+      # db-m: fires once maintenance ends, though the last restart was at 14m — the held loop record has no maintenance
+      # exclusion (the pack contract allows one canonical clause, on the alert). Bounded by the hold:
+      - expr: '(count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-m"}) or vector(0))'
+        eval_time: 45m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: '(count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-m"}) or vector(0))'
+        eval_time: 45m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-m: and silent from 90m on
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-m"}) or vector(0))[150m:1m])'
+        eval_time: 239m
+        exp_samples: [{labels: '{}', value: 0}]

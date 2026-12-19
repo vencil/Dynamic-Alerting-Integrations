@@ -8,7 +8,7 @@
 | elasticsearch | elasticsearch_exporter | 14 | 12 |
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
 | kafka | kafka_exporter | 8 | 6 |
-| kubernetes | cAdvisor + kube-state-metrics | 37 | 17 |
+| kubernetes | cAdvisor + kube-state-metrics | 38 | 17 |
 | liveness | threshold-exporter heartbeat | 1 | 7 |
 | mariadb | mysqld_exporter (Percona) | 11 | 18 |
 | mongodb | mongodb_exporter | 10 | 11 |
@@ -19,4 +19,4 @@
 | postgresql | postgres_exporter | 8 | 8 |
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | redis | redis_exporter | 16 | 14 |
-| **Total** | | **184** | **226** |
+| **Total** | | **185** | **226** |

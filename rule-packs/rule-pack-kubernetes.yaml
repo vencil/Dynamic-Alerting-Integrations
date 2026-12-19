@@ -299,70 +299,97 @@ groups:
           )
 
 
-  # Restart loops (#1177): ContainerCrashLoop's second arm. The CrashLoopBackOff
-  # waiting reason alone misses a container that crashes after running a while
-  # or is killed by a liveness probe (the back-off resets after 10 minutes of
-  # running, so the wait never holds for the alert's 30s), and in a fast crash
-  # loop it drops every time KSM samples the container Running, so the alert
-  # resolved and re-fired between restarts. This arm holds through those gaps.
-  # A container is in a restart loop when it restarted >=3 times within an hour
-  # (one restart is a reboot or a one-off crash; three is not converging) and
-  # once within the last 20 minutes (the kubelet's back-off caps at 5m).
-  # The burst record below is the ">=3 within an hour" half; the loop record
-  # holds it for an hour (max_over_time) so that a loop whose period puts it on
-  # the 2-3/h boundary (~20-30 min) stays firing instead of meeting ">=3 in the
-  # rolling hour" for only part of each cycle and re-notifying every cycle
-  # (#4900). The window stays one hour, the same "three in an hour" as the OOM
-  # records; only the hold is new. A loop of 30 min or slower never has three
-  # restarts in one hour and is not caught by this arm: accepted, pinned by
-  # rule-pack-kubernetes-crashloop_test.yaml (#4900). The hold also means one
-  # restart up to about two hours after a burst re-fires the alert.
-  # OOM restarts count
-  # too: the waiting arm already fires for an OOM crash loop, and excluding a
-  # container with any OOM kill would hide an hour of other restarts after one.
-  # The hour's count is the exact max-min, like the OOM record (increase()
-  # extrapolates: the platform pack measured `> 3` firing on 3 restarts once
-  # the counter started above 0). The inner max by(..., uid) collapses duplicate
-  # KSM replicas; the outer sum adds a pod recreated under the same name inside
-  # the hour. A counter that went DOWN in the window (the kubelet can restart a
-  # pod's count) counts only its current value — a lower bound, never inflated.
-  # The loop record reads the burst record of the same group: Prometheus
-  # evaluates a group's rules in order and sees it at once; vmalert does not see
-  # a same-group record's sample from the same evaluation, so there the loop
-  # record starts one evaluation (60s) after the burst — the 20m recency half is
-  # read from the raw counter and is not delayed.
+  # Restart and OOM loops (#1177, #5014). One definition for both events: a
+  # container is in a loop when it had >=3 events (restarts, or cgroup OOM
+  # kills) within an hour and one within the last 20 minutes (the kubelet's
+  # back-off caps at 5m). ContainerCrashLoop's restart arm reads event="restart"
+  # (the CrashLoopBackOff waiting reason alone misses a container that crashes
+  # after running a while or is killed by a liveness probe, and in a fast loop
+  # it drops every time KSM samples the container Running);
+  # ContainerOOMKilledCritical reads event="oom".
+  # The condition is held for window / (threshold - 1) = 60m / 2 = 30m: that
+  # is the period of the slowest loop ">=3 within an hour" can catch, and on
+  # it the condition holds only ~2 minutes per cycle, so a shorter hold lets
+  # the alert resolve and re-notify every cycle (measured on promtool: 20m
+  # re-notifies a 29-minute loop every cycle). tests/rulepacks/
+  # test_container_loop_hold.py reads the three numbers from this file and
+  # fails if the relation breaks. This is exact for a strictly periodic loop
+  # only: with uneven gaps (e.g. alternating 28m/31m, or 10m/45m) three events
+  # still fit in an hour whenever two adjacent gaps sum under 60m, the
+  # condition is true about once per event, and the time between those
+  # moments can reach ~59m, so such a loop still re-notifies (#5014; never
+  # worse than the hour's count alone). A longer hold would bridge it at the
+  # cost of a later resolve; change the guard on purpose if that is chosen.
+  # A loop of 30 min or slower never has three
+  # events in one hour and is not caught: accepted, pinned by
+  # rule-pack-kubernetes-crashloop_test.yaml.
+  # The hold sits on the condition, not on the hour's count: a single event
+  # an hour after a burst is not a loop and does not re-notify (holding the
+  # count, as an earlier revision did, re-notified any restart up to ~2h after
+  # a burst). Not keep_firing_for either: that would also keep a muted alert
+  # firing for the whole hold after maintenance is switched on (ADR-026).
+  # The maintenance clause stays on each alert (one canonical clause per
+  # alert, generate_rulepack_derived.py), so a loop that ran during a
+  # maintenance window is still held and fires when the window closes if its
+  # last event was less than ~50m (20m + 30m) earlier.
+  # OOM restarts count as restarts too: the waiting arm already fires for an
+  # OOM crash loop, and excluding a container with any OOM kill would hide an
+  # hour of other restarts after one.
+  # The hour's restart count is the exact max-min, like the OOM record
+  # (increase() extrapolates: the platform pack measured `> 3` firing on 3
+  # restarts once the counter started above 0). The inner max by(..., uid)
+  # collapses duplicate KSM replicas; the outer sum adds a pod recreated under
+  # the same name inside the hour. A counter that went DOWN in the window (the
+  # kubelet can restart a pod's count) counts only its current value — a lower
+  # bound, never inflated.
+  # Each record reads the one before it in the same group: Prometheus
+  # evaluates a group's rules in order and sees them at once; vmalert does not
+  # see a same-group record's sample from the same evaluation, so there the
+  # loop record starts up to two evaluations (2m) later — the 20m recency
+  # half is read from the raw counters and is not delayed.
   - name: kubernetes-restart-normalization
     interval: 60s
     rules:
-      - record: tenant:container_restart_burst:by_container
+      - record: tenant:container_restarts_1h:by_container
         expr: |
           label_replace(
-            (
-              sum by(namespace, pod, container, da_cluster) (
-                max by(namespace, pod, uid, container, da_cluster) (
-                  (
-                    max_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
-                    -
-                    min_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
-                    unless
-                    resets(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) > 0
-                  )
-                  or
-                  (
-                    last_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
-                    and
-                    resets(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) > 0
-                  )
+            sum by(namespace, pod, container, da_cluster) (
+              max by(namespace, pod, uid, container, da_cluster) (
+                (
+                  max_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
+                  -
+                  min_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
+                  unless
+                  resets(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) > 0
                 )
-              ) >= 3
+                or
+                (
+                  last_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
+                  and
+                  resets(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) > 0
+                )
+              )
             ),
             "tenant", "$1", "namespace", "(.*)"
           )
-      - record: tenant:container_restart_loop:by_container
+      - record: tenant:container_loop_now:by_container
         expr: |
-          max_over_time(tenant:container_restart_burst:by_container[1h])
-          and on(namespace, pod, container, da_cluster)
-          (max by(namespace, pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[20m])) > 0)
+          (
+            (
+              label_replace(tenant:container_restarts_1h:by_container, "event", "restart", "", "")
+              and on(namespace, pod, container, da_cluster)
+              (max by(namespace, pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[20m])) > 0)
+            )
+            or
+            (
+              label_replace(tenant:container_oom_events_1h:by_container, "event", "oom", "", "")
+              and on(namespace, pod, container, da_cluster)
+              (max by(namespace, pod, container, da_cluster) (changes(container_oom_events_total{namespace=~"db-.+", container!="", container!="POD"}[20m])) > 0)
+            )
+          ) >= 3
+      - record: tenant:container_loop:by_container
+        expr: |
+          max_over_time(tenant:container_loop_now:by_container[30m])
 
   # -------------------------------------------------------
   # Normalization: Pod state matching (kube-state-metrics)
@@ -621,11 +648,12 @@ groups:
       # warning tier already surfaces); 3+ means the container is NOT converging and a
       # human must intervene. It is also a rate — 3 per rolling hour — so a workload that
       # OOMs once a day never accumulates into critical (each event ages out of the
-      # window long before the next arrives).
+      # window long before the next arrives). The loop definition (threshold, recency,
+      # hold) is the one ContainerCrashLoop uses: tenant:container_loop:by_container.
       - record: rule_pack_kubernetes:container_oom_killed_critical:core
         expr: |
           (
-            max by(tenant, da_cluster) (tenant:container_oom_events_1h:by_container) >= 3
+            max by(tenant, da_cluster) (tenant:container_loop:by_container{event="oom"})
           )
 
   # -------------------------------------------------------
@@ -861,10 +889,10 @@ groups:
         annotations:
           summary: "CRITICAL repeated OOM kills in {{ $labels.tenant }}"
           summary_zh: "{{ $labels.tenant }} 反覆遭 OOM 終止達臨界"
-          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: >=3 OOM kills on one container within 1h — it is not converging on its memory limit. Raise the limit as emergency mitigation, then find the real driver (leak / unbounded query / cache sizing); check ContainerCrashLoop too, and drill down via tenant:container_oom_events_1h:by_container"
-          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 單一容器 1 小時內遭 OOM 終止 >=3 次 — 容器無法收斂在現有記憶體 limit 內。緊急緩解可先提高 limit，事後務必找出真因（記憶體洩漏／無界查詢／快取設定）；並一併查看 ContainerCrashLoop，以 tenant:container_oom_events_1h:by_container 定位容器"
-          description: "{{ $value | printf \"%.0f\" }} OOM kills in the last hour on a single container — this is a repeating kill/restart loop, not a one-off tuning event."
-          description_zh: "過去一小時內單一容器發生 {{ $value | printf \"%.0f\" }} 次 OOM 終止 — 這是反覆的終止／重啟迴圈，並非一次性的調校事件。"
+          platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: >=3 OOM kills on one container within 1h — it is not converging on its memory limit. Raise the limit as emergency mitigation, then find the real driver (leak / unbounded query / cache sizing); check ContainerCrashLoop too, and drill down via tenant:container_loop:by_container{event=\"oom\"} and tenant:container_oom_events_1h:by_container"
+          platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 單一容器 1 小時內遭 OOM 終止 >=3 次 — 容器無法收斂在現有記憶體 limit 內。緊急緩解可先提高 limit，事後務必找出真因（記憶體洩漏／無界查詢／快取設定）；並一併查看 ContainerCrashLoop，以 tenant:container_loop:by_container{event=\"oom\"} 與 tenant:container_oom_events_1h:by_container 定位容器"
+          description: "Up to {{ $value | printf \"%.0f\" }} OOM kills within an hour on a single container, the latest within 20m at some point in the last 30m — this is a repeating kill/restart loop, not a one-off tuning event."
+          description_zh: "過去 30 分鐘內曾有單一容器在一小時內遭 OOM 終止達 {{ $value | printf \"%.0f\" }} 次、且 20 分鐘內仍有一次 — 這是反覆的終止／重啟迴圈，並非一次性的調校事件。"
 
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
@@ -885,7 +913,7 @@ groups:
             count by(tenant, da_cluster) (
               tenant:container_crashloop_waiting:by_container
               or on(namespace, pod, container, da_cluster)
-              tenant:container_restart_loop:by_container
+              tenant:container_loop:by_container{event="restart"}
             )
             * on(tenant) group_left
             max by(tenant) (user_state_filter{filter="container_crashloop"})
@@ -895,10 +923,9 @@ groups:
         for: 30s
         # The two arms are evaluated in separate groups (15s / 60s): early in a
         # loop the waiting arm drops while the restart arm has not yet counted
-        # three. 10m bridges that (measured on promtool and vmalert-tool), so the
-        # alert resolves ~30m after the last restart rather than ~20m. A loop on
-        # the 2-3/h boundary is held by the restart record itself (#4900), not
-        # by keep_firing_for.
+        # three. 10m bridges that (measured on promtool and vmalert-tool). A loop
+        # on the 2-3/h boundary is held by tenant:container_loop:by_container
+        # (#5014), not by keep_firing_for.
         keep_firing_for: 10m
         labels:
           severity: critical
@@ -910,8 +937,8 @@ groups:
           summary_zh: "{{ $labels.tenant }} 偵測到容器崩潰迴圈"
           platform_summary: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: crash loop detected — check deployment and image health"
           platform_summary_zh: "[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態"
-          description: "{{ $value }} container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour, any such hour in the last two (once within 20m) — per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container"
-          description_zh: "{{ $value }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟 >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_restart_loop:by_container"
+          description: "{{ $value }} container(s) crash-looping: in CrashLoopBackOff now, or restarted >=3 times within an hour with one restart within 20m at some point in the last 30m — per container in tenant:container_crashloop_waiting:by_container and tenant:container_loop:by_container{event=\"restart\"}"
+          description_zh: "{{ $value }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或在過去 30 分鐘內曾有一小時內重啟 >=3 次且 20 分鐘內仍有重啟 — 逐容器見 tenant:container_crashloop_waiting:by_container 與 tenant:container_loop:by_container{event=\"restart\"}"
 
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
