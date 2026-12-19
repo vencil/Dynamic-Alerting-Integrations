@@ -9,11 +9,17 @@ purpose: |
     OSW_OPERATOR_VERSIONS    Prometheus Operator version matrix
     OSW_CLUSTER_TYPES        K8s cluster type catalog
     OSW_RULE_MODES           rule deployment mode catalog
+    OSW_DEFAULT_NAMESPACE    namespace the wizard starts with (#4970)
 
   Closure deps: reads window.__t at consumer call time.
 ---
 
 const t = window.__t || ((zh, en) => en);
+
+// The namespace the CRD step starts with. It is the one definition: the
+// wizard's initial state carries it (so Next sees the value the input shows,
+// #4970), and the input placeholder, help text and generator fallback read it.
+const OSW_DEFAULT_NAMESPACE = 'monitoring';
 
 const OSW_STEPS = [
   { id: 'environment', label: () => t('環境偵測', 'Environment Detection') },
@@ -59,4 +65,4 @@ const OSW_RULE_MODES = [
   },
 ];
 
-export { OSW_STEPS, OSW_OPERATOR_VERSIONS, OSW_CLUSTER_TYPES, OSW_RULE_MODES };
+export { OSW_STEPS, OSW_OPERATOR_VERSIONS, OSW_CLUSTER_TYPES, OSW_RULE_MODES, OSW_DEFAULT_NAMESPACE };

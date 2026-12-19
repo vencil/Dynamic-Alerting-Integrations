@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -762,7 +763,7 @@ func TestRendered_TheWritesOwnMarkerRecoversTheSplit(t *testing.T) {
 			}
 		}
 		for _, p := range []string{rsOut + "/new.yaml", rsOut + "/stale.yaml"} {
-			if !containsString(marked, p) {
+			if !slices.Contains(marked, p) {
 				t.Fatalf("batch %v: the marker %q does not name %s", batch, marked, p)
 			}
 		}

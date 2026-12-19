@@ -612,8 +612,9 @@ tests/helm/test_tenant_api_portal_container.py). The image's own
 /etc/nginx/nginx.conf and conf.d are never read. Runs as the pod's non-root
 uid on a read-only root filesystem: pid and temp paths under /tmp.
 
-⛔ The `portal-shared` blocks are generated from components/da-portal/nginx.conf:
-edit them there, then
+⛔ The `portal-shared` blocks are generated from components/da-portal/nginx.conf
+(security-headers: from components/da-portal/security-headers.conf): edit them
+there, then
 `REGEN_PORTAL_NGINX=1 python3 -m pytest tests/shared/test_portal_nginx_single_source.py -q`.
 */}}
 {{- define "tenant-api.portalNginxConfig" -}}
@@ -644,6 +645,9 @@ http {
 
         # >>> portal-shared: security-headers
         # ── Security headers ──────────────────────────────────────
+        # Generated from components/da-portal/security-headers.conf (the image's own
+        # headers) with 'unsafe-inline' kept in script-src and style-src: this
+        # chart may run an image whose pages still carry inline script and style.
         # Sent on every response. ⛔ No location may carry its own add_header:
         # nginx then drops every server-level add_header for that response
         # (tests/shared/test_portal_cache_policy.py reads them per URL).

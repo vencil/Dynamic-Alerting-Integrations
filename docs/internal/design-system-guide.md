@@ -476,7 +476,7 @@ CSS 中應包含：
 
 - [ ] **使用 `var(--da-*)`**：所有色彩、間距、字型、陰影均使用 CSS Custom Property，禁止 hardcoded hex colors（如 `#3b82f6`）、pixel 值（如 `margin: 16px`）等
 
-- [ ] **JSX 檔案中無 CSS import、無 `<style>`**：`jsx-loader.html` 已自動載入 `design-tokens.css`。`className`／inline `style` 表達不了的樣式（`:hover`、`@media`、`@keyframes`）寫在元件旁同名的 `.css`（`Foo.jsx` → `Foo.css`），build 會接進 `tailwind.css`，內容只參考全局 token、勿重複定義。執行期建立 `<style>`（JSX `<style>`、`createElement('style')`）會讓 build 失敗：portal 的 CSP 要拿掉 `style-src` 的 `'unsafe-inline'`（#4984），屆時這種樣式會被瀏覽器擋下
+- [ ] **JSX 檔案中無 CSS import、無 `<style>`**：`jsx-loader.html` 已自動載入 `design-tokens.css`。`className`／inline `style` 表達不了的樣式（`:hover`、`@media`、`@keyframes`）寫在元件旁同名的 `.css`（`Foo.jsx` → `Foo.css`），build 會接進 `tailwind.css`，內容只參考全局 token、勿重複定義。執行期建立 `<style>`（JSX `<style>`、`createElement('style')`）會讓 build 失敗：portal image 的 CSP 沒有 `style-src 'unsafe-inline'`（#4984），這種樣式會被瀏覽器擋下
 
 - [ ] **焦點樣式自動支援**：無需在各工具中實作 `:focus-visible`，全局已定義
 
