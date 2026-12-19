@@ -68,7 +68,9 @@ while IFS= read -r gomod; do
   alias="$dir"
   for e in "${ALIASES[@]}"; do [ "${e#*|}" = "$dir" ] && alias="${e%%|*}"; done
   MODULES+=("$alias|$dir|$pkgs")
-done < <(git -C "$ROOT" ls-files '*go.mod' | grep -E '(^|/)go\.mod$')
+# safe.directory：make dc-go-test 經 raw docker exec 以 root 跑，bind mount 的
+# 檔案屬主機使用者，git 會以 dubious ownership 拒讀、清單變空（#5021 PR-4 review）。
+done < <(git -c safe.directory="$ROOT" -C "$ROOT" ls-files '*go.mod' | grep -E '(^|/)go\.mod$')
 if [ "${#MODULES[@]}" -eq 0 ]; then
   echo "❌ git ls-files 找不到任何 go.mod（不在 git checkout 裡？）" >&2
   exit 2

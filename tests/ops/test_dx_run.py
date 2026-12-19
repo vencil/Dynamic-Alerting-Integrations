@@ -532,3 +532,18 @@ def test_literal_guard_sees_a_planted_copy():
                "docs/a.md": "cd /workspaces/vibe-k8s-lab\n",
                "tests/a.py": "'vibe-dev-container'\n"}
     assert [f.split(":")[0] for f in literal_restatements(planted)] == ["Makefile", "scripts/ops/a.sh"]
+
+
+def test_settings_are_read_without_pyyaml(tmp_path):
+    """dx_run runs on the host, where pyyaml may be missing: reading
+    devcontainer.json (plain JSONC) must not import it (#5021 PR-4 review)."""
+    (tmp_path / "yaml.py").write_text('raise ImportError("no yaml (simulated)")\n', encoding="utf-8")
+    code = ("import importlib.util, sys; "
+            f"spec = importlib.util.spec_from_file_location('dx_run', {str(_SCRIPT)!r}); "
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); "
+            "print(m.devcontainer_settings())")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          encoding="utf-8", timeout=60,
+                          env={**os.environ, "PYTHONPATH": str(tmp_path)}, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert "vibe-dev-container" in proc.stdout, proc.stdout

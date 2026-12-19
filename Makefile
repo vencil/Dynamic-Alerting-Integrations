@@ -402,9 +402,9 @@ dc-test: ## 在 Dev Container 內跑 pytest（xdist -n auto；可選 ARGS="-k fo
 
 .PHONY: dc-go-test
 dc-go-test: ## 在 Dev Container 內跑 Go tests（預設全 CI module；MOD= / PKG= 縮小範圍；Go 僅在 container 內可用）
-	@# Root 無 go.work——go test 必須逐 module 跑；module 對照表（與 ci.yml
-	@# go-tests-* jobs 同步）維護在 scripts/ops/dc_go_test.sh。用法：
-	@#   make dc-go-test                          # exporter + tenant-api + am-inhibit + da-read + receiver + bench-filter 全跑
+	@# Root 無 go.work——go test 必須逐 module 跑；module 清單由 git 追蹤的 go.mod
+	@# 導出（例外與短名見 scripts/ops/dc_go_test.sh，#5021 PR-4）。用法：
+	@#   make dc-go-test                          # 全部 module（--list 印出清單）
 	@#   make dc-go-test MOD=tenant-api           # 單 module
 	@#   make dc-go-test PKG=./internal/rbac/...  # 單 package（module 自動推斷，秒級）
 	@#   make dc-go-test MOD=tenant-api ARGS="-run TestX -v"
@@ -579,6 +579,8 @@ GO_BUILD := sh $(CURDIR)/scripts/ops/go_build.sh
 # $(1)=name $(2)=module 目錄 $(3)=package $(4)=變數前綴（DA_GUARD…） $(5)=哪個映像內建它
 define GO_BINARY_BUILD_RULE
 $(4)_BUILD := $$(CURDIR)/.build/$(1)
+GO_BINARY_BUILD_TARGETS += $(1)-build
+GO_BINARY_IMAGE_$(1)-build := $(5)
 .PHONY: $(1)-build
 $(1)-build:
 	@command -v go >/dev/null 2>&1 || { \
@@ -1406,3 +1408,5 @@ clean-local: ## try-local：完整清理 stack（down -v --remove-orphans，含�
 .PHONY: help
 help: ## 顯示說明
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@# <name>-build 由 GO_BINARY_BUILD_RULE 產生，上面的 grep 看不到（#5021 PR-4）。
+	@$(foreach t,$(GO_BINARY_BUILD_TARGETS),printf "  \033[36m%-20s\033[0m %s\n" "$(t)" "從本 repo Go 原始碼建 $(t:-build=) 到 .build/$(t:-build=)（$(GO_BINARY_IMAGE_$(t)) 映像已內建）";)

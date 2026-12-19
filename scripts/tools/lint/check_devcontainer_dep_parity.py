@@ -68,12 +68,10 @@ import shlex
 import sys
 from pathlib import Path
 
-import yaml
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
-from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -198,6 +196,11 @@ def ci_packages(path: Path) -> set[str]:
     """Packages installed by the ci.yml job that runs the full pytest suite."""
     if not path.is_file():
         raise ParityError(f"ci.yml not found: {path}")
+    # PyYAML only here: dx_run.py imports this module on the host for
+    # load_devcontainer(), where pyyaml may be missing (#5021 PR-4).
+    import yaml  # noqa: PLC0415
+    from _lib_yaml_strict import strict_safe_load  # noqa: PLC0415  (#4111: duplicate keys refused)
+
     try:
         data = strict_safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
