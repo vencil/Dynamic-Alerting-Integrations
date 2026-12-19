@@ -6,7 +6,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/rbac"
-	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -186,19 +185,15 @@ func PutView(d *Deps) *BodyRoute {
 		// shape: one shared object, one snapshot that refreshes only on a
 		// Reload (mutateState's, after a write that succeeded or may have
 		// — #1535) or a WatchLoop tick.
-		if err := d.mutateState(r.Context(), statestore.KeyViews, viewsEntity, email,
-			func(current []byte) ([]byte, error) {
-				cfg, perr := parseViewsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateViews(r.Context(), email,
+			func(cfg *views.ViewsConfig) (bool, error) {
 				cfg.Views[viewID] = views.View{
 					Label:       req.Label,
 					Description: req.Description,
 					CreatedBy:   email,
 					Filters:     req.Filters,
 				}
-				return views.MarshalConfig(cfg)
+				return true, nil
 			}); err != nil {
 			writeConfigFileError(w, r, err)
 			return
@@ -243,17 +238,13 @@ func DeleteView(d *Deps) http.HandlerFunc {
 
 		// In-lock rebuild, and an already-absent target is a no-op success —
 		// same reasoning as DeleteGroup.
-		if err := d.mutateState(r.Context(), statestore.KeyViews, viewsEntity, email,
-			func(current []byte) ([]byte, error) {
-				vcfg, perr := parseViewsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateViews(r.Context(), email,
+			func(vcfg *views.ViewsConfig) (bool, error) {
 				if _, present := vcfg.Views[viewID]; !present {
-					return nil, nil
+					return false, nil
 				}
 				delete(vcfg.Views, viewID)
-				return views.MarshalConfig(vcfg)
+				return true, nil
 			}); err != nil {
 			writeConfigFileError(w, r, err)
 			return

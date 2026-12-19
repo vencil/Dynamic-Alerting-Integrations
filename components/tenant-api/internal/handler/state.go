@@ -7,8 +7,43 @@ import (
 	"net/http"
 
 	"github.com/vencil/tenant-api/internal/errkind"
+	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/views"
 )
+
+// mutateGroups is mutateState on _groups.yaml, read as parseGroupsFile reads
+// it: change is handed the stored config and reports whether it changed it.
+// A changed config is written back (groups.MarshalConfig), an unchanged one
+// writes nothing; change's error aborts the write, as a transform's does.
+func (d *Deps) mutateGroups(ctx context.Context, author string, change func(*groups.GroupsConfig) (bool, error)) error {
+	return d.mutateState(ctx, statestore.KeyGroups, "groups", author,
+		configTransform(parseGroupsFile, groups.MarshalConfig, change))
+}
+
+// mutateViews is mutateGroups for _views.yaml (parseViewsFile,
+// views.MarshalConfig).
+func (d *Deps) mutateViews(ctx context.Context, author string, change func(*views.ViewsConfig) (bool, error)) error {
+	return d.mutateState(ctx, statestore.KeyViews, viewsEntity, author,
+		configTransform(parseViewsFile, views.MarshalConfig, change))
+}
+
+// configTransform is mutateState's transform for a record read as a config
+// (parse) and written back whole (marshal) when change reports a change;
+// nil, the "no change" answer, when it does not.
+func configTransform[T any](parse func([]byte) (T, error), marshal func(T) ([]byte, error), change func(T) (bool, error)) func([]byte) ([]byte, error) {
+	return func(current []byte) ([]byte, error) {
+		cfg, err := parse(current)
+		if err != nil {
+			return nil, err
+		}
+		changed, err := change(cfg)
+		if err != nil || !changed {
+			return nil, err
+		}
+		return marshal(cfg)
+	}
+}
 
 // mutateState writes one of tenant-api's own records (#2856). transform has
 // MutateConfigFile's shape and contract — it reads the current bytes (nil

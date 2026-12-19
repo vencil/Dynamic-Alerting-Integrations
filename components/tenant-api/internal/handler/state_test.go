@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -49,5 +50,41 @@ func TestWriteConfigFileError_StateStoreErrors(t *testing.T) {
 				t.Errorf("body names the backing ConfigMap: %s", w.Body.String())
 			}
 		})
+	}
+}
+
+// TestConfigTransform: the record is written back only when change reports
+// a change; change's error, and parse's, abort with nothing to write.
+func TestConfigTransform(t *testing.T) {
+	parse := func(b []byte) (map[string]string, error) {
+		if string(b) == "bad" {
+			return nil, errors.New("parse")
+		}
+		return map[string]string{"v": string(b)}, nil
+	}
+	marshal := func(m map[string]string) ([]byte, error) { return []byte(m["v"]), nil }
+	set := func(v string, changed bool, err error) func(map[string]string) (bool, error) {
+		return func(m map[string]string) (bool, error) { m["v"] = v; return changed, err }
+	}
+	refused := errors.New("refused")
+	cases := []struct {
+		name    string
+		current string
+		change  func(map[string]string) (bool, error)
+		next    string
+		err     error
+	}{
+		{"changed", "a", set("b", true, nil), "b", nil},
+		{"unchanged", "a", set("b", false, nil), "", nil},
+		{"refused", "a", set("b", true, refused), "", refused},
+	}
+	for _, c := range cases {
+		next, err := configTransform(parse, marshal, c.change)([]byte(c.current))
+		if string(next) != c.next || !errors.Is(err, c.err) || (c.err == nil) != (err == nil) {
+			t.Errorf("%s: (%q, %v), want (%q, %v)", c.name, next, err, c.next, c.err)
+		}
+	}
+	if next, err := configTransform(parse, marshal, set("b", true, nil))([]byte("bad")); next != nil || err == nil {
+		t.Errorf("parse failure: (%q, %v), want (nil, error)", next, err)
 	}
 }
