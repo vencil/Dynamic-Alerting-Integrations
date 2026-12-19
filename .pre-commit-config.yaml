@@ -1577,7 +1577,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_header_history.py --ci
         language: python
         pass_filenames: false
-        files: '^rule-packs/(rule-pack-[^/]*|threshold-registry|recipes/[^/]*)\.yaml$|^scripts/tools/lint/(check_rulepack_header_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
+        files: '^rule-packs/(rule-pack-[^/]*\.ya?ml|threshold-registry\.yaml|recipes/[^/]*\.yaml)$|^scripts/tools/lint/(check_rulepack_header_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
 
       - id: rulepack-3copy-drift
         name: "ADR-024: rules ConfigMap copies must match rule-packs/ source semantically (hard gate)"

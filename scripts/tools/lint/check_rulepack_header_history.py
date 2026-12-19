@@ -13,7 +13,7 @@ open tracking item stays.
 Scope: the leading comment block (every line up to the first line that is
 neither a comment nor blank) of
 
-  - rule-packs/rule-pack-*.yaml
+  - the rule packs (``_lib_consumer_read.RULE_PACKS``)
   - rule-packs/threshold-registry.yaml
   - rule-packs/recipes/*.yaml
 
@@ -45,6 +45,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from _lib_consumer_read import RULE_PACKS  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402
 from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
@@ -53,9 +54,10 @@ from check_codename_leak import PATTERNS as CODENAME_PATTERNS  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[3]
 LINT_NAME = "rulepack-header-history"
 
-#: The files whose header this lint reads, as globs under the repository root.
+#: The files beside the rule packs whose header this lint also reads, as
+#: globs under the repository root. The rule packs themselves are
+#: ``_lib_consumer_read.RULE_PACKS`` — the one declaration of their names.
 SCOPE_GLOBS = (
-    "rule-packs/rule-pack-*.yaml",
     "rule-packs/threshold-registry.yaml",
     "rule-packs/recipes/*.yaml",
 )
@@ -87,16 +89,15 @@ PATTERNS = list(CODENAME_PATTERNS) + HEADER_PATTERNS
 def scope_files(root: "Path | None" = None) -> list[Path]:
     """The files in scope under *root* (the repository by default), sorted."""
     root = REPO_ROOT if root is None else root
-    out: set[Path] = set()
+    out: set[Path] = set(RULE_PACKS.named_in(root / RULE_PACKS.directory))
     for pattern in SCOPE_GLOBS:
         out.update(p for p in root.glob(pattern) if p.is_file())
     return sorted(out)
 
 
 def in_exemption_scope(rel: str) -> bool:
-    """Whether this lint reads *rel*: the scope globs, nothing else."""
-    return any(Path(rel).match(g) and len(Path(rel).parts) == len(Path(g).parts)
-               for g in SCOPE_GLOBS)
+    """Whether this lint reads *rel*: ``scope_files``, nothing else."""
+    return (REPO_ROOT / rel) in scope_files()
 
 
 def header_lines(text: str) -> list[tuple[int, str]]:
@@ -142,7 +143,8 @@ def main() -> int:
 
     files = scope_files()
     if not files:
-        print(f"ERROR: no file matches {', '.join(SCOPE_GLOBS)}", file=sys.stderr)
+        print(f"ERROR: no file matches {RULE_PACKS.directory}/{RULE_PACKS.wanted}, "
+              f"{', '.join(SCOPE_GLOBS)}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
     findings = []
