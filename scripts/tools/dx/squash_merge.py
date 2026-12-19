@@ -273,7 +273,10 @@ def changed_paths(repo_root: Path, old: str, new: str) -> set:
     """Every path `git diff old new` touches. A rename or copy counts both its
     old and its new path: one side renaming a file the other side edits is
     the same file."""
-    fields = _git(repo_root, "diff", "--name-status", "-M", "-z", old, new).split("\0")
+    # -C --find-copies-harder: a copy of an unchanged file is reported as a
+    # copy too (plain -C only looks at files the diff modified).
+    fields = _git(repo_root, "diff", "--name-status", "-M", "-C", "--find-copies-harder",
+                  "-z", old, new).split("\0")
     out: set = set()
     i = 0
     while i < len(fields) and fields[i]:
@@ -313,36 +316,57 @@ def stale_overlap(repo_root: Path, base: str, head: str) -> Tuple[int, List[str]
     return behind, sorted(both)
 
 
-# Where `fetch_pr_and_base` leaves the two commits it checks.
-_BASE_REF = "refs/squash-merge/base"
-_HEAD_REF = "refs/squash-merge/head"
+def remote_for(repo_root: Path, repo: str) -> str:
+    """The local remote that fetches `repo` (owner/name), so the check reads
+    the repository `--repo` merges into, not whatever `origin` is (a fork).
+    None of them -> no verdict."""
+    want = repo.lower().strip("/")
+    for line in _git(repo_root, "remote", "-v").splitlines():
+        name, _, rest = line.partition("\t")
+        url, _, kind = rest.rpartition(" ")
+        if kind != "(fetch)":
+            continue
+        tail = url.strip().rstrip("/").lower()
+        tail = tail[:-4] if tail.endswith(".git") else tail
+        if tail.endswith("/" + want) or tail.endswith(":" + want):
+            return name
+    raise StaleCheckError(f"no git remote fetches {repo}; add one (git remote add …)")
 
 
-def fetch_pr_and_base(repo_root: Path, number: int, base_branch: str,
+def fetch_pr_and_base(repo_root: Path, repo: str, number: int, base_branch: str,
                       head_sha: str) -> str:
-    """Fetch the PR head and the current tip of its base branch from
-    `origin`; return the base tip. A shallow clone is deepened until the two
-    share a merge base (a few rounds), else the check has no verdict."""
-    _git(repo_root, "fetch", "--no-tags", "-q", "origin",
-         f"+refs/heads/{base_branch}:{_BASE_REF}", f"+refs/pull/{number}/head:{_HEAD_REF}")
-    if _git(repo_root, "rev-parse", _HEAD_REF).strip() != head_sha:
-        raise StaleCheckError("the PR head moved since it was read; run again")
-    for _ in range(5):
-        if _run_git(repo_root, "merge-base", _BASE_REF, _HEAD_REF).returncode == 0:
-            break
-        if _git(repo_root, "rev-parse", "--is-shallow-repository").strip() != "true":
-            break
-        _git(repo_root, "fetch", "--no-tags", "-q", "--deepen=500", "origin",
-             f"+refs/heads/{base_branch}:{_BASE_REF}", f"+refs/pull/{number}/head:{_HEAD_REF}")
-    return _git(repo_root, "rev-parse", _BASE_REF).strip()
+    """Fetch the PR head and the current tip of its base branch from the
+    remote of `repo`; return the base tip. A shallow clone is deepened until
+    the two share a merge base (a few rounds), else the check has no verdict.
+
+    The refs are this run's own (per process) and removed afterwards: two
+    runs in one clone or its worktrees do not overwrite each other's."""
+    remote = remote_for(repo_root, repo)
+    base_ref = f"refs/squash-merge/{os.getpid()}/base"
+    head_ref = f"refs/squash-merge/{os.getpid()}/head"
+    refspecs = (f"+refs/heads/{base_branch}:{base_ref}", f"+refs/pull/{number}/head:{head_ref}")
+    try:
+        _git(repo_root, "fetch", "--no-tags", "-q", remote, *refspecs)
+        if _git(repo_root, "rev-parse", head_ref).strip() != head_sha:
+            raise StaleCheckError("the PR head moved since it was read; run again")
+        for _ in range(5):
+            if _run_git(repo_root, "merge-base", base_ref, head_ref).returncode == 0:
+                break
+            if _git(repo_root, "rev-parse", "--is-shallow-repository").strip() != "true":
+                break
+            _git(repo_root, "fetch", "--no-tags", "-q", "--deepen=500", remote, *refspecs)
+        return _git(repo_root, "rev-parse", base_ref).strip()
+    finally:
+        for ref in (base_ref, head_ref):
+            _run_git(repo_root, "update-ref", "-d", ref)
 
 
-def stale_refusal(repo_root: Path, number: int, base_branch: str,
+def stale_refusal(repo_root: Path, repo: str, number: int, base_branch: str,
                   head_sha: str) -> Optional[str]:
     """Why the merge must wait for an updated, re-checked branch; None when
     it need not. Any failure to decide is a refusal."""
     try:
-        base = fetch_pr_and_base(repo_root, number, base_branch, head_sha)
+        base = fetch_pr_and_base(repo_root, repo, number, base_branch, head_sha)
         behind, both = stale_overlap(repo_root, base, head_sha)
     except (StaleCheckError, ValueError) as exc:
         return f"cannot tell whether the PR's checks are stale: {exc}"
@@ -403,8 +427,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for f in found:
             print(f"   {f}", file=sys.stderr)
         return EXIT_VIOLATION
+    base_branch = (pr.get("base") or {}).get("ref") or "main"
     if not args.merge:
-        why = stale_refusal(repo_root, args.pr, (pr.get("base") or {}).get("ref") or "main",
+        why = stale_refusal(repo_root, args.repo, args.pr, base_branch,
                             pr["head"]["sha"])
         if why:
             print(f"\n⚠️ --merge would refuse: {why}", file=sys.stderr)
@@ -417,10 +442,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
               f"mergeable_state={state} (needs one of {sorted(MERGEABLE_STATES)})",
               file=sys.stderr)
         return EXIT_VIOLATION
-    why = stale_refusal(repo_root, args.pr, (pr.get("base") or {}).get("ref") or "main",
+    why = stale_refusal(repo_root, args.repo, args.pr, base_branch,
                         pr["head"]["sha"])
     if why:
         print(f"❌ not merging: {why}", file=sys.stderr)
+        return EXIT_VIOLATION
+    # The verdict is for this head INTO this base. The merge request can pin
+    # the head but not the target, so read the PR once more: a PR retargeted
+    # (or pushed to) since it was read is not the one that was checked.
+    rc, stdout, stderr = _gh([f"repos/{args.repo}/pulls/{args.pr}"])
+    now = json.loads(stdout) if rc == 0 else {}
+    if ((now.get("base") or {}).get("ref") or "main") != base_branch \
+            or (now.get("head") or {}).get("sha") != pr["head"]["sha"]:
+        print("❌ not merging: the PR's head or target changed since it was checked "
+              f"({stderr.strip() or 'read it again'}); run again", file=sys.stderr)
         return EXIT_VIOLATION
     title, _, body = message.partition("\n\n")
     payload = json.dumps({"sha": pr["head"]["sha"], "merge_method": "squash",

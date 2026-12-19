@@ -371,6 +371,14 @@ class TestStaleOverlap:
         behind, both = sm.stale_overlap(repo.root, base, head)
         assert behind == 1 and both == ["README.md"]
 
+    def test_a_copy_on_one_side_overlaps_an_edit_of_its_source(self, repo):
+        text = "".join(f"line {i}\n" for i in range(40))
+        repo.commit_on("main", {"src.txt": text})
+        head = repo.commit_on("pr", {"copy.txt": text})
+        base = repo.commit_on("main", {"src.txt": text + "more\n"})
+        behind, both = sm.stale_overlap(repo.root, base, head)
+        assert behind == 1 and both == ["src.txt"]
+
     def test_no_merge_base_is_no_verdict(self, repo):
         repo.git("checkout", "-q", "--orphan", "other")
         repo.git("commit", "-q", "-m", "unrelated")
@@ -390,7 +398,7 @@ class TestFetchPrAndBase:
         for i in range(3):
             repo.commit_on("main", {f"m{i}.txt": "x\n"})
         base = repo.commit_on("main", {CHART: "version: 0.12.1\n"})
-        origin = tmp_path / "origin.git"
+        origin = tmp_path / "t" / "origin.git"
         repo.git("clone", "-q", "--bare", str(repo.root), str(origin))
         repo.git("--git-dir", str(origin), "update-ref", "refs/pull/7/head", head)
         work = tmp_path / "work"
@@ -399,19 +407,31 @@ class TestFetchPrAndBase:
 
     def test_fetches_deepens_and_finds_the_overlap(self, clone):
         work, base, head = clone
-        assert sm.fetch_pr_and_base(work, 7, "main", head) == base
+        assert sm.fetch_pr_and_base(work, "T/Origin", 7, "main", head) == base
         assert sm.stale_overlap(work, base, head) == (4, [CHART])
-        assert sm.stale_refusal(work, 7, "main", head) is not None
+        assert sm.stale_refusal(work, "t/origin", 7, "main", head) is not None
+        # the run's own refs are gone afterwards
+        assert subprocess.run(["git", "for-each-ref", "refs/squash-merge"], cwd=work,
+                              capture_output=True, text=True, encoding="utf-8",
+                              timeout=30, env=_GIT_ENV).stdout == ""
+
+    def test_reads_the_remote_of_repo_not_origin(self, clone, repo):
+        work, base, head = clone
+        repo.git("-C", str(work), "remote", "rename", "origin", "upstream")
+        repo.git("-C", str(work), "remote", "add", "origin", "https://example.invalid/fork/x")
+        assert sm.fetch_pr_and_base(work, "t/origin", 7, "main", head) == base
+        why = sm.stale_refusal(work, "other/repo", 7, "main", head)
+        assert why and "no git remote fetches other/repo" in why
 
     def test_a_head_that_moved_is_refused(self, clone):
         work, _, _ = clone
-        why = sm.stale_refusal(work, 7, "main", "0" * 40)
+        why = sm.stale_refusal(work, "t/origin", 7, "main", "0" * 40)
         assert why and "head moved" in why
 
     def test_an_inherited_git_dir_does_not_redirect_it(self, clone, monkeypatch, repo):
         work, base, head = clone
         monkeypatch.setenv("GIT_DIR", str(repo.root / ".git"))
-        assert sm.fetch_pr_and_base(work, 7, "main", head) == base
+        assert sm.fetch_pr_and_base(work, "t/origin", 7, "main", head) == base
 
 
 class TestStaleRefusal:
@@ -419,19 +439,19 @@ class TestStaleRefusal:
         def boom(*a):
             raise sm.StaleCheckError("fetch failed")
         monkeypatch.setattr(sm, "fetch_pr_and_base", boom)
-        why = sm.stale_refusal(ROOT, 7, "main", "f00d" * 10)
+        why = sm.stale_refusal(ROOT, "o/r", 7, "main", "f00d" * 10)
         assert why and "cannot tell" in why
 
     def test_names_the_shared_files(self, monkeypatch):
         monkeypatch.setattr(sm, "fetch_pr_and_base", lambda *a: "b" * 40)
         monkeypatch.setattr(sm, "stale_overlap", lambda *a: (3, [CHART]))
-        why = sm.stale_refusal(ROOT, 7, "main", "f00d" * 10)
+        why = sm.stale_refusal(ROOT, "o/r", 7, "main", "f00d" * 10)
         assert why and CHART in why and "3 commit(s) behind" in why
 
     def test_no_shared_file_is_no_refusal(self, monkeypatch):
         monkeypatch.setattr(sm, "fetch_pr_and_base", lambda *a: "b" * 40)
         monkeypatch.setattr(sm, "stale_overlap", lambda *a: (3, []))
-        assert sm.stale_refusal(ROOT, 7, "main", "f00d" * 10) is None
+        assert sm.stale_refusal(ROOT, "o/r", 7, "main", "f00d" * 10) is None
 
     def test_print_only_warns_but_does_not_fail(self, monkeypatch, capsys):
         gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
@@ -439,6 +459,23 @@ class TestStaleRefusal:
         monkeypatch.setattr(sm, "stale_refusal", lambda *a: "stale: " + CHART)
         assert sm.main(["7"]) == 0
         assert "--merge would refuse" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("change", [{"base": {"ref": "release"}},
+                                        {"head": {"sha": "beef" * 10}}],
+                             ids=["retargeted", "pushed"])
+    def test_a_pr_changed_after_the_check_is_not_merged(self, monkeypatch, change):
+        gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
+        reads = []
+        def gh_changing(args, stdin=None):
+            if args[0].endswith("/pulls/7"):
+                reads.append(1)
+                if len(reads) > 1:
+                    return 0, json.dumps({**_pr(), **change}), ""
+            return gh(args, stdin)
+        monkeypatch.setattr(sm, "_gh", gh_changing)
+        monkeypatch.setattr(sm, "stale_refusal", lambda *a: None)
+        assert sm.main(["7", "--merge"]) == 1
+        assert not any(a[0] == "-X" for a, _ in gh.calls)
 
     def test_main_does_not_merge_a_stale_pr(self, monkeypatch, capsys):
         gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
