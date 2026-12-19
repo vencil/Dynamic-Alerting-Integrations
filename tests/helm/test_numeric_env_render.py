@@ -2,17 +2,20 @@
 
 Helm decodes a whole number from a values file as float64, and `quote` prints
 a float64 of 1e6 or more in exponent form: `maxBodyBytes: 2097152` rendered as
-TA_MAX_BODY_BYTES="2.097152e+06". tenant-api's integer parse rejects that,
-warns and falls back to its default, so the configured value was silently
-ignored. Pins, for every numeric env key the chart writes:
+TA_MAX_BODY_BYTES="2.097152e+06". tenant-api's integer parse rejects that
+(it then warned and fell back to its default, so the configured value was
+silently ignored; it now refuses to start). Pins, for every numeric env key the
+chart writes:
 
   * a value >= 1e6 from a values FILE (the float64 path) and from `--set`
     (the int64 path) renders as a decimal integer string;
   * a fractional number, or one outside the int64 range (#2927), fails the
     render instead of reaching the binary;
-  * a string is passed through unchanged, so a malformed one still reaches the
-    binary's own warn-and-default path (never coerced to 0 by the chart —
-    for TA_WRITE_QUEUE_DEPTH, 0 means shed every queued write).
+  * a string is passed through unchanged, so a malformed one reaches the
+    binary, which refuses it (never coerced to 0 by the chart — for
+    TA_WRITE_QUEUE_DEPTH, 0 means shed every queued write);
+  * the default render passes none of them: the binary's defaults are the
+    only copy.
 
 Helm-gated like its siblings; CI installs helm via setup-helm.
 """
@@ -113,11 +116,9 @@ def test_string_value_is_passed_through(tmp_path: Path, path: str, env: str):
 
 
 @_needs_helm
-def test_default_render_keeps_its_values():
+def test_default_render_leaves_the_defaults_to_the_binary():
     res = _render()
     assert res.returncode == 0, res.stderr
     env = _env(res.stdout)
-    assert env["TA_MAX_BODY_BYTES"] == "1048576"
-    assert env["TA_MAX_BATCH_BODY_BYTES"] == "262144"
-    assert env["TA_MAX_TENANT_DOC_BYTES"] == "65536"
-    assert "TA_WRITE_QUEUE_DEPTH" not in env, "empty-string default must emit nothing"
+    for name in (*_NUMERIC_ENV.values(), "TA_READ_TIMEOUT", "TA_WRITE_TIMEOUT", "TA_IDLE_TIMEOUT"):
+        assert name not in env, f"{name}: the empty-string default must emit nothing"

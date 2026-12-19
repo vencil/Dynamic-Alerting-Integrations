@@ -58,7 +58,7 @@ Skipped checks (and why — see also docs/internal/testing-playbook.md):
 Excluded operations (known gaps + reopen conditions):
   - /api/v1/federation/tokens* + /api/v1/federation/accounts/backfill
     (4 ops): registered only when --federation-key is set
-    (cmd/server/routes.go `deps.Federation != nil`), and the token
+    (cmd/server/routes_table.go `withFederationTokens`), and the token
     store requires an in-cluster Kubernetes ConfigMap — not startable
     in this local fixture. Reopen when a file-backed federation record
     store (or a fake ConfigMap seam) exists; until then these ops are
@@ -651,7 +651,7 @@ def main() -> int:
             # /tenants/{id}/federation stay fuzzed.
             #
             # --exclude-path /api/v1/prs: the route registers only in PR
-            # write-mode (cmd/server/routes.go `deps.PRTracker != nil`), which
+            # write-mode (cmd/server/routes_table.go `withPRTracker`), which
             # needs a forge token — this fixture runs write-mode=direct, so
             # the op 404s and would (correctly) fail status_code_conformance.
             # Reopen if the fixture ever grows a stub forge backend.

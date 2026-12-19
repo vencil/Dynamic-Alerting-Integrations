@@ -55,7 +55,7 @@ type legacy4866Fixture struct {
 }
 
 // newLegacy4866Fixture mounts the member routes with the kinds
-// cmd/server/routes.go declares (TestEveryMemberRouteDeclaresIt pins them
+// cmd/server/routes_table.go declares (TestEveryPathParamIsDeclaredOnce pins them
 // there): PUT adds under TenantWrite, DELETE removes under TenantRead.
 func newLegacy4866Fixture(t *testing.T) legacy4866Fixture {
 	t.Helper()

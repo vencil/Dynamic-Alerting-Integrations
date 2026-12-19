@@ -14,7 +14,7 @@ import (
 
 // #2491: TA_WRITE_MODE and the RBAC path default to the MORE OPEN choice
 // (direct write; for RBAC, formerly open-read). Before the fix an empty value fell through
-// envOrDefault to that default, indistinguishable from choosing it.
+// to that default, indistinguishable from choosing it.
 
 func TestResolveNonEmptyEnvContract(t *testing.T) {
 	for _, tc := range []struct {
@@ -91,8 +91,8 @@ func TestFlagExplicit(t *testing.T) {
 }
 
 // TestServerRefusesEmptyValuesAtStartup runs the real main() in a child
-// process. Each case must exit non-zero BEFORE the server does anything, and
-// say why. A unit test on the helpers alone would not prove main() calls them.
+// process with an empty or unusable value. Each case must exit non-zero
+// BEFORE the server does anything, and say why. A unit test on the helpers alone would not prove main() calls them.
 func TestServerRefusesEmptyValuesAtStartup(t *testing.T) {
 	if os.Getenv("EMPTYENV_CRASHER") == "1" {
 		os.Args = append([]string{"tenant-api"}, strings.Fields(os.Getenv("EMPTYENV_ARGS"))...)
@@ -114,6 +114,14 @@ func TestServerRefusesEmptyValuesAtStartup(t *testing.T) {
 		// #2903: no generator socket, no start.
 		{name: "no generator socket", want: []string{"--generator-socket", "TA_GENERATOR_SOCKET", "#2903"}},
 		{name: "TA_GENERATOR_SOCKET blank", env: []string{"TA_GENERATOR_SOCKET=  "}, want: []string{"--generator-socket", "#2903"}},
+		// D8: a duration or int variable that cannot be used refuses the
+		// start instead of becoming the default; a flag is held to the
+		// same range.
+		{name: "TA_READ_TIMEOUT negative", env: []string{"TA_READ_TIMEOUT=-1s"}, want: []string{"TA_READ_TIMEOUT", "-1s", "negative"}},
+		{name: "TA_MAX_BODY_BYTES zero", env: []string{"TA_MAX_BODY_BYTES=0"}, want: []string{"TA_MAX_BODY_BYTES", "must be positive"}},
+		{name: "TA_WRITE_QUEUE_DEPTH not a number", env: []string{"TA_WRITE_QUEUE_DEPTH=five"}, want: []string{"TA_WRITE_QUEUE_DEPTH", "not an integer"}},
+		{name: "TENANT_API_GIT_TIMEOUT not a duration", env: []string{"TENANT_API_GIT_TIMEOUT=60"}, want: []string{"TENANT_API_GIT_TIMEOUT", "not a duration"}},
+		{name: "--idle-timeout negative", args: "--idle-timeout=-5s", want: []string{"-idle-timeout", "negative"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Bounded: if the check is gone, main() goes on to serve and
@@ -123,10 +131,14 @@ func TestServerRefusesEmptyValuesAtStartup(t *testing.T) {
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerRefusesEmptyValuesAtStartup$")
 			env := []string{"EMPTYENV_CRASHER=1", "EMPTYENV_ARGS=" + tc.args}
 			for _, kv := range os.Environ() {
-				// The child must see only the variable under test.
-				if !strings.HasPrefix(kv, "TA_") {
-					env = append(env, kv)
+				// The child must see only the variable under test: drop every
+				// TA_* (a stray one stops the start, env_check.go) and every
+				// setting the table reads (TENANT_API_GIT_TIMEOUT, GIT_COMMITTER_*).
+				name, _, _ := strings.Cut(kv, "=")
+				if _, isSetting := settingIndex[name]; isSetting || strings.HasPrefix(name, "TA_") {
+					continue
 				}
+				env = append(env, kv)
 			}
 			cmd.Env = append(env, tc.env...)
 			out, err := cmd.CombinedOutput()

@@ -81,7 +81,7 @@ func newRBACManager(t *testing.T, yaml string) *rbac.Manager {
 }
 
 // listTokensRoute is ListFederationTokens behind the query its route
-// declares (cmd/server routes.go): the handler reads QueryValues(r), which
+// declares (cmd/server routes_table.go): the handler reads QueryValues(r), which
 // only WithQuery fills.
 func listTokensRoute(d *handler.Deps) http.HandlerFunc {
 	return handler.WithQuery(ListTokensQuery, ListFederationTokens(d)).ServeHTTP

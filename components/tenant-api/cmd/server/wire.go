@@ -42,13 +42,18 @@ type prBackendFlags struct {
 	GitHubBase     string        // PR target branch
 	GitLabProject  string        // group/project or numeric ID
 	GitLabBranch   string        // MR target branch
+	GitHubToken    string        // TA_GITHUB_TOKEN
+	GitHubAPIURL   string        // TA_GITHUB_API_URL; empty = github.com
+	GitLabToken    string        // TA_GITLAB_TOKEN
+	GitLabAPIURL   string        // TA_GITLAB_API_URL; empty = gitlab.com
 	ReloadInterval time.Duration // tracker poll cadence
 }
 
 // errWriteModeUnknown carries the operator-facing reason a --write-mode /
 // TA_WRITE_MODE value was rejected. Split out from wirePRBackend so the
 // parse contract is testable without the process-exit the real call site
-// needs (#1559), the same split parseEnvBool/envBool uses in main.go.
+// needs (#1559), the same split parseEnvBool makes for the bool settings
+// (settings.go).
 var errWriteModeUnknown = errors.New("not one of the three write-back modes")
 
 // writeModeLegalValues is the set the --write-mode INPUT is checked against.
@@ -77,7 +82,7 @@ var writeModeLegalValues = []handler.WriteMode{
 //
 // Two deliberate calls about what counts as "outside the set":
 //
-//   - Surrounding whitespace is trimmed, matching parseEnvBool in main.go and
+//   - Surrounding whitespace is trimmed, matching parseEnvBool (settings.go) and
 //     for the same reason: env vars are routinely produced by YAML or Compose,
 //     where trailing whitespace is carrier noise rather than operator intent.
 //     Trimming cannot turn an unrecognized value into a legal one — " pr-guthub "
@@ -91,7 +96,7 @@ var writeModeLegalValues = []handler.WriteMode{
 //
 // An empty value is rejected too. It cannot mean "operator said nothing" at
 // this point: an unset TA_WRITE_MODE has already become "direct", and a
-// set-but-empty one was refused by envNonEmptyOrDefault before flags were
+// set-but-empty one was refused by the settings table (typeOpenString) before flags were
 // parsed (#2491). Empty here means someone passed --write-mode= explicitly.
 func parseWriteMode(raw string) (handler.WriteMode, error) {
 	wm := handler.WriteMode(strings.TrimSpace(raw))
@@ -103,14 +108,57 @@ func parseWriteMode(raw string) (handler.WriteMode, error) {
 	return "", errWriteModeUnknown
 }
 
+// forgeClient is what wirePRBackend does with a forge's client.
+type forgeClient interface {
+	platform.Client
+	SetBaseURL(url string)
+	ValidateToken() error
+	ListOpenPRs() ([]platform.PRInfo, error)
+}
+
+// forgeSpec is one PR-mode write-back forge: how its client is built from
+// prBackendFlags and what its startup lines and refusals name.
+type forgeSpec struct {
+	provider  string // "github" / "gitlab": the tracker's provider label and the log prefix
+	change    string // "PR" / "MR"
+	tokenEnv  string // the variable holding the token
+	targetArg string // the flag and variable naming the repository / project
+	targetKey string // the startup line's key for the target
+	branchKey string // the startup line's key for the branch
+	// settings picks the forge's token, target, branch and API URL out of f.
+	settings  func(f prBackendFlags) (token, target, branch, apiURL string)
+	newClient func(token, target, branch string) (forgeClient, error)
+}
+
+// forgeSpecs are the PR modes' forges. TestForgeSpecsCoverThePRModes holds
+// them to the PR modes of writeModeLegalValues.
+var forgeSpecs = map[handler.WriteMode]forgeSpec{
+	handler.WriteModePRGitHub: {
+		provider: "github", change: "PR", tokenEnv: "TA_GITHUB_TOKEN",
+		targetArg: "--github-repo (or TA_GITHUB_REPO)", targetKey: "repo", branchKey: "base",
+		settings: func(f prBackendFlags) (string, string, string, string) {
+			return f.GitHubToken, f.GitHubRepo, f.GitHubBase, f.GitHubAPIURL
+		},
+		newClient: func(token, target, branch string) (forgeClient, error) { return gh.NewClient(token, target, branch) },
+	},
+	handler.WriteModePRGitLab: {
+		provider: "gitlab", change: "MR", tokenEnv: "TA_GITLAB_TOKEN",
+		targetArg: "--gitlab-project (or TA_GITLAB_PROJECT)", targetKey: "project", branchKey: "target",
+		settings: func(f prBackendFlags) (string, string, string, string) {
+			return f.GitLabToken, f.GitLabProject, f.GitLabBranch, f.GitLabAPIURL
+		},
+		newClient: func(token, target, branch string) (forgeClient, error) { return gl.NewClient(token, target, branch) },
+	},
+}
+
 // wirePRBackend resolves the PR-mode variant, builds the
 // corresponding platform.Client + platform.Tracker, and returns the
 // WriteMode as parsed. Direct mode returns (nil, nil, WriteModeDirect).
 //
-// On an unrecognized write mode, or missing required env vars / flags, the
-// helper calls log.Fatalf — matching pre-PR-5 behavior. Token-validation
-// failures are logged at WARN (the deployment may have a deferred secret
-// rotation; PR ops will surface the auth failure when actually invoked).
+// On an unrecognized write mode, or missing required settings, the helper
+// calls log.Fatalf. Token-validation failures are logged at WARN (the
+// deployment may have a deferred secret rotation; PR ops will surface the
+// auth failure when actually invoked).
 func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler.WriteMode) {
 	wm, err := parseWriteMode(f.Mode)
 	if err != nil {
@@ -119,62 +167,37 @@ func wirePRBackend(f prBackendFlags) (platform.Client, platform.Tracker, handler
 			"indistinguishable from a deliberate --write-mode=direct, down to the startup log line (ADR-034).",
 			f.Mode, err)
 	}
-	switch wm {
-	case handler.WriteModePRGitHub:
-		ghToken := os.Getenv("TA_GITHUB_TOKEN")
-		if ghToken == "" {
-			log.Fatalf("FATAL: TA_GITHUB_TOKEN is required when write-mode=pr-github")
-		}
-		if f.GitHubRepo == "" {
-			log.Fatalf("FATAL: --github-repo (or TA_GITHUB_REPO) is required when write-mode=pr-github")
-		}
-		ghClient, err := gh.NewClient(ghToken, f.GitHubRepo, f.GitHubBase)
-		if err != nil {
-			log.Fatalf("FATAL: github client: %v", err)
-		}
-		if gheURL := os.Getenv("TA_GITHUB_API_URL"); gheURL != "" {
-			ghClient.SetBaseURL(gheURL)
-		}
-		if err := ghClient.ValidateToken(); err != nil {
-			slog.Warn("github token validation failed", "error", err, "note", "PR operations may fail")
-		}
-		slog.Info("github PR write-back mode enabled", "repo", f.GitHubRepo, "base", f.GitHubBase)
-		return ghClient, platform.NewPollingTracker(ghClient.ListOpenPRs, "github", f.ReloadInterval), wm
-
-	case handler.WriteModePRGitLab:
-		glToken := os.Getenv("TA_GITLAB_TOKEN")
-		if glToken == "" {
-			log.Fatalf("FATAL: TA_GITLAB_TOKEN is required when write-mode=%s", handler.WriteModePRGitLab)
-		}
-		if f.GitLabProject == "" {
-			log.Fatalf("FATAL: --gitlab-project (or TA_GITLAB_PROJECT) is required when write-mode=%s", handler.WriteModePRGitLab)
-		}
-		glClient, err := gl.NewClient(glToken, f.GitLabProject, f.GitLabBranch)
-		if err != nil {
-			log.Fatalf("FATAL: gitlab client: %v", err)
-		}
-		if glURL := os.Getenv("TA_GITLAB_API_URL"); glURL != "" {
-			glClient.SetBaseURL(glURL)
-		}
-		if err := glClient.ValidateToken(); err != nil {
-			slog.Warn("gitlab token validation failed", "error", err, "note", "MR operations may fail")
-		}
-		slog.Info("gitlab MR write-back mode enabled", "project", f.GitLabProject, "target", f.GitLabBranch)
-		return glClient, platform.NewPollingTracker(glClient.ListOpenPRs, "gitlab", f.ReloadInterval), wm
-
-	case handler.WriteModeDirect:
+	if wm == handler.WriteModeDirect {
 		slog.Info("direct write mode (commit-on-write)")
 		return nil, nil, handler.WriteModeDirect
-
-	default:
-		// Unreachable while writeModeLegalValues and these cases agree.
-		// It stops them silently disagreeing: a fifth mode added to the
-		// legal-value set but not given an arm here would otherwise land
-		// on direct commit-on-write — the exact ADR-034 shape #1559 is
-		// about, reintroduced one level up.
-		log.Fatalf("BUG: write-mode %q passed validation but has no wiring arm (ADR-034)", wm)
-		return nil, nil, handler.WriteModeDirect
 	}
+	spec, ok := forgeSpecs[wm]
+	if !ok {
+		// Unreachable while writeModeLegalValues and forgeSpecs agree. It
+		// stops them silently disagreeing: a PR mode added to the legal-value
+		// set but given no forge here would otherwise land on direct
+		// commit-on-write — the exact ADR-034 shape #1559 is about.
+		log.Fatalf("BUG: write-mode %q passed validation but has no wiring arm (ADR-034)", wm)
+	}
+	token, target, branch, apiURL := spec.settings(f)
+	if token == "" {
+		log.Fatalf("FATAL: %s is required when write-mode=%s", spec.tokenEnv, wm)
+	}
+	if target == "" {
+		log.Fatalf("FATAL: %s is required when write-mode=%s", spec.targetArg, wm)
+	}
+	client, err := spec.newClient(token, target, branch)
+	if err != nil {
+		log.Fatalf("FATAL: %s client: %v", spec.provider, err)
+	}
+	if apiURL != "" {
+		client.SetBaseURL(apiURL)
+	}
+	if err := client.ValidateToken(); err != nil {
+		slog.Warn(spec.provider+" token validation failed", "error", err, "note", spec.change+" operations may fail")
+	}
+	slog.Info(spec.provider+" "+spec.change+" write-back mode enabled", spec.targetKey, target, spec.branchKey, branch)
+	return client, platform.NewPollingTracker(client.ListOpenPRs, spec.provider, f.ReloadInterval), wm
 }
 
 // federationFlags are the CLI-flag values consumed by wireFederation.
@@ -209,12 +232,9 @@ func wireFederation(f federationFlags) (*token.Manager, *token.HighWater, string
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("federation: %w", err)
 	}
-	ns := f.Namespace
-	if ns == "" {
-		ns, err = inClusterNamespace()
-		if err != nil {
-			return nil, nil, "", fmt.Errorf("federation: resolve namespace: %w", err)
-		}
+	ns, err := namespaceOr(f.Namespace)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("federation: resolve namespace: %w", err)
 	}
 	store, err := token.NewConfigMapStore(client, ns, f.ConfigMapName)
 	if err != nil {
@@ -266,6 +286,15 @@ func wireFederationHistory(f federationHistoryFlags, namespace string, mgr *toke
 		"retention", f.Retention, "max_revoked", f.MaxRevoked, "max_expired", f.MaxExpired,
 		"write_timeout", history.WriteTimeoutFor(f.ServerWriteTimeout))
 	return rec
+}
+
+// namespaceOr is ns, or the pod's own namespace (inClusterNamespace) when ns
+// is empty.
+func namespaceOr(ns string) (string, error) {
+	if ns != "" {
+		return ns, nil
+	}
+	return inClusterNamespace()
 }
 
 // inClusterNamespace reads the pod's own namespace from the

@@ -12,7 +12,6 @@ package handler
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -56,6 +55,9 @@ func skipsRateLimit(cfg RateLimitConfig, r *http.Request) bool {
 	return cfg.SkipPaths[RoutingPath(r)]
 }
 
+// DefaultRequestsPerMinute is the per-caller rate limit when none is set.
+const DefaultRequestsPerMinute = 100
+
 // DefaultRateLimit returns a baseline configuration:
 //
 //   - 100 requests/minute per caller (matches the contract pinned
@@ -63,12 +65,12 @@ func skipsRateLimit(cfg RateLimitConfig, r *http.Request) bool {
 //     here for consistency)
 //   - skip the standard probe / metric paths
 //
-// Production deployments override `RequestsPerMinute` via the
-// `TA_RATE_LIMIT_PER_MIN` env var; a value of 0 disables the
-// limiter entirely (e.g. for single-tenant CI runs).
+// The server sets `RequestsPerMinute` from TA_RATE_LIMIT_PER_MIN /
+// --rate-limit-per-min; a value of 0 disables the limiter entirely (e.g.
+// for single-tenant CI runs).
 func DefaultRateLimit() RateLimitConfig {
 	return RateLimitConfig{
-		RequestsPerMinute: 100,
+		RequestsPerMinute: DefaultRequestsPerMinute,
 		SkipPaths: map[string]bool{
 			"/health":  true,
 			"/ready":   true,
@@ -370,34 +372,4 @@ func RateLimit(cfg RateLimitConfig, stopCh <-chan struct{}) (func(http.Handler) 
 		})
 	}
 	return mw, limiter
-}
-
-// RateLimitConfigFromEnv reads `TA_RATE_LIMIT_PER_MIN` and
-// returns (config, malformed). When `malformed` is true, the
-// returned config is the default fallback and the caller SHOULD
-// emit a startup warning so operators don't ship typo'd env vars
-// silently. Logging is left to the caller (typically
-// `cmd/server/main.go` startup banner) so this function stays
-// pure for unit tests.
-//
-// Recognised values:
-//   - empty / absent → 100 (default), malformed=false
-//   - "0" → 0 (limiter disabled), malformed=false
-//   - any positive integer → that integer, malformed=false
-//   - any other value → 100 (default), **malformed=true**
-func RateLimitConfigFromEnv(envValue string) (cfg RateLimitConfig, malformed bool) {
-	cfg = DefaultRateLimit()
-	v := strings.TrimSpace(envValue)
-	if v == "" {
-		return cfg, false
-	}
-	// #795 F4: strict full-string parse. fmt.Sscanf("%d") accepted numeric
-	// prefixes (e.g. "100rpm" → 100), silently shipping a typo'd cap; strconv.Atoi
-	// rejects any non-integer so malformed input takes the warn+default path.
-	n, err := strconv.Atoi(v)
-	if err != nil || n < 0 {
-		return cfg, true
-	}
-	cfg.RequestsPerMinute = n
-	return cfg, false
 }

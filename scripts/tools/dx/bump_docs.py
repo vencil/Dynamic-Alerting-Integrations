@@ -512,6 +512,34 @@ def _build_tenant_api_rules():
         "require_match": True,
     })
 
+    # The OpenAPI document's `info.version`: the `@version` annotation swag
+    # reads in cmd/server/main.go, and the two documents it writes from it.
+    # The generated pair gets its own rules so that a bump leaves the
+    # committed documents equal to what `make api-docs` would write (CI's
+    # api-docs drift check) without a swag run in between; all three carry
+    # the same string, so they cannot fight each other.
+    rules.append({
+        "file": "components/tenant-api/cmd/server/main.go",
+        "desc": "tenant-api swag @version annotation (OpenAPI info.version)",
+        "pattern": r"^// @version\s+v" + _SEMVER + r"$",
+        "replacement": lambda v: f"// @version        v{v}",
+        "require_match": True,
+    })
+    rules.append({
+        "file": "components/tenant-api/docs/swagger.json",
+        "desc": "tenant-api swagger.json info.version",
+        "pattern": r'^        "version": "v' + _SEMVER + '"$',
+        "replacement": lambda v: f'        "version": "v{v}"',
+        "require_match": True,
+    })
+    rules.append({
+        "file": "components/tenant-api/docs/swagger.yaml",
+        "desc": "tenant-api swagger.yaml info.version",
+        "pattern": r"^  version: v" + _SEMVER + r"$",
+        "replacement": lambda v: f"  version: v{v}",
+        "require_match": True,
+    })
+
     return rules
 
 

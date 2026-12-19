@@ -56,7 +56,6 @@
         "components/tenant-api/cmd/server/git_drivers_startup_test.go",
         "components/tenant-api/cmd/server/http_exits_test.go",
         "components/tenant-api/cmd/server/identity_config_startup_test.go",
-        "components/tenant-api/cmd/server/known_env.go",
         "components/tenant-api/cmd/server/listener.go",
         "components/tenant-api/cmd/server/listener_test.go",
         "components/tenant-api/cmd/server/logproj_cmd.go",

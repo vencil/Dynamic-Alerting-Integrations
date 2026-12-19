@@ -125,6 +125,11 @@ portal:
 
 tenantApi:
   listenAddr: ":8080"
+  # How often tenant-api re-reads its config files and state (--reload-interval,
+  # a positive Go duration). Unlike the settings below, this one keeps a value:
+  # it is the container's only arg, and a container with no args runs the
+  # image's CMD, whose --addr and --config-dir flags override TA_ADDR and
+  # TA_CONFIG_DIR (deployment.yaml).
   reloadInterval: "30s"
   # Git committer identity for commit-on-write audit trail.
   # Author comes from X-Forwarded-Email (oauth2-proxy).
@@ -161,24 +166,26 @@ tenantApi:
   # Read as TA_WRITE_QUEUE_DEPTH (integer). Only the empty-string default skips it.
   writeQueueDepth: ""
 
-  # HTTP server tuning (issue #144). Defaults match the binary's
-  # hardcoded values pre-#144 so a default Helm upgrade is a no-op;
-  # override only when an environment needs different headroom.
-  # All four keys read by tenant-api as TA_* env vars (binary parses
-  # malformed values back to the default and logs WARN at startup).
+  # HTTP server tuning (issue #144). Every key here is empty by default:
+  # an empty key is not passed, and tenant-api uses its own default (the
+  # defaults are written once, in the binary; components/tenant-api/README.md
+  # lists them). Set one only when an environment needs different headroom.
+  # Read by tenant-api as TA_* env vars; a value it cannot use (malformed,
+  # negative, zero where zero is not allowed) stops it at startup.
   server:
     timeouts:
-      # Long-tail writes (PR-mode batch with N tenants × per-tenant
-      # commit latency) brushed up against 30s pre-PR-11; raise if
-      # your deployment commits large batches.
-      read: "15s"
-      write: "30s"
-      idle: "60s"
+      # Go durations (TA_READ_TIMEOUT / TA_WRITE_TIMEOUT / TA_IDLE_TIMEOUT).
+      # Long-tail writes (PR-mode batch with N tenants × per-tenant commit
+      # latency) can reach the write timeout; raise it if your deployment
+      # commits large batches.
+      read: ""
+      write: ""
+      idle: ""
     # Request body size cap. 1 MiB fits even the largest realistic
     # tenant YAML (deeply-nested rule pack) with order-of-magnitude
     # headroom. Raise only for atypical payloads — a higher cap
-    # widens the OOM blast radius of a single POST.
-    maxBodyBytes: 1048576
+    # widens the OOM blast radius of a single POST. (TA_MAX_BODY_BYTES)
+    maxBodyBytes: ""
     # #1722: the BATCH endpoints get a tighter, SEPARATE budget. Their body is
     # not merely held in memory — WritePRBatch takes the single-writer token
     # first and validates every operation twice inside it, and the group-batch
@@ -186,7 +193,8 @@ tenantApi:
     # every OTHER tenant's write, not just its own sender.
     # Sizing evidence is asserted by TestRealisticBulkBatchFitsTheBudget rather
     # than quoted here; no figure in this file is a source of truth.
-    maxBatchBodyBytes: 262144
+    # (TA_MAX_BATCH_BODY_BYTES)
+    maxBatchBodyBytes: ""
     # #1722: pre-parse ceiling on ONE tenant document. yaml.v3 cost grows faster
     # than size in the number of keys in a single mapping, and this parse happens
     # while the write lock is held — so the cap bounds cross-tenant write latency
@@ -195,8 +203,8 @@ tenantApi:
     # ⚠️ It measures the document the write path PARSES: on the merged (batch /
     # patch) paths that is the whole merged FILE, so a tenant sharing a very
     # large flat conf.d file can be refused for a small patch — raise this or
-    # split the file.
-    maxTenantDocBytes: 65536
+    # split the file. (TA_MAX_TENANT_DOC_BYTES)
+    maxTenantDocBytes: ""
 
 # conf.d volume: holds tenant YAML files and the git repository.
 # For production, set type=pvc and provide a storageClass.

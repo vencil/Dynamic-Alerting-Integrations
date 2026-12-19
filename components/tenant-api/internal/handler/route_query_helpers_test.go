@@ -3,7 +3,7 @@ package handler
 import "net/http"
 
 // The handlers that read QueryValues(r), each behind the query its route
-// declares (cmd/server routes.go): QueryValues(r) holds only what WithQuery
+// declares (cmd/server routes_table.go): QueryValues(r) holds only what WithQuery
 // judged, so a handler called bare would panic reading a parameter.
 
 func searchRoute(d *Deps) http.HandlerFunc {

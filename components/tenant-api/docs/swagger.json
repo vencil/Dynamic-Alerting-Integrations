@@ -7,7 +7,7 @@
         "license": {
             "name": "See repository LICENSE"
         },
-        "version": "v2.8.0"
+        "version": "v2.9.25"
     },
     "paths": {
         "/api/v1/audit/tenants/{id}/access-report": {

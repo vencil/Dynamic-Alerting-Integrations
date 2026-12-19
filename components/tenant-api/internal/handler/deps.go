@@ -191,8 +191,7 @@ type Deps struct {
 	// BatchBodyLimit(), recipe preview under recipepreview.MaxRequestBytes.
 	// forbidigo keeps any other read of r.Body out of internal/handler
 	// (.golangci.yml, #2778). Wired from `TA_MAX_BODY_BYTES`
-	// (default 1 MiB; see DefaultMaxBodyBytes / MaxBodyBytesFromEnv
-	// in middleware.go). Read via d.MaxBody() so a zero value (e.g.
+	// (default DefaultMaxBodyBytes in middleware.go). Read via d.MaxBody() so a zero value (e.g.
 	// in tests that construct Deps literally) falls back to the
 	// default instead of rejecting every write.
 	MaxBodyBytes int64

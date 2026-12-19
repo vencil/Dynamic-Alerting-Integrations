@@ -152,17 +152,24 @@ spec:
             capabilities:
               drop: ["ALL"]
           # ADR-036 §12: every setting tenant-api reads from a TA_* variable
-          # (envOrDefault / envBool / envNonEmptyOrDefault in cmd/server) is
+          # (the settings table, cmd/server/settings.go) is
           # passed in `env:` below, never as an arg, so a subcommand run in
           # this container with `kubectl exec ... tenant-api state show|restore`
           # or `config check` reads the same settings as the server. Only flags
           # with no TA_* counterpart stay args.
-          # tests/helm/test_tenant_api_settings_are_env.py derives the TA_*
-          # flag list from the Go source and fails on any such flag here.
+          # tests/helm/test_tenant_api_settings_are_env.py reads the TA_*
+          # flag list from that table and fails on any such flag here.
           # A TA_* variable this image does not read stops it (exit 2, the
           # name printed: cmd/server/env_check.go), as an unknown flag does —
           # so a chart newer than its image fails loudly instead of having a
           # setting ignored. An image older than that check still ignores it.
+          # args must never be empty: a container without args runs the
+          # image's CMD (--addr=:8080 --config-dir=/conf.d), and those flags
+          # override TA_ADDR and TA_CONFIG_DIR, so the server would read
+          # another directory than the generator judges (#4996).
+          {{- if not .Values.tenantApi.reloadInterval }}
+          {{- fail "tenantApi.reloadInterval must not be empty: it is the container's only arg, and without one the image's CMD overrides TA_ADDR and TA_CONFIG_DIR" }}
+          {{- end }}
           args:
             - --reload-interval={{ .Values.tenantApi.reloadInterval }}
           env:
@@ -217,16 +224,16 @@ spec:
             # to the pod's own namespace, which silently disagrees with the
             # ConfigMap the chart just created whenever the two differ (#1313).
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_NAMESPACE" (include "tenant-api.federationStoreNamespace" .) "federation.store.namespace (tenant-api.federationStoreNamespace)") | nindent 12 }}
-            {{- /* As a flag, a malformed TTL stopped the start; tenant-api
-                 reads TA_FEDERATION_TOKEN_TTL leniently (warn + the 4h
-                 default), so the render refuses one Go cannot parse. */}}
+            {{- /* tenant-api refuses to start on a TA_FEDERATION_TOKEN_TTL
+                 Go cannot parse; the render refuses it first, so the
+                 mistake surfaces at install rather than as a crash loop. */}}
             {{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$" (toString .Values.federation.tokenTTL)) }}
             {{- fail (printf "federation.tokenTTL %q is not a Go duration (e.g. 4h, 90m)" (toString .Values.federation.tokenTTL)) }}
             {{- end }}
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_TOKEN_TTL" .Values.federation.tokenTTL "federation.tokenTTL") | nindent 12 }}
             {{- /* #4828: the token history, in the store's namespace (the
-                 binary uses TA_FEDERATION_NAMESPACE for both). Read leniently
-                 by the binary, so the render refuses a malformed retention. */}}
+                 binary uses TA_FEDERATION_NAMESPACE for both). Like the TTL,
+                 the render refuses a retention the binary would refuse. */}}
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_HISTORY_STORE" .Values.federation.history.configMapName "federation.history.configMapName") | nindent 12 }}
             {{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$" (toString .Values.federation.history.retention)) }}
             {{- fail (printf "federation.history.retention %q is not a Go duration (e.g. 168h)" (toString .Values.federation.history.retention)) }}
@@ -302,10 +309,9 @@ spec:
             - name: TA_WRITE_QUEUE_DEPTH
               value: {{ include "tenant-api.intEnv" (list "tenantApi.writeQueueDepth" .Values.tenantApi.writeQueueDepth) }}
             {{- end }}
-            # Server tuning (issue #144). The binary has working
-            # defaults built in; emit env vars only when the chart
-            # has them so a default deploy doesn't churn the env
-            # block on every helm upgrade.
+            # Server tuning (issue #144). The binary's defaults are the
+            # only copy: an empty value (the chart's default) emits
+            # nothing, so tenant-api uses its own.
             {{- with .Values.tenantApi.server }}
             {{- with .timeouts }}
             {{- if .read }}

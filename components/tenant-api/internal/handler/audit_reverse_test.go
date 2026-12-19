@@ -300,9 +300,10 @@ func TestAuditReverse_DevBypassRuntimeStatus(t *testing.T) {
 }
 
 // auditRoute is the /audit route chain after the platform read gate, as
-// routes.go registers it: AuditBar, then AcceptPathID, then h — the route's
-// endpoint, already wrapped in WithQuery (accessReportRoute,
-// dryRunAccessReportRoute) so it holds the route's body declaration.
+// cmd/server/routes_table.go registers it (gateAudit, GateFirst): AuditBar,
+// then AcceptPathID, then h — the route's endpoint, already wrapped in
+// WithQuery (accessReportRoute, dryRunAccessReportRoute) so it holds the
+// route's body declaration.
 func auditRoute(d *Deps, h http.HandlerFunc) http.HandlerFunc {
 	return AuditBar(d.RBAC)(AcceptPathID(TenantRead)(h)).ServeHTTP
 }

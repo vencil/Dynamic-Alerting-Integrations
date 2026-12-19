@@ -27,13 +27,13 @@ import (
 	"time"
 )
 
-// defaultGitTimeout bounds a single git CLI invocation. Every write holds the
+// DefaultGitTimeout bounds a single git CLI invocation. Every write holds the
 // writer mutex (w.mu) for the whole operation, so a hung git child (most
 // dangerously `git push` against a degraded on-prem forge / network microcut)
 // would otherwise hold the mutex indefinitely and freeze EVERY tenant's writes,
 // not just one. A per-command deadline makes a stuck git fail loudly and release
-// the lock. Override via TENANT_API_GIT_TIMEOUT (a Go duration, e.g. "90s").
-const defaultGitTimeout = 60 * time.Second
+// the lock. The server's TENANT_API_GIT_TIMEOUT sets another (SetGitTimeout).
+const DefaultGitTimeout = 60 * time.Second
 
 // defaultGitKillGrace is cmd.WaitDelay: the grace the runtime allows for I/O
 // cleanup AFTER the deadline kills the git child, before it force-closes the
@@ -46,59 +46,32 @@ const defaultGitTimeout = 60 * time.Second
 // WaitDelay guarantees Wait returns shortly after the deadline regardless.
 const defaultGitKillGrace = 5 * time.Second
 
-// defaultGitFetchTimeout bounds the in-lock base fetch (TRK-318) that anchors
+// DefaultGitFetchTimeout bounds the in-lock base fetch (TRK-318) that anchors
 // each PR write on the freshest origin/<base> before branching. It is SEPARATE
-// from (and far more aggressive than) defaultGitTimeout: the fetch runs inside
+// from (and far more aggressive than) DefaultGitTimeout: the fetch runs inside
 // the global writer mutex, so a degraded forge must surface as a fast 503 and
 // release the lock in seconds — not hold every tenant's writes for the full 60s
-// regular git timeout. Override via TA_GIT_FETCH_TIMEOUT (a Go duration).
-const defaultGitFetchTimeout = 5 * time.Second
-
-// gitTimeoutFromEnv reads TENANT_API_GIT_TIMEOUT as a Go duration, falling back
-// to defaultGitTimeout when unset, unparseable, or non-positive.
-func gitTimeoutFromEnv() time.Duration {
-	v := os.Getenv("TENANT_API_GIT_TIMEOUT")
-	if v == "" {
-		return defaultGitTimeout
-	}
-	d, err := time.ParseDuration(v)
-	if err != nil || d <= 0 {
-		slog.Warn("gitops: invalid TENANT_API_GIT_TIMEOUT — using default",
-			"value", v, "default", defaultGitTimeout, "error", err)
-		return defaultGitTimeout
-	}
-	return d
-}
-
-// fetchTimeoutFromEnv reads TA_GIT_FETCH_TIMEOUT as a Go duration, falling back
-// to defaultGitFetchTimeout when unset, unparseable, or non-positive. Kept
-// DELIBERATELY independent of TENANT_API_GIT_TIMEOUT (TRK-318 / ADR-023 §寫入前抓最新): the
-// in-lock fetch needs an aggressive, separately-tuned deadline so a degraded
-// forge fast-fails to 503 instead of pinning the global write lock for the much
-// longer regular git timeout. The clamp keeps a fat-fingered "0"/"-5s" from
-// disabling the fail-loud safety net (which would re-admit the stale-base hazard).
-func fetchTimeoutFromEnv() time.Duration {
-	v := os.Getenv("TA_GIT_FETCH_TIMEOUT")
-	if v == "" {
-		return defaultGitFetchTimeout
-	}
-	d, err := time.ParseDuration(v)
-	if err != nil || d <= 0 {
-		slog.Warn("gitops: invalid TA_GIT_FETCH_TIMEOUT — using default",
-			"value", v, "default", defaultGitFetchTimeout, "error", err)
-		return defaultGitFetchTimeout
-	}
-	return d
-}
+// regular git timeout. The server's TA_GIT_FETCH_TIMEOUT sets another
+// (SetFetchTimeout).
+const DefaultGitFetchTimeout = 5 * time.Second
 
 // SetGitTimeout overrides, for this Writer only, the per-command git
-// deadline NewWriter read from TENANT_API_GIT_TIMEOUT; a non-positive d is
-// ignored. Set it before the Writer serves. Tests outside this package use
-// it to make a git command time out (#3173) without changing the
-// process-wide environment.
+// deadline (DefaultGitTimeout); a non-positive d is ignored, so the
+// lock-release safety net cannot be switched off. Set it before the Writer
+// serves.
 func (w *Writer) SetGitTimeout(d time.Duration) {
 	if d > 0 {
 		w.gitTimeout = d
+	}
+}
+
+// SetFetchTimeout overrides, for this Writer only, the in-lock base fetch
+// deadline (DefaultGitFetchTimeout); a non-positive d is ignored. It is
+// independent of SetGitTimeout (ADR-023 §寫入前抓最新). Set it before the
+// Writer serves.
+func (w *Writer) SetFetchTimeout(d time.Duration) {
+	if d > 0 {
+		w.fetchTimeout = d
 	}
 }
 

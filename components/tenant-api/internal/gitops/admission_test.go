@@ -9,30 +9,27 @@ import (
 	"time"
 )
 
-// TestWriteQueueDepthFromEnv covers TA_WRITE_QUEUE_DEPTH parsing + the fallback
-// for unset/garbage/negative (0 is a valid aggressive setting and is honoured).
-func TestWriteQueueDepthFromEnv(t *testing.T) {
-	cases := []struct {
-		name string
-		env  string
-		want int32
+// TestSetWriteQueueDepth: 0 (no queue) and the ceiling are taken; a depth
+// outside [0, MaxWriteQueueDepth] leaves the admission bound as it was (no
+// int32 overflow).
+func TestSetWriteQueueDepth(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		depth int
+		want  int32
 	}{
-		{"unset → default", "", defaultWriteQueueDepth},
-		{"valid", "12", 12},
-		{"zero is honoured", "0", 0},
-		{"at cap is honoured", "10000", maxWriteQueueDepth},
-		{"negative → default", "-3", defaultWriteQueueDepth},
-		{"garbage → default", "abc", defaultWriteQueueDepth},
-		{"over cap → default (no int32 overflow)", "100000", defaultWriteQueueDepth},
-		{"huge value past int32 → default (no overflow)", "3000000000", defaultWriteQueueDepth},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("TA_WRITE_QUEUE_DEPTH", tc.env)
-			if got := writeQueueDepthFromEnv(); got != tc.want {
-				t.Errorf("writeQueueDepthFromEnv() = %d, want %d", got, tc.want)
-			}
-		})
+		{0, 1},
+		{12, 13},
+		{MaxWriteQueueDepth, 1 + MaxWriteQueueDepth},
+		{-3, 1 + DefaultWriteQueueDepth},
+		{MaxWriteQueueDepth + 1, 1 + DefaultWriteQueueDepth},
+		{3_000_000_000, 1 + DefaultWriteQueueDepth},
+	} {
+		w := NewWriter(t.TempDir(), "")
+		w.SetWriteQueueDepth(tc.depth)
+		if w.maxWriteAdmit != tc.want {
+			t.Errorf("SetWriteQueueDepth(%d): maxWriteAdmit = %d, want %d", tc.depth, w.maxWriteAdmit, tc.want)
+		}
 	}
 }
 

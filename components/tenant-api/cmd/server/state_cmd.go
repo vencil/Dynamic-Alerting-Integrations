@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -92,21 +90,16 @@ func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, stateCmdUsage)
 		return 2
 	}
-	fs := flag.NewFlagSet("tenant-api state restore", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprintln(stderr, stateCmdUsage) }
+	fs := newSubcommandFlags("tenant-api state restore", stateCmdUsage, stderr)
 	from := fs.String("from", "", "Backup to restore: a ConfigMap YAML/JSON file, a state directory, or - for stdin")
 	keys := fs.String("keys", "", "Comma-separated record keys to replace whole from the backup")
 	dryRun := fs.Bool("dry-run", false, "Print what would change; write nothing")
 	author := fs.String("author", "state-restore", "Name recorded in each write's audit event")
 	noBackup := fs.Bool("no-backup", false, "Merge without a backup: the current registry, live logs tokens and the high-water mark")
 	margin := fs.Int64("account-id-margin", -1, "Ids to add to the backup's next_account_id (default: twice the tenants in --config-dir, at least 10000)")
-	sf := registerStateFlags(fs)
-	ff := registerFederationStoreFlags(fs)
-	if err := fs.Parse(args[1:]); err != nil {
-		return 2
-	}
-	if !checkTAEnv(os.Environ(), stderr) {
+	sf := registerStateFlags(fs, processEnv)
+	ff := registerFederationStoreFlags(fs, processEnv)
+	if !parseSubcommandFlags(fs, args[1:], stderr) {
 		return 2
 	}
 	if (*from == "") == !*noBackup || fs.NArg() > 0 {
@@ -251,9 +244,6 @@ func toTokenAllocations(recs []token.Record) []account.TokenAllocation {
 	return out
 }
 
-// stateSubcommand reports whether argv asks for `tenant-api state ...`.
-func stateSubcommand(argv []string) bool { return len(argv) > 1 && argv[1] == "state" }
-
 // stateShowSchema names the JSON document `tenant-api state show` prints.
 const stateShowSchema = "tenant-api.state-show/v1"
 
@@ -346,15 +336,10 @@ func showRecords(snap map[string][]byte) []shownRecord {
 
 // runStateShow runs `tenant-api state show [--from FILE|DIR|-]`.
 func runStateShow(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("tenant-api state show", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprintln(stderr, stateCmdUsage) }
+	fs := newSubcommandFlags("tenant-api state show", stateCmdUsage, stderr)
 	from := fs.String("from", "", "Backup to read instead of the store: a ConfigMap YAML/JSON file, a state directory, or - for stdin")
-	sf := registerStateFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if !checkTAEnv(os.Environ(), stderr) {
+	sf := registerStateFlags(fs, processEnv)
+	if !parseSubcommandFlags(fs, args, stderr) {
 		return 2
 	}
 	if fs.NArg() > 0 {

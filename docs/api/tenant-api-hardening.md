@@ -528,7 +528,7 @@ ALL violations 全列出（不是 first-only），跟新 tenant-scoped check 的
 
 ### 5.2 Server-level timeout / body-size config — moved to Helm (v2.9.0, #144)
 
-`http.Server{ReadTimeout, WriteTimeout, IdleTimeout}` 與 per-handler body cap 已從 hardcoded 改為 `TA_READ_TIMEOUT` / `TA_WRITE_TIMEOUT` / `TA_IDLE_TIMEOUT` / `TA_MAX_BODY_BYTES` env-driven，並透過 `helm/tenant-api` `tenantApi.server.{timeouts.{read,write,idle},maxBodyBytes}` values 暴露。預設值對齊 v2.8.0 原 hardcoded 值（15s / 30s / 60s / 1 MiB），default upgrade 為 no-op；env malformed → `slog.Warn` + fallback。
+`http.Server{ReadTimeout, WriteTimeout, IdleTimeout}` 與 per-handler body cap 已從 hardcoded 改為 `TA_READ_TIMEOUT` / `TA_WRITE_TIMEOUT` / `TA_IDLE_TIMEOUT` / `TA_MAX_BODY_BYTES` env-driven，並透過 `helm/tenant-api` `tenantApi.server.{timeouts.{read,write,idle},maxBodyBytes}` values 暴露。預設值對齊 v2.8.0 原 hardcoded 值（15s / 30s / 60s / 1 MiB）。chart 的這幾個 value 預設為空、不傳 env，由 binary 套用同樣的預設：生效的數值不變，但 pod template 改變，從舊 chart 升級會重建 pod 一次（`Recreate` 策略下有一段停機）；值不能用（解析不了、負值、超出範圍）時拒絕啟動，不退回預設（#4967）。
 
 ### 5.3 ~~SSE client liveness~~（已隨 SSE 事件流移除，#4967）
 
@@ -536,7 +536,7 @@ ALL violations 全列出（不是 first-only），跟新 tenant-scoped check 的
 
 ### 5.4 Git CLI per-command timeout（#630）
 
-GitOps 寫入（`Put` / `PutPR` / `WritePRBatch`）全程持一把 process 級寫入鎖 `sync.Mutex`，期間呼叫的 git CLI 子程序原本無逾時 —— 卡住的 `git push`（degraded on-prem forge / 網路瞬斷）會無限期持鎖、凍結**所有**租戶寫入直到 pod 重啟。現每個 git 呼叫都有 per-command deadline（`exec.CommandContext` + `WaitDelay`，後者確保即使 `git-remote-https`/`ssh` helper grandchild 仍持 stdout pipe 也能釋鎖），逾時即 SIGKILL、回 loud `timed out — write lock released` 並釋鎖。預設 60s，由 `TENANT_API_GIT_TIMEOUT`（Go duration，如 `90s`）覆寫、`helm/tenant-api` `tenantApi.gitTimeout` value 暴露；非法 / 0 / 負值 fallback 回預設。
+GitOps 寫入（`Put` / `PutPR` / `WritePRBatch`）全程持一把 process 級寫入鎖 `sync.Mutex`，期間呼叫的 git CLI 子程序原本無逾時 —— 卡住的 `git push`（degraded on-prem forge / 網路瞬斷）會無限期持鎖、凍結**所有**租戶寫入直到 pod 重啟。現每個 git 呼叫都有 per-command deadline（`exec.CommandContext` + `WaitDelay`，後者確保即使 `git-remote-https`/`ssh` helper grandchild 仍持 stdout pipe 也能釋鎖），逾時即 SIGKILL、回 loud `timed out — write lock released` 並釋鎖。預設 60s，由 `TENANT_API_GIT_TIMEOUT`（Go duration，如 `90s`）覆寫、`helm/tenant-api` `tenantApi.gitTimeout` value 暴露；未設定或空白採用預設，解析不了、0 或負值則拒絕啟動（#4967）。
 
 **逾時之後寫進去了沒有（[#3173](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3173)）**：git 指令自己的逾時是獨立錯誤，不再與請求取消混在一起。請求取消或撞到請求期限時，writer 只在檢查點停下、從不殺 git，所以一定沒寫入。git 逾時則由 writer 判斷：`add`、`write-tree`、`commit-tree`、租戶檔與 HEAD 的比對（§3.10）都不動分支，逾時就是沒寫；只有推進分支的 `update-ref` 可能在被殺之前已經寫下，writer 會重讀分支——HEAD 讀不到時直接讀 `refs/heads/<分支>`——再與寫入前記下的 commit 比對。直寫（單租戶與 batch）因此有三種結果：
 

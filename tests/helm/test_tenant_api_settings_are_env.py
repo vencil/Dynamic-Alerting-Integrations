@@ -9,15 +9,14 @@ restore` would merge the AccountID registry without the federation store's
 live tokens and high-water mark. So every flag tenant-api registers with a
 TA_* default must reach the container as that variable.
 
-The flag → variable list is derived from the Go source
-(`_render_baseline.tenant_api_flag_envs`: `"flag", envOrDefault("TA_…"` and the
-other env* helpers), never written by hand: a flag that gains a TA_* variable
-joins the check by itself.
+The flag → variable list is the settings table's
+(`_render_baseline.tenant_api_flag_envs` reads cmd/server/settings.go), never
+written by hand: a flag that gains a TA_* variable joins the check by itself.
 
 The other half: tenant-api refuses (exit 2) a TA_* variable it does not read
 (cmd/server/env_check.go), so every TA_* the chart renders must be in the list
-the build accepts (cmd/server/known_env.go) — else the chart would stop its
-own image.
+the build accepts (the settings table, cmd/server/settings.go) — else the chart
+would stop its own image.
 """
 from __future__ import annotations
 

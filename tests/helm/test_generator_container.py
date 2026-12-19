@@ -162,7 +162,7 @@ def test_generator_always_rendered_and_wired_to_tenant_api(shape) -> None:
     assert tenant_api_setting(ta, "generator-socket") == _flag(gen, "socket")
     assert tenant_api_setting(ta, "generator-socket").startswith(_mounts(ta, "generator-sock")[0]["mountPath"] + "/")
     assert tenant_api_setting(ta, "deploy-policy") is None
-    assert "--policy-unavailable-open" not in ta["args"]
+    assert "--policy-unavailable-open" not in (ta.get("args") or [])
 
 
 @_needs_helm
@@ -538,8 +538,9 @@ def test_raised_tenant_api_limit_raises_the_generators(tmp_path: Path, body, bat
 
 
 def _go_parse_int(raw: str, default: int) -> int:
-    """MaxBodyBytesFromEnv: strings.TrimSpace + strconv.ParseInt(v, 10, 64);
-    an error, 0 or a negative value → default."""
+    """tenant-api's int settings (cmd/server/settings.go parseNumber):
+    strings.TrimSpace + strconv.ParseInt(v, 10, 64); an error, 0 or a negative
+    value is not used, so this computes for the default."""
     v = raw.strip()
     if not re.fullmatch(r"[+-]?[0-9]+", v):
         return default

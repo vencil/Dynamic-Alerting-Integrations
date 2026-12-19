@@ -2075,7 +2075,7 @@ info:
   license:
     name: See repository LICENSE
   title: Tenant API
-  version: v2.8.0
+  version: v2.9.25
 paths:
   /api/v1/audit/tenants/{id}/access-report:
     get:

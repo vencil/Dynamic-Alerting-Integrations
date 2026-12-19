@@ -108,7 +108,7 @@ func TestAtTheCapIsStillAccepted(t *testing.T) {
 	t.Parallel()
 	// ⛔ The ENFORCED value, not the compiled-in default. validateShape checks
 	// against maxTenantDocBytes, so sizing the fixture from
-	// defaultMaxTenantDocBytes tests a boundary the code does not enforce
+	// DefaultMaxTenantDocBytes tests a boundary the code does not enforce
 	// whenever TA_MAX_TENANT_DOC_BYTES is set: measured at 32768 the old form
 	// went RED on an inclusive limit, and at 131072 it passed with a fixture far
 	// under the cap, detecting nothing. Reading the enforced value keeps the
@@ -267,7 +267,7 @@ func worstBytesPerRecipe(t *testing.T) (path string, perRecipe int64) {
 func TestRealTenantFilesAreNowhereNearTheCap(t *testing.T) {
 	t.Parallel()
 	largestPath, largest := largestRealTenantConfig(t)
-	cap := defaultMaxTenantDocBytes
+	cap := DefaultMaxTenantDocBytes
 	t.Logf("largest tenant config in the repo (examples and fixtures included): "+
 		"%s = %d bytes; cap = %d (%.1fx)",
 		largestPath, largest, cap, float64(cap)/float64(largest))
@@ -313,7 +313,7 @@ func TestCapClearsTheRecipeCeiling(t *testing.T) {
 	t.Parallel()
 	path, perRecipe := worstBytesPerRecipe(t)
 	projected := perRecipe * int64(cfg.MaxCustomRecipesDefault)
-	cap := defaultMaxTenantDocBytes
+	cap := DefaultMaxTenantDocBytes
 	t.Logf("densest-per-recipe real config %s: %d B/recipe; at the %d-recipe "+
 		"ceiling that projects to %d bytes; cap = %d (%.1fx)",
 		path, perRecipe, cfg.MaxCustomRecipesDefault, projected, cap,
@@ -330,30 +330,21 @@ func TestCapClearsTheRecipeCeiling(t *testing.T) {
 
 // --- env parsing --------------------------------------------------------------
 
-func TestTenantDocBytesFromEnv(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name, env     string
-		want          int64
-		wantMalformed bool
-	}{
-		{"unset", "", defaultMaxTenantDocBytes, false},
-		{"valid", "4096", 4096, false},
-		{"zero is a fat-finger, not a valid 'reject everything'", "0", defaultMaxTenantDocBytes, true},
-		{"negative", "-1", defaultMaxTenantDocBytes, true},
-		{"unparseable", "abc", defaultMaxTenantDocBytes, true},
-		// #795 F4: a numeric PREFIX must not be accepted as the number.
-		{"numeric prefix", "65536x", defaultMaxTenantDocBytes, true},
-		{"whitespace trimmed", "  8192  ", 8192, false},
+// TestSetMaxTenantDocBytes: a positive ceiling is taken; a non-positive one
+// (a zero cap would reject every write) leaves the ceiling as it was. Not
+// parallel: it sets the package's ceiling, and restores it before any
+// parallel test runs.
+func TestSetMaxTenantDocBytes(t *testing.T) {
+	t.Cleanup(func() { maxTenantDocBytes = DefaultMaxTenantDocBytes })
+	SetMaxTenantDocBytes(4096)
+	if got := MaxTenantDocBytes(); got != 4096 {
+		t.Fatalf("after SetMaxTenantDocBytes(4096): %d", got)
 	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got, malformed := TenantDocBytesFromEnv(tc.env)
-			if got != tc.want || malformed != tc.wantMalformed {
-				t.Errorf("got (%d, %v), want (%d, %v)", got, malformed, tc.want, tc.wantMalformed)
-			}
-		})
+	for _, n := range []int64{0, -1} {
+		SetMaxTenantDocBytes(n)
+		if got := MaxTenantDocBytes(); got != 4096 {
+			t.Errorf("SetMaxTenantDocBytes(%d) changed the ceiling to %d", n, got)
+		}
 	}
 }
 

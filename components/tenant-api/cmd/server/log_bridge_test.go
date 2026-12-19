@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 // The stdlib log bridge (configureLogger): log.Fatalf exits right after its
@@ -143,27 +142,4 @@ func leadingLiteral(call *ast.CallExpr) (string, bool) {
 	}
 	s, err := strconv.Unquote(lit.Value)
 	return s, err == nil
-}
-
-// TestCheckReloadInterval: time.NewTicker panics on a non-positive duration,
-// and every WatchLoop ticks on --reload-interval.
-func TestCheckReloadInterval(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		d    time.Duration
-		want bool // accepted
-	}{
-		{0, false},
-		{-time.Second, false},
-		{time.Nanosecond, true},
-		{30 * time.Second, true},
-	} {
-		err := checkReloadInterval(tc.d)
-		if (err == nil) != tc.want {
-			t.Errorf("checkReloadInterval(%v) = %v, want accepted=%v", tc.d, err, tc.want)
-		}
-		if err != nil && !strings.Contains(err.Error(), "-reload-interval") {
-			t.Errorf("checkReloadInterval(%v) = %q, want it to name the flag", tc.d, err)
-		}
-	}
 }
