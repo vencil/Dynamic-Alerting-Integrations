@@ -180,6 +180,7 @@ jobs:
           pre-commit run doc-map-check --all-files
           pre-commit run rule-pack-stats-check --all-files
           pre-commit run rulepack-header-history --all-files
+          pre-commit run tenant-api-comment-history --all-files
           pre-commit run byo-rulepack-table-check --all-files
           pre-commit run datools-command-docs-check --all-files
           pre-commit run adr-section-refs --all-files

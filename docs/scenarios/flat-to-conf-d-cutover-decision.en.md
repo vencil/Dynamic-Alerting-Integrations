@@ -79,7 +79,7 @@ The platform **fully supports** flat layout (since v2.7.0; no EOL planned), but 
 If the same tenant ID appears in both `<root>/<id>.yaml` (flat) and `<root>/<dir>/<id>.yaml` (nested), the manager's behavior is:
 
 1. `populateHierarchyState`'s internal `scanDirHierarchical` **correctly detects** the duplicate and returns an error naming **both file paths**
-2. But `Load()` demotes that error to `WARN: hierarchical scan during Load failed: ...` and **continues** (`components/threshold-exporter/app/config.go` L194)
+2. But `Load()` demotes that error to `WARN: hierarchical scan during Load failed: ...` and **continues** (`Load` in `components/threshold-exporter/app/config.go`)
 3. The flat-mode `loadDir()` (which ran first) silently last-wins-merged the duplicate via map iteration
 4. Result: `Load()` returns `nil`, the tenant is preserved from **one** of the duplicate files (which one is unpredictable — depends on map iteration order)
 
