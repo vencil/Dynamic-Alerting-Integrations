@@ -52,12 +52,24 @@ func loadPlatformMetadata(configDir string) (cfg.RootPlatform, error) {
 	if c, ok := platformReadCounters.Load(filepath.Clean(configDir)); ok {
 		c.(*atomic.Int64).Add(1)
 	}
+	return readRootPlatform(metadataRootReadGuard(configDir), configDir, cfg.LoadRootPlatformChecked)
+}
+
+// readRootPlatform is the one bounded read of configDir's root platform
+// layer: load runs under guard (boundedcall), so a read that does not return
+// in time (a hung mount) fails instead of hanging the caller, and while it
+// stays blocked every read under the same guard fails at once
+// (boundedcall.ErrStuck); a panic in load comes back as
+// boundedcall.ErrPanicked. The bound's error is wrapped to say what was
+// being read; load's own error is returned as it is. Each caller passes its
+// own guard: a read stuck for one must not fail the others.
+func readRootPlatform(guard *boundedcall.Guard, configDir string, load func(string) (cfg.RootPlatform, error)) (cfg.RootPlatform, error) {
 	type result struct {
 		root cfg.RootPlatform
 		err  error
 	}
-	r, err := boundedcall.Do(metadataRootReadGuard(configDir), func() result {
-		root, err := cfg.LoadRootPlatformChecked(configDir)
+	r, err := boundedcall.Do(guard, func() result {
+		root, err := load(configDir)
 		return result{root, err}
 	})
 	if err != nil {

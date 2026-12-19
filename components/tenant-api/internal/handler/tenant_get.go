@@ -626,7 +626,7 @@ func (d *Deps) loadMergedConfig(tenantData []byte, at time.Time) (cfg.TenantMerg
 		// A panic in the read comes back as boundedcall.ErrPanicked (it runs
 		// on boundedcall's goroutine, where chi's Recoverer cannot reach);
 		// the caller logs it and answers with the same fixed 500.
-		return boundedcall.Do(guard, func() cfg.RootPlatform { return load(d.ConfigDir) })
+		return readRootPlatform(guard, d.ConfigDir, func(dir string) (cfg.RootPlatform, error) { return load(dir), nil })
 	})
 	if err != nil {
 		return cfg.TenantMerge{}, err
