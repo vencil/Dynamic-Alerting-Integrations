@@ -339,9 +339,14 @@ def test_the_ci_gate_scans_changed_manifests_in_gate_mode():
     job = jobs[0]
     assert "if" not in job and "needs" not in job and "strategy" not in job, job
     runs = "\n".join(st.get("run") or "" for st in job["steps"])
-    calls = re.findall(r"scan_dep_manifests\.py\"?\s+(--mode\s+\S+)|\"\$tool\"\s+(--mode\s+\S+)", runs)
-    modes = {a or b for a, b in calls}
-    assert modes == {"--mode gate"}, f"the gate must scan in gate mode only, found {modes}"
+    # Every line that RUNS the script (by path or through $tool), in any
+    # argument order, must carry exactly `--mode gate`.
+    calls = [ln for ln in runs.splitlines()
+             if re.search(r"python3\s+(\"\$tool\"|\S*scan_dep_manifests\.py)", ln)]
+    assert len(calls) == 2, f"expected the --picked call and the scan, got {calls}"
+    for ln in calls:
+        modes = re.findall(r"--mode\s+(\S+)", ln)
+        assert modes == ["gate"], f"the gate must scan in gate mode only: {ln.strip()}"
     assert "--picked" in runs and "git diff --name-only HEAD^1 HEAD" in runs
     checkout = next(st for st in job["steps"] if str(st.get("uses", "")).startswith("actions/checkout"))
     assert checkout.get("with", {}).get("fetch-depth") == 2, "HEAD^1 needs a depth-2 checkout"
