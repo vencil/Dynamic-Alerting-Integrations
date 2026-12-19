@@ -217,16 +217,16 @@ spec:
             # to the pod's own namespace, which silently disagrees with the
             # ConfigMap the chart just created whenever the two differ (#1313).
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_NAMESPACE" (include "tenant-api.federationStoreNamespace" .) "federation.store.namespace (tenant-api.federationStoreNamespace)") | nindent 12 }}
-            {{- /* As a flag, a malformed TTL stopped the start; tenant-api
-                 reads TA_FEDERATION_TOKEN_TTL leniently (warn + the 4h
-                 default), so the render refuses one Go cannot parse. */}}
+            {{- /* tenant-api refuses to start on a TA_FEDERATION_TOKEN_TTL
+                 Go cannot parse; the render refuses it first, so the
+                 mistake surfaces at install rather than as a crash loop. */}}
             {{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$" (toString .Values.federation.tokenTTL)) }}
             {{- fail (printf "federation.tokenTTL %q is not a Go duration (e.g. 4h, 90m)" (toString .Values.federation.tokenTTL)) }}
             {{- end }}
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_TOKEN_TTL" .Values.federation.tokenTTL "federation.tokenTTL") | nindent 12 }}
             {{- /* #4828: the token history, in the store's namespace (the
-                 binary uses TA_FEDERATION_NAMESPACE for both). Read leniently
-                 by the binary, so the render refuses a malformed retention. */}}
+                 binary uses TA_FEDERATION_NAMESPACE for both). Like the TTL,
+                 the render refuses a retention the binary would refuse. */}}
             {{- include "tenant-api.taEnv" (list "TA_FEDERATION_HISTORY_STORE" .Values.federation.history.configMapName "federation.history.configMapName") | nindent 12 }}
             {{- if not (regexMatch "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$" (toString .Values.federation.history.retention)) }}
             {{- fail (printf "federation.history.retention %q is not a Go duration (e.g. 168h)" (toString .Values.federation.history.retention)) }}

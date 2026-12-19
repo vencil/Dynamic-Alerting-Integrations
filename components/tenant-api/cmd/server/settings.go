@@ -322,18 +322,12 @@ type envSource struct {
 	lookup func(string) (string, bool)
 	// fail stops the process on a value that cannot be used.
 	fail func(error)
-	// warn reports a value that is not used: the setting falls back to its
-	// default.
-	warn func(s *setting, raw string, err error)
 }
 
 // processEnv is the process's own environment.
 var processEnv = envSource{
 	lookup: os.LookupEnv,
 	fail:   func(err error) { log.Fatalf("FATAL: %v", err) },
-	warn: func(s *setting, raw string, err error) {
-		log.Printf("WARN: %s=%q is %v; using the default %s", s.Env, raw, err, s.Default)
-	},
 }
 
 // text is s's value as text: the variable's, or the default when it is unset
@@ -365,17 +359,20 @@ func (e envSource) text(s *setting) string {
 	}
 }
 
+// number is s's duration (in nanoseconds) or int. A value that does not
+// parse, is negative, or is outside the row's range refuses the start: it is
+// never replaced with the default, which would make a typo indistinguishable
+// from leaving the variable unset.
 func (e envSource) number(s *setting) int64 {
 	t := e.text(s)
 	n, err := parseNumber(s, t)
-	if err == nil {
-		return n
+	if err != nil {
+		if t == s.Default {
+			panic(fmt.Sprintf("BUG: the default %q of %s is %v", s.Default, s.Env+s.Flag, err))
+		}
+		e.fail(fmt.Errorf("%s=%q is %v. Refusing to start: unset it for the default (%s), or give it a usable value",
+			s.Env, t, err, s.Default))
 	}
-	if t == s.Default {
-		panic(fmt.Sprintf("BUG: the default %q of %s is %v", s.Default, s.Env+s.Flag, err))
-	}
-	e.warn(s, t, err)
-	n, _ = parseNumber(s, s.Default)
 	return n
 }
 
@@ -441,6 +438,24 @@ func (e envSource) EnvInt(name string) int64 {
 // EnvDuration is the value of variable name, a duration setting with no flag.
 func (e envSource) EnvDuration(name string) time.Duration {
 	return time.Duration(e.number(lookupSetting(name, typeDuration)))
+}
+
+// checkFlagRanges refuses a numeric flag of fs given on the command line with
+// a value outside its setting's range (a negative timeout, a zero
+// --reload-interval, whose ticker would panic): the flag package checks the
+// syntax, this the range, with the flag package's message shape.
+func checkFlagRanges(fs *flag.FlagSet) error {
+	var err error
+	fs.Visit(func(f *flag.Flag) {
+		s, ok := settingIndex[f.Name]
+		if !ok || err != nil || (s.Type != typeDuration && s.Type != typeInt) {
+			return
+		}
+		if _, perr := parseNumber(s, f.Value.String()); perr != nil {
+			err = fmt.Errorf("invalid value %q for flag -%s: %v", f.Value.String(), f.Name, perr)
+		}
+	})
+	return err
 }
 
 // serverFlags are the server's flags (registerServerFlags).

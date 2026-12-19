@@ -156,10 +156,10 @@ func main() {
 	if !checkTAEnv(os.Environ(), os.Stderr) {
 		os.Exit(2)
 	}
-	// A non-positive --reload-interval is a usage error, exit 2 like a flag
-	// value the flag package rejects: every WatchLoop below hands it to
-	// time.NewTicker, which panics on it.
-	if err := checkReloadInterval(f.ReloadInterval); err != nil {
+	// A numeric flag outside its setting's range is a usage error, exit 2
+	// like a value the flag package rejects (a non-positive
+	// --reload-interval would panic every WatchLoop's ticker).
+	if err := checkFlagRanges(flag.CommandLine); err != nil {
 		fmt.Fprintf(os.Stderr, "tenant-api: %v\n", err)
 		os.Exit(2)
 	}
@@ -642,16 +642,6 @@ var errRBACFlagEmpty = errors.New("--rbac was given an empty path; give it the p
 func checkRBACFlag(explicit bool, v string) error {
 	if explicit && strings.TrimSpace(v) == "" {
 		return errRBACFlagEmpty
-	}
-	return nil
-}
-
-// checkReloadInterval refuses a --reload-interval that is not positive: the
-// managers' WatchLoops and the PR tracker tick on it (time.NewTicker panics
-// on a non-positive duration), and there is no "never reload" setting.
-func checkReloadInterval(d time.Duration) error {
-	if d <= 0 {
-		return fmt.Errorf("invalid value %q for flag -reload-interval: must be a positive duration (e.g. 30s)", d)
 	}
 	return nil
 }

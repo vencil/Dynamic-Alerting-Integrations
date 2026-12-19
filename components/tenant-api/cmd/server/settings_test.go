@@ -173,18 +173,72 @@ func TestSettings_NumericParseContract(t *testing.T) {
 	}
 }
 
-// TestSettings_UnusableNumberWarnsAndKeepsTheDefault: a duration or int
-// variable the contract refuses is reported and the default used.
-func TestSettings_UnusableNumberWarnsAndKeepsTheDefault(t *testing.T) {
+// TestSettings_UnusableNumberRefusesTheStart: a duration or int variable the
+// contract refuses stops the start, naming the variable, the value and the
+// default; it is never read as the default (D8).
+func TestSettings_UnusableNumberRefusesTheStart(t *testing.T) {
 	t.Parallel()
-	env := newFakeEnv(map[string]string{"TA_MAX_BODY_BYTES": "0", "TA_GIT_FETCH_TIMEOUT": "-1s"})
-	if got := env.EnvInt("TA_MAX_BODY_BYTES"); got != 1<<20 {
-		t.Errorf("TA_MAX_BODY_BYTES=0 read as %d", got)
+	for _, tc := range numericCases {
+		if tc.ok {
+			continue
+		}
+		env := newFakeEnv(map[string]string{tc.env: tc.raw})
+		s := settingIndex[tc.env]
+		switch s.Type {
+		case typeInt:
+			env.EnvInt(tc.env)
+		case typeDuration:
+			env.EnvDuration(tc.env)
+		}
+		if len(env.failed) != 1 {
+			t.Errorf("%s=%q: %d failures, want 1", tc.env, tc.raw, len(env.failed))
+			continue
+		}
+		msg := env.failed[0].Error()
+		for _, want := range []string{tc.env, strings.TrimSpace(tc.raw), "Refusing to start", s.Default} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("%s=%q: the refusal does not name %q: %s", tc.env, tc.raw, want, msg)
+			}
+		}
 	}
-	if got := env.EnvDuration("TA_GIT_FETCH_TIMEOUT"); got != 5*time.Second {
-		t.Errorf("TA_GIT_FETCH_TIMEOUT=-1s read as %v", got)
+	// Unset and blank are the default, not a refusal.
+	env := newFakeEnv(map[string]string{"TA_MAX_BODY_BYTES": "  "})
+	if got := env.EnvInt("TA_MAX_BODY_BYTES"); got != 1<<20 || len(env.failed) != 0 {
+		t.Errorf("blank TA_MAX_BODY_BYTES: %d, failures %v", got, env.failed)
 	}
-	if strings.Join(env.warned, ",") != "TA_MAX_BODY_BYTES,TA_GIT_FETCH_TIMEOUT" {
-		t.Errorf("warned about %v", env.warned)
+}
+
+// TestCheckFlagRanges: a numeric flag given on the command line is held to
+// its setting's range, as its variable is; the flag package already refuses
+// one that does not parse.
+func TestCheckFlagRanges(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		args []string
+		bad  string // the flag named in the refusal; "" = accepted
+	}{
+		{nil, ""},
+		{[]string{"--reload-interval=1ns"}, ""},
+		{[]string{"--read-timeout=0s"}, ""},
+		{[]string{"--rate-limit-per-min=0"}, ""},
+		{[]string{"--reload-interval=0s"}, "-reload-interval"},
+		{[]string{"--reload-interval=-1s"}, "-reload-interval"},
+		{[]string{"--read-timeout=-1s"}, "-read-timeout"},
+		{[]string{"--rate-limit-per-min=-1"}, "-rate-limit-per-min"},
+		{[]string{"--federation-history-max-revoked=0"}, "-federation-history-max-revoked"},
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		fs.SetOutput(io.Discard)
+		registerServerFlags(fs, emptyEnv())
+		if err := fs.Parse(tc.args); err != nil {
+			t.Fatalf("%v: %v", tc.args, err)
+		}
+		err := checkFlagRanges(fs)
+		switch {
+		case tc.bad == "" && err != nil:
+			t.Errorf("%v refused: %v", tc.args, err)
+		case tc.bad != "" && (err == nil || !strings.Contains(err.Error(), tc.bad)):
+			t.Errorf("%v: %v, want a refusal naming %s", tc.args, err, tc.bad)
+		}
 	}
 }

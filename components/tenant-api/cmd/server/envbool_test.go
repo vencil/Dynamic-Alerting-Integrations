@@ -116,12 +116,10 @@ func TestParseEnvBoolMatchesFlagBool(t *testing.T) {
 	}
 }
 
-// fakeEnv is an envSource over vars whose fail and warn record instead of
-// exiting or logging.
+// fakeEnv is an envSource over vars whose fail records instead of exiting.
 type fakeEnv struct {
 	envSource
 	failed []error
-	warned []string
 }
 
 func newFakeEnv(vars map[string]string) *fakeEnv {
@@ -129,7 +127,6 @@ func newFakeEnv(vars map[string]string) *fakeEnv {
 	f.envSource = envSource{
 		lookup: func(k string) (string, bool) { v, ok := vars[k]; return v, ok },
 		fail:   func(err error) { f.failed = append(f.failed, err) },
-		warn:   func(s *setting, raw string, err error) { f.warned = append(f.warned, s.Env) },
 	}
 	return f
 }

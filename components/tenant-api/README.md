@@ -271,7 +271,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 
 | 變數 | 預設 | 說明 |
 |------|------|------|
-| `TA_RATE_LIMIT_PER_MIN` | `100` | 逐呼叫者限流;`0` 關閉;非整數值回退預設並印 WARN |
+| `TA_RATE_LIMIT_PER_MIN` | `100` | 逐呼叫者限流;`0` 關閉 |
 | `TA_MAX_BODY_BYTES` | `1048576` | request body 上限(bytes) |
 | `TA_MAX_BATCH_BODY_BYTES` | `262144` | **兩個**批次端點(`POST /tenants/batch`、`POST /groups/{id}/batch`)的 request body 上限(bytes)。比 `TA_MAX_BODY_BYTES` 緊,因為批次在持有 single-writer token 期間會把整個 body 反覆解析,超量會延遲其他租戶的寫入;group batch 更把同一個 patch 套用到每個成員。超量回 **413** (`code: PAYLOAD_TOO_LARGE`),訊息寫「at least N bytes」——只讀到 `limit+1`,精確長度結構上不可知 |
 | `TA_MAX_TENANT_DOC_BYTES` | `65536` | 單一租戶文件的 parse 前上限(bytes)。量的是寫入路徑實際會解析的那份文件 —— 在合併路徑上那是**合併後的整份檔案**,不是請求裡的 patch |
@@ -320,6 +320,8 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `TA_DEV_BYPASS_AUTH` | `false` | Unix socket 上的請求沒有身分、且 `Host` 是本機名稱(`localhost`、`*.localhost`、`127.0.0.0/8`、`::1`)時注入開發身分(身分物件,不是 header;TCP 不受影響;其他 `Host` 回 401,擋 DNS rebinding);在 Kubernetes 內啟動會 panic([ADR-022](../../docs/adr/022-dev-auth-bypass-four-layer-containment.md)) |
 | `TA_DEV_BYPASS_EMAIL` | `dev@local` | 注入的身分 email |
 | `TA_DEV_BYPASS_GROUPS` | `demo-admins` | 注入的 IdP group(逗號分隔;須在 `_rbac.yaml` 對得到租戶) |
+
+時間長度(Go duration,如 `30s`、`5m`)與整數設定的值**不能用就拒絕啟動**,不會退回預設:解析不了(含 `65536x` 這種數字開頭的字串)、負值、不允許 `0` 的設定給 `0`(兩個 body 上限、單一租戶文件上限、git 與 fetch 逾時、歷史保留筆數),或 `TA_WRITE_QUEUE_DEPTH` 超過 `10000`,都以結束碼 1 退出並點名變數、值與預設。未設或只有空白 = 預設。同名旗標在命令列給負值或範圍外的值,與不認得的旗標同樣以結束碼 2 退出。⚠️ 先前這些值印 WARN 後退回預設,負的逾時則照收。
 
 布林開關(上表預設為 `false` 的那幾支)的值是同名 flag 的**預設值**,一律以 `strconv.ParseBool` 解讀——與命令列走的是同一支解析器。接受 `1` / `t` / `T` / `TRUE` / `true` / `True` / `0` / `f` / `F` / `FALSE` / `false` / `False`;未設或只有空白 = 維持該 flag 自己的預設;**其餘任何值一律啟動失敗**,不會靜默退成 false——這幾支開關決定某道檢查跑不跑,打錯字若退成 false 就與「刻意關掉」無法區分([#1599](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1599))。⚠️ **`yes` / `on` 在 #1599 之前被當成 true,現已改為啟動失敗**;`t` / `T` 則相反,過去被靜默當成 false,現在是 true。
 
