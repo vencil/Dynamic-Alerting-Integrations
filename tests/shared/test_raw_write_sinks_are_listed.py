@@ -273,33 +273,30 @@ REGISTERED: dict[str, dict[str, int]] = {
         "cmd_patch shutil.copytree [scratch]": 1,
         "cmd_probe .write_text [scratch]": 2,
     },
+    "scripts/ops/vscode_git_toggle.py": {
+        "save_settings .mkdir [state]": 1,
+        "save_settings open(w) [state]": 1,
+    },
     "scripts/session-guards/_guardlib.py": {
         "append_jsonl .mkdir [state]": 1,
         "append_jsonl .open(w) [state]": 1,
+        "append_jsonl os.replace [state]": 1,
+        "replace_text os.fdopen [state]": 1,
+        "replace_text os.replace [state]": 1,
+        "replace_text tempfile.mkstemp [state]": 1,
         "state_dir .mkdir [state]": 1,
-    },
-    "scripts/session-guards/paths_map.py": {
-        "save_fired .write_text [state]": 1,
     },
     "scripts/session-guards/session-init.py": {
         "_do_init .mkdir [state]": 1,
         "_do_init .write_text [state]": 1,
-        "_heal_pre_commit_shebang .write_text [state]": 1,
-        "_heal_pre_commit_shebang os.chmod [state]": 1,
         "_install_commit_msg_hook .mkdir [state]": 1,
         "_install_commit_msg_hook .write_bytes [state]": 1,
         "_install_commit_msg_hook os.chmod [state]": 1,
         "_touch_heartbeat .mkdir [state]": 1,
         "_touch_heartbeat .write_text [state]": 1,
-        "_write_log .mkdir [state]": 1,
-        "_write_log .open(w) [state]": 1,
     },
     "scripts/session-guards/stop_evidence.py": {
-        "run_hook .write_text [state]": 1,
-    },
-    "scripts/session-guards/vscode_git_toggle.py": {
-        "save_settings .mkdir [state]": 1,
-        "save_settings open(w) [state]": 1,
+        "handle .write_text [state]": 1,
     },
     "scripts/tools/_lib_confedit.py": {
         "NewFile.preview open(w) [scratch]": 1,
