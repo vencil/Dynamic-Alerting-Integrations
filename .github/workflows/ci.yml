@@ -1417,9 +1417,9 @@ jobs:
     name: Python Tests — run (${{ matrix.shard }}/4)
     needs: [image-mirror]
     runs-on: ubuntu-24.04
-    # p95 26.4 min, n=120 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 55
+    # p95 27.5 min, n=120 successful executions (2026-12-19; was 26.4 earlier
+    # the same day, 55 -> 60); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 60
     # Least-privilege token (CodeQL: workflow-missing-permissions, same
     # class as the Go split jobs): tests + coverage-artifact upload need
     # nothing beyond repo read.
@@ -2075,9 +2075,9 @@ jobs:
   go-tests-threshold-exporter:
     name: Go Tests — threshold-exporter
     runs-on: ubuntu-24.04
-    # p95 9.7 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 25
+    # p95 10.2 min, n=30 successful executions (2026-12-19; was 9.7 earlier
+    # the same day, 25 -> 30); cap from the formula in `make workflow-timeouts`.
+    timeout-minutes: 30
     # Reads docs/** as well as its own module:
     # pkg/config/docs_defaults_sample_test.go decodes every documented
     # `_defaults.yaml` sample through the real loader.
@@ -2139,7 +2139,7 @@ jobs:
         # tests pass on first try, which is the normal case.
         # --timeout 1080 (18 min) per attempt: under the job's cap with room
         # for checkout and setup-go before it; the script's own default (30
-        # min) is above the cap and could never fire (#5018 review). The job
+        # min) is not below the cap and could never fire (#5018 review). The job
         # runs ~10 min at p95 (`make workflow-timeouts`).
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
@@ -2157,9 +2157,10 @@ jobs:
   go-tests-tenant-api:
     name: Go Tests — tenant-api
     runs-on: ubuntu-24.04
-    # p95 9.5 min, n=30 successful executions (2026-12-19; was 5.0 earlier the
-    # same day, 20 -> 25); cap from the formula in `make workflow-timeouts`.
-    timeout-minutes: 25
+    # p95 10.1 min, n=30 successful executions (2026-12-19; 5.0 and then 9.5
+    # earlier the same day, 20 -> 25 -> 30); cap from the formula in
+    # `make workflow-timeouts`.
+    timeout-minutes: 30
     # No test of
     # this leg reads tenant-config.schema.json: the tenant file's top-level key
     # set it once pinned there is the exporter's (config.TenantFileTopLevelKey,
@@ -2213,7 +2214,7 @@ jobs:
         # build-tag gated: compile-checked in its own step below).
         # --timeout 1080 (18 min) per attempt: under the job's cap with room
         # for checkout and setup-go before it; the script's own default (30
-        # min) is above the cap and could never fire (#5018 review). The job
+        # min) is not below the cap and could never fire (#5018 review). The job
         # runs ~10 min at p95 (`make workflow-timeouts`).
         run: |
           python3 "$GITHUB_WORKSPACE/scripts/ops/ci_flake_retry.py" --timeout 1080 -- \
