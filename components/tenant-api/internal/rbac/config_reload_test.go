@@ -32,11 +32,11 @@ func TestLoad_NoChangeSkipsUpdate(t *testing.T) {
 	}
 
 	// Second load should be a no-op (same hash)
-	hashBefore := m.LastHash()
+	_, hashBefore := m.Snapshot()
 	if err := m.Reload(); err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if m.LastHash() != hashBefore {
+	if _, hashAfter := m.Snapshot(); hashAfter != hashBefore {
 		t.Error("hash changed on reload of unchanged file")
 	}
 }

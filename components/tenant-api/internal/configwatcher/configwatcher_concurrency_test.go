@@ -75,7 +75,7 @@ func TestReload_RacesWatchLoop(t *testing.T) {
 			for j := 0; j < 200; j++ {
 				_ = w.Reload()
 				_ = w.Get()
-				_ = w.LastHash()
+				_ = hashOf(w)
 			}
 		}()
 	}
@@ -135,7 +135,7 @@ func newBrokenWatcher(t *testing.T) (*Watcher[testConfig], string) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	goodHash := w.LastHash()
+	goodHash := hashOf(w)
 	if err := os.WriteFile(path, []byte("!bad\n"), 0644); err != nil {
 		t.Fatalf("corrupt: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestLoad_ParseFailure_KeepsLastGoodHashSoFailuresRepeat(t *testing.T) {
 	if got := w.Get().Items["a"]; got != "1" {
 		t.Errorf("snapshot after failed load = %q, want last-good %q", got, "1")
 	}
-	if got := w.LastHash(); got != goodHash {
+	if got := hashOf(w); got != goodHash {
 		t.Errorf("lastHash after failed load = %q, want the last GOOD hash %q", got, goodHash)
 	}
 	// The dedup short-circuit must not swallow the repeat failure.
@@ -174,7 +174,7 @@ func TestLoad_ParseFailure_KeepsLastGoodHashSoFailuresRepeat(t *testing.T) {
 // TestReload_ParseFailure_KeepsLastGoodSnapshot covers the handler path.
 // Reload() clears the dedup hash before loading, so on failure it is left
 // empty (forcing an uncached re-read next time) while the snapshot — and the
-// hash LastHash reports with it — stays last-good. The handler is therefore
+// hash Snapshot pairs with it — stays last-good. The handler is therefore
 // serving a config that no longer matches disk — the divergence this error
 // return must not be discarded.
 func TestReload_ParseFailure_KeepsLastGoodSnapshot(t *testing.T) {
@@ -188,8 +188,8 @@ func TestReload_ParseFailure_KeepsLastGoodSnapshot(t *testing.T) {
 	if got := cfg.Items["a"]; got != "1" {
 		t.Errorf("snapshot after failed reload = %q, want last-good %q", got, "1")
 	}
-	if hash != goodHash || w.LastHash() != goodHash {
-		t.Errorf("hash after failed reload = %q / LastHash %q, want the last-good snapshot's %q", hash, w.LastHash(), goodHash)
+	if hash != goodHash || hashOf(w) != goodHash {
+		t.Errorf("hash after failed reload = %q / hashOf %q, want the last-good snapshot's %q", hash, hashOf(w), goodHash)
 	}
 	w.loadMu.Lock()
 	dedup := w.dedupHash

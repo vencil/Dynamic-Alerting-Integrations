@@ -113,14 +113,11 @@ func GetTenantAccessReport(d *Deps) http.HandlerFunc {
 		includeOrgValues, redacted := accessReportProjection(r)
 
 		// 4. Org inputs, injected here because rbac does not import tenantorg
-		// (SetOrgResolver seam convention). OrgsForTenant is nil-receiver-safe;
-		// LastHash is not, so the hash keeps its own guard (an unwired manager
-		// reports "unanchored" via the empty string).
-		orgs, known := d.TenantOrg.OrgsForTenant(id)
-		tenantOrgsHash := ""
-		if d.TenantOrg != nil {
-			tenantOrgsHash = d.TenantOrg.LastHash()
-		}
+		// (SetOrgResolver seam convention). The organizations and the hash
+		// that anchors them come from one tenantorg snapshot, so the report
+		// never names another load's bytes. Nil-receiver-safe: an unwired
+		// manager reports "unanchored" via the empty hash.
+		orgs, known, tenantOrgsHash := d.TenantOrg.OrgsForTenantAnchored(id)
 
 		// 5. Build → project → meta-audit → serialize. DevBypassActive is the
 		// live ADR-022 runtime gauge (this package's atomic, set at startup),

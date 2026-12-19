@@ -24,7 +24,7 @@ func ParseCandidateConfig(data []byte, declaredClaimKeys map[string]string) (*RB
 
 // NewCandidate returns a Manager over an in-memory candidate snapshot for
 // report generation. No file path is configured: WatchLoop and Reload are
-// no-ops, LastHash is empty (a candidate report's rbac anchor is always
+// no-ops, the snapshot hash is empty (a candidate report's rbac anchor is always
 // AnchorUnanchored), and the snapshot never enters any live serving state.
 //
 // There are no evaluation-mode bits to carry over from the live manager: every

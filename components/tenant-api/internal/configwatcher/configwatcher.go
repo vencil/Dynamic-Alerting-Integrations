@@ -480,16 +480,6 @@ func (w *Watcher[T]) readSource() (data []byte, exists bool, err error) {
 	return data, true, nil
 }
 
-// LastHash returns the SHA-256 of the bytes the current snapshot is the
-// full parse of (empty string before any successful load, and after a
-// missing-file, Override or partial-snapshot store). A failed reload keeps
-// the last good snapshot and so its hash. To pair the hash with the config
-// it names, use Snapshot.
-func (w *Watcher[T]) LastHash() string {
-	_, hash := w.Snapshot()
-	return hash
-}
-
 // Override stores cfg as the current snapshot and clears the dedup
 // hash so the next disk-driven load() runs uncached. Intended for
 // tests that exercise downstream logic against a synthetic
