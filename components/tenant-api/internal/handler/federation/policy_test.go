@@ -219,7 +219,8 @@ func TestPutFederationPolicy_AdmissionWarnNeedsForce(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (force without reason)", w.Code)
 	}
-	// force + reason → accepted, and the bypass is recorded in git.
+	// force + reason → accepted, and the bypass is recorded in the state
+	// write's audit notes.
 	w = executeWithRBAC(t, PutFederationPolicy(d),
 		fedReq(t, "PUT", "/api/v1/federation/policy", "", "", `{"whitelist":[{"metric":"m"}],"force":true,"reason":"cold-start: new cluster"}`))
 	if w.Code != http.StatusOK {
@@ -314,7 +315,7 @@ func TestPutFederationPolicy_CancelledContextSkipsGitWrite(t *testing.T) {
 	configDir := testutil.ConfigDir(t, nil)
 	testutil.InitGitRepo(t, configDir)
 	// Validator disabled so admission is skipped — isolates the
-	// point-of-no-return context guard right before the git write.
+	// point-of-no-return context guard right before the state write.
 	d := &handler.Deps{
 		ConfigDir:        configDir,
 		State:            newDirState(t, configDir),
@@ -472,8 +473,9 @@ func TestGetTenantFederation_NoFileYieldsEmptySubset(t *testing.T) {
 	}
 }
 
-// federationJoinIDs is the id set both _federation/ join sites are
-// tested against. Kept in one place so a shape added here has to be
+// federationJoinIDs is the id set both subset-key sites (the read site and
+// the write site, each naming the record statestore.SubsetKey(id) —
+// `_federation.<id>.yaml`) are tested against. Kept in one place so a shape added here has to be
 // answered by the read site and the write site alike.
 //
 // The `.hidden` row earns its place: it is the only shape here whose
@@ -489,9 +491,9 @@ var federationJoinIDs = []struct {
 	unaddressable bool
 }{
 	{"ordinary tenant id", "tenant-alpha", false},
-	{"traversal escaping _federation, landing inside ConfigDir", "foo/../../etc/passwd", true},
-	{"traversal escaping ConfigDir entirely", "foo/../../../outside/secret", true},
-	{"leading traversal, also escaping ConfigDir", "../../etc/passwd", true},
+	{"traversal escaping the state directory", "foo/../../etc/passwd", true},
+	{"deeper traversal, escaping the state directory's parent too", "foo/../../../outside/secret", true},
+	{"leading traversal, landing back inside the state directory", "../../etc/passwd", true},
 	{"nested path without traversal", "sub/nested", true},
 	{"backslash separator", `win\path`, true},
 	{"bare dot-dot", "..", true},
@@ -500,9 +502,10 @@ var federationJoinIDs = []struct {
 	{"empty id", "", true},
 }
 
-// plantSubset writes a subset file carrying a unique marker metric at
-// the exact path readFederationSubset would open for id, derived from
-// federationSubsetPath rather than restating the join here. A
+// plantSubset writes a subset record carrying a unique marker metric at
+// the exact path the directory state store would read for id's subset key
+// (the store rooted at configDir, as the tests below wire it), derived
+// from federationSubsetPath rather than restating the join here. A
 // hand-written fixture path drifts silently the next time that
 // expression changes; this one cannot.
 func plantSubset(t *testing.T, configDir, id, marker string) string {
@@ -526,11 +529,14 @@ func plantSubset(t *testing.T, configDir, id, marker string) string {
 // indistinguishable from "there was nothing there anyway". With a file
 // planted, dropping the predicate serves it.
 //
-// Only two rows escape ConfigDir outright (`../../etc/passwd` and
-// `foo/../../../outside/secret`); a third escapes _federation/ but stays
-// under ConfigDir. The rest never escape at all — they are rejected for
-// not being able to name a subset file, which is a different claim, and
-// the planted files are what let this test hold both kinds to the same
+// The subset is read from the state store (here the directory backend,
+// rooted at configDir), under the key `_federation.<id>.yaml`. Only two
+// rows escape that directory (`foo/../../etc/passwd` and
+// `foo/../../../outside/secret`); `../../etc/passwd` lands back inside it,
+// because its first `..` only cancels the `_federation..` segment the
+// prefix makes. The rest never escape at all — they are rejected for not
+// being able to name a subset record, which is a different claim, and the
+// planted files are what let this test hold both kinds to the same
 // standard.
 func TestReadFederationSubset_SinkGuard(t *testing.T) {
 	t.Parallel()
@@ -587,21 +593,22 @@ func TestReadFederationSubset_SinkGuard(t *testing.T) {
 
 // TestFederationJoinSites_AgreeOnEveryID is why the read site reuses the
 // write site's predicate instead of carrying a second hand-written copy:
-// the two _federation/ join sites must disagree about no id.
+// the two subset-key sites must disagree about no id.
 //
 // The comparison is by sentinel identity, so a write failing for an
-// unrelated reason (git, disk) cannot make the two look asymmetric. The
+// unrelated reason (the state directory, the disk) cannot make the two
+// look asymmetric. The
 // flip side is that the agreement assertion fires only when one side
 // stops consulting the shared predicate — the exact regression it exists
 // for, and the reason the `.hidden` row above has to be in the table.
 //
 // The addressable row also asserts the write produced its file: without
 // that, a write plane broken end to end still satisfies "not rejected by
-// the predicate" on every row, and the git setup below would carry no
+// the predicate" on every row, and the state store below would carry no
 // weight.
 //
 // Subtests here deliberately do NOT call t.Parallel(): each addressable
-// row drives a real commit against one shared git repo. With a single
+// row writes a real record into one shared state directory. With a single
 // such row today that is precaution rather than necessity — it becomes
 // necessary the moment a second one is added to the table.
 func TestFederationJoinSites_AgreeOnEveryID(t *testing.T) {

@@ -15,9 +15,10 @@ package handler
 // (was the request let through?) across the caller × labeling matrix,
 // plus two real-handler e2e groundings — GetTenant (the primary IDOR) and
 // PreviewRecipe (the read gate before the recipe-preview container, ADR-027 §5). The route-manifest
-// test (cmd/server/routes_test.go) pins only the set of GET paths and the gate
-// each one is declared with; it does not inspect the mounted middleware, so it
-// does not prove that each of those routes uses this one.
+// tests (cmd/server/routes_test.go) pin the set of GET paths and hold the
+// gate each one is declared with to the route table's Gate for it; they do
+// not exercise the mounted middleware; this file pins what that middleware
+// decides.
 //
 // Fixture mirrors org_write_enforce_test.go but wires SetOrgResolver (the
 // production main.go wiring) so the middleware read gate resolves the tenant's
