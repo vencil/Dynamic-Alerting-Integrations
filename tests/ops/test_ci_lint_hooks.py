@@ -47,6 +47,40 @@ def test_selection_is_gated_hooks_minus_ledger_in_config_order():
         "pre-commit", "run", "manual-only", "--hook-stage", "manual", "--all-files"]
 
 
+def test_a_hook_a_workflow_calls_by_id_is_left_to_that_step():
+    """ci-lock-check runs in its own step, only when the lock's inputs change
+    (it needs PyPI). Running it again here, on every PR, would undo that."""
+    mod = _load()
+    assert mod.select(CONFIG, LEDGER, {"auto"}) == [("manual-only", True), ("both", False)]
+
+
+@pytest.mark.parametrize("script, want", [
+    pytest.param("pre-commit run a --all-files", {"a"}, id="bare"),
+    pytest.param("pre-commit run --all-files", set(), id="flag-names-nothing"),
+    pytest.param("# pre-commit run a", set(), id="comment-line"),
+    pytest.param("true  # pre-commit run a", set(), id="trailing-comment"),
+    pytest.param("pre-commit run \\\n  a --all-files", {"a"}, id="continuation"),
+    pytest.param("# note \\\npre-commit run a", {"a"}, id="comment-does-not-continue"),
+    pytest.param("x; pre-commit run a && pre-commit run b", {"a", "b"}, id="separators"),
+])
+def test_called_by_id_reads_run_scripts(script, want):
+    mod = _load()
+    wf = {"w.yml": {"jobs": {"j": {"steps": [{"run": script}]}}}}
+    assert mod.called_by_id(wf) == want
+
+
+def test_called_by_id_matches_the_ledger_reading():
+    """The ledger test holds a hook to a by-id call OR an entry; this script
+    must skip the same by-id set, or a hook runs twice (or not at all)."""
+    sys.path.insert(0, str(REPO / "tests" / "lint"))
+    from test_precommit_ci_ledger import hooks_called_by_id  # noqa: PLC0415
+
+    mod = _load()
+    workflows = mod._workflows()
+    assert mod.called_by_id(workflows) == set(hooks_called_by_id(workflows))
+    assert "ci-lock-check" in mod.called_by_id(workflows)
+
+
 def test_default_stages_apply():
     mod = _load()
     cfg = {"default_stages": ["pre-push"], "repos": [{"hooks": [{"id": "a"}, {"id": "b", "stages": ["pre-commit"]}]}]}

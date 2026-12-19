@@ -6,7 +6,14 @@ Which hooks that is follows from two files, not from a list in ci.yml:
   every auto- or manual-stage hook in .pre-commit-config.yaml
   minus every hook tests/lint/precommit-ci-ledger.yaml accounts for
   (another job runs the same check, a pytest reds on it, or it cannot mean
-  anything in CI — the ledger says which, with evidence).
+  anything in CI — the ledger says which, with evidence)
+  minus every hook a workflow step already calls by id (`pre-commit run <id>`,
+  such as ci-lock-check, which needs PyPI and so runs only when its inputs
+  change: running it here too would undo that).
+
+The by-id set is read the way tests/lint/test_precommit_ci_ledger.py reads it,
+which holds a hook to EITHER a by-id call OR a ledger entry, never both;
+tests/lint/test_ci_lint_hooks.py pins the two readings to the same set.
 
 The Lint job used to name each hook on its own line (87 of them). A hook added
 to the config then had no CI entry point until someone also added the line,
@@ -25,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -35,6 +43,9 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".pre-commit-config.yaml"
 LEDGER = REPO / "tests" / "lint" / "precommit-ci-ledger.yaml"
+WORKFLOWS = REPO / ".github" / "workflows"
+HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
 AUTO_STAGES = {"pre-commit", "commit"}
 GATED_STAGES = AUTO_STAGES | {"manual"}
 EXIT_FAILED = 1
@@ -55,7 +66,45 @@ def _yaml(path: Path):
         raise InputError(f"{path.relative_to(REPO)}: {exc}") from exc
 
 
-def select(config, ledger) -> list[tuple[str, bool]]:
+def _shell_lines(script: str) -> list[str]:
+    """Logical lines of a `run:` script: comment lines dropped, trailing-`\\`
+    continuations joined (a comment line ends at its newline), trailing
+    `# ...` cut."""
+    out, buf = [], ""
+    for raw in script.splitlines():
+        line = raw.rstrip("\r")
+        if not buf and line.lstrip().startswith("#"):
+            continue
+        trailing = len(line) - len(line.rstrip("\\"))
+        if trailing % 2:
+            buf += line[:-1] + " "
+            continue
+        out.append(TRAILING_COMMENT.sub("", buf + line))
+        buf = ""
+    if buf:
+        out.append(TRAILING_COMMENT.sub("", buf))
+    return out
+
+
+def called_by_id(workflows) -> set[str]:
+    """Hook ids a workflow step runs by id. PURE: {file name: parsed workflow}."""
+    ids = set()
+    for name, wf in workflows.items():
+        if not isinstance(wf, dict) or not isinstance(wf.get("jobs"), dict):
+            raise InputError(f"{name}: not a workflow mapping with `jobs:`")
+        for job in wf["jobs"].values():
+            for step in (job or {}).get("steps") or []:
+                for line in _shell_lines(str(step.get("run") or "")):
+                    ids.update(m.group(1) for m in HOOK_CALL.finditer(line))
+    return ids
+
+
+def _workflows() -> dict:
+    return {p.name: _yaml(p) for p in sorted(WORKFLOWS.iterdir())
+            if p.suffix in (".yml", ".yaml")}
+
+
+def select(config, ledger, by_id=frozenset()) -> list[tuple[str, bool]]:
     """[(hook id, manual-only)] the Lint job runs, in config order. PURE."""
     if not isinstance(config, dict) or not isinstance(config.get("repos"), list):
         raise InputError(".pre-commit-config.yaml has no `repos:` list")
@@ -74,7 +123,7 @@ def select(config, ledger) -> list[tuple[str, bool]]:
             stages = hook.get("stages", default)
             if stages is not None and not GATED_STAGES & set(stages):
                 continue
-            if hid in accounted or hid in seen:
+            if hid in accounted or hid in by_id or hid in seen:
                 continue
             seen.add(hid)
             out.append((hid, stages is not None and not AUTO_STAGES & set(stages)))
@@ -119,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     os.chdir(REPO)  # pre-commit reads the config from the working directory
     try:
-        selected = select(_yaml(CONFIG), _yaml(LEDGER))
+        selected = select(_yaml(CONFIG), _yaml(LEDGER), called_by_id(_workflows()))
     except InputError as exc:
         print(f"ci_lint_hooks: {exc}", file=sys.stderr)
         return EXIT_INPUT

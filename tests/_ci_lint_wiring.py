@@ -58,7 +58,8 @@ def lint_runner_lines() -> list[str]:
     import ci_lint_hooks  # noqa: PLC0415
 
     selected = ci_lint_hooks.select(ci_lint_hooks._yaml(ci_lint_hooks.CONFIG),
-                                    ci_lint_hooks._yaml(ci_lint_hooks.LEDGER))
+                                    ci_lint_hooks._yaml(ci_lint_hooks.LEDGER),
+                                    ci_lint_hooks.called_by_id(ci_lint_hooks._workflows()))
     return [" ".join(ci_lint_hooks.command(h, manual)) for h, manual in selected]
 
 
