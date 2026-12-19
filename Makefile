@@ -22,6 +22,9 @@ SHELL := /bin/bash
 # 以為 Windows 有問題。這套測試 spawn-bound，多開 worker 收益有限；想調就
 # 自己量：make test PYTEST_WORKERS=6。
 PYTEST_WORKERS ?= auto
+# make test / test-serial / coverage 共用的排除：federation-e2e 要 docker-compose
+# 起整套 gateway，只由 `make federation-e2e` 跑。
+PYTEST_IGNORE := --ignore=tests/federation-e2e
 
 # 所有 recipe 的 Python 一律跑在 UTF-8 mode（PEP 540；與逐行 `-X utf8` 等價，
 # 實測 `PYTHONUTF8=1 python foo.py` 與 `python -X utf8 foo.py` 行為相同）。
@@ -262,26 +265,13 @@ squash-merge: ## 合併 PR 的唯一路徑：組 squash 訊息、用 commit 規�
 	@test -n "$(PR)" || { echo "usage: make squash-merge PR=<N> [MERGE=1]" >&2; exit 2; }
 	@python3 scripts/tools/dx/squash_merge.py $(PR) $(if $(filter 1,$(MERGE)),--merge,)
 
-.PHONY: vscode-git-off
-vscode-git-off: ## 關閉 VS Code Git（Agent session 用）
-	@python3 scripts/session-guards/vscode_git_toggle.py off
-
-.PHONY: vscode-git-on
-vscode-git-on: ## 開啟 VS Code Git（手動開發用）
-	@python3 scripts/session-guards/vscode_git_toggle.py on
-
 .PHONY: session-cleanup
 session-cleanup: ## Session 結束或異常終止後的清理
 	@python3 scripts/session-guards/vscode_git_toggle.py on 2>/dev/null || true
 	@bash scripts/session-guards/git_check_lock.sh --clean 2>/dev/null || true
 	@-pkill -f "[k]ubectl.*port-forward" 2>/dev/null; true
 	@rm -f _out.txt _err.txt 2>/dev/null || true
-	@python3 scripts/tools/lint/validate_planning_session_row.py 2>/dev/null || true
 	@echo "✅ Session cleanup 完成"
-
-.PHONY: check-planning-bloat
-check-planning-bloat: ## 偵測 §12.1 Session Ledger 膨脹 row（dev-rules §A6；用：ARGS="--limit 1500" 覆寫）
-	@python3 scripts/tools/lint/validate_planning_session_row.py $(ARGS)
 
 .PHONY: agent-progress
 agent-progress: ## 長時 agent progress ledger 快照 + liveness 探針（協議見 vibe-subagent-review skill；用：make agent-progress SCOPE=dev/sec741 [N=10]）
@@ -381,46 +371,8 @@ win-commit: ## Windows 逃生門：sandbox hook-gate → Windows stage/commit/pu
 		echo "   (從 MCP 環境：用 Desktop Commander 的 cmd shell 執行上面三行。)"; \
 	fi
 
-.PHONY: commit-bypass-hh
-commit-bypass-hh: ## FUSE Trap #57 窄 bypass: SKIP=head-blob-hygiene git commit (Issue #53)。用：make commit-bypass-hh ARGS="-F _msg.txt" [EXTRA_SKIP=hook1,hook2]
-	@# v2.8.0 Issue #53: codified narrow bypass for FUSE Trap #57 (head-blob-hygiene
-	@# hook hangs 17+ min on FUSE side). Replaces the sledgehammer `git commit
-	@# --no-verify` — commit-msg hook + other pre-commit hooks still run, so
-	@# header / scope / body-length validation catch errors locally instead of
-	@# on CI. Use case: `make commit-bypass-hh ARGS="-F _msg.txt"`
-	@#
-	@# EXTRA_SKIP: additional hooks to skip (comma-separated). Do NOT add
-	@# commit-msg-validator or commitlint-ish hooks here — defeats the point.
-	@if [ -z "$(ARGS)" ]; then \
-		echo "❌ ARGS is required. e.g. make commit-bypass-hh ARGS=\"-F _msg.txt\""; \
-		echo "   Equivalent to: SKIP=head-blob-hygiene git commit <ARGS>"; \
-		exit 1; \
-	fi
-	@skip_list="head-blob-hygiene"; \
-	if [ -n "$(EXTRA_SKIP)" ]; then skip_list="$$skip_list,$(EXTRA_SKIP)"; fi; \
-	echo "=== commit-bypass-hh (SKIP=$$skip_list) ==="; \
-	SKIP="$$skip_list" git commit $(ARGS)
-
-.PHONY: fuse-commit
-fuse-commit: ## FUSE phantom lock 逃生門：純 sandbox plumbing commit。用：make fuse-commit MSG=_msg.txt FILES="a b" [AMEND=1]
-	@if [ -z "$(MSG)" ]; then echo "❌ MSG is required. e.g. make fuse-commit MSG=_msg.txt FILES=\"a b\""; exit 1; fi
-	@if [ ! -f "$(MSG)" ]; then echo "❌ Message file not found: $(MSG)"; exit 1; fi
-	@if [ -z "$(FILES)" ]; then echo "❌ FILES is required. e.g. make fuse-commit MSG=_msg.txt FILES=\"a b\""; exit 1; fi
-	@echo "=== FUSE plumbing commit: $(MSG) <- $(FILES) ==="
-	@# Auto-mode: uses plumbing only if phantom lock detected, else normal git
-	@# (hooks run in normal path; preflight gates the push either way).
-	@if [ "$(AMEND)" = "1" ]; then \
-		python3 scripts/ops/fuse_plumbing_commit.py --auto --amend --msg $(MSG) $(FILES); \
-	else \
-		python3 scripts/ops/fuse_plumbing_commit.py --auto --msg $(MSG) $(FILES); \
-	fi
-
-.PHONY: fuse-locks
-fuse-locks: ## 偵測 .git/ 的 phantom lock（FUSE 鬼影）
-	@python3 scripts/ops/fuse_plumbing_commit.py --show-locks
-
 .PHONY: recover-index
-recover-index: ## FUSE index corruption 逃生門：從 HEAD 重建 .git/index (只要提到 CHECK＝只診斷不修)
+recover-index: ## .git/index 損壞逃生門：從 HEAD 重建 .git/index (只要提到 CHECK＝只診斷不修)
 	@# The SIGNAL IS THAT THE OPERATOR TYPED `CHECK`, not what they set it to.
 	@# Two earlier versions both let a typo repair instead of diagnose:
 	@#   `= "1"`  sent CHECK=true / CHECK=yes down the REPAIR path;
@@ -499,49 +451,6 @@ contract-test: ## 跑 schemathesis 契約測試 (TRK-222) — build → start te
 		set -o pipefail; \
 		pip install -q -r tests/contract/requirements.txt 2>&1 | tail -3 || exit 1; \
 		REPO_ROOT=/workspaces/vibe-k8s-lab python3 tests/contract/run_contract_tests.py'
-
-.PHONY: fuse-reset
-fuse-reset: ## FUSE cache 重建 (Level 1+3) — 遇到 phantom lock / 檔案殘影時用
-	@echo "=== FUSE Cache Reset: Level 1 → Level 3 ==="
-	@echo ""
-	@echo "[Level 1] Flush Cowork VM dentry/inode cache"
-	@sync 2>/dev/null || true
-	@if echo 2 | sudo -n tee /proc/sys/vm/drop_caches >/dev/null 2>&1; then \
-		echo "  ✓ drop_caches=2"; \
-	else \
-		echo "  ⚠ no sudo → skip (VM kernel cache untouched)"; \
-	fi
-	@echo ""
-	@echo "[Level 3a] 關 VS Code Git 背景掃描"
-	@python3 scripts/session-guards/vscode_git_toggle.py off 2>/dev/null || true
-	@echo ""
-	@echo "[Level 3b] 列出 stale .git/*.lock（不刪）、修 HEAD"
-	@bash scripts/session-guards/git_check_lock.sh --clean 2>/dev/null || true
-	@echo ""
-	@echo "[Level 3c] Kill 殘留 port-forward"
-	@-pkill -f "[k]ubectl.*port-forward" 2>/dev/null; true
-	@echo ""
-	@echo "=== 若仍有殘影，手動執行以下層級 ==="
-	@echo "  Level 2 (最實用): Cowork UI 把資料夾 unmount → 重選"
-	@echo "  Level 4 (核彈):   make session-cleanup → 關 Cowork 桌面 → 重開"
-	@echo "  Level 5 (診斷):   Windows 端 handle64.exe -accepteula vibe-k8s-lab"
-	@echo ""
-	@echo "詳細說明: docs/internal/windows-mcp-playbook.md §修復層 B"
-	@echo ""
-	@echo "驗證："
-	@echo "  ls -la .git/ | grep -E 'lock|index'   # 應無 *.lock"
-	@echo "  git status -sb                         # 應無殘影檔"
-
-.PHONY: install-fuse-gitconfig
-install-fuse-gitconfig: ## 安裝 FUSE Git 調優設定到 ~/.gitconfig-fuse-tuning
-	@cp scripts/ops/gitconfig-fuse-tuning.sample ~/.gitconfig-fuse-tuning
-	@case "$$(git config --global --get-all include.path 2>/dev/null)" in *fuse-tuning*) installed=1;; *) installed=0;; esac; \
-	if [ "$$installed" = 0 ]; then \
-		git config --global --add include.path ~/.gitconfig-fuse-tuning; \
-		echo "✅ 已安裝 FUSE Git 調優（~/.gitconfig include）"; \
-	else \
-		echo "✅ FUSE Git 調優已存在"; \
-	fi
 
 .PHONY: playbook-freshness
 playbook-freshness: ## 檢查 Playbook 知識退火狀態（verified-at-version 是否跨版本過久）
@@ -845,7 +754,7 @@ changelog-fragments-consumed: ## ⛔ 擋住「changelog.d/ 還有沒組裝的片
 # clone missing tags, or no resolvable diff base — fetch the tags and rerun.
 .PHONY: changelog-release-date
 changelog-release-date: ## 提示新版段落日期與 HEAD commit 的 UTC 日期不符（advisory；#4396）
-	@python3 -X utf8 scripts/tools/lint/check_changelog_tag_parity.py --pre-tag
+	@python3 scripts/tools/lint/check_changelog_tag_parity.py --pre-tag
 
 # --- #1269 / TRK-354: unpublished draft security advisory gate ---
 # WHY THIS IS A MAKE TARGET AND NOT ONLY A CHECKLIST LINE: a draft advisory
@@ -922,7 +831,7 @@ draft-advisory-check: ## ⛔ 擋住「有未發布 draft advisory 就打 tag」�
 # git-only chart rows.
 .PHONY: advisory-patched-check
 advisory-patched-check: ## ⛔ 擋住「advisory 的 patched 版號不存在，或修正版已發布卻沒回填」（#1269）
-	@python3 -X utf8 scripts/tools/dx/check_advisory_patched_versions.py
+	@python3 scripts/tools/dx/check_advisory_patched_versions.py
 
 # --- #474 Layer 2: local pre-tag Docker build + Trivy gate ---
 # release.yaml builds 5 of these 7 images at tag push; building them locally in
@@ -1235,13 +1144,13 @@ lint-portal: ## da-portal 整套 lint：jsx-loader-compat / undefined-tokens / j
 	@echo "==> jsx-loader-compat"
 	@python3 scripts/tools/lint/check_jsx_loader_compat.py
 	@echo "==> undefined --da-* tokens"
-	@PYTHONIOENCODING=utf-8 python3 scripts/tools/lint/check_undefined_tokens.py
+	@python3 scripts/tools/lint/check_undefined_tokens.py
 	@echo "==> jsx i18n cross-check"
-	@PYTHONIOENCODING=utf-8 python3 scripts/tools/lint/check_jsx_i18n.py
+	@python3 scripts/tools/lint/check_jsx_i18n.py
 	@echo "==> portal jsx/js parse (the build's esbuild)"
-	@PYTHONIOENCODING=utf-8 python3 scripts/tools/lint/lint_jsx_syntax.py --ci
+	@python3 scripts/tools/lint/lint_jsx_syntax.py --ci
 	@echo "==> jsx line-count caps (strict)"
-	@PYTHONIOENCODING=utf-8 python3 scripts/tools/lint/check_jsx_linecount.py --ci --strict
+	@python3 scripts/tools/lint/check_jsx_linecount.py --ci --strict
 	@echo "==> tool-registry.yaml ↔ jsx parity"
 	@python3 scripts/tools/lint/check_tool_registry_jsx_parity.py
 	@echo "==> Hub UI badge drift (no hardcoded counts)"
@@ -1331,18 +1240,18 @@ test: ## 執行 Python 單元測試（pytest -n $(PYTEST_WORKERS) 平行；CI �
 	## 判斷規則：單檔 / 單目錄小子集 serial 反而快——xdist 啟動 ~2s 蓋過
 	## 收益，直接 `pytest tests/ops/` 或用 make test-serial。
 	## Worker 數走 PYTEST_WORKERS（定義與理由見檔頭；預設 auto、不分平台）。
-	@python3 -m pytest tests/ --ignore=tests/federation-e2e -n $(PYTEST_WORKERS) --tb=short $(ARGS)
+	@python3 -m pytest tests/ $(PYTEST_IGNORE) -n $(PYTEST_WORKERS) $(ARGS)
 
 .PHONY: test-serial
 test-serial: ## pytest 循序版（pdb / 確定性順序 / 單檔小子集 debug 用）
-	@python3 -m pytest tests/ --ignore=tests/federation-e2e -v --tb=short $(ARGS)
+	@python3 -m pytest tests/ $(PYTEST_IGNORE) -v $(ARGS)
 
 .PHONY: coverage
 coverage: ## 測試覆蓋率報告 (使用: make coverage ARGS="--html" 產生 HTML)
-	@python3 -m pytest tests/ --ignore=tests/federation-e2e -n $(PYTEST_WORKERS) \
+	@python3 -m pytest tests/ $(PYTEST_IGNORE) -n $(PYTEST_WORKERS) \
 		--cov --cov-report=term-missing \
 		$(if $(findstring --html,$(ARGS)),--cov-report=html:.build/htmlcov) \
-		--tb=short -q
+		-q
 	@$(if $(findstring --html,$(ARGS)),echo "✓ HTML 報告: .build/htmlcov/index.html")
 
 .PHONY: test-e2e
@@ -1439,7 +1348,7 @@ CHART_VER  := $(shell grep '^version:' $(CHART_DIR)/Chart.yaml | awk '{print $$2
 chart-package: ## 打包 Helm chart (.tgz)
 	@mkdir -p .build
 	@helm package $(CHART_DIR) -d .build/
-	@python3 -X utf8 scripts/tools/lint/check_chart_package_contents.py \
+	@python3 scripts/tools/lint/check_chart_package_contents.py \
 		--chart $(CHART_DIR) \
 		--tgz .build/threshold-exporter-$(CHART_VER).tgz
 	@echo "✓ .build/threshold-exporter-$(CHART_VER).tgz"

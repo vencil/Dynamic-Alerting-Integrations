@@ -1112,7 +1112,7 @@ ROWS: list[Row] = [
       # (the last file); the CRD write before it has the row below.
       shapes=("parent_is_file", "target_is_file", "artifact_is_dir"),
       artifact="MIGRATION-CHECKLIST.md"),
-    # The CRD files go through the library writer `_lib_yaml.write_yaml_crd`,
+    # The CRD files go through the library writer `_lib_io.write_yaml_crd`,
     # which raises; `main()`'s handler makes it rc 2. One of the CRDs the
     # in-repo ConfigMaps turn into is the artefact.
     R("ops/migrate_to_operator.py", "--output-dir", "dir", "operator",
@@ -1167,7 +1167,7 @@ ROWS: list[Row] = [
       lambda c, out: ["--rule-packs-dir", str(_jsc.RULE_PACKS), "--output-dir", str(out)],
       reach="in-repo rule-packs",
       # #3107: `artifact_is_dir` gets past the mkdir into the library writer
-      # `_lib_yaml.write_yaml_crd`, which raises; `main()`'s handler around
+      # `_lib_io.write_yaml_crd`, which raises; `main()`'s handler around
       # `write_crds` is what makes that rc 2.
       shapes=("parent_is_file", "target_is_file", "artifact_is_dir"),
       artifact="da-rule-pack-mariadb.yaml"),
@@ -3122,31 +3122,6 @@ NO_ROW: dict[Key, str] = {
         "argv reaches the call. `test_the_unreachable_state_migration_is_"
         "still_unreachable` holds that premise: the day a migration is "
         "registered it goes red, and this entry gives way to a row.",
-    # #3981, ninth batch: three Go codemods that rewrite, in place, the files
-    # named by their positional argument (named at the writer by its metavar,
-    # as argparse names it in its own errors).
-    ("../ops/add_t_parallel.py", "FILE_OR_DIR"):
-        "The positional names the INPUT `*_test.go` files (or directories "
-        "walked for them) that the tool rewrites in place: a row's bad-path "
-        "shapes (a missing parent, a parent that is a file) are refused by "
-        "`classify_path` before any file is read — the pair would measure that "
-        "check, not the write. What speaks for the write: "
-        "tests/ops/test_ops_tool_flags.py "
-        "`test_a_target_that_is_stdin_is_refused_and_the_others_are_left_alone` "
-        "(rc 2, one line naming the file and FILE_OR_DIR, the earlier file "
-        "keeps its bytes) and `test_add_t_parallel_refuses_a_fifo_before_any_write`.",
-    ("../ops/route_metrics_through_field.py", "FILE"):
-        "The positional names the INPUT Go files the tool rewrites in place; "
-        "a row's bad-path shapes are refused by `classify_path(..., \"file\")` "
-        "before any read. What speaks for the write: "
-        "tests/ops/test_ops_tool_flags.py "
-        "`test_a_target_that_is_stdin_is_refused_and_the_others_are_left_alone`.",
-    ("../ops/use_get_metrics.py", "FILE"):
-        "The positional names the INPUT Go files the tool rewrites in place; "
-        "a row's bad-path shapes are refused by `classify_path(..., \"file\")` "
-        "before any read. What speaks for the write: "
-        "tests/ops/test_ops_tool_flags.py "
-        "`test_a_target_that_is_stdin_is_refused_and_the_others_are_left_alone`.",
     # #3981, sixteenth batch.
     ("lint/fix_file_hygiene.py", "FILE"):
         "The positional names the files pre-commit hands the hook, which it "
@@ -3168,7 +3143,7 @@ NO_ROW: dict[Key, str] = {
         "`test_a_timings_file_that_cannot_be_written_names_the_flag` (the file "
         "write, with gh stubbed out).",
 }
-_NO_ROW_CEILING = 11
+_NO_ROW_CEILING = 8
 
 
 def test_every_flag_named_at_a_writer_has_a_row():
@@ -3884,7 +3859,7 @@ class TestWriteAuditVerdict:
         """What is asked is who opened the file. A wrapper over the operator
         entry (`write_yaml_crd`) leaves the write the operator entry's — and
         one entry calling another must not count twice."""
-        nested = [*_OP[:3], "scripts/tools/_lib_yaml.py:write_yaml_crd",
+        nested = [*_OP[:3], "scripts/tools/_lib_io.py:write_yaml_crd",
                   "scripts/tools/ops/t.py:main"]
         seen = _Log(tmp_path).add("open", "o.json", nested).seen(_audit_row())
         assert seen == Seen([], (), False, None)

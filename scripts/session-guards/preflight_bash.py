@@ -161,13 +161,13 @@ def _check_write(file_path: str) -> tuple[int, str]:
         "                                     / run-view / run-log / raw)\n"
         "  - scripts/ops/win_async_exec.ps1  (fire-and-forget for >60s ops)\n"
         "  - scripts/ops/win_read_fresh.ps1  (FUSE dentry cache bypass)\n"
-        "  - make win-commit / fuse-commit / recover-index / fuse-locks\n"
+        "  - make win-commit / recover-index\n"
         "\n"
         "Both wrappers expose `raw <args>` for one-off needs. If you truly\n"
         "need a new subcommand, extend the wrapper in scripts/ops/ and\n"
         "submit it (the `bat-ascii-purity-check` hook will validate).\n"
         "See docs/internal/windows-mcp-playbook.md (section: 'Repair layer C',\n"
-        "trap #54). Run `make help-escape` for a quick reference.\n"
+        "trap #54).\n"
         f"Attempted path: {file_path}"
     )
     return 2, msg

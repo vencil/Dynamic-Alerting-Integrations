@@ -98,7 +98,7 @@ if !waitFor(t, 2*time.Second, func() bool {
 2. 含 `os.Setenv` / `t.Setenv` / `os.Chdir` 等 process-global mutation
 3. 含其他全域 swap（`Metrics.` / `slog.SetDefault` / `log.SetOutput` 等）
 
-完整 RISKY tuple 在 `scripts/ops/add_t_parallel.py`。該腳本是大量 `t.Parallel` insertion 的工具，但**手動加 `t.Parallel` 也應該先掃 RISKY tuple**（避免重新引入已知 race）。
+加 `t.Parallel` 前先掃函式體有沒有下列字串，有就不加（避免重新引入已知 race）：`os.Setenv`、`os.Unsetenv`、`os.Chdir`、`t.Setenv`、`Metrics.`、`slog.SetDefault`、`withIsolatedMetrics`、`setConfigMetrics`、`log.SetOutput`、`log.SetFlags`。（這份清單原本寫在批次插入用的 codemod 裡，該 codemod 已無呼叫端，#5021 移除。）
 
 ### 程式碼指引
 
@@ -109,7 +109,6 @@ if !waitFor(t, 2*time.Second, func() bool {
 | `freshMetrics(t)` helper | `components/threshold-exporter/app/config_metrics_test.go` |
 | `startWatchLoopWithFakeClock(t, m, interval)` helper | `components/threshold-exporter/app/watchloop_test.go` |
 | `waitFor(t, d, cond)` poll helper | `components/threshold-exporter/app/config_debounce_test.go` |
-| RISKY tuple 手動 codemod（沒有任何 hook／CI 跑它） | `scripts/ops/add_t_parallel.py` |
 
 ## 測試基礎設施
 

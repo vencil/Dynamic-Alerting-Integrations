@@ -120,7 +120,7 @@ command: |
 ```bash
 cleanup() {
   "${SCRIPT_DIR}/run_load.sh" --cleanup 2>/dev/null || true
-  cleanup_port_forwards
+  kill "${PF_PID:-}" 2>/dev/null || true   # 腳本自己起的 port-forward
 }
 trap cleanup EXIT
 ```
@@ -178,7 +178,7 @@ TD-030z 之後 portal 工具一律以 esbuild ESM dist-bundle 載入（`docs/ass
 
 ### GitHub Actions CI 運行
 
-CI matrix 配置：Python 3.13 × Go 1.26（自 v2.5.0 起統一為單一版本）。新工具應在本地通過 `pytest -v --cov-fail-under=85` 且 `mypy scripts/tools/_lib_*.py` 無誤後才提交。
+CI matrix 配置：Python 3.13 × Go 1.26（自 v2.5.0 起統一為單一版本）。新工具應在本地通過 `pytest -v --cov-fail-under=85` 後才提交。
 
 ### Snapshot 測試工作流
 
@@ -623,9 +623,9 @@ Phase .a0 已將主要互動工具加 `data-testid`（wizard、playground、conf
 > **PR #55 Issue #53 enforcement 落地**：
 >
 > 1. `pr_preflight.py --check-commit-msg` 擴 `validate_commit_msg_body()`：每個 post-header 非註解行 > 100 chars → ERROR；缺 blank-line-after-header → WARN。保守策略 — 比 CI 還嚴（CI body-max-line-length 放寬到 200），但可靠防 PR #51 類 class of error。`test_preflight_msg_validator.py` 從 20 → 29 tests
-> 2. `make commit-bypass-hh ARGS="-F _msg.txt" [EXTRA_SKIP=hook1,hook2]`：codified narrow bypass — `SKIP=head-blob-hygiene git commit <ARGS>`，commit-msg hook 仍跑，防 `--no-verify` 的 all-or-nothing 災
+> 2. 窄 bypass 直接寫 `SKIP=head-blob-hygiene git commit -F _msg.txt`：commit-msg hook 仍跑，防 `--no-verify` 的 all-or-nothing 災（原本包它的 `make commit-bypass-hh` 隨 FUSE 逃生門於 #5021 退役）
 >
-> **規則更新**：從本 PR 起，FUSE Trap #57 繞道改為 `make commit-bypass-hh`；`git commit --no-verify` 只在 commit-bypass-hh 本身失效（如 commit-msg 自己 bug）時才用，且 commit message 需寫明 bypass 原因
+> **規則**：`git commit --no-verify` 只在 `SKIP=` 本身失效（如 commit-msg 自己 bug）時才用，且 commit message 需寫明 bypass 原因
 
 ### 4. Subprocess hang 要設 SLA — 沒進度的等待是浪費（PR #164 / S#74）
 

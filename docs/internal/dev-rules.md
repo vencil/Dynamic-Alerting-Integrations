@@ -508,7 +508,7 @@ v2.8.0 期間發現 planning.md `§12.1 Session Ledger（Working Log）`型 appe
 - **環境 trap / Lesson Learned**：直接落對應 playbook（不在 planning 中轉手）
 - **session 內臨時筆記**：L3 `_*.md` working scratch
 
-驗證：`scripts/tools/lint/validate_planning_session_row.py` 可掃描 §12.1 表並 flag 超過 char limit 的 session row（manual hook，因 L2 文件不入 staging）。
+v2.9.0 起的 planning doc 都不帶 §12.1 表，原本掃這張表的膨脹檢查已無對象，#5021 移除。
 
 ### A7. Dissent / 反向觀點
 
