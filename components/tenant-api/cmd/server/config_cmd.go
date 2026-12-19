@@ -80,27 +80,19 @@ type configCheckDoc struct {
 	Problem *problem `json:"problem"`
 }
 
-// configSubcommand reports whether argv asks for `tenant-api config ...`.
-func configSubcommand(argv []string) bool { return len(argv) > 1 && argv[1] == "config" }
-
 // runConfigCmd runs `tenant-api config check ...` and returns the exit code.
 func runConfigCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "check" {
 		fmt.Fprintln(stderr, configCmdUsage)
 		return 2
 	}
-	fs := flag.NewFlagSet("tenant-api config check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprintln(stderr, configCmdUsage) }
+	fs := newSubcommandFlags("tenant-api config check", configCmdUsage, stderr)
 	kind := fs.String("kind", "", "What to check: rbac, tenant-orgs, oauth2-proxy (one FILE) or scope (--config-dir)")
 	proxyConfig := registerOAuth2ProxyConfigFlag(fs, processEnv)
 	configDir := fs.String("config-dir", "", "--kind scope: the conf.d directory (tenant files)")
 	rbacPath := fs.String("rbac", "", "--kind scope: the RBAC config (default DIR/_rbac.yaml)")
 	tenantOrgsPath := fs.String("tenant-orgs", "", "--kind scope: the tenant-to-organization mapping (default DIR/_tenant_orgs.yaml)")
-	if err := fs.Parse(args[1:]); err != nil {
-		return 2
-	}
-	if !checkTAEnv(os.Environ(), stderr) {
+	if !parseSubcommandFlags(fs, args[1:], stderr) {
 		return 2
 	}
 	if *kind == "scope" {

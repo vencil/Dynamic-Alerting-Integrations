@@ -169,3 +169,41 @@ func TestWriteModeLegalValuesMatchesIsPRMode(t *testing.T) {
 		t.Errorf("writeModeLegalValues holds %d non-PR modes, want exactly 1 (direct)", directModes)
 	}
 }
+
+// TestForgeSpecsCoverThePRModes: every PR mode of writeModeLegalValues has a
+// forge in forgeSpecs, and forgeSpecs has no other mode.
+func TestForgeSpecsCoverThePRModes(t *testing.T) {
+	t.Parallel()
+	n := 0
+	for _, wm := range writeModeLegalValues {
+		_, ok := forgeSpecs[wm]
+		if wm.IsPRMode() != ok {
+			t.Errorf("write mode %q: PR mode %v, has a forge %v", wm, wm.IsPRMode(), ok)
+		}
+		if ok {
+			n++
+		}
+	}
+	if n != len(forgeSpecs) {
+		t.Errorf("forgeSpecs holds %d modes, %d of them legal write modes", len(forgeSpecs), n)
+	}
+}
+
+// TestForgeSpecsPickTheirOwnSettings: each forge reads its own forge's
+// settings out of prBackendFlags, never the other's.
+func TestForgeSpecsPickTheirOwnSettings(t *testing.T) {
+	t.Parallel()
+	f := prBackendFlags{
+		GitHubToken: "ght", GitHubRepo: "o/r", GitHubBase: "gb", GitHubAPIURL: "ghu",
+		GitLabToken: "glt", GitLabProject: "g/p", GitLabBranch: "lb", GitLabAPIURL: "glu",
+	}
+	for wm, want := range map[handler.WriteMode][4]string{
+		handler.WriteModePRGitHub: {"ght", "o/r", "gb", "ghu"},
+		handler.WriteModePRGitLab: {"glt", "g/p", "lb", "glu"},
+	} {
+		a, b, c, d := forgeSpecs[wm].settings(f)
+		if got := [4]string{a, b, c, d}; got != want {
+			t.Errorf("%s: %v, want %v", wm, got, want)
+		}
+	}
+}

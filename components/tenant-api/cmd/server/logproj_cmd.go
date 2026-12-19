@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -54,10 +53,6 @@ the template written with no tenant in it. The config carries its own hash,
 which Vector exports, so a pod still running an older config is seen.
 Metrics: http://<--metrics-addr>/metrics.`
 
-func logProjSubcommand(argv []string) bool {
-	return len(argv) > 1 && argv[1] == "log-projection"
-}
-
 // runLogProjCmd runs `tenant-api log-projection ...` and returns the exit code.
 func runLogProjCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
@@ -75,17 +70,12 @@ func runLogProjCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 }
 
 func runLogProjRender(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("tenant-api log-projection render", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprintln(stderr, logProjCmdUsage) }
+	fs := newSubcommandFlags("tenant-api log-projection render", logProjCmdUsage, stderr)
 	confDir := fs.String("config-dir", "", "conf.d directory")
 	stateFrom := fs.String("state-from", "", "State backup: a ConfigMap YAML/JSON file, a state directory, or - for stdin")
 	tplPath := fs.String("template", "", "The template helm/vector renders")
 	out := fs.String("out", "", "Where to write the config (default: standard output)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if !checkTAEnv(os.Environ(), stderr) {
+	if !parseSubcommandFlags(fs, args, stderr) {
 		return 2
 	}
 	if fs.NArg() > 0 || *confDir == "" || *stateFrom == "" || *tplPath == "" {
@@ -158,9 +148,7 @@ func loadConfd(dir string) (*cfg.ThresholdConfig, error) {
 }
 
 func runLogProjRun(args []string, stderr io.Writer) int {
-	fs := flag.NewFlagSet("tenant-api log-projection run", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprintln(stderr, logProjCmdUsage) }
+	fs := newSubcommandFlags("tenant-api log-projection run", logProjCmdUsage, stderr)
 	sf := registerStateFlags(fs, processEnv)
 	tplPath := fs.String("template", "", "The template helm/vector renders")
 	outCM := fs.String("out-configmap", "", "The ConfigMap Vector mounts (must exist)")
@@ -169,10 +157,7 @@ func runLogProjRun(args []string, stderr io.Writer) int {
 	cmNS := fs.String("confd-namespace", "", "Namespace of --confd-index and the ConfigMaps it lists (default: the pod's own)")
 	interval := fs.Duration("interval", 30*time.Second, "How often to read the inputs")
 	metricsAddr := fs.String("metrics-addr", ":9599", "Listen address of /metrics (empty: none)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
-	if !checkTAEnv(os.Environ(), stderr) {
+	if !parseSubcommandFlags(fs, args, stderr) {
 		return 2
 	}
 	if fs.NArg() > 0 || *tplPath == "" || *outCM == "" || *interval <= 0 {

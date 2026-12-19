@@ -129,19 +129,10 @@ func (w slogLogWriter) Write(p []byte) (int, error) {
 }
 
 func main() {
-	// #2884: `tenant-api state restore ...` runs in place of the server,
-	// with its own flags; see runStateCmd.
-	if stateSubcommand(os.Args) {
-		os.Exit(runStateCmd(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
-	}
-	// ADR-036 §12: `tenant-api config check --kind rbac|tenant-orgs FILE|-`.
-	if configSubcommand(os.Args) {
-		os.Exit(runConfigCmd(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
-	}
-	// #4212: `tenant-api log-projection render|run`, Vector's tenant log
-	// projection config from the ledger and conf.d's _log_projection.
-	if logProjSubcommand(os.Args) {
-		os.Exit(runLogProjCmd(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	// `tenant-api state|config|log-projection ...` runs in place of the
+	// server, with its own flags (subcommand.go).
+	if run := subcommandOf(os.Args); run != nil {
+		os.Exit(run(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
 
 	// ── Flags ──────────────────────────────────────────────────────────────────

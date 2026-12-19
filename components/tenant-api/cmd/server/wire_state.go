@@ -57,35 +57,56 @@ func registerFederationStoreFlags(fs *flag.FlagSet, env envSource) *federationFl
 // would bring that back. The Helm chart passes `configmap`; try-local's
 // docker compose passes `dir` with a volume outside conf.d.
 func wireStateStore(f stateFlags) (statestore.Store, error) {
+	t, err := resolveStateTarget(f, buildInClusterClientset)
+	if err != nil {
+		return nil, err
+	}
+	if t.Kind == "configmap" {
+		return statestore.NewConfigMap(t.Client, t.Namespace, t.ConfigMap)
+	}
+	return statestore.NewDir(t.Dir)
+}
+
+// stateTarget is the store stateFlags select, judged: a ConfigMap (with the
+// client and the resolved namespace) or a directory.
+type stateTarget struct {
+	Kind      string // "configmap" or "dir"
+	Client    kubernetes.Interface
+	Namespace string
+	ConfigMap string
+	Dir       string
+}
+
+// resolveStateTarget judges f — the server, `state show` and `log-projection
+// run` all judge the settings here. A ConfigMap store's client is built
+// from newClient; nothing is opened.
+func resolveStateTarget(f stateFlags, newClient func() (kubernetes.Interface, error)) (stateTarget, error) {
 	switch f.Kind {
 	case "configmap":
-		client, err := buildInClusterClientset()
+		client, err := newClient()
 		if err != nil {
-			return nil, fmt.Errorf("state store: %w", err)
+			return stateTarget{}, fmt.Errorf("state store: %w", err)
 		}
-		ns := f.Namespace
-		if ns == "" {
-			ns, err = inClusterNamespace()
-			if err != nil {
-				return nil, fmt.Errorf("state store: resolve namespace (or set --state-namespace): %w", err)
-			}
+		ns, err := namespaceOr(f.Namespace)
+		if err != nil {
+			return stateTarget{}, fmt.Errorf("state store: resolve namespace (or set --state-namespace): %w", err)
 		}
-		return statestore.NewConfigMap(client, ns, f.ConfigMapName)
+		return stateTarget{Kind: f.Kind, Client: client, Namespace: ns, ConfigMap: f.ConfigMapName}, nil
 	case "dir":
 		if f.Dir == "" {
-			return nil, fmt.Errorf("state store: --state-store=dir needs --state-dir")
+			return stateTarget{}, fmt.Errorf("state store: --state-store=dir needs --state-dir")
 		}
 		if within(f.Dir, f.ConfigDir) {
 			// Inside conf.d the records would be read as tenant config and
 			// swept into git commits — the arrangement #2856 removed.
-			return nil, fmt.Errorf("state store: --state-dir %q must lie outside --config-dir %q", f.Dir, f.ConfigDir)
+			return stateTarget{}, fmt.Errorf("state store: --state-dir %q must lie outside --config-dir %q", f.Dir, f.ConfigDir)
 		}
-		return statestore.NewDir(f.Dir)
+		return stateTarget{Kind: f.Kind, Dir: f.Dir}, nil
 	case "":
-		return nil, fmt.Errorf("state store: --state-store is required (configmap for Kubernetes, dir for a single host); " +
+		return stateTarget{}, fmt.Errorf("state store: --state-store is required (configmap for Kubernetes, dir for a single host); " +
 			"groups, views, federation settings and the AccountID registry no longer live in conf.d (#2856)")
 	default:
-		return nil, fmt.Errorf("state store: --state-store must be configmap or dir, got %q", f.Kind)
+		return stateTarget{}, fmt.Errorf("state store: --state-store must be configmap or dir, got %q", f.Kind)
 	}
 }
 
@@ -125,37 +146,16 @@ func readStateSnapshot(f stateFlags) (map[string][]byte, error) {
 // store every interval through the one reader, and each read is cancelled
 // with the ctx it is given (the run's, which SIGTERM ends).
 func stateSnapshotReader(f stateFlags, newClient func() (kubernetes.Interface, error)) (func(context.Context) (map[string][]byte, error), error) {
-	switch f.Kind {
-	case "configmap":
-		client, err := newClient()
-		if err != nil {
-			return nil, fmt.Errorf("state store: %w", err)
-		}
-		ns := f.Namespace
-		if ns == "" {
-			if ns, err = inClusterNamespace(); err != nil {
-				return nil, fmt.Errorf("state store: resolve namespace (or set --state-namespace): %w", err)
-			}
-		}
-		name := f.ConfigMapName
-		return func(ctx context.Context) (map[string][]byte, error) {
-			return statestore.ReadConfigMapSnapshot(ctx, client, ns, name)
-		}, nil
-	case "dir":
-		if f.Dir == "" {
-			return nil, fmt.Errorf("state store: --state-store=dir needs --state-dir")
-		}
-		if within(f.Dir, f.ConfigDir) {
-			return nil, fmt.Errorf("state store: --state-dir %q must lie outside --config-dir %q", f.Dir, f.ConfigDir)
-		}
-		dir := f.Dir
-		return func(context.Context) (map[string][]byte, error) { return statestore.ReadDirSnapshot(dir) }, nil
-	default:
-		// The server's refusal of an empty or unknown kind; wireStateStore
-		// opens nothing for these.
-		_, err := wireStateStore(stateFlags{Kind: f.Kind})
+	t, err := resolveStateTarget(f, newClient)
+	if err != nil {
 		return nil, err
 	}
+	if t.Kind == "configmap" {
+		return func(ctx context.Context) (map[string][]byte, error) {
+			return statestore.ReadConfigMapSnapshot(ctx, t.Client, t.Namespace, t.ConfigMap)
+		}, nil
+	}
+	return func(context.Context) (map[string][]byte, error) { return statestore.ReadDirSnapshot(t.Dir) }, nil
 }
 
 // registerOAuth2ProxyConfigFlag registers --oauth2-proxy-config on fs for
