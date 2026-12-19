@@ -366,8 +366,15 @@ def test_contract_requirements_name_only_constrained_packages() -> None:
     path = _REPO / "tests" / "contract" / "requirements.txt"
     lines = [ln.split("#", 1)[0].strip() for ln in path.read_text(encoding="utf-8").splitlines()]
     lines = [ln for ln in lines if ln]
-    assert "-c ../../requirements/ci-constraints.txt" in lines, (
+    constraint = "-c ../../requirements/ci-constraints.txt"
+    assert constraint in lines, (
         f"{path.name} no longer constrains against requirements/ci-constraints.txt")
+    # Any other option line would escape the check below: `-r extra.txt`
+    # pulls in names this test never reads, `--index-url` changes where they
+    # come from.
+    options = [ln for ln in lines if ln.startswith("-") and ln != constraint]
+    assert not options, (
+        f"{path.name}: only `{constraint}` may be an option line; got {options}")
     names = [ln for ln in lines if not ln.startswith("-")]
     assert names, f"{path.name} lists no package — re-derive this test"
     want = _constraints()
