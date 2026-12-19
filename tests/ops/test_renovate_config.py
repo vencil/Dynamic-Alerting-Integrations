@@ -121,7 +121,10 @@ NIGHTLY = ".github/workflows/nightly-image-scan.yaml"
 # #1354 option B: the built-in managers the owner approved, on top of custom.regex.
 # `pyenv` reads .python-version, the Python SSOT (test_toolchain_pin_parity.py).
 BUILTIN_MANAGERS = ("github-actions", "dockerfile", "devcontainer", "pyenv")
-ENABLED_MANAGERS = ("custom.regex", *BUILTIN_MANAGERS)
+# #5010: gomod, for the components/** Go modules only (owner ruling, T7). Not in
+# BUILTIN_MANAGERS: it is off by default and opted in by path and depType.
+GO_MANAGER = "gomod"
+ENABLED_MANAGERS = ("custom.regex", *BUILTIN_MANAGERS, GO_MANAGER)
 
 
 def _load_config() -> dict:
@@ -242,8 +245,8 @@ def test_renovate_json_is_strict_json_and_well_formed():
     cfg = _load_config()
     # #1354: exactly these managers. docker-compose stays OFF (the tests/** compose
     # images are held by bindings, not Renovate — see
-    # test_federation_e2e_mirrors_deploy_sot.py); gomod stays OFF (go.mod is the Go
-    # SSOT and lang-dep bumps are #902 L3 Category C, deliberately out).
+    # test_federation_e2e_mirrors_deploy_sot.py); gomod is on only for the
+    # components/** modules (#5010, the test_gomod_* cases below).
     assert sorted(cfg["enabledManagers"]) == sorted(ENABLED_MANAGERS)
     assert cfg.get("pinDigests") is True
     # 4 for what this repo deploys or tests with (+ the matrix) and #4653's 3
@@ -513,7 +516,7 @@ def test_python_minor_bump_requires_dashboard_approval():
 _EMULATED_MATCHERS = {
     "matchManagers", "matchDatasources", "matchDepTypes",
     "matchDepNames", "matchPackageNames", "matchUpdateTypes",
-    # #3849: only the `helm/<chart>/**` shape, matched against `file`. A case
+    # #3849, #5010: only the `<dir>/**` shape, matched against `file`. A case
     # that names no file is never under such a rule (Renovate always has one;
     # the cases below are about rules that do not look at it).
     "matchFileNames",
@@ -894,8 +897,8 @@ def _go_module_deps(cfg: dict, module: str) -> list[dict]:
 def test_da_read_alertmanager_requirement_moves_with_the_image_refs():
     """#3206: components/da-read/go.mod links the Alertmanager amtool is
     (test_da_tools_amtool_pin_parity.py holds the version equal to the
-    Dockerfile's amtool tag). gomod is off, so one custom manager reads that
-    require line; it must extract exactly it, at the tag the image refs carry,
+    Dockerfile's amtool tag). gomod leaves that line alone (#5010), so one
+    custom manager reads it; it must extract exactly it, at the tag the image refs carry,
     and land in the SAME group as those refs — or every Alertmanager bump turns
     the pin test red in Renovate's own PR."""
     cfg = _load_config()
@@ -1198,3 +1201,166 @@ def test_delivered_images_have_their_own_prs_and_policy():
         major = _resolve(cfg, manager="custom.regex", dep=dep, datasource="docker", update="major")
         assert major["enabled"] is False, (dep, major)
     assert len({g for _, g in groups}) == len(DELIVERED_DEPNAMES), groups
+
+
+# ---------------------------------------------------------------------------
+# #5010: gomod, for the components/** Go modules only (owner ruling, T7). The
+# reach is derived from the go.mod files in the tree, and what a local
+# `replace` satisfies from the go.mod text, so a new module or replace is
+# judged without editing a list here.
+# ---------------------------------------------------------------------------
+
+_GO_SCOPE = "components/"
+# da-read's requirements are the loader of the deployed Prometheus / amtool
+# (#3206): two move with the image refs (custom.regex), the rest follow them.
+_GO_OFF_IN_SCOPE = {"components/da-read/go.mod"}
+_REPLACE_LINE = re.compile(r"^\s*(?:replace\s+)?(?P<mod>\S+)(?:\s+v\S+)?\s+=>\s+(?P<to>\.\.?/\S*)", re.M)
+
+
+def _ignored(cfg: dict, path: str) -> bool:
+    """Renovate's ignorePaths for the `**/<dir>/**` shape every entry here has."""
+    out = False
+    for glob in cfg.get("ignorePaths", []):
+        assert re.fullmatch(r"\*\*/[a-z_]+/\*\*", glob), glob
+        out = out or f"/{glob[3:-3]}/" in f"/{path}"
+    return out
+
+
+def _go_mods_in_reach(cfg: dict) -> list[str]:
+    return sorted(rel for rel in (p.relative_to(REPO).as_posix() for p in repo_files()
+                                  if p.name == "go.mod") if not _ignored(cfg, rel))
+
+
+def _gomod(cfg: dict, file: str, dep: str = "github.com/example/dep", *,
+           update: str = "minor", dep_type: str = "require", datasource: str = "go") -> dict:
+    return _resolve(cfg, manager=GO_MANAGER, dep=dep, datasource=datasource,
+                    update=update, dep_type=dep_type, file=file)
+
+
+def _go_mods_on(cfg: dict) -> list[str]:
+    return [m for m in _go_mods_in_reach(cfg) if m.startswith(_GO_SCOPE) and m not in _GO_OFF_IN_SCOPE]
+
+
+def test_gomod_reaches_only_the_components_modules():
+    """A require is Renovate's only in a go.mod under components/** (less
+    da-read); the scripts/** bench modules are in reach of the manager but
+    left off."""
+    cfg = _load_config()
+    mods = _go_mods_in_reach(cfg)
+    assert _GO_OFF_IN_SCOPE <= set(mods), (_GO_OFF_IN_SCOPE, mods)
+    on = [m for m in mods if _gomod(cfg, m)["enabled"]]
+    assert on and on == _go_mods_on(cfg), (mods, on)
+    off = [m for m in mods if not m.startswith(_GO_SCOPE)]
+    assert off, "no go.mod outside components/ in reach — re-derive what this guards"
+
+
+@pytest.mark.parametrize("dep,datasource,dep_type", [
+    # the Go SSOT (test_go_toolchain_parity.py binds every builder to it)
+    ("go", "golang-version", "golang"),
+    ("go", "golang-version", "toolchain"),
+    # extracted as enabled:false; an `enabled: true` rule would switch it back on
+    ("github.com/example/dep", "go", "indirect"),
+])
+def test_gomod_keeps_the_go_line_and_indirect_requirements_off(dep, datasource, dep_type):
+    cfg = _load_config()
+    for mod in _go_mods_in_reach(cfg):
+        got = _gomod(cfg, mod, dep, dep_type=dep_type, datasource=datasource)
+        assert got["enabled"] is False, (mod, dep_type, got)
+
+
+def test_gomod_is_one_monthly_group_behind_the_image_prs():
+    cfg = _load_config()
+    image = _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
+                     datasource="docker", update="minor")
+    others = {_resolve(cfg, manager=m, dep=d, datasource=ds, dep_type=t, update="minor").get("groupName")
+              for m, d, ds, t in (("github-actions", "actions/checkout", "github-tags", "action"),
+                                  ("dockerfile", "alpine", "docker", "final"),
+                                  ("devcontainer", "ghcr.io/devcontainers/features/node", "docker", "feature"),
+                                  ("pyenv", "python", "docker", None))} | {image.get("groupName")}
+    mods = _go_mods_on(cfg)
+    seen = set()
+    for mod in mods:
+        for update in ("minor", "patch", "digest"):
+            got = _gomod(cfg, mod, update=update)
+            seen.add(got.get("groupName"))
+            assert got["pinDigests"] is False, (mod, got)
+            assert not got.get("dependencyDashboardApproval"), (mod, update, got)
+            # tidy tenant-api through its replace; a major moves the imports too
+            assert {"gomodTidyAll", "gomodUpdateImportPaths"} <= set(got.get("postUpdateOptions", [])), (mod, got)
+            assert got.get("prPriority", 0) < image.get("prPriority", 0), (mod, got)
+        assert _gomod(cfg, mod, update="major").get("dependencyDashboardApproval") is True, mod
+    assert len(seen) == 1 and None not in seen and not seen & others, (seen, others)
+
+
+def test_gomod_schedule_is_a_day_renovate_runs():
+    """`* * 1-14 * 1` is the first two Mondays only because Renovate ANDs the
+    day-of-month and day-of-week fields (croner domAndDow). Two, because the
+    branch limit is checked before the schedule: a branch not created on the
+    first Monday gets one more. renovate.yaml must run on Mondays or the group
+    never opens."""
+    cfg = _load_config()
+    got = _gomod(cfg, "components/tenant-api/go.mod")
+    assert got.get("schedule") == ["* * 1-14 * 1"], got
+    wf = yaml.safe_load((REPO / ".github/workflows/renovate.yaml").read_text(encoding="utf-8"))
+    crons = [s["cron"] for s in wf[True]["schedule"]]
+    assert crons and all(c.split()[4] == "1" for c in crons), crons
+
+
+def test_gomod_leaves_every_da_read_requirement_alone():
+    """#3206: the prometheus / alertmanager lines move in the image refs' PR
+    (a gomod bump would be a second, one-sided owner), and the rest of
+    da-read's requirements are what those two modules require: a gomod bump
+    would decode with a loader the deployed Prometheus was not built with."""
+    cfg = _load_config()
+    text = (REPO / "components/da-read/go.mod").read_text(encoding="utf-8")
+    direct = re.findall(r"^\s+(\S+) v\S+$", text, re.M)
+    assert {"github.com/prometheus/common", "go.yaml.in/yaml/v3"} <= set(direct), direct
+    for dep in direct:
+        assert _gomod(cfg, "components/da-read/go.mod", dep)["enabled"] is False, dep
+    for dep in ("github.com/prometheus/alertmanager", "github.com/prometheus/prometheus"):
+        _go_module_manager(cfg, dep)  # still owned by exactly one custom manager
+    exporter = _gomod(cfg, "components/threshold-exporter/app/go.mod",
+                      "github.com/prometheus/prometheus")
+    assert exporter["enabled"] is True, exporter
+
+
+def test_gomod_reads_prometheus_with_the_3206_versioning():
+    """Plain semver ranks v2.55.1+incompatible above v0.311.3; the gomod rule
+    must use the very versioning the da-read custom manager uses."""
+    cfg = _load_config()
+    want = _go_module_manager(cfg, "github.com/prometheus/prometheus")["versioningTemplate"]
+    got = _gomod(cfg, "components/threshold-exporter/app/go.mod", "github.com/prometheus/prometheus")
+    assert got.get("versioning") == want, (got.get("versioning"), want)
+
+
+def test_gomod_never_bumps_a_module_a_local_replace_satisfies():
+    """A require that a `replace … => ./…` satisfies (the vendored yaml.v3,
+    this repo's own threshold-exporter) is not upstream's: bumping it changes
+    nothing that builds, and the vendored tree is refreshed only by re-vendoring."""
+    cfg = _load_config()
+    replaced = set()
+    for mod in _go_mods_in_reach(cfg):
+        if not mod.startswith(_GO_SCOPE):
+            continue
+        text = (REPO / mod).read_text(encoding="utf-8")
+        for m in _REPLACE_LINE.finditer(text):
+            replaced.add(m["mod"])
+            assert _gomod(cfg, mod, m["mod"])["enabled"] is False, (mod, m["mod"])
+    assert {"gopkg.in/yaml.v3", "github.com/vencil/threshold-exporter"} <= replaced, replaced
+
+
+def test_gomod_pr_names_the_copies_a_person_keeps():
+    """Exporter requirements another file restates by hand open the Go PR red
+    by design; its body must say which file to edit (like the image PRs)."""
+    cfg = _load_config()
+    notes = " ".join(_gomod(cfg, "components/threshold-exporter/app/go.mod").get("prBodyNotes", []))
+    gomod = (REPO / "components/threshold-exporter/app/go.mod").read_text(encoding="utf-8")
+    for dep, copies in (
+            ("github.com/prometheus/common", ("tests/shared/am_duration_matrix.json",
+                                              "docs/schemas/tenant-config.schema.json")),
+            ("github.com/VictoriaMetrics/metricsql",
+             ("components/threshold-exporter/app/internal/parser/vm_only_functions.yaml",))):
+        assert re.search(rf"^\s+{re.escape(dep)} v\S+$", gomod, re.M), f"{dep} no longer required"
+        assert dep in notes, dep
+        for copy in copies:
+            assert copy in notes and (REPO / copy).is_file(), copy
