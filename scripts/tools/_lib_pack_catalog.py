@@ -170,12 +170,6 @@ def job_kind_map(catalog: dict) -> dict[str, str]:
             for job in entry["job_names"]}
 
 
-def alert_prefixes(catalog: dict) -> dict[str, str]:
-    """Pack -> the prefix of its alert names, for the packs that write one."""
-    return {name: entry["alert_prefix"] for name, entry in catalog["packs"].items()
-            if entry["alert_prefix"] is not None}
-
-
 def read_pack_catalog(path: str) -> Any:
     """The catalog file at *path* as YAML loads it, unchecked (strictly: a
     key written twice is refused) — for a caller that judges its shape too."""

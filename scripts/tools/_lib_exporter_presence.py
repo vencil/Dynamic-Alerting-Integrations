@@ -247,7 +247,9 @@ def alert_prefix_table() -> dict[str, str]:
     check_threshold_registry.py --ci requires a prefix on every pack with an
     unset-notice key; tests/rulepacks/test_exporter_presence.py holds each
     prefix to the pack's own alerts."""
-    return _lib_pack_catalog.alert_prefixes(_lib_pack_catalog.load_pack_catalog(_CATALOG_FILE))
+    catalog = _lib_pack_catalog.load_pack_catalog(_CATALOG_FILE)
+    return {name: entry["alert_prefix"] for name, entry in catalog["packs"].items()
+            if entry["alert_prefix"] is not None}
 
 
 def unset_notice_alert(pack: str) -> str:
