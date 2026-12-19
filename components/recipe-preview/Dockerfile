@@ -109,7 +109,7 @@ WORKDIR /opt/recipe-preview
 # compile_custom_alerts resolves its lint helpers via <dir>/../lint.
 COPY scripts/tools/dx/_recipe_preview.py        ./core/dx/_recipe_preview.py
 COPY scripts/tools/dx/compile_custom_alerts.py  ./core/dx/compile_custom_alerts.py
-COPY scripts/tools/lint/check_rulepack_sync.py  ./core/lint/check_rulepack_sync.py
+COPY scripts/tools/lint/_rulepack_sync.py  ./core/lint/_rulepack_sync.py
 # _lib_exitcodes + _lib_compat live at scripts/tools/ (the compiler's OTHER
 # search path, <dir>/.. = ./core), NOT under lint/ — place them at ./core so
 # the `from _lib_exitcodes import ...` / `from _lib_compat import ...` resolve

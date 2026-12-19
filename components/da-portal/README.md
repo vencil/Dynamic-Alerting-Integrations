@@ -102,7 +102,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 │ nginx (this image)       │
 │  - serve docs/...        │
 │  - CSP / HSTS headers    │
-│  - SPA fallback          │
+│  - 未知路徑轉回 Hub      │
 │  - /healthz K8s probe    │
 │  - tenants/simulate: 501 │
 └──────────────────────────┘
@@ -116,7 +116,9 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 - **工具是 esbuild ESM bundle** — source 在 `tools/portal/src/`，`make portal-build` 產 `docs/assets/dist/`；瀏覽器直接 import，**不在瀏覽器端 transpile**
 - **全部同源** — `jsx-loader.html` 只載入同源檔案：`platform-data.json`、`dist/tailwind.css` 與工具 bundle；React／ReactDOM／lucide 圖示都在 bundle 裡，CSP 的 `script-src` 不放行任何第三方來源
 - **不轉送** — `nginx.conf` 沒有任何 `proxy_pass`、不讀身分 header（ADR-027 §5；`tests/shared/test_portal_image_nginx_conf.py` 守）
-- **三種部署一份設定** — 安全標頭、快取規則、SPA fallback、`/healthz`、敏感檔阻擋與 simulate 501 只寫在 [`nginx.conf`](nginx.conf) 的 `# >>> portal-shared:` 區塊；`helm/da-portal` 與 `helm/tenant-api` 的 portal 容器帶的是生成副本，改了來源要照檔頭指令重生（`tests/shared/test_portal_nginx_single_source.py` 在副本不一致時紅）
+- **三種部署一份設定** — 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)（image 把它放在 `/etc/nginx/da-portal/`，`nginx.conf` 以 `include` 載入）；快取規則、未知路徑轉回 Hub、`/healthz`、敏感檔阻擋與 simulate 501 只寫在 [`nginx.conf`](nginx.conf) 的 `# >>> portal-shared:` 區塊。`helm/da-portal` 與 `helm/tenant-api` 的 portal 容器帶的是生成副本，改了來源要照檔頭指令重生（`tests/shared/test_portal_nginx_single_source.py` 在副本不一致時紅）
+- **網址一律落在 Hub** — `/` 與 `/interactive/` 回 Hub；其他沒有檔案的網址（含 `/assets/dist/` 這類目錄）以 `302` 轉到 `/` 並保留查詢字串，不就地回 Hub 的 HTML（頁面以相對路徑載入自己的檔案，三層以上的網址或資源目錄下會全部 404，[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。轉址的 `Location` 是相對網址（`absolute_redirect off`）
+- **頁面檔案沒載入會提示** — Hub 與 `jsx-loader.html` 最先載入的守衛 script 看到自己頁面的檔案載入失敗（例如滾動更新時請求落到另一版的 Pod），就顯示「入口網站可能剛更新」與重新整理連結，不自行重新載入；守衛本身沒載入時由 `design-tokens.css` 延遲顯示；提示固定在頁底（`tests/e2e/portal-asset-notice.spec.ts`）
 - **simulate 不代理**（[#2125](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2125)）— `POST /api/v1/tenants/simulate` 由 threshold-exporter 提供、不在 tenant-api，本 image 與 Helm chart 都**不**代理它：`location = /api/v1/tenants/simulate` 固定回 `501` + `{"code":"SIMULATE_NOT_PROVIDED",...}`，simulate-preview 工具據此顯示「此部署不提供模擬預覽」
 
 ---
@@ -148,7 +150,7 @@ docker run -p 8080:80 \
   ghcr.io/vencil/da-portal:v2.9.0
 ```
 
-範本見 [`nginx.conf`](nginx.conf)。⚠️ location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭（CSP、nosniff 等）。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-027 §1）。
+範本見 [`nginx.conf`](nginx.conf)。要沿用 image 的安全標頭，在 `server` 區塊裡寫 `include /etc/nginx/da-portal/security-headers.conf;`（範本就是這樣寫）。⚠️ 這個檔只在 v2.9.0 之後的 image 裡；搭配 v2.9.0（含）以前的 image 時 nginx 會因找不到檔案而啟動失敗，請改用該版 tag 的 `nginx.conf` 當範本。⚠️ location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭（CSP、nosniff 等）。⚠️ 自行加 `proxy_pass` 把請求轉給 tenant-api 不會帶身分：tenant-api 只在自己 pod 內的 Unix socket 上接受身分（ADR-027 §1）。
 
 ---
 
@@ -164,7 +166,7 @@ docker run -p 8080:80 \
 
 ### Security headers
 
-每個回應都帶 Content-Security-Policy、Strict-Transport-Security、X-Frame-Options（`DENY`）、X-Content-Type-Options（`nosniff`）、Referrer-Policy、Permissions-Policy；確切值以 [`nginx.conf`](nginx.conf) 的 `security-headers` 區塊為準（三種部署共用，見上方 §3）。
+每個回應都帶 Content-Security-Policy、Strict-Transport-Security、X-Frame-Options（`DENY`）、X-Content-Type-Options（`nosniff`）、Referrer-Policy、Permissions-Policy；確切值以 [`security-headers.conf`](security-headers.conf) 為準。v2.9.0 之後的 image，CSP 不允許 inline script 與 style（`script-src 'self'; style-src 'self'`），頁面與工具 bundle 也都沒有；v2.9.0（含）以前的 image 仍允許 `'unsafe-inline'`。兩個 chart 的生成副本暫時保留 `script-src` 與 `style-src` 的 `'unsafe-inline'`：chart 可能搭配還有 inline script 的舊版 image；等帶這個檔的 portal 版本發布後，chart 改為 include image 內的檔案（[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。
 
 > portal 不載入任何第三方 URL，所以 CSP 只放行同源；允許清單由 `tests/shared/test_portal_third_party_origins.py` 的 `_CDN_URLS` 管（目前為空），新增第三方來源是要經過 review 的決定。
 

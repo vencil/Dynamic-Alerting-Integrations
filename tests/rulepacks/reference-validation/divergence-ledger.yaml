@@ -178,8 +178,12 @@ alert_divergence:
       shipped_value: 10m
       divergence: 出貨的 keep_firing_for 未重現——candidate 在兩臂都不成立的下一輪就解除
       reason: >-
-        keep_firing_for 只延長已觸發的告警，不改變 signature 是否被接到。觸發重審：
-        開始量測告警解除時間時（#1177）。
+        keep_firing_for 只延長已觸發的告警，不改變 signature 是否被接到。vmalert 的
+        replay 不支援 keep_firing_for，重現了也量不到。#4900 量過解除時間：重啟迴圈落在
+        每小時 2–3 次的邊界時，靠的是重啟 record 的一小時保持，不是 keep_firing_for；
+        保持已在 candidate 以子查詢重現，keep_firing_for 只剩橋接兩臂的作用，解除時間
+        由 rule-pack-kubernetes-crashloop_test.yaml 對出貨規則釘住。觸發重審：harness
+        改用支援 keep_firing_for 的 replay 時。
 
 # ---------------------------------------------------------------------
 # Record/alert 層 selector 內聯到 base metric（fire/no-fire 等價）

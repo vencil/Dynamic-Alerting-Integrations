@@ -215,6 +215,9 @@ jobs:
           # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
           # reading of the charts' Go source; tenant_presence trusts it.
           pre-commit run metric-labels-check --all-files
+          # #5021 B2: a manual-stage hook (conf.d path vs _metadata); it had no
+          # CI execution point. `--hook-stage manual` or pre-commit skips it.
+          pre-commit run path-metadata-consistency-check --hook-stage manual --all-files
           # Fence hygiene over docs/**. Lives HERE, not in a pytest, because
           # this Lint job has no `if:` and no `needs:` — it runs on every PR
           # and gives the cheap early signal. (A pytest would run too: Python
@@ -1018,16 +1021,6 @@ jobs:
       # both. The pre-commit `rulepack-configmap-drift` hook catches this locally.
       - name: "Rule-pack configmap drift (HARD gate)"
         run: python scripts/tools/dx/generate_rulepack_configmaps.py --check
-
-      # rule-packs/ ↔ configmap copies must match
-      # semantically. The third copy (committed operator-manifests/
-      # PrometheusRule CRDs) is gone (#3427) — it drifted on the `release`
-      # selector label, which this content comparison never saw. The CRDs are
-      # generated on demand; what operator-generate writes is pinned by
-      # tests/ops/test_operator_generate_rule_copies.py (Python Tests). The
-      # pre-commit `rulepack-3copy-drift` hook catches drift locally.
-      - name: "Rule-pack copy sync (HARD gate)"
-        run: python scripts/tools/lint/check_rulepack_sync.py --ci
 
       # #3206 (ADR-036 §12): the manifests are read through da-crdecode
       # (kubectl's reading); the wrapper builds it with the setup-go above.

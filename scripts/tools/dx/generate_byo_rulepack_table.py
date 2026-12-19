@@ -135,7 +135,7 @@ def build_rows() -> list:
         raise ValueError(
             "projected volume 的 Rule Pack 集合與計數來源不一致，表格會靜默漏列或多列。\n"
             f"  只在 deployment-prometheus.yaml：{sorted(mounted - counted)}\n"
-            f"  只在 rule-packs/ + configmap-rules-*：{sorted(counted - mounted)}\n"
+            f"  只在 rule-packs/：{sorted(counted - mounted)}\n"
             "請先讓兩者一致（新 pack 要同時掛進 projected volume），再重跑本工具。"
         )
 

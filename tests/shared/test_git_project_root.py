@@ -217,7 +217,7 @@ _rule_tree._repo_root()
 
 def test_rule_tree_resolves_its_root_lazily(tmp_path):
     root, outer = _layout("vendored", tmp_path, "lint/_rule_tree.py",
-                          "lint/check_rulepack_sync.py")
+                          "lint/_rulepack_sync.py")
     proc = subprocess.run(
         [sys.executable, "-c", _PROBE, str(root / "scripts" / "tools" / "lint")],
         capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=str(root),

@@ -253,7 +253,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "check_retire_drift.py": _R_LINT,
     "check_routing_profiles.py": _R_LINT_RT,
     "check_rulepack_header_history.py": _R_LINT,
-    "check_rulepack_sync.py": _R_LINT,
     "check_session_guard_liveness.py": _R_LINT,
     "check_single_writer_invariant.py": _R_LINT,
     "check_skip_a11y_justification.py": _R_LINT,

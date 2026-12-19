@@ -455,7 +455,7 @@ tenant-api 的 PR/MR write-back（`internal/github` / `internal/gitlab`）除了
 
 ### 出貨 CSP 下執行（#4961）
 
-每支 spec 的 `test` 都來自 `tests/e2e/fixtures/portal-test.ts`：頁面套上 `components/da-portal/nginx.conf` 出貨的 CSP，有任何違規，該測試就失敗。開發用的 server（`serve_threaded.py`、mkdocs）不送這個標頭，所以這是唯一在瀏覽器裡套用它的地方。兩道守衛分工：`reporters/csp-guard.ts` 看執行結果，有測試通過、卻不是用這個 fixture 的 `test` 宣告的，整輪失敗（直接 import、`require`、經 helper 轉手都算）；它不檢查 import 寫法。spec 直接 import `@playwright/test`（包括只拿 `expect` 或 `Page` 這類型別）由 ESLint 的 `no-restricted-imports` 擋。偵測器本身由 `csp-guard-self-test.spec.ts` 故意製造違規來驗證。契約見 [`tests/e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/e2e/README.md) 的 fixture 表。
+每支 spec 的 `test` 都來自 `tests/e2e/fixtures/portal-test.ts`：頁面套上 `components/da-portal/security-headers.conf`（image 的 `nginx.conf` 以 `include` 載入）出貨的 CSP，有任何違規，該測試就失敗。開發用的 server（`serve_threaded.py`、mkdocs）不送這個標頭，所以這是唯一在瀏覽器裡套用它的地方。兩道守衛分工：`reporters/csp-guard.ts` 看執行結果，有測試通過、卻不是用這個 fixture 的 `test` 宣告的，整輪失敗（直接 import、`require`、經 helper 轉手都算）；它不檢查 import 寫法。spec 直接 import `@playwright/test`（包括只拿 `expect` 或 `Page` 這類型別）由 ESLint 的 `no-restricted-imports` 擋。偵測器本身由 `csp-guard-self-test.spec.ts` 故意製造違規來驗證。契約見 [`tests/e2e/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/e2e/README.md) 的 fixture 表。
 
 ### 本地執行
 

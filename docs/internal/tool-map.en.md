@@ -129,6 +129,7 @@ lang: en
 | `run_chaos_soak.py` | v2.8.0 readiness harness: compressed-time chaos soak runner. |
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
 | `scan_component_health.py` | JSX 元件健康快照（v2.7.0 Phase .a A-1 首發） |
+| `scan_dep_manifests.py` | scan the repo's dependency manifests for known vulnerabilities (#5009). |
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
@@ -234,7 +235,6 @@ lang: en
 | `check_retired_keys_not_taught.py` | a retired threshold key is not taught anywhere (#1200). |
 | `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-007). |
 | `check_rulepack_header_history.py` | Rule-pack header gate: no delivery history in pack, registry and recipe headers. |
-| `check_rulepack_sync.py` | Rule-pack copy drift guard. |
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
 | `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-023). |
@@ -350,6 +350,7 @@ lang: en
 - `scripts/tools/lint/_lint_helpers.py`: Shared utilities for lint tools.
 - `scripts/tools/lint/_rule_tree.py`: Rule-tree reader — what alerting rules this repo actually ships.
 - `scripts/tools/lint/_rule_tripwire.py`: Coverage tripwire: rule-shaped YAML outside the rule-source declaration (#3438).
+- `scripts/tools/lint/_rulepack_sync.py`: Rule-pack copy comparison: the normalisation the rule-pack copy guards share.
 - `scripts/tools/lint/_shipped_set.py`: The files the da-tools image ships, computed.
 - `scripts/tools/lint/_version_patterns.py`: Version pattern registry for validate_docs_versions.py
 - `scripts/_lib.sh`: Shared across shell scenario/benchmark scripts

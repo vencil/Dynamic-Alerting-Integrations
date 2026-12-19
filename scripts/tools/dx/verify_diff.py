@@ -54,7 +54,6 @@ from __future__ import annotations
 
 import argparse
 import ast
-import json
 import os
 import re
 import subprocess
@@ -138,14 +137,6 @@ def _glob_to_re(pattern: str) -> re.Pattern:
             out.append(re.escape(c))
             i += 1
     return re.compile("^" + "".join(out) + "$")
-
-
-def _match_any(path: str, patterns) -> str | None:
-    """回傳第一個命中的 pattern（原字串），沒中回 None。"""
-    for pat in patterns:
-        if _glob_to_re(pat).match(path):
-            return pat
-    return None
 
 
 def _warn(msg: str) -> None:

@@ -138,9 +138,6 @@ _KEY = re.compile(r'^(\s*)([A-Za-z_][\w-]*):(.*)$')
 #: An annotation key, plain or quoted (a quoted `"tier":` is the same key).
 _ANN_KEY = re.compile(r"""^(\s*)(?:"([^"]+)"|'([^']+)'|([A-Za-z_][\w-]*))\s*:(.*)$""")
 
-CUSTOM_ALERTS_PACK = "custom-alerts"
-
-
 class ShapeError(ValueError):
     """An expr this tool cannot rewrite safely; a human has to look."""
 
@@ -754,8 +751,8 @@ def main(argv: list[str] | None = None) -> int:
     # The packs come from --rule-packs-dir when it was given (#3981).
     flag = "--rule-packs-dir" if args.rule_packs_dir else None
     for p in packs:
-        if _pack(p) == CUSTOM_ALERTS_PACK:
-            continue  # the compiler's output: checked below, never written
+        if _pack(p) in _lib_consumer_read.COMPILED_PACKS:
+            continue  # a compiler's output: checked below, never written
         text = p.read_text(encoding="utf-8")
         try:
             new, probs = sync_text(text, str(p))

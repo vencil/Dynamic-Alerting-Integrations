@@ -165,7 +165,7 @@ da-tools validate-config --config-dir conf.d/ --json
 
 ### Python 型別系統規範
 
-所有 `_lib_*.py` 子模組須加入完整型別提示（PEP 484），CI 透過 `mypy --strict` 驗證。新增工具應在 shared library 層補充型別，新工具檔若涉及檔案 I/O / HTTP 請求應標註返回型別。
+所有 `_lib_*.py` 子模組須加入完整型別提示（PEP 484）。⚠️ 這是撰寫規範，不是閘門：CI 與 pre-commit 目前都不跑任何 Python 型別檢查器，型別提示的正確性只靠 review。新增工具應在 shared library 層補充型別，新工具檔若涉及檔案 I/O / HTTP 請求應標註返回型別。
 
 ### Python SSRF 保護
 
@@ -254,7 +254,7 @@ Default deny-all（Ingress + Egress）+ 逐元件白名單：
 
 ### Portal 安全標頭
 
-portal 的每個回應都帶 X-Frame-Options (DENY)、X-Content-Type-Options (nosniff)、Referrer-Policy、Permissions-Policy、Content-Security-Policy（限制 script/style/connect 來源）、Strict-Transport-Security (HSTS)。三種部署（image 本身、`helm/da-portal`、`helm/tenant-api` 的 portal 容器）的這組標頭與快取規則只寫在 [`components/da-portal/nginx.conf`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/nginx.conf)，兩個 chart 帶的是測試比對的生成副本。自訂 nginx 時，location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭。
+portal 的每個回應都帶 X-Frame-Options (DENY)、X-Content-Type-Options (nosniff)、Referrer-Policy、Permissions-Policy、Content-Security-Policy（限制 script/style/connect 來源）、Strict-Transport-Security (HSTS)。三種部署（image 本身、`helm/da-portal`、`helm/tenant-api` 的 portal 容器）的這組標頭只寫在 [`components/da-portal/security-headers.conf`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/security-headers.conf)（image 的 nginx 設定以 `include` 載入），快取規則只寫在 [`components/da-portal/nginx.conf`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/da-portal/nginx.conf)；兩個 chart 帶的是測試比對的生成副本。image 的 CSP 不允許 inline script 與 style；chart 的副本暫時保留 `'unsafe-inline'`，因為 chart 可能搭配還有 inline script 的舊版 image，等帶這個檔的 portal 版本發布後改為 include image 內的檔案（[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。自訂 nginx 時，location 裡不要加 `add_header`：nginx 會因此不送 server 層的整組安全標頭。
 
 ---
 

@@ -915,7 +915,7 @@ Per design §6.5 + §11：v2.9.0 cut 前若 customer sample 未抵達，**強制
 
 | 選項 | 後果 |
 |---|---|
-| Explicit 接受 synthetic-v2 為定案 baseline | 必須在 `pitch-deck-talking-points.md` + `docs/benchmarks.md` 雙處明寫「baseline derived from synthetic-v2 fixture; not customer-validated」disclaimer，DEC-B 在無 customer-data 條件下 sign-off |
+| Explicit 接受 synthetic-v2 為定案 baseline | 必須在 [`pitch-deck-talking-points.md`](pitch-deck-talking-points.md) + `docs/benchmarks.md` 雙處明寫「baseline derived from synthetic-v2 fixture; not customer-validated」disclaimer，DEC-B 在無 customer-data 條件下 sign-off |
 | Rescope phase 2 | 把 customer sample 從 acceptance criteria 移除；e2e harness 仍交付但**不**列為 SLO 來源；DEC-B 延 v2.9.0 |
 
 決策時間點：v2.9.0 release-please cut 前 4 週 maintainer review。

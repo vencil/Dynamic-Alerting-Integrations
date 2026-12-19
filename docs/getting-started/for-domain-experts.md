@@ -151,7 +151,7 @@ python3 scripts/tools/lint/check_threshold_reachability.py --ci
 python3 scripts/tools/lint/check_threshold_registry.py --ci
 ```
 
-改了 Rule Pack 之後，還有三樣生成物要重生：ConfigMap 副本（`make rulepack-configmaps`）、Rule Pack 統計（`python3 scripts/tools/dx/generate_rule_pack_stats.py --generate --lang all`）、平台數據（`make platform-data`）。三樣各有 pre-commit 檢查擋漂移，只重生其中一樣，另外兩道仍會紅。
+改了 Rule Pack 或 threshold registry 之後，用 `make rulepack-regen` 一次重生所有生成物（ConfigMap 副本、Rule Pack 統計、平台數據等）。各生成物有自己的 pre-commit 檢查擋漂移，只重生其中一樣，其他幾道仍會紅。
 
 ### 建立新的 Rule Pack（新資料庫類型）
 

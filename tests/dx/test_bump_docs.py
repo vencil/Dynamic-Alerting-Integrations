@@ -1786,7 +1786,6 @@ class TestRulePackCountSharedWithChecker:
         """
         g = bump_docs.count_rule_packs.__globals__
         monkeypatch.setitem(g, "RULE_PACKS_DIR", packs)
-        monkeypatch.setitem(g, "K8S_RULES_DIR", k8s)
 
     def test_writer_counts_what_the_checker_counts(self, tmp_path,
                                                    monkeypatch):

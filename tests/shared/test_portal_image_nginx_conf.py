@@ -2,6 +2,8 @@
 
 驗證 components/da-portal/nginx.conf 是純靜態設定（不轉送任何請求、不碰身分
 header；ADR-027 §5、§9 第 3 項），以及安全標頭、健康檢查與 SPA fallback（快取見 test_portal_cache_policy.py）。
+讀的是 nginx 實際讀到的內容：它 include 的檔案（安全標頭，#4984）已展開在原處，
+且 Dockerfile 確實把那些檔案 COPY 到 include 的路徑。
 """
 from __future__ import annotations
 
@@ -9,6 +11,8 @@ import re
 from pathlib import Path
 
 import pytest
+
+import _nginx_conf as nc
 
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
@@ -27,10 +31,35 @@ def nginx_conf_path(repo_root: Path) -> Path:
 
 @pytest.fixture(scope="session")
 def nginx_conf_content(nginx_conf_path: Path) -> str:
-    """Loaded nginx.conf content."""
+    """nginx.conf as nginx reads it: the files it includes expanded in place."""
     assert nginx_conf_path.exists(), f"nginx.conf not found at {nginx_conf_path}"
-    with open(nginx_conf_path, encoding="utf-8") as f:
-        return f.read()
+    return nc.shipped_config(nc.SHIPPED_IDS[0])
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# include 的檔案確實在映像裡
+# ──────────────────────────────────────────────────────────────────────────────
+
+_COPY = re.compile(r"^COPY\s+(?:--\S+\s+)*(?P<src>\S+)\s+(?P<dest>\S+)\s*$", re.M)
+
+
+def test_every_included_file_is_copied_to_the_path_included(repo_root: Path) -> None:
+    """An include whose file the image lacks fails `nginx -t` at start (CI's
+    portal_nginx_load_check.sh says so too, but only after a docker build)."""
+    text = (repo_root / "components/da-portal/Dockerfile").read_text(encoding="utf-8")
+    # Only the final stage is the image; a COPY in a build stage ships nothing.
+    final = text[[m.start() for m in re.finditer(r"^FROM\b", text, re.M)][-1]:]
+    copies = {m["dest"]: m["src"] for m in _COPY.finditer(final)}
+    for path, rel in nc.IMAGE_INCLUDES.items():
+        assert copies.get(path) == rel, f"Dockerfile does not COPY {rel} to {path} (it COPYs {copies.get(path)!r})"
+        assert (repo_root / rel).is_file(), rel
+
+
+def test_the_image_includes_only_what_is_modelled(nginx_conf_path: Path) -> None:
+    raw = nginx_conf_path.read_text(encoding="utf-8")
+    includes = re.findall(r"^\s*include\s+([^\s;]+)\s*;", raw, re.M)
+    assert includes and set(includes) <= set(nc.IMAGE_INCLUDES), includes
+    assert not re.search(r"^\s*include\b", nc.shipped_config(nc.SHIPPED_IDS[0]), re.M)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -200,7 +229,7 @@ class TestHealthzEndpoint:
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestSpaFallback:
-    """驗證單頁應用（SPA）後備路由。"""
+    """驗證頁面的 try_files 與根目錄設定。"""
 
     def test_try_files_fallback_exists(self, nginx_conf_content: str) -> None:
         """驗證 try_files 指令存在用於 SPA 路由。"""
@@ -208,14 +237,8 @@ class TestSpaFallback:
             "nginx.conf 應包含 try_files 指令以支援 SPA 路由"
         )
 
-    def test_try_files_fallback_to_index(self, nginx_conf_content: str) -> None:
-        """驗證 try_files 後備至 index.html。"""
-        assert re.search(
-            r"try_files\s+[^;]*index\.html",
-            nginx_conf_content
-        ), (
-            "try_files 應後備至 index.html 以支援 SPA 路由"
-        )
+    # 不存在的路徑轉址回 Hub（不是就地回 Hub 的 HTML）：見
+    # tests/shared/test_portal_unknown_path.py，四份出貨設定一起驗。
 
     def test_root_directory_configured(self, nginx_conf_content: str) -> None:
         """驗證根目錄配置為靜態檔案位置。"""

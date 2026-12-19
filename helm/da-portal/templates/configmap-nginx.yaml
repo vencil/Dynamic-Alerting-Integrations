@@ -11,16 +11,14 @@ data:
   # tests/helm/test_portal_static_tier_guard.py.
   #
   # ⛔ The `portal-shared` blocks are generated from
-  # components/da-portal/nginx.conf: edit them there, then
+  # components/da-portal/nginx.conf (security-headers: from
+  # components/da-portal/security-headers.conf): edit them there, then
   # `REGEN_PORTAL_NGINX=1 python3 -m pytest tests/shared/test_portal_nginx_single_source.py -q`.
   default.conf: |
     server {
         listen {{ .Values.portal.listenPort }} default_server;
         server_name _;
-        # The image's entry page is interactive/index.html (components/da-portal
-        # Dockerfile); there is no index.html at the document root.
         root /usr/share/nginx/html;
-        index interactive/index.html;
 
         # Access logs to stderr for k8s logging
         access_log /dev/stderr combined;
@@ -28,6 +26,9 @@ data:
 
         # >>> portal-shared: security-headers
         # ── Security headers ──────────────────────────────────────
+        # Generated from components/da-portal/security-headers.conf (the image's own
+        # headers) with 'unsafe-inline' kept in script-src and style-src: this
+        # chart may run an image whose pages still carry inline script and style.
         # Sent on every response. ⛔ No location may carry its own add_header:
         # nginx then drops every server-level add_header for that response
         # (tests/shared/test_portal_cache_policy.py reads them per URL).
@@ -111,13 +112,41 @@ data:
             expires -1;
         }
 
-        # ── SPA fallback ──────────────────────────────────────────
-        # The pages land here (no regex above matches .html): revalidated, so a
-        # browser never pairs a cached page with newer page scripts or the
-        # other way round; their code is in /assets/dist/page-*.js (#4984).
+        # ── Pages, and every other address back to the Hub ───────
+        # The pages are revalidated (no regex above matches .html), so a browser
+        # never pairs a cached page with newer page scripts or the other way
+        # round; their code is in /assets/dist/page-*.js (#4984).
+        #
+        # The Hub loads its files by relative URL (../assets/…, kept relative
+        # for a sub-path such as GitHub Pages), so it is answered only where
+        # those resolve: at "/" and at /interactive/. Any other address with no
+        # file, a directory included, is sent to "/" instead of getting the
+        # Hub's markup in place, where from three levels down (or /assets/dist/)
+        # every one of its files 404s (tests/shared/test_portal_unknown_path.py).
+        location = / {
+            expires -1;
+            try_files /interactive/index.html =404;
+        }
+
+        # A directory: its index.html, or the Hub.
+        location ~ /$ {
+            expires -1;
+            try_files ${uri}index.html /__portal-unknown-path?$args;
+        }
+
+        # A file: itself, or the Hub. No `$uri/`: a directory named without its
+        # slash goes to the Hub too, not to nginx's own 301.
         location / {
             expires -1;
-            try_files $uri $uri/ /interactive/index.html;
+            try_files $uri /__portal-unknown-path?$args;
+        }
+
+        # The redirect keeps the query (?role=…; try_files passes it on only
+        # when written into its last argument) and sends a relative Location:
+        # behind a proxy nginx does not know the scheme and host the browser used.
+        location = /__portal-unknown-path {
+            absolute_redirect off;
+            return 302 /$is_args$args;
         }
 
         # ── Health check (readiness / liveness probes, HEALTHCHECK) ─

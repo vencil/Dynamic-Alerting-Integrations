@@ -1,10 +1,11 @@
-# Where CI runs each auto-stage pre-commit hook that no workflow names (#2694).
+# Where CI runs each auto- or manual-stage pre-commit hook that no workflow
+# names (#2694; manual stage since #5021).
 #
-# The rule this ledger closes: every auto-stage hook in .pre-commit-config.yaml
+# The rule this ledger closes: every auto/manual-stage hook in .pre-commit-config.yaml
 # must EITHER be called by id (`pre-commit run <id> ...`) in a `run:` script
 # under .github/workflows/, OR have an entry here saying where else CI enforces
 # it. Pinned by tests/lint/test_precommit_ci_ledger.py, which reds on a hook in
-# neither place, on an entry for a hook that is gone / not auto-stage / already
+# neither place, on an entry for a hook that is gone / neither auto nor manual / already
 # called by id, and on evidence that does not resolve.
 #
 # Categories (the #2644 inventory, plus tenant-id-json-check):
@@ -204,12 +205,6 @@ hooks:
     workflow: .github/workflows/ci.yml
     job: lint-rule-packs
     note: Same command, same arguments; no job `if:`.
-- id: rulepack-3copy-drift
-  category: a
-  evidence:
-    workflow: .github/workflows/ci.yml
-    job: lint-rule-packs
-    note: Same command, same arguments; no job `if:`.
 - id: custom-alerts-compile-check
   category: a
   evidence:
@@ -333,3 +328,33 @@ hooks:
   evidence:
     pytest:
     - tests/lint/test_check_unpinned_deps.py
+# ── manual-stage hooks (#5021 B2: the rule covers them too) ─────────────────
+- id: orphan-doc-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint-docs
+    note: '`make lint-docs` -> validate_all.py runs check_orphan_docs.py --ci (orphan_docs).'
+- id: iac-helm-sast-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: iac-helm-sast
+    note: Step "Run Container SAST Layer 2 (Helm)" runs check_iac_helm.py --ci.
+- id: k8s-manifests-sast-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: iac-helm-sast
+    note: Step "Run Container SAST Layer 4 (raw k8s manifests)" runs check_k8s_manifests.py --ci.
+- id: schema-check
+  category: b
+  evidence:
+    pytest:
+    - tests/dx/test_sync_schema.py::TestCommittedFilesAreGenerated::test_check_passes_on_the_repo
+- id: playwright-e2e
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: smoke-tests-run
+    note: Step "Run Playwright smoke tests" builds the portal and runs the same Playwright suite.

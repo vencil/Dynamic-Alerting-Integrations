@@ -7,6 +7,8 @@ verified-at-version: v2.8.0
 
 # Migrating from flat `tenants/` to hierarchical `conf.d/` — Decision Guide
 
+> **Language / 語言：** **English (Current)** | [中文](./flat-to-conf-d-cutover-decision.md)
+
 > Companion docs:
 > - **Step-by-step migration** → [`incremental-migration-playbook.en.md`](incremental-migration-playbook.en.md)
 > - **Rollback procedures** → [`incremental-migration-playbook.en.md` §Emergency Rollback Procedures](incremental-migration-playbook.en.md#emergency-rollback-procedures)

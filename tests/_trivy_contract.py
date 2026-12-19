@@ -27,6 +27,13 @@ or not at all: the three consumers move together.
 Not in this module, on purpose: `exit-code` (it is the one thing the three
 consumers legitimately differ on) and `trivyignores` (scoped per image; see
 each guard).
+
+⛔ The dependency-manifest scan (scripts/tools/dx/scan_dep_manifests.py,
+#5009) shares SCAN_FILTER in its PR gate ONLY. Its nightly report counts
+every severity (NIGHTLY_FILTER), by ruling: a LOW in a toolchain pin is worth
+a line in the tracking issue but not a red PR. The gate is held to SCAN_FILTER
+by tests/dx/test_scan_dep_manifests.py, and no workflow may run a trivy scan
+outside these scripts (tests/shared/test_trivy_scan_contract.py).
 """
 from __future__ import annotations
 

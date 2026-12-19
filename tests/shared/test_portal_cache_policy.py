@@ -87,7 +87,7 @@ def _stylesheet_urls() -> list[str]:
 
 
 def _page_urls() -> list[str]:
-    """The host pages (and the SPA fallback that serves the Hub for any path),
+    """The host pages (and an unknown path, which is sent to the Hub),
     and every page script they load (#4984)."""
     pages = _lib_portal_pages.host_pages()
     scripts = [f"{_DIST_URL}page-{src.name}" for src in sorted(_lib_portal_pages.mapping())]
