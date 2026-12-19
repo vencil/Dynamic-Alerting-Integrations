@@ -7,8 +7,9 @@
  * exploitable". Wrapped with Vibe's own trust model + attack classes
  * (adopt-then-wrap, per lint-adoption-policy). Orchestrated
  * deterministically via the Workflow tool (harness > model); per-role
- * stance / tools / model live in .claude/agents/vibe-sec-{recon,hunter,
- * validator}.md and are referenced here via agentType.
+ * stance / tools / model live in the SSOT .agents/roles/vibe-sec-{recon,
+ * hunter,validator}.md (.claude/agents/ is a generated mirror) and are
+ * referenced here via agentType.
  *
  * Invoke via the `vibe-security-audit` skill. args MUST be a JSON OBJECT:
  *   { target: "<abs path to component>",   // REQUIRED
@@ -151,7 +152,7 @@ const ANTIP = 'Only report EXPLOITABLE findings with a concrete who/what-input/w
 const DEFAULT_CLASSES = [
   { key: 'cross-tenant', title: 'Cross-tenant access & tenant-id authorization bypass',
     scope: 'Can tenant X read/mutate tenant Y data (config, alerts, views, effective rules, diff, search, batch)? tenant-id from body/query/path/header instead of auth context, missing tenant-scope checks, IDOR, batch endpoints skipping per-item authz.',
-    files: 'internal/handler/{authz,middleware,me,tenant_get,tenant_put,tenant_effective,tenant_batch,tenant_search,tenant_diff,view}.go, internal/rbac/, internal/groups/, internal/policy/, internal/views/' },
+    files: 'internal/handler/{authz,middleware,me,tenant_get,tenant_put,tenant_effective,tenant_batch,tenant_search,tenant_diff,view}.go, internal/rbac/, internal/groups/, internal/views/' },
   { key: 'authbypass', title: 'Auth boundary, dev-bypass & RBAC open-mode containment, IP/header trust',
     scope: 'Can the ADR-022 dev-auth-bypass or RBAC open-mode be reached in a production config (fail-OPEN)? Can caller identity or client IP be spoofed via X-Forwarded-* headers to defeat rate-limit or authz (#991)? default-allow, env/flag reachability, trusting client-supplied identity/IP.',
     files: 'internal/rbac/devbypass.go, internal/rbac/*.go, internal/handler/{authz,middleware,me,rate_limiter}.go, internal/platform/forge_ratelimit.go' },
@@ -160,7 +161,7 @@ const DEFAULT_CLASSES = [
     files: 'internal/federation/token/*, internal/federation/fedpolicy/*, internal/federation/orphan/*, internal/handler/federation/*' },
   { key: 'injection', title: 'Tenant-supplied content injection & git write-plane abuse',
     scope: 'Tenant custom-alert / write content injecting into PromQL / YAML / config / Go-template ANNOTATIONS (a distinct sink from PromQL selectors), escaping sanitize/body-validator, spoofing write-source, or bypassing gitops admission. Trace tenant input -> merge/extract -> compiler (pkg/config custom_alert_compile.go) -> admission -> writer -> git, ACROSS component boundaries.',
-    files: 'internal/customalerts/*, internal/handler/{sanitize,body_validator,tenant_custom_alerts,write_source,pr_writeflow}.go, internal/gitops/*  AND the cross-component compiler: components/threshold-exporter/app/pkg/config/ (custom_alert.go, custom_alert_compile.go), scripts/tools/dx/compile_custom_alerts.py' },
+    files: 'internal/customalerts/*, internal/handler/{label_guard,credential_mask,request_body,body_validator,tenant_custom_alerts,tenant_put_plan,pr_writeflow}.go, internal/gitops/*  AND the cross-component compiler: components/threshold-exporter/app/pkg/config/ (custom_alert.go, custom_alert_compile.go), scripts/tools/dx/compile_custom_alerts.py' },
 ]
 const CLASSES = (Array.isArray(A.attackClasses) && A.attackClasses.length) ? A.attackClasses : DEFAULT_CLASSES
 

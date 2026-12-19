@@ -1,11 +1,11 @@
 ---
 name: vibe-playbook-nav
-description: Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work that touches K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake debugging, port-forward, Helm, PowerShell REST, or Windows-side git escape hatch. Also use when the user says "我要做 XXX，需要看哪份 Playbook？" or when unsure which Playbook section applies to the current task.
+description: Route Vibe 任務到對應 Playbook 章節，避免通讀全文。Use when starting work touching K8s, docker exec, release/tagging, conf.d, benchmark, Playwright E2E, Go race flake, port-forward, Helm, PowerShell REST, or when unsure which Playbook section applies. SKIP if no playbook topic is involved.
 ---
 
 # vibe-playbook-nav — 任務分流 + Playbook 索引
 
-Vibe 專案有五份 Playbook（`docs/internal/*-playbook.md`），每份數千行。不讀對章節直接動手是踩坑主因。本 skill 把任務類型對映到**具體章節**，30 秒找到上下文。
+Vibe 專案的 Playbook（`docs/internal/*-playbook.md`）篇幅很長。不讀對章節直接動手是踩坑主因。本 skill 把任務類型對映到**具體章節**，30 秒找到上下文。
 
 ## 任務分流表
 

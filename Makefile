@@ -273,18 +273,6 @@ session-cleanup: ## Session 結束或異常終止後的清理
 check-planning-bloat: ## 偵測 §12.1 Session Ledger 膨脹 row（dev-rules §A6；用：ARGS="--limit 1500" 覆寫）
 	@python3 scripts/tools/lint/validate_planning_session_row.py $(ARGS)
 
-.PHONY: agent-progress
-agent-progress: ## 長時 agent progress ledger 快照 + liveness 探針（協議見 vibe-subagent-review skill；用：make agent-progress SCOPE=dev/sec741 [N=10]）
-	@if [ -z "$(SCOPE)" ]; then echo "❌ SCOPE is required. e.g. make agent-progress SCOPE=dev/sec741"; exit 1; fi
-	@n='$(N)'; case "$$n" in ""|*[!0-9]*) [ -n "$$n" ] && echo "⚠️  N='$$n' 非數字，改用預設 10"; n=10;; esac; \
-	files=$$(find "$(SCOPE)" -name 'PROGRESS.jsonl' 2>/dev/null | sort); \
-	if [ -z "$$files" ]; then echo "⚠️  $(SCOPE) 下沒有 PROGRESS.jsonl（目錄不存在、agent 尚未寫入、或 spawn prompt 未內嵌 ledger 契約）"; exit 1; fi; \
-	for f in $$files; do \
-		echo "== $$f =="; tail -n "$$n" "$$f"; \
-		if [ -n "$$(find "$$f" -mmin +15 2>/dev/null)" ]; then echo "⚠️  LIVENESS: $$f 已 >15 分鐘未更新——agent 可能卡死/zombie，考慮介入"; fi; \
-		echo ""; \
-	done
-
 .PHONY: agent-adapters
 agent-adapters: ## 由 .agents/ 中性 SSOT 重生跨 AI 轉接檔（.claude/** + .cursor/skills/vibe-paths-* + .github/instructions/vibe-paths-* + AGENTS.md；改完 SSOT 必跑）
 	@python3 scripts/tools/dx/gen_agent_adapters.py --generate

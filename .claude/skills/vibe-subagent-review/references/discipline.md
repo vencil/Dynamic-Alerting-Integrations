@@ -38,7 +38,7 @@
 - 這是 harness 的**單 agent 便宜版**；要**升級到多 agent** 見下節。
 - ⚠️ **第 2 輪起，只有「自審 pass 算完整驗證」這一條不算數**——降級為 pre-check，改走〈預設檔位〉的換 context 盲審。本節其餘各條（只報站得住的、verify-before-asserting、FIX 可能移除附帶防護、防 fix-masking）**照常適用，且對盲審一樣適用**。
 
-## 收 review：拿到 finding 之後（借 superpowers `receiving-code-review`）
+## 收 review：拿到 finding 之後（出處：superpowers 插件的 `receiving-code-review`）
 
 上面各節管**怎麼發**；這節管**怎麼收**。兩者不對稱：發的時候你在找問題，收的時候你在被說服，而被說服比找問題容易得多。
 
@@ -99,7 +99,7 @@ CodeRabbit 的摘要留言除了 walkthrough，還有 **Security Architecture Re
 
 修 finding 最常見的產物是**一支新測試或一支新守衛**，而那正是本 repo 缺陷密度最高的地方。動手寫之前過兩道門：
 
-**門 1（寫測試 body 之前）** — 借 superpowers `writing-good-tests.md` 逐字：
+**門 1（寫測試 body 之前）** — 出處：superpowers 插件的 `writing-good-tests.md`（逐字）：
 > `BEFORE writing the test body: Name the production change that would make this test fail. Cannot name one → redesign around an observable behavior`
 
 同一份檔案的 warning signs 裡，這三條**逐字命中本 repo 的既有形狀**，看到就停：
@@ -129,7 +129,7 @@ CodeRabbit 的摘要留言除了 walkthrough，還有 **Security Architecture Re
 
 「換 context」不必然等於多 agent harness：另開一個**不帶本輪對話**的 reviewer（新 session / 新 subagent / 另一個模型皆可），只餵**受審 diff 本身**與 [`vibe-converge`](../../vibe-converge/SKILL.md) 的跨輪交接三件組（verified claim / open question / 已打死方向表）。⛔ **不要餵上一輪的完整 commit body 與修法敘事**——那正是讓下一棒繼承上一棒盲區的東西。
 
-📋 **可照抄的 prompt 骨架**：[`references/scoped-re-review.md`](scoped-re-review.md)（借 superpowers `re-review-prompt.md`，與原版的三處分歧已在該檔標出）。⛔ **骨架裡承重的那一格在收件端不在 prompt 端**：reviewer 照報所有東西（音量軸不下 prompt），但落在修法 diff 之外的寫進〈範圍外觀察〉，**不擋本輪、不開下一輪**，收下時記成 `kind=question`——`converge_status.py` 對 `question` 只計數不判定，所以不會經由 `UNREVIEWED-FIX` 把迴圈拉長。⚠️ 這一格在本 repo **從未存在過**（本協議自己那條鏈的 20 條 finding 每一條都餵進了下一輪），效果**未量**：第一次用完把「本輪幾條 / 其中幾條落進範圍外」記進帳本。
+📋 **可照抄的 prompt 骨架**：[`references/scoped-re-review.md`](scoped-re-review.md)（出處：superpowers 插件的 `re-review-prompt.md`，與原版的三處分歧已在該檔標出）。⛔ **骨架裡承重的那一格在收件端不在 prompt 端**：reviewer 照報所有東西（音量軸不下 prompt），但落在修法 diff 之外的寫進〈範圍外觀察〉，**不擋本輪、不開下一輪**，收下時記成 `kind=question`——`converge_status.py` 對 `question` 只計數不判定，所以不會經由 `UNREVIEWED-FIX` 把迴圈拉長。⚠️ 這一格在本 repo **從未存在過**（本協議自己那條鏈的 20 條 finding 每一條都餵進了下一輪），效果**未量**：第一次用完把「本輪幾條 / 其中幾條落進範圍外」記進帳本。
 
 多輪情境的停止時機、什麼時候該**換受審主體**而不是再修一版，走 [`vibe-converge`](../../vibe-converge/SKILL.md)（`make converge-status`）。
 
@@ -141,12 +141,12 @@ CodeRabbit 的摘要留言除了 walkthrough，還有 **Security Architecture Re
 
 ## 升級到多 agent harness（大 / 高風險 review；defer-with-trigger）
 
-上節 finder≠verifier **自審**是單 agent 便宜版。改動**很多檔 / 高 blast-radius IaC / 跨 component**、或 stakes 值得時，升級到多 agent——直接 reuse [`vibe-security-audit`](../../vibe-security-audit/SKILL.md) 的 Workflow pattern，只換 lens：
+上節 finder≠verifier **自審**是單 agent 便宜版。改動**很多檔 / 高 blast-radius IaC / 跨 component**、或 stakes 值得時，升級到多 agent——直接 reuse [`vibe-security-audit`](../../vibe-security-audit/SKILL.md) 的編排器 pattern，只換 lens：
 
 - **dimensions**（correctness / IaC-blast-radius / reuse-simplify）→ 各一個 **finder** subagent → 每個 finding 由**不同模型** validator「DISPROVE」→ synthesize survivors、ranked、only-actionable。
-- **模型分層**：強模型找、便宜模型驗（見 security-audit 的 `audit-workflow.js`）。編排走下方〈長時驗證 agent 可觀測性協議〉的 Workflow-first。
+- **模型分層**：強模型找、便宜模型驗（見 security-audit 的 `audit-workflow.js`）。編排走下方〈長時任務協議〉的「預設用編排器」。
 
-⚠️ **不要對例行 multi-file PR 起這個**——它跟 security-audit 一樣貴，是**刻意的升級 tier**、非預設；例行 review 走上節單 agent 自審即可（MVP、不 gold-plate 例行 review）。真需要時再建 review-Workflow（現在 reuse security-audit harness，不另造）。
+⚠️ **不要對例行 multi-file PR 起這個**——它跟 security-audit 一樣貴，是**刻意的升級 tier**、非預設；例行 review 走上節單 agent 自審即可（MVP、不 gold-plate 例行 review）。真需要時再建 review 編排腳本（現在 reuse security-audit harness，不另造）。
 
 ## Spec → Quality（`.go` / `.py`）
 
@@ -179,41 +179,20 @@ CodeRabbit 的摘要留言除了 walkthrough，還有 **Security Architecture Re
 - **Helm values**：改 `victorialogs` pod label → Blast：對應 ServiceMonitor 的 selector 還命中嗎？Prometheus relabel 規則？
 - **VRL**：chargeback transform 改輸出 field → Schema cascade：chargeback CSV schema + 下游 finance pipeline 的 `sha256sum -c` 驗證是否受影響。
 
-## 長時驗證 agent 可觀測性協議（預估 >15 分鐘必守）
+## 長時任務協議（預估 >15 分鐘必守；全 repo 唯一一份）
 
-> **動機**（2026-07-04 security-audit fix-重驗實測）：兩個對抗式 verifier 以單一背景 `Agent` 各跑 46–71 分鐘，完成前零訊號——`.output` transcript 不能 tail（全量 JSONL 會撐爆 parent context），唯一觀測手段是反覆翻 `dev/<scope>/` 下的隨機 scratch 檔；其中一個卡在 PromQL 括號平衡的過度優化上燒掉 ~71 分鐘，中途無從察覺、無從止損。
+> **動機**（2026-07-04 security-audit fix-重驗實測）：兩個對抗式 verifier 以單一背景子代理各跑 46–71 分鐘，完成前零訊號——子代理的對話紀錄不能 tail（全量 JSONL 會撐爆 parent context），唯一觀測手段是反覆翻 scratch 檔；其中一個卡在 PromQL 括號平衡的過度優化上燒掉 ~71 分鐘，中途無從察覺、無從止損。
 
-### 三條規則
+1. **預設用編排器腳本**：多階段 verify / review（≥2 個里程碑、或預估 >15 分鐘）一律用編排器（腳本化的多階段 agent 流程，各階段進度會串流給 parent）編排，不用單一長時背景子代理。它天然把工作拆成多個短 staged agent（單 agent 負擔低、可觀測性內建、可 resume）。`vibe-security-audit` 的 `audit-workflow.js` 即此 pattern。沒有編排器的環境，改成依序手動各派一個短子代理，階段之間以文字交接。
+2. **單 agent 範圍上限 ~15 分鐘**：預估超過就拆成 staged agents——每段收在一個 checkpoint、前段結論以文字餵給下段，不讓下一棒讀前棒充滿錯誤嘗試的對話紀錄。
+3. **不得已用單一背景子代理**（單一不可分割里程碑）時，spawn prompt 必須寫明：同一步驟連續失敗或重試 ≥3 次仍未過，就停下來回報卡點並給部分結論，嚴禁盲目重試（判準用次數不用時間：LLM 沒有內部時鐘，數得準的是次數）；會跑外部指令（測試／編譯／查詢）且有掛起風險者，一律以 `timeout 5m <command>` 包裹，逾時視為失敗。parent 不 tail 子代理的對話紀錄；發現卡住就主動介入（停掉、帶著已知結論 reframe 後重派），不陪它燒完。
 
-1. **Workflow-first**：多階段 verify / review（≥2 個里程碑、或預估 >15 分鐘）一律用 `Workflow` 工具編排，**不用單一長時背景 `Agent`**——`phase()` / `log()` 原生串流到 `/workflows` live view，且天然把工作拆成多個短 staged agent（單 agent 負擔低、可觀測性內建、可 resume）。`vibe-security-audit` 的 `audit-workflow.js` 即此 pattern。
-2. **raw `Agent` 例外 → 強制 progress ledger**：確有理由用單一背景 `Agent`（單一不可分割里程碑）時，spawn prompt **必須**內嵌下方 ledger 契約（`<scope>` 代換為實際 scratch 目錄，如 `dev/sec741/verify1`）——agent 每過一個里程碑就 append 一行到 `dev/<scope>/PROGRESS.jsonl`。parent 之後 cheap-poll 這個小檔即可（`make agent-progress`），不撈 transcript、不猜 scratch 檔。parent 看到 `blocked` 或連續 `fail` 時**主動介入**（停掉、帶著 ledger 尾端 reframe 後重 spawn），不陪它燒完。
-3. **單 agent 範圍上限 ~15 分鐘**：預估超過就拆成 staged agents——每段收在一個 checkpoint、前段結論以文字餵給下段（`PROGRESS.jsonl` 就是天然的交接摘要：下一棒讀 ledger，不讀前棒充滿錯誤嘗試的 transcript）。一個 agent 卡死應在 15 分鐘內被看見，而不是 71 分鐘後才知道。
-
-### Ledger 契約（原樣貼進 spawn prompt）
-
-```text
-進度回報（強制）：每完成一個里程碑，append 一行 JSON 到 dev/<scope>/PROGRESS.jsonl
-（echo '{...}' >> dev/<scope>/PROGRESS.jsonl；append-only——不重寫、不刪行、不換檔名）：
-  {"ts":"<UTC ISO-8601，取自 date -u +%FT%TZ>","stage":"<里程碑>","status":"ok|fail|blocked","note":"<一句話>"}
-note 禁含單/雙引號、反斜線、換行（要引用改全形「」）；有 jq 的環境（如 dev container）
-優先 jq -nc --arg 建行（自動逃逸）；host Git Bash 無 jq，用上行 echo 模板即可。
-驗證類工作的 stage 順序：gate-mapped → repro-built → repro-ran → verdict。
-同一 stage 連續失敗/重試 ≥3 次仍未過 → 必須寫一行 status=blocked 註明卡點，並換路徑或
-給部分結論收尾——嚴禁盲目重試（觸發條件用次數不用時間：LLM 沒有內部時鐘，數得準的是次數）。
-會跑外部指令（測試/編譯/查詢）且有掛起風險者，一律 timeout 5m <command> 包裹；逾時記一行 fail。
-```
-
-### 觀測與反模式
-
-- 觀測：`make agent-progress SCOPE=dev/<scope>`（`N=10` 調 tail 行數）——列出 SCOPE 下所有 `PROGRESS.jsonl` 尾端，並對 >15 分鐘未更新的 ledger 印 LIVENESS 警告（agent 自報進度之外的外部存活探針，抓 zombie／掛死）。
-- ⛔ tail agent 的 `.output` transcript（全量 JSONL 撐爆 parent context——這正是 ledger 存在的理由）。
-- ⛔ 把 scratch 檔當進度訊號（非結構化、路徑靠猜、要反覆全掃）。
-- ⛔ 長時 agent 只在完成時 flush 結果（中途不可觀測 = 不可止損）。
+反模式：⛔ 把 scratch 檔當進度訊號（非結構化、路徑靠猜）；⛔ 長時 agent 只在完成時 flush 結果（中途不可觀測 = 不可止損）。
 
 ## 與既有體系關係
 
 - **[#448](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/448)**（container/k8s SAST lint）：機械層單檔 violation（runAsNonRoot / hostNetwork / ALLOW_EMPTY_PASSWORD…）。本 skill 是 AI 跨檔語義層——**互補不重做機械 lint**。
 - **[`dev-rules.md`](../../../../docs/internal/dev-rules.md)**：commit / branch / trailer 紀律以它與 CLAUDE.md／AGENTS.md 不可協商項為準（本 skill 不重做）。
 - **[vibe-converge](../../vibe-converge/SKILL.md)**：本 skill 管**一輪之內**怎麼審；輪與輪之間傳什麼、何時停、何時換受審主體由它管。第 2 輪起兩者一起用。
-- **vibe-security-audit**：稽核 harness 本體已是 Workflow 編排（原生串流）；稽核後 fix 的對抗式重驗 verifier 屬本 skill 長時驗證協議的適用對象。
+- **vibe-security-audit**：稽核 harness 本體已是編排器腳本（串流進度）；稽核後 fix 的對抗式重驗 verifier 屬本檔〈長時任務協議〉的適用對象。
 - 優先級仲裁見 [CLAUDE.md §Skill 優先級宣告](../../../../CLAUDE.md)；衝突時 `vibe-*` supersede 環境層 `engineering:code-review` 的 git/commit/branch/trailer 部分。

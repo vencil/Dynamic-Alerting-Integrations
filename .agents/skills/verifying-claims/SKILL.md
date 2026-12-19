@@ -1,6 +1,6 @@
 ---
 name: verifying-claims
-description: Routes a claim the agent is about to make to the agent-rulebook rule that governs it. Use right before writing any of these — "tests pass / lint clean / fixed / CI green", "nothing covers X", "this change adds detection", any count or "N places across the repo", "fixed file:line" for a review finding, a new guard predicate, "this was reviewed", or when a fix round keeps producing new findings. Also use when deciding whether a green CI can be trusted or whether to relax a failing assertion. SKIP for design opinions (how something should be built may be asserted without evidence) and for questions that only read code.
+description: Routes a claim to the agent-rulebook rule that governs it. Use before writing "tests pass / lint clean / fixed / CI green", "nothing covers X", any count, "fixed file:line", or when fix rounds keep finding new issues or an assertion is to be relaxed. SKIP for design opinions and read-only questions.
 ---
 
 # verifying-claims — 宣稱之前先走哪一條

@@ -157,8 +157,44 @@ def test_equivalent_spellings_of_the_same_tree_are_accepted(tmp_path, ws, target
 
 
 def test_the_skill_invocation_passes_workspace_root():
-    """SKILL.md's Workflow example is what an operator copies; it must carry the
+    """SKILL.md's invocation example is what an operator copies; it must carry the
     argument the script now refuses to run without."""
     text = _SKILL.read_text(encoding="utf-8")
-    example = text.split("Workflow({", 1)[1].split("})", 1)[0]
+    example = text.split("```js", 1)[1].split("```", 1)[0]
     assert "workspaceRoot:" in example, example
+
+
+def _expand_braces(spec: str) -> list[str]:
+    """`a/{b,c}.go` -> [`a/b.go`, `a/c.go`]; nested braces are not used."""
+    import re
+    m = re.search(r"\{([^{}]*)\}", spec)
+    if not m:
+        return [spec]
+    return [r for alt in m.group(1).split(",") for r in _expand_braces(spec[:m.start()] + alt.strip() + spec[m.end():])]
+
+
+def test_default_attack_class_files_exist_in_the_tree():
+    """Every path named in a DEFAULT_CLASSES `files:` field must exist (a deleted
+    file would send a Hunt agent to read nothing and still report 'hardened').
+    Bare paths resolve against components/tenant-api; `components/...` and
+    `scripts/...` against the repo root; `*` globs need at least one match."""
+    import re
+    src = _SCRIPT.read_text(encoding="utf-8")
+    block = src.split("const DEFAULT_CLASSES", 1)[1].split("const CLASSES", 1)[0]
+    specs = re.findall(r"files: '([^']*)'", block)
+    assert len(specs) >= 4, specs
+    base = _REPO / "components" / "tenant-api"
+    missing = []
+    for spec in specs:
+        # top-level split on commas outside braces, and on the "AND" separator
+        spec = re.sub(r"\s*\([^)]*\)", "", spec)  # drop "(a.go, b.go)" annotations
+        parts = re.split(r",\s*(?![^{]*\})|\s+AND\s+(?:the cross-component compiler:\s*)?", spec)
+        for part in parts:
+            part = re.sub(r"\s*\([^)]*\)", "", part).strip()
+            if not part:
+                continue
+            for path in _expand_braces(part):
+                root = _REPO if path.startswith(("components/", "scripts/")) else base
+                if not list(root.glob(path)):
+                    missing.append(path)
+    assert not missing, f"attack-class files that no longer exist: {missing}"
