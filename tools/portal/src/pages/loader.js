@@ -318,8 +318,8 @@ window.addEventListener('pageshow', function(e) {
     var stepLabel = t('步驟', 'Step') + ' ' + (stepIdx + 1) + ' / ' + flow.steps.length;
     nav.innerHTML = prevHtml + '<span class="flow-nav-label">' + stepLabel + '</span>' + nextHtml;
     // Listeners, not onclick="…" in the markup above: an inline handler
-    // needs 'unsafe-inline' in the CSP's script-src, which is being
-    // removed (#4984).
+    // needs 'unsafe-inline' in the CSP's script-src, which the image's
+    // policy does not have (#4984).
     var gate = nav.querySelector('[data-flow-gate]');
     if (gate) {
       gate.addEventListener('click', function(e) {

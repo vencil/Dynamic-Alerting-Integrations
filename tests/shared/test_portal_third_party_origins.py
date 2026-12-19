@@ -100,6 +100,10 @@ _CSP_DEFAULT_ALLOWED = {"'self'", "'none'"}
 # The portal sets no <base>, so base-uri admits only 'none' (#4881).
 _CSP_NO_FALLBACK = ("base-uri", "form-action", "frame-ancestors")
 _CSP_ALLOWED["base-uri"] = {"'none'"}
+# The image's own policy allows no inline script or style (#4984); the charts
+# keep 'unsafe-inline' until they include the image's headers file
+# (test_portal_nginx_single_source.py, _LOOSEN).
+_CSP_ALLOWED_IMAGE = {name: allowed - {"'unsafe-inline'"} for name, allowed in _CSP_ALLOWED.items()}
 _CSP_SOURCE_DIRECTIVES = frozenset({
     "default-src", "script-src", "script-src-elem", "script-src-attr", "style-src",
     "style-src-elem", "style-src-attr", "img-src", "font-src", "connect-src", "media-src",
@@ -137,8 +141,10 @@ def _pinned(source: str) -> bool:
             and re.search(r"/\d+\.\d+\.\d+/", u.path) is not None)
 
 
-def policy_violations(value: str) -> list[str]:
-    """Why the CSP *value* is not acceptable; empty when it is."""
+def policy_violations(value: str, allowlist: "dict[str, set[str]] | None" = None) -> list[str]:
+    """Why the CSP *value* is not acceptable under *allowlist* (default
+    ``_CSP_ALLOWED``); empty when it is."""
+    allowlist = _CSP_ALLOWED if allowlist is None else allowlist
     if "$" in value or "\n" in value or "\r" in value:
         return [f"cannot read the value (a variable or a line break): {value[:80]!r}"]
     out, seen = [], set()
@@ -157,7 +163,7 @@ def policy_violations(value: str) -> list[str]:
             out.append(f"{name} given twice")
         seen.add(name)
         if name in _CSP_SOURCE_DIRECTIVES:
-            allowed = _CSP_ALLOWED.get(name, _CSP_DEFAULT_ALLOWED)
+            allowed = allowlist.get(name, _CSP_DEFAULT_ALLOWED)
             extra = [s for s in sources if s not in allowed]
             if extra:
                 out.append(f"{name} allows {extra}, not in the allowlist")
@@ -178,8 +184,9 @@ def _document_urls() -> list[str]:
     return urls
 
 
-def csp_violations(text: str) -> list[str]:
-    """Per server and page: the CSP the config sends, and what is wrong with it."""
+def csp_violations(text: str, allowlist: "dict[str, set[str]] | None" = None) -> list[str]:
+    """Per server and page: the CSP the config sends, and what is wrong with it
+    under *allowlist* (default ``_CSP_ALLOWED``)."""
     try:
         nodes = nc.parse(text)
     except nc.ConfigError as e:
@@ -202,13 +209,14 @@ def csp_violations(text: str) -> list[str]:
                 if not values:
                     out.append(f"{where}: no Content-Security-Policy")
                 for v in values:
-                    out += [f"{where}: {why}" for why in policy_violations(v)]
+                    out += [f"{where}: {why}" for why in policy_violations(v, allowlist)]
     return out
 
 
 @pytest.mark.parametrize("config_id", nc.SHIPPED_IDS)
 def test_every_shipped_page_has_a_csp_within_the_allowlist(config_id: str) -> None:
-    bad = csp_violations(nc.shipped_config(config_id))
+    allowlist = _CSP_ALLOWED_IMAGE if config_id == nc.SHIPPED_IDS[0] else _CSP_ALLOWED
+    bad = csp_violations(nc.shipped_config(config_id), allowlist)
     assert not bad, f"{config_id}:\n  " + "\n  ".join(bad)
 
 

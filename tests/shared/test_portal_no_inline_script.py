@@ -1,7 +1,7 @@
 """test_portal_no_inline_script.py — the portal's pages carry no inline script or style (#4984).
 
-The CSP the portal ships is to drop ``'unsafe-inline'`` from ``script-src``
-and ``style-src``: then an inline ``<script>`` body, an ``on*="…"``
+The CSP the portal image ships has no ``'unsafe-inline'`` in ``script-src``
+or ``style-src`` (``components/da-portal/security-headers.conf``): an inline ``<script>`` body, an ``on*="…"``
 attribute and a ``javascript:`` URL do not run, and a ``<style>`` element
 and a ``style="…"`` attribute do not apply. The pages' own code and styles
 live in ``tools/portal/src/pages/<name>.{js,css}``; each page loads them with

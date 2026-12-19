@@ -4,8 +4,8 @@
  *
  * Why
  * ---
- * The portal's CSP lives in components/da-portal/nginx.conf (the
- * `portal-shared: security-headers` block). The servers the specs run
+ * The portal's CSP lives in components/da-portal/security-headers.conf,
+ * which the image's nginx.conf includes. The servers the specs run
  * against (serve_threaded.py, mkdocs) do not send it, so until this file no
  * browser test ever applied it: a change the CSP blocks — a fetch to another
  * origin, a `blob:` worker, `eval`, a new inline handler once `script-src`
@@ -14,8 +14,10 @@
  *
  * What it does
  * ------------
- * - Reads the CSP from nginx.conf, the one place it is written. Not found,
- *   or found more than once ⇒ the test fails; nothing is skipped.
+ * - Reads the CSP from security-headers.conf, the one place it is written
+ *   (the charts carry a copy generated from it that still allows
+ *   'unsafe-inline', #4984). Not found, or found more than once ⇒ the test
+ *   fails; nothing is skipped.
  * - Adds it as a `Content-Security-Policy` header to DOCUMENT responses
  *   only: the document's header is what the browser enforces, so the other
  *   requests go untouched (they fall through to the server or to a spec's
@@ -60,36 +62,28 @@ import { test as base, type BrowserContext } from '@playwright/test';
 
 export * from '@playwright/test';
 
-/** nginx.conf, located from this file so the working directory does not matter. */
-export const NGINX_CONF = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'components', 'da-portal', 'nginx.conf');
+/** The image's security headers, located from this file so the working directory does not matter. */
+export const HEADERS_CONF = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'components', 'da-portal', 'security-headers.conf');
 
-const BLOCK = 'security-headers';
 const CSP_DIRECTIVE = /^\s*add_header\s+Content-Security-Policy\s+"([^"]*)"\s+always\s*;/gm;
 
 /**
- * The shipped CSP. Throws unless the `portal-shared: security-headers` block
- * exists and sets exactly one Content-Security-Policy.
+ * The shipped CSP. Throws unless *conf* sets exactly one
+ * Content-Security-Policy.
  */
-export function shippedCsp(conf: string = NGINX_CONF): string {
+export function shippedCsp(conf: string = HEADERS_CONF): string {
   let text: string;
   try {
     text = readFileSync(conf, 'utf-8');
   } catch (err) {
     throw new Error(`[csp-guard] cannot read ${conf}: ${(err as Error).message}`);
   }
-  const open = `# >>> portal-shared: ${BLOCK}`;
-  const close = `# <<< portal-shared: ${BLOCK}`;
-  const start = text.indexOf(open);
-  const end = text.indexOf(close, start + 1);
-  if (start < 0 || end < 0) {
-    throw new Error(`[csp-guard] ${conf} has no "${open}" … "${close}" block`);
-  }
-  const found = [...text.slice(start, end).matchAll(CSP_DIRECTIVE)].map((m) => m[1]);
+  const found = [...text.matchAll(CSP_DIRECTIVE)].map((m) => m[1]);
   if (found.length !== 1 || found[0].trim() === '') {
     throw new Error(
       `[csp-guard] expected exactly one non-empty \`add_header Content-Security-Policy "…" always;\` ` +
-      `in the ${BLOCK} block of ${conf}, found ${found.length}`);
+      `in ${conf}, found ${found.length}`);
   }
   return found[0];
 }
@@ -125,7 +119,7 @@ export function assertNoCspViolations(record: CspRecord): void {
   if (record.violations.length === 0 && record.console.length === 0) return;
   throw new Error(
     '[csp-guard] the page broke the Content-Security-Policy shipped in ' +
-    `components/da-portal/nginx.conf (#4961).\n${formatRecord(record)}`);
+    `components/da-portal/security-headers.conf (#4961).\n${formatRecord(record)}`);
 }
 
 /**
