@@ -4,7 +4,7 @@ package main
 // it reads (the resolver's unconsumed record; a `_` key the registry
 // lists no reader for) — in one line with no severity word, and no
 // longer logs pkg/config's second judgement of them (`unknown key … not in
-// defaults`). Tenant ids are fixture names (CLAUDE.md #9).
+// defaults`). Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"bytes"

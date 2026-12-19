@@ -9,7 +9,7 @@
   多租戶排序穩定、空清單；以及不讀它的模式、與 `-o`／`--base-config` 同檔、
   `-` 與 stdout 上的設定相撞，全是結束碼 2 且什麼都不寫。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

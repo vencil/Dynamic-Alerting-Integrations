@@ -11,7 +11,7 @@ document — and again when what it depends on changes: another document,
 `declared` set afterwards (`declared_trees`), a `forget` of the root (the
 long-running recipe preview), or the reader leaving `judging()`.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

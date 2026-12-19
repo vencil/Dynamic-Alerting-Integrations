@@ -27,7 +27,7 @@
 forbidden 類型什麼都不禁止、解析不了的 bound 不生效、整份檔不能用時所有 policy 靜默消失，
 rc 都是 0。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

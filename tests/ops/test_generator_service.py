@@ -14,7 +14,7 @@ socket 打請求。
 - 快取：同一棵樹只改一個檔時，只解析那個檔。
 - fork 時常駐程序只有一個執行緒；socket 權限 0600；HTTP 大小與格式錯誤。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

@@ -63,7 +63,7 @@ check_threshold_registry `--regen` 同樣改由 `da-guard write` 寫（#3206 步
 就拒寫」與「後面的寫入失敗時點名已寫入的檔」；第 3 列成為新文字讀不了
 （原檔的重複鍵留在拼好的文字裡：`read_back_mismatch`）。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

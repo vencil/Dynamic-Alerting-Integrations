@@ -22,7 +22,7 @@ so nothing installed on this machine decides the verdict:
   ``x.yml`` and a root + nested pair are duplicates, while a ``_``-prefixed
   platform file's ``tenants.<id>`` overlay is NOT a second declaration.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

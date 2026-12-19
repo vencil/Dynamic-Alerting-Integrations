@@ -29,7 +29,7 @@
 程式用 shim 注入：包住真 binary 的 shell 腳本，控制檔的每一行是「程式 第一個
 參數 故障」，沒點到的呼叫原樣交給真 binary。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

@@ -1,10 +1,23 @@
-"""Shape guard for `.agents/skills/<name>/evals/trigger.json`: every skill has
-one, it parses to {query, should_trigger} items of both classes without
-duplicates, and no query names a skill or role (that would measure name
-recall, not description quality)."""
+"""Guards for skill descriptions and their `evals/trigger.json` sets.
+
+Positioning of `evals/trigger.json`: it is a SPECIFICATION for writing each
+skill's `description` (which queries it must cover, which it must stay out of).
+It is never executed against a model, so a green run here proves shape only,
+not that any agent triggers correctly. Reviewing a description change means
+reading it against that file by hand.
+
+What is mechanically guarded:
+- every skill has an eval set; it parses to {query, should_trigger} items of
+  both classes without duplicates; no query names a skill or role (that would
+  measure name recall, not description quality);
+- every `description` is a single-line scalar of at most 300 characters. Claude
+  truncates long skill listings, and the SKIP clause sits at the end, so a long
+  description silently loses the part that says when NOT to use the skill.
+"""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -48,3 +61,32 @@ def test_no_query_names_a_skill_or_role(skill_dir: Path):
     leaks = [(it["query"], n) for it in _load(skill_dir) for n in AGENT_NAMES
              if n.casefold() in it["query"].casefold()]
     assert not leaks, f"queries naming a skill/role: {leaks}"
+
+
+MAX_DESCRIPTION_CHARS = 300
+
+
+def _description_lines(skill_dir: Path) -> list[str]:
+    text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+    front = text.split("---", 2)[1]
+    return [ln for ln in front.splitlines() if re.match(r"description\s*:", ln)]
+
+
+@pytest.mark.parametrize("skill_dir", SKILL_DIRS, ids=[d.name for d in SKILL_DIRS])
+def test_description_is_a_single_line_scalar(skill_dir: Path):
+    lines = _description_lines(skill_dir)
+    assert len(lines) == 1, f"{skill_dir.name}: need exactly one description line"
+    value = lines[0].split(":", 1)[1].strip()
+    assert value and value[0] not in "|>", f"{skill_dir.name}: block scalar description"
+    front = (skill_dir / "SKILL.md").read_text(encoding="utf-8").split("---", 2)[1]
+    after = front.split(lines[0], 1)[1].splitlines()[1:]
+    assert not (after and after[0].startswith((" ", "\t"))), \
+        f"{skill_dir.name}: description continues on a following line"
+
+
+@pytest.mark.parametrize("skill_dir", SKILL_DIRS, ids=[d.name for d in SKILL_DIRS])
+def test_description_fits_the_listing_budget(skill_dir: Path):
+    value = _description_lines(skill_dir)[0].split(":", 1)[1].strip()
+    assert len(value) <= MAX_DESCRIPTION_CHARS, (
+        f"{skill_dir.name}: description is {len(value)} chars (> {MAX_DESCRIPTION_CHARS}); "
+        "the listing truncates and the SKIP clause is lost")

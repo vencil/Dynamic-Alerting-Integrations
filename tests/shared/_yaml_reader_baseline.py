@@ -76,6 +76,8 @@ ALLOWED = {
         (1, "a waveform pack, the repo's own test-signal input read only by the waveform tools"),
     ('scripts/tools/dx/bump_docs.py', '_count_precommit_hook_stages'):
         (1, '.pre-commit-config.yaml, read only by pre-commit (Python)'),
+    ('scripts/tools/dx/gen_agent_adapters.py', 'load_model_tiers'):
+        (1, '.agents/model-tiers.yaml, role tier -> vendor model (#5022); the agent-adapter generator is its only reader'),
     ('scripts/tools/dx/generate_changelog.py', 'parse_fragment'):
         (1, 'changelog.d fragment frontmatter; only the changelog tool reads it'),
     ('scripts/tools/dx/generate_crd_schemas.py', 'run'):

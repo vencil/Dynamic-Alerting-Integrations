@@ -284,6 +284,26 @@ say "installing the pre-push guards"
 guards_failed=""
 bash scripts/ops/install_prepush_hook.sh || guards_failed=1
 
+# --- commit-msg hook, every run too ----------------------------------------
+# ⛔ This script is the ONLY installer of git hooks in a cloud session:
+# session-guards/session-init.py skips them when CLAUDE_CODE_REMOTE=true, so a
+# session whose settings never loaded (#1719) and ran this by hand still gets
+# pre-push, commit-msg and pre-commit. Copied, not linked, like session-init
+# does locally; skipped when the installer above refused, for the same reason
+# `pre-commit install` is (core.hooksPath / a symlinked hooks dir).
+commitmsg_failed=""
+if [ -z "$guards_failed" ] && [ -f scripts/hooks/commit-msg ]; then
+  hooks_dir="$(git rev-parse --path-format=absolute --git-path hooks 2>/dev/null || true)"
+  if [ -z "$hooks_dir" ]; then
+    commitmsg_failed=1
+  elif ! cmp -s scripts/hooks/commit-msg "$hooks_dir/commit-msg"; then
+    say "installing the commit-msg hook"
+    { mkdir -p "$hooks_dir" && cp scripts/hooks/commit-msg "$hooks_dir/commit-msg" \
+      && chmod 755 "$hooks_dir/commit-msg"; } || commitmsg_failed=1
+  fi
+  [ -z "$commitmsg_failed" ] || say "⛔ commit-msg hook NOT installed — commit headers are not checked locally"
+fi
+
 # SessionStart fires for more than a cold start (a resumed or compacted session
 # reuses the SAME container, where everything below is already in place). Doing
 # the work again is not free: `npm ci` DELETES tests/e2e/node_modules and
@@ -298,7 +318,8 @@ bash scripts/ops/install_prepush_hook.sh || guards_failed=1
 # still not run (mode 0644) or not be pre-commit's (an `exit 0` stub), and
 # `pre-commit install` is idempotent. Its stdout is kept, as in step 3. A
 # failure here falls through, and step 3 records it.
-if [ -z "$guards_failed" ] && [ -f "$MARKER" ] && grep -q '^RESULT=ok$' "$MARKER" 2>/dev/null \
+if [ -z "$guards_failed" ] && [ -z "$commitmsg_failed" ] && [ -f "$MARKER" ] \
+  && grep -q '^RESULT=ok$' "$MARKER" 2>/dev/null \
   && command -v pre-commit >/dev/null 2>&1 \
   && { [ ! -f tests/e2e/package.json ] || [ -d tests/e2e/node_modules ]; } \
   && { [ ! -f tools/portal/package.json ] || { [ -f tools/portal/node_modules/.package-lock.json ] \
@@ -528,6 +549,9 @@ failed=""
 if [ -n "$guards_failed" ]; then
   failed="install_prepush_hook"
   say "⛔ pre-push guards NOT installed — no guard runs on push (the installer's reason is above)"
+fi
+if [ -n "$commitmsg_failed" ]; then
+  failed="${failed:+$failed; }commit-msg"
 fi
 if [ -n "${bootstrap_incomplete:-}" ]; then
   failed="${failed:+$failed; }not importable:$bootstrap_incomplete"

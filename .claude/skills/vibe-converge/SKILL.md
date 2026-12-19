@@ -1,6 +1,6 @@
 ---
 name: vibe-converge
-description: 多輪修正的收斂協議 —— decidability gate（開工前先問「這題用手上的證據判得出來嗎」）、跨輪交接契約（只有 verified claim / open question / 已打死方向表跨輪）、面積預算、輪數上限 5 輪。⛔ 停止條件**不是**「審到零 finding」，而且本協議**沒有**終止條件。Use when 同一個缺陷進入第 2 輪（含）以後的修正、拿到 review finding 要開始修、或出現「每修一輪就冒出新洞、審不完」的感覺。SKIP for 第一輪實作、單檔 doc-only、以及還沒開始寫 code 的設計階段（用 `vibe-brainstorm`）。
+description: 多輪修正的收斂協議：先問「手上證據判不判得出來」（decidability gate）、跨輪交接契約、面積預算、輪數上限 5 輪；停止條件不是「審到零 finding」。Use when 拿到 review finding 要開始修、同一缺陷進入第 2 輪後，或每修一輪就冒新洞。SKIP for 第一輪實作、單檔 doc-only、設計階段（用 `vibe-brainstorm`）。
 ---
 <!-- 此檔為產生物，來源 .agents/skills/vibe-converge/SKILL.md —— 請改那份 SSOT，再跑 `make agent-adapters`；不要直接編輯這份複本。 -->
 

@@ -9,7 +9,7 @@
 擋不擋看被寫入的那個檔（ADR-038 決定 5）：產生器容器把這筆寫入改到的檔交給
 `credential_scope`，其他檔裡的只是 NOTICE。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

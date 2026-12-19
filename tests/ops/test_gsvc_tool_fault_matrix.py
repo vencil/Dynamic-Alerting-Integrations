@@ -66,7 +66,7 @@
 
 故障「沒跑成」與「內容被拒」的界線見 ``_lib_tool_fault``。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 
