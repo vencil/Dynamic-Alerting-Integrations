@@ -470,6 +470,15 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	//      prior leak's late ObserveReloadDuration may add more)
 	//   3. when deltaReload == deltaFire AND deltaFire == 1 (no leak
 	//      detected), batch sum == numTriggers exactly.
+	//
+	// The fire counter going quiet says nothing about step 4: a
+	// diffAndReload slower than the quiescence window leaves our own
+	// reload sample unrecorded, and reading it now gives deltaReload=0.
+	// So wait, bounded, until every fire we counted has
+	// recorded its reload; invariant 2 below still judges the result.
+	waitFor(t, 5*time.Second, func() bool {
+		return histogramSampleCount(t, fresh.ReloadDuration)-baseReload >= deltaFire
+	})
 	deltaReload := histogramSampleCount(t, fresh.ReloadDuration) - baseReload
 	deltaBatchCount := histogramSampleCount(t, fresh.DebounceBatch) - baseBatchCount
 
