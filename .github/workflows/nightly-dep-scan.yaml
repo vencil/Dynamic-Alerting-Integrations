@@ -1,0 +1,176 @@
+name: Nightly Dependency CVE Scan
+
+# #5009: known-vulnerability detection for the repo's DEPENDENCY MANIFESTS —
+# the go.mod / package-lock.json / pip pins themselves, not the images built
+# from them. Before this, a CVE in a Go module of a binary we ship surfaced
+# only through an image scan (and da-tools' stubbed binaries hid even that),
+# and the CI toolchain's own pins (requirements/ci-constraints.txt, the portal
+# and e2e npm trees) were in no scan at all.
+#
+# What is scanned is scripts/tools/dx/scan_dep_manifests.py's MANIFESTS, and
+# nothing else: that table is the single list, split into two scopes —
+# shipped (code a customer runs) and toolchain (what builds and tests it) —
+# and a test holds it equal to the manifests the repo tracks, so a new go.mod
+# or lockfile cannot land unscanned without saying why (NOT_SCANNED).
+#
+# ⛔ Severity is NOT the image scans' filter, by ruling: this nightly counts
+# every severity (the script's NIGHTLY_FILTER), fixable only, while the PR-time
+# gate on dependency changes blocks on the shared SCAN_FILTER (CRITICAL,HIGH).
+# The label below is printed by the script (--print-severity), so the issue
+# text cannot disagree with what was counted.
+#
+# Like the image scan, NON-BLOCKING: it gates nothing and alerts by DELTA —
+# one tracking issue, refreshed in place, commenting only when a new finding
+# id appears or more manifests fail to scan (scripts/ops/file_cve_report.sh).
+
+on:
+  schedule:
+    # 03:53 UTC daily — off the hour, after nightly-image-scan (03:23), and an
+    # empty slot in the cron calendar.
+    - cron: "53 3 * * *"
+  workflow_dispatch:
+    inputs:
+      file_issue:
+        description: "Also file/update the tracking issue (schedule does this automatically)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-dep-cve-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: scan dependency manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+
+      # The same sha256-pinned Trivy the image scans use; the script refuses
+      # any other version.
+      - name: Install Trivy (pinned)
+        run: bash .devcontainer/install-trivy.sh
+
+      # One manifest that cannot be scanned writes no report and reds this
+      # step; the others still report, and the report job counts the missing
+      # one as unscanned against EXPECTED — never as clean.
+      - name: Scan
+        run: python3 scripts/tools/dx/scan_dep_manifests.py --mode nightly --out dep-scan
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          FINDING_SEVERITIES="$(python3 scripts/tools/dx/scan_dep_manifests.py --mode nightly --print-severity)"
+          export FINDING_SEVERITIES
+          mkdir -p frags-dep
+          # Only the reports scan.json lists as complete: a report file the
+          # scan did not finish is never summarized as if it were. No
+          # scan.json (the scan died) means no fragment, and the report job
+          # counts every manifest as unscanned. One summary that fails does
+          # not cost the others theirs.
+          [ -f dep-scan/scan.json ] || { echo "::warning::no dep-scan/scan.json — nothing to summarize"; exit 0; }
+          # Assigned first, so a jq that fails stops the step (a process
+          # substitution's failure would be ignored).
+          names="$(jq -r '.manifests[].name' dep-scan/scan.json)"
+          rc=0
+          for name in $names; do
+            (cd frags-dep && bash ../scripts/ops/summarize_trivy_cve.sh "$name" "../dep-scan/$name.json") || rc=1
+          done
+          exit $rc
+
+      - name: Upload reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dep-scan
+          path: dep-scan/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: cve-frag-dep
+          path: frags-dep/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  report:
+    name: aggregate + alert
+    needs: [scan]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      # for scripts/ops/file_cve_report.sh
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+
+      # `pattern`, not `name`: when the scan job produced no fragment at all
+      # (Trivy failed to install, the DB did not download) a missing NAME fails
+      # this step and the explainer below would blame the alerting step. A
+      # pattern matching nothing downloads nothing, and the report says
+      # "0 of EXPECTED scanned".
+      - name: Download fragments
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: cve-frag-dep
+          path: frags-dep
+          merge-multiple: true
+
+      - name: Aggregate + maybe file the tracking issue
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # schedule always files; manual dispatch only when file_issue is
+          # checked AND it runs on main: the issue describes main, so another
+          # ref's results never overwrite or close it.
+          DO_FILE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.file_issue) }}
+          SCAN_UNIT: manifest
+          SCAN_FAILURE: scan
+          SCAN_LOG_HINT: the scan job
+          # Overrides the image default, which blames a Dockerfile: nothing is
+          # built here. Lives in env, not run:, so bash never parses it (#1970).
+          FAILURE_CAUSE_NOTE: >-
+            A manifest that did not report could not be proven scanned: the scan
+            step's log names it and why (a manifest Trivy does not recognise, a
+            MANIFESTS entry whose file moved, or a Trivy error). Its findings are
+            unknown, not zero.
+        run: |
+          set -euo pipefail
+          rc=0
+          mkdir -p frags-dep
+          # The severity list is the script's, never restated here.
+          FINDING_SEVERITIES="$(python3 scripts/tools/dx/scan_dep_manifests.py --mode nightly --print-severity)"
+          export FINDING_SEVERITIES
+          # ⛔ EXPECTED is the length of MANIFESTS in scan_dep_manifests.py,
+          # pinned by test_report_expected_counts_match_matrix_sizes. The
+          # remediation prose below contains no backtick, no $( and no bare
+          # double quote, and states no finding count — see the image report.
+          bash scripts/ops/file_cve_report.sh frags-dep \
+            nightly-cve-deps \
+            "🛡️ Nightly dependency scan — CVEs in go.mod / lockfile / pip pins on main" \
+            15 "dependency" \
+            "each row is one manifest from scan_dep_manifests.py MANIFESTS; its name says the scope. shipped-* is code a customer runs (the Go modules of da-read, tenant-api and threshold-exporter, and the portal's production npm tree): bump the module or package and rebuild, and expect the image scans to agree once it ships. toolchain-* is what builds and tests the repo (CI pip pins, dev npm trees, Go tools), with ONE exception to read before calling a finding hygiene: requirements/ci-constraints.txt also fixes the versions of the Python packages two self-built images install (PyYAML, jsonschema and their dependencies; test_image_pip_pins_are_the_ci_constraints), so a finding on one of those is shipped exposure, and the self-built image scan lists it too. Everything else under toolchain-* never reaches a customer. Python pins live in requirements/ci-constraints.txt and the per-suite requirements.txt; Go modules are bumped by Renovate for components only (#5010), everything else by hand. Every severity is listed here; the gate mode of the same script (--mode gate) fails only on HIGH and CRITICAL, and ci.yml runs it as Dependency Vulnerability Gate on every pull request that changes a manifest." || rc=1
+          exit $rc
+
+      - name: Explain a likely failure cause
+        if: ${{ failure() }}
+        run: |
+          echo "::error title=Nightly dependency CVE report failed::The scan may well have SUCCEEDED — this job is the alerting step, so a failure here means findings were computed but the tracking issue was NOT updated. Most likely causes: (1) a GitHub API validation error (label description >100 chars, issue title >256) — see the 422 in the step log; (2) the issues:write permission or GH_TOKEN scope changed; (3) the 'nightly-cve-deps' label was deleted — the reporter still delivers the alert unlabelled and then exits 1 on purpose. Findings are still in the step summary above and in the dep-scan artifact."

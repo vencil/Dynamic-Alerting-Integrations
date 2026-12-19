@@ -20,8 +20,9 @@
 # These hooks run the lightweight CI checks locally before each commit,
 # catching drift issues early (tool-map, rule-pack stats, etc.).
 #
-# ⛔ A NEW auto-stage hook must declare its CI execution point (#2694): call it
-# by id (`pre-commit run <id> --all-files`) in a workflow, or register it in
+# ⛔ A NEW auto- or manual-stage hook must declare its CI execution point
+# (#2694; manual since #5021): call it by id (`pre-commit run <id> --all-files`,
+# plus `--hook-stage manual` for a manual hook) in a workflow, or register it in
 # tests/lint/precommit-ci-ledger.yaml. tests/lint/test_precommit_ci_ledger.py
 # reds on a hook that is in neither.
 #
@@ -135,7 +136,7 @@ repos:
         language: python
         pass_filenames: false
         files: '(^|/)Dockerfile(\.[^/]+)?$|(^|/)\.dockerignore$|^scripts/tools/(lint/check_iac_vibe_rules|lint/_iac_warn_baseline|lint/_lint_exemptions|_lib_engine)\.py$|^docs/internal/iac-lint-baseline\.md$|^lint-exemptions\.toml$'
-        additional_dependencies: ['pathspec']
+        additional_dependencies: ['pathspec==1.1.1']
 
       # --- Container/k8s IaC SAST Layer 2 (#448 / TRK-312) ---
       # Helm template security: `helm template <chart> | kube-linter` (Mode B)
@@ -255,7 +256,7 @@ repos:
         # pyyaml: the native PSS namespace-label rule (#1018) parses the
         # manifests (parse, not grep); absent pyyaml degrades to an explicit
         # WARN, but the hook venv should carry it so the rule actually runs.
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: '^k8s/.*\.ya?ml$|^\.kube-linter\.yaml$|^scripts/tools/lint/check_(k8s_manifests|iac_helm)\.py$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
         stages: [manual]
@@ -267,7 +268,7 @@ repos:
         language: python
         # #2128: the tool imports its write entry from _lib_io, which needs PyYAML
         # (#4223: _lib_output does not; moving the import there is #3981's).
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|CLAUDE\.md|scripts/tools/_lib_versions\.py)$
 
@@ -285,7 +286,7 @@ repos:
         # The checker imports each consuming lint to ask in_exemption_scope, so
         # it needs what those modules import at the top: pyyaml for
         # check_threshold_reachability.py (#4941).
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # An entry goes stale when ITS file is edited, renamed or deleted, or
         # when a lint stops consuming the name — none of which a path regex on
@@ -310,7 +311,7 @@ repos:
         name: "Guard: workload closure literal copies agree with .github/bench-reference.yaml"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_workload_closure_drift.py
         language: python
-        additional_dependencies: [pyyaml]
+        additional_dependencies: [pyyaml==6.0.3]
         pass_filenames: false
         # The lint itself is in scope: editing its parser or its matching rule
         # is exactly when you want the gate to run, and without this a change
@@ -323,7 +324,7 @@ repos:
         language: python
         # #2128: the tool imports its write entry from _lib_io, which needs PyYAML
         # (#4223: _lib_output does not; moving the import there is #3981's).
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^docs/.*\.(md|jsx)$
 
@@ -333,7 +334,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(docs/adr/([0-9].*|README(\.en)?)\.md|docs/architecture-and-design\.md|mkdocs\.yml|scripts/dx/generate_adr_index\.py)$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: planning-index-check
         name: Planning index drift in docs/internal/planning-index.md
@@ -341,7 +342,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(docs/.*\.md|flaky-tests\.yaml|scripts/dx/generate_planning_index\.py|docs/internal/planning-index\.md)$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: rule-pack-stats-check
         name: Rule Pack stats drift
@@ -359,7 +360,7 @@ repos:
         # 也涵蓋兩個注入目標本身（#1277）：手改 sentinel 區塊內的生成表
         # 若不觸發 hook 就不會被擋——與 byo-rulepack-table-check 同一課。
         files: (?:^(rule-packs/.*\.ya?ml$|k8s/03-monitoring/.*\.ya?ml$|docs/architecture-and-design(\.en)?\.md$|docs/design/rule-packs(\.en)?\.md$|scripts/tools/dx/generate_rule_pack_stats\.py$|scripts/tools/dx/generate_platform_data\.py$))|^(?:scripts/tools/_lib_(consumer_read|input|pack_catalog)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: byo-rulepack-table-check
         name: BYO Prometheus rule-pack table drift
@@ -380,7 +381,7 @@ repos:
         # 也涵蓋生成器本身：只改 render 邏輯（例如欄位格式）而不碰來源時，
         # 若 hook 不觸發，committed 表格就會與新實作不一致（外審抓到）。
         files: (?:^(rule-packs/|k8s/03-monitoring/.*\.ya?ml|docs/integration/byo-prometheus-integration(\.en)?\.md|scripts/tools/dx/generate_byo_rulepack_table\.py))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
       - id: datools-command-docs-check
         name: da-tools command docs follow STAGES/COMMANDS (#4777)
         # README §4's command tables and the stage grouping/order of
@@ -403,7 +404,7 @@ repos:
         language: python
         pass_filenames: false
         files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:CLAUDE\.md|scripts/tools/_lib_(consumer_read|input|pack_catalog|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: gen-agent-adapters-check
         name: Agent adapter drift (.agents/ SSOT → .claude/** + .cursor/** + .github/instructions/** + AGENTS.md)
@@ -425,7 +426,7 @@ repos:
         entry: python3 -X utf8 scripts/ops/workflow_path_filter.py generate --check
         language: python
         pass_filenames: false
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         # 觸發面不能只掛 workflow 與追蹤檔（#3756）：
         #   * 區塊含「已列檔案裡字面寫死的 import」的閉包，所以任何 .py 多寫一行
         #     import 都可能讓區塊過期；
@@ -445,7 +446,7 @@ repos:
         # 改變 --check 的判定而本 hook 不跑，由 CI 全量 pytest 裡的
         # test_repo_check_is_green 攔。
         files: ^(scripts/|components/da-tools/app/|tests/)
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       # ⛔ The name used to be "Changelog format", which is what a reader
       # assumes it verifies. It walks `git log`; it never opens the file
@@ -456,14 +457,14 @@ repos:
         language: python
         pass_filenames: false
         files: ^CHANGELOG.*\.md$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: changelog-format
         name: Changelog file structure (headers, dates, subsections) + new-entry cap vs base ($LINT_DIFF_BASE / origin/$GITHUB_BASE_REF / origin/main)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --lint
         language: python
         files: ^CHANGELOG.*\.md$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       # #2102: in-flight entries are one file each under changelog.d/ (the
       # [Unreleased] freeze above refuses new ones in CHANGELOG.md). Front
@@ -474,7 +475,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_changelog.py --fragments
         language: python
         files: ^changelog\.d/.*\.md$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: version-consistency
         name: Version/count consistency
@@ -527,7 +528,7 @@ repos:
         # Kept honest by `TestTheHookFiresOnEverythingTheGateReads`, which
         # re-measures both sets and compares them to THIS pattern.
         files: (?:(\.(md|ya?ml|jsx|json|html)$)|((^|/)VERSION$)|(^scripts/tools/(_lib_.*|lint/(validate_docs_versions|_version_patterns))\.py$))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: doc-k8s-refs
         name: Doc code refs (k8s manifest path + workload kind, Go cited by symbol not line)
@@ -561,7 +562,7 @@ repos:
         pass_filenames: false
         # The check runs every da-tools script with runpy to capture its
         # parser; pyyaml is the one non-stdlib import those scripts need.
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         # ⛔ Trigger surface ⊇ scan surface (same reasoning as doc-datools-cmds
         # above): docs, the landing pages, the CLI contract under scripts/tools/
         # and entrypoint.py, the ledger, and the CLI Playground catalog + engine
@@ -638,7 +639,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(flaky-tests\.yaml|CHANGELOG\.md)$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       # Property-pilot coverage drift: every top-level function in the
       # in-scope modules must be triaged (covered with a property test
@@ -652,7 +653,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(tests/shared/property-coverage\.yaml|tests/shared/test_property_tools\.py|scripts/tools/(_lib_.*\.py|dx/(generate_doc_map|generate_changelog|axe_lite_static)\.py|ops/(generate_rule_pack_split|_grar_merge|_grar_validate)\.py|lint/(_lint_helpers|check_flaky_registry)\.py))$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: includes-sync
         name: Include snippet zh/en sync
@@ -687,7 +688,7 @@ repos:
         # exporter resolves that tree (the whole Go module: served-values reads
         # what the collector's scrape resolved) or how da-guard is dispatched.
         files: (?:^(rule-packs/|k8s/03-monitoring/|docs/assets/platform-data\.json|scripts/tools/ops/scaffold_tenant\.py|scripts/tools/dx/generate_platform_data\.py|scripts/tools/dx/generate_tenant_metadata\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|components/threshold-exporter/config/conf\.d/|tools/portal/src/interactive/tools/_common/data/rule-packs-fallback\.json))|^(?:scripts/tools/_lib_(consumer_read|input|pack_catalog)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: repo-name-check
         name: Repo name guard (no vibe-k8s-lab in GitHub URLs)
@@ -703,7 +704,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_leak.py --ci
         language: python
         # pyyaml reads the tool registry's published text (#4850)
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Re-run only when a file the script scans changes, so unrelated
         # commits don't pay the cost (the portal parse starts node). The
@@ -769,7 +770,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(\.commitlintrc\.yaml|docs/internal/commit-convention\.md)$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       - id: tool-consistency-check
         name: Tool registry ↔ JSX ↔ flows.json ↔ Markdown links
@@ -800,7 +801,7 @@ repos:
         name: Portal audience values must be in the closed vocabulary
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_portal_audience_enum.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Locks audience / data-audience to {platform,tenant,domain,sre,
         # maintainer,sec} so the Hub role filter can't silently drop tools
@@ -814,7 +815,7 @@ repos:
         name: Hub reads complete, public entries from tool-registry.yaml
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_hub_registry.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # en/zh titles, descriptions and tags, no internal-code tags (c-3,
         # adr-024), icons the Hub has a glyph and style for, and three public
@@ -826,7 +827,7 @@ repos:
         name: tool-registry.yaml entries ↔ portal tool JSX files (both directions)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_tool_registry_jsx_parity.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Was only in `make lint-portal`, which CI does not call → not gated
         # (tools/portal/CLAUDE.md「新增 portal lint」). Reads fixed paths →
@@ -930,7 +931,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(components/threshold-exporter/config/|scripts/tools/lint/check_routing_profiles|scripts/tools/_lib_(parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/)
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       # #880 Day-3 hardening: validate every tenant-shaped conf.d file against
       # tenant-config.schema.json (the closed `_` namespace, _expected_exporters as
@@ -948,7 +949,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(components/threshold-exporter/config/|scripts/tools/lint/check_confd_schema|scripts/tools/_lib_(io|parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json)
-        additional_dependencies: ['pyyaml', 'jsonschema']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
         # #2509: WARN lines (a YAML 1.1 boolean word in a boolean field) do not
         # fail the hook, and pre-commit prints a passing hook's output only when
         # it is verbose.
@@ -987,7 +988,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(try-local/seed/conf\.d/|rule-packs/recipes/examples/conf\.d/|components/da-tools/app/examples/cardinality-demo/conf\.d/|scripts/tools/lint/check_confd_schema|scripts/tools/_lib_(io|parse_tree|parse_cache|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json)
-        additional_dependencies: ['pyyaml', 'jsonschema']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
         # #2509: WARN lines (a YAML 1.1 boolean word in a boolean field) do not
         # fail the hook, and pre-commit prints a passing hook's output only when
         # it is verbose.
@@ -1027,7 +1028,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh bash scripts/ops/with_admin_config_tools.sh python3 -X utf8 scripts/tools/lint/check_admin_config_schema.py
         language: python
         files: '(^|/)(_rbac|_domain_policy|_tenant_orgs)\.ya?ml$|(^|/)helm/tenant-api/values\.yaml$'
-        additional_dependencies: ['pyyaml', 'jsonschema']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
 
       # --- v2.4.0 Phase A: 防守工具補強 ---
       - id: build-completeness-check
@@ -1111,7 +1112,7 @@ repos:
         language: python
         pass_filenames: false
         files: (?:^(rule-packs/.*\.ya?ml|k8s/03-monitoring/.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
 
       # --- Optional heavier checks (enable with SKIP= override) ---
       - id: schema-check
@@ -1216,13 +1217,18 @@ repos:
         files: ^components/threshold-exporter/config/conf\.d/.*\.ya?ml$
         stages: [manual]
 
+      # #5021 B2: auto stage (was manual: no CI or make entry point ran it, and
+      # it sat red with 11 orphans). The scan set is the TRACKED .md under
+      # docs/, components/, rule-packs/ plus the root entry docs, so `files:`
+      # is that set — a link removed from a component README orphans a doc as
+      # surely as one removed under docs/ — plus the tool and its ignore list.
+      # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint-docs.
       - id: orphan-doc-check
         name: Orphan document detection
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
         language: python
         pass_filenames: false
-        files: ^docs/.*\.md$
-        stages: [manual]
+        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG|CLAUDE)\.md|\.docorphan-ignore|scripts/tools/lint/check_orphan_docs\.py)$
 
       # Layer 2 glossary-driven codename gate (#469). PROMOTED to blocking in
       # Phase B (#710): `--ci` hard-fails on confirmed INTERNAL codename leaks
@@ -1239,7 +1245,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_codename_gate.py --ci
         language: python
         # pyyaml reads the tool registry's published text (#4850)
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # The script scans Layer 1's scope (#4402, #4457): the same files:
         # and exclude: as codename-leak-check; both are held equal to the
@@ -1289,7 +1295,7 @@ repos:
         # (Python-Markdown + mkdocs.yml's extensions), so mkdocs.yml is an
         # input and the renderer's packages are installed at ci-constraints'
         # versions (tests/shared/test_toolchain_pin_parity.py holds them).
-        additional_dependencies: ['pyyaml', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
+        additional_dependencies: ['pyyaml==6.0.3', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
 
       # jsonschema is REQUIRED here. It used to be absent while the script did
       # `except ImportError: jsonschema = None  # Graceful degradation`, so in
@@ -1319,7 +1325,7 @@ repos:
         # _grar_parse for the generator's credential judgement (#1560);
         # the readers of the examples are Go's, so their source is an input too.
         files: ^(docs/.*\.(md|yaml)|mkdocs\.yml|helm/threshold-exporter/values\.schema\.json|docs/schemas/(tenant-config|platform-defaults|routing-profiles)\.schema\.json|scripts/tools/lint/check_(md_yaml_drift|confd_schema)\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch|validation)\.py|scripts/tools/ops/(guard_dispatch|_grar_parse)\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
-        additional_dependencies: ['pyyaml', 'jsonschema', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
 
       # Third sibling of the two above, and separate for the same reason: it
       # answers a different question (does an embedded k8s object satisfy the
@@ -1338,7 +1344,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(docs/.*\.md|mkdocs\.yml|docs/schemas/crd/.*\.json|helm/threshold-exporter/values\.schema\.json|scripts/tools/lint/check_md_yaml_drift\.py|scripts/tools/_lib_(doc_yaml_inventory|parse_tree|consumer_read|godispatch)\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_(guard|crdecode|read)\.sh|components/threshold-exporter/app/|components/da-read/)
-        additional_dependencies: ['pyyaml', 'jsonschema', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
 
       # #1558: a fence declared ```<lang> {.quote src="…" [anchor="…"]} must
       # match its source file line for line (only common indentation and
@@ -1356,7 +1362,7 @@ repos:
         language: python
         pass_filenames: false
         files: ^(docs/.*\.md|mkdocs\.yml|scripts/tools/lint/check_doc_quotes\.py|scripts/tools/_lib_doc_yaml_inventory\.py)$
-        additional_dependencies: ['pyyaml', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
+        additional_dependencies: ['pyyaml==6.0.3', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
 
       - id: playwright-e2e
         name: Playwright Portal E2E smoke tests
@@ -1431,7 +1437,7 @@ repos:
         # (`da-read promql-shape`, the binary the wrapper above provides).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ha_threshold_aggregation.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/|k8s/03-monitoring/configmap-rules-).*\.ya?ml$)|^(?:scripts/tools/lint/check_ha_threshold_aggregation\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         # FATAL: a `sum by(...)(user_threshold)` DOUBLES the threshold under the
@@ -1446,7 +1452,7 @@ repos:
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_single_writer_invariant.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|helm/tenant-api/(values\.yaml|templates/.*\.(ya?ml|tpl))|scripts/tools/lint/check_single_writer_invariant\.py)$
         # FATAL: the write plane (internal/gitops/Writer) is a single writer —
@@ -1462,7 +1468,7 @@ repos:
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cross_ns_url_consistency.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|helm/.*\.ya?ml|k8s/.*\.ya?ml|try-local/docker-compose\.yaml|components/da-portal/nginx\.conf|scripts/tools/lint/(check_cross_ns_url_consistency|_lint_exemptions)\.py|scripts/tools/lint/cross_ns_url_lint\.config\.yaml|lint-exemptions\.toml)$
         # FATAL: past drift shipped charts/docs pinning `tenant-api.monitoring.
@@ -1482,7 +1488,7 @@ repos:
         name: "ADR-021/#609: _account_registry.yaml next_account_id must never decrease (cross-tenant log-leak guard)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_account_registry_monotonic.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(components/threshold-exporter/config/conf\.d/_account_registry\.yaml|scripts/tools/lint/check_account_registry_monotonic\.py)$
         # FATAL: account_id is the monotonic, NEVER-reused VictoriaLogs partition
@@ -1503,7 +1509,7 @@ repos:
         # readers when unset. The reader and the binaries' sources are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_leftouterjoin_enrichment.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/runtime-canary\.(compiled|meta)\.rules\.yaml|scripts/tools/lint/check_leftouterjoin_enrichment\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         # No rule may join tenant_metadata_info (arithmetic / comparison match,
@@ -1550,7 +1556,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_configmap_mount_completeness.py --ci
         language: python
         pass_filenames: false
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         files: '^k8s/03-monitoring/(configmap-rules-.*\.ya?ml|deployment-prometheus\.yaml)$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
 
       - id: rulepack-configmap-drift
@@ -1562,7 +1568,7 @@ repos:
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_configmaps.py --check
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|k8s/03-monitoring/configmap-rules-.*\.ya?ml)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/tools/(dx/generate_rulepack_configmaps|lint/_rulepack_sync)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         # The one copy guard: the ConfigMaps are rebuilt from the packs and
@@ -1606,7 +1612,7 @@ repos:
         # fallback. The reader and da-read's source are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir components/threshold-exporter/config/conf.d
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/rule-pack-custom-alerts\.yaml|components/threshold-exporter/config/conf\.d/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
@@ -1620,7 +1626,7 @@ repos:
         # shipped pack moves the canary too. CI mirrors this unfiltered.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/compile_custom_alerts.py --check --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(tests/rulepacks/runtime-canary\.compiled\.rules\.yaml|tests/rulepacks/runtime-canary-recipe/.*\.yaml|scripts/tools/dx/compile_custom_alerts\.py|scripts/tools/lint/_rulepack_sync\.py|scripts/tools/_lib_(io|output)\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/.*)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
@@ -1635,7 +1641,7 @@ repos:
         # built the same way by with_da_binaries.sh.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_retire_drift.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(components/threshold-exporter/config/conf\.d/|helm/values-.*\.yaml$|k8s/00-namespaces/namespaces\.yaml$|scripts/tools/lint/check_retire_drift\.py$|scripts/tools/_lib_(tenant_values|parse_cache|parse_tree|consumer_read)\.py$|scripts/ops/with_da_(guard|crdecode)\.sh$|components/threshold-exporter/app/)
         # A tenant that declares _expected_exporters emits tenant_expected_exporter=1
@@ -1786,7 +1792,7 @@ repos:
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ksm_version_allowlist.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: '^k8s/.*kube-state-metrics.*\.ya?ml$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
         # The kubernetes rule pack's (0a) version join needs
@@ -1817,7 +1823,7 @@ repos:
         # builds da-guard from this checkout (pkg/metricdecl is the reader).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_metric_labels.py --check
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(components/threshold-exporter/app/.*\.go|components/tenant-api/.*\.go|scripts/tools/(metric_labels\.json|_lib_metric_sources\.py|_lib_parse_tree\.py|dx/generate_metric_labels\.py)|scripts/ops/with_da_binaries\.sh)$
 
@@ -1829,7 +1835,7 @@ repos:
         # fallback. The reader and da-read's source are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_observed_map.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Fires when the map OR any rule pack changes — a renamed recording rule
         # / new alert can stale the committed map. FAIL on hard drift (errors):
@@ -1859,7 +1865,7 @@ repos:
         # Dropping `jsonschema` surfaces as a RuntimeError the first time the
         # hook runs, not as a red test. Recorded in the disclosure block at the
         # end of `tests/lint/test_check_threshold_reachability.py`.
-        additional_dependencies: ['pyyaml', 'jsonschema']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
         pass_filenames: false
         # Fires when the DEMAND side (a rule-pack alert's user_threshold), ANY
         # supply/declared/defaults face, the shared extractor, or the gate itself
@@ -1921,7 +1927,7 @@ repos:
         name: "threshold registry SoT — schema + fixed point + generated-surface freshness + prose membership (TRK-339 WS1a / #1200)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_registry.py --ci
         language: python
-        additional_dependencies: ['pyyaml', 'jsonschema']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
         pass_filenames: false
         # rule-packs/threshold-registry.yaml is THE hand-authored SoT (D-A PR-3);
         # scaffold_tenant.RULE_PACKS's threshold half is a generated module
@@ -1954,7 +1960,7 @@ repos:
         name: "a retired threshold key (registry retired_keys) is not named in docs, samples, scripts or the portal (#1200)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_retired_keys_not_taught.py --ci
         language: python
-        additional_dependencies: ['pyyaml', 'jsonschema']
+        additional_dependencies: ['pyyaml==6.0.3', 'jsonschema==4.26.0']
         pass_filenames: false
         # The only list of keys is `retired_keys:` in the threshold registry
         # (each key and its derived `_critical`). Every tracked file is read
@@ -1980,7 +1986,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_threshold_unit_sanity.py --ci
         language: python
         # #3814: the docs' inventory renders docs/ with the site's renderer.
-        additional_dependencies: ['pyyaml', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
+        additional_dependencies: ['pyyaml==6.0.3', 'markdown==3.10.3', 'pymdown-extensions==11.0.1', 'mkdocs==1.6.1', 'pygments==2.21.0']
         pass_filenames: false
         # #992 accepted keeping the `mysql_cpu` misnomer and named the cheaper
         # mitigation for its residual footgun: "value-range validation ... if it
@@ -2005,7 +2011,7 @@ repos:
         # the wrappers are in `files:`: they change the answer.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_scrape_reachability.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Fires when the DEMAND side (either rule tree), the SCRAPE face
         # (configmap-prometheus / any k8s Service manifest carrying the target
@@ -2050,7 +2056,7 @@ repos:
         # it); without it the gate exits 2.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_image_pin_capability.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Crosses the manifest plane with the git-TAG plane: for every
         # ghcr.io/vencil/da-tools:vX.Y.Z pin, assert the entry point the
@@ -2083,7 +2089,7 @@ repos:
         # a tag missing from this clone is asked of origin (ls-remote).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_git_only_first_party_pins.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(helm/[^/]+/(values[^/]*\.ya?ml|values\.schema\.json|Chart\.ya?ml|templates/.*|files/.*)|tests/helm/[^/]+_render_baseline\.yaml|scripts/tools/lint/(check_git_only_first_party_pins|check_chart_pull_surface|check_iac_helm|check_image_pin_capability|check_init_chart_pin_published)\.py|scripts/tools/_lib_consumer_read\.py|scripts/ops/with_da_binaries\.sh)$
 
@@ -2119,7 +2125,7 @@ repos:
         # $DA_CRDECODE_BINARY is unset.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_chart_pull_surface.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # #1352 case A: components/da-portal/README.md taught customers to
         # `helm install … oci://…/charts/da-portal`, bump_docs.py kept that
@@ -2152,7 +2158,7 @@ repos:
         name: "dev container must declare every Python dep CI installs (#1254)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_devcontainer_dep_parity.py
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # The dev container is the MAIN PATH for `make dc-test`, but a package
         # CI installs and the container lacks does NOT fail the suite — the
@@ -2178,7 +2184,7 @@ repos:
         # step of CI's Lint Rule Packs.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_exporter_queries.py --ci
         language: python
-        additional_dependencies: ['pyyaml', 'query-exporter==5.2.3']
+        additional_dependencies: ['pyyaml==6.0.3', 'query-exporter==5.2.3']
         pass_filenames: false
         files: (?:^(rule-packs/(rule-pack-.*|threshold-registry|exporters/.*)\.ya?ml|scripts/tools/lint/check_exporter_queries\.py|scripts/tools/_lib_metric_sources\.py|requirements/ci-constraints\.txt)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
@@ -2193,7 +2199,7 @@ repos:
         # and deleting a driver is one of the things this catches.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_exporter_capture.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         always_run: true
 
@@ -2206,7 +2212,7 @@ repos:
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_vmalert_coverage.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Fires when a rule pack, a *_test.yaml fixture, the baseline, or the lint
         # changes. A NEW alert with no alert_rule_test (escapes both promtool + gate A
@@ -2224,7 +2230,7 @@ repos:
         # introduction. Read like vmalert-coverage-check (da-read / da-crdecode).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_percent_render_pinned.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|tests/rulepacks/(.*_test\.ya?ml|percent_render_baseline\.yaml)|scripts/tools/lint/check_percent_render_pinned\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
 
@@ -2238,7 +2244,7 @@ repos:
         # list of allowed findings (#1200 retired the baseline and `--generate`).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_cluster_identity.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/lint/check_cluster_identity\.py|scripts/tools/_lib_metric_sources\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
@@ -2252,7 +2258,7 @@ repos:
         # Prometheus' rule loader reads them (da-read; ADR-036 §12).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_rulepack_derived.py --check
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: (?:^(rule-packs/rule-pack-.*\.ya?ml|scripts/tools/dx/generate_rulepack_derived\.py)$)|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
@@ -2265,7 +2271,7 @@ repos:
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_recordings.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Fires when a rule tree, a dashboard (standalone or embedded), the
         # observed map, or the lint changes. Consumption is exact full-token
@@ -2285,7 +2291,7 @@ repos:
         # PyYAML fallback. The reader and the binaries' sources are in `files:`.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_metric_group_pairs.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Fires when either rule tree or the lint changes. A detected X/XCritical
         # pair (exact name + severity corroboration) missing `labels.metric_group`
@@ -2314,7 +2320,7 @@ repos:
         # group); FOR_EXCEPTIONS is exit-locked (see the lint docstring).
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_critical_tier_twins.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^(?:rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|scripts/tools/lint/check_critical_tier_twins\.py|scripts/tools/ops/_registry_lib\.py|scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
 
@@ -2401,7 +2407,7 @@ repos:
         name: "Forbid a git push step in .github/workflows/ without an explicit contents: write grant"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_workflow_git_push_permissions.py --ci
         language: python
-        additional_dependencies: ['pyyaml']
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         files: ^\.github/workflows/.*\.ya?ml$|^scripts/tools/lint/check_workflow_git_push_permissions\.py$
         # docs-ci.yaml's check-coverage job ran `git commit` + `git push || true`

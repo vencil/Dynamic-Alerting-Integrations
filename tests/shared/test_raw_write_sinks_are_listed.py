@@ -256,11 +256,6 @@ REGISTERED: dict[str, dict[str, int]] = {
         "check_commit_msg os.fdopen [scratch]": 1,
         "check_commit_msg tempfile.mkstemp [scratch]": 1,
     },
-    "scripts/ops/fuse_plumbing_commit.py": {
-        "plumbing_commit .mkdir [state]": 1,
-        "plumbing_commit .write_text [state]": 1,
-        "plumbing_commit shutil.copy [state]": 1,
-    },
     # #4458: the shifted Go toolchain is copied into a tempfile.mkdtemp the
     # patch makes (its path is printed, never taken from a flag); the probe's
     # go.mod and main.go go into a TemporaryDirectory. cleanup makes that
@@ -328,6 +323,13 @@ REGISTERED: dict[str, dict[str, int]] = {
     "scripts/tools/dx/generate_rulepack_derived.py": {
         "rewrite_problems .mkdir [scratch]": 1,
         "rewrite_problems .write_text [scratch]": 1,
+    },
+    # #5009: each manifest is copied into a directory of its own under the
+    # run's TemporaryDirectory, so Trivy reads that one file and nothing beside.
+    "scripts/tools/dx/scan_dep_manifests.py": {
+        "scan .mkdir [scratch]": 1,
+        "stage .mkdir [scratch]": 1,
+        "stage shutil.copyfile [scratch]": 2,
     },
     "scripts/tools/dx/pr_preflight.py": {
         "write_marker .mkdir [state]": 1,

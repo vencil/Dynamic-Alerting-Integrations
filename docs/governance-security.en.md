@@ -165,7 +165,7 @@ da-tools validate-config --config-dir conf.d/ --json
 
 ### Python Type System Convention
 
-All `_lib_*.py` submodules must include complete type hints (PEP 484), verified by CI via `mypy --strict`. New tools should supplement type hints in shared library layer; tools involving file I/O / HTTP requests should annotate return types.
+All `_lib_*.py` submodules must include complete type hints (PEP 484). ⚠️ This is a writing convention, not a gate: neither CI nor pre-commit runs any Python type checker today, so the hints are only as correct as review makes them. New tools should supplement type hints in shared library layer; tools involving file I/O / HTTP requests should annotate return types.
 
 ### Python SSRF Protection
 

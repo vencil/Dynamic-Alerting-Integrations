@@ -129,6 +129,7 @@ lang: zh
 | `run_chaos_soak.py` | v2.8.0 readiness harness: compressed-time chaos soak runner. |
 | `scaffold_lint.py` | generate a new pre-commit lint script from template. |
 | `scan_component_health.py` | JSX 元件健康快照（v2.7.0 Phase .a A-1 首發） |
+| `scan_dep_manifests.py` | scan the repo's dependency manifests for known vulnerabilities (#5009). |
 | `scan_image_platforms.py` | the nightly scan of an image we pull, one platform at a time (#4657). |
 | `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
@@ -260,7 +261,6 @@ lang: zh
 | `trufflehog_to_sarif.py` | convert trufflehog JSON findings to SARIF 2.1.0 |
 | `validate_docs_versions.py` | 文件版號與計數一致性檢查 |
 | `validate_mermaid.py` | Mermaid 圖渲染驗證 |
-| `validate_planning_session_row.py` | Detect bloated §12.1 Session Ledger rows in versioned planning docs. |
 
 ## 共用函式庫
 
@@ -308,7 +308,6 @@ lang: zh
 - `scripts/tools/_lib_validation.py`：Validation and parsing helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_versions.py`：Version SSOT readers for the dx doc-generation tools.
 - `scripts/tools/_lib_write_check.py`：a writer's check of the tree it writes into (#3206).
-- `scripts/tools/_lib_yaml.py`：CRD YAML serialization helper for operator tooling.
 - `scripts/tools/_lib_yaml_strict.py`：Strict YAML reading: a duplicate mapping key is an error (#2123).
 - `scripts/tools/ops/_federation_revocation_reconciler.py`：Federation revocation reconciler — ADR-028 §偵測主體 detective control (#924).
 - `scripts/tools/ops/_grar_merge.py`：Routing-config merging + tenant substitution + receiver building.

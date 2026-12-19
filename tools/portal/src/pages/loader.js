@@ -485,28 +485,36 @@ window.__daChrome = {};
 // The page header's theme button shows the mode it hears in 'da:themechange'.
 (function() {
   var CYCLE = ['light', 'dark', 'system'];
-  var pref = window.__DA_THEME_PREF || 'system';
-  if (CYCLE.indexOf(pref) === -1) pref = 'system';
+  // page-loader-theme.js sets __DA_THEME_PREF from the stored choice. When
+  // that file did not load, read the choice here instead of assuming 'system'.
+  var pref = window.__DA_THEME_PREF;
+  if (CYCLE.indexOf(pref) === -1) {
+    try { pref = localStorage.getItem('__da_theme_pref'); } catch(e) { pref = null; }
+    if (CYCLE.indexOf(pref) === -1) pref = 'system';
+  }
 
-  function applyTheme(mode) {
+  // Only cycleTheme (the reader's click) stores the choice: showing the page
+  // must not overwrite what the reader picked with a value this page
+  // assumed (#4984).
+  function applyTheme(mode, store) {
     var isDark = (mode === 'dark') || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-    try { localStorage.setItem('__da_theme_pref', mode); } catch(e) {}
+    if (store) { try { localStorage.setItem('__da_theme_pref', mode); } catch(e) {} }
     window.__DA_THEME_PREF = mode;
     window.dispatchEvent(new CustomEvent('da:themechange', { detail: mode }));
   }
-  applyTheme(pref);
+  applyTheme(pref, false);
 
   window.__daChrome.cycleTheme = function() {
     var idx = CYCLE.indexOf(window.__DA_THEME_PREF);
     var next = CYCLE[(idx + 1) % CYCLE.length];
-    applyTheme(next);
+    applyTheme(next, true);
     return next;
   };
 
   // Listen for OS theme changes when in "system" mode
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function() {
-    if (window.__DA_THEME_PREF === 'system') applyTheme('system');
+    if (window.__DA_THEME_PREF === 'system') applyTheme('system', false);
   });
 })();
 

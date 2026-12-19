@@ -7,7 +7,6 @@ Thumbs.db
 *.swp
 *~
 .fuse_hidden*
-.kubeconfig-export
 
 # --- Go Build Artifacts ---
 # 忽略所有編譯出來的二進制檔
@@ -28,8 +27,6 @@ htmlcov/
 
 # --- Go Test Artifacts ---
 coverage.out
-cover.out
-.ruff_cache/
 .benchmarks/
 
 # --- Node (not a Node.js project — prevent accidental npm artifacts) ---
@@ -98,7 +95,6 @@ docs/internal/design-reviews/
 # --- Validation ---
 .validation-baseline.json
 .validation-profile.csv
-.release-please-manifest.json
 
 # --- Session helper / temp files (Windows MCP Playbook §修復層 C / D) ---
 # Policy (v2.8.0): scratch files are NOT hidden via .gitignore — they're
@@ -114,8 +110,6 @@ docs/internal/design-reviews/
 _*.json
 _*.out
 _*.err
-_ci_logs/
-.dev_*
 
 # Agent scratch commit-message files (e.g. `_track_c_review_msg.txt`).
 # Pattern observed twice (Track B PR #126, Track C PR #135) where
@@ -137,7 +131,6 @@ docs/internal/_project-structure-audit-*
 # See docs/internal/windows-mcp-playbook.md §FUSE Phantom Lock 防治.
 CUsersvencs*
 /C:\*
-.vite/
 
 # --- try-local runtime artifacts (#449 / #465) ---
 # The seed git-inits the bind-mounted config repo at runtime; its .git lives

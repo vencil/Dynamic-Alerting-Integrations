@@ -92,7 +92,7 @@ report 寫到 `docs/internal/audit-reports/rules-drift-YYYY-MM.md`（atomic writ
 
 ## 報表保存
 
-每季 report 留在 `docs/internal/audit-reports/`，檔名 `rules-drift-YYYY-MM.md`。保留歷史以看趨勢；超過 1 年的可歸檔。
+每季 report 留在 `docs/internal/audit-reports/`，檔名 `rules-drift-YYYY-MM.md`。保留歷史以看趨勢；超過 1 年的可歸檔。目前留存：[2026-05](audit-reports/rules-drift-2026-05.md)。
 
 ## 關聯
 

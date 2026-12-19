@@ -6,10 +6,11 @@ normalised.  Catches common drift scenarios:
 
   1. scripts/tools/ root should only contain allowed files (shared lib,
      validate_all)
-  2. docs/ root should have no .jsx files (they belong in
-     docs/interactive/tools/ or docs/getting-started/)
-  3. Test files (test_*.py) should only live under tests/
-  4. Test output directories should not be tracked
+  2. Test files (test_*.py) should only live under tests/
+  3. Test output directories should not be tracked
+
+(A docs/-root `.jsx` placement rule lived here until #5021: the portal's JSX
+moved to tools/portal/ and docs/ has none, so it guarded nothing.)
 
 Usage:
     python3 scripts/tools/lint/check_structure.py          # report mode
@@ -61,7 +62,6 @@ ALLOWED_TOOLS_ROOT = {
     "_lib_exitcodes.py",   # #452 Track A: canonical 0/1/2 exit-code contract (SSOT)
     "_lib_versions.py",    # platform / da-tools version SSOT readers for doc generators
     "_lib_site_pages.py",  # the site pages outside docs/: the mkdocs bridge's list (#4251)
-    "_lib_yaml.py",        # v2.10.0 ROI r5 W2: minimal CRD YAML serializer (operator_generate + migrate_to_operator)
     "_lib_confd.py",       # #1911: single answer to "what is in a conf.d/" (recursive read + flat-reader guard)
     "_lib_toolcount.py",   # #1511: single answer to "what counts as a Python tool" (lint checker + two dx writers)
     "_lib_tenant_uniqueness.py",  # #1794: one answer to "does this artifact declare a tenant twice" (two producers)
@@ -85,14 +85,6 @@ ALLOWED_TOOLS_ROOT = {
     "metric_labels.json",  # #4387: generated beside _lib_metric_sources.py (same-dir lookup; the image ships tools flat)
     "validate_all.py",
     "__init__.py",       # in case it's ever added
-}
-
-# Allowed .jsx locations (relative to PROJECT_ROOT) — TRK-242 monorepo restructure
-ALLOWED_JSX_DIRS = {
-    "tools/portal/src/interactive/tools",
-    "tools/portal/src/getting-started",
-    "tools/portal/entries",  # mount-tool.jsx, which every generated build entry calls
-    "tools/portal/tests",    # *.test.tsx Vitest specs
 }
 
 # Directories that should never be tracked in git
@@ -148,22 +140,6 @@ def check_tools_root(project_root: Path, tracked: list[str]) -> list[str]:
     return violations
 
 
-def check_jsx_placement(project_root: Path, tracked: list[str]) -> list[str]:
-    """Ensure .jsx files are in allowed directories."""
-    violations = []
-    for f in tracked:
-        if not f.endswith(".jsx"):
-            continue
-        parent = str(Path(f).parent)
-        if parent not in ALLOWED_JSX_DIRS:
-            # Allow JSX files outside docs/ (e.g. in src/) — only flag docs/ root
-            if f.startswith("docs/") and parent == "docs":
-                violations.append(
-                    f"  MISPLACED  {f}  (move to docs/interactive/tools/)"
-                )
-    return violations
-
-
 def check_test_placement(project_root: Path, tracked: list[str]) -> list[str]:
     """Ensure test_*.py files live under tests/."""
     violations = []
@@ -212,7 +188,6 @@ def main() -> int:
     all_violations: list[str] = []
     checks = [
         ("scripts/tools/ root cleanliness", check_tools_root),
-        ("JSX file placement", check_jsx_placement),
         ("Test file placement", check_test_placement),
         ("Banned tracked directories", check_banned_dirs),
     ]

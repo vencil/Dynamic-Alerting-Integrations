@@ -212,6 +212,9 @@ jobs:
           # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
           # reading of the charts' Go source; tenant_presence trusts it.
           pre-commit run metric-labels-check --all-files
+          # #5021 B2: a manual-stage hook (conf.d path vs _metadata); it had no
+          # CI execution point. `--hook-stage manual` or pre-commit skips it.
+          pre-commit run path-metadata-consistency-check --hook-stage manual --all-files
           # Fence hygiene over docs/**. Lives HERE, not in a pytest, because
           # this Lint job has no `if:` and no `needs:` — it runs on every PR
           # and gives the cheap early signal. (A pytest would run too: Python
@@ -1382,6 +1385,44 @@ jobs:
         # or unregistered High -> exit 1 (fails this required-check job).
         # Also runs the native, WARN-only PSS namespace-label rule (#1018).
         run: bash scripts/ops/with_da_binaries.sh python3 scripts/tools/lint/check_k8s_manifests.py --ci
+
+  # #5009: a change to a dependency manifest (go.mod / go.sum,
+  # package-lock.json / package.json, a pip pin file) may not bring in a
+  # fixable HIGH or CRITICAL known vulnerability. Scope and filter are
+  # scripts/tools/dx/scan_dep_manifests.py's: MANIFESTS says what a manifest
+  # is, and gate mode uses release_publish.SCAN_FILTER, the release gate's
+  # own filter (the nightly-dep-scan report lists every severity instead).
+  # Runs on every PR with no `if:` (#3756): what changed is decided in the
+  # shell, and a PR that touches no manifest passes without installing Trivy.
+  dep-vuln-gate:
+    name: Dependency Vulnerability Gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Depth 2: HEAD is the PR's merge commit (a push: the commit pushed), and
+      # HEAD^1 is the base it merges into, so HEAD^1..HEAD is what this change
+      # adds and nothing main did meanwhile.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version-file: .python-version
+
+      - name: Scan the dependency manifests this change touches
+        run: |
+          set -euo pipefail
+          mapfile -t changed < <(git diff --name-only HEAD^1 HEAD)
+          tool=scripts/tools/dx/scan_dep_manifests.py
+          picked="$(python3 "$tool" --mode gate --picked --changed "${changed[@]}")"
+          if [ -z "$picked" ]; then
+            echo "no dependency manifest changed — nothing to gate"
+            exit 0
+          fi
+          printf 'manifests to scan:\n%s\n' "$picked"
+          bash .devcontainer/install-trivy.sh
+          python3 "$tool" --mode gate --out dep-gate --changed "${changed[@]}"
 
   python-tests-run:
     # Not the required check: "Python Tests" is reported by the python-tests

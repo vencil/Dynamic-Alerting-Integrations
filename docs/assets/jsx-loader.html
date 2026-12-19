@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Interactive Component</title>
+<!-- First: it watches every file loaded after it (#da-asset-notice). -->
+<script src="../assets/dist/page-loader-asset-guard.js"></script>
 <link rel="stylesheet" href="design-tokens.css">
 <script src="../assets/dist/page-loader-platform-data.js"></script>
 <!-- Tailwind CSS, generated at build time from the tool sources
@@ -18,6 +20,12 @@
 <link rel="stylesheet" href="../assets/dist/page-loader.css">
 </head>
 <body>
+<!-- Shown when one of this page's files did not load; hidden when all did
+     (page-loader-asset-guard.js, design-tokens.css). -->
+<div id="da-asset-notice" class="da-asset-notice" role="alert">
+  <p lang="zh-Hant">入口網站可能剛更新，這一頁有檔案沒有載入。<a href="">重新整理</a>・<a href="../interactive/index.html">回到工具首頁</a></p>
+  <p lang="en">The portal may have just been updated, and some of this page's files did not load. <a href="">Reload</a> · <a href="../interactive/index.html">Back to the Hub</a></p>
+</div>
 <div id="loading"><div class="spinner"></div><div class="label">Loading component…</div></div>
 <div id="error"></div>
 <div id="root"></div>

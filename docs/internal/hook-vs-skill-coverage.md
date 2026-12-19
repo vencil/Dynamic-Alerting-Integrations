@@ -73,7 +73,7 @@ lang: zh
 |---|---|---|---|
 | **檔案衛生 / 安全** | `file-hygiene` `sed-damage-guard` `session-guard-liveness-check` `head-blob-hygiene` `secrets-scan-staged` `bat-ascii-purity-check` `ad-hoc-git-scripts-check` `repo-name-check` `codename-leak-check` `codename-gate-check` `hardcode-tenant-check` `window-x-no-fallback-check` | #2 #11、安全紀律 L1、Trap #45/#54、#824 | NUL/EOF、secret（trufflehog）、tenant hardcode、codename leak、session-guard 可執行性 |
 | **文件 drift / 計數** | `tool-map-check` `doc-map-check` `adr-index-check` `planning-index-check` `rule-pack-stats-check` `changelog-lint` `changelog-format` `changelog-fragments` `changelog-no-tbd-check` `version-consistency` `devrules-size-check` `commit-scope-doc-drift` `dev-rules-enforcement-check` `cli-contract-check` | #4 Doc-as-Code | 源↔生成計數一致性；`cli-contract-check` 是文件裡的 da-tools 命令 ↔ 活 argparse；`changelog-format` 另對 `[Unreleased]` 設上限：整段對 base 長出的字元，每個新增 bullet 可帶 1,000、沒有新 bullet 時整段 ≤ 1,000（base 一律走 `_lint_helpers.resolve_diff_base_ref()`：`$LINT_DIFF_BASE` → PR 上的 `origin/$GITHUB_BASE_REF` → `origin/main`，再取它與 HEAD 的 merge base；ref 撈不到或沒有 merge base 時 rc 2 而非退回 HEAD），且凍結 `[Unreleased]`：對 base 新增任何條目即報錯（#2102）；還沒發布的變更寫成 `changelog.d/` 片段，由 `changelog-fragments` 檢查 front matter、恰好一個條目、每條 1,000 字元上限 |
-| **doc 連結 / 雙語** | `doc-links-check` `html-doc-links-check` `structure-check` `bilingual-structure-check` `bilingual-content-check` `bilingual-annotations-check` `includes-sync` | #9 #10 雙語政策、#4 | 連結有效性、ZH/EN 結構同步、CJK 純度 |
+| **doc 連結 / 雙語** | `doc-links-check` `html-doc-links-check` `orphan-doc-check` `structure-check` `bilingual-structure-check` `bilingual-content-check` `bilingual-annotations-check` `includes-sync` | #9 #10 雙語政策、#4 | 連結有效性、孤兒文件（每份 tracked 文件至少被另一份連到；#5021 起 auto stage）、ZH/EN 結構同步、CJK 純度 |
 | **JSX / portal** | `portal-eslint` `eslint-suppressions-diff` `portal-dead-code` `axe-lite-static` `jsx-i18n-check` `jsx-syntax-check` `jsx-linecount-check` `undefined-tokens-check` `jsx-loader-compat-check` `jsx-no-dark-variant` `skip-a11y-justification-check` `aria-references-check` `playwright-lint` `playwright-rtl-drift-check` `tool-consistency-check` `cli-coverage-check` `build-completeness-check` | #9 i18n、TRK-237/239 | token 合規、a11y、ESM |
 | **平台資料 / routing** | `platform-data-check` `routing-profiles-check` | 四層路由、Cardinality | Rule Pack 平台資料、routing profile |
 | **測試治理** | `flaky-registry-check` `property-coverage-check` `verify-diff-check` | TRK-010、property-pilot、#1185 PR2 | flaky registry schema、coverage drift、source→test 映射（原 ⚙️ CI-only，#1185 PR2 升為 hook） |
@@ -86,7 +86,7 @@ lang: zh
 
 ## 4. Pre-commit manual hooks — 🔧 需手動觸發
 
-`pre-commit run --hook-stage manual --all-files` 或 `make lint-docs` 觸發；不在 commit 時自動跑——最容易被誤當「自動會擋」，其實不會。
+`pre-commit run --hook-stage manual --all-files` 觸發（`make lint-docs` **不**跑它們）；不在 commit 時自動跑——最容易被誤當「自動會擋」，其實本地不會。CI 執行點與 auto hook 同一套規則：每支要嘛在 workflow 裡逐名呼叫、要嘛登記在 [`precommit-ci-ledger.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/tests/lint/precommit-ci-ledger.yaml)，由 `tests/lint/test_precommit_ci_ledger.py` 守住（#5021）。
 
 | hook id | 用途 | 何時該手動跑 |
 |---|---|---|
@@ -94,7 +94,6 @@ lang: zh
 | `k8s-manifests-sast-check` | Container SAST L4：raw k8s manifest | 改 k8s/ 後（CI 硬閘） |
 | `schema-check` | Go→JSON Schema drift | 改 Go struct / schema 後 |
 | `path-metadata-consistency-check` | 目錄路徑與 `_metadata` 不得矛盾（擋） | 移檔後 |
-| `orphan-doc-check` | 孤兒文件偵測 | 新增/刪文件後 |
 | `playwright-e2e` | Portal E2E smoke | 改 portal 後 |
 
 ---

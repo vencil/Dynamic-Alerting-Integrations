@@ -98,8 +98,9 @@ NOT_ENGINES: dict[str, str] = {
              "#4917); the digest it reads is compared with the pin, not a lint verdict",
     "cosign": "image signing in release_publish (run through its RUN seam), not a "
               "lint verdict",
-    "pre-commit": "fuse_plumbing_commit only probes `--version` to know git's hook can "
-                  "start; the hooks' output is never parsed and any failure is 2 (#3634)",
+    "pre-commit": "pr_preflight runs `pre-commit run --all-files` and takes its exit "
+                  "status as the verdict, not a parsed report (fuse_plumbing_commit, "
+                  "which probed `--version`, was removed in #5021)",
     "notify-send": "desktop notification (validate_all --notify)",
     "osascript": "desktop notification (validate_all --notify)",
     "powershell": "desktop notification (validate_all --notify)",

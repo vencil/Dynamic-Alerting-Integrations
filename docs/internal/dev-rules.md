@@ -147,7 +147,7 @@ lang: zh
 
 **規則**：繁中規範管的是 **AI 對人的輸出**（agent 回應、PR / issue 留言、commit 訊息、`docs/**`）；**repo 內工具印給 operator 的字串沿用該工具既有慣例**（`scripts/tools/**` 目前為英文），改既有字串時⛔**不得只翻被改到的那幾行**。依據：owner 在 [#1244](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1244#discussion_r3652358781) 對同類 finding 連續三次駁回（「會造成單一檔案內混語⋯若要統一改語言，那是獨立的一致性工作」）。該裁決解決了「不要只翻一半」卻沒寫下**涵蓋範圍** ⇒ 同一條 finding 在每支動到 operator-visible 字串的 PR 上復發（最近 [#1580](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1580)）；本條補上那一半。
 
-**⚠️ 機械強制不完整，本條不宣稱能單獨終結它**：觸發該 finding 的 path instruction 在 **CodeRabbit UI 側**（`.coderabbit.yaml` **沒有任何** path instruction，`inheritance: true` 讓 UI 值續用）⇒ repo 側改不到那個 glob；本條靠 `CLAUDE.md` #1 與 `AGENTS.md` #2 的措辭生效——**那兩處才是 CodeRabbit 引用的原文**。仍復發需 owner 到 UI 調整。⚠️ 本條**不擋 i18n**（獨立決定）；CLI `--help` 的 `detect_cli_lang()`（§9）不受影響。
+**⚠️ 機械強制不完整，本條不宣稱能單獨終結它**：觸發該 finding 的 path instruction 在 **CodeRabbit UI 側**（`.coderabbit.yaml` 的 `path_instructions` 只有文件路徑那三條、內容是「文件宣稱要對得上程式」，**沒有**語言規則；`inheritance: true` 讓 UI 值續用）⇒ repo 側改不到那個 glob；本條靠 `CLAUDE.md` #1 與 `AGENTS.md` #2 的措辭生效——**那兩處才是 CodeRabbit 引用的原文**。仍復發需 owner 到 UI 調整。⚠️ 本條**不擋 i18n**（獨立決定）；CLI `--help` 的 `detect_cli_lang()`（§9）不受影響。
 
 ### 10. 雙語政策：internal docs 不需英文版
 
@@ -511,7 +511,7 @@ v2.8.0 期間發現 planning.md `§12.1 Session Ledger（Working Log）`型 appe
 - **環境 trap / Lesson Learned**：直接落對應 playbook（不在 planning 中轉手）
 - **session 內臨時筆記**：L3 `_*.md` working scratch
 
-驗證：`scripts/tools/lint/validate_planning_session_row.py` 可掃描 §12.1 表並 flag 超過 char limit 的 session row（manual hook，因 L2 文件不入 staging）。
+v2.9.0 起的 planning doc 都不帶 §12.1 表，原本掃這張表的膨脹檢查已無對象，#5021 移除。
 
 ### A7. Dissent / 反向觀點
 

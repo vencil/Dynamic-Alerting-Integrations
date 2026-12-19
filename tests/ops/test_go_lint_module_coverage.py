@@ -1045,11 +1045,19 @@ def test_every_linted_module_reports_something() -> None:
 def test_golangci_version_matches_the_dev_container() -> None:
     """`components/tenant-api/.golangci.yml` tells contributors a local run
     equals the gate. That holds only while both sides run the same linter."""
-    pinned = re.findall(r"^\s*GOLANGCI_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)\s*$",
-                        VALIDATE.read_text(encoding="utf-8"), re.MULTILINE)
+    # #5021 B8: the pin is the go-lint job's `env:` (the cache key and the
+    # install step both read it); a second, shell-assigned spelling anywhere
+    # in the file would be a copy that can drift.
+    text = VALIDATE.read_text(encoding="utf-8")
+    env = (yaml.safe_load(text)["jobs"]["go-lint"].get("env") or {})
+    pinned = re.findall(r"^v([0-9]+\.[0-9]+\.[0-9]+)$", str(env.get("GOLANGCI_VERSION", "")))
     assert len(pinned) == 1, (
-        f"expected exactly one GOLANGCI_VERSION pin in {VALIDATE.name}, got "
-        f"{pinned}: nothing to compare, or no way to tell which one installs.")
+        f"expected jobs.go-lint.env.GOLANGCI_VERSION = vX.Y.Z in {VALIDATE.name}, "
+        f"got {env.get('GOLANGCI_VERSION')!r}: nothing to compare.")
+    copies = re.findall(r"GOLANGCI_VERSION=|vibe-dl-golangci-v[0-9]", text)
+    assert not copies, (
+        f"{VALIDATE.name} restates the golangci-lint version outside the job env "
+        f"({copies}); read ${{{{ env.GOLANGCI_VERSION }}}} / $GOLANGCI_VERSION instead.")
 
     # ⛔ No optional `v` here. The devcontainers `go` feature prepends it, so
     # `"v2.12.2"` becomes tag `vv2.12.2` and the install fails — accepting that

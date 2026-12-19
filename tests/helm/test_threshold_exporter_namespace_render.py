@@ -108,7 +108,12 @@ def test_the_raw_manifests_no_longer_pin_the_exporters_policies():
 
 
 _INGRESS_PORT = [{"protocol": "TCP", "port": "http"}]
-_REPO_OVERLAYS = ["local", "ci"]
+# Derived from the tree, not listed: a hand list has to be edited for every
+# overlay added or removed (#5021 removed `ci`), and misses one nobody adds.
+_REPO_OVERLAYS = sorted(
+    d.name for d in (_REPO_ROOT / "environments").iterdir()
+    if (d / "threshold-exporter.yaml").is_file())
+assert _REPO_OVERLAYS, "no environments/<env>/threshold-exporter.yaml overlay found"
 
 
 @_needs_helm
