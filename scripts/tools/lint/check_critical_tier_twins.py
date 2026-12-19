@@ -100,7 +100,6 @@ import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads 
 
 CRITICAL_KEY_SUFFIX = registry_lib.CRITICAL_SUFFIX  # "_critical"
 CRITICAL_ALERT_SUFFIX = "Critical"
-THRESHOLD_PREFIXES = ("tenant", "tenant_version")
 _THRESHOLD_INFIX = "alert_threshold:"
 _THRESHOLD_NAME = re.compile(r"^(tenant|tenant_version):alert_threshold:([A-Za-z0-9_]+)$")
 

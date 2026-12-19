@@ -56,7 +56,6 @@ import yaml
 
 import _lib_consumer_read as cr
 from _platform_fs import symlink_or_skip
-import check_rulepack_sync as sync
 import generate_rulepack_configmaps as grc
 import operator_generate as og
 from _workflow_steps import load_precommit
@@ -156,13 +155,6 @@ def test_generated_prometheusrule_names_are_declared():
         name = crd["metadata"]["name"] + ".yaml"
         assert cr.OPERATOR_RULES.member(name) == member
         assert name == cr.OPERATOR_RULES.file_name(member), name
-
-
-def test_copy_paths_are_declared():
-    for pack in cr.RULE_PACKS.files_under(REPO):
-        member = cr.RULE_PACKS.member(pack)
-        assert cr.CONFIGMAP_RULES.member(sync.copy_path(REPO, member)) == member
-        assert sync.source_path(REPO, member).name in _declared_names(cr.RULE_PACKS)
 
 
 # --- copies that cannot import the declaration: parity ----------------------
@@ -278,7 +270,7 @@ def test_bump_docs_names_an_undeclared_yaml(tmp_path, monkeypatch, capsys):
     repo = _stray_repo(tmp_path)
     real = bump_docs.count_rule_packs   # the module bump_docs itself imported
     monkeypatch.setattr(bump_docs, "count_rule_packs", lambda: real(
-        repo / cr.RULE_PACKS.directory, repo / cr.CONFIGMAP_RULES.directory))
+        repo / cr.RULE_PACKS.directory))
     with pytest.raises(SystemExit) as exc:
         bump_docs._count_rule_packs()
     assert exc.value.code == 2

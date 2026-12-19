@@ -13,7 +13,7 @@ from _pysource import parse_py
 
 TOOLS = Path(__file__).resolve().parents[2] / "scripts" / "tools"
 #: 映像帶、但不在 ops/ 底下的工具。
-_ALSO = ("dx/tenant_verify.py", "lint/check_rulepack_sync.py")
+_ALSO = ("dx/tenant_verify.py",)
 
 
 def hand_written_json_flags(path: Path) -> list[int]:

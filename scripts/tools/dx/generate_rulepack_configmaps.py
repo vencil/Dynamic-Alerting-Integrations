@@ -13,7 +13,7 @@ the existing layout consumed by k8s/03-monitoring/deployment-prometheus.yaml
   - `<pack>-alert.yml`     — groups whose rules contain `alert:`
 
 `--check` regenerates in memory and SEMANTICALLY compares against the
-committed file (via check_rulepack_sync's serialization-agnostic
+committed file (via _rulepack_sync's serialization-agnostic
 normalization), so a stale / hand-edited configmap is a hard failure, and so
 is a rules ConfigMap with no rule-packs/ source (an orphan). This
 is robust to YAML-emitter / whitespace differences — only logical drift
@@ -36,7 +36,7 @@ import yaml
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-import check_rulepack_sync as sync  # noqa: E402
+import _rulepack_sync as sync  # noqa: E402
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
@@ -88,11 +88,6 @@ def build_configmap(name: str, rule_pack_data: dict, namespace: str = "monitorin
         },
         "data": data,
     }
-
-
-def render_configmap(name: str, rule_pack_data: dict, namespace: str = "monitoring") -> str:
-    cm = build_configmap(name, rule_pack_data, namespace)
-    return yaml.dump(cm, sort_keys=False, default_flow_style=False, allow_unicode=True)
 
 
 def _pack_name(path: Path) -> str:
@@ -175,6 +170,10 @@ def main() -> int:
                 [g for rf in committed
                  if rf.kind == "ConfigMap" and rf.manifest == str(target) for g in rf.groups])
             findings = sync._diff_maps(gen_map, committed_map)
+            # A pack with no rules compares equal to no copy at all: the
+            # missing file is named on its own.
+            if not target.exists():
+                findings = [f"{target.name} is missing"] + findings
             if findings:
                 drift.append((name, findings))
         else:

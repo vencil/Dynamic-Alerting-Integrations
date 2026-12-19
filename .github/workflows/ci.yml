@@ -1013,16 +1013,6 @@ jobs:
       - name: "Rule-pack configmap drift (HARD gate)"
         run: python scripts/tools/dx/generate_rulepack_configmaps.py --check
 
-      # rule-packs/ ↔ configmap copies must match
-      # semantically. The third copy (committed operator-manifests/
-      # PrometheusRule CRDs) is gone (#3427) — it drifted on the `release`
-      # selector label, which this content comparison never saw. The CRDs are
-      # generated on demand; what operator-generate writes is pinned by
-      # tests/ops/test_operator_generate_rule_copies.py (Python Tests). The
-      # pre-commit `rulepack-3copy-drift` hook catches drift locally.
-      - name: "Rule-pack copy sync (HARD gate)"
-        run: python scripts/tools/lint/check_rulepack_sync.py --ci
-
       # #3206 (ADR-036 §12): the manifests are read through da-crdecode
       # (kubectl's reading); the wrapper builds it with the setup-go above.
       - name: "ConfigMap mount completeness (#869 dead-rule guard)"

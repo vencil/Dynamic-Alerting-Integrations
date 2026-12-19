@@ -31,7 +31,7 @@ parser {
   # Linting a copy reports every finding TWICE (measured before: 689 entries vs
   # 393, the same alerts/for on rule-packs/rule-pack-mariadb.yaml and
   # k8s/03-monitoring/configmap-rules-mariadb.yaml), half of them on a file
-  # developers must not edit. Copy-sync is guarded by check_rulepack_sync.py.
+  # developers must not edit. Copy-sync is guarded by generate_rulepack_configmaps.py --check.
   # The PrometheusRule copies are not committed (#3427); recipes/ + conf.d are
   # not rule files.
   #

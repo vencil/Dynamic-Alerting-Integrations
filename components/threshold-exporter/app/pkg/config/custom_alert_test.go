@@ -539,9 +539,7 @@ func TestSloBurnRate_FanOut(t *testing.T) {
 }
 
 // TestSloBurnRate_MultiplierVectors pins resolveSloBurnRate's derived thresholds
-// to the fixture (slo_burn_multiplier_vectors.json) that
-// tests/dx/test_compile_custom_alerts.py re-computes from the locked
-// multipliers bit-identically.
+// to the fixture (slo_burn_multiplier_vectors.json) bit-identically.
 func TestSloBurnRate_MultiplierVectors(t *testing.T) {
 	t.Parallel()
 

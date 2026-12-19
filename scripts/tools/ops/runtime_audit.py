@@ -49,8 +49,7 @@ Scope (MVP — kept deliberately narrow)
 --------------------------------------
 - Two-way: Git rule-pack files ↔ Prometheus runtime. The intermediate
   ConfigMap/projected-volume leg is phase-2 (Git↔ConfigMap PR-time drift is
-  already a hard CI gate: the ci.yml "Rule-pack configmap drift" and
-  "Rule-pack copy sync" steps).
+  already a hard CI gate: the ci.yml "Rule-pack configmap drift" step).
 - Presence + health only. ``expr`` drift is phase-2: Prometheus reformats
   expressions on load, so a naive string compare false-positives; doing it
   right needs PromQL-aware normalization.

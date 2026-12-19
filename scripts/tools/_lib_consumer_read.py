@@ -2402,6 +2402,55 @@ def tenant_rule_pack_files(rule_packs: "str | os.PathLike[str]") -> "list[pathli
             if not is_platform_pack(RULE_PACKS.member(p))]
 
 
+#: The COMPILED packs: rule packs a compiler writes from the tenants' own
+#: config (``custom-alerts``: ``da-guard compile-custom-alerts``), not
+#: platform coverage. The pack counts (``rule_pack_stats``) and the alert
+#: reference leave them out; none of their callers names a pack itself.
+COMPILED_PACKS: "frozenset[str]" = frozenset({"custom-alerts"})
+
+
+def rule_counts(groups: "list[dict]") -> "tuple[int, int]":
+    """(recording, alert) rules in *groups*, rule groups as Prometheus' rule
+    loader read them."""
+    rec = alert = 0
+    for g in groups:
+        for r in g.get("rules") or []:
+            if "alert" in r:
+                alert += 1
+            elif "record" in r:
+                rec += 1
+    return rec, alert
+
+
+def rule_pack_stats(rule_packs: "str | os.PathLike[str]") -> "dict[str, object]":
+    """The rule-pack counts the surfaces print (the README badge, the
+    rule-pack README's pack count, the stats include, the BYO table,
+    platform-data): the
+    rule packs of *rule_packs* (``rule_pack_files``) less ``COMPILED_PACKS``,
+    each read by Prometheus' rule loader in one ``da-read`` run.
+
+    Returns ``pack_count``, ``recording``, ``alert``, ``total`` and
+    ``per_pack`` (``{pack: {"recording": n, "alert": n}}``). A directory that
+    is not there counts nothing. A pack the loader refuses raises
+    ``RuleFilesRefused``: the count is never taken around it.
+
+    ⛔ The ConfigMap copies are not read. ``generate_rulepack_configmaps.py
+    --check`` holds each equal to its pack and refuses one with no pack, so
+    they hold the same rules; counting them as well only re-read every rule
+    and hid an orphan copy by counting it as a pack."""
+    packs = [f for f in (rule_pack_files(rule_packs)
+                         if pathlib.Path(rule_packs).is_dir() else [])
+             if RULE_PACKS.member(f) not in COMPILED_PACKS]
+    per_pack: "dict[str, dict[str, int]]" = {}
+    for f, rf in zip(packs, prometheus_rule_files(packs)):
+        rec, alert = rule_counts(rf.groups)
+        per_pack[RULE_PACKS.member(f)] = {"recording": rec, "alert": alert}
+    recording = sum(p["recording"] for p in per_pack.values())
+    alert = sum(p["alert"] for p in per_pack.values())
+    return {"pack_count": len(per_pack), "recording": recording, "alert": alert,
+            "total": recording + alert, "per_pack": per_pack}
+
+
 #: The PrometheusRule copies of the rule packs: how ``operator-generate``
 #: names each one it writes (``da-rule-pack-<pack>.yaml``, object name the
 #: stem) — into whatever ``--output-dir`` its caller gives. ⛔ NOT a place

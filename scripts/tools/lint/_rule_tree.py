@@ -39,7 +39,7 @@ from pathlib import Path, PurePosixPath
 
 # Guarded and deduped, unlike the bare double-insert most siblings use: this
 # module is imported by test suites whose conftest has already added the same
-# directory, and `check_rulepack_sync` below inserts one more on its own.
+# directory.
 _THIS_DIR = str(Path(__file__).resolve().parent)
 if _THIS_DIR not in sys.path:
     sys.path.insert(0, _THIS_DIR)
@@ -247,7 +247,7 @@ def _is_platform_deployment(where: str) -> bool:
     rule ONCE, as it deploys. For the contracts that COLLECT the platform rules
     (uniqueness, runbook coverage, label sets) — since #1595 D1a the platform
     pack's source and its generated copy are two readings of one rule, and the
-    copy equals the source (check_rulepack_sync). The contracts that FORBID
+    copy equals the source (generate_rulepack_configmaps.py --check). The contracts that FORBID
     something outside the platform tree keep `_is_platform_cm_location`, under
     which the source is platform too."""
     return _is_platform_cm_location(where) and not where.startswith(_RULE_PACKS_DIR)
@@ -312,7 +312,7 @@ def _platform_rule_locations() -> frozenset:
     return frozenset(out)
 
 
-# Expr identity is the rule-pack copy-drift guard's (check_rulepack_sync,
+# Expr identity is the rule-pack copy comparison's (_rulepack_sync,
 # #4264): Prometheus' parser printing the expr back, the root `canonical` of
 # its tree. Reimplementing expr equality here is how the two drifted.
 

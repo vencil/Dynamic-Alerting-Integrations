@@ -22,7 +22,7 @@ import yaml
 
 
 import generate_rulepack_configmaps as gen  # noqa: E402
-import check_rulepack_sync as sync  # noqa: E402
+import _rulepack_sync as sync  # noqa: E402
 
 _SRC = {
     "groups": [
@@ -84,6 +84,22 @@ def test_check_detects_stale(tmp_path, monkeypatch):
     assert gen.main() == 0
 
 
+def test_check_names_a_missing_copy_of_a_pack_with_no_rules(tmp_path, monkeypatch, capsys):
+    """A pack with no rules has nothing to compare: its missing copy is named
+    all the same (Prometheus would mount nothing for it)."""
+    (tmp_path / "rule-packs").mkdir()
+    (tmp_path / "k8s" / "03-monitoring").mkdir(parents=True)
+    (tmp_path / "rule-packs" / "rule-pack-t.yaml").write_text("groups: []\n", encoding="utf-8")
+    monkeypatch.setattr(gen, "_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(sys, "argv", ["g", "--check"])
+    assert gen.main() == 1
+    assert "configmap-rules-t.yaml is missing" in capsys.readouterr().out
+    monkeypatch.setattr(sys, "argv", ["g"])
+    assert gen.main() == 0
+    monkeypatch.setattr(sys, "argv", ["g", "--check"])
+    assert gen.main() == 0
+
+
 def test_check_refuses_an_orphan_configmap(tmp_path, monkeypatch, capsys):
     """A rules ConfigMap with no rule-packs/ source is drift: it would be
     deployed while no source owns it, and the pack counters used to count it
@@ -101,6 +117,29 @@ def test_check_refuses_an_orphan_configmap(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["g", "--check"])
     assert gen.main() == 1
     assert "configmap-rules-ghost.yaml has no source" in capsys.readouterr().out
+
+
+def test_check_compares_a_yml_pack_and_names_an_undeclared_yaml(tmp_path, monkeypatch, capsys):
+    """#3471: the packs are the declaration's (rule-pack-*.yaml|yml). A `.yml`
+    pack's copy is compared like any other; a YAML beside the packs that is
+    neither a pack nor declared is named, rc 2."""
+    rp = tmp_path / "rule-packs"
+    rp.mkdir()
+    (tmp_path / "k8s" / "03-monitoring").mkdir(parents=True)
+    (rp / "rule-pack-t.yml").write_text(yaml.dump(_SRC), encoding="utf-8")
+    monkeypatch.setattr(gen, "_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(sys, "argv", ["g"])
+    assert gen.main() == 0
+    drifted = yaml.safe_load(yaml.dump(_SRC))
+    drifted["groups"][0]["rules"][0]["expr"] = "rate(x[10m])"
+    (rp / "rule-pack-t.yml").write_text(yaml.dump(drifted), encoding="utf-8")
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["g", "--check"])
+    assert gen.main() == 1
+    assert "content differs" in capsys.readouterr().out
+    (rp / "stray.yaml").write_text("groups: []\n", encoding="utf-8")
+    assert gen.main() == 2
+    assert "stray.yaml" in capsys.readouterr().err
 
 
 def test_pack_filter_scopes_to_one(tmp_path, monkeypatch):
