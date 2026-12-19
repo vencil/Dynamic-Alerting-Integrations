@@ -41,8 +41,6 @@
 .NOTES
     - 本 helper 單向（Windows -> sandbox）。反向需求（sandbox -> Windows
       寫檔）直接用 Write tool 即可，FUSE write-through 通常即時生效。
-    - 若 FUSE 長期 cache 某路徑拒不更新，考慮用 windows-mcp-playbook
-      §修復層 B Level 1 (drop_caches) 做全域重建。
 #>
 
 param(

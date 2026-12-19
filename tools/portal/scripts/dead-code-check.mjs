@@ -59,7 +59,7 @@ const SCANNED_PREFIXES = ['src/', 'entries/'];
 /** The source extensions the build bundles (build.mjs's plugin filter). */
 const SOURCE_RE = /\.(jsx?|mjs|tsx?)$/;
 /** Copied into the mirror; node_modules is linked, not copied. */
-const MIRROR_SKIP = new Set(['node_modules', 'dist', 'reports', '.stryker-tmp']);
+const MIRROR_SKIP = new Set(['node_modules', 'dist']);
 
 export const KINDS = Object.freeze([
   'unused-file', 'unused-export', 'unused-type',
