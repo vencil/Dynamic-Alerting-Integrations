@@ -99,8 +99,8 @@ func TestParseSharedConfig_AcceptsLegitimateShapes(t *testing.T) {
 // refusing is the only correct answer.
 func TestPutGroup_UnrecognisedFileShapeIsRefusedNotRebuilt(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	path := filepath.Join(configDir, "_groups.yaml")
 
 	// Twenty groups' worth of content, reachable only through the real key.
@@ -120,7 +120,7 @@ func TestPutGroup_UnrecognisedFileShapeIsRefusedNotRebuilt(t *testing.T) {
 	h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 
 	body, _ := json.Marshal(PutGroupRequest{Label: "gx", Members: []string{"t-owned"}})
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers,owners")
 	req.Header.Set("Content-Type", "application/json")
@@ -171,8 +171,8 @@ func TestPutGroup_ParseTreeRefusedRecordIsNotRebuilt(t *testing.T) {
 				}
 			}
 
-			configDir := setupConfigDir(t, nil)
-			initGitRepo(t, configDir)
+			configDir := testutil.ConfigDir(t, nil)
+			testutil.InitGitRepo(t, configDir)
 			path := filepath.Join(configDir, "_groups.yaml")
 			if err := os.WriteFile(path, []byte(c.record), 0o644); err != nil {
 				t.Fatal(err)
@@ -185,7 +185,7 @@ func TestPutGroup_ParseTreeRefusedRecordIsNotRebuilt(t *testing.T) {
 			}
 			h := wrapWithRBACMiddleware(PutGroup(d).ServeHTTP, rbacMgr, rbac.PermRead, nil)
 			body, _ := json.Marshal(PutGroupRequest{Label: "gx", Members: []string{"t-owned"}})
-			req := newRequestWithChiParam("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
+			req := testutil.ChiRequest("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
 			req.Header.Set("X-Forwarded-Email", "op@example.com")
 			req.Header.Set("X-Forwarded-Groups", "readers,owners")
 			req.Header.Set("Content-Type", "application/json")

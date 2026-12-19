@@ -25,7 +25,7 @@ const findingReadableRBAC = `groups:
 // (authorized on `visible`, which both groups may read).
 func disclosedTo(t *testing.T, mgr *rbac.Manager, group, file string) bool {
 	t.Helper()
-	d := &Deps{RBAC: mgr, TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{})}}
+	d := &Deps{RBAC: mgr, TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{})}}
 	var shown []generator.Finding
 	h := func(_ http.ResponseWriter, r *http.Request) {
 		f := file

@@ -98,7 +98,7 @@ func lgRBACManager(t *testing.T) (*rbac.Manager, *tenantorg.Manager, map[string]
 	t.Helper()
 	claims := map[string]string{"org": lgOrgHeader}
 	mgr := newRBACManagerWithClaims(t, lgRBAC, claims)
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		lgTenant: {lgOrg}, lgProfiled: {lgOrg}, lgNewTenant: {lgOrg},
 	}})}
 	return mgr, orgs, claims
@@ -131,7 +131,7 @@ func lgIdentity(req *http.Request, group string) {
 
 func lgPut(t *testing.T, d *Deps, group, tenantID, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID, bytes.NewBufferString(body))
 	lgIdentity(req, group)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, d.RBAC, rbac.PermWrite, PathID).ServeHTTP(w, req)
@@ -505,11 +505,11 @@ func TestLabelGuardPutPRModeUnreadableBase(t *testing.T) {
 
 // lgLandFirst makes a platform administrator's write of body to tenantID land
 // after d's next write passed its gates and before it takes the writer lock —
-// a write queued ahead of it (Deps.afterWriteGates).
+// a write queued ahead of it (Deps.hooks.afterWriteGates).
 func lgLandFirst(t *testing.T, d *Deps, tenantID, body string) {
 	t.Helper()
-	d.afterWriteGates = func() {
-		d.afterWriteGates = nil
+	d.hooks.afterWriteGates = func() {
+		d.hooks.afterWriteGates = nil
 		if _, err := d.Writer.Put(context.Background(), gitops.PutRequest{TenantID: tenantID, Author: "platform@example.com", Body: body}); err != nil {
 			t.Errorf("the write landing first failed: %v", err)
 		}
@@ -630,7 +630,7 @@ func TestScopeGateDirectNoopFirstOpStillJudged(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			d := lgDirectDeps(t)
-			d.afterWriteGates = func() {
+			d.hooks.afterWriteGates = func() {
 				if err := os.WriteFile(filepath.Join(d.ConfigDir, lgTenant+".yaml"), []byte(broken), 0o644); err != nil {
 					t.Error(err)
 				}

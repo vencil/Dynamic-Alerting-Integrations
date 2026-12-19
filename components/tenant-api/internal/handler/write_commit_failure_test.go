@@ -86,11 +86,11 @@ func TestPutTenant_CommitFailureIsInternalError(t *testing.T) {
 	t.Parallel()
 	dir := seedGitTree(t, wmTree())
 	refuseRefUpdates(t, dir)
-	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 
 	w := wmPut(d, "tenants:\n  t-a:\n    mysql_connections: \"60\"\n", "")
 	wantInternalWriteFailure(t, w.Code, w.Body.Bytes(), dir)
-	wantWrites(t, d.WriteResults, 0, 0, 1)
+	wantWrites(t, d.hooks.writeResults, 0, 0, 1)
 
 	// The same server, a body the validation refuses: still the caller's 4xx.
 	w = wmPut(d, "tenants:\n  t-a:\n    mysql_connections: [unclosed\n", "")
@@ -104,13 +104,13 @@ func TestPutTenantCustomAlerts_CommitFailureIsInternalError(t *testing.T) {
 	const tenantYAML = "tenants:\n  t-a:\n    mysql_connections: \"70\"\n"
 	dir := seedGitTree(t, map[string]string{"t-a.yaml": tenantYAML, "_defaults.yaml": caDefaults})
 	refuseRefUpdates(t, dir)
-	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: adminRBAC(t), WriteResults: &WriteResults{}}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: adminRBAC(t), hooks: depsHooks{writeResults: &WriteResults{}}}
 	body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
 
 	resp := putCustomAlerts(t, d, "t-a", cfg.ComputeSourceHash([]byte(tenantYAML)), body, "alice@example.com", []string{"admins"})
 	b, _ := readBody(resp)
 	wantInternalWriteFailure(t, resp.StatusCode, []byte(b), dir)
-	wantWrites(t, d.WriteResults, 0, 0, 1)
+	wantWrites(t, d.hooks.writeResults, 0, 0, 1)
 }
 
 // A direct batch that fails as a whole answers 500 (writeBatchFailure), and
@@ -120,7 +120,7 @@ func TestBatch_CommitFailureIsInternalError(t *testing.T) {
 	t.Parallel()
 	dir := seedGitTree(t, wmTree())
 	refuseRefUpdates(t, dir)
-	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 
 	w := wmBatch(d, "")
 	wantInternalWriteFailure(t, w.Code, w.Body.Bytes(), dir)
@@ -147,8 +147,9 @@ func TestGroupBatch_CommitFailureIsInternalError(t *testing.T) {
 	d := &Deps{State: mustDirState(stateDir), Groups: groups.NewManager(testutil.DirStore(stateDir)), Writer: newTestWriter(dir),
 		ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect}
 
-	req := newRequestWithChiParam("POST", "/api/v1/groups/g-one/batch", "id", "g-one",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/g-one/batch", "id", "g-one",
 		bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
+
 	req.Header.Set("Content-Type", "application/json")
 	w := wmServe(d, groupBatchRoute(d), req)
 	wantInternalWriteFailure(t, w.Code, w.Body.Bytes(), dir)
@@ -228,15 +229,16 @@ func TestTenantWrites_CancelledContextIsNotInternalError(t *testing.T) {
 	}
 	endpoints := map[string]func(d *Deps, stop stopFunc) *httptest.ResponseRecorder{
 		"PUT /tenants/{id}": func(d *Deps, stop stopFunc) *httptest.ResponseRecorder {
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a", "id", "t-a",
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/t-a", "id", "t-a",
 				bytes.NewBufferString("tenants:\n  t-a:\n    mysql_connections: \"60\"\n"))
+
 			ctx, cancel := stop(req.Context())
 			defer cancel()
 			return wmServe(d, PutTenant(d).ServeHTTP, req.WithContext(ctx))
 		},
 		"PUT /tenants/{id}/custom-alerts": func(d *Deps, stop stopFunc) *httptest.ResponseRecorder {
 			body := `{"custom_alerts":[{"recipe":"threshold","name":"queue_high","metric":"queue_depth","threshold":"1000","window":"5m"}]}`
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a/custom-alerts", "id", "t-a", bytes.NewBufferString(body))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/t-a/custom-alerts", "id", "t-a", bytes.NewBufferString(body))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 			ctx, cancel := stop(req.Context())

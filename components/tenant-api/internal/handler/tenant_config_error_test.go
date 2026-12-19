@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -33,19 +34,20 @@ const (
 
 func confErrDir(t *testing.T) string {
 	t.Helper()
-	return setupConfigDir(t, map[string]string{
+	return testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 50\n",
 		"tb.yaml":        confErrNonUTF8,
 		"tc.yaml":        confErrSyntax,
 		"tv.yaml":        confErrValid,
 		"ti.yaml":        confErrOwnInvalid,
 	})
+
 }
 
 func TestListTenants_ConfigErrorMatchesExporterVerdict(t *testing.T) {
 	t.Parallel()
 	dir := confErrDir(t)
-	h := asUnrestrictedOn(t, ListTenants, &Deps{ConfigDir: dir})
+	h := asUnrestrictedOn(t, ListTenants, newTestDeps(dir))
 	w := httptest.NewRecorder()
 	h(w, httptest.NewRequest("GET", "/api/v1/tenants", nil))
 	if w.Code != http.StatusOK {
@@ -81,9 +83,9 @@ func TestGetTenant_ConfigError(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.id, func(t *testing.T) {
 			t.Parallel()
-			h := GetTenant(&Deps{ConfigDir: dir})
+			h := GetTenant(newTestDeps(dir))
 			w := httptest.NewRecorder()
-			h(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+c.id, "id", c.id, nil))
+			h(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+c.id, "id", c.id, nil))
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body: %s", w.Code, w.Body.String())
 			}

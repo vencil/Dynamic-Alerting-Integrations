@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -25,13 +26,14 @@ func TestServedElsewhere_ListAndGetReadTheDeclaringFile(t *testing.T) {
 		stem  = "se-stem"  // root file declaring se-other; se-other.yaml declares se-stem
 		other = "se-other"
 	)
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		shell + ".yaml":  "",
 		"sub/owner.yaml": "tenants:\n  " + shell + ":\n    _metadata:\n      environment: production\n      domain: db\n    pg_connections: \"70\"\n",
 		stem + ".yaml":   "tenants:\n  " + other + ":\n    _metadata:\n      environment: staging\n    redis_memory: \"60\"\n",
 		other + ".yaml":  "tenants:\n  " + stem + ":\n    _metadata:\n      environment: production\n      domain: web\n    redis_memory: \"61\"\n",
 		"_defaults.yaml": "defaults:\n  pg_connections: 80\n  redis_memory: 50\n",
 	})
+
 	oracle, _, err := cfg.LoadDirAt(dir, nil, fixedLoadAt)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +55,7 @@ func TestServedElsewhere_ListAndGetReadTheDeclaringFile(t *testing.T) {
 			t.Errorf("row %s = %+v; want env %q domain %q, metadata known, managed_by %q %q",
 				c.id, r, c.env, c.domain, c.managedBy, c.reason)
 		}
-		w := getRecorded(t, &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}, c.id)
+		w := getRecorded(t, newTestDeps(dir), c.id)
 		if w.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d %s", c.id, w.Code, w.Body.String())
 		}
@@ -88,15 +90,16 @@ func TestServedElsewhere_ListAndGetReadTheDeclaringFile(t *testing.T) {
 // file): the answer is still 200, without resolved_thresholds.
 func TestGetTenant_NoOwnFileSurvivesABrokenListing(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"sub/owner.yaml": "tenants:\n  se-sub:\n    pg_connections: \"70\"\n",
 		"twice.yaml":     "tenants:\n  twice: {}\n",
 		"twice.yml":      "tenants:\n  twice: {}\n",
 	})
+
 	if _, err := loadAllTenants(dir); err == nil {
 		t.Fatal("precondition: the listing refuses two files for one tenant")
 	}
-	w := getRecorded(t, &Deps{ConfigDir: dir}, "se-sub")
+	w := getRecorded(t, newTestDeps(dir), "se-sub")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET = %d %s; want 200", w.Code, w.Body.String())
 	}
@@ -119,7 +122,7 @@ func TestDeclaringBlocks_DecodesEachFileOnce(t *testing.T) {
 		body += "  " + id + ":\n    pg_connections: \"70\"\n"
 		files[id] = "shared/fleet.yaml"
 	}
-	dir := setupConfigDir(t, map[string]string{"shared/fleet.yaml": body})
+	dir := testutil.ConfigDir(t, map[string]string{"shared/fleet.yaml": body})
 	b := declaringBlocks{configDir: dir, files: files}
 	var first *cfg.ThresholdConfig
 	for id := range files {
@@ -155,16 +158,17 @@ func rowsOf(p *[]cfg.ResolvedThreshold) []cfg.ResolvedThreshold {
 // two spellings) the field is absent — [] would read as "no thresholds".
 func TestGetTenant_ShellServedElsewhereWithoutRowsOmitsResolved(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"se-shell.yaml":  "",
 		"sub/owner.yaml": "tenants:\n  se-shell:\n    pg_connections: \"70\"\n",
 		"twice.yaml":     "tenants:\n  twice: {}\n",
 		"twice.yml":      "tenants:\n  twice: {}\n",
 	})
+
 	if _, err := loadAllTenants(dir); err == nil {
 		t.Fatal("precondition: the listing refuses two files for one tenant")
 	}
-	w := getRecorded(t, &Deps{ConfigDir: dir}, "se-shell")
+	w := getRecorded(t, newTestDeps(dir), "se-shell")
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET = %d %s; want 200", w.Code, w.Body.String())
 	}
@@ -186,12 +190,13 @@ func TestGetTenant_ShellServedElsewhereWithoutRowsOmitsResolved(t *testing.T) {
 // field is then absent instead of older than the bound.
 func TestGetTenant_NoOwnFileRowsPastTheTTLAreAbsent(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"sub/owner.yaml": "tenants:\n  se-sub:\n    pg_connections: \"70\"\n",
 	})
+
 	cache := wireTenantSnapshots(nil, false)
 	cache.ttl = 200 * time.Millisecond
-	d := &Deps{ConfigDir: dir, SearchCache: cache}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), SearchCache: cache}
 	resolvedPresent := func() bool {
 		t.Helper()
 		w := getRecorded(t, d, "se-sub")

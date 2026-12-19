@@ -20,6 +20,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // routingPolicyTree is a conf.d root with a finance policy that forbids
@@ -43,8 +44,8 @@ func routingPolicyTree() map[string]string {
 
 const pdReceiver = "      receiver:\n        type: pagerduty\n        service_key: main-key\n"
 
-// runBatch posts ops through BatchTenants over a git-backed copy of files.
-func runBatch(t *testing.T, configDir string, d *Deps, ops string) BatchResponse {
+// runTenantBatch posts ops through BatchTenants over a git-backed copy of files.
+func runTenantBatch(t *testing.T, configDir string, d *Deps, ops string) BatchResponse {
 	t.Helper()
 	w := postTenantBatch(t, d, ops)
 	// #2900: a batch with a refused op is rejected whole — 422 with the same
@@ -62,7 +63,7 @@ func runBatch(t *testing.T, configDir string, d *Deps, ops string) BatchResponse
 	return resp
 }
 
-// postTenantBatch is runBatch without the status assertion.
+// postTenantBatch is runTenantBatch without the status assertion.
 func postTenantBatch(t *testing.T, d *Deps, ops string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(`{"operations":`+ops+`}`))
@@ -160,7 +161,7 @@ func runOffBatch(t *testing.T, mode WriteMode, disk, ops string) ([]BatchResult,
 		}
 		d.PRTracker = &mockPlatformTracker{}
 	}
-	resp := runBatch(t, configDir, d, ops)
+	resp := runTenantBatch(t, configDir, d, ops)
 	if mode != WriteModePRGitHub {
 		b, _ := os.ReadFile(filepath.Join(configDir, "t-off.yaml"))
 		return resp.Results, string(b)
@@ -186,7 +187,7 @@ func statuses(results []BatchResult) string {
 // putStale PUTs body for tenantID through the RBAC middleware with f's deps.
 func putStale(t *testing.T, f *staleFixture, tenantID, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -242,7 +243,7 @@ func putReceiverDoc(t *testing.T, body string, pr bool) (int, string, string) {
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 	}
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenant, "id", tenant, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenant, "id", tenant, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()

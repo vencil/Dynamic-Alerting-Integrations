@@ -4,10 +4,10 @@ package handler
 // regions × 50 tenants, a `_defaults.yaml` at every level, a root profile
 // file), as the server answers it.
 //
-//   - Cold: Deps without a Writer — a cold walk per request and, before
+//   - Cold: a fresh Writer per request — a cold walk per request and, before
 //     #1977, the exporter's build of the whole tree (every tenant file
 //     re-read and re-parsed).
-//   - Warm: the production wiring (Deps.Writer). Every file is past the
+//   - Warm: the production wiring (one Writer). Every file is past the
 //     exporter's mtime guard and one request has run before the timer, so
 //     each measured request walks on the prior and reads only the tenant's
 //     own file, the root `_` files and its chain.
@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func buildEffectiveBenchTree(b *testing.B) string {
@@ -79,15 +79,15 @@ func buildEffectiveBenchTree(b *testing.B) string {
 	return root
 }
 
-func benchGetTenantEffective(b *testing.B, withWriter bool) {
+func benchGetTenantEffective(b *testing.B, warm bool) {
 	root := buildEffectiveBenchTree(b)
-	d := &Deps{ConfigDir: root}
-	if withWriter {
-		d.Writer = gitopstest.NewWriter(root, "")
-	}
-	h := GetTenantEffective(d)
+	shared := GetTenantEffective(newTestDeps(root))
 	get := func() {
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/t-0500/effective", "id", "t-0500", nil)
+		h := shared
+		if !warm {
+			h = GetTenantEffective(newTestDeps(root)) // no prior: a cold walk
+		}
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/t-0500/effective", "id", "t-0500", nil)
 		w := httptest.NewRecorder()
 		h(w, req)
 		if w.Code != http.StatusOK {

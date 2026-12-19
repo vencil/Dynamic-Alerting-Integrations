@@ -25,7 +25,7 @@ func TestTenantFileDirty_PutAndBatchAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := gitHead(t, dir)
-	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 
 	w := wmPut(d, "tenants:\n  t-a:\n    mysql_connections: \"60\"\n", "")
 	if w.Code != http.StatusConflict {

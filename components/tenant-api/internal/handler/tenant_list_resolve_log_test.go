@@ -20,15 +20,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 func TestListAndSearchWriteNoResolverLog(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  m1_x: 1\nstate_filters:\n  maintenance:\n    severity: warning\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _silent_mode: \"bogus\"\n    _state_maintenance:\n      expires: \"nope\"\n",
 	})
-	d := &Deps{ConfigDir: configDir, RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
+
+	d := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })

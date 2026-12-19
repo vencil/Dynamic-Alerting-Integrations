@@ -37,6 +37,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -124,7 +125,7 @@ func newDryRunFixture(t *testing.T) *Deps {
 	t.Helper()
 	claimHeaders := map[string]string{"org": dryrunOrgClaimHeader}
 	mgr := newRBACManagerWithClaims(t, dryrunLiveRBACYAML, claimHeaders)
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		dryrunTenantLabeled:   {dryrunOrgCovered},
 		dryrunTenantUnlabeled: {},
 	}})}
@@ -150,7 +151,7 @@ func dryRunBody(t *testing.T, candidateYAML string) string {
 func serveDryRun(t *testing.T, d *Deps, id, query, groups, orgClaim, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	target := "/api/v1/audit/tenants/" + id + "/access-report/dry-run" + query
-	req := newRequestWithChiParam("POST", target, "id", id, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("POST", target, "id", id, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "dryrun-auditor@example.com")
 	req.Header.Set("X-Forwarded-Groups", groups)
 	if orgClaim != "" {
@@ -202,8 +203,9 @@ func TestDryRun_BarConstant403(t *testing.T) {
 	}
 
 	// Cross-endpoint parity: the SAME caller on the GET endpoint.
-	req := newRequestWithChiParam("GET",
+	req := testutil.ChiRequest("GET",
 		"/api/v1/audit/tenants/"+dryrunTenantLabeled+"/access-report", "id", dryrunTenantLabeled, nil)
+
 	req.Header.Set("X-Forwarded-Email", "dryrun-auditor@example.com")
 	req.Header.Set("X-Forwarded-Groups", "dryrun-readers")
 	get := httptest.NewRecorder()
@@ -435,7 +437,7 @@ func TestDryRun_SameNameCoarse(t *testing.T) {
 `
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, map[string]string{"org": dryrunOrgClaimHeader}),
-		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
 		}})},
 	}
@@ -486,7 +488,7 @@ func TestDryRun_CandidateOnlyDupStaysExact(t *testing.T) {
 `
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, map[string]string{"org": dryrunOrgClaimHeader}),
-		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
 		}})},
 	}
@@ -697,7 +699,7 @@ func TestDryRun_ChangedGolden_ClaimKeyAxis(t *testing.T) {
 	claimHeaders := map[string]string{"org": dryrunOrgClaimHeader, "team": "X-Dryrun-Team"}
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, claimHeaders),
-		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
 		}})},
 		ClaimHeaders: claimHeaders,
@@ -752,7 +754,7 @@ func TestDryRun_RedactedStripsClaimKey(t *testing.T) {
 	claimHeaders := map[string]string{"org": dryrunOrgClaimHeader, "team": "X-Dryrun-Team"}
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, liveYAML, claimHeaders),
-		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
 		}})},
 		ClaimHeaders: claimHeaders,
@@ -803,7 +805,7 @@ func TestDryRun_UnchangedIndexIsConfigPosition(t *testing.T) {
 `
 	d := &Deps{
 		RBAC: newRBACManagerWithClaims(t, yaml, nil),
-		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+		TenantOrg: &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 			dryrunTenantUnlabeled: {},
 		}})},
 	}

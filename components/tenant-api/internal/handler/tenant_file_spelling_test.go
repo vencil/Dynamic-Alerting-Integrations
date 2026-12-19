@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // Regression tests for #1673: the enumerating plane (confdname.TenantNamedBy, via confd.ListTenantFiles)
@@ -28,7 +29,7 @@ func spellingBody(marker string) string {
 // per-tenant read joined `<id>.yaml` and answered 404 for the same tenant.
 func TestGetTenant_YmlSpellingIsReachable(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".yml": spellingBody("FROM-YML"),
 	})
 
@@ -43,8 +44,8 @@ func TestGetTenant_YmlSpellingIsReachable(t *testing.T) {
 
 	// ...and so must read-by-id.
 	w := httptest.NewRecorder()
-	GetTenant(&Deps{ConfigDir: dir})(w,
-		newRequestWithChiParam("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
+	GetTenant(newTestDeps(dir))(w,
+		testutil.ChiRequest("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("GetTenant status = %d, want 200; body=%s", w.Code, w.Body.String())
@@ -59,7 +60,7 @@ func TestGetTenant_YmlSpellingIsReachable(t *testing.T) {
 // whichever one lost.
 func TestTenantFileSpelling_AmbiguousIsRefused(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".yaml": spellingBody("FROM-YAML"),
 		spellingTenant + ".yml":  spellingBody("FROM-YML"),
 	})
@@ -76,8 +77,8 @@ func TestTenantFileSpelling_AmbiguousIsRefused(t *testing.T) {
 
 	t.Run("read-by-id answers 409 rather than picking a file", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		GetTenant(&Deps{ConfigDir: dir})(w,
-			newRequestWithChiParam("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
+		GetTenant(newTestDeps(dir))(w,
+			testutil.ChiRequest("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
 
 		if w.Code != http.StatusConflict {
 			t.Fatalf("GetTenant status = %d, want 409; body=%s", w.Code, w.Body.String())
@@ -103,10 +104,10 @@ func TestPutTenant_AmbiguousSpellingIsConflict(t *testing.T) {
 		spellingTenant + ".yaml": spellingBody("FROM-YAML"),
 		spellingTenant + ".yml":  spellingBody("FROM-YML"),
 	})
-	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
+	d := newTestDeps(dir)
 
 	w := httptest.NewRecorder()
-	PutTenant(d).ServeHTTP(w, newRequestWithChiParam("PUT", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant,
+	PutTenant(d).ServeHTTP(w, testutil.ChiRequest("PUT", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant,
 		bytes.NewBufferString(spellingBody("NEW"))))
 
 	if w.Code != http.StatusConflict {
@@ -118,12 +119,13 @@ func TestPutTenant_AmbiguousSpellingIsConflict(t *testing.T) {
 // the per-tenant plane too, or the two planes disagree again.
 func TestGetTenant_UppercaseExtensionIsReachable(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".YAML": spellingBody("FROM-UPPER"),
 	})
+
 	w := httptest.NewRecorder()
-	GetTenant(&Deps{ConfigDir: dir})(w,
-		newRequestWithChiParam("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
+	GetTenant(newTestDeps(dir))(w,
+		testutil.ChiRequest("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("GetTenant status = %d, want 200; body=%s", w.Code, w.Body.String())
@@ -142,7 +144,7 @@ func TestGetTenant_UppercaseExtensionIsReachable(t *testing.T) {
 // the back door.
 func TestTenantFileSpelling_BrokenSiblingStillClaimsTheID(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".yaml": "tenants: [this is not: valid yaml\n",
 		spellingTenant + ".yml":  spellingBody("FROM-YML"),
 	})
@@ -159,8 +161,8 @@ func TestTenantFileSpelling_BrokenSiblingStillClaimsTheID(t *testing.T) {
 
 	t.Run("read-by-id agrees with the listing", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		GetTenant(&Deps{ConfigDir: dir})(w,
-			newRequestWithChiParam("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
+		GetTenant(newTestDeps(dir))(w,
+			testutil.ChiRequest("GET", "/api/v1/tenants/"+spellingTenant, "id", spellingTenant, nil))
 
 		if w.Code != http.StatusConflict {
 			t.Fatalf("GetTenant status = %d, want 409; body=%s", w.Code, w.Body.String())
@@ -200,7 +202,7 @@ func TestTenantFileSpelling_AmbiguousConflictNamesNoServerPath(t *testing.T) {
 		spellingTenant + ".yaml": spellingBody("FROM-YAML"),
 		spellingTenant + ".yml":  spellingBody("FROM-YML"),
 	})
-	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir)}
+	d := newTestDeps(dir)
 	base := "/api/v1/tenants/" + spellingTenant
 
 	cases := []struct {
@@ -209,11 +211,11 @@ func TestTenantFileSpelling_AmbiguousConflictNamesNoServerPath(t *testing.T) {
 		req  *http.Request
 	}{
 		{"effective", GetTenantEffective(d),
-			newRequestWithChiParam("GET", base+"/effective", "id", spellingTenant, nil)},
+			testutil.ChiRequest("GET", base+"/effective", "id", spellingTenant, nil)},
 		{"get", GetTenant(d),
-			newRequestWithChiParam("GET", base, "id", spellingTenant, nil)},
+			testutil.ChiRequest("GET", base, "id", spellingTenant, nil)},
 		{"put", PutTenant(d).ServeHTTP,
-			newRequestWithChiParam("PUT", base, "id", spellingTenant, bytes.NewBufferString(spellingBody("NEW")))},
+			testutil.ChiRequest("PUT", base, "id", spellingTenant, bytes.NewBufferString(spellingBody("NEW")))},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -236,13 +238,14 @@ func TestTenantFileSpelling_AmbiguousConflictNamesNoServerPath(t *testing.T) {
 // the error's text carries both absolute paths, which only the log may see.
 func TestGetTenantEffective_NestedDuplicateIsConflictWithoutPaths(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".yaml": spellingBody("FROM-ROOT"),
 	})
+
 	writeFile(t, filepath.Join(dir, "team", spellingTenant+".yaml"), spellingBody("FROM-TEAM"))
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	env := assertConflictWithoutDir(t, w, dir, errcode.TenantDeclaredElsewhere)
@@ -261,7 +264,7 @@ func TestGetTenantEffective_SubdirSpellingPairIsFixedText(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team", spellingTenant+".yml"), spellingBody("FROM-YML"))
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	env := assertConflictWithoutDir(t, w, dir, errcode.TenantDeclaredElsewhere)
@@ -275,13 +278,13 @@ func TestGetTenantEffective_SubdirSpellingPairIsFixedText(t *testing.T) {
 // fixed text, not base names.
 func TestGetTenantEffective_TopLevelSharedFileIsFixedText(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".yaml": spellingBody("FROM-OWN"),
 		"shared.yaml":            spellingBody("FROM-SHARED"),
 	})
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	env := assertConflictWithoutDir(t, w, dir, errcode.TenantDeclaredElsewhere)
@@ -295,17 +298,18 @@ func TestGetTenantEffective_TopLevelSharedFileIsFixedText(t *testing.T) {
 // message would silently degrade to the fixed text.
 func TestGetTenantEffective_AmbiguousSpellingThroughSymlinkedRoot(t *testing.T) {
 	t.Parallel()
-	real := setupConfigDir(t, map[string]string{
+	real := testutil.ConfigDir(t, map[string]string{
 		spellingTenant + ".yaml": spellingBody("FROM-YAML"),
 		spellingTenant + ".yml":  spellingBody("FROM-YML"),
 	})
+
 	link := filepath.Join(t.TempDir(), "confd-link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Skipf("symlink unsupported: %v", err)
 	}
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: link})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(link))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	env := assertConflictWithoutDir(t, w, real, errcode.TenantFileAmbiguous)
@@ -349,13 +353,14 @@ func TestGetTenantEffective_NonDeclaringSiblingSpellingStays200(t *testing.T) {
 	for _, sh := range shapes {
 		t.Run(sh.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{
+			dir := testutil.ConfigDir(t, map[string]string{
 				spellingTenant + ".yaml": spellingBody("FROM-YAML"),
 			})
+
 			sh.build(t, filepath.Join(dir, spellingTenant+".yml"))
 
 			w := httptest.NewRecorder()
-			GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+			GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 				"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200; body=%s", w.Code, w.Body.String())
@@ -371,7 +376,7 @@ func TestGetTenantEffective_InternalErrorNamesNoServerPath(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "absent")
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	if w.Code != http.StatusInternalServerError {
@@ -396,7 +401,7 @@ func TestGetTenantEffective_ChainFileParseTreeRefusesIs200(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team", spellingTenant+".yaml"), spellingBody("FROM-TEAM"))
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	if w.Code != http.StatusOK {
@@ -422,7 +427,7 @@ func TestGetTenantEffective_ChainSyntaxErrorIs200(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team", spellingTenant+".yaml"), spellingBody("FROM-TEAM"))
 
 	w := httptest.NewRecorder()
-	GetTenantEffective(&Deps{ConfigDir: dir})(w, newRequestWithChiParam("GET",
+	GetTenantEffective(newTestDeps(dir))(w, testutil.ChiRequest("GET",
 		"/api/v1/tenants/"+spellingTenant+"/effective", "id", spellingTenant, nil))
 
 	if w.Code != http.StatusOK {

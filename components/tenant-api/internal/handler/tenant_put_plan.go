@@ -62,7 +62,6 @@ import (
 	"strings"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -114,7 +113,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 	p.gatePre, allowed = orgWriteAt(r, d, tenantID)
 	if !allowed {
 		if ep != endpointDiff {
-			WriteJSONErrorWithCode(verdict, r, http.StatusForbidden, errcode.Forbidden, orgWriteDeniedText(tenantID))
+			WriteKind(verdict, r, errkind.Forbidden, orgWriteDeniedText(tenantID))
 			return nil, false
 		}
 		p.masked = true // #1560: canSeeCredentials is this very predicate
@@ -125,7 +124,7 @@ func planPut(rw, verdict http.ResponseWriter, r *http.Request, d *Deps, ep putEn
 			// (one line, a source_hash's shape: the route refused any
 			// other with 400, whoever sent it) gets the 403 PUT gives this
 			// caller at this same gate.
-			WriteJSONErrorWithCode(verdict, r, http.StatusForbidden, errcode.Forbidden, orgWriteDeniedText(tenantID))
+			WriteKind(verdict, r, errkind.Forbidden, orgWriteDeniedText(tenantID))
 			return nil, false
 		}
 	}
@@ -205,24 +204,13 @@ func (p *putPlan) preview(d *Deps) (gitops.PutResolution, []string, error) {
 	if !p.masked {
 		check = p.directTreeCheck(d)
 	}
-	return previewWriter(d).PreviewPut(p.r.Context(), p.tenantID, p.body, p.baseHash, check)
+	return d.Writer.PreviewPut(p.r.Context(), p.tenantID, p.body, p.baseHash, check)
 }
 
 // directTreeCheck is the verdict a direct-mode PUT takes under the writer
 // lock on the serving tree (tree_judge.go), for this plan's caller.
 func (p *putPlan) directTreeCheck(d *Deps) gitops.TreeCheck {
 	return directTreeJudge(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(p.r)).putTreeCheck(p.tenantID, p.body, p.gatePre, p.gatePost)
-}
-
-// previewWriter is d.Writer, or for handler-test literals that set only
-// ConfigDir a Writer on it: the same checks, without the production
-// Writer's shared read walk and its stuck-walk breaker. Production always
-// wires d.Writer (cmd/server/main.go).
-func previewWriter(d *Deps) *gitops.Writer {
-	if d.Writer != nil {
-		return d.Writer
-	}
-	return gitops.NewWriter(d.ConfigDir, "")
 }
 
 // validationError is the error PUT's writer returns for a validation set.

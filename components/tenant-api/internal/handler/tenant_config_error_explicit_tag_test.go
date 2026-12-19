@@ -21,6 +21,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const explicitTagMarker = "zzleak42"
@@ -51,10 +53,11 @@ func TestReadEndpoints_ExplicitTagMismatchIsInvalidConfig(t *testing.T) {
 	for _, c := range explicitTagCases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{
+			dir := testutil.ConfigDir(t, map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_connections: 50\n",
 				"tx.yaml":        c.file,
 			})
+
 			mgr := unrestrictedRBAC(t)
 			noLeak := func(ep string, body []byte) {
 				t.Helper()
@@ -70,7 +73,7 @@ func TestReadEndpoints_ExplicitTagMismatchIsInvalidConfig(t *testing.T) {
 
 			// GET /tenants/{id}
 			w := httptest.NewRecorder()
-			GetTenant(&Deps{ConfigDir: dir, RBAC: mgr})(w, newRequestWithChiParam("GET", "/api/v1/tenants/tx", "id", "tx", nil))
+			GetTenant(&Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr})(w, testutil.ChiRequest("GET", "/api/v1/tenants/tx", "id", "tx", nil))
 			if w.Code != http.StatusOK {
 				t.Fatalf("GET /tenants/tx status = %d, want 200; body: %.300s", w.Code, w.Body.String())
 			}
@@ -105,7 +108,7 @@ func TestReadEndpoints_ExplicitTagMismatchIsInvalidConfig(t *testing.T) {
 
 			// GET /tenants/{id}/effective
 			w = httptest.NewRecorder()
-			GetTenantEffective(&Deps{ConfigDir: dir, RBAC: mgr})(w, newRequestWithChiParam("GET", "/api/v1/tenants/tx/effective", "id", "tx", nil))
+			GetTenantEffective(&Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr})(w, testutil.ChiRequest("GET", "/api/v1/tenants/tx/effective", "id", "tx", nil))
 			wantEff := http.StatusOK
 			if c.wantErr != "" {
 				wantEff = http.StatusNotFound
@@ -117,7 +120,7 @@ func TestReadEndpoints_ExplicitTagMismatchIsInvalidConfig(t *testing.T) {
 
 			// GET /tenants
 			w = httptest.NewRecorder()
-			asUnrestricted(mgr, ListTenants(&Deps{ConfigDir: dir, RBAC: mgr}))(w, httptest.NewRequest("GET", "/api/v1/tenants", nil))
+			asUnrestricted(mgr, ListTenants(&Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr}))(w, httptest.NewRequest("GET", "/api/v1/tenants", nil))
 			if w.Code != http.StatusOK {
 				t.Fatalf("GET /tenants status = %d; body: %.300s", w.Code, w.Body.String())
 			}

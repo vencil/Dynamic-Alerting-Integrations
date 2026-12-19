@@ -61,7 +61,7 @@ func TestMetricsHandler_Golden(t *testing.T) {
 	prevHSUp := humanSocketUp.Swap(true)
 	prevLimiter := activeLimiter.Swap(nil)
 	prevScope := activeScopeDenied.Swap(nil)
-	prevReload := activeConfigReloadMetrics.Swap(nil)
+	prevReload := activeConfigReloadMetrics.Swap(newConfigReloadMetrics(testReloadComponents))
 	prevTasks := activeTaskManager.Swap(nil)
 	prevGen := activeGenerator.Swap(nil)
 	t.Cleanup(func() {

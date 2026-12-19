@@ -43,6 +43,7 @@ import (
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/federation/account"
 	"github.com/vencil/tenant-api/internal/federation/orphan"
+	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/testutil"
@@ -80,7 +81,7 @@ func listViaHTTP(t *testing.T, configDir string) []string {
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants", nil)
 	req.Header.Set("X-Forwarded-Email", "reader@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers")
-	rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(handler.ListTenants(&handler.Deps{ConfigDir: configDir, RBAC: mgr}))).ServeHTTP(w, req)
+	rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(handler.ListTenants(&handler.Deps{ConfigDir: configDir, Writer: gitopstest.NewWriter(configDir, ""), RBAC: mgr}))).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET /api/v1/tenants status = %d, body=%s", w.Code, w.Body.String())
 	}
@@ -140,7 +141,7 @@ func TestConfdEnumeratorsAgreeOnTenantIDSet(t *testing.T) {
 
 			// --- the fleet planes: the exporter's set, nothing dropped ---
 			served := exporterServes(t, configDir)
-			set, err := handler.Tenants(&handler.Deps{ConfigDir: configDir})
+			set, err := handler.Tenants(&handler.Deps{ConfigDir: configDir, Writer: gitopstest.NewWriter(configDir, "")})
 			if err != nil {
 				t.Fatalf("handler.Tenants: %v", err)
 			}
@@ -250,7 +251,7 @@ func TestListAndGetHoldTheExportersTenants(t *testing.T) {
 		}
 	}
 	r := chi.NewRouter()
-	r.With(handler.AcceptPathID(handler.TenantRead)).Get("/api/v1/tenants/{id}", handler.GetTenant(&handler.Deps{ConfigDir: dir}))
+	r.With(handler.AcceptPathID(handler.TenantRead)).Get("/api/v1/tenants/{id}", handler.GetTenant(&handler.Deps{ConfigDir: dir, Writer: gitopstest.NewWriter(dir, "")}))
 	for _, id := range served {
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/"+id, nil))

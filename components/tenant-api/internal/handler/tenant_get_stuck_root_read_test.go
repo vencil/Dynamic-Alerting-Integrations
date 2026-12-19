@@ -23,6 +23,7 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // holdRootReads makes every root read of d block until release is called
@@ -33,7 +34,7 @@ func holdRootReads(t *testing.T, d *Deps) (release func()) {
 	var once sync.Once
 	release = func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(release)
-	d.loadRoot = func(dir string) cfg.RootPlatform {
+	d.hooks.loadRoot = func(dir string) cfg.RootPlatform {
 		<-gate
 		return cfg.LoadRootPlatform(dir)
 	}
@@ -42,15 +43,16 @@ func holdRootReads(t *testing.T, d *Deps) (release func()) {
 
 func TestGetTenant_BlockedRootPlatformReadFailsAndRecovers(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"90\"\n",
 	})
+
 	guard := &boundedcall.Guard{Timeout: 200 * time.Millisecond}
-	d := &Deps{ConfigDir: configDir, RootReadGuard: guard}
+	d := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), hooks: depsHooks{rootReadGuard: guard}}
 	release := holdRootReads(t, d)
 	get := func() *httptest.ResponseRecorder {
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/tx", "id", "tx", nil)
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/tx", "id", "tx", nil)
 		w := httptest.NewRecorder()
 		done := make(chan struct{})
 		go func() { GetTenant(d)(w, req); close(done) }()

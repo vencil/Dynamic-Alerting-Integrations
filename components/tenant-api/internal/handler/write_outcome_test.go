@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,6 +26,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 
 	"github.com/vencil/tenant-api/internal/gitops"
 )
@@ -174,7 +175,7 @@ func TestDirectWrites_GitTimeoutAtRefUpdate_Outcomes(t *testing.T) {
 				}
 				wr := newTestWriter(dir)
 				wr.SetGitTimeout(2 * time.Second)
-				d := &Deps{Writer: wr, ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+				d := &Deps{Writer: wr, ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 				rec := call(d)
 				var env ErrorResponse
 				_ = json.Unmarshal(rec.Body.Bytes(), &env)

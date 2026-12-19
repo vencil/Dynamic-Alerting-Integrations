@@ -90,6 +90,21 @@ func (m *Manager) OrgsForTenant(tenantID string) (orgs []string, known bool) {
 	return orgs, known
 }
 
+// OrgsForTenantAnchored is OrgsForTenant together with hash, the SHA-256 of
+// the _tenant_orgs.yaml bytes the answer was read from. Both come from one
+// snapshot read (configwatcher.Watcher.Snapshot), so a reload landing between
+// them cannot pair one load's organizations with another load's hash. hash is
+// "" when the served mapping is not the parse of any bytes (no file, a
+// missing file) — and for a nil receiver, which reports (nil, false, "").
+func (m *Manager) OrgsForTenantAnchored(tenantID string) (orgs []string, known bool, hash string) {
+	if m == nil {
+		return nil, false, ""
+	}
+	cfg, hash := m.Snapshot()
+	orgs, known = cfg.TenantOrgs[tenantID]
+	return orgs, known, hash
+}
+
 func emptyConfig() *Config {
 	return &Config{TenantOrgs: make(map[string][]string)}
 }

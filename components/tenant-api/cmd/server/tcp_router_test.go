@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/proxyconfig"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -32,7 +33,8 @@ func newTCPRouter(t *testing.T) *chi.Mux {
 	if err != nil {
 		t.Fatalf("rbac.NewManager: %v", err)
 	}
-	return buildTCPRouter(&handler.Deps{RBAC: mgr, ConfigDir: t.TempDir()}, tcpTestIdentity)
+	confDir := t.TempDir()
+	return buildTCPRouter(&handler.Deps{RBAC: mgr, ConfigDir: confDir, Writer: gitopstest.NewWriter(confDir, "")}, tcpTestIdentity)
 }
 
 func serveTCP(t *testing.T, r http.Handler, method, path string, hdr map[string]string) int {

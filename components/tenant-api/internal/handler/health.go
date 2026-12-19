@@ -79,7 +79,7 @@ func Ready(d *Deps) http.HandlerFunc {
 // readyNotReady logs why /ready failed — the config dir, the request_id and
 // the branch's own details (attrs) — and answers 503 with the fixed reason only.
 func readyNotReady(w http.ResponseWriter, r *http.Request, d *Deps, reason string, attrs ...any) {
-	log := d.readyLog
+	log := d.hooks.readyLog
 	if log == nil {
 		log = slog.Default()
 	}

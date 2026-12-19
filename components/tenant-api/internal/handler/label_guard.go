@@ -63,7 +63,6 @@ import (
 	"net/http"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -183,21 +182,8 @@ func requireLabelsUnchangedAt(w http.ResponseWriter, r *http.Request, d *Deps, t
 	if labelChangeAllowedEarly(d.RBAC, rbac.RequestPrincipal(r), before, after) {
 		return true
 	}
-	WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, labelChangeDeniedText(tenantID, true))
+	WriteKind(w, r, errkind.Forbidden, labelChangeDeniedText(tenantID, true))
 	return false
-}
-
-// batchLabelsBefore is the "before" of a batch op's label check outside the
-// lock, after its scope gates: the tenant's block on disk with prior (the
-// tenant's earlier ops of the request) laid over it, read as a proposed body
-// is (stackedScopeMeta). Labels its file holds that cannot be read are left to
-// the verdict under the lock (unknown here, which the early check lets
-// through).
-func batchLabelsBefore(configDir string, prior []BatchOperation, op BatchOperation) labelState {
-	if !touchesScopeMetadata(op) || !scopeLabelsOnTree(configDir, op.TenantID).known {
-		return labelState{}
-	}
-	return labelState{scopePairOf(stackedScopeMeta(configDir, op.TenantID, prior), op.TenantID), true}
 }
 
 // gateBatchOpLabelsAt is a batch op's label check outside the lock: an op that

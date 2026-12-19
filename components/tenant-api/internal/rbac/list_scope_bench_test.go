@@ -26,14 +26,16 @@ func benchListFixture() (*Manager, *VerifiedPrincipal, []string) {
 	return m, p, ids
 }
 
-// BenchmarkListScope_PerCall decides every tenant through the Manager method,
-// which re-reads the snapshot and re-matches the caller's rules per tenant.
-func BenchmarkListScope_PerCall(b *testing.B) {
+// BenchmarkListScope_For decides every tenant through one Evaluator, which
+// matches the caller's rules once per list — the shape the handler's list
+// loops use.
+func BenchmarkListScope_For(b *testing.B) {
 	m, p, ids := benchListFixture()
 	b.ReportAllocs()
 	for b.Loop() {
+		e := m.For(p)
 		for _, id := range ids {
-			m.ScopeAllowed(p, id, "production", "", nil)
+			e.ScopeAllowed(id, "production", "", nil)
 		}
 	}
 }

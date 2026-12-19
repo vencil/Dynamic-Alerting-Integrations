@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const undecodableRBACYAML = `groups:
@@ -44,7 +45,7 @@ func sortedIDs(rows []TenantSummary) []string {
 
 func TestUndecodableMetadataMarkedIncomplete(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, undecodableTree())
+	dir := testutil.ConfigDir(t, undecodableTree())
 	mgr := newRBACManager(t, undecodableRBACYAML)
 	rows := map[string]TenantSummary{}
 	for _, r := range listTenantsAs(t, dir, mgr, "all-tenants") {
@@ -69,7 +70,7 @@ func TestUndecodableMetadataMarkedIncomplete(t *testing.T) {
 
 func TestSearchUndecodableMetadataMarkedIncomplete(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, undecodableTree())
+	dir := testutil.ConfigDir(t, undecodableTree())
 	mgr := newRBACManager(t, undecodableRBACYAML)
 	search := func(group, query string) []TenantSummary {
 		t.Helper()
@@ -105,11 +106,11 @@ func TestSearchUndecodableMetadataMarkedIncomplete(t *testing.T) {
 func TestUndecodableMetadataScopeMetaReadsEmptyPair(t *testing.T) {
 	t.Parallel()
 	files := undecodableTree()
-	dir := setupConfigDir(t, files)
+	dir := testutil.ConfigDir(t, files)
 	earlier := func(string) (string, string) { return "", "finance" }
 	for _, id := range []string{"tbad", "ttags"} {
 		readers := map[string]ScopeMetaFunc{
-			"on-disk":  WriteScopeMeta(&Deps{ConfigDir: dir}),
+			"on-disk":  WriteScopeMeta(newTestDeps(dir)),
 			"proposed": proposedScopeMeta(dir, files[id+".yaml"]),
 		}
 		for name, meta := range readers {

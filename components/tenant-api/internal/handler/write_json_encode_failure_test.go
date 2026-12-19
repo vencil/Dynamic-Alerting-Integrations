@@ -21,6 +21,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -87,8 +88,8 @@ func TestGetTenantEffective_NonFiniteFloat_ReadableWithPythonHash(t *testing.T) 
             url: "https://hooks.example.com/b"
 `)
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/t-inf/effective", "id", "t-inf", nil)
+	h := GetTenantEffective(newTestDeps(dir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/t-inf/effective", "id", "t-inf", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -58,25 +57,6 @@ func permissiveRBACManager(t *testing.T) *rbac.Manager {
 `)
 }
 
-// initGitRepo initializes a git repo in the given directory with an initial commit.
-func initGitRepo(t *testing.T, dir string) {
-	t.Helper()
-	cmds := [][]string{
-		{"git", "init"},
-		{"git", "config", "user.email", "test@test.com"},
-		{"git", "config", "user.name", "Test"},
-		{"git", "add", "."},
-		{"git", "commit", "--allow-empty", "-m", "init"},
-	}
-	for _, args := range cmds {
-		cmd := exec.Command(args[0], args[1:]...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git command %v failed: %v\n%s", args, err, out)
-		}
-	}
-}
-
 const testGroupsYAML = `groups:
   production-dba:
     label: Production DBA
@@ -94,7 +74,7 @@ const testGroupsYAML = `groups:
 
 func TestListGroups_Empty(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	rbacMgr := unrestrictedRBAC(t)
@@ -118,7 +98,7 @@ func TestListGroups_Empty(t *testing.T) {
 
 func TestListGroups_WithData(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 
@@ -159,14 +139,14 @@ func TestListGroups_WithData(t *testing.T) {
 
 func TestGetGroup_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	// An unrestricted "*" reader: filterAccessibleMembers is the identity
 	// transform, so every member is returned.
 	h := asUnrestrictedOn(t, GetGroup, &Deps{State: mustDirState(configDir), Groups: mgr})
-	req := newRequestWithChiParam("GET", "/api/v1/groups/production-dba", "id", "production-dba", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/groups/production-dba", "id", "production-dba", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -194,11 +174,11 @@ func TestGetGroup_Success(t *testing.T) {
 
 func TestGetGroup_NotFound(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	h := GetGroup(&Deps{State: mustDirState(configDir), Groups: mgr})
-	req := newRequestWithChiParam("GET", "/api/v1/groups/nonexistent", "id", "nonexistent", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/groups/nonexistent", "id", "nonexistent", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -209,11 +189,11 @@ func TestGetGroup_NotFound(t *testing.T) {
 
 func TestGetGroup_InvalidID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 
 	h := AcceptPathID(Group)(GetGroup(&Deps{State: mustDirState(configDir), Groups: mgr})).ServeHTTP
-	req := newRequestWithChiParam("GET", "/api/v1/groups/INVALID!", "id", "INVALID!", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/groups/INVALID!", "id", "INVALID!", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -244,7 +224,7 @@ func TestGetGroup_OrgScopeFiltersMembers(t *testing.T) {
     label: Empty Group
     members: []
 `
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 
@@ -257,7 +237,7 @@ func TestGetGroup_OrgScopeFiltersMembers(t *testing.T) {
 		// the org-scoped "*" reader clears it, and the per-member org filtering
 		// happens inside the handler.
 		wrapped := wrapWithRBACMiddleware(GetGroup(d), mgr, rbac.PermRead, nil)
-		req := newRequestWithChiParam("GET", "/api/v1/groups/"+groupID, "id", groupID, nil)
+		req := testutil.ChiRequest("GET", "/api/v1/groups/"+groupID, "id", groupID, nil)
 		req = orgReadIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
 		wrapped.ServeHTTP(w, req)
@@ -305,14 +285,14 @@ func TestGetGroup_NoOrgRuleByteIdentical(t *testing.T) {
       - ` + orgReadTenantIn + `
       - ` + orgReadTenantOut + `
 `
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 
 	mgr, torg, _ := newOrgReadManager(t, orgReadPlainRBACYAML) // no org-scope rule
 	d := &Deps{State: mustDirState(configDir), Groups: groupMgr, RBAC: mgr, TenantOrg: torg}
 	wrapped := wrapWithRBACMiddleware(GetGroup(d), mgr, rbac.PermRead, nil)
-	req := newRequestWithChiParam("GET", "/api/v1/groups/mixed-org", "id", "mixed-org", nil)
+	req := testutil.ChiRequest("GET", "/api/v1/groups/mixed-org", "id", "mixed-org", nil)
 	req = orgReadIdentity(req, orgReadMemberOrg)
 	w := httptest.NewRecorder()
 	wrapped.ServeHTTP(w, req)
@@ -333,14 +313,15 @@ func TestGetGroup_NoOrgRuleByteIdentical(t *testing.T) {
 
 func TestPutGroup_Create(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{"label":"My Group","description":"Test group","members":["db-a","db-b"]}`
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/my-group", "id", "my-group",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/my-group", "id", "my-group",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 
@@ -378,16 +359,17 @@ func TestPutGroup_Create(t *testing.T) {
 
 func TestPutGroup_Update(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	// #4839: an edit carries no members; the stored ones stay.
 	body := `{"label":"Updated DBA"}`
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/production-dba", "id", "production-dba",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/production-dba", "id", "production-dba",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 
@@ -409,13 +391,14 @@ func TestPutGroup_Update(t *testing.T) {
 
 func TestPutGroup_MissingLabel(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	body := `{"members":["db-a"]}`
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/my-group", "id", "my-group",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/my-group", "id", "my-group",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -429,12 +412,13 @@ func TestPutGroup_MissingLabel(t *testing.T) {
 
 func TestPutGroup_InvalidJSON(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/my-group", "id", "my-group",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/my-group", "id", "my-group",
 		bytes.NewBufferString("not json"))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -450,13 +434,13 @@ func TestPutGroup_InvalidJSON(t *testing.T) {
 
 func TestDeleteGroup_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
 	setRequestIdentity(req, "test@example.com")
 
 	h := DeleteGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: permissiveRBACManager(t)})
@@ -480,11 +464,11 @@ func TestDeleteGroup_Success(t *testing.T) {
 
 func TestDeleteGroup_NotFound(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/nonexistent", "id", "nonexistent", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/nonexistent", "id", "nonexistent", nil)
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 
 	w := httptest.NewRecorder()
@@ -500,21 +484,23 @@ func TestDeleteGroup_NotFound(t *testing.T) {
 
 func TestGroupBatch_Success(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"db-a.yaml":      "tenants:\n  db-a:\n    mysql_connections: \"70\"\n",
 		"db-b.yaml":      "tenants:\n  db-b:\n    mysql_connections: \"80\"\n",
 	})
+
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := adminRBAC(t)
 
 	body := `{"patch":{"_silent_mode":"warning"}}`
-	req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/production-dba/batch",
 		"id", "production-dba", bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
@@ -544,14 +530,15 @@ func TestGroupBatch_Success(t *testing.T) {
 
 func TestGroupBatch_GroupNotFound(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 
 	body := `{"patch":{"_silent_mode":"warning"}}`
-	req := newRequestWithChiParam("POST", "/api/v1/groups/nonexistent/batch",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/nonexistent/batch",
 		"id", "nonexistent", bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -565,15 +552,16 @@ func TestGroupBatch_GroupNotFound(t *testing.T) {
 
 func TestGroupBatch_EmptyPatch(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 
 	body := `{"patch":{}}`
-	req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/production-dba/batch",
 		"id", "production-dba", bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 
 	w := httptest.NewRecorder()
@@ -589,7 +577,7 @@ func TestGroupBatch_EmptyPatch(t *testing.T) {
 
 func TestListTenants_WithMetadata(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": `tenants:
   db-a:
     mysql_connections: "70"
@@ -608,7 +596,7 @@ func TestListTenants_WithMetadata(t *testing.T) {
 	})
 
 	rbacMgr := unrestrictedRBAC(t)
-	h := asUnrestricted(rbacMgr, ListTenants(&Deps{ConfigDir: configDir, State: mustDirState(configDir), RBAC: rbacMgr}))
+	h := asUnrestricted(rbacMgr, ListTenants(&Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), State: mustDirState(configDir), RBAC: rbacMgr}))
 	req := httptest.NewRequest("GET", "/api/v1/tenants", nil)
 	w := httptest.NewRecorder()
 	h(w, req)

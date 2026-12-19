@@ -63,7 +63,8 @@
       "retry_after_s": null,
       "kinds": [
         "config_file_parse",
-        "fresh_base_orgs"
+        "fresh_base_orgs",
+        "tenant_file_decode"
       ],
       "extra": []
     },
@@ -268,7 +269,9 @@
         409
       ],
       "retry_after_s": null,
-      "kinds": [],
+      "kinds": [
+        "group_id_unavailable"
+      ],
       "extra": []
     },
     {
@@ -279,7 +282,9 @@
         409
       ],
       "retry_after_s": null,
-      "kinds": [],
+      "kinds": [
+        "group_last_member"
+      ],
       "extra": []
     },
     {

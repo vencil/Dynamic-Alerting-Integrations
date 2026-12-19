@@ -61,7 +61,7 @@ func wmServe(d *Deps, h http.HandlerFunc, req *http.Request) *httptest.ResponseR
 }
 
 func wmPut(d *Deps, body, baseHash string) *httptest.ResponseRecorder {
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(body))
 	if baseHash != "" {
 		req.Header.Set(BaseHashHeader, baseHash)
 	}
@@ -82,8 +82,8 @@ func wmPRDeps(t *testing.T, dir string, createPR func() (*platform.PRInfo, error
 		PRClient: &mockPlatformClient{providerName: "github", createPRFunc: func(string, string, string, []string) (*platform.PRInfo, error) {
 			return createPR()
 		}},
-		PRTracker:    &mockPlatformTracker{},
-		WriteResults: &WriteResults{},
+		PRTracker: &mockPlatformTracker{},
+		hooks:     depsHooks{writeResults: &WriteResults{}},
 	}
 }
 
@@ -107,38 +107,38 @@ func TestWriteResults_PutDirect(t *testing.T) {
 	t.Run("ok", func(t *testing.T) {
 		t.Parallel()
 		dir := seedGitTree(t, wmTree())
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		wantStatus(t, wmPut(d, update, ""), http.StatusOK)
-		wantWrites(t, d.WriteResults, 1, 0, 0)
+		wantWrites(t, d.hooks.writeResults, 1, 0, 0)
 	})
 	t.Run("stale base hash is a conflict", func(t *testing.T) {
 		t.Parallel()
 		dir := seedGitTree(t, wmTree())
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		stale := cfg.ComputeSourceHash([]byte("tenants:\n  t-a:\n    mysql_connections: \"1\"\n"))
 		wantStatus(t, wmPut(d, update, stale), http.StatusConflict)
-		wantWrites(t, d.WriteResults, 0, 1, 0)
+		wantWrites(t, d.hooks.writeResults, 0, 1, 0)
 	})
 	t.Run("a git failure is an error", func(t *testing.T) {
 		t.Parallel()
-		dir := setupConfigDir(t, wmTree()) // not a git repository: the commit fails
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		dir := testutil.ConfigDir(t, wmTree()) // not a git repository: the commit fails
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		w := wmPut(d, update, "")
 		wantStatus(t, w, http.StatusInternalServerError)
 		if !strings.Contains(w.Body.String(), msgWriteFailed) {
 			t.Fatalf("want the withheld write failure, got %s", w.Body.String())
 		}
-		wantWrites(t, d.WriteResults, 0, 0, 1)
+		wantWrites(t, d.hooks.writeResults, 0, 0, 1)
 	})
 	t.Run("an invalid body is not counted", func(t *testing.T) {
 		t.Parallel()
 		dir := seedGitTree(t, wmTree())
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		w := wmPut(d, "tenants:\n  t-a:\n    mysql_connections: [unclosed\n", "")
 		if w.Code < 400 || w.Code >= 500 || w.Code == http.StatusConflict || w.Code == http.StatusTooManyRequests {
 			t.Fatalf("status = %d, want a 4xx refusal; body: %s", w.Code, w.Body.String())
 		}
-		wantWrites(t, d.WriteResults, 0, 0, 0)
+		wantWrites(t, d.hooks.writeResults, 0, 0, 0)
 	})
 }
 
@@ -162,7 +162,7 @@ func TestWriteResults_PutPRMode(t *testing.T) {
 			t.Parallel()
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), tc.createPR)
 			wantStatus(t, wmPut(d, update, ""), tc.status)
-			wantWrites(t, d.WriteResults, tc.ok, 0, tc.errs)
+			wantWrites(t, d.hooks.writeResults, tc.ok, 0, tc.errs)
 		})
 	}
 }
@@ -184,17 +184,17 @@ func TestWriteResults_CustomAlerts(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
 			if tc.git {
-				initGitRepo(t, dir)
+				testutil.InitGitRepo(t, dir)
 			}
-			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteResults: &WriteResults{}}
+			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), hooks: depsHooks{writeResults: &WriteResults{}}}
 			resp := putCustomAlerts(t, d, "db-a", h, body, "alice@example.com", []string{"dba"})
 			if resp.StatusCode != tc.status {
 				b, _ := readBody(resp)
 				t.Fatalf("status = %d, want %d; body: %s", resp.StatusCode, tc.status, b)
 			}
-			wantWrites(t, d.WriteResults, tc.ok, 0, tc.errs)
+			wantWrites(t, d.hooks.writeResults, tc.ok, 0, tc.errs)
 		})
 	}
 }
@@ -206,26 +206,26 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 	t.Run("direct, sync: ok", func(t *testing.T) {
 		t.Parallel()
 		dir := seedGitTree(t, wmTree())
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		wantStatus(t, wmBatch(d, ""), http.StatusOK)
-		wantWrites(t, d.WriteResults, 1, 0, 0)
+		wantWrites(t, d.hooks.writeResults, 1, 0, 0)
 	})
 	t.Run("direct, sync: the branch moved is a conflict", func(t *testing.T) {
 		t.Parallel()
 		dir := seedGitTree(t, wmTree())
 		installBatchExternalCommitHook(t, dir)
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		wantStatus(t, wmBatch(d, ""), http.StatusConflict)
-		wantWrites(t, d.WriteResults, 0, 1, 0)
+		wantWrites(t, d.hooks.writeResults, 0, 1, 0)
 	})
 	t.Run("direct, sync: a rejected batch is not counted", func(t *testing.T) {
 		t.Parallel()
 		dir := seedGitTree(t, wmTree())
-		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+		d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch",
 			bytes.NewBufferString(`{"operations":[{"tenant_id":"t-a","patch":{"_silent_mode":"warning"}},{"tenant_id":"../x","patch":{"_silent_mode":"warning"}}]}`))
 		wantStatus(t, wmServe(d, batchRoute(d), req), http.StatusUnprocessableEntity)
-		wantWrites(t, d.WriteResults, 0, 0, 0)
+		wantWrites(t, d.hooks.writeResults, 0, 0, 0)
 	})
 	for _, tc := range []struct {
 		name     string
@@ -244,7 +244,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 			}
 			tasks := async.NewManager(1)
 			t.Cleanup(func() { _ = tasks.Close() })
-			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, Tasks: tasks, WriteResults: &WriteResults{}}
+			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, Tasks: tasks, hooks: depsHooks{writeResults: &WriteResults{}}}
 			w := wmBatch(d, "?async=true")
 			wantStatus(t, w, http.StatusAccepted)
 			var acc struct {
@@ -254,7 +254,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 			if task := pollUntilTerminal(t, tasks, acc.TaskID, 20*time.Second); task.Status != tc.status {
 				t.Fatalf("task = %+v, want %s", task, tc.status)
 			}
-			wantWrites(t, d.WriteResults, tc.ok, tc.conf, 0)
+			wantWrites(t, d.hooks.writeResults, tc.ok, tc.conf, 0)
 		})
 	}
 	for _, tc := range []struct {
@@ -270,7 +270,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 			t.Parallel()
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), tc.createPR)
 			wantStatus(t, wmBatch(d, ""), tc.status)
-			wantWrites(t, d.WriteResults, tc.ok, 0, tc.errs)
+			wantWrites(t, d.hooks.writeResults, tc.ok, 0, tc.errs)
 		})
 	}
 	// The three answers runBatchPR returns to its caller after the writer
@@ -283,12 +283,12 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 		}), openedPR)
 		req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(rejTwoOps))
 		wantStatus(t, wmServe(d, batchRoute(d), req), http.StatusUnprocessableEntity)
-		wantWrites(t, d.WriteResults, 0, 0, 0)
+		wantWrites(t, d.hooks.writeResults, 0, 0, 0)
 	})
 	t.Run("PR mode: refused by the route generator (422) is not counted", func(t *testing.T) {
 		t.Parallel()
 		f := newAONFixture(t, WriteModePRGitHub)
-		f.deps.WriteResults = &WriteResults{}
+		f.deps.hooks.writeResults = &WriteResults{}
 		withFakeGenerator(t, f).SetValidate(func(_ int, req testutil.FakeValidateRequest) (int, any) {
 			return 200, testutil.FindingsVerdict(req, "/w", testutil.Finding("receiver_invalid", "t-a", "", "refused by the fake"))
 		})
@@ -296,7 +296,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 		if code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422", code)
 		}
-		wantWrites(t, f.deps.WriteResults, 0, 0, 0)
+		wantWrites(t, f.deps.hooks.writeResults, 0, 0, 0)
 	})
 	t.Run("PR mode: nothing to change (200) is ok", func(t *testing.T) {
 		t.Parallel()
@@ -308,7 +308,7 @@ func TestWriteResults_TenantBatch(t *testing.T) {
 		if !strings.Contains(w.Body.String(), "No changes to apply") {
 			t.Fatalf("want the no-changes answer, got %s", w.Body.String())
 		}
-		wantWrites(t, d.WriteResults, 1, 0, 0)
+		wantWrites(t, d.hooks.writeResults, 1, 0, 0)
 	})
 }
 
@@ -320,12 +320,12 @@ func TestWriteResults_GroupBatch(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
 			f := newGroupBatchFixture(t, mode)
-			f.deps.WriteResults = &WriteResults{}
+			f.deps.hooks.writeResults = &WriteResults{}
 			resp := decodeGroupBatch(t, f.post(t, `{"patch":{"cpu_usage_percent":"90"}}`))
 			if resp.Status == batchStatusRejected {
 				t.Fatalf("group batch rejected: %+v", resp)
 			}
-			wantWrites(t, f.deps.WriteResults, 1, 0, 0)
+			wantWrites(t, f.deps.hooks.writeResults, 1, 0, 0)
 		})
 	}
 }
@@ -454,34 +454,34 @@ func TestWriteResults_ClientGone(t *testing.T) {
 	}{
 		{"direct PUT", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			dir := seedGitTree(t, wmTree())
-			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(update))
-			return wmServe(d, PutTenant(d).ServeHTTP, withCtx(t, req, deadline)).Code, d.WriteResults
+			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(update))
+			return wmServe(d, PutTenant(d).ServeHTTP, withCtx(t, req, deadline)).Code, d.hooks.writeResults
 		}},
 		{"PR-mode PUT", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), openedPR)
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(update))
-			return wmServe(d, PutTenant(d).ServeHTTP, withCtx(t, req, deadline)).Code, d.WriteResults
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/t-a", "id", "t-a", bytes.NewBufferString(update))
+			return wmServe(d, PutTenant(d).ServeHTTP, withCtx(t, req, deadline)).Code, d.hooks.writeResults
 		}},
 		{"custom alerts", func(t *testing.T, deadline bool) (int, *WriteResults) {
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
-			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), WriteResults: &WriteResults{}}
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(caBody))
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
+			d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC), hooks: depsHooks{writeResults: &WriteResults{}}}
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBufferString(caBody))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(caTenantYAML)))
-			return servePopulatingRBAC(t, PutTenantCustomAlerts(d).ServeHTTP, withCtx(t, req, deadline), "alice@example.com", []string{"dba"}).Code, d.WriteResults
+			return servePopulatingRBAC(t, PutTenantCustomAlerts(d).ServeHTTP, withCtx(t, req, deadline), "alice@example.com", []string{"dba"}).Code, d.hooks.writeResults
 		}},
 		{"direct batch", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			dir := seedGitTree(t, wmTree())
-			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(batchBody))
-			return wmServe(d, batchRoute(d), withCtx(t, req, deadline)).Code, d.WriteResults
+			return wmServe(d, batchRoute(d), withCtx(t, req, deadline)).Code, d.hooks.writeResults
 		}},
 		{"PR-mode batch", func(t *testing.T, deadline bool) (int, *WriteResults) {
 			d := wmPRDeps(t, seedGitTree(t, wmTree()), openedPR)
 			req := httptest.NewRequest("POST", "/api/v1/tenants/batch", bytes.NewBufferString(batchBody))
-			return wmServe(d, batchRoute(d), withCtx(t, req, deadline)).Code, d.WriteResults
+			return wmServe(d, batchRoute(d), withCtx(t, req, deadline)).Code, d.hooks.writeResults
 		}},
 	}
 	for _, p := range paths {
@@ -533,7 +533,7 @@ func TestClientGone(t *testing.T) {
 func TestWriteAttempt_Unwrap(t *testing.T) {
 	t.Parallel()
 	rec := httptest.NewRecorder()
-	a := (&Deps{WriteResults: &WriteResults{}}).startWriteAttempt(rec, httptest.NewRequest("PUT", "/", nil))
+	a := (&Deps{hooks: depsHooks{writeResults: &WriteResults{}}}).startWriteAttempt(rec, httptest.NewRequest("PUT", "/", nil))
 	if err := http.NewResponseController(a).Flush(); err != nil {
 		t.Fatalf("Flush through writeAttempt: %v", err)
 	}
@@ -567,7 +567,7 @@ func TestWriteAttempt_CountsOnlyWriteHeader(t *testing.T) {
 			t.Parallel()
 			m := &WriteResults{}
 			rec := httptest.NewRecorder()
-			a := (&Deps{WriteResults: m}).startWriteAttempt(rec, httptest.NewRequest("PUT", "/", nil))
+			a := (&Deps{hooks: depsHooks{writeResults: m}}).startWriteAttempt(rec, httptest.NewRequest("PUT", "/", nil))
 			tc.answer(a)
 			a.end()
 			wantWrites(t, m, tc.ok, tc.conflict, tc.errs)

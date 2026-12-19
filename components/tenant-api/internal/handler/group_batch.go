@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/vencil/tenant-api/internal/async"
-	"github.com/vencil/tenant-api/internal/generator"
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
@@ -28,27 +26,13 @@ type GroupBatchRequest struct {
 	Unset []string `json:"unset,omitempty" validate:"max=1000"`
 }
 
-// GroupBatchResponse is the response for POST /api/v1/groups/{id}/batch.
-// The PR-mode fields mirror BatchResponse: the group is expanded into one op
-// per member and runs the POST /tenants/batch pipeline (#2339).
+// GroupBatchResponse is the response for POST /api/v1/groups/{id}/batch:
+// the group is expanded into one op per member and runs the POST
+// /tenants/batch pipeline (#2339), so the body is BatchResponse's with the
+// group's id. Its results are the members the caller may read.
 type GroupBatchResponse struct {
-	Status   string        `json:"status"` // "completed" | "pending_review" (PR mode) | "rejected" (HTTP 422: a member was refused, nothing written)
-	TaskID   string        `json:"task_id"`
-	GroupID  string        `json:"group_id"`
-	PRURL    string        `json:"pr_url,omitempty"`    // PR/MR URL in PR mode
-	PRNumber int           `json:"pr_number,omitempty"` // PR/MR number in PR mode
-	Results  []BatchResult `json:"results"`
-	Summary  string        `json:"summary"`           // e.g., "5 succeeded"; a rejected batch: "1 failed, 4 not applied"
-	Message  string        `json:"message,omitempty"` // human-readable message (PR mode)
-	// Warnings is the batch-level advisory list for PR mode, as in
-	// BatchResponse.Warnings; each notice names its tenant.
-	Warnings []string `json:"warnings,omitempty"`
-	// Findings, FindingsComparedWithBase, UnrelatedFindingsWithheld: as in
-	// BatchResponse — a batch the generator container refused with
-	// findings (#2903).
-	Findings                  []generator.Finding `json:"findings,omitempty"`
-	FindingsComparedWithBase  *bool               `json:"findings_compared_with_base,omitempty"`
-	UnrelatedFindingsWithheld int                 `json:"unrelated_findings_withheld,omitempty"`
+	BatchResponse
+	GroupID string `json:"group_id"`
 }
 
 // GroupBatch handles POST /api/v1/groups/{id}/batch
@@ -141,7 +125,7 @@ func GroupBatch(d *Deps) *BodyRoute {
 		// validation. #2339: the patch values get the same range check as
 		// /tenants/batch. B2: so do the unset keys.
 		violations := ValidateStructTags(req)
-		violations = append(violations, validateBatchEdit(req.Patch, req.Unset, "", d.RetiredThresholdKeys)...)
+		violations = append(violations, validateBatchEdit(req.Patch, req.Unset, "", d.hooks.retiredThresholdKeys)...)
 		if len(violations) > 0 {
 			WriteValidationErrors(w, r, violations)
 			return
@@ -167,82 +151,19 @@ func GroupBatch(d *Deps) *BodyRoute {
 			ops[i] = BatchOperation{TenantID: member, Patch: req.Patch, Unset: req.Unset, skipAbsent: true}
 		}
 
-		// #3123: an opaque random id (it used to be group-batch-<group>-<ts>).
-		taskID := async.NewTaskID()
-
-		if d.prWritePath() {
-			meta := batchPRMeta{
+		ep := batchSpec{
+			pr: batchPRMeta{
 				title: func(n int) string {
 					return fmt.Sprintf("[tenant-api] Group %s batch update %d tenants", groupID, n)
 				},
 				source: "tenant-manager UI (group batch: " + groupID + ")",
 				labels: []string{"tenant-api", "auto-generated", "batch", "group"},
-			}
-			resp, status, ok := runBatchPR(d, w, r, ops, email, p, meta)
-			if !ok {
-				return
-			}
-			visible := visibleGroupBatchResults(d, p, resp.Results)
-			summary := prBatchSummary(resp.Status, visible)
-			if resp.Status == batchStatusRejected {
-				summary = summarizeBatchResults(visible)
-			}
-			writeJSON(w, status, GroupBatchResponse{
-				Status:   resp.Status,
-				TaskID:   taskID,
-				GroupID:  groupID,
-				PRURL:    resp.PRURL,
-				PRNumber: resp.PRNumber,
-				Results:  visible,
-				Summary:  summary,
-				Message:  resp.Message,
-				Warnings: resp.Warnings,
-
-				Findings:                  resp.Findings,
-				FindingsComparedWithBase:  resp.FindingsComparedWithBase,
-				UnrelatedFindingsWithheld: resp.UnrelatedFindingsWithheld,
-			})
-			return
+			},
+			visible: func(results []BatchResult) []BatchResult { return visibleGroupBatchResults(d, p, results) },
 		}
-
-		// v2.6.0: Async mode — submit to goroutine pool and return immediately
-		if runAsync && d.Tasks != nil {
-			submitTask(w, r, d, taskID, p, batchTaskFunc(d, ops, email, p))
-			return
+		if resp, status, ok := runBatch(d, w, r, ops, email, p, runAsync, ep); ok {
+			writeJSON(w, status, GroupBatchResponse{BatchResponse: resp, GroupID: groupID})
 		}
-
-		// Synchronous mode (default). #2900: all or nothing, as
-		// POST /tenants/batch.
-		run := d.executeBatch(r.Context(), r.Context(), ops, email, p, batchResultsAnswer)
-		if run.Err != nil && generatorRejectsBatch(run.Err) {
-			// #2903: refused by the generator — a rejected batch, as any.
-			results := visibleGroupBatchResults(d, p, run.Results)
-			rej := rejectedByGenerator(d, r, taskID, results, run.Err)
-			writeJSON(w, http.StatusUnprocessableEntity, GroupBatchResponse{
-				Status: rej.Status, TaskID: taskID, GroupID: groupID, Results: results,
-				Summary: rej.Summary, Message: rej.Message,
-				Findings: rej.Findings, FindingsComparedWithBase: rej.FindingsComparedWithBase,
-				UnrelatedFindingsWithheld: rej.UnrelatedFindingsWithheld,
-			})
-			return
-		}
-		if run.Err != nil {
-			writeBatchFailure(w, r, d, run.Err)
-			return
-		}
-		results := visibleGroupBatchResults(d, p, run.Results)
-		resp := GroupBatchResponse{
-			Status:  "completed",
-			TaskID:  taskID,
-			GroupID: groupID,
-			Results: results,
-			Summary: summarizeBatchResults(results),
-		}
-		status := http.StatusOK
-		if run.Rejected {
-			resp.Status, resp.Message, status = batchStatusRejected, msgBatchRejected, http.StatusUnprocessableEntity
-		}
-		writeJSON(w, status, resp)
 	})
 }
 

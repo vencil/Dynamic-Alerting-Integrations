@@ -27,7 +27,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/customalerts"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -117,7 +116,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// MVP scope (ADR-024 §3): the in-UI write targets DIRECT
 		// write-back mode. In PR/MR mode the recipe author uses the
 		// standalone recipe-builder + their normal PR flow (S6b-1).
-		if d.WriteMode.IsPRMode() {
+		if d.prWritePath() {
 			WriteJSONError(w, r, http.StatusNotImplemented,
 				"custom-alert editing via the UI is not yet supported in PR write-back mode; "+
 					"use the standalone recipe builder and your GitOps PR flow")
@@ -171,13 +170,11 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// unreadability (TENANT_CONFIG_NOT_LOADABLE), an unresolvable link
 		// elsewhere, a declaration elsewhere. The write is judged again
 		// under the lock.
-		if d.Writer != nil {
-			if err := d.Writer.JudgeWrite(tenantID); err != nil {
-				if h, _ := writeErr(w, r, d, err, errCtx{accept: kindsPlacement}); !h {
-					WriteJSONError(w, r, http.StatusInternalServerError, writeErrorText(r, err))
-				}
-				return
+		if err := d.Writer.JudgeWrite(tenantID); err != nil {
+			if h, _ := writeErr(w, r, d, err, errCtx{accept: kindsPlacement}); !h {
+				WriteJSONError(w, r, http.StatusInternalServerError, writeErrorText(r, err))
 			}
+			return
 		}
 		// gitops.ReadTenantFile: an unresolvable symlink (dangling, looping)
 		// reads as missing — there is no tenant to merge recipes into.
@@ -263,7 +260,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 			// #2903: the decode error's text may quote another tenant's
 			// value (the file can be shared); it goes to the log only.
 			slog.Warn("custom alerts: cannot merge into the tenant file", "tenant", tenantID, "error", err)
-			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.ConfigDecode,
+			WriteKind(w, r, errkind.TenantFileDecode,
 				"internal error: cannot merge into the tenant file (the details are in the server log)")
 			return
 		}
@@ -288,7 +285,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 			// The text describes the tenant file's content, not the
 			// server (#1700): its own code, so it is not withheld.
 			slog.Warn("custom alerts: merged config is not parseable", "tenant", tenantID, "error", err)
-			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.ConfigDecode,
+			WriteKind(w, r, errkind.TenantFileDecode,
 				"internal error: merged config is not parseable (the details are in the server log)")
 			return
 		}
@@ -313,7 +310,7 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 			// The text describes the tenant file's content, not the
 			// server (#1700): its own code, so it is not withheld.
 			slog.Warn("custom alerts: cannot read current custom alerts", "tenant", tenantID, "error", err)
-			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.ConfigDecode,
+			WriteKind(w, r, errkind.TenantFileDecode,
 				"internal error: cannot read current custom alerts (the details are in the server log)")
 			return
 		}

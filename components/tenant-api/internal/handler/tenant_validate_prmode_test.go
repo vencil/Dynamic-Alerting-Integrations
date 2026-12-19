@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // TestValidateTenant_PRMode_VerdictMatchesWritePR pins the PR-mode half of
@@ -83,7 +84,7 @@ func TestValidateTenant_PRMode_VerdictMatchesWritePR(t *testing.T) {
 			d := &Deps{Writer: wr, ConfigDir: dir, WriteMode: WriteModePRGitHub,
 				PRClient: &mockPlatformClient{}, PRTracker: &mockPlatformTracker{}}
 			rec := httptest.NewRecorder()
-			ValidateTenant(d).ServeHTTP(rec, newRequestWithChiParam("POST",
+			ValidateTenant(d).ServeHTTP(rec, testutil.ChiRequest("POST",
 				"/api/v1/tenants/"+tid+"/validate", "id", tid, bytes.NewBufferString(c.body)))
 			if rec.Code != http.StatusOK {
 				t.Fatalf("validate status = %d, body: %s", rec.Code, rec.Body.String())
@@ -120,7 +121,7 @@ func TestValidateTenant_ResolverErrorCarriesNoServerPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	ValidateTenant(&Deps{ConfigDir: configDir}).ServeHTTP(rec, newRequestWithChiParam("POST",
+	ValidateTenant(newTestDeps(configDir)).ServeHTTP(rec, testutil.ChiRequest("POST",
 		"/api/v1/tenants/some-t/validate", "id", "some-t",
 		bytes.NewBufferString("tenants:\n  some-t:\n    _silent_mode: \"false\"\n")))
 	if rec.Code != http.StatusOK {

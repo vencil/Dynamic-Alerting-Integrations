@@ -66,7 +66,7 @@ func pollUntilTerminal(t *testing.T, mgr *async.Manager, taskID string, timeout 
 // poll_url, without waiting for execution.
 func TestBatchTenants_Async_ReturnsTaskID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 	taskMgr := async.NewManager(2)
@@ -120,7 +120,7 @@ func TestBatchTenants_Async_ReturnsTaskID(t *testing.T) {
 // batch is rejected: the task ends failed, with one result per op.
 func TestBatchTenants_Async_TaskCompletes(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, "")
 	taskMgr := async.NewManager(2)
@@ -171,10 +171,11 @@ func TestBatchTenants_Async_TaskCompletes(t *testing.T) {
 // worker pool.
 func TestGroupBatch_Async_ReturnsTaskID(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": "tenants:\n  db-a:\n    mysql_connections: \"70\"\n",
 		"db-b.yaml": "tenants:\n  db-b:\n    mysql_connections: \"80\"\n",
 	})
+
 	setupGroupsFile(t, configDir, testGroupsYAML)
 
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
@@ -193,8 +194,9 @@ func TestGroupBatch_Async_ReturnsTaskID(t *testing.T) {
 	}
 
 	body := `{"patch":{"_silent_mode":"warning"}}`
-	req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch?async=true",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/production-dba/batch?async=true",
 		"id", "production-dba", bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-Email", "test@example.com")
 

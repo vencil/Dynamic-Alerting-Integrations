@@ -105,9 +105,9 @@ func newOrgEnfFixture(t *testing.T, files map[string]string) *orgEnfFixture {
 	for k, v := range files {
 		seeded[k] = v
 	}
-	configDir := setupConfigDir(t, seeded)
-	initGitRepo(t, configDir)
-	// initGitRepo leaves the repo on the init default branch; PR-mode writes
+	configDir := testutil.ConfigDir(t, seeded)
+	testutil.InitGitRepo(t, configDir)
+	// testutil.InitGitRepo leaves the repo on the init default branch; PR-mode writes
 	// check out base "main" — normalize (same as initGitConfigDir).
 	cmd := exec.Command("git", "-C", configDir, "branch", "-M", "main")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -127,7 +127,7 @@ func newOrgEnfFixture(t *testing.T, files map[string]string) *orgEnfFixture {
 	f.rbacMgr = newRBACManagerWithClaims(t, orgEnfRBACYAML,
 		map[string]string{"org": orgEnfClaimHeader})
 
-	f.tenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	f.tenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		orgEnfTenantIn:  {orgEnfMemberOrg},
 		orgEnfTenantOut: {orgEnfOutsiderOrg},
 	}})}
@@ -188,7 +188,7 @@ func TestOrgWriteEnforce_PutTenant_Direct(t *testing.T) {
 			t.Parallel()
 			f := newOrgEnfFixture(t, nil)
 			body := bytes.NewBufferString("tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"critical\"\n")
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 			req = orgEnfIdentity(req, tc.callerOrg)
 			w := httptest.NewRecorder()
 			wrapWithRBACMiddleware(PutTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
@@ -225,7 +225,7 @@ func TestOrgWriteEnforce_PutTenant_PRModeDeniedBeforeClaim(t *testing.T) {
 	d.PRTracker = tracker
 
 	body := bytes.NewBufferString("tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 	req = orgEnfIdentity(req, orgEnfOutsiderOrg)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
@@ -271,7 +271,7 @@ func TestOrgWriteEnforce_PutTenant_GateRunsBeforeHeaderParsing(t *testing.T) {
 	f := newOrgEnfFixture(t, nil)
 
 	body := bytes.NewBufferString("tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"critical\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 	req = orgEnfIdentity(req, orgEnfOutsiderOrg)
 	req.Header.Set(BaseHashHeader, "0000000000000000")
 	w := httptest.NewRecorder()
@@ -305,7 +305,7 @@ func TestOrgWriteEnforce_PutCustomAlerts(t *testing.T) {
 	do := func(t *testing.T, f *orgEnfFixture, d *Deps, callerOrg string) *httptest.ResponseRecorder {
 		t.Helper()
 		body := bytes.NewBufferString(`{"custom_alerts":[]}`)
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, body)
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, body)
 		req.Header.Set(BaseHashHeader, "0000000000000000")
 		req = orgEnfIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
@@ -565,7 +565,7 @@ func TestOrgWriteEnforce_PutGroup(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, nil)
 		body := bytes.NewBufferString(`{"label":"G","members":["` + orgEnfTenantOut + `"]}`)
-		req := newRequestWithChiParam("PUT", "/api/v1/groups/g1", "id", "g1", body)
+		req := testutil.ChiRequest("PUT", "/api/v1/groups/g1", "id", "g1", body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(PutGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
@@ -584,7 +584,7 @@ func TestOrgWriteEnforce_PutGroup(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, nil)
 		body := bytes.NewBufferString(`{"label":"G","members":["` + orgEnfTenantIn + `"]}`)
-		req := newRequestWithChiParam("PUT", "/api/v1/groups/g1", "id", "g1", body)
+		req := testutil.ChiRequest("PUT", "/api/v1/groups/g1", "id", "g1", body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(PutGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
@@ -615,7 +615,7 @@ func TestOrgWriteEnforce_DeleteGroup(t *testing.T) {
 	t.Run("outsider_only_group_is_404_no_write", func(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": orgEnfGroupsYAML})
-		req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-out", "id", "g-out", nil)
+		req := testutil.ChiRequest("DELETE", "/api/v1/groups/g-out", "id", "g-out", nil)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(DeleteGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
@@ -633,7 +633,7 @@ func TestOrgWriteEnforce_DeleteGroup(t *testing.T) {
 	t.Run("member_group_allowed", func(t *testing.T) {
 		t.Parallel()
 		f := newOrgEnfFixture(t, map[string]string{"_groups.yaml": orgEnfGroupsYAML})
-		req := newRequestWithChiParam("DELETE", "/api/v1/groups/g-in", "id", "g-in", nil)
+		req := testutil.ChiRequest("DELETE", "/api/v1/groups/g-in", "id", "g-in", nil)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(DeleteGroup(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, nil).ServeHTTP(w, req)
@@ -670,7 +670,7 @@ func TestOrgWriteEnforce_GroupBatch_Sync(t *testing.T) {
 	t.Parallel()
 	f := newOrgEnfFixture(t, orgEnfGroupMemberFiles(orgEnfMixedGroupYAML))
 	body := bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`)
-	req := newRequestWithChiParam("POST", "/api/v1/groups/g-mixed/batch", "id", "g-mixed", body)
+	req := testutil.ChiRequest("POST", "/api/v1/groups/g-mixed/batch", "id", "g-mixed", body)
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(groupBatchRoute(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
@@ -752,7 +752,7 @@ func TestOrgWriteEnforce_GroupBatch_Async(t *testing.T) {
 	d.Tasks = taskMgr
 
 	body := bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`)
-	req := newRequestWithChiParam("POST", "/api/v1/groups/g-mixed/batch?async=true", "id", "g-mixed", body)
+	req := testutil.ChiRequest("POST", "/api/v1/groups/g-mixed/batch?async=true", "id", "g-mixed", body)
 	req = orgEnfIdentity(req, orgEnfMemberOrg)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(groupBatchRoute(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
@@ -783,7 +783,7 @@ func TestOrgWriteEnforce_GroupBatch_Async(t *testing.T) {
 	// ...but GET /tasks/{id} shows this caller only what the sync response
 	// shows — results AND summary (#1530). Before the fix the results were
 	// filtered here while the summary still said "1 succeeded, 1 failed".
-	greq := newRequestWithChiParam("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
+	greq := testutil.ChiRequest("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
 	greq = orgEnfIdentity(greq, orgEnfMemberOrg)
 	gw := httptest.NewRecorder()
 	wrapWithRBACMiddleware(GetTask(d), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(gw, greq)
@@ -856,7 +856,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			return w
 		}, http.StatusUnprocessableEntity, true},
 		{"PUT", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(own))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(own))
 			w := httptest.NewRecorder()
 			wrapWithRBACMiddleware(PutTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
@@ -866,7 +866,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, bytes.NewBuffer(b))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn+"/custom-alerts", "id", orgEnfTenantIn, bytes.NewBuffer(b))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(flat)))
 			w := httptest.NewRecorder()
@@ -874,13 +874,13 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 			return w
 		}, http.StatusConflict, true},
 		{"dry-run", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
-			req := newRequestWithChiParam("POST", "/api/v1/tenants/"+orgEnfTenantIn+"/validate", "id", orgEnfTenantIn, bytes.NewBufferString(own))
+			req := testutil.ChiRequest("POST", "/api/v1/tenants/"+orgEnfTenantIn+"/validate", "id", orgEnfTenantIn, bytes.NewBufferString(own))
 			w := httptest.NewRecorder()
 			wrapWithRBACMiddleware(ValidateTenant(f.deps()).ServeHTTP, f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
 		}, http.StatusOK, true},
 		{"GET", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
-			req := newRequestWithChiParam("GET", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, nil)
+			req := testutil.ChiRequest("GET", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, nil)
 			w := httptest.NewRecorder()
 			wrapWithRBACMiddleware(GetTenant(f.deps()), f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w
@@ -968,7 +968,7 @@ func TestValidationMessagesNameOnlyReadableTenants_PRMode(t *testing.T) {
 	}{
 		{"PUT", func(t *testing.T, f *orgEnfFixture) *httptest.ResponseRecorder {
 			body := "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 			w := httptest.NewRecorder()
 			wrapWithRBACMiddleware(PutTenant(prDeps(f)).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))
 			return w

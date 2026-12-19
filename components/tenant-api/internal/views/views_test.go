@@ -387,8 +387,7 @@ func TestManager_Reload_HashCaching(t *testing.T) {
 	testutil.WriteYAML(t, dir, "_views.yaml", yaml)
 
 	mgr := NewManager(testutil.DirStore(dir))
-	first := mgr.Get()
-	initialHash := mgr.LastHash()
+	first, initialHash := mgr.Snapshot()
 
 	// Reload without file changes
 	if err := mgr.Reload(); err != nil {

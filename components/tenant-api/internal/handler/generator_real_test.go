@@ -242,7 +242,7 @@ func TestRealGenerator_PassCommitsFindingRefuses(t *testing.T) {
 	}
 
 	// A batch passes as one judgement.
-	resp := runBatch(t, repo, d, `[{"tenant_id":"t-a","patch":{"mysql_connection_usage_percent":"74"}},{"tenant_id":"t-b","patch":{"mysql_connection_usage_percent":"75"}}]`)
+	resp := runTenantBatch(t, repo, d, `[{"tenant_id":"t-a","patch":{"mysql_connection_usage_percent":"74"}},{"tenant_id":"t-b","patch":{"mysql_connection_usage_percent":"75"}}]`)
 	if resp.Status != "completed" {
 		t.Errorf("batch: %+v", resp)
 	}

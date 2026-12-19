@@ -18,8 +18,7 @@ package handler
 // the read path's stuck-walk breaker, so a blocked walk here never fails a
 // write); the resolve's reads of those few files after it are not bounded.
 // The walk is never shared with another request's walk: a GET after a
-// PUT walks after the PUT returned. A Deps without a Writer (handler-test
-// literals) walks cold per request, as every request did before.
+// PUT walks after the PUT returned.
 //
 // Parity: the merged_hash returned here is byte-identical to
 // describe_tenant.py's computed hash for the shapes the golden fixtures
@@ -48,7 +47,6 @@ import (
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/credmask"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 )
 
@@ -131,24 +129,13 @@ func GetTenantEffective(d *Deps) http.HandlerFunc {
 		var err error
 		// The request's one instant (#3368): not_served reads `expires:` at it.
 		now := time.Now()
-		if d.Writer != nil {
-			ec, err = d.Writer.ResolveEffective(tenantID, now)
-		} else {
-			ec, err = cfg.ResolveEffective(d.ConfigDir, tenantID, now)
-		}
+		ec, err = d.Writer.ResolveEffective(tenantID, now)
 		if err != nil {
 			var dup *cfg.DuplicateTenantError
 			var decodeErr *cfg.DecodeError
 			switch {
-			case errors.Is(err, cfg.ErrTenantNotFound):
-				WriteJSONError(w, r, http.StatusNotFound, "tenant not found: "+tenantID)
-			case errors.As(err, &dup):
-				// The typed error carries both files' ABSOLUTE paths; they go
-				// to the log only (#2511: they used to reach the body as a 500).
-				slog.Warn("tenant effective: tenant declared by more than one conf.d file",
-					"tenant", tenantID, "error", err)
-				k, msg := effectiveDuplicate(d.ConfigDir, tenantID, dup)
-				WriteKind(w, r, k, msg)
+			case errors.Is(err, cfg.ErrTenantNotFound), errors.As(err, &dup):
+				writeWalkError(w, r, d, tenantID, err, "tenant effective: cannot resolve")
 			case errors.As(err, &decodeErr):
 				// Its text is the decoder's own (`parse defaults[i]: …` /
 				// `parse tenant: …`) and names no path — pinned by
@@ -172,12 +159,11 @@ func GetTenantEffective(d *Deps) http.HandlerFunc {
 					slog.Warn("tenant effective: decode error withheld", "tenant", tenantID, "error", err)
 					msg = msgEffectiveDecodeWithheld
 				}
-				WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.ConfigDecode, msg)
+				WriteKind(w, r, errkind.TenantFileDecode, msg)
 			default:
 				// Walker and read failures carry server paths (a missing root
 				// answers `stat "/…/conf.d": …`): fixed text, full error logged.
-				slog.Error("tenant effective: cannot resolve", "tenant", tenantID, "error", err)
-				WriteJSONError(w, r, http.StatusInternalServerError, msgEffectiveUnresolved)
+				writeWalkError(w, r, d, tenantID, err, "tenant effective: cannot resolve")
 			}
 			return
 		}

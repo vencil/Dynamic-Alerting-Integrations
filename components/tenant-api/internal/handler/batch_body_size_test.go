@@ -55,7 +55,7 @@ func TestBatchTenants_RejectsOversizeBody(t *testing.T) {
 	}
 
 	configDir := t.TempDir()
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
@@ -113,7 +113,7 @@ func TestBatchTenants_UnderTheBudgetReachesPerOpValidation(t *testing.T) {
 		t.Fatalf("fixture %d exceeds the cap %d", len(body), DefaultMaxBatchBodyBytes)
 	}
 	configDir := t.TempDir()
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	// ⛔ A read-only RBAC manager makes this vacuous: every op fails at the
 	// permission gate, `results` still has one entry per op, and the assertions
@@ -286,7 +286,7 @@ func TestOversizeBatchCarriesAnErrorCode(t *testing.T) {
 	}
 	body := batchBodyOfSize(int(DefaultMaxBatchBodyBytes) + 1024)
 	configDir := t.TempDir()
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, batchRoute(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect}))
@@ -350,8 +350,9 @@ func TestGroupBatchRejectsOversizeBody(t *testing.T) {
 	rbacMgr := unrestrictedRBAC(t)
 	h := asUnrestricted(rbacMgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Writer: gw, ConfigDir: configDir, RBAC: rbacMgr,
 		Groups: groups.NewManager(testutil.DirStore(configDir)), WriteMode: WriteModeDirect}))
-	req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
+	req := testutil.ChiRequest("POST", "/api/v1/groups/production-dba/batch",
 		"id", "production-dba", bytes.NewBufferString(b.String()))
+
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	h(w, req)
@@ -441,9 +442,10 @@ func TestDryRunAndWriteAgreeOnDocumentSize(t *testing.T) {
 		[]byte("defaults:\n  container_cpu: 80\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := ValidateTenant(&Deps{ConfigDir: configDir})
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate",
+	h := ValidateTenant(newTestDeps(configDir))
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate",
 		"id", "db-a", bytes.NewBufferString(oversize))
+
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 
@@ -666,8 +668,9 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 		h := asUnrestricted(mgr, groupBatchRoute(&Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir,
 			Groups: groups.NewManager(testutil.DirStore(configDir)), RBAC: mgr,
 			WriteMode: WriteModeDirect}))
-		req := newRequestWithChiParam("POST", "/api/v1/groups/production-dba/batch",
+		req := testutil.ChiRequest("POST", "/api/v1/groups/production-dba/batch",
 			"id", "production-dba", bytes.NewBufferString(b.String()))
+
 		req = setRequestIdentity(req, "a@a.com")
 		w := httptest.NewRecorder()
 		h(w, req)
@@ -693,8 +696,9 @@ func TestUnboundedMapsAreRejectedBeforeTheWriteLock(t *testing.T) {
 		setupGroupsFile(t, configDir, testGroupsYAML)
 		h := PutGroup(&Deps{State: mustDirState(configDir), Writer: newTestWriter(configDir), ConfigDir: configDir,
 			Groups: groups.NewManager(testutil.DirStore(configDir)), RBAC: permissiveRBACManager(t)})
-		req := newRequestWithChiParam("PUT", "/api/v1/groups/g1", "id", "g1",
+		req := testutil.ChiRequest("PUT", "/api/v1/groups/g1", "id", "g1",
 			bytes.NewBufferString(b.String()))
+
 		req = setRequestIdentity(req, "a@a.com")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)

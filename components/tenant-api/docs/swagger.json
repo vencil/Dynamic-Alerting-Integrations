@@ -3707,7 +3707,7 @@
             "type": "object",
             "properties": {
                 "findings": {
-                    "description": "Findings, FindingsComparedWithBase, UnrelatedFindingsWithheld: as in\nBatchResponse — a batch the generator container refused with\nfindings (#2903).",
+                    "description": "Findings is set on a batch the generator container refused with\nfindings (#2903, ADR-036 §4; every result then has code\nGENERATOR_FINDINGS): its --findings-json entries for the tree the\nbatch would produce, the ones naming a file or tenant of the batch\nfirst and marked related; pre_existing when the base was judged too\n(FindingsComparedWithBase). Unrelated findings only for a caller with\nwrite permission on all tenants; others get UnrelatedFindingsWithheld.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/github_com_vencil_tenant-api_internal_generator.Finding"
@@ -3720,15 +3720,15 @@
                     "type": "string"
                 },
                 "message": {
-                    "description": "human-readable message (PR mode)",
+                    "description": "v2.6.0: human-readable message",
                     "type": "string"
                 },
                 "pr_number": {
-                    "description": "PR/MR number in PR mode",
+                    "description": "v2.6.0: PR/MR number in PR mode",
                     "type": "integer"
                 },
                 "pr_url": {
-                    "description": "PR/MR URL in PR mode",
+                    "description": "v2.6.0: PR/MR URL in PR mode",
                     "type": "string"
                 },
                 "results": {
@@ -3738,7 +3738,7 @@
                     }
                 },
                 "status": {
-                    "description": "\"completed\" | \"pending_review\" (PR mode) | \"rejected\" (HTTP 422: a member was refused, nothing written)",
+                    "description": "\"completed\" | \"pending_review\" (PR mode) | \"rejected\" (HTTP 422: an op was refused, nothing written)",
                     "type": "string"
                 },
                 "summary": {
@@ -3746,13 +3746,14 @@
                     "type": "string"
                 },
                 "task_id": {
+                    "description": "async task ID",
                     "type": "string"
                 },
                 "unrelated_findings_withheld": {
                     "type": "integer"
                 },
                 "warnings": {
-                    "description": "Warnings is the batch-level advisory list for PR mode, as in\nBatchResponse.Warnings; each notice names its tenant.",
+                    "description": "Warnings is the batch-level advisory list for PR mode (#1231): the\nper-op notices aggregated by WritePRBatch, then the key verdict on the\nbatch (\"key verdict:\" lines, ADR-038 decision 5). Batch-level (not per-result)\nbecause PR-mode Results are frozen at \"included\" BEFORE the write runs;\neach notice self-identifies its tenant (`tenant=\u003cid\u003e` in the wording).",
                     "type": "array",
                     "items": {
                         "type": "string"

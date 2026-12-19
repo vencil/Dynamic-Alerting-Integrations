@@ -27,6 +27,7 @@ import (
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/configwatcher"
 	"github.com/vencil/tenant-api/internal/federation/token"
+	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/platform"
@@ -146,7 +147,7 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	if err != nil {
 		t.Fatal(err)
 	}
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"alpha-one": {"ORG-A"},
 		"alpha-two": {"ORG-B"},
 	}})}
@@ -157,6 +158,7 @@ func newGateFixtureWith(t *testing.T, rbacYAML string, over routerDeps) *gateFix
 	hub := ws.NewHubWithConfig(ws.Config{})
 	deps := &handler.Deps{
 		ConfigDir:   confd,
+		Writer:      gitopstest.NewWriter(confd, ""),
 		RBAC:        mgr,
 		TenantOrg:   torg,
 		State:       store,

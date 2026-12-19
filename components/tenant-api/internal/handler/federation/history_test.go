@@ -18,6 +18,7 @@ import (
 	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
@@ -64,7 +65,7 @@ func deleteAs(t *testing.T, rec *history.Recorder) (*httptest.ResponseRecorder, 
 		t.Fatalf("Issue: %v", err)
 	}
 	d := &handler.Deps{RBAC: rbacMgr, Federation: fed, FederationHistory: rec}
-	req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/"+tok.TokenID, "id", tok.TokenID, nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/"+tok.TokenID, "id", tok.TokenID, nil)
 	req.Header.Set("X-Forwarded-Email", "revoker@example.com")
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 	w := httptest.NewRecorder()

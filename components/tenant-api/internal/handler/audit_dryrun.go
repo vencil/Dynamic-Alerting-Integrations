@@ -260,15 +260,12 @@ func DryRunTenantAccessReport(d *Deps) *BodyRoute {
 			return
 		}
 
-		// 8. Both reports over the SAME inputs: org labeling comes from the
-		// live tenantorg manager for candidate and baseline alike (the
-		// candidate axis is _rbac.yaml only). There are no mode bits to
-		// inherit: an empty candidate denies everything, as it would live.
-		orgs, known := d.TenantOrg.OrgsForTenant(id)
-		tenantOrgsHash := ""
-		if d.TenantOrg != nil {
-			tenantOrgsHash = d.TenantOrg.LastHash()
-		}
+		// 8. Both reports over the SAME inputs: org labeling and its hash come
+		// from one snapshot of the live tenantorg manager, for candidate and
+		// baseline alike (the candidate axis is _rbac.yaml only). There are no
+		// mode bits to inherit: an empty candidate denies everything, as it
+		// would live.
+		orgs, known, tenantOrgsHash := d.TenantOrg.OrgsForTenantAnchored(id)
 		opts := rbac.ReverseReportOptions{
 			IncludeOrgValues: includeOrgValues,
 			DevBypassActive:  devBypassActive.Load(),

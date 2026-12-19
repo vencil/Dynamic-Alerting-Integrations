@@ -137,7 +137,7 @@ func TestValidateBatchEdit_UnsetAllowList(t *testing.T) {
 
 func putTenantIn(t *testing.T, f *aonFixture, id, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -163,11 +163,12 @@ func TestPutTenant_SilentModeValue(t *testing.T) {
 // (which says what blocks a write).
 func TestGetTenant_SilentModeValueIsANotice(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _silent_mode: purple\n    _silent_mod: x\n",
 	})
-	detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+
+	detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 	if strings.Contains(strings.Join(detail.Warnings, "\n"), smPurple) ||
 		!strings.Contains(strings.Join(detail.Notices, "\n"), smPurple) {
 		t.Errorf("warnings %q notices %q", detail.Warnings, detail.Notices)
@@ -183,11 +184,12 @@ func TestGetTenant_SilentModeValueIsANotice(t *testing.T) {
 // tenants), whose GET answers the effective view.
 func TestGetTenant_GitManaged_SilentModeValueIsANotice(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _silent_mode: purple\n  ty:\n    mysql_connections: \"70\"\n",
 	})
-	detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+
+	detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 	if detail.ManagedBy != "git" {
 		t.Fatalf("managed_by = %q, want git (the fixture no longer exercises that path)", detail.ManagedBy)
 	}
@@ -205,8 +207,9 @@ func TestValidateTenant_PRModeDoesNotJudgeValues(t *testing.T) {
 	f.deps.WriteMode = WriteModePRGitHub
 	f.deps.PRClient = &mockPlatformClient{}
 	f.deps.PRTracker = &mockPlatformTracker{}
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/t-a/validate", "id", "t-a",
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/t-a/validate", "id", "t-a",
 		bytes.NewBufferString("tenants:\n  t-a:\n    _silent_mode: purple\n"))
+
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -263,11 +266,12 @@ func TestScheduledReserved_WriteAndRead(t *testing.T) {
 	})
 	t.Run("GET is a notice", func(t *testing.T) {
 		t.Parallel()
-		configDir := setupConfigDir(t, map[string]string{
+		configDir := testutil.ConfigDir(t, map[string]string{
 			"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 			"t-a.yaml":       smSchedTenant,
 		})
-		detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "t-a")
+
+		detail := getTenantDetail(t, newTestDeps(configDir), "t-a")
 		if strings.Contains(strings.Join(detail.Warnings, "\n"), smSched) ||
 			!strings.Contains(strings.Join(detail.Notices, "\n"), smSched) {
 			t.Errorf("warnings %q notices %q", detail.Warnings, detail.Notices)

@@ -62,7 +62,7 @@ func makeFixtureDir(t *testing.T, n int, factory func(i int) (string, string)) s
 		name, content := factory(i)
 		files[name] = content
 	}
-	return setupConfigDir(t, files)
+	return testutil.ConfigDir(t, files)
 }
 
 // runSearch issues GET /api/v1/tenants/search?<query> against a
@@ -83,7 +83,7 @@ func makeFixtureDir(t *testing.T, n int, factory func(i int) (string, string)) s
 func runSearch(t *testing.T, configDir string, mgr *rbac.Manager, idpGroups []string, query string) (*SearchResponse, int, []byte) {
 	t.Helper()
 	cache := NewTenantSnapshotCache()
-	inner := searchRoute(&Deps{ConfigDir: configDir, RBAC: mgr, SearchCache: cache})
+	inner := searchRoute(&Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), RBAC: mgr, SearchCache: cache})
 	// The list endpoint passes nil tenantIDFn (no per-tenant
 	// permission check) — same as the production route binding.
 	h := rbac.ResolveIdentity(rbac.HeaderResolver{})(mgr.Middleware(rbac.PermRead, nil)(inner))
@@ -140,11 +140,12 @@ func TestSearchTenants_DefaultsReturnAllInPageSize(t *testing.T) {
 func TestSearchTenants_SortedByIDAscByDefault(t *testing.T) {
 	t.Parallel()
 	// Insert in scrambled order; expect alphabetical id order out.
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"zeta.yaml":  fixtureTenantYAML("zeta", "prod", "tier1", "db", "mariadb", "alice"),
 		"alpha.yaml": fixtureTenantYAML("alpha", "prod", "tier1", "db", "mariadb", "alice"),
 		"mid.yaml":   fixtureTenantYAML("mid", "prod", "tier1", "db", "mariadb", "alice"),
 	})
+
 	resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "")
 	got := []string{resp.Items[0].ID, resp.Items[1].ID, resp.Items[2].ID}
 	want := []string{"alpha", "mid", "zeta"}
@@ -285,11 +286,12 @@ func TestSearchTenants_NonNumericPageSizeReturns400(t *testing.T) {
 
 func TestSearchTenants_EnvironmentFilterExactMatch(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"prod-1.yaml":    fixtureTenantYAML("prod-1", "prod", "tier1", "db", "mariadb", "alice"),
 		"prod-2.yaml":    fixtureTenantYAML("prod-2", "prod", "tier2", "db", "mariadb", "alice"),
 		"staging-1.yaml": fixtureTenantYAML("staging-1", "staging", "tier1", "db", "mariadb", "alice"),
 	})
+
 	resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "environment=prod")
 	if resp.TotalMatched != 2 {
 		t.Errorf("total_matched = %d, want 2 (prod-1, prod-2)", resp.TotalMatched)
@@ -303,12 +305,13 @@ func TestSearchTenants_EnvironmentFilterExactMatch(t *testing.T) {
 
 func TestSearchTenants_MultipleFiltersAreANDed(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "billing", "mariadb", "alice"),
 		"b.yaml": fixtureTenantYAML("b", "prod", "tier1", "ops", "mariadb", "alice"),
 		"c.yaml": fixtureTenantYAML("c", "prod", "tier2", "billing", "mariadb", "alice"),
 		"d.yaml": fixtureTenantYAML("d", "staging", "tier1", "billing", "mariadb", "alice"),
 	})
+
 	// Only `a` matches all three (env=prod, tier=tier1, domain=billing).
 	resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups,
 		"environment=prod&tier=tier1&domain=billing")
@@ -325,13 +328,14 @@ func TestSearchTenants_MultipleFiltersAreANDed(t *testing.T) {
 // a kind that does not exist — lists and matches nothing.
 func TestSearchTenants_ExpectedExportersFilterMatchesAnyDeclaredKind(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"multi.yaml":  fixtureTenantYAML("multi", "prod", "tier1", "db", "[mariadb, redis]", "alice"),
 		"single.yaml": fixtureTenantYAML("single", "prod", "tier1", "db", "redis", "alice"),
 		"other.yaml":  fixtureTenantYAML("other", "prod", "tier1", "db", "postgresql", "alice"),
 		"near.yaml":   fixtureTenantYAML("near", "prod", "tier1", "db", "[redis-cluster]", "alice"),
 		"web.yaml":    fixtureTenantYAML("web", "prod", "tier1", "db", "[nginx, jvm]", "alice"),
 	})
+
 	ids := func(query string) []string {
 		resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, query)
 		got := []string{}
@@ -366,11 +370,12 @@ func TestSearchTenants_ExpectedExportersFilterMatchesAnyDeclaredKind(t *testing.
 
 func TestSearchTenants_TagFilterRequiresExactMatch(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice", "high-traffic", "audited"),
 		"b.yaml": fixtureTenantYAML("b", "prod", "tier1", "db", "mariadb", "alice", "audited"),
 		"c.yaml": fixtureTenantYAML("c", "prod", "tier1", "db", "mariadb", "alice"),
 	})
+
 	resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "tag=audited")
 	if resp.TotalMatched != 2 {
 		t.Errorf("total_matched = %d, want 2 (a, b)", resp.TotalMatched)
@@ -381,12 +386,13 @@ func TestSearchTenants_TagFilterRequiresExactMatch(t *testing.T) {
 
 func TestSearchTenants_FreeTextMatchesIDOwnerDomain(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"alpha-prod.yaml": fixtureTenantYAML("alpha-prod", "prod", "tier1", "billing", "mariadb", "alice"),
 		"beta.yaml":       fixtureTenantYAML("beta", "prod", "tier1", "alpha-domain", "mariadb", "bob"),
 		"gamma.yaml":      fixtureTenantYAML("gamma", "prod", "tier1", "ops", "mariadb", "alpha-team"),
 		"unrelated.yaml":  fixtureTenantYAML("unrelated", "prod", "tier1", "ops", "mariadb", "carol"),
 	})
+
 	// `q=alpha` should match: alpha-prod (id), beta (domain), gamma (owner)
 	resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "q=alpha")
 	if resp.TotalMatched != 3 {
@@ -408,9 +414,10 @@ func TestSearchTenants_FreeTextMatchesIDOwnerDomain(t *testing.T) {
 
 func TestSearchTenants_FreeTextIsCaseInsensitive(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"Tenant-A.yaml": fixtureTenantYAML("Tenant-A", "prod", "tier1", "billing", "mariadb", "alice"),
 	})
+
 	for _, q := range []string{"tenant-a", "TENANT-A", "TeNaNt-A"} {
 		resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "q="+q)
 		if resp.TotalMatched != 1 {
@@ -421,10 +428,11 @@ func TestSearchTenants_FreeTextIsCaseInsensitive(t *testing.T) {
 
 func TestSearchTenants_FreeTextMatchesTags(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice", "kubernetes"),
 		"b.yaml": fixtureTenantYAML("b", "prod", "tier1", "db", "mariadb", "alice", "vmware"),
 	})
+
 	resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "q=kuber")
 	if resp.TotalMatched != 1 || resp.Items[0].ID != "a" {
 		t.Errorf("expected only 'a' to match q=kuber; got %+v", resp)
@@ -437,13 +445,14 @@ func TestSearchTenants_RBACFiltersBeforePagination(t *testing.T) {
 	t.Parallel()
 	// 5 tenants — 3 in env=prod, 2 in env=staging. RBAC config:
 	// caller's group sees only env=staging.
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"prod-1.yaml":    fixtureTenantYAML("prod-1", "prod", "tier1", "db", "mariadb", "alice"),
 		"prod-2.yaml":    fixtureTenantYAML("prod-2", "prod", "tier1", "db", "mariadb", "alice"),
 		"prod-3.yaml":    fixtureTenantYAML("prod-3", "prod", "tier1", "db", "mariadb", "alice"),
 		"staging-1.yaml": fixtureTenantYAML("staging-1", "staging", "tier1", "db", "mariadb", "alice"),
 		"staging-2.yaml": fixtureTenantYAML("staging-2", "staging", "tier1", "db", "mariadb", "alice"),
 	})
+
 	rbacYAML := `groups:
   - name: staging-only
     tenants: ["*"]
@@ -468,9 +477,10 @@ func TestSnapshotCache_ReuseDuringTTL(t *testing.T) {
 	t.Parallel()
 	cache := NewTenantSnapshotCache()
 	cache.ttl = 5 * time.Second // explicit, easy to read
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice"),
 	})
+
 	first, err := cache.snapshot(context.Background(), dir)
 	if err != nil {
 		t.Fatalf("first snapshot: %v", err)
@@ -500,9 +510,10 @@ func TestSnapshotCache_RebuildsAfterTTL(t *testing.T) {
 	t.Parallel()
 	cache := NewTenantSnapshotCache()
 	cache.ttl = 1 * time.Millisecond
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice"),
 	})
+
 	if _, err := cache.snapshot(context.Background(), dir); err != nil {
 		t.Fatalf("first snapshot: %v", err)
 	}
@@ -523,9 +534,10 @@ func TestSnapshotCache_RebuildsAfterTTL(t *testing.T) {
 func TestSnapshotCache_InvalidateForcesRebuild(t *testing.T) {
 	t.Parallel()
 	cache := NewTenantSnapshotCache()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice"),
 	})
+
 	if _, err := cache.snapshot(context.Background(), dir); err != nil {
 		t.Fatalf("first snapshot: %v", err)
 	}
@@ -548,13 +560,14 @@ func TestSnapshotCache_InvalidateForcesRebuild(t *testing.T) {
 // not read: it lists and matches nothing.
 func TestSearchTenants_ExpectedExportersFilterPerClusterEntries(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"both.yaml":  fixtureTenantYAML("both", "prod", "tier1", "db", "[mariadb@east, mariadb@west, redis]", "alice"),
 		"east.yaml":  fixtureTenantYAML("east", "prod", "tier1", "db", "[mariadb@east]", "alice"),
 		"bare.yaml":  fixtureTenantYAML("bare", "prod", "tier1", "db", "[mariadb]", "alice"),
 		"mixed.yaml": fixtureTenantYAML("mixed", "prod", "tier1", "db", "[mariadb, mariadb@east]", "alice"),
 		"other.yaml": fixtureTenantYAML("other", "prod", "tier1", "db", "[redis@east]", "alice"),
 	})
+
 	ids := func(query string) []string {
 		resp, _, _ := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, query)
 		got := []string{}
@@ -597,9 +610,10 @@ func TestSearchTenants_ExpectedExportersFilterPerClusterEntries(t *testing.T) {
 // would answer a filtered query with every tenant.
 func TestSearchTenants_RemovedDBTypeFilterIsRefused(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice"),
 	})
+
 	for _, query := range []string{"db_type=mariadb", "db_type=", "expected_exporters=mariadb&db_type=redis"} {
 		_, code, body := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, query)
 		if code != http.StatusBadRequest || !strings.Contains(string(body), "expected_exporters") {
@@ -607,9 +621,10 @@ func TestSearchTenants_RemovedDBTypeFilterIsRefused(t *testing.T) {
 		}
 	}
 	// The removed `_metadata.db_type` lists nothing, and the JSON has no such field.
-	dir = setupConfigDir(t, map[string]string{
+	dir = testutil.ConfigDir(t, map[string]string{
 		"old.yaml": "tenants:\n  old:\n    _metadata:\n      db_type: mariadb\n      owner: o\n",
 	})
+
 	resp, _, body := runSearch(t, dir, unrestrictedRBAC(t), unrestrictedGroups, "page_size=50")
 	if len(resp.Items) != 1 || resp.Items[0].ExpectedExporters != nil || strings.Contains(string(body), "db_type") {
 		t.Errorf("a tenant writing the removed _metadata.db_type: %s", body)
@@ -621,10 +636,11 @@ func TestSearchTenants_RemovedDBTypeFilterIsRefused(t *testing.T) {
 // tree holds an `expires:` so the build records the instant it decided at.
 func TestLoadTenantSnapshot_ConfigBuiltAtLoadedAt(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"a.yaml":         "tenants:\n  a:\n    mysql_connections: {default: \"70\", expires: \"2099-12-31T00:00:00Z\"}\n",
 	})
+
 	snap, err := loadTenantSnapshot(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -647,9 +663,10 @@ func TestLoadTenantSnapshot_ConfigBuiltAtLoadedAt(t *testing.T) {
 // trimmed into them — and an empty value is a 400, not "no filter".
 func TestSearchTenants_TextFiltersAreNotTrimmed(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"a.yaml": fixtureTenantYAML("a", "prod", "tier1", "db", "mariadb", "alice", "critical"),
 	})
+
 	for query, want := range map[string]int{
 		"tag=critical":          1,
 		"tag=%20critical%20":    0,

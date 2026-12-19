@@ -37,7 +37,7 @@ var (
 	backtickRe   = regexp.MustCompile("`([^`]+)`")
 )
 
-type metricFamily struct {
+type familyDecl struct {
 	typ    string
 	labels []string // sorted
 	values []string // sorted; README side only
@@ -47,13 +47,13 @@ type metricFamily struct {
 // pkg/metricdecl.Exposition (the one reader of Go metric declarations,
 // #4387). A family whose label set the reader cannot read is Dynamic, and
 // fails here by name.
-func sourceFamilies(t *testing.T) map[string]metricFamily {
+func sourceFamilies(t *testing.T) map[string]familyDecl {
 	t.Helper()
 	decls, err := metricdecl.Exposition(".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]metricFamily{}
+	out := map[string]familyDecl{}
 	for name, d := range decls {
 		if d.Dynamic {
 			// nil labels would equal a README row that lists none.
@@ -61,7 +61,7 @@ func sourceFamilies(t *testing.T) map[string]metricFamily {
 				"(name, label block, value) so the README can be checked against them", name, d.Pos)
 			continue
 		}
-		fam := metricFamily{typ: d.Type, labels: d.Labels}
+		fam := familyDecl{typ: d.Type, labels: d.Labels}
 		if len(fam.labels) == 0 {
 			fam.labels = nil
 		}
@@ -95,7 +95,7 @@ func goldenLabelValues(t *testing.T) map[string][]string {
 	return out
 }
 
-func readmeFamilies(t *testing.T) map[string]metricFamily {
+func readmeFamilies(t *testing.T) map[string]familyDecl {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
 	if err != nil {
@@ -111,13 +111,13 @@ func readmeFamilies(t *testing.T) map[string]metricFamily {
 	if end := strings.Index(section, "\n#"); end >= 0 {
 		section = section[:end]
 	}
-	out := map[string]metricFamily{}
+	out := map[string]familyDecl{}
 	for _, line := range strings.Split(section, "\n") {
 		m := readmeRowRe.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		fam := metricFamily{typ: strings.ToLower(m[3])}
+		fam := familyDecl{typ: strings.ToLower(m[3])}
 		if m[2] != "" {
 			fam.labels = strings.Split(m[2], ",")
 			sort.Strings(fam.labels)

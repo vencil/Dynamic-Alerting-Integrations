@@ -46,3 +46,15 @@ func (m *Manager) AccessibleDomains(idpGroups []string) []string {
 func (m *Manager) MetadataAllowed(p *VerifiedPrincipal, tenantID, environment, domain string) bool {
 	return m.ScopeAllowed(p, tenantID, environment, domain, nil)
 }
+
+// ScopeAllowed is the per-call form of Evaluator.ScopeAllowed: one Evaluator
+// per decision, as the rbac test matrix was written against.
+func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, domain string, tenantOrgs []string) bool {
+	return m.For(p).ScopeAllowed(tenantID, environment, domain, tenantOrgs)
+}
+
+// ScopeAllowedUnknownMetadata is the per-call form of
+// Evaluator.ScopeAllowedUnknownMetadata.
+func (m *Manager) ScopeAllowedUnknownMetadata(p *VerifiedPrincipal, tenantID string, tenantOrgs []string) bool {
+	return m.For(p).ScopeAllowedUnknownMetadata(tenantID, tenantOrgs)
+}

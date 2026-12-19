@@ -1,10 +1,9 @@
 package handler
 
-// #1977: /effective on the production wiring (Deps.Writer set) walks on the
-// Writer's prior. Its answers — status and body, byte for byte — are the
-// answers a cold walk of the same tree gives (Deps without a Writer, the
-// pre-#1977 path), on the first request and on the warm ones after it; and a
-// PUT that returned is in the next GET.
+// #1977: /effective walks on the Writer's prior. Its answers — status and
+// body, byte for byte — are the answers a cold walk of the same tree gives (a
+// fresh Writer, which has no prior), on the first request and on the warm
+// ones after it; and a PUT that returned is in the next GET.
 
 import (
 	"bytes"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // effectiveWarmTrees are the shapes /effective reports and the ways a tree
@@ -73,7 +73,7 @@ var effectiveWarmTrees = map[string]map[string]string{
 }
 
 func effectiveGET(h http.HandlerFunc, id string) (int, string) {
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+id+"/effective", "id", id, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/"+id+"/effective", "id", id, nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 	return w.Code, w.Body.String()
@@ -105,11 +105,11 @@ func TestGetTenantEffective_WriterAnswersAsAColdWalk(t *testing.T) {
 				writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), body)
 			}
 			ageConfDir(t, dir)
-			cold := GetTenantEffective(&Deps{ConfigDir: dir})
-			warm := GetTenantEffective(&Deps{ConfigDir: dir, Writer: gitopstest.NewWriter(dir, "")})
+			warm := GetTenantEffective(newTestDeps(dir))
 			codes := map[int]bool{}
 			for _, id := range []string{"t1", "t2", "t3", "t4", "t5", "t6", "t-absent"} {
-				wantCode, wantBody := effectiveGET(cold, id)
+				// A fresh Writer per request: a cold walk.
+				wantCode, wantBody := effectiveGET(GetTenantEffective(newTestDeps(dir)), id)
 				codes[wantCode] = true
 				for i := 1; i <= 3; i++ {
 					code, body := effectiveGET(warm, id)
@@ -137,7 +137,7 @@ func TestGetTenantEffective_WarmCorpusReachesEveryStatus(t *testing.T) {
 		for rel, body := range files {
 			writeFile(t, filepath.Join(dir, filepath.FromSlash(rel)), body)
 		}
-		h := GetTenantEffective(&Deps{ConfigDir: dir})
+		h := GetTenantEffective(newTestDeps(dir))
 		for _, id := range []string{"t1", "t2", "t3", "t4", "t5", "t6", "t-absent"} {
 			code, _ := effectiveGET(h, id)
 			seen[code] = true
@@ -157,7 +157,7 @@ func TestGetTenantEffective_SeesThePutBeforeIt(t *testing.T) {
 	dir := shortTempDir(t)
 	writeFile(t, filepath.Join(dir, "_defaults.yaml"), "defaults:\n  mysql_connections: 80\n")
 	writeFile(t, filepath.Join(dir, "t1.yaml"), "tenants:\n  t1:\n    mysql_connections: \"61\"\n")
-	initGitRepo(t, dir)
+	testutil.InitGitRepo(t, dir)
 	ageConfDir(t, dir)
 	d := &Deps{ConfigDir: dir, Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}
 	get, put := GetTenantEffective(d), PutTenant(d)
@@ -173,8 +173,9 @@ func TestGetTenantEffective_SeesThePutBeforeIt(t *testing.T) {
 		t.Fatalf("before: %s", b)
 	}
 	for _, v := range []string{"62", "61", "63"} {
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/t1", "id", "t1",
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/t1", "id", "t1",
 			bytes.NewBufferString("tenants:\n  t1:\n    mysql_connections: \""+v+"\"\n"))
+
 		req.Header.Set("X-Forwarded-Email", "op@example.com")
 		req.Header.Set("X-Forwarded-Groups", "ops")
 		w := httptest.NewRecorder()

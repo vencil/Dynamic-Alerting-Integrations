@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestGetTenant_RootFIFODoesNotBlock(t *testing.T) {
@@ -27,10 +28,11 @@ func TestGetTenant_RootFIFODoesNotBlock(t *testing.T) {
 		fifoName := fifoName
 		t.Run(fifoName, func(t *testing.T) {
 			t.Parallel()
-			configDir := setupConfigDir(t, map[string]string{
+			configDir := testutil.ConfigDir(t, map[string]string{
 				"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 				"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"90\"\n",
 			})
+
 			fifo := filepath.Join(configDir, fifoName)
 			if err := syscall.Mkfifo(fifo, 0o644); err != nil {
 				t.Skipf("mkfifo: %v", err)
@@ -41,12 +43,12 @@ func TestGetTenant_RootFIFODoesNotBlock(t *testing.T) {
 				}
 			})
 			guard := &boundedcall.Guard{Timeout: 5 * time.Second}
-			d := &Deps{ConfigDir: configDir, RootReadGuard: guard}
+			d := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), hooks: depsHooks{rootReadGuard: guard}}
 			for i := 0; i < 2; i++ {
 				w := httptest.NewRecorder()
 				done := make(chan struct{})
 				go func() {
-					GetTenant(d)(w, newRequestWithChiParam("GET", "/api/v1/tenants/tx", "id", "tx", nil))
+					GetTenant(d)(w, testutil.ChiRequest("GET", "/api/v1/tenants/tx", "id", "tx", nil))
 					close(done)
 				}()
 				select {

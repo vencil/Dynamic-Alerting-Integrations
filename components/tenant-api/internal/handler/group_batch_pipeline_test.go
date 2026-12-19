@@ -66,7 +66,7 @@ func newGroupBatchFixtureOver(t *testing.T, mode WriteMode, files map[string]str
 
 func (f *groupBatchFixture) post(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("POST", "/api/v1/groups/g-fin/batch", "id", "g-fin", bytes.NewBufferString(body))
+	req := testutil.ChiRequest("POST", "/api/v1/groups/g-fin/batch", "id", "g-fin", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")

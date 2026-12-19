@@ -860,10 +860,49 @@ func (m *Manager) allowedScopedOnAxes(p *VerifiedPrincipal, q scopeQuery, metaAx
 	return false
 }
 
+// Evaluator is caller p's view of one RBAC snapshot for a list-plane loop:
+// the rules that apply to p (ruleMatches) are decided once, when For builds
+// it, and each per-tenant decision folds only those. A request that judges
+// many tenants for the same caller — the tenant list, search, and the
+// parse-failed file list — decides through one Evaluator instead of
+// re-reading the snapshot and re-matching every rule per tenant.
+//
+// It keeps the snapshot it was built from: a reload during the loop does not
+// change the rules one request is judged by. Build one per request; it is not
+// meant to outlive it.
+type Evaluator struct {
+	m      *Manager
+	rules  []*GroupRule
+	claims map[string]string
+}
+
+// For builds the Evaluator for caller p (nil = anonymous: no rule applies,
+// every decision denies). The decisions it makes are exactly the Manager's
+// per-call ones for the same snapshot, scope_denied recording included.
+func (m *Manager) For(p *VerifiedPrincipal) *Evaluator {
+	once := m.once(p)
+	var rules []*GroupRule
+	for rule := range once.matched() {
+		rules = append(rules, rule)
+	}
+	return &Evaluator{m: m, rules: rules, claims: once.subject.claims}
+}
+
+// evalScope is evaluator.evalScope over the rules For already matched.
+func (e *Evaluator) evalScope(q scopeQuery) scopeEval {
+	var out scopeEval
+	for _, rule := range e.rules {
+		if out.fold(rule, &q, e.claims) {
+			break
+		}
+	}
+	return out
+}
+
 // ScopeAllowed is the single scope-filter decision for the tenant list: it
 // evaluates the metadata (environment/domain) axis and the org axis TOGETHER,
 // per matching rule (evalScope's per-rule fold), and returns whether the
-// tenant is visible to caller p (ADR-027 §7).
+// tenant is visible to the caller (ADR-027 §7).
 //
 // An unlabeled tenant — no value for a field a matching rule restricts, or no
 // orgs in _tenant_orgs.yaml under an org-scoped rule — is NOT visible through
@@ -873,8 +912,8 @@ func (m *Manager) allowedScopedOnAxes(p *VerifiedPrincipal, q scopeQuery, metaAx
 // tenantOrgs is the target tenant's organization list (tenantorg.OrgsForTenant);
 // nil/empty means the tenant is unlabeled. rbac does not import tenantorg — the
 // handler resolves the orgs and passes them in.
-func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, domain string, tenantOrgs []string) bool {
-	ev := m.once(p).evalScope(scopeQuery{
+func (e *Evaluator) ScopeAllowed(tenantID, environment, domain string, tenantOrgs []string) bool {
+	ev := e.evalScope(scopeQuery{
 		tenantID: tenantID, tenantOrgs: tenantOrgs,
 		environment: environment, domain: domain, metaLive: true,
 	})
@@ -882,10 +921,10 @@ func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, doma
 		return true
 	}
 	if ev.metaBlocked {
-		m.recordScopeDenied(scopeAxisMetadata)
+		e.m.recordScopeDenied(scopeAxisMetadata)
 	}
 	if ev.orgBlocked {
-		m.recordScopeDenied(scopeAxisOrg)
+		e.m.recordScopeDenied(scopeAxisOrg)
 	}
 	return false
 }
@@ -894,7 +933,7 @@ func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, doma
 // tenant whose environment/domain are UNKNOWN — its conf.d file exists but is
 // not usable, so its `_metadata` could not be read (#1680's degraded row).
 //
-// ⛔ Unknown is NOT unlabeled, which is why this is not ScopeAllowed(p, id,
+// ⛔ Unknown is NOT unlabeled, which is why this is not ScopeAllowed(id,
 // "", "", orgs): a rule grants here only if it places NO restriction on
 // either metadata axis (empty Environments AND empty Domains). An
 // environment-restricted caller must not see a tenant whose real environment
@@ -908,13 +947,13 @@ func (m *Manager) ScopeAllowed(p *VerifiedPrincipal, tenantID, environment, doma
 //
 // Denial recording: the ORG axis only. A broken file is an incident state,
 // not a labeling gap, so the metadata axis records nothing here.
-func (m *Manager) ScopeAllowedUnknownMetadata(p *VerifiedPrincipal, tenantID string, tenantOrgs []string) bool {
-	ev := m.once(p).evalScope(scopeQuery{tenantID: tenantID, tenantOrgs: tenantOrgs, metaUnknown: true})
+func (e *Evaluator) ScopeAllowedUnknownMetadata(tenantID string, tenantOrgs []string) bool {
+	ev := e.evalScope(scopeQuery{tenantID: tenantID, tenantOrgs: tenantOrgs, metaUnknown: true})
 	if ev.granted {
 		return true
 	}
 	if ev.orgBlocked {
-		m.recordScopeDenied(scopeAxisOrg)
+		e.m.recordScopeDenied(scopeAxisOrg)
 	}
 	return false // includes the empty rule set: no open mode (ADR-027 §7)
 }

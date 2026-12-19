@@ -18,21 +18,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 func TestGetTenantWritesNoResolverLog(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{
-		// The cut (cap 2, four rows) and two WARN shapes.
+	configDir := testutil.ConfigDir(t, map[string]string{
+
 		"_defaults.yaml": "max_metrics_per_tenant: 2\ndefaults:\n  m1_x: 1\n  m2_x: 1\n  m3_x: 1\n  m4_x: 1\n",
 		"tx.yaml":        "tenants:\n  tx:\n    m1_x: \"bogus\"\n    nosuch_critical: \"5\"\n",
 	})
+
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 
 	for i := 0; i < 2; i++ {
-		detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+		detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 		if len(rowsOf(detail.Resolved)) != 2 {
 			t.Fatalf("precondition: resolved_thresholds has %d rows, want the cut to 2", len(rowsOf(detail.Resolved)))
 		}

@@ -227,6 +227,7 @@ func (s *tenantSnapshot) configDerivedMeta(d *Deps, p *rbac.VerifiedPrincipal, n
 		ParseFailedFiles: []string{},
 	}
 	unrestricted := d.RBAC.PlatformAdminUnrestricted(p)
+	var scope *rbac.Evaluator // built on the first file that needs a scoped decision
 	if s.derived.loadErr != "" {
 		meta.LoadError = scopedLoadError
 		if unrestricted {
@@ -242,7 +243,10 @@ func (s *tenantSnapshot) configDerivedMeta(d *Deps, p *rbac.VerifiedPrincipal, n
 		id, ok := confdname.TenantNamedBy(base)
 		if ok {
 			orgs, _ := d.TenantOrg.OrgsForTenant(id)
-			ok = d.RBAC.ScopeAllowedUnknownMetadata(p, id, orgs)
+			if scope == nil {
+				scope = d.RBAC.For(p)
+			}
+			ok = scope.ScopeAllowedUnknownMetadata(id, orgs)
 		}
 		// #3123: a file outside the caller's scope is left out entirely. It used
 		// to be counted (parse_failed_hidden), which told a scoped caller how

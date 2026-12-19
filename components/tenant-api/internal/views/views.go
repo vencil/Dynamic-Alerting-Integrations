@@ -26,7 +26,6 @@
 package views
 
 import (
-	"fmt"
 	"log/slog"
 	"sort"
 
@@ -100,24 +99,9 @@ type ViewWithID struct {
 	View
 }
 
-// ValidateViewID checks that a view ID is safe.
+// ValidateViewID checks that a view ID is safe (statestore.ValidateEntryID).
 func ValidateViewID(id string) error {
-	if id == "" {
-		return fmt.Errorf("view ID must not be empty")
-	}
-	if len(id) > 128 {
-		return fmt.Errorf("view ID must not exceed 128 characters")
-	}
-	for _, c := range id {
-		if !isViewIDChar(c) {
-			return fmt.Errorf("view ID contains invalid character: %c (allowed: a-z, 0-9, -, _)", c)
-		}
-	}
-	return nil
-}
-
-func isViewIDChar(c rune) bool {
-	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
+	return statestore.ValidateEntryID("view", id)
 }
 
 // MarshalConfig serializes the views config back to YAML.

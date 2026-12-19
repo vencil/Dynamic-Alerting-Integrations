@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // fakeVersionProm answers the prober's instant queries by which recording
@@ -69,7 +70,7 @@ func (f *fakeVersionProm) serve(t *testing.T) *httptest.Server {
 
 func getVersions(t *testing.T, d *Deps, tenant string) (int, TenantVersionsResponse, string) {
 	t.Helper()
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+tenant+"/versions", "id", tenant, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/"+tenant+"/versions", "id", tenant, nil)
 	w := httptest.NewRecorder()
 	WithQuery(NoQuery, TenantVersions(d)).ServeHTTP(w, req)
 	var resp TenantVersionsResponse

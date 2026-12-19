@@ -1,6 +1,8 @@
 package tenantorg
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
@@ -171,6 +173,76 @@ func TestOrgsForTenant_NilReceiver(t *testing.T) {
 	if orgs, known := m.OrgsForTenant("db-a"); known || orgs != nil {
 		t.Errorf("nil-receiver OrgsForTenant = (%v, %v), want (nil, false)", orgs, known)
 	}
+	if orgs, known, hash := m.OrgsForTenantAnchored("db-a"); known || orgs != nil || hash != "" {
+		t.Errorf("nil-receiver OrgsForTenantAnchored = (%v, %v, %q), want (nil, false, \"\")", orgs, known, hash)
+	}
+}
+
+// OrgsForTenantAnchored answers the organizations together with the hash of
+// the bytes they were parsed from. Two versions of the file are swapped in and
+// reloaded while readers look one tenant up: every answer's organization must
+// be the one in the version its hash names — never one load's organizations
+// with the neighbouring load's hash.
+func TestOrgsForTenantAnchored_PairsOrgsWithTheirBytes(t *testing.T) {
+	t.Parallel()
+	versions := map[string]string{} // hash → the org db-a has in those bytes
+	var texts []string
+	for _, org := range []string{"ORG-A", "ORG-B"} {
+		text := "tenant_orgs:\n  db-a: [" + org + "]\n"
+		texts = append(texts, text)
+		versions[fmt.Sprintf("%x", sha256.Sum256([]byte(text)))] = org
+	}
+	dir, path := testutil.MkTempYAML(t, "_tenant_orgs.yaml", texts[0])
+	m, err := NewManager(dir)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 1; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			// Rename, so a reload never reads a half-written file.
+			tmp := path + ".tmp"
+			if err := os.WriteFile(tmp, []byte(texts[i%2]), 0o644); err != nil {
+				t.Errorf("write: %v", err)
+				return
+			}
+			if err := os.Rename(tmp, path); err != nil {
+				t.Errorf("rename: %v", err)
+				return
+			}
+			if err := m.Reload(); err != nil {
+				t.Errorf("Reload: %v", err)
+				return
+			}
+		}
+	}()
+
+	// Read until both versions have been answered and enough lookups have
+	// raced the reloads.
+	seen := map[string]bool{}
+	deadline := time.Now().Add(10 * time.Second)
+	for i := 0; i < 20000 || len(seen) < 2; i++ {
+		if time.Now().After(deadline) {
+			t.Fatalf("after %d lookups readers saw %d of 2 versions", i, len(seen))
+		}
+		orgs, known, hash := m.OrgsForTenantAnchored("db-a")
+		want, ok := versions[hash]
+		if !ok || !known || len(orgs) != 1 || orgs[0] != want {
+			t.Fatalf("OrgsForTenantAnchored = (%v, %v, %q): the hash names %q, which holds db-a: [%s]",
+				orgs, known, hash, hash, want)
+		}
+		seen[hash] = true
+	}
+	close(stop)
+	<-done
 }
 
 // parseTreeRefused are _tenant_orgs.yaml texts yaml.v3's strict decode reads

@@ -240,7 +240,7 @@ func TestScanDirect_ReadsTheDirectAnswers(t *testing.T) {
 		got[string(d.Code)+" "+strconv.Itoa(d.Status)+" "+strings.SplitN(d.Site, ":", 2)[0]] = true
 	}
 	for _, want := range []string{
-		"GROUP_ID_UNAVAILABLE 409 internal/handler/group.go",
+		"MASKED_PREVIEW_UNAVAILABLE 422 internal/handler/tenant_diff.go",
 		"TASK_NOT_FOUND 404 internal/handler/task.go",
 		"UPSTREAM_ERROR 502 internal/handler/discovery.go",
 		"PAYLOAD_TOO_LARGE 413 internal/handler/read_body_capped.go",
@@ -349,5 +349,61 @@ func TestBuild_StatusMustFitRemedy(t *testing.T) {
 	}
 	if _, err := build(codes, []handler.KindSpec{{Kind: "k", Status: 503, Code: "X"}}, nil); err == nil {
 		t.Error("a 503 kind with remedy refresh_retry was accepted")
+	}
+}
+
+// TestRedundantWithCode: a WriteJSONErrorWithCode call is reported when a
+// kind table row answers its (status, code); a direct answer of another
+// writer, or a pair no row answers, is not.
+func TestRedundantWithCode(t *testing.T) {
+	kinds := []handler.KindSpec{{Kind: "k", Status: 403, Code: "FORBIDDEN"}}
+	direct := []directUse{
+		{Status: 403, Code: "FORBIDDEN", Site: "a.go:1", WithCode: true},
+		{Status: 403, Code: "FORBIDDEN", Site: "b.go:2"},
+		{Status: 409, Code: "FORBIDDEN", Site: "c.go:3", WithCode: true},
+	}
+	got := redundantWithCode(kinds, direct)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "a.go:1: 403 FORBIDDEN (kind k)") {
+		t.Fatalf("redundantWithCode = %q, want only a.go:1", got)
+	}
+}
+
+// TestRetryAfterMissing: under a retry_after code, a row without RetryAfterS
+// and a direct answer without retry_after_s are reported unless exempt; an
+// exemption no answer matches is reported; other remedies are not looked at.
+func TestRetryAfterMissing(t *testing.T) {
+	remedy := map[errcode.Code]errcode.Remedy{"BUSY": errcode.RemedyRetryAfter, "BAD": errcode.RemedyFixRequest}
+	kinds := []handler.KindSpec{
+		{Kind: "timed", Status: 503, Code: "BUSY", RetryAfterS: 5},
+		{Kind: "untimed", Status: 503, Code: "BUSY"},
+		{Kind: "excused", Status: 503, Code: "BUSY"},
+		{Kind: "other", Status: 400, Code: "BAD"},
+	}
+	direct := []directUse{
+		{Status: 503, Code: "BUSY", Site: "a.go:1", RetryAfter: true},
+		{Status: 502, Code: "BUSY", Site: "b.go:2"},
+		{Status: 502, Code: "BUSY", Site: "c.go:9"},
+		{Status: 400, Code: "BAD", Site: "d.go:4"},
+	}
+	exempt := map[string]string{"kind excused": "why", "c.go 502 BUSY": "why", "kind gone": "why"}
+	got := retryAfterMissing(remedy, kinds, direct, exempt)
+	want := []string{
+		"kind untimed: 503 BUSY",
+		"b.go:2: 502 BUSY",
+		`exemption "kind gone" matches no answer under a retry_after code: drop it`,
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("retryAfterMissing =\n  %q\nwant\n  %q", got, want)
+	}
+	if got := retryAfterMissing(remedy, nil, nil, nil); got != nil {
+		t.Fatalf("no answers, no exemptions: %q", got)
+	}
+}
+
+// TestCheckRetryAfter_Source: the source as it stands passes the check, and
+// every retryAfterExempt entry still excuses an answer in it.
+func TestCheckRetryAfter_Source(t *testing.T) {
+	if err := checkRetryAfter(errcode.Specs(), handler.KindSpecs(), realDirect(t)); err != nil {
+		t.Fatal(err)
 	}
 }

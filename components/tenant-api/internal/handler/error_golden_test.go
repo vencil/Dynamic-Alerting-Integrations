@@ -25,6 +25,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/recipepreview"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -300,7 +301,7 @@ func goldenEntries() []goldenEntry {
 // and {id} route param, as the RBAC middleware leaves them.
 func goldenCaller(t *testing.T, mgr *rbac.Manager, group string) *http.Request {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+goldenTenant, "id", goldenTenant, nil)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+goldenTenant, "id", goldenTenant, nil)
 	req = req.WithContext(context.WithValue(req.Context(), middleware.RequestIDKey, goldenRequestID))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", group)
@@ -543,10 +544,10 @@ func renderGrouped(b *strings.Builder, corpus []goldenErr, f func(err error, vis
 
 func buildErrorGolden(t *testing.T) string {
 	t.Helper()
-	dir := setupConfigDir(t, map[string]string{goldenTenant + ".yaml": goldenTenantFile})
+	dir := testutil.ConfigDir(t, map[string]string{goldenTenant + ".yaml": goldenTenantFile})
 	apiHash := cfg.ComputeSourceHash([]byte(goldenTenantFile))
 	mgr := newRBACManager(t, goldenRBACYAML)
-	d := &Deps{ConfigDir: dir, RBAC: mgr}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr}
 	reqs := map[bool]*http.Request{false: goldenCaller(t, mgr, "team"), true: goldenCaller(t, mgr, "platform")}
 	if treePathsVisible(mgr, rbac.RequestPrincipal(reqs[false])) || !treePathsVisible(mgr, rbac.RequestPrincipal(reqs[true])) {
 		t.Fatal("precondition: team must not and platform must see conf.d entry names (treePathsVisible)")

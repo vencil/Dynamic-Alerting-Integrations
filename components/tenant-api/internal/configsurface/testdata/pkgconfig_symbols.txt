@@ -43,7 +43,6 @@ ReadConfFile
 RecipeFieldOrder
 RecipeQuotedTextFields
 RecipeStatus
-ResolveEffective
 ResolveEffectiveFromScan
 ResolveOptions
 ResolvedMetadata
@@ -78,4 +77,5 @@ BuiltinDefaults
 KeyValidation
 PlatformOverlaySource
 ProfileOverlaySource
+ResolveEffective
 TreeFile

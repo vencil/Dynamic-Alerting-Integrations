@@ -26,16 +26,13 @@ package handler
 // ============================================================
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
-	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
@@ -196,8 +193,7 @@ type declaringLookup struct {
 }
 
 func newDeclaringLookup(configDir string, w *gitops.Writer) *declaringLookup {
-	d := &Deps{ConfigDir: configDir, Writer: w}
-	return &declaringLookup{configDir: configDir, tenants: func() (cfg.TenantSet, error) { return Tenants(d) }}
+	return &declaringLookup{configDir: configDir, tenants: w.Tenants}
 }
 
 // block is the decode of the one file that declares tenantID, false when no
@@ -226,13 +222,13 @@ func (l *declaringLookup) block(tenantID string) (cfg.ThresholdConfig, bool) {
 // when that file is absent or does not declare it, its block in the file that
 // declares it (#4628), as GET /tenants reads it.
 func WriteScopeMeta(d *Deps) ScopeMetaFunc {
-	return writeScopeMetaWith(d.ConfigDir, newDeclaringLookup(d.ConfigDir, d.Writer))
+	return writeScopeMetaWith(&platformMetadataSource{configDir: d.ConfigDir}, newDeclaringLookup(d.ConfigDir, d.Writer))
 }
 
-// writeScopeMetaWith is WriteScopeMeta over a declaringLookup the caller
-// shares across resolvers (a batch: one per op, one walk per request).
-func writeScopeMetaWith(configDir string, declaring *declaringLookup) ScopeMetaFunc {
-	src := &platformMetadataSource{configDir: configDir}
+// writeScopeMetaWith is WriteScopeMeta over a root platform read and a
+// declaringLookup the caller shares (a batch: one of each per request).
+func writeScopeMetaWith(src *platformMetadataSource, declaring *declaringLookup) ScopeMetaFunc {
+	configDir := src.configDir
 	return func(tenantID string) (string, string) {
 		if configDir == "" {
 			return "", ""
@@ -244,19 +240,17 @@ func writeScopeMetaWith(configDir string, declaring *declaringLookup) ScopeMetaF
 		}
 		var environment, domain string
 		rootFound, rootUsable, rootDeclares := true, false, false
-		path, err := confd.ResolveTenantFile(configDir, tenantID)
-		switch {
-		case errors.Is(err, confd.ErrTenantFileNotFound):
+		f := readTenantFile(configDir, tenantID)
+		switch f.state {
+		case tenantFileAbsent:
 			rootFound = false
-		case err != nil:
+		case tenantFileAmbiguous, tenantFileUnresolved:
 			// ambiguous or unsafe id: unknown
 		default:
-			// #2477: confd.ReadTenantFile, not os.ReadFile — it opens
-			// without blocking and refuses a non-regular file on the opened
-			// fd, so the write gate answers at once whatever kind of file is
-			// at the path. Any problem → unknown.
-			data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-			if problem == confd.ProblemNone {
+			// #2477: readTenantFile opens without blocking and refuses a
+			// non-regular file on the opened fd, so the write gate answers at
+			// once whatever kind of file is at the path. Any problem → unknown.
+			if data, ok := f.usable(); ok {
 				environment, domain, rootDeclares, _ = src.declaredIn(data, tenantID)
 				if rootDeclares {
 					rootUsable = true
@@ -306,6 +300,13 @@ func OrgAllowed(rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager,
 		environment, domain = meta(tenantID)
 	}
 	return rbacMgr.AllowedInOrg(p, tenantID, want, orgs, environment, domain)
+}
+
+// TenantAdmin reports whether r's caller holds admin on tenantID: OrgAllowed
+// with PermAdmin over d's RBAC, org map and write-scope metadata — the
+// federation endpoints' per-tenant bar.
+func TenantAdmin(d *Deps, r *http.Request, tenantID string) bool {
+	return OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, WriteScopeMeta(d))
 }
 
 // OrgAllowedRead is the READ/VISIBILITY-plane sibling of OrgAllowed (ADR-027 /
@@ -463,16 +464,12 @@ func fixedScopeMeta(pair scopePair) ScopeMetaFunc {
 // in-lock verdict reads (treeJudge.platformSource, #4668): the pre-state, the
 // post-state and the labels before the write all answer from one read.
 func freshWriteScope(src *platformMetadataSource, tenantID string) (pair scopePair, judged bool) {
-	configDir := src.configDir
-	path, err := confd.ResolveTenantFile(configDir, tenantID)
-	if errors.Is(err, confd.ErrTenantFileNotFound) {
+	f := readTenantFile(src.configDir, tenantID)
+	if f.state == tenantFileAbsent {
 		return scopePair{}, true
 	}
-	if err != nil {
-		return scopePair{}, false
-	}
-	data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-	if problem != confd.ProblemNone {
+	data, ok := f.usable()
+	if !ok {
 		return scopePair{}, false
 	}
 	meta, ok, decoded := src.resolver().ResolveFile(tenantID, data)
@@ -500,7 +497,7 @@ func requireOrgWriteWithMeta(w http.ResponseWriter, r *http.Request, d *Deps,
 	if OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, want, meta) {
 		return true
 	}
-	WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden, denyMsg)
+	WriteKind(w, r, errkind.Forbidden, denyMsg)
 	return false
 }
 

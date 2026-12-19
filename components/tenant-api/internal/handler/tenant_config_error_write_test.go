@@ -77,8 +77,8 @@ func rejRefusal(name, reason, gitManaged string) (code, text string) {
 
 func rejDir(t *testing.T, body string) string {
 	t.Helper()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": body, "_defaults.yaml": caDefaults})
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": body, "_defaults.yaml": caDefaults})
+	testutil.InitGitRepo(t, dir)
 	return dir
 }
 
@@ -105,7 +105,7 @@ func TestPutCustomAlerts_RefusesFileExporterRejects(t *testing.T) {
 			// not write the tenant (an anonymous request included) is shown
 			// no source_hash.
 			gw := servePopulatingRBAC(t, GetTenant(deps),
-				newRequestWithChiParam("GET", "/api/v1/tenants/db-a", "id", "db-a", nil), "alice@example.com", []string{"dba"})
+				testutil.ChiRequest("GET", "/api/v1/tenants/db-a", "id", "db-a", nil), "alice@example.com", []string{"dba"})
 			if gw.Code != http.StatusOK {
 				t.Fatalf("GET status = %d; body: %s", gw.Code, gw.Body.String())
 			}
@@ -211,17 +211,18 @@ func TestGroupBatch_RefusesFileExporterRejects(t *testing.T) {
 	for _, c := range rejFiles {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": c.body, "_defaults.yaml": caDefaults})
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": c.body, "_defaults.yaml": caDefaults})
 			setupGroupsFile(t, dir, "groups:\n  g1:\n    label: G1\n    members:\n      - db-a\n")
-			initGitRepo(t, dir)
+			testutil.InitGitRepo(t, dir)
 			path := filepath.Join(dir, "db-a.yaml")
 			before := mustRead(t, path)
 
 			rbacMgr := permissiveRBACManager(t)
 			h := groupBatchRoute(&Deps{State: mustDirState(dir), Writer: newTestWriter(dir), ConfigDir: dir,
 				Groups: groups.NewManager(testutil.DirStore(dir)), RBAC: rbacMgr, WriteMode: WriteModeDirect})
-			req := newRequestWithChiParam("POST", "/api/v1/groups/g1/batch", "id", "g1",
+			req := testutil.ChiRequest("POST", "/api/v1/groups/g1/batch", "id", "g1",
 				bytes.NewBufferString(`{"patch":{"_silent_mode":"warning"}}`))
+
 			req = setRequestIdentity(req, "a@a.com")
 			w := httptest.NewRecorder()
 			rbac.ResolveIdentity(rbac.HeaderResolver{})(rbacMgr.Middleware(rbac.PermRead, nil)(h)).ServeHTTP(w, req)
@@ -288,8 +289,8 @@ const rejTwoOps = `{"operations":[{"tenant_id":"db-b","patch":{"_silent_mode":"w
 func TestBatchTenants_PRMode_RefusesFileExporterRejects(t *testing.T) {
 	for _, c := range rejFiles[:3] {
 		t.Run(c.name, func(t *testing.T) {
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": c.body, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": c.body, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			runGit(t, dir, "branch", "-M", "main")
 			beforeA, beforeB := mustRead(t, filepath.Join(dir, "db-a.yaml")), mustRead(t, filepath.Join(dir, "db-b.yaml"))
 
@@ -324,8 +325,8 @@ func TestBatchTenants_PRMode_NotLoadableJudgedOnFreshBase(t *testing.T) {
 				name = c.name + "/origin_repaired"
 			}
 			t.Run(name, func(t *testing.T) {
-				dir := setupConfigDir(t, map[string]string{"db-a.yaml": c.body, "_defaults.yaml": caDefaults})
-				initGitRepo(t, dir)
+				dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": c.body, "_defaults.yaml": caDefaults})
+				testutil.InitGitRepo(t, dir)
 				runGit(t, dir, "branch", "-M", "main")
 				bare := t.TempDir()
 				runGit(t, bare, "init", "--bare", "-b", "main")
@@ -445,12 +446,12 @@ func TestPutTenant_RepairsFileExporterRejects(t *testing.T) {
 		for _, caller := range repairCallers {
 			t.Run(c.name+"/"+caller.name, func(t *testing.T) {
 				t.Parallel()
-				dir := setupConfigDir(t, map[string]string{id + ".yaml": c.body, "_defaults.yaml": caDefaults})
-				initGitRepo(t, dir)
+				dir := testutil.ConfigDir(t, map[string]string{id + ".yaml": c.body, "_defaults.yaml": caDefaults})
+				testutil.InitGitRepo(t, dir)
 				deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML), WriteMode: WriteModeDirect}
 				getConfigError := func() string {
 					gw := httptest.NewRecorder()
-					GetTenant(deps)(gw, newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil))
+					GetTenant(deps)(gw, testutil.ChiRequest("GET", "/api/v1/tenants/"+id, "id", id, nil))
 					if gw.Code != http.StatusOK {
 						t.Fatalf("GET status = %d; body: %s", gw.Code, gw.Body.String())
 					}
@@ -466,7 +467,7 @@ func TestPutTenant_RepairsFileExporterRejects(t *testing.T) {
 					t.Fatalf("before: GET config_error = %q, want %q", got, c.reason)
 				}
 
-				req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
+				req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
 				w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 				after := mustRead(t, filepath.Join(dir, id+".yaml"))
 				if caller.scopeDenied {
@@ -531,10 +532,10 @@ func TestValidateTenant_UnparseableBaseFollowsCaller(t *testing.T) {
 			t.Parallel()
 			// #3064: a file that is not YAML is git-managed; #2405's rule is
 			// about an API-shaped file the end-of-life guard cannot read.
-			dir := setupConfigDir(t, map[string]string{id + ".yaml": unreadableForEol(id), "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{id + ".yaml": unreadableForEol(id), "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML), WriteMode: WriteModeDirect}
-			req := newRequestWithChiParam("POST", "/api/v1/tenants/"+id+"/validate", "id", id, bytes.NewBufferString(repaired))
+			req := testutil.ChiRequest("POST", "/api/v1/tenants/"+id+"/validate", "id", id, bytes.NewBufferString(repaired))
 			w := servePopulatingRBAC(t, ValidateTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			var got ValidateResponse
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusOK {
@@ -556,8 +557,8 @@ func TestPutTenant_PRMode_UnparseableBaseFollowsCaller(t *testing.T) {
 	const repaired = "tenants:\n  " + id + ":\n    mysql_connections: \"75\"\n"
 	for _, caller := range repairCallers {
 		t.Run(caller.name, func(t *testing.T) {
-			dir := setupConfigDir(t, map[string]string{id + ".yaml": unreadableForEol(id), "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{id + ".yaml": unreadableForEol(id), "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			runGit(t, dir, "branch", "-M", "main")
 			bare := t.TempDir()
 			runGit(t, bare, "init", "--bare", "-b", "main")
@@ -570,7 +571,7 @@ func TestPutTenant_PRMode_UnparseableBaseFollowsCaller(t *testing.T) {
 			}}
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML),
 				WriteMode: WriteModePRGitHub, PRClient: mc, PRTracker: &mockPlatformTracker{}}
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(repaired))
 			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", caller.groups)
 			if caller.scopeDenied {
 				if w.Code != http.StatusForbidden || created {
@@ -630,13 +631,13 @@ func TestPutTenant_BrokenSharedFileCoResident(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			broken := c.base
-			dir := setupConfigDir(t, map[string]string{id + ".yaml": broken, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{id + ".yaml": broken, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, State: mustDirState(dir), Writer: newTestWriter(dir), RBAC: newRBACManager(t, repairRBACYAML), WriteMode: WriteModeDirect}
 			// The base really is one GET flags (and with the reason this case
 			// is about), so a 200 below is a repair, not a healthy write.
 			gw := httptest.NewRecorder()
-			GetTenant(deps)(gw, newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil))
+			GetTenant(deps)(gw, testutil.ChiRequest("GET", "/api/v1/tenants/"+id, "id", id, nil))
 			var got struct {
 				ConfigError string `json:"config_error"`
 			}
@@ -646,7 +647,7 @@ func TestPutTenant_BrokenSharedFileCoResident(t *testing.T) {
 			if got.ConfigError != c.wantConfigError {
 				t.Fatalf("before: GET config_error = %q, want %q", got.ConfigError, c.wantConfigError)
 			}
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(c.body))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+id, "id", id, bytes.NewBufferString(c.body))
 			w := servePopulatingRBAC(t, PutTenant(deps).ServeHTTP, req, "alice@example.com", []string{c.group})
 			if w.Code != c.wantCode {
 				t.Fatalf("PUT status = %d, want %d; body: %s", w.Code, c.wantCode, w.Body.String())
@@ -707,7 +708,7 @@ func TestPartialWrites_RefuseBaseThatCannotRoundTrip(t *testing.T) {
 
 			// GET still serves it: the exporter loads the file.
 			gw := servePopulatingRBAC(t, GetTenant(deps),
-				newRequestWithChiParam("GET", "/api/v1/tenants/db-a", "id", "db-a", nil), "alice@example.com", []string{"dba"})
+				testutil.ChiRequest("GET", "/api/v1/tenants/db-a", "id", "db-a", nil), "alice@example.com", []string{"dba"})
 			var got struct {
 				SourceHash   string           `json:"source_hash"`
 				CustomAlerts []map[string]any `json:"custom_alerts"`
@@ -750,8 +751,8 @@ func TestPartialWrites_RefuseBaseThatCannotRoundTrip(t *testing.T) {
 func TestBatchTenants_PRMode_RefusesBaseThatCannotRoundTrip(t *testing.T) {
 	for _, c := range roundTripRejFiles {
 		t.Run(c.name, func(t *testing.T) {
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": c.body, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": c.body, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			runGit(t, dir, "branch", "-M", "main")
 			w, created := prBatchRun(t, dir, rejTwoOps)
 			assertRejectedOp(t, w, 1, "db-a", wantNotLoadableCode, "config_error: not_round_trippable")
@@ -786,8 +787,8 @@ func TestPartialWrites_NeverQuoteAnotherTenantsValue(t *testing.T) {
 			ca, _ := readBody(resp)
 			res := applyPatch(context.Background(), newTestWriter(dir),
 				BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}, "op@example.com")
-			pdir := setupConfigDir(t, map[string]string{"db-a.yaml": file, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
-			initGitRepo(t, pdir)
+			pdir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": file, "db-b.yaml": rejHealthyB, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, pdir)
 			runGit(t, pdir, "branch", "-M", "main")
 			w, _ := prBatchRun(t, pdir, rejTwoOps)
 			for name, txt := range map[string]string{"custom-alerts": ca, "batch": res.Message, "pr batch": w.Body.String()} {

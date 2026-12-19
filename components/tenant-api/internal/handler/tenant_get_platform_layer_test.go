@@ -13,11 +13,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func getTenantDetail(t *testing.T, d *Deps, id string) TenantDetail {
 	t.Helper()
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/"+id, "id", id, nil)
 	w := httptest.NewRecorder()
 	GetTenant(d)(w, req)
 	if w.Code != http.StatusOK {
@@ -41,12 +43,13 @@ func resolvedValue(detail TenantDetail, component, metric, severity string) (flo
 
 func TestGetTenantShowsThePlatformLayer(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  redis_memory: 70\n",
 		"_platform.yaml": "tenants:\n  tx:\n    redis_memory: \"66\"\n    mysql_connections: \"11\"\n  ty:\n    redis_memory: \"1\"\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"90\"\n",
 	})
-	detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+
+	detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 	if v, ok := resolvedValue(detail, "redis", "memory", "warning"); !ok || v != 66 {
 		t.Errorf("redis_memory = %v (present %v), want the platform file's 66", v, ok)
 	}
@@ -65,14 +68,14 @@ func TestGetTenantShowsThePlatformLayer(t *testing.T) {
 
 func TestGetTenantPlatformProblemIsANoticeNotAWarning(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
-		// A value problem (an unread key is the shared key verdict's, which
-		// GET does not ask for: ADR-038 decision 11).
+
 		"_platform.yaml": "tenants:\n  tx:\n    _silent_mode: purple\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"90\"\n",
 	})
-	detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+
+	detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 	if len(detail.Warnings) != 0 {
 		t.Errorf("validation_warnings = %q: a platform-file problem is not what a write of tx.yaml is rejected on", detail.Warnings)
 	}
@@ -90,11 +93,12 @@ func TestGetTenantPlatformProblemIsANoticeNotAWarning(t *testing.T) {
 	}
 
 	// Must-fire control: the same key in the tenant's own file is a warning.
-	own := setupConfigDir(t, map[string]string{
+	own := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections:\n      default: \"5\"\n      expires: bad-own\n",
 	})
-	if d := getTenantDetail(t, &Deps{ConfigDir: own}, "tx"); len(d.Warnings) == 0 {
+
+	if d := getTenantDetail(t, newTestDeps(own), "tx"); len(d.Warnings) == 0 {
 		t.Errorf("control: the tenant's own bad expires produced no validation_warnings (notices %q)", d.Notices)
 	}
 }

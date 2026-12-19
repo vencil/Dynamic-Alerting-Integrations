@@ -28,7 +28,6 @@ pkg/config PatchableAsString
 pkg/config PriorValues
 pkg/config RecipeFieldOrder
 pkg/config RecipeQuotedTextFields
-pkg/config ResolveEffective
 pkg/config ResolveEffectiveFromScan
 pkg/config RootPlatform.Merge
 pkg/config RootPlatform.MetadataResolver
@@ -113,6 +112,7 @@ pkg/config KeyCheckKinds
 pkg/config LegacySpellingFor
 pkg/config MergeDroppedKeys
 pkg/config MergePartialConfigs
+pkg/config ResolveEffective
 pkg/config Roles
 pkg/config SeedBuiltinDefaults
 pkg/config TenantMerge.ValidateTenantKeys

@@ -79,7 +79,8 @@ func TestCreateFederationToken_OverBodyCapIs413AndIssuesNothing(t *testing.T) {
 	}
 
 	mgr := newRBACManager(t, fedAdminRBAC)
-	d := &handler.Deps{ConfigDir: tenantConfigDir(t, bodyCapTenant), RBAC: mgr, Federation: newTestFederation(t), MaxBodyBytes: limit}
+	confDir := tenantConfigDir(t, bodyCapTenant)
+	d := &handler.Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), RBAC: mgr, Federation: newTestFederation(t), MaxBodyBytes: limit}
 	assertPayloadTooLarge(t, post(d, mgr, overCap))
 	recs, err := d.Federation.List(bodyCapTenant)
 	if err != nil {
@@ -101,8 +102,8 @@ func TestPutFederationPolicy_OverBodyCapIs413AndWritesNothing(t *testing.T) {
 	atCap, overCap := padToCap(t, `{"whitelist":[{"metric":"mysql_up"}]}`, limit)
 
 	newDeps := func() (*handler.Deps, string) {
-		configDir := setupConfigDir(t, nil)
-		initGitRepo(t, configDir)
+		configDir := testutil.ConfigDir(t, nil)
+		testutil.InitGitRepo(t, configDir)
 		return &handler.Deps{
 			ConfigDir:        configDir,
 			State:            newDirState(t, configDir),
@@ -140,13 +141,13 @@ func TestPutTenantFederation_OverBodyCapIs413AndWritesNothing(t *testing.T) {
 	path := "/api/v1/tenants/" + bodyCapTenant + "/federation"
 
 	newDeps := func() (*handler.Deps, string) {
-		configDir := setupConfigDir(t, nil)
-		initGitRepo(t, configDir)
+		configDir := testutil.ConfigDir(t, nil)
+		testutil.InitGitRepo(t, configDir)
 		return &handler.Deps{
 			ConfigDir: configDir,
 			State:     newDirState(t, configDir),
 			Writer:    newTestWriter(configDir),
-			FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewForTest("federation-policy", &fedpolicy.Config{
+			FederationPolicy: &fedpolicy.Manager{Watcher: configwatcher.NewStatic("federation-policy", &fedpolicy.Config{
 				Whitelist: []fedpolicy.WhitelistEntry{{Metric: "mysql_up"}},
 			})},
 			RBAC:         newRBACManager(t, logVisAdminRBAC), // admin on bodyCapTenant

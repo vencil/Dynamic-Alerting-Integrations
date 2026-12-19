@@ -60,7 +60,7 @@ func newFedOrgEnforceRBACFrom(t *testing.T, rbacYAML string) *rbac.Manager {
 }
 
 func newFedOrgTenantOrg() *tenantorg.Manager {
-	return &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	return &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		fedOrgTenant: {fedOrgMember},
 	}})}
 }
@@ -79,7 +79,8 @@ func TestOrgWriteEnforce_CreateFederationToken(t *testing.T) {
 	run := func(t *testing.T, callerOrg string) (*httptest.ResponseRecorder, *handler.Deps) {
 		t.Helper()
 		rbacMgr := newFedOrgEnforceRBAC(t)
-		d := &handler.Deps{ConfigDir: tenantConfigDir(t, fedOrgTenant), RBAC: rbacMgr, TenantOrg: newFedOrgTenantOrg(), Federation: newTestFederation(t)}
+		confDir := tenantConfigDir(t, fedOrgTenant)
+		d := &handler.Deps{ConfigDir: confDir, Writer: newTestWriter(confDir), RBAC: rbacMgr, TenantOrg: newFedOrgTenantOrg(), Federation: newTestFederation(t)}
 		req := httptest.NewRequest("POST", "/api/v1/federation/tokens",
 			bytes.NewBufferString(`{"tenant_id":"`+fedOrgTenant+`","description":"harness"}`))
 		req.Header.Set("Content-Type", "application/json")
@@ -154,7 +155,7 @@ func TestOrgWriteEnforce_DeleteFederationToken(t *testing.T) {
 			t.Fatalf("Issue: %v", err)
 		}
 		d := &handler.Deps{RBAC: rbacMgr, TenantOrg: newFedOrgTenantOrg(), Federation: fed}
-		req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
+		req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
 		req = fedOrgIdentity(req, callerOrg)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(DeleteFederationToken(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
@@ -192,8 +193,8 @@ func TestOrgWriteEnforce_PutTenantFederation(t *testing.T) {
 	run := func(t *testing.T, rbacYAML, groups, callerOrg string) (*httptest.ResponseRecorder, *atomic.Int32) {
 		t.Helper()
 		rbacMgr := newFedOrgEnforceRBACFrom(t, rbacYAML)
-		configDir := setupConfigDir(t, nil)
-		initGitRepo(t, configDir)
+		configDir := testutil.ConfigDir(t, nil)
+		testutil.InitGitRepo(t, configDir)
 		writer := newTestWriter(configDir)
 		var writes atomic.Int32
 		st, err := statestore.NewDir(configDir, func(string) { writes.Add(1) })
@@ -215,8 +216,9 @@ func TestOrgWriteEnforce_PutTenantFederation(t *testing.T) {
 			Writer:           writer,
 			FederationPolicy: fedpolicy.NewManager(testutil.DirStore(configDir)),
 		}
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+fedOrgTenant+"/federation",
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+fedOrgTenant+"/federation",
 			"id", fedOrgTenant, bytes.NewBufferString(`{"metrics":[]}`))
+
 		req.Header.Set("Content-Type", "application/json")
 		req = fedOrgIdentity(req, callerOrg)
 		req.Header.Set("X-Forwarded-Groups", groups)
@@ -316,9 +318,10 @@ func TestOrgWriteEnforce_PutTenantLogVisibility(t *testing.T) {
 		}
 		tenantOrg := newFedOrgTenantOrg()
 		rbacMgr.SetOrgResolver(func(tid string) []string { orgs, _ := tenantOrg.OrgsForTenant(tid); return orgs })
-		d := &handler.Deps{RBAC: rbacMgr, TenantOrg: tenantOrg, ConfigDir: dir, State: st}
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+fedOrgTenant+"/federation/log-visibility",
+		d := &handler.Deps{RBAC: rbacMgr, TenantOrg: tenantOrg, ConfigDir: dir, Writer: newTestWriter(dir), State: st}
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+fedOrgTenant+"/federation/log-visibility",
 			"id", fedOrgTenant, bytes.NewBufferString(`{"fields":["status"]}`))
+
 		req.Header.Set("Content-Type", "application/json")
 		req = fedOrgIdentity(req, callerOrg)
 		req.Header.Set("X-Forwarded-Groups", groups)
@@ -410,8 +413,8 @@ func TestPlatformWriteBar_OrgScopedStarAdminDenied(t *testing.T) {
 	putPolicy := func(t *testing.T, groups, callerOrg string) (*httptest.ResponseRecorder, *handler.Deps, string) {
 		t.Helper()
 		rbacMgr := newFedPlatformBarRBAC(t)
-		configDir := setupConfigDir(t, map[string]string{statestore.KeyFederationPolicy: seedPolicy})
-		initGitRepo(t, configDir)
+		configDir := testutil.ConfigDir(t, map[string]string{statestore.KeyFederationPolicy: seedPolicy})
+		testutil.InitGitRepo(t, configDir)
 		d := &handler.Deps{
 			RBAC:             rbacMgr,
 			TenantOrg:        newFedOrgTenantOrg(),

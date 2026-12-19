@@ -20,7 +20,7 @@ import (
 	"net/http"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/logvis"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -54,14 +54,6 @@ func logVisibilityResponse(tenantID string, s *logvis.Selection) LogVisibilityRe
 		AlwaysVisibleFields:   logvis.AlwaysVisibleFields,
 		SelectableFields:      logvis.SelectableFields,
 	}
-}
-
-func toLogVisViolations(lv []logvis.Violation) []handler.Violation {
-	out := make([]handler.Violation, len(lv))
-	for i, v := range lv {
-		out[i] = handler.Violation{Field: v.Field, Reason: v.Reason}
-	}
-	return out
 }
 
 // GetTenantLogVisibility handles GET /api/v1/tenants/{id}/federation/log-visibility.
@@ -122,15 +114,15 @@ func GetTenantLogVisibility(d *handler.Deps) http.HandlerFunc {
 func PutTenantLogVisibility(d *handler.Deps) *handler.BodyRoute {
 	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, sel *logvis.Selection) {
 		tenantID := handler.PathID(r)
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		if !handler.TenantAdmin(d, r, tenantID) {
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its log visibility")
 			return
 		}
 		email := rbac.RequestEmail(r)
 
 		if pv := logvis.Validate(sel); len(pv) > 0 {
-			handler.WriteValidationErrors(w, r, toLogVisViolations(pv))
+			handler.WriteValidationErrors(w, r, fieldViolations(pv))
 			return
 		}
 

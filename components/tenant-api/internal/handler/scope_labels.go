@@ -19,7 +19,7 @@ type TenantScopeLabels struct {
 
 // MetadataUnknown reports whether the tenant's environment/domain are unknown
 // rather than read — the rows the list plane decides with
-// rbac.ScopeAllowedUnknownMetadata instead of reading their empty values as
+// rbac.Evaluator.ScopeAllowedUnknownMetadata instead of reading their empty values as
 // unlabeled.
 func (t TenantScopeLabels) MetadataUnknown() bool {
 	return t.ConfigError != "" || t.MetadataIncomplete

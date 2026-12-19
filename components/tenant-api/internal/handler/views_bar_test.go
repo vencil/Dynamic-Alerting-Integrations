@@ -55,12 +55,12 @@ const viewsBarSeed = "views:\n  " + viewsBarSeedID + ":\n    label: Seeded\n    
 // rbacMgr as both the route gate's and the handler's manager.
 func viewsBarDeps(t *testing.T, rbacMgr *rbac.Manager) (*Deps, string) {
 	t.Helper()
-	configDir := setupConfigDir(t, map[string]string{statestore.KeyViews: viewsBarSeed})
+	configDir := testutil.ConfigDir(t, map[string]string{statestore.KeyViews: viewsBarSeed})
 	return &Deps{
-		ConfigDir: configDir,
-		State:     mustDirState(configDir),
-		Views:     views.NewManager(testutil.DirStore(configDir)),
-		RBAC:      rbacMgr,
+		ConfigDir: configDir, Writer: newTestWriter(configDir),
+		State: mustDirState(configDir),
+		Views: views.NewManager(testutil.DirStore(configDir)),
+		RBAC:  rbacMgr,
 	}, configDir
 }
 
@@ -92,15 +92,16 @@ func viewsBarCall(t *testing.T, d *Deps, method, group, org string) *httptest.Re
 		req = httptest.NewRequest("GET", "/api/v1/views", nil)
 		h = ListViews(d)
 	case "GET":
-		req = newRequestWithChiParam("GET", "/api/v1/views/"+viewsBarSeedID, "id", viewsBarSeedID, nil)
+		req = testutil.ChiRequest("GET", "/api/v1/views/"+viewsBarSeedID, "id", viewsBarSeedID, nil)
 		h = GetView(d)
 	case "PUT":
-		req = newRequestWithChiParam("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
+		req = testutil.ChiRequest("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
 			bytes.NewBufferString(`{"label":"Fresh","filters":{"environment":"staging"}}`))
+
 		req.Header.Set("Content-Type", "application/json")
 		h, perm = PutView(d).ServeHTTP, rbac.PermWrite
 	case "DELETE":
-		req = newRequestWithChiParam("DELETE", "/api/v1/views/"+viewsBarSeedID, "id", viewsBarSeedID, nil)
+		req = testutil.ChiRequest("DELETE", "/api/v1/views/"+viewsBarSeedID, "id", viewsBarSeedID, nil)
 		h, perm = DeleteView(d), rbac.PermWrite
 	default:
 		t.Fatalf("unknown method %q", method)
@@ -236,7 +237,7 @@ func TestViewsBar_ZeroGroupStates(t *testing.T) {
 			t.Errorf("bare ListViews 403 body carries view content: %s", w.Body.String())
 		}
 		pw := httptest.NewRecorder()
-		PutView(d).ServeHTTP(pw, newRequestWithChiParam("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
+		PutView(d).ServeHTTP(pw, testutil.ChiRequest("PUT", "/api/v1/views/"+viewsBarNewID, "id", viewsBarNewID,
 			bytes.NewBufferString(`{"label":"Fresh","filters":{"environment":"staging"}}`)))
 		if pw.Code != http.StatusForbidden {
 			t.Fatalf("bare PutView: status = %d, want 403 with no _rbac.yaml; body=%s", pw.Code, pw.Body.String())

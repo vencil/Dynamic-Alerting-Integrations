@@ -142,6 +142,14 @@ const (
 	// ConfigFileParse: a shared config file (_groups.yaml, _views.yaml) does
 	// not decode.
 	ConfigFileParse Kind = "config_file_parse"
+	// TenantFileDecode: conf.d content a request reads (a tenant's file, the
+	// file that declares it) does not decode into what the request needs —
+	// the content's fault, not the server's, so its text is not withheld.
+	TenantFileDecode Kind = "tenant_file_decode"
+	// GroupIDUnavailable: a new group's id cannot be had (PUT /groups/{id}).
+	GroupIDUnavailable Kind = "group_id_unavailable"
+	// GroupLastMember: removing the member would leave the group empty.
+	GroupLastMember Kind = "group_last_member"
 
 	// ForgeForbidden: the forge refuses tenant-api's own token the scope to
 	// open a PR/MR.

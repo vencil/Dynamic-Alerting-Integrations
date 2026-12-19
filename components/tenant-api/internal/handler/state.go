@@ -7,8 +7,93 @@ import (
 	"net/http"
 
 	"github.com/vencil/tenant-api/internal/errkind"
+	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/views"
+	"gopkg.in/yaml.v3"
 )
+
+// mutateGroups is mutateState on _groups.yaml, read as parseGroupsFile reads
+// it: change is handed the stored config and reports whether it changed it.
+// A changed config is written back (groups.MarshalConfig), an unchanged one
+// writes nothing; change's error aborts the write, as a transform's does.
+func (d *Deps) mutateGroups(ctx context.Context, author string, change func(*groups.GroupsConfig) (bool, error)) error {
+	return d.mutateState(ctx, statestore.KeyGroups, "groups", author,
+		configTransform(parseGroupsFile, groups.MarshalConfig, change))
+}
+
+// mutateViews is mutateGroups for _views.yaml (parseViewsFile,
+// views.MarshalConfig).
+func (d *Deps) mutateViews(ctx context.Context, author string, change func(*views.ViewsConfig) (bool, error)) error {
+	return d.mutateState(ctx, statestore.KeyViews, viewsEntity, author,
+		configTransform(parseViewsFile, views.MarshalConfig, change))
+}
+
+// configTransform is mutateState's transform for a record read as a config
+// (parse) and written back whole (marshal) when change reports a change;
+// nil, the "no change" answer, when it does not.
+func configTransform[T any](parse func([]byte) (T, error), marshal func(T) ([]byte, error), change func(T) (bool, error)) func([]byte) ([]byte, error) {
+	return func(current []byte) ([]byte, error) {
+		cfg, err := parse(current)
+		if err != nil {
+			return nil, err
+		}
+		changed, err := change(cfg)
+		if err != nil || !changed {
+			return nil, err
+		}
+		return marshal(cfg)
+	}
+}
+
+// parseStateRecord decodes a keyed state record (file, e.g. _groups.yaml)
+// as read inside the state store's read-modify-write, for a write that
+// rebuilds the whole record from what it read. A missing record (current ==
+// nil, the first-ever write) starts from empty(); an existing but
+// unparseable record is an ERROR, never an empty start — silently treating a
+// malformed record as "no entries" would let one bad edit wipe every entry on
+// the next unrelated write.
+//
+// "Unparseable" has to mean more than "yaml.Unmarshal returned an error".
+// yaml.v3 is not strict by default, so a document that is valid YAML but the
+// wrong SHAPE — a typo'd top-level key, someone's ConfigMap wrapper, another
+// file entirely — decodes cleanly into a zero config. That is
+// indistinguishable from "no entries" to the code above, and rebuilding the
+// record from it is precisely the one-bad-edit wipe this function exists to
+// refuse. So the top-level key has to be probed for PRESENCE, not read for
+// its value. An explicit `<key>:` with a null or empty value stays legal: the
+// shape is recognised and the record is genuinely declaring zero entries.
+// parse (groups.ParseConfig / views.ParseConfig) returns a config whose map
+// is never nil.
+func parseStateRecord[T any](current []byte, file, key string, parse func([]byte) (*T, error), empty func() *T) (*T, error) {
+	if len(current) == 0 {
+		return empty(), nil
+	}
+	if err := requireTopLevelKey(current, key); err != nil {
+		return nil, &configFileParseError{fmt.Errorf("read current %s: %w", file, err)}
+	}
+	parsed, err := parse(current)
+	if err != nil {
+		return nil, &configFileParseError{fmt.Errorf("read current %s: %w", file, err)}
+	}
+	return parsed, nil
+}
+
+// requireTopLevelKey fails unless data is a YAML mapping carrying key at its
+// top level (parseStateRecord: a write that rebuilds a whole record from what
+// it read needs the shape of what it read to be the shape it thinks it is).
+func requireTopLevelKey(data []byte, key string) error {
+	var doc map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	if _, present := doc[key]; !present {
+		return fmt.Errorf("no top-level %q key — refusing to rebuild the file from a document "+
+			"whose shape is not recognised (a wipe of every existing entry would look identical "+
+			"to a legitimate write)", key)
+	}
+	return nil
+}
 
 // mutateState writes one of tenant-api's own records (#2856). transform has
 // MutateConfigFile's shape and contract — it reads the current bytes (nil
@@ -92,24 +177,42 @@ func notApplied(err, transformErr error) bool {
 	return errors.Is(err, statestore.ErrConflict) || errors.Is(err, statestore.ErrTooLarge)
 }
 
-// reloadState re-reads the in-memory snapshot that serves key, when one does:
-// groups, views and the federation whitelist. A federation subset and the
-// AccountID registry are read from the store on every request and have none.
-// It returns the reload's error (nil for a key with no snapshot); the reload
-// metrics record it too (configwatcher.ReloadObserver). On failure the
-// snapshot keeps its last good content, as on a WatchLoop tick.
+// stateSnapshot is the reload handle of an in-memory snapshot served from the
+// state store. It holds method values rather than the manager behind an
+// interface, for the deadcode reason cmd/server's configManager gives.
+type stateSnapshot struct {
+	reload      func() error
+	reloadAsync func()
+}
+
+// stateSnapshotFor is the one table of which in-memory snapshot serves a
+// state-store record: groups, views and the federation whitelist. A
+// federation subset and the AccountID registry are read from the store on
+// every request and have none (ok = false), as does a record whose manager
+// this Deps was built without.
+func (d *Deps) stateSnapshotFor(key string) (stateSnapshot, bool) {
+	switch {
+	case key == statestore.KeyGroups && d.Groups != nil:
+		return stateSnapshot{d.Groups.Reload, d.Groups.ReloadAsync}, true
+	case key == statestore.KeyViews && d.Views != nil:
+		return stateSnapshot{d.Views.Reload, d.Views.ReloadAsync}, true
+	case key == statestore.KeyFederationPolicy && d.FederationPolicy != nil:
+		return stateSnapshot{d.FederationPolicy.Reload, d.FederationPolicy.ReloadAsync}, true
+	}
+	return stateSnapshot{}, false
+}
+
+// reloadState re-reads the in-memory snapshot that serves key, when one does
+// (stateSnapshotFor). It returns the reload's error (nil for a key with no
+// snapshot); the reload metrics record it too (configwatcher.ReloadObserver).
+// On failure the snapshot keeps its last good content, as on a WatchLoop tick.
 // It is safe to call from several goroutines at once, and beside a
 // background reload: Reload holds the watcher's mutex for the whole read, so
 // concurrent reloads run one after another and each reads the store as it is
 // when its turn comes.
 func (d *Deps) reloadState(key string) error {
-	switch {
-	case key == statestore.KeyGroups && d.Groups != nil:
-		return d.Groups.Reload()
-	case key == statestore.KeyViews && d.Views != nil:
-		return d.Views.Reload()
-	case key == statestore.KeyFederationPolicy && d.FederationPolicy != nil:
-		return d.FederationPolicy.Reload()
+	if snap, ok := d.stateSnapshotFor(key); ok {
+		return snap.reload()
 	}
 	return nil
 }
@@ -143,13 +246,8 @@ const msgStateReloadFailed = "the change was saved, but this server could not lo
 // (configwatcher.ReloadAsync: a call while a background reload of the same
 // record is still waiting to read is covered by it and dropped).
 func (d *Deps) reloadStateAsync(key string) {
-	switch {
-	case key == statestore.KeyGroups && d.Groups != nil:
-		d.Groups.ReloadAsync()
-	case key == statestore.KeyViews && d.Views != nil:
-		d.Views.ReloadAsync()
-	case key == statestore.KeyFederationPolicy && d.FederationPolicy != nil:
-		d.FederationPolicy.ReloadAsync()
+	if snap, ok := d.stateSnapshotFor(key); ok {
+		snap.reloadAsync()
 	}
 }
 

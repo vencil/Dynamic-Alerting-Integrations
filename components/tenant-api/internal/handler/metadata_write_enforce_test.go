@@ -128,9 +128,9 @@ func newMetaEnfFixtureWith(t *testing.T, files map[string]string) *metaEnfFixtur
 	for k, v := range files {
 		seeded[k] = v
 	}
-	configDir := setupConfigDir(t, seeded)
-	initGitRepo(t, configDir)
-	// initGitRepo leaves the repo on the init default branch; gitops.Writer's
+	configDir := testutil.ConfigDir(t, seeded)
+	testutil.InitGitRepo(t, configDir)
+	// testutil.InitGitRepo leaves the repo on the init default branch; gitops.Writer's
 	// base branch is "main" — normalize (same as the org-axis harness).
 	cmd := exec.Command("git", "-C", configDir, "branch", "-M", "main")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -168,8 +168,9 @@ func metaEnfIdentity(req *http.Request) *http.Request {
 // headers may add request headers (used by the ordering row); may be nil.
 func (f *metaEnfFixture) putTenant(t *testing.T, tenantID, bodyYAML string, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID,
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+tenantID, "id", tenantID,
 		bytes.NewBufferString(bodyYAML))
+
 	req = metaEnfIdentity(req)
 	for k, v := range headers {
 		req.Header.Set(k, v)

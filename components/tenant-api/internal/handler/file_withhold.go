@@ -172,25 +172,12 @@ func confdFileShown(r *http.Request, d *Deps, rel, own string) bool {
 // is API-shaped (#3064, confd.TenantFileManagement) and hashes to hash — so a
 // 409 CONFLICT may carry it as current_source_hash, and /effective may show it
 // as source_hash: GET /tenants/{id} shows that hash. Resolved as the write that hashed it resolves it
-// (Writer.PreviewCurrent; confd.ResolveTenantFile under d.ConfigDir without a
-// Writer). A file that cannot be read, or does not exist, is not (fail
-// closed).
+// (Writer.PreviewCurrent). A file that cannot be read, or does not exist, is
+// not (fail closed).
 func tenantFileAPIManaged(d *Deps, tenantID, hash string) bool {
-	var data []byte
-	if d.Writer == nil {
-		path, err := confd.ResolveTenantFile(d.ConfigDir, tenantID)
-		if err != nil {
-			return false
-		}
-		if data, err = confd.ReadRegularFile(path); err != nil {
-			return false
-		}
-	} else {
-		var exists bool
-		var err error
-		if data, exists, err = d.Writer.PreviewCurrent(tenantID); err != nil || !exists {
-			return false
-		}
+	data, exists, err := d.Writer.PreviewCurrent(tenantID)
+	if err != nil || !exists {
+		return false
 	}
 	return cfg.ComputeSourceHash(data) == hash && confd.TenantFileManagement(data, tenantID) == ""
 }

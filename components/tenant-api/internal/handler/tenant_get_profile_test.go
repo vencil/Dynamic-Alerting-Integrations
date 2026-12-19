@@ -9,6 +9,8 @@ package handler
 import (
 	"strings"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestGetTenantExpandsTheElectedProfile(t *testing.T) {
@@ -36,7 +38,8 @@ func TestGetTenantExpandsTheElectedProfile(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			detail := getTenantDetail(t, &Deps{ConfigDir: setupConfigDir(t, tc.files)}, "tx")
+			confDir := testutil.ConfigDir(t, tc.files)
+			detail := getTenantDetail(t, &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir)}, "tx")
 			for key, want := range tc.want {
 				c, m, _ := strings.Cut(key, "_")
 				if got, ok := resolvedValue(detail, c, m, "warning"); !ok || got != want {
@@ -52,14 +55,14 @@ func TestGetTenantExpandsTheElectedProfile(t *testing.T) {
 
 func TestGetTenantProfileProblemIsANoticeNotAWarning(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
-		// A value problem: an unread key is the shared key verdict's, which
-		// GET does not ask for (ADR-038 decision 11).
+
 		"_profiles.yaml": "profiles:\n  strict:\n    mysql_connections:\n      default: \"5\"\n      expires: bad-profile\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _profile: strict\n",
 	})
-	detail := getTenantDetail(t, &Deps{ConfigDir: configDir}, "tx")
+
+	detail := getTenantDetail(t, newTestDeps(configDir), "tx")
 	if len(detail.Warnings) != 0 {
 		t.Errorf("validation_warnings = %q: a profile problem is not what a write of tx.yaml is rejected on", detail.Warnings)
 	}

@@ -12,9 +12,6 @@ package handler
 
 import (
 	"encoding/json"
-	"github.com/vencil/tenant-api/internal/async"
-	"github.com/vencil/tenant-api/internal/errcode"
-	"github.com/vencil/tenant-api/internal/rbac"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,6 +21,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/async"
+	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/rbac"
 
 	"github.com/vencil/tenant-api/internal/testutil"
 )

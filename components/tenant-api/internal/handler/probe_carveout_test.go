@@ -23,7 +23,8 @@ import (
 func TestProbeCarveOut_UnauthenticatedNeverAuthRejected(t *testing.T) {
 	t.Parallel()
 
-	deps := &Deps{ConfigDir: t.TempDir()} // no human socket → Ready does the plain stat path
+	confDir := t.TempDir()
+	deps := &Deps{ConfigDir: confDir, Writer: newTestWriter(confDir)} // no human socket → Ready does the plain stat path
 
 	cases := []struct {
 		name string

@@ -29,7 +29,7 @@ import (
 	"github.com/vencil/tenant-api/internal/testutil"
 )
 
-// newRequestWithChiParams is newRequestWithChiParam with several path
+// newRequestWithChiParams is testutil.ChiRequest with several path
 // parameters ({id} and {tenant} of the member routes).
 func newRequestWithChiParams(method, path string, params map[string]string) *http.Request {
 	req := httptest.NewRequest(method, path, nil)
@@ -88,7 +88,7 @@ type members4839Fixture struct {
 
 func newMembers4839Fixture(t *testing.T) members4839Fixture {
 	t.Helper()
-	dir := setupConfigDir(t, nil)
+	dir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, dir, members4839Groups)
 	mgr := groups.NewManager(testutil.DirStore(dir))
 	rb := newRBACManager(t, members4839RBAC)
@@ -116,12 +116,12 @@ func (f members4839Fixture) member(t *testing.T, method, group, tenant string) *
 
 func (f members4839Fixture) putGroup(t *testing.T, group, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	return f.serve(PutGroup(f.deps), newRequestWithChiParam(http.MethodPut, "/api/v1/groups/"+group, "id", group, bytes.NewBufferString(body)))
+	return f.serve(PutGroup(f.deps), testutil.ChiRequest(http.MethodPut, "/api/v1/groups/"+group, "id", group, bytes.NewBufferString(body)))
 }
 
 func (f members4839Fixture) get(t *testing.T, group string) *httptest.ResponseRecorder {
 	t.Helper()
-	return f.serve(GetGroup(f.deps), newRequestWithChiParam(http.MethodGet, "/api/v1/groups/"+group, "id", group, nil))
+	return f.serve(GetGroup(f.deps), testutil.ChiRequest(http.MethodGet, "/api/v1/groups/"+group, "id", group, nil))
 }
 
 // stored is the group as the state record holds it now.
@@ -222,7 +222,7 @@ func TestPutGroupMember(t *testing.T) {
 
 	t.Run("a group already holding the most members it may is 400", func(t *testing.T) {
 		t.Parallel()
-		dir := setupConfigDir(t, nil)
+		dir := testutil.ConfigDir(t, nil)
 		var b strings.Builder
 		b.WriteString("groups:\n  g-full:\n    label: Full\n    members:\n")
 		fmt.Fprintf(&b, "      - %s\n", mineA)

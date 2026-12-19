@@ -29,7 +29,7 @@ const logVisAdminRBAC = `groups:
 func logVisDeps(t *testing.T, rbacYAML string) (*handler.Deps, string) {
 	t.Helper()
 	dir := t.TempDir()
-	return &handler.Deps{ConfigDir: dir, State: newDirState(t, dir), RBAC: newRBACManager(t, rbacYAML)}, dir
+	return &handler.Deps{ConfigDir: dir, Writer: newTestWriter(dir), State: newDirState(t, dir), RBAC: newRBACManager(t, rbacYAML)}, dir
 }
 
 func decodeLogVis(t *testing.T, body []byte) LogVisibilityResponse {

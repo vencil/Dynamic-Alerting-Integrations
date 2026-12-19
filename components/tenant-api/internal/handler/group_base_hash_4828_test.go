@@ -31,9 +31,9 @@ type groupHashFixture struct {
 
 func newGroupHashFixture(t *testing.T) groupHashFixture {
 	t.Helper()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, testGroupsYAML)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	return groupHashFixture{mgr: mgr, deps: &Deps{State: mustDirState(configDir), Groups: mgr, Writer: newTestWriter(configDir), RBAC: permissiveRBACManager(t)}}
 }
@@ -41,7 +41,7 @@ func newGroupHashFixture(t *testing.T) groupHashFixture {
 // getGroupHash is the source_hash GET /groups/{id} shows.
 func (f groupHashFixture) getGroupHash(t *testing.T, id string) string {
 	t.Helper()
-	req := setRequestIdentity(newRequestWithChiParam("GET", "/api/v1/groups/"+id, "id", id, nil), "test@example.com")
+	req := setRequestIdentity(testutil.ChiRequest("GET", "/api/v1/groups/"+id, "id", id, nil), "test@example.com")
 	w := executeWithRBAC(t, GetGroup(f.deps), req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("GET %s: status %d body %s", id, w.Code, w.Body.String())
@@ -63,7 +63,7 @@ func (f groupHashFixture) write(t *testing.T, method, id, body string, hashes ..
 	if body != "" {
 		buf = bytes.NewBufferString(body)
 	}
-	req := setRequestIdentity(newRequestWithChiParam(method, "/api/v1/groups/"+id, "id", id, buf), "test@example.com")
+	req := setRequestIdentity(testutil.ChiRequest(method, "/api/v1/groups/"+id, "id", id, buf), "test@example.com")
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -347,13 +347,13 @@ func TestGetGroup_SourceHashShownWhenMembersHidden(t *testing.T) {
       - ` + orgReadTenantIn + `
       - ` + orgReadTenantOut + `
 `
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, groupsYAML)
 	groupMgr := groups.NewManager(testutil.DirStore(configDir))
 	mgr, torg, _ := newOrgReadManager(t, orgReadRBACYAML)
 	d := &Deps{State: mustDirState(configDir), Groups: groupMgr, RBAC: mgr, TenantOrg: torg}
 
-	req := orgReadIdentity(newRequestWithChiParam("GET", "/api/v1/groups/mixed-org", "id", "mixed-org", nil), orgReadMemberOrg)
+	req := orgReadIdentity(testutil.ChiRequest("GET", "/api/v1/groups/mixed-org", "id", "mixed-org", nil), orgReadMemberOrg)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(GetGroup(d), mgr, rbac.PermRead, nil).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {

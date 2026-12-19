@@ -139,7 +139,7 @@ func TestPutGroup_ForbiddenMember_Returns403(t *testing.T) {
 	t.Parallel()
 	// Caller has admin on db-a but NOT db-b. Group request includes
 	// both members → 403, with both… er, one (db-b) listed as forbidden.
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -151,8 +151,9 @@ func TestPutGroup_ForbiddenMember_Returns403(t *testing.T) {
 	rbacMgr := newRBACManager(t, rbacYAML)
 
 	body := `{"label":"Mixed","members":["db-a","db-b"]}`
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/mixed", "id", "mixed",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/mixed", "id", "mixed",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	w := servePopulatingRBAC(t, PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}).ServeHTTP, req,
 		"alice@example.com", []string{"dba-team-a"})
@@ -178,15 +179,16 @@ func TestPutGroup_AllMembersForbidden_ListsAllInError(t *testing.T) {
 	// Caller has zero permission. Group with 3 members → all 3 in
 	// the error message so operator can fix in one round-trip
 	// (ergonomics: discover-all-failures-up-front).
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
 	rbacMgr := newRBACManager(t, `groups: []`+"\n")
 
 	body := `{"label":"All Forbidden","members":["db-a","db-b","db-c"]}`
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/forbidden", "id", "forbidden",
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/forbidden", "id", "forbidden",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("Content-Type", "application/json")
 	w := servePopulatingRBAC(t, PutGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}).ServeHTTP, req,
 		"alice@example.com", []string{"unprivileged"})
@@ -212,13 +214,13 @@ func TestDeleteGroup_ForbiddenMember_Returns403(t *testing.T) {
 	// Pre-existing group with members caller can't write → DELETE
 	// fails 403. Without this check, a malicious operator could
 	// destroy a group whose members they don't own (DoS).
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, configDir, `groups:
   cross-team:
     label: "Cross team"
     members: ["db-a", "db-b"]
 `)
-	initGitRepo(t, configDir)
+	testutil.InitGitRepo(t, configDir)
 	mgr := groups.NewManager(testutil.DirStore(configDir))
 	writer := newTestWriter(configDir)
 
@@ -229,7 +231,7 @@ func TestDeleteGroup_ForbiddenMember_Returns403(t *testing.T) {
     permissions: [admin]
 `)
 
-	req := newRequestWithChiParam("DELETE", "/api/v1/groups/cross-team", "id", "cross-team", nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/groups/cross-team", "id", "cross-team", nil)
 	w := servePopulatingRBAC(t, DeleteGroup(&Deps{State: mustDirState(configDir), Groups: mgr, Writer: writer, RBAC: rbacMgr}).ServeHTTP, req,
 		"alice@example.com", []string{"dba-team-a"})
 
@@ -267,7 +269,7 @@ func TestGetTask_FiltersResultsByTenantAccess(t *testing.T) {
 	pollUntilTerminal(t, taskMgr, task.ID, time.Second)
 	taskID := task.ID
 
-	req := newRequestWithChiParam("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
 	w := servePopulatingRBAC(t, GetTask(&Deps{Tasks: taskMgr, RBAC: rbacMgr}), req,
 		"alice@example.com", []string{"viewers"})
 
@@ -310,7 +312,7 @@ func TestGetTask_NoAccessibleResults_SubmitterGetsEmptyResults(t *testing.T) {
 	pollUntilTerminal(t, taskMgr, task.ID, time.Second)
 	taskID := task.ID
 
-	req := newRequestWithChiParam("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
 	w := servePopulatingRBAC(t, GetTask(&Deps{Tasks: taskMgr, RBAC: rbacMgr}), req,
 		"alice@example.com", []string{"viewers"})
 
