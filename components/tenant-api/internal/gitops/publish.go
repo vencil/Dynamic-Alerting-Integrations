@@ -190,6 +190,20 @@ func (w *Writer) syncServingPaths(commit string, rels []string) error {
 // gitSymlinkMode is the tree-entry mode git records a symlink with.
 const gitSymlinkMode = "120000"
 
+// lsTreeEntry is the mode and object id of the one entry `ls-tree -z`
+// printed (`<mode> SP <type> SP <oid> TAB <path> NUL`).
+func lsTreeEntry(listed []byte) (mode, oid string, ok bool) {
+	meta, _, found := strings.Cut(string(listed), "\t")
+	if !found {
+		return "", "", false
+	}
+	fields := strings.Fields(meta)
+	if len(fields) != 3 || fields[1] != "blob" {
+		return "", "", false
+	}
+	return fields[0], fields[2], true
+}
+
 // writeServingFiles writes each path's content at commit into the serving
 // worktree (writeFileAtomic, its directory created when missing — a split's
 // first shard, #4570; a symlink entry as a symlink, writeSymlinkAtomic) and
@@ -225,8 +239,16 @@ func (w *Writer) writeServingFiles(commit string, rels []string) ([]string, erro
 			}
 			continue
 		}
-		mode, _, _ := strings.Cut(string(listed), " ")
-		content, err := w.git(readAt(w.gitDir), "show", commit+":"+filepath.ToSlash(rel))
+		// The entry's type and its content come from the one ls-tree line
+		// (`<mode> <type> <oid>\t<path>`): reading the blob by its object id,
+		// not by commit:path again, keeps them from two different trees when
+		// the ref commit names moves in between (an operator's git on the
+		// same volume).
+		mode, oid, ok := lsTreeEntry(listed)
+		if !ok {
+			return nil, fmt.Errorf("look up %s in %s: unexpected ls-tree output %q", filepath.ToSlash(rel), commit, listed)
+		}
+		content, err := w.git(readAt(w.gitDir), "cat-file", "blob", oid)
 		if err == nil {
 			err = os.MkdirAll(filepath.Dir(serving[i]), 0o755)
 		}

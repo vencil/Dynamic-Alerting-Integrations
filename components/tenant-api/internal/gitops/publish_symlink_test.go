@@ -116,3 +116,26 @@ func TestPruneAtomicTemps_RemovesLeftoverSymlinkTemps(t *testing.T) {
 		t.Errorf("the symlink's target was touched: %q, %v", b, err)
 	}
 }
+
+// lsTreeEntry reads mode and object id off the one line ls-tree -z prints;
+// anything but a blob entry (a submodule's commit, a tree) is not one it
+// can write.
+func TestLsTreeEntry(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		in        string
+		mode, oid string
+		ok        bool
+	}{
+		{"120000 blob 0123abcd\tconf.d/tn-a.yaml\x00", "120000", "0123abcd", true},
+		{"100644 blob 89ef\tconf.d/a b.yaml\x00", "100644", "89ef", true},
+		{"160000 commit 0123abcd\tsub\x00", "", "", false},
+		{"040000 tree 0123abcd\tdir\x00", "", "", false},
+		{"garbage", "", "", false},
+	} {
+		mode, oid, ok := lsTreeEntry([]byte(tc.in))
+		if mode != tc.mode || oid != tc.oid || ok != tc.ok {
+			t.Errorf("lsTreeEntry(%q) = (%q, %q, %v), want (%q, %q, %v)", tc.in, mode, oid, ok, tc.mode, tc.oid, tc.ok)
+		}
+	}
+}
