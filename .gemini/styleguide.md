@@ -15,11 +15,11 @@
 - **工具鏈只有一個版本，釘在 repo 裡**（Go 看各模組的 `go.mod`、Python 看 `.python-version`、Node 套件看 lockfile），一律是近期版本。不要建議相容舊版語言或套件（例如 Python 3.7、Go 1.22 以前的迴圈變數語意、舊版 API 的型別簽章）。不確定某個 API 在釘住的版本是否存在時，不要留。
 - **防禦性檢查要有走得到的路徑**：建議補 nil／null／空值檢查、型別防呆或錯誤處理之前，先指出一條真的會送進那個值的呼叫路徑。輸入受 API 契約、schema 或同一函式上游檢查約束時，不要留。
 - **看不到的檔案不等於不存在**：你不會收到 `.github/workflows/` 等部分路徑的內容；不要因此推斷檔案漏交、或某個檢查沒有跑。
-- **引用規則要標對出處**：只引用本檔寫明的規則，並以本檔為出處；不要把其他文件的條文或過去留言裡的說法當成本檔規則。
+- **引用規則要標對出處**：只引用本檔寫明的規則，並以本檔為出處；本檔條文後面附的文件（例如 tenant-agnostic 一條的 `dev-rules.md` §2）只是劃定範圍的依據，不是可另外引用的規則來源。不要把其他文件的條文或過去留言裡的說法當成本檔規則。
 
 ## 文件（`docs/**/*.md`、`components/*/README.md`、`helm/*/README.md`）
 
-<!-- 與 .coderabbit.yaml 的 path_instructions（&docs_claims）是同一段指示；改一邊要同步另一邊。 -->
+<!-- 與 .coderabbit.yaml 的 path_instructions（&docs_claims）是同一段指示；兩份的一致由 tests/dx/test_review_bot_instructions.py 守。 -->
 
 這是給人讀的文件。請優先查「句子說的事是否為真」，文字風格其次：
 
@@ -32,7 +32,7 @@
 ## 程式與設定
 
 - **Tenant-agnostic**：產品程式碼（Go、Python 工具、Helm chart）、PromQL、Rule Pack YAML 不得寫死特定 tenant id（例如 `db-a`），看到就標出來。測試資料（`*_test.go`、`test_*.py`、`tests/`、`testdata/`、`fixtures/`、`examples/`、promtool 測試輸入）不在此列，不要標。範圍以 `docs/internal/dev-rules.md` §2 與 `scripts/tools/lint/check_hardcode_tenant.py` 的排除規則為準。
-- **生成物不手改**：`.claude/skills/`、`.claude/agents/` 由 `.agents/` 生成；`AGENTS.md` 只有 `BEGIN/END GENERATED SKILL INDEX` 之間是生成的。改生成物的 diff 要指出應改的 SSOT。
+- **生成物不手改**：`.claude/skills/`、`.claude/agents/`、`.cursor/skills/vibe-paths-*`、`.github/instructions/vibe-paths-*` 由 `.agents/` 生成；`AGENTS.md` 只有 `BEGIN/END GENERATED SKILL INDEX` 之間是生成的。改生成物的 diff 要指出應改的 SSOT。
 - **changelog**：未發布的變更寫在 `changelog.d/` 片段檔；直接在 `CHANGELOG.md` 的 `[Unreleased]` 新增條目是錯的。
 - **工具輸出的字串**：`scripts/tools/**` 印給 operator 的字串沿用英文，不要建議翻成中文。
 - **退出碼被管線遮蔽**：shell 裡 `cmd | head; echo $?` 讀到的是 `head` 的 rc；要 rc 的地方接了管線就指出來。
