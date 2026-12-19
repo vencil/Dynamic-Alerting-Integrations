@@ -40,7 +40,7 @@ lang: zh
 
 | Fixture | API | 做什麼 | 不做什麼 |
 |---------|-----|--------|----------|
-| `portal-test.ts` | `test`／`expect`，以及 `@playwright/test` 的其餘一切（原樣轉出） | 每個頁面都套上 `components/da-portal/nginx.conf` 出貨的 CSP（只加在文件回應）；有 `securitypolicyviolation` 或 CSP 的 console 錯誤，測試結束時就失敗（[#4961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4961)） | 不涵蓋 spec 自己 `browser.newContext()` 開的 context（要用就呼叫 `guardContext()`）；不送 CSP 以外的安全標頭 |
+| `portal-test.ts` | `test`／`expect`，以及 `@playwright/test` 的其餘一切（原樣轉出） | 每個頁面都套上 `components/da-portal/security-headers.conf` 出貨的 CSP（只加在文件回應）；有 `securitypolicyviolation` 或 CSP 的 console 錯誤，測試結束時就失敗（[#4961](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4961)） | 不涵蓋 spec 自己 `browser.newContext()` 開的 context（要用就呼叫 `guardContext()`）；不送 CSP 以外的安全標頭 |
 | `portal-tool-smoke.ts` | `loadPortalTool(page, key)` | navigate 到 `../assets/jsx-loader.html?component=<key>`，等 `document.title` mount + `networkidle` | 不 mock API；不點任何按鈕；不等特定 testid |
 | | `runToolSmokeChecks(page, opts)` | title regex match + 無 "Failed to load" + axe WCAG 2.1 AA（**0 critical violations** 預設嚴格 gate） | 不測互動；不測 form submission |
 | | `assertNoAbsoluteRootHrefs(page)` | 找出 `href="/foo"` 樣式的絕對根路徑（TRK-104 風險） | 不檢查 fragment / external link |

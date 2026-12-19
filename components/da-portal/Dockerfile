@@ -79,6 +79,11 @@ RUN rm -rf /usr/share/nginx/html/*
 # Static server block only (ADR-027 §5): the stock main config is used as is.
 # The tenant-api chart runs this image with its own full config (`nginx -c`).
 COPY --chown=nginx:nginx components/da-portal/nginx.conf /etc/nginx/conf.d/default.conf
+# The security headers default.conf includes (#4984). Outside conf.d: the
+# da-portal chart mounts its own conf.d over default.conf, and this file must
+# stay where a config can include it. Path pinned by tests/shared/_nginx_conf.py
+# (IMAGE_INCLUDES).
+COPY --chown=nginx:nginx components/da-portal/security-headers.conf /etc/nginx/da-portal/security-headers.conf
 
 # ── Interactive Tools Hub ─────────────────────────────────────
 COPY --chown=nginx:nginx docs/interactive/ /usr/share/nginx/html/interactive/

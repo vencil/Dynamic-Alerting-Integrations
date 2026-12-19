@@ -3,7 +3,7 @@
  *
  * The loader writes the flow's navigation bar with innerHTML and wires both
  * buttons with addEventListener; until #4984 they carried onclick="…", which
- * the CSP blocks once script-src has no 'unsafe-inline'. A static check of
+ * the CSP blocks: its script-src has no 'unsafe-inline'. A static check of
  * the pages cannot see markup a script builds at run time
  * (tests/shared/test_portal_no_inline_script.py says so), so the two paths
  * are walked here, under the shipped CSP like every spec.
