@@ -704,6 +704,17 @@ version-check: $(DA_READ_PREREQ) ## 檢查版號一致性 + 計數一致性 (CI 
 sync-counts: $(DA_READ_PREREQ) ## 把 README／AGENTS.md 等處的計數寫回與來源一致（只檢查用 make version-check；需要 da-read：DA_READ_BINARY，未設就建 .build/da-read）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/bump_docs.py --sync-counts
 
+# #5011：requirements/ci-constraints.txt 是 requirements/ci.in 經 uv 編出的鎖檔，
+# 不手改。編譯指令、Python 版本與平台的取法都在 scripts/ops/ci_lock.sh（pre-commit
+# hook 也呼叫它），這裡只是入口。
+.PHONY: ci-lock
+ci-lock: ## 由 requirements/ci.in 重編 requirements/ci-constraints.txt（uv；升遞移依賴：UPGRADE=<套件>）
+	@bash scripts/ops/ci_lock.sh $(if $(UPGRADE),--upgrade-package $(UPGRADE))
+
+.PHONY: ci-lock-check
+ci-lock-check: ## 檢查 requirements/ci-constraints.txt 正是 ci.in 的編譯結果（需連 PyPI；make 對兩種失敗都回 2，要分辨看訊息或直接跑 bash scripts/ops/ci_lock.sh --check：rc 1＝不一致，rc 2＝沒比成）
+	@bash scripts/ops/ci_lock.sh --check
+
 .PHONY: pre-tag
 pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published chart-image-flags wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
 	@echo ""
