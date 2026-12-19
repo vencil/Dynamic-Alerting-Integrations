@@ -142,12 +142,13 @@ window.addEventListener('pageshow', function(e) {
     flowPromise
       .then(function(data) {
         // Own keys only: ?flow=__proto__ (or constructor, toString…) must not
-        // resolve to an inherited object, whose `steps` the next line writes.
-        var flow = Object.prototype.hasOwnProperty.call(data.flows, flowName) ? data.flows[flowName] : null;
-        if (!flow) { showError('Unknown flow: ' + flowName + '. Available: ' + Object.keys(data.flows).join(', ')); return; }
+        // resolve to an inherited object.
+        var found = Object.prototype.hasOwnProperty.call(data.flows, flowName) ? data.flows[flowName] : null;
+        if (!found) { showError('Unknown flow: ' + flowName + '. Available: ' + Object.keys(data.flows).join(', ')); return; }
 
-        // Apply conditional step filtering
-        flow.steps = filterSteps(flow.steps);
+        // A copy with the conditionally filtered steps: nothing is written to
+        // the object the URL picked.
+        var flow = Object.assign({}, found, { steps: filterSteps(found.steps) });
 
         if (flowStep < 0) flowStep = 0;
         if (flowStep >= flow.steps.length) flowStep = flow.steps.length - 1;
