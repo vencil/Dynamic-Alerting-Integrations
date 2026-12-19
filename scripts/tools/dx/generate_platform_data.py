@@ -203,7 +203,7 @@ def gather_rule_counts() -> dict:
         rec, alert = _count(rf.groups)
         packs[name] = {"recording": rec, "alert": alert}
 
-    # k8s ConfigMaps (may have additional rules, e.g. platform)
+    # k8s ConfigMaps: the generated copies of the packs counted above
     cm_files = _lib_consumer_read.CONFIGMAP_RULES.files_in(K8S_RULES_DIR)
     per_cm: dict = {str(f): [0, 0] for f in cm_files}
     for rf in _lib_consumer_read.require_read(
@@ -214,12 +214,14 @@ def gather_rule_counts() -> dict:
             per_cm[rf.manifest][1] += a
     for f in cm_files:
         name = _lib_consumer_read.CONFIGMAP_RULES.member(f)
-        rec, alert = per_cm[str(f)]
+        # A ConfigMap is a copy of a pack, never a pack of its own: one with
+        # no rule-packs/ source is refused by `generate_rulepack_configmaps.py
+        # --check`, not counted here.
         if name not in packs:
-            packs[name] = {"recording": rec, "alert": alert}
-        else:
-            packs[name]["recording"] = max(packs[name]["recording"], rec)
-            packs[name]["alert"] = max(packs[name]["alert"], alert)
+            continue
+        rec, alert = per_cm[str(f)]
+        packs[name]["recording"] = max(packs[name]["recording"], rec)
+        packs[name]["alert"] = max(packs[name]["alert"], alert)
 
     return packs
 
@@ -294,28 +296,15 @@ PACK_LABELS = {
     "platform": "Platform",
 }
 
-# Key metrics covered (for matrix display)
-METRICS_COVERAGE = {
-    # mariadb: "cpu" + "threads_running" coexist during the #1231 2-release
-    # alias window (the exporter dual-emits user_threshold{metric="cpu"} next
-    # to {metric="threads_running"}); drop "cpu" when the window closes.
-    "mariadb": ["connections", "cpu", "threads_running", "memory", "slow_queries", "replication_lag", "query_errors"],
-    "postgresql": ["connections", "cache_hit", "query_time", "disk_usage", "replication_lag"],
-    "redis": ["memory", "evictions", "connected_clients", "keyspace_hits"],
-    "mongodb": ["connections", "memory", "page_faults", "replication"],
-    "elasticsearch": ["heap", "unassigned_shards", "cluster_health", "indexing_rate"],
-    "oracle": ["sessions", "tablespace", "wait_events", "redo_log"],
-    "db2": ["connections", "bufferpool", "tablespace", "lock_waits"],
-    "clickhouse": ["queries", "merges", "replicated_lag"],
-    "kafka": ["consumer_lag", "broker_active", "controller", "isr_shrink", "under_replicated"],
-    "rabbitmq": ["queue_depth", "consumers", "memory", "disk_free", "connections"],
-    "jvm": ["gc_time", "heap_usage", "thread_pool", "class_loading"],
-    "nginx": ["active_connections", "request_rate", "connection_backlog"],
-    "kubernetes": ["pod_restart", "cpu_limit", "memory_limit", "pvc_usage"],
-    "liveness": ["expected_exporter", "exporter_up"],
-    "operational": ["exporter_health", "config_reload"],
-    "platform": ["threshold_metric_count", "recording_rule_health", "scrape_success"],
-}
+def covered_keys(pack_id: str, registry_keys: dict) -> list:
+    """The "Metrics Covered" of a pack (portal matrix): its threshold keys in
+    registry order, less each critical tier (a key the registry derives a
+    ``critical_of`` for only re-arms its base key). A pack without thresholds
+    (liveness, operational, platform) covers none a tenant sets. ⛔ Read from
+    the registry, never a hand list: a hand list goes stale unseen."""
+    return [k for k, e in registry_keys.items()
+            if e.get("pack") == pack_id and "critical_of" not in e]
+
 
 # Dependency suggestions (for rule-pack-selector)
 DEPENDENCIES = {
@@ -800,6 +789,9 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
     """Build the complete platform-data.json structure."""
     rule_counts = gather_rule_counts()
     scaffold_packs = load_scaffold_rule_packs()
+    sys.path.insert(0, str(SCAFFOLD_PATH.parent))
+    from _registry_lib import committed_registry_doc  # noqa: E402
+    registry_keys = committed_registry_doc()["keys"]
 
     rule_packs = {}
     for key in PACK_ORDER:
@@ -815,7 +807,7 @@ def build_platform_data(at: str | None = None, release_charts: bool = False) -> 
             "alertRules": counts["alert"],
             "required": key in REQUIRED_PACKS,
             "defaultOn": key in DEFAULT_ON_PACKS,
-            "metrics": METRICS_COVERAGE.get(key, []),
+            "metrics": covered_keys(key, registry_keys),
         }
 
         # Enrich from scaffold_tenant.py if available

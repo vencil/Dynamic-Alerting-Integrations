@@ -271,7 +271,7 @@ def gather_stats() -> dict:
         rec, alert = _count(rf.groups)
         packs[packs_src.member(f)] = {"recording": rec, "alert": alert}
 
-    # k8s ConfigMaps (may have additional alert rules)
+    # k8s ConfigMaps: the generated copies of the packs counted above
     cms_src = _lib_consumer_read.CONFIGMAP_RULES
     cm_files = [f for f in cms_src.files_in(K8S_RULES_DIR)
                 if cms_src.member(f) not in _EXCLUDE]
@@ -284,13 +284,14 @@ def gather_stats() -> dict:
             per_cm[rf.manifest][1] += a
     for f in cm_files:
         name = cms_src.member(f)
-        rec, alert = per_cm[str(f)]
+        # A ConfigMap is a copy of a pack, never a pack of its own: one with
+        # no rule-packs/ source is refused by `generate_rulepack_configmaps.py
+        # --check`, not counted here.
         if name not in packs:
-            packs[name] = {"recording": rec, "alert": alert}
-        else:
-            # Take max of both sources per pack
-            packs[name]["recording"] = max(packs[name]["recording"], rec)
-            packs[name]["alert"] = max(packs[name]["alert"], alert)
+            continue
+        rec, alert = per_cm[str(f)]
+        packs[name]["recording"] = max(packs[name]["recording"], rec)
+        packs[name]["alert"] = max(packs[name]["alert"], alert)
 
     total_rec = sum(p["recording"] for p in packs.values())
     total_alert = sum(p["alert"] for p in packs.values())

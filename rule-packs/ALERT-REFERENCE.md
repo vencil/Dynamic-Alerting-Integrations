@@ -25,7 +25,7 @@ lang: zh
 |---|---|---|---|---|---|
 | ClickHouseHighQueryRate | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 查詢率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_queries:rate5m |
 | ClickHouseHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線已超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:clickhouse_active_connections:max |
-| ClickHouseHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線數達嚴重水位  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:clickhouse_active_connections:max |
+| ClickHouseHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:clickhouse_active_connections:max |
 | ClickHouseHighPartCount | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse partition merge 壓力  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_max_part_count:max |
 | ClickHouseReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 複寫隊列過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replication_queue:max |
 | ClickHouseHighFailedQueryRate | warning | 靜音 | 查詢失敗率：{{ $value \| printf "%.1f" }} 次查詢/秒 | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
@@ -42,7 +42,7 @@ lang: zh
 | DB2DatabaseDown | critical | 照常觸發 | DB2 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
 | DB2QueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
 | DB2HighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:db2_connections_active:max |
-| DB2HighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線數達嚴重水位  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:db2_connections_active:max |
+| DB2HighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:db2_connections_active:max |
 | DB2LowBufferpoolHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 bufferpool 命中率偏低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_bufferpool_hit_ratio:min |
 | DB2HighLogUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 交易日誌使用率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_log_usage_percent:max |
 | DB2HighDeadlockRate | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 死鎖次數升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_deadlocks:increase5m |
@@ -163,7 +163,7 @@ lang: zh
 | MariaDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲超出閾值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_replication_lag:max |
 | MariaDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲達臨界  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_replication_lag:max |
 | MariaDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：連線數閾值超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mysql_connection_usage:percent |
-| MariaDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線數飽和  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mysql_connection_usage:percent |
+| MariaDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線數飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mysql_connection_usage:percent |
 | MariaDBHighThreadsRunning | warning | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和（threads_running，非主機 CPU%）超出  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_threads_running:avg1m |
 | MariaDBHighThreadsRunningCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和達臨界（threads_running，非主機 CPU%） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_threads_running:avg1m |
 | MariaDBSystemBottleneck | critical | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和與連線皆超出  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_connection_usage:percent |
@@ -184,7 +184,7 @@ lang: zh
 | MongoDBClusterDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 沒有任何 mongod 回報 up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
 | MongoDBNoPrimary | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica set 成員可連線但沒有 PRIMARY  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_state |
 | MongoDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線閾值超過  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
-| MongoDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線數達嚴重水位  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
+| MongoDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mongodb_connections_current:max |
 | MongoDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
 | MongoDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB secondary 嚴重落後 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
 | MongoDBHighOperations | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 作業率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_opcounters:rate5m |
@@ -201,7 +201,7 @@ lang: zh
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
 | NginxHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：Nginx 連線閾值已超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:nginx_connections_active:max |
-| NginxHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 Nginx 連線飽和  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:nginx_connections_active:max |
+| NginxHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 Nginx 連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:nginx_connections_active:max |
 | NginxRequestRateSpike | warning | 靜音 | [tier] {{ $labels.tenant }}：request 速率尖峰  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
 | NginxRequestRateSpikeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 request 速率  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
 | NginxConnectionBacklog | warning | 靜音 | [tier] {{ $labels.tenant }}：連線積壓正在累積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
@@ -249,9 +249,9 @@ lang: zh
 |---|---|---|---|---|---|
 | PostgreSQLDown | critical | 照常觸發 | pg_up=0，持續 15 秒，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | pg_up |
 | PostgreSQLHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:pg_connection_usage:ratio |
-| PostgreSQLHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線飽和  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:pg_connection_usage:ratio |
+| PostgreSQLHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:pg_connection_usage:ratio |
 | PostgreSQLHighReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲升高  | 檢查複寫狀態、網路連線；檢查複寫隊列堆積情況 | tenant:pg_replication_lag:max |
-| PostgreSQLHighReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲嚴重  | 檢查複寫狀態、網路連線；檢查複寫隊列堆積情況 | tenant:pg_replication_lag:max |
+| PostgreSQLHighReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲嚴重  | 立即檢查副本健康狀態；考慮手動追趕或重新同步 | tenant:pg_replication_lag:max |
 | PostgreSQLHighDeadlocks | warning | 靜音 | [tier] {{ $labels.tenant }}：偵測到死鎖  | 分析死鎖查詢日誌、調整應用邏輯減少衝突；考慮增加鎖定超時時間 | tenant:pg_deadlocks:increase5m |
 | PostgreSQLHighRollbackRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：回滾比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_rollback_ratio:rate5m |
 | PostgreSQLRecentRestart | info | 靜音 | PostgreSQL 運行時間僅 {{ $value \| printf "%.0f" }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_postmaster_start_time_seconds |
@@ -269,7 +269,7 @@ lang: zh
 | RabbitMQHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體使用率過高  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
 | RabbitMQHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體嚴重  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
 | RabbitMQHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
-| RabbitMQHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 連線數嚴重  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
+| RabbitMQHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 連線數嚴重  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:rabbitmq_connections:max |
 | RabbitMQLowConsumers | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 消費者數量過少  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_consumers:min |
 | RabbitMQHighUnackedMessages | warning | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
 | RabbitMQHighUnackedMessagesCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
@@ -289,7 +289,7 @@ lang: zh
 | RedisHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體閾值超過  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
 | RedisHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體達嚴重水位  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
 | RedisHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:redis_connected_clients:max |
-| RedisHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數達嚴重水位  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:redis_connected_clients:max |
+| RedisHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:redis_connected_clients:max |
 | RedisHighKeyEvictions | warning | 靜音 | [tier] {{ $labels.tenant }}: Key 驅逐率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_evicted_keys:rate5m |
 | RedisReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
 | RedisReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 副本嚴重落後  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |

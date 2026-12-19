@@ -14,7 +14,8 @@ the existing layout consumed by k8s/03-monitoring/deployment-prometheus.yaml
 
 `--check` regenerates in memory and SEMANTICALLY compares against the
 committed file (via check_rulepack_sync's serialization-agnostic
-normalization), so a stale / hand-edited configmap is a hard failure. This
+normalization), so a stale / hand-edited configmap is a hard failure, and so
+is a rules ConfigMap with no rule-packs/ source (an orphan). This
 is robust to YAML-emitter / whitespace differences — only logical drift
 fails (unlike a raw `git diff --exit-code`).
 
@@ -191,13 +192,24 @@ def main() -> int:
             wrote += 1
 
     if args.check:
+        # A rules ConfigMap with no rule-packs/ source would be deployed and
+        # read by nothing this generator owns: an orphan is drift.
+        if not args.pack:
+            cm_src = _lib_consumer_read.CONFIGMAP_RULES
+            for orphan in cm_src.names_in(out_dir):
+                if cm_src.member(orphan) not in cms:
+                    drift.append((cm_src.member(orphan),
+                                  [f"{orphan} has no source in "
+                                   f"{_lib_consumer_read.RULE_PACKS.directory}/; delete it"]))
         if drift:
             for name, findings in drift:
                 print(f"  ❌ {target_name(name)} drifted from source:")
                 for f in findings:
                     print(f"       {f}")
             print(f"\n❌ {len(drift)} configmap(s) out of sync with rule-packs/. "
-                  f"Run `make rulepack-configmaps` to regenerate.", file=sys.stderr)
+                  f"Run `make rulepack-configmaps` to regenerate; delete any "
+                  f"ConfigMap named as having no source (regenerating "
+                  f"never removes one).", file=sys.stderr)
             return EXIT_VIOLATION
         print(f"✅ All {len(packs)} rule-pack configmaps match source.")
         return EXIT_OK

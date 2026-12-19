@@ -216,10 +216,17 @@ def _tree(tmp_path, rule_packs, configmaps, with_k8s=True):
 
 def test_a_pack_without_a_configmap_still_counts(tmp_path):
     """舊版只數 configmap：有 rule-pack-*.yaml 卻還沒產 configmap 的 pack 會漏算。"""
-    rp = _tree(tmp_path, ["a", "b"], ["a", "platform"])
-    assert grpr.count_preloaded_packs(rp) == 3
+    rp = _tree(tmp_path, ["a", "b"], ["a"])
+    assert grpr.count_preloaded_packs(rp) == 2
     assert grpr.count_preloaded_packs(rp) == vdv.count_rule_packs(
         rp, tmp_path / "k8s" / "03-monitoring")["pack_count"]
+
+
+def test_a_configmap_without_a_pack_is_not_counted(tmp_path):
+    """A ConfigMap is a copy of a pack (#4989): an orphan is refused by
+    generate_rulepack_configmaps --check, never counted as a pack."""
+    rp = _tree(tmp_path, ["a"], ["a", "platform"])
+    assert grpr.count_preloaded_packs(rp) == 1
 
 
 def test_no_k8s_tree_is_an_error_not_an_approximation(tmp_path):

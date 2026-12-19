@@ -783,6 +783,29 @@ class TestJudgeStep3RulePacksLoaded:
         assert c["detail"] == "1 rule groups, 1 rules, 1 evaluation error(s)"
         assert "E" * 41 not in c["detail"]
 
+    def test_group_set_is_the_shipped_packs_groups(self):
+        """The exact-match set is the group names of the shipped packs: a
+        pack that adds or renames a group turns this red."""
+        import _lib_consumer_read as cr
+        shipped = {g["name"]
+                   for pack in cr.RULE_PACKS.files_under(Path(__file__).resolve().parents[2])
+                   for doc in cr.any_yaml_documents(str(pack)) if isinstance(doc, dict)
+                   for g in doc.get("groups", [])}
+        assert bc.DA_RULE_GROUPS == shipped
+
+    def test_unprefixed_platform_group_counted_customer_group_not(self):
+        """A pack group with no pack word in its name (tenant-liveness) is
+        the platform's; a customer group whose name holds one (my-redis-
+        thresholds) is not, and its evaluation error is not ours."""
+        groups = [
+            {"name": "tenant-liveness", "rules": [{"name": "r1", "lastError": "boom"}]},
+            {"name": "my-redis-thresholds", "rules": [{"name": "c1", "lastError": "theirs"},
+                                                      {"name": "c2", "lastError": ""}]},
+        ]
+        c = bc._judge_step3_rule_packs_loaded(groups, None)
+        assert c["status"] == "warn"
+        assert c["detail"] == "1 rule groups, 1 rules, 1 evaluation error(s)"
+
     def test_no_da_groups_fail(self):
         data = {"status": "success", "data": {"groups": [{"name": "unrelated", "rules": []}]}}
         c = bc._judge_step3_rule_packs_loaded(data["data"]["groups"], None)
