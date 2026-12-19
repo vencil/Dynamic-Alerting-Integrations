@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { bundleInputs, PORTAL } from './helpers/bundle-inputs';
 import {
   measure, compareBaseline, baselineOf, classAttributeTokens, contentFiles, cssClasses, stripSelectorStrings,
-  generateTailwindCss, htmlStyleText, readSources, noCssReason,
+  generateTailwindCss, readSources, noCssReason, componentCssOf, shellCssOf, runtimeStyleAt,
 // @ts-expect-error — plain JS module without types
 } from '../tailwind-build.mjs';
 
@@ -147,9 +147,25 @@ describe('measure + compareBaseline', () => {
     expect(errors.some((e: string) => e.includes('no reason in noCssReason()'))).toBe(true);
   });
 
-  it('accepts a class the shell stylesheet or the file\'s own <style> defines', () => {
-    const a = src('shell.jsx', 'const A = () => <><div className="back-home" /><style>{`.spin{}`}</style><i className="spin" /></>;');
-    expect(run([a], empty, htmlStyleText('<style>.back-home{color:red}</style>'))).toEqual([]);
+  it('accepts a class the shell stylesheet defines', () => {
+    const a = src('shell.jsx', 'const A = () => <div className="back-home" />;');
+    expect(run([a], empty, '.back-home{color:red}')).toEqual([]);
+  });
+
+  it('fails on a <style> made at runtime, whatever the baseline (CSP style-src, #4984)', () => {
+    const cases = [
+      'const A = () => <style>{`.spin{}`}</style>;',
+      'const A = () => <style dangerouslySetInnerHTML={{ __html: ".x{}" }} />;',
+      'const s = document.createElement("style");',
+      "const e = React.createElement('style', null, '.x{}');",
+    ];
+    for (const [i, code] of cases.entries()) {
+      const m = measure(css, [src(`style${i}.jsx`, code)], { root: tmp });
+      expect(compareBaseline(m, baselineOf(m)), code).toEqual([expect.stringMatching(new RegExp(`style${i}\\.jsx:1: a <style> made at runtime`))]);
+    }
+    // A style *prop* goes through the CSSOM, which the CSP allows.
+    const ok = measure(css, [src('prop.jsx', 'const A = () => <div style={{ width: 1 }} />; document.createElement("div");')], { root: tmp });
+    expect(ok.errors).toEqual([]);
   });
 
   it('fails on a :not(*) rule and on a class assembled at runtime, whatever the baseline', () => {
@@ -223,22 +239,58 @@ describe('the pinned Tailwind with tailwind.config.mjs', () => {
   });
 });
 
+describe('runtimeStyleAt (the build outputs, #4984)', () => {
+  it.each([
+    'document.createElement("style")', "x.createElement('STYLE')", 'e.createElement(`style`,null)',
+    'd.createElementNS(ns,"style")', '(0,b.jsx)("style",{children:a})', '(0,b.jsxs)("style",{})',
+    'e.innerHTML="<style>a{}</style>"', "h.insertAdjacentHTML('beforeend','<STYLE media=x>')",
+    'e.innerHTML=\'<div style="width:1px">\'', 'e.innerHTML="<b style=\\"x\\">"',
+  ])('finds %s', (code) => {
+    expect(runtimeStyleAt(`var a=1;${code};`)).toBeGreaterThan(0);
+  });
+  it.each([
+    'createElement("div")', '(0,b.jsx)("div",{style:{width:1}})', 'e.style.width="1px"',
+    'document.styleSheets', 't.push("style",n)', '"a style here"', 'el.dataset.style="x"',
+  ])('leaves %s', (code) => {
+    expect(runtimeStyleAt(code)).toBe(-1);
+  });
+});
+
 describe('the real bundle', () => {
-  const shellCss = readFileSync(resolve(REPO, 'docs/assets/design-tokens.css'), 'utf8')
-    + htmlStyleText(readFileSync(resolve(REPO, 'docs/assets/jsx-loader.html'), 'utf8'));
   const baseline = JSON.parse(readFileSync(resolve(PORTAL, 'tailwind-baseline.json'), 'utf8'));
   const files: string[] = contentFiles(bundleInputs());
 
   it('matches the baseline exactly', async () => {
-    const css = await generateTailwindCss(files);
+    const shellCss = await shellCssOf(REPO);
+    const component = await componentCssOf(files, { repoRoot: REPO });
+    expect(component.errors).toEqual([]);
+    const css = await generateTailwindCss(files, undefined, component.text);
     expect(compareBaseline(measure(css, await readSources(files), { shellCss, root: REPO }), baseline)).toEqual([]);
+  }, 120_000);
+
+  it('ships each component .css in the generated CSS, and refuses one beside no bundled file', async () => {
+    const component = await componentCssOf(files, { repoRoot: REPO });
+    const names = component.files.map((f: string) => f.slice(PORTAL.length + 1).replace(/\\/g, '/'));
+    expect(names).toEqual(expect.arrayContaining(['src/interactive/tools/_common/components/Loading.css']));
+    const css = await generateTailwindCss(files, undefined, component.text);
+    expect(css).toMatch(/@keyframes daSpin/);
+    // Last, after every variant rule, as the <style> elements it replaces
+    // were: a same-specificity hover:/md: class does not override it.
+    const at = css.indexOf('@keyframes daSpin');
+    expect(at).toBeGreaterThan(0);
+    expect(css.slice(at)).not.toMatch(/\.(hover|focus|sm|md|lg)\\:/);
+    expect(css.slice(0, at)).toMatch(/\.hover\\:/);
+    const loading = files.find((f) => f.endsWith('/_common/components/Loading.jsx'));
+    const without = await componentCssOf(files.filter((f) => f !== loading), { repoRoot: REPO });
+    expect(without.errors).toEqual([expect.stringMatching(/Loading\.css: no bundled source next to it/)]);
   }, 120_000);
 
   it('fails it when one bundled file is left out of the content', async () => {
     const target = files.find((f) => f.endsWith('/tools/rbac-setup-wizard.jsx'));
     expect(target).toBeDefined();
-    const css = await generateTailwindCss(files.filter((f) => f !== target));
-    const errors: string[] = compareBaseline(measure(css, await readSources(files), { shellCss, root: REPO }), baseline);
+    const component = await componentCssOf(files, { repoRoot: REPO });
+    const css = await generateTailwindCss(files.filter((f) => f !== target), undefined, component.text);
+    const errors: string[] = compareBaseline(measure(css, await readSources(files), { shellCss: await shellCssOf(REPO), root: REPO }), baseline);
     expect(errors.length).toBeGreaterThan(0);
     expect(errors.every((e) => e.includes('has no CSS'))).toBe(true);
   }, 120_000);

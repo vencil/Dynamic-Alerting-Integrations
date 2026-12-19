@@ -8,8 +8,9 @@
  *      rule means a `dark:` class reached the source.
  *   2. Every class a bundled file passes to a `className` / `class` /
  *      `*ClassName` attribute has a class selector in the generated CSS, in a
- *      stylesheet the portal shell loads (design-tokens.css, jsx-loader.html's
- *      <style>), or in a JSX <style> of the file itself. The values are read
+ *      stylesheet the portal shell loads (design-tokens.css and
+ *      src/pages/loader.css, both linked by jsx-loader.html). The generated CSS includes each bundled file's
+ *      sibling .css (`Loading.jsx` → `Loading.css`). The values are read
  *      with the TypeScript parser, independently of Tailwind's own content
  *      scan, so the check measures Tailwind's output instead of repeating it:
  *      a bundled file left out of `content`, a config change that makes a
@@ -20,6 +21,10 @@
  *   3. No class assembled at runtime: a class word that touches a `${…}` or a
  *      `+` operand (`bg-${tone}-100`) is not in the source as a whole word, so
  *      Tailwind never sees it — in the attribute or in a constant it reads.
+ *   4. No <style> made at runtime: a JSX <style> or a createElement('style')
+ *      in a bundled file fails, and so does a .css under src/ that is no
+ *      bundled file's sibling (it would ship nowhere). The portal CSP's
+ *      style-src has no 'unsafe-inline' (#4984); a sibling .css is the place.
  *
  * What the reading cannot follow (a prop, an import, a function's result) is
  * counted per file as "unresolved", and classes with no CSS are counted per
@@ -29,8 +34,8 @@
  * shrinks. Every class with no CSS needs a reason in noCssReason().
  */
 
-import { readFile } from 'node:fs/promises';
-import { posix, relative, resolve, win32 } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { posix, relative, resolve, sep, win32 } from 'node:path';
 import autoprefixer from 'autoprefixer';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
@@ -38,7 +43,10 @@ import ts from 'typescript';
 import tailwindConfig from './tailwind.config.mjs';
 import { stripFrontmatter } from './esbuild-shared.mjs';
 
-export const TAILWIND_INPUT = '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n';
+// `@tailwind variants` written out (Tailwind otherwise puts hover:, md:, …
+// at the very end), so the component CSS appended after it comes last, as the
+// <style> elements it replaces did (#4984).
+export const TAILWIND_INPUT = '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n@tailwind variants;\n';
 export const BASELINE_FILE = new URL('./tailwind-baseline.json', import.meta.url);
 
 /** Why a class with no CSS is allowed to be in the source at all; null = no reason. */
@@ -73,10 +81,10 @@ export function contentFiles(metafileInputs) {
 }
 
 /** Tailwind's CSS for *files*, autoprefixed, unminified. */
-export async function generateTailwindCss(files, config = tailwindConfig) {
+export async function generateTailwindCss(files, config = tailwindConfig, componentCss = '') {
   if (files.length === 0) throw new Error('no content files: the CSS would be empty');
   const result = await postcss([tailwindcss({ ...config, content: files }), autoprefixer()])
-    .process(TAILWIND_INPUT, { from: undefined });
+    .process(TAILWIND_INPUT + componentCss, { from: undefined });
   return result.css;
 }
 
@@ -109,11 +117,6 @@ export function cssClasses(css) {
     }
   });
   return out;
-}
-
-/** The text of every <style> element in an HTML document. */
-export function htmlStyleText(html) {
-  return [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join('\n');
 }
 
 // `className`, `class`, and props that pass one down (`iconClassName`).
@@ -152,17 +155,18 @@ const PASS_THROUGH = new Set(['join', 'filter', 'trim', 'concat', 'flat']);
 /**
  * Class words a source file passes to class attributes.
  *
- * Returns `{ tokens, fragments, unresolved, styles }`: `tokens` are whole
+ * Returns `{ tokens, fragments, unresolved, styleElements }`: `tokens` are whole
  * class words, `fragments` words cut by a runtime value, `unresolved` the
  * expressions the reading could not follow (each `{ text, line }`), and
- * `styles` the CSS text of the file's own JSX <style> elements.
+ * `styleElements` the lines of each <style> the file would make at runtime
+ * (a JSX <style>, a createElement('style')).
  */
 export function classAttributeTokens(path, text) {
   const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, scriptKind(path));
   const tokens = [];
   const fragments = [];
   const unresolved = [];
-  const styles = [];
+  const styleElements = [];
   const lineOf = (node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
 
   // Variable initialisers by name, in the whole file (by name, not by scope:
@@ -342,22 +346,20 @@ export function classAttributeTokens(path, text) {
       if (ts.isStringLiteral(init)) piece(init.text, init, false, false);
       else if (ts.isJsxExpression(init) && init.expression) visitValue(init.expression);
     }
-    if (ts.isJsxElement(node) && node.openingElement.tagName.getText(sf) === 'style') {
-      for (const c of node.children) {
-        if (ts.isJsxText(c)) styles.push({ css: c.text, line: lineOf(c) });
-        else if (ts.isJsxExpression(c) && c.expression) {
-          const e = unwrap(c.expression);
-          if (isStringy(e)) styles.push({ css: e.text, line: lineOf(e) });
-          else if (ts.isTemplateExpression(e)) {
-            styles.push({ css: [e.head.text, ...e.templateSpans.map((s) => s.literal.text)].join('0'), line: lineOf(e) });
-          }
-        }
-      }
+    const tag = ts.isJsxElement(node) ? node.openingElement.tagName
+      : (ts.isJsxSelfClosingElement(node) ? node.tagName : null);
+    if (tag && tag.getText(sf) === 'style') styleElements.push({ line: lineOf(node) });
+    if (ts.isCallExpression(node) && node.arguments.length
+      && isStringy(unwrap(node.arguments[0])) && unwrap(node.arguments[0]).text.toLowerCase() === 'style') {
+      const callee = unwrap(node.expression);
+      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text
+        : (ts.isIdentifier(callee) ? callee.text : '');
+      if (name === 'createElement') styleElements.push({ line: lineOf(node) });
     }
     ts.forEachChild(node, visit);
   };
   visit(sf);
-  return { tokens, fragments, unresolved, styles };
+  return { tokens, fragments, unresolved, styleElements };
 }
 
 /**
@@ -379,12 +381,8 @@ export function measure(css, sources, { shellCss = '', root = '' } = {}) {
   const perFile = sources.map((s) => ({ ...s, rel: rel(s.path), ...classAttributeTokens(s.path, s.text) }));
   const defined = cssClasses(shellCss);
   for (const f of perFile) {
-    for (const { css: block, line } of f.styles) {
-      try {
-        for (const c of cssClasses(block)) defined.add(c);
-      } catch (err) {
-        errors.push(`${f.rel}:${line}: its <style> does not parse as CSS (${err.reason ?? err.message})`);
-      }
+    for (const { line } of f.styleElements) {
+      errors.push(`${f.rel}:${line}: a <style> made at runtime; the portal CSP's style-src has no 'unsafe-inline' (#4984), put the CSS in the file's sibling .css (it ships in dist/tailwind.css)`);
     }
   }
 
@@ -470,15 +468,61 @@ export async function readSources(metafileInputs) {
     ({ path, text: stripFrontmatter(await readFile(path, 'utf8')) })));
 }
 
-async function shellCssOf(repoRoot) {
+/**
+ * A <style> made at run time, as esbuild writes it, any case: the DOM's or
+ * React's `createElement("style")`, an SVG `createElementNS(ns, "style")`,
+ * the automatic JSX runtime's `jsx)("style", …`, and markup in a string
+ * (`<style>` or a ` style="…"` attribute, for innerHTML and the like). Read
+ * on the build's outputs (build.mjs), where a dependency's shows up; the
+ * portal's own sources are read by classAttributeTokens instead.
+ */
+const RUNTIME_STYLE = new RegExp([
+  /\bcreateElement\(\s*(["'`])style\1\s*[,)]/.source,
+  /\bcreateElementNS\([^,()]*,\s*(["'`])style\2\s*[,)]/.source,
+  /\bjsxs?\)?\(\s*(["'`])style\3\s*,/.source,
+  /<style[\s>/]/.source,
+  /\sstyle\s*=\s*\\?["']/.source,
+].join('|'), 'i');
+
+/** Where *text* (a built JS file) makes a <style> at run time, or -1. */
+export function runtimeStyleAt(text) {
+  const m = RUNTIME_STYLE.exec(text);
+  return m ? m.index : -1;
+}
+
+/** The stylesheets jsx-loader.html links besides tailwind.css, as one text. */
+export async function shellCssOf(repoRoot) {
   return (await readFile(resolve(repoRoot, 'docs/assets/design-tokens.css'), 'utf8'))
-    + htmlStyleText(await readFile(resolve(repoRoot, 'docs/assets/jsx-loader.html'), 'utf8'));
+    + (await readFile(resolve(repoRoot, 'tools/portal/src/pages/loader.css'), 'utf8'));
+}
+
+/**
+ * The sibling .css of each bundled source (`Loading.jsx` → `Loading.css`),
+ * as `{ files, text }`, and the errors for a .css under src/ (outside
+ * src/pages, which build.mjs copies) that is no bundled source's sibling.
+ */
+export async function componentCssOf(metafileInputs, { repoRoot }) {
+  const srcDir = resolve(repoRoot, 'tools/portal/src');
+  const pagesDir = resolve(srcDir, 'pages');
+  const bundled = new Set(contentFiles(metafileInputs)
+    .filter((p) => /\.(jsx?|tsx?|mjs)$/.test(p))
+    .map((p) => resolve(p.replace(/\.(jsx?|tsx?|mjs)$/, '.css'))));
+  const onDisk = (await readdir(srcDir, { recursive: true }))
+    .filter((f) => f.endsWith('.css')).map((f) => resolve(srcDir, f))
+    .filter((f) => !f.startsWith(pagesDir + sep)).sort();
+  const files = onDisk.filter((f) => bundled.has(f));
+  const errors = onDisk.filter((f) => !bundled.has(f)).map((f) =>
+    `${toSlash(relative(repoRoot, f))}: no bundled source next to it (X.css ships only beside a bundled X.jsx), so it would ship nowhere`);
+  const texts = await Promise.all(files.map((f) => readFile(f, 'utf8')));
+  return { files, text: texts.map((t) => `\n${t}`).join(''), errors };
 }
 
 /** Generate the CSS for *metafileInputs* and measure it (no baseline applied). */
 export async function measureBuild(metafileInputs, { repoRoot }) {
-  const css = await generateTailwindCss(contentFiles(metafileInputs));
+  const component = await componentCssOf(metafileInputs, { repoRoot });
+  const css = await generateTailwindCss(contentFiles(metafileInputs), tailwindConfig, component.text);
   const m = measure(css, await readSources(metafileInputs), { shellCss: await shellCssOf(repoRoot), root: repoRoot });
+  m.errors.push(...component.errors);
   return { css, m };
 }
 

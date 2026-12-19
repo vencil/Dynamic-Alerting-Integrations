@@ -16,6 +16,9 @@
  *     they are. Classic scripts each page loads with a plain <script src> at
  *     the place the inline script stood, so the CSP needs no 'unsafe-inline'
  *     (#4984). Not bundled: no import, no Tailwind scan, not in --inputs;
+ *   - `docs/assets/dist/page-<name>.css` for each `src/pages/<name>.css`:
+ *     the two host pages' own styles, linked where their <style> stood, so
+ *     the CSP's style-src needs no 'unsafe-inline' either (#4984);
  *   - `docs/assets/dist/tool-registry.json`: the registry fields the Hub
  *     (docs/interactive/index.html) and jsx-loader's custom flows read;
  *   - `docs/assets/dist/tailwind.css`, generated from exactly the files the
@@ -59,6 +62,7 @@ import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
+import postcss from 'postcss';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 import {
@@ -74,7 +78,8 @@ const DIST_DIR = resolve(REPO_ROOT, 'docs', 'assets', 'dist');
 const CSS_FILE = resolve(DIST_DIR, 'tailwind.css');
 // The Hub fetches it as ../assets/dist/tool-registry.json.
 const REGISTRY_JSON = resolve(DIST_DIR, 'tool-registry.json');
-// The host pages' own scripts: src/pages/<name>.js → dist/page-<name>.js.
+// The host pages' own scripts and styles: src/pages/<name>.{js,css} →
+// dist/page-<name>.{js,css}.
 const PAGES_DIR = resolve(__dirname, 'src', 'pages');
 const PAGE_PREFIX = 'page-';
 
@@ -154,6 +159,28 @@ async function writePageScripts() {
     await writeFile(resolve(DIST_DIR, PAGE_PREFIX + name), source);
   }
   console.log(`[portal-build] ${names.length} page scripts → dist/${PAGE_PREFIX}*.js`);
+}
+
+/**
+ * Copy each src/pages/<name>.css to dist/page-<name>.css, unchanged (#4984).
+ * Parsed first: CSS a parser refuses fails the build, not the page. Which
+ * page links which file is the pages' own <link rel=stylesheet> markup.
+ */
+async function writePageStyles() {
+  const names = (await readdir(PAGES_DIR)).filter((f) => f.endsWith('.css')).sort();
+  if (!names.length) throw new Error(`no page styles in ${relative(REPO_ROOT, PAGES_DIR)}`);
+  for (const name of names) {
+    const file = resolve(PAGES_DIR, name);
+    const source = await readFile(file, 'utf-8');
+    const sourcefile = relative(REPO_ROOT, file);
+    try {
+      postcss.parse(source, { from: sourcefile });
+    } catch (e) {
+      throw new Error(`${sourcefile} does not parse as CSS: ${e.reason ?? e.message}`);
+    }
+    await writeFile(resolve(DIST_DIR, PAGE_PREFIX + name), source);
+  }
+  console.log(`[portal-build] ${names.length} page styles → dist/${PAGE_PREFIX}*.css`);
 }
 
 /**
@@ -256,6 +283,28 @@ function metafileEntries(metafile, entryPoints, tools) {
     .map((out) => out.entryPoint)
     .filter((ep) => ep && asked.has(ep.startsWith(`${ENTRY_NS}:`) ? ep : resolve(process.cwd(), ep)))
     .map((ep) => fileOf.get(ep) || resolve(process.cwd(), ep)))];
+}
+
+/**
+ * Fail the build when an output it wrote makes a <style> at run time: the
+ * portal CSP's style-src has no 'unsafe-inline' (#4984), so that style would
+ * not apply. tailwind-build.mjs refuses one in the portal's own sources; this
+ * reads what ships, which is where a dependency's (a node_modules package
+ * injecting its CSS) shows up.
+ */
+async function refuseRuntimeStyles(metafile) {
+  const { runtimeStyleAt } = await import('./tailwind-build.mjs');
+  const found = [];
+  for (const out of Object.keys(metafile.outputs).filter((f) => f.endsWith('.js')).sort()) {
+    const text = await readFile(resolve(process.cwd(), out), 'utf-8');
+    const at = runtimeStyleAt(text);
+    if (at >= 0) found.push(`${out}: …${text.slice(Math.max(0, at - 60), at + 40)}…`);
+  }
+  if (found.length) {
+    throw new Error(`${found.length} output(s) make a <style> at run time, which the portal CSP `
+      + `(style-src 'self') refuses; ship the CSS as a file (a sibling .css of the component) instead:\n  `
+      + found.join('\n  '));
+  }
 }
 
 /** An in-memory build of *entryPoints* with its metafile; writes nothing. */
@@ -364,6 +413,7 @@ async function main() {
   await writeRegistryJson(tools);
   // Watch mode copies them once: an edit to src/pages needs a restart.
   await writePageScripts();
+  await writePageStyles();
 
   if (watch) {
     const ctx = await esbuild.context({
@@ -373,6 +423,7 @@ async function main() {
     console.log('[portal-build] watching for changes (Ctrl-C to stop)');
   } else {
     const result = await esbuild.build({ ...config, metafile: true });
+    await refuseRuntimeStyles(result.metafile);
     await writeTailwindCss(result.metafile, { minify: true });
     console.log('[portal-build] done.');
   }

@@ -515,7 +515,7 @@ window.__daChrome = {};
   // Overlay element
   var overlay = document.createElement('div');
   overlay.id = 'kbd-overlay';
-  // Styled by #kbd-overlay in jsx-loader.html's <style>; .is-open shows it.
+  // Styled by #kbd-overlay in loader.css; .is-open shows it.
   overlay.innerHTML = '<div class="kbd-panel">' +
     '<h3>Keyboard Shortcuts</h3>' +
     '<div class="kbd-grid">' +
