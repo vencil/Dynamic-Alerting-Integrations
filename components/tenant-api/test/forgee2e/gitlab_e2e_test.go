@@ -20,11 +20,8 @@ func TestForgeE2E_GitLab_Forbidden403(t *testing.T) {
 	s := newGLSeeder(cfg)
 	project := freshGitLabProject(t, s, "e2e-403-"+runID())
 
-	api := cfg.clientForProject(t, project)
 	branch := uniqueBranch(e2eTenant("gl-403"))
-	if err := api.CreateBranch(branch); err != nil {
-		t.Fatalf("seed branch: %v", err)
-	}
+	s.createBranch(t, project, branch, "main")
 
 	ro := cfg.roClientForProject(t, project)
 	if err := ro.ValidateToken(); err != nil {
@@ -42,16 +39,6 @@ func TestForgeE2E_GitLab_FullLoop(t *testing.T) {
 	s := newGLSeeder(cfg)
 	project := freshGitLabProject(t, s, "e2e-fullloop-"+runID())
 	cl := cfg.clientForProject(t, project)
-
-	// Exercise CreateBranch + DeleteBranch directly against the real CE
-	// (seedMR uses the atomic Files-API path, so these methods are covered here).
-	lifecycle := uniqueBranch(e2eTenant("branchlifecycle"))
-	if err := cl.CreateBranch(lifecycle); err != nil {
-		t.Fatalf("CreateBranch %s: %v", lifecycle, err)
-	}
-	if err := cl.DeleteBranch(lifecycle); err != nil {
-		t.Fatalf("DeleteBranch %s: %v", lifecycle, err)
-	}
 
 	tenant := e2eTenant("loop")
 	branch := seedMR(t, cl, s, project, tenant)
@@ -74,11 +61,6 @@ func TestForgeE2E_GitLab_FullLoop(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("seeded MR (%s) not found in ListOpenPRs (%d returned)", branch, len(prs))
-	}
-
-	// Cleanup the source branch (project itself is torn down via t.Cleanup).
-	if err := cl.DeleteBranch(branch); err != nil {
-		t.Logf("DeleteBranch %s: %v (non-fatal)", branch, err)
 	}
 }
 

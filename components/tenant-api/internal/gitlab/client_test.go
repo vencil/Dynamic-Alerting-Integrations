@@ -78,26 +78,6 @@ func TestValidateToken(t *testing.T) {
 	}
 }
 
-func TestCreateBranch(t *testing.T) {
-	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "POST" && strings.Contains(r.URL.Path, "/repository/branches") {
-			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"name":"tenant-api/db-a/20260406","commit":{"id":"abc123"}}`)
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
-
-	c, _ := NewClient("token", "group/project", "main")
-	c.SetBaseURL(srv.URL)
-
-	if err := c.CreateBranch("tenant-api/db-a/20260406"); err != nil {
-		t.Fatalf("CreateBranch() error: %v", err)
-	}
-}
-
 func TestCreatePR(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -319,38 +299,6 @@ func TestProjectAPIEncoding(t *testing.T) {
 	// url.PathEscape encodes / as %2F
 	if !strings.Contains(encoded, "%2F") {
 		t.Errorf("expected URL-encoded path, got %q", encoded)
-	}
-}
-
-func TestDeleteBranch(t *testing.T) {
-	t.Parallel()
-	var deletedRawURL string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "DELETE" && strings.Contains(r.URL.RawPath, "/repository/branches/") {
-			deletedRawURL = r.URL.RawPath
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		// Fallback: check decoded path (some Go HTTP server versions)
-		if r.Method == "DELETE" && strings.Contains(r.URL.Path, "/repository/branches/") {
-			deletedRawURL = r.RequestURI
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
-
-	c, _ := NewClient("token", "group/project", "main")
-	c.SetBaseURL(srv.URL)
-
-	if err := c.DeleteBranch("tenant-api/db-a/20260406"); err != nil {
-		t.Fatalf("DeleteBranch() error: %v", err)
-	}
-
-	// Verify the branch name was URL-encoded in the request URI
-	if !strings.Contains(deletedRawURL, "tenant-api%2Fdb-a%2F20260406") {
-		t.Errorf("expected URL-encoded branch in request, got %q", deletedRawURL)
 	}
 }
 

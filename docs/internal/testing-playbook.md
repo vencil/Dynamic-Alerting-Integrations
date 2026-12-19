@@ -329,7 +329,7 @@ tenant-api 的 PR/MR write-back（`internal/github` / `internal/gitlab`）除了
 1. **`GITLAB_ROOT_PASSWORD` 被拒**：GitLab 18 拒絕含「常見字」的密碼（`…Pass…` 被擋，容器 Exited 1）。**別設它** → 用自動產生的；token 改用 `gitlab-rails runner` 鑄造。
 2. **host `/-/health` 回 404**：GitLab 的 monitoring 端點 IP-whitelist 到 127.0.0.1，從 host（NAT 來源 IP）打一律 404，即使已就緒。就緒判斷用 **`docker inspect --format '{{.State.Health.Status}}'`**（容器內建 healthcheck）；一般 `/api/v4/*` 從 host 可達（無白名單）。
 3. **Phantom readiness**：`/-/health` 200（或 healthy）後 Gitaly / Sidekiq 仍可能暖機 → 立刻打 API 會 502/503/timeout。seeding API 呼叫包 retry（rails runner 鑄 token + 5xx 退避重試）。
-4. **Gitaly seeding race**：先 `CreateBranch`（空 ref）再用 Files API commit，bulk seeding 到 ~第 36 筆會 400「You can only create or edit files when you are on a branch」（新 branch 尚未傳播到 Gitaly）。**解**：用 Files API 的 `start_branch` 參數**原子地**建 branch + commit 一次完成（`commitFileNewBranch`），無跨呼叫 race。`CreateBranch`/`DeleteBranch` 改在 full-loop 場景單獨驗。
+4. **Gitaly seeding race**：先建 branch（空 ref）再用 Files API commit，bulk seeding 到 ~第 36 筆會 400「You can only create or edit files when you are on a branch」（新 branch 尚未傳播到 Gitaly）。**解**：用 Files API 的 `start_branch` 參數**原子地**建 branch + commit 一次完成（`commitFileNewBranch`），無跨呼叫 race。forge client 不提供建立／刪除 branch 的方法；seeding 與清理一律走 seeder 的原始 API 呼叫。
 5. **logrotate omnibus reconfigure flake**：fresh boot 偶發 `runit_service[logrotate] … exit 1` 導致 reconfigure 失敗、容器 Exited 1。`forge_e2e_run.sh` 的 boot 帶 1 次重試吸收；`wait_health` 偵測容器中途 exit 即 fail-fast（不空等 timeout）。
 6. **CI 並發唯一性**：test tenant id + branch + PR title 須含 `${{ github.run_id }}-${{ github.run_attempt }}`（namespace 在 **tenant id**，非僅 branch suffix；勿只靠秒級 timestamp — 同秒會撞）。
 
