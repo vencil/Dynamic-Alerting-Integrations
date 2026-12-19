@@ -213,13 +213,6 @@ LISTED: dict[str, dict[str, tuple[int, str]]] = {
             2, _DEV_CHILD + (": `docker exec`, whose command writes to a file; "
                              "that file is printed through write_output_bytes")),
     },
-    "scripts/ops/fuse_plumbing_commit.py": {
-        "_run subprocess.run via **": (
-            1, _DEV_CHILD + ": git; the streams are _CAPTURED or _streamed() (fd 2)"),
-        "_run_group subprocess.Popen via **": (
-            1, _DEV_CHILD + ": `git commit` and its hooks; streams as in _run"),
-        "_streamed os.write": (1, "an empty write, a probe of whether fd 2 takes writes"),
-    },
     "scripts/tools/_lib_atomic_write.py": {
         "_create_new os.dup": (2, _FILE_FD + ": the output file, kept open for its truncate"),
         "_put_back os.write": (1, _FILE_FD + ": the old bytes put back into the output file"),

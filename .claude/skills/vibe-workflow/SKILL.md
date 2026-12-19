@@ -17,7 +17,7 @@ description: Vibe session 起手式、7 個常踩坑與從改動到 PR 的標準
 ## 七個坑與救援指令
 
 1. ⛔ **`sed -i`**（規則見 AGENTS.md `NN-no-sed-i`）— 批次替換走 pipe：`sed '...' < file > file.tmp && mv file.tmp file`。機械擋的涵蓋範圍見 [`hook-vs-skill-coverage.md`](../../../docs/internal/hook-vs-skill-coverage.md)。
-2. **FUSE phantom lock** → `make git-preflight` 列出鎖（只列不刪；確認沒有 git 在用再手動刪）；頑強殘影 `make fuse-reset`（Level 1+3 自動；Level 2/4/5 見 [windows-mcp-playbook §修復層 B](../../../docs/internal/windows-mcp-playbook.md#修復層-bfuse-cache-重建level-1--5)）；反覆卡住走 Windows 逃生門（[§修復層 C](../../../docs/internal/windows-mcp-playbook.md#修復層-cwindows-原生-git-fallbackfuse-側卡死時的備援路徑)）。
+2. **FUSE phantom lock** → `make git-preflight` 列出鎖（只列不刪；確認沒有 git 在用再手動刪）；反覆卡住走 Windows 逃生門（[§修復層 C](../../../docs/internal/windows-mcp-playbook.md#修復層-cwindows-原生-git-fallbackfuse-側卡死時的備援路徑)）。
    ⛔ 不要用 FUSE temp index（`GIT_INDEX_FILE=/tmp/xxx`）commit：FUSE 側 `.git/index` 永遠 stale，`commit-tree` 產出的 tree 不含修改。git add/commit/push 從 Windows 側執行：`make win-commit MSG=_msg.txt FILES="a b"`。
 3. **docker exec stdout 為空** → 重導向 `> /workspaces/.../_out.txt 2>&1` 再 `cat`，或 `make dc-run CMD="..."`（[§核心原則](../../../docs/internal/windows-mcp-playbook.md)）。
 4. **pre-commit 中斷留下 .git lock** → `make git-lock` 列出鎖，確認沒有 git 在用後手動 `rm -f`，不要 `--no-verify`。

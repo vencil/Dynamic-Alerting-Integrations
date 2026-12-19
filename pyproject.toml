@@ -1,5 +1,5 @@
 # ── pytest ────────────────────────────────────────────────────
-# Single source of truth for pytest config (setup.cfg [tool:pytest] removed)
+# Single source of truth for pytest config
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
@@ -21,7 +21,7 @@ markers = [
 ]
 
 # ── coverage ──────────────────────────────────────────────────
-# Single source of truth for coverage config (setup.cfg [coverage:*] removed)
+# Single source of truth for coverage config
 [tool.coverage.run]
 source = ["scripts/tools", "components/da-tools/app"]
 # parallel 不是效能選項，是正確性選項（TRK-379）：測試以 subprocess 呼叫工具時，

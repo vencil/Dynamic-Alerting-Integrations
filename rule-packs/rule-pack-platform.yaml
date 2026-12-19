@@ -987,7 +987,7 @@ groups:
       # which replica to inspect. `without (tenant)` collapses only
       # the tenant fan-out and preserves topology labels.
       # Under the HA default (helm replicaCount=2, no leader-election;
-      # only environments/local + environments/ci override to 1) BOTH
+      # only environments/local overrides to 1) BOTH
       # threshold-exporter pods emit da_tenant_metrics_over_limit. The tenants
       # are counted PER replica first, then the largest count is taken across
       # replicas (`max without (instance, pod)`, see the replica-collapse note

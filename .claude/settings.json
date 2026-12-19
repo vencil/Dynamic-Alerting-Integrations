@@ -41,7 +41,6 @@
       "Bash(make version-check)",
       "Bash(go version)",
       "Bash(golangci-lint --version)",
-      "Bash(ruff --version)",
       "Bash(pre-commit --version)",
       "WebFetch(domain:github.com)"
     ]

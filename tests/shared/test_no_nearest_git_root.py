@@ -60,9 +60,6 @@ ALLOWED: dict[tuple[str, str], str] = {
     ("scripts/tools/lint/check_ad_hoc_git_scripts.py", WALK): _CWD,
     ("scripts/tools/lint/check_bat_ascii_purity.py", WALK): _CWD,
     ("scripts/tools/dx/generate_changelog.py", TOPLEVEL): _CWD,
-    ("scripts/ops/fuse_plumbing_commit.py", TOPLEVEL):
-        "commits in the work tree the caller is in; the FUSE escape hatch "
-        "runs from wherever the stuck checkout is",
     ("scripts/ops/vscode_git_toggle.py", WALK):
         "toggles VS Code's git integration for the opened workspace",
     # ── Claude Code session guards: the project the session opened ──

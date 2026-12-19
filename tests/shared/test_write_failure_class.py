@@ -36,7 +36,6 @@ import _lib_io  # noqa: E402  (sys.path via tests/conftest.py)
 import _lib_output  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
 import _lib_python  # noqa: E402
-import _lib_yaml  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -216,13 +215,13 @@ class TestLibraryPassthrough:
         target.write_text("old: content that is longer than the new one\n", encoding="utf-8")
         link = tmp_path / "crd.yaml"
         symlink_or_skip(target, link)
-        _lib_yaml.write_yaml_crd(link, {"kind": "X"}, flag="--output-dir")
+        _lib_io.write_yaml_crd(link, {"kind": "X"}, flag="--output-dir")
         assert link.is_symlink()
         assert target.read_text(encoding="utf-8").strip() == "kind: X"
 
     def test_write_yaml_crd_forwards_flag(self, missing_parent):
         with pytest.raises(_lib_io.OutputWriteError) as ei:
-            _lib_yaml.write_yaml_crd(missing_parent, {"a": 1}, flag="--output-dir")
+            _lib_io.write_yaml_crd(missing_parent, {"a": 1}, flag="--output-dir")
         assert ei.value.flag == "--output-dir"
         assert "check the value given to --output-dir" in str(ei.value)
 
@@ -262,7 +261,7 @@ class TestLibraryPassthrough:
             return real(path, *args, **kwargs)
         monkeypatch.setattr(_lib_output, "_kernel_open_operator_output", spy)
         out = tmp_path / "crd.yaml"
-        _lib_yaml.write_yaml_crd(out, {"kind": "PrometheusRule", "b": 1, "a": "閾值"},
+        _lib_io.write_yaml_crd(out, {"kind": "PrometheusRule", "b": 1, "a": "閾值"},
                                  flag="--output-dir")
         assert opened == [str(out)]
         assert out.read_bytes() == "kind: PrometheusRule\nb: 1\na: 閾值\n".encode("utf-8")

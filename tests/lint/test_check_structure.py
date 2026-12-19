@@ -66,35 +66,6 @@ class TestCheckToolsRoot:
 
 
 # ---------------------------------------------------------------------------
-# check_jsx_placement
-# ---------------------------------------------------------------------------
-class TestCheckJsxPlacement:
-    """Validate .jsx file placement rules."""
-
-    def test_allowed_locations_pass(self, tmp_path):
-        tracked = _fake_tracked(
-            "docs/interactive/tools/capacity-planner.jsx",
-            "docs/getting-started/wizard.jsx",
-        )
-        assert cs.check_jsx_placement(tmp_path, tracked) == []
-
-    def test_docs_root_jsx_flagged(self, tmp_path):
-        tracked = _fake_tracked("docs/stray-tool.jsx")
-        violations = cs.check_jsx_placement(tmp_path, tracked)
-        assert len(violations) == 1
-        assert "MISPLACED" in violations[0]
-
-    def test_non_docs_jsx_ok(self, tmp_path):
-        """JSX files outside docs/ are not flagged."""
-        tracked = _fake_tracked("src/components/App.jsx")
-        assert cs.check_jsx_placement(tmp_path, tracked) == []
-
-    def test_non_jsx_files_ignored(self, tmp_path):
-        tracked = _fake_tracked("docs/guide.md", "docs/index.html")
-        assert cs.check_jsx_placement(tmp_path, tracked) == []
-
-
-# ---------------------------------------------------------------------------
 # check_test_placement
 # ---------------------------------------------------------------------------
 class TestCheckTestPlacement:
@@ -167,7 +138,6 @@ class TestMain:
         with patch.object(cs, '_git_tracked', return_value=[
             "scripts/tools/_lib_python.py",
             "tests/test_ok.py",
-            "docs/interactive/tools/tool.jsx",
         ]):
             with patch('check_structure.Path') as mock_path_cls:
                 # Make Path(__file__).resolve().parent.parent.parent.parent

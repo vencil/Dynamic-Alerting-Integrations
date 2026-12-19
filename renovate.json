@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
-  "enabledManagers": ["custom.regex", "github-actions", "dockerfile", "devcontainer", "pyenv"],
+  "enabledManagers": ["custom.regex", "github-actions", "dockerfile", "devcontainer", "pyenv", "gomod"],
   "pinDigests": true,
   "semanticCommits": "enabled",
   "semanticCommitType": "chore",
@@ -116,7 +116,7 @@
     },
     {
       "customType": "regex",
-      "description": "#3206 — components/da-read/go.mod requires github.com/prometheus/alertmanager at the version of the amtool the da-tools image ships (tests/ops/test_da_tools_amtool_pin_parity.py). The gomod manager is off (go.mod is the Go SSOT), so this one require line is read here, from the Go module proxy, and the packageRule below puts it in the SAME grouped PR as the prom/alertmanager image refs. ⚠️ Renovate does not run `go mod tidy` here (fail-closed, not a silent skew): CI's da-read leg stays red until `make renovate-fixup` (#3799) is run on the PR branch, which also writes the other copies this group's PR cannot reach.",
+      "description": "#3206 — components/da-read/go.mod requires github.com/prometheus/alertmanager at the version of the amtool the da-tools image ships (tests/ops/test_da_tools_amtool_pin_parity.py). gomod leaves this line alone (#5010 packageRule below), so this one require line is read here, from the Go module proxy, and the packageRule below puts it in the SAME grouped PR as the prom/alertmanager image refs. ⚠️ Renovate does not run `go mod tidy` here (fail-closed, not a silent skew): CI's da-read leg stays red until `make renovate-fixup` (#3799) is run on the PR branch, which also writes the other copies this group's PR cannot reach.",
       "managerFilePatterns": ["/^components/da-read/go\\.mod$/"],
       "matchStrings": [
         "\\n[ \\t]*(?<depName>github\\.com/prometheus/alertmanager)[ \\t]+(?<currentValue>v[0-9][^\\s]*)"
@@ -378,6 +378,49 @@
       "matchFileNames": ["helm/victorialogs/**"],
       "rebaseWhen": "behind-base-branch",
       "bumpVersions": [{"name": "chart-victorialogs", "filePatterns": ["helm/victorialogs/Chart.yaml"], "matchStrings": ["\\nversion:[ \\t]*(?<version>\\S+)"], "bumpType": "patch"}]
+    },
+    {
+      "description": "#5010 — gomod is OFF by default: only the Go modules under components/** are Renovate's (owner ruling, T7). scripts/** and tests/** modules (bench tools, test harnesses) are not a shipped artifact, and tests/** and third_party/** are out of reach anyway (ignorePaths).",
+      "matchManagers": ["gomod"],
+      "enabled": false
+    },
+    {
+      "description": "#5010 — the direct requirements of the components/** modules threshold-exporter and tenant-api (da-read: rule below) in ONE monthly PR, opened on the first or second Monday (the cron's day-of-month and day-of-week are ANDed; renovate.yaml runs Mondays). Two Mondays, not one: Renovate checks the branch limit (prConcurrentLimit) before the schedule, so a branch it cannot create on the first Monday would otherwise wait a whole month. matchDepTypes require ONLY: the `go` directive and `toolchain` line (depTypes golang / toolchain; the Go SSOT, bound to every builder by tests/ops/test_go_toolchain_parity.py) and the indirect requirements (which the manager extracts as enabled:false, and an `enabled: true` here would switch back on) stay off. gomodTidyAll: tenant-api requires threshold-exporter through a local replace, so a bump to the exporter's module also tidies tenant-api's. gomodUpdateImportPaths: a major approved from the Dashboard moves the import paths too, instead of a require nothing imports. prPriority -1 so, with prConcurrentLimit 4, the image PRs are opened first. A Go module bump is never a pin-to-digest (pinDigests off), and a release waits 3 days.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["components/**"],
+      "matchDepTypes": ["require"],
+      "enabled": true,
+      "groupName": "Go modules",
+      "schedule": ["* * 1-14 * 1"],
+      "postUpdateOptions": ["gomodTidyAll", "gomodUpdateImportPaths"],
+      "prBodyNotes": ["⚠️ #5010: two exporter requirements are bound to a copy a person keeps. `github.com/prometheus/common`: set `source` in tests/shared/am_duration_matrix.json and the version in docs/schemas/tenant-config.schema.json (`$comment` of the duration definition) to the new version, then regenerate the matrix (`UPDATE_GOLDEN=1`, see tests/shared/test_am_duration_parity.py; it does not rewrite `source`). `github.com/VictoriaMetrics/metricsql`: re-audit components/threshold-exporter/app/internal/parser/vm_only_functions.yaml against the new release and set its `metricsql_version` (TestVMOnlyFunctions_VersionPinMatchesGoMod is red until then)."],
+      "pinDigests": false,
+      "prPriority": -1,
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "#5010 — a Go module major (a new import path) waits for the Dependency Dashboard, like the other managers' majors.",
+      "matchManagers": ["gomod"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "#5010 — none of da-read's requirements are gomod's. Its prometheus/alertmanager and prometheus/prometheus lines move with the custom.regex managers above (#3206), in the SAME PR as the image refs their parity tests bind them to; the rest (prometheus/common, the yaml modules) are what those two modules require, so that da-read decodes with the loader the deployed Prometheus and amtool were built with. A gomod bump would raise them above it, and Go's minimal version selection never lowers them again.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["components/da-read/**"],
+      "enabled": false
+    },
+    {
+      "description": "#5010 — requirements a local replace satisfies are not upstream's: gopkg.in/yaml.v3 is the vendored tree (#2681, tests/ops/test_vendored_yaml_v3.py; refreshed only by re-vendoring) and github.com/vencil/threshold-exporter is this repo's own module.",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["gopkg.in/yaml.v3", "github.com/vencil/threshold-exporter"],
+      "enabled": false
+    },
+    {
+      "description": "#5010 — github.com/prometheus/prometheus numbers its Go module v0.3XX.Y for image v3.XX.Y and still lists the legacy v2.*+incompatible tags, which plain semver ranks above v0.3XX (v2.55.1+incompatible > v0.311.3). The #3206 versioning reads the module back as major 3 / minor XX / patch Y, so a v0.4XX is a major (Dashboard) and the +incompatible and -rc tags never parse.",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["github.com/prometheus/prometheus"],
+      "versioning": "regex:^v0\\.(?<major>[1-9])(?<minor>\\d{2})\\.(?<patch>\\d+)$"
     }
   ]
 }

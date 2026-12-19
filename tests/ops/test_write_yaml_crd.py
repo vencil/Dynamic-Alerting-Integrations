@@ -1,8 +1,9 @@
-"""test_lib_yaml.py — the extracted CRD YAML lib.
+"""test_write_yaml_crd.py — the shared CRD YAML writer.
 
 Wave 2 of da-tools ROI round 5 hoisted the byte-identical
 ``write_yaml_crd`` out of ``ops/operator_generate.py`` and
-``ops/migrate_to_operator.py`` into the shared ``_lib_yaml`` module.
+``ops/migrate_to_operator.py`` into a shared lib; #5021 folded that
+one-function ``_lib_yaml`` module into ``_lib_io``.
 
 Coverage:
   * ``write_yaml_crd`` output == ``yaml.dump`` incl. gitops sort_keys.
@@ -13,8 +14,8 @@ from __future__ import annotations
 
 import yaml as _real_yaml
 
-import _lib_yaml
-from _lib_yaml import write_yaml_crd
+import _lib_io
+from _lib_io import write_yaml_crd
 
 
 # ── write_yaml_crd ──────────────────────────────────────────────────────
@@ -58,5 +59,5 @@ def test_ops_tools_resolve_shared_lib_objects():
     import operator_generate
     import migrate_to_operator
 
-    assert operator_generate.write_yaml_crd is _lib_yaml.write_yaml_crd
-    assert migrate_to_operator.write_yaml_crd is _lib_yaml.write_yaml_crd
+    assert operator_generate.write_yaml_crd is _lib_io.write_yaml_crd
+    assert migrate_to_operator.write_yaml_crd is _lib_io.write_yaml_crd

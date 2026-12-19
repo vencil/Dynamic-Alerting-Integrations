@@ -147,6 +147,7 @@ modules:
       - load_yaml_file
     excluded:
       write_onboard_hints: "json.dump through open_operator_output (#3107); the entry, the bytes and the mode pinned by tests/shared/test_write_failure_class.py::TestLibraryPassthrough"
+      write_yaml_crd: "Side-effecting I/O (writes YAML to disk via write_operator_output, #3107); the entry is held by the write audit of tests/shared/test_output_path_write_failure.py (operator_generate, migrate_to_operator rows)"
       root_profiles_schema: "#3647 a dict lookup of definitions.rootPlatformProfiles; no value computation — its shape pinned by tests/lint/test_check_confd_schema.py::TestRootPlatformProfilesBlock::test_the_definition_is_a_reference_not_a_copy"
       confd_quoting_schemas: "#3647 a branch table over a da-guard parse-tree Entry's flags (defaults_document / reserved / root_platform_file); pinned by example over real parse-tree listings in tests/lint/test_check_confd_schema.py::TestRootPlatformProfilesBlock and ::TestRootPlatformTenantsBlock, and through validate-config in tests/ops/test_validate_config.py"
       add_prometheus_arg: "argparse boilerplate"
@@ -240,10 +241,6 @@ modules:
       strict_safe_load: "I/O-free but a thin driver over a PyYAML loader (#2123); matrix, parser-preservation and python/object refusal pinned in tests/shared/test_yaml_strict_loader.py"
       strict_safe_load_all: "Lazy multi-document driver (#2123); laziness and refusal pinned in tests/shared/test_yaml_strict_loader.py"
       strict_compose_all: "Node-tree driver: raise_on_duplicate_key per composed document (#4111); refusal pinned in tests/lint/test_check_codename_leak_portal.py::test_a_yaml_key_written_twice_is_not_read"
-
-  scripts/tools/_lib_yaml.py:
-    excluded:
-      write_yaml_crd: "Side-effecting I/O (writes YAML to disk via write_operator_output, #3107); the entry is held by the write audit of tests/shared/test_output_path_write_failure.py (operator_generate, migrate_to_operator rows)"
 
   scripts/tools/_lib_prometheus.py:
     covered:

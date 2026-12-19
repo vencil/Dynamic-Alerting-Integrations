@@ -256,11 +256,6 @@ REGISTERED: dict[str, dict[str, int]] = {
         "check_commit_msg os.fdopen [scratch]": 1,
         "check_commit_msg tempfile.mkstemp [scratch]": 1,
     },
-    "scripts/ops/fuse_plumbing_commit.py": {
-        "plumbing_commit .mkdir [state]": 1,
-        "plumbing_commit .write_text [state]": 1,
-        "plumbing_commit shutil.copy [state]": 1,
-    },
     # #4458: the shifted Go toolchain is copied into a tempfile.mkdtemp the
     # patch makes (its path is printed, never taken from a flag); the probe's
     # go.mod and main.go go into a TemporaryDirectory. cleanup makes that

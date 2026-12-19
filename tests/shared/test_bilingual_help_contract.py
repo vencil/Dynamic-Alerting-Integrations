@@ -273,7 +273,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "lint_tool_consistency.py": _R_LINT,
     "trufflehog_to_sarif.py": _R_LINT,
     "validate_mermaid.py": _R_LINT,
-    "validate_planning_session_row.py": _R_LINT,
     # ── scripts/tools (top level) ─────────────────────────────────────
     # In the corpus since #1642 widened collect_tools() to the top level; it
     # is the runner behind `make lint-docs` and the required check

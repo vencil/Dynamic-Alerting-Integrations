@@ -326,3 +326,8 @@ tools/portal/src/interactive/tools/tenant-manager.jsx
 # #5022: CLAUDE.md now imports AGENTS.md (`@AGENTS.md`) and keeps only the
 # Claude Code wiring; the shared context moved into AGENTS.md.
 CLAUDE.md
+
+# #5021 PR-2: the tests of removed tools went with them (three Go codemods;
+# nine dead _lib.sh helpers) — what is left is the live tools' tests.
+tests/ops/test_ops_tool_flags.py
+tests/shared/test_lib_helpers.py
