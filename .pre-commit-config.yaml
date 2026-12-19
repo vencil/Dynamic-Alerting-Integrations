@@ -2417,17 +2417,19 @@ repos:
 
       - id: ci-lock-check
         name: "requirements/ci-constraints.txt is the uv compile of requirements/ci.in (#5011)"
-        # `make ci-lock-check` recompiles the lock into a temp copy and diffs it,
-        # so a hand edit, a changed ci.in without `make ci-lock`, or a lock
-        # written by another uv version all fail. Needs PyPI (uv resolves
-        # against the index). The uv version is the one ci.in pins, so the
+        # scripts/ops/ci_lock.sh --check recompiles the lock into a temp copy
+        # and diffs it, so a changed ci.in without `make ci-lock`, or a lock
+        # edited into a shape the compile does not produce, fails (rc 1).
+        # Needs PyPI (uv resolves against the index); a failed compile is
+        # rc 2 with its own message, not reported as drift. Called directly,
+        # not via make, so a Windows host without make can still run it. The uv version is the one ci.in pins, so the
         # hook and `make ci-lock` write the same lock
         # (test_precommit_hook_dependency_pins_match_ci_constraints).
-        entry: make ci-lock-check
+        entry: bash scripts/ops/ci_lock.sh --check
         language: python
         additional_dependencies: ['uv==0.11.32']
         pass_filenames: false
-        files: ^(requirements/(ci\.in|ci-constraints\.txt)|\.python-version|Makefile)$
+        files: ^(requirements/(ci\.in|ci-constraints\.txt)|\.python-version|scripts/ops/ci_lock\.sh)$
 
       - id: unpinned-deps-check
         name: "Block unpinned pip/go/npm dependency installs in CI/build (#1158)"

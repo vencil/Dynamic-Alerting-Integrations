@@ -46,6 +46,11 @@
 #   transitive pin hand-moved to another version that still satisfies this
 #   file is kept too, and neither check sees it. To HOLD a transitive dep at
 #   a version, pin it here with a comment saying why (as coverage above).
+#   If PyPI yanks a pinned transitive version, the recompile may drop it and
+#   the hook goes red on whatever PR next touches these files: relock in its
+#   own PR. `make ci-lock` needs uv on PATH (the dev container and remote
+#   sessions do not install it): `python3 -m pip install -c
+#   requirements/ci-constraints.txt uv`.
 #
 # Versions below = the latest at pin time = what unpinned installs were
 # already pulling, so pinning was behavior-preserving.

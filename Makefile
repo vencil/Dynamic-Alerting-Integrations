@@ -725,24 +725,15 @@ sync-counts: $(DA_READ_PREREQ) ## 把 README／CLAUDE.md 等處的計數寫回�
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/bump_docs.py --sync-counts
 
 # #5011：requirements/ci-constraints.txt 是 requirements/ci.in 經 uv 編出的鎖檔，
-# 不手改。Python 版本取自 .python-version（SSOT）的 major.minor，平台固定 linux
-# （CI 與 devcontainer）。編譯會保留鎖檔裡仍滿足 ci.in 的版本，所以 ci-lock-check
-# 把現行鎖檔複製到暫存處重編再比對：一致代表鎖檔正是 ci.in 的編譯結果。
-CI_LOCK_PY := $(shell cut -d. -f1,2 .python-version)
-CI_LOCK_COMPILE = uv pip compile requirements/ci.in --python-version $(CI_LOCK_PY) \
-	--python-platform linux --custom-compile-command "make ci-lock" --quiet
-
+# 不手改。編譯指令、Python 版本與平台的取法都在 scripts/ops/ci_lock.sh（pre-commit
+# hook 也呼叫它），這裡只是入口。
 .PHONY: ci-lock
 ci-lock: ## 由 requirements/ci.in 重編 requirements/ci-constraints.txt（uv；升遞移依賴：UPGRADE=<套件>）
-	$(CI_LOCK_COMPILE) -o requirements/ci-constraints.txt $(if $(UPGRADE),--upgrade-package $(UPGRADE))
+	@bash scripts/ops/ci_lock.sh $(if $(UPGRADE),--upgrade-package $(UPGRADE))
 
 .PHONY: ci-lock-check
-ci-lock-check: ## 檢查 requirements/ci-constraints.txt 正是 ci.in 的編譯結果（需連 PyPI；pre-commit ci-lock-check 跑這支）
-	@tmp="$$(mktemp -d)"; cp requirements/ci-constraints.txt "$$tmp/lock.txt"; \
-	$(CI_LOCK_COMPILE) -o "$$tmp/lock.txt" && diff -u requirements/ci-constraints.txt "$$tmp/lock.txt"; \
-	rc=$$?; rm -rf "$$tmp"; \
-	if [ $$rc -ne 0 ]; then echo "ci-lock-check: requirements/ci-constraints.txt is not the compile of requirements/ci.in — run \`make ci-lock\`" >&2; fi; \
-	exit $$rc
+ci-lock-check: ## 檢查 requirements/ci-constraints.txt 正是 ci.in 的編譯結果（需連 PyPI；rc 1＝不一致，rc 2＝沒比成）
+	@bash scripts/ops/ci_lock.sh --check
 
 .PHONY: pre-tag
 pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published chart-image-flags wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）
