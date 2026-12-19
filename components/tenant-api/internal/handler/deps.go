@@ -177,7 +177,7 @@ type Deps struct {
 	// SearchTenants (it also holds the config.LoadDirAt the tenants'
 	// config_derived states are read from, #1988). Shared across
 	// requests so the TTL has effect; nil loads on every request —
-	// see tenant_search.go for design notes.
+	// see snapshot_cache.go for design notes.
 	SearchCache *tenantSnapshotCache
 
 	// hooks are the test seams; zero in every production Deps.
