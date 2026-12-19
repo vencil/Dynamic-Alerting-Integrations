@@ -124,8 +124,6 @@ tenant 寫入的其他錯誤也一樣：`PUT /tenants/{id}`、`PUT /tenants/{id}
 | 路由存在但方法不對 | 405 `METHOD_NOT_ALLOWED`，`Allow` 標頭照舊列出可用方法 | 空 body 的 405 |
 | 超過每個請求的期限（預設 30 秒）而 handler 沒回應 | 504 `REQUEST_TIMEOUT`，**不帶** `Retry-After`：handler 沒有回應，寫入是否生效不明，重送前先讀一次 | 空 body 的 504 |
 | handler panic | 還沒回應時：500 `INTERNAL_ERROR`（固定文字，`request_id` 對得到帶 stack 的 log）；回應已開始寫出時：中斷連線，client 讀取會失敗，不會把截斷的回應當成完整 | 空 body 的 500；已開始寫出的回應照樣正常結束 |
-| `GET /api/v1/events` 在關機中 | 503 `UPSTREAM_ERROR`，`Retry-After: 1`（重連到新的 pod） | 純文字 503 |
-| `GET /api/v1/events` 的 writer 不能 flush | 500 `INTERNAL_ERROR`，文字 `streaming not supported` | 純文字 500 |
 | logs federation 未設定（`POST /federation/tokens` 的 `logs` capability、`POST /federation/accounts/backfill`） | 503 `FEDERATION_NOT_CONFIGURED`，不帶 `Retry-After`：是部署設定，重試不會變 | 同（改由種類表決定） |
 
 **批次的逐筆結果**（`results[].code`，含非同步 task 的結果）：`status` 為 `error` 的每一筆都帶 `code`，與同一失敗作為整個請求回應時的 `code` 相同；原本只有少數類別有，其餘是空字串。例如過載是 `WRITE_OVERLOADED`、conflict 是 `CONFLICT`、取消是 `UPSTREAM_ERROR`、結果未知是 `WRITE_OUTCOME_UNKNOWN`、驗證與 tenant id 錯誤是 `BAD_REQUEST`、沒有權限是 `FORBIDDEN`。同時：base 同步逾時（`FORGE_UNAVAILABLE`）不再當成內部錯誤；批次已 commit 但沒乾淨收尾時，逐筆文字改為「已 commit」那一句，不再是「conflict, retry」；多重包裝的錯誤依同一個順序判斷，逐筆結果與同步回應一致。
@@ -206,7 +204,6 @@ tenant 寫入的其他錯誤也一樣：`PUT /tenants/{id}`、`PUT /tenants/{id}
 - **不設信任來源**：portal 與 `/api/` 由同一個 oauth2-proxy listener 服務（ADR-027 §5），沒有合法的跨來源瀏覽器呼叫端。
 - **在路由之前判**：被拒的請求即使路徑不存在也回 403、不是 404，回應不透露哪些路由存在。它在 request log、metrics 與 Recoverer 之後、rate limiter 之前，所以計入錯誤數、寫進 request log（INFO 級：`TA_LOG_LEVEL` 設成 `warn`／`error` 時不留），但不消耗呼叫者的限額。
 - **要 HTTPS**：瀏覽器只在可信來源（HTTPS 或 localhost）送 `Sec-Fetch-Site`。純 HTTP、非 localhost 的部署走 `Origin` 對 `Host` 的比對，靠 oauth2-proxy 原樣轉送 `Host`；chart 預設 `cookieSecure: true`，本來就要 HTTPS。 不送 `Sec-Fetch-Site` 的舊瀏覽器（2023 年以前）只比 host、不比 scheme：同一個 host 的 `http://` 頁面對 `https://` API 的寫入會通過；API 回應帶 HSTS，瀏覽器記住後不會再載入 `http://` 頁面。
-- `GET /api/v1/events` 不再帶 `Access-Control-Allow-Origin: *`：先前任何網站都能用 `EventSource` 讀 try-local 的租戶變更串流。
 
 ---
 
@@ -225,13 +222,12 @@ v2.7.0 的 RBAC 透過 `rbacMgr.Middleware(perm, tenantIDFn)` 在路由層做 `P
 | `POST /api/v1/groups/{id}/batch` | 回應列出 group 的全部成員 | `results[]` 只列 caller 可讀的成員，`summary` 也只算這些（[#1530](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1530)；同步、非同步、PR 模式皆同）；已存群組裡重複列的成員只產生一個 op（[#4801](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4801)）；caller 看不到的 group 回 404 |
 | `GET /api/v1/tasks/{id}` | 回傳完整 `Results[]`（含所有 task 觸及租戶）| 只有提交者看得到自己的 task；其他人一律拿到與「task 不存在」逐位元組相同的 404。task id 是 128-bit 隨機值。提交者看到的 `Results[]` 仍依其**當下**的讀取權限過濾，`summary` 依過濾後的結果重算（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）|
 | `GET /api/v1/prs` | 回傳所有 pending PR/MR | bulk 模式：自動過濾不可讀租戶；`?tenant=<id>` 模式：不可讀回**空列表**（不 403，避免 existence oracle）。批次 PR/MR 只給讀得到它涵蓋的**每個**租戶的 caller；不知道涵蓋哪些租戶的（例如重啟前開的）只給讀得到全部租戶的 caller（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）|
-| `GET /api/v1/events` | 每筆寫入都推給每個訂閱者 | 每個訂閱者只收到它讀得到的租戶的事件，事件送出當下以最新的 RBAC 判斷；不屬於單一租戶的 state 紀錄（groups、federation policy、AccountID 帳本）只送給讀得到全部租戶的 caller（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）；views 的事件送給讀得到 saved views 的 caller，與 `GET /views` 同一道門檻（見 §3.3，[#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)）|
 | `DELETE /api/v1/federation/tokens/{id}` | 無權撤銷時回 403，訊息帶 token 所屬租戶 | 無權撤銷時回與「token 不存在」逐位元組相同的 404（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）|
 | `PUT /api/v1/tenants/{id}` | 只要求對 `{id}` 有寫入權限，body 整檔寫入 `{id}` 所在的檔；同檔其他租戶的段落可被刪掉或改寫 | 只寫「API 管理」的租戶：`{id}` 的檔只屬於它自己。共用檔等其他形狀的租戶改由 git 管理，所有寫入一律 409 `TENANT_GIT_MANAGED`（**breaking**，[#3064](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3064)，見下方「API 管理與 git 管理」）|
 
 **group 可見性**：`GET /groups`、`GET /groups/{id}`、`DELETE /groups/{id}`、`PUT`／`DELETE /groups/{id}/members/{tenant}`、`POST /groups/{id}/batch` 共用同一個判斷——caller 至少能讀一個成員，才算看得到。看不到的 group 一律回與「不存在」逐位元組相同的 404，而且在讀 body 之前就回，所以任何一個端點都不會證實它存在。沒有成員的 group（`PUT` 已不能建立，只會是先前留下的）只有規則對 org、environments、domains 都不設限的平台管理員看得到、刪得掉（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）。`PUT` 是 upsert：id 已被 caller 看不到的 group 佔用時，回固定內容的 409 `GROUP_ID_UNAVAILABLE`，不論那個 group 有哪些成員都逐位元組相同（不可重試，請換 id；與狀態寫入搶輸時的 409 `CONFLICT` 不同）。⚠️ 已接受的揭露：這仍透露「這個 id 已被使用」一個位元——group id 是所有 caller 共用的命名空間，Kubernetes 物件名稱、S3 bucket 名稱也是同樣的取捨；它不再透露該 group 的任何內容。⚠️ 第二個已接受的揭露：「這個 group 有你不能寫的成員」。`DELETE /groups/{id}` 遇到不能寫的既有成員時，403 訊息會說「it also has member tenants you cannot view」（見 §3.6，[#1529](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1529)）；`POST /groups/{id}/batch` 對一個看得到的 group 執行時，只要有任何成員被拒（包括 caller 讀不到、也寫不了的成員）就整批不寫入、回 422，`results[]` 只列 caller 讀得到的成員——被拒的標 `error`，其餘都是 `not_applied`（[#1530](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1530)）。所以看得到的成員全是 `not_applied` 的 422，就表示被拒的是一個看不到的成員。兩者透露的是同一個位元，不透露是哪個成員、有幾個，也不透露成員的任何內容。[#2520](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2520) 之後只能讀單一租戶或前綴的 caller 也到得了這些端點，所以這個位元現在對他們也成立；它是群組跨越 caller 權限邊界時必然的結果——不揭露的做法是讓批次只寫 caller 能寫的成員、默默略過其他，而群組批次是全有或全無（#2900），不採用。
 
-**逐租戶判斷用的是哪個述詞，擋得住什麼**（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）：上表 `/events`、`/prs`、`/tasks/{id}` 的結果過濾，與 group 可見性，用的都是讀取平面所有列表過濾共用的同一個述詞（`OrgAllowedRead`）。它只判斷兩件事：規則的 `tenants` 是否涵蓋該租戶，以及 org 軸。org 軸上，標了別的 org 的租戶與沒標 org 的租戶，對 org-scoped 呼叫者都被濾掉（org 軸一律強制，沒有 shadow 模式；[ADR-027](../adr/027-tenant-api-caller-identity.md) §7）。⚠️ `environments`／`domains` **不是**讀取平面的邊界：這個述詞不看它們，只限制了 environment 或 domain 的 `tenants: ["*"]` 呼叫者，在這些端點上照樣看得到每個租戶的項目。「讀得到全部租戶」（不屬於單一租戶的事件、租戶不明的批次 PR）的門檻則是規則對 `"*"` 有讀取權、且不帶 org-scope、environments、domains，所以上述呼叫者收不到這類項目。
+**逐租戶判斷用的是哪個述詞，擋得住什麼**（[#3123](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3123)）：上表 `/prs`、`/tasks/{id}` 的結果過濾，與 group 可見性，用的都是讀取平面所有列表過濾共用的同一個述詞（`OrgAllowedRead`）。它只判斷兩件事：規則的 `tenants` 是否涵蓋該租戶，以及 org 軸。org 軸上，標了別的 org 的租戶與沒標 org 的租戶，對 org-scoped 呼叫者都被濾掉（org 軸一律強制，沒有 shadow 模式；[ADR-027](../adr/027-tenant-api-caller-identity.md) §7）。⚠️ `environments`／`domains` **不是**讀取平面的邊界：這個述詞不看它們，只限制了 environment 或 domain 的 `tenants: ["*"]` 呼叫者，在這些端點上照樣看得到每個租戶的項目。「讀得到全部租戶」（不屬於單一租戶的事件、租戶不明的批次 PR）的門檻則是規則對 `"*"` 有讀取權、且不帶 org-scope、environments、domains，所以上述呼叫者收不到這類項目。
 
 **API 管理與 git 管理**（[#3064](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3064)，breaking；取代 [#3062](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3062) 的段落拼接與 [#3050](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3050) 對租戶檔的隱藏）：RBAC 以租戶 id 授權，而寫入、`source_hash` 與原文都以檔案為單位。兩者只有在檔案只屬於一個租戶時才一致，所以 tenant-api 以檔案形狀劃線。
 
@@ -253,7 +249,7 @@ v2.7.0 的 RBAC 透過 `rbacMgr.Middleware(perm, tenantIDFn)` 在路由層做 `P
 
 `GET /me` 不在這道閘門後：它只回答「我是誰、我的規則怎麼寫」（同 OIDC userinfo、GitHub `GET /user`），所以只要求身分——沒有身分（oauth2-proxy 沒注入 email header）回 401，不要求任何授權。沒有規則命中、規則因呼叫者沒帶 org claim 而授不了權，或根本沒有任何規則（§3.5）的呼叫者都拿到 200：`permissions` 只列命中他的規則（可能是空的 `{}`，也可能是此刻授不了權的規則），`accessible_tenants` 只列這些規則自己寫的 pattern（可能是 `[]`）。`accessible_environments`／`accessible_domains` 一定會出現：`["*"]` 表示該軸不設限、`[]` 表示該軸沒有任何存取、其餘是可見的確切值（[#962](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/962)；先前「不設限」與「沒有存取」都序列化成欄位不存在，零存取的人在 portal 上被顯示成「全部」）。規則的 `environments`／`domains` 因此不得寫字面值 `"*"`——這兩軸是精確比對，「全部」的寫法是省略該欄位，寫了 `"*"` 會在載入時被拒。它不讀任何租戶資料，也不列別人的規則，所以沒有規則時的 fail-closed 不受影響——那條管的是資料存取，而「你沒有任何授權」本來就是呼叫者自己該知道的事。
 
-相對先前版本的行為改變：先前這道閘門要求對 `*` 有權限，只有規則寫了 `tenants: ["*"]` 的呼叫者過得了；單租戶或前綴授權（如 `["db-a-*"]`）的呼叫者在 `/me`、`/tenants`、`/tenants/search`、`/groups`、`/tasks/{id}`、`/prs`、`/events`、`/federation/tokens`、`POST /tenants/batch` 一律 403。現在這些呼叫者拿得到自己租戶的內容；`/federation/tokens`、`POST /tenants/batch`、`POST /groups/{id}/batch`、`PUT`／`DELETE /groups/{id}` 照舊由 handler 逐租戶判寫入或管理權限。`GET /federation/policy`（平台的指標白名單，不點名任何租戶）也開放給至少能讀一個租戶的呼叫者，租戶管理員挑自己的子集時需要它。反方向收緊的只有一種情況：org-scoped 的 `tenants: ["*"]` 規則、呼叫者沒帶 org claim——它先前過得了閘門、拿到空列表，現在是 403。
+相對先前版本的行為改變：先前這道閘門要求對 `*` 有權限，只有規則寫了 `tenants: ["*"]` 的呼叫者過得了；單租戶或前綴授權（如 `["db-a-*"]`）的呼叫者在 `/me`、`/tenants`、`/tenants/search`、`/groups`、`/tasks/{id}`、`/prs`、`/federation/tokens`、`POST /tenants/batch` 一律 403。現在這些呼叫者拿得到自己租戶的內容；`/federation/tokens`、`POST /tenants/batch`、`POST /groups/{id}/batch`、`PUT`／`DELETE /groups/{id}` 照舊由 handler 逐租戶判寫入或管理權限。`GET /federation/policy`（平台的指標白名單，不點名任何租戶）也開放給至少能讀一個租戶的呼叫者，租戶管理員挑自己的子集時需要它。反方向收緊的只有一種情況：org-scoped 的 `tenants: ["*"]` 規則、呼叫者沒帶 org claim——它先前過得了閘門、拿到空列表，現在是 403。
 
 仍要求對 `*` 有權限的路由：saved views 的四個端點（見 §3.3）、`PUT /federation/policy`、`POST /federation/accounts/backfill`，以及 `/audit/...`。後三者 handler 的門檻本來就是平台管理員，換成較寬的閘門不會多放任何人進來。這裡的「平台管理員」指 `tenants: ["*"]`、帶 `admin`、**且不帶 `org-scope`** 的規則：帶 org-scope 的 `"*"` admin 規則過得了路由閘門，但在這三者的 handler 一律 403（[#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)）。org-scope 把規則限縮在某些組織的租戶，而改全平台設定、對全艦隊配發 `account_id` 不屬於任何一個組織。
 
@@ -271,7 +267,7 @@ v2.7.0 的 RBAC 透過 `rbacMgr.Middleware(perm, tenantIDFn)` 在路由層做 `P
 
 同理，views 沒有擁有者，handler 也不按租戶過濾，所以四個 view 端點的路由閘門仍要求對 `*` 有權限（[#2520](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2520)）；否則任何讀得到一個租戶的人都看得到、改得到每個 view。
 
-views 也不屬於任何組織，所以 handler 另外要求那條 `"*"` 規則**不帶 `org-scope`**（[#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)）：`GET /views`、`GET /views/{id}` 要讀取權限，`PUT`／`DELETE /views/{id}` 要寫入權限，不看 environments／domains。帶 org-scope 的 `"*"` 規則過得了路由閘門，但這四個端點一律 403。沒有任何規則時（§3.5）全部 403。views 改變的事件（`GET /events`）送給同一批讀得到 views 的 caller。portal 讀 views 拿到 403 時隱藏 saved views 面板，不跳錯誤。依 org 分區的 views 不在本次範圍，有 org-scoped 使用者需要時再議。
+views 也不屬於任何組織，所以 handler 另外要求那條 `"*"` 規則**不帶 `org-scope`**（[#3160](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3160)）：`GET /views`、`GET /views/{id}` 要讀取權限，`PUT`／`DELETE /views/{id}` 要寫入權限，不看 environments／domains。帶 org-scope 的 `"*"` 規則過得了路由閘門，但這四個端點一律 403。沒有任何規則時（§3.5）全部 403。portal 讀 views 拿到 403 時隱藏 saved views 面板，不跳錯誤。依 org 分區的 views 不在本次範圍，有 org-scoped 使用者需要時再議。
 
 ### 3.4 為什麼 `_metadata` 路徑推斷不在範圍內
 
@@ -451,7 +447,7 @@ ADR-016 原本決定「租戶缺 `_metadata.{domain,region,environment}` 時由�
 
 | 階段 | 動作 | 風險 |
 |---|---|---|
-| 1. Deploy v2.8.0 | 預設 `TA_RATE_LIMIT_PER_MIN=100`；Groups/Views/Task/PR 開始強制 tenant-scoped authz | 同一呼叫者（`X-Forwarded-Email`，沒有則來源 IP）任一 60 秒內第 101 個請求回 `429`；只有 `/health`、`/ready`、`/metrics` 不計，SSE 每開一條連線也算一次。自動化巡檢腳本可能踩到限流 |
+| 1. Deploy v2.8.0 | 預設 `TA_RATE_LIMIT_PER_MIN=100`；Groups/Views/Task/PR 開始強制 tenant-scoped authz | 同一呼叫者（`X-Forwarded-Email`，沒有則來源 IP）任一 60 秒內第 101 個請求回 `429`；只有 `/health`、`/ready`、`/metrics` 不計。自動化巡檢腳本可能踩到限流 |
 | 2. 監測 24h | grep `429` 比例；確認沒有合法用戶被擋 | — |
 | 3. 調參 | 若特定批次工具需要更高 budget，調 `TA_RATE_LIMIT_PER_MIN`（建議 100 → 250 → 500 step-up）| — |
 | 4. 客戶 RBAC 補完 | 若有 group/view 跨團隊共用 → 補完成員租戶的 RBAC 授權 | 不補的話 PUT/DELETE 會 403 |
@@ -534,17 +530,9 @@ ALL violations 全列出（不是 first-only），跟新 tenant-scoped check 的
 
 `http.Server{ReadTimeout, WriteTimeout, IdleTimeout}` 與 per-handler body cap 已從 hardcoded 改為 `TA_READ_TIMEOUT` / `TA_WRITE_TIMEOUT` / `TA_IDLE_TIMEOUT` / `TA_MAX_BODY_BYTES` env-driven，並透過 `helm/tenant-api` `tenantApi.server.{timeouts.{read,write,idle},maxBodyBytes}` values 暴露。預設值對齊 v2.8.0 原 hardcoded 值（15s / 30s / 60s / 1 MiB），default upgrade 為 no-op；env malformed → `slog.Warn` + fallback。
 
-### 5.3 SSE client liveness — heartbeat + per-write deadline（#143）
+### 5.3 ~~SSE client liveness~~（已隨 SSE 事件流移除，#4967）
 
-**已解決（#143）。** `/api/v1/events` SSE hub 過去沒有 per-client liveness 機制：卡住 / 半開的 client 會無限期佔住 serving goroutine。原本提議的「idle timeout 到時關線」對單向 SSE 是錯的設計（server→client 沒有 client read activity 可量、且會打健康的閒置連線），且會與 §5.1 的全域 `WriteTimeout` 互打。改採標準 SSE liveness 模式：
-
-- **豁免全域 `WriteTimeout`**：handler 以 `http.NewResponseController(w).SetWriteDeadline(time.Time{})` 清掉 server 的全域寫入 deadline。否則長連 SSE 會在連線後 ~`TA_WRITE_TIMEOUT`（預設 30s）的第一次寫入時被砍斷。
-- **Heartbeat**（`TA_SSE_HEARTBEAT`，預設 25s）：週期性寫 `: keepalive` SSE comment。兼具兩個作用 —— (1) 防中介 proxy/LB 收掉閒置連線；(2) **load-bearing**：保證週期性的寫入嘗試，讓 per-write deadline 有機會對「閒置零流量」的卡死 client 觸發（goroutine 卡在 `<-ch`、兩次 heartbeat 之間沒有 in-flight 寫入時，deadline 是 dormant 的）。**`0s` = 停用，會重新打開 idle-stuck-client leak**；且必須 < 下游 proxy 的最小 idle timeout。
-- **Per-write deadline**（`TA_SSE_WRITE_TIMEOUT`，預設 10s）：每次寫入前設 `SetWriteDeadline`。卡住 client 的寫入最多 block 這麼久就 error → serving goroutine return → 資源回收。worst-case 卡死 client 清除 ≈ `heartbeat + write-timeout`（~35s）。**維運注記（反壓緩衝）**：這 ~35s 是**下限**而非上限 —— 前面若擋著 Nginx / HAProxy / Ingress（各有數十~數百 KB response buffer），client TCP 半開後 exporter 的寫入會先灌進 OS + proxy buffer、不會立刻 block，要等那些 buffer 也滿、TCP backpressure 才傳回來。goroutine 最終仍會回收，只是比 ~35s 晚。若 `tenant_api_sse_clients` 在斷線後下降得比預期慢，是這個 buffering（非 leak）。
-- **可選硬上限**（`TA_SSE_MAX_LIFETIME`，預設 `0s`=停用）：單一連線的最長存活時間（defense-in-depth），到時送 `{"type":"close"}` 後關線、由 well-behaved client 重連。
-- **可觀測性**：`/metrics` 新增 `tenant_api_sse_clients` gauge（目前連線數 == serving goroutine 數）；穩定 client 數下持續攀升即 leak 訊號。
-
-三個 env 在 `helm/tenant-api` 以 `tenantApi.sse.{heartbeat,writeTimeout,maxLifetime}` 暴露（預設對齊 binary built-in，default upgrade 為 no-op）。malformed env → `slog.Warn` + fallback。
+`GET /api/v1/events` 事件流、它的 `TA_SSE_HEARTBEAT`／`TA_SSE_WRITE_TIMEOUT`／`TA_SSE_MAX_LIFETIME` 與 `tenant_api_sse_clients` gauge 都已移除：repo 內沒有任何客戶端連它。
 
 ### 5.4 Git CLI per-command timeout（#630）
 
@@ -568,44 +556,22 @@ GitOps 寫入（`Put` / `PutPR` / `WritePRBatch`）全程持一把 process 級�
 - **分支名唯一＋push 失敗不開 PR（[#1724](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1724)）**：PR 分支名是 `tenant-api/<租戶>/<UTC 秒>-<12 位十六進位亂數>`（批次為 `tenant-api/batch/<UTC 秒>-<亂數>`），同一秒的兩次寫入（例如兩個不同租戶組合的批次、一次被拒後立刻重試）不再撞名。push 失敗——被拒、連不上、逾時都算——寫入回 503 `GIT_PUSH_FAILED`＋`Retry-After: 5`，訊息固定（`pushing the change to the config repository failed; no PR/MR was opened — please retry`），不開 PR/MR，批次整批同一個錯誤信封、不回 `pending_review`；遠端位址與 git 輸出只進 server log 的 `PR-mode write: push of the feature branch failed` 一行，附 `request_id`。本機分支與 staging worktree 刪掉（刪除失敗只記 log，不影響回應），重試會切新的分支；服務目錄始終在 base，PR 寫入不會把它留在 feature 分支上（以前 push 失敗保留本機分支當作「唯一一份 commit」，但 commit 本來就能由重試重建，留下的同名分支反而讓同一秒的下一次寫入 500）。PR 路徑上 push 之前的 git 指令逾時（`TENANT_API_GIT_TIMEOUT`）或請求被取消，回 503「沒有寫入，可以重試」，不再是 500：push 之前什麼都還沒到 origin（§5.4 的「確定沒寫」）；例外是 base 的 fetch 逾時回 503 `FORGE_UNAVAILABLE`。**已知限制**：push 逾時但遠端其實已收下時，origin 會留下一條沒有 PR/MR 指向的 `tenant-api/` 分支；tenant-api 不會自己清，請定期以 `git ls-remote origin 'refs/heads/tenant-api/*'` 對照開著的 PR/MR 後刪除。
 - **SIGKILL 殘鎖自癒**：被逾時 SIGKILL 的本地 `git add`/`commit` 會留 `.git/index.lock`（及 `HEAD.lock`、`refs/**/*.lock`、`packed-refs.lock`、`config.lock`）；因所有寫入共用 `sync.Mutex`，一個殘鎖會讓後續每個租戶寫入都 `index.lock: File exists` 直到人工介入。`gitErr` 的 deadline 分支現在 best-effort 清掉這些鎖 —— 安全性僅來自 mutex 序列化 + conf.d 由單一 replica 獨占（當下無並發 git 持鎖）。
 
-### 5.6 部署策略 `Recreate` 與 SSE 重連（read-HA trade-off，#677 / #675 / #740）
+### 5.6 部署策略 `Recreate` 與讀取中斷（read-HA trade-off，#677）
 
-寫平面是**單寫者**（ADR-023）。為消除滾動更新交疊期的「幽靈副本」多寫者 correctness bug（#677），tenant-api Deployment 採 **`strategy: Recreate`**（殺舊 pod 再起新 pod，無交疊）。**對價**：每次部署都會結束所有開啟中的 `GET /api/v1/events` SSE 連線。
+寫平面是**單寫者**（ADR-023）。為消除滾動更新交疊期的「幽靈副本」多寫者 correctness bug（#677），tenant-api Deployment 採 **`strategy: Recreate`**（殺舊 pod 再起新 pod，無交疊）。**對價**：每次部署有數秒讀取與寫入都不可用，進行中的請求在 `http.Server.Shutdown` 的 15 秒寬限內收尾。
 
-- **優雅關機（#675）**：SIGTERM 時 `Hub.Shutdown` 先廣播一則 `server_shutdown` 控制事件、再關閉所有 SSE 連線，**然後**才 `http.Server.Shutdown`。兩個效果：(1) SSE 連線永不 idle，若不先關，`srv.Shutdown` 會卡滿 15s grace period 才硬切——先關讓 Shutdown 毫秒級完成；(2) client 收到的是**可行動的訊號 + 重連提示**而非生硬的 connection reset。事件契約：`{"type":"server_shutdown","reconnect_delay_ms":2000}`——well-behaved client 應等 `reconnect_delay_ms` **加自身隨機 jitter** 再重連，把重連流量打散離開尚未 ready 的新 pod。Shutdown 一旦開始，在 `srv.Shutdown` 之前抵達的 late request 會被拒（`/api/v1/events` 回 **503**），避免它開一條錯過 hint、又拖住關機的新串流。〔前端 jitter 重連屬 Portal 對接 future work——目前無 SSE consumer，server 先發出契約事件作為基礎。〕
-- **預期行為（自癒）**：SSE client 標準會自動重連；hub 已用 heartbeat + per-write deadline 硬化（#143）。**單次部署的重連是預期且自癒的**，讀取中斷僅數秒。`tenant_api_sse_clients` gauge 在重連完成後回升。
-- **觀測護欄（#740）**：alert `TenantApiSSEReconnectFailure` 偵測「重連**失敗**」—— 三條件 `for: 10m`（皆對 `tenant_api_sse_clients` / `tenant_api_uptime_seconds` 做 `sum/min without (pod, instance, endpoint)` 聚合，見下）：聚合 client 數 `== 0`（現無連線）且 **`min(uptime_seconds) < 1800`**（pod 近 30m 內**重啟過** —— load-bearing：把告警錨在部署窗，否則無法區分「重連失敗」與「使用者正常關掉 Tenant-Manager 分頁」，低頻 admin UI 會狂誤報）且 `max_over_time(sum(...)[30m:1m]) > 0`（近 30m 有過 client、確有東西該重連）。**為何聚合**：Recreate 換 pod 後若 scrape 帶 per-pod label（如 ServiceMonitor / endpoints role），新 pod 是不同 series、其 30m 歷史全 0，PromQL `and` 需精確 label match → alert 會**靜默永不觸發**。把易變 label 聚合掉（單寫者＝單 pod，安全）讓新舊 pod 合成單一邏輯 series、歷史橫跨重啟，對**任何 scrape role 都正確**。正常單次重連（秒級回升）不誤報；無人連線不誤報；非部署期關分頁（uptime 大）不誤報；client 回連 / uptime 過 30m 即自動 resolve。行為契約由 `tests/rulepacks/platform-sse-reconnect_test.yaml` 的 promtool 測試（4 場景，**含雙-pod 跨重啟**）鎖定。
-- **read-HA 是 deferred（#678 / #788，已關閉並 codify re-trigger）**：給讀取 zero-downtime 的正解是讀寫拆分部署（read deployment 多副本 RollingUpdate + binary read-only enforcement、write deployment 維持單副本 Recreate）。**刻意 defer**——成本中等，且「讀取 HA 是需求」這個前提目前**無 field data 驗證**（讀路徑為低頻 admin UI、發版數秒 blip 未經量測證實有害）；在需求成形前先蓋＝服務一個幻影需求。為免 defer 流為「關掉的 issue 裡一句沒人看的 TODO」，trigger 已**codify 成會自己叫的 alert** `TenantApiReadHANeeded`（severity `info`、不 page）：對同一個 `tenant_api_sse_clients` gauge 取 **7d 平均並發 > 2**（`avg_over_time(...[7d:1h])`，取平均非峰值＝只認「持續多人」、不被「單日尖峰」誤觸；另加 `count_over_time(...) >= 150` 守 cold-start，因 `avg_over_time` 只平均「已存在」的樣本，fresh deploy 的 partial <7d 視窗否則會在沒有真正 7d 基線前就誤觸）即「read-HA 成為真實需求」、屆時 reopen ADR-023 §讀寫拆分部署 實作讀寫拆分。**⛔ 觸發時注意**：讀寫拆分單做只買到**讀** zero-downtime，**寫**路徑（Save）發版仍中斷，需與 K8s Lease（ADR-023 §Lease，#787）**同排**、勿單獨出。互補可一併看 `rate(tenant_api_requests_total)`（讀為主；寫入是極小的 `sum(rate(tenant_api_writes_total))`，三個 `result` 合計，#3054）。行為契約：`tests/rulepacks/platform-read-ha-trigger_test.yaml`。在那之前 Recreate 的數秒讀取 blip 是接受的對價。
+- **read-HA 是 deferred（#678 / #788，已關閉並 codify re-trigger）**：給讀取 zero-downtime 的正解是讀寫拆分部署（read deployment 多副本 RollingUpdate + binary read-only enforcement、write deployment 維持單副本 Recreate）。**刻意 defer**——成本中等，且「讀取 HA 是需求」這個前提目前**無 field data 驗證**（讀路徑為低頻 admin UI、發版數秒 blip 未經量測證實有害）；在需求成形前先蓋＝服務一個幻影需求。為免 defer 流為「關掉的 issue 裡一句沒人看的 TODO」，trigger 已**codify 成會自己叫的 alert** `TenantApiReadHANeeded`（severity `info`、不 page）：對 `tenant_api_rate_limit_active_callers` gauge（速率限制器滾動一分鐘窗內有請求的不同呼叫者數：以登入 email 區分，無身分者以來源 IP；probe 與 `/metrics` 不計）取 **7d 平均 > 2**（`avg_over_time(...[7d:1h])`；量人數不量請求量——單一管理者操作 Portal 就會發大量請求；取平均非峰值＝只認「持續多人」、不被「單日尖峰」誤觸；另加 `count_over_time(...) >= 150` 守 cold-start，因 `avg_over_time` 只平均「已存在」的樣本，fresh deploy 的 partial <7d 視窗否則會在沒有真正 7d 基線前就誤觸）即「read-HA 成為真實需求」、屆時 reopen ADR-023 §讀寫拆分部署 實作讀寫拆分。**⛔ 觸發時注意**：讀寫拆分單做只買到**讀** zero-downtime，**寫**路徑（Save）發版仍中斷，需與 K8s Lease（ADR-023 §Lease，#787）**同排**、勿單獨出。限制器關閉（`TA_RATE_LIMIT_PER_MIN=0`）時此 gauge 恆為 0、告警永不觸發。互補可一併看 `rate(tenant_api_requests_total)`（讀為主；寫入是極小的 `sum(rate(tenant_api_writes_total))`，三個 `result` 合計，#3054）。行為契約：`tests/rulepacks/platform-read-ha-trigger_test.yaml`。在那之前 Recreate 的數秒讀取 blip 是接受的對價。
 
 ### 5.7 執行期單寫者破口偵測（runtime multi-writer，ADR-023 §執行期偵測 / §Lease / #787）
 
 §5.6 與 ADR-023 §設定守衛（Helm `fail` guard + `check_single_writer_invariant.py`）守的都是**部署期**：replicaCount==1、`strategy: Recreate` 為字面硬編碼、無 autoscaler manifest。但這些都是**靜態檢查**，只綁「設定撰寫」向量。三條**執行期**路徑會把 live Deployment 的副本數拉 >1 並**完全繞過**設定守衛與 Recreate：`kubectl scale --replicas=2`、controller（KEDA）在執行期生成的 HPA、或 GitOps controller reconcile 一個被手改的 `replicas`（尤其當 `replicas` 被放進 `ignoreDifferences` —— 一個會悄悄廢掉設定守衛與 Recreate 的常見 footgun）。兩個 pod 同時對同一個 git working tree push → tree 損毀 + **無聲資料遺失**。執行期的唯一正解是 K8s Lease（leader-election，#787），已 defer。
 
-- **偵測護欄（本節）**：alert `TenantApiSingleWriterBreach`（severity `critical`、會 page）把 trigger 從 **lagging**（等資料毀損事故才發現）改成 **leading**。expr 是**兩個 KSM gauge 取 `or`**、`for: 2m`：`max by (namespace, deployment) (kube_deployment_spec_replicas{...tenant-api}) > 1 or max by (namespace, deployment) (kube_deployment_status_replicas{...tenant-api}) > 1`。**兩條腿**：`spec_replicas` = **意圖**（宣告值，設定守衛 `replicaCount==1` guard 的執行期鏡像，`kubectl scale` / HPA / GitOps-patch 一改 intent 就抓到，最早觸發）；`status_replicas` = **現實**（實際非終止 pod 數，抓「spec 仍是 1 但實際跑了 2」的背離——如 node-eviction 替補 pod 撞上一個卡在 Terminating 的舊 pod；`strategy: Recreate` 健康部署永不 surge 到 2，故此腿無正常誤觸）。**誠實的殘留（不誇大為密不透風）**：兩腿都**擋不住網路分割的 ghost pod**——被分割節點上的舊 pod 仍連得到 git/使用者卻對 control plane 隱形，而 KSM/Prometheus 讀的正是 control-plane 狀態，in-cluster 觀測者看不到被完全分割的節點。這個不可化約的殘留**正是** K8s Lease（ + git push 的 fencing token，#787）才是唯一真解的理由——這張雙 gauge 網**收窄**破口、並未封死。**為何聚合**：`max by (namespace, deployment)` 把 scrape 帶的 `job`/`instance` label 收斂成單一邏輯 series（也撐過 KSM rescrape 換 instance），免得雜散 label 讓 `> 1` 比對**靜默永不命中**（同 §5.6 SSE 告警的 anti-silent-fire 紀律）。**為何 `for: 2m`**：debounce GitOps self-heal 在 sync loop 內把手動 scale revert 回 1 的瞬態，但**刻意不**拉長到「蓋過自癒週期」——對「靜默損毀」不變式，持續 2 分鐘的雙寫者視窗即使 GitOps 之後自癒也值得 page（那段視窗可能已污染 git，且有人手動 scale 單寫者服務本身是該浮現的流程問題，不是該壓掉的 noise）。KSM 無 `--namespaces`/metric-denylist 過濾，兩 gauge 對 `tenant-api` namespace 皆有 emit（KSM 本身掛掉是 KSM-absence 告警的事）。
+- **偵測護欄（本節）**：alert `TenantApiSingleWriterBreach`（severity `critical`、會 page）把 trigger 從 **lagging**（等資料毀損事故才發現）改成 **leading**。expr 是**兩個 KSM gauge 取 `or`**、`for: 2m`：`max by (namespace, deployment) (kube_deployment_spec_replicas{...tenant-api}) > 1 or max by (namespace, deployment) (kube_deployment_status_replicas{...tenant-api}) > 1`。**兩條腿**：`spec_replicas` = **意圖**（宣告值，設定守衛 `replicaCount==1` guard 的執行期鏡像，`kubectl scale` / HPA / GitOps-patch 一改 intent 就抓到，最早觸發）；`status_replicas` = **現實**（實際非終止 pod 數，抓「spec 仍是 1 但實際跑了 2」的背離——如 node-eviction 替補 pod 撞上一個卡在 Terminating 的舊 pod；`strategy: Recreate` 健康部署永不 surge 到 2，故此腿無正常誤觸）。**誠實的殘留（不誇大為密不透風）**：兩腿都**擋不住網路分割的 ghost pod**——被分割節點上的舊 pod 仍連得到 git/使用者卻對 control plane 隱形，而 KSM/Prometheus 讀的正是 control-plane 狀態，in-cluster 觀測者看不到被完全分割的節點。這個不可化約的殘留**正是** K8s Lease（ + git push 的 fencing token，#787）才是唯一真解的理由——這張雙 gauge 網**收窄**破口、並未封死。**為何聚合**：`max by (namespace, deployment)` 把 scrape 帶的 `job`/`instance` label 收斂成單一邏輯 series（也撐過 KSM rescrape 換 instance），免得雜散 label 讓 `> 1` 比對**靜默永不命中**（同 §5.6 `TenantApiReadHANeeded` 的 anti-silent-fire 紀律）。**為何 `for: 2m`**：debounce GitOps self-heal 在 sync loop 內把手動 scale revert 回 1 的瞬態，但**刻意不**拉長到「蓋過自癒週期」——對「靜默損毀」不變式，持續 2 分鐘的雙寫者視窗即使 GitOps 之後自癒也值得 page（那段視窗可能已污染 git，且有人手動 scale 單寫者服務本身是該浮現的流程問題，不是該壓掉的 noise）。KSM 無 `--namespaces`/metric-denylist 過濾，兩 gauge 對 `tenant-api` namespace 皆有 emit（KSM 本身掛掉是 KSM-absence 告警的事）。
 - **同時是 #787 的 codify re-trigger**：此告警 fire 即「執行期多寫者已成真實風險」→ reopen ADR-023 §Lease 實作 leader-election（**勿**抬高 replicaCount）。與 §5.6 `TenantApiReadHANeeded`（讀寫拆分的 codify re-trigger）對稱：把延後決策的觸發條件變成會自己叫的訊號，而非關掉的 issue 裡沒人看的 TODO。行為契約：`tests/rulepacks/platform-single-writer-breach_test.yaml`（5 場景：spec 2-副本持續觸發+聚合剝離 label／單副本不觸發／sub-`for` self-heal 瞬態不觸發／3-副本 HPA 向量觸發／**spec=1 但 status=2 的背離經 status 腿觸發**）。
 
-### 5.8 SSE 不作 state 真相來源 — reconnect 必 re-fetch（前端契約，#674）
+### 5.8 ~~SSE 不作 state 真相來源~~（已隨 SSE 事件流移除，#4967）
 
-SSE Hub 廣播是 **at-most-once**：per-client buffer 16（`internal/ws/hub.go:172`），`Broadcast` 對滿 buffer 的 client 直接斷線（`hub.go:141-161`），**無 event replay、無 `Last-Event-ID`、無序號**。client 斷線重連空窗期間的廣播（含 §5.6 部署 `server_shutdown` 重連、網路抖動重連）**永久遺失** —— 重連後是新 channel，錯過的事件不會補送。
-
-**為何 by-design 可容忍**：`onWrite` 在 git commit **成功後**才廣播（`cmd/server/main.go:228-236`），故 SSE 本就**不是寫入結果的真實來源**，只是延遲優化。Save 成功與否的真相是 **HTTP 回應 + 後續 GET**，不是有沒有收到廣播。
-
-**前端契約（綁定 Portal 前端）**：
-- SSE 僅作**延遲通知**，**不**作 state 的 source of truth。
-- **任何** reconnect（`server_shutdown` 重連、網路斷線重連、分頁喚醒）後，前端**必須主動** `GET /api/v1/tenants/<id>` 拉 authoritative state，**不得**把重連空窗錯過的廣播當資料遺失、亦不得卡在「儲存中…」spinner 等一則可能永不到達的廣播。
-- Save 的成敗以該請求的 HTTP 回應為準；UI 一致性以 reconnect 後的 GET 為準。
-
-**重連韌性（契約硬條款，外部對抗 review 補強）**：
-- **Exponential backoff + jitter（防 thundering herd）**：reconnect **與其後的 `GET`** 一律帶退避加抖動（`delay = base·2^retry + random(0,1s)`），**不得**斷線瞬間 `reconnect()`。deploy 場景已由 §5.6 的 `server_shutdown` → `reconnect_delay_ms` + client jitter hint 覆蓋；本條把同一紀律推及**所有**重連成因——**網路斷線 / 分頁喚醒收不到 server hint，且 EventSource 原生重連是固定間隔、非退避**。否則一次 rollout 會讓 N 個分頁同毫秒重連 + `GET`、自我 DDoS。
-- **Heartbeat watchdog（防 TCP half-open 假死）**：§5.3（#143）後端已每 `TA_SSE_HEARTBEAT`（預設 25s）送 `: keepalive`。前端**必須**據此跑 watchdog timer：逾 ~2× heartbeat（建議 60s，容一次漏接 + §5.6 proxy buffering）未收到**任何** SSE 訊息（含 keepalive）即主動視為斷線、`.close()` 後走重連 + refetch。否則 half-open 時 EventSource `readyState` 仍為 `OPEN` → 前端「自以為連著」永不重連 → 永久 stale data，繞過整個契約。
-
-**未來優化（opt-in，⚠️ 非零後端成本）**：在 SSE event payload 帶 **revision id（git commit SHA）**，前端 `if event.rev > local.rev` 才 fetch、並抑制剛 `PUT` 完的 self-echo（`onWrite` 在 commit 成功後、HTTP 200 返回**前**廣播，故剛存檔的 client 會收到自己的 echo 而多打一次 `GET`），可再砍冗餘 re-fetch。**需後端**在 `onWrite` event（現為 `Type/TenantID/TaskID/Timestamp/Detail`）加 SHA 欄位——逾越本節「零後端成本」定性，故列為對接時優化、**不**入 MVP 契約。
-
-**業界對齊**：SSE 規格上即 at-most-once（可靠重送須 `Last-Event-ID` + server-side event buffer，本服務刻意不實作）；thin-notification + re-fetch 是 webhook 正典（Stripe / GitHub：事件僅提示、狀態回 API 重抓、勿信 payload 為真相）。補完 §5.6 已註的「前端 jitter 重連屬 Portal 對接 future work」—— 本節即該前端契約的內容。
-
-**Scope（#674 分半）**：本節是 #674 的**第 1 半（前端契約，零後端成本、correct-by-design）**。**第 2 半**後端 replay（`Last-Event-ID` / 序號 / event buffer）維持 defer；⚠️ 本契約一旦落地，第 2 半 trigger 即**結構性不可達**（at-most-once 遺失不再有業務後果）→ 屆時轉 close-with-reopen-trigger。對齊 §5.6 `TenantApiReadHANeeded` / §5.7 `TenantApiSingleWriterBreach` 的 codify-trigger 紀律。**狀態**：契約已訂；前端落地隨 Portal 對接（目前無 SSE consumer）。
-
----
+事件流已移除，這份前端契約沒有對象。客戶端要拿最新設定就以 `GET` 重讀；寫入時帶 `X-DA-Base-Hash`，手上的資料過期時寫入回 409，不會蓋掉別人的變更。
 
 ## 6. 相關文件 + 程式碼
 

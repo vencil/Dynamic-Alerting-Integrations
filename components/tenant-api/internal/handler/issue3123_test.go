@@ -1,6 +1,6 @@
 package handler
 
-// #3123: list / stream endpoints gated on the route's `"*"` read check.
+// #3123: list endpoints gated on the route's `"*"` read check.
 //
 // A caller whose rule is `tenants: ["*"]` plus an org-scope passes that gate:
 // rbac.Allowed is blind to the org and metadata axes, so `"*"` is not an
@@ -26,100 +26,9 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
-	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	"github.com/vencil/tenant-api/internal/testutil"
-	"github.com/vencil/tenant-api/internal/ws"
 )
-
-// ── item 1: GET /events ────────────────────────────────────────────────────
-
-// i3123Events builds the subscriber filter EventStream gives an SSE request
-// from identity (through the route's real RBAC middleware), and returns the
-// events of sent that it admits — exactly what Broadcast would queue for that
-// subscriber. No hub is built here: constructing one writes ws's process-global
-// activeHub (#1279); the hub's own delivery through a filter is pinned in
-// internal/ws (hub_filter_test.go) and the route wiring in cmd/server.
-func i3123Events(t *testing.T, d *Deps, identity func(*http.Request) *http.Request, sent []ws.Event) []ws.Event {
-	t.Helper()
-	var allow ws.Filter
-	req := identity(httptest.NewRequest("GET", "/api/v1/events", nil))
-	w := httptest.NewRecorder()
-	wrapWithRBACMiddleware(func(_ http.ResponseWriter, r *http.Request) {
-		allow = eventFilterFor(d)(r)
-	}, d.RBAC, rbac.PermRead, nil).ServeHTTP(w, req)
-	if allow == nil {
-		t.Fatalf("the route refused the stream: %d %s", w.Code, w.Body.String())
-	}
-	var out []ws.Event
-	for _, evt := range sent {
-		if allow(evt) {
-			out = append(out, evt)
-		}
-	}
-	return out
-}
-
-// #3123 item 1: every write was pushed to every subscriber, with its tenant id
-// (and a state-store entity such as federation/<tenant>) in the event.
-func TestIssue3123_Events_OtherOrgTenantNotStreamed(t *testing.T) {
-	t.Parallel()
-	f := newOrgEnfFixture(t, nil)
-	alpha := func(r *http.Request) *http.Request { return orgEnfIdentity(r, orgEnfMemberOrg) }
-	got := i3123Events(t, f.deps(), alpha, []ws.Event{
-		ConfigChangeEvent(orgEnfTenantOut),
-		StateChangeEvent(statestore.SubsetEntity(orgEnfTenantOut)),
-		StateChangeEvent("groups"),
-		ConfigChangeEvent(orgEnfTenantIn), // positive control
-	})
-	sawIn := false
-	for _, evt := range got {
-		raw, _ := json.Marshal(evt)
-		if strings.Contains(string(raw), orgEnfTenantOut) {
-			t.Errorf("ORG-ALPHA caller received an event naming an ORG-BETA tenant: %s", raw)
-		}
-		if evt.TenantID == "groups" {
-			t.Errorf("caller without unrestricted read received an unmapped state event: %s", raw)
-		}
-		if evt.Type == "config_change" && evt.TenantID == orgEnfTenantIn {
-			sawIn = true
-		}
-	}
-	if !sawIn {
-		t.Errorf("positive control: the caller's own tenant's event was not streamed; got %+v", got)
-	}
-}
-
-// #3123 item 1: a caller who reads every tenant — an unscoped read on "*" —
-// still receives everything, the unmapped state events included.
-func TestIssue3123_Events_UnrestrictedCallerGetsEverything(t *testing.T) {
-	t.Parallel()
-	for name, yaml := range map[string]string{
-		"unscoped_reader": "groups:\n  - name: readers\n    tenants: [\"*\"]\n    permissions: [read]\n",
-	} {
-		yaml := yaml
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			d := &Deps{RBAC: newRBACManager(t, yaml)}
-			id := func(r *http.Request) *http.Request {
-				r.Header.Set("X-Forwarded-Email", "reader@example.com")
-				r.Header.Set("X-Forwarded-Groups", "readers")
-				return r
-			}
-			got := i3123Events(t, d, id, []ws.Event{
-				ConfigChangeEvent("tenant-any-3123"),
-				StateChangeEvent("groups"),
-			})
-			seen := map[string]bool{}
-			for _, evt := range got {
-				seen[evt.TenantID] = true
-			}
-			if !seen["tenant-any-3123"] || !seen["groups"] {
-				t.Errorf("unrestricted caller missed events; got %+v", got)
-			}
-		})
-	}
-}
 
 // ── item 2: GET /prs ───────────────────────────────────────────────────────
 

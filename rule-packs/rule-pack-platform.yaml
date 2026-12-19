@@ -1051,79 +1051,6 @@ groups:
             limit together.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md"
 
-      # --- tenant-api SSE reconnect-after-deploy guard (#740) ---
-      # #677 (TRK-324) set the tenant-api Deployment to `strategy: Recreate`
-      # to kill the phantom-writer overlap. Side effect: every deploy hard-
-      # drops all open `GET /api/v1/events` SSE streams. A single reconnect
-      # is expected + self-healing (SSE clients auto-reconnect; the hub is
-      # heartbeat-hardened, #143) — but nothing told operators whether
-      # clients actually RECOVERED, or got stuck disconnected (broken
-      # ingress / auth / DNS after the restart).
-      #
-      # This is the low-cost interim guard while #678 (TRK-325 read/write
-      # CQRS split, the real zero-downtime fix) stays deferred. The SAME
-      # `tenant_api_sse_clients` gauge is also #678's measurable defer-
-      # trigger: sustained concurrent clients > N over 7d ⇒ "read HA is a
-      # real requirement" ⇒ time to do TRK-325.
-      #
-      # Expr design (no false positives — behavioural contract in
-      # tests/rulepacks/platform-sse-reconnect_test.yaml):
-      #   - `== 0`                         : no clients connected RIGHT NOW.
-      #   - `uptime_seconds < 1800`        : the pod RESTARTED in the last 30m.
-      #     This is the load-bearing clause — it scopes the alert to the
-      #     post-deploy window. Without it the alert can't tell a reconnect
-      #     FAILURE from a user simply CLOSING their Tenant-Manager tab during
-      #     normal operation (both look like "had clients, now 0"), which on a
-      #     low-frequency admin UI would be a constant false alarm.
-      #   - `max_over_time([30m]) > 0`     : there WERE clients in the last 30m
-      #     (so there's something to reconnect — not an idle deploy at 3am).
-      #     max_over_time spans the restart gap, seeing the OLD pod's samples.
-      #   - `for: 10m`                     : the 0-state has persisted 10m
-      #     straight — a normal rolling reconnect recovers in seconds, so the
-      #     `== 0` breaks and `for` resets well before this fires.
-      # Auto-resolves when clients reconnect (gauge > 0), when uptime passes
-      # 30m (no longer "post-deploy"), or after 30m of no clients. Pod-down /
-      # scrape-absent is a separate concern (the series is ABSENT, not 0) — not
-      # this alert's job; tenant-api has no general availability alert yet.
-      #
-      # WHY `sum/min without (pod, instance, endpoint)` + a subquery, not the
-      # raw series: a Recreate deploy gives the NEW pod a different identity if
-      # the scrape attaches per-pod labels (e.g. a ServiceMonitor / endpoints
-      # role — already used elsewhere in this repo for threshold-exporter). The
-      # new pod's `max_over_time([30m])` would then be all-0 (it never had
-      # clients — those live on the OLD pod's now-stale series), and PromQL's
-      # `and` needs EXACT label matches, so the alert would SILENTLY NEVER FIRE.
-      # Aggregating the volatile labels away (safe — single-writer = one pod)
-      # collapses old+new pods into ONE logical series whose history spans the
-      # restart, making the alert correct under ANY scrape role. The `[30m:1m]`
-      # subquery is required to run max_over_time over the aggregation result.
-      - alert: TenantApiSSEReconnectFailure
-        expr: |
-          sum without (pod, instance, endpoint) (tenant_api_sse_clients{job="tenant-api"}) == 0
-          and
-          min without (pod, instance, endpoint) (tenant_api_uptime_seconds{job="tenant-api"}) < 1800
-          and
-          max_over_time(
-            sum without (pod, instance, endpoint) (tenant_api_sse_clients{job="tenant-api"})[30m:1m]
-          ) > 0
-        for: 10m
-        labels:
-          severity: warning
-          alert_source: platform
-        annotations:
-          summary: "tenant-api SSE clients have not reconnected after a restart (10m)"
-          description: |
-            tenant-api had live `/api/v1/events` SSE clients within the last
-            30m, but the connected count has been 0 for 10m straight. A
-            deploy/restart (strategy: Recreate, #677) drops all streams; a
-            healthy fleet reconnects within seconds. Sustained 0 means
-            clients are NOT recovering — check the tenant-api pod readiness,
-            the ingress/oauth2-proxy path to `/api/v1/events`, and recent
-            deploys. Expected reconnect behaviour + the read/write-split
-            re-trigger (TenantApiReadHANeeded, below) are documented in
-            docs/api/tenant-api-hardening.md. Dashboard: tenant_api_sse_clients.
-          runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
-
       # --- tenant-api config reload failure (Gemini #1056 disposition 3a) ---
       # Every tenant-api config manager keeps serving the LAST-GOOD snapshot
       # when a reload parse fails (configwatcher.load() returns the error
@@ -1396,7 +1323,7 @@ groups:
       # numerator and denominator match — while keeping namespace and the
       # rest: two installs scraped by one Prometheus are judged each on its
       # own (a bare sum() would add them together; the topology-label trap,
-      # as TenantApiSSEReconnectFailure). `for: 5m` rides out a single
+      # as TenantApiReadHANeeded). `for: 5m` rides out a single
       # scrape's blip, like the sibling counter alerts.
       - alert: TenantApiWriteErrorsHigh
         expr: |
@@ -1679,49 +1606,58 @@ groups:
       # --- tenant-api read-HA defer re-trigger (ADR-023 §讀寫拆分部署 / #678 / #788, CLOSED-deferred) ---
       # CODIFIED re-trigger for a CLOSED-deferred design item. #678 (TRK-325
       # read/write CQRS split) and its RFC duplicate #788 were closed deferred:
-      # tenant-api's read path (GET /tenants /search /effective /me + the SSE
-      # Tenant-Manager stream) shares the single-writer WRITE deployment, so a
-      # `strategy: Recreate` deploy briefly drops READS too. ADR-023 accepted
-      # that blip as the interim — the read path is a low-frequency admin UI and
+      # tenant-api's read path (GET /tenants /search /effective /me ...) shares
+      # the single-writer WRITE deployment, so a `strategy: Recreate` deploy
+      # briefly drops READS too. ADR-023 accepted that blip as the interim — the
+      # read path is a low-frequency admin UI used by one operator at a time, and
       # the blip was never measured to hurt. Building the CQRS split BEFORE read
-      # load is real = serving a phantom requirement, so it was deferred. A prose
-      # "revisit when Portal scales" note in a closed issue is a clue nobody sees;
-      # THIS alert is the codified clue — it fires (info, never pages) once read
-      # engagement has genuinely SUSTAINED, telling the platform team "read HA is
-      # now a real requirement → reopen ADR-023 §讀寫拆分部署".
+      # load is real = serving a phantom requirement, so it was deferred. THIS
+      # alert is the codified clue — it fires (info, never pages) once the number
+      # of people using tenant-api at the same time has genuinely SUSTAINED above
+      # that assumption, telling the platform team "read HA is now a real
+      # requirement → reopen ADR-023 §讀寫拆分部署".
       #
-      # Signal: 7-day trailing AVERAGE of concurrent SSE clients > 2. avg_over_time
-      # (not max) so a transient spike — one busy afternoon — does NOT trip it; only
-      # a sustained shift to a multi-viewer steady state does. The [7d:1h] subquery
-      # samples the single-writer-safe `sum without (pod, instance, endpoint)`
-      # aggregate hourly across the week (the SAME aggregation the sibling
-      # TenantApiSSEReconnectFailure uses, so it survives a Recreate pod-identity
-      # change — a new pod after a deploy is a different series under per-pod scrape
-      # labels). Threshold > 2 = the 7d average EXCEEDS two, i.e. a 3rd concurrent
-      # viewer is ROUTINELY present beyond a typical pair — read is now a shared
-      # always-on surface, not one operator (exactly 2 sustained does NOT fire; the
-      # bar is deliberately conservative — info, slow signal, rather-late-than-early;
-      # tune in values for your Portal scale). The `and count_over_time(...) >= 150`
-      # clause requires ~a full week of samples present (>=150 of 168 hourly points):
-      # avg_over_time averages only the samples that EXIST, so WITHOUT this guard a
-      # day-old deployment with a brief multi-viewer burst would average > 2 over its
-      # short partial window and fire before any real 7d baseline exists. Errs late
-      # (a long scrape gap / <7d retention suppresses it) — correct for a planning
-      # signal. COMPLEMENTARY read-QPS face an operator should also weigh:
-      # rate(tenant_api_requests_total) (read-dominated; writes are the tiny
-      # sum(rate(tenant_api_writes_total)), every result) — NOT encoded here,
-      # to keep the contract single-signal and promtool-testable. CAVEAT when it fires: the read/write split only buys READ
-      # zero-downtime; the WRITE path (Save) still drops on every deploy until the
-      # K8s Lease (#787, ADR-023 §Lease) lands — sequence both, don't ship the split alone.
+      # Signal: tenant_api_rate_limit_active_callers — the callers (the
+      # authenticated email; the peer IP for a request carrying none) with at
+      # least one request inside the rate limiter's rolling 60s window
+      # (handler/rate_limiter.go; a caller leaves the gauge when its last request
+      # ages out, at the latest on the limiter's 5-minute sweep). Probes and
+      # /metrics are exempt, so the scrape itself never counts. It counts PEOPLE
+      # (and automation) using tenant-api right now, which is what the deferral
+      # rests on — not request volume: one operator's Portal session can issue
+      # many requests, and a request-rate threshold would fire on a single busy
+      # user. ⚠️ The gauge is always 0 when the limiter is disabled
+      # (TA_RATE_LIMIT_PER_MIN=0); this alert then never fires — keep the limiter
+      # on (the default, 100/min) where the trigger matters.
+      #
+      # Shape: 7-day trailing AVERAGE > 2. avg_over_time (not max) so a transient
+      # spike — one busy afternoon — does NOT trip it; only a sustained shift to
+      # several concurrent users does. The [7d:1h] subquery samples the
+      # `sum without (pod, instance, endpoint)` aggregate hourly across the week,
+      # so it survives a Recreate pod-identity change (a new pod after a deploy is
+      # a different series under per-pod scrape labels; single-writer = one pod,
+      # so the sum is that pod's value). Threshold > 2 = more than two callers
+      # active in the average hour, nights and weekends included — a shared
+      # always-on surface, not one operator (exactly 2 sustained does NOT fire;
+      # info, slow signal, rather-late-than-early). The `and count_over_time(...)
+      # >= 150` clause requires ~a full week of samples present (>=150 of 168
+      # hourly points): avg_over_time averages only the samples that EXIST, so
+      # WITHOUT this guard a day-old deployment with a brief busy spell would
+      # average > 2 over its short partial window and fire before any real 7d
+      # baseline exists. Errs late (a long scrape gap / <7d retention suppresses
+      # it) — correct for a planning signal. CAVEAT when it fires: the read/write
+      # split only buys READ zero-downtime; the WRITE path (Save) still drops on
+      # every deploy until the K8s Lease (#787, ADR-023 §Lease) lands — sequence
+      # both, don't ship the split alone.
       # Behavioural contract: tests/rulepacks/platform-read-ha-trigger_test.yaml.
       - alert: TenantApiReadHANeeded
         expr: |
           avg_over_time(
-            sum without (pod, instance, endpoint) (tenant_api_sse_clients{job="tenant-api"})[7d:1h]
+            sum without (pod, instance, endpoint) (tenant_api_rate_limit_active_callers{job="tenant-api"})[7d:1h]
           ) > 2
           and
           count_over_time(
-            sum without (pod, instance, endpoint) (tenant_api_sse_clients{job="tenant-api"})[7d:1h]
+            sum without (pod, instance, endpoint) (tenant_api_rate_limit_active_callers{job="tenant-api"})[7d:1h]
           ) >= 150
         labels:
           severity: info
@@ -1729,16 +1665,18 @@ groups:
         annotations:
           summary: "tenant-api read load sustained — revisit read/write CQRS split (ADR-023 §讀寫拆分部署)"
           description: |
-            The 7-day average of concurrent tenant-api SSE (/api/v1/events)
-            clients has exceeded 2 — the Tenant-Manager read path is now a
-            sustained multi-viewer surface, not the single-operator admin UI
-            ADR-023 assumed when it accepted a brief read outage on every
-            `strategy: Recreate` deploy. This is the codified RE-TRIGGER for the
-            deferred read/write split (#678 / #788, closed deferred; see ADR-023
-            §讀寫拆分部署). NOT an outage. Action: reopen the CQRS split, and
-            sequence it WITH the write-plane K8s Lease (ADR-023 §Lease) — the
-            split alone leaves writes (Save) dropping on deploy. Details:
-            docs/api/tenant-api-hardening.md §5.6. Dashboard: tenant_api_sse_clients.
+            The 7-day average of tenant-api callers active at the same time
+            (tenant_api_rate_limit_active_callers: distinct callers with a
+            request in the last minute) has exceeded 2 — the Tenant-Manager
+            read path is now a sustained multi-user surface, not the
+            single-operator admin UI ADR-023 assumed when it accepted a brief
+            read outage on every `strategy: Recreate` deploy. This is the
+            codified RE-TRIGGER for the deferred read/write split (#678 / #788,
+            closed deferred; see ADR-023 §讀寫拆分部署). NOT an outage. Action:
+            reopen the CQRS split, and sequence it WITH the write-plane K8s
+            Lease (ADR-023 §Lease) — the split alone leaves writes (Save)
+            dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.
+            Dashboard: tenant_api_rate_limit_active_callers.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md"
 
       # --- tenant-api single-writer RUNTIME breach (ADR-023 §執行期偵測 / §Lease / #787) ---
@@ -1771,7 +1709,7 @@ groups:
       # collapses the scrape-added job/instance labels to ONE logical series (and
       # survives a KSM rescrape under a new instance), so a stray label can't make
       # the `> 1` comparison silently never match — the same anti-silent-fire
-      # discipline the SSE alerts use.
+      # discipline TenantApiReadHANeeded uses.
       #   - kube_deployment_spec_replicas  = INTENT (declared). The earliest signal
       #     and the exact runtime mirror of the config guard's replicaCount==1 check; catches
       #     kubectl scale / HPA / GitOps-patch the instant they mutate intent.

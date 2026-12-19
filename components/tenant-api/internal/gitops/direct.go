@@ -65,7 +65,6 @@ type PutRequest struct {
 //     a temporary index, sync the real index entry, advance HEAD by
 //     compare-and-swap, and only then write the file resolved in step 3
 //     (gitCommitOnto, #1535)
-//  7. onWrite callback (e.g. SSE broadcast)
 //
 // notices carries the advisory deprecation channel (#1231 1b): non-blocking
 // deprecated-key alias advisories from validate(), meaningful ONLY when err is
@@ -283,7 +282,7 @@ func (w *Writer) writeTenant(path string, content []byte, perm os.FileMode) erro
 // store, outside git (#2856). Caller MUST hold w.mu before calling.
 //
 // `commitTag` identifies what's being committed in log lines, the
-// commit message subject, and the onWrite callback argument: the tenant ID.
+// commit message subject, and the hooks.onCommitted argument: the tenant ID.
 //
 // ⛔ Callers MUST take the lock with lockTreeOnBase (#1723) and keep it to
 // here: the branch check runs there, before the caller's first read, and
@@ -359,12 +358,9 @@ func (w *Writer) commitFileChange(filePath, commitTag, authorEmail string, conte
 	}
 
 	slog.Info("gitops: committed", "commit_tag", commitTag, "author", authorEmail)
-
-	// v2.6.0: Notify via callback (e.g. SSE hub broadcast).
-	if w.onWrite != nil {
-		w.onWrite(commitTag)
+	if w.hooks.onCommitted != nil {
+		w.hooks.onCommitted(commitTag)
 	}
-
 	return nil
 }
 

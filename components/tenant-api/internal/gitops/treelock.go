@@ -15,11 +15,11 @@ import (
 // tree: the single-writer lock (w.mu), plus the onTreeRelease callback on the
 // way out (#1988 D1).
 //
-// ⛔ WHY ON RELEASE AND NOT ON COMMIT. onWrite fires only after a successful
-// commit, but the tree changes earlier and more often than that: a PR-mode
-// write anchors the serving tree on base (checkoutBaseClean) without ever
-// calling onWrite, and a direct write whose commit fails (or
-// hits ErrConflict) has already replaced the file. A reader that caches what
+// ⛔ WHY ON RELEASE AND NOT ON COMMIT. A commit is published only after a
+// successful write, but the tree changes earlier and more often than that: a
+// PR-mode write anchors the serving tree on base (checkoutBaseClean) without
+// publishing anything, and a direct write whose commit fails (or hits
+// ErrConflict) has already replaced the file. A reader that caches what
 // it derived from the tree must drop that cache whenever ANY of these
 // sections ends — success, error or panic unwind alike — which a deferred
 // unlockTree gives for free.

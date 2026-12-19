@@ -344,23 +344,7 @@ data:
     \ + the Prometheus memory\n\n        limit together.\n\n        '\n      runbook_url:\
     \ https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/020-tenant-federation.md\n\
     \      summary: Prometheus rule evaluation failing in group {{ $labels.rule_group\
-    \ }}\n  - alert: TenantApiSSEReconnectFailure\n    expr: \"sum without (pod, instance,\
-    \ endpoint) (tenant_api_sse_clients{job=\\\"tenant-api\\\"}) == 0\\nand\\nmin\
-    \ without (pod, instance, endpoint) (tenant_api_uptime_seconds{job=\\\"tenant-api\\\
-    \"}) < 1800\\nand\\nmax_over_time(\\n  sum without (pod, instance, endpoint) (tenant_api_sse_clients{job=\\\
-    \"tenant-api\\\"})[30m:1m]\\n) > 0\\n\"\n    for: 10m\n    labels:\n      alert_source:\
-    \ platform\n      severity: warning\n    annotations:\n      description: 'tenant-api\
-    \ had live `/api/v1/events` SSE clients within the last\n\n        30m, but the\
-    \ connected count has been 0 for 10m straight. A\n\n        deploy/restart (strategy:\
-    \ Recreate, #677) drops all streams; a\n\n        healthy fleet reconnects within\
-    \ seconds. Sustained 0 means\n\n        clients are NOT recovering — check the\
-    \ tenant-api pod readiness,\n\n        the ingress/oauth2-proxy path to `/api/v1/events`,\
-    \ and recent\n\n        deploys. Expected reconnect behaviour + the read/write-split\n\
-    \n        re-trigger (TenantApiReadHANeeded, below) are documented in\n\n    \
-    \    docs/api/tenant-api-hardening.md. Dashboard: tenant_api_sse_clients.\n\n\
-    \        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
-    \      summary: tenant-api SSE clients have not reconnected after a restart (10m)\n\
-    \  - alert: TenantApiConfigReloadFailing\n    expr: increase(tenant_api_config_reload_failures_total{job=\"\
+    \ }}\n  - alert: TenantApiConfigReloadFailing\n    expr: increase(tenant_api_config_reload_failures_total{job=\"\
     tenant-api\"}[15m]) > 2\n    for: 5m\n    labels:\n      alert_source: platform\n\
     \      severity: warning\n    annotations:\n      description: 'The tenant-api\
     \ `{{ $labels.component }}` config manager has failed\n\n        to hot-reload\
@@ -584,21 +568,23 @@ data:
     \      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/troubleshooting-checklist.md\n\
     \      summary: config-reloader sidecar in {{ $labels.pod }} cannot start — pod\
     \ held NotReady\n  - alert: TenantApiReadHANeeded\n    expr: \"avg_over_time(\\\
-    n  sum without (pod, instance, endpoint) (tenant_api_sse_clients{job=\\\"tenant-api\\\
-    \"})[7d:1h]\\n) > 2\\nand\\ncount_over_time(\\n  sum without (pod, instance, endpoint)\
-    \ (tenant_api_sse_clients{job=\\\"tenant-api\\\"})[7d:1h]\\n) >= 150\\n\"\n  \
-    \  labels:\n      alert_source: platform\n      severity: info\n    annotations:\n\
-    \      description: 'The 7-day average of concurrent tenant-api SSE (/api/v1/events)\n\
-    \n        clients has exceeded 2 — the Tenant-Manager read path is now a\n\n \
-    \       sustained multi-viewer surface, not the single-operator admin UI\n\n \
-    \       ADR-023 assumed when it accepted a brief read outage on every\n\n    \
-    \    `strategy: Recreate` deploy. This is the codified RE-TRIGGER for the\n\n\
-    \        deferred read/write split (#678 / #788, closed deferred; see ADR-023\n\
-    \n        §讀寫拆分部署). NOT an outage. Action: reopen the CQRS split, and\n\n    \
-    \    sequence it WITH the write-plane K8s Lease (ADR-023 §Lease) — the\n\n   \
-    \     split alone leaves writes (Save) dropping on deploy. Details:\n\n      \
-    \  docs/api/tenant-api-hardening.md §5.6. Dashboard: tenant_api_sse_clients.\n\
-    \n        '\n      runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
+    n  sum without (pod, instance, endpoint) (tenant_api_rate_limit_active_callers{job=\\\
+    \"tenant-api\\\"})[7d:1h]\\n) > 2\\nand\\ncount_over_time(\\n  sum without (pod,\
+    \ instance, endpoint) (tenant_api_rate_limit_active_callers{job=\\\"tenant-api\\\
+    \"})[7d:1h]\\n) >= 150\\n\"\n    labels:\n      alert_source: platform\n     \
+    \ severity: info\n    annotations:\n      description: 'The 7-day average of tenant-api\
+    \ callers active at the same time\n\n        (tenant_api_rate_limit_active_callers:\
+    \ distinct callers with a\n\n        request in the last minute) has exceeded\
+    \ 2 — the Tenant-Manager\n\n        read path is now a sustained multi-user surface,\
+    \ not the\n\n        single-operator admin UI ADR-023 assumed when it accepted\
+    \ a brief\n\n        read outage on every `strategy: Recreate` deploy. This is\
+    \ the\n\n        codified RE-TRIGGER for the deferred read/write split (#678 /\
+    \ #788,\n\n        closed deferred; see ADR-023 §讀寫拆分部署). NOT an outage. Action:\n\
+    \n        reopen the CQRS split, and sequence it WITH the write-plane K8s\n\n\
+    \        Lease (ADR-023 §Lease) — the split alone leaves writes (Save)\n\n   \
+    \     dropping on deploy. Details: docs/api/tenant-api-hardening.md §5.6.\n\n\
+    \        Dashboard: tenant_api_rate_limit_active_callers.\n\n        '\n     \
+    \ runbook_url: https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/api/tenant-api-hardening.md\n\
     \      summary: tenant-api read load sustained — revisit read/write CQRS split\
     \ (ADR-023 §讀寫拆分部署)\n  - alert: TenantApiSingleWriterBreach\n    expr: \"max by\
     \ (namespace, deployment, da_cluster) (\\n  kube_deployment_spec_replicas{deployment=\\\

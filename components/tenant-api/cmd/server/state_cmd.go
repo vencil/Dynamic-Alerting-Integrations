@@ -166,7 +166,7 @@ func runStateCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		lim.Margin = account.DefaultRestoreMargin(len(tenants.IDs))
 	}
-	s, err := wireStateStore(*sf, nil)
+	s, err := wireStateStore(*sf)
 	if err != nil {
 		fmt.Fprintf(stderr, "state restore: %v\n", err)
 		return 1

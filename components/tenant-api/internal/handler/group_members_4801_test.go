@@ -120,7 +120,7 @@ func TestGroupBatch_StoredRepeatIsOneOp(t *testing.T) {
 	if len(resp.Results) != 1 || resp.Results[0].TenantID != orgEnfTenantIn {
 		t.Errorf("results = %+v, want one op on %s", resp.Results, orgEnfTenantIn)
 	}
-	if n := f.writes.Load(); n != 1 {
+	if n := f.written(t); n != 1 {
 		t.Errorf("writer commits = %d, want 1", n)
 	}
 }

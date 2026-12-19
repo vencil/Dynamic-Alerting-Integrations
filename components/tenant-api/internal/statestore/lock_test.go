@@ -21,7 +21,7 @@ func TestDirStore_WritesFromTwoStoresDoNotOverwrite(t *testing.T) {
 	const perStore = 40
 	var wg sync.WaitGroup
 	for i := 0; i < 2; i++ {
-		s, err := NewDir(dir, nil)
+		s, err := NewDir(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -41,7 +41,7 @@ func TestDirStore_WritesFromTwoStoresDoNotOverwrite(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	s, _ := NewDir(dir, nil)
+	s, _ := NewDir(dir)
 	b, _, err := s.Get(context.Background(), "_counter.yaml")
 	if err != nil {
 		t.Fatal(err)

@@ -32,7 +32,6 @@ func TestRateLimit_ProbeExemptionFollowsTheRoute(t *testing.T) {
 		return buildRouter(routerDeps{
 			Deps:      &handler.Deps{RBAC: rbacMgr},
 			RBAC:      rbacMgr,
-			Events:    func(http.ResponseWriter, *http.Request) {},
 			RateLimit: rl,
 		})
 	}

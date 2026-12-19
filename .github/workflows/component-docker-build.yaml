@@ -151,7 +151,6 @@ on:
       - "components/tenant-api/internal/tenantorg/*"
       - "components/tenant-api/internal/testutil/*"
       - "components/tenant-api/internal/views/*"
-      - "components/tenant-api/internal/ws/*"
       - "components/tenant-api/test/forgee2e/*"
       - "components/threshold-exporter/*"
       - "components/threshold-exporter/app/*"

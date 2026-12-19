@@ -15,7 +15,7 @@ import (
 
 func newStore(t *testing.T) statestore.Store {
 	t.Helper()
-	s, err := statestore.NewDir(t.TempDir(), nil)
+	s, err := statestore.NewDir(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

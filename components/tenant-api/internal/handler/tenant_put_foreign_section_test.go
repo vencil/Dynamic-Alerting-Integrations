@@ -141,7 +141,7 @@ func foreignRefused(t *testing.T, w *httptest.ResponseRecorder, f *orgEnfFixture
 	if onDisk != file {
 		t.Errorf("the file changed on a refused PUT:\n%s", onDisk)
 	}
-	if n := f.writes.Load(); n != 0 {
+	if n := f.written(t); n != 0 {
 		t.Errorf("writer commits = %d, want 0", n)
 	}
 	if branch != "" {

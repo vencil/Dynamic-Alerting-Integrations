@@ -64,7 +64,7 @@ func registerFederationStoreFlags(fs *flag.FlagSet) *federationFlags {
 // every emptyDir restart, and a silent fallback to any local directory
 // would bring that back. The Helm chart passes `configmap`; try-local's
 // docker compose passes `dir` with a volume outside conf.d.
-func wireStateStore(f stateFlags, onWrite statestore.OnWrite) (statestore.Store, error) {
+func wireStateStore(f stateFlags) (statestore.Store, error) {
 	switch f.Kind {
 	case "configmap":
 		client, err := buildInClusterClientset()
@@ -78,7 +78,7 @@ func wireStateStore(f stateFlags, onWrite statestore.OnWrite) (statestore.Store,
 				return nil, fmt.Errorf("state store: resolve namespace (or set --state-namespace): %w", err)
 			}
 		}
-		return statestore.NewConfigMap(client, ns, f.ConfigMapName, onWrite)
+		return statestore.NewConfigMap(client, ns, f.ConfigMapName)
 	case "dir":
 		if f.Dir == "" {
 			return nil, fmt.Errorf("state store: --state-store=dir needs --state-dir")
@@ -88,7 +88,7 @@ func wireStateStore(f stateFlags, onWrite statestore.OnWrite) (statestore.Store,
 			// swept into git commits — the arrangement #2856 removed.
 			return nil, fmt.Errorf("state store: --state-dir %q must lie outside --config-dir %q", f.Dir, f.ConfigDir)
 		}
-		return statestore.NewDir(f.Dir, onWrite)
+		return statestore.NewDir(f.Dir)
 	case "":
 		return nil, fmt.Errorf("state store: --state-store is required (configmap for Kubernetes, dir for a single host); " +
 			"groups, views, federation settings and the AccountID registry no longer live in conf.d (#2856)")
@@ -161,7 +161,7 @@ func stateSnapshotReader(f stateFlags, newClient func() (kubernetes.Interface, e
 	default:
 		// The server's refusal of an empty or unknown kind; wireStateStore
 		// opens nothing for these.
-		_, err := wireStateStore(stateFlags{Kind: f.Kind}, nil)
+		_, err := wireStateStore(stateFlags{Kind: f.Kind})
 		return nil, err
 	}
 }

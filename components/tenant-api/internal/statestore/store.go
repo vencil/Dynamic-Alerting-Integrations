@@ -95,22 +95,9 @@ const subsetEntityPrefix = "federation/"
 // SubsetEntity is the Meta.Entity of a write to tenantID's federation subset.
 func SubsetEntity(tenantID string) string { return subsetEntityPrefix + tenantID }
 
-// EntityTenant is the tenant a Meta.Entity belongs to, and false for an entity
-// that belongs to no single tenant (groups, views, the federation policy, the
-// AccountID registry, an import). The change-event stream (#3123) uses it to
-// send a state write only to callers who may read that tenant.
-func EntityTenant(entity string) (string, bool) {
-	for _, prefix := range []string{subsetEntityPrefix, logVisibilityEntityPrefix} {
-		if id, ok := strings.CutPrefix(entity, prefix); ok && id != "" {
-			return id, true
-		}
-	}
-	return "", false
-}
-
-// Meta describes one write for the audit event and the change notification.
+// Meta describes one write for the audit event.
 type Meta struct {
-	// Entity names what changed in the change notification ("groups",
+	// Entity names what changed in the audit event ("groups",
 	// "views", "federation-policy", "federation/<id>", "log-visibility/<id>",
 	// "account-registry").
 	Entity string
@@ -161,10 +148,6 @@ var ErrTooLarge = errors.New("statestore: state would exceed the store's size li
 // ErrUnavailable wraps a failure to reach the backing store (the Kubernetes
 // API, the state directory). The request can be retried later.
 var ErrUnavailable = errors.New("statestore: state store unavailable")
-
-// OnWrite is called after every write that changed a record, with the
-// record's Meta.Entity. tenant-api wires its change-event broadcaster here.
-type OnWrite func(entity string)
 
 // ReadFunc adapts one record of s to configwatcher.ReadFunc's shape, so a
 // hot-reloading manager can read it the way it read its file.

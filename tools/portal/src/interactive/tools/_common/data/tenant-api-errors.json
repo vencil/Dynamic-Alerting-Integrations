@@ -297,7 +297,6 @@
       "retry_after_s": null,
       "kinds": [
         "internal",
-        "stream_unsupported",
         "tenant_tree_scan"
       ],
       "extra": []
@@ -749,7 +748,6 @@
       "kinds": [
         "forge_create_failed",
         "git_config_unreadable",
-        "server_shutting_down",
         "state_unavailable",
         "write_cancelled"
       ],

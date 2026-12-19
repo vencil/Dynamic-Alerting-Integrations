@@ -384,10 +384,10 @@ func (w *Writer) WriteBatch(ctx context.Context, ops []BatchOp, authorEmail stri
 		return nil, err
 	}
 	slog.Info("gitops: committed batch", "commit", commit, "files", len(st.order), "author", authorEmail)
-	if w.onWrite != nil {
+	if w.hooks.onCommitted != nil {
 		for _, p := range st.order {
 			for _, t := range st.changed[p] {
-				w.onWrite(t)
+				w.hooks.onCommitted(t)
 			}
 		}
 	}

@@ -1,9 +1,9 @@
 package main
 
 // #3226: the answers the router and the middleware chain write themselves —
-// no route, no such method, the request deadline, a refused event stream —
-// are the JSON error envelope (code, request_id), through the production
-// router where the router writes them.
+// no route, no such method, the request deadline — are the JSON error
+// envelope (code, request_id), through the production router where the
+// router writes them.
 
 import (
 	"encoding/json"
@@ -79,8 +79,8 @@ func allowOf(w *httptest.ResponseRecorder) string {
 }
 
 // The deadline's 504 is the envelope when the handler returns without having
-// answered; an answer the handler wrote stands. The event stream is exempt.
-func TestTimeoutExceptStream_DeadlineIsAnEnvelope(t *testing.T) {
+// answered; an answer the handler wrote stands.
+func TestTimeout_DeadlineIsAnEnvelope(t *testing.T) {
 	t.Parallel()
 	const d = 20 * time.Millisecond
 	waitThen := func(answer bool) http.Handler {
@@ -91,7 +91,7 @@ func TestTimeoutExceptStream_DeadlineIsAnEnvelope(t *testing.T) {
 			}
 		})
 	}
-	mw := timeoutExceptStream(d)
+	mw := handler.Timeout(d)
 	serve := func(h http.Handler, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		w := httptest.NewRecorder()
@@ -107,19 +107,6 @@ func TestTimeoutExceptStream_DeadlineIsAnEnvelope(t *testing.T) {
 	env = envelopeOf(t, "answering handler", serve(waitThen(true), "/api/v1/tenants"), http.StatusServiceUnavailable)
 	if env.Error != "the handler's own answer" {
 		t.Errorf("answering handler: envelope %+v, want its own answer", env)
-	}
-
-	// The stream is not under the deadline: its context is never cancelled
-	// by it, so a handler that returns at once answers what it answers.
-	w := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := r.Context().Deadline(); ok {
-			w.WriteHeader(http.StatusTeapot)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	}), eventsPath)
-	if w.Code != http.StatusNoContent {
-		t.Errorf("event stream got a deadline: status %d", w.Code)
 	}
 }
 
@@ -141,23 +128,5 @@ func TestRouter_RecoversWithTheEnvelopeRecoverer(t *testing.T) {
 	}
 	if !found {
 		t.Error("the router does not mount handler.Recoverer")
-	}
-}
-
-// A stream refused because the server is shutting down: 503 envelope with
-// Retry-After, through the production router.
-func TestEvents_RefusedWhileShuttingDownIsAnEnvelope(t *testing.T) {
-	t.Parallel()
-	f := newGateFixture(t, anyTenantRBACYAML)
-	f.hub.Shutdown(0)
-	req := httptest.NewRequest(http.MethodGet, eventsPath, nil)
-	req.Header.Set("X-Forwarded-Email", exactCaller.email())
-	req.Header.Set("X-Forwarded-Groups", exactCaller.group)
-	w := httptest.NewRecorder()
-	f.router.ServeHTTP(w, req)
-	env := envelopeOf(t, "shutting down", w, http.StatusServiceUnavailable)
-	if env.Code != errcode.Upstream || env.RetryAfterS != 1 || w.Header().Get("Retry-After") != "1" {
-		t.Errorf("shutting down: envelope %+v Retry-After %q, want %s with Retry-After 1",
-			env, w.Header().Get("Retry-After"), errcode.Upstream)
 	}
 }

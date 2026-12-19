@@ -701,8 +701,8 @@ func (m *Manager) Allowed(p *VerifiedPrincipal, tenantID string, want Permission
 // It replaces Allowed(p, "*", want) on the collection routes, which only a
 // literal "*" rule passes — a caller granted ["db-a"] or ["db-*"] used to get
 // 403 on /me, /tenants, /groups … before the handler's per-tenant filters
-// (filterTenantsByRBAC, filterByRBAC / OrgAllowedRead, groupVisible, prVisible,
-// eventVisible) could show them their own tenants.
+// (filterTenantsByRBAC, filterByRBAC / OrgAllowedRead, groupVisible, prVisible)
+// could show them their own tenants.
 //
 // ⛔ The predicate is "some rule COULD grant `want` on some tenant", decided
 // from the principal and _rbac.yaml ALONE — never "p can read at least one
@@ -723,8 +723,8 @@ func (m *Manager) Allowed(p *VerifiedPrincipal, tenantID string, want Permission
 //     any org labels). Whatever passes here can still see only what those
 //     filters let through, and anything a filter could ever show passes here.
 //   - No per-request conf.d walk, and no gate that flips when a tenant is
-//     created or deleted (an SSE stream or a UI session would start answering
-//     403 without its rules changing).
+//     created or deleted (a UI session would start answering 403 without its
+//     rules changing).
 //
 // A rule counts iff ruleMatches(p) && ruleGrants(want) && it names at least
 // one well-formed tenant pattern && its org-scope can pass for some tenant:

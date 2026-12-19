@@ -14,7 +14,6 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/statestore"
-	"github.com/vencil/tenant-api/internal/ws"
 )
 
 // #3226: the error → response mapping of the write and state entries is two
@@ -162,8 +161,6 @@ var kindTable = []KindSpec{
 	// Not retryable: the handler did not answer, so whether a write it ran
 	// took effect is not known here.
 	{Kind: errkind.RequestTimeout, Status: http.StatusGatewayTimeout, Code: errcode.RequestTimeout},
-	{Kind: errkind.StreamUnsupported, Status: http.StatusInternalServerError, Code: errcode.Internal, Fault: true},
-	{Kind: errkind.ServerShuttingDown, Status: http.StatusServiceUnavailable, Code: errcode.Upstream, Retryable: true, RetryAfterS: 1},
 
 	{Kind: errkind.Internal, Status: http.StatusInternalServerError, Code: errcode.Internal, Fault: true},
 }
@@ -290,8 +287,6 @@ var kindRules = []kindRule{
 	{Kind: errkind.WriteOutcomeUnknown, match: isWriteOutcomeUnknown},
 	{Kind: errkind.WriteCancelled, match: isWriteCancelled},
 	sentinelKind(errkind.NoChanges, gitops.ErrNoChanges),
-	sentinelKind(errkind.StreamUnsupported, ws.ErrStreamingUnsupported),
-	sentinelKind(errkind.ServerShuttingDown, ws.ErrShuttingDown),
 }
 
 // carriesKind reports whether err's tree (Unwrap, both forms) holds an
