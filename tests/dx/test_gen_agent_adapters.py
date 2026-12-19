@@ -1083,6 +1083,9 @@ def test_check_ignores_mode_that_git_does_not_track_but_generate_restores_it(
     assert gaa.main(["--check"]) == gaa.EXIT_OK
     assert gaa.main(["--generate"]) == gaa.EXIT_OK
     assert stat_mod.S_IMODE(role.stat().st_mode) == 0o644
+    role.chmod(0o655)  # group/other x only: git still records 100644
+    capsys.readouterr()
+    assert gaa.main(["--check"]) == gaa.EXIT_OK
     role.chmod(0o755)
     capsys.readouterr()
     assert gaa.main(["--check"]) == gaa.EXIT_VIOLATION

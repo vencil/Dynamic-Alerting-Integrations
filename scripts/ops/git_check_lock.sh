@@ -41,6 +41,7 @@ resolve_git_dir() {
     # A linked worktree's `.git` file still says where its git dir is.
     if [ -f "$REPO_ROOT/.git" ]; then
         IFS= read -r line < "$REPO_ROOT/.git" || true
+        line="${line%$'\r'}"  # a CRLF checkout leaves \r on the path
         d="${line#gitdir: }"
         case "$d" in /* | [A-Za-z]:*) ;; *) d="$REPO_ROOT/$d" ;; esac
         echo "$d"
@@ -54,6 +55,7 @@ GIT_COMMON_ABS="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/n
 if [ -z "$GIT_COMMON_ABS" ]; then
     if [ -f "$GIT_DIR_ABS/commondir" ]; then
         IFS= read -r _common < "$GIT_DIR_ABS/commondir" || true
+        _common="${_common%$'\r'}"
         case "$_common" in /*) GIT_COMMON_ABS="$_common" ;; *) GIT_COMMON_ABS="$GIT_DIR_ABS/$_common" ;; esac
     else
         GIT_COMMON_ABS="$GIT_DIR_ABS"

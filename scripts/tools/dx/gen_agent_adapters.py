@@ -763,10 +763,11 @@ def _has_adapter_mode(st_mode):
 
 
 def _same_bytes(abs_path, data):
-    """Whether *abs_path* holds exactly *data* and no execute bit — the two
-    things git records about a file; unreadable counts as not."""
+    """Whether *abs_path* holds exactly *data* and no owner execute bit — the
+    two things git records about a file (git reads only S_IXUSR for 100755);
+    unreadable counts as not."""
     try:
-        if os.name != "nt" and os.stat(abs_path).st_mode & 0o111:
+        if os.name != "nt" and os.stat(abs_path).st_mode & stat.S_IXUSR:
             return False
         with open(abs_path, "rb") as fh:
             return fh.read() == data

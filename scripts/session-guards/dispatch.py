@@ -41,7 +41,7 @@ def load(script: str) -> ModuleType:
     """Import a guard by file name (session-init.py is not a module name)."""
     mod = _LOADED.get(script)
     if mod is None:
-        name = "_guard_" + script[:-3].replace("-", "_")
+        name = "_guard_" + Path(script).stem.replace("-", "_")
         spec = importlib.util.spec_from_file_location(name, _DIR / script)
         assert spec and spec.loader
         mod = importlib.util.module_from_spec(spec)
