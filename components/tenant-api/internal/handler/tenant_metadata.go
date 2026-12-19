@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -20,6 +21,11 @@ import (
 // directory before the first read). The key is filepath.Clean(configDir), so
 // two spellings of one directory share a guard.
 var metadataRootReadGuards sync.Map // filepath.Clean(configDir) → *boundedcall.Guard
+
+// platformReadCounters counts loadPlatformMetadata's reads of a conf.d, keyed
+// as metadataRootReadGuards. Only a test stores an entry (for its own
+// directory), to pin how often one request reads the root platform layer.
+var platformReadCounters sync.Map // filepath.Clean(configDir) → *atomic.Int64
 
 func metadataRootReadGuard(configDir string) *boundedcall.Guard {
 	g, _ := metadataRootReadGuards.LoadOrStore(filepath.Clean(configDir), &boundedcall.Guard{})
@@ -43,6 +49,9 @@ func metadataRootReadGuard(configDir string) *boundedcall.Guard {
 // boundedcall.ErrStuck instead of starting another read; the first call
 // after the blocked read returns reads the files again.
 func loadPlatformMetadata(configDir string) (cfg.RootPlatform, error) {
+	if c, ok := platformReadCounters.Load(filepath.Clean(configDir)); ok {
+		c.(*atomic.Int64).Add(1)
+	}
 	type result struct {
 		root cfg.RootPlatform
 		err  error
