@@ -32,7 +32,7 @@ gh api repos/vencil/Dynamic-Alerting-Integrations/commits/<sha>/check-runs --jq 
 
 ## portal → portal 的連結
 
-⛔ 用 `../assets/jsx-loader.html?component=<key>`，**不要**寫 `<tool>.html`。沒有 per-tool 的 `.html` 檔，而 da-portal 的 nginx `try_files ... /interactive/index.html` 會把不存在的路徑**靜默**退回 Hub 首頁——看起來是能用的連結，實際上到不了那個工具。證明它有效的是 Playwright 的點擊路徑，不是截圖。
+⛔ 用 `../assets/jsx-loader.html?component=<key>`，**不要**寫 `<tool>.html`。沒有 per-tool 的 `.html` 檔，而 da-portal 的 nginx 會把不存在的路徑**靜默**轉址回 Hub 首頁（`302` 到 `/`）——看起來是能用的連結，實際上到不了那個工具。證明它有效的是 Playwright 的點擊路徑，不是截圖。
 
 ## 設計階段
 

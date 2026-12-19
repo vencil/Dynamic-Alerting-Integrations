@@ -102,7 +102,7 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 │ nginx (this image)       │
 │  - serve docs/...        │
 │  - CSP / HSTS headers    │
-│  - SPA fallback          │
+│  - 未知路徑轉回 Hub      │
 │  - /healthz K8s probe    │
 │  - tenants/simulate: 501 │
 └──────────────────────────┘
@@ -116,7 +116,9 @@ da-portal chart 只有純靜態部署：一個 nginx 容器，沒有登入、沒
 - **工具是 esbuild ESM bundle** — source 在 `tools/portal/src/`，`make portal-build` 產 `docs/assets/dist/`；瀏覽器直接 import，**不在瀏覽器端 transpile**
 - **全部同源** — `jsx-loader.html` 只載入同源檔案：`platform-data.json`、`dist/tailwind.css` 與工具 bundle；React／ReactDOM／lucide 圖示都在 bundle 裡，CSP 的 `script-src` 不放行任何第三方來源
 - **不轉送** — `nginx.conf` 沒有任何 `proxy_pass`、不讀身分 header（ADR-027 §5；`tests/shared/test_portal_image_nginx_conf.py` 守）
-- **三種部署一份設定** — 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)（image 把它放在 `/etc/nginx/da-portal/`，`nginx.conf` 以 `include` 載入）；快取規則、SPA fallback、`/healthz`、敏感檔阻擋與 simulate 501 只寫在 [`nginx.conf`](nginx.conf) 的 `# >>> portal-shared:` 區塊。`helm/da-portal` 與 `helm/tenant-api` 的 portal 容器帶的是生成副本，改了來源要照檔頭指令重生（`tests/shared/test_portal_nginx_single_source.py` 在副本不一致時紅）
+- **三種部署一份設定** — 安全標頭只寫在 [`security-headers.conf`](security-headers.conf)（image 把它放在 `/etc/nginx/da-portal/`，`nginx.conf` 以 `include` 載入）；快取規則、未知路徑轉回 Hub、`/healthz`、敏感檔阻擋與 simulate 501 只寫在 [`nginx.conf`](nginx.conf) 的 `# >>> portal-shared:` 區塊。`helm/da-portal` 與 `helm/tenant-api` 的 portal 容器帶的是生成副本，改了來源要照檔頭指令重生（`tests/shared/test_portal_nginx_single_source.py` 在副本不一致時紅）
+- **網址一律落在 Hub** — `/` 與 `/interactive/` 回 Hub；其他沒有檔案的網址（含 `/assets/dist/` 這類目錄）以 `302` 轉到 `/` 並保留查詢字串，不就地回 Hub 的 HTML（頁面以相對路徑載入自己的檔案，三層以上的網址或資源目錄下會全部 404，[#4984](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4984)）。轉址的 `Location` 是相對網址（`absolute_redirect off`）
+- **頁面檔案沒載入會提示** — Hub 與 `jsx-loader.html` 最先載入的守衛 script 看到自己頁面的檔案載入失敗（例如滾動更新時請求落到另一版的 Pod），就顯示「入口網站可能剛更新」與重新整理連結，不自行重新載入；守衛本身沒載入時由 `design-tokens.css` 延遲顯示；提示固定在頁底（`tests/e2e/portal-asset-notice.spec.ts`）
 - **simulate 不代理**（[#2125](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2125)）— `POST /api/v1/tenants/simulate` 由 threshold-exporter 提供、不在 tenant-api，本 image 與 Helm chart 都**不**代理它：`location = /api/v1/tenants/simulate` 固定回 `501` + `{"code":"SIMULATE_NOT_PROVIDED",...}`，simulate-preview 工具據此顯示「此部署不提供模擬預覽」
 
 ---

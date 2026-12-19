@@ -4,11 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dynamic Alerting — Interactive Tools</title>
+<!-- First: it watches every file loaded after it (#da-asset-notice). -->
+<script src="../assets/dist/page-hub-asset-guard.js"></script>
 <link rel="stylesheet" href="../assets/design-tokens.css">
 <link rel="stylesheet" href="../assets/dist/page-hub.css">
 <script src="../assets/dist/page-hub-head.js"></script>
 </head>
 <body>
+
+<!-- Shown when one of this page's files did not load; hidden when all did
+     (page-hub-asset-guard.js, design-tokens.css). -->
+<div id="da-asset-notice" class="da-asset-notice" role="alert">
+  <p lang="zh-Hant">入口網站可能剛更新，這一頁有檔案沒有載入。<a href="">重新整理</a></p>
+  <p lang="en">The portal may have just been updated, and some of this page's files did not load. <a href="">Reload</a></p>
+</div>
 
 <a href="#main-content" class="skip-link">Skip to main content</a>
 

@@ -469,3 +469,42 @@
   from { opacity: 1; transform: translateY(0); }
   to   { opacity: 0; transform: translateY(12px); }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   §12  ASSET NOTICE (the host pages' "a file did not load" banner, #4984)
+   ══════════════════════════════════════════════════════════════════════ */
+/* #da-asset-notice is in the Hub's and jsx-loader's markup. The page's
+   asset guard (tools/portal/src/pages/*-asset-guard.js) shows it with
+   .is-shown when one of the page's files fails, and hides it with
+   .is-loaded when none had. Hidden until then, but only for a while: when
+   no script ran at all (the guard's own file failed), the delay reveals it.
+   Without this file it is never hidden. At the bottom, so it covers neither
+   the skip link nor the theme button at the top. */
+.da-asset-notice {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 1100;
+  padding: var(--da-space-2) var(--da-space-3);
+  font-size: var(--da-font-size-base);
+  color: var(--da-color-warning-text);
+  background: var(--da-color-warning-soft);
+  border-top: 2px solid var(--da-color-warning);
+  visibility: hidden;
+  animation: da-asset-notice-reveal 0s linear 10s forwards;
+}
+.da-asset-notice p { margin: 2px 0; }
+.da-asset-notice a { color: inherit; font-weight: 600; text-decoration: underline; }
+.da-asset-notice.is-loaded {
+  display: none;
+}
+/* After .is-loaded: a file that fails later still shows the notice. */
+.da-asset-notice.is-shown {
+  display: block;
+  visibility: visible;
+  animation: none;
+}
+@keyframes da-asset-notice-reveal {
+  to { visibility: visible; }
+}
