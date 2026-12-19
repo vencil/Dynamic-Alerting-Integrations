@@ -324,7 +324,7 @@ spec:
 
 > Version history (what each of v2.7.0 → v2.9.0 delivered) is in the [CHANGELOG](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CHANGELOG.md); this section is forward-looking only.
 
-**Current (the capability backbone delivered in v2.9.0)**: tenant self-service alerting (Custom Alerts — 6 platform-authored recipes, no PromQL) + Tenant Federation (read-path proxy + 2-tier policy + key rotation + offboarding) + write-plane single-writer resilience + platform log aggregation.
+**Current (the capability backbone delivered in v2.9.0)**: tenant self-service alerting (Custom Alerts — platform-authored recipes, no PromQL) + Tenant Federation (read-path proxy + 2-tier policy + key rotation + offboarding) + write-plane single-writer resilience + platform log aggregation.
 
 **v2.10.0 in planning**: tenant federation deepening × reactive hardening continuation. Directions in the live milestone [v2.10.0](https://github.com/vencil/Dynamic-Alerting-Integrations/milestone/3).
 

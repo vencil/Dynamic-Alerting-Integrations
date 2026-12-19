@@ -1,11 +1,11 @@
 # ============================================================
 # Rule Pack: Nginx (via nginx-prometheus-exporter)
-# v1.12.0: Active connections, request rate, connection backlog 監控
+# 涵蓋 Active connections、request rate、connection backlog
 #
 # 需要的 exporter:
 #   - https://github.com/nginx/nginx-prometheus-exporter
 #
-# >>> GENERATED:threshold-registry:pack-nginx — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-nginx — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh nginx）。其他版本或旗標組合沒有核對過。
 #   nginx/nginx-prometheus-exporter 1.5.3

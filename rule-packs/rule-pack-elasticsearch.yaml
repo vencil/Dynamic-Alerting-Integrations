@@ -1,12 +1,12 @@
 # ============================================================
 # Rule Pack: Elasticsearch (via prometheus-community/elasticsearch_exporter)
-# 選配 — 涵蓋叢集健康、節點資源、索引大小、搜尋延遲
+# 涵蓋叢集健康、未分配 shard、JVM heap、磁碟用量、搜尋延遲、pending tasks
 #
 # 需要的 exporter:
 #   - elasticsearch_exporter
 #     (https://github.com/prometheus-community/elasticsearch_exporter)
 #
-# >>> GENERATED:threshold-registry:pack-elasticsearch — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-elasticsearch — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh elasticsearch）。其他版本或旗標組合沒有核對過。
 #   prometheus-community/elasticsearch_exporter v1.11.0
@@ -44,7 +44,7 @@
 #   es_search_latency_ms_critical: 2000   # ms — Avg search latency critical
 # <<< GENERATED:threshold-registry:pack-elasticsearch
 #
-# es_search_latency_ms 起始值 1000 的推導（#1196 D）：
+# es_search_latency_ms 起始值 1000 的推導（#1196）：
 # Awesome Prometheus Alerts 的 ElasticsearchHighQueryLatency 用同一條公式
 # （rate(query_time)/rate(query_total)，平均每次 query 秒數）以 1s / for 5m /
 # warning 告警，是唯一與本 rule 語意完全同構的社群錨；官方 exporter 範例、

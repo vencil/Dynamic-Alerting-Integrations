@@ -171,7 +171,7 @@ The alert rule then appends `unless on(tenant) (user_state_filter{filter="mainte
 
 Cross-tenant isolation is already handled by the existing architecture: the `tenant` label is set from the namespace at scrape time and a tenant cannot forge it. So the design question is expressiveness and rule-count cost.
 
-- **The recipe library**: the platform has written 7 recipes: `threshold`, `rate`, `ratio`, `absence`, `p99_latency`, `forecast`, `slo_burn_rate` (the last one is [ADR-031](031-slo-burn-rate-recipe.md)). A tenant or the platform fills in the metric, window, operator, threshold and severity, `mode` and so on, stored as declarative YAML. *Trade-off*: expressiveness is bounded by the recipe library; in exchange, valid parameters always produce valid PromQL.
+- **The recipe library**: the platform has written these recipes: `threshold`, `rate`, `ratio`, `absence`, `p99_latency`, `forecast`, `slo_burn_rate` (the last one is [ADR-031](031-slo-burn-rate-recipe.md)). A tenant or the platform fills in the metric, window, operator, threshold and severity, `mode` and so on, stored as declarative YAML. *Trade-off*: expressiveness is bounded by the recipe library; in exchange, valid parameters always produce valid PromQL.
 
 - **Where a recipe is declared: one declaration per tenant**: the exporter looks in order at the tenant's own `_custom_alerts`, the tenant's entry under `tenants:` in a root-level platform file (for example `_platform.yaml`), and the profile the tenant binds; it stops at the first one found and does not merge. `_custom_alerts` at the top level of a root platform file is not served. `_custom_alerts` in a `_defaults.yaml` is never served either (there is no subtree inheritance), but where it is written changes the consequence:
 
@@ -399,7 +399,7 @@ The scheduled thresholds of [config-driven design](../design/config-driven.en.md
 - [ADR-008: Operator-Native Integration Path](008-operator-native-integration-path.en.md) — the Operator path and the "no controller" boundary
 - [ADR-017: `_defaults.yaml` inheritance](017-defaults-yaml-inheritance-dual-hash.en.md) — directory-tree inheritance of thresholds (`_custom_alerts` does not take it, see §3)
 - [ADR-020: Tenant Federation](020-tenant-federation.md) — isolation of the cross-tenant read path
-- [ADR-031: SLO burn-rate recipe](031-slo-burn-rate-recipe.md) — the 7th recipe
+- [ADR-031: SLO burn-rate recipe](031-slo-burn-rate-recipe.md) — a recipe added after this ADR
 - [ADR-037: config-diff compares rendered output](037-config-diff-compares-rendered-output.en.md) — the impact of a conf.d change
 - [Version-Aware Thresholds guide](../scenarios/version-aware-thresholds.en.md) — steps for tenant declarations and the kube-state-metrics setting
 - [Recipe preview design](../design/recipe-would-fire-preview.en.md) — the recipe-preview service

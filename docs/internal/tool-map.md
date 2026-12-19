@@ -232,6 +232,7 @@ lang: zh
 | `check_retire_drift.py` | RETIRE-ordering hard gate (#869 design item 7; matrix Gap #2). |
 | `check_retired_keys_not_taught.py` | a retired threshold key is not taught anywhere (#1200). |
 | `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-007). |
+| `check_rulepack_header_history.py` | Rule-pack header gate: no delivery history in pack, registry and recipe headers. |
 | `check_rulepack_sync.py` | Rule-pack copy drift guard. |
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
@@ -339,7 +340,7 @@ lang: zh
 - `scripts/tools/ops/_render_diff.py`：Render both sides of a config change and compare what they render to (ADR-037).
 - `scripts/tools/ops/_rule_packs_generated.py`：GENERATED from rule-packs/threshold-registry.yaml — DO NOT EDIT.
 - `scripts/tools/ops/_threshold_alerts.py`：Which alerts read a threshold key — looked up in the rule packs, not guessed.
-- `scripts/tools/dx/_recipe_preview.py`：recipe would-fire preview core (#657 P2).
+- `scripts/tools/dx/_recipe_preview.py`：recipe would-fire preview core (#657).
 - `scripts/tools/dx/_waveform_lib.py`：fault-waveform pack 合成核心（ADR-030 決策層驗證，純函式庫）
 - `scripts/tools/lint/_iac_warn_baseline.py`：the Layer 1 WARN register and its generated table (#3863).
 - `scripts/tools/lint/_lint_exemptions.py`：the one in-repo place a lint finding is excused (#4887).

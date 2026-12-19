@@ -35,17 +35,7 @@
 # `{{ $labels.component_id }}`, a different label, and its `sum by (component_id)`
 # result set has no `component` at all — it is NOT one of the two.)
 #
-# ⚠️ UPGRADE NOTE (the release that added `alert_source`) — adding a rule-level
-# label changes each alert's label set, with two one-off effects for anyone who
-# has ALREADY wired platform-alert delivery (with the shipped default of
-# `_routing_enforced` disabled, nobody is listening and nothing is felt):
-#   1. Alertmanager fingerprints change ⇒ one spurious `resolved` for the old
-#      fingerprint, then a fresh page for the new one.
-#   2. Prometheus matches pending/firing state by rule name + labels on reload;
-#      what does not match restarts its `for:` timer ⇒ up to a 15-minute
-#      detection gap for the `for: 15m` rules. Apply in a maintenance window.
-#
-# ⛔ SOURCE OF TRUTH (#1595 D1a): this file is the platform pack's source;
+# ⛔ SOURCE OF TRUTH (#1595): this file is the platform pack's source;
 # k8s/03-monitoring/configmap-rules-platform.yaml is GENERATED from it by
 # `make rulepack-configmaps` (the generated copy keeps no comments). That this
 # pack is a PLATFORM pack (alert_source=platform, no tenant) is declared once,
@@ -3404,7 +3394,7 @@ groups:
   # ============================================================
   - name: builtin-defaults-alignment
     rules:
-      # >>> GENERATED:threshold-registry:platform-builtin-digest — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+      # >>> GENERATED:threshold-registry:platform-builtin-digest — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
       - record: rule_pack_builtin_defaults_info
         expr: vector(1)
         labels:

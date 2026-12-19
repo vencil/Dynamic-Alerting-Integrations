@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""_recipe_preview.py — recipe would-fire preview core (#657 P2).
+"""_recipe_preview.py — recipe would-fire preview core (#657).
 
 Given ONE ADR-024 custom-alert recipe + a scenario value, answer "would it
 fire?" by going through the SAME authoritative engine the platform uses —
@@ -361,8 +361,8 @@ def preview_recipe(recipe, tenant, scenario, deadline=None):
             "supported": False,
             "states": [],
             "warnings": [
-                f"would-fire preview for recipe type {rtype!r} is coming soon "
-                f"(P3); supported now: {sorted(SUPPORTED_RECIPES_MVP)}"
+                f"would-fire preview for recipe type {rtype!r} is coming soon; "
+                f"supported now: {sorted(SUPPORTED_RECIPES_MVP)}"
             ],
         }
 

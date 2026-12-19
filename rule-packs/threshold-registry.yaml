@@ -1,28 +1,25 @@
-# threshold-registry.yaml — threshold 契約 SoT（TRK-339 WS1a / #1200 D2）
+# threshold-registry.yaml — threshold 契約的唯一手寫來源（#1200）
 #
-# 地位：epic #1200 D2（2026-07-23 LOCKED）拍板 threshold 契約收斂到本檔——
 # 語言中立（helm/docs/portal 直讀）、schema 可驗證
-# （docs/schemas/threshold-registry.schema.json）。
-#
-# ✅ PR-2（rewire）後本檔已是真 SoT：原手抄面改為由本檔生成（定界符內），
-# 定界符外手寫 prose 照舊——
-#   1. rule-pack header 閾值段（依 arming 分兩段：有平台值的鍵、沒有平台值
-#      要租戶給值的鍵；#3924）
-#   2. helm values、dev conf.d、try-local seed 的 dimensions: 段（#3475）
-#   3. rule-pack-platform.yaml 的內建層摘要
-#   4. components/threshold-exporter/app/pkg/config/builtin_defaults_gen.go
-#      （每個鍵都內建在讀取端：arming: default 帶平台值、其餘為 off；#3832）
-#   5. components/threshold-exporter/app/pkg/config/expected_exporter_kinds_gen.go
-#      （帶 presence: 的 pack 名稱，即 `_expected_exporters` 可以寫的 kind；#4097）
-# #3924 起出貨的 chart values、範例根 _defaults.yaml 與產生器都**不寫**本檔的
-# 鍵（不放 defaults:、不列 optional_overrides:），由
+# （docs/schemas/threshold-registry.schema.json）。閾值、arming、metric_class 與
+# deprecated_aliases 都直接寫在這裡。改完跑：
+#   python3 scripts/tools/lint/check_threshold_registry.py --regen
+# 重產所有生成面（本檔不會被改寫）。生成面的清單各只有一份，都在
+# scripts/tools/ops/_registry_lib.py，這裡不另抄：
+#   - 定界符內的區塊（rule-pack 檔頭閾值段、dev conf.d 與 try-local seed 的
+#     dimensions: 段、rule-pack-platform.yaml 的內建層摘要）：surface_specs()。
+#     定界符外的手寫 prose 不受影響。
+#   - 整檔生成（scaffold_tenant.RULE_PACKS 的閾值部分、pkg/config 的 *_gen.go 表、
+#     BuiltinDefaultsDigestMismatch 的 promtool 測試）：GENERATED_FILES。
+# 出貨的 chart values、範例根 _defaults.yaml 與產生器都**不寫**本檔的鍵（每個鍵都內建
+# 在讀取端；不放 defaults:、不列 optional_overrides:），由
 # check_threshold_reachability.py 的 producer policy 擋。
-# 新鮮度由 check_threshold_registry.py --ci 面強制（stale＝硬錯）。
+# 新鮮度由 check_threshold_registry.py --ci 強制（stale＝硬錯）。
 #
 # packs.<pack>.presence（#4097）：該 pack 的 exporter 只要有回應就一定會吐的 selector
 # 清單（任一個出現就算在；被監控的對象連不上時也照吐）。不寫 job matcher——規則自己加
 # job="tenant-exporters"。帶 presence 的 pack 就是一個 exporter kind：租戶在
-# `_expected_exporters` 能宣告的值、exporter 的允許清單（上面第 5 項）、
+# `_expected_exporters` 能宣告的值、exporter 的允許清單（expected_exporter_kinds_gen.go）、
 # tenant-config schema 的 enum、liveness 規則的 presence 運算式
 # （scripts/tools/_lib_exporter_presence.py --write）都由這裡生成或被雙向測試釘住。
 # kubernetes 沒有（不是租戶自己跑的 exporter）。
@@ -37,20 +34,16 @@
 # （jvm：很多應用順帶吐 jvm_*，不代表租戶打算跑一支 JVM exporter）；仍然可以宣告，
 # 宣告了 TenantExporterAbsent 就照管。只能寫 false，只能寫在帶 presence 的 pack 上。
 #
-# ✅ D-A PR-3 起本檔是手寫的唯一來源：閾值、arming、metric_class 與
-# deprecated_aliases 都直接寫在這裡。scaffold_tenant.RULE_PACKS 的閾值部分改由
-# 本檔生成（scripts/tools/ops/_rule_packs_generated.py），scaffold 只保留
-# state_filters 與 dimensional_example。改閾值請改本檔，再跑：
-#   python3 scripts/tools/lint/check_threshold_registry.py --regen
-# （重產所有生成面與 RULE_PACKS 生成模組；本檔不會被改寫）。
+# scaffold_tenant.RULE_PACKS 的閾值部分由本檔生成
+# （scripts/tools/ops/_rule_packs_generated.py），scaffold 只保留 state_filters 與
+# dimensional_example。
 # critical_of 是推導欄位：key 以 _critical 結尾且同 pack 有 base key 時才寫，
 # 寫錯或漏寫會被 --ci 的自身一致性檢查擋下。
 #
-# 範圍：threshold 身分（每個鍵的值、單位、說明、metric_class 與 arming；#4195 起不分層）。
-# state_filters 與 dimensional_example 仍歸 scaffold（非閾值身分）。
-# 本 registry 首要服務的 enforcement 路徑是 18-key 修復線（#1196 / TRK-337）。
+# 範圍：threshold 身分（每個鍵的值、單位、說明、metric_class 與 arming；不分層）。
+# state_filters 與 dimensional_example 歸 scaffold（非閾值身分）。
 #
-# arming／portability／blocker（D-A A1，#3773 拆成正交欄位）：每個非 _critical 的
+# arming／portability／blocker（三個正交欄位，#3773）：每個非 _critical 的
 # key 都要寫前兩個，_critical 都不寫（跟隨 base）。
 #   arming       default（讀取端內建平台值）| operator（內建為 off，要部署方或租戶給值）
 #   portability  portable（一個值可跨部署沿用）| site_specific（沒有普世的值；
@@ -66,9 +59,9 @@
 # 這兩種 tracking 指向的票關了（不論 completed 或 not_planned）、轉移或刪除，都由
 # check_blocker_tracking_open.py 擋下（#4534）：要嘛改指向開著的票，要嘛改掉條目本身。
 # 票的開關在 repo 外，所以它依排程與關票事件跑，不在 PR 閘門裡。
-# 推導、不手寫：「可攜、未出貨、無阻塞」的 A2 驗證候選集合。
+# 推導、不手寫：「可攜、未出貨、無阻塞」的驗證候選集合。
 #
-# validation（D-A A2a，#1200 裁決 B）：出貨的值憑什麼。arming: default 必填；operator 的
+# validation：出貨的值憑什麼。arming: default 必填；operator 的
 # key 可以在升級前先登記，登記了就照同一套規則檢查。
 #   basis    vendor（恰好一個來源，來源的值就是本檔的值）| consensus（至少兩個來源，
 #            組織與網址都不重複，本檔的值落在來源值的最小與最大之間，含兩端）。

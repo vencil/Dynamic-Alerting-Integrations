@@ -271,13 +271,13 @@ func (c *Collector) collectThresholds(ch chan<- prometheus.Metric, resolved []co
 	thresholdmetric.Emit(ch, resolved, c.report)
 }
 
-// collectCustomAlertErrors emits da_custom_alert_parse_errors (#741 S3a,
+// collectCustomAlertErrors emits da_custom_alert_parse_errors (#741,
 // fail-loud) per tenant. ConstMetric per scrape so a fixed tenant stops
 // emitting rather than leaving a stale GaugeVec series.
 func (c *Collector) collectCustomAlertErrors(ch chan<- prometheus.Metric, caErrors map[string]int) {
 	caErrDesc := prometheus.NewDesc(
 		"da_custom_alert_parse_errors",
-		"Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-024): a series for every tenant whose _custom_alerts serves at least one alert or drops at least one entry. 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. Alert: > 0 (warning). Upstream hard-gates (CI compiler, tenant-api preflight) catch these first; this is the defense-in-depth last line for a direct-push bypass.",
+		"Per-tenant count of malformed _custom_alerts entries dropped at resolve time (ADR-024): a series for every tenant whose _custom_alerts serves at least one alert or drops at least one entry. 0 = all parsed+validated. Fail-loud: a silently-skipped custom alert surfaces here. The tenant-api write check and da-guard's custom_alert_rejected finding refuse these first; this is the defense-in-depth last line for a direct-push bypass.",
 		[]string{"tenant"},
 		nil,
 	)

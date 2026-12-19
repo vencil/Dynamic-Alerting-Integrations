@@ -90,10 +90,10 @@ LANG_STRINGS = {
 
 
 def _pack_order() -> list:
-    """Canonical 16-pack ordering, imported rather than re-declared (#1277).
+    """Canonical pack ordering, imported rather than re-declared (#1277).
 
     `generate_platform_data.PACK_ORDER` is the single place this order lives;
-    re-typing it here would create the 7th hand-maintained copy of rule-pack
+    re-typing it here would add a hand-maintained copy of rule-pack
     metadata — the exact class of defect #1267/#1277 exist to remove.
     """
     from generate_platform_data import PACK_ORDER  # noqa: E402  (lazy: avoids import cycle)
@@ -347,7 +347,7 @@ def generate_markdown_table(stats: dict, lang: str = "zh") -> str:
 def format_summary(stats: dict) -> str:
     """Format a badge-like one-line summary of Rule Pack statistics.
 
-    Output: "15 packs | 139R 99A | 238 rules"
+    Output shape: "<packs> packs | <recording>R <alert>A | <total> rules"
     """
     return (f"{stats['pack_count']} packs | "
             f"{stats['recording']}R {stats['alert']}A | "

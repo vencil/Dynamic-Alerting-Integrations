@@ -1,11 +1,11 @@
 # ============================================================
 # Rule Pack: Redis (via oliver006/redis_exporter)
-# 選配 — 涵蓋記憶體、連線數、佇列長度、Eviction、Replication
+# 涵蓋存活、記憶體、連線數、Eviction、Replication、命中率、拒絕連線與 OOM
 #
 # 需要的 exporter:
 #   - redis_exporter (https://github.com/oliver006/redis_exporter)
 #
-# >>> GENERATED:threshold-registry:pack-redis — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-redis — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh redis）。其他版本或旗標組合沒有核對過。
 #   oliver006/redis_exporter v1.97.0

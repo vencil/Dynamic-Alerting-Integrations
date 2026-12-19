@@ -71,8 +71,7 @@ trap cleanup EXIT
 
 echo ""
 echo -e "${BOLD}╔══════════════════════════════════════════════════════════════════╗${NC}"
-echo -e "${BOLD}║  Dynamic Alerting Platform — v2.2.0 Showcase (5 Tenants)       ║${NC}"
-echo -e "${BOLD}║  15 Rule Packs · 99 Alerts · 139 Recording Rules              ║${NC}"
+echo -e "${BOLD}║  Dynamic Alerting Platform — Showcase (5 Tenants)                ║${NC}"
 echo -e "${BOLD}╚══════════════════════════════════════════════════════════════════╝${NC}"
 
 # ─────────────────────────────────────────────

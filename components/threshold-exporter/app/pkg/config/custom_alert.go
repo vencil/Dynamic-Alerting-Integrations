@@ -2,7 +2,7 @@
 
 package config
 
-// Custom Alerts data-plane emission (ADR-024 能力 B, #741 S3a).
+// Custom Alerts data-plane emission (ADR-024 能力 B, #741).
 //
 // A tenant declares `_custom_alerts` (a list) in conf.d; the directory scanner
 // stores the list re-serialised in ScheduledValue.Default, flagged structured
@@ -85,8 +85,10 @@ func (f *flexStr) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// CustomAlertSpec is one tenant-authored custom alert declaration. Field set +
-// yaml tags mirror docs/schemas/tenant-config.schema.json customAlertInstance.
+// CustomAlertSpec is one tenant-authored custom alert declaration. Its yaml
+// tags are the recipe contract's field names (recipe_contract.json; a contract
+// field with no struct field fails a test, see customAlertSpecFields); the
+// schema's customAlertInstance is generated from the same contract.
 type CustomAlertSpec struct {
 	Recipe            string            `yaml:"recipe"`
 	Name              string            `yaml:"name"`
@@ -176,7 +178,7 @@ var (
 	customAlertMetricRe = regexp.MustCompile(contract.Patterns.Metric)
 	// selector label-name charset.
 	customAlertLabelRe = regexp.MustCompile(contract.Patterns.Label)
-	// non-identifier chars → '_' (deterministic, locale-free). Mirrors _sanitise.
+	// non-identifier chars → '_' (deterministic, locale-free).
 	customAlertSanitiseRe = regexp.MustCompile(`[^a-zA-Z0-9_]`)
 	// window is a BARE PromQL token interpolated raw into rate(m[<window>]) — it
 	// cannot be quote-escaped, so it must be allowlisted to the Go-duration charset.
@@ -1444,12 +1446,12 @@ func CustomAlertRowCount(tenant string, overrides map[string]ScheduledValue) int
 }
 
 // MaxCustomRecipesDefault is the per-tenant cap on a tenant's OWN custom-alert
-// rows (S4), judged by tenant-api's write check and da-guard's
+// rows, judged by tenant-api's write check and da-guard's
 // custom_alert_over_cap (validate-config: guard_errors) — the compiler
 // does not judge it. The number is the recipe contract's custom_alert_cap.
 var MaxCustomRecipesDefault = contract.Cap
 
-// ValidateTenantCustomAlerts is the tenant-api shift-left preflight (ADR §S5):
+// ValidateTenantCustomAlerts is the tenant-api shift-left preflight:
 // the same per-entry judgment the exporter serves with and the compiler
 // compiles from, in-process. It validates a tenant's `_custom_alerts` block (as stored in
 // `overrides` by the parse.go SequenceNode passthrough) and returns human-readable
@@ -1459,8 +1461,8 @@ var MaxCustomRecipesDefault = contract.Cap
 // by construction, at least as strict as the exporter), plus within-tenant
 // name / (recipe_id, severity) uniqueness and the OWN-recipe cap. STATELESS w.r.t.
 // the rest of the conf.d tree: cross-inheritance collisions and compiler template
-// bugs are the CI compiler's authority (ADR §S5 OQ-S5-1 — the local disk is not
-// the authoritative global SOT). `threshold: "disable"` (three-state opt-out)
+// bugs are the CI compiler's authority (the local disk is not the authoritative
+// global SOT). `threshold: "disable"` (three-state opt-out)
 // is valid and does not count toward the cap, even when the entry switched
 // back on would be rejected (da-guard reports no finding for it). An entry
 // duplicating an earlier one's shape+severity is reported and, as the

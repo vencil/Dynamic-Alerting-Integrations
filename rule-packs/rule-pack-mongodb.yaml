@@ -1,13 +1,13 @@
 # ============================================================
 # Rule Pack: MongoDB (via percona/mongodb_exporter)
-# 選配 — 涵蓋連線數、Replication Lag、Storage、Operations
+# 涵蓋存活與 primary、連線數、Replication Lag、Operations、Page faults
 #
 # 需要的 exporter:
 #   - percona/mongodb_exporter (https://github.com/percona/mongodb_exporter)，帶
 #     --compatible-mode 與 diagnosticdata、replicasetstatus 兩個 collector（下方
 #     generated 段落列出確切旗標；不帶 collector 旗標時 exporter 幾乎只輸出 mongodb_up）。
 #
-# >>> GENERATED:threshold-registry:pack-mongodb — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-mongodb — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh mongodb）。其他版本或旗標組合沒有核對過。
 #   percona/mongodb_exporter 0.54.0

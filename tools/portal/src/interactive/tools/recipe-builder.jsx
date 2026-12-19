@@ -198,7 +198,7 @@ function WouldFirePanel({ recipeObj, tenantId, previewFetch, inputClass }) {
   // Absence ("fires when the metric goes silent") is PRESENCE-based — there is no
   // scenario value to enter. The backend evaluates it by simulating the metric
   // stopping, so Run is NOT gated on a numeric and no test-value input is shown.
-  // (#657 P3 / #891 — backend already supports absence; this unlocks it in the UI.)
+  // (#657 / #891: the backend supports absence; the UI offers it.)
   const isAbsence = !!recipeObj && recipeObj.recipe === 'absence';
   const canRun = !!recipeObj && !!tenantId && (isAbsence || Number.isFinite(numeric)) && status !== PREVIEW.LOADING;
 

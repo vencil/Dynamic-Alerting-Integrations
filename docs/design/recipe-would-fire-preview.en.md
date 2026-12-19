@@ -34,7 +34,7 @@ The platform already has a pipeline that compiles a recipe into Prometheus rules
 | Rule class | Authoritative eval engine | Status |
 |---|---|---|
 | Flat threshold | `backtest_threshold.py` | Built; this change adds "surface recipes explicitly, no longer silently skip them" |
-| Custom-alert recipe | compiler `compile_custom_alerts.py` + `promtool` | Engine + test fixtures built; this design wires it into a preview |
+| Custom-alert recipe | compiler `da-guard compile-custom-alerts` (`compile_custom_alerts.py` wraps it) + `promtool` | Engine + test fixtures built; this design wires it into a preview |
 
 **Why not take a shortcut?** threshold looks like "just `value {op} threshold`", which tempts a quick JavaScript compare in the frontend — but the compiler's real semantics also include these four things:
 

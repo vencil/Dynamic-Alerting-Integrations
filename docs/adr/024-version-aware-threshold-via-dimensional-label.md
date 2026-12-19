@@ -177,7 +177,7 @@ cAdvisor 的 CPU 指標本身不帶版本。kubernetes rule pack 在 recording r
 
 跨租戶隔離已由既有架構處理：`tenant` 標籤在抓取時由 namespace 決定，租戶偽造不了。所以設計問題是表達力與規則數成本。
 
-- **recipe 庫**：平台寫好 7 種 recipe：`threshold`、`rate`、`ratio`、`absence`、`p99_latency`、`forecast`、`slo_burn_rate`（最後一種見 [ADR-031](031-slo-burn-rate-recipe.md)）。租戶或平台填 metric、窗口、運算子、閾值與嚴重度、`mode` 等參數，存成宣告式 YAML。*取捨*：表達力受 recipe 庫限制，換來「合法的參數一定產生合法的 PromQL」。
+- **recipe 庫**：平台寫好的 recipe 有 `threshold`、`rate`、`ratio`、`absence`、`p99_latency`、`forecast`、`slo_burn_rate`（最後一種見 [ADR-031](031-slo-burn-rate-recipe.md)）。租戶或平台填 metric、窗口、運算子、閾值與嚴重度、`mode` 等參數，存成宣告式 YAML。*取捨*：表達力受 recipe 庫限制，換來「合法的參數一定產生合法的 PromQL」。
 
 - **宣告位置：每個租戶只取一處宣告**：exporter 依序找租戶自己的 `_custom_alerts`、根目錄平台檔（例如 `_platform.yaml`）`tenants:` 底下該租戶的條目、租戶綁定的 profile，取到第一處就停，不合併。根目錄平台檔頂層的 `_custom_alerts` 不會送出。`_defaults.yaml` 裡的 `_custom_alerts` 也一律不送出（不做子樹繼承），但寫的位置不同，後果不同：
 
@@ -405,7 +405,7 @@ portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示�
 - [ADR-008: Operator-Native 整合路徑](008-operator-native-integration-path.md) — Operator 路徑與「不建 controller」的邊界
 - [ADR-017: `_defaults.yaml` 繼承](017-defaults-yaml-inheritance-dual-hash.md) — 閾值的目錄樹繼承（`_custom_alerts` 不走這條，見 §3）
 - [ADR-020: Tenant Federation](020-tenant-federation.md) — 跨租戶讀取路徑的隔離
-- [ADR-031: SLO burn-rate recipe](031-slo-burn-rate-recipe.md) — 第 7 種 recipe
+- [ADR-031: SLO burn-rate recipe](031-slo-burn-rate-recipe.md) — 本 ADR 之後新增的 recipe
 - [ADR-037: config-diff 比較渲染結果](037-config-diff-compares-rendered-output.md) — conf.d 變更的影響範圍
 - [Version-Aware Thresholds 使用攻略](../scenarios/version-aware-thresholds.md) — 租戶宣告與 kube-state-metrics 設定的操作步驟
 - [Recipe 預覽設計](../design/recipe-would-fire-preview.md) — recipe-preview 服務

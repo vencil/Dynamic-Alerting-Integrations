@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile Custom Alert recipes → rule-packs/rule-pack-custom-alerts.yaml.
 
-ADR-024 Capability B (#741 S1+S2). ONE vectorised `group_left` rule set per
+ADR-024 Capability B (#741). ONE vectorised `group_left` rule set per
 shape (rule count = shape count, NOT per-tenant fan-out — preserves the
 rule-pack O(M) invariant). Tenants never write PromQL.
 
@@ -22,7 +22,7 @@ operator_generate.py → PrometheusRule CRD.
 Source of declarations (`--config-dir`): defaults to the LIVE exporter tree
 `components/threshold-exporter/config/conf.d` — the same canonical source every
 gate (Makefile `custom-alerts-compile*` / pre-commit / CI) pins explicitly, and
-the tree the committed pack is compiled from since S3b. The source MUST be the
+the tree the committed pack is compiled from. The source MUST be the
 conf.d the exporter serves, or recipe_id will not match emit. The docs example
 tree (`rule-packs/recipes/examples/conf.d/`) stays reachable via `--config-dir`.
 
@@ -244,7 +244,7 @@ def _render(groups: List[dict], regenerate: str = "make custom-alerts-compile",
         "# custom-alerts Rule Pack — Tenant-authored declarative alerts\n"
         "# GENERATED from _custom_alerts declarations by\n"
         "# scripts/tools/dx/compile_custom_alerts.py — DO NOT EDIT.\n"
-        f"# Run `{regenerate}` after editing recipes/conf.d.\n"
+        f"# Run `{regenerate}` after editing the conf.d `_custom_alerts` it compiles.\n"
         "# Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).\n"
     )
     if compiler is not None:
