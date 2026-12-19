@@ -197,7 +197,7 @@ func TestListTenants_ManagementMatchesGet(t *testing.T) {
 // RBAC (#3157, owner decision A): an id_mismatch row's file holds another
 // id's metadata (lgDeclared's, labeled staging / web), so the row's own is
 // UNKNOWN, not unlabeled. The row is metadata_incomplete and the list filter
-// decides it as a degraded row (rbac.ScopeAllowedUnknownMetadata): a caller
+// decides it as a degraded row (rbac.Evaluator.ScopeAllowedUnknownMetadata): a caller
 // restricted on environments or domains does not see it. A caller whose rule
 // restricts neither axis still sees it.
 func TestListTenants_IDMismatchRowVisibility(t *testing.T) {

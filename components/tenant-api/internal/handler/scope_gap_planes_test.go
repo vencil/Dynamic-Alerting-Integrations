@@ -155,9 +155,9 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 			rowOrgs, _ := orgs.OrgsForTenant(r.ID)
 			var listAllowed bool
 			if r.MetadataUnknown() {
-				listAllowed = mgr.ScopeAllowedUnknownMetadata(p, r.ID, rowOrgs)
+				listAllowed = mgr.For(p).ScopeAllowedUnknownMetadata(r.ID, rowOrgs)
 			} else {
-				listAllowed = mgr.ScopeAllowed(p, r.ID, r.Environment, r.Domain, rowOrgs)
+				listAllowed = mgr.For(p).ScopeAllowed(r.ID, r.Environment, r.Domain, rowOrgs)
 			}
 			writeAllowed := OrgAllowed(mgr, orgs, p, r.ID, rbac.PermWrite, WriteScopeMeta(newTestDeps(dir)))
 			g := gap[key{rule.Name, r.ID}]
@@ -219,7 +219,7 @@ func TestScopeGapsRootPlatformUnreadableIsUnknownOnEveryPlane(t *testing.T) {
 	p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{"g-env"}}
 	write := WriteScopeMeta(newTestDeps(dir))
 	for _, id := range []string{"t-own", "t-sub"} {
-		if mgr.ScopeAllowedUnknownMetadata(p, id, nil) {
+		if mgr.For(p).ScopeAllowedUnknownMetadata(id, nil) {
 			t.Errorf("list plane shows %s to g-env; the offline gap says it does not", id)
 		}
 		if OrgAllowed(mgr, orgs, p, id, rbac.PermWrite, write) {
@@ -268,7 +268,7 @@ func TestScopeGaps_NoOwnFileWritePlaneReadsTheDeclaringFile(t *testing.T) {
 		{"g-none", true, true}, // no metadata axis: both planes grant
 	} {
 		p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{c.group}}
-		list := mgr.ScopeAllowed(p, "t-sub", rows[0].Environment, rows[0].Domain, nil)
+		list := mgr.For(p).ScopeAllowed("t-sub", rows[0].Environment, rows[0].Domain, nil)
 		write := OrgAllowed(mgr, orgs, p, "t-sub", rbac.PermWrite, WriteScopeMeta(newTestDeps(dir)))
 		if list != c.list || write != c.writePlan {
 			t.Errorf("%s: list %v write %v; want list %v write %v", c.group, list, write, c.list, c.writePlan)

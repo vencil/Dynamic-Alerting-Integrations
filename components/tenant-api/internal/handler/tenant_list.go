@@ -97,7 +97,7 @@ func (t TenantSummary) metadataIsUnknown() bool {
 // #1680: a tenant whose conf.d file is not usable is returned as a degraded
 // row (ID + config_error) instead of being dropped. Its environment/domain
 // are unknown, so it is visible ONLY to a caller whose matching rule places
-// no restriction on either metadata axis (rbac.ScopeAllowedUnknownMetadata).
+// no restriction on either metadata axis (rbac.Evaluator.ScopeAllowedUnknownMetadata).
 //
 // #1988: served from the snapshot cache shared with SearchTenants, and each
 // tenant carries config_derived — its silent-mode / maintenance state as
@@ -157,7 +157,8 @@ func ListTenants(d *Deps) http.HandlerFunc {
 }
 
 // filterTenantsByRBAC returns only the tenants the caller has scope access to
-// (metadata env/domain axis + org axis). An empty rule set returns no tenant
+// (metadata env/domain axis + org axis), deciding every row through one
+// rbac.Evaluator for the caller. An empty rule set returns no tenant
 // (ADR-027 §7: there is no open mode). tenantOrg supplies each tenant's org
 // list for the org axis; a nil manager is tolerated (OrgsForTenant is
 // nil-receiver-safe) and yields unlabeled orgs, which with no org-scoped rule
@@ -174,15 +175,16 @@ func ListTenants(d *Deps) http.HandlerFunc {
 // not affect, so the org axis is evaluated normally.
 func filterTenantsByRBAC(tenants []TenantSummary, rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, p *rbac.VerifiedPrincipal) []TenantSummary {
 	filtered := make([]TenantSummary, 0, len(tenants))
+	scope := rbacMgr.For(p)
 	for _, t := range tenants {
 		orgs, _ := tenantOrg.OrgsForTenant(t.ID)
 		if t.metadataIsUnknown() {
-			if rbacMgr.ScopeAllowedUnknownMetadata(p, t.ID, orgs) {
+			if scope.ScopeAllowedUnknownMetadata(t.ID, orgs) {
 				filtered = append(filtered, t)
 			}
 			continue
 		}
-		if rbacMgr.ScopeAllowed(p, t.ID, t.Environment, t.Domain, orgs) {
+		if scope.ScopeAllowed(t.ID, t.Environment, t.Domain, orgs) {
 			filtered = append(filtered, t)
 		}
 	}

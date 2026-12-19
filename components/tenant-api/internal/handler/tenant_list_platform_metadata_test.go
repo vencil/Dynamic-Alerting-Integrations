@@ -504,7 +504,7 @@ const platformUnknownRBACYAML = `groups:
 
 // Root platform layer unreadable: every healthy row's metadata is unknown, so
 // LIST and search decide its visibility as they do a degraded row's (#1680,
-// rbac.ScopeAllowedUnknownMetadata) — a caller restricted to production does
+// rbac.Evaluator.ScopeAllowedUnknownMetadata) — a caller restricted to production does
 // not get t1, whose environment only the platform layer sets, nor t2, whose
 // own file sets it; an unrestricted caller gets both. With the platform layer
 // readable (before the file breaks and after it is removed) the restricted
