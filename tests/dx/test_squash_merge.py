@@ -213,6 +213,12 @@ def _pr(state="clean", **kw):
 
 
 class TestMain:
+    @pytest.fixture(autouse=True)
+    def _not_stale(self, monkeypatch):
+        """These tests are about the message and GitHub's answers; the stale
+        check has its own class below and is switched off here."""
+        monkeypatch.setattr(sm, "stale_refusal", lambda *a: None)
+
     def test_print_only_by_default(self, monkeypatch, capsys):
         gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
         monkeypatch.setattr(sm, "_gh", gh)
@@ -274,6 +280,129 @@ class TestMain:
     def test_gh_failure_is_a_caller_error(self, monkeypatch):
         monkeypatch.setattr(sm, "_gh", lambda args, stdin=None: (127, "", "gh not found"))
         assert sm.main(["7"]) == 2
+
+
+_GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x.invalid",
+            "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x.invalid"}
+
+CHART = "helm/federation-gateway/Chart.yaml"
+BASELINE = "tools/portal/eslint-directive-baseline.json"
+
+
+class _Repo:
+    """A throwaway repository: `main` and a PR branch cut from it."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        root.mkdir()
+        self.git("init", "-q", "-b", "main")
+        self.write({CHART: "version: 0.12.0\n", BASELINE: "{}\n", "README.md": "a\n"})
+        self.git("commit", "-q", "-m", "base")
+
+    def git(self, *a: str) -> str:
+        return subprocess.run(["git", *a], cwd=self.root, check=True, capture_output=True,
+                              text=True, encoding="utf-8", timeout=30,
+                              env={**os.environ, **_GIT_ENV}).stdout.strip()
+
+    def write(self, files: dict) -> None:
+        for rel, text in files.items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+
+    def commit_on(self, branch: str, files: dict, start: str = "main") -> str:
+        if branch not in self.git("branch", "--format=%(refname:short)").split():
+            self.git("branch", branch, start)
+        self.git("checkout", "-q", branch)
+        self.write(files)
+        self.git("commit", "-q", "-m", f"change on {branch}")
+        self.git("checkout", "-q", "main")
+        return self.git("rev-parse", branch)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return _Repo(tmp_path / "r")
+
+
+class TestStaleOverlap:
+    """#4930's acceptance: each incident is a test. Behind main AND a file
+    changed on both sides -> refuse; not behind, or no shared file -> allow."""
+
+    @pytest.mark.parametrize("path, main_text, pr_text", [
+        (CHART, "version: 0.12.1\n", "version: 0.12.1\n"),           # #4913 / #4915
+        (BASELINE, '{"a.jsx": 1}\n', '{"b.jsx": 1}\n'),               # ESLint baseline
+    ], ids=["same-chart-version", "eslint-baseline"])
+    def test_behind_and_both_changed_the_file_is_refused(self, repo, path, main_text,
+                                                         pr_text):
+        head = repo.commit_on("pr", {path: pr_text})
+        base = repo.commit_on("main", {path: main_text})
+        behind, both = sm.stale_overlap(repo.root, base, head)
+        assert behind == 1 and both == [path]
+
+    def test_not_behind_is_allowed(self, repo):
+        repo.commit_on("main", {CHART: "version: 0.12.1\n"})
+        head = repo.commit_on("pr", {CHART: "version: 0.12.2\n"})
+        assert sm.stale_overlap(repo.root, repo.git("rev-parse", "main"), head) == (0, [])
+
+    def test_behind_without_a_shared_file_is_allowed(self, repo):
+        head = repo.commit_on("pr", {CHART: "version: 0.12.1\n"})
+        base = repo.commit_on("main", {"README.md": "b\n"})
+        assert sm.stale_overlap(repo.root, base, head) == (1, [])
+
+    def test_a_branch_that_already_took_main_in_is_not_behind(self, repo):
+        repo.commit_on("main", {CHART: "version: 0.12.1\n"})
+        repo.commit_on("pr", {"README.md": "c\n"}, start="main~1")
+        repo.git("checkout", "-q", "pr")
+        repo.git("merge", "-q", "--no-edit", "main")
+        repo.git("checkout", "-q", "main")
+        head = repo.commit_on("pr", {CHART: "version: 0.12.2\n"})
+        assert sm.stale_overlap(repo.root, repo.git("rev-parse", "main"), head) == (0, [])
+
+    def test_a_rename_on_one_side_overlaps_an_edit_on_the_other(self, repo):
+        head = repo.commit_on("pr", {"README.md": "edited\n"})
+        repo.git("mv", "README.md", "README.txt")
+        base = repo.commit_on("main", {})
+        behind, both = sm.stale_overlap(repo.root, base, head)
+        assert behind == 1 and both == ["README.md"]
+
+    def test_no_merge_base_is_no_verdict(self, repo):
+        repo.git("checkout", "-q", "--orphan", "other")
+        repo.git("commit", "-q", "-m", "unrelated")
+        other = repo.git("rev-parse", "HEAD")
+        repo.git("checkout", "-q", "-f", "main")
+        with pytest.raises(sm.StaleCheckError):
+            sm.stale_overlap(repo.root, repo.git("rev-parse", "main"), other)
+
+
+class TestStaleRefusal:
+    def test_failing_to_decide_refuses(self, monkeypatch):
+        def boom(*a):
+            raise sm.StaleCheckError("fetch failed")
+        monkeypatch.setattr(sm, "fetch_pr_and_base", boom)
+        why = sm.stale_refusal(ROOT, 7, "main", "f00d" * 10)
+        assert why and "cannot tell" in why
+
+    def test_names_the_shared_files(self, monkeypatch):
+        monkeypatch.setattr(sm, "fetch_pr_and_base", lambda *a: "b" * 40)
+        monkeypatch.setattr(sm, "stale_overlap", lambda *a: (3, [CHART]))
+        why = sm.stale_refusal(ROOT, 7, "main", "f00d" * 10)
+        assert why and CHART in why and "3 commit(s) behind" in why
+
+    def test_no_shared_file_is_no_refusal(self, monkeypatch):
+        monkeypatch.setattr(sm, "fetch_pr_and_base", lambda *a: "b" * 40)
+        monkeypatch.setattr(sm, "stale_overlap", lambda *a: (3, []))
+        assert sm.stale_refusal(ROOT, 7, "main", "f00d" * 10) is None
+
+    def test_main_does_not_merge_a_stale_pr(self, monkeypatch, capsys):
+        gh = _FakeGh(_pr(), [_msg("feat(dx): x", "b", TRAILERS_A)])
+        monkeypatch.setattr(sm, "_gh", gh)
+        monkeypatch.setattr(sm, "stale_refusal", lambda *a: "stale: " + CHART)
+        assert sm.main(["7", "--merge"]) == 1
+        assert not any(a[0] == "-X" for a, _ in gh.calls)
+        assert CHART in capsys.readouterr().err
 
 
 def test_the_cli_runs_as_a_script():

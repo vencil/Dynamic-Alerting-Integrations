@@ -26,8 +26,12 @@ Usage:
     python3 scripts/tools/dx/squash_merge.py 4439 --merge    # merge
     make squash-merge PR=4439 [MERGE=1]
 
+Before merging it also refuses a PR that is behind main when a file changed
+on both sides since they split: its checks ran on an older main (#4930; see
+`stale_overlap`).
+
 Exit codes: 0 printed / merged; 1 refused (the message breaks a rule, the
-PR is not mergeable, or GitHub refused the merge); 2 caller error (bad
+PR is not mergeable, its checks are stale, or GitHub refused the merge); 2 caller error (bad
 arguments, `gh` missing or failing).
 """
 from __future__ import annotations
@@ -218,6 +222,111 @@ def branch_messages(commits: Sequence[dict], head_sha: str) -> List[str]:
     return list(reversed(line))
 
 
+class StaleCheckError(RuntimeError):
+    """The stale-overlap check could not reach a verdict (git failed, no
+    merge base). The merge is refused: no verdict is not a pass."""
+
+
+def _git(repo_root: Path, *args: str) -> str:
+    try:
+        proc = subprocess.run(["git", *args], cwd=repo_root, capture_output=True,
+                              text=True, encoding="utf-8", timeout=300, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise StaleCheckError(f"git {args[0]}: {exc}") from exc
+    if proc.returncode != 0:
+        raise StaleCheckError(f"git {' '.join(args[:2])}: rc {proc.returncode}: "
+                              f"{proc.stderr.strip()}")
+    return proc.stdout
+
+
+def changed_paths(repo_root: Path, old: str, new: str) -> set:
+    """Every path `git diff old new` touches. A rename or copy counts both its
+    old and its new path: one side renaming a file the other side edits is
+    the same file."""
+    fields = _git(repo_root, "diff", "--name-status", "-M", "-z", old, new).split("\0")
+    out: set = set()
+    i = 0
+    while i < len(fields) and fields[i]:
+        n_paths = 2 if fields[i][:1] in ("R", "C") else 1
+        out.update(fields[i + 1:i + 1 + n_paths])
+        i += 1 + n_paths
+    return out
+
+
+def stale_overlap(repo_root: Path, base: str, head: str) -> Tuple[int, List[str]]:
+    """(commits `base` has that `head` lacks, files both sides changed since
+    their merge base). Both commits must already be in `repo_root`.
+
+    Why (#4930): main is not protected with `strict`, so a PR may merge while
+    behind, and its green checks were computed on an older main. Two PRs can
+    then each pass alone and collide: both bump one chart to the same version,
+    both rewrite one generated file. The checks that catch that already exist
+    (chart-version-bump, the generators' `--check` hooks) — they only need to
+    run on the up-to-date merge. There is no list of collision-prone files:
+    git's own record of what both sides touched is the list. A file both
+    changed is where a textual auto-merge happened, so that is when the PR
+    must be updated and re-checked.
+
+    Not covered: a semantic collision that shares no file (one side renames a
+    function, the other adds a caller), and a merge to main landing between
+    this check and the merge request. Only `strict` or a merge queue close
+    those.
+    """
+    try:
+        mb = _git(repo_root, "merge-base", base, head).strip()
+    except StaleCheckError as exc:
+        raise StaleCheckError(f"no merge base of main and the PR head ({exc})") from exc
+    behind = int(_git(repo_root, "rev-list", "--count", f"{mb}..{base}").strip())
+    if not behind:
+        return 0, []
+    both = changed_paths(repo_root, mb, head) & changed_paths(repo_root, mb, base)
+    return behind, sorted(both)
+
+
+# Where `fetch_pr_and_base` leaves the two commits it checks.
+_BASE_REF = "refs/squash-merge/base"
+_HEAD_REF = "refs/squash-merge/head"
+
+
+def fetch_pr_and_base(repo_root: Path, number: int, base_branch: str,
+                      head_sha: str) -> str:
+    """Fetch the PR head and the current tip of its base branch from
+    `origin`; return the base tip. A shallow clone is deepened until the two
+    share a merge base (a few rounds), else the check has no verdict."""
+    _git(repo_root, "fetch", "--no-tags", "-q", "origin",
+         f"+refs/heads/{base_branch}:{_BASE_REF}", f"+refs/pull/{number}/head:{_HEAD_REF}")
+    if _git(repo_root, "rev-parse", _HEAD_REF).strip() != head_sha:
+        raise StaleCheckError("the PR head moved since it was read; run again")
+    for _ in range(5):
+        if subprocess.run(["git", "merge-base", _BASE_REF, _HEAD_REF], cwd=repo_root,
+                          capture_output=True, timeout=120, check=False).returncode == 0:
+            break
+        if _git(repo_root, "rev-parse", "--is-shallow-repository").strip() != "true":
+            break
+        _git(repo_root, "fetch", "--no-tags", "-q", "--deepen=500", "origin",
+             f"+refs/heads/{base_branch}:{_BASE_REF}", f"+refs/pull/{number}/head:{_HEAD_REF}")
+    return _git(repo_root, "rev-parse", _BASE_REF).strip()
+
+
+def stale_refusal(repo_root: Path, number: int, base_branch: str,
+                  head_sha: str) -> Optional[str]:
+    """Why the merge must wait for an updated, re-checked branch; None when
+    it need not. Any failure to decide is a refusal."""
+    try:
+        base = fetch_pr_and_base(repo_root, number, base_branch, head_sha)
+        behind, both = stale_overlap(repo_root, base, head_sha)
+    except (StaleCheckError, ValueError) as exc:
+        return f"cannot tell whether the PR's checks are stale: {exc}"
+    if not both:
+        return None
+    shown = "\n".join(f"     {p}" for p in both[:20])
+    more = f"\n     … and {len(both) - 20} more" if len(both) > 20 else ""
+    return (f"the PR is {behind} commit(s) behind {base_branch}, and {len(both)} file(s) "
+            f"changed on both sides since they split — its checks ran on an older "
+            f"{base_branch} (#4930):\n{shown}{more}\n"
+            f"   Update the branch (merge {base_branch} in), let CI re-run, then merge.")
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     try_utf8_stdout()
     zh = detect_cli_lang() == "zh"
@@ -274,6 +383,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"❌ not merging: state={pr.get('state')} draft={pr.get('draft')} "
               f"mergeable_state={state} (needs one of {sorted(MERGEABLE_STATES)})",
               file=sys.stderr)
+        return EXIT_VIOLATION
+    why = stale_refusal(repo_root, args.pr, (pr.get("base") or {}).get("ref") or "main",
+                        pr["head"]["sha"])
+    if why:
+        print(f"❌ not merging: {why}", file=sys.stderr)
         return EXIT_VIOLATION
     title, _, body = message.partition("\n\n")
     payload = json.dumps({"sha": pr["head"]["sha"], "merge_method": "squash",
