@@ -311,9 +311,9 @@ groups:
   # is the period of the slowest loop ">=3 within an hour" can catch, and on
   # it the condition holds only ~2 minutes per cycle, so a shorter hold lets
   # the alert resolve and re-notify every cycle (measured on promtool: 20m
-  # re-notifies a 29-minute loop every cycle). tests/rulepacks/
-  # test_container_loop_hold.py reads the three numbers from this file and
-  # fails if the relation breaks. This is exact for a strictly periodic loop
+  # re-notifies a 29-minute loop every cycle).
+  # tests/rulepacks/test_container_loop_hold.py reads the three numbers from
+  # this file and fails if the relation breaks. This is exact for a strictly periodic loop
   # only: with uneven gaps (e.g. alternating 28m/31m, or 10m/45m) three events
   # still fit in an hour whenever two adjacent gaps sum under 60m, the
   # condition is true about once per event, and the time between those
