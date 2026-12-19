@@ -19,7 +19,7 @@ import (
 
 func validateAs(t *testing.T, d *Deps, tenant, body string) ValidateResponse {
 	t.Helper()
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/"+tenant+"/validate", "id", tenant, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/"+tenant+"/validate", "id", tenant, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -107,9 +107,10 @@ func TestJudgePreview_ACallerThatWentAway(t *testing.T) {
 	f, _ := generatorDirectFixture(t, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/t-a/validate", "id", "t-a",
-		bytes.NewBufferString(tAPut)).WithContext(ctx)
-	res, errs, err := previewWriter(f.deps).PreviewPut(context.Background(), "t-a", tAPut, "", nil)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/t-a/validate", "id", "t-a",
+		bytes.NewBufferString(tAPut)).
+		WithContext(ctx)
+	res, errs, err := f.deps.Writer.PreviewPut(context.Background(), "t-a", tAPut, "", nil)
 	if err != nil || len(errs) > 0 {
 		t.Fatalf("preview: %v %q", err, errs)
 	}

@@ -36,6 +36,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -80,7 +81,7 @@ func newAuditReverseFixture(t *testing.T) *Deps {
 	t.Helper()
 	mgr := newRBACManagerWithClaims(t, auditReverseRBACYAML,
 		map[string]string{"org": auditOrgClaimHeader})
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		auditTenantLabeled: {auditOrgCovered, auditOrgUnpinned},
 	}})}
 	return &Deps{RBAC: mgr, TenantOrg: torg}
@@ -93,7 +94,7 @@ func newAuditReverseFixture(t *testing.T) *Deps {
 func serveAuditReverse(t *testing.T, d *Deps, id, query, groups, orgClaim string) *httptest.ResponseRecorder {
 	t.Helper()
 	target := "/api/v1/audit/tenants/" + id + "/access-report" + query
-	req := newRequestWithChiParam("GET", target, "id", id, nil)
+	req := testutil.ChiRequest("GET", target, "id", id, nil)
 	req.Header.Set("X-Forwarded-Email", "auditor@example.com")
 	req.Header.Set("X-Forwarded-Groups", groups)
 	if orgClaim != "" {

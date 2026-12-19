@@ -49,7 +49,7 @@ var rejectionAboutTheWrite = map[string]bool{
 // 503, a container that failed judging, a caller that went away — which
 // says nothing about the body.
 func judgePreview(d *Deps, r *http.Request, tenantID string, res gitops.PutResolution) (judged bool, notJudged string, warnings, advice []string) {
-	advice, err := previewWriter(d).JudgePreview(r.Context(), tenantID, res)
+	advice, err := d.Writer.JudgePreview(r.Context(), tenantID, res)
 	if err == nil {
 		return true, "", nil, advice
 	}

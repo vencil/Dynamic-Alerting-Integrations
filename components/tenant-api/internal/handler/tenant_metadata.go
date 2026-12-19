@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
@@ -20,6 +21,11 @@ import (
 // directory before the first read). The key is filepath.Clean(configDir), so
 // two spellings of one directory share a guard.
 var metadataRootReadGuards sync.Map // filepath.Clean(configDir) → *boundedcall.Guard
+
+// platformReadCounters counts loadPlatformMetadata's reads of a conf.d, keyed
+// as metadataRootReadGuards. Only a test stores an entry (for its own
+// directory), to pin how often one request reads the root platform layer.
+var platformReadCounters sync.Map // filepath.Clean(configDir) → *atomic.Int64
 
 func metadataRootReadGuard(configDir string) *boundedcall.Guard {
 	g, _ := metadataRootReadGuards.LoadOrStore(filepath.Clean(configDir), &boundedcall.Guard{})
@@ -43,12 +49,27 @@ func metadataRootReadGuard(configDir string) *boundedcall.Guard {
 // boundedcall.ErrStuck instead of starting another read; the first call
 // after the blocked read returns reads the files again.
 func loadPlatformMetadata(configDir string) (cfg.RootPlatform, error) {
+	if c, ok := platformReadCounters.Load(filepath.Clean(configDir)); ok {
+		c.(*atomic.Int64).Add(1)
+	}
+	return readRootPlatform(metadataRootReadGuard(configDir), configDir, cfg.LoadRootPlatformChecked)
+}
+
+// readRootPlatform is the one bounded read of configDir's root platform
+// layer: load runs under guard (boundedcall), so a read that does not return
+// in time (a hung mount) fails instead of hanging the caller, and while it
+// stays blocked every read under the same guard fails at once
+// (boundedcall.ErrStuck); a panic in load comes back as
+// boundedcall.ErrPanicked. The bound's error is wrapped to say what was
+// being read; load's own error is returned as it is. Each caller passes its
+// own guard: a read stuck for one must not fail the others.
+func readRootPlatform(guard *boundedcall.Guard, configDir string, load func(string) (cfg.RootPlatform, error)) (cfg.RootPlatform, error) {
 	type result struct {
 		root cfg.RootPlatform
 		err  error
 	}
-	r, err := boundedcall.Do(metadataRootReadGuard(configDir), func() result {
-		root, err := cfg.LoadRootPlatformChecked(configDir)
+	r, err := boundedcall.Do(guard, func() result {
+		root, err := load(configDir)
 		return result{root, err}
 	})
 	if err != nil {

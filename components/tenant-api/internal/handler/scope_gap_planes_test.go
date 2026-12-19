@@ -91,7 +91,7 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 		}
 	}
 	mgr := newRBACManagerWithClaims(t, rules, map[string]string{orgClaim: "X-Auth-Request-Org"})
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: tenantOrgs})}
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: tenantOrgs})}
 
 	rows, err := LoadTenantScopeLabels(dir)
 	if err != nil {
@@ -155,11 +155,11 @@ func TestScopeGapsMatchEveryPlane(t *testing.T) {
 			rowOrgs, _ := orgs.OrgsForTenant(r.ID)
 			var listAllowed bool
 			if r.MetadataUnknown() {
-				listAllowed = mgr.ScopeAllowedUnknownMetadata(p, r.ID, rowOrgs)
+				listAllowed = mgr.For(p).ScopeAllowedUnknownMetadata(r.ID, rowOrgs)
 			} else {
-				listAllowed = mgr.ScopeAllowed(p, r.ID, r.Environment, r.Domain, rowOrgs)
+				listAllowed = mgr.For(p).ScopeAllowed(r.ID, r.Environment, r.Domain, rowOrgs)
 			}
-			writeAllowed := OrgAllowed(mgr, orgs, p, r.ID, rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir}))
+			writeAllowed := OrgAllowed(mgr, orgs, p, r.ID, rbac.PermWrite, WriteScopeMeta(newTestDeps(dir)))
 			g := gap[key{rule.Name, r.ID}]
 			if g == listAllowed {
 				t.Errorf("%s × %s: offline gap %v, list plane allowed %v", rule.Name, r.ID, g, listAllowed)
@@ -198,7 +198,7 @@ func TestScopeGapsRootPlatformUnreadableIsUnknownOnEveryPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 	mgr := newRBACManagerWithClaims(t, "groups:\n  - name: g-env\n    tenants: [\"*\"]\n    permissions: [read, write]\n    environments: [production]\n", nil)
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
 	rows, err := LoadTenantScopeLabels(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -217,9 +217,9 @@ func TestScopeGapsRootPlatformUnreadableIsUnknownOnEveryPlane(t *testing.T) {
 		t.Fatalf("gaps %+v: want one metadata_unknown gap per tenant", gaps)
 	}
 	p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{"g-env"}}
-	write := WriteScopeMeta(&Deps{ConfigDir: dir})
+	write := WriteScopeMeta(newTestDeps(dir))
 	for _, id := range []string{"t-own", "t-sub"} {
-		if mgr.ScopeAllowedUnknownMetadata(p, id, nil) {
+		if mgr.For(p).ScopeAllowedUnknownMetadata(id, nil) {
 			t.Errorf("list plane shows %s to g-env; the offline gap says it does not", id)
 		}
 		if OrgAllowed(mgr, orgs, p, id, rbac.PermWrite, write) {
@@ -252,7 +252,7 @@ func TestScopeGaps_NoOwnFileWritePlaneReadsTheDeclaringFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	mgr := newRBACManagerWithClaims(t, "groups:\n  - name: g-env\n    tenants: [\"*\"]\n    permissions: [read, write]\n    environments: [production]\n  - name: g-none\n    tenants: [\"*\"]\n    permissions: [read, write]\n", nil)
-	orgs := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
+	orgs := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{}})}
 	rows, err := LoadTenantScopeLabels(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -268,8 +268,8 @@ func TestScopeGaps_NoOwnFileWritePlaneReadsTheDeclaringFile(t *testing.T) {
 		{"g-none", true, true}, // no metadata axis: both planes grant
 	} {
 		p := &rbac.VerifiedPrincipal{Email: "u@example.com", Subject: "u@example.com", Groups: []string{c.group}}
-		list := mgr.ScopeAllowed(p, "t-sub", rows[0].Environment, rows[0].Domain, nil)
-		write := OrgAllowed(mgr, orgs, p, "t-sub", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir}))
+		list := mgr.For(p).ScopeAllowed("t-sub", rows[0].Environment, rows[0].Domain, nil)
+		write := OrgAllowed(mgr, orgs, p, "t-sub", rbac.PermWrite, WriteScopeMeta(newTestDeps(dir)))
 		if list != c.list || write != c.writePlan {
 			t.Errorf("%s: list %v write %v; want list %v write %v", c.group, list, write, c.list, c.writePlan)
 		}
@@ -295,10 +295,10 @@ func TestWriteScopeMeta_WalksOncePerResolverAndOnlyWhenNeeded(t *testing.T) {
 		}
 	}
 	walks := 0
-	lookup := newDeclaringLookup(dir, nil)
+	lookup := newDeclaringLookup(dir, newTestWriter(dir))
 	scan := lookup.tenants
 	lookup.tenants = func() (cfg.TenantSet, error) { walks++; return scan() }
-	meta := writeScopeMetaWith(dir, lookup)
+	meta := writeScopeMetaWith(&platformMetadataSource{configDir: dir}, lookup)
 
 	if env, _ := meta("t-own"); env != "production" || walks != 0 {
 		t.Fatalf("t-own: env %q after %d walks; want production after 0 (its root file declares it)", env, walks)
@@ -319,9 +319,9 @@ func TestWriteScopeMeta_FailedWalkReadsAsUnlabeled(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	walks := 0
-	lookup := newDeclaringLookup(dir, nil)
+	lookup := newDeclaringLookup(dir, newTestWriter(dir))
 	lookup.tenants = func() (cfg.TenantSet, error) { walks++; return cfg.TenantSet{}, errors.New("walk stuck") }
-	meta := writeScopeMetaWith(dir, lookup)
+	meta := writeScopeMetaWith(&platformMetadataSource{configDir: dir}, lookup)
 	for _, id := range []string{"t-a", "t-b"} {
 		if env, dm := meta(id); env != "" || dm != "" {
 			t.Errorf("%s: (%q, %q), want unlabeled", id, env, dm)

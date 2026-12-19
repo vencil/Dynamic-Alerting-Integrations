@@ -22,6 +22,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -94,7 +95,7 @@ func makeOutReadable(f *orgEnfFixture) {
 // wServe runs h for tenantOrgIn as the member caller, behind the read
 // middleware (the handler judges the rest).
 func wServe(f *orgEnfFixture, h http.HandlerFunc, perm rbac.Permission, method, body string, header map[string]string) *httptest.ResponseRecorder {
-	req := newRequestWithChiParam(method, "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}

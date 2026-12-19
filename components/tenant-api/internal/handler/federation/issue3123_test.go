@@ -8,6 +8,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // #3123 item 4: the refusal to revoke another org's token named the token's
@@ -23,7 +24,7 @@ func TestIssue3123_DeleteFederationToken_RefusalIsTheMissingToken404(t *testing.
 		t.Fatalf("Issue: %v", err)
 	}
 	del := func(d *handler.Deps) *httptest.ResponseRecorder {
-		req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
+		req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
 		req = fedOrgIdentity(req, fedOrgOutsider)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(DeleteFederationToken(d), rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
@@ -56,7 +57,7 @@ func TestIssue3123_ReservedTenantTokenStillRevocable(t *testing.T) {
 		t.Fatalf("Issue: %v", err)
 	}
 	d := &handler.Deps{RBAC: rbacMgr, Federation: fed}
-	req := newRequestWithChiParam("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
+	req := testutil.ChiRequest("DELETE", "/api/v1/federation/tokens/"+rec.TokenID, "id", rec.TokenID, nil)
 	req.Header.Set("X-Forwarded-Email", "ops@example.com")
 	req.Header.Set("X-Forwarded-Groups", "fed-admins")
 	w := httptest.NewRecorder()

@@ -274,8 +274,8 @@ type ReverseReportOptions struct {
 
 // ReverseAccessReport builds the reverse-access report for tenantID.
 //
-// orgs / orgsKnown are tenantorg.OrgsForTenant(tenantID) and tenantOrgsHash is
-// the tenantorg manager's LastHash(), all resolved and injected by the caller
+// orgs / orgsKnown / tenantOrgsHash are tenantorg.OrgsForTenantAnchored(tenantID)
+// — one tenantorg snapshot — resolved and injected by the caller
 // — rbac does not import tenantorg (the SetOrgResolver seam convention). An
 // empty tenantOrgsHash is reported as AnchorUnanchored.
 //

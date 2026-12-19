@@ -14,10 +14,9 @@ package handler
 // Note on PRClient / PRTracker / WriteMode:
 //
 //	When tenant-api runs in `direct` write-back mode (ADR-009 default)
-//	these three are zero-valued. Handlers that branch on PR mode
-//	(PutTenant, BatchTenants) MUST gate with `d.WriteMode.IsPRMode()`
-//	AND the nil-checks for client/tracker so the direct path stays
-//	allocation-free.
+//	PRClient and PRTracker are nil. Every handler that branches on the
+//	write-back path asks d.prWritePath(), never WriteMode or the two
+//	fields directly.
 
 import (
 	"log/slog"
@@ -162,16 +161,9 @@ type Deps struct {
 	// Tasks runs async batch operations behind a goroutine pool.
 	Tasks *async.Manager
 
-	// RetiredThresholdKeys (#3829) is a TEST SEAM: threshold keys a batch
-	// op's `unset` may remove beside cfg.BatchUnsettable's (the registry's
-	// `retired_keys:`). nil in production;
-	// a handler test sets it for the key its fake generator's verdict
-	// retires, instead of swapping the generated table.
-	RetiredThresholdKeys []string
-
 	// PRClient / PRTracker are populated only in PR/MR write-back
-	// modes. In `direct` mode both are nil; handlers that read them
-	// MUST also check WriteMode.IsPRMode().
+	// modes. In `direct` mode both are nil; handlers branch on
+	// d.prWritePath(), which checks both and WriteMode.
 	PRClient  platform.Client
 	PRTracker platform.Tracker
 
@@ -181,47 +173,15 @@ type Deps struct {
 	//   pr-gitlab   — GitLab MR (ADR-011)
 	WriteMode WriteMode
 
-	// WriteResults counts this Deps' conf.d write attempts for
-	// tenant_api_writes_total{result} (#3054; see write_metrics.go). nil —
-	// the server, and tests that build Deps literally — counts into the
-	// process-wide counters /metrics renders. A test asserting on the counts
-	// passes its own, so parallel tests never share one.
-	WriteResults *WriteResults
-
 	// SearchCache is the snapshot cache used by ListTenants and
 	// SearchTenants (it also holds the config.LoadDirAt the tenants'
 	// config_derived states are read from, #1988). Shared across
 	// requests so the TTL has effect; nil loads on every request —
-	// see tenant_search.go for design notes.
+	// see snapshot_cache.go for design notes.
 	SearchCache *tenantSnapshotCache
 
-	// RootReadGuard bounds GET /tenants/{id}'s read of the conf.d root
-	// platform files (#2208; see loadMergedConfig): a root `_*.yaml` whose
-	// read never returns (a hung mount) fails the GET instead of
-	// hanging it. nil — tests that build Deps literally, and the server,
-	// which has no reason to tune it — uses one process-wide guard with
-	// boundedcall.DefaultTimeout. A test that stalls a read must pass its
-	// own: a stuck read fails every GET sharing the guard until it returns.
-	// Concurrent GETs for one ConfigDir under one guard share a single
-	// in-flight read (see loadMergedConfig).
-	RootReadGuard *boundedcall.Guard
-
-	// loadRoot replaces the root platform read GET runs under RootReadGuard;
-	// nil (every production Deps) is cfg.LoadRootPlatform. A test seam, per
-	// Deps so parallel tests do not share it.
-	loadRoot func(configDir string) cfg.RootPlatform
-
-	// afterWriteGates, when not nil, runs in a direct-mode PUT or batch after
-	// the handler's gates passed and before the Writer is called — where a
-	// write queued ahead of it can still change the tree (ADR-027 §7,
-	// tree_judge.go). A test seam, per Deps; nil in every production Deps.
-	afterWriteGates func()
-
-	// readyLog receives Ready's failure lines (the config dir, socket path and
-	// error text the unauthenticated /ready body withholds, #2811); nil (every
-	// production Deps) is slog.Default(). A test seam, per Deps so parallel
-	// tests do not share it — the same shape as loadRoot.
-	readyLog *slog.Logger
+	// hooks are the test seams; zero in every production Deps.
+	hooks depsHooks
 
 	// MaxBodyBytes caps the request body of the non-batch write
 	// handlers. Every route that takes a body, federation included,
@@ -274,6 +234,47 @@ type Deps struct {
 	WriteTimeoutDur time.Duration
 }
 
+// depsHooks are a Deps' test seams. cmd/server never sets them, so every
+// production Deps has the zero value, which each field documents. They live
+// on the Deps (not in package variables) so parallel tests do not share one.
+type depsHooks struct {
+	// retiredThresholdKeys are threshold keys a batch op's `unset` may remove
+	// beside cfg.BatchUnsettable's (the registry's `retired_keys:`); nil is
+	// none. A test sets the key its fake generator's verdict retires instead
+	// of swapping the generated table.
+	retiredThresholdKeys []string
+
+	// writeResults counts this Deps' conf.d write attempts for
+	// tenant_api_writes_total{result} (see write_metrics.go); nil counts into
+	// the process-wide counters /metrics renders. A test asserting on the
+	// counts passes its own.
+	writeResults *WriteResults
+
+	// rootReadGuard bounds GET /tenants/{id}'s read of the conf.d root
+	// platform files (see loadMergedConfig): a root `_*.yaml` whose read
+	// never returns (a hung mount) fails the GET instead of hanging it. nil
+	// is one process-wide guard with boundedcall.DefaultTimeout. A test that
+	// stalls a read must pass its own: a stuck read fails every GET sharing
+	// the guard until it returns. Concurrent GETs for one ConfigDir under one
+	// guard share a single in-flight read.
+	rootReadGuard *boundedcall.Guard
+
+	// loadRoot replaces the root platform read GET runs under rootReadGuard;
+	// nil is cfg.LoadRootPlatform.
+	loadRoot func(configDir string) cfg.RootPlatform
+
+	// afterWriteGates, when not nil, runs in a direct-mode PUT or batch after
+	// the handler's gates passed and before the Writer is called — where a
+	// write queued ahead of it can still change the tree (ADR-027 §7,
+	// tree_judge.go).
+	afterWriteGates func()
+
+	// readyLog receives Ready's failure lines (the config dir, socket path
+	// and error text the unauthenticated /ready body withholds); nil is
+	// slog.Default().
+	readyLog *slog.Logger
+}
+
 // DefaultWriteTimeout is the fallback of WriteTimeout: the server's default
 // --write-timeout.
 const DefaultWriteTimeout = 30 * time.Second
@@ -288,8 +289,10 @@ func (d *Deps) WriteTimeout() time.Duration {
 }
 
 // prWritePath reports whether tenant writes take the PR/MR path — the one
-// predicate PutTenant, BatchTenants and the dry-run ValidateTenant branch on,
-// so the dry-run cannot pick a different mode than the write it predicts.
+// predicate every write-back branch asks (PutTenant, the batches, the
+// custom-alerts PUT, the dry-run ValidateTenant), so the dry-run cannot pick
+// a different mode than the write it predicts. cmd/server wires PRClient and
+// PRTracker exactly when WriteMode is a PR mode.
 func (d *Deps) prWritePath() bool {
 	return d.WriteMode.IsPRMode() && d.PRClient != nil && d.PRTracker != nil
 }

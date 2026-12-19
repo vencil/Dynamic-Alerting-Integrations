@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/boundedcall"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -87,31 +88,32 @@ func TestRootReadFlightMergesOnlyWhatIsInFlight(t *testing.T) {
 // finishes inside its own bound.
 func TestGetTenant_DifferentGuardsDoNotWaitOnEachOther(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n",
 		"tx.yaml":        "tenants:\n  tx:\n    mysql_connections: \"90\"\n",
 	})
+
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	entered := make(chan struct{})
 	gA := &boundedcall.Guard{Timeout: 3 * time.Second}
-	dA := &Deps{ConfigDir: configDir, RootReadGuard: gA}
-	dA.loadRoot = func(dir string) cfg.RootPlatform {
+	dA := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), hooks: depsHooks{rootReadGuard: gA}}
+	dA.hooks.loadRoot = func(dir string) cfg.RootPlatform {
 		close(entered)
 		<-release
 		return cfg.LoadRootPlatform(dir)
 	}
 	go func() {
 		w := httptest.NewRecorder()
-		GetTenant(dA)(w, newRequestWithChiParam("GET", "/api/v1/tenants/tx", "id", "tx", nil))
+		GetTenant(dA)(w, testutil.ChiRequest("GET", "/api/v1/tenants/tx", "id", "tx", nil))
 	}()
 	<-entered // A's read is in flight and stuck
 
 	gB := &boundedcall.Guard{Timeout: 500 * time.Millisecond}
-	dB := &Deps{ConfigDir: configDir, RootReadGuard: gB}
+	dB := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), hooks: depsHooks{rootReadGuard: gB}}
 	start := time.Now()
 	w := httptest.NewRecorder()
-	GetTenant(dB)(w, newRequestWithChiParam("GET", "/api/v1/tenants/tx", "id", "tx", nil))
+	GetTenant(dB)(w, testutil.ChiRequest("GET", "/api/v1/tenants/tx", "id", "tx", nil))
 	took := time.Since(start)
 	if w.Code != http.StatusOK {
 		t.Errorf("GET under guard B = %d %s (after %v): it joined guard A's stuck read", w.Code, w.Body.String(), took)
@@ -137,12 +139,12 @@ func TestGetTenant_ConcurrentGETsGetTheirOwnTenantAndFreshFiles(t *testing.T) {
 	for i := 0; i < n; i++ {
 		files[fmt.Sprintf("t%d.yaml", i)] = fmt.Sprintf("tenants:\n  t%d:\n    _silent_mode: warning\n", i)
 	}
-	configDir := setupConfigDir(t, files)
-	d := &Deps{ConfigDir: configDir}
+	configDir := testutil.ConfigDir(t, files)
+	d := newTestDeps(configDir)
 
 	value := func(id string) (float64, error) {
 		w := httptest.NewRecorder()
-		GetTenant(d)(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+id, "id", id, nil))
+		GetTenant(d)(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+id, "id", id, nil))
 		if w.Code != http.StatusOK {
 			return 0, fmt.Errorf("GET %s = %d %s", id, w.Code, w.Body.String())
 		}

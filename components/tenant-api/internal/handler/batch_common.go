@@ -6,27 +6,26 @@ package handler
 // response. Keeping one copy prevents the two paths from drifting apart.
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
-	"path/filepath"
 
 	"github.com/vencil/tenant-api/internal/async"
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errkind"
+	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/tenantorg"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 	"gopkg.in/yaml.v3"
 )
 
-// gateBatchOp runs the per-op access gate shared by the tenant and group batch
-// execution loops: tenant-id validation followed by the org-scoped write
-// permission check (ADR-027 §7), resolved at execution time. It returns
-// the error BatchResult and true when the op is rejected — the caller should
-// append it and `continue` — or a zero BatchResult and false when the op passes
-// and execution should proceed.
+// gateBatchOp runs the per-op access gate of a batch op: tenant-id
+// validation followed by the org-scoped write permission check (ADR-027 §7)
+// on the tenant's labels as meta reads them. It returns the error
+// BatchResult and true when the op is refused, or a zero BatchResult and
+// false when it passes.
 func gateBatchOp(tenantID string, p *rbac.VerifiedPrincipal, rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager, meta ScopeMetaFunc) (BatchResult, bool) {
 	if err := confd.ValidateWritableTenantID(tenantID); err != nil {
 		return gateRefusal(tenantID, errkind.InvalidTenantID, err.Error()), true
@@ -35,6 +34,138 @@ func gateBatchOp(tenantID string, p *rbac.VerifiedPrincipal, rbacMgr *rbac.Manag
 		return gateRefusal(tenantID, errkind.Forbidden, batchOpWriteDeniedText(tenantID)), true
 	}
 	return BatchResult{}, false
+}
+
+// batchGates judges a batch's ops, in request order, on the served tree
+// outside the writer lock — the one gating loop of every batch, direct and
+// PR mode, /tenants/batch and /groups/{id}/batch. Per op: the tenant id and
+// the write scope on the tenant's labels (gateBatchOp), the write scope on the
+// labels the op leaves (gateBatchOpPostStateAt) and the label gate
+// (gateBatchOpLabelsAt). A refused op is not laid under the tenant's later
+// ops: nothing of it lands.
+type batchGates struct {
+	reads     *batchReads
+	p         *rbac.VerifiedPrincipal
+	rbacMgr   *rbac.Manager
+	tenantOrg *tenantorg.Manager
+}
+
+// judge gates ops. When every op passes it returns what each was judged on,
+// for its in-lock verdict (batchOp: comparePre, gatePost, firstOp), and nil
+// results. When any is refused it returns the results of a rejected batch:
+// the refusals, and not_applied for every other op.
+func (g batchGates) judge(ops []BatchOperation) ([]batchOp, []BatchResult) {
+	judged := make([]batchOp, len(ops))
+	var results []BatchResult
+	refuse := func(i int, res BatchResult) {
+		if results == nil {
+			results = make([]BatchResult, len(ops))
+		}
+		results[i] = res
+	}
+	// included[t]: t's earlier ops of this request that passed, in order.
+	included := map[string][]BatchOperation{}
+	// lastPost[t]: the post-state gate of t's last op that passed.
+	lastPost := map[string]writeGate{}
+	passed := make([]bool, len(ops))
+	for i, op := range ops {
+		// An invalid id reads as unlabeled here (ResolveTenantFile refuses it
+		// before any read) and is refused by gateBatchOp.
+		pre := writeGate{scopePairOf(g.reads.meta, op.TenantID), tenantOrgsKey(g.tenantOrg, op.TenantID)}
+		if res, failed := gateBatchOp(op.TenantID, g.p, g.rbacMgr, g.tenantOrg, fixedScopeMeta(pre.pair)); failed {
+			refuse(i, res)
+			continue
+		}
+		post := writeGate{scopePairOf(g.reads.stackedMeta(op.TenantID, append(append([]BatchOperation(nil), included[op.TenantID]...), op)), op.TenantID), pre.orgs}
+		if res, failed := gateBatchOpPostStateAt(post.pair, op, g.p, g.rbacMgr, g.tenantOrg); failed {
+			refuse(i, res)
+			continue
+		}
+		// ADR-027 §7: only a platform administrator changes the labels
+		// (label_guard.go); judged again under the lock.
+		if res, failed := gateBatchOpLabelsAt(g.rbacMgr, g.p, op, g.reads.labelsBefore(included[op.TenantID], op), post.pair); failed {
+			refuse(i, res)
+			continue
+		}
+		// The in-lock pre-state of a tenant's later op is its file with the
+		// earlier ops laid over it: compared with the post-state of the op
+		// before it.
+		prev, seen := lastPost[op.TenantID]
+		if !seen {
+			prev = pre
+		}
+		lastPost[op.TenantID] = post
+		judged[i] = batchOp{index: i, op: op, comparePre: prev, gatePost: post, firstOp: !seen}
+		included[op.TenantID] = append(included[op.TenantID], op)
+		passed[i] = true
+	}
+	if results == nil {
+		return judged, nil
+	}
+	for i, op := range ops {
+		if passed[i] {
+			results[i] = BatchResult{TenantID: op.TenantID, Status: resultNotApplied, Message: msgNotApplied}
+		}
+	}
+	return nil, results
+}
+
+// batchReads are the reads of the served tree one batch request's gates
+// share: one read of the root platform layer — every op's labels resolve
+// through it, so two ops cannot see two versions of it — one conf.d walk for
+// tenants no root file declares (declaringLookup), and each tenant's block on
+// disk, read once. The gates run in one goroutine; batchReads is not safe
+// for concurrent use.
+type batchReads struct {
+	src    *platformMetadataSource
+	meta   ScopeMetaFunc // the tenant's labels as WriteScopeMeta reads them
+	blocks map[string]map[string]any
+}
+
+func newBatchReads(configDir string, w *gitops.Writer) *batchReads {
+	src := &platformMetadataSource{configDir: configDir}
+	return &batchReads{src: src, meta: writeScopeMetaWith(src, newDeclaringLookup(configDir, w)), blocks: map[string]map[string]any{}}
+}
+
+// block is tenantID's block on disk (scopeBlockOnDisk), read once per
+// request; each call returns its own copy to lay ops over.
+func (b *batchReads) block(tenantID string) map[string]any {
+	block, ok := b.blocks[tenantID]
+	if !ok {
+		block = scopeBlockOnDisk(b.src.configDir, tenantID)
+		b.blocks[tenantID] = block
+	}
+	return maps.Clone(block)
+}
+
+// stackedMeta reads the tenant's environment/domain from its block on disk
+// with ops laid over it (applyBatchEdit), read as a proposed body is: over
+// the root platform layer. No ops: the block on disk alone, read the same way
+// (the "before" of the label check, labelsBefore).
+func (b *batchReads) stackedMeta(tenantID string, ops []BatchOperation) ScopeMetaFunc {
+	block := b.block(tenantID)
+	for _, o := range ops {
+		applyBatchEdit(block, o)
+	}
+	body, err := yaml.Marshal(map[string]any{"tenants": map[string]any{tenantID: block}})
+	if err != nil {
+		// Not reachable for a block decoded from YAML plus string patches;
+		// an unreadable proposal reads as unlabeled, as an unreadable file does.
+		return func(string) (string, string) { return "", "" }
+	}
+	return b.src.scopeMetaOver(body)
+}
+
+// labelsBefore is the "before" of a batch op's label check outside the lock,
+// after its scope gates: the tenant's block on disk with prior (the tenant's
+// earlier ops of the request) laid over it (stackedMeta). Labels its file
+// holds that cannot be read are left to the verdict under the lock (unknown
+// here, which the early check lets through).
+func (b *batchReads) labelsBefore(prior []BatchOperation, op BatchOperation) labelState {
+	if !touchesScopeMetadata(op) || !scopeLabelsOnTreeFrom(b.src, op.TenantID).known {
+		return labelState{}
+	}
+	return labelState{scopePairOf(b.stackedMeta(op.TenantID, prior), op.TenantID), true}
 }
 
 // batchOpWriteDeniedText is a batch op's refusal by the write scope on the
@@ -73,8 +204,8 @@ var scopeMetadataKeys = cfg.ScopeMetadataKeys()
 // scopeMetadataKeys key is authorized again against the metadata the tenant
 // will have once it is written, so a caller scoped to environment=production
 // cannot move a tenant to dev by patching its `_profile`. post is that
-// metadata (postStateScopeMeta, with the same tenant's earlier ops of the
-// request laid under this one), which the caller keeps to pass to the in-lock
+// metadata (batchReads.stackedMeta, with the same tenant's earlier ops of
+// the request laid under this one), which the caller keeps to pass to the in-lock
 // re-judgement.
 func gateBatchOpPostStateAt(post scopePair, op BatchOperation, p *rbac.VerifiedPrincipal, rbacMgr *rbac.Manager, tenantOrg *tenantorg.Manager) (BatchResult, bool) {
 	if !touchesScopeMetadata(op) {
@@ -96,30 +227,6 @@ func touchesScopeMetadata(op BatchOperation) bool {
 		}
 	}
 	return false
-}
-
-// postStateScopeMeta reads the tenant's environment/domain from its block on
-// disk with prior, then op, laid over it (applyBatchEdit), read as a proposed
-// body is (proposedScopeMeta: over configDir's root platform layer).
-func postStateScopeMeta(configDir string, prior []BatchOperation, op BatchOperation) ScopeMetaFunc {
-	return stackedScopeMeta(configDir, op.TenantID, append(append([]BatchOperation(nil), prior...), op))
-}
-
-// stackedScopeMeta is postStateScopeMeta for any number of ops on tenantID's
-// block, none included (the block on disk alone, read the same way — the
-// "before" of the label check, batchLabelsBefore).
-func stackedScopeMeta(configDir, tenantID string, ops []BatchOperation) ScopeMetaFunc {
-	block := scopeBlockOnDisk(configDir, tenantID)
-	for _, o := range ops {
-		applyBatchEdit(block, o)
-	}
-	body, err := yaml.Marshal(map[string]any{"tenants": map[string]any{tenantID: block}})
-	if err != nil {
-		// Not reachable for a block decoded from YAML plus string patches;
-		// an unreadable proposal reads as unlabeled, as an unreadable file does.
-		return func(string) (string, string) { return "", "" }
-	}
-	return proposedScopeMeta(configDir, string(body))
 }
 
 // toTaskResults converts batch results into the async pool's TaskResult shape
@@ -161,20 +268,25 @@ func write202Pending(w http.ResponseWriter, task *async.Task) {
 
 // scopeBlockOnDisk is tenants.<tenantID> of the tenant's file in configDir,
 // or an empty block for a new tenant — the base of the metadata write-scope
-// pre-check (postStateScopeMeta), and nothing else. A file that cannot be
+// pre-check (batchReads.stackedMeta), and nothing else. A file that cannot be
 // resolved or read is logged and read as empty: the pre-check then judges
 // the patch's own metadata, and the write itself refuses a tenant file it
 // cannot read before it merges anything (gitops: TargetUnreadableError /
 // ErrMergeBaseNotLoadable; ADR-036 §4).
 func scopeBlockOnDisk(configDir, tenantID string) map[string]any {
 	block := map[string]any{}
-	path, err := confd.ResolveTenantFile(configDir, tenantID)
-	switch {
-	case err == nil:
-		data, problem := confd.ReadTenantFile(filepath.Dir(path), filepath.Base(path))
-		if problem != confd.ProblemNone {
+	f := readTenantFile(configDir, tenantID)
+	switch f.state {
+	case tenantFileAbsent:
+		// A new tenant: the patches are the whole block.
+	case tenantFileAmbiguous, tenantFileUnresolved:
+		slog.Warn("batch scope check: tenant file not resolved, judging the patch alone",
+			"tenant", tenantID, "error", f.err)
+	default:
+		data, ok := f.usable()
+		if !ok {
 			slog.Warn("batch scope check: tenant file unreadable, judging the patch alone",
-				"tenant", tenantID, "problem", problem)
+				"tenant", tenantID, "problem", f.problem())
 		} else if err := confd.Judge(data); err != nil {
 			// #3206: a file parse-tree refuses is not read either — its first
 			// document is not the tenant's metadata (nothing serves it).
@@ -192,11 +304,6 @@ func scopeBlockOnDisk(configDir, tenantID string) map[string]any {
 		for k, v := range tenantBlockOf(data, tenantID) {
 			block[k] = v
 		}
-	case errors.Is(err, confd.ErrTenantFileNotFound):
-		// A new tenant: the patches are the whole block.
-	default:
-		slog.Warn("batch scope check: tenant file not resolved, judging the patch alone",
-			"tenant", tenantID, "error", err)
 	}
 	return block
 }

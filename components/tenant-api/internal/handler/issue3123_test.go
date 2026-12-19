@@ -28,6 +28,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/ws"
 )
 
@@ -175,7 +176,7 @@ func TestIssue3123_PRs_SyncedBatchPRHidden(t *testing.T) {
     permissions: [read]
     environments: ["production"]
 `)
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{})}
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{})}
 	p := &rbac.VerifiedPrincipal{Groups: []string{orgReadGroup}}
 	if !mgr.AllowedInOrgRead(p, "batch", rbac.PermRead, nil) || mgr.PlatformUnrestricted(p, rbac.PermRead) {
 		t.Fatal("premise: the rule must read tenant \"batch\" without reading every tenant")
@@ -254,7 +255,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 	}
 	put := func() *httptest.ResponseRecorder {
 		body := bytes.NewBufferString("tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"critical\"\n")
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, body)
 		req = orgEnfIdentity(req, orgEnfMemberOrg)
 		w := httptest.NewRecorder()
 		wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
@@ -296,7 +297,7 @@ func TestIssue3123_PutTenant409NamesOnlyAVisiblePR(t *testing.T) {
 // TestIssue3123_ReservedTenantTokenStillRevocable.)
 func TestIssue3123_PutReservedTenantRefusedReadKept(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{"batch.yaml": "tenants:\n  batch:\n    _silent_mode: \"warning\"\n"})
+	configDir := testutil.ConfigDir(t, map[string]string{"batch.yaml": "tenants:\n  batch:\n    _silent_mode: \"warning\"\n"})
 	mgr := adminRBAC(t)
 	d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, State: mustDirState(configDir), RBAC: mgr, WriteMode: WriteModeDirect}
 	as := func(r *http.Request) *http.Request {
@@ -305,13 +306,13 @@ func TestIssue3123_PutReservedTenantRefusedReadKept(t *testing.T) {
 		return r
 	}
 	body := bytes.NewBufferString("tenants:\n  batch:\n    _silent_mode: \"critical\"\n")
-	req := as(newRequestWithChiParam("PUT", "/api/v1/tenants/batch", "id", "batch", body))
+	req := as(testutil.ChiRequest("PUT", "/api/v1/tenants/batch", "id", "batch", body))
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, mgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "reserved") {
 		t.Errorf("PUT /tenants/batch = %d %s, want 400 naming the reservation", w.Code, w.Body.String())
 	}
-	req = as(newRequestWithChiParam("GET", "/api/v1/tenants/batch", "id", "batch", nil))
+	req = as(testutil.ChiRequest("GET", "/api/v1/tenants/batch", "id", "batch", nil))
 	w = httptest.NewRecorder()
 	wrapWithRBACMiddleware(GetTenant(d), mgr, rbac.PermRead, PathID).ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
@@ -467,7 +468,7 @@ var i3123OldTaskID = regexp.MustCompile(`^(group-)?batch-`)
 
 func i3123GetTask(t *testing.T, mgr *rbac.Manager, d *Deps, taskID string, identity func(*http.Request) *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
+	req := testutil.ChiRequest("GET", "/api/v1/tasks/"+taskID, "id", taskID, nil)
 	req = identity(req)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(GetTask(d), mgr, rbac.PermRead, nil).ServeHTTP(w, req)
@@ -533,7 +534,7 @@ func TestIssue3123_Task_OnlySubmitterSeesIt(t *testing.T) {
 // batch never ran and its caller polled someone else's task.
 func TestIssue3123_AsyncBatch_TaskIDsUniqueAndBothRun(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	tasks := async.NewManager(2)
 	defer tasks.Close()
 	mgr := newRBACManager(t, "groups:\n  - name: ops\n    tenants: [\"*\"]\n    permissions: [read, write]\n")

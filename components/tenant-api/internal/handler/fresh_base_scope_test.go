@@ -23,6 +23,7 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/rbac/rbactest"
 	"github.com/vencil/tenant-api/internal/tenantorg"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -93,7 +94,7 @@ func TestPRModeScopeAuthoritativeOnFreshBase(t *testing.T) {
 			audit := &countingScopeAuditor{n: map[string]int{}}
 			mgr.SetScopeAuditor(audit)
 			f.deps.RBAC = mgr
-			if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir})("db-a"); env != "production" {
+			if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir, Writer: newTestWriter(f.dir)})("db-a"); env != "production" {
 				t.Fatalf("precondition: db-a on the local tree = %q, want production", env)
 			}
 			before := gitRev(t, f.bare, "main")
@@ -186,7 +187,7 @@ func TestPRModeScopeJudgedEvenWhenTheTreeMovedMidRequest(t *testing.T) {
 			runGit(t, f.dir, "fetch", "-q", "origin", "main")
 			runGit(t, f.dir, "checkout", "-q", "-b", "tenant-api/other/1", "origin/main")
 		}}
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", nil)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", nil)
 	req.Body = io.NopCloser(body)
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
@@ -303,9 +304,10 @@ func TestPRModeScopeRejudgeAddsNoOrgCount(t *testing.T) {
 		mgr.SetScopeAuditor(audit)
 		f.deps.RBAC = mgr
 		f.deps.ClaimHeaders = claimHeaders
-		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 			bytes.NewBufferString("tenants:\n  db-a:\n    _profile: prodprof\n    mysql_connections: '90'\n"))
+
 		req.Header.Set("X-Forwarded-Email", "alice@example.com")
 		req.Header.Set("X-Forwarded-Groups", "admins")
 		req.Header.Set("X-Org", "acme")
@@ -345,11 +347,12 @@ func TestPRModeOrgScopeJudgedOnFreshBase(t *testing.T) {
 		mgr.SetScopeAuditor(audit)
 		f.deps.RBAC = mgr
 		f.deps.ClaimHeaders = claimHeaders
-		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
+		f.deps.TenantOrg = &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{"db-a": {"acme"}}})}
 		var req *http.Request
 		if kind == "PUT" {
-			req = newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+			req = testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 				bytes.NewBufferString(strings.Replace(freshScopeProduction, "'80'", "'90'", 1)))
+
 		} else {
 			req = httptest.NewRequest("POST", "/api/v1/tenants/batch",
 				bytes.NewBufferString(`{"operations":[{"tenant_id":"db-a","patch":{"mysql_connections":"90"}}]}`))
@@ -428,7 +431,7 @@ func TestGroupMemberRefusalHidesUnreadableMembers(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, visibleGroupBatchResults(d, rbac.RequestPrincipal(r), results))
 	})
-	req := orgEnfIdentity(newRequestWithChiParam("POST", "/api/v1/groups/g/batch", "id", "g", nil), orgEnfMemberOrg)
+	req := orgEnfIdentity(testutil.ChiRequest("POST", "/api/v1/groups/g/batch", "id", "g", nil), orgEnfMemberOrg)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(h, f.rbacMgr, rbac.PermRead, nil).ServeHTTP(w, req)
 	if body := w.Body.String(); strings.Contains(body, orgEnfTenantOut) || !strings.Contains(body, orgEnfTenantIn) {

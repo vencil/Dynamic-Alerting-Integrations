@@ -45,6 +45,12 @@ type directUse struct {
 	Status int
 	Code   errcode.Code
 	Site   string // file:line
+	// WithCode: written by WriteJSONErrorWithCode, whose (status, code) a
+	// kindTable row may already answer (build refuses that).
+	WithCode bool
+	// RetryAfter: the answer sets retry_after_s (an envelope literal's
+	// RetryAfterS) — the body field a retry_after code's answer carries.
+	RetryAfter bool
 }
 
 // siteFunc names a function: its file (slash path from the module root) and
@@ -261,10 +267,13 @@ func isEnvelopeType(e ast.Expr) bool {
 }
 
 // codeField is lit's Code: value.
-func codeField(lit *ast.CompositeLit) (ast.Expr, bool) {
+func codeField(lit *ast.CompositeLit) (ast.Expr, bool) { return fieldOf(lit, "Code") }
+
+// fieldOf is the value lit gives its field name, if it names it.
+func fieldOf(lit *ast.CompositeLit, name string) (ast.Expr, bool) {
 	for _, el := range lit.Elts {
 		if kv, ok := el.(*ast.KeyValueExpr); ok {
-			if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Code" {
+			if k, ok := kv.Key.(*ast.Ident); ok && k.Name == name {
 				return kv.Value, true
 			}
 		}
@@ -330,7 +339,7 @@ func (s *scanner) scanFile(af *ast.File) {
 				if ex.siteFunc == here && ex.code == name {
 					s.used["ex "+ex.file+" "+ex.fn+" "+ex.code] = true
 					if ex.status > 0 {
-						s.uses = append(s.uses, directUse{ex.status, code, s.pos(sel.Pos())})
+						s.uses = append(s.uses, directUse{Status: ex.status, Code: code, Site: s.pos(sel.Pos())})
 					}
 					return true
 				}
@@ -432,7 +441,7 @@ func (s *scanner) readCall(c *ast.CallExpr, forwarder bool, accounted map[ast.Ex
 			return
 		}
 		accounted[c.Args[3]] = true
-		s.uses = append(s.uses, directUse{status, code, s.pos(c.Pos())})
+		s.uses = append(s.uses, directUse{Status: status, Code: code, Site: s.pos(c.Pos()), WithCode: true})
 	default: // WriteErrorEnvelope, writeEnvelope
 		lit, ok := c.Args[3].(*ast.CompositeLit)
 		if !ok {
@@ -450,7 +459,8 @@ func (s *scanner) readCall(c *ast.CallExpr, forwarder bool, accounted map[ast.Ex
 			return
 		}
 		accounted[v] = true
-		s.uses = append(s.uses, directUse{status, code, s.pos(c.Pos())})
+		_, retryAfter := fieldOf(lit, "RetryAfterS")
+		s.uses = append(s.uses, directUse{Status: status, Code: code, Site: s.pos(c.Pos()), RetryAfter: retryAfter})
 	}
 }
 
@@ -525,7 +535,7 @@ func scanDirect(modRoot string) ([]directUse, error) {
 			s.errs = append(s.errs, fmt.Sprintf("%s: %s has no code for status %d", pc.site, pc.mapFn.fn, pc.status))
 			continue
 		}
-		s.uses = append(s.uses, directUse{pc.status, code, pc.site})
+		s.uses = append(s.uses, directUse{Status: pc.status, Code: code, Site: pc.site})
 	}
 	for _, f := range forwarders {
 		if !s.used["fwd "+f.file+" "+f.fn] {

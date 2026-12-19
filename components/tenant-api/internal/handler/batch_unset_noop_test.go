@@ -35,7 +35,7 @@ func noOpRun(t *testing.T, mode WriteMode, files map[string]string, ops string) 
 		d.PRTracker = &mockPlatformTracker{}
 	}
 	before := gitHead(t, configDir)
-	resp = runBatch(t, configDir, d, ops)
+	resp = runTenantBatch(t, configDir, d, ops)
 	return resp, prOpened, gitHead(t, configDir) != before, configDir
 }
 

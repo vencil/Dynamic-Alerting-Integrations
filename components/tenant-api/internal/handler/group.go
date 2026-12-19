@@ -11,13 +11,11 @@ import (
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/tenantorg"
-	"gopkg.in/yaml.v3"
 )
 
 // GroupResponse is the response body for a single group.
@@ -215,7 +213,7 @@ const msgGroupIDUnavailable = "group id is not available; choose another id"
 // What it no longer tells is anything about the group: its members, whether
 // the caller could see some of them, or that it is empty.
 func writeGroupIDUnavailable(w http.ResponseWriter, r *http.Request) {
-	WriteJSONErrorWithCode(w, r, http.StatusConflict, errcode.GroupIDUnavailable, msgGroupIDUnavailable)
+	WriteKind(w, r, errkind.GroupIDUnavailable, msgGroupIDUnavailable)
 }
 
 // errGroupIDUnavailable is PutGroup's transform error for writeGroupIDUnavailable.
@@ -473,26 +471,22 @@ func putGroup(d *Deps) *BodyRoute {
 		var written groups.Group
 		var currentHash string
 		var forbiddenInRequest []string
-		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
-			func(current []byte) ([]byte, error) {
-				gcfg, perr := parseGroupsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateGroups(r.Context(), email,
+			func(gcfg *groups.GroupsConfig) (bool, error) {
 				stored, present := gcfg.Groups[groupID]
 				if present {
 					// #3123: a group the caller cannot see is answered before
 					// anything else about it, so nothing about it leaks.
 					if !groupVisible(d, p, stored.Members) {
-						return nil, errGroupIDUnavailable
+						return false, errGroupIDUnavailable
 					}
 					if carriesMembers {
-						return nil, errGroupMembersOnUpdate
+						return false, errGroupMembersOnUpdate
 					}
 					// #4839: an edit changes no member, so it needs write on
 					// one of them, not all (#1529 is DELETE's alone now).
 					if !anyMemberWritable(d, p, stored.Members) {
-						return nil, errGroupEditForbidden
+						return false, errGroupEditForbidden
 					}
 				}
 				// A store may run the transform more than once: only the
@@ -501,11 +495,11 @@ func putGroup(d *Deps) *BodyRoute {
 				// 409 its contract names, not a create short of members.
 				currentHash = ""
 				if err := groupPrecondition(baseHash, stored, present, &currentHash); err != nil {
-					return nil, err
+					return false, err
 				}
 				if !present {
 					if len(req.Members) == 0 {
-						return nil, errGroupMembersOnCreate
+						return false, errGroupMembersOnCreate
 					}
 					// v2.8.0 B-6 PR-2: a create needs PermWrite on every
 					// member it names — judged once the PUT is known to be a
@@ -516,7 +510,7 @@ func putGroup(d *Deps) *BodyRoute {
 					// them tells the caller nothing they did not send.
 					forbiddenInRequest = tenantsLackingPermission(d.RBAC, d.TenantOrg, p, req.Members, rbac.PermWrite, WriteScopeMeta(d))
 					if len(forbiddenInRequest) > 0 {
-						return nil, errGroupMemberForbidden
+						return false, errGroupMemberForbidden
 					}
 				}
 				written = groups.Group{
@@ -529,7 +523,7 @@ func putGroup(d *Deps) *BodyRoute {
 					written.Members = stored.Members
 				}
 				gcfg.Groups[groupID] = written
-				return groups.MarshalConfig(gcfg)
+				return true, nil
 			}); err != nil {
 			switch {
 			case errors.Is(err, errGroupIDUnavailable):
@@ -674,33 +668,29 @@ func DeleteGroup(d *Deps) *BodyRoute {
 		// (#2520), while OrgAllowed can still deny individual member tenants.
 		var forbiddenOnDisk []string
 		var currentHash string
-		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
-			func(current []byte) ([]byte, error) {
-				gcfg, perr := parseGroupsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateGroups(r.Context(), email,
+			func(gcfg *groups.GroupsConfig) (bool, error) {
 				stored, present := gcfg.Groups[groupID]
 				if !present {
-					return nil, nil
+					return false, nil
 				}
 				// The snapshot said visible; the file may since have changed
 				// members. Re-judged here so the answer matches what a GET
 				// would now say about the group being destroyed.
 				if !groupVisible(d, p, stored.Members) {
-					return nil, errGroupNotVisible
+					return false, errGroupNotVisible
 				}
 				if f := tenantsLackingPermission(d.RBAC, d.TenantOrg, p, stored.Members, rbac.PermWrite, WriteScopeMeta(d)); len(f) > 0 {
 					forbiddenOnDisk = f
-					return nil, errGroupMemberForbidden
+					return false, errGroupMemberForbidden
 				}
 				// #4828: the group destroyed is the group the caller read.
 				currentHash = ""
 				if err := groupPrecondition(baseHash, stored, true, &currentHash); err != nil {
-					return nil, err
+					return false, err
 				}
 				delete(gcfg.Groups, groupID)
-				return groups.MarshalConfig(gcfg)
+				return true, nil
 			}); err != nil {
 			if errors.Is(err, errGroupNotVisible) {
 				writeGroupNotFound(w, r, groupID)
@@ -857,32 +847,28 @@ func groupMemberWrite(d *Deps, verb string, change func(stored groups.Group, ten
 		}
 
 		var after groups.Group
-		if err := d.mutateState(r.Context(), statestore.KeyGroups, "groups", email,
-			func(current []byte) ([]byte, error) {
-				gcfg, perr := parseGroupsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateGroups(r.Context(), email,
+			func(gcfg *groups.GroupsConfig) (bool, error) {
 				stored, present := gcfg.Groups[groupID]
 				if !present || !groupVisible(d, p, stored.Members) {
-					return nil, errGroupNotVisible
+					return false, errGroupNotVisible
 				}
 				next, changed, err := change(stored, tenant)
 				if err != nil {
-					return nil, err
+					return false, err
 				}
 				after = next
 				if !changed {
-					return nil, nil
+					return false, nil
 				}
 				gcfg.Groups[groupID] = next
-				return groups.MarshalConfig(gcfg)
+				return true, nil
 			}); err != nil {
 			switch {
 			case errors.Is(err, errGroupNotVisible):
 				writeGroupNotFound(w, r, groupID)
 			case errors.Is(err, errGroupLastMember):
-				WriteJSONErrorWithCode(w, r, http.StatusConflict, errcode.GroupLastMember, msgGroupLastMember)
+				WriteKind(w, r, errkind.GroupLastMember, msgGroupLastMember)
 			case errors.Is(err, errGroupFull):
 				WriteJSONError(w, r, http.StatusBadRequest, fmt.Sprintf("the group already holds %d members, the most it may", maxGroupMembers))
 			default:
@@ -894,53 +880,11 @@ func groupMemberWrite(d *Deps, verb string, change func(stored groups.Group, ten
 	}
 }
 
-// parseGroupsFile decodes _groups.yaml bytes as read inside the state store's read-modify-write.
-// A missing file (current == nil, the first-ever write) starts from an empty
-// config; an existing but unparseable file is an ERROR, never an empty start —
-// silently treating a malformed file as "no groups" would let one bad edit wipe
-// every group on the next unrelated write.
-//
-// "Unparseable" has to mean more than "yaml.Unmarshal returned an error".
-// yaml.v3 is not strict by default, so a document that is valid YAML but the
-// wrong SHAPE — a typo'd top-level key, someone's ConfigMap wrapper, another
-// file entirely — decodes cleanly into a zero GroupsConfig. That is
-// indistinguishable from "no groups" to the code above, and rebuilding the
-// file from it is precisely the one-bad-edit wipe this function exists to
-// refuse. So the top-level key has to be probed for PRESENCE, not read for its
-// value. An explicit `groups:` with a null or empty value stays legal: the
-// shape is recognised and the file is genuinely declaring zero groups.
+// parseGroupsFile decodes _groups.yaml bytes as read inside the state
+// store's read-modify-write (parseStateRecord).
 func parseGroupsFile(current []byte) (*groups.GroupsConfig, error) {
-	if len(current) == 0 {
-		return &groups.GroupsConfig{Groups: make(map[string]groups.Group)}, nil
-	}
-	if err := requireTopLevelKey(current, "groups"); err != nil {
-		return nil, &configFileParseError{fmt.Errorf("read current _groups.yaml: %w", err)}
-	}
-	cfg, err := groups.ParseConfig(current)
-	if err != nil {
-		return nil, &configFileParseError{fmt.Errorf("read current _groups.yaml: %w", err)}
-	}
-	if cfg.Groups == nil {
-		cfg.Groups = make(map[string]groups.Group)
-	}
-	return cfg, nil
-}
-
-// requireTopLevelKey fails unless data is a YAML mapping carrying key at its
-// top level. Shared by parseGroupsFile / parseViewsFile: both rebuild a whole
-// shared config file from what they read, so both need the shape of what they
-// read to be the shape they think it is.
-func requireTopLevelKey(data []byte, key string) error {
-	var doc map[string]yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return err
-	}
-	if _, present := doc[key]; !present {
-		return fmt.Errorf("no top-level %q key — refusing to rebuild the file from a document "+
-			"whose shape is not recognised (a wipe of every existing entry would look identical "+
-			"to a legitimate write)", key)
-	}
-	return nil
+	return parseStateRecord(current, statestore.KeyGroups, "groups", groups.ParseConfig,
+		func() *groups.GroupsConfig { return &groups.GroupsConfig{Groups: make(map[string]groups.Group)} })
 }
 
 // errGroupMemberForbidden is returned by the PutGroup / DeleteGroup transforms

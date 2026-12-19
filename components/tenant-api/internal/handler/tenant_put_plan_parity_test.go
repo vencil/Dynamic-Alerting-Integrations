@@ -29,6 +29,7 @@ import (
 	"github.com/vencil/tenant-api/internal/credmask"
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -250,8 +251,8 @@ func parityServe(t *testing.T, c parityCase, pr bool, ep putEndpoint) *httptest.
 	for k, v := range c.extra {
 		files[k] = v
 	}
-	dir := setupConfigDir(t, files)
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, files)
+	testutil.InitGitRepo(t, dir)
 	if out, err := exec.Command("git", "-C", dir, "branch", "-M", "main").CombinedOutput(); err != nil {
 		t.Fatalf("git branch -M main: %v\n%s", err, out)
 	}
@@ -275,7 +276,7 @@ func parityServe(t *testing.T, c parityCase, pr bool, ep putEndpoint) *httptest.
 	case endpointValidate:
 		h, path = ValidateTenant(d).ServeHTTP, path+"/validate"
 	}
-	req := newRequestWithChiParam(method, path, "id", parityIn, bytes.NewBufferString(c.body))
+	req := testutil.ChiRequest(method, path, "id", parityIn, bytes.NewBufferString(c.body))
 	req.Header.Set("Content-Type", "application/yaml")
 	req.Header.Set("X-Forwarded-Email", "parity@example.com")
 	req.Header.Set("X-Forwarded-Groups", c.groups)

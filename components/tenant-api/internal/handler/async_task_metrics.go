@@ -1,13 +1,8 @@
 package handler
 
-// Async task panics (#2913). The async batch worker recovers a TaskFunc that
-// panics, marks its task failed and goes on (async.Manager.runTask); before
-// that, one such panic ended tenant-api. A recovered panic is still a bug —
-// the task did not run to an answer — so it is counted here:
-//
-//   - tenant_api_async_task_panics_total — TaskFuncs that panicked since the
-//     process started (monotonic counter). Read live from the manager at
-//     scrape time; 0 when no manager is installed. Should stay 0.
+// Async task panics (#2913): async.Manager.runTask recovers a TaskFunc that
+// panics; a recovered panic is still a bug, so famAsyncTaskPanicsTotal counts
+// them, read live from the manager at scrape time (0 with none installed).
 
 import (
 	"fmt"
@@ -28,7 +23,6 @@ func writeAsyncTaskMetrics(w io.Writer) {
 	if m := activeTaskManager.Load(); m != nil {
 		panics = m.PanicCount()
 	}
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_async_task_panics_total Async batch tasks whose work panicked; each was marked failed and the worker went on. Should stay 0 (the tenant-api log has the panic and stack per task id).\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_async_task_panics_total counter\n")
+	famAsyncTaskPanicsTotal.writeHeader(w)
 	_, _ = fmt.Fprintf(w, "tenant_api_async_task_panics_total %d\n", panics)
 }

@@ -44,10 +44,11 @@ func TestApplyPatch_MergeErrorNamesTenant(t *testing.T) {
 	// config_error in the message. (#3064: the file is db-a's own; one that
 	// is not YAML at all is git-managed, TENANT_GIT_MANAGED.)
 	const broken = "tenants:\n  db-a:\n    mysql_connections: !!int zz\n"
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml": broken,
 	})
-	initGitRepo(t, configDir) // a batch runs in a staging worktree (#2900)
+
+	testutil.InitGitRepo(t, configDir) // a batch runs in a staging worktree (#2900)
 	gw := newTestWriter(configDir)
 
 	res := applyPatch(context.Background(), gw,
@@ -138,8 +139,8 @@ func TestApplyPatch_ConflictMapsToRefreshMessage(t *testing.T) {
 	const base = "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n"
 	patch := map[string]string{"_silent_mode": "critical"}
 
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir) // commit #1 (init)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir) // commit #1 (init)
 	if err := os.WriteFile(filepath.Join(configDir, "db-a.yaml"), []byte(base), 0o644); err != nil {
 		t.Fatal(err)
 	}

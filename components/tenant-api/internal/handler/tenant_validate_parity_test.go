@@ -100,33 +100,21 @@ func TestValidateTenant_VerdictMatchesWrite(t *testing.T) {
 			}
 			wr := newTestWriter(dir)
 
-			// Both handler wirings: the production one (Deps.Writer) and the
-			// ConfigDir-only fallback the older handler tests use.
-			var got []ValidateResponse
-			for _, d := range []*Deps{{Writer: wr, ConfigDir: dir}, {ConfigDir: dir}} {
-				rec := httptest.NewRecorder()
-				ValidateTenant(d).ServeHTTP(rec, newRequestWithChiParam("POST",
-					"/api/v1/tenants/"+tid+"/validate", "id", tid, bytes.NewBufferString(c.body)))
-				if rec.Code != http.StatusOK {
-					t.Fatalf("validate status = %d, body: %s", rec.Code, rec.Body.String())
-				}
-				var resp ValidateResponse
-				if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-					t.Fatalf("unmarshal validate response: %v", err)
-				}
-				got = append(got, resp)
+			rec := httptest.NewRecorder()
+			ValidateTenant(&Deps{Writer: wr, ConfigDir: dir}).ServeHTTP(rec, testutil.ChiRequest("POST",
+				"/api/v1/tenants/"+tid+"/validate", "id", tid, bytes.NewBufferString(c.body)))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("validate status = %d, body: %s", rec.Code, rec.Body.String())
 			}
-			// The ConfigDir-only wiring has no validator (#3016: the write's
-			// judgement is not asked there); the production one judges every
-			// body the earlier steps pass, as its write does.
-			if c.wantValid && (!got[0].Judged || got[1].Judged || got[1].NotJudged != notJudgedNoValidator) {
-				t.Fatalf("judged: writer %+v, configDir %+v", got[0], got[1])
+			var vresp ValidateResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &vresp); err != nil {
+				t.Fatalf("unmarshal validate response: %v", err)
 			}
-			got[1].Judged, got[1].NotJudged = got[0].Judged, got[0].NotJudged
-			if !reflect.DeepEqual(got[0], got[1]) {
-				t.Fatalf("the two handler wirings disagree:\n writer:    %+v\n configDir: %+v", got[0], got[1])
+			// The validator judges every body the earlier steps pass, as the
+			// write does.
+			if c.wantValid && !vresp.Judged {
+				t.Fatalf("an accepted body was not judged: %+v", vresp)
 			}
-			vresp := got[0]
 
 			notices, werr := wr.Put(context.Background(), gitops.PutRequest{TenantID: tid, Author: "op@example.com", Body: c.body})
 			if vresp.Valid != (werr == nil) {

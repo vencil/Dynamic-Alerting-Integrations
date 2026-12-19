@@ -124,7 +124,7 @@ func TestReload_HashSkipsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	hashBefore := w.LastHash()
+	hashBefore := hashOf(w)
 	if hashBefore == "" {
 		t.Fatal("expected non-empty hash after initial load")
 	}
@@ -133,7 +133,7 @@ func TestReload_HashSkipsUnchanged(t *testing.T) {
 	if err := w.Reload(); err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
-	if hashAfter := w.LastHash(); hashAfter != hashBefore {
+	if hashAfter := hashOf(w); hashAfter != hashBefore {
 		t.Errorf("hash changed across same-content reload: before=%q after=%q",
 			hashBefore, hashAfter)
 	}
@@ -149,15 +149,15 @@ func TestOverride_StoresValueAndClearsHash(t *testing.T) {
 	if got := w.Get().Items["injected"]; got != "value" {
 		t.Errorf("after Override, Get()['injected'] = %q, want value", got)
 	}
-	if w.LastHash() != "" {
+	if hashOf(w) != "" {
 		t.Error("Override should clear the hash so next disk-load runs")
 	}
 }
 
-func TestNewForTest_NoIO(t *testing.T) {
+func TestNewStatic_NoIO(t *testing.T) {
 	t.Parallel()
 	cfg := &testConfig{Items: map[string]string{"a": "1"}}
-	w := NewForTest("test", cfg)
+	w := NewStatic("test", cfg)
 
 	// Get returns the supplied config.
 	if got := w.Get().Items["a"]; got != "1" {
@@ -270,7 +270,13 @@ func TestLoad_PartialStoreKeepsReportingFailure(t *testing.T) {
 			t.Errorf("load %d of unchanged partial bytes: failure deduped away", i+1)
 		}
 	}
-	if h := w.LastHash(); h != "" {
-		t.Errorf("LastHash = %q after a partial store, want empty", h)
+	if h := hashOf(w); h != "" {
+		t.Errorf("hash = %q after a partial store, want empty", h)
 	}
+}
+
+// hashOf is the hash half of w.Snapshot().
+func hashOf[T any](w *Watcher[T]) string {
+	_, hash := w.Snapshot()
+	return hash
 }

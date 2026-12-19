@@ -59,7 +59,7 @@ type legacy4866Fixture struct {
 // there): PUT adds under TenantWrite, DELETE removes under TenantRead.
 func newLegacy4866Fixture(t *testing.T) legacy4866Fixture {
 	t.Helper()
-	dir := setupConfigDir(t, nil)
+	dir := testutil.ConfigDir(t, nil)
 	setupGroupsFile(t, dir, legacy4866Groups)
 	rb := newRBACManager(t, legacy4866RBAC)
 	d := &Deps{State: mustDirState(dir), Groups: groups.NewManager(testutil.DirStore(dir)), RBAC: rb}

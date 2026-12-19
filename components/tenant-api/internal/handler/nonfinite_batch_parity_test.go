@@ -58,8 +58,8 @@ func nonFiniteTree(file string) map[string]string {
 // and returns the answer and whether the serving branch moved.
 func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch map[string]string) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
-	dir := setupConfigDir(t, files)
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, files)
+	testutil.InitGitRepo(t, dir)
 	if out, err := exec.Command("git", "-C", dir, "branch", "-M", "main").CombinedOutput(); err != nil {
 		t.Fatalf("git branch -M main: %v\n%s", err, out)
 	}
@@ -78,8 +78,9 @@ func serveBatch(t *testing.T, files map[string]string, ep batchEndpoint, patch m
 	var req *http.Request
 	var h http.HandlerFunc
 	if ep.group {
-		req = newRequestWithChiParam("POST", "/api/v1/groups/"+nonFiniteGroup+"/batch", "id", nonFiniteGroup,
+		req = testutil.ChiRequest("POST", "/api/v1/groups/"+nonFiniteGroup+"/batch", "id", nonFiniteGroup,
 			bytes.NewBufferString(`{"patch":`+string(p)+`}`))
+
 		h = groupBatchRoute(d)
 	} else {
 		req = httptest.NewRequest("POST", "/api/v1/tenants/batch",

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/vencil/tenant-api/internal/confd"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/federation/token"
@@ -125,8 +124,8 @@ func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
 		// the target tenant (ADR-020). Org-scope-aware
 		// (ADR-027 §7): an org-scoped rule only grants admin on
 		// a tenant inside the caller's org.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), req.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		if !handler.TenantAdmin(d, r, req.TenantID) {
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+req.TenantID+" to issue a federation token")
 			return
 		}
@@ -139,8 +138,7 @@ func CreateFederationToken(d *handler.Deps) *handler.BodyRoute {
 		// gateway and, for logs, a fresh AccountID committed to the
 		// registry. Checked after the admin bar, so a caller without admin
 		// cannot tell an absent tenant from an existing one.
-		if _, err := handler.LocateTenant(d, req.TenantID); err != nil {
-			handler.WriteLocateTenantError(w, r, d, req.TenantID, err)
+		if !handler.RequireDeclaredTenant(w, r, d, req.TenantID) {
 			return
 		}
 
@@ -216,8 +214,8 @@ func ListFederationTokens(d *handler.Deps) http.HandlerFunc {
 		// Org-scope-aware (ADR-027 §7) even though this is a GET:
 		// token records are an enumeration oracle for federation activity,
 		// so the list gate matches the issue/revoke gates.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		if !handler.TenantAdmin(d, r, tenantID) {
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID)
 			return
 		}
@@ -279,7 +277,7 @@ func DeleteFederationToken(d *handler.Deps) http.HandlerFunc {
 		// read on some tenant (#2520), so nearly any caller reaches this point; a 403
 		// naming rec.TenantID resolved any token id to its tenant, and even a
 		// bare 403 would confirm the id exists.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), rec.TenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
+		if !handler.TenantAdmin(d, r, rec.TenantID) {
 			writeTokenNotFound(w, r, tokenID)
 			return
 		}

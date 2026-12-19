@@ -22,6 +22,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/groups"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -42,7 +43,7 @@ func (s *appliedThenFailedStore) Mutate(ctx context.Context, key string, m state
 }
 
 func stateReq(method, path, id, body string) *http.Request {
-	req := newRequestWithChiParam(method, path, "id", id, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, path, "id", id, bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	setRequestIdentity(req, "test@example.com")
 	return req

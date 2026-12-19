@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -29,8 +30,8 @@ func TestCustomAlertThreshold_RefusedAsAThresholdKey(t *testing.T) {
 	for _, c := range cases {
 		t.Run("custom-alerts/"+c.value, func(t *testing.T) {
 			t.Parallel()
-			dir := setupConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
-			initGitRepo(t, dir)
+			dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": caTenantYAML, "_defaults.yaml": caDefaults})
+			testutil.InitGitRepo(t, dir)
 			deps := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: newRBACManager(t, caWriteRBAC)}
 			h := cfg.ComputeSourceHash([]byte(caTenantYAML))
 			body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"queue_depth",` +

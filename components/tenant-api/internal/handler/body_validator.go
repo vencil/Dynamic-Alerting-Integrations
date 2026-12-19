@@ -251,7 +251,7 @@ func validatePatchMap(patch map[string]string, fieldPrefix string) []Violation {
 // (#2983). Admitting `_metadata` or `_profile` would also have to widen
 // touchesScopeMetadata, which judges only the patch.
 //
-// extra is Deps.RetiredThresholdKeys (the test seam; nil in production).
+// extra is depsHooks.retiredThresholdKeys (nil in production).
 func unsetAllowedList(extra []string) string {
 	keys := cfg.BatchUnsettableKeys()
 	keys = append(keys, extra...)
@@ -265,7 +265,7 @@ func unsetAllowedList(extra []string) string {
 // validatePatchMap on the patch (field `<prefix>.patch[...]`), then each
 // unset key (field `<prefix>.unset[i]`) — cfg.BatchUnsettable, not repeated,
 // not also in the patch. prefix is "operations[i]" for /tenants/batch and ""
-// for /groups/{id}/batch; extra is Deps.RetiredThresholdKeys. Returns every
+// for /groups/{id}/batch; extra is depsHooks.retiredThresholdKeys. Returns every
 // violation, like validatePatchMap.
 // An op with neither patch nor unset is NOT refused here: /tenants/batch
 // keeps its pre-B2 no-op for it, and /groups/{id}/batch keeps its own

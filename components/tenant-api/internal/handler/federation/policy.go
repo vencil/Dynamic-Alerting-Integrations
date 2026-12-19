@@ -21,6 +21,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/fedpolicy"
 	"github.com/vencil/tenant-api/internal/handler"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -28,12 +29,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// toViolations adapts federation schema failures to the handler's
-// validation-error shape (both are {field, reason} — a plain copy).
-func toViolations(pv []fedpolicy.PolicyViolation) []handler.Violation {
-	out := make([]handler.Violation, len(pv))
-	for i, v := range pv {
-		out[i] = handler.Violation{Field: v.Field, Reason: v.Reason}
+// fieldViolations adapts a federation package's validation failures
+// (fedpolicy.PolicyViolation, logvis.Violation) to the handler's
+// validation-error shape: the same {field, reason} struct, converted.
+func fieldViolations[V ~struct {
+	Field  string `json:"field"`
+	Reason string `json:"reason"`
+}](in []V) []handler.Violation {
+	out := make([]handler.Violation, len(in))
+	for i, v := range in {
+		out[i] = handler.Violation(v)
 	}
 	return out
 }
@@ -101,7 +106,7 @@ func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
 		// Allowed(p, "*", admin) is org-blind and would let an org-scoped
 		// "*" admin rewrite the whole fleet's whitelist.
 		if !d.RBAC.PlatformAdminNonOrgScoped(rbac.RequestPrincipal(r)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"platform admin (non-org-scoped) permission required to edit the federation whitelist")
 			return
 		}
@@ -109,7 +114,7 @@ func PutFederationPolicy(d *handler.Deps) *handler.BodyRoute {
 
 		cfg := fedpolicy.Config{Whitelist: req.Whitelist}
 		if pv := fedpolicy.ValidateWhitelist(&cfg); len(pv) > 0 {
-			handler.WriteValidationErrors(w, r, toViolations(pv))
+			handler.WriteValidationErrors(w, r, fieldViolations(pv))
 			return
 		}
 
@@ -228,10 +233,7 @@ const admissionConcurrency = 8
 // addedFederationMetrics returns the metric names in proposed that are
 // not already in current — the set a whitelist PUT newly introduces.
 func addedFederationMetrics(current, proposed *fedpolicy.Config) []string {
-	have := make(map[string]bool, len(current.Whitelist))
-	for _, e := range current.Whitelist {
-		have[e.Metric] = true
-	}
+	have := current.MetricSet()
 	var added []string
 	for _, e := range proposed.Whitelist {
 		if !have[e.Metric] {
@@ -388,8 +390,8 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 	return handler.JSONBody(d.WriteBodyCap(), func(w http.ResponseWriter, r *http.Request, subset *fedpolicy.Subset) {
 		tenantID := handler.PathID(r)
 		// Org-scope-aware (ADR-027 §7) — same bar as token issuance.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		if !handler.TenantAdmin(d, r, tenantID) {
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID+" to edit its federation subset")
 			return
 		}
@@ -397,7 +399,7 @@ func PutTenantFederation(d *handler.Deps) *handler.BodyRoute {
 
 		// 2-tier containment: the subset must not exceed the whitelist.
 		if pv := fedpolicy.ValidateSubset(subset, d.FederationPolicy.Get()); len(pv) > 0 {
-			handler.WriteValidationErrors(w, r, toViolations(pv))
+			handler.WriteValidationErrors(w, r, fieldViolations(pv))
 			return
 		}
 

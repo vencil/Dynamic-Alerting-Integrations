@@ -604,7 +604,7 @@ func TestAllowedInOrg_TenantorgSnapshotSwap(t *testing.T) {
 	m := NewCandidate(orgWriteCfg())
 	p := &VerifiedPrincipal{Groups: []string{"ops"}, Claims: map[string]string{"org": "ORG-A"}}
 
-	torg := &tenantorg.Manager{Watcher: configwatcher.NewForTest("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
+	torg := &tenantorg.Manager{Watcher: configwatcher.NewStatic("tenantorg", &tenantorg.Config{TenantOrgs: map[string][]string{
 		"db-a": {"ORG-OTHER"}, // mapping A: tenant belongs to someone else's org
 	}})}
 	orgs, _ := torg.OrgsForTenant("db-a")

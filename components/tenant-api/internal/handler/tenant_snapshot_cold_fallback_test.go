@@ -42,7 +42,7 @@ func TestTenantSnapshots_ColdFallbackDoesNotWalkBelowTheRoot(t *testing.T) {
 	release := func() { once.Do(func() { close(gate) }) }
 	t.Cleanup(release)
 	cache.afterLoad = func() { <-gate }
-	d := &Deps{ConfigDir: dir, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 
 	answered := make(chan *SearchResponse, 1)
 	go func() { answered <- openSearch(t, d) }()

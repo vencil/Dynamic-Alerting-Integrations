@@ -26,6 +26,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const strandedBranch = platform.BranchPrefix + "db-z/20260101-000000"
@@ -34,11 +35,12 @@ const strandedBranch = platform.BranchPrefix + "db-z/20260101-000000"
 // lockIndex, .git/index.lock is held as well, so the return to base fails.
 func strandedRepo(t *testing.T, lockIndex bool) string {
 	t.Helper()
-	dir := setupConfigDir(t, map[string]string{
+	dir := testutil.ConfigDir(t, map[string]string{
 		"db-a.yaml":    "tenants:\n  db-a:\n    _silent_mode: \"warning\"\n",
 		"_groups.yaml": testGroupsYAML,
 	})
-	initGitRepo(t, dir)
+
+	testutil.InitGitRepo(t, dir)
 	runGit(t, dir, "branch", "-M", "main")
 	runGit(t, dir, "checkout", "-b", strandedBranch)
 	for name, content := range map[string]string{
@@ -108,8 +110,9 @@ func putTenantDirect(t *testing.T, dir string) *httptest.ResponseRecorder {
 	h := wrapWithRBACMiddleware(
 		PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}).ServeHTTP,
 		permissiveRBACManager(t), rbac.PermWrite, PathID)
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"disable\"\n"))
+
 	setRequestIdentity(req, "op@example.com")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

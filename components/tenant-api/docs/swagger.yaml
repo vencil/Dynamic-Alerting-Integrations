@@ -1027,9 +1027,13 @@ definitions:
     properties:
       findings:
         description: |-
-          Findings, FindingsComparedWithBase, UnrelatedFindingsWithheld: as in
-          BatchResponse — a batch the generator container refused with
-          findings (#2903).
+          Findings is set on a batch the generator container refused with
+          findings (#2903, ADR-036 §4; every result then has code
+          GENERATOR_FINDINGS): its --findings-json entries for the tree the
+          batch would produce, the ones naming a file or tenant of the batch
+          first and marked related; pre_existing when the base was judged too
+          (FindingsComparedWithBase). Unrelated findings only for a caller with
+          write permission on all tenants; others get UnrelatedFindingsWithheld.
         items:
           $ref: '#/definitions/github_com_vencil_tenant-api_internal_generator.Finding'
         type: array
@@ -1038,13 +1042,13 @@ definitions:
       group_id:
         type: string
       message:
-        description: human-readable message (PR mode)
+        description: 'v2.6.0: human-readable message'
         type: string
       pr_number:
-        description: PR/MR number in PR mode
+        description: 'v2.6.0: PR/MR number in PR mode'
         type: integer
       pr_url:
-        description: PR/MR URL in PR mode
+        description: 'v2.6.0: PR/MR URL in PR mode'
         type: string
       results:
         items:
@@ -1052,19 +1056,23 @@ definitions:
         type: array
       status:
         description: '"completed" | "pending_review" (PR mode) | "rejected" (HTTP
-          422: a member was refused, nothing written)'
+          422: an op was refused, nothing written)'
         type: string
       summary:
         description: 'e.g., "5 succeeded"; a rejected batch: "1 failed, 4 not applied"'
         type: string
       task_id:
+        description: async task ID
         type: string
       unrelated_findings_withheld:
         type: integer
       warnings:
         description: |-
-          Warnings is the batch-level advisory list for PR mode, as in
-          BatchResponse.Warnings; each notice names its tenant.
+          Warnings is the batch-level advisory list for PR mode (#1231): the
+          per-op notices aggregated by WritePRBatch, then the key verdict on the
+          batch ("key verdict:" lines, ADR-038 decision 5). Batch-level (not per-result)
+          because PR-mode Results are frozen at "included" BEFORE the write runs;
+          each notice self-identifies its tenant (`tenant=<id>` in the wording).
         items:
           type: string
         type: array

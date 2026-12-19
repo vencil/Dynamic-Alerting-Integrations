@@ -1,10 +1,9 @@
 package handler
 
 import (
-	"fmt"
 	"net/http"
 
-	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
 	"github.com/vencil/tenant-api/internal/views"
@@ -31,14 +30,14 @@ func requireViewsAccess(w http.ResponseWriter, r *http.Request, d *Deps, want rb
 		if readsViews(d.RBAC, p) {
 			return true
 		}
-		WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		WriteKind(w, r, errkind.Forbidden,
 			"platform read permission (non-org-scoped) required to read saved views")
 		return false
 	}
 	if d.RBAC.PlatformNonOrgScoped(p, want) {
 		return true
 	}
-	WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+	WriteKind(w, r, errkind.Forbidden,
 		"platform write permission (non-org-scoped) required to edit saved views")
 	return false
 }
@@ -186,19 +185,15 @@ func PutView(d *Deps) *BodyRoute {
 		// shape: one shared object, one snapshot that refreshes only on a
 		// Reload (mutateState's, after a write that succeeded or may have
 		// — #1535) or a WatchLoop tick.
-		if err := d.mutateState(r.Context(), statestore.KeyViews, viewsEntity, email,
-			func(current []byte) ([]byte, error) {
-				cfg, perr := parseViewsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateViews(r.Context(), email,
+			func(cfg *views.ViewsConfig) (bool, error) {
 				cfg.Views[viewID] = views.View{
 					Label:       req.Label,
 					Description: req.Description,
 					CreatedBy:   email,
 					Filters:     req.Filters,
 				}
-				return views.MarshalConfig(cfg)
+				return true, nil
 			}); err != nil {
 			writeConfigFileError(w, r, err)
 			return
@@ -243,17 +238,13 @@ func DeleteView(d *Deps) http.HandlerFunc {
 
 		// In-lock rebuild, and an already-absent target is a no-op success —
 		// same reasoning as DeleteGroup.
-		if err := d.mutateState(r.Context(), statestore.KeyViews, viewsEntity, email,
-			func(current []byte) ([]byte, error) {
-				vcfg, perr := parseViewsFile(current)
-				if perr != nil {
-					return nil, perr
-				}
+		if err := d.mutateViews(r.Context(), email,
+			func(vcfg *views.ViewsConfig) (bool, error) {
 				if _, present := vcfg.Views[viewID]; !present {
-					return nil, nil
+					return false, nil
 				}
 				delete(vcfg.Views, viewID)
-				return views.MarshalConfig(vcfg)
+				return true, nil
 			}); err != nil {
 			writeConfigFileError(w, r, err)
 			return
@@ -266,22 +257,9 @@ func DeleteView(d *Deps) http.HandlerFunc {
 	}
 }
 
-// parseViewsFile decodes _views.yaml bytes as read inside the state store's read-modify-write.
-// Missing file → empty start; unparseable existing file → error, never an
-// empty start (see parseGroupsFile for why that distinction matters).
+// parseViewsFile decodes _views.yaml bytes as read inside the state store's
+// read-modify-write (parseStateRecord).
 func parseViewsFile(current []byte) (*views.ViewsConfig, error) {
-	if len(current) == 0 {
-		return &views.ViewsConfig{Views: make(map[string]views.View)}, nil
-	}
-	if err := requireTopLevelKey(current, "views"); err != nil {
-		return nil, &configFileParseError{fmt.Errorf("read current _views.yaml: %w", err)}
-	}
-	cfg, err := views.ParseConfig(current)
-	if err != nil {
-		return nil, &configFileParseError{fmt.Errorf("read current _views.yaml: %w", err)}
-	}
-	if cfg.Views == nil {
-		cfg.Views = make(map[string]views.View)
-	}
-	return cfg, nil
+	return parseStateRecord(current, statestore.KeyViews, "views", views.ParseConfig,
+		func() *views.ViewsConfig { return &views.ViewsConfig{Views: make(map[string]views.View)} })
 }

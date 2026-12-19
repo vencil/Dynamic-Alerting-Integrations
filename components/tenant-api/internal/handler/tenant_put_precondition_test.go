@@ -21,6 +21,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -36,8 +37,8 @@ const (
 // only the middleware populates, and git refuses to commit with an empty ident.
 func baseHashFixture(t *testing.T) (http.Handler, string, string) {
 	t.Helper()
-	configDir := setupConfigDir(t, nil)
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, nil)
+	testutil.InitGitRepo(t, configDir)
 	gw := gitopstest.NewWriter(configDir, configDir)
 	h := wrapWithRBACMiddleware(
 		PutTenant(&Deps{Writer: gw, WriteMode: WriteModeDirect}).ServeHTTP,
@@ -58,8 +59,9 @@ func baseHashFixture(t *testing.T) (http.Handler, string, string) {
 
 func putWithBaseHash(t *testing.T, h http.Handler, body, baseHash string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString(body))
+
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	if baseHash != "" {
@@ -156,8 +158,9 @@ func TestPutTenant_BlankBaseHashHeaderIsRejected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h, path, _ := baseHashFixture(t)
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 				bytes.NewBufferString(baseHashUpdate))
+
 			req.Header.Set("X-Forwarded-Email", "op@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			req.Header.Set(BaseHashHeader, value) // present, blank
@@ -189,7 +192,7 @@ func assertFile(t *testing.T, path, want string) {
 // silently did not get one is the failure this whole header exists to prevent.
 func TestPutTenant_BaseHashRejectedInPRMode(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil)
+	configDir := testutil.ConfigDir(t, nil)
 	writer := newTestWriter(configDir)
 	cleanupForgeMetricsRegistries(t)
 	ghClient, _ := gh.NewClient("token", "owner/repo", "main")
@@ -197,8 +200,9 @@ func TestPutTenant_BaseHashRejectedInPRMode(t *testing.T) {
 
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub,
 		PRClient: ghClient, PRTracker: tracker})
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString(baseHashUpdate))
+
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(baseHashSeed)))
 	w := httptest.NewRecorder()

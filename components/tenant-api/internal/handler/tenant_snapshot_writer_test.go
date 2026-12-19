@@ -10,7 +10,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
@@ -77,7 +78,7 @@ func snapshotRepo(t *testing.T) (string, string) {
 // derivedNow is the oracle: an uncached load of dir, as the list serves it.
 func derivedNow(t *testing.T, dir string) map[string]ConfigDerivedState {
 	t.Helper()
-	return derivedByID(t, getList(t, &Deps{ConfigDir: dir, RBAC: unrestrictedRBAC(t)}))
+	return derivedByID(t, getList(t, &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: unrestrictedRBAC(t)}))
 }
 
 // P5a: the production write → invalidate wiring. A direct write through the
@@ -86,7 +87,7 @@ func TestWireTenantSnapshots_WriteInvalidates(t *testing.T) {
 	t.Parallel()
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
 
 	if got := derivedByID(t, getList(t, d))[snapTenant]; len(got.SilentTargets) != 0 {
 		t.Fatalf("seed tenant already silenced: %+v", got)
@@ -110,7 +111,7 @@ func TestWireTenantSnapshots_FailedCommitStillInvalidates(t *testing.T) {
 	t.Parallel()
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
 	_ = getList(t, d) // populate the cache
 
 	const other = "t-snap-oob"
@@ -181,7 +182,7 @@ func TestWireTenantSnapshots_NeverCachesAnUnmergedPRBranch(t *testing.T) {
 	t.Parallel()
 	work, bare := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
 
 	done := startHeldPR(t, w, bare, "sleep 2\n")
 	during := derivedByID(t, getList(t, d)) // issued while the push is held open
@@ -211,7 +212,7 @@ func TestWireTenantSnapshots_ReadersDoNotWaitForAPush(t *testing.T) {
 	const bound = time.Second
 	work, bare := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
 	done := startHeldPR(t, w, bare, "sleep 4\n")
 
 	type result struct {
@@ -298,7 +299,7 @@ func TestWireTenantSnapshots_NoSnapshotDuringAPushIsUnknown(t *testing.T) {
 	t.Parallel()
 	work, bare := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: wireTenantSnapshots(w, true)} // not primed
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: wireTenantSnapshots(w, true)} // not primed
 
 	done := startHeldPR(t, w, bare, "sleep 3\n")
 	start := time.Now()
@@ -332,7 +333,7 @@ func TestWireTenantSnapshots_TreeOffBaseIsNeverDerived(t *testing.T) {
 	}
 	gitIn(t, work, "commit", "-am", "proposal")
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, true)}
 
 	for i := 0; i < 2; i++ { // twice: the off-base answer must not be cached either
 		got := listRaw(t, d)[snapTenant]
@@ -348,7 +349,7 @@ func TestWireTenantSnapshots_TreeOffBaseIsNeverDerived(t *testing.T) {
     tenants: ["*"]
     permissions: [read]
 `)
-	ds := &Deps{ConfigDir: work, RBAC: scoped, SearchCache: d.SearchCache}
+	ds := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: scoped, SearchCache: d.SearchCache}
 	resp, _ := searchAs(t, ds, scoped.Middleware(rbac.PermRead, nil), func(r *http.Request) { r.Header.Set("X-Forwarded-Groups", "readers") })
 	if resp.ConfigDerivation.LoadError != scopedLoadError {
 		t.Errorf("scoped load_error = %q, want %q", resp.ConfigDerivation.LoadError, scopedLoadError)
@@ -403,7 +404,7 @@ func TestTenantSnapshots_ReadAfterWriteWaitsForAnotherReadersReload(t *testing.T
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	cache := WireTenantSnapshots(w, work, false)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -428,7 +429,7 @@ func TestTenantSnapshots_ColdConcurrentReadersAllDerive(t *testing.T) {
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	cache := wireTenantSnapshots(w, false) // not primed
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	loaded, release := holdNextLoad(cache)
 	first := asyncList(d)
 	<-loaded
@@ -457,7 +458,7 @@ func TestTenantSnapshots_InvalidateDuringReloadLeavesItStale(t *testing.T) {
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	cache := WireTenantSnapshots(w, work, false)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	cache.Invalidate() // make the next request reload
 	loaded, release := holdNextLoad(cache)
 	reloading := asyncList(d)
@@ -493,7 +494,7 @@ func TestTenantSnapshots_PRModeTreeCheck(t *testing.T) {
 			work, _ := snapshotRepo(t)
 			w := gitopstest.NewWriter(work, work)
 			cache := WireTenantSnapshots(w, work, true)
-			d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+			d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 			if err := os.WriteFile(filepath.Join(work, c.rel), []byte(c.body), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -532,7 +533,7 @@ func TestTenantSnapshots_StaleSnapshotIsNotKnownWhileAWriteRuns(t *testing.T) {
 	t.Parallel()
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: WireTenantSnapshots(w, work, false)}
 	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("write A: %v", err)
 	}
@@ -564,7 +565,7 @@ func TestTenantSnapshots_WaitTimeoutOnAStaleSnapshotIsUnknown(t *testing.T) {
 	w := gitopstest.NewWriter(work, work)
 	cache := WireTenantSnapshots(w, work, false)
 	cache.loadDeadline = 10 * reloadWaitBound
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	if _, err := w.Put(context.Background(), gitops.PutRequest{TenantID: snapTenant, Author: "alice@example.com", Body: snapSilentYAML}); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
@@ -587,7 +588,7 @@ func TestTenantSnapshots_PanicInLoadIsRecovered(t *testing.T) {
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	cache := wireTenantSnapshots(w, false) // not primed
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	var once sync.Once
 	cache.afterLoad = func() { once.Do(func() { panic("injected") }) }
 	resp := openSearch(t, d)
@@ -610,7 +611,7 @@ func TestTenantSnapshots_PanicInReloadIsRecovered(t *testing.T) {
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	cache := wireTenantSnapshots(w, false)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	cache.tryReadTree = func(func()) bool { panic("injected") }
 	if resp := openSearch(t, d); resp.ConfigDerivation.LoadError != loadPanicError {
 		t.Errorf("load_error = %q, want %q", resp.ConfigDerivation.LoadError, loadPanicError)
@@ -658,7 +659,7 @@ func TestTenantSnapshots_JoinerSkipsAReloadOlderThanItsInvalidate(t *testing.T) 
 	work, _ := snapshotRepo(t)
 	w := gitopstest.NewWriter(work, work)
 	cache := WireTenantSnapshots(w, work, false)
-	d := &Deps{ConfigDir: work, RBAC: unrestrictedRBAC(t), SearchCache: cache}
+	d := &Deps{ConfigDir: work, Writer: newTestWriter(work), RBAC: unrestrictedRBAC(t), SearchCache: cache}
 	cache.Invalidate()
 	loaded, release := holdNextLoad(cache)
 	older := asyncList(d)

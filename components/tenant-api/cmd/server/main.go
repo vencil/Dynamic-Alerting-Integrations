@@ -640,7 +640,7 @@ func main() {
 	// BEFORE the WatchLoop goroutines below start AND before the server serves
 	// (handlers reach the observer via Reload) — both hold at this point in startup.
 	managers := configManagers(rbacMgr, tenantOrgMgr, federationPolicyMgr, groupMgr, viewMgr)
-	wireConfigReloadObserver(handler.NewConfigReloadObserver(), managers)
+	wireConfigReloadObserver(handler.NewConfigReloadObserver(configManagerLabels(managers)), managers)
 
 	// ── config hot-reload goroutines ──────────────────────────────────────────
 	// Every config manager reloads on the same cadence. #2856: a state
@@ -1088,26 +1088,29 @@ func recipePreviewer(socket string) handler.RecipePreviewer {
 }
 
 // configManager is what main does with every hot-reloading config manager:
-// install the reload observer, then run its WatchLoop. It holds the two
-// method values rather than the manager behind an interface: converting the
-// managers to an interface would make every exported method of their method
-// sets look reachable to deadcode (tests/ops/test_tenant_api_deadcode_ratchet.py),
+// install the reload observer, then run its WatchLoop. Label is the component
+// the manager reports its reloads under. It holds the method values rather
+// than the manager behind an interface: converting the managers to an
+// interface would make every exported method of their method sets look
+// reachable to deadcode (tests/ops/test_tenant_api_deadcode_ratchet.py),
 // hiding unused ones.
 type configManager struct {
+	Label             string
 	SetReloadObserver func(configwatcher.ReloadObserver)
 	WatchLoop         func(interval time.Duration, stopCh <-chan struct{})
 }
 
-// reloadingManager is the method pair configManagerOf takes the values of.
+// reloadingManager is the methods configManagerOf takes the values of.
 type reloadingManager interface {
+	Label() string
 	SetReloadObserver(configwatcher.ReloadObserver)
 	WatchLoop(interval time.Duration, stopCh <-chan struct{})
 }
 
-// configManagerOf captures m's two methods. Instantiated per concrete
+// configManagerOf captures m's label and methods. Instantiated per concrete
 // manager type, so no manager is converted to an interface value.
 func configManagerOf[M reloadingManager](m M) configManager {
-	return configManager{SetReloadObserver: m.SetReloadObserver, WatchLoop: m.WatchLoop}
+	return configManager{Label: m.Label(), SetReloadObserver: m.SetReloadObserver, WatchLoop: m.WatchLoop}
 }
 
 // configManagers is the one list of config managers main runs. Both the
@@ -1127,15 +1130,24 @@ func configManagers(rbacMgr *rbac.Manager, tenantOrgMgr *tenantorg.Manager,
 	}
 }
 
+// configManagerLabels is the component set of the config-reload metrics: the
+// label of every manager in managers.
+func configManagerLabels(managers []configManager) []string {
+	labels := make([]string, len(managers))
+	for i, m := range managers {
+		labels[i] = m.Label
+	}
+	return labels
+}
+
 // wireConfigReloadObserver installs the one shared reload observer into every
 // config manager. Each SetReloadObserver replays that manager's initial-load
 // outcome, which is what moves its last-reload-successful gauge off the
-// observer's starting 0 ("not yet confirmed", #1073). A manager left out of
-// configManagers keeps reading 0 and fires TenantApiConfigReloadStale — and
-// TestWireConfigReloadObserver_CoversEveryComponent fails first, comparing the
-// components wired here against handler.ConfigReloadComponents(). Split out of
-// main (and not inlined there) so that test can call the wiring main actually
-// runs.
+// observer's starting 0 ("not yet confirmed", #1073); a component that never
+// reports keeps reading 0 and fires TenantApiConfigReloadStale.
+// TestWireConfigReloadObserver_CoversEveryComponent compares the components
+// wired here against the observer's component set. Split out of main (and not
+// inlined there) so that test can call the wiring main actually runs.
 func wireConfigReloadObserver(obs configwatcher.ReloadObserver, managers []configManager) {
 	for _, m := range managers {
 		m.SetReloadObserver(obs)

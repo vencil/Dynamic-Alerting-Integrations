@@ -3,7 +3,6 @@ package handler
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -15,7 +14,6 @@ import (
 	"github.com/vencil/tenant-api/internal/confd"
 	"github.com/vencil/tenant-api/internal/credmask"
 	"github.com/vencil/tenant-api/internal/customalerts"
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
@@ -258,36 +256,30 @@ func GetTenant(d *Deps) http.HandlerFunc {
 		// #1673: resolve the tenant's ACTUAL file rather than assuming the
 		// `.yaml` spelling. A tenant stored as `<id>.yml` is listed by
 		// GET /tenants (the enumerator accepts both) but used to 404 here.
-		filePath, err := confd.ResolveTenantFile(d.ConfigDir, tenantID)
-		switch {
-		case errors.Is(err, confd.ErrTenantFileNotFound):
+		f := readTenantFile(d.ConfigDir, tenantID)
+		switch f.state {
+		case tenantFileAbsent:
 			// #4623: no root file of its name — but the exporter may serve
 			// it from another file. The answer is then the effective view.
 			getTenantWithNoOwnFile(w, r, d, tenantID)
 			return
-		case errors.Is(err, confd.ErrAmbiguousTenantFile):
-			WriteKind(w, r, errkind.AmbiguousTenantFile, err.Error())
+		case tenantFileAmbiguous:
+			WriteKind(w, r, errkind.AmbiguousTenantFile, f.err.Error())
 			return
-		case err != nil:
-			WriteJSONError(w, r, http.StatusInternalServerError, err.Error())
-			return
-		}
-		// #2477: a tenant file that is not a regular file is answered at once
-		// (409, config_error not_regular_file) instead of being read.
-		data, err := confd.ReadRegularFile(filePath)
-		if errors.Is(err, fs.ErrNotExist) {
+		case tenantFileGone:
 			// Lost a race with a delete between resolve and read.
 			WriteJSONError(w, r, http.StatusNotFound, "tenant not found: "+tenantID)
 			return
-		}
-		if errors.Is(err, confd.ErrNotRegularFile) {
+		case tenantFileNotRegular:
+			// #2477: a tenant file that is not a regular file is answered at
+			// once (409, config_error not_regular_file) instead of being read.
 			writeTenantFileNotRegular(w, r, tenantID)
 			return
-		}
-		if err != nil {
-			WriteJSONError(w, r, http.StatusInternalServerError, err.Error())
+		case tenantFileUnresolved, tenantFileUnreadable:
+			WriteJSONError(w, r, http.StatusInternalServerError, f.err.Error())
 			return
 		}
+		data := f.data
 		// #3172: whether another conf.d file declares the id — the #2078
 		// guard's condition as /diff judges it, on the Writer's shared read
 		// walk. Carried on every 200 shape below.
@@ -338,47 +330,18 @@ func GetTenant(d *Deps) http.HandlerFunc {
 			return
 		}
 
-		// Merge over the root platform surface: the defaults carrier, the
-		// platform files' per-tenant `tenants:` layer (#2208) and the
-		// profile the tenant elects (#1385).
-		// The request's one instant (#4458): the merge decides `expires:` and
-		// the resolve reads the schedule at the same one.
-		now := time.Now()
-		merged, err := d.loadMergedConfig(data, now)
-		if err != nil {
-			slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
-			WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
+		view, ok := tenantViewOf(w, r, d, tenantID, data)
+		if !ok {
 			return
 		}
-
-		// #1231 1b: two-channel split — validation_warnings stays Errors-only
-		// (the blocking set), deprecation notices get their own field.
-		// #3227: a reserved value the exporter ignores is a notice here — the
-		// file is read as it is, and a write that leaves the value alone is
-		// not refused for it (SelfRatchetValues).
-		// #3039: the file may declare other tenants; messages about those the
-		// caller may not read are counted, not shown.
-		warnings, notices := gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
-			tenantNamesFor(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r)))
-		resolved, resolvedKnown := merged.ResolveAt(now), true
+		tenantResolved, resolvedKnown := view.resolved, true
 		if servedElsewhere {
 			// An API-shaped shell: nothing it holds is resolved; the
 			// exporter's rows, or the field absent when they cannot be read
 			// ([] would read as "no thresholds").
-			resolved, resolvedKnown = nil, false
+			tenantResolved, resolvedKnown = nil, false
 			if rows := exporterResolvedFor(r, d, tenantID); rows != nil {
-				resolved, resolvedKnown = *rows, true
-			}
-		}
-
-		// Filter to only this tenant's thresholds. Initialized non-nil so a
-		// tenant with zero thresholds serializes as [] (the spec declares an
-		// array; nil would serialize as null — caught by the contract fuzz,
-		// same class as the /me empty-slice normalization in #245).
-		tenantResolved := make([]cfg.ResolvedThreshold, 0)
-		for _, rt := range resolved {
-			if rt.Tenant == tenantID {
-				tenantResolved = append(tenantResolved, rt)
+				tenantResolved, resolvedKnown = tenantRows(tenantID, *rows), true
 			}
 		}
 
@@ -425,8 +388,8 @@ func GetTenant(d *Deps) http.HandlerFunc {
 			ID:                tenantID,
 			RawYAML:           raw,
 			Resolved:          resolvedField,
-			Warnings:          warnings,
-			Notices:           notices,
+			Warnings:          view.warnings,
+			Notices:           view.notices,
 			SourceHash:        sourceHashFor(data, masked || withheld),
 			CustomAlerts:      customAlerts,
 			Masked:            masked,
@@ -454,26 +417,60 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	// The request's one instant (#4458), as above.
+	view, ok := tenantViewOf(w, r, d, tenantID, data)
+	if !ok {
+		return
+	}
+	out.Warnings, out.Notices, out.Resolved = view.warnings, view.notices, &view.resolved
+	writeJSON(w, http.StatusOK, out)
+}
+
+// tenantView is what GET /tenants/{id} derives for a tenant from its file
+// merged over the root platform surface — the defaults carrier, the
+// platform files' per-tenant `tenants:` layer (#2208) and the profile the
+// tenant elects (#1385) — for an API-managed and a git-managed tenant alike.
+type tenantView struct {
+	// warnings and notices are the validation messages, split in two
+	// channels (#1231 1b): warnings the blocking set, notices the
+	// deprecations — and a reserved value the exporter ignores (#3227: the
+	// file is read as it is, and a write that leaves the value alone is not
+	// refused for it, SelfRatchetValues). The file may declare other
+	// tenants: messages about those the caller may not read are counted,
+	// not shown (#3039).
+	warnings, notices []string
+	// resolved is the tenant's own resolved thresholds (tenantRows).
+	resolved []cfg.ResolvedThreshold
+}
+
+// tenantViewOf merges data at the request's one instant (#4458: the merge
+// decides `expires:` and the resolve reads the schedule at the same one).
+// When the root platform files cannot be read it answers w (500) and
+// reports false.
+func tenantViewOf(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string, data []byte) (tenantView, bool) {
 	now := time.Now()
 	merged, err := d.loadMergedConfig(data, now)
 	if err != nil {
 		slog.Error("tenant GET: conf.d root platform read failed", "tenant", tenantID, "error", err)
-		WriteJSONErrorWithCode(w, r, http.StatusInternalServerError, errcode.Internal, msgRootPlatformRead)
-		return
+		WriteKind(w, r, errkind.Internal, msgRootPlatformRead)
+		return tenantView{}, false
 	}
-	// #3039: the file may declare other tenants; messages about those the
-	// caller may not read are counted, not shown.
-	out.Warnings, out.Notices = gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
+	v := tenantView{resolved: tenantRows(tenantID, merged.ResolveAt(now))}
+	v.warnings, v.notices = gitops.DiscloseKeyValidation(tenantID, gitops.SelfRatchetValues(merged.ValidateTenantKeysByTenant()),
 		tenantNamesFor(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r)))
-	resolved := make([]cfg.ResolvedThreshold, 0)
-	for _, rt := range merged.ResolveAt(now) {
+	return v, true
+}
+
+// tenantRows is the rows of rows that are tenantID's. Never nil, so a tenant
+// with zero thresholds serializes as [] (the spec declares an array; nil
+// would serialize as null — caught by the contract fuzz, #245's class).
+func tenantRows(tenantID string, rows []cfg.ResolvedThreshold) []cfg.ResolvedThreshold {
+	out := make([]cfg.ResolvedThreshold, 0)
+	for _, rt := range rows {
 		if rt.Tenant == tenantID {
-			resolved = append(resolved, rt)
+			out = append(out, rt)
 		}
 	}
-	out.Resolved = &resolved
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 // getTenantWithNoOwnFile answers GET /tenants/{id} for a tenant conf.d holds
@@ -500,8 +497,7 @@ func getGitManagedTenant(w http.ResponseWriter, r *http.Request, d *Deps, tenant
 // the file, so a caller allowed to read the id was always allowed this
 // answer — it used to get 404 for a tenant the exporter serves.
 func getTenantWithNoOwnFile(w http.ResponseWriter, r *http.Request, d *Deps, tenantID string) {
-	if _, err := LocateTenant(d, tenantID); err != nil {
-		WriteLocateTenantError(w, r, d, tenantID, err)
+	if !RequireDeclaredTenant(w, r, d, tenantID) {
 		return
 	}
 	writeJSON(w, http.StatusOK, tenantDetailGitManaged{ID: tenantID, ManagedBy: managedByGit,
@@ -554,14 +550,11 @@ func rootFileServedElsewhere(d *Deps, tenantID string, data []byte) bool {
 
 // declaredElsewhereFor is GET's declared_elsewhere (#3172): the Writer's
 // judgement (gitops.Writer.DeclaredElsewhere — the #2078 guard's condition,
-// on the shared read walk), or nil when it cannot be given: no
-// Writer (handler-test literals), or a walk that failed or timed out. A nil
+// on the shared read walk), or nil when it cannot be given: a walk that
+// failed or timed out. A nil
 // is omitted from the body, so an unjudged tree never reads as "no". The
 // walk's error carries server paths: log only.
 func declaredElsewhereFor(d *Deps, tenantID string) *bool {
-	if d.Writer == nil {
-		return nil
-	}
 	v, err := d.Writer.DeclaredElsewhere(tenantID)
 	if err != nil {
 		slog.Warn("tenant GET: cannot judge whether another conf.d file declares the tenant",
@@ -581,7 +574,7 @@ const msgCustomAlertsUnparseable = "failed to parse tenant custom alerts"
 const msgRootPlatformRead = "cannot read the conf.d root platform files in time; " +
 	"the tenant's effective thresholds cannot be computed"
 
-// defaultRootReadGuard is the process-wide bound behind Deps.RootReadGuard
+// defaultRootReadGuard is the process-wide bound behind depsHooks.rootReadGuard
 // when that field is nil.
 var defaultRootReadGuard = &boundedcall.Guard{}
 
@@ -599,7 +592,7 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // would hang this GET — before #2208 only a file named like the defaults
 // carrier could. So:
 //
-//   - bounded: the read runs under RootReadGuard (boundedcall, the writer's
+//   - bounded: the read runs under depsHooks.rootReadGuard (boundedcall, the writer's
 //     conf.d-walk mechanism, on its own guard so a stuck GET read does not
 //     fail writes);
 //   - shared: the read is tenant-independent, so concurrent GETs for one
@@ -618,11 +611,11 @@ var defaultRootReadGuard = &boundedcall.Guard{}
 // cache). The per-tenant merge then runs on this goroutine — a panic there
 // reaches chi's Recoverer, as before the bound.
 func (d *Deps) loadMergedConfig(tenantData []byte, at time.Time) (cfg.TenantMerge, error) {
-	guard := d.RootReadGuard
+	guard := d.hooks.rootReadGuard
 	if guard == nil {
 		guard = defaultRootReadGuard
 	}
-	load := d.loadRoot
+	load := d.hooks.loadRoot
 	if load == nil {
 		load = cfg.LoadRootPlatform
 	}
@@ -633,7 +626,7 @@ func (d *Deps) loadMergedConfig(tenantData []byte, at time.Time) (cfg.TenantMerg
 		// A panic in the read comes back as boundedcall.ErrPanicked (it runs
 		// on boundedcall's goroutine, where chi's Recoverer cannot reach);
 		// the caller logs it and answers with the same fixed 500.
-		return boundedcall.Do(guard, func() cfg.RootPlatform { return load(d.ConfigDir) })
+		return readRootPlatform(guard, d.ConfigDir, func(dir string) (cfg.RootPlatform, error) { return load(dir), nil })
 	})
 	if err != nil {
 		return cfg.TenantMerge{}, err

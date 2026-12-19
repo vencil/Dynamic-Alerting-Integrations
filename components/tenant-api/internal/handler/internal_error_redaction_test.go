@@ -178,16 +178,15 @@ func TestWriteErrorIsForClient(t *testing.T) {
 // below, on the error shape the Writer returns for a failed write.)
 func TestBatchTenants_ServerSideOpFailureNamesNoServerPath(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
-		// db-b's file is db-b's own (#3064: API-shaped, else the op would be
-		// TENANT_GIT_MANAGED) but not loadable: refused as a file the client
-		// must repair.
+	configDir := testutil.ConfigDir(t, map[string]string{
+
 		"db-b.yaml": "tenants:\n  db-b:\n    mysql_connections: !!int zz\n",
-		// db-c is claimed by two files: a conf.d layout the operator fixes.
+
 		"db-c.yaml": "tenants:\n  db-c:\n    _silent_mode: \"warning\"\n",
 		"db-c.yml":  "tenants:\n  db-c:\n    _silent_mode: \"warning\"\n",
 	})
-	initGitRepo(t, configDir)
+
+	testutil.InitGitRepo(t, configDir)
 	// db-a's file reads with an I/O error: a symlink to /proc/self/mem, a
 	// regular file whose read at offset 0 fails (EIO) even for root. It is
 	// the op's own file and not a dangling link, so #2939 D3c refuses the op
@@ -257,11 +256,12 @@ func TestBatchTenants_ServerSideOpFailureNamesNoServerPath(t *testing.T) {
 // of git's own text.
 func TestPutTenant_ServerSideWriteFailureNamesNoServerPath(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, nil) // deliberately not a git repo
+	configDir := testutil.ConfigDir(t, nil) // deliberately not a git repo
 	rbacMgr := adminRBAC(t)
 	h := PutTenant(&Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 		bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"))
+
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	w := httptest.NewRecorder()
@@ -287,7 +287,7 @@ func TestDiscoverMetrics_UpstreamFailureNamesNoUpstream(t *testing.T) {
 	const upstream = "http://127.0.0.1:1" // nothing listens: connection refused
 	h := discoverRoute(&Deps{MetricDiscoverer: fedpolicy.NewMetricDiscoverer(upstream)})
 	w := httptest.NewRecorder()
-	h(w, newRequestWithChiParam("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil))
+	h(w, testutil.ChiRequest("GET", "/api/v1/tenants/db-a/metrics", "id", "db-a", nil))
 
 	if w.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502 (the fault did not fire as designed); body: %s", w.Code, w.Body.String())
@@ -302,12 +302,12 @@ func TestDiscoverMetrics_UpstreamFailureNamesNoUpstream(t *testing.T) {
 // wrong. Without its own code the envelope would withhold it.
 func TestPutGroup_UnparseableGroupsFileIsConfigDecodeError(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{"_groups.yaml": "grops:\n  g-a:\n    label: a\n"})
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, map[string]string{"_groups.yaml": "grops:\n  g-a:\n    label: a\n"})
+	testutil.InitGitRepo(t, configDir)
 	rbacMgr := newRBACManager(t, partialWriterRBAC)
 	d := &Deps{State: mustDirState(configDir), Writer: gitopstest.NewWriter(configDir, configDir), Groups: groups.NewManager(testutil.DirStore(configDir)), RBAC: rbacMgr}
 	body, _ := json.Marshal(PutGroupRequest{Label: "gx", Members: []string{"t-owned"}})
-	req := newRequestWithChiParam("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/groups/g-x", "id", "g-x", bytes.NewBuffer(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "readers,owners")
 	w := httptest.NewRecorder()

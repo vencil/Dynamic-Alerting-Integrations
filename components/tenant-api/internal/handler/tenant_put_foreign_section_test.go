@@ -31,6 +31,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -105,7 +106,7 @@ func foreignPut(t *testing.T, pr bool, file, body string, outWritable bool) (w *
 		d.PRClient = &mockPlatformClient{}
 		d.PRTracker = &mockPlatformTracker{}
 	}
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+orgEnfTenantIn, "id", orgEnfTenantIn, bytes.NewBufferString(body))
 	w = httptest.NewRecorder()
 	wrapWithRBACMiddleware(PutTenant(d).ServeHTTP, f.rbacMgr, rbac.PermWrite, PathID).
 		ServeHTTP(w, orgEnfIdentity(req, orgEnfMemberOrg))

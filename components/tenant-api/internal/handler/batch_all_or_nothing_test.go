@@ -135,7 +135,7 @@ func (f *aonFixture) run(t *testing.T, group, body string, async_ bool) (int, []
 		path += "?async=true"
 	}
 	if group != "" {
-		req = newRequestWithChiParam("POST", path, "id", group, bytes.NewBufferString(body))
+		req = testutil.ChiRequest("POST", path, "id", group, bytes.NewBufferString(body))
 	} else {
 		req = httptest.NewRequest("POST", path, bytes.NewBufferString(body))
 	}

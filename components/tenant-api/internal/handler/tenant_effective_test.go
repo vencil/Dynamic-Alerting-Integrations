@@ -51,8 +51,8 @@ func TestGetTenantEffective_Success_Flat(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "db-a.yaml"),
 		"tenants:\n  db-a:\n    mysql_connections: \"70\"\n")
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
+	h := GetTenantEffective(newTestDeps(dir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -103,8 +103,8 @@ func TestGetTenantEffective_Success_Hierarchy(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team-a", "tenant-a.yaml"),
 		"tenants:\n  tenant-a:\n    mysql_connections: \"70\"\n") // tenant overrides mysql_connections
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/tenant-a/effective", "id", "tenant-a", nil)
+	h := GetTenantEffective(newTestDeps(dir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/tenant-a/effective", "id", "tenant-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -151,8 +151,8 @@ func TestGetTenantEffective_NotFound(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "db-a.yaml"),
 		"tenants:\n  db-a:\n    mysql_connections: \"70\"\n")
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/nonexistent/effective", "id", "nonexistent", nil)
+	h := GetTenantEffective(newTestDeps(dir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/nonexistent/effective", "id", "nonexistent", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -173,8 +173,8 @@ func TestGetTenantEffective_InvalidID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	h := AcceptPathID(TenantRead)(GetTenantEffective(&Deps{ConfigDir: dir})).ServeHTTP
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/../etc/effective", "id", "../etc", nil)
+	h := AcceptPathID(TenantRead)(GetTenantEffective(newTestDeps(dir))).ServeHTTP
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/../etc/effective", "id", "../etc", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -187,8 +187,8 @@ func TestGetTenantEffective_EmptyID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 
-	h := AcceptPathID(TenantRead)(GetTenantEffective(&Deps{ConfigDir: dir})).ServeHTTP
-	req := newRequestWithChiParam("GET", "/api/v1/tenants//effective", "id", "", nil)
+	h := AcceptPathID(TenantRead)(GetTenantEffective(newTestDeps(dir))).ServeHTTP
+	req := testutil.ChiRequest("GET", "/api/v1/tenants//effective", "id", "", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -207,10 +207,10 @@ func TestGetTenantEffective_HashStable(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "db-a.yaml"),
 		"tenants:\n  db-a:\n    mysql_connections: \"70\"\n")
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
+	h := GetTenantEffective(newTestDeps(dir))
 
 	callOnce := func() cfg.EffectiveConfig {
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
 		w := httptest.NewRecorder()
 		h(w, req)
 		if w.Code != http.StatusOK {
@@ -242,10 +242,10 @@ func TestGetTenantEffective_HashChangesOnContentEdit(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "db-a.yaml"),
 		"tenants:\n  db-a:\n    mysql_connections: \"70\"\n")
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
+	h := GetTenantEffective(newTestDeps(dir))
 
 	callOnce := func() cfg.EffectiveConfig {
-		req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
+		req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
 		w := httptest.NewRecorder()
 		h(w, req)
 		if w.Code != http.StatusOK {
@@ -298,8 +298,8 @@ func TestGetTenantEffective_NullOnThresholdKeepsInherited(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "db-a.yaml"),
 		"tenants:\n  db-a:\n    mysql_connections: ~\n") // YAML null
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
+	h := GetTenantEffective(newTestDeps(dir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -335,8 +335,8 @@ func TestGetTenantEffective_MetadataSkipped(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "team-a", "db-a.yaml"),
 		"tenants:\n  db-a:\n    mysql_threads_running: \"85\"\n")
 
-	h := GetTenantEffective(&Deps{ConfigDir: dir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
+	h := GetTenantEffective(newTestDeps(dir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a/effective", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -377,9 +377,9 @@ func TestGetTenantEffective_PlatformOverlay(t *testing.T) {
 
 	get := func(id string) []byte {
 		t.Helper()
-		h := GetTenantEffective(&Deps{ConfigDir: dir})
+		h := GetTenantEffective(newTestDeps(dir))
 		w := httptest.NewRecorder()
-		h(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+id+"/effective", "id", id, nil))
+		h(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+id+"/effective", "id", id, nil))
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, body: %s", id, w.Code, w.Body.String())
 		}
@@ -425,9 +425,9 @@ func TestGetTenantEffective_ProfileOverlay(t *testing.T) {
 
 	get := func(id string) []byte {
 		t.Helper()
-		h := GetTenantEffective(&Deps{ConfigDir: dir})
+		h := GetTenantEffective(newTestDeps(dir))
 		w := httptest.NewRecorder()
-		h(w, newRequestWithChiParam("GET", "/api/v1/tenants/"+id+"/effective", "id", id, nil))
+		h(w, testutil.ChiRequest("GET", "/api/v1/tenants/"+id+"/effective", "id", id, nil))
 		if w.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, body: %s", id, w.Code, w.Body.String())
 		}

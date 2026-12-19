@@ -34,6 +34,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const (
@@ -122,12 +123,12 @@ func withinBound(t *testing.T, what string, fn func()) time.Duration {
 
 func TestWriteScopeMeta_NonRegularTenantFileResolvesUnlabeled(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, nil)
+	dir := testutil.ConfigDir(t, nil)
 	mkfifoTenantFile(t, dir, nonRegularTenantID)
 
 	var env, domain string
 	withinBound(t, "WriteScopeMeta", func() {
-		env, domain = WriteScopeMeta(&Deps{ConfigDir: dir})(nonRegularTenantID)
+		env, domain = WriteScopeMeta(newTestDeps(dir))(nonRegularTenantID)
 	})
 	if env != "" || domain != "" {
 		t.Errorf("WriteScopeMeta = (%q, %q), want the unlabeled pair", env, domain)
@@ -136,7 +137,7 @@ func TestWriteScopeMeta_NonRegularTenantFileResolvesUnlabeled(t *testing.T) {
 
 func TestRequireOrgWrite_NonRegularTenantFileCompletes(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, nil)
+	dir := testutil.ConfigDir(t, nil)
 	mkfifoTenantFile(t, dir, nonRegularTenantID)
 
 	mgr := newRBACManager(t, `groups:
@@ -144,13 +145,13 @@ func TestRequireOrgWrite_NonRegularTenantFileCompletes(t *testing.T) {
     tenants: ["*"]
     permissions: [read, write]
 `)
-	d := &Deps{ConfigDir: dir, RBAC: mgr}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr}
 	allowed := false
 	h := wrapWithRBACMiddleware(func(w http.ResponseWriter, r *http.Request) {
 		allowed = RequireOrgWrite(w, r, d, nonRegularTenantID, rbac.PermWrite)
 	}, mgr, rbac.PermWrite, PathID)
 
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/"+nonRegularTenantID, "id", nonRegularTenantID, nil)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/"+nonRegularTenantID, "id", nonRegularTenantID, nil)
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "writers")
 	w := httptest.NewRecorder()
@@ -177,7 +178,7 @@ func newNonRegularFixture(t *testing.T, makeEntry func(t *testing.T, dir, tenant
 		[]byte("tenants:\n  "+regularTenantID+":\n    _silent_mode: \"warning\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	initGitRepo(t, dir)
+	testutil.InitGitRepo(t, dir)
 	makeEntry(t, dir, nonRegularTenantID)
 	mgr := newRBACManager(t, `groups:
   - name: admins
@@ -204,7 +205,7 @@ func (f *nonRegularFixture) serve(t *testing.T, h http.HandlerFunc, perm rbac.Pe
 func (f *nonRegularFixture) serveWithBaseHash(t *testing.T, h http.HandlerFunc, perm rbac.Permission,
 	method, path, tenantID, baseHash, body string) (*httptest.ResponseRecorder, time.Duration) {
 	t.Helper()
-	req := newRequestWithChiParam(method, path, "id", tenantID, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, path, "id", tenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	if baseHash != "" {

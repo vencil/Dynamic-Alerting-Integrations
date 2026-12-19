@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/vencil/tenant-api/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -27,6 +26,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/platform"
@@ -94,7 +95,7 @@ func newPRFixture(t *testing.T, r *hookRepo) *prFixture {
 
 func (f *prFixture) put(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(body))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "alice@example.com")
 	req.Header.Set("X-Forwarded-Groups", "admins")
 	rec := httptest.NewRecorder()
@@ -271,8 +272,9 @@ func TestPRMode_CancelledRequestIs503(t *testing.T) {
 				bytes.NewBufferString(`{"operations":[{"tenant_id":"db-a","patch":{"_silent_mode":"critical"}}]}`))
 			req.Header.Set("Content-Type", "application/json")
 		} else {
-			req = newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+			req = testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 				bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"critical\"\n"))
+
 		}
 		req.Header.Set("X-Forwarded-Email", "alice@example.com")
 		req.Header.Set("X-Forwarded-Groups", "admins")

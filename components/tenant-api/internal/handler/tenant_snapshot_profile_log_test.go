@@ -19,19 +19,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
 func TestSnapshotReloadWritesNoProfileLog(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{
-		// Both WARN classes of the profile expansion: tx elects an unknown
-		// profile; ty elects one that fills a declared-without-value key.
+	configDir := testutil.ConfigDir(t, map[string]string{
+
 		"_defaults.yaml": "defaults:\n  m1_x: 1\noptional_overrides: [m2_y]\n",
 		"_profiles.yaml": "profiles:\n  real-profile:\n    m1_x: 5\n    m2_y: \"2\"\n",
 		"tx.yaml":        "tenants:\n  tx:\n    _profile: no-such-profile\n",
 		"ty.yaml":        "tenants:\n  ty:\n    _profile: real-profile\n",
 	})
-	d := &Deps{ConfigDir: configDir, RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
+
+	d := &Deps{ConfigDir: configDir, Writer: newTestWriter(configDir), RBAC: unrestrictedRBAC(t), SearchCache: NewTenantSnapshotCache()}
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })

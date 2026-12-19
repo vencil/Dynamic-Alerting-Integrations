@@ -19,6 +19,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
+	"github.com/vencil/tenant-api/internal/testutil"
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
 
@@ -157,9 +158,9 @@ func jsonType(t *testing.T, v any) errcode.ExtraType {
 // from the golden itself; this reads it before.
 func TestErrorGoldenCorpus_ExtraDeclared(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{goldenTenant + ".yaml": goldenTenantFile})
+	dir := testutil.ConfigDir(t, map[string]string{goldenTenant + ".yaml": goldenTenantFile})
 	mgr := newRBACManager(t, goldenRBACYAML)
-	d := &Deps{ConfigDir: dir, RBAC: mgr}
+	d := &Deps{ConfigDir: dir, Writer: newTestWriter(dir), RBAC: mgr}
 	callers := []*http.Request{goldenCaller(t, mgr, "team"), goldenCaller(t, mgr, "platform")}
 	ctxs := []errCtx{
 		{},

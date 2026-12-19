@@ -30,6 +30,7 @@ import (
 	"github.com/vencil/tenant-api/internal/platform"
 	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/tenant-api/internal/statestore"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/tenant-api/internal/views"
 )
 
@@ -38,8 +39,8 @@ import (
 // left checked out. The return to base succeeds (no index.lock).
 func strandedRepoWith(t *testing.T, mainFiles, branchFiles map[string]string) string {
 	t.Helper()
-	dir := setupConfigDir(t, mainFiles)
-	initGitRepo(t, dir)
+	dir := testutil.ConfigDir(t, mainFiles)
+	testutil.InitGitRepo(t, dir)
 	runGit(t, dir, "branch", "-M", "main")
 	runGit(t, dir, "checkout", "-b", strandedBranch)
 	for name, content := range branchFiles {
@@ -108,8 +109,9 @@ func TestCustomAlerts_StrandedOnPRBranch_503ThenRetry(t *testing.T) {
 	// the write reaches commitFileChange.
 	put := func(hash string) *httptest.ResponseRecorder {
 		body := `{"custom_alerts":[{"recipe":"threshold","name":"q","metric":"m","threshold":"1","window":"5m"}]}`
-		req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a",
+		req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a",
 			bytes.NewBufferString(body))
+
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set(BaseHashHeader, hash)
 		return servePopulatingRBAC(t, PutTenantCustomAlerts(deps).ServeHTTP, req, "alice@example.com", []string{"dba"})
@@ -139,8 +141,9 @@ func TestStateWrites_IgnoreTheGitTree(t *testing.T) {
 			key: statestore.KeyViews, seed: testViewsYAML,
 			do: func(t *testing.T, dir string, st statestore.Store) *httptest.ResponseRecorder {
 				h := PutView(&Deps{State: st, Views: views.NewManager(st), Writer: gitopstest.NewWriter(dir, dir)})
-				req := newRequestWithChiParam("PUT", "/api/v1/views/my-view", "id", "my-view",
+				req := testutil.ChiRequest("PUT", "/api/v1/views/my-view", "id", "my-view",
 					bytes.NewBufferString(`{"label":"My View","filters":{"tier":"tier-2"}}`))
+
 				req.Header.Set("Content-Type", "application/json")
 				setRequestIdentity(req, "op@example.com")
 				return executeWithRBAC(t, h.ServeHTTP, req)
@@ -150,7 +153,7 @@ func TestStateWrites_IgnoreTheGitTree(t *testing.T) {
 			key: statestore.KeyViews, seed: testViewsYAML,
 			do: func(t *testing.T, dir string, st statestore.Store) *httptest.ResponseRecorder {
 				h := DeleteView(&Deps{State: st, Views: views.NewManager(st), Writer: gitopstest.NewWriter(dir, dir)})
-				req := newRequestWithChiParam("DELETE", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
+				req := testutil.ChiRequest("DELETE", "/api/v1/views/prod-finance", "id", "prod-finance", nil)
 				setRequestIdentity(req, "op@example.com")
 				return executeWithRBAC(t, h, req)
 			},
@@ -159,7 +162,7 @@ func TestStateWrites_IgnoreTheGitTree(t *testing.T) {
 			key: statestore.KeyGroups, seed: testGroupsYAML,
 			do: func(t *testing.T, dir string, st statestore.Store) *httptest.ResponseRecorder {
 				h := DeleteGroup(&Deps{State: st, Groups: groups.NewManager(st), Writer: gitopstest.NewWriter(dir, dir), RBAC: permissiveRBACManager(t)})
-				req := newRequestWithChiParam("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
+				req := testutil.ChiRequest("DELETE", "/api/v1/groups/staging-all", "id", "staging-all", nil)
 				setRequestIdentity(req, "op@example.com")
 				return executeWithRBAC(t, h.ServeHTTP, req)
 			},
@@ -240,8 +243,9 @@ func TestPutTenantDirect_StrandedOnPRBranch_BranchReadsDoNotAnswer(t *testing.T)
 				PutTenant(&Deps{Writer: gitopstest.NewWriter(dir, dir), WriteMode: WriteModeDirect}).ServeHTTP,
 				permissiveRBACManager(t), rbac.PermWrite, PathID)
 			do := func() *httptest.ResponseRecorder {
-				req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a",
+				req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a",
 					bytes.NewBufferString("tenants:\n  db-a:\n    _silent_mode: \"disable\"\n"))
+
 				if tc.baseHash != "" {
 					req.Header.Set(BaseHashHeader, tc.baseHash)
 				}

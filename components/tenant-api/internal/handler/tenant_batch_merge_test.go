@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"gopkg.in/yaml.v3"
 )
 
@@ -150,13 +151,13 @@ func TestMergePatchYAML_ValueStaysQuotedString(t *testing.T) {
 // (RBAC is enforced one layer up, in executeBatchOps / runBatchPR, and
 // is orthogonal to the merge behavior under test here).
 func TestApplyPatch_PreservesExistingKeys(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{
-		// conf.d always ships _defaults.yaml; the whole merged doc is validated,
-		// so the tenant's pre-existing metric keys must resolve against it.
+	configDir := testutil.ConfigDir(t, map[string]string{
+
 		"_defaults.yaml": "defaults:\n  mysql_connections: 80\n  mysql_threads_running: 90\n",
 		"db-a.yaml":      existingTenantYAML,
 	})
-	initGitRepo(t, configDir)
+
+	testutil.InitGitRepo(t, configDir)
 
 	gw := newTestWriter(configDir)
 	op := BatchOperation{TenantID: "db-a", Patch: map[string]string{"_silent_mode": "warning"}}

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // Regression tests for the post-state half of the #1597 write gate.
@@ -40,9 +41,9 @@ const (
 // check is the pre-state check wearing a different name.
 func TestProposedScopeMetaReadsTheBody(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": tenantInProd})
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": tenantInProd})
 
-	if onDisk, _ := WriteScopeMeta(&Deps{ConfigDir: dir})("db-a"); onDisk != "production" {
+	if onDisk, _ := WriteScopeMeta(newTestDeps(dir))("db-a"); onDisk != "production" {
 		t.Fatalf("precondition: on-disk environment = %q, want production", onDisk)
 	}
 	proposed, _ := proposedScopeMeta(dir, tenantInDev)("db-a")
@@ -56,12 +57,12 @@ func TestProposedScopeMetaReadsTheBody(t *testing.T) {
 // asserted in one place so a future edit cannot quietly drop the second.
 func TestWriteThatRelabelsTenantOutOfScopeIsRefused(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, map[string]string{"db-a.yaml": tenantInProd})
+	dir := testutil.ConfigDir(t, map[string]string{"db-a.yaml": tenantInProd})
 	p := proposedTestPrincipal()
 
 	m := rbac.NewCandidate(proposedTestCfg())
 
-	if !OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, WriteScopeMeta(&Deps{ConfigDir: dir})) {
+	if !OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, WriteScopeMeta(newTestDeps(dir))) {
 		t.Fatal("pre-state gate must allow: the tenant is production today and the caller is production-scoped")
 	}
 	if OrgAllowed(m, nil, p, "db-a", rbac.PermWrite, proposedScopeMeta(dir, tenantInDev)) {

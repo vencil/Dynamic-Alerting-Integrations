@@ -17,6 +17,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 	"github.com/vencil/threshold-exporter/pkg/tenantid"
 )
 
@@ -56,7 +57,7 @@ func TestPutTenant_InvalidTenantID(t *testing.T) {
 			rb := adminRBAC(t)
 			d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: rb, WriteMode: WriteModeDirect}
 			body := "tenants:\n  \"" + id + "\":\n    cpu_usage_percent: '85'\n"
-			req := newRequestWithChiParam("PUT", "/api/v1/tenants/x", "id", id, bytes.NewBufferString(body))
+			req := testutil.ChiRequest("PUT", "/api/v1/tenants/x", "id", id, bytes.NewBufferString(body))
 			req.Header.Set("X-Forwarded-Email", "alice@example.com")
 			req.Header.Set("X-Forwarded-Groups", "admins")
 			w := httptest.NewRecorder()
@@ -75,9 +76,10 @@ func TestPutTenant_InvalidTenantID(t *testing.T) {
 func TestBatchTenants_RefusesUnroutableTenantID(t *testing.T) {
 	configDir := seedGitTree(t, routingPolicyTree())
 	d := &Deps{Writer: newTestWriter(configDir), ConfigDir: configDir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect}
-	resp := runBatch(t, configDir, d, `[{"tenant_id":"bad tenant","patch":{"cpu_usage_percent":"90"}},
+	resp := runTenantBatch(t, configDir, d, `[{"tenant_id":"bad tenant","patch":{"cpu_usage_percent":"90"}},
 		{"tenant_id":"Team_A","patch":{"cpu_usage_percent":"90"}},
 		{"tenant_id":"t-ok","patch":{"cpu_usage_percent":"90"}}]`)
+
 	// #2900: the refused ids reject the batch; t-ok is not applied either.
 	if got := statuses(resp.Results); got != "error,error,not_applied" {
 		t.Fatalf("statuses = %s, want error,error,not_applied: %+v", got, resp.Results)

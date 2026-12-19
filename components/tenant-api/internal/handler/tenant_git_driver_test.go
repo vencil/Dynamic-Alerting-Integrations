@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/vencil/tenant-api/internal/errcode"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 func TestGitDriverConfig_WriteAndPreviewAnswers(t *testing.T) {
@@ -33,7 +34,7 @@ func TestGitDriverConfig_WriteAndPreviewAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 	const body = "tenants:\n  t-a:\n    mysql_connections: \"60\"\n"
 
 	noKey := func(what string, w *httptest.ResponseRecorder) {
@@ -44,7 +45,7 @@ func TestGitDriverConfig_WriteAndPreviewAnswers(t *testing.T) {
 	}
 	for name, w := range map[string]*httptest.ResponseRecorder{
 		"PUT":   wmPut(d, body, ""),
-		"/diff": wmServe(d, DiffTenant(d).ServeHTTP, newRequestWithChiParam("POST", "/api/v1/tenants/t-a/diff", "id", "t-a", bytes.NewBufferString(body))),
+		"/diff": wmServe(d, DiffTenant(d).ServeHTTP, testutil.ChiRequest("POST", "/api/v1/tenants/t-a/diff", "id", "t-a", bytes.NewBufferString(body))),
 	} {
 		if w.Code != http.StatusInternalServerError {
 			t.Errorf("%s status = %d, want 500; body: %s", name, w.Code, w.Body.String())
@@ -63,7 +64,7 @@ func TestGitDriverConfig_WriteAndPreviewAnswers(t *testing.T) {
 		noKey(name, w)
 	}
 
-	vw := wmServe(d, ValidateTenant(d).ServeHTTP, newRequestWithChiParam("POST", "/api/v1/tenants/t-a/validate", "id", "t-a", bytes.NewBufferString(body)))
+	vw := wmServe(d, ValidateTenant(d).ServeHTTP, testutil.ChiRequest("POST", "/api/v1/tenants/t-a/validate", "id", "t-a", bytes.NewBufferString(body)))
 	var vr ValidateResponse
 	if err := json.Unmarshal(vw.Body.Bytes(), &vr); err != nil {
 		t.Fatalf("/validate: %v; body: %s", err, vw.Body.String())
@@ -109,7 +110,7 @@ func TestGitConfigUnreadable_WriteAnswers(t *testing.T) {
 	if out, err := exec.Command("git", "-C", dir, "config", "include.path", bad).CombinedOutput(); err != nil {
 		t.Fatalf("git config: %v\n%s", err, out)
 	}
-	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, WriteResults: &WriteResults{}}
+	d := &Deps{Writer: newTestWriter(dir), ConfigDir: dir, RBAC: adminRBAC(t), WriteMode: WriteModeDirect, hooks: depsHooks{writeResults: &WriteResults{}}}
 	const body = "tenants:\n  t-a:\n    mysql_connections: \"60\"\n"
 
 	pw := wmPut(d, body, "")

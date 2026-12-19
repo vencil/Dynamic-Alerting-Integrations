@@ -6,11 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/federation/history"
 	"github.com/vencil/tenant-api/internal/handler"
-	"github.com/vencil/tenant-api/internal/rbac"
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
@@ -79,8 +77,8 @@ func ListFederationTokenHistory(d *handler.Deps) http.HandlerFunc {
 		// The same bar as the live listing (ListFederationTokens): admin on
 		// the tenant, org-scope-aware (ADR-027 §7). The history names who
 		// issued and who revoked each token.
-		if !handler.OrgAllowed(d.RBAC, d.TenantOrg, rbac.RequestPrincipal(r), tenantID, rbac.PermAdmin, handler.WriteScopeMeta(d)) {
-			handler.WriteJSONErrorWithCode(w, r, http.StatusForbidden, errcode.Forbidden,
+		if !handler.TenantAdmin(d, r, tenantID) {
+			handler.WriteKind(w, r, errkind.Forbidden,
 				"admin permission required on tenant "+tenantID)
 			return
 		}

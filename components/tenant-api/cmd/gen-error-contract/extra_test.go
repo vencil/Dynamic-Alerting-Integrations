@@ -58,7 +58,7 @@ func TestScanExtra_ReadsEveryShape(t *testing.T) {
 	for _, want := range []string{
 		"PENDING_PR_EXISTS pr_number internal/handler/tenant_put.go",
 		"TASK_NOT_FOUND hint internal/handler/task.go",
-		"TENANT_CONFIG_NOT_LOADABLE parse_tree_kind internal/handler/tenant_list.go",
+		"TENANT_CONFIG_NOT_LOADABLE parse_tree_kind internal/handler/partial_write.go",
 		"INVALID_BODY admission internal/handler/federation/policy.go",
 		"precondition_failed current_source_hash internal/handler/tenant_custom_alerts.go",
 		"generator_findings unrelated_findings_withheld internal/handler/error_render.go",

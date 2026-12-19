@@ -13,6 +13,8 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // exporterParityTree is the issue's tree: one tenant per `_metadata` form.
@@ -36,7 +38,7 @@ var exporterParityWant = map[string]listedMetadata{
 
 func TestListTenants_MetadataReadLikeExporter(t *testing.T) {
 	t.Parallel()
-	code, rows := listTenantRows(t, setupConfigDir(t, exporterParityTree()))
+	code, rows := listTenantRows(t, testutil.ConfigDir(t, exporterParityTree()))
 	if code != http.StatusOK {
 		t.Fatalf("LIST status = %d, want 200", code)
 	}
@@ -57,7 +59,7 @@ func TestListTenants_MetadataReadLikeExporter(t *testing.T) {
 
 func TestSearchTenants_MetadataReadLikeExporter(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, exporterParityTree())
+	dir := testutil.ConfigDir(t, exporterParityTree())
 	mgr := unrestrictedRBAC(t)
 	search := func(query string) map[string]TenantSummary {
 		t.Helper()
@@ -107,7 +109,8 @@ func TestSearchTenants_MetadataReadLikeExporter(t *testing.T) {
 func TestPerTenantMetadataReaders_ReadLikeExporter(t *testing.T) {
 	t.Parallel()
 	files := exporterParityTree()
-	onDisk := WriteScopeMeta(&Deps{ConfigDir: setupConfigDir(t, files)})
+	confDir := testutil.ConfigDir(t, files)
+	onDisk := WriteScopeMeta(&Deps{ConfigDir: confDir, Writer: newTestWriter(confDir)})
 	for id, want := range exporterParityWant {
 		if env, domain := onDisk(id); env != want.Environment || domain != want.Domain {
 			t.Errorf("on-disk read for %s = (%q, %q), want (%q, %q)", id, env, domain, want.Environment, want.Domain)
@@ -118,9 +121,9 @@ func TestPerTenantMetadataReaders_ReadLikeExporter(t *testing.T) {
 	for id := range exporterParityWant {
 		other[id+".yaml"] = "tenants:\n  " + id + ":\n    _metadata:\n      environment: on-disk\n      domain: on-disk\n"
 	}
-	dir := setupConfigDir(t, other)
+	dir := testutil.ConfigDir(t, other)
 	for id, want := range exporterParityWant {
-		if env, domain := WriteScopeMeta(&Deps{ConfigDir: dir})(id); env != "on-disk" || domain != "on-disk" {
+		if env, domain := WriteScopeMeta(newTestDeps(dir))(id); env != "on-disk" || domain != "on-disk" {
 			t.Fatalf("fixture: on-disk read for %s = (%q, %q), want (on-disk, on-disk)", id, env, domain)
 		}
 		if env, domain := proposedScopeMeta(dir, files[id+".yaml"])(id); env != want.Environment || domain != want.Domain {

@@ -54,14 +54,14 @@ func assertHandlerDeprecationNotices(t *testing.T, notices []string) {
 // direct-write proof: deprecated body → committed to disk → 200 with the
 // migration signal in `warnings`.
 func TestPutTenant_DeprecatedKey_DirectMode200CarriesWarnings(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{"_defaults.yaml": deprecationDefaultsYAML})
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, map[string]string{"_defaults.yaml": deprecationDefaultsYAML})
+	testutil.InitGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
 
 	h := PutTenant(&Deps{Writer: gw, ConfigDir: configDir, RBAC: rbacMgr, WriteMode: WriteModeDirect})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	writeTestIdentity(req)
 	w := httptest.NewRecorder()
 	wrapWithRBACMiddleware(h.ServeHTTP, rbacMgr, rbac.PermWrite, PathID).ServeHTTP(w, req)
@@ -105,7 +105,7 @@ func TestPutTenant_DeprecatedKey_PRMode200CarriesWarnings(t *testing.T) {
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
 	h := PutTenant(&Deps{Writer: writer, WriteMode: WriteModePRGitHub, PRClient: mockClient, PRTracker: &mockPlatformTracker{}, RBAC: rbacMgr})
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n")
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a", "id", "db-a", body)
 	// Routed through the RBAC middleware so the feature-branch git commit gets
 	// a non-empty author identity (same discipline as the direct-mode test).
 	writeTestIdentity(req)
@@ -128,8 +128,8 @@ func TestPutTenant_DeprecatedKey_PRMode200CarriesWarnings(t *testing.T) {
 // TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings covers the direct batch
 // path: the succeeding op's BatchResult carries its own warnings list.
 func TestBatchTenants_DeprecatedKeyPatch_PerOpWarnings(t *testing.T) {
-	configDir := setupConfigDir(t, map[string]string{"_defaults.yaml": deprecationDefaultsYAML})
-	initGitRepo(t, configDir)
+	configDir := testutil.ConfigDir(t, map[string]string{"_defaults.yaml": deprecationDefaultsYAML})
+	testutil.InitGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
 
@@ -232,12 +232,12 @@ func TestBatchTenants_PRModeAllNoOp_200CarriesWarnings(t *testing.T) {
 // deprecated key, the two channels must not bleed into each other.
 func TestValidateTenant_DeprecatedKey_ChannelSplit(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{"_defaults.yaml": deprecationDefaultsYAML})
-	h := ValidateTenant(&Deps{ConfigDir: configDir})
+	configDir := testutil.ConfigDir(t, map[string]string{"_defaults.yaml": deprecationDefaultsYAML})
+	h := ValidateTenant(newTestDeps(configDir))
 
 	// Case 1: deprecated key only → valid, no warnings, notices present.
 	body := bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n")
-	req := newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
+	req := testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
@@ -260,7 +260,7 @@ func TestValidateTenant_DeprecatedKey_ChannelSplit(t *testing.T) {
 	// unknown key is the shared key verdict's since ADR-038 §11, which this
 	// endpoint does not ask.)
 	body = bytes.NewBufferString("tenants:\n  db-a:\n    mysql_cpu: \"70\"\n    _profile: not_a_real_profile\n")
-	req = newRequestWithChiParam("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
+	req = testutil.ChiRequest("POST", "/api/v1/tenants/db-a/validate", "id", "db-a", body)
 	w = httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -284,13 +284,13 @@ func TestValidateTenant_DeprecatedKey_ChannelSplit(t *testing.T) {
 // EMPTY validation_warnings (Errors-only, as before #1231's 1a interim merge).
 func TestGetTenant_DeprecatedKey_NoticesField(t *testing.T) {
 	t.Parallel()
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": deprecationDefaultsYAML,
 		"db-a.yaml":      "tenants:\n  db-a:\n    mysql_cpu: \"70\"\n",
 	})
 
-	h := GetTenant(&Deps{ConfigDir: configDir})
-	req := newRequestWithChiParam("GET", "/api/v1/tenants/db-a", "id", "db-a", nil)
+	h := GetTenant(newTestDeps(configDir))
+	req := testutil.ChiRequest("GET", "/api/v1/tenants/db-a", "id", "db-a", nil)
 	w := httptest.NewRecorder()
 	h(w, req)
 
@@ -313,11 +313,12 @@ func TestGetTenant_DeprecatedKey_NoticesField(t *testing.T) {
 // surfaces the migration signal in the response `warnings`.
 func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 	tenantYAML := "tenants:\n  db-a:\n    mysql_cpu: \"70\"\n"
-	configDir := setupConfigDir(t, map[string]string{
+	configDir := testutil.ConfigDir(t, map[string]string{
 		"_defaults.yaml": deprecationDefaultsYAML,
 		"db-a.yaml":      tenantYAML,
 	})
-	initGitRepo(t, configDir)
+
+	testutil.InitGitRepo(t, configDir)
 	gw := newTestWriter(configDir)
 	rbacMgr := newRBACManager(t, writeTestRBACYAML)
 
@@ -329,7 +330,7 @@ func TestPutCustomAlerts_DeprecatedKeyFile_200CarriesWarnings(t *testing.T) {
 		}},
 	}
 	raw, _ := json.Marshal(payload)
-	req := newRequestWithChiParam("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBuffer(raw))
+	req := testutil.ChiRequest("PUT", "/api/v1/tenants/db-a/custom-alerts", "id", "db-a", bytes.NewBuffer(raw))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(BaseHashHeader, cfg.ComputeSourceHash([]byte(tenantYAML)))
 	writeTestIdentity(req)

@@ -24,6 +24,7 @@ import (
 	"github.com/vencil/tenant-api/internal/gitops"
 	"github.com/vencil/tenant-api/internal/gitops/gitopstest"
 	"github.com/vencil/tenant-api/internal/rbac"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 const maskTenantID = "mask-probe"
@@ -78,7 +79,7 @@ func newMaskFixture(t *testing.T, tenantYAML string) *maskFixture {
 	if err := os.WriteFile(filepath.Join(dir, maskTenantID+".yaml"), []byte(tenantYAML), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	initGitRepo(t, dir)
+	testutil.InitGitRepo(t, dir)
 	mgr := newRBACManager(t, maskRBAC)
 	return &maskFixture{dir: dir, mgr: mgr, d: &Deps{
 		Writer:    gitopstest.NewWriter(dir, dir),
@@ -90,7 +91,7 @@ func newMaskFixture(t *testing.T, tenantYAML string) *maskFixture {
 
 func (f *maskFixture) call(t *testing.T, h http.HandlerFunc, perm rbac.Permission, method, path, groups, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := newRequestWithChiParam(method, path, "id", maskTenantID, bytes.NewBufferString(body))
+	req := testutil.ChiRequest(method, path, "id", maskTenantID, bytes.NewBufferString(body))
 	req.Header.Set("X-Forwarded-Email", "op@example.com")
 	req.Header.Set("X-Forwarded-Groups", groups)
 	w := httptest.NewRecorder()

@@ -17,6 +17,7 @@ import (
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/errkind"
 	"github.com/vencil/tenant-api/internal/gitops"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // errkindConstants parses internal/errkind for every constant of type Kind:
@@ -112,7 +113,7 @@ func TestKindTable_CoversEveryKindOnce(t *testing.T) {
 	// (a batch op's permission gate), picks them.
 	for _, k := range []errkind.Kind{errkind.BadRequest, errkind.Internal, errkind.ForgeCreateFailed, errkind.Forbidden,
 		errkind.FederationNotConfigured, errkind.PreviewNotConfigured, errkind.RouteNotFound, errkind.MethodNotAllowed, errkind.CrossOriginRefused,
-		errkind.RequestTimeout} {
+		errkind.RequestTimeout, errkind.TenantFileDecode, errkind.GroupIDUnavailable, errkind.GroupLastMember} {
 		if ruled[k] {
 			t.Errorf("fallback kind %q has a kindRules row", k)
 		}
@@ -253,7 +254,7 @@ func TestNotRegularFile_BatchAnswerNamesNoTenant(t *testing.T) {
 		"writePRBatchError": func(w http.ResponseWriter, r *http.Request) { writePRBatchError(w, r, &Deps{}, err) },
 	} {
 		w := httptest.NewRecorder()
-		write(w, newRequestWithChiParam("POST", "/api/v1/groups/team-payments/batch", "id", "team-payments", nil))
+		write(w, testutil.ChiRequest("POST", "/api/v1/groups/team-payments/batch", "id", "team-payments", nil))
 		if w.Code != http.StatusConflict {
 			t.Fatalf("%s: status %d, want 409; body %s", name, w.Code, w.Body.String())
 		}

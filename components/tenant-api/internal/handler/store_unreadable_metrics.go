@@ -1,20 +1,11 @@
 package handler
 
-// tenant-api's own copy of conf.d (#2939 D3c). An entry the server cannot
-// read and git cannot hold — a FIFO, socket or device named like a config
-// file, a failed read, a sub-directory that cannot be listed, a failed stat
-// that is not an unresolvable link — refuses every write with 500
-// TENANT_STORE_FAULT (gitops.ErrTenantStoreFault). Nothing a client sends
-// can clear it, so it is exposed here for the operator:
-//
-//   - tenant_api_store_unreadable_entries{reason} — the store faults of
-//     conf.d by the walker's reason (special_file, read_error, walk_error,
-//     stat_error), walked at scrape time — classification only, with a
-//     minimum interval (gitops.Writer.StoreUnreadable). Alert
-//     TenantApiStoreUnreadable on > 0.
-//   - tenant_api_store_scan_last_success_timestamp_seconds — when that walk
-//     last succeeded. Alert TenantApiStoreScanStale when it is old or absent
-//     while tenant-api is up.
+// tenant-api's own copy of conf.d (#2939 D3c): a store fault refuses every
+// write with 500 TENANT_STORE_FAULT (gitops.ErrTenantStoreFault) and nothing
+// a client sends can clear it, so it is exposed for the operator. The walk
+// is gitops.Writer.StoreUnreadable (classification only, with a minimum
+// interval); the label values are the walker's reasons. Alerts:
+// TenantApiStoreUnreadable, TenantApiStoreScanStale.
 //
 // ⛔ UNKNOWN IS NOT ZERO. Until a walk has succeeded neither family is
 // exported (Prometheus convention: no sample when the value is not known),
@@ -64,12 +55,10 @@ func writeStoreUnreadableMetricsFrom(w io.Writer, src storeUnreadableSource) {
 	if !scan.OK {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_store_unreadable_entries Entries of tenant-api's own conf.d copy the server cannot read and git cannot hold (a FIFO/socket/device named like a config file, a failed read, an unlistable directory, a failed stat that is not an unresolvable link), by reason, from the last successful scrape-time walk (with a minimum interval; absent until one succeeds). While > 0 every write answers 500 TENANT_STORE_FAULT. Alert on > 0.\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_store_unreadable_entries gauge\n")
+	famStoreUnreadableEntries.writeHeader(w)
 	for _, reason := range storeUnreadableReasons {
 		_, _ = fmt.Fprintf(w, "tenant_api_store_unreadable_entries{reason=%q} %d\n", reason, scan.Counts[reason])
 	}
-	_, _ = fmt.Fprintf(w, "# HELP tenant_api_store_scan_last_success_timestamp_seconds Unix time of the last successful walk behind tenant_api_store_unreadable_entries (absent until one succeeds; a failed walk does not move it). Alert when old or absent while tenant-api is up.\n")
-	_, _ = fmt.Fprintf(w, "# TYPE tenant_api_store_scan_last_success_timestamp_seconds gauge\n")
+	famStoreScanLastSuccessTimestampSeconds.writeHeader(w)
 	_, _ = fmt.Fprintf(w, "tenant_api_store_scan_last_success_timestamp_seconds %d\n", scan.LastSuccess.Unix())
 }

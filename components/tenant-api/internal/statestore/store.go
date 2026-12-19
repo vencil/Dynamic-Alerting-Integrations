@@ -19,6 +19,7 @@ package statestore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -173,4 +174,27 @@ func ReadFunc(s Store, key string) func() ([]byte, bool, error) {
 		defer cancel()
 		return s.Get(ctx, key)
 	}
+}
+
+// ValidateEntryID checks the id of one entry of a keyed record (a group in
+// _groups.yaml, a saved view in _views.yaml): 1–128 characters of a-z, 0-9,
+// '-' and '_'. noun names the entry kind in the error ("group ID must not be
+// empty").
+func ValidateEntryID(noun, id string) error {
+	if id == "" {
+		return fmt.Errorf("%s ID must not be empty", noun)
+	}
+	if len(id) > 128 {
+		return fmt.Errorf("%s ID must not exceed 128 characters", noun)
+	}
+	for _, c := range id {
+		if !isEntryIDChar(c) {
+			return fmt.Errorf("%s ID contains invalid character: %c (allowed: a-z, 0-9, -, _)", noun, c)
+		}
+	}
+	return nil
+}
+
+func isEntryIDChar(c rune) bool {
+	return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'
 }

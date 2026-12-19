@@ -19,6 +19,7 @@ import (
 
 	"github.com/vencil/tenant-api/internal/errcode"
 	"github.com/vencil/tenant-api/internal/platform"
+	"github.com/vencil/tenant-api/internal/testutil"
 )
 
 // postStateRBAC: an environment-restricted "*" admin. These tests pin the
@@ -63,7 +64,7 @@ func postStateBatchOn(t *testing.T, tree map[string]string, mode WriteMode, ops 
 	t.Helper()
 	dir := seedGitTree(t, tree)
 	mgr := newRBACManager(t, postStateRBAC)
-	if env, _ := WriteScopeMeta(&Deps{ConfigDir: dir})("db-a"); env != "production" {
+	if env, _ := WriteScopeMeta(newTestDeps(dir))("db-a"); env != "production" {
 		t.Fatalf("precondition: db-a environment on disk = %q, want production", env)
 	}
 	prCalls := 0
@@ -160,14 +161,24 @@ func TestBatchInScopeMetadataEditsWritableUnderEnforce(t *testing.T) {
 // read over the root platform layer: a key the op does not touch is kept.
 func TestPostStateScopeMetaKeepsUntouchedKeys(t *testing.T) {
 	t.Parallel()
-	dir := setupConfigDir(t, postStateTree())
+	dir := testutil.ConfigDir(t, postStateTree())
 	if err := os.WriteFile(filepath.Join(dir, "db-a.yaml"),
 		[]byte("tenants:\n  db-a:\n    _profile: devprof\n    _metadata:\n      environment: production\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	reads := newBatchReads(dir, newTestWriter(dir))
 	op := BatchOperation{TenantID: "db-a", Patch: map[string]string{"_profile": "prodalt"}}
-	if env, domain := postStateScopeMeta(dir, nil, op)("db-a"); env != "production" || domain != "" {
+	if env, domain := reads.stackedMeta("db-a", []BatchOperation{op})("db-a"); env != "production" || domain != "" {
 		t.Errorf("post-state = (%q, %q), want (production, \"\"): the tenant's own _metadata wins over the profile", env, domain)
+	}
+	// The block is read once per request; an op laid over it is not left in
+	// it for the next read.
+	unset := BatchOperation{TenantID: "db-a", Unset: []string{"_metadata"}}
+	if env, _ := reads.stackedMeta("db-a", []BatchOperation{unset})("db-a"); env == "production" {
+		t.Errorf("with _metadata unset the tenant still reads production: unset did not reach the block")
+	}
+	if env, _ := reads.stackedMeta("db-a", nil)("db-a"); env != "production" {
+		t.Errorf("block on disk = %q, want production: an earlier read's ops were left in the cached block", env)
 	}
 }
 
@@ -187,7 +198,7 @@ func TestBatchPRModeScopeJudgedOnFreshBase(t *testing.T) {
 	{
 		f := newStaleFixture(t, local, origin)
 		f.deps.RBAC = newRBACManager(t, postStateRBAC)
-		if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir})("db-a"); env != "production" {
+		if env, _ := WriteScopeMeta(&Deps{ConfigDir: f.dir, Writer: newTestWriter(f.dir)})("db-a"); env != "production" {
 			t.Fatalf("precondition: db-a on the local tree = %q, want production", env)
 		}
 		before := gitRev(t, f.bare, "main")
