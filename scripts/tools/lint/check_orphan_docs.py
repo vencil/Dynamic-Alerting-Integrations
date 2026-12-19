@@ -4,7 +4,12 @@
 掃描 docs/、components/、rule-packs/ 下 git 追蹤的 .md 文件（加上根目錄入口文件），
 確認每個文件至少被一個其他文件以連結引用。指向本 repo GitHub blob/tree 網址的連結
 視為 repo 內連結；指向目錄的連結視為指向該目錄的 README.md。
-自動排除工具消費的文件（tags.md、includes/*.md 等）與 .docorphan-ignore 所列。
+
+不看的檔是規則，寫在碼內（`_is_out_of_scope`，各附理由）：入口文件、工具消費的
+類別（tags.md、includes/）、已歸檔文件、vendored 上游原始碼，以及指向另一個被掃描
+文件的 symlink（站上的副本，內容就是目標本身）。其餘「這個檔沒人連是合法的」寫進
+repo 根目錄的 lint-exemptions.toml：lint 名稱 `orphan-docs`、整檔條目（不帶
+`match`，發現就是那個檔）；已有人連過去的條目算過期（rc 1）。豁免檔讀不了是 rc 2。
 
 用法:
   python3 scripts/tools/lint/check_orphan_docs.py              # 顯示報告
@@ -17,7 +22,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Dict, Set
+from typing import Dict, Optional, Set
 
 # Pull `try_utf8_stdout` from the shared compat lib at scripts/tools/.
 # Migrated in #489 Phase B (was missing encoding setup → would crash on
@@ -28,6 +33,8 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import (  # noqa: E402  (#5021)
+    REPO_ROOT, ExemptionFileError, LintExemptions, stale_message)
 
 
 # A link to this repo's own tree on GitHub is a link to the file: docs/ pages
@@ -38,55 +45,85 @@ _REPO_URL_RE = re.compile(
     r"^https://github\.com/vencil/Dynamic-Alerting-Integrations/(?:blob|tree)/main/(.+)$")
 
 
+SCAN_DIRS = ("docs", "components", "rule-packs")
+ROOT_MDS = ("README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md")
+
+# 入口點：讀者從這裡進來，不需要被其他文件引用。
+ENTRY_POINTS = frozenset({
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "CLAUDE.md",
+    "docs/index.md",            # 文件站首頁
+})
+
+# 範圍規則（#5021 裁決 3：指名檔案的範圍排除歸為規則、留在碼內）。每一項說的是
+# 「這類檔不是給人連的」，不是「這個檔恰好沒人連」——後者寫進 lint-exemptions.toml。
+OUT_OF_SCOPE_FILES = frozenset({
+    "docs/tags.md",             # MkDocs Material tags 外掛產生標籤索引頁
+})
+OUT_OF_SCOPE_PREFIXES = (
+    "docs/includes/",           # pymdownx.snippets 以 --8<-- 嵌入他頁，不單獨被連
+    "docs/internal/archive/",   # 已歸檔：刻意不再從現行文件連過去
+    # vendored 上游原始碼：README 是上游的，不是本 repo 的文件
+    "components/threshold-exporter/app/third_party/yaml.v3/",
+)
+
+
+def _is_out_of_scope(rel: str, repo_root: Path,
+                     scanned: Optional[Set[str]] = None) -> bool:
+    """True when the orphan rule does not apply to *rel* (see the constants).
+
+    A symlink to another scanned .md (docs/README-root.md -> ../README.md,
+    docs/CHANGELOG.md -> ../CHANGELOG.md) is the site's copy of that page:
+    the content is the target's, judged under the target's own name. With
+    *scanned* (the files this run collected) the target must be one of
+    them: a symlink to an untracked file would otherwise judge neither."""
+    if rel in ENTRY_POINTS or rel in OUT_OF_SCOPE_FILES:
+        return True
+    if rel.startswith(OUT_OF_SCOPE_PREFIXES):
+        return True
+    path = repo_root / rel
+    if path.is_symlink():
+        try:
+            target = path.resolve().relative_to(repo_root).as_posix()
+        except (OSError, ValueError):
+            return False  # dangling or leaves the repo: judge it like a file
+        return target in scanned if scanned is not None else _is_scanned(target)
+    return False
+
+
+def _is_scanned(rel: str) -> bool:
+    """A path the scan selects: an .md under SCAN_DIRS or a root entry doc
+    (the pathspec `_collect_md_files` hands to `git ls-files`)."""
+    if rel in ROOT_MDS:
+        return True
+    return rel.endswith(".md") and rel.split("/", 1)[0] in SCAN_DIRS
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """A lint-exemptions.toml path this lint can report as an orphan."""
+    return _is_scanned(rel) and not _is_out_of_scope(rel, REPO_ROOT)
+
+
 class OrphanDocChecker:
     """掃描並偵測沒有被任何其他文件引用的 .md 文件。"""
 
-    # 這些文件由自動化工具消費，不需要人工連結
-    DEFAULT_IGNORE_PATTERNS = {
-        "docs/tags.md",              # MkDocs Material tags plugin
-        "docs/includes/",            # MkDocs snippets / 預處理器
-        "docs/assets/",              # 靜態資源（JSON、HTML、CSS）
-        "docs/internal/archive/",    # 已歸檔文件
-    }
-
-    # 這些文件是已知的入口點，不需要被其他文件引用
-    ENTRY_POINTS = {
-        "README.md",
-        "README.en.md",
-        "CHANGELOG.md",
-        "CLAUDE.md",
-        "docs/index.md",
-    }
+    SCAN_DIRS = SCAN_DIRS
+    ROOT_MDS = ROOT_MDS
 
     def __init__(self, repo_root: str, verbose: bool = False):
         self.repo_root = Path(repo_root).resolve()
         self.verbose = verbose
-        self.ignore_patterns: Set[str] = set(self.DEFAULT_IGNORE_PATTERNS)
-        self._load_ignore_file()
-
-    def _load_ignore_file(self):
-        """Load .docorphan-ignore patterns if exists."""
-        ignore_file = self.repo_root / ".docorphan-ignore"
-        if ignore_file.exists():
-            for line in ignore_file.read_text(encoding="utf-8").splitlines():
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    self.ignore_patterns.add(line)
+        # Raises ExemptionFileError (rc 2 in main): an unreadable file never
+        # reads as "nothing exempted".
+        self.exemptions = LintExemptions("orphan-docs", scope="full",
+                                         whole_file=True, root=self.repo_root)
+        self._scanned: Optional[Set[str]] = None  # set by run()
 
     def _should_ignore(self, rel_path: str) -> bool:
-        """Check if a file should be excluded from orphan detection."""
-        if rel_path in self.ENTRY_POINTS:
-            return True
-        for pattern in self.ignore_patterns:
-            if pattern.endswith("/"):
-                if rel_path.startswith(pattern):
-                    return True
-            elif rel_path == pattern:
-                return True
-        return False
-
-    SCAN_DIRS = ("docs", "components", "rule-packs")
-    ROOT_MDS = ("README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md")
+        """Out of the orphan rule's scope (a rule, not an exemption)."""
+        return _is_out_of_scope(rel_path, self.repo_root, self._scanned)
 
     def _collect_md_files(self) -> Set[str]:
         """The tracked .md files under SCAN_DIRS, plus the root entry docs.
@@ -152,14 +189,23 @@ class OrphanDocChecker:
     def run(self) -> int:
         """Execute orphan check. Return 0 if clean, 1 if orphans found."""
         all_md = self._collect_md_files()
+        self._scanned = all_md
 
         # Build reference graph: which files are referenced by others
         referenced: Set[str] = set()
         for md_rel in all_md:
             filepath = self.repo_root / md_rel
             links = self._extract_links_from_file(filepath)
+            # The page's own identity: a symlink copy's links resolve to its
+            # target, so its self-links name the target, not the copy.
+            try:
+                self_id = filepath.resolve().relative_to(self.repo_root).as_posix()
+            except (OSError, ValueError):
+                self_id = md_rel
             for link in links:
-                if link in all_md:
+                # A page linking to itself (a ToC anchor written with its
+                # own file name) does not make it reachable.
+                if link in all_md and link not in (md_rel, self_id):
                     referenced.add(link)
             if self.verbose:
                 print(f"  {md_rel}: {len(links)} links extracted")
@@ -167,12 +213,21 @@ class OrphanDocChecker:
         # Find orphans
         orphans = []
         ignored = 0
+        exempted = 0
+        judged = []
         for md_rel in sorted(all_md):
             if self._should_ignore(md_rel):
                 ignored += 1
                 continue
+            judged.append(md_rel)
             if md_rel not in referenced:
-                orphans.append(md_rel)
+                if self.exemptions.exempt(md_rel) is not None:
+                    exempted += 1
+                else:
+                    orphans.append(md_rel)
+        # Every judged file was read whole: an entry for a file that is
+        # linked after all is stale.
+        stale = self.exemptions.unmatched(judged)
 
         # Report
         print("=" * 60)
@@ -180,17 +235,24 @@ class OrphanDocChecker:
         print("=" * 60)
         print(f"Total .md files scanned:  {len(all_md)}")
         print(f"Ignored (entry/tool):     {ignored}")
+        print(f"Exempted (toml):          {exempted}")
         print(f"Referenced by others:     {len(referenced)}")
         print(f"Orphans found:            {len(orphans)}")
         print()
 
+        if stale:
+            print(stale_message(stale))
+            print()
         if orphans:
             print("ORPHAN FILES (not linked from any other document):")
             for o in orphans:
                 print(f"  ✗ {o}")
             print()
-            print("Fix: Add a link to each orphan from at least one other document,")
-            print("     or add the path to .docorphan-ignore if it's consumed by tooling.")
+            print("Fix: Add a link to each orphan from at least one other document.")
+            print("     A whole class of files not meant to be linked is a scope rule in")
+            print("     check_orphan_docs.py; one file that legitimately has no inbound link")
+            print("     is an `orphan-docs` entry (no match) in lint-exemptions.toml.")
+        if orphans or stale:
             return EXIT_VIOLATION
         else:
             print("✓ No orphan documents found.")
@@ -213,10 +275,10 @@ def main():
         print(f"ERROR: Cannot find docs/ in {repo_root}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    checker = OrphanDocChecker(str(repo_root), verbose=args.verbose)
     try:
+        checker = OrphanDocChecker(str(repo_root), verbose=args.verbose)
         exit_code = checker.run()
-    except RuntimeError as exc:
+    except (RuntimeError, ExemptionFileError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 

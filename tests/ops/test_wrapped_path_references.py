@@ -340,7 +340,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Longest extension worth treating as one. What the cap EXCLUDES is measured
 # rather than guessed: the tails longer than it are the dotfile family
-# (`gitattributes`, `trufflehogignore`, `dockerignore`, `doclinkignore`,
+# (`gitattributes`, `trufflehogignore`, `dockerignore`,
 # `helmignore`, `gitignore`, `nojekyll`, `gitkeep`, `example`),
 # and every one of them is a REAL extension — not the dotted version fragment an
 # earlier wording claimed. Nothing is lost: a path the extension pattern cannot

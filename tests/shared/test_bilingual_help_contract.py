@@ -185,6 +185,9 @@ ENGLISH_ONLY: dict[str, str] = {
     "scaffold_lint.py": _R_DX,
     "sync_schema.py": _R_DX,
     "tenant_verify.py": _R_DX,
+    # #4999: maintainer reads CI job durations against their caps; output is
+    # a table of workflow file, job id and minutes.
+    "workflow_timeouts.py": _R_DX,
     # ── scripts/tools/lint ─────────────────────────────────────────────
     "check_account_registry_monotonic.py": _R_LINT,
     "check_ad_hoc_git_scripts.py": _R_LINT,

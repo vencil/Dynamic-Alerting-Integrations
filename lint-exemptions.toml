@@ -99,6 +99,12 @@ match = "help=\"Path to the older rule pack YAML (e.g. v1.0.0).\")"
 reason = "an example rule-pack version in --help, not this project's version"
 
 [[exemption]]
+lint = "doc-links"
+path = "docs/internal/component-health-snapshot.md"
+match = "./component-health-snapshot.json"
+reason = "links the JSON that scan_component_health.py writes beside this page on the reader's machine; the file is gitignored, so it never exists in a clean tree"
+
+[[exemption]]
 lint = "lint-toolchain-fit"
 path = "scripts/tools/lint/check_jsx_linecount.py"
 reason = "line-count caps over the .jsx tree (#152); a file-size guard, not a JS rule"
