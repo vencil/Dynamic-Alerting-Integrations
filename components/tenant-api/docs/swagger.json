@@ -3373,15 +3373,15 @@
                     "type": "boolean"
                 },
                 "message": {
-                    "description": "v2.6.0: human-readable message",
+                    "description": "human-readable message",
                     "type": "string"
                 },
                 "pr_number": {
-                    "description": "v2.6.0: PR/MR number in PR mode",
+                    "description": "PR/MR number in PR mode",
                     "type": "integer"
                 },
                 "pr_url": {
-                    "description": "v2.6.0: PR/MR URL in PR mode",
+                    "description": "PR/MR URL in PR mode",
                     "type": "string"
                 },
                 "results": {
@@ -3720,15 +3720,15 @@
                     "type": "string"
                 },
                 "message": {
-                    "description": "v2.6.0: human-readable message",
+                    "description": "human-readable message",
                     "type": "string"
                 },
                 "pr_number": {
-                    "description": "v2.6.0: PR/MR number in PR mode",
+                    "description": "PR/MR number in PR mode",
                     "type": "integer"
                 },
                 "pr_url": {
-                    "description": "v2.6.0: PR/MR URL in PR mode",
+                    "description": "PR/MR URL in PR mode",
                     "type": "string"
                 },
                 "results": {

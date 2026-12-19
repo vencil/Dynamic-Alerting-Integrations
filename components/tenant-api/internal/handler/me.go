@@ -7,9 +7,9 @@ import (
 	"github.com/vencil/tenant-api/internal/rbac"
 )
 
-// MeResponse is the response body for GET /api/v1/me
-// v2.5.0: Added AccessibleEnvironments and AccessibleDomains for UI filtering hints.
-// ADR-027 §7: Added Claims (named verified claims off the request principal).
+// MeResponse is the response body for GET /api/v1/me.
+// AccessibleEnvironments and AccessibleDomains are UI filtering hints;
+// Claims are the named verified claims off the request principal (ADR-027 §7).
 type MeResponse struct {
 	Email             string   `json:"email"`
 	User              string   `json:"user"`
@@ -155,7 +155,7 @@ func Me(d *Deps) http.HandlerFunc {
 		}
 		sort.Strings(resp.OrgClaimKeys)
 
-		// v2.5.0: Accessible environments and domains for UI filtering hints
+		// Accessible environments and domains for UI filtering hints
 		resp.AccessibleEnvironments = accessScopeWire(d.RBAC.AccessibleEnvironmentsFor(p))
 		resp.AccessibleDomains = accessScopeWire(d.RBAC.AccessibleDomainsFor(p))
 

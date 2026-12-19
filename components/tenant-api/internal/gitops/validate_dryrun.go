@@ -27,7 +27,7 @@ func DryRunValidateBodyOnly(tenantID, yamlContent string) (errs []string, err er
 }
 
 // pathlessErrText is err's text without the file path a *fs.PathError carries:
-// validate() strings reach the client (PUT's 400, and the dry-run route, which
+// validateReplacing strings reach the client (PUT's 400, and the dry-run route, which
 // needs only read permission), and the tenant file's absolute path is server
 // layout. The full error goes to the server log.
 func pathlessErrText(err error) string {

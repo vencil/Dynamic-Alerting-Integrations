@@ -1,9 +1,8 @@
 package gitops
 
-// Low-level git command runner for the GitOps writer. Split out of writer.go
-// (Cycle 4 refactor) so the per-command timeout / kill-grace / stale-lock-sweep
-// machinery (#630 / #638) lives apart from the higher-level write orchestration
-// — no behavior change, pure intra-package move.
+// Low-level git command runner for the GitOps writer: the per-command
+// timeout / kill-grace / stale-lock-sweep machinery (#630 / #638), kept apart
+// from the higher-level write orchestration.
 //
 // Every git invocation here is bounded by a per-command deadline because the
 // writer holds a single global mutex for the whole operation: a hung git child

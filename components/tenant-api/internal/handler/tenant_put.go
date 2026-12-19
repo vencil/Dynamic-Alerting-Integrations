@@ -67,7 +67,7 @@ type PutTenantResponse struct {
 // is a 400 INVALID_BODY with violations (gitops.PlaceholderPreflight — the
 // check POST /{id}/validate runs too), in both write modes.
 //
-// v2.6.0 Phase C: PR-based write-back (ADR-011) — when writeMode is PR,
+// PR-based write-back (ADR-011) — when writeMode is PR,
 // creates a feature branch and PR/MR instead of direct commit.
 // Supports both GitHub PRs and GitLab MRs via platform.Client interface.
 //
@@ -107,7 +107,7 @@ func PutTenant(d *Deps) *BodyRoute {
 		r = plan.r
 		email := rbac.RequestEmail(r)
 
-		// v2.6.0: PR-based write-back mode (ADR-011) — supports GitHub + GitLab
+		// PR-based write-back mode (ADR-011) — supports GitHub + GitLab
 		if d.prWritePath() {
 			// A base hash was refused in planPut (501).
 			putTenantPRMode(d, rw, r, plan, email)
@@ -147,12 +147,10 @@ func PutTenant(d *Deps) *BodyRoute {
 
 // putTenantPRMode handles a single-tenant PUT in PR write-back mode (ADR-011):
 // atomically claim the tenant (409 on a pending/in-flight PR), write the config
-// to a feature branch, then open the PR/MR and register it. Split out of
-// PutTenant (Cycle 10 refactor) to keep the handler readable — behavior is
-// unchanged. The caller must have verified IsPRMode && PRClient != nil &&
-// PRTracker != nil. Always writes a response. The deferred ReleaseClaim fires on
-// this function's return, which is immediately before the caller returns — same
-// timing as when the defer lived in the handler.
+// to a feature branch, then open the PR/MR and register it. The caller must
+// have verified d.prWritePath(). Always writes a response. The deferred
+// ReleaseClaim fires on this function's return, which is immediately before
+// the caller returns.
 func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *putPlan, email string) {
 	tenantID, yamlContent := plan.tenantID, plan.body
 	gatePre, gatePost := plan.gatePre, plan.gatePost
@@ -252,7 +250,7 @@ func putTenantPRMode(d *Deps, rw http.ResponseWriter, r *http.Request, plan *put
 	}
 
 	// Create PR/MR via platform client + register in tracker.
-	// PR-6/11: shared with BatchTenants via createPRAndRegister.
+	// Shared with BatchTenants via createPRAndRegister.
 	// Every single-tenant PR is attributed to the tenant-manager UI: tenant-api
 	// has no machine caller (ADR-027 §4), so no request header selects another
 	// title, label or Source line.

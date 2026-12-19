@@ -212,10 +212,8 @@ func (m *Manager) writeForbiddenAnyTenant(w http.ResponseWriter, r *http.Request
 	})
 }
 
-// writeForbidden writes a 403 response with a help link and suggested action.
-// v2.5.0: Enhanced error message with guidance for RBAC troubleshooting.
-// Unified-envelope migration: help/action/message preserved verbatim;
-// code + request_id added.
+// writeForbidden writes a 403 response in the error envelope, with a help
+// link and a suggested action for RBAC troubleshooting.
 //
 // The environments[]/domains[] half of the Action appears only on a plane the
 // metadata axis can deny (write/admin). writeForbidden also serves PermRead

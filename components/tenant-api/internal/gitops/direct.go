@@ -67,7 +67,7 @@ type PutRequest struct {
 //     (gitCommitOnto, #1535)
 //
 // notices carries the advisory deprecation channel (#1231 1b): non-blocking
-// deprecated-key alias advisories from validate(), meaningful ONLY when err is
+// deprecated-key alias advisories from validateReplacing, meaningful ONLY when err is
 // nil — handlers surface them in the 200 response so the author sees the
 // migration signal on the very write that succeeded with an old spelling.
 func (w *Writer) Put(ctx context.Context, req PutRequest) (notices []string, err error) {
@@ -166,7 +166,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	// no other write can make this verdict stale.
 	//
 	// #1673: resolve ONCE here and use that path for the base-hash read, for
-	// validate's baseline and for the commit, so the three cannot disagree.
+	// validateReplacing's baseline and for the commit, so the three cannot disagree.
 	//
 	// #3062: resolvePut is the one copy of these steps, shared with the PR
 	// write (on the fresh base) and the previews (PreviewPut).
@@ -176,7 +176,7 @@ func (w *Writer) write(ctx context.Context, tenantID, authorEmail, yamlContent, 
 	afterResolve := w.afterResolveStep(tenantID, baseHash, check)
 	// #1535 item 6: checkTenantFileClean runs on the resolved file before
 	// resolvePut reads it — the git-managed verdict, the precondition and
-	// validate's baseline are all taken on that file.
+	// validateReplacing's baseline are all taken on that file.
 	res, errs, err := w.resolvePut(ctx, w.configDir, tenantID, yamlContent, w.scanTree, w.checkTenantFileClean, afterResolve)
 	if err != nil {
 		return nil, err

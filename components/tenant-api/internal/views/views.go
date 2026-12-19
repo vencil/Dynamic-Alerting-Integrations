@@ -1,11 +1,12 @@
-// Package views manages saved filter views stored in _views.yaml.
+// Package views manages saved filter views, stored as the state-store
+// record statestore.KeyViews.
 //
-// v2.5.0 Phase C: Saved Views allow users to persist named filter
+// Saved Views allow users to persist named filter
 // combinations in the tenant-manager UI. Each view stores filter
 // criteria (environment, domain, tier, tags, search text) that can
 // be applied with one click.
 //
-// Schema (_views.yaml):
+// Schema (statestore.KeyViews):
 //
 //	views:
 //	  prod-finance:
@@ -21,8 +22,10 @@
 //	      tier: "tier-1"
 //	      operational_mode: "silent"
 //
-// Concurrency: reads are lock-free (atomic.Value). Writes are serialized
-// through gitops.Writer's sync.Mutex + HEAD conflict detection.
+// Concurrency: reads are lock-free (the embedded configwatcher.Watcher).
+// Writes are a read-modify-write of the record through the state store's
+// compare-and-swap (handler mutateState), which reports a lost race as
+// statestore.ErrConflict.
 package views
 
 import (

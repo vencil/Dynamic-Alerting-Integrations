@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// #1988 D1 PR-3 (review P5a): the tenant list / search snapshot cache is only
+// #1988: the tenant list / search snapshot cache is only
 // correct when it is the one handler.WireTenantSnapshots tied to THE writer —
 // loads under the writer's lock, invalidated on every write section. The
 // behaviour is pinned in package handler (TestWireTenantSnapshots_*); this

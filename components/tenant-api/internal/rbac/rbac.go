@@ -65,12 +65,11 @@ func knownPermission(p Permission) bool {
 
 // GroupRule maps an IdP group to a set of tenants and permissions.
 //
-// v2.5.0: Added Environments and Domains for metadata-based filtering.
+// Environments and Domains filter by tenant metadata.
 // These fields are optional — omitting them is equivalent to wildcard (all).
 //
-// ADR-027 §7: Added the optional Match block. Without it (the legacy
-// shape) a rule applies iff Name equals one of the caller's IdP groups —
-// byte-identical to the pre-P3 behavior, evaluated on the SAME code path
+// ADR-027 §7: the optional Match block. Without it a rule applies iff Name
+// equals one of the caller's IdP groups, evaluated on the SAME code path
 // (ruleMatches degenerates to the group-name test, not a separate branch).
 // With Match present, Name becomes a pure label / audit identifier and the
 // rule applies iff the Match conditions hold (see MatchBlock).
@@ -405,14 +404,13 @@ func validateRule(rule *GroupRule, declaredClaimKeys map[string]string) error {
 
 // ── Principal-based evaluation core (ADR-027 §7) ──────────────────
 //
-// Allowed / ScopeAllowed / AccessibleEnvironmentsFor / AccessibleDomainsFor
-// are the ONLY production authorization entry points. They take the request's
-// *VerifiedPrincipal so the shared rule-matching predicate (ruleMatches) can
-// see everything the trusted hop attested — groups today, named claims once
-// the optional match: block lands. The legacy groups-slice signatures
+// Every production authorization decision takes the request's
+// *VerifiedPrincipal and goes through the shared rule-matching predicate
+// (ruleMatches, via the matched iterator), so it sees everything the trusted
+// hop attested — groups and named claims. The groups-slice signatures
 // (HasPermission / HasMetadataAccess / AccessibleEnvironments /
-// AccessibleDomains) live on as test-only one-line delegates in
-// export_test.go, so a production caller of the old shape is a COMPILE error.
+// AccessibleDomains) exist only as test delegates in export_test.go, so a
+// production caller of that shape is a COMPILE error.
 //
 // nil-principal contract: p == nil is a documented ANONYMOUS caller — no
 // groups, no claims (e.g. a request that never passed through Middleware).
@@ -495,9 +493,8 @@ func (e evaluator) matched() iter.Seq[*GroupRule] {
 // implemented anywhere else.
 //
 // Without a match: block a rule applies iff its Name is one of the caller's
-// IdP groups — byte-identical to the groupSet[rule.Name] test the evaluation
-// methods previously inlined (the legacy model is the degenerate case of the
-// same path, not a separate branch).
+// IdP groups (the group-name model is the degenerate case of the same path,
+// not a separate branch).
 //
 // With a match: block (ADR-027 §7) the rule's Name is a pure label;
 // conditions AND across kinds, OR within a list:
@@ -1076,9 +1073,8 @@ func (m *Manager) recordScopeDenied(axis string) {
 
 // metadataMatches reports whether value is a member of a rule's allow-list.
 // An empty allow-list is a wildcard (the rule places no restriction on this
-// field). It no longer special-cases an empty value — the "unlabeled tenant on
-// a restricted field" case is a scope decision handled mode-aware by the caller
-// (scopeFieldModes), not silently fail-open here.
+// field). An empty value is not special-cased here: the "unlabeled tenant on
+// a restricted field" case is decided by the caller (scopeFieldPasses).
 func metadataMatches(allowList []string, value string) bool {
 	if len(allowList) == 0 {
 		return true // wildcard — no restriction

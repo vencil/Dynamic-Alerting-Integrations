@@ -1,12 +1,16 @@
 // Package gitops implements commit-on-write operations for tenant config files.
 //
 // Design (ADR-009, ADR-011):
-//   - All write operations hold a sync.Mutex to prevent concurrent git conflicts.
-//   - Each write records the HEAD commit before and after to detect conflicts.
+//   - Writes are admitted through a bounded queue (admission.go) and run one
+//     at a time under the single-writer lock.
+//   - A direct write commits onto the base the generator judged and advances
+//     HEAD with a compare-and-swap `update-ref` (commit_cas.go, publish.go):
+//     a commit that landed from outside the process in between refuses it.
 //   - Commits use the operator's email as git author for audit trail.
-//   - Schema validation is run before any disk write.
-//   - v2.6.0: PR-based write-back mode (ADR-011) creates feature branches
-//     and pushes for external PR creation instead of committing to the main branch.
+//   - Validation runs before anything is written.
+//   - PR-based write-back mode (ADR-011) commits to a feature branch in a
+//     staging worktree and pushes it for the forge's pull request instead of
+//     committing to the base branch.
 package gitops
 
 import (
@@ -17,10 +21,6 @@ import (
 
 	cfg "github.com/vencil/threshold-exporter/pkg/config"
 )
-
-// The per-command git timeout/kill-grace/fetch-timeout constants and the
-// low-level git command runner (Writer.git / gitErr / clearStaleGitLocks)
-// live in gitcmd.go.
 
 // Writer handles GitOps write-back operations.
 type Writer struct {

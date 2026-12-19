@@ -1,15 +1,12 @@
 package handler
 
 // Deps is the dependency container shared by every tenant-api HTTP
-// handler. Pre-PR-4 each handler constructor took 1–8 positional
-// arguments; the worst (BatchTenants) took 8 — adding a single new
-// dependency required editing every call site. This struct collapses
-// the surface to one place.
+// handler: each handler constructor takes the one *Deps instead of its
+// dependencies one by one.
 //
-// All fields are wired once at startup in cmd/server/main.go. Every
-// handler method on *Deps reads them as needed; nothing on Deps gets
-// mutated after wiring (the embedded managers do their own internal
-// concurrency control).
+// All fields are wired once at startup in cmd/server/main.go. Handlers
+// read them as needed; nothing on Deps gets mutated after wiring (the
+// embedded managers do their own internal concurrency control).
 //
 // Note on PRClient / PRTracker / WriteMode:
 //
@@ -61,16 +58,15 @@ func (wm WriteMode) IsPRMode() bool {
 // once at startup; pass `*Deps` (NOT `Deps`) — handlers expect a
 // stable address so middleware closures can capture it.
 type Deps struct {
-	// ConfigDir is the directory containing tenant YAML files +
-	// _rbac.yaml / _groups.yaml / _views.yaml / _domain_policy.yaml /
-	// _tenant_orgs.yaml (and other admin `_`-prefixed policy files).
+	// ConfigDir is the conf.d directory: the tenant YAML files and the
+	// admin `_`-prefixed platform files beside them.
 	ConfigDir string
 
 	// Writer commits configuration changes to the GitOps repo.
 	Writer *gitops.Writer
 
 	// RBAC enforces tenant-scoped permissions on every routed handler.
-	// Open-mode (no _rbac.yaml) returns "allow all" from Allowed.
+	// An absent or empty rule set grants nothing (ADR-027 §7).
 	RBAC *rbac.Manager
 
 	// ClaimHeaders is the claim-name→headerName map read from
@@ -98,10 +94,10 @@ type Deps struct {
 	// git tree (#2856). Writes to those records go through it, never Writer.
 	State statestore.Store
 
-	// Groups manages the `_groups.yaml` view of tenant groupings.
+	// Groups manages tenant groupings, stored in State.
 	Groups *groups.Manager
 
-	// Views manages saved filter views (`_views.yaml`).
+	// Views manages saved filter views, stored in State.
 	Views *views.Manager
 
 	// RecipePreview asks the recipe-preview container of this pod for a

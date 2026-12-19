@@ -1,6 +1,6 @@
 package handler
 
-// #1988 D1 PR-3: the tenant list's silent-mode / maintenance state comes from
+// #1988: the tenant list's silent-mode / maintenance state comes from
 // config.LoadDirAt + OperationalStatesAt (what the exporter emits), is cached,
 // and names the files the load skipped as unparseable.
 //

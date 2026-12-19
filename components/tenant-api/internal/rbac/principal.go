@@ -22,9 +22,8 @@ import (
 // attached to the request context (withPrincipal) so downstream code can
 // reason about provenance without re-reading raw headers.
 //
-// For PR-1b-i the only resolver that feeds authz is HeaderResolver, which
-// produces a Source=human-hop-B / Assurance=hop-attested principal — the
-// exact identity the middleware trusted before this seam existed.
+// The resolver that feeds authz is HeaderResolver, which produces a
+// Source=human-hop-B / Assurance=hop-attested principal.
 type VerifiedPrincipal struct {
 	// Subject is the stable identifier of the caller: the email (the git
 	// commit author).

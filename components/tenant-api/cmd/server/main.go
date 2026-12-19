@@ -2,9 +2,8 @@
 //
 // Architecture: ADR-009 — commit-on-write GitOps + oauth2-proxy sidecar auth.
 //
-// Usage:
-//
-//	tenant-api --config-dir /conf.d --port 8080 --rbac /etc/rbac/_rbac.yaml
+// Usage: `tenant-api --help` lists every flag with its environment variable;
+// the README's 環境變數 table is the same list.
 //
 // @title          Tenant API
 // @version        v2.9.25
@@ -164,7 +163,7 @@ func main() {
 		log.Fatalf("FATAL: %v", err)
 	}
 
-	// PR-10/11: structured (JSON) logging via slog. Configure before
+	// Structured (JSON) logging via slog. Configure before
 	// any Manager / Writer / Tracker construction so their initial-
 	// load logs go through the same pipeline.
 	configureLogger(envOnly.LogLevel)
@@ -306,15 +305,15 @@ func main() {
 		return orgs
 	})
 
-	// v2.5.0: Saved Views for tenant-manager UI
+	// Saved Views for tenant-manager UI
 	viewMgr := views.NewManager(stateStore)
 
-	// v2.9.0 ADR-020 §隔離與治理的分界: federation 2-tier policy — the platform
-	// metric whitelist (`_federation_policy.yaml`). Per-tenant subsets
-	// live in separate files, read on demand by the handler.
+	// ADR-020 §隔離與治理的分界: federation 2-tier policy — the platform
+	// metric whitelist and the per-tenant subsets, both records in the
+	// state store; the handler reads a tenant's subset on demand.
 	federationPolicyMgr := fedpolicy.NewManager(stateStore)
 
-	// v2.9.0 ADR-020 §白名單收錄檢查: federation admission validator. nil when
+	// ADR-020 §白名單收錄檢查: federation admission validator. nil when
 	// --federation-prometheus-url is unset — admission is then disabled
 	// and whitelist edits are schema-checked only.
 	federationValidator := fedpolicy.NewAdmissionValidator(f.FederationPrometheusURL)
@@ -322,7 +321,7 @@ func main() {
 		slog.Info("federation admission validator disabled — set --federation-prometheus-url to enable")
 	}
 
-	// v2.9.0 ADR-024 §3 (#741): metric discovery catalog backing the
+	// ADR-024 §3 (#741): metric discovery catalog backing the
 	// portal recipe-authoring UX. Shares the same Prometheus backend as
 	// the admission validator; nil (→ HTTP 503) when the URL is unset.
 	metricDiscoverer := fedpolicy.NewMetricDiscoverer(f.FederationPrometheusURL)
@@ -332,16 +331,15 @@ func main() {
 	// ADR-024 §1–§2 (#716): per-tenant version reconciliation, same backend.
 	versionProber := fedpolicy.NewVersionProber(f.FederationPrometheusURL)
 
-	// v2.6.0: Async task manager for batch operations
+	// Async task manager for batch operations
 	taskMgr := async.NewManager(async.DefaultWorkerCount)
 	// #2913: /metrics reads how many of its tasks panicked (recovered, failed).
 	handler.SetAsyncTaskSource(taskMgr)
 	// #2939 D3c: /metrics reads the store faults of the Writer's last conf.d walk.
 	handler.SetStoreUnreadableSource(writer)
 
-	// v2.6.0: PR-based write-back mode (ADR-011) — supports GitHub + GitLab.
-	// PR-5/11: bootstrap logic lives in wire.go::wirePRBackend so main()
-	// shows the wiring shape without 50 lines of switch-case noise.
+	// PR-based write-back mode (ADR-011) — supports GitHub + GitLab. The
+	// backend selection is wirePRBackend (wire.go).
 	prClient, prTracker, wm := wirePRBackend(prBackendFlags{
 		Mode:           f.WriteMode,
 		GitHubRepo:     f.GitHubRepo,
@@ -355,7 +353,7 @@ func main() {
 		ReloadInterval: f.ReloadInterval,
 	})
 
-	// v2.9.0 ADR-020 §Token: federation token signer. Optional — when
+	// ADR-020 §Token: federation token signer. Optional — when
 	// --federation-key is unset wireFederation returns nil and the
 	// /federation routes below stay unregistered. Token
 	// records live in a Kubernetes ConfigMap so tenant-api stays
@@ -368,15 +366,14 @@ func main() {
 	// expiry prune before anything can write.
 	f.History.ServerWriteTimeout = f.WriteTimeout
 	federationHistory := wireFederationHistory(f.History, federationNS, federationMgr)
-	// v2.10.0 ADR-021 (#609): monotonic AccountID allocator for log
+	// ADR-021 (#609): monotonic AccountID allocator for log
 	// federation. Shares federation's --federation-key gate — it is only
 	// consulted for capability=logs token issuance and the backfill
-	// endpoint. Persisted commit-on-write into conf.d/_account_registry.yaml
-	// via the same gitops Writer (no external stateful DB).
+	// endpoint. The registry is a record in the state store (stateStore).
 	var accountAllocator *account.Allocator
 	if federationMgr != nil {
 		accountAllocator = account.NewAllocator(stateStore, account.FleetSizeOf(writer.Tenants)).WithHighWater(accountHighWater)
-		// #609 (Gemini #2) fail-loud startup guard: if the AccountID registry is
+		// #609 fail-loud startup guard: if the AccountID registry is
 		// blank/missing BUT conf.d already holds tenants, the ledger was lost
 		// (truncated mount / interrupted write) and booting would silently
 		// re-issue ids from the floor → cross-tenant log leak. Day-0 (no tenants
@@ -408,9 +405,7 @@ func main() {
 		}
 	}
 
-	// Wire all handler dependencies into a single struct (PR-4/11).
-	// Every handler is now a method on *deps; pass-through positional
-	// args are gone.
+	// Wire all handler dependencies into a single struct.
 	// #1988: the tenant list / search snapshot (a config.LoadDirAt of conf.d)
 	// loads only under the writer's tree lock, never waits for it, and goes
 	// stale whenever a write section ends — see handler.WireTenantSnapshots.
@@ -448,7 +443,7 @@ func main() {
 		WriteTimeoutDur: f.WriteTimeout,
 	}
 
-	// Gemini #1056 disposition 3a (+ current-state gauge follow-up): one shared
+	// #1056: one shared
 	// reload observer wired into EVERY config manager, so a silent reload failure
 	// (parse error → keep last-good → edited config quietly inert) surfaces as
 	// tenant_api_config_reload_failures_total{component} (rate) AND
@@ -474,8 +469,8 @@ func main() {
 		go prTracker.WatchLoop(stopCh)
 	}
 
-	// v2.9.0 ADR-020 #521: federation offboarding orphan detector.
-	// Warn-only — flags zombie tokens / stale subset files for the
+	// ADR-020 #521: federation offboarding orphan detector.
+	// Warn-only — flags zombie tokens / stale subset records for the
 	// offboarding runbook; never auto-revokes (a transient conf.d
 	// glitch must not nuke live tenants' tokens).
 	if federationMgr != nil {
@@ -491,7 +486,7 @@ func main() {
 	}
 
 	// ── Router ────────────────────────────────────────────────────────────────
-	// v2.8.0 B-6 PR-1: per-caller rate limiter config. The middleware is
+	// Per-caller rate limiter config. The middleware is
 	// mounted inside buildRouter after ResolveIdentity, so the limiter keys
 	// on the resolved caller (ADR-027 §2).
 	rlCfg := handler.DefaultRateLimit()
@@ -513,7 +508,7 @@ func main() {
 	} else {
 		slog.Info("rate limiter disabled", "hint", "set TA_RATE_LIMIT_PER_MIN > 0 to enable")
 	}
-	// PR-11/11: stopCh terminates the limiter's bucket-sweeper
+	// stopCh terminates the limiter's bucket-sweeper
 	// goroutine alongside the rbac/policy/tracker WatchLoops.
 	// The second return value (limiter handle) is for tests;
 	// /metrics finds the limiter via activeLimiter, set inside
@@ -534,7 +529,7 @@ func main() {
 	})
 
 	// ── HTTP servers with graceful shutdown ───────────────────────────────────
-	// PR-11/11: timeouts now configurable via TA_{READ,WRITE,IDLE}_TIMEOUT.
+	// Timeouts come from TA_{READ,WRITE,IDLE}_TIMEOUT.
 	//
 	// ADR-027 §2, §3: two listeners, two routers. The network TCP listener
 	// (--addr) serves only /health, /ready and /metrics and refuses identity

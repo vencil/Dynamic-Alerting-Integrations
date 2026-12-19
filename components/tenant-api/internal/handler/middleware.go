@@ -54,8 +54,7 @@ func RequestID(next http.Handler) http.Handler {
 // SlogRequestLogger emits one structured slog line per request, in
 // the same shape chi's text-based middleware.Logger does (method,
 // path, status, latency) but as JSON with the request_id
-// RequestID minted attached. PR-10/11: replaces middleware.Logger so request lines
-// land on the same structured pipeline as gitops / config / tracker
+// RequestID minted attached, so request lines land on the same structured pipeline as gitops / config / tracker
 // logs.
 //
 // 5xx responses are logged at WARN; everything else at INFO.

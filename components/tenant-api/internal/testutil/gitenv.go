@@ -42,9 +42,9 @@ var gitDriverKey = regexp.MustCompile(`^(filter\..+\.(clean|smudge|process)|diff
 // its own auto gc in the repository being pushed to. Either process keeps
 // writing under objects/ while t.TempDir's cleanup deletes the repo, so a test
 // whose body passed fails with "TempDir RemoveAll cleanup: unlinkat
-// .../objects: directory not empty". The same race hit the Python dry-run
-// gate (PR #1966) and this module's handler tests (PR #1979, and again on the
-// bare remote of a local-transport push).
+// .../objects: directory not empty". The same race hits the Python dry-run
+// gate and this module's handler tests (including the bare remote of a
+// local-transport push).
 //
 // Why signing is off too (#3889): a developer's commit.gpgsign = true (with
 // gpg.format, gpg.ssh.program, ...) would otherwise be copied below and make

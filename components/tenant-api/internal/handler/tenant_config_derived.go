@@ -1,6 +1,6 @@
 package handler
 
-// Config-derived operational state for the tenant list (#1988 D1 PR-3).
+// Config-derived operational state for the tenant list (#1988).
 //
 // ⛔ ONE COMPUTATION, NOT A SECOND ONE. Whether a tenant is silenced or in
 // maintenance is not a field of its file: profiles, the root `_defaults.yaml`

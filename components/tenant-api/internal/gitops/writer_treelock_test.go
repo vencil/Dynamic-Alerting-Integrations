@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// #1988 D1 PR-3 (review P2/P3): every section that may change the conf.d tree
+// #1988: every section that may change the conf.d tree
 // must end with onTreeRelease, success or error. That holds by construction
 // only while each such section takes the lock through lockTree/unlockTree —
 // a new `w.mu.Lock()` elsewhere would change the tree and tell no reader. So

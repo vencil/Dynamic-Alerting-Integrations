@@ -365,7 +365,7 @@ func firstKind(err error, accept kindSet) (errkind.Kind, bool) {
 // nothing, which the PR-mode entries answer as a success of their own. Where
 // they judge it among the failures is theirs (writePRPutError: before every
 // failure but the fresh-base refusals; writePRBatchError: after the
-// write-flow refusals and the push failure) — the PR-1 golden pins both, and
+// write-flow refusals and the push failure) — TestErrorResponses_Golden pins both, and
 // no single place in kindRules satisfies them together.
 func isNoChanges(err error) bool {
 	_, ok := firstKind(err, kindsOf(errkind.NoChanges))

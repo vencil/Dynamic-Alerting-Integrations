@@ -74,8 +74,8 @@ func TestValidatePatchMap_NotPatchableAsString(t *testing.T) {
 
 func TestValidatePatchMap_MultipleViolations_AllReported(t *testing.T) {
 	t.Parallel()
-	// Per #134 spec: report ALL violations, not first-only — matches
-	// PR-2 forbidden-member listing UX (one round-trip to fix everything).
+	// Per #134 spec: report ALL violations, not first-only — like the
+	// forbidden-member listing (one round-trip to fix everything).
 	patch := map[string]string{
 		strings.Repeat("k", maxPatchKeyLen+1): "v",         // an oversized key
 		"_custom_alerts":                      "x",         // a list

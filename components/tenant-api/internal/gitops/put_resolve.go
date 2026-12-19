@@ -126,7 +126,7 @@ func (w *Writer) resolvePut(ctx context.Context, configDir, tenantID, yamlConten
 // writer lock, the walk shared with concurrent previews (scanTreeForRead,
 // through previewTenantFilePath's resolver). errs is the blocking validation
 // set the write would wrap in ErrValidation (the pre-flight's, or else
-// validate()'s); err a refusal before validation, typed as the write returns
+// validateReplacing's); err a refusal before validation, typed as the write returns
 // it. With neither, res is what the write would commit.
 //
 // ctx carries what the write's would: the #2405 bit and the caller's

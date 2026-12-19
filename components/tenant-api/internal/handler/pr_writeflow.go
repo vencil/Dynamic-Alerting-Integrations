@@ -3,15 +3,11 @@ package handler
 // PR-mode write flow helper shared between PutTenant (single tenant
 // per PR) and BatchTenants (multiple tenants per PR).
 //
-// Pre-PR-6, both handlers ran ~12 lines of duplicated post-write
-// glue: build PR title/body → d.PRClient.CreatePR(...) → register
-// each touched tenant in d.PRTracker. The two diverged on tenant-
-// registration shape: PutTenant mutated `*pr` and registered by
-// value; BatchTenants constructed fresh PRInfos in a loop. The
-// shared helper unifies both shapes — every per-tenant tracker
-// entry is now a defensive copy of the upstream `*pr` with
-// TenantID populated, so CreatedAt / Title / HeadRef are
-// preserved consistently across single and batch paths.
+// The post-write glue: build PR title/body → d.PRClient.CreatePR(...) →
+// register each touched tenant in d.PRTracker. Every per-tenant tracker
+// entry is a defensive copy of the upstream `*pr` with TenantID
+// populated, so CreatedAt / Title / HeadRef are the same across single
+// and batch paths.
 //
 // What's NOT in here:
 //   - PutPR / WritePRBatch (different gitops methods)

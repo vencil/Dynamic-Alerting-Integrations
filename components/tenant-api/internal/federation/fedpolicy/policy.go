@@ -2,13 +2,12 @@ package fedpolicy
 
 // Federation policy — the 2-tier metric allowlist (ADR-020 §隔離與治理的分界).
 //
-// Two tiers, deliberately in SEPARATE files:
+// Two tiers, deliberately in SEPARATE state-store records:
 //
-//   - Platform whitelist — _federation_policy.yaml at the config-dir
-//     root, maintainer-managed. The platform-curated catalogue of
-//     metrics offered for federation.
-//   - Tenant subset — conf.d/_federation/<tenant>.yaml or .yml (any
-//     extension case; a new subset defaults to .yaml), one file per
+//   - Platform whitelist — statestore.KeyFederationPolicy,
+//     maintainer-managed. The platform-curated catalogue of metrics
+//     offered for federation.
+//   - Tenant subset — statestore.SubsetKey(tenant), one record per
 //     tenant, tenant-self-managed. The metrics one tenant selected;
 //     every entry must be contained in the platform whitelist.
 //
@@ -20,15 +19,14 @@ package fedpolicy
 // for it. The whitelist drives the UI catalogue, the admission
 // validator, and tenant-subset curation. See ADR-020 §隔離與治理的分界.
 //
-// Why one file per tenant and not a single shared document: tenant-api
-// is commit-on-write GitOps. A shared subsets file would serialise
-// every tenant's self-service edit onto one git object, turning
-// concurrent writes into merge conflicts and collapsing per-tenant
-// blast-radius isolation. One file per tenant keeps writes independent.
+// Why one record per tenant and not a single shared document: every
+// write is a compare-and-swap of one record, so a shared subsets record
+// would make every tenant's self-service edit race every other's. One
+// record per tenant keeps writes independent.
 //
 // Hot-reload: the platform whitelist is served through the embedded
-// configwatcher.Watcher (atomic.Value reads, SHA-256 dedup) — the same
-// machinery rbac / policy / groups use. Per-tenant subset files are
+// configwatcher.Watcher (atomic snapshot reads, SHA-256 dedup) — the same
+// machinery every config manager uses. Per-tenant subset records are
 // read on demand by the handler, not watched: a subset is only needed
 // at its own write time (to check containment) and on a direct GET.
 
@@ -55,7 +53,7 @@ type Config struct {
 	Whitelist []WhitelistEntry `yaml:"whitelist" json:"whitelist"`
 }
 
-// Subset is the parsed conf.d/_federation/<tenant>.{yaml,yml}: the
+// Subset is the parsed statestore.SubsetKey(tenant) record: the
 // metric subset one tenant selected for federation. Every metric must
 // be present in the platform whitelist (the 2-tier containment rule).
 type Subset struct {
@@ -84,7 +82,7 @@ type Manager struct {
 }
 
 // NewManager creates a Manager reading the federation whitelist record from
-// the state store (#2856: no longer conf.d/_federation_policy.yaml). A
+// the state store (#2856). A
 // missing record is not an error — an empty whitelist simply means no metric
 // is federatable yet.
 func NewManager(s statestore.Store) *Manager {

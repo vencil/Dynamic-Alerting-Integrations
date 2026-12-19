@@ -80,7 +80,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 	// the pod-internal Unix socket behind the same pod's oauth2-proxy; nothing
 	// in front of it is trusted to name a peer address, so RemoteAddr is
 	// kept as the listener reports it.
-	r.Use(handler.SlogRequestLogger) // PR-10/11: structured JSON request log w/ request_id
+	r.Use(handler.SlogRequestLogger) // structured JSON request log w/ request_id
 	// #3226: chi's Recoverer and Timeout answer a panic and the deadline with
 	// a bare status; these answer in the error envelope (handler/http_exits.go).
 	r.Use(handler.Recoverer)
@@ -103,7 +103,7 @@ func buildRouter(rd routerDeps) *chi.Mux {
 	r.Use(handler.MethodNotAllowedEnvelope)
 	r.NotFound(handler.NotFound)
 
-	// v2.8.0 B-6 PR-1: per-caller rate limiter, keyed on the principal
+	// Per-caller rate limiter, keyed on the principal
 	// ResolveIdentity attached above.
 	r.Use(rd.RateLimit)
 

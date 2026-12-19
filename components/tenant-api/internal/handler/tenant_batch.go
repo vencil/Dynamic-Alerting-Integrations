@@ -104,11 +104,11 @@ type BatchResult struct {
 type BatchResponse struct {
 	Status   string        `json:"status"`              // "completed" | "pending_review" (PR mode) | "rejected" (HTTP 422: an op was refused, nothing written)
 	TaskID   string        `json:"task_id,omitempty"`   // async task ID
-	PRURL    string        `json:"pr_url,omitempty"`    // v2.6.0: PR/MR URL in PR mode
-	PRNumber int           `json:"pr_number,omitempty"` // v2.6.0: PR/MR number in PR mode
+	PRURL    string        `json:"pr_url,omitempty"`    // PR/MR URL in PR mode
+	PRNumber int           `json:"pr_number,omitempty"` // PR/MR number in PR mode
 	Results  []BatchResult `json:"results"`
 	Summary  string        `json:"summary"`           // e.g., "5 succeeded"; a rejected batch: "1 failed, 4 not applied"
-	Message  string        `json:"message,omitempty"` // v2.6.0: human-readable message
+	Message  string        `json:"message,omitempty"` // human-readable message
 	// Warnings is the batch-level advisory list for PR mode (#1231): the
 	// per-op notices aggregated by WritePRBatch, then the key verdict on the
 	// batch ("key verdict:" lines, ADR-038 decision 5). Batch-level (not per-result)
@@ -134,7 +134,7 @@ type BatchResponse struct {
 // The sync.Mutex inside gitops.Writer ensures serial execution.
 // Response includes task_id for async tracking.
 //
-// v2.6.0 Phase E: Supports both GitHub PRs and GitLab MRs via platform.Client interface.
+// Supports both GitHub PRs and GitLab MRs via platform.Client interface.
 //
 // Query Parameters:
 //
@@ -185,8 +185,8 @@ func BatchTenants(d *Deps) *BodyRoute {
 			return
 		}
 
-		// v2.8.0 issue #134 — body-content range validation (Phase B
-		// Track C C4). Run BEFORE any RBAC / per-op work so a malformed
+		// #134: body-content range validation. Run BEFORE any RBAC /
+		// per-op work so a malformed
 		// body fails fast with the full violation list (one round-trip
 		// for the operator to fix everything, not retry-and-discover).
 		violations := ValidateStructTags(req)
@@ -417,7 +417,7 @@ func runBatchPR(d *Deps, rw http.ResponseWriter, r *http.Request, ops []BatchOpe
 		}, http.StatusOK)
 	}
 
-	// PR-6/11: shared post-write flow via createPRAndRegister.
+	// Shared post-write flow via createPRAndRegister.
 	// Per-tenant tracker entries get every field of the PR
 	// response (Title / HeadRef / CreatedAt) preserved
 	// consistently with the single-tenant path.

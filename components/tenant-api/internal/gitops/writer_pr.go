@@ -25,9 +25,9 @@ import (
 
 // PRWriteResult contains the result of a PR-mode write operation.
 type PRWriteResult struct {
-	BranchName string // the feature branch name (e.g. "tenant-api/db-a-prod/20260406-143022")
+	BranchName string // the feature branch name (prBranchName)
 	FilePath   string // the path of the written file
-	// Notices is validate()'s advisory deprecation channel (#1231 1b) —
+	// Notices is validateReplacing's advisory deprecation channel (#1231 1b) —
 	// non-blocking deprecated-key alias advisories the handler surfaces in
 	// its 200 pending_review response. For WritePRBatch it aggregates every
 	// op's notices; each message already self-identifies its tenant
@@ -149,7 +149,7 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 	// to ErrValidation without a git repo. It judges nothing tree-derived —
 	// not even the tenant's path (#1718): every verdict on a tree is taken
 	// on the fresh base the write lands on, below. Its notices are not
-	// collected; the authoritative validate's are.
+	// collected; the authoritative validateReplacing's are.
 	if errs := validateBodyOnly(tenantID, yamlContent); len(errs) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrValidation, strings.Join(errs, "; "))
 	}
@@ -188,7 +188,7 @@ func (w *Writer) PutPR(ctx context.Context, req PutRequest) (*PRWriteResult, err
 // base): resolve the tenant's file there, run the caller's check, the
 // authoritative validate, and write the body over the file. It returns the
 // tenant's file named in the serving tree — the same conf.d-relative name as
-// on the base, which the feature branch carries — and the validate's
+// on the base, which the feature branch carries — and the validateReplacing's
 // notices. Caller holds w.mu.
 //
 // Every verdict is taken on the tree the write lands on (#1673, #1681,

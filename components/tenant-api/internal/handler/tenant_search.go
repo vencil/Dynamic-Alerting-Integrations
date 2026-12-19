@@ -12,34 +12,31 @@ import (
 	"github.com/vencil/threshold-exporter/pkg/strictquery"
 )
 
-// SearchTenants is the v2.8.0 Phase .c C-1 server-side search /
-// filter / pagination endpoint for the tenant list.
+// SearchTenants is the server-side search / filter / pagination endpoint
+// for the tenant list.
 //
 // Why this exists:
-//   - The current `GET /api/v1/tenants` (tenant_list.go) returns the
-//     entire RBAC-visible set in one shot. At 500+ tenants the
-//     downstream JSX `filtered.map(...)` in the Tenant Manager UI
-//     (docs/interactive/tools/tenant-manager.jsx L1260) freezes the
-//     DOM — both because of the JSON payload size and because the
-//     React reconciler can't keep up with a 500+ row diff.
-//   - C-2 (the JSX virtualization PR) consumes this endpoint to
-//     populate a windowed list. The endpoint MUST keep p99 latency
-//     under ~200ms at 1000-tenant scale to make the UX coherent.
+//   - `GET /api/v1/tenants` (tenant_list.go) returns the entire
+//     RBAC-visible set in one shot; at hundreds of tenants rendering
+//     that whole list freezes the Tenant Manager UI.
+//   - The UI's windowed list consumes this endpoint. The endpoint MUST
+//     keep p99 latency under ~200ms at 1000-tenant scale to make the UX
+//     coherent.
 //   - Server-side filtering also lets URL-shareable tenant-manager
 //     bookmarks decode to the same view across sessions, which the
 //     pure-client filter doesn't support.
 //
-// Built-in defenses (planning §C-1):
-//   1. Hard pagination cap: page_size ≤ 500. Excess returns 400.
+// Built-in defenses:
+//   1. Hard pagination cap: page_size ≤ maxPageSize. Excess returns 400.
 //   2. Rate limiting: relies on the chi-level RateLimit middleware
-//      already wired in cmd/server/main.go (PR #135 / Track C).
+//      (cmd/server routes.go).
 //   3. RBAC filtering: same `filterTenantsByRBAC()` used by ListTenants.
-//   4. p99 latency budget: in-memory snapshot cache w/ 30s TTL (see
-//      tenantSnapshotCache below). At 1000 tenants the post-cache
-//      filter+sort is sub-millisecond; cache miss is a one-time
-//      disk scan amortised across the next 30s of requests.
+//   4. p99 latency budget: in-memory snapshot cache w/ snapshotTTL (see
+//      tenantSnapshotCache). The post-cache filter+sort is cheap; a cache
+//      miss is one disk scan amortised across the requests of the next
+//      TTL window.
 //
-// Honest scope (this PR / PR-1 of the C-1+C-2+C-2a bundle):
+// Scope:
 //   - free-text search is a simple case-insensitive substring match
 //     across id / owner / domain / expected_exporters[] / tags[]. Inverted index
 //     / fuzzy matching is out of scope; revisit if a customer needs

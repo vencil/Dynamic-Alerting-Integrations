@@ -201,7 +201,7 @@ func TestMiddleware_EmptyGroups(t *testing.T) {
 // --- claims seam attachment (ADR-027 §7) ---
 // A resolver declaring claim headers must attach a principal whose
 // Claims are populated, while its email and groups stay byte-identical — the
-// seam is additive, exactly like the PR-1b-i principal seam it extends.
+// seam is additive.
 
 func TestMiddleware_ClaimHeaders_PopulatesPrincipalClaims(t *testing.T) {
 	t.Parallel()
