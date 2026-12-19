@@ -144,17 +144,21 @@ class TestGetRecommendedAction:
         out = gar.get_recommended_action("CompletelyUnknownAlert")
         assert out == gar.RECOMMENDED_ACTIONS["default"]
 
-    def test_critical_variant_picked_when_present(self):
-        # The substring scan walks dict order (insertion order); the test
-        # captures actual current behavior for HighReplicationLagCritical.
-        # Both "HighReplicationLag" and "HighReplicationLagCritical" are
-        # substrings; the FIRST one found wins (Python dict insertion order).
-        out = gar.get_recommended_action("HighReplicationLagCritical")
-        # Should match either Lag or LagCritical — both substrings are valid.
-        assert out in (
-            gar.RECOMMENDED_ACTIONS["HighReplicationLag"],
-            gar.RECOMMENDED_ACTIONS["HighReplicationLagCritical"],
-        )
+    @pytest.mark.parametrize("alert, pattern", [
+        ("PostgreSQLHighReplicationLagCritical", "HighReplicationLagCritical"),
+        ("MariaDBHighConnectionsCritical", "HighConnectionsCritical"),
+        ("MariaDBHighConnections", "HighConnections"),
+    ])
+    def test_longest_pattern_wins(self, alert, pattern):
+        # A …Critical entry extends its warning entry; both are substrings
+        # and the longer one must win whatever the dict order.
+        assert gar.get_recommended_action(alert) == gar.RECOMMENDED_ACTIONS[pattern]
+
+    def test_every_pattern_is_reachable(self):
+        # An entry another, earlier entry always shadows is dead data.
+        for p in gar.RECOMMENDED_ACTIONS:
+            if p != "default":
+                assert gar.get_recommended_action(p) == gar.RECOMMENDED_ACTIONS[p], p
 
     def test_dict_has_zh_and_en(self):
         # Sanity: every entry must have bilingual content.

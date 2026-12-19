@@ -1761,15 +1761,18 @@ class TestRulePackCountSharedWithChecker:
     """
 
     @staticmethod
-    def _tree(tmp_path, configmaps):
+    def _tree(tmp_path, names):
+        """Per name a source pack and its ConfigMap copy (a ConfigMap alone
+        is not a pack, #4989)."""
         k8s = tmp_path / "k8s" / "03-monitoring"
         k8s.mkdir(parents=True)
-        for name in configmaps:
+        packs = tmp_path / "rule-packs"
+        packs.mkdir()
+        for name in names:
+            (packs / f"rule-pack-{name}.yaml").write_text("groups: []\n", encoding="utf-8")
             (k8s / f"configmap-rules-{name}.yaml").write_text(
                 f"kind: ConfigMap\nmetadata: {{name: prometheus-rules-{name}}}\ndata: {{}}\n",
                 encoding="utf-8")
-        packs = tmp_path / "rule-packs"
-        packs.mkdir()
         return packs, k8s
 
     @staticmethod

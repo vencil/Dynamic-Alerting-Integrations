@@ -1042,7 +1042,7 @@ rulepack-configmaps-check: $(DA_READ_PREREQ) ## 驗 configmap 副本與 rule-pac
 
 .PHONY: rulepack-promtool-test
 rulepack-promtool-test: ## promtool 行為單元測試（rule pack 告警 fire/no-fire 契約）
-	@for t in tests/rulepacks/*_test.yaml; do echo "== $$t =="; promtool test rules "$$t"; done
+	@promtool test rules tests/rulepacks/*_test.yaml
 
 .PHONY: rulepack-vmalert-test
 rulepack-vmalert-test: ## vmalert-tool（MetricsQL 引擎）跑全 rule-pack 告警測試 + 偏差登記簿 gate（VM 後端 for:/range-fn cold-start 分歧，補 promtool 盲區；需 vmalert-tool 在 PATH 或 /tmp/vm/）

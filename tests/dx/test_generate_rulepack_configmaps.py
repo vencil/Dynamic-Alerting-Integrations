@@ -8,7 +8,8 @@ Pinned contracts
    layout consumed by deployment-prometheus.yaml's projected volume.
 3. **Round-trip fidelity**: the generated configmap's rules are SEMANTICALLY
    identical to the source groups (no rule lost/altered).
-4. **--check**: a stale configmap is flagged; a freshly-generated one passes.
+4. **--check**: a stale configmap is flagged; a freshly-generated one passes;
+   a configmap with no source pack (an orphan) is flagged.
 """
 from __future__ import annotations
 
@@ -81,6 +82,25 @@ def test_check_detects_stale(tmp_path, monkeypatch):
     assert gen.main() == 0
     monkeypatch.setattr(sys, "argv", ["g", "--check"])
     assert gen.main() == 0
+
+
+def test_check_refuses_an_orphan_configmap(tmp_path, monkeypatch, capsys):
+    """A rules ConfigMap with no rule-packs/ source is drift: it would be
+    deployed while no source owns it, and the pack counters used to count it
+    as a pack of its own."""
+    (tmp_path / "rule-packs").mkdir()
+    out = tmp_path / "k8s" / "03-monitoring"
+    out.mkdir(parents=True)
+    (tmp_path / "rule-packs" / "rule-pack-t.yaml").write_text(yaml.dump(_SRC), encoding="utf-8")
+    monkeypatch.setattr(gen, "_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(sys, "argv", ["g"])
+    assert gen.main() == 0
+    (out / "configmap-rules-ghost.yaml").write_text(
+        (out / "configmap-rules-t.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["g", "--check"])
+    assert gen.main() == 1
+    assert "configmap-rules-ghost.yaml has no source" in capsys.readouterr().out
 
 
 def test_pack_filter_scopes_to_one(tmp_path, monkeypatch):

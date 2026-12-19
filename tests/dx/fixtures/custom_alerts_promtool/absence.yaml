@@ -41,8 +41,8 @@ tests:
             exp_annotations:
               summary: "CRITICAL Custom alert [heartbeat_gone] for shop-a"
               summary_zh: "shop-a 的自訂告警 [heartbeat_gone] 達臨界 觸發"
-              description: "absence on app_heartbeat_total: value 0.00 crossed the configured threshold"
-              description_zh: "app_heartbeat_total 的 absence: 值 0.00 已越過設定閾值"
+              description: "absence on app_heartbeat_total: no sample in the last 10m"
+              description_zh: "app_heartbeat_total 的 absence: 最近 10m 內沒有樣本"
               runbook_url: "http://rb/shop"
               owner: team-shop
               tier: gold

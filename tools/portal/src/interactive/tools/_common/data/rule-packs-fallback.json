@@ -322,13 +322,9 @@
         }
       },
       "metrics": [
-        "connections",
-        "cpu",
-        "threads_running",
-        "memory",
-        "slow_queries",
-        "replication_lag",
-        "query_errors"
+        "mysql_connection_usage_percent",
+        "mysql_threads_running",
+        "mysql_replication_lag"
       ],
       "dependencies": {
         "suggests": [
@@ -363,11 +359,8 @@
         }
       },
       "metrics": [
-        "connections",
-        "cache_hit",
-        "query_time",
-        "disk_usage",
-        "replication_lag"
+        "pg_connections",
+        "pg_replication_lag"
       ],
       "dependencies": {
         "suggests": [
@@ -389,10 +382,10 @@
       "required": false,
       "defaults": {},
       "metrics": [
-        "memory",
-        "evictions",
-        "connected_clients",
-        "keyspace_hits"
+        "redis_memory_used_bytes",
+        "redis_connected_clients",
+        "redis_evicted_keys_rate",
+        "redis_replication_lag"
       ],
       "dependencies": {
         "suggests": [
@@ -421,10 +414,9 @@
         }
       },
       "metrics": [
-        "connections",
-        "memory",
-        "page_faults",
-        "replication"
+        "mongodb_connections_current",
+        "mongodb_replication_lag",
+        "mongodb_opcounters_rate"
       ],
       "dependencies": {
         "suggests": [
@@ -459,10 +451,10 @@
         }
       },
       "metrics": [
-        "heap",
-        "unassigned_shards",
-        "cluster_health",
-        "indexing_rate"
+        "es_heap_usage_percent",
+        "es_disk_usage_percent",
+        "es_pending_tasks",
+        "es_search_latency_ms"
       ],
       "dependencies": {
         "suggests": [
@@ -498,10 +490,12 @@
         }
       },
       "metrics": [
-        "sessions",
-        "tablespace",
-        "wait_events",
-        "redo_log"
+        "oracle_sessions_active",
+        "oracle_tablespace_used_percent",
+        "oracle_wait_time_rate",
+        "oracle_hard_parse_time_percent",
+        "oracle_process_usage_percent",
+        "oracle_pga_usage_percent"
       ],
       "dependencies": {
         "suggests": [
@@ -542,10 +536,13 @@
         }
       },
       "metrics": [
-        "connections",
-        "bufferpool",
-        "tablespace",
-        "lock_waits"
+        "db2_connections_active",
+        "db2_bufferpool_hit_ratio",
+        "db2_lock_wait_time",
+        "db2_log_usage_percent",
+        "db2_deadlocks_per_5m",
+        "db2_tablespace_used_percent",
+        "db2_storage_path_used_percent"
       ],
       "dependencies": {
         "suggests": [
@@ -567,9 +564,10 @@
       "required": false,
       "defaults": {},
       "metrics": [
-        "queries",
-        "merges",
-        "replicated_lag"
+        "clickhouse_queries_rate",
+        "clickhouse_active_connections",
+        "clickhouse_max_part_count",
+        "clickhouse_replication_queue"
       ],
       "dependencies": {
         "suggests": [
@@ -598,11 +596,9 @@
         }
       },
       "metrics": [
-        "consumer_lag",
-        "broker_active",
-        "controller",
-        "isr_shrink",
-        "under_replicated"
+        "kafka_consumer_lag",
+        "kafka_under_replicated_partitions",
+        "kafka_broker_count"
       ],
       "dependencies": {
         "suggests": [
@@ -632,11 +628,11 @@
         }
       },
       "metrics": [
-        "queue_depth",
-        "consumers",
-        "memory",
-        "disk_free",
-        "connections"
+        "rabbitmq_queue_messages",
+        "rabbitmq_node_mem_percent",
+        "rabbitmq_connections",
+        "rabbitmq_consumers",
+        "rabbitmq_unacked_messages"
       ],
       "dependencies": {
         "suggests": [
@@ -658,10 +654,9 @@
       "required": false,
       "defaults": {},
       "metrics": [
-        "gc_time",
-        "heap_usage",
-        "thread_pool",
-        "class_loading"
+        "jvm_gc_time_percent",
+        "jvm_memory",
+        "jvm_threads"
       ],
       "dependencies": {
         "suggests": [
@@ -683,9 +678,9 @@
       "required": false,
       "defaults": {},
       "metrics": [
-        "active_connections",
-        "request_rate",
-        "connection_backlog"
+        "nginx_connections",
+        "nginx_request_rate",
+        "nginx_waiting"
       ],
       "dependencies": {
         "suggests": [
@@ -726,10 +721,9 @@
         }
       },
       "metrics": [
-        "pod_restart",
-        "cpu_limit",
-        "memory_limit",
-        "pvc_usage"
+        "container_cpu",
+        "container_cpu_throttle",
+        "container_memory"
       ],
       "dependencies": null
     },
@@ -742,10 +736,7 @@
       "alertRules": 7,
       "required": true,
       "defaults": {},
-      "metrics": [
-        "expected_exporter",
-        "exporter_up"
-      ],
+      "metrics": [],
       "dependencies": null
     },
     "operational": {
@@ -757,10 +748,7 @@
       "alertRules": 4,
       "required": true,
       "defaults": {},
-      "metrics": [
-        "exporter_health",
-        "config_reload"
-      ],
+      "metrics": [],
       "dependencies": null
     },
     "platform": {
@@ -772,11 +760,7 @@
       "alertRules": 69,
       "required": true,
       "defaults": {},
-      "metrics": [
-        "threshold_metric_count",
-        "recording_rule_health",
-        "scrape_success"
-      ],
+      "metrics": [],
       "dependencies": null
     }
   }

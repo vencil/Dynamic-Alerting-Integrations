@@ -261,12 +261,13 @@ def extract_alerts(yaml_content: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def get_recommended_action(alert_name: str) -> Dict[str, str]:
-    """Get recommended action based on alert name pattern matching."""
-    for pattern in RECOMMENDED_ACTIONS:
-        if pattern != "default" and pattern in alert_name:
-            return RECOMMENDED_ACTIONS[pattern]
-
-    return RECOMMENDED_ACTIONS["default"]
+    """The recommended action for an alert: the LONGEST pattern that is a
+    substring of its name, so a ``…Critical`` entry beats the warning entry
+    it extends whatever the dict order; no pattern → ``default``."""
+    hits = [p for p in RECOMMENDED_ACTIONS if p != "default" and p in alert_name]
+    if not hits:
+        return RECOMMENDED_ACTIONS["default"]
+    return RECOMMENDED_ACTIONS[max(hits, key=len)]
 
 
 def primary_metrics(exprs: List[str]) -> List[str]:
