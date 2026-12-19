@@ -63,6 +63,7 @@ _table_get() { # <key> <table entries...> → 印出 key 對應的值；沒有�
 MODULES=()
 while IFS= read -r gomod; do
   dir="${gomod%/go.mod}"
+  [ "$gomod" = go.mod ] && dir=.  # 根目錄的 go.mod 沒有 / 可去
   _table_get "$dir" "${EXCLUDED[@]}" >/dev/null && continue
   pkgs="$(_table_get "$dir" "${PKG_OVERRIDES[@]}")" || pkgs="./..."
   alias="$dir"

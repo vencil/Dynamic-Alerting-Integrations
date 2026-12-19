@@ -25,7 +25,8 @@ needs_bash = pytest.mark.skipif(_BASH is None, reason="needs bash")
 def _tracked_modules() -> set[str]:
     out = subprocess.run(["git", "ls-files", "*go.mod"], cwd=REPO, capture_output=True,
                          text=True, encoding="utf-8", check=True, timeout=60).stdout
-    return {ln[: -len("/go.mod")] for ln in out.splitlines() if ln.endswith("/go.mod")}
+    lines = [ln for ln in out.splitlines() if ln == "go.mod" or ln.endswith("/go.mod")]
+    return {"." if ln == "go.mod" else ln[: -len("/go.mod")] for ln in lines}
 
 
 def _table(name: str) -> list[tuple[str, str]]:
