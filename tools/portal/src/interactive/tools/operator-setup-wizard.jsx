@@ -6,8 +6,9 @@ lang: en
 
 import React, { useState, useCallback } from 'react';
 
-import { OSW_STEPS as STEPS, OSW_OPERATOR_VERSIONS as OPERATOR_VERSIONS, OSW_CLUSTER_TYPES as CLUSTER_TYPES, OSW_RULE_MODES as RULE_MODES } from './operator-setup-wizard/fixtures/wizard-defaults.js';
+import { OSW_STEPS as STEPS, OSW_OPERATOR_VERSIONS as OPERATOR_VERSIONS, OSW_CLUSTER_TYPES as CLUSTER_TYPES, OSW_RULE_MODES as RULE_MODES, OSW_DEFAULT_NAMESPACE as DEFAULT_NAMESPACE } from './operator-setup-wizard/fixtures/wizard-defaults.js';
 import { StepReview } from './operator-setup-wizard/components/StepReview.jsx';
+import { canLeaveStep, initialConfig } from './operator-setup-wizard/utils/step-checks.js';
 import { useWizard } from './_common/hooks/useWizard.js';
 import { useConfirm } from './_common/shell/shell-context.js';
 import { WizardShell } from './_common/components/WizardShell.jsx';
@@ -267,7 +268,7 @@ function StepCRDConfig({ config, onChange, helpOpen, setHelpOpen }) {
         </label>
         <input
           type="text"
-          value={config.namespace || 'monitoring'}
+          value={config.namespace ?? ''}
           onChange={(e) => updateConfig({ namespace: e.target.value })}
           style={{
             width: '100%',
@@ -279,10 +280,10 @@ function StepCRDConfig({ config, onChange, helpOpen, setHelpOpen }) {
             color: 'var(--da-color-fg)',
             boxSizing: 'border-box',
           }}
-          placeholder="monitoring"
+          placeholder={DEFAULT_NAMESPACE}
         />
         <p style={{ fontSize: 'var(--da-font-size-xs)', color: 'var(--da-color-muted)', marginTop: 'var(--da-space-1)' }}>
-          {t('預設: monitoring。Operator 和 tenant 規則將部署至此。', 'Default: monitoring. Operator and tenant rules will be deployed here.')}
+          {t(`預設: ${DEFAULT_NAMESPACE}。Operator 和 tenant 規則將部署至此。`, `Default: ${DEFAULT_NAMESPACE}. Operator and tenant rules will be deployed here.`)}
         </p>
       </div>
 
@@ -332,17 +333,8 @@ function StepCRDConfig({ config, onChange, helpOpen, setHelpOpen }) {
 
 /* ── Main Component ── */
 
-// What Next asks before leaving each step.
-function canLeaveStep(stepId, config) {
-  if (stepId === 'environment') {
-    return !!(config.kubePromInstalled && config.operatorVersion && config.clusterType);
-  }
-  if (stepId === 'crd-config') return !!(config.namespace && config.ruleMode);
-  return true;
-}
-
 export default function OperatorSetupWizard() {
-  const [config, setConfig] = useState({});
+  const [config, setConfig] = useState(initialConfig);
   const [helpOpen, setHelpOpen] = useState(false);
   const wizard = useWizard(STEPS, (i) => canLeaveStep(STEPS[i].id, config));
 
@@ -351,11 +343,11 @@ export default function OperatorSetupWizard() {
     if (await confirm({
       tone: 'danger',
       title: t('重置所有設定？', 'Reset all settings?'),
-      consequence: t('已選的環境與 CRD 設定都會清空，回到第一步；這只影響這個頁面，沒有任何東西已經套用到叢集。',
-        'The environment and CRD settings you chose are cleared and you go back to the first step. This only affects this page; nothing has been applied to a cluster.'),
+      consequence: t('已選的環境與 CRD 設定都會還原成預設值，回到第一步；這只影響這個頁面，沒有任何東西已經套用到叢集。',
+        'The environment and CRD settings you chose go back to their defaults and you return to the first step. This only affects this page; nothing has been applied to a cluster.'),
       confirmLabel: t('重置設定', 'Reset settings'),
     })) {
-      setConfig({});
+      setConfig(initialConfig());
       wizard.reset();
       setHelpOpen(false);
     }

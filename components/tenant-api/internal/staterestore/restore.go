@@ -24,6 +24,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -250,7 +251,7 @@ func Run(ctx context.Context, s statestore.Store, bak Backup, o Options, out io.
 
 	var skipped []string
 	for k := range bak {
-		if k != statestore.KeyAccountRegistry && !contains(keys, k) {
+		if k != statestore.KeyAccountRegistry && !slices.Contains(keys, k) {
 			skipped = append(skipped, k)
 		}
 	}
@@ -316,15 +317,6 @@ func entityOf(key string) string {
 		return statestore.LogVisibilityEntity(t)
 	}
 	return key
-}
-
-func contains(ss []string, s string) bool {
-	for _, x := range ss {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
 
 // writeDiff prints a line diff of before → after ("-"/"+" lines; unchanged
