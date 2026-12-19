@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """check_orphan_docs.py — 孤兒文件偵測
 
-掃描 docs/ 下所有 .md 文件，確認每個文件至少被一個其他文件引用（連結或 include）。
-自動排除工具消費的文件（tags.md、includes/*.md 等）。
+掃描 docs/、components/、rule-packs/ 下 git 追蹤的 .md 文件（加上根目錄入口文件），
+確認每個文件至少被一個其他文件以連結引用。指向本 repo GitHub blob/tree 網址的連結
+視為 repo 內連結；指向目錄的連結視為指向該目錄的 README.md。
+自動排除工具消費的文件（tags.md、includes/*.md 等）與 .docorphan-ignore 所列。
 
 用法:
   python3 scripts/tools/lint/check_orphan_docs.py              # 顯示報告
@@ -12,6 +14,7 @@
 
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, Set
@@ -25,6 +28,14 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+
+
+# A link to this repo's own tree on GitHub is a link to the file: docs/ pages
+# must use it for anything outside docs/ (mkdocs strict rejects a relative
+# path that leaves the site root), so skipping it as "external" reported
+# every component / rule-pack README those pages link as an orphan.
+_REPO_URL_RE = re.compile(
+    r"^https://github\.com/vencil/Dynamic-Alerting-Integrations/(?:blob|tree)/main/(.+)$")
 
 
 class OrphanDocChecker:
@@ -74,25 +85,32 @@ class OrphanDocChecker:
                 return True
         return False
 
+    SCAN_DIRS = ("docs", "components", "rule-packs")
+    ROOT_MDS = ("README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md")
+
     def _collect_md_files(self) -> Set[str]:
-        """Collect all .md files under docs/ and component READMEs."""
-        md_files: Set[str] = set()
-        scan_dirs = ["docs", "components", "rule-packs"]
-        root_mds = ["README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md"]
+        """The tracked .md files under SCAN_DIRS, plus the root entry docs.
 
-        for root_md in root_mds:
-            p = self.repo_root / root_md
-            if p.exists():
-                md_files.add(root_md)
-
-        for scan_dir in scan_dirs:
-            d = self.repo_root / scan_dir
-            if not d.exists():
-                continue
-            for md in d.rglob("*.md"):
-                rel = str(md.relative_to(self.repo_root)).replace("\\", "/")
-                md_files.add(rel)
-
+        ⛔ `git ls-files`, not a filesystem walk (#5021 B2): rglob also saw
+        gitignored local files (`.pytest_cache/README.md`, local planning
+        notes), which then needed ignore entries that mean nothing in CI.
+        Not a git checkout, or git failing, is a caller error — an empty scan
+        would report "no orphans" while checking nothing.
+        """
+        try:
+            out = subprocess.run(
+                ["git", "-C", str(self.repo_root), "ls-files", "-z", "--",
+                 *self.SCAN_DIRS, *self.ROOT_MDS],
+                capture_output=True, check=True, timeout=60,
+            ).stdout
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"git ls-files failed in {self.repo_root}: {exc}") from exc
+        md_files = {
+            rel for rel in out.decode("utf-8").split("\0")
+            if rel.endswith(".md") and (self.repo_root / rel).is_file()
+        }
+        if not md_files:
+            raise RuntimeError(f"git ls-files listed no .md file in {self.repo_root}")
         return md_files
 
     def _extract_links_from_file(self, filepath: Path) -> Set[str]:
@@ -112,11 +130,17 @@ class OrphanDocChecker:
             target = target.split("#")[0].strip()
             if not target:
                 continue
+            repo_url = _REPO_URL_RE.match(target)
+            if repo_url:
+                resolved = (self.repo_root / repo_url.group(1).split("?")[0]).resolve()
             # Skip external links
-            if target.startswith(("http://", "https://", "mailto:", "computer://", "/")):
+            elif target.startswith(("http://", "https://", "mailto:", "computer://", "/")):
                 continue
-            # Resolve relative path
-            resolved = (file_dir / target).resolve()
+            else:
+                resolved = (file_dir / target).resolve()
+            # A link to a directory is a link to its README (GitHub renders it).
+            if resolved.is_dir():
+                resolved = resolved / "README.md"
             try:
                 rel = str(resolved.relative_to(self.repo_root)).replace("\\", "/")
                 links.add(rel)
@@ -190,7 +214,11 @@ def main():
         return EXIT_CALLER_ERROR
 
     checker = OrphanDocChecker(str(repo_root), verbose=args.verbose)
-    exit_code = checker.run()
+    try:
+        exit_code = checker.run()
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
 
     if args.ci:
         return exit_code

@@ -261,7 +261,7 @@ Prometheus 文字格式(`text/plain; version=0.0.4`)。「何時出現」寫「�
 | `TA_STATE_DIR` | (空) | `dir` 模式的目錄，必須在 `TA_CONFIG_DIR` 之外。⛔ 外部程序改其中檔案前必須先對 `$TA_STATE_DIR/.lock` 取得 exclusive flock，否則與 tenant-api 的寫入重疊時會被靜默覆蓋（窗口短且不可預測；[#1535](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1535)） |
 | `TA_RBAC_PATH` | (空) | `_rbac.yaml` 路徑;**不設**(且不帶 `--rbac`)= 拒絕所有存取。⛔ 設成空字串或只有空白、或 `--rbac=` 一律**拒絕啟動**([#2491](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2491)) |
 | `TA_ADDR` | `:8080` | HTTP listen address |
-| `TA_RECIPE_PREVIEW_SOCKET` | (空) | recipe-preview 容器的 Unix socket(ADR-027 §5);`POST /api/v1/tenants/{id}/recipe-preview` 授權後問它。空 = 那條路由回 `503 PREVIEW_NOT_CONFIGURED`。容器必須以同一個 uid 執行 |
+| `TA_RECIPE_PREVIEW_SOCKET` | (空) | [recipe-preview](../recipe-preview/README.md) 容器的 Unix socket(ADR-027 §5);`POST /api/v1/tenants/{id}/recipe-preview` 授權後問它。空 = 那條路由回 `503 PREVIEW_NOT_CONFIGURED`。容器必須以同一個 uid 執行 |
 | `TA_GENERATOR_SOCKET` | (空) | **必填**。產生器容器(`da-tools generator-service`)的 Unix socket;每筆會改變 conf.d 內容的寫入 commit 前都問它(ADR-036,#2903)。不設或只有空白就**拒絕啟動**。產生器必須以同一個 uid 執行、讀同一個 git repo |
 | `TA_DEPLOY_POLICY` | (空) | 部署端 policy 檔(產生器 `--policy` 的同一份,唯讀掛載)的路徑;tenant-api 算它的 sha256 核對產生器判定時用的是同一份。空 = 產生器也不帶 `--policy`(兩邊須一致,否則寫入回 429 `mismatch`) |
 | `TA_HUMAN_SOCKET` | (空) | **必填**:提供 API 的 Unix socket 路徑,同一個 pod 的 oauth2-proxy 把 `/api/` 轉到這裡;沒有就拒絕啟動。TCP(`TA_ADDR`)只有 `/health`、`/ready`、`/metrics` |

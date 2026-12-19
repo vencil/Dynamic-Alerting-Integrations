@@ -19,12 +19,13 @@
 #   an explicit, reviewable PR.
 #
 #   ⛔ Renovate does NOT open those PRs, and does not watch this file.
-#   `renovate.json` is deliberately images-only (`enabledManagers:
-#   ["custom.regex"]`, #902 L3) and none of its customManagers match
-#   `requirements/**` — so no bot ever bumps a line here. Python / Go /
-#   npm lang-deps are Category C in docs/internal/dx-tooling-backlog.md,
-#   deferred until the CI matrix is stable; until that trigger fires,
-#   tests/ops/test_renovate_config.py pins the images-only scope.
+#   `renovate.json` enables no pip manager (`enabledManagers` is
+#   custom.regex + github-actions + dockerfile + devcontainer + pyenv:
+#   images, actions and the interpreter, never lang-deps), and none of its
+#   customManagers match `requirements/**` — so no bot ever bumps a line
+#   here. Python / Go / npm lang-deps are Category C in
+#   docs/internal/dx-tooling-backlog.md; tests/ops/test_renovate_config.py
+#   pins that manager set (ENABLED_MANAGERS).
 #
 # UPGRADE
 #   Do NOT hand-edit to chase latest. Every bump here is hand-authored:

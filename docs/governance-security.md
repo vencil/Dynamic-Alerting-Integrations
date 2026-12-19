@@ -165,7 +165,7 @@ da-tools validate-config --config-dir conf.d/ --json
 
 ### Python 型別系統規範
 
-所有 `_lib_*.py` 子模組須加入完整型別提示（PEP 484），CI 透過 `mypy --strict` 驗證。新增工具應在 shared library 層補充型別，新工具檔若涉及檔案 I/O / HTTP 請求應標註返回型別。
+所有 `_lib_*.py` 子模組須加入完整型別提示（PEP 484）。⚠️ 這是撰寫規範，不是閘門：CI 與 pre-commit 目前都不跑任何 Python 型別檢查器，型別提示的正確性只靠 review。新增工具應在 shared library 層補充型別，新工具檔若涉及檔案 I/O / HTTP 請求應標註返回型別。
 
 ### Python SSRF 保護
 
