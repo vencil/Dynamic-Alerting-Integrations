@@ -162,7 +162,7 @@ def test_generator_always_rendered_and_wired_to_tenant_api(shape) -> None:
     assert tenant_api_setting(ta, "generator-socket") == _flag(gen, "socket")
     assert tenant_api_setting(ta, "generator-socket").startswith(_mounts(ta, "generator-sock")[0]["mountPath"] + "/")
     assert tenant_api_setting(ta, "deploy-policy") is None
-    assert "--policy-unavailable-open" not in ta["args"]
+    assert "--policy-unavailable-open" not in (ta.get("args") or [])
 
 
 @_needs_helm

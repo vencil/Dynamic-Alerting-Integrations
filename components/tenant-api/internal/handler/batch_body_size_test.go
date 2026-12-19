@@ -440,53 +440,49 @@ func TestDryRunAndWriteAgreeOnDocumentSize(t *testing.T) {
 // TestShippedConfigLiteralsMatchTheCode is the MECHANICAL SSOT for the two caps'
 // values wherever an operator reads them.
 //
-// ⛔ THE SAME NUMBER LIVES IN FIVE PLACES and nothing tied them together: the Go
-// constants, helm's values.yaml (what actually gets deployed), and TWO README
-// tables. Every prose figure in this change set that lacked a check like this
-// came back wrong at least once.
+// The Go constants are the only copy of the defaults: helm's values.yaml leaves
+// both keys empty (an empty key is not passed, and the binary's default
+// applies), and the two README tables quote the numbers, checked here.
 //
 // ⛔ IT FAILS WHEN ITS INPUTS MOVE, IT DOES NOT SKIP. An earlier version skipped
 // when helm's values.yaml could not be read, so an ordinary chart reshuffle
 // (`git mv helm/tenant-api helm/charts/tenant-api`) turned it into a no-op and
-// the deployed default could then drift 64x from the code with the suite green.
+// a second copy of the default could then drift from the code with the suite
+// green.
 //
-// ⛔ IT COMPARES THE COMPILED-IN DEFAULTS, NOT THE RUNTIME VALUES. Reading
-// gitops.MaxTenantDocBytes() made the test fail for anyone with
-// TA_MAX_TENANT_DOC_BYTES exported — and its message then asserted "the code's
-// default is N" about a value that was not the default.
+// ⛔ IT COMPARES THE COMPILED-IN DEFAULTS, NOT THE RUNTIME VALUES.
 func TestShippedConfigLiteralsMatchTheCode(t *testing.T) {
 	t.Parallel()
 	root := testutil.RepoRoot(t)
 
-	// helm — the values an operator actually deploys.
+	// helm — no copy of the default: an empty value deploys the binary's.
 	raw, err := os.ReadFile(filepath.Join(root, "helm", "tenant-api", "values.yaml"))
 	if err != nil {
-		t.Fatalf("cannot read helm values (%v) — this guard exists to stop the "+
-			"deployed default drifting from the code, and passing without reading "+
-			"it is how that drift becomes invisible", err)
+		t.Fatalf("cannot read helm values (%v) — this guard exists to stop a "+
+			"second copy of the default drifting from the code, and passing without "+
+			"reading it is how that drift becomes invisible", err)
 	}
 	var vals struct {
 		TenantAPI struct {
 			Server struct {
-				MaxBatchBodyBytes int64 `yaml:"maxBatchBodyBytes"`
-				MaxTenantDocBytes int64 `yaml:"maxTenantDocBytes"`
+				MaxBatchBodyBytes *string `yaml:"maxBatchBodyBytes"`
+				MaxTenantDocBytes *string `yaml:"maxTenantDocBytes"`
 			} `yaml:"server"`
 		} `yaml:"tenantApi"`
 	}
 	if err := yaml.Unmarshal(raw, &vals); err != nil {
 		t.Fatalf("parse helm values: %v", err)
 	}
-	if got := vals.TenantAPI.Server.MaxBatchBodyBytes; got != DefaultMaxBatchBodyBytes {
-		t.Errorf("helm values maxBatchBodyBytes=%d but DefaultMaxBatchBodyBytes=%d — "+
-			"the deployed default and the code have diverged", got, DefaultMaxBatchBodyBytes)
+	for key, v := range map[string]*string{
+		"maxBatchBodyBytes": vals.TenantAPI.Server.MaxBatchBodyBytes,
+		"maxTenantDocBytes": vals.TenantAPI.Server.MaxTenantDocBytes,
+	} {
+		if v == nil || *v != "" {
+			t.Errorf("helm values tenantApi.server.%s must be the empty string (the binary's default "+
+				"applies), not a copy of the default", key)
+		}
 	}
-	// The compiled-in default, not MaxTenantDocBytes(): helm and the README
-	// document what the binary ships.
 	defaultDocBytes := gitops.DefaultMaxTenantDocBytes
-	if got := vals.TenantAPI.Server.MaxTenantDocBytes; got != defaultDocBytes {
-		t.Errorf("helm values maxTenantDocBytes=%d but the code's default is %d — "+
-			"the deployed default and the code have diverged", got, defaultDocBytes)
-	}
 
 	// README — BOTH tables. The limits table quotes KiB, the env-var table quotes
 	// bytes; an earlier version's regexp only matched the latter, so the former

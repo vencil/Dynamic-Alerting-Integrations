@@ -163,8 +163,10 @@ spec:
           # name printed: cmd/server/env_check.go), as an unknown flag does —
           # so a chart newer than its image fails loudly instead of having a
           # setting ignored. An image older than that check still ignores it.
+          {{- with .Values.tenantApi.reloadInterval }}
           args:
-            - --reload-interval={{ .Values.tenantApi.reloadInterval }}
+            - --reload-interval={{ . }}
+          {{- end }}
           env:
             {{- include "tenant-api.taEnv" (list "TA_ADDR" .Values.tenantApi.listenAddr "tenantApi.listenAddr") | nindent 12 }}
             # #4570: conf.d at confDir.configSubdir inside the repository at
@@ -302,10 +304,9 @@ spec:
             - name: TA_WRITE_QUEUE_DEPTH
               value: {{ include "tenant-api.intEnv" (list "tenantApi.writeQueueDepth" .Values.tenantApi.writeQueueDepth) }}
             {{- end }}
-            # Server tuning (issue #144). The binary has working
-            # defaults built in; emit env vars only when the chart
-            # has them so a default deploy doesn't churn the env
-            # block on every helm upgrade.
+            # Server tuning (issue #144). The binary's defaults are the
+            # only copy: an empty value (the chart's default) emits
+            # nothing, so tenant-api uses its own.
             {{- with .Values.tenantApi.server }}
             {{- with .timeouts }}
             {{- if .read }}
