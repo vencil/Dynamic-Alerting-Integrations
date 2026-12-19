@@ -385,7 +385,7 @@ def capture_findings(pack: str, doc: dict, captures: dict, *, rule_pack: "Path |
     prefixes = tuple(meta.get("metric_prefixes") or ())
     if not prefixes:
         raise CannotRun(f"pack {pack!r} has no metric_prefixes: which selectors are its exporter's?")
-    rule_pack = rule_pack or _REPO / meta["rule_pack_file"]
+    rule_pack = rule_pack or _REPO / registry_lib.pack_rule_file(pack)
     reads = pack_reads(rule_pack)
     exprs = [e for _, e in reads]
     trees = _lib_consumer_read.promql_shape_each(exprs, binary, raise_refused=True)

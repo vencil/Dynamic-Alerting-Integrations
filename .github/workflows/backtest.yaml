@@ -76,6 +76,7 @@ on:
       - "scripts/tools/_lib_label.py"
       - "scripts/tools/_lib_metric_sources.py"
       - "scripts/tools/_lib_output.py"
+      - "scripts/tools/_lib_pack_catalog.py"
       - "scripts/tools/_lib_parse_cache.py"
       - "scripts/tools/_lib_parse_tree.py"
       - "scripts/tools/_lib_paths.py"

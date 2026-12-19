@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { criticalBases } from './helpers/critical-bases';
 
 const PACKS = '../src/interactive/tools/_common/data/pack-catalog.js';
 const KEYS = '../src/interactive/tools/_common/data/threshold-catalog.js';
@@ -60,12 +61,13 @@ describe.each([
  * The pages that show a tenant file teach its keys, so every threshold key in
  * them must be one the platform reads: a base key from platform-data.json
  * (defaults + declaredKeys), or `<key>_critical` where the threshold registry
- * gives `<key>` a critical tier (`critical_of`). `_` keys are reserved keys,
+ * gives `<key>` a critical tier (a `<key>_critical` key in the same pack: the
+ * reader derives `critical_of` from exactly that). `_` keys are reserved keys,
  * judged by the tenant schema elsewhere.
  */
 describe('example tenant files name only real threshold keys', () => {
   const registry = readFileSync(resolve(__dirname, '../../../rule-packs/threshold-registry.yaml'), 'utf8');
-  const criticalOf = new Set([...registry.matchAll(/^ {4}critical_of: ([a-z0-9_]+)$/gm)].map((m) => m[1]));
+  const criticalOf = criticalBases(registry);
   const known = (k: string) => wantKeys.has(k) || (k.endsWith('_critical') && criticalOf.has(k.slice(0, -'_critical'.length)));
   const unknownIn = async (yamlText: string) => {
     const { load } = await import('js-yaml');

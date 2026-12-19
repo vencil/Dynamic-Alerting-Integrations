@@ -15,6 +15,7 @@ neither a comment nor blank) of
 
   - the rule packs (``_lib_consumer_read.RULE_PACKS``)
   - rule-packs/threshold-registry.yaml
+  - rule-packs/pack-catalog.yaml
   - rule-packs/recipes/*.yaml
 
 Lines between ``# >>> GENERATED:`` and ``# <<< GENERATED:`` markers are left
@@ -59,6 +60,7 @@ LINT_NAME = "rulepack-header-history"
 #: ``_lib_consumer_read.RULE_PACKS`` — the one declaration of their names.
 SCOPE_GLOBS = (
     "rule-packs/threshold-registry.yaml",
+    "rule-packs/pack-catalog.yaml",
     "rule-packs/recipes/*.yaml",
 )
 

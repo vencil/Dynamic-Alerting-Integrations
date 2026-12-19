@@ -4,7 +4,7 @@
   "title": "Threshold registry — threshold-contract SoT shape (TRK-339 WS1a / #1200 D2)",
   "version": "v2.9.0",
   "description": "Shape contract for rule-packs/threshold-registry.yaml, the standalone threshold-contract SoT decided by epic #1200 D2 (standalone YAML registry: language-neutral, schema-validatable). STRICT at every level (additionalProperties:false) — this file is the hand-authored contract (since D-A PR-3), so a typo'd field or a mis-typed value must fail at author/CI time, not surface later as a silently-dropped threshold identity. Enforcement note: it covers all packs/keys, but the enforcement path this registry first serves is the 18-key repair line (#1196 / TRK-337). Validated BEFORE any generation stage by scripts/tools/lint/check_threshold_registry.py (pre-commit + CI).",
-  "$comment": "Cross-entry constraints that JSON Schema cannot express — every keys.<k>.pack must exist under packs, every critical_of must name a key in the same pack, every deprecated_aliases target must name an existing key while its OLD spelling must NOT be an active key, every retired_keys entry must be no active key, on neither side of an alias, and replaced by an active key or null — are enforced by check_threshold_registry.py: the document (hand-authored since D-A PR-3) must be a fixed point of projecting it to scaffold's RULE_PACKS shape and extracting it again (fixed_point_problems in _registry_lib.py), which applies every fail-loud rule of build_registry_doc to the authored file. metric_class is an enum on purpose: adding a new class is a deliberate contract change and must touch this schema.",
+  "$comment": "Cross-entry constraints that JSON Schema cannot express — every keys.<k>.pack must exist under packs, every deprecated_aliases target must name an existing key while its OLD spelling must NOT be an active key, every retired_keys entry must be no active key, on neither side of an alias, and replaced by an active key or null — are enforced by check_threshold_registry.py: the document (hand-authored since D-A PR-3) must be a fixed point of projecting it to scaffold's RULE_PACKS shape and extracting it again (fixed_point_problems in _registry_lib.py), which applies every fail-loud rule of build_registry_doc to the authored file. metric_class is an enum on purpose: adding a new class is a deliberate contract change and must touch this schema.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "packs", "keys"],
@@ -55,23 +55,18 @@
     },
     "packs": {
       "type": "object",
-      "title": "Pack-level metadata (one entry per rule pack, kubernetes included)",
+      "title": "Pack-level metadata (one entry per rule pack with an exporter face, kubernetes included)",
+      "$comment": "The exporter face of a pack only. Its human face (display label, default_on, category) is rule-packs/pack-catalog.yaml (docs/schemas/pack-catalog.schema.json) and its rule file name is derived from _lib_consumer_read.RULE_PACKS; every pack here must be a catalog pack (check_threshold_registry.py).",
       "minProperties": 1,
       "additionalProperties": false,
       "patternProperties": {
         "^[a-z][a-z0-9_]*$": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["display", "exporter", "default_on", "rule_pack_file"],
+          "required": ["exporter"],
           "dependencies": { "presence": ["metric_prefixes"] },
           "properties": {
-            "display": { "type": "string", "minLength": 1 },
             "exporter": { "type": "string", "minLength": 1 },
-            "default_on": { "type": "boolean" },
-            "rule_pack_file": {
-              "type": "string",
-              "pattern": "^rule-packs/rule-pack-[a-z0-9-]+\\.yaml$"
-            },
             "queries": {
               "type": "string",
               "pattern": "^rule-packs/exporters/[a-z0-9-]+\\.yaml$",
@@ -307,7 +302,7 @@
             "critical_of": {
               "type": "string",
               "minLength": 1,
-              "$comment": "DERIVED, never authored: present iff the key ends in _critical and its base key exists in the same pack. Names the base key."
+              "$comment": "DERIVED, never authored: the file never carries it (_registry_lib.load_registry refuses one written there) and the reader adds it iff the key ends in _critical and its base key exists in the same pack (derive_critical_of). Names the base key. Listed here because the schema validates the document as read."
             },
             "dimensions": {
               "type": "array",

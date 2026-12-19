@@ -2,7 +2,7 @@
 
 Closes the audit gap (P1-5 / 456 LOC tool was 0% covered). Targets the spine:
   - get_rule_pack_name (filename → short name)
-  - get_display_name (lookup with fallback)
+  - pack_heading (the pack catalog's label; an unknown pack is refused)
   - extract_alerts (YAML traversal, recording-rule skip, default severity)
   - get_recommended_action (substring pattern → action dict)
   - primary_metrics (the first series name the expr's parse tree reads, #4150)
@@ -63,19 +63,21 @@ class TestGetRulePackName:
 
 
 # ---------------------------------------------------------------------------
-# get_display_name
+# pack_heading
 # ---------------------------------------------------------------------------
-class TestGetDisplayName:
-    def test_known_pack(self):
-        out = gar.get_display_name("mariadb")
-        assert "MariaDB" in out["zh"]
-        assert "MariaDB" in out["en"]
+class TestPackHeading:
+    def test_known_pack_is_the_catalog_label(self):
+        import _lib_pack_catalog
+        label = _lib_pack_catalog.load_pack_catalog()["packs"]["mariadb"]["label"]
+        assert gar.pack_heading("mariadb") == f"{label} Rule Pack"
 
-    def test_unknown_pack_fallback(self):
-        # Unknown name → both langs fall back to the raw input.
-        out = gar.get_display_name("custom-pack")
-        assert out["zh"] == "custom-pack"
-        assert out["en"] == "custom-pack"
+    def test_every_tenant_pack_has_a_heading(self):
+        # liveness used to fall back to its bare id.
+        assert gar.pack_heading("liveness") != "liveness"
+
+    def test_unknown_pack_is_refused(self):
+        with pytest.raises(ValueError, match="custom-pack"):
+            gar.pack_heading("custom-pack")
 
 
 # ---------------------------------------------------------------------------

@@ -78,6 +78,7 @@ from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_i18n import i18n_text  # noqa: E402
 import _registry_lib as registry_lib  # noqa: E402
+import _lib_pack_catalog  # noqa: E402
 
 _GENERATOR_ROOT = os.path.abspath(os.path.join(_THIS_DIR, "..", "..", ".."))
 REGISTRY_REL = "rule-packs/threshold-registry.yaml"
@@ -163,6 +164,19 @@ def _section_entries_in_text(text: str) -> Optional[int]:
     return None
 
 
+def load_catalog(root: Path) -> Optional[dict]:
+    """The scanned tree's pack catalog, which the generated module's text is
+    rendered with; None (the repo's own) when the tree has none."""
+    path = Path(root) / "rule-packs" / _lib_pack_catalog.CATALOG_NAME
+    if not path.is_file():
+        return None
+    try:
+        return _lib_pack_catalog.load_pack_catalog(str(path))
+    except Exception as exc:  # noqa: BLE001 — unreadable in any way is exit 2
+        raise MeasureError(f"cannot read the pack catalog {path}: "
+                           f"{' '.join(str(exc).split())}") from exc
+
+
 def load_retired_keys(registry_path: str) -> dict:
     """The registry's ``retired_keys`` mapping, or MeasureError."""
     try:
@@ -231,7 +245,8 @@ def _strings(node) -> Iterable[str]:
 class Generated:
     """Text the registry's own generators write, found by rendering it."""
 
-    def __init__(self, doc: dict, pattern: "re.Pattern[str]"):
+    def __init__(self, doc: dict, pattern: "re.Pattern[str]",
+                 catalog: Optional[dict] = None):
         # The generators name their targets by absolute path in THIS repo;
         # the scanned tree is looked up by the same relative path.
         repo_root = _GENERATOR_ROOT
@@ -243,7 +258,7 @@ class Generated:
             module_rel = os.path.relpath(
                 registry_lib.RULE_PACKS_MODULE_PATH, repo_root).replace(os.sep, "/")
             self._blocks.setdefault(module_rel, []).append(
-                registry_lib.render_rule_packs_module(doc))
+                registry_lib.render_rule_packs_module(doc, catalog))
             go_rel = os.path.relpath(
                 registry_lib.RETIRED_KEYS_GO_PATH, repo_root).replace(os.sep, "/")
             self._blocks.setdefault(go_rel, []).append(
@@ -387,7 +402,7 @@ def run_check(root: Path, files: Optional[list] = None,
     # With no retired key nothing can be mentioned, but the walk is still held
     # to "it saw files", and every marker left in the tree is then stale.
     pattern = key_regex(judged)
-    generated = Generated(loaded["doc"], pattern)
+    generated = Generated(loaded["doc"], pattern, load_catalog(root))
     for rel in files:
         rel = rel.replace(os.sep, "/")
         why = exempt_reason(rel)

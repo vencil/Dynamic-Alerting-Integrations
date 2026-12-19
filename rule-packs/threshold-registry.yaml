@@ -36,9 +36,11 @@
 #
 # scaffold_tenant.RULE_PACKS 的閾值部分由本檔生成
 # （scripts/tools/ops/_rule_packs_generated.py），scaffold 只保留 state_filters 與
-# dimensional_example。
-# critical_of 是推導欄位：key 以 _critical 結尾且同 pack 有 base key 時才寫，
-# 寫錯或漏寫會被 --ci 的自身一致性檢查擋下。
+# dimensional_example。pack 給人看的那一面（顯示名、預設開啟、分類）寫在
+# rule-packs/pack-catalog.yaml；pack 的規則檔名由 _lib_consumer_read.RULE_PACKS 推導。
+# 兩者都不寫在這裡。
+# critical_of 不寫：key 以 _critical 結尾且同 pack 有 base key 時由讀取端推導
+# （_registry_lib.derive_critical_of），寫了反而會被擋。
 #
 # 範圍：threshold 身分（每個鍵的值、單位、說明、metric_class 與 arming；不分層）。
 # state_filters 與 dimensional_example 歸 scaffold（非閾值身分）。
@@ -111,16 +113,10 @@
 version: 1
 packs:
   kubernetes:
-    display: Kubernetes (cAdvisor + KSM)
     exporter: cAdvisor + kube-state-metrics
-    default_on: true
-    rule_pack_file: rule-packs/rule-pack-kubernetes.yaml
     metric_prefixes: [container_, kube_, kubelet_]
   postgresql:
-    display: PostgreSQL (postgres_exporter)
     exporter: prometheus-community/postgres_exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-postgresql.yaml
     metric_prefixes: [pg_]
     presence:
       - pg_up
@@ -149,10 +145,7 @@ packs:
           （--extend.query-path）；v0.13.0 起由 replication collector 改供應
           pg_replication_lag_seconds。保留給還在用那份查詢檔的租戶，釘住的版本不供應這個名稱
   mariadb:
-    display: MariaDB / MySQL (mysqld_exporter)
     exporter: prometheus/mysqld_exporter
-    default_on: true
-    rule_pack_file: rule-packs/rule-pack-mariadb.yaml
     metric_prefixes: [mysql_]
     presence:
       - mysql_up
@@ -175,10 +168,7 @@ packs:
           primary: {metric: mysql_global_status_rpl_semi_sync_master_clients, value: 1}
           replica: {metric: mysql_slave_status_slave_sql_running, value: 1}
   redis:
-    display: Redis (oliver006/redis_exporter)
     exporter: oliver006/redis_exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-redis.yaml
     metric_prefixes: [redis_]
     presence:
       - redis_up
@@ -200,10 +190,7 @@ packs:
           primary: {metric: redis_connected_slaves, value: 1}
           replica: {metric: redis_master_link_up, value: 1}
   mongodb:
-    display: MongoDB (percona/mongodb_exporter)
     exporter: percona/mongodb_exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-mongodb.yaml
     metric_prefixes: [mongodb_]
     presence:
       - mongodb_up
@@ -229,10 +216,7 @@ packs:
           primary: {metric: mongodb_rs_myState, value: 1}
           secondary: {metric: mongodb_rs_myState, value: 2}
   elasticsearch:
-    display: Elasticsearch (elasticsearch_exporter)
     exporter: prometheus-community/elasticsearch_exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-elasticsearch.yaml
     metric_prefixes: [elasticsearch_]
     presence:
       - elasticsearch_exporter_build_info
@@ -255,28 +239,19 @@ packs:
         # serving: a single-node cluster, green.
         states: [serving]
   oracle:
-    display: Oracle Database (query-exporter)
     exporter: albertodonato/query-exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-oracle.yaml
     metric_prefixes: [oracledb_]
     queries: rule-packs/exporters/oracle.yaml
     presence:
       - 'query_interval{query="oracle_liveness"}'
   db2:
-    display: IBM DB2 (query-exporter)
     exporter: albertodonato/query-exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-db2.yaml
     metric_prefixes: [db2_]
     queries: rule-packs/exporters/db2.yaml
     presence:
       - 'query_interval{query="db2_liveness"}'
   clickhouse:
-    display: ClickHouse (built-in /metrics)
     exporter: clickhouse/clickhouse-server
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-clickhouse.yaml
     metric_prefixes: [ClickHouse]
     presence:
       - ClickHouseMetrics_TCPConnection
@@ -302,10 +277,7 @@ packs:
         reason: >-
           TLS 埠（interserver_https_port）的被拒數；25.8.33.6 的 binary 內有此名稱，但預設設定（capture 的設定）下 /metrics 不輸出（#4660）
   kafka:
-    display: Apache Kafka (danielqsj/kafka-exporter)
     exporter: danielqsj/kafka-exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-kafka.yaml
     metric_prefixes: [kafka_]
     presence:
       - kafka_brokers
@@ -328,10 +300,7 @@ packs:
         # has committed an offset.
         states: [serving]
   rabbitmq:
-    display: RabbitMQ (built-in rabbitmq_prometheus plugin)
     exporter: rabbitmq
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-rabbitmq.yaml
     metric_prefixes: [rabbitmq_]
     presence:
       - rabbitmq_identity_info
@@ -350,10 +319,7 @@ packs:
           - prometheus.return_per_object_metrics = true
         states: [serving]
   jvm:
-    display: JVM (Micrometer / client_java / jmx_exporter)
     exporter: prometheus/client_java or Micrometer
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-jvm.yaml
     metric_prefixes: [jvm_]
     presence:
       - jvm_memory_used_bytes
@@ -407,10 +373,7 @@ packs:
         states: [serving]
     undeclared_notice: false
   nginx:
-    display: Nginx (nginx-prometheus-exporter)
     exporter: nginx/nginx-prometheus-exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-nginx.yaml
     metric_prefixes: [nginx_]
     presence:
       - nginx_up
@@ -503,21 +466,18 @@ keys:
     unit: '%'
     desc: Container CPU critical
     metric_class: saturation
-    critical_of: container_cpu
   container_cpu_throttle_critical:
     pack: kubernetes
     value: 50
     unit: '%'
     desc: CFS throttle critical
     metric_class: saturation
-    critical_of: container_cpu_throttle
   container_memory_critical:
     pack: kubernetes
     value: 95
     unit: '%'
     desc: Container memory critical
     metric_class: saturation
-    critical_of: container_memory
   pg_connections:
     pack: postgresql
     value: 80
@@ -566,14 +526,12 @@ keys:
     unit: '% of max_connections'
     desc: Critical tier connections
     metric_class: saturation
-    critical_of: pg_connections
   pg_replication_lag_critical:
     pack: postgresql
     value: 60
     unit: seconds
     desc: Critical tier replication lag
     metric_class: replication
-    critical_of: pg_replication_lag
   mysql_connection_usage_percent:
     pack: mariadb
     value: 80
@@ -641,7 +599,6 @@ keys:
     unit: '% of max_connections'
     desc: Critical tier connection usage (same tier pair as pg_connections_critical)
     metric_class: saturation
-    critical_of: mysql_connection_usage_percent
   mysql_threads_running_critical:
     pack: mariadb
     value: 50
@@ -650,7 +607,6 @@ keys:
       Nichter 'overloaded' (#944); renamed from mysql_cpu_critical (#1231, 2-release
       alias window)
     metric_class: saturation
-    critical_of: mysql_threads_running
   mysql_replication_lag_critical:
     pack: mariadb
     value: 120
@@ -659,7 +615,6 @@ keys:
       PMM family 600s — sustained minutes-level lag is a failover data-loss window
       (#1200 WS5-P0-a)
     metric_class: replication
-    critical_of: mysql_replication_lag
   redis_memory_used_bytes:
     pack: redis
     value: 4294967296
@@ -713,21 +668,18 @@ keys:
     unit: count
     desc: Connected clients critical
     metric_class: saturation
-    critical_of: redis_connected_clients
   redis_memory_used_bytes_critical:
     pack: redis
     value: 5368709120
     unit: bytes
     desc: Memory usage critical
     metric_class: saturation
-    critical_of: redis_memory_used_bytes
   redis_replication_lag_critical:
     pack: redis
     value: 50
     unit: seconds
     desc: Replica lag critical
     metric_class: replication
-    critical_of: redis_replication_lag
   mongodb_connections_current:
     pack: mongodb
     value: 300
@@ -786,14 +738,12 @@ keys:
     unit: count
     desc: Current connections critical
     metric_class: saturation
-    critical_of: mongodb_connections_current
   mongodb_replication_lag_critical:
     pack: mongodb
     value: 30
     unit: seconds
     desc: Replication lag critical
     metric_class: replication
-    critical_of: mongodb_replication_lag
   es_heap_usage_percent:
     pack: elasticsearch
     value: 85
@@ -874,28 +824,24 @@ keys:
     unit: '%'
     desc: Disk usage critical
     metric_class: capacity
-    critical_of: es_disk_usage_percent
   es_heap_usage_percent_critical:
     pack: elasticsearch
     value: 90
     unit: '%'
     desc: JVM heap usage critical
     metric_class: saturation
-    critical_of: es_heap_usage_percent
   es_pending_tasks_critical:
     pack: elasticsearch
     value: 150
     unit: count
     desc: Pending cluster tasks critical
     metric_class: state
-    critical_of: es_pending_tasks
   es_search_latency_ms_critical:
     pack: elasticsearch
     value: 2000
     unit: ms
     desc: Avg search latency critical
     metric_class: latency
-    critical_of: es_search_latency_ms
   oracle_sessions_active:
     pack: oracle
     value: 200
@@ -998,14 +944,12 @@ keys:
     unit: count
     desc: Active sessions critical
     metric_class: saturation
-    critical_of: oracle_sessions_active
   oracle_tablespace_used_percent_critical:
     pack: oracle
     value: 95
     unit: '%'
     desc: Tablespace usage critical
     metric_class: capacity
-    critical_of: oracle_tablespace_used_percent
   db2_connections_active:
     pack: db2
     value: 200
@@ -1143,14 +1087,12 @@ keys:
     unit: count
     desc: Active connections critical
     metric_class: saturation
-    critical_of: db2_connections_active
   db2_lock_wait_time_critical:
     pack: db2
     value: 20
     unit: s/s
     desc: Lock wait accumulation rate critical
     metric_class: latency
-    critical_of: db2_lock_wait_time
   clickhouse_queries_rate:
     pack: clickhouse
     value: 500
@@ -1197,7 +1139,6 @@ keys:
     unit: count
     desc: Active TCP connections critical
     metric_class: saturation
-    critical_of: clickhouse_active_connections
   kafka_consumer_lag:
     pack: kafka
     value: 1000
@@ -1261,14 +1202,12 @@ keys:
     unit: messages
     desc: Consumer lag critical
     metric_class: saturation
-    critical_of: kafka_consumer_lag
   kafka_under_replicated_partitions_critical:
     pack: kafka
     value: 1
     unit: count
     desc: Under-replicated critical
     metric_class: replication
-    critical_of: kafka_under_replicated_partitions
   rabbitmq_queue_messages:
     pack: rabbitmq
     value: 100000
@@ -1335,28 +1274,24 @@ keys:
     unit: messages
     desc: Queue depth critical
     metric_class: saturation
-    critical_of: rabbitmq_queue_messages
   rabbitmq_node_mem_percent_critical:
     pack: rabbitmq
     value: 95
     unit: '%'
     desc: Node memory critical
     metric_class: saturation
-    critical_of: rabbitmq_node_mem_percent
   rabbitmq_connections_critical:
     pack: rabbitmq
     value: 1500
     unit: count
     desc: Connection count critical
     metric_class: saturation
-    critical_of: rabbitmq_connections
   rabbitmq_unacked_messages_critical:
     pack: rabbitmq
     value: 50000
     unit: messages
     desc: Unacknowledged messages critical
     metric_class: saturation
-    critical_of: rabbitmq_unacked_messages
   jvm_gc_time_percent:
     pack: jvm
     value: 10
@@ -1420,21 +1355,18 @@ keys:
     desc: 'GC time critical: % of wall-clock time the busiest JVM spends in GC pauses (see
       jvm_gc_time_percent)'
     metric_class: latency
-    critical_of: jvm_gc_time_percent
   jvm_memory_critical:
     pack: jvm
     value: 95
     unit: '%'
     desc: Heap memory critical
     metric_class: saturation
-    critical_of: jvm_memory
   jvm_threads_critical:
     pack: jvm
     value: 800
     unit: count
     desc: Thread count critical
     metric_class: saturation
-    critical_of: jvm_threads
   nginx_connections:
     pack: nginx
     value: 1000
@@ -1471,21 +1403,18 @@ keys:
     unit: count
     desc: Active connections critical
     metric_class: saturation
-    critical_of: nginx_connections
   nginx_request_rate_critical:
     pack: nginx
     value: 10000
     unit: req/s
     desc: Request rate critical
     metric_class: throughput
-    critical_of: nginx_request_rate
   nginx_waiting_critical:
     pack: nginx
     value: 500
     unit: count
     desc: Waiting connections critical
     metric_class: saturation
-    critical_of: nginx_waiting
 deprecated_aliases:
   mysql_cpu: mysql_threads_running
 retired_keys:

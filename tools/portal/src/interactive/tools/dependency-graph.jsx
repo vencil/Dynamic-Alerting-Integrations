@@ -202,7 +202,9 @@ export default function DependencyGraph() {
                       stroke={color.bg} strokeWidth={isSelected ? 3 : 1.5} />
                     <text x={pos.x} y={pos.y + 1} textAnchor="middle" dominantBaseline="middle"
                       fontSize={pack.label.length > 10 ? 9 : 10} fontWeight="bold"
-                      fill={isSelected ? '#fff' : color.text}>
+                      fill={isSelected ? '#fff' : color.text}
+                      stroke={isSelected ? color.bg : 'none'} strokeWidth={isSelected ? 3 : 0}
+                      paintOrder="stroke">
                       {pack.label}
                     </text>
                     <text x={pos.x} y={pos.y + 42} textAnchor="middle" fontSize="9" fill="var(--da-color-tile-muted)">
