@@ -447,8 +447,6 @@ ALLOWED: "tuple[tuple[str, str, str], ...]" = (
     ("scripts/tools/dx/generate_rule_pack_readme.py",
      r"k8s/03-monitoring/configmap-rules-(\*|mongodb)\.yaml|configmap-rules-\*\.yaml",
      "README prose for people (the generated rule-packs/README.md)"),
-    ("scripts/tools/dx/generate_byo_rulepack_table.py", r"configmap-rules-\*",
-     "a message to a person"),
     ("scripts/tools/lint/check_configmap_mount_completeness.py", r"configmap-rules-\*(\.yaml)?",
      "messages to a person"),
     ("scripts/tools/ops/lint_custom_rules.py", r"rule-pack-\*\.yaml\|yml",
