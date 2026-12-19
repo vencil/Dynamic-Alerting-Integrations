@@ -71,9 +71,9 @@ jobs:
     runs-on: ubuntu-24.04
     # Generous on purpose, as in Tier 1 (round-12 catch — preserve
     # diagnostic output even on slow runs).
-    # 40 -> 50: raised to the formula floor (p95 24.4 min, n=5,
-    # 2026-12-19); cap from the formula in `make workflow-timeouts`.
-    timeout-minutes: 50
+    # 40 -> 55: raised to the formula's suggestion, one bucket above
+    # the floor (p95 24.4 min, n=5, 2026-12-19) — `make workflow-timeouts`.
+    timeout-minutes: 55
     steps:
       # persist-credentials: false — same free hardening as the rest of the
       # bench family: this job runs released (reviewed) tag code, and no

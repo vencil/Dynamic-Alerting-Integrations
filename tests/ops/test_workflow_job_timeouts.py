@@ -11,9 +11,11 @@ text in this checkout — no network, no snapshot of run history:
     workflow call (job-level `uses:`) is skipped: its jobs live in the called
     file, and `timeout-minutes` is not a key such a job may carry.
   * every cap is at least `MIN_CAP`, imported from the report tool: the
-    smallest cap its formula gives a job that takes any time at all. The
-    formula is a floor for every job; this is the part of it that needs no
-    run history.
+    smallest cap its TOO_TIGHT line never flags for a job that takes any time
+    at all. The floor holds for every job; this is the part of it that needs
+    no run history. It is the flag's line, not the value the tool suggests
+    writing (one bucket higher): a cap between the two is allowed here and
+    quiet in the report.
   * a budget or timeout inside a job is strictly below the job's cap, so the
     inner mechanism speaks first — a cost guard exits with its own message, a
     Go test binary's `-timeout` prints the stuck goroutines — instead of the
@@ -291,9 +293,9 @@ def floor_problems(doc: dict, label: str) -> list[str]:
         if _is_int_literal(cap) and cap < MIN_CAP:
             problems.append(
                 f"{label}: job `{job_id}` has `timeout-minutes: {cap}`, below "
-                f"{MIN_CAP} — the smallest cap the formula gives any job that takes "
-                f"time (MIN_CAP in scripts/tools/dx/workflow_timeouts.py). The "
-                f"formula is a floor for every job; {HINT}.")
+                f"{MIN_CAP} — the smallest cap the report does not flag for a job "
+                f"that takes any time (MIN_CAP in scripts/tools/dx/workflow_timeouts.py). "
+                f"The floor holds for every job; {HINT}.")
     return problems
 
 
@@ -431,16 +433,26 @@ def test_flake_retry_default_is_read_from_the_script() -> None:
     assert FLAKE_RETRY_DEFAULT_MIN == ci_flake_retry.DEFAULT_TIMEOUT_S / 60
 
 
-def test_dropping_the_flake_retry_timeout_goes_red(tmp_path: Path) -> None:
-    """ci.yml's Go legs: without `--timeout` the script's 30-minute default
-    applies, above the job's cap (#5018 review)."""
+def test_dropping_the_flake_retry_timeout_falls_back_to_the_script_default(
+        tmp_path: Path) -> None:
+    """ci.yml's Go legs: without `--timeout` the script's own default applies
+    and is held against the cap like a written value — red as soon as the cap
+    is not above it (#5018 review: at the time it was 30 min under a 25 cap)."""
     wf = _copy(tmp_path, "ci.yml")
     assert not coupling_problems(load_workflow(wf), wf.name)[0]
     text = wf.read_text(encoding="utf-8")
     assert text.count("ci_flake_retry.py\" --timeout 1080 --") == 2
     wf.write_text(text.replace("ci_flake_retry.py\" --timeout 1080 --",
                                "ci_flake_retry.py\" --"), encoding="utf-8")
-    problems = coupling_problems(load_workflow(wf), wf.name)[0]
+    doc = load_workflow(wf)
+    legs = ("go-tests-threshold-exporter", "go-tests-tenant-api")
+    for leg in legs:
+        kinds = {(k, m) for k, m, _ in inner_budgets(doc, doc["jobs"][leg])}
+        assert ("ci_flake_retry default", FLAKE_RETRY_DEFAULT_MIN) in kinds
+    at_default = int(FLAKE_RETRY_DEFAULT_MIN)
+    for leg in legs:
+        doc["jobs"][leg]["timeout-minutes"] = at_default
+    problems = coupling_problems(doc, wf.name)[0]
     assert len(problems) == 2 and all("DEFAULT_TIMEOUT_S" in p for p in problems)
 
 

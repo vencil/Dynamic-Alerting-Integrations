@@ -63,9 +63,9 @@ jobs:
   build:
     name: Build MkDocs site
     runs-on: ubuntu-24.04
-    # p95 1.5 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 1.5 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -122,9 +122,9 @@ jobs:
     name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-24.04
-    # p95 0.3 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 0.3 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # Job-level override (replaces the workflow-level `contents: read`): only
     # actions/deploy-pages needs these write scopes, so they stay off the build job.
     permissions:

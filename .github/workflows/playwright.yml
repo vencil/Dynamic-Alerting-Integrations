@@ -49,9 +49,9 @@ jobs:
   lint-specs:
     name: E2E Spec Lint (A-13)
     runs-on: ubuntu-24.04
-    # p95 1.8 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 1.8 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
 
     steps:
       - name: Checkout code

@@ -74,9 +74,9 @@ jobs:
       && startsWith(github.event.comment.body, '/bench')
       && contains(fromJSON('["OWNER", "MEMBER"]'), github.event.comment.author_association)
     runs-on: ubuntu-24.04
-    # No successful run in the window (2026-12-19): raised to the formula's
-    # minimum for any job, MIN_CAP in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # No successful run in the window (2026-12-19): the formula's suggestion for
+    # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions:
       contents: read
       pull-requests: write  # auditable ack comment
@@ -259,9 +259,9 @@ jobs:
     # the gate actually approved (gate skipped/failed ⇒ nothing to report).
     if: always() && needs.gate.result == 'success'
     runs-on: ubuntu-24.04
-    # No successful run in the window (2026-12-19): raised to the formula's
-    # minimum for any job, MIN_CAP in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # No successful run in the window (2026-12-19): the formula's suggestion for
+    # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
     permissions:
       contents: read        # default-branch checkout for the reporter script
       pull-requests: write  # result comment

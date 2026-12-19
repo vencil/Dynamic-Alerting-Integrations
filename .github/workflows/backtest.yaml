@@ -103,9 +103,9 @@ concurrency:
 jobs:
   backtest:
     runs-on: ubuntu-24.04
-    # p95 1.2 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 1.2 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # #3756: no job-level `continue-on-error` — it would make the assert
     # step's failure not count. The two steps whose failure does not fail the
     # job say so themselves: the backtest and the PR comment.

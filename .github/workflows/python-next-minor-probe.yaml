@@ -44,9 +44,9 @@ jobs:
   probe:
     name: Probe next Python minor
     runs-on: ubuntu-24.04
-    # p95 0.4 min, n=6 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 0.4 min, n=6 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

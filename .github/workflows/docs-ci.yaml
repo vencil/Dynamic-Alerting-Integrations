@@ -65,9 +65,9 @@ jobs:
     # tests/ops/test_required_checks_ssot.py (`kind: job`).
     name: Documentation Checks
     runs-on: ubuntu-24.04
-    # p95 2.7 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 2.8 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -169,9 +169,9 @@ jobs:
     # are ~10s total on ubuntu-latest (jq/curl already built-in).
     name: I-4 Runbook Smoke Test
     runs-on: ubuntu-24.04
-    # p95 0.3 min, n=30 successful executions (2026-12-19); cap from the
-    # formula in `make workflow-timeouts`.
-    timeout-minutes: 20
+    # p95 0.3 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     # Not a required status check (`advisory:` in
     # .github/required-checks.yaml). It runs on every PR since #3756 — it was
     # behind the docs path filter only to save its tool downloads, and that

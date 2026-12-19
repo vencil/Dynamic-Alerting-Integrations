@@ -12,25 +12,29 @@ the formula below would give.
 
 The formula is defined here and nowhere else::
 
-    cap = ceil5(max(2 × p95, p95 + 15))     # minutes
+    floor   = max(2 × p95, p95 + 15)        # minutes; TOO_TIGHT when cap < floor
+    suggest = ceil5(floor + 5)              # what to WRITE: one bucket above
 
 ``2 × p95`` scales with long jobs; ``p95 + 15`` is an additive margin for the
 jitter that does not scale with the job (a slow ``Set up Go``, a cold runner),
 which dominates short jobs. ``ceil5`` rounds up to a multiple of 5.
 
-The formula is a FLOOR for every job: a cap may sit above it (several are
-deliberately coupled to a budget inside the job), never below. Its smallest
-value for a job that takes any time at all is ``MIN_CAP`` (20); the offline
-guard holds every cap at or above it.
+Hysteresis: the value written is one 5-minute bucket above the line that
+raises the flag. A cap set to the suggestion is at least 5 minutes of floor
+above it. The floor rises at most 2 minutes per minute of p95, so p95 has to
+grow by at least 2.5 minutes before the row is flagged, and by 5 while the
+floor stays on the ``p95 + 15`` arm (p95 + 5 <= 15) — more when the floor sat
+low in its bucket. Without the extra bucket a
+cap equal to ``ceil5(floor)`` flipped on the next tenth of a minute of p95
+(three times in one day, 2026-12-19).
 
-TOO_TIGHT compares the cap with the UNROUNDED floor ``max(2 × p95, p95 + 15)``;
-``ceil5`` only makes the suggested value, and both are printed. ⚠️ This is NOT
-hysteresis for a cap that is a multiple of 5 (all of them today): for such a
-cap, ``cap < floor`` and ``cap < ceil5(floor)`` are the same test, so a cap set
-to exactly the suggestion flips to TOO_TIGHT as soon as the floor passes it
-(``python-tests-run``: 55 at p95 27.50, TOO_TIGHT at 27.51). The ``floor``
-column shows how much room is left; the margin a suggestion leaves is between
-0 and 5 minutes of floor, depending on where the floor falls in its bucket.
+The floor is a FLOOR for every job: a cap may sit above it (several are
+deliberately coupled to a budget inside the job), never below. ``MIN_CAP``
+(20) is the smallest multiple of 5 that is not below the floor of any job
+that takes time (floor -> 15 as p95 -> 0); the offline guard holds every cap
+at or above it. It is the flag's line, not the write value: the suggestion
+for such a job is 25, and requiring 25 offline would make the guard stricter
+than the report.
 
 It reports, it does not write: no file is changed and no snapshot is stored.
 A cap above the formula is not flagged — several caps are deliberately coupled
@@ -119,10 +123,14 @@ CAP_MULTIPLIER = 2
 CAP_ADDITIVE_MIN = 15
 CAP_ROUND_TO = 5
 
-# The smallest cap the formula suggests for a job that takes any time at all:
-# lim p95 -> 0+ of formula_cap(p95). (formula_cap(0) itself is 15, but a cap of
-# 15 is below the floor 15 + p95 of every job with p95 > 0.) The offline guard
-# tests/ops/test_workflow_job_timeouts.py imports it.
+# What the suggestion adds above the floor before rounding: one bucket.
+CAP_HEADROOM = CAP_ROUND_TO
+
+# The smallest cap the report never flags for a job that takes any time at all:
+# the smallest multiple of 5 strictly above lim p95 -> 0+ of formula_floor
+# (= 15). The offline guard tests/ops/test_workflow_job_timeouts.py imports
+# it. Deliberately the flag's line (20), not the write value for such a job
+# (formula_cap(0+) = 25): see the module docstring.
 MIN_CAP = (CAP_ADDITIVE_MIN // CAP_ROUND_TO + 1) * CAP_ROUND_TO
 
 FLAG_TOO_TIGHT = "TOO_TIGHT"
@@ -154,8 +162,8 @@ def formula_floor(p95_min: float) -> float:
 
 
 def formula_cap(p95_min: float) -> int:
-    """``ceil5(max(2 × p95, p95 + 15))`` in minutes: the suggested cap."""
-    return ceil_to(formula_floor(p95_min))
+    """``ceil5(floor + 5)`` in minutes: the cap to write (one bucket of headroom)."""
+    return ceil_to(formula_floor(p95_min) + CAP_HEADROOM)
 
 
 def p95(samples: Iterable[float]) -> Optional[float]:
@@ -447,7 +455,7 @@ def main(argv: Optional[list] = None) -> int:
     empty = [r for r in rows if FLAG_NO_SAMPLES in r.flags]
     print()
     print(f"floor = max({CAP_MULTIPLIER} x p95, p95 + {CAP_ADDITIVE_MIN}) (TOO_TIGHT when "
-          f"cap < floor or cap < max); suggest = ceil{CAP_ROUND_TO}(floor); "
+          f"cap < floor or cap < max); suggest = ceil{CAP_ROUND_TO}(floor + {CAP_HEADROOM}); "
           f"window: last {args.limit} successful runs per workflow")
     print(f"jobs: {len(rows)}  {FLAG_TOO_TIGHT}: {len(tight)}  {FLAG_NO_SAMPLES}: {len(empty)}")
     for r in tight:
@@ -469,4 +477,5 @@ def main(argv: Optional[list] = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import _lib_exitcodes
+    _lib_exitcodes.run(main)

@@ -16,12 +16,12 @@ import workflow_timeouts as wt  # noqa: E402
 
 
 @pytest.mark.parametrize("p95,cap", [
-    (0.1, 20),    # additive margin dominates: 15.1 -> 20
-    (5.0, 20),    # 20.0 exactly stays 20
-    (7.5, 25),    # 22.5 -> 25
-    (16.8, 35),   # 2x dominates: 33.6 -> 35
-    (26.4, 55),   # 52.8 -> 55
-    (15.0, 30),   # the two arms meet: 30 -> 30
+    (0.1, 25),    # additive margin dominates: 15.1 + 5 -> 25
+    (5.0, 25),    # 20.0 + 5 exactly stays 25
+    (7.5, 30),    # 22.5 + 5 -> 30
+    (16.8, 40),   # 2x dominates: 33.6 + 5 -> 40
+    (26.4, 60),   # 52.8 + 5 -> 60
+    (15.0, 35),   # the two arms meet: 30 + 5 -> 35
 ])
 def test_formula_cap(p95: float, cap: int) -> None:
     assert wt.formula_cap(p95) == cap
@@ -64,22 +64,38 @@ def test_job_name_pattern(job_id, job, name, matches) -> None:
     (None, 15.1, 1.0, [wt.FLAG_TOO_TIGHT]),   # no cap at all
     (20, None, None, [wt.FLAG_NO_SAMPLES]),
     (55, 55.0, 30.0, []),                     # floor exactly at the cap
-    (55, 55.02, 30.0, [wt.FLAG_TOO_TIGHT]),   # just past it (no hysteresis)
+    (55, 55.02, 30.0, [wt.FLAG_TOO_TIGHT]),   # just past it
 ])
 def test_classify(cap, floor, longest, flags) -> None:
     assert wt.classify(cap, floor, longest) == flags
 
 
-def test_floor_is_unrounded_and_suggest_rounds_it() -> None:
+def test_floor_is_unrounded_and_suggest_adds_a_bucket() -> None:
     assert wt.formula_floor(26.4) == pytest.approx(52.8)
-    assert wt.formula_cap(26.4) == 55
+    assert wt.formula_cap(26.4) == 60
     assert wt.formula_floor(0.1) == pytest.approx(15.1)
 
 
-def test_min_cap_is_the_smallest_suggestion_for_any_runtime() -> None:
-    assert wt.formula_cap(0) == 15          # the bare limit
-    assert wt.MIN_CAP == wt.formula_cap(0.01) == 20
+@pytest.mark.parametrize("p95", [0.1, 2.0, 4.9, 7.5, 10.0, 12.6, 26.4, 27.5, 30.0, 61.0])
+def test_a_cap_written_at_the_suggestion_has_hysteresis(p95: float) -> None:
+    """The cap written today stays quiet until the floor has grown past it:
+    at least 5 minutes of floor, i.e. p95 +2.5 min on the 2x arm and +5 min
+    on the +15 arm (the 2026-12-19 flips came at +0.01)."""
+    cap = wt.formula_cap(p95)
+    assert cap - wt.formula_floor(p95) >= wt.CAP_HEADROOM
+    # The floor rises at most 2 min per minute of p95 (the 2x arm), 1 on the
+    # +15 arm: so +2.5 always, +5 while the floor stays on the +15 arm.
+    grow = 5.0 if p95 + 5.0 <= wt.CAP_ADDITIVE_MIN else 2.5
+    assert wt.classify(cap, wt.formula_floor(p95 + grow - 0.01), 0) == []
+
+
+def test_min_cap_is_the_flag_line_for_any_runtime() -> None:
+    """MIN_CAP is the smallest cap the report never flags for a job that takes
+    time (floor -> 15+), not the suggestion for one (25)."""
+    assert wt.MIN_CAP == 20
+    assert wt.classify(wt.MIN_CAP, wt.formula_floor(0.01), 0.01) == []
     assert wt.classify(wt.MIN_CAP - 5, wt.formula_floor(0.01), 0.01) == [wt.FLAG_TOO_TIGHT]
+    assert wt.formula_cap(0.01) == 25
 
 
 def _spec(file, job_id, cap, job):
@@ -135,7 +151,7 @@ def test_matrix_job_takes_its_worst_leg() -> None:
     unmatched = wt.assign_samples([spec, other], jobs)
     assert unmatched == ["Renamed job"]
     row = wt.summarise(spec)
-    assert (row.samples, row.p95, row.longest, row.formula) == (20, 9.0, 9.0, 25)
+    assert (row.samples, row.p95, row.longest, row.formula) == (20, 9.0, 9.0, 30)
     assert row.flags == [wt.FLAG_TOO_TIGHT]
     assert wt.summarise(other).flags == [wt.FLAG_NO_SAMPLES]
 
@@ -168,7 +184,7 @@ def test_main_reports_and_strict_fails_on_too_tight(tmp_path, monkeypatch, capsy
     argv = ["--workflow-dir", str(tmp_path)]
     assert wt.main(argv) == wt.EXIT_OK
     out = capsys.readouterr().out
-    assert "TOO_TIGHT: w.yaml a (cap 10, floor 19.0, suggest 20" in out
+    assert "TOO_TIGHT: w.yaml a (cap 10, floor 19.0, suggest 25" in out
     assert "TOO_TIGHT: w.yaml b" not in out
     assert wt.main(argv + ["--strict"]) == wt.EXIT_VIOLATION
 

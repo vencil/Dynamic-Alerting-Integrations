@@ -554,6 +554,9 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "`--rules` is a PrometheusRule candidate file/dir (glob *.yaml/*.yml), not a tenant conf.d",
     "dx/pr_preflight.py":
         "globs .github/workflows",
+    "dx/workflow_timeouts.py":
+        "globs `--workflow-dir` (.github/workflows) — the repo's own CI "
+        "workflows, for each job's timeout-minutes (#4999)",
     "dx/scan_image_platforms.py":
         "iterdir over its own --out directory, only to refuse a non-empty one "
         "(a report left from another run must not be read as this one; #4657)",
