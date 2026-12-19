@@ -127,24 +127,42 @@ func notApplied(err, transformErr error) bool {
 	return errors.Is(err, statestore.ErrConflict) || errors.Is(err, statestore.ErrTooLarge)
 }
 
-// reloadState re-reads the in-memory snapshot that serves key, when one does:
-// groups, views and the federation whitelist. A federation subset and the
-// AccountID registry are read from the store on every request and have none.
-// It returns the reload's error (nil for a key with no snapshot); the reload
-// metrics record it too (configwatcher.ReloadObserver). On failure the
-// snapshot keeps its last good content, as on a WatchLoop tick.
+// stateSnapshot is the reload handle of an in-memory snapshot served from the
+// state store. It holds method values rather than the manager behind an
+// interface, for the deadcode reason cmd/server's configManager gives.
+type stateSnapshot struct {
+	reload      func() error
+	reloadAsync func()
+}
+
+// stateSnapshotFor is the one table of which in-memory snapshot serves a
+// state-store record: groups, views and the federation whitelist. A
+// federation subset and the AccountID registry are read from the store on
+// every request and have none (ok = false), as does a record whose manager
+// this Deps was built without.
+func (d *Deps) stateSnapshotFor(key string) (stateSnapshot, bool) {
+	switch {
+	case key == statestore.KeyGroups && d.Groups != nil:
+		return stateSnapshot{d.Groups.Reload, d.Groups.ReloadAsync}, true
+	case key == statestore.KeyViews && d.Views != nil:
+		return stateSnapshot{d.Views.Reload, d.Views.ReloadAsync}, true
+	case key == statestore.KeyFederationPolicy && d.FederationPolicy != nil:
+		return stateSnapshot{d.FederationPolicy.Reload, d.FederationPolicy.ReloadAsync}, true
+	}
+	return stateSnapshot{}, false
+}
+
+// reloadState re-reads the in-memory snapshot that serves key, when one does
+// (stateSnapshotFor). It returns the reload's error (nil for a key with no
+// snapshot); the reload metrics record it too (configwatcher.ReloadObserver).
+// On failure the snapshot keeps its last good content, as on a WatchLoop tick.
 // It is safe to call from several goroutines at once, and beside a
 // background reload: Reload holds the watcher's mutex for the whole read, so
 // concurrent reloads run one after another and each reads the store as it is
 // when its turn comes.
 func (d *Deps) reloadState(key string) error {
-	switch {
-	case key == statestore.KeyGroups && d.Groups != nil:
-		return d.Groups.Reload()
-	case key == statestore.KeyViews && d.Views != nil:
-		return d.Views.Reload()
-	case key == statestore.KeyFederationPolicy && d.FederationPolicy != nil:
-		return d.FederationPolicy.Reload()
+	if snap, ok := d.stateSnapshotFor(key); ok {
+		return snap.reload()
 	}
 	return nil
 }
@@ -178,13 +196,8 @@ const msgStateReloadFailed = "the change was saved, but this server could not lo
 // (configwatcher.ReloadAsync: a call while a background reload of the same
 // record is still waiting to read is covered by it and dropped).
 func (d *Deps) reloadStateAsync(key string) {
-	switch {
-	case key == statestore.KeyGroups && d.Groups != nil:
-		d.Groups.ReloadAsync()
-	case key == statestore.KeyViews && d.Views != nil:
-		d.Views.ReloadAsync()
-	case key == statestore.KeyFederationPolicy && d.FederationPolicy != nil:
-		d.FederationPolicy.ReloadAsync()
+	if snap, ok := d.stateSnapshotFor(key); ok {
+		snap.reloadAsync()
 	}
 }
 

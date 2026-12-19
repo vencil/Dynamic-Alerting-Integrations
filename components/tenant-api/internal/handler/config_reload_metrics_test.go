@@ -8,6 +8,10 @@ import (
 	"github.com/vencil/tenant-api/internal/configwatcher"
 )
 
+// testReloadComponents stands in for the labels of main's config managers
+// (cmd/server configManagers), which this package cannot import.
+var testReloadComponents = []string{"RBAC", "tenantorg", "federation-policy", "groups", "views"}
+
 // The observer returned by NewConfigReloadObserver satisfies the configwatcher
 // sink, drives BOTH families (failure counter + last-reload-successful gauge),
 // and becomes the instance /metrics renders.
@@ -15,7 +19,7 @@ func TestConfigReloadObserver_RecordAndExposition(t *testing.T) {
 	// NOT t.Parallel: mutates the package-level activeConfigReloadMetrics
 	// pointer that MetricsHandler reads. Kept serial so the exposition
 	// assertion below reads this test's own store.
-	obs := NewConfigReloadObserver()
+	obs := NewConfigReloadObserver(testReloadComponents)
 	obs.RecordReload("RBAC", false)              // failure: counter 1, gauge 0
 	obs.RecordReload("RBAC", false)              // failure: counter 2, gauge 0
 	obs.RecordReload("groups", false)            // single failure: counter 1, gauge 0
@@ -54,8 +58,8 @@ func TestConfigReloadObserver_RecordAndExposition(t *testing.T) {
 // to 1 (recovery), while the monotonic counter stays at its accumulated value.
 func TestConfigReloadObserver_GaugeRecovers(t *testing.T) {
 	t.Parallel()
-	var m ConfigReloadMetrics
-	var _ configwatcher.ReloadObserver = &m
+	m := newConfigReloadMetrics(testReloadComponents)
+	var _ configwatcher.ReloadObserver = m
 	// gauge starts at the zero value (0), as it does from NewConfigReloadObserver;
 	// here we exercise the transitions directly.
 	m.RecordReload("groups", false)
@@ -79,34 +83,40 @@ func TestConfigReloadObserver_GaugeRecovers(t *testing.T) {
 // StateSnapshot cover every known component (stable metric shape).
 func TestConfigReloadMetrics_Snapshots(t *testing.T) {
 	t.Parallel()
-	var m ConfigReloadMetrics
+	m := newConfigReloadMetrics(append(testReloadComponents, "views")) // a duplicate label is one component
 	m.RecordReload("views", false)
 	m.RecordReload("views", false)
 	if m.Snapshot()["views"] != 2 {
 		t.Errorf("snapshot[views] = %d, want 2", m.Snapshot()["views"])
 	}
 	for _, snap := range []map[string]int64{m.Snapshot(), m.StateSnapshot()} {
-		if len(snap) != len(configReloadComponents) {
-			t.Errorf("snapshot has %d keys, want %d (one per configReloadComponents)",
-				len(snap), len(configReloadComponents))
+		if len(snap) != len(testReloadComponents) {
+			t.Errorf("snapshot has %d keys, want %d (one per component)",
+				len(snap), len(testReloadComponents))
 		}
 	}
 }
 
-// With no store ever installed, both families still render every series, at 0:
-// no manager's load has been confirmed (#1073).
-func TestConfigReloadMetrics_DisabledDefaults(t *testing.T) {
+// With no store installed — a state only before main's startup wiring, which
+// runs before the server serves — both families render their header and no
+// series: the component set comes from the store.
+func TestConfigReloadMetrics_NoStoreRendersHeadersOnly(t *testing.T) {
 	activeConfigReloadMetrics.Store(nil)
 	req := httptest.NewRequest("GET", "/metrics", nil)
 	w := httptest.NewRecorder()
 	MetricsHandler(w, req)
 	body := w.Body.String()
 	for _, want := range []string{
-		`tenant_api_config_reload_failures_total{component="RBAC"} 0`,
-		`tenant_api_config_last_reload_successful{component="RBAC"} 0`,
+		`# TYPE tenant_api_config_reload_failures_total counter`,
+		`# TYPE tenant_api_config_last_reload_successful gauge`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("/metrics with store unwired missing:\n  %s\n--- body ---\n%s", want, body)
+		}
+	}
+	for _, series := range []string{`tenant_api_config_reload_failures_total{`, `tenant_api_config_last_reload_successful{`} {
+		if strings.Contains(body, series) {
+			t.Errorf("/metrics with store unwired renders a %s… series; want none", series)
 		}
 	}
 }
@@ -118,7 +128,7 @@ func TestConfigReloadMetrics_DisabledDefaults(t *testing.T) {
 // starting value 1, an unwired component would read 1 for ever: a false green.
 func TestNewConfigReloadObserver_UnwiredComponentReadsZero(t *testing.T) {
 	// NOT t.Parallel: NewConfigReloadObserver installs the package-level store.
-	m := NewConfigReloadObserver().(*ConfigReloadMetrics)
+	m := NewConfigReloadObserver(testReloadComponents).(*ConfigReloadMetrics)
 	for c, v := range m.StateSnapshot() {
 		if v != 0 {
 			t.Errorf("fresh observer: last_reload_successful{component=%q} = %d, want 0", c, v)
@@ -126,7 +136,7 @@ func TestNewConfigReloadObserver_UnwiredComponentReadsZero(t *testing.T) {
 	}
 	// Every component but one reports a successful (replayed) load; the one left
 	// out must still read 0.
-	comps := ConfigReloadComponents()
+	comps := m.Components()
 	unwired := comps[len(comps)-1]
 	for _, c := range comps[:len(comps)-1] {
 		m.RecordReload(c, true)

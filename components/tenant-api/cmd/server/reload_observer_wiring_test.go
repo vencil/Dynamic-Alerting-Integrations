@@ -56,26 +56,25 @@ func newWiringManagers(t *testing.T) []configManager {
 	return configManagers(rbacMgr, tenantOrgMgr, fedpolicy.NewManager(store), groups.NewManager(store), views.NewManager(store))
 }
 
-// #1073: the set of components main wires to the reload observer must equal the
-// set the metrics are emitted for. A component the metrics list but main does
-// not wire would keep its last-reload-successful gauge at the starting 0 for
-// ever (TenantApiConfigReloadStale fires on a healthy manager); before the
-// starting value was 0 it sat at 1 and the alert could never fire for it at all.
-// Removing any one manager from configManagers makes this test fail.
+// #1073: main wires every manager of configManagers to the reload observer,
+// and the observer's component set is those managers' labels
+// (configManagerLabels). A component in the set that main does not wire would
+// keep its last-reload-successful gauge at the starting 0 for ever
+// (TenantApiConfigReloadStale fires on a healthy manager).
 //
 // What it does NOT cover:
 //   - main not calling wireConfigReloadObserver at all (this test calls the
 //     function directly, not main);
-//   - a new manager that is neither listed in configManagers nor in
-//     configReloadComponents: both sides stay equal, and RecordReload
-//     ignores an unknown component label, so its outcomes are silently dropped.
+//   - a manager missing from configManagers: it is in neither the wiring nor
+//     the component set, so both sides stay equal.
 //     TestConfigManagers_CoverEveryWatcherLabel guards the list against the
 //     configwatcher.New call sites instead.
 func TestWireConfigReloadObserver_CoversEveryComponent(t *testing.T) {
 	t.Parallel()
 	obs := &recordingObserver{labels: map[string]bool{}}
+	managers := newWiringManagers(t)
 
-	wireConfigReloadObserver(obs, newWiringManagers(t))
+	wireConfigReloadObserver(obs, managers)
 
 	wired := make([]string, 0, len(obs.labels))
 	for c, ok := range obs.labels {
@@ -85,25 +84,32 @@ func TestWireConfigReloadObserver_CoversEveryComponent(t *testing.T) {
 		}
 	}
 	sort.Strings(wired)
-	want := handler.ConfigReloadComponents()
+	want := configManagerLabels(managers)
+	sort.Strings(want)
 	if !reflect.DeepEqual(wired, want) {
 		t.Fatalf("wireConfigReloadObserver wires %v, but the reload metrics are emitted for %v — "+
 			"an unwired component's last-reload-successful gauge never leaves 0", wired, want)
 	}
 }
 
-// End to end with the real store: after main's wiring every gauge reads 1 on
-// healthy managers. Pairs with the handler-side test that pins an unwired
-// component at 0.
+// End to end with the real store: after main's wiring the observer covers one
+// component per manager, and every gauge reads 1 on healthy managers. Pairs
+// with the handler-side test that pins an unwired component at 0.
 func TestWireConfigReloadObserver_HealthyManagersReadOne(t *testing.T) {
 	// NOT t.Parallel: NewConfigReloadObserver installs the package-level store
 	// /metrics renders.
-	obs := handler.NewConfigReloadObserver()
+	managers := newWiringManagers(t)
+	obs := handler.NewConfigReloadObserver(configManagerLabels(managers))
 
-	wireConfigReloadObserver(obs, newWiringManagers(t))
+	wireConfigReloadObserver(obs, managers)
 
-	snap := obs.(*handler.ConfigReloadMetrics).StateSnapshot()
-	for _, c := range handler.ConfigReloadComponents() {
+	m := obs.(*handler.ConfigReloadMetrics)
+	if got := len(m.Components()); got != len(managers) {
+		t.Fatalf("observer covers %d components (%v) for %d managers — two managers share a label",
+			got, m.Components(), len(managers))
+	}
+	snap := m.StateSnapshot()
+	for _, c := range m.Components() {
 		if snap[c] != 1 {
 			t.Errorf("last_reload_successful{component=%q} = %d after wiring, want 1", c, snap[c])
 		}

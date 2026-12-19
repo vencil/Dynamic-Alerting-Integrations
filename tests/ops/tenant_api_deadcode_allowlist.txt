@@ -56,7 +56,6 @@ internal/apidoc setRequest
 internal/apidoc writeRegion
 internal/configwatcher Watcher.Override
 internal/errcode Lookup
-internal/handler ConfigReloadComponents
 internal/platform ResetMetricsRegistriesForTest
 
 [slated] the WebSocket hub, retired together with SSE (#4967 ruling D1, PR-D)
