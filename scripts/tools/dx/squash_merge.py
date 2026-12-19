@@ -185,6 +185,14 @@ def _gh(args: Sequence[str], stdin: Optional[str] = None) -> Tuple[int, str, str
     return proc.returncode, proc.stdout, proc.stderr
 
 
+def _read_pr(repo: str, number: int) -> Tuple[Optional[dict], str]:
+    """(the PR as GitHub returns it, "") or (None, why it could not be read)."""
+    rc, stdout, stderr = _gh([f"repos/{repo}/pulls/{number}"])
+    if rc != 0:
+        return None, stderr.strip() or f"gh api rc {rc}"
+    return json.loads(stdout), ""
+
+
 def _pr_commits(repo: str, number: int) -> List[dict]:
     """Every commit GitHub lists for the PR (pages of 100; GitHub lists at
     most 250 commits per PR), as returned: `sha`, `parents`, `commit`."""
@@ -396,11 +404,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = ap.parse_args(argv)
     repo_root = pr_preflight.find_repo_root()
 
-    rc, stdout, stderr = _gh([f"repos/{args.repo}/pulls/{args.pr}"])
-    if rc != 0:
-        print(f"error: reading PR #{args.pr}: {stderr.strip()}", file=sys.stderr)
+    pr, err = _read_pr(args.repo, args.pr)
+    if pr is None:
+        print(f"error: reading PR #{args.pr}: {err}", file=sys.stderr)
         return EXIT_CALLER_ERROR
-    pr = json.loads(stdout)
     try:
         commits = _pr_commits(args.repo, args.pr)
     except (RuntimeError, ValueError, KeyError) as exc:
@@ -450,12 +457,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     # The verdict is for this head INTO this base. The merge request can pin
     # the head but not the target, so read the PR once more: a PR retargeted
     # (or pushed to) since it was read is not the one that was checked.
-    rc, stdout, stderr = _gh([f"repos/{args.repo}/pulls/{args.pr}"])
-    now = json.loads(stdout) if rc == 0 else {}
+    now, err = _read_pr(args.repo, args.pr)
+    now = now or {}
     if ((now.get("base") or {}).get("ref") or "main") != base_branch \
             or (now.get("head") or {}).get("sha") != pr["head"]["sha"]:
         print("❌ not merging: the PR's head or target changed since it was checked "
-              f"({stderr.strip() or 'read it again'}); run again", file=sys.stderr)
+              f"({err or 'read it again'}); run again", file=sys.stderr)
         return EXIT_VIOLATION
     title, _, body = message.partition("\n\n")
     payload = json.dumps({"sha": pr["head"]["sha"], "merge_method": "squash",
@@ -464,9 +471,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                               "--input", "-"], stdin=payload)
     if rc == 124:
         # Our wait ran out; GitHub may still have merged. Ask instead of guessing.
-        rc2, out2, _ = _gh([f"repos/{args.repo}/pulls/{args.pr}"])
-        if rc2 == 0 and json.loads(out2).get("merged"):
-            print(f"merged: {json.loads(out2).get('merge_commit_sha', '?')}")
+        after, _ = _read_pr(args.repo, args.pr)
+        if after and after.get("merged"):
+            print(f"merged: {after.get('merge_commit_sha', '?')}")
             return EXIT_OK
         print(f"❌ the merge request timed out and the outcome is unknown; check with "
               f"`gh api repos/{args.repo}/pulls/{args.pr} --jq .merged`", file=sys.stderr)
