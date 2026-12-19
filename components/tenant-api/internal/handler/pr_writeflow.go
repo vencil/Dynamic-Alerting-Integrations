@@ -4,10 +4,11 @@ package handler
 // per PR) and BatchTenants (multiple tenants per PR).
 //
 // The post-write glue: build PR title/body → d.PRClient.CreatePR(...) →
-// register each touched tenant in d.PRTracker. Every per-tenant tracker
-// entry is a defensive copy of the upstream `*pr` with TenantID
-// populated, so CreatedAt / Title / HeadRef are the same across single
-// and batch paths.
+// register it in d.PRTracker. A single-tenant PR is one entry with
+// TenantID set; a batch PR is ONE entry with TenantID empty and Tenants
+// listing every tenant it covers, so the read side can require all of
+// them (#3123). Either way the entry is a copy of the upstream `*pr`, so
+// CreatedAt / Title / HeadRef match the forge's.
 //
 // What's NOT in here:
 //   - PutPR / WritePRBatch (different gitops methods)
@@ -20,9 +21,9 @@ import (
 )
 
 // createPRAndRegister calls d.PRClient.CreatePR with the supplied
-// title / body / branch / labels, then registers one tracker entry
-// per tenantID. All entries share the same Number / WebURL / State /
-// Title / HeadRef / CreatedAt — only TenantID varies.
+// title / body / branch / labels, then registers the tracker entry: one
+// entry per tenantID for a single-tenant branch, one entry carrying all
+// tenantIDs for a batch branch (platform.IsBatchBranch).
 //
 // Returns the *platform.PRInfo (caller wraps into the HTTP response
 // shape; this helper deliberately stays HTTP-agnostic so unit tests

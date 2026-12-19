@@ -23,9 +23,12 @@
 //	      - staging-redis-01
 //
 // Concurrency: reads are lock-free (the embedded configwatcher.Watcher).
-// Writes are a read-modify-write of the record through the state store's
-// compare-and-swap (handler mutateState), which reports a lost race as
-// statestore.ErrConflict.
+// Writes are a read-modify-write of the record through the state store
+// (handler mutateState). How a concurrent write is kept out depends on the
+// backend: the ConfigMap backend is compare-and-swap on the object's
+// resourceVersion and reports statestore.ErrConflict once its retries run
+// out; the directory backend takes a process mutex and an advisory lock,
+// so a writer outside tenant-api that skips the lock is not detected.
 package groups
 
 import (

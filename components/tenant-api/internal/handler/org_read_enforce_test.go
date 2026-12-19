@@ -8,13 +8,16 @@ package handler
 // read-by-id middleware gate (rbac.Middleware(PermRead, PathID) →
 // AllowedInOrgRead) now org-scopes every per-tenant read.
 //
-// All org-gated read routes mount the IDENTICAL middleware, so the gate's behavior is
+// All per-tenant read-by-id routes mount the IDENTICAL middleware (the list
+// reads such as /groups use the any-tenant gate and filter in the handler,
+// and are not covered here), so the gate's behavior is
 // route-independent: this file pins the middleware decision with a sentinel
 // (was the request let through?) across the caller × labeling matrix,
 // plus two real-handler e2e groundings — GetTenant (the primary IDOR) and
 // PreviewRecipe (the read gate before the recipe-preview container, ADR-027 §5). The route-manifest
-// test (cmd/server/routes_test.go) pins that each of those routes actually uses
-// this middleware.
+// test (cmd/server/routes_test.go) pins only the set of GET paths and the gate
+// each one is declared with; it does not inspect the mounted middleware, so it
+// does not prove that each of those routes uses this one.
 //
 // Fixture mirrors org_write_enforce_test.go but wires SetOrgResolver (the
 // production main.go wiring) so the middleware read gate resolves the tenant's

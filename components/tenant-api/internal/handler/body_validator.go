@@ -2,10 +2,13 @@ package handler
 
 // Body-content validation for tenant-api request bodies.
 //
-// A request body is judged before anything is written (#134): a nonsense
-// value (e.g. `{"_timeout_ms":"99999999999"}` or
-// `{"_silent_mode":"purple-elephant"}`) is a 400 here, not a commit the
-// threshold-exporter rejects later.
+// A request body is judged before anything is written (#134), so a
+// nonsense value is refused instead of becoming a commit the
+// threshold-exporter rejects later. Two layers do it: this file refuses
+// the body's SHAPE with a 400 (length caps, a key a patch cannot set);
+// a reserved key's VALUE (e.g. `{"_silent_mode":"purple-elephant"}`) is
+// judged by the write gate with the exporter's reader — see
+// validatePatchMap.
 //
 // Design:
 //   - Fixed-shape fields (Label / Description / Members) use

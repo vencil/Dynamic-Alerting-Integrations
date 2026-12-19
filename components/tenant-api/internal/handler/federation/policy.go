@@ -441,12 +441,13 @@ var ErrUnaddressableTenantID = errors.New("unaddressable tenant id: cannot name 
 // subset. There is exactly one key per tenant id, so no two records can
 // claim the same tenant.
 //
-// The confd predicate below is the read-side twin of guardTenantID's
-// sink-side check on the write path (internal/gitops/validate.go) — the
-// same predicate, so an id the write path refuses never becomes part of a
-// state-store key here either (a ConfigMap key has its own charset, and a
-// separator or `..` in it would name no tenant). It runs BEFORE the read,
-// so a rejected id never reaches the store.
+// The confd.IsAddressableTenantID check below is the same predicate
+// guardTenantID runs first on the write path (internal/gitops/validate.go),
+// so an id it refuses never becomes part of a state-store key here either
+// (a ConfigMap key has its own charset, and a separator or `..` in it would
+// name no tenant). It runs BEFORE the read, so an id it refuses never
+// reaches the store. The write path refuses more than that predicate
+// (tenantid.Valid, platform.ReservedTenantID); those ids still read here.
 //
 // This is a backstop, not the request-shape gate: the sole caller runs
 // confd.ValidateTenantID on the chi URL param first, so an id

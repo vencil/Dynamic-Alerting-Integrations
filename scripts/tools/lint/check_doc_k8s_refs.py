@@ -68,9 +68,10 @@ _KIND_FILENAME_RE = re.compile(
     r"([A-Za-z0-9-]+)-(deployment|statefulset|daemonset)\.ya?ml", re.IGNORECASE)
 
 # A Go file named with a line number: `x.go:12`, `x.go` L12 (also inside
-# backticks), `x.go#L12` (a GitHub anchor), `x.go` line 12 / 第 12 行.
+# a code span of any backtick count, e.g. ``x.go`` L12), `x.go#L12` (a
+# GitHub anchor), `x.go` line 12 / 第 12 行.
 _GO_LINE_RE = re.compile(
-    r"[\w./-]*\w\.go`?\)?"
+    r"[\w./-]*\w\.go`*\)?"
     r"(?::L?\d+|#L\d+|\s*L\d+\b|\s+lines?\s+\d+|\s*第\s*\d+\s*行)")
 
 # Skip a line that carries an unresolved placeholder or an explicit opt-out.

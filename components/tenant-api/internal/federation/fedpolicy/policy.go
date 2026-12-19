@@ -19,10 +19,12 @@ package fedpolicy
 // for it. The whitelist drives the UI catalogue, the admission
 // validator, and tenant-subset curation. See ADR-020 §隔離與治理的分界.
 //
-// Why one record per tenant and not a single shared document: every
-// write is a compare-and-swap of one record, so a shared subsets record
-// would make every tenant's self-service edit race every other's. One
-// record per tenant keeps writes independent.
+// Why one record per tenant and not a single shared document: a write is
+// a read-modify-write of one record, so a shared subsets record would make
+// every tenant's self-service edit rewrite every other tenant's content.
+// One record per tenant confines each mutation to that tenant's own
+// content. It does not make writes concurrent: the state store's
+// backends serialise writes across records (see statestore).
 //
 // Hot-reload: the platform whitelist is served through the embedded
 // configwatcher.Watcher (atomic snapshot reads, SHA-256 dedup) — the same

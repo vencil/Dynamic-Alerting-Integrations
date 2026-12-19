@@ -7,7 +7,8 @@
 //     HEAD with a compare-and-swap `update-ref` (commit_cas.go, publish.go):
 //     a commit that landed from outside the process in between refuses it.
 //   - Commits use the operator's email as git author for audit trail.
-//   - Validation runs before anything is written.
+//   - The generator judges the written tree before anything is committed
+//     or published; a batch writes its tenant files into staging first.
 //   - PR-based write-back mode (ADR-011) commits to a feature branch in a
 //     staging worktree and pushes it for the forge's pull request instead of
 //     committing to the base branch.

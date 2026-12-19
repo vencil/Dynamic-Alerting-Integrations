@@ -126,6 +126,8 @@ class TestGoLineRefs:
         "see `cmd/server/main.go:228-236`\n",
         "(`components/threshold-exporter/app/config.go` L194)\n",
         "`config_debounce.go` L313-318 decides it\n",
+        "`hub.go` L172\n",
+        "``hub.go`` L172\n",  # a code span of any backtick count
         "[x](https://github.com/o/r/blob/main/app/config_debounce.go#L260-L330)\n",
         "`writer.go` line 12\n",
         "`writer.go` 第 12 行\n",
