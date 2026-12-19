@@ -19,9 +19,6 @@ docs/internal/commit-convention.md
 docs/internal/doc-template.md
 docs/internal/design-system-guide.md
 
-# Planning docs excluded via .gitignore (local only)
-docs/internal/v2.5.0-v2.6.0-planning.md
-
 # Component READMEs (entry via GitHub directory browsing)
 components/da-portal/README.md
 components/da-tools/README.md
@@ -29,8 +26,8 @@ components/da-tools/README.md
 # MkDocs CHANGELOG copy (nav entry, not cross-linked)
 docs/CHANGELOG.md
 
-# .pytest_cache artifacts
-components/threshold-exporter/app/.pytest_cache/
+# Vendored upstream source: its README is upstream's, not ours to cross-link
+components/threshold-exporter/app/third_party/yaml.v3/
 
 # Getting-started README (entry via nav, not cross-links)
 docs/getting-started/README.md

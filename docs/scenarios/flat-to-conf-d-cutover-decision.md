@@ -7,6 +7,8 @@ verified-at-version: v2.8.0
 
 # 從扁平 `tenants/` 遷移到階層 `conf.d/` — 決策指南
 
+> **Language / 語言：** **中文 (Current)** | [English](./flat-to-conf-d-cutover-decision.en.md)
+
 > 配套文件：
 > - **遷移逐步操作手冊** → [`incremental-migration-playbook.md`](incremental-migration-playbook.md)
 > - **退版程序** → `incremental-migration-playbook.md` §Emergency Rollback Procedures（[文件](incremental-migration-playbook.md)）
