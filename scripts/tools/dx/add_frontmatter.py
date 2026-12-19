@@ -6,7 +6,7 @@ Scans .md files in docs/, rule-packs/, and root level, adding front matter with:
 - title (extracted from filename or first H1)
 - tags (assigned by file pattern)
 - audience (assigned by file pattern)
-- version (extracted from content or CLAUDE.md)
+- version (extracted from content or the platform version in AGENTS.md)
 - lang (zh/en based on filename)
 
 Supports --check and --dry-run modes.
@@ -26,6 +26,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_paths import classify_path  # noqa: E402  (#3276)
+from _lib_versions import PLATFORM_VERSION_DOC, read_platform_version  # noqa: E402  (#5022)
 
 # Files/paths excluded from front matter scanning.
 #
@@ -193,17 +194,15 @@ def extract_version(filepath: str, base_dir: str) -> str:
     except OSError:
         pass
 
-    # Fallback: try to read CLAUDE.md for version
-    claude_path = str(Path(base_dir) / 'CLAUDE.md')
-    if Path(claude_path).exists():
-        try:
-            with open(claude_path, 'r', encoding='utf-8') as f:
-                content = f.read()
-                match = re.search(r'v(\d+\.\d+\.\d+)', content)
-                if match:
-                    return f'v{match.group(1)}'
-        except OSError:
-            pass
+    # Fallback: the platform version, read by the shared reader from the
+    # project-overview sentence (#5022: AGENTS.md, not CLAUDE.md).
+    try:
+        version = read_platform_version(
+            default="", doc=Path(base_dir) / PLATFORM_VERSION_DOC)
+    except (OSError, UnicodeDecodeError):
+        version = ""
+    if version:
+        return version
 
     return 'v1.13.0'
 

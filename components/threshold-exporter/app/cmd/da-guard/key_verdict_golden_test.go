@@ -12,7 +12,7 @@ package main
 //	UPDATE_GOLDEN=1 go test ./cmd/da-guard -run TestKeyVerdict_Golden
 //
 // and review every changed line: each is a changed answer. Tenant ids are
-// fixture names (CLAUDE.md #9).
+// fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"bytes"

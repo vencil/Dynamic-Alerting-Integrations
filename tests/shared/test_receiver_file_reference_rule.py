@@ -17,7 +17,7 @@
 * `--base-config` 的 `global` 若帶 receiver 會繼承的憑證，產生器拒收；平台自己
   base config 裡 watchdog 的 `url_file` 不受影響。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

@@ -12,7 +12,7 @@
 - 判決期間的解析不經管線送回：訊號打斷時管線上不會留下半個 frame。
 - metric 依結果計數。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

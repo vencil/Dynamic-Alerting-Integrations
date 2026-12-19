@@ -25,6 +25,11 @@ Coverage:
     required and mutually exclusive
   - repo invariants: real adapters in sync, every SSOT relative link resolves
     from BOTH trees, every adapter carries its provenance line
+  - role tiers (#5022): tier/capability -> Claude model/tools, unmappable or
+    vendor-keyed roles and a malformed tier table are rc 2, every real tier is
+    in the table, validator tier != hunter tier; multi-line descriptions are
+    refused; VENDORS drives OUT_ROOTS / owns / --list-outputs; --check and
+    --generate share one up-to-date judgement (bytes and mode)
 """
 from __future__ import annotations
 
@@ -40,6 +45,36 @@ from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
 
 
 FM = b"---\nname: x\ndescription: d\n---\n"
+
+_TIERS_YAML = """\
+tiers: {deep: {use: a}, standard: {use: b}, fast: {use: c}}
+capabilities: {read-only: {use: r}}
+vendors:
+  claude:
+    tiers: {deep: opus, standard: sonnet, fast: haiku}
+    capabilities: {read-only: "Read, Grep, Glob"}
+  other:
+    tiers: {deep: inherit, standard: inherit, fast: inherit}
+    capabilities: {read-only: inherit}
+"""
+
+
+def source_of(dest_rel):
+    """Inverse of the projection: adapter path -> the SSOT path it came from.
+
+    Test-only (#5022 moved it here: nothing in the generator used it). Driven
+    by the generator's own VENDORS table, so a new adapter root without a
+    mapping here fails loudly instead of being skipped.
+    """
+    trees = {gaa.OUT_SKILLS: gaa.SSOT_SKILLS, gaa.OUT_ROLES: gaa.SSOT_ROLES}
+    for vendor in gaa.VENDORS:
+        root = vendor.out_root
+        if dest_rel.startswith(root + "/"):
+            if root in trees:
+                return trees[root] + dest_rel[len(root):]
+            if vendor.prefix == gaa.PATHS_PREFIX:
+                return gaa.SSOT_PATHS_MAP
+    raise KeyError(f"{dest_rel} is not a projected adapter path")
 
 
 # ============================================================
@@ -132,7 +167,9 @@ def _fake_ssot(tmp_path, monkeypatch, skills=("alpha",), base_text=None):
         (d / "SKILL.md").write_bytes(
             f"---\nname: {name}\ndescription: does {name}\n---\nbody\n".encode())
     (tmp_path / gaa.SSOT_ROLES).mkdir(parents=True)
-    (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(b"---\nname: r\n---\nrole\n")
+    (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(
+        b"---\nname: r\ndescription: a role\ntier: standard\n---\nrole\n")
+    (tmp_path / gaa.SSOT_MODEL_TIERS).write_text(_TIERS_YAML, encoding="utf-8")
     if base_text is None:
         base_text = f"# Head\n\n{gaa.INDEX_BEGIN}\nstale\n{gaa.INDEX_END}\n\ntail\n"
     (tmp_path / gaa.OUT_ENTRY).write_text(base_text, encoding="utf-8")
@@ -399,8 +436,8 @@ def test_an_invalid_paths_map_is_a_caller_error(tmp_path, monkeypatch, capsys):
 
 
 def test_source_of_maps_both_paths_map_roots_to_the_json():
-    assert gaa.source_of(f"{gaa.OUT_CURSOR}/vibe-paths-x/SKILL.md") == gaa.SSOT_PATHS_MAP
-    assert gaa.source_of(f"{gaa.OUT_COPILOT}/vibe-paths-x.instructions.md") == gaa.SSOT_PATHS_MAP
+    assert source_of(f"{gaa.OUT_CURSOR}/vibe-paths-x/SKILL.md") == gaa.SSOT_PATHS_MAP
+    assert source_of(f"{gaa.OUT_COPILOT}/vibe-paths-x.instructions.md") == gaa.SSOT_PATHS_MAP
 
 
 # ============================================================
@@ -462,7 +499,7 @@ def test_every_projected_adapter_carries_its_provenance_line():
     projected = {k: v for k, v in plan.items() if k != gaa.OUT_ENTRY}
     assert len(projected) == len(plan) - 1
     for dest_rel, data in projected.items():
-        source_rel = gaa.source_of(dest_rel)
+        source_rel = source_of(dest_rel)
         assert gaa.provenance(source_rel) in data, dest_rel
         # The load-bearing half of the marker is that it NAMES its source.
         assert source_rel.encode("utf-8") in data, dest_rel
@@ -499,14 +536,12 @@ def test_every_ssot_relative_link_resolves_from_both_trees():
     assert checked >= 29, f"only {checked} relative links seen; corpus shrank?"
 
 
-def test_the_enforced_trailer_key_is_named_in_both_always_on_files():
-    """A key a CI gate enforces must be visible to BOTH audiences.
+def test_the_enforced_trailer_key_is_named_in_the_always_on_file():
+    """A key a CI gate enforces must be named in the always-on file.
 
-    `CLAUDE.md` and `AGENTS.md` deliberately carry the same non-negotiables for
-    two readerships -- Claude Code reads the first, every AAIF-standard agent
-    (Codex / Cursor / Copilot / Gemini CLI / Grok) reads the second -- and
-    nothing was checking that the two copies still name the same trailers.
-    They had already diverged: AGENTS.md listed three trailer keys and
+    History: `CLAUDE.md` and `AGENTS.md` used to carry two copies of the
+    non-negotiables for two readerships, and nothing checked that both still
+    named the same trailers. They had already diverged: AGENTS.md listed three trailer keys and
     `Self-Review-Pass-2:` was not among them, so an agent working from the
     portable file produced commits that the Self-Review-Pass-2 check (CI `commitlint`
     job) has nothing to find in. TRK-377 / #1737.
@@ -519,6 +554,10 @@ def test_the_enforced_trailer_key_is_named_in_both_always_on_files():
     present in both files scored below threshold and was reported as missing
     from each. Its counterfactual was flat -- the divergence this pin exists
     for did not move the finding count.
+
+    #5022 removed the second copy: AGENTS.md is the one always-on file and
+    CLAUDE.md imports it (`test_claude_md_imports_agents_md`), so the pin now
+    reads AGENTS.md alone.
 
     The literal is repeated here on purpose. Reading it out of the enforcing
     script would let a rename move both sides together, and a contract value is
@@ -538,13 +577,38 @@ def test_the_enforced_trailer_key_is_named_in_both_always_on_files():
             "would be guarding a key nothing enforces. Retire it or repoint it "
             "at whatever replaced the gate."
         )
-    for rel in ("CLAUDE.md", "AGENTS.md"):
-        with open(os.path.join(gaa.REPO_ROOT, rel), encoding="utf-8") as fh:
-            named = key in fh.read()
-        assert named, (
-                f"{rel} does not name the enforced trailer key `{key}:`. Both "
-                "always-on files must, or one readership never learns of it."
-            )
+    # #5022: AGENTS.md is the one always-on file every vendor reads; CLAUDE.md
+    # reaches it through its `@AGENTS.md` import, which
+    # test_claude_md_imports_agents_md pins. A copy in CLAUDE.md would be the
+    # second source this layout removed.
+    with open(os.path.join(gaa.REPO_ROOT, gaa.OUT_ENTRY), encoding="utf-8") as fh:
+        named = key in fh.read()
+    assert named, (
+            f"{gaa.OUT_ENTRY} does not name the enforced trailer key `{key}:`. "
+            "It is the always-on file every agent reads, so an agent would never "
+            "learn of the gate."
+        )
+
+
+def test_claude_md_imports_agents_md():
+    """CLAUDE.md must import AGENTS.md with a bare `@AGENTS.md` line.
+
+    Claude Code does not read AGENTS.md on its own while a CLAUDE.md exists
+    (measured on Claude Code 2.1.353, #5022), so this one line is the only
+    thing that puts the shared non-negotiables in front of it. A link, a
+    mention, or the line inside a code fence does not import.
+    """
+    with open(os.path.join(gaa.REPO_ROOT, "CLAUDE.md"), encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+    in_fence, imports = False, []
+    for line in lines:
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if not in_fence and line.strip() == "@" + gaa.OUT_ENTRY:
+            imports.append(line)
+    assert imports, "CLAUDE.md has no `@AGENTS.md` import line outside a code fence"
+
 
 
 # ============================================================
@@ -740,7 +804,8 @@ def test_an_adapter_that_is_a_fifo_is_rc2_and_nothing_is_written(tmp_path, monke
     assert _generate(capsys)[0] == gaa.EXIT_OK
     role = tmp_path / gaa.OUT_ROLES / "r.md"
     before = role.read_bytes()
-    (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(b"---\nname: r\n---\nrole, edited\n")
+    (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(
+        b"---\nname: r\ntier: standard\n---\nrole, edited\n")
     skill = tmp_path / gaa.OUT_SKILLS / "alpha" / "SKILL.md"
     skill.unlink()
     os.mkfifo(skill)
@@ -877,3 +942,156 @@ def test_the_adapter_mode_is_judged_by_what_the_platform_can_hold(
         monkeypatch, name, st_mode, expected):
     monkeypatch.setattr(gaa.os, "name", name)
     assert gaa._has_adapter_mode(st_mode) is expected
+
+
+# ============================================================
+# role tiers (#5022) -- the one frontmatter transformation
+# ============================================================
+
+
+def _role_plan(tmp_path, monkeypatch, role_bytes):
+    _fake_ssot(tmp_path, monkeypatch)
+    (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(role_bytes)
+    return gaa.planned_outputs()
+
+
+def test_a_role_tier_and_capability_become_claude_model_and_tools(tmp_path, monkeypatch):
+    src = b"---\nname: r\ntier: deep\ncapability: read-only\n---\nbody\n"
+    out = _role_plan(tmp_path, monkeypatch, src)[f"{gaa.OUT_ROLES}/r.md"]
+    assert out.startswith(b"---\nname: r\nmodel: opus\ntools: Read, Grep, Glob\n---\n<!-- ")
+    assert out.endswith(b"-->\nbody\n")
+    # Only the two keyed lines changed: drop them and the provenance line on
+    # both sides and the rest is byte-identical.
+    keep = [ln for ln in out.split(b"\n")
+            if not ln.startswith((b"model:", b"tools:", b"<!-- "))]
+    assert keep == [ln for ln in src.split(b"\n")
+                    if not ln.startswith((b"tier:", b"capability:"))]
+
+
+def test_a_crlf_role_keeps_crlf_through_the_rewrite(tmp_path, monkeypatch):
+    src = b"---\r\nname: r\r\ntier: fast\r\n---\r\nbody\r\n"
+    out = _role_plan(tmp_path, monkeypatch, src)[f"{gaa.OUT_ROLES}/r.md"]
+    assert out.startswith(b"---\r\nname: r\r\nmodel: haiku\r\n---\r\n<!-- ")
+    assert b"\n" not in out.replace(b"\r\n", b"")
+
+
+@pytest.mark.parametrize("role,needle", [
+    (b"---\nname: r\ntier: huge\n---\n", "unknown tier"),
+    (b"---\nname: r\ntier: deep\ncapability: write-all\n---\n", "unknown capability"),
+    (b"---\nname: r\n---\n", "`tier:` is required"),
+    (b"---\nname: r\ntier: deep\nmodel: opus\n---\n", "vendor key"),
+    (b"---\nname: r\ntier: deep\ntools: Read\n---\n", "vendor key"),
+    (b"no frontmatter\n", "needs YAML frontmatter"),
+])
+def test_a_role_the_table_cannot_map_is_a_caller_error(tmp_path, monkeypatch, capsys,
+                                                       role, needle):
+    _fake_ssot(tmp_path, monkeypatch)
+    (tmp_path / gaa.SSOT_ROLES / "r.md").write_bytes(role)
+    assert gaa.main(["--check"]) == gaa.EXIT_CALLER_ERROR
+    assert needle in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("yaml_text,needle", [
+    ("tiers: {deep: {}}\ncapabilities: {r: {}}\nvendors:\n  other:\n"
+     "    tiers: {deep: x}\n    capabilities: {r: y}\n", "vendors.claude"),
+    ("tiers: {deep: {}, fast: {}}\ncapabilities: {r: {}}\nvendors:\n  claude:\n"
+     "    tiers: {deep: x}\n    capabilities: {r: y}\n", "vendors.claude.tiers"),
+    ("tiers: {deep: {}}\ntiers: {fast: {}}\n", "model-tiers"),
+    ("[]\n", "mapping"),
+])
+def test_a_malformed_tier_table_is_a_caller_error(tmp_path, monkeypatch, capsys,
+                                                  yaml_text, needle):
+    _fake_ssot(tmp_path, monkeypatch)
+    (tmp_path / gaa.SSOT_MODEL_TIERS).write_text(yaml_text, encoding="utf-8")
+    assert gaa.main(["--check"]) == gaa.EXIT_CALLER_ERROR
+    assert needle in capsys.readouterr().err
+
+
+def test_a_missing_tier_table_is_a_caller_error(tmp_path, monkeypatch, capsys):
+    _fake_ssot(tmp_path, monkeypatch)
+    (tmp_path / gaa.SSOT_MODEL_TIERS).unlink()
+    assert gaa.main(["--check"]) == gaa.EXIT_CALLER_ERROR
+    assert gaa.SSOT_MODEL_TIERS in capsys.readouterr().err
+
+
+def test_the_index_lists_roles_with_their_tier(tmp_path, monkeypatch):
+    _fake_ssot(tmp_path, monkeypatch)
+    text = gaa.build_entry().decode("utf-8")
+    assert "| [`r`](.agents/roles/r.md) | `standard` | a role |" in text
+
+
+@pytest.mark.parametrize("indicator", [">", "|", ">-", "|+", ">2"])
+def test_a_multi_line_description_is_refused_not_indexed(tmp_path, monkeypatch, capsys,
+                                                         indicator):
+    _fake_ssot(tmp_path, monkeypatch)
+    (tmp_path / gaa.SSOT_SKILLS / "alpha" / "SKILL.md").write_bytes(
+        f"---\nname: alpha\ndescription: {indicator}\n  folded text\n---\nbody\n".encode())
+    assert gaa.main(["--generate"]) == gaa.EXIT_CALLER_ERROR
+    err = capsys.readouterr().err
+    assert "alpha/SKILL.md" in err and "multi-line" in err
+    assert f"| {indicator} |" not in (tmp_path / gaa.OUT_ENTRY).read_text(encoding="utf-8")
+
+
+# ============================================================
+# the VENDORS table and the shared up-to-date judgement
+# ============================================================
+
+
+def test_out_roots_and_ownership_come_from_the_vendor_table():
+    assert gaa.OUT_ROOTS == tuple(v.out_root for v in gaa.VENDORS)
+    for v in gaa.VENDORS:
+        assert gaa.owns(f"{v.out_root}/{v.prefix}x/y.md")
+        if v.prefix:
+            assert not gaa.owns(f"{v.out_root}/hand-written.md")
+    assert not gaa.owns("elsewhere/x.md")
+
+
+def test_list_outputs_prints_one_pattern_per_vendor_root(capsys):
+    assert gaa.main(["--list-outputs"]) == gaa.EXIT_OK
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == gaa.output_patterns()
+    assert len(lines) == len(gaa.VENDORS)
+    assert ".claude/skills/" in lines and ".cursor/skills/vibe-paths-*" in lines
+
+
+def test_check_reports_what_generate_would_rewrite_including_mode(tmp_path, monkeypatch,
+                                                                  capsys):
+    """One predicate for both modes: a right-bytes, wrong-mode adapter that
+    `--generate` rewrites is one `--check` reports."""
+    if os.name == "nt":
+        pytest.skip("POSIX mode bits")
+    _fake_ssot(tmp_path, monkeypatch)
+    assert gaa.main(["--generate"]) == gaa.EXIT_OK
+    (tmp_path / gaa.OUT_ROLES / "r.md").chmod(0o755)
+    capsys.readouterr()
+    assert gaa.main(["--check"]) == gaa.EXIT_VIOLATION
+    assert f"{gaa.OUT_ROLES}/r.md" in capsys.readouterr().err
+
+
+# ============================================================
+# repo invariants for the real roles
+# ============================================================
+
+
+def _real_role_tiers():
+    tiers = {}
+    for rel in gaa.iter_ssot(gaa.SSOT_ROLES):
+        with open(os.path.join(gaa.REPO_ROOT, rel), "rb") as fh:
+            tiers[os.path.basename(rel)[:-3]] = gaa.read_frontmatter_field(fh.read(), "tier")
+    return tiers
+
+
+def test_every_real_role_tier_exists_in_the_tier_table():
+    known = set(gaa.load_model_tiers()["tiers"])
+    tiers = _real_role_tiers()
+    assert tiers, "no roles found"
+    bad = {name: t for name, t in tiers.items() if t not in known}
+    assert not bad, f"roles with a tier not in {gaa.SSOT_MODEL_TIERS}: {bad}"
+
+
+def test_the_security_validator_is_on_a_different_tier_than_the_hunter():
+    """finder != verifier: the validator exists to disprove the hunter, and the
+    same tier maps to the same model for every vendor, so equal tiers would make
+    the 'independent' pass the same model checking itself."""
+    tiers = _real_role_tiers()
+    assert tiers["vibe-sec-validator"] != tiers["vibe-sec-hunter"], tiers

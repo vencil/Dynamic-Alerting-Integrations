@@ -322,3 +322,7 @@ tools/portal/src/interactive/tools/tenant-manager.jsx
 # #5022: permissions.allow rebuilt as a minimal read-only list and five
 # guard entries folded into one dispatcher entry per event (~74% shrink).
 .claude/settings.json
+
+# #5022: CLAUDE.md now imports AGENTS.md (`@AGENTS.md`) and keeps only the
+# Claude Code wiring; the shared context moved into AGENTS.md.
+CLAUDE.md

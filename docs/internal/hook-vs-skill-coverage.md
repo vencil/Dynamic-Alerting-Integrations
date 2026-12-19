@@ -9,7 +9,7 @@ lang: zh
 
 # Hook / Skill 邊界稽核矩陣（TRK-304）
 
-盤點每道品質閘門的 **owner**：哪些機械擋（不必重做）、哪些只在 CI 擋（push 才紅）、哪些只有 skill／文件在講（漏做就進 repo）。本檔不寫計數：hook 數的 SSOT 是 `.pre-commit-config.yaml` 的 YAML parse，由 CI 的 `bump_docs --sync-counts --check` 對 CLAUDE.md 校驗（[#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664)；grep 數 hook 會配到註解，TRK-307）。
+盤點每道品質閘門的 **owner**：哪些機械擋（不必重做）、哪些只在 CI 擋（push 才紅）、哪些只有 skill／文件在講（漏做就進 repo）。本檔不寫計數：hook 數的 SSOT 是 `.pre-commit-config.yaml` 的 YAML parse，由 CI 的 `bump_docs --sync-counts --check` 對 AGENTS.md 校驗（[#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664)；grep 數 hook 會配到註解，TRK-307）。
 
 ## TL;DR — 四類 owner
 
@@ -111,7 +111,7 @@ lang: zh
 | **AST SAST 契約**（`tests/shared/test_sast.py`） | `pytest tests/shared/test_sast.py` | `scripts/tools/` 全檔 AST（eval / 硬編碼機密等）＋全部 tracked `.py` 的 BOM；`open()` encoding 與 `subprocess-timeout` 不在此，它們是本機 hook | 改 `scripts/tools/**` 後 |
 | **Python SAST（bandit）**（`security-audit.yaml`） | `bandit -c bandit.yaml -r . -ll -ii`（不掃的只有 `bandit.yaml` 的 `exclude_dirs`） | dev-rules §5 items 2/4/5/6；hard-fail 但未列 required check | 改任何 Python 檔後 |
 | **工具 exit-code / bilingual-help 契約** | `pytest tests/shared/test_tool_exit_codes.py tests/shared/test_bilingual_help_contract.py` | da-tools exit 0/1/2（#452）、`--help` 雙語 | 改工具 CLI / help 後 |
-| **pre-commit hook 計數一致性** | `make version-check`（漂了用 `make sync-counts` 寫回） | CLAUDE.md 的 hook 計數 | 增刪 pre-commit hook 後 |
+| **pre-commit hook 計數一致性** | `make version-check`（漂了用 `make sync-counts` 寫回） | AGENTS.md 的 hook 計數 | 增刪 pre-commit hook 後 |
 | **OpenAPI spec drift** | `make api-docs` | tenant-api swag 標註 ↔ spec | 改 handler 標註、**或標註可達的任何 struct**（`internal/rbac`、`internal/platform`、`internal/federation/fedpolicy` 的型別也在 spec 的 definitions 裡）後；CI 上紅在 `go-tests-tenant-api` 的「Verify OpenAPI spec is up-to-date」步驟，看起來像 Go 測試失敗 |
 | **契約測試**（schemathesis） | `make contract-test` | tenant-api 全 method fuzz | 改 tenant-api API 後 |
 | **執行期 encoding 閘門**（`tests/_encoding_gate.py`，[#2005](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2005)） | `PYTHONWARNDEFAULTENCODING=1 pytest tests/`（沒設這個變數時閘門不作用，結尾會印 `encoding gate: INACTIVE`） | `scripts/`、`components/` 的程式在測試中讀寫文字檔沒帶 `encoding=`，含 `Path.open`／`read_text`／`write_text`；只看得到測試實際走到的路徑，`subprocess(text=True)` 與在子行程裡跑的程式不在內 | 改任何讀寫檔的 Python 後 |
@@ -142,7 +142,7 @@ lang: zh
 
 | engineering: skill | Vibe 對應 owner | 結論 |
 |---|---|---|
-| `engineering:code-review` | CLAUDE.md／AGENTS.md 不可協商項 + dev-rules.md + pre-commit + commit-msg hook | git/commit/trailer 部分以 repo 規範為準 |
+| `engineering:code-review` | AGENTS.md 不可協商項 + dev-rules.md + pre-commit + commit-msg hook | git/commit/trailer 部分以 repo 規範為準 |
 | `engineering:debug` | `vibe-playbook-nav`（debug 章節） | reproduce 方法用 engineering，環境 trap 用 playbook |
 | `engineering:testing-strategy` | `test-map.md` | 策略用 engineering，Vibe 專屬 seam 用 test-map |
 | `engineering:deploy-checklist` | `github-release-playbook` + `make pre-tag` | Vibe release 用 playbook + `vibe-release` |
@@ -154,8 +154,8 @@ lang: zh
 
 ### 🔁 Overlap（多為刻意冗餘）
 
-- **Commit trailer 規則 = 3 層**：dev-rules §P1 + `commit-msg` hook `validate_pass2_trailer_placement`（唯一機械擋）+ CLAUDE.md／AGENTS.md 不可協商項。
-- **`sed -i` 檔案衛生 = 5 層**：dev-rule #11 + `preflight_bash.py`（PreToolUse）+ `sed-damage-guard`（pre-commit）+ CLAUDE.md 高頻地雷 + `vibe-workflow`。web session 形態下 PreToolUse 那層不存在（§2）。
+- **Commit trailer 規則 = 3 層**：dev-rules §P1 + `commit-msg` hook `validate_pass2_trailer_placement`（唯一機械擋）+ AGENTS.md 不可協商項 `NN-trailer`。
+- **`sed -i` 檔案衛生 = 5 層**：dev-rule #11 + `preflight_bash.py`（PreToolUse）+ `sed-damage-guard`（pre-commit）+ AGENTS.md 不可協商 `NN-no-sed-i` + `vibe-workflow`。web session 形態下 PreToolUse 那層不存在（§2）。
 - **「散文裡指名的東西必須存在」= 4 層，互不涵蓋、沒有一層是全樹的**（TRK-379）：
 
   | 機制 | 述詞 | 範圍 | 跑在哪 |
@@ -190,11 +190,11 @@ lang: zh
 1. Commit / push 前先掃 🕳️ 與 🧠——沒人機械擋。
 2. 不要重做 🔧（先確認 project root 是本 repo，否則見 §2）；⚙️ CI-only 本地不跑、push 才紅，改到對應輸入時手動跑。
 3. 改對應檔後記得跑 §4 manual hooks。
-4. trailer 格式照 CLAUDE.md 高頻地雷 #2 寫對，省一輪 commit 重試。
+4. trailer 格式照 AGENTS.md 不可協商 `NN-trailer` 寫對，省一輪 commit 重試。
 
 ## 關聯
 
-- [CLAUDE.md §Pre-commit 品質閘門](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CLAUDE.md)
+- [AGENTS.md §品質閘門](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/AGENTS.md)
 - [`dev-rules.md`](dev-rules.md)
 - [`.pre-commit-config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.pre-commit-config.yaml)
 - epic [#570](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/570) / TRK-307 / TRK-310

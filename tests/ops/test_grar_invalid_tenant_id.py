@@ -10,7 +10,7 @@ tests/shared/routing_policy_parity_matrix.json 的 `tenant_ids` 表釘住。這�
 receiver——等於靜默丟棄。
 
 `load_tenant_tree` 本身仍只是不產出該租戶（validate-config 經由同一條 `WARN … skipping`
-列出所有不合法 id）。租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+列出所有不合法 id）。租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

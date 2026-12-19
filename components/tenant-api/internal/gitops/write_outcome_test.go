@@ -12,7 +12,7 @@ package gitops
 // moved) or the "committed" state (it has), optionally breaking HEAD and the
 // branch ref first; and a git stub (Writer.gitBinary) that fails or hangs
 // chosen commands. Every Writer gets its own timeout (no process-wide env).
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"context"

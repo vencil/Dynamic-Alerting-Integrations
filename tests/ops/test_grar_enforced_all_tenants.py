@@ -9,7 +9,7 @@
 
 單一平台 route（receiver 不含 `{{tenant}}`）不受影響。所有讀這個展開的讀者——產生器
 CLI、validate-config 的 routes 列、explain-route 的 trace 樹與 receiver 型別表、`--strict`
-的 enforced group_by 判定——用同一個集合。租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+的 enforced group_by 判定——用同一個集合。租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

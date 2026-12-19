@@ -13,7 +13,7 @@
 - 組好的設定（`--base-config`，或 `--apply` 時叢集裡的來源）裡 route 與 inhibit rule 的
   matcher：`alert_source_matcher_stale`。enforced route 不在這裡重判。
 
-租戶 id 都是 fixture 名稱（CLAUDE.md #9）。
+租戶 id 都是 fixture 名稱（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

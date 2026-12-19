@@ -4,7 +4,7 @@ package gitops
 // a scratch work tree, into the temporary index that holds base), so git
 // stores them as a `git add` on base would — the rules `hash-object --path`
 // does not know, because they read the index. Tenant ids are fixture names
-// (CLAUDE.md #9).
+// (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"context"
