@@ -44,7 +44,7 @@ LIB = "_lib_input.py"
 #: scripts/tools file -> references to json's decoder. Measured on #4695's head.
 JSON_DECODE_CALLS: dict[str, int] = {
     "_lib_consumer_read.py": 3,
-    "_lib_engine.py": 4,
+    "_lib_engine.py": 5,  # +1 #5009: the trivy fs proof reads trivy's own report
     "_lib_kubectl.py": 2,
     "_lib_metric_sources.py": 1,
     "_lib_parse_cache.py": 1,
@@ -72,6 +72,9 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "dx/paired_trend_watch.py": 2,
     "dx/pr_preflight.py": 3,
     "dx/release_publish.py": 1,
+    # #5009: Trivy's own JSON reports (this run's, written to its --out), read
+    # back to drop a dev tree's copy of a shipped finding — not caller input.
+    "dx/scan_dep_manifests.py": 2,
     "dx/render_soak_diff.py": 1,
     "dx/renovate_fixup.py": 1,
     "dx/scan_component_health.py": 1,

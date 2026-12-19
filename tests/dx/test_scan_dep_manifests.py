@@ -189,3 +189,32 @@ def test_the_scan_files_a_shared_finding_under_shipped_only(monkeypatch, tmp_pat
     assert rows == {"shipped-npm-portal": 1, "toolchain-npm-portal-dev": 1}
     dev = json.loads((tmp_path / "o" / "toolchain-npm-portal-dev.json").read_text(encoding="utf-8"))
     assert [v["VulnerabilityID"] for v in dev["Results"][0]["Vulnerabilities"]] == ["CVE-9"]
+
+
+@pytest.mark.parametrize("fail_on", ["toolchain-go-pss.json", "scan.json"])
+def test_a_report_that_cannot_be_written_is_rc2_naming_out(monkeypatch, tmp_path, capsys, fail_on):
+    """The writes a scan with trivy reaches — one report per manifest, then
+    scan.json — which the offline write-failure row (gate mode, nothing
+    changed) does not: an unusable path is rc 2, one line naming --out."""
+    from _lib_output import OutputWriteError  # noqa: PLC0415
+
+    def fake_scan_one(m, staged, workdir, scan_filter):
+        report = Path(workdir) / f"{m.name}.report.json"
+        report.write_text("{}", encoding="utf-8")
+        return report, []
+
+    real = sdm.write_operator_output
+
+    def refusing(path, text, *, flag):
+        if Path(path).name == fail_on:
+            raise OutputWriteError(path, OSError(13, "Permission denied"), flag=flag)
+        return real(path, text, flag=flag)
+
+    monkeypatch.setattr(sdm, "scan_one", fake_scan_one)
+    monkeypatch.setattr(sdm, "write_operator_output", refusing)
+    monkeypatch.setattr(rp, "_check_trivy_version", lambda workdir: "0.0.0")
+    with pytest.raises(SystemExit) as exc:
+        sdm.main(["--mode", "gate", "--out", str(tmp_path / "o"), "--changed", "tests/pss/go.mod"])
+    assert exc.value.code == 2
+    err = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("ERROR: ")]
+    assert len(err) == 1 and fail_on in err[0] and "--out" in err[0], err

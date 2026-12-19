@@ -67,7 +67,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 import release_publish as rp  # noqa: E402
 import _lib_engine  # noqa: E402
-from _lib_output import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402
+from _lib_output import ensure_dir, exit_on_output_write_error, write_operator_output  # noqa: E402
 
 CallerError = rp.CallerError
 
@@ -213,6 +213,15 @@ def scan(mode: str, out: Path, changed: Sequence[str], root: Path = rp._REPO_ROO
     rows = []
     failed = []
     reports: Dict[str, dict] = {}
+    if not picked:
+        # Gate mode on a change that touches no manifest: nothing to prove, so
+        # no trivy is needed (the CI gate does not install it then).
+        print(f"   {mode}: no manifest to scan")
+        summary = {"mode": mode, "severity": scan_filter["severity"], "manifests": [],
+                   "failed": []}
+        write_operator_output(str(out / "scan.json"), json_file_text(summary, flag="--out"),
+                              flag="--out")
+        return summary
     with tempfile.TemporaryDirectory(prefix="dep-scan-") as workdir:
         version = rp._check_trivy_version(workdir)
         print(f"   {mode}: {len(picked)} manifest(s) with trivy {version}, "
@@ -253,6 +262,7 @@ def scan(mode: str, out: Path, changed: Sequence[str], root: Path = rp._REPO_ROO
     return summary
 
 
+@exit_on_output_write_error
 def main(argv: Optional[List[str]] = None) -> int:
     try_utf8_stdout()
     parser = ToolArgumentParser(description=i18n_text(
@@ -274,9 +284,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         summary = scan(args.mode, Path(args.out), args.changed)
     except CallerError as exc:
         print(f"❌ dependency scan could not run: {exc}", file=sys.stderr)
-        return EXIT_CALLER_ERROR
-    except OutputWriteError as exc:
-        print(f"❌ dependency scan could not write its reports: {exc}", file=sys.stderr)
         return EXIT_CALLER_ERROR
     if summary["failed"]:
         print(f"❌ {len(summary['failed'])} manifest(s) could not be scanned — "
