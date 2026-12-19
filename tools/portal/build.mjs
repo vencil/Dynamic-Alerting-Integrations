@@ -58,6 +58,7 @@ import * as esbuild from 'esbuild';
 import { readFile, writeFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Script } from 'node:vm';
 // #3669: the strip, loader and JSX settings the syntax lint reads the same way.
 import { stripFrontmatter, loaderFor, TRANSFORM_OPTIONS } from './esbuild-shared.mjs';
 import {
@@ -140,16 +141,15 @@ async function writePageScripts() {
   for (const name of names) {
     const file = resolve(PAGES_DIR, name);
     const source = await readFile(file, 'utf-8');
-    // Parse it once so a syntax error fails the build. The page loads it as a
-    // classic script, so module syntax (import, export, top-level await) would
-    // throw in the browser: esbuild marks such an input format 'esm'.
+    // Compile it as the classic script the page runs (vm.Script compiles and
+    // does not run it), so whatever the browser would refuse fails the build:
+    // a syntax error, module syntax (import, export, top-level await), a
+    // return outside a function.
     const sourcefile = relative(REPO_ROOT, file);
-    const { metafile } = await esbuild.build({
-      stdin: { contents: source, loader: 'js', sourcefile },
-      bundle: false, write: false, metafile: true, logLevel: 'silent',
-    });
-    if (Object.values(metafile.inputs).some((i) => i.format === 'esm')) {
-      throw new Error(`${sourcefile} uses module syntax (import, export or top-level await); a page script is a classic script`);
+    try {
+      new Script(source, { filename: sourcefile });
+    } catch (e) {
+      throw new Error(`${sourcefile} is not a valid classic script (a page script is loaded with <script src>): ${e.message}`);
     }
     await writeFile(resolve(DIST_DIR, PAGE_PREFIX + name), source);
   }

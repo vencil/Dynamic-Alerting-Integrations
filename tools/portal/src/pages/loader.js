@@ -93,6 +93,14 @@ window.addEventListener('pageshow', function(e) {
     return q === -1 ? { name: target, query: '' } : { name: target.slice(0, q), query: target.slice(q + 1) };
   }
 
+  // dist/ also holds the pages' own scripts (page-*.js, #4984) and the shared
+  // chunks (chunk-*.js): neither is a tool, and loading one as a tool would
+  // run it against the wrong page. Both entry points (a flow step and
+  // ?component=) refuse such a name before loadDistBundle.
+  function isDistNonTool(name) {
+    return /^(?:page|chunk)-/.test(name);
+  }
+
   // ── Flow mode ──
   if (flowName) {
     // Custom flow: ?flow=custom&tools=wizard,playground,config-lint
@@ -133,7 +141,9 @@ window.addEventListener('pageshow', function(e) {
 
     flowPromise
       .then(function(data) {
-        var flow = data.flows[flowName];
+        // Own keys only: ?flow=__proto__ (or constructor, toString…) must not
+        // resolve to an inherited object, whose `steps` the next line writes.
+        var flow = Object.prototype.hasOwnProperty.call(data.flows, flowName) ? data.flows[flowName] : null;
         if (!flow) { showError('Unknown flow: ' + flowName + '. Available: ' + Object.keys(data.flows).join(', ')); return; }
 
         // Apply conditional step filtering
@@ -158,7 +168,7 @@ window.addEventListener('pageshow', function(e) {
         // key from that path's file name, and resolve it through
         // TOOL_ALIASES as single-component mode does.
         var stepName = step.tool || String(step.component || '').split('/').pop().replace('.jsx', '');
-        if (!/^[A-Za-z0-9_-]+$/.test(stepName)) {
+        if (!/^[A-Za-z0-9_-]+$/.test(stepName) || isDistNonTool(stepName)) {
           showError('This flow step names no tool.');
           return null;
         }
@@ -193,10 +203,7 @@ window.addEventListener('pageshow', function(e) {
     // The tool key names the bundle: `?component=<key>`, or the older
     // `?component=../interactive/tools/<key>.jsx` a link may still carry.
     var name = componentPath.split('/').pop().replace('.jsx', '');
-    // dist/ also holds the pages' own scripts (page-*.js, #4984) and the
-    // shared chunks (chunk-*.js): neither is a tool, and loading one here
-    // would run it against the wrong page.
-    if (/^(?:page|chunk)-/.test(name)) {
+    if (isDistNonTool(name)) {
       showError('Invalid component name. Use ?component=playground.jsx or ?flow=onboarding');
       return;
     }
@@ -252,6 +259,8 @@ window.addEventListener('pageshow', function(e) {
     var flowTitle = flow.title[window.__DA_LANG] || flow.title.en;
     var stepHint = step.hint ? (step.hint[window.__DA_LANG] || step.hint.en) : '';
     var lang = window.__DA_LANG;
+    // fName comes from ?flow=: encode it before it goes into an href.
+    var flowQ = encodeURIComponent(fName);
 
     // Build stepper bar
     var stepper = document.createElement('div');
@@ -262,7 +271,7 @@ window.addEventListener('pageshow', function(e) {
     flow.steps.forEach(function(s, i) {
       var sTitle = s.title[lang] || s.title.en;
       var cls = i === stepIdx ? 'flow-step active' : (i < stepIdx ? 'flow-step done' : 'flow-step');
-      var href = '?flow=' + fName + '&step=' + i + '&lang=' + lang;
+      var href = '?flow=' + flowQ + '&step=' + i + '&lang=' + lang;
       inner += '<a class="' + cls + '" href="' + href + '">';
       inner += '<span class="flow-step-dot">' + (i < stepIdx ? '✓' : (i + 1)) + '</span>';
       inner += '<span class="flow-step-label">' + sTitle + '</span>';
@@ -288,13 +297,13 @@ window.addEventListener('pageshow', function(e) {
     var nav = document.createElement('div');
     nav.className = 'flow-nav';
     var prevHtml = stepIdx > 0
-      ? '<a class="flow-nav-btn flow-nav-prev" href="?flow=' + fName + '&step=' + (stepIdx - 1) + '&lang=' + lang + '">← ' + t('上一步', 'Previous') + '</a>'
+      ? '<a class="flow-nav-btn flow-nav-prev" href="?flow=' + flowQ + '&step=' + (stepIdx - 1) + '&lang=' + lang + '">← ' + t('上一步', 'Previous') + '</a>'
       : '<span></span>';
     var nextHtml;
     if (stepIdx < flow.steps.length - 1) {
       // Store next step validation data for the gate check
       var nextStep = flow.steps[stepIdx + 1];
-      var nextHref = '?flow=' + fName + '&step=' + (stepIdx + 1) + '&lang=' + lang;
+      var nextHref = '?flow=' + flowQ + '&step=' + (stepIdx + 1) + '&lang=' + lang;
       if (nextStep && nextStep.validation) {
         // Validation gate: the click listener below checks __FLOW_STATE
         // before navigating
@@ -307,8 +316,9 @@ window.addEventListener('pageshow', function(e) {
     }
     var stepLabel = t('步驟', 'Step') + ' ' + (stepIdx + 1) + ' / ' + flow.steps.length;
     nav.innerHTML = prevHtml + '<span class="flow-nav-label">' + stepLabel + '</span>' + nextHtml;
-    // Listeners, not onclick="…" in the markup above: the CSP has no
-    // 'unsafe-inline', so an inline handler would never run (#4984).
+    // Listeners, not onclick="…" in the markup above: an inline handler
+    // needs 'unsafe-inline' in the CSP's script-src, which is being
+    // removed (#4984).
     var gate = nav.querySelector('[data-flow-gate]');
     if (gate) {
       gate.addEventListener('click', function(e) {

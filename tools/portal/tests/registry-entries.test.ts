@@ -53,6 +53,7 @@ describe('tool-registry.yaml as the build reads it', () => {
     ['a file: relative to src/, not the repo root', 'tools:\n- key: a\n  file: interactive/tools/playground.jsx\n', /file: must be an existing path/],
     ['a file: that does not exist', 'tools:\n- key: a\n  file: tools/portal/src/interactive/tools/nope.jsx\n', /file: must be an existing path/],
     ['a key that is no bundle name', 'tools:\n- key: chunk-a\n  file: tools/portal/src/interactive/tools/playground.jsx\n', /key must be/],
+    ['a key that names a page script', 'tools:\n- key: page-loader\n  file: tools/portal/src/interactive/tools/playground.jsx\n', /key must be/],
     ['a duplicate key', 'tools:\n- key: a\n  file: tools/portal/src/interactive/tools/playground.jsx\n- key: a\n  file: tools/portal/src/interactive/tools/playground.jsx\n', /duplicate key/],
     ['no tools', 'tools: []\n', /non-empty tools/],
   ])('refuses %s', (_why, text, msg) => {

@@ -748,6 +748,21 @@ class TestLiveRepoIsClean:
         with pytest.raises(gate.DockerfileParseError, match="no host page loads"):
             gate.page_base("tools/portal/src/pages/no-such-page.js")
 
+    def test_a_page_script_resolves_in_the_audited_repo(self, tmp_path):
+        """page_base reads the host pages of the repo it is given (audit's
+        root), not the real one: a fixture repo's page script is found there."""
+        (tmp_path / "docs" / "interactive").mkdir(parents=True)
+        (tmp_path / "docs" / "assets" / "deep").mkdir(parents=True)
+        pages = tmp_path / "tools" / "portal" / "src" / "pages"
+        pages.mkdir(parents=True)
+        (pages / "fixture.js").write_text("var x = 1;\n", encoding="utf-8")
+        (tmp_path / "docs" / "assets" / "deep" / "p.html").write_text(
+            '<script src="../../assets/dist/page-fixture.js"></script>', encoding="utf-8")
+        rel = "tools/portal/src/pages/fixture.js"
+        assert gate.page_base(rel, tmp_path) == "/assets/deep/"
+        refs = gate.extract_references(rel, "fetch('x.json')", root=tmp_path)
+        assert [u for _e, u in refs] == ["/assets/deep/x.json"]
+
     def test_precommit_files_regex_covers_every_scanned_suffix(self):
         """The hook's `files:` regex must admit every suffix the gate scans.
 

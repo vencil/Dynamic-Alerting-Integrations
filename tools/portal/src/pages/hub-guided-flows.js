@@ -29,7 +29,9 @@
     .then(function(r) { return r.ok ? r.json() : null; })
     .then(function(data) {
       if (!data || !data.flows) return;
-      window.__hubSetStat('flows', Object.keys(data.flows).length);
+      // Defined by page-hub-render.js: if that script failed to load, still
+      // render the cards below.
+      if (typeof window.__hubSetStat === 'function') window.__hubSetStat('flows', Object.keys(data.flows).length);
       var container = document.getElementById('flow-cards');
       var html = '';
       Object.keys(data.flows).forEach(function(key) {

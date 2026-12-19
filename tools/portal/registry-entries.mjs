@@ -43,9 +43,11 @@ export function loadRegistry(file = REGISTRY_FILE) {
     const key = t && t.key;
     const where = `tool-registry.yaml tools[${i}]${key ? ` (${key})` : ''}`;
     // chunk-* is the shared chunks' name: an entry so named would be cached
-    // as one (tests/shared/test_portal_cache_policy.py).
-    if (typeof key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(key) || key.startsWith('chunk-')) {
-      throw new Error(`${where}: key must be lowercase letters, digits and -, not chunk-*`);
+    // as one (tests/shared/test_portal_cache_policy.py). page-* is the pages'
+    // own scripts (build.mjs writePageScripts, #4984): an entry so named
+    // would overwrite one, and the loader refuses to load it as a tool.
+    if (typeof key !== 'string' || !/^[a-z][a-z0-9-]*$/.test(key) || /^(?:chunk|page)-/.test(key)) {
+      throw new Error(`${where}: key must be lowercase letters, digits and -, not chunk-* or page-*`);
     }
     if (seen.has(key)) throw new Error(`${where}: duplicate key`);
     seen.add(key);

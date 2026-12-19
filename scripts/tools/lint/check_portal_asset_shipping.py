@@ -528,16 +528,17 @@ def _resolve(expr: str, text: str, depth: int = 0) -> tuple[str, bool] | None:
     return inner[0], (inner[1] and not has_tail)
 
 
-def page_base(rel_path: str) -> str:
-    """The URL directory a relative reference in `rel_path` resolves against."""
+def page_base(rel_path: str, root: Path = _lib_portal_pages.REPO_ROOT) -> str:
+    """The URL directory a relative reference in `rel_path` resolves against
+    (*root*: the repo whose host pages load the page scripts)."""
     if rel_path.startswith("tools/portal/src/pages/"):
         # A host page's own script (#4984): it runs in the page whose
         # <script src> loads it, the Hub (/interactive/) or the loader.
         try:
-            page = _lib_portal_pages.document_of(_lib_portal_pages.REPO_ROOT / rel_path)
+            page = _lib_portal_pages.document_of(root / rel_path, root)
         except (KeyError, _lib_portal_pages.PortalPagesError) as e:
             raise DockerfileParseError(f"no host page loads {rel_path}: {e}") from e
-        return _lib_portal_pages.page_url_dir(page)
+        return _lib_portal_pages.page_url_dir(page, root)
     if rel_path.startswith("tools/portal/"):
         # Bundled into /assets/dist/*.js and loaded by /assets/jsx-loader.html;
         # relative fetch() resolves against that DOCUMENT.
@@ -576,7 +577,8 @@ def _to_url(base: str, literal: str) -> str | None:
 
 
 def extract_references(rel_path: str, text: str, *,
-                       base: str | None = None) -> list[tuple[str, str]]:
+                       base: str | None = None,
+                       root: Path = _lib_portal_pages.REPO_ROOT) -> list[tuple[str, str]]:
     """Return ``(expression, url-or-empty)`` pairs for every load site.
 
     An empty url marks an unresolvable expression (EXEMPTIONS territory). A url
@@ -597,7 +599,7 @@ def extract_references(rel_path: str, text: str, *,
     if base is not None:
         bases = [base]
     else:
-        bases = [page_base(rel_path)]
+        bases = [page_base(rel_path, root)]
         if page is not None:
             bases = _page_bases(bases[0], page.base_hrefs)
     found: list[tuple[str, str]] = []
@@ -771,7 +773,7 @@ def audit(root: Path) -> tuple[list[str], set[str]]:
     for path in files:
         rel = path.relative_to(root).as_posix()
         text = path.read_text(encoding="utf-8", errors="replace")
-        for expr, url in extract_references(rel, text):
+        for expr, url in extract_references(rel, text, root=root):
             if not url:
                 key = f"{rel}::{expr}"
                 if key in EXEMPTIONS:

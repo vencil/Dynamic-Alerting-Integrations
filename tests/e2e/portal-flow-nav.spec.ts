@@ -44,4 +44,15 @@ test.describe('Guided flow navigation (#4984)', () => {
     expect(await page.evaluate(() => sessionStorage.getItem('__da_flow_completed_tenant-setup')))
       .toMatch(/^\d+$/);
   });
+
+  // ?flow= names a flows.json key: an inherited name must not resolve to
+  // Object.prototype (whose `steps` the loader would then write) or to a
+  // function, but read as an unknown flow.
+  for (const name of ['__proto__', 'constructor']) {
+    test(`?flow=${name} is an unknown flow and leaves Object.prototype alone`, async ({ page }) => {
+      await page.goto(`${LOADER}?flow=${name}&lang=en`);
+      await expect(page.locator('#error')).toContainText(`Unknown flow: ${name}`, { timeout: 15000 });
+      expect(await page.evaluate(() => 'steps' in Object.prototype)).toBe(false);
+    });
+  }
 });
