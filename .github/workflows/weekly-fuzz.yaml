@@ -47,7 +47,9 @@ jobs:
   go-fuzz:
     name: Go Fuzz Pilot (pkg/config)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # p95 30.6 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 70
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -89,7 +91,7 @@ jobs:
         # An empty list fails the step — "nothing fuzzed" must not read
         # as "no findings". Each target gets a share of a 40-minute
         # budget (capped at 5m) so adding targets cannot overrun the
-        # 60-minute job timeout. set +e so a finding (exit 1) doesn't
+        # job timeout. set +e so a finding (exit 1) doesn't
         # short-circuit the loop — we want every function's signal.
         run: |
           set -o pipefail

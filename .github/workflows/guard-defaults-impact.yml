@@ -257,6 +257,9 @@ jobs:
   guard:
     name: Defaults Impact Guard
     runs-on: ubuntu-24.04
+    # p95 1.4 min, n=30 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
 
     steps:
       - name: Checkout PR branch

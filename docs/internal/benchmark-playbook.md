@@ -256,7 +256,7 @@ regression 清掉後（下次 push 不再 flag）label 自動移除。**沒有 o
 - **參考版本建置失敗 → fail-loud 但不 fail-job。** 配對序列當夜記 `INCONCLUSIVE` + `::error::` annotation；`bench-baseline.txt` 走 fallback 路徑（等同 ADR-032 之前的行為）照常產出，因為它是 `release-attach-bench-baseline.yaml` 的 release 資產來源。⛔ **絕不降級為 warning**——「量不到」與「量了沒事」必須在資料上可區分，這正是本 ADR 要消滅的失效模式。
 - **新測試沒有分母是預期狀態，不是錯誤。** 參考版本裡不存在的 bench 由 `pair_bench_ratio.py` 記為 `missing-in-reference` 並放進 `inconclusive`，不會被算成乾淨。
 - **成本 2× 而非 3×。** 交錯量測的 main 側**直接當** `bench-baseline.txt`：樣本數（6 輪 × `count=1` vs 現行 `count=6`）、benchtime、bench 集合都相同，且 `bench_interleave.sh` 把單一 canary binary 跑進兩側故 canary 列本就在內。release 資產無需改動。
-- 交錯參數 `ROUNDS=6 BENCHTIME=3s`；job timeout 30 → 45 分鐘。⏱️ **已實測 1.92×**（2026-08-16 run 31924848480：1249s vs 前一夜 649s），與 ADR-032 §待決 4「翻倍」的估計相符；舊的 30 分其實夠用，45 是餘裕。
+- 交錯參數 `ROUNDS=6 BENCHTIME=3s`；job timeout 30 → 45 分鐘。⏱️ **已實測 1.92×**（2026-08-16 run 31924848480：1249s vs 前一夜 649s），與 ADR-032 §待決 4「翻倍」的估計相符；舊的 30 分其實夠用，45 是餘裕（之後依 `make workflow-timeouts` 的公式下限再提高，[#4999](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4999)）。
 
 ### 工作定義效應歸因（on-demand triage）
 
