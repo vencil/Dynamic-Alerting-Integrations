@@ -232,7 +232,7 @@ def test_a_configmap_without_a_pack_is_not_counted(tmp_path):
 def test_no_k8s_tree_is_an_error_not_an_approximation(tmp_path):
     """舊版會改數 rule-pack 檔（含 custom-alerts 充當 platform）湊出近似值。"""
     rp = _tree(tmp_path, ["a", "custom-alerts"], [], with_k8s=False)
-    with pytest.raises(FileNotFoundError, match="platform"):
+    with pytest.raises(FileNotFoundError, match="configmap copies"):
         grpr.count_preloaded_packs(rp)
 
 

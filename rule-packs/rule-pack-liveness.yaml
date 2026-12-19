@@ -5,14 +5,13 @@
 # 指標、Prometheus 注入的 up{job="tenant-exporters"}，以及各 exporter 自己的
 # 存在指標（mysql_up、redis_up……，見下方「存在判定」段）。
 #
-# === 為什麼存在 (修正的 latent bug) ===
-# 舊的 per-db *ExporterAbsent 規則用 `absent(<db>_up{job="tenant-exporters"})`
-# 做【全域】判斷：只要【任一】租戶的 exporter 還活著，absent() 就回空 →
-# 規則不 fire。結果某個租戶的 exporter 整個消失、別的租戶還在 → 零告警
-# (silent false-negative)。而且 absent() 回空向量，舊規則的
-# `tenant: "{{ $labels.tenant }}"` 模板【恆為空字串】(第二個既有缺陷)。
+# === 為什麼不用 absent() ===
+# `absent(<db>_up{job="tenant-exporters"})` 是【全域】判斷：只要【任一】租戶的
+# exporter 還活著，absent() 就回空 → 規則不 fire。某個租戶的 exporter 整個消失、
+# 別的租戶還在 → 零告警 (silent false-negative)。而且 absent() 回空向量，
+# `tenant: "{{ $labels.tenant }}"` 模板【恆為空字串】。
 #
-# === 修法：per-(tenant, pack) anti-join (#869 → #3771 → #4097) ===
+# === 判定：per-(tenant, pack) anti-join ===
 #   tenant_expected_exporter unless on(tenant, pack) (<存在判定>)
 #
 # 左手邊 tenant_expected_exporter{tenant,pack}=1 由 threshold-exporter 對
@@ -21,7 +20,7 @@
 # pack」，所以 label 叫 pack（與 user_threshold_unset{tenant, pack, key} 同名）。
 # 右手邊 <存在判定>{tenant,pack}：「這個租戶有一個【這一種】exporter 正在回應」，
 # 是由 registry 生成、【直接寫在告警 expr 裡】的運算式，不是另一條 recording rule。
-# 為什麼內嵌（#3771 審查）：告警讀另一條 recording rule，就多了「那條要和它一起、
+# 為什麼內嵌：告警讀另一條 recording rule，就多了「那條要和它一起、
 # 在同一個 Prometheus、先於它載入」的依賴——拆檔、只載單一 pack、federation split
 # （record 放 edge、alert 放 central，central 只拉 {tenant!=""}）都會讓告警讀到空
 # 向量。內嵌後每條告警只讀它本來就讀的、帶 tenant 的原始 series。
@@ -116,7 +115,7 @@
 # 訊息就是遷移指示。schema（tenant-config.schema.json，check_confd_schema.py）在
 # author/CI 再擋一次。
 #
-# === Scope 邊界：乾淨死透 vs 詐屍 flap (#880 Day-3) ===
+# === Scope 邊界：乾淨死透 vs 詐屍 flap (#880) ===
 # Rule A (for:3m) 抓的是「乾淨死透 / 缺席」: exporter 持續 up=0 或 series 缺席
 # 滿 3 分鐘。它【不】抓「詐屍」CrashLoopBackOff flap —— exporter 每 <3m 短暫
 # up==1 一次，unless 左手邊被那一瞬間清掉、for: 計時器 reset，於是 90% 時間死
@@ -132,18 +131,15 @@
 #   就【同時】退出 ContainerCrashLoop，而其 exporter 的詐屍 flap 也不會被 Rule A
 #   接到 → 兩者皆不覆蓋。這是租戶自選的取捨，非平台漏洞。
 #
-# === 取代 / 覆蓋面 ===
-# 取代分散在 db-pack 的 4 條 per-db *ExporterAbsent (MariaDB/PostgreSQL/Kafka/
-# RabbitMQ) 與 ClickHouseDown，舊規則已移除、不留 shim (#3682：alertname 改名
-# 以 Removed 發布，見 changelog.d/README.md)。同時把 liveness 覆蓋面
-# 【擴張】到每一種 exporter kind
-# (Redis/MongoDB/Oracle/... 原本完全沒有 ExporterAbsent 規則；#4097 起含 jvm、nginx)。
+# === 覆蓋面 ===
+# exporter 缺席只由本 pack 判，涵蓋 registry 的每一種 exporter kind（含 jvm、nginx）；
+# 各 DB pack 不另帶 per-db 的 *ExporterAbsent 規則。
 #
 # === Scale sentinel / catastrophic fallback ===
 # 整 job 蒸發 (collector 自己掛 → anti-join 左手邊空) 的 catastrophic 兜底
 # 與 page-storm 守門 (MassExporterOutage) 因為帶 `without(tenant)` /
 # 無-tenant-label 不屬於 tenant pack（lint_custom_rules deny-list），
-# 改放平台 pack rule-packs/rule-pack-platform.yaml（#1595 D1a 起的來源；
+# 改放平台 pack rule-packs/rule-pack-platform.yaml（它是來源；
 # 部署副本 k8s/03-monitoring/configmap-rules-platform.yaml 由它生成）
 # (platform-self-monitoring group，與 DefaultsTruncationStorm 同居)。
 #

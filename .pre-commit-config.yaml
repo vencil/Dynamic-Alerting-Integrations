@@ -1553,7 +1553,7 @@ repos:
         files: '^k8s/03-monitoring/(configmap-rules-.*\.ya?ml|deployment-prometheus\.yaml)$|^(scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_binaries\.sh)$|^components/threshold-exporter/app/(cmd/da-crdecode/|go\.(mod|sum)$)'
 
       - id: rulepack-configmap-drift
-        name: "ADR-024: configmap-rules-*.yaml must match rule-packs/ source (Commit 4 hard gate)"
+        name: "ADR-024: configmap-rules-*.yaml must match rule-packs/ source (hard gate)"
         # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers
@@ -1569,8 +1569,18 @@ repos:
         # but forget to regenerate its configmap → this fails locally before the
         # CI hard gate does. Fix: `make rulepack-configmaps`, then commit both.
 
+      # A rule pack, registry or recipe header states what is true now; when it
+      # happened (PR sequence, stage, wave, phase, dated ruling, release) goes
+      # to the commit body. Generated blocks are fixed at their source.
+      - id: rulepack-header-history
+        name: "Rule pack, registry and recipe headers carry no delivery history"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_header_history.py --ci
+        language: python
+        pass_filenames: false
+        files: '^rule-packs/(rule-pack-[^/]*\.ya?ml|threshold-registry\.yaml|recipes/[^/]*\.yaml)$|^scripts/tools/lint/(check_rulepack_header_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
+
       - id: rulepack-3copy-drift
-        name: "ADR-024: rules ConfigMap copies must match rule-packs/ source semantically (PR3-pre hard gate)"
+        name: "ADR-024: rules ConfigMap copies must match rule-packs/ source semantically (hard gate)"
         # #3206 (ADR-036 §12): rule files are read the way Prometheus' rule
         # loader reads them (`da-read prometheus-rules`), a ConfigMap /
         # PrometheusRule the way kubectl reads it (da-crdecode). The wrappers

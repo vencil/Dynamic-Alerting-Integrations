@@ -162,7 +162,7 @@ test-alert: ## 硬體故障/服務中斷測試 — Kill process 模擬 Hard Outa
 	@./scripts/test-alert.sh $(TENANT)
 
 .PHONY: demo-showcase
-demo-showcase: ## 5-Tenant 產品展演 — 展示 7 個 Rule Pack、四層路由、三態、domain policy、blast radius
+demo-showcase: ## 5-Tenant 產品展演 — 展示 Rule Pack、四層路由、三態、domain policy、blast radius
 	@bash ./scripts/demo-showcase.sh
 
 # ----------------------------------------------------------

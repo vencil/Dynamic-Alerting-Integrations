@@ -1589,10 +1589,7 @@ def regen(path: Optional[str] = None) -> tuple[dict, list[str]]:
     write`` dry run of the batches that will write it (`plan_surfaces`) —
     all before anything is written. Only then are the changed surfaces
     written (the conf.d ones first, through ``da-guard write``) and the
-    generated RULE_PACKS module, the retired-keys Go table (#3829) and the
-    built-in defaults Go table (#3832), the unset-threshold keys Go table
-    (#1200 D-A A3), the exporter-kinds Go table (#4097) and the pack digest the promtool test of
-    BuiltinDefaultsDigestMismatch expects (#3831) last; a refusal (ConfdWriteRefused,
+    whole files of `GENERATED_FILES`, in its order, last; a refusal (ConfdWriteRefused,
     ValueError, `_lib_parse_tree.ParseTreeError`) leaves every file as it
     was; a write that stops part-way is SurfaceWriteStopped
     (ConfdWriteStopped for a conf.d batch), naming the files already
@@ -1790,8 +1787,8 @@ _MARKER_STEM = "GENERATED:threshold-registry:"
 def begin_marker(surface_id: str, indent: str = "") -> str:
     return (
         f"{indent}# >>> {_MARKER_STEM}{surface_id} — generated block, DO NOT "
-        "EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py "
-        "--regen）"
+        "EDIT（改 rule-packs/threshold-registry.yaml 後跑 "
+        "check_threshold_registry.py --regen）"
     )
 
 

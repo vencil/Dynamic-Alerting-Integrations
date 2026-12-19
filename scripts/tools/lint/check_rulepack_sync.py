@@ -30,11 +30,10 @@ serialization / YAML-emitter differences — the fragility that bites a naive
 text diff simply does not exist once both sides are valid YAML parsed into
 the same shape.
 
-Why this matters: nothing else enforces content parity — the `Rule Pack stats
-drift` hook only counts rules, so a hot-fix that edits the source but forgets
-the copy would ship behavior-divergent PromQL to production (a copy firing on
-stale thresholds) and CI would wave it through. This guard makes any such
-divergence a hard CI failure.
+Why this matters: a hot-fix that edits the source but forgets the copy would
+ship behavior-divergent PromQL to production (a copy firing on stale
+thresholds). `generate_rulepack_configmaps.py --check` guards the same parity
+by regenerating the copies; this check compares the parsed rules.
 
 Exit codes:
     0  Every pack's two copies are semantically identical

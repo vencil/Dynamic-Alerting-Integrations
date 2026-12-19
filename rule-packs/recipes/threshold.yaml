@@ -1,10 +1,12 @@
 # Recipe: threshold — platform-authored (ADR-024 Capability B, #741).
 # Human governance contract for the `threshold` recipe. The executable form is
-# components/threshold-exporter/app/pkg/config/custom_alert_compile.go (kept in sync;
-# drift-guarded by tests/dx/test_compile_custom_alerts.py).
+# components/threshold-exporter/app/pkg/config/custom_alert_compile.go. Only the
+# `status:` / `instances:` lines and each param's required / enum / default are
+# generated from the recipe contract (scripts/tools/dx/gen_recipe_contract.py --check);
+# the rest is hand-written prose that no check compares with the compiler.
 recipe: threshold
 status: active   # lifecycle: active|deprecated|eol (ADR-024 #6; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
-instances: per_instance_any   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared (#4276; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+instances: per_instance_any   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: A gauge metric crosses a threshold value.
 summary_zh: 一個 gauge 指標越過閾值。
 params:

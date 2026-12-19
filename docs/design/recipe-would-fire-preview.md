@@ -34,7 +34,7 @@ parent: architecture-and-design.md
 | 規則類 | 權威評估引擎 | 狀態 |
 |---|---|---|
 | 扁平閾值 | `backtest_threshold.py` | 已建；本次補上「遇 recipe 會明確提示、不再靜默略過」 |
-| 自訂告警 recipe | 編譯器 `compile_custom_alerts.py` + `promtool` | 引擎與測試夾具皆已建；本設計把它接成預覽 |
+| 自訂告警 recipe | 編譯器 `da-guard compile-custom-alerts`（`compile_custom_alerts.py` 是它的包裝）+ `promtool` | 引擎與測試夾具皆已建；本設計把它接成預覽 |
 
 **為什麼不抄捷徑？** threshold 看起來「不就是 `值 {運算子} 閾值`」，很想在前端用 JavaScript 比一下就好——但編譯器的真實語意還包含這四件事：
 

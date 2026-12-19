@@ -2,7 +2,7 @@
 
 平台 authored 的**參數化告警 recipe 庫**。平台與租戶填表即可自訂告警，**永不寫 PromQL**（守住宣告式地基）。
 
-## 七個核心 recipe
+## 核心 recipe
 
 | recipe | 用途 | 關鍵參數 |
 |---|---|---|
@@ -15,8 +15,9 @@
 | [`slo_burn_rate`](slo_burn_rate.yaml) | SLO 錯誤預算 burn-rate（multi-window AND；fast→critical、slow→warning） | `metric` `denominator_metric` `objective` `slo_period` `min_events` |
 
 每個 `.yaml` 是該 recipe 的**治理契約**（參數、emitted PromQL shape、範例）；可執行形式是 exporter 的 Go 編譯器
-[`custom_alert_compile.go`](../../components/threshold-exporter/app/pkg/config/custom_alert_compile.go)（`da-guard compile-custom-alerts`；兩者由
-[`tests/dx/test_compile_custom_alerts.py`](../../tests/dx/test_compile_custom_alerts.py) drift-guard）。
+[`custom_alert_compile.go`](../../components/threshold-exporter/app/pkg/config/custom_alert_compile.go)（`da-guard compile-custom-alerts`）。
+`.yaml` 裡只有 `status:`、`instances:` 與每個參數的 required／enum／default 由 recipe 契約生成
+（`scripts/tools/dx/gen_recipe_contract.py --check` 把關）；其餘是手寫說明，沒有檢查拿它與編譯器比對。
 
 ## 宣告語法（`_custom_alerts`）
 
@@ -81,9 +82,4 @@ make custom-alerts-compile   # _custom_alerts 宣告 → 向量化規則（編�
 行為驗證（promtool fire/no-fire/隔離 golden）由 pytest 驅動：
 `tests/dx/test_custom_alerts_promtool.py` 編譯 [`examples/conf.d/`](examples/conf.d/) → temp pack → 跑 `promtool test rules`（promtool 不在時自動 skip）。
 
-> **S1+S2 範圍 = 編譯器本身**（compiler + recipe 庫 + schema + 測試）。**刻意不 commit 已部署的 pack**：
-> repo 的 #731 closed-label 契約（`rulepack_contract_test.go` 只准 `user_threshold` selector 用
-> `{component,metric,severity,version,tenant}`）證明「committed pack」與「exporter emit
-> `user_threshold{recipe_id=...}`」結構性耦合——故**產生並部署 pack（configmap + operator CRD）
-> + exporter emission + 最終 label 形態整包留 S3**（連同 Go `validReservedKeys` 註冊 + 契約更新）。
-> 完整 epic 拆解見 [#741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/741) / [ADR-024](../../docs/adr/024-version-aware-threshold-via-dimensional-label.md)。
+> 設計與 epic 拆解見 [#741](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/741) / [ADR-024](../../docs/adr/024-version-aware-threshold-via-dimensional-label.md)。

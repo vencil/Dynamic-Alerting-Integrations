@@ -1,6 +1,6 @@
 # ============================================================
 # Rule Pack: JVM (via Micrometer / client_java / jmx_exporter)
-# v1.12.0: Heap memory, GC 時間佔比, thread pool 監控
+# 涵蓋 Heap memory、GC 時間佔比、thread 數
 #
 # 需要的 exporter（擇一；GC、thread 兩條規則兩種命名都讀）:
 #   - Micrometer Prometheus (Spring Boot Actuator)
@@ -20,7 +20,7 @@
 #   沒有 base unit，吐的是 jvm_threads_live，這個 pack 不讀，告警不會響。依據：
 #   Micrometer JvmThreadMetrics.java 在 v1.0.0／v1.0.11／v1.1.0 各 tag 的內容。
 #
-# >>> GENERATED:threshold-registry:pack-jvm — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-jvm — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh jvm）。其他版本或旗標組合沒有核對過。
 #   prometheus/client_java（跑在 eclipse-temurin 25.0.5.1_2-jdk 上）

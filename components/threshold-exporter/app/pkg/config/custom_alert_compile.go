@@ -207,7 +207,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 		}
 		recording = append(recording, rec...)
 		alerts = append(alerts, alr...)
-		// D1 (ADR-024 §8): a static lifecycle-info series per shape, so SRE can
+		// ADR-024 §8: a static lifecycle-info series per shape, so SRE can
 		// join recipe usage to recipe status for a tech-debt burn-down.
 		info = append(info, orderedMap{
 			{"record", "custom_recipe_info"},
@@ -229,7 +229,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 		groups = append(groups, orderedMap{{"name", "custom-alerts-info"}, {"interval", "1m"}, {"rules", info}})
 	}
 	if len(alerts) > 0 {
-		// The single global silent sentinel, ahead of the shape alerts (S7/S8).
+		// The single global silent sentinel, ahead of the shape alerts.
 		groups = append(groups, orderedMap{{"name", "custom-alerts"}, {"rules", append([]any{silentSentinel()}, alerts...)}})
 	}
 	if err := assertTemplateSafe(groups); err != nil {
@@ -239,7 +239,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 }
 
 // silentSentinel is the SINGLE global (tenant-agnostic) silent-mode sentinel
-// (#741 S7/S8): it fires once per (tenant, name) whose recipe declares
+// (#741): it fires once per (tenant, name) whose recipe declares
 // mode=silent, straight from the exporter's user_threshold series, so it is
 // injected once regardless of shape count. Alertmanager uses it as an inhibit
 // SOURCE (equal:[tenant,name]) to suppress that recipe's notification while
@@ -266,7 +266,7 @@ func silentSentinel() orderedMap {
 				"via inhibit, not deleted."},
 			{"description_zh", "此自訂告警仍會評估並可於監控面板（ALERTS series）查看，" +
 				"通知經 inhibit 抑制而非刪除。"},
-			// C-gen: every alert that declares a tenant label and is
+			// Every alert that declares a tenant label and is
 			// not a platform alert shows its tenant's metadata, the sentinel
 			// too; generate_rulepack_derived.py checks it.
 			{"runbook_url", metadataAnnotation("runbook_url")},
@@ -284,9 +284,9 @@ func silentSentinel() orderedMap {
 var allowedTemplateAction = regexp.MustCompile(
 	`\{\{\s*(?:\$value\s*\|\s*printf\s+"%\.[0-9]+f"|\$labels\.[a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}`)
 
-// assertTemplateSafe is the emit-time invariant (F2 defence in depth): no
-// generated label/annotation carries a template action or backtick beyond the
-// platform allowlist, whichever field would have carried it. selectorItems
+// assertTemplateSafe is the emit-time invariant (template-injection defence in
+// depth): no generated label/annotation carries a template action or backtick
+// beyond the platform allowlist, whichever field would have carried it. selectorItems
 // rejects the known selector-value vector; this catches any future field.
 func assertTemplateSafe(groups []orderedMap) error {
 	for _, g := range groups {

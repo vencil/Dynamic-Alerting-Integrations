@@ -488,8 +488,9 @@ def _set_instances_line(text, recipe, rel):
     if not isinstance(inst, dict) or "default" not in inst:
         raise ContractError(f"{CONTRACT_REL}: recipe {recipe.get('name')!r} has no instances.default")
     value = inst["default"] if len(inst) == 1 else _yaml_flow(inst)
+    # The contract is named once per file, on the status: line above.
     line = (f"instances: {value}   # per_instance_any: fires when ANY instance crosses; "
-            f"tenant_total: the tenant's aggregate is compared (#4276; SSOT = {CONTRACT_REL})")
+            "tenant_total: the tenant's aggregate is compared")
     found = _INSTANCES_LINE.findall(text)
     if len(found) > 1:
         raise ContractError(f"{rel}: expected at most one top-level instances: line")

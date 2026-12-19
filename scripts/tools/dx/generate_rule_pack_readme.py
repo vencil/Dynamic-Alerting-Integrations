@@ -127,7 +127,7 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append("---")
     lines.append("# Rule Packs — 模組化 Prometheus 規則")
     lines.append("")
-    lines.append("> 每個 Rule Pack 包含完整的三件套：Normalization Recording Rules + Threshold Normalization + Alert Rules。")
+    lines.append("> 讀租戶閾值的 Rule Pack 由三件套組成：Normalization Recording Rules + Threshold Normalization + Alert Rules；不讀租戶閾值的 pack 沒有 Threshold Normalization。")
     lines.append(f"> **所有 {pack_count} 個 Rule Pack 已透過 Projected Volume 架構預載入 Prometheus 中** (分散於 `configmap-rules-*.yaml`)。")
     lines.append("> 未部署 exporter 的 pack 不會產生 metrics，因此 alert 不會誤觸發 (near-zero cost)。")
     lines.append(">")
@@ -264,8 +264,9 @@ def count_preloaded_packs(rule_packs_dir: Path) -> int:
     of `platform`.
 
     Raises FileNotFoundError when that k8s tree is missing (a
-    `--rule-packs-dir` pointed at a detached copy): the `platform` pack lives
-    only there, so any number from rule-packs/ alone would be wrong.
+    `--rule-packs-dir` pointed at a detached copy): the count reads the
+    configmap copies beside the packs as well, and refuses to count without
+    them.
     """
     k8s_rules_dir = rule_packs_dir.parent / _lib_consumer_read.CONFIGMAP_RULES.directory
     # #3276: the shared judgement of a path derived from --rule-packs-dir —
@@ -274,8 +275,7 @@ def count_preloaded_packs(rule_packs_dir: Path) -> int:
     if problem is not None:
         raise FileNotFoundError(
             f"{problem.message} — the pack count needs {k8s_rules_dir} beside "
-            f"{rule_packs_dir} (the configmap-only `platform` pack lives "
-            f"there)")
+            f"{rule_packs_dir} (it reads the configmap copies too)")
     return count_rule_packs(rule_packs_dir, k8s_rules_dir)["pack_count"]
 
 

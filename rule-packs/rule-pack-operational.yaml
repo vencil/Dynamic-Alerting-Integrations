@@ -1,11 +1,11 @@
 # ============================================================
 # Rule Pack: Operational Mode — Sentinel Alerts for Alertmanager
-# 預設啟用 — 提供 Silent Mode + Severity Dedup 的 Alertmanager 聯動
+# 提供 Silent Mode + Severity Dedup 的 Alertmanager 聯動
 #
 # 不需要額外 exporter — 讀取 threshold-exporter 的指標:
 #   - user_silent_mode     → Silent Mode sentinel
 #   - user_severity_dedup  → Severity Dedup sentinel
-#   - da_config_event      → Config lifecycle events (v1.7.0+)
+#   - da_config_event      → Config lifecycle events
 #
 # === Silent Mode ===
 # alert 照常在 Prometheus 觸發 (TSDB 有 ALERTS 紀錄)，
@@ -15,13 +15,13 @@
 # Tenant 配置 (scalar，向後相容):
 #   _silent_mode: "warning" | "critical" | "all" | "disable"
 #
-# Tenant 配置 (structured，v1.7.0+):
+# Tenant 配置 (structured):
 #   _silent_mode:
 #     target: "warning" | "critical" | "all"
 #     expires: "2026-04-01T00:00:00Z"   # ISO 8601, optional
 #     reason: "Planned DB migration"     # optional
 #
-# === Maintenance Mode 自動失效 (v1.7.0+) ===
+# === Maintenance Mode 自動失效 ===
 # _state_maintenance 同樣支援 structured format with expires。
 # 過期後 user_state_filter metric 消失 → PromQL 中 maintenance 相關 alert 恢復觸發。
 #
@@ -129,7 +129,7 @@ groups:
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
-      # v1.7.0: Config lifecycle event — fires immediately (for: 0s) when a timed
+      # Config lifecycle event — fires immediately (for: 0s) when a timed
       # config (silent mode or maintenance mode) has expired.
       # da_config_event metric is emitted by threshold-exporter as long as the expired
       # YAML config remains — once tenant updates/removes the config, the metric disappears.

@@ -1,11 +1,11 @@
 # ============================================================
 # Rule Pack: PostgreSQL (via postgres_exporter)
-# 預設啟用 — 涵蓋連線數、複寫延遲、死鎖偵測、交易回滾
+# 涵蓋連線數、複寫延遲、死鎖偵測、交易回滾
 #
 # 需要的 exporter:
 #   - postgres_exporter (https://github.com/prometheus-community/postgres_exporter)
 #
-# >>> GENERATED:threshold-registry:pack-postgresql — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-postgresql — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh postgresql）。其他版本或旗標組合沒有核對過。
 #   prometheus-community/postgres_exporter v0.21.1

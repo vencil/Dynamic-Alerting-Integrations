@@ -1,11 +1,11 @@
 # ============================================================
 # Rule Pack: Kafka (via danielqsj/kafka-exporter)
-# 預設啟用 — 涵蓋消費者延遲、副本狀態、代理可用性
+# 涵蓋消費者延遲、副本狀態、代理可用性
 #
 # 需要的 exporter:
 #   - danielqsj/kafka-exporter (https://github.com/danielqsj/kafka-exporter)
 #
-# >>> GENERATED:threshold-registry:pack-kafka — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-kafka — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh kafka）。其他版本或旗標組合沒有核對過。
 #   danielqsj/kafka-exporter v1.11.0

@@ -1,12 +1,12 @@
 # ============================================================
 # Rule Pack: Kubernetes (cAdvisor + kube-state-metrics)
-# 預設啟用 — 涵蓋容器 CPU/Memory 弱環節偵測 + Pod 狀態異常
+# 涵蓋容器 CPU/Memory 弱環節偵測 + Pod 狀態異常
 #
 # 需要的 exporter:
 #   - kubelet cAdvisor (內建)
 #   - kube-state-metrics (https://github.com/kubernetes/kube-state-metrics)
 #
-# >>> GENERATED:threshold-registry:pack-kubernetes — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-kubernetes — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   container_cpu: 80   [chart-default]   # % — Container CPU % of limit (weakest link)
 #   container_cpu_throttle: 25   [chart-default]
@@ -47,13 +47,16 @@ groups:
       # versions and produce NaN. Pods without the label get no `version` (→ "")
       # which the normalize layer maps to "default".
       # ⛔ DEPLOYMENT PREREQUISITE (proven on real kind cluster, test/rulepack-e2e/):
-      # kube-state-metrics emits NO `kube_pod_labels` samples by default — the
-      # `app.kubernetes.io/version` label only appears as `label_app_kubernetes_io_version`
-      # when KSM runs with `--metric-labels-allowlist=pods=[app.kubernetes.io/version]`
-      # (see k8s/03-monitoring/deployment-kube-state-metrics.yaml). WITHOUT it this
-      # join matches nothing → every pod silently resolves to version="default" and
-      # version-specific thresholds never apply. The VersionAwareThresholdInert
-      # sentinel (below) detects this misconfiguration at runtime.
+      # kube-state-metrics emits NO `kube_pod_labels` series at all when its pod
+      # label allowlist is empty (the default) — the `app.kubernetes.io/version`
+      # label only appears as `label_app_kubernetes_io_version` when KSM runs with
+      # `--metric-labels-allowlist=pods=[app.kubernetes.io/version]` (see
+      # k8s/03-monitoring/deployment-kube-state-metrics.yaml). WITHOUT it this
+      # `group_left` join has no right-hand side, so every pod drops out of this
+      # rule (no series, not version="default"). A pod that has a
+      # `kube_pod_labels` series but no version label gets `version` "" → "default".
+      # The VersionAwareThresholdInert sentinel (below) detects the missing
+      # allowlist at runtime.
       - record: tenant:container_cpu_percent:by_container
         expr: |
           label_replace(
@@ -440,11 +443,11 @@ groups:
             "version", "default", "version", "^$"
           )
 
-      # ADR-024 §2: core firing vectors (threshold-cross + maintenance
-      # suppression). The alert rules below fire on these directly; tenant
-      # metadata (runbook_url/owner/tier) is never joined in — their annotations
-      # read it with the canonical query template (#3483), so a tenant without
-      # metadata config fires the same as one with it.
+      # ADR-024 §2: core firing vectors (threshold-cross only; the maintenance
+      # clause sits on each alert that reads them). The alert rules below fire
+      # on these directly; tenant metadata (runbook_url/owner/tier) is never
+      # joined in — their annotations read it with the canonical query template
+      # (#3483), so a tenant without metadata config fires the same as one with it.
       # ADR-024 §2: version-aware exact-or-fallback core, split PER SEVERITY.
       # Fixing severity makes the threshold RHS a per-(tenant,version) singleton →
       # the exact branch is one-to-one and the fallback is many(versions)-to-one;
@@ -535,8 +538,8 @@ groups:
             )
           )
 
-      # CFS throttle cores (#944 PR-2c) — same Route-2 shape (exact-or-fallback per
-      # severity + maintenance unless); see the cpu_throttle threshold record above
+      # CFS throttle cores (#944) — same Route-2 shape (exact-or-fallback per
+      # severity); see the cpu_throttle threshold record above
       # for why the exact branch is currently inert (no declared `version` dimension).
       - record: rule_pack_kubernetes:pod_cpu_throttled_warning:core
         expr: |

@@ -1,6 +1,6 @@
 # ============================================================
 # Rule Pack: IBM DB2 (via query-exporter)
-# 選配 — 涵蓋 Connection、Bufferpool、Log Usage、Deadlock、Tablespace、Sort
+# 涵蓋 Connection、Bufferpool、Log Usage、Deadlock、Tablespace、Sort
 #
 # 需要的 exporter:
 #   - albertodonato/query-exporter，跑 rule-packs/exporters/db2.yaml（#3833）。
@@ -8,7 +8,7 @@
 #     check_exporter_queries.py 用 query-exporter 自己的程式推導後比對。
 #     其他 DB2 exporter（grafana/ibm-db2-prometheus-exporter 等）不支援。
 #
-# >>> GENERATED:threshold-registry:pack-db2 — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-db2 — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   db2_connections_active: 200   # count — Active connections warning
 #       ⚠ 參考庫實測反例（#1176）：尖峰時段的工作負載會到 360 個連線 —— 此值會對正常運作誤警；這個數字是起點，不是平台背書的值
@@ -72,8 +72,7 @@
 #     範例值，照抄會 over-fire。這是**方向性風險**，適用這三個；至於哪幾個已經被
 #     ADR-030 參考庫（tests/rulepacks/reference-validation/ 的 DB2 各檔）
 #     實際量到反例，**逐條標在上方生成區塊該 key 底下**——這裡刻意不再重述清單，
-#     手抄一份就是下一個漂移源（本行原本自己就違反了這句：它把其中一個 key 的
-#     實測數字又抄了一遍）。⚠️ 另外注意持續時間：那些良性高原動輒數小時，遠長於
+#     手抄一份就是下一個漂移源。⚠️ 另外注意持續時間：那些良性高原動輒數小時，遠長於
 #     任何一條的 `for:`，所以 `for:` 擋不掉它們——這一點與數值無關，故留在這裡。
 #   • log_usage_percent / tablespace_used_percent 是平台出貨的預設值（#1320，取自
 #     IBM health indicator 的預設 warning 門檻），兩者都是「佔上限的 %」，不隨庫的
@@ -91,10 +90,8 @@
 #      舊 key db2_deadlock_rate 比每秒值，已退役（#1320）：換算是乘 300，但舊的
 #      建議值本來就到不了，請依 baseline 重新取值。
 #
-# ⛔ 舊的那句「optional_overrides 永久無法啟用」已不適用：PR-C（#1314）讓
-# resolveDeclaredRows 直接走宣告集，#1310 又把宣告清單本身出貨到 _defaults.yaml /
-# Helm values（含 onboarding 產生給客戶的那一份），所以列在出貨清單裡的 key，
-# 租戶在自己的 conf.d 填值即會發射。平台仍不主張值＝租戶不填就是靜默。
+# registry 的每個 key 都內建在讀取端（見上方生成段的說明），所以租戶在自己的
+# conf.d 填值即會發射；平台不主張值的 key，租戶不填就是靜默。
 # ⚠️ 逐 key 的處置以**上方生成段的警語為準**，本段不複述哪些 key 屬於哪一類：
 # 那份警語由 registry 生成，會隨每個 key 的出貨狀態自動改寫，而寫在這裡的任何
 # 名單或計數都沒有 gate 比對——本 pack 將來多一個 `<base>_critical`，這段就會

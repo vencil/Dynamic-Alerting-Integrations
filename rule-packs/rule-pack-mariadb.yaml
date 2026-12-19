@@ -1,12 +1,12 @@
 # ============================================================
 # Rule Pack: MariaDB / MySQL (via mysqld_exporter / Percona)
-# 預設啟用 — 涵蓋連線數、執行緒飽和、複合瓶頸、重啟偵測
+# 涵蓋連線數、執行緒飽和、複合瓶頸、重啟偵測
 #
 # 需要的 exporter:
 #   - mysqld_exporter (https://github.com/prometheus/mysqld_exporter)
 #   - 或 Percona PMM exporter
 #
-# >>> GENERATED:threshold-registry:pack-mariadb — generated block, DO NOT EDIT（改 scaffold_tenant.RULE_PACKS 後跑 check_threshold_registry.py --regen）
+# >>> GENERATED:threshold-registry:pack-mariadb — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 本 pack 讀的每個原始指標選擇器，CI 都拿下列真實 exporter 的 /metrics 核對（#3833；
 # scripts/ops/exporter_capture_runtime.sh mariadb）。其他版本或旗標組合沒有核對過。
 #   prometheus/mysqld_exporter v0.21.0
@@ -146,7 +146,7 @@ groups:
       - record: tenant:alert_threshold:mysql_replication_lag
         expr: max by(tenant) (user_threshold{component="mysql", metric="replication_lag", severity="warning"})
 
-      # Multi-tier severity (Scenario D)
+      # Critical tier (<base>_critical): the tenant opts in by writing a value
       - record: tenant:alert_threshold:mysql_connection_usage_percent_critical
         expr: max by(tenant) (user_threshold{component="mysql", metric="connection_usage_percent", severity="critical"})
 
@@ -464,9 +464,9 @@ groups:
 
       # Threshold-driven lag pair (standard four-layer plumbing — the shape of
       # MariaDBHighConnections above: user_threshold join + maintenance opt-out
-      # + metadata annotations). Key mysql_replication_lag ENABLED BY
-      # DEFAULT (epic #1200 WS5-P0-a Q3 = owner decision C); critical tier is
-      # tenant opt-in via mysql_replication_lag_critical (Scenario D, same as
+      # + metadata annotations). Key mysql_replication_lag is armed by default
+      # (registry arming: default); the critical tier is tenant opt-in via
+      # mysql_replication_lag_critical (same as
       # mysql_connection_usage_percent_critical).
       # THRESHOLDS (corpus verbatim-verified 2026-07-25 — sources DIVERGE, so
       # the resolution is recorded here, #944 discipline):
