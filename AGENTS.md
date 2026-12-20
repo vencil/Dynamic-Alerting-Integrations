@@ -26,6 +26,12 @@
 
 ⚠️ **跨 repo 的 AI 行為約束是另一份**：[`agent-rulebook.md`](docs/internal/agent-rulebook.md)（含路由表與仲裁）；正要寫下宣稱時的路由在 [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) skill。⛔ 兩份刻意分開——不要把認識論紀律寫進 `dev-rules.md`。
 
+## 討論與提案
+
+- **先結論後理由**：第一句給建議或答案，接著才是支撐它的量測與取捨；不鋪陳背景，不列沒打算採用的選項（被否決的替代方案只在設計文件裡寫）。
+- **往根源問**：先問要解決的問題是什麼、限制從哪來，從那裡推方案；不要從「別處怎麼做」或「現在怎麼做」類比起步。答不出根源就先量，不要開始發散。
+- **不確定就說不確定**：說清楚還缺哪個量測、怎麼量，不用語氣填補（宣稱的規則見 `NN-evidence`）。
+
 ## 往哪裡看
 
 ⛔ 先查這張表再開始，不要靠記憶重建規則。表中的 skill 都是 [`.agents/skills/`](.agents/skills/) 底下的純 markdown，任何 agent 都能直接讀（清單在下方〈工作流 skills〉）。
