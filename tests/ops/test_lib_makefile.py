@@ -156,6 +156,19 @@ def test_a_makefile_make_refuses_is_an_error(tmp_path: Path) -> None:
         lm.text(root)
 
 
+def test_the_recipe_parse_on_a_database_text() -> None:
+    """The pure parse, on text shaped as make prints it: the TAB lines of a
+    block are its recipe, a rule line names one or more targets, and a
+    `:=` line is not a rule."""
+    db = "\n".join([
+        "# Variables", "A := 1", "", "# Files",
+        "x y: z", "#  recipe to execute (from 'Makefile', line 3):", "\t@echo $(A)",
+        "\tpython3 scripts/a.py", "",
+        "B := 2", "", "z:", ""])
+    assert lm.parse_recipes(db) == {"x": ["@echo $(A)", "python3 scripts/a.py"],
+                                    "y": ["@echo $(A)", "python3 scripts/a.py"], "z": []}
+
+
 def test_a_database_without_its_sections_is_an_error() -> None:
     with pytest.raises(lm.MakefileReadError, match="# Files"):
         lm.parse_rules("# Variables\nA := 1\n")

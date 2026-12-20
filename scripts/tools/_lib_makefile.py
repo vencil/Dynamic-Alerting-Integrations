@@ -69,7 +69,6 @@ _SEC_FILES = "# Files"
 _RULE_LINE = re.compile(r"^[^\s#][^:=]*:(?!=)")
 _RECIPE_FROM = re.compile(r"^#  recipe to execute \(from '(?P<file>[^']+)', line (?P<line>\d+)\):$")
 _PHONY_MARK = "#  Phony target (prerequisite of .PHONY)."
-_NOT_A_TARGET = "# Not a target:"
 _VAR_ORIGIN = re.compile(r"^# (?P<origin>[a-z][a-z ]*?)(?: \(from '(?P<file>[^']+)', line (?P<line>\d+)\))?$")
 _VAR_LINE = re.compile(r"^(?P<name>[^\s#=][^\s=]*?) (?P<op>::=|:=|=) ?(?P<value>.*)$")
 
@@ -97,16 +96,13 @@ class Rule:
 
     `recipe` holds the recipe lines without their leading TAB and UNEXPANDED
     (`$(VAR)` and `$$` as written). `recipe_from` is the (file, line) make
-    says the recipe came from, None for a rule without a recipe. `is_target`
-    is False for the blocks make marks `# Not a target:` (a makefile, a file
-    only named as a prerequisite)."""
+    says the recipe came from, None for a rule without a recipe."""
     target: str
     prerequisites: tuple[str, ...]
     order_only: tuple[str, ...]
     recipe: tuple[str, ...]
     recipe_from: "tuple[str, int] | None"
     phony: bool
-    is_target: bool
 
 
 @dataclass(frozen=True)
@@ -185,8 +181,7 @@ def parse_rules(db: str) -> "dict[str, Rule]":
                 order_only=tuple(order_only.split()),
                 recipe=tuple(ln[1:] for ln in lines if ln.startswith("\t")),
                 recipe_from=(src.group("file"), int(src.group("line"))) if src else None,
-                phony=_PHONY_MARK in lines,
-                is_target=_NOT_A_TARGET not in lines)
+                phony=_PHONY_MARK in lines)
     return out
 
 
@@ -308,11 +303,6 @@ def database(root: "Path | str | None" = None) -> MakeDatabase:
 def clear_cache() -> None:
     """Forget every tree's answer."""
     _CACHE.clear()
-
-
-def has_makefile(root: "Path | str | None" = None) -> bool:
-    """Whether the tree has a root Makefile at all."""
-    return (_root(root) / MAKEFILE).is_file()
 
 
 def sources(root: "Path | str | None" = None, *, missing_ok: bool = False) -> "list[Path]":
