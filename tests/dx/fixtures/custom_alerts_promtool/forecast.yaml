@@ -150,7 +150,7 @@ tests:
   # ── The base is kept to the declaring tenants (the compiler's declaredOnly).
   #    stable-c's threshold row disappears for 20m (an exporter restart): the
   #    base is still recorded through the gap, because a tenant seen declaring
-  #    within the lookback stays in it — the history predict_linear reads has
+  #    within the last hour (the contract's lookback floor) stays in it — the history predict_linear reads has
   #    no hole, so the prediction is the one an unfiltered base gives.
   #    nodecl-e emits the same metrics but declares nothing: no base series. ──
   - interval: 1m

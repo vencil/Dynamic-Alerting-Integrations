@@ -530,9 +530,15 @@ type sideRecord struct {
 // For a record read only at the instant, the core holds exactly when it held
 // unfiltered: it needs the tenant's threshold row now, and with a row the
 // filter keeps the series. A record read over a range (history) keeps the
-// tenants seen declaring within that range, so a gap in the rows shorter than
-// the range — an exporter restart, a declaration switched off and back on —
-// leaves the history the range reads unbroken.
+// tenants seen declaring within the last `history`, so a gap in the rows
+// shorter than that — an exporter restart, a declaration switched off and
+// back on — leaves the history unbroken. The forecast base passes the
+// contract's lookback floor, not its lookback: the set is the raw
+// user_threshold rows, scraped far more often than the base is recorded, and
+// reading them over a lookback of up to two days at every evaluation would
+// cost more than the predict_linear it guards. A gap longer than the floor
+// restarts the history, and the cold-start gate keeps the alert quiet until
+// it has refilled, the same as for a newly declared shape.
 func declaredOnly(expr, id, metric, history string) string {
 	set := declaredRows(id, metric)
 	if history != "" {
@@ -647,7 +653,7 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 			"count_over_time(" + base + "[" + l + "s]) > " + strconv.Itoa(forecastMinSamples)
 	}
 	return []sideRecord{
-		{name: base, expr: baseInner, history: l + "s"},
+		{name: base, expr: baseInner, history: contract.Forecast.LookbackFloor},
 		{name: "custom:metric:" + id, expr: normVersion(predictInner)},
 	}, nil
 }

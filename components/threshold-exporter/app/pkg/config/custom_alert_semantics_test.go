@@ -25,7 +25,7 @@ import (
 var customAlertSemanticsFingerprints = map[int]string{
 	1: "46799ccbadd4957be758f1bf9ce4b4d5cd4128597f0663bc89b271ef6ea85645",
 	2: "41575c33ba39fff26f494c20de3397741580c8fc4fc51a60265d874634e32340",
-	3: "34692d26e021547e696517e7ecab841b60d25e17edf09be1043bc0b9b4975c40",
+	3: "9231f363d9ac589e31be528c8abfaaadf6189151e7c61af8d59e5478efe7eccd",
 }
 
 // semanticsProbe is one entry per recipe and per operator family whose

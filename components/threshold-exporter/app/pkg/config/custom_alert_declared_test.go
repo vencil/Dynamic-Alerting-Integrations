@@ -34,8 +34,8 @@ var rangeRead = regexp.MustCompile(`(custom:[A-Za-z0-9_:]+)\[([0-9a-z]+)\]`)
 // Every metric-side record of every shape ends in the one filter that keeps
 // it to the tenants with a user_threshold row of that shape — the series the
 // core cannot read without a threshold row are not recorded — and a record
-// another one reads over a range keeps the tenants seen declaring within at
-// least that range, so its history has no hole the range would read.
+// another one reads over a range keeps the tenants seen declaring within that
+// range, capped at the forecast lookback floor (declaredOnly says why).
 func TestEveryMetricSideRecordKeepsOnlyTheDeclaringTenants(t *testing.T) {
 	t.Parallel()
 	var entries []CustomAlertEntry
@@ -106,7 +106,17 @@ func TestEveryMetricSideRecordKeepsOnlyTheDeclaringTenants(t *testing.T) {
 		sides[id]++
 		set := declaredRows(id, metricOf[id])
 		if h, ok := history[name]; ok {
-			set = "count_over_time(" + set + "[" + h.text + "])"
+			// The set is read over the range the record is read over, capped
+			// at the contract's lookback floor (declaredOnly says why).
+			floor, err := model.ParseDuration(contract.Forecast.LookbackFloor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := h.text
+			if h.d > floor {
+				text = contract.Forecast.LookbackFloor
+			}
+			set = "count_over_time(" + set + "[" + text + "])"
 		}
 		expr := r.get("expr").(string)
 		if !strings.HasPrefix(expr, "(\n") || !strings.HasSuffix(expr, "\n)\nand on(tenant)\n  "+set) {
