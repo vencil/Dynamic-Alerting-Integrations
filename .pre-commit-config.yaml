@@ -892,7 +892,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_lint.py --ci
         language: python
         pass_filenames: false
-        files: ^(scripts/.*|tests/.*\.(py|sh)|components/.*|make/.*|\.github/.*|\.gitlab.*|\.devcontainer/.*|\.claude/settings\.json|\.pre-commit-config\.yaml|Makefile|lint-exemptions\.toml)$
+        files: ^(scripts/.*|tests/.*\.(py|sh)|components/.*|make/.*|\.github/.*|\.gitlab.*|\.devcontainer/.*|\.claude/settings\.json|\.claude/hooks/.*|\.pre-commit-config\.yaml|Makefile|lint-exemptions\.toml)$
 
       # #444 follow-up meta-lint: stop reinventing ESLint/stylelint. Wired here
       # (#717) — lint-policy.md §自動強制 claimed it was auto-enforced but it had

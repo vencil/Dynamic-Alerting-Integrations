@@ -55,7 +55,7 @@ REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".pre-commit-config.yaml"
 LEDGER = REPO / "tests" / "lint" / "precommit-ci-ledger.yaml"
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+HOOK_CALL = re.compile(r"pre-commit run\s+([^\s;&|()<>-][^\s;&|()<>]*)")
 # What may follow `||` without swallowing the rc: a nonzero exit, or false.
 KEEPS_RC = re.compile(r"\s*(?:exit\s+(?:[1-9]\d*|\$\S+)|false)(?:\s|;|$)")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")

@@ -509,21 +509,25 @@ def executable_reference_text(rel: str, text: str) -> str:
 
 
 def _raw_tokens(rel: str, code: str) -> set[str]:
-    """Basenames and ``scripts/…`` paths named in ``code`` (each maximal run of
-    path characters is one token: ``disable_check_foo.py`` and
+    """``scripts/…`` paths and bare basenames named in ``code`` (each maximal
+    run of path characters is one token: ``disable_check_foo.py`` and
     ``check_foo.pyc`` do not name ``check_foo.py``), plus ``py:<module>``
-    imports for a Python file."""
+    imports for a Python file. A run holding a ``scripts/…`` path yields that
+    path alone, not its basename too."""
     tokens: set[str] = set()
     for run in set(_WORD_RUN.findall(code)):
         if "." not in run and "/" not in run:
             continue
         run = run.rstrip(".")
+        at = run.find(SCRIPTS_DIR + "/")
+        if at == 0 or (at > 0 and run[at - 1] == "/"):
+            # A repo path credits that path only: `scripts/a/x.sh` must not
+            # keep a different `scripts/b/x.sh` alive through the basename.
+            tokens.add(run[at:].rstrip("/"))
+            continue
         base = run.rsplit("/", 1)[-1]
         if base.endswith(_RUN_SUFFIXES):
             tokens.add(base)
-        at = run.find(SCRIPTS_DIR + "/")
-        if at == 0 or (at > 0 and run[at - 1] == "/"):
-            tokens.add(run[at:].rstrip("/"))
     if rel.endswith(".py"):
         for frm, imp in _IMPORT_TOKEN.findall(code):
             names = [frm] if frm else [n.split()[0] for n in imp.split(",")]
@@ -589,7 +593,7 @@ def git_index(root: Path) -> list[tuple[str, str]]:
     if out.returncode != 0:
         raise OSError(out.stderr.decode("utf-8", "replace").strip() or "git ls-files failed")
     entries = []
-    for rec in out.stdout.decode("utf-8", "replace").split("\0"):
+    for rec in out.stdout.decode("utf-8", "surrogateescape").split("\0"):
         if not rec:
             continue
         meta, _, path = rec.partition("\t")
@@ -638,7 +642,11 @@ def main() -> int:
     index = build_reference_index(project_root, [p for _, p in entries], wanted)
     orphan_scripts = [r for r in find_orphan_scripts(scripts, index)
                       if exemptions.exempt(r) is None]
-    stale = exemptions.unmatched(scripts + [f"{lint_rel}/{n}" for n in check_lints])
+    # Every in-scope tracked file, not only today's executables: an exempted
+    # script that lost its shebang or exec bit is no finding, so its entry is
+    # stale and must say so.
+    stale = exemptions.unmatched([p for _, p in entries if in_exemption_scope(p)]
+                                 + [f"{lint_rel}/{n}" for n in check_lints])
 
     if not orphans and not orphan_scripts and not stale:
         used = len(exemptions.used)

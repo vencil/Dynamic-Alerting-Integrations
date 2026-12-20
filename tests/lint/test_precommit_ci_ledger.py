@@ -80,7 +80,7 @@ PRECOMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
 LEDGER = REPO_ROOT / "tests" / "lint" / "precommit-ci-ledger.yaml"
 WORKFLOW_DIR = ".github/workflows"
 
-HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+HOOK_CALL = re.compile(r"pre-commit run\s+([^\s;&|()<>-][^\s;&|()<>]*)")
 # What may follow `||` without swallowing the rc: a nonzero exit, or false.
 KEEPS_RC = re.compile(r"\s*(?:exit\s+(?:[1-9]\d*|\$\S+)|false)(?:\s|;|$)")
 MANUAL_STAGE_FLAG = re.compile(r"--hook-stage(?:=|\s+)manual(?=[\s;&|)]|$)")

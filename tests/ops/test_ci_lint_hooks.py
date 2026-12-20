@@ -72,6 +72,8 @@ def test_called_by_id_reads_run_scripts(script, want):
 # #5021 PR-5b: a call takes a hook out of Lint only when it ENFORCES the hook.
 _ENFORCING_CASES = [
     pytest.param({}, {}, "pre-commit run a --all-files", {"a"}, id="plain-removed"),
+    pytest.param({}, {}, "pre-commit run a; echo done", {"a"}, id="id-stops-at-separator"),
+    pytest.param({}, {}, "pre-commit run a&& echo done", {"a"}, id="id-stops-at-and"),
     pytest.param({}, {"if": "github.event_name == 'push'"}, "pre-commit run a --all-files",
                  set(), id="step-if-stays"),
     pytest.param({"if": "always()"}, {}, "pre-commit run a --all-files", set(),

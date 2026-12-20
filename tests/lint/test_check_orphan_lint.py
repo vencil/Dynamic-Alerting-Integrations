@@ -326,6 +326,29 @@ class TestGatherReferencers:
         assert "check_frontmatter_versions" not in out
         assert "as 'a'" in out and "registry membership is not execution" in out
 
+    def test_exemption_for_a_no_longer_executable_script_is_stale(
+            self, tmp_path, capsys, monkeypatch):
+        """An exempted script that lost its shebang and exec bit is no
+        finding; its entry must be reported stale, not pass silently."""
+        self._scaffold(tmp_path)
+        self._registry(tmp_path, [])
+        manual = tmp_path / "scripts" / "ops" / "manual.sh"
+        manual.parent.mkdir(parents=True, exist_ok=True)
+        manual.write_text("echo hi\n", encoding="utf-8")
+        (tmp_path / "lint-exemptions.toml").write_text(
+            '[[exemption]]\nlint = "orphan-lint"\npath = "scripts/ops/manual.sh"\n'
+            'reason = "run by hand"\n', encoding="utf-8")
+        monkeypatch.setattr(ol.Path, "resolve", lambda self_: self_, raising=False)
+        fake = tmp_path / "scripts" / "tools" / "lint" / "check_orphan_lint.py"
+        monkeypatch.setattr(ol, "__file__", str(fake))
+        monkeypatch.setattr("sys.argv", ["check_orphan_lint.py", "--ci"])
+        monkeypatch.setattr(ol, "git_index",
+                            lambda root: [("100644", "scripts/ops/manual.sh")])
+        rc = ol.main()
+        out = capsys.readouterr().out
+        assert rc == 1, out
+        assert "no longer match" in out and "scripts/ops/manual.sh" in out
+
     def test_skips_venv_and_vendored_trees(self, tmp_path):
         """A check_*.py name appearing inside scripts/.venv or node_modules must
         NOT be scanned (local-dev dependency-black-hole guard)."""
@@ -491,6 +514,19 @@ class TestOrphanScripts:
     ])
     def test_each_runner_kind_rescues(self, tmp_path, runner, text):
         assert _orphans(tmp_path, {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}) == []
+
+    def test_a_repo_path_credits_only_that_path(self, tmp_path):
+        """`scripts/a/x.sh` names that file, not every x.sh; a bare `x.sh`
+        still credits by basename."""
+        assert _orphans(tmp_path, {
+            "Makefile": "x:\n\tbash scripts/a/x.sh\n",
+            "scripts/a/x.sh": "#!/bin/bash\n",
+            "scripts/b/x.sh": "#!/bin/bash\n",
+        }) == ["scripts/b/x.sh"]
+        assert _orphans(tmp_path / "bare", {
+            "Makefile": "x:\n\tcd scripts/b && bash x.sh\n",
+            "scripts/b/x.sh": "#!/bin/bash\n",
+        }) == []
 
     def test_python_import_rescues(self, tmp_path):
         assert _orphans(tmp_path, {
