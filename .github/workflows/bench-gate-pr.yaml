@@ -266,6 +266,7 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
 
       # Cache BOTH Go module cache AND build cache. The latter ($HOME/.cache/
       # go-build) stores compiled package objects — restoring it saves the

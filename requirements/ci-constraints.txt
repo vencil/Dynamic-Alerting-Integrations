@@ -23,6 +23,8 @@ babel==2.18.0
     # via mkdocs-material
 backrefs==8.2
     # via mkdocs-material
+bandit==1.9.4
+    # via -r requirements/ci.in
 certifi==2026.10.23
     # via requests
 cfgv==3.5.0
@@ -203,6 +205,7 @@ python-dotenv==1.2.4
 pyyaml==6.0.3
     # via
     #   -r requirements/ci.in
+    #   bandit
     #   mkdocs
     #   mkdocs-get-deps
     #   pre-commit
@@ -227,7 +230,9 @@ requests==2.34.2
     #   schemathesis
     #   starlette-testclient
 rich==15.0.0
-    # via schemathesis
+    # via
+    #   bandit
+    #   schemathesis
 rpds-py==2026.9.1
     # via
     #   jsonschema
@@ -244,6 +249,8 @@ starlette==1.11.2
     # via starlette-testclient
 starlette-testclient==0.4.1
     # via schemathesis
+stevedore==5.10.0
+    # via bandit
 structlog==26.1.0
     # via
     #   prometheus-aioexporter

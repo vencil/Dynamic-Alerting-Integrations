@@ -11,6 +11,9 @@ across `.github/workflows/`. A Go version shape (`go-1.26`, `go1.26.4`,
 `golang-1.26`) in either is red; so is a key that reads
 `steps.<id>.outputs.go-version` when no earlier step in the job has that id
 (the expression would be empty and every Go version would share one key).
+
+Also: no setup-go step keeps its default cache without a
+`cache-dependency-path` (there is no root go.sum; #5052 B4).
 """
 from __future__ import annotations
 
@@ -69,3 +72,44 @@ def test_the_literal_pattern_catches_the_shapes_it_names() -> None:
     for ok in ("Linux-go-${{ steps.setup-go.outputs.go-version }}-",
                "vibe-dl-golangci-v2.12.2", "Linux-go-", "cargo-1.2"):
         assert not _GO_LITERAL.search(ok), ok
+
+
+def dead_setup_go_caches(steps: list[dict]) -> list[str]:
+    """setup-go steps left on the default `cache: true` with no
+    `cache-dependency-path`: it looks for a go.sum at the repo root, which
+    does not exist (the Go modules live under components/), so the restore
+    always fails with a warning and nothing is saved (#5052 B4)."""
+    out = []
+    for index, step in enumerate(steps):
+        if not str(step.get("uses", "")).startswith("actions/setup-go"):
+            continue
+        w = step.get("with") or {}
+        off = str(w.get("cache", True)).lower() == "false"  # bool or "false"
+        if not off and "cache-dependency-path" not in w:
+            out.append(str(step.get("name") or f"#{index}"))
+    return out
+
+
+def test_setup_go_cache_is_off_or_names_its_go_sum() -> None:
+    sites, bad = 0, []
+    for path in _workflows():
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        for job_id, job in ((doc or {}).get("jobs") or {}).items():
+            steps = (job or {}).get("steps") or []
+            sites += sum(str(s.get("uses", "")).startswith("actions/setup-go")
+                         for s in steps)
+            bad += [f"{path.name}::{job_id}: {n}" for n in dead_setup_go_caches(steps)]
+    assert sites, "no setup-go step parsed — the walker lost its sites"
+    assert not bad, ("setup-go with the default cache and no "
+                     "cache-dependency-path (set `cache: false`):\n  "
+                     + "\n  ".join(bad))
+
+
+def test_the_dead_cache_predicate_catches_the_shapes_it_names() -> None:
+    go = "actions/setup-go@x"
+    assert dead_setup_go_caches([{"uses": go, "with": {"go-version-file": "a/go.mod"}}])
+    assert dead_setup_go_caches([{"uses": go, "with": {"cache": True}}])
+    assert not dead_setup_go_caches([{"uses": go, "with": {"cache": False}}])
+    assert not dead_setup_go_caches([{"uses": go, "with": {"cache": "false"}}])
+    assert not dead_setup_go_caches(
+        [{"uses": go, "with": {"cache-dependency-path": "a/go.sum"}}])

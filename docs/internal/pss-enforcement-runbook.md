@@ -31,7 +31,7 @@ DaemonSet 的 3 個 hostPath 連 baseline 都禁，見
 `k8s/00-namespaces/*.yaml` 本身，`tests/pss` 的 `TestLabNamespacesEnforce`
 守住三件事：每個 Namespace 都有 `enforce`；等級等於同名 chart 在
 `Chart.yaml` 宣告的等級（沒有宣告就是 `restricted`）；`enforce-version`
-等於 kind node image 的 minor（`scripts/ops/kind-node-image.env`）。
+等於 kind node image 的 minor（`toolchain/kind-node-image.env`）。
 
 `warn`／`audit` 刻意維持不帶版本的 latest 形式：它們要在新標準被 enforce
 之前先回報偏移。
@@ -49,7 +49,7 @@ label。對客戶有意義的保證是「我們出貨的每個 pod 都能在 `re
 
 - **判準是上游程式碼**：以 `k8s.io/pod-security-admission`（API server 的
   PodSecurity 外掛就是用它建的）判定，不自寫規則。版本取自
-  `scripts/ops/kind-node-image.env` 的 minor，go.mod 的函式庫版本由測試釘住
+  `toolchain/kind-node-image.env` 的 minor，go.mod 的函式庫版本由測試釘住
   與它一致。
 - **判定範圍**：每個 chart 以預設值（能渲染時）與 `helm/<chart>/ci/*.yaml`
   各渲染一次；`k8s/` 底下每個帶 pod spec 的 manifest。

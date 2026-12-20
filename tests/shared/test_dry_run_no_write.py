@@ -723,6 +723,16 @@ RECIPES: list[Recipe] = [
                "components/recipe-preview/Dockerfile"),
       cwd="repo"),
 
+    # 沒有 write_control：寫入模式要上網下載 release asset 重算 sha256。fixture
+    # 把 actionlint hook 的 rev 改舊，dry-run 走到「副本要改」的 FIX 分支（#5052）。
+    R("toolchain_fixup",
+      lambda t, s: (
+          _edit(_sb(t, ".pre-commit-config.yaml"),
+                "rhysd/actionlint\n    rev: v", "rhysd/actionlint\n    rev: v0.")
+          or ["--dry-run", "--tool", "actionlint"]),
+      sandbox=("toolchain", ".pre-commit-config.yaml"),
+      cwd="repo"),
+
     R("reword_chain",
       lambda t, s: _reword_repo(t),
       cwd="gitrepo", env=lambda t: dict(_GIT_ENV), write_control=True),
@@ -769,7 +779,7 @@ def test_recipe_table_covers_every_dry_run_tool():
 # 隨舊的 ns/op 趨勢監測退役。
 # ops 少一支：generate_tenant_mapping_rules 在 #4291 隨 1:N 映射一起移除。
 # dx 再少一支：sync_tool_registry 在 #4783 移除（registry 成為唯一工具清單）。
-EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 13}
+EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 14}
 
 
 def test_dry_run_tool_count_per_dir_is_pinned():

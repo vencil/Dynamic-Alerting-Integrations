@@ -27,7 +27,7 @@
     // 2. K8s 工具 (kubectl, helm) — PINNED, never "latest" (#1337).
     // ⛔ In this feature `version` IS the kubectl version; there is no
     // `kubectl` option (an earlier revision set one; the feature ignored it).
-    // kubectl tracks the kind node image pinned in scripts/ops/kind-node-image.env
+    // kubectl tracks the kind node image pinned in toolchain/kind-node-image.env
     // (kindest/node v1.37.0) — kubectl supports ±1 minor of skew; enforced by
     // tests/shared/test_toolchain_pin_parity.py.
     // helm == every setup-helm `version:` in .github/workflows (except the
@@ -87,7 +87,7 @@
   //    - mkdocs（與 markdown、pymdown-extensions）：文件 yaml 區塊清冊用站台
   //      渲染器找程式碼區塊（#3814），CI 明列安裝，這裡也明列。
   // 2. 安裝 Kind（pinned v0.33.0 + 上游 sha256sum 驗證）。叢集的 node image 不靠
-  //    kind 預設值，釘在 scripts/ops/kind-node-image.env（kindest/node v1.37.0），
+  //    kind 預設值，釘在 toolchain/kind-node-image.env（kindest/node v1.37.0），
   //    上方 kubectl 1.37.1 跟著它走。原本的 v0.20.0 預設
   //    起 k8s 1.27 的叢集，早已 EOL，且與 "latest" kubectl 的版本差遠超 ±1。）
   // 3. 安裝 promtool（pinned，與 ci.yml 同版——手裝 2.x vs CI pin 3.x 的

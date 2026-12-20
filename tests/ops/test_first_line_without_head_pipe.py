@@ -188,7 +188,7 @@ def test_docs_ci_tool_versions_without_head(tmp_path: Path) -> None:
     bins.add("amtool", "printf '%s\\n' 'amtool, version 0.0.0-stub' '  build user: x'\n")
     bins.add("promtool", "printf '%s\\n' 'promtool, version 3.0.0-stub' '  build user: x'\n")
     proc = _run_workflow_step(DOCS_CI, "i4-runbook-smoke-test",
-                              "Install amtool / promtool / yq", bins, work)
+                              "Install amtool / promtool", bins, work)
     _assert_no_head(proc, bins)
     tail = proc.stdout.rstrip().splitlines()[-2:]
     assert tail == ["amtool, version 0.0.0-stub", "promtool, version 3.0.0-stub"], proc.stdout
