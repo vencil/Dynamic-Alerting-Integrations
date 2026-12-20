@@ -323,9 +323,8 @@ groups:
 
       # --- Pod Restart Storm ---
       # The exporter's container in whatever namespace the chart is installed
-      # into (#1595 D1b: it used to pin namespace="monitoring", so a release in
-      # any other namespace — `da-tools init --namespace`, #1425 — was never
-      # watched). Per pod on purpose: each pod's restarts are its own fact, not a
+      # into: no namespace is pinned, so a release in any namespace
+      # (`da-tools init --namespace`) is watched. Per pod on purpose: each pod's restarts are its own fact, not a
       # replica duplicate of one shared state.
       - alert: ThresholdExporterHighRestarts
         expr: |
@@ -430,8 +429,8 @@ groups:
             and restart the stale replica.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md"
 
-      # ── Replica collapse (#1595 D1b) ─────────────────────────────────────
-      # Since #3483 every exporter POD is a scrape target, so each da_* /
+      # ── Replica collapse ─────────────────────────────────────────────────
+      # Every exporter POD is a scrape target, so each da_* /
       # tenant_* series below arrives once per replica (helm replicaCount
       # defaults to 2), identical but for `instance` / `pod`. Both replicas read
       # the SAME conf.d tree, so those copies are one fact; alerts on them fire
@@ -496,8 +495,8 @@ groups:
       # --- Config Parse Failure (issue #643) ---
       # An invalid YAML file increments da_config_parse_failure_total
       # and logs the parse error (WARN for a tenant file, ERROR for a
-      # _defaults / _profiles file), but until this alert shipped the
-      # failure was visible only in logs. Since #1980 every load path
+      # _defaults / _profiles file); this alert is what pages on it, so the
+      # failure is not visible only in logs. Every load path
       # (cold load, hierarchical reload, the flat tree's incremental
       # reload) drops EVERY tenant a broken tenant file declares from
       # /metrics (unless another file that parses declares it too), so
@@ -538,7 +537,7 @@ groups:
             fixed (the old failures only drop out of the window as
             time passes) — that's expected, not a stuck alert.
           # Anchor = the ASCII '#### validate-config' heading in cli-reference.md — a
-          # CONTRACT (renaming the heading rots this link). Since #1200 the URL itself
+          # CONTRACT (renaming the heading rots this link). The URL itself
           # IS linted: TestPlatformRunbookCoverageContract resolves every
           # runbook_url in this tree to a real file + a real heading.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#validate-config"
@@ -781,7 +780,7 @@ groups:
       # da_config_unreadable_files{reason} is a state gauge, re-Set by
       # every walk (reason ∈ {stat_error, read_error, walk_error,
       # special_file}, pkg/config's closed UnreadableFile set; all
-      # pre-initialised at 0; special_file since #2939),
+      # pre-initialised at 0),
       # so it stays up exactly as long as the entries are unreadable. A
       # walk that itself fails (root missing) keeps the previous value;
       # ConfigScanFailing (walk_error) fires for that state.
@@ -924,13 +923,11 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/troubleshooting.md"
 
       # --- Tenant Cardinality Cap Truncation (issue #652) ---
-      # Companion to the v1.5.0 runtime per-tenant cardinality cap
-      # (`pkg/config/resolve.go:189-195`): the cap *enforces* a 500-
-      # metric ceiling per tenant, but the truncation itself was
-      # only logged (`ERROR: tenant=... truncating to limit`) with
-      # no Prometheus signal — operators had no way to be paged when
-      # a tenant silently lost rule evaluation. Same silent-failure
-      # class as #631 (phantom reload) and #643 (silent parse fail).
+      # Companion to the runtime per-tenant cardinality cap
+      # (`pkg/config/resolve.go`): the cap *enforces* a 500-metric
+      # ceiling per tenant and logs the truncation (`ERROR: tenant=...
+      # truncating to limit`); this alert is what pages when a tenant
+      # silently loses rule evaluation to it.
       #
       # Metric choice — Gauge, not Counter. ResolveAtWithStats runs
       # under every /metrics scrape (~15-30s), so a Counter would
@@ -974,7 +971,7 @@ groups:
             ADR-017 inheritance chain, not single-tenant
             overgrowth.
           # Anchor = the ASCII '#### cardinality-forecast' heading in cli-reference.md — a
-          # CONTRACT (renaming the heading rots this link). Since #1200 the URL itself
+          # CONTRACT (renaming the heading rots this link). The URL itself
           # IS linted: TestPlatformRunbookCoverageContract resolves every
           # runbook_url in this tree to a real file + a real heading.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/cli-reference.md#cardinality-forecast"
@@ -991,8 +988,7 @@ groups:
       # threshold-exporter pods emit da_tenant_metrics_over_limit. The tenants
       # are counted PER replica first, then the largest count is taken across
       # replicas (`max without (instance, pod)`, see the replica-collapse note
-      # above), so this pages once, not once per replica (#1595 D1b; it used to
-      # page per pod, #882). Not the other way round: collapsing before the
+      # above), so this pages once, not once per replica. Not the other way round: collapsing before the
       # count would add up different replicas' tenant sets — during a stuck
       # rollout two replicas with 30 over-limit tenants each would read 60.
       - alert: DefaultsTruncationStorm
@@ -1064,7 +1060,7 @@ groups:
       # (b) increase() extrapolation noise from a counter reset on pod restart
       # (the standard SRE guard, cf. ConfigParseFailure above). ⚠️ The threshold
       # is therefore tuned to the TICK-driven path. Every manager runs one
-      # (groups / views too since #2856), and a failed post-write reload
+      # (groups / views too), and a failed post-write reload
       # leaves the dedup hash cleared, so a YAML that stays broken keeps
       # failing every tick whichever path saw it first. A lone failure the
       # next tick clears (a transient read error) is COUNTED and visible on
@@ -1118,7 +1114,7 @@ groups:
       # manager reads 1 from the first scrape, while a component tenant-api
       # forgot to wire stays at 0 and this alert fires (starting at 1 made that
       # omission permanently green). Recovery: every manager clears on the next good
-      # WatchLoop tick (groups / views also run one since #2856), a successful
+      # WatchLoop tick (groups / views also run one), a successful
       # write-reload, or a pod restart (startup re-reads).
       - alert: TenantApiConfigReloadStale
         expr: tenant_api_config_last_reload_successful{job="tenant-api"} == 0
@@ -1298,7 +1294,7 @@ groups:
       # tenant_api_writes_total{result} counts every conf.d write attempt — one
       # per git commit or PR/MR attempt, a batch once — by its answer: ok (2xx),
       # conflict (409), error (a server-side failure: 5xx/429 — a direct
-      # write's git or file failure is a 500 since #1535 —, the forge refusing
+      # write's git or file failure is a 500 —, the forge refusing
       # tenant-api's own token with 403, a batch committed but not finished cleanly answered
       # 409 committed: true). Requests refused as invalid or forbidden, and
       # failures after the client went away, are not counted. All three series are
@@ -1437,9 +1433,8 @@ groups:
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/tenant-api/README.md#metricsmetrics"
 
       # --- Prometheus reload failure (#1246) ---
-      # The config-reloader sidecar added in #1246 automates what used to be a
-      # manual POST /-/reload — and in doing so creates a failure mode that did
-      # not exist before. MEASURED on a real prom/prometheus:v3.13.1 by feeding
+      # The config-reloader sidecar automates POST /-/reload, and that brings
+      # a failure mode of its own. MEASURED on a real prom/prometheus:v3.13.1 by feeding
       # it a deliberately broken rule file and POSTing /-/reload: the reload is
       # REJECTED, this gauge drops to 0, /api/v1/rules keeps returning the
       # PRE-EDIT rule, and the process stays Up. Nothing crashes and nothing
@@ -1688,10 +1683,8 @@ groups:
       # read/write split's).
       #
       # Signal: TWO KSM gauges OR'd, for the `tenant-api` Deployment in WHATEVER
-      # namespace the chart is installed into (#1595 D1b: the selector used to pin
-      # namespace="tenant-api" — the getting-started path's namespace, but the
-      # chart renders into whatever `helm -n` names, so an install anywhere else,
-      # `monitoring` included, was never watched; the Deployment name is the
+      # namespace the chart is installed into (no namespace is pinned: the chart
+      # renders into whatever `helm -n` names; the Deployment name is the
       # chart's own, the namespace is the operator's choice). KSM must emit both gauges for
       # that namespace (no --namespaces / metric-denylist filter excluding it).
       # `max by (namespace, deployment)` keeps the namespace in the alert, so
@@ -1832,8 +1825,8 @@ groups:
             docs/adr/028-federation-revocation-tamper-evidence.md.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/adr/028-federation-revocation-tamper-evidence.md"
 
-      # The absent() arm is GUARDED by the reconciler being DEPLOYED (#1595 D1b):
-      # the chart is optional, so an unguarded absent() fired forever — critical —
+      # The absent() arm is GUARDED by the reconciler being DEPLOYED: the chart
+      # is optional, and an unguarded absent() would fire forever — critical —
       # wherever federation is not deployed. Presence is read from
       # kube-state-metrics (the Deployment exists with replicas > 0), NOT from
       # `up`: a lost scrape target (ServiceMonitor off or removed, Service label
@@ -1953,20 +1946,17 @@ groups:
       # ⛔ CRITICAL while its neighbour above is only a warning, and the
       # asymmetry is deliberate. The projected key being gone is the attack
       # ADR-028 §相鄰破口 names (delete/unmount it once the write path is
-      # closed), whatever the gateway does about it. Until #996 the gateway
-      # also CLEARED its set here; since #996 the default `revokedSet.onMissing:
-      # keep` holds the last loaded set, so the set is EMPTY only on a worker
+      # closed), whatever the gateway does about it. The default
+      # `revokedSet.onMissing: keep` holds the last loaded set, so the set is EMPTY only on a worker
       # that never loaded one (a pod started into the missing file) or under
       # `allow`. Still critical: a missing file stays the attack shape, a
       # rollout during it brings up workers with nothing to keep, and
-      # revocations made meanwhile are not in force. Until #1236 the gateway
-      # emitted nothing at all here — the missing branch returns normally from
-      # inside the Lua pcall, so neither existing warning fired.
+      # revocations made meanwhile are not in force. The missing branch
+      # returns normally from inside the Lua pcall, so neither of the other
+      # warnings fires for it: this alert is its only signal.
       #
-      # ⛔ CORRECTED IN #1238 — the paragraph that used to sit here claimed
-      # "a single transient line keeps it non-zero far longer than any `for`
-      # we would set". That was measured to be false for one of the two
-      # alignments. The gauge counts log rows over a ~600s window and is
+      # ⛔ A single transient line does NOT always keep it non-zero longer than
+      # `for`: that holds for only one of the two alignments. The gauge counts log rows over a ~600s window and is
       # rewritten every 300s, so ONE missing-read row is visible to either
       # two passes (600s of non-zero — outlasts `for: 5m`) or, when the pass
       # schedule falls the other way, only ONE (300s — does NOT outlast it,
@@ -2037,9 +2027,8 @@ groups:
       # account of what it did (immune to that skew, silent for any cause that
       # never produced the warning). Either can be non-zero alone.
       #
-      # ⛔ CORRECTED IN #1238 — "the condition is PERSISTENT … so it is still
-      # true 10 minutes later" was written as applying to BOTH, and it only
-      # ever held for LiveSetRejected. That one reads the FILE, so the
+      # ⛔ "The condition is PERSISTENT, so it is still true 10 minutes later"
+      # holds for LiveSetRejected only, not for both. That one reads the FILE, so the
       # condition really does persist until a human fixes the line. The
       # gateway's account does NOT: `gateway_reload_rejected` is a count of
       # log rows in a rolling ~600s window, recomputed every 300s, so one
@@ -2211,7 +2200,7 @@ groups:
       #                                          independent deaths.
       # `$value` is clause (a) (the down COUNT) because it is the LHS of the
       # top-level `and`, so the "{{ $value }} tenants" summary stays a count
-      # (of tenants, since #3771's review).
+      # (of tenants).
       # JOB-PRESENCE GATE (`unless on() absent(...)`): when the ENTIRE
       # tenant-exporters job is absent (all up series gone — SD / scrape-config
       # regression), every expected tenant looks "down", the ratio is 1.0, and
@@ -2230,7 +2219,7 @@ groups:
       # deliberately NOT this rule's job; the job-absent / collector-down classes
       # are owned by TenantExporterJobAbsent + ThresholdExporterAbsent, so the
       # sentinel is never the sole dependency. Tune 5 / 0.1 to the deployment.
-      # REPLICA COLLAPSE (#1595 D1b): every exporter replica emits
+      # REPLICA COLLAPSE: every exporter replica emits
       # tenant_expected_exporter, so it is read as `max without (instance, pod)`
       # — otherwise each replica yields its own count series and the sentinel
       # pages once per replica (see the replica-collapse note above).
@@ -2473,9 +2462,9 @@ groups:
       # in chargeback is otherwise ambiguous between "tenant didn't
       # use" / "audit pipeline broke" / "operator wiped data"; this
       # alert names the second case.
-      # GUARDED by the gateway's audit-metrics sidecar being DEPLOYED (#1595
-      # D1b): the chart is optional and auditLog can be off, so an unguarded
-      # absent_over_time() fired forever — critical — wherever no gateway audit
+      # GUARDED by the gateway's audit-metrics sidecar being DEPLOYED: the
+      # chart is optional and auditLog can be off, and an unguarded
+      # absent_over_time() would fire forever — critical — wherever no gateway audit
       # pipeline is deployed. Presence is read from kube-state-metrics (a pod
       # has the `audit-metrics` container, which renders only with auditLog
       # enabled), NOT from `up`: a lost scrape target is what this alert must
@@ -2596,14 +2585,14 @@ groups:
             logs for the response code.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # ── Tenant log-query rejection surge (ADR-021 #609 PR-4) ────
+      # ── Tenant log-query rejection surge (ADR-021) ────
       # Symmetric to FederationRejectionRateAnomaly above, but for the
       # LOG-query plane: >50% of an account partition's log-query
       # requests rejected (rate-limited / auth-failed / bad-request)
       # for 15m, floored at ~1 rejection/min so a single fluke on a
       # near-idle tenant can't trip it. Source metric:
       # tenant_log_query_requests_total{account_id,project_id,status}
-      # (gateway victorialogs-mode audit-metrics sidecar, #609 PR-4).
+      # (gateway victorialogs-mode audit-metrics sidecar).
       #
       # Keyed by account_id (the verified VictoriaLogs partition,
       # tenant-agnostic), NOT tenant — the log-query audit line carries
@@ -2778,7 +2767,7 @@ groups:
             helm/vector/templates/configmap.yaml with the chart release.
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/internal/platform-log-aggregation-runbook.md"
 
-      # ── Tenant-projection unprojected-audit SURGE (ADR-021 #609 PR-4, #1595) ──
+      # ── Tenant-projection unprojected-audit SURGE (ADR-021) ──
       # ⛔ COARSE SURGE TRIPWIRE. It is NOT a registry-desync detector — read the
       # limits below before relying on it.
       #

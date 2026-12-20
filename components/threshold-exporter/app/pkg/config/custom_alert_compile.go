@@ -312,7 +312,7 @@ func assertTemplateSafe(groups []orderedMap) error {
 						}
 						return fmt.Errorf("emit-time invariant violation: %q in %q contains a "+
 							"non-platform Go-template action or backtick — tenant-controlled data "+
-							"must never become template code (F2 injection class). Value: %q", kv.Key, ident, val)
+							"must never become template code (template injection). Value: %q", kv.Key, ident, val)
 					}
 				}
 			}

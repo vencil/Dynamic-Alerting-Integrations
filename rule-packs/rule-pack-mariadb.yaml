@@ -29,7 +29,7 @@
 #   mysql_replication_lag: 30   [chart-default]
 #       seconds — Async replication lag warning (seconds behind primary, sql_delay-adjusted); 30 =
 #       APA/mysqld-mixin consensus trigger (they page critical at 30s; demoted to warning — PMM's
-#       lag-template family default is 600s warning). Enabled by default (#1200 WS5-P0-a Q3=C)
+#       lag-template family default is 600s warning). Enabled by default
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
 # severity=critical 的列，根目錄寫的是每個租戶的 critical 預設值（#4173）；
@@ -43,7 +43,7 @@
 #       'overloaded' (#944); renamed from mysql_cpu_critical (#1231, 2-release alias window)
 #   mysql_replication_lag_critical: 120
 #       seconds — Critical tier replication lag; 120 = 4x the APA/mixin 30s trigger, 5x below PMM
-#       family 600s — sustained minutes-level lag is a failover data-loss window (#1200 WS5-P0-a)
+#       family 600s — sustained minutes-level lag is a failover data-loss window
 # <<< GENERATED:threshold-registry:pack-mariadb
 #
 # Tenant config 範例 (conf.d/db-a.yaml):
@@ -103,7 +103,7 @@ groups:
       - record: tenant:mysql_aborted_connections:rate5m
         expr: sum by(tenant, da_cluster) (rate(mysql_global_status_aborted_connects[5m]))
 
-      # ── Async replication lag (#1200 WS5-P0-a) ──────────────────────────────
+      # ── Async replication lag ───────────────────────────────────────────────
       # Seconds behind primary, SQL_Delay-ADJUSTED: an intentionally delayed
       # replica (CHANGE MASTER ... MASTER_DELAY=N) reports seconds_behind≈N
       # forever — both corpus references subtract sql_delay for exactly this
@@ -305,7 +305,7 @@ groups:
       # prom/mysqld-exporter v0.18.0 + mariadb:11.8), so a bare _status==0 would STORM
       # every non-semi-sync tenant. enabled==1 = "this instance WANTS semi-sync" →
       # expected-vs-observed, same idiom as #869 TenantExporterAbsent. The gate is purely
-      # INTENT (semi-sync vs not) — NOT primary-vs-replica. Since #3680 the tenant-exporters
+      # INTENT (semi-sync vs not) — NOT primary-vs-replica. The tenant-exporters
       # scrape is role:endpointslice with the real instance (one series per pod), so the
       # `on(tenant, instance)` pairing below matches each pod's own two gauges.
       # metric_group:mariadb_liveness → severity-dedup (NoPrimary/ReplicasGone critical inhibits
@@ -371,7 +371,7 @@ groups:
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
-      # ── Async replication suite (#1200 WS5-P0-a; WS2a corpus top gap) ────────
+      # ── Async replication suite ─────────────────────────────────────────────
       # DEPLOYMENT-SHAPE NOTE vs the semi-sync rules above: async (this suite,
       # mysql_slave_status_*) and semi-sync (rpl_semi_sync_*) are DIFFERENT
       # deployment shapes, not competing rules — they don't conflict. A
@@ -780,7 +780,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
-  # Unconfigured thresholds (#1200 D-A A3, #1175)
+  # Unconfigured thresholds
   # -------------------------------------------------------
   # The platform ships no value for some keys this pack reads; until the
   # tenant (or the platform's conf.d) writes one, the alert comparing against

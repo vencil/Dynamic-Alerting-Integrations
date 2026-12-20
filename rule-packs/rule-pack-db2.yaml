@@ -19,7 +19,7 @@
 #   db2_lock_wait_time: 10
 #       s/s — Lock wait accumulation rate warning (rate over 5m, summed across the tenant's
 #       instances); 10 ≈ 6.7x the 1.5 normal level both reference libraries agree on, below both
-#       fault levels (25/60) — full derivation + calibration workflow in the pack header (#1196 D)
+#       fault levels (25/60) — full derivation + calibration workflow in the pack header
 #       ⚠ 參考庫實測反例（#1176）：良性批次的 lock-wait 短暫維持 18 s/s 達 7 分鐘（negative-db2.yaml） ——
 #       此值會對正常運作誤警；這個數字是起點，不是平台背書的值
 #       未啟用（依部署而定）：可容忍的鎖等待累積量取決於工作負載與延遲預算
@@ -678,7 +678,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
-  # Unconfigured thresholds (#1200 D-A A3, #1175)
+  # Unconfigured thresholds
   # -------------------------------------------------------
   # The platform ships no value for some keys this pack reads; until the
   # tenant (or the platform's conf.d) writes one, the alert comparing against

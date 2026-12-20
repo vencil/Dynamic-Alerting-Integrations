@@ -91,7 +91,7 @@ graph LR
 | [基準測試](benchmarks.md) | Platform Engineer | 效能數據與方法論 |
 | 告警最佳實務系列 | SRE, Domain Expert, Tenant | [設計入門](alerting-design-fundamentals.md)（該對什麼告警） · [SLO 與錯誤預算](alerting-slo-error-budget.md)（該設多嚴） · [動作與冪等](alerting-best-practices.md)（響了之後的動作及格嗎） |
 | 整合指南 | Platform Engineer | [BYO Prometheus](integration/byo-prometheus-integration.md) · [BYO Alertmanager](integration/byo-alertmanager-integration.md) · [Federation](integration/federation-integration.md) · [GitOps](integration/gitops-deployment.md) · [VCS](vcs-integration-guide.md) |
-| [Rule Packs](rule-packs/README.md) | All | 16 個規則包 + [Alert 速查](rule-packs/ALERT-REFERENCE.md) |
+| [Rule Packs](rule-packs/README.md) | All | 規則包一覽 + [Alert 速查](rule-packs/ALERT-REFERENCE.md) |
 | [場景指南](scenarios/) | All | 9 個實戰場景 |
 | [疑難排解](troubleshooting.md) | All | 常見問題與解法 |
 

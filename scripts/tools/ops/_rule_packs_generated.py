@@ -156,8 +156,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                               '(they page critical at 30s; demoted '
                                                               "to warning — PMM's lag-template "
                                                               'family default is 600s warning). '
-                                                              'Enabled by default (#1200 WS5-P0-a '
-                                                              'Q3=C)',
+                                                              'Enabled by default',
                                                       'metric_class': 'replication'},
                             'mysql_connection_usage_percent_critical': {'value': 90,
                                                                         'unit': '% of '
@@ -187,8 +186,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                        'below PMM family 600s — '
                                                                        'sustained minutes-level '
                                                                        'lag is a failover '
-                                                                       'data-loss window (#1200 '
-                                                                       'WS5-P0-a)',
+                                                                       'data-loss window',
                                                                'metric_class': 'replication'}}},
  'redis': {'display': 'Redis (redis_exporter)',
            'exporter': 'oliver006/redis_exporter',
@@ -217,12 +215,10 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                       'metric_class': 'saturation'},
                           'redis_evicted_keys_rate': {'value': 100,
                                                       'unit': 'keys/s',
-                                                      'desc': 'Key eviction rate; #1196 B identity '
-                                                              'fix: renamed from '
-                                                              'redis_evicted_keys_total (alert '
-                                                              'demands _rate) + moved '
-                                                              'optional_overrides→defaults — '
-                                                              'unwired dead key, no alias',
+                                                      'desc': 'Key eviction rate (the name the '
+                                                              'alert reads; '
+                                                              'redis_evicted_keys_total is not '
+                                                              'read)',
                                                       'metric_class': 'efficiency'},
                           'redis_replication_lag': {'value': 30,
                                                     'unit': 'seconds',
@@ -230,8 +226,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                             'as mysql/pg replication_lag — redis '
                                                             'replication is normally sub-second, '
                                                             'so 30s is unambiguous trouble '
-                                                            '(noise-averse pick, #1231 owner '
-                                                            'call); #1196 C identity fix, no alias',
+                                                            '(noise-averse pick, #1231 owner call)',
                                                     'metric_class': 'replication'},
                           'redis_connected_clients_critical': {'value': 300,
                                                                'unit': 'count',
@@ -271,30 +266,26 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                             'metric_class': 'saturation'},
                             'mongodb_replication_lag': {'value': 10,
                                                         'unit': 'seconds',
-                                                        'desc': 'Replication lag warning; #1196 C '
-                                                                'identity fix: renamed from '
-                                                                'mongodb_repl_lag_seconds (alert '
-                                                                'demands mongodb_replication_lag) '
-                                                                '— unwired dead key, no alias. The '
-                                                                'pinned exporter serves the name '
-                                                                '(#3833); on an idle healthy set '
-                                                                "the primary's view reads 10s on "
-                                                                'about one scrape in six, never '
-                                                                'two in a row, which for: 2m '
-                                                                'absorbs; the exporter reports '
-                                                                'whole seconds and the alert is a '
-                                                                'strict >, so that reading never '
-                                                                'crosses 10. Shipped by default '
-                                                                '(#4719)',
+                                                        'desc': 'Replication lag warning (the name '
+                                                                'the alert reads; '
+                                                                'mongodb_repl_lag_seconds is not '
+                                                                'read). The pinned exporter serves '
+                                                                'the name (#3833); on an idle '
+                                                                "healthy set the primary's view "
+                                                                'reads 10s on about one scrape in '
+                                                                'six, never two in a row, which '
+                                                                'for: 2m absorbs; the exporter '
+                                                                'reports whole seconds and the '
+                                                                'alert is a strict >, so that '
+                                                                'reading never crosses 10. Shipped '
+                                                                'by default (#4719)',
                                                         'metric_class': 'replication'},
                             'mongodb_opcounters_rate': {'value': 10000,
                                                         'unit': 'ops/s',
-                                                        'desc': 'Total operations rate; #1196 B '
-                                                                'identity fix: renamed from '
-                                                                'mongodb_opcounters_total (alert '
-                                                                'demands _rate) + moved '
-                                                                'optional_overrides→defaults — '
-                                                                'unwired dead key, no alias',
+                                                        'desc': 'Total operations rate (the name '
+                                                                'the alert reads; '
+                                                                'mongodb_opcounters_total is not '
+                                                                'read)',
                                                         'metric_class': 'throughput'},
                             'mongodb_connections_current_critical': {'value': 450,
                                                                      'unit': 'count',
@@ -323,12 +314,10 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                   'states': ['serving']}],
                    'thresholds': {'es_heap_usage_percent': {'value': 85,
                                                             'unit': '%',
-                                                            'desc': 'JVM heap usage warning; #1196 '
-                                                                    'C identity fix: renamed from '
-                                                                    'es_jvm_memory_used_percent '
-                                                                    '(alert demands '
-                                                                    'es_heap_usage_percent) — '
-                                                                    'unwired dead key, no alias',
+                                                            'desc': 'JVM heap usage warning (the '
+                                                                    'name the alert reads; '
+                                                                    'es_jvm_memory_used_percent is '
+                                                                    'not read)',
                                                             'metric_class': 'saturation'},
                                   'es_disk_usage_percent': {'value': 85,
                                                             'unit': '%',
@@ -338,22 +327,19 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                     'tenant:es_disk_usage_percent:max, '
                                                                     'compared with >); 85 = same '
                                                                     'band as oracle/db2 '
-                                                                    'tablespace_used_percent; '
-                                                                    '#1196 C semantic flip: '
-                                                                    'replaces '
-                                                                    'es_filesystem_free_percent 15 '
-                                                                    '(FREE %) — carrying 15 into a '
-                                                                    'used-% rule would fire '
-                                                                    'permanently',
+                                                                    'tablespace_used_percent. A '
+                                                                    'USED %, not the FREE % '
+                                                                    'es_filesystem_free_percent '
+                                                                    '(not read): a free-% value '
+                                                                    'such as 15 would fire '
+                                                                    'permanently here',
                                                             'metric_class': 'capacity'},
                                   'es_pending_tasks': {'value': 50,
                                                        'unit': 'count',
                                                        'desc': 'Pending cluster tasks warning; 50 '
                                                                '= existing de-facto shipped value '
                                                                '(init_project.py catalog + '
-                                                               'examples/es-prod.yaml); #1196 D: '
-                                                               'key was alert-demanded but absent '
-                                                               'from scaffold',
+                                                               'examples/es-prod.yaml)',
                                                        'metric_class': 'state'},
                                   'es_search_latency_ms': {'value': 1000,
                                                            'unit': 'ms',
@@ -367,7 +353,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                                    'rule semantically identical to '
                                                                    'ours; full derivation + '
                                                                    'calibration caveat in the pack '
-                                                                   'header (#1196 D)',
+                                                                   'header',
                                                            'metric_class': 'latency'},
                                   'es_disk_usage_percent_critical': {'value': 90,
                                                                      'unit': '%',
@@ -509,7 +495,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-
                                                        'both reference libraries agree on, below '
                                                        'both fault levels (25/60) — full '
                                                        'derivation + calibration workflow in the '
-                                                       'pack header (#1196 D)',
+                                                       'pack header',
                                                'metric_class': 'latency',
                                                'value_counterexample': {'issue': 1176,
                                                                         'direction': 'over_fire',
