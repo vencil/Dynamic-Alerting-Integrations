@@ -1242,7 +1242,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
         language: python
         pass_filenames: false
-        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG|CLAUDE)\.md|lint-exemptions\.toml|scripts/tools/lint/check_orphan_docs\.py)$
+        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG)\.md|lint-exemptions\.toml|scripts/tools/lint/check_orphan_docs\.py)$
 
       # Layer 2 glossary-driven codename gate (#469). PROMOTED to blocking in
       # Phase B (#710): `--ci` hard-fails on confirmed INTERNAL codename leaks

@@ -59,9 +59,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEV_RULES = REPO_ROOT / "docs" / "internal" / "dev-rules.md"
 PRECOMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
-# The hook-count sentence lives in AGENTS.md with the rest of the shared
-# context (#5022); CLAUDE.md only imports it.
-AGENTS_MD = REPO_ROOT / "AGENTS.md"
+# The hook-count sentence lives in dev-rules.md (DEV_RULES above); #5041 moved
+# it out of AGENTS.md.
 MEMORY_INDEX_NAME = "MEMORY.md"
 DEFAULT_REPORT_DIR = REPO_ROOT / "docs" / "internal" / "audit-reports"
 
@@ -183,7 +182,7 @@ def load_feedback(memory_dir: Path) -> list[dict]:
 
 
 def check_count_reconciliation(hooks: list[dict]) -> list[str]:
-    """Compare measured hook stage split vs AGENTS.md's stated 'N auto + M manual'.
+    """Compare measured hook stage split vs dev-rules.md's stated 'N auto + M manual'.
 
     ⛔ The `+ K pre-push` term left the sentence with #1689: the three pre-push
     guards stopped being pre-commit hooks, so this file's pre-push stage count
@@ -204,24 +203,24 @@ def check_count_reconciliation(hooks: list[dict]) -> list[str]:
         if h["stage"] in measured:
             measured[h["stage"]] += 1
     findings: list[str] = []
-    claude = _read(AGENTS_MD)
+    text = _read(DEV_RULES)
     m = re.search(
         r"(\d+)\s*auto-run\s*\+\s*(\d+)\s*manual-stage",
-        claude,
+        text,
     )
     measured_str = f"{measured['auto']} auto + {measured['manual']} manual"
     if not m:
         findings.append(
-            f"⚠️ 找不到 AGENTS.md 的 hook 計數宣告字串；實測 {measured_str}。"
+            f"⚠️ 找不到 dev-rules.md 的 hook 計數宣告字串；實測 {measured_str}。"
         )
         return findings
     claimed = {"auto": int(m.group(1)), "manual": int(m.group(2))}
     claimed_str = f"{claimed['auto']} auto + {claimed['manual']} manual"
     if claimed == measured:
-        findings.append(f"✅ hook 計數一致：AGENTS.md 宣告 = 實測 = {measured_str}。")
+        findings.append(f"✅ hook 計數一致：dev-rules.md 宣告 = 實測 = {measured_str}。")
     else:
         findings.append(
-            f"🕳️ **hook 計數漂移**：AGENTS.md 宣告 `{claimed_str}`，實測 `{measured_str}`。"
+            f"🕳️ **hook 計數漂移**：dev-rules.md 宣告 `{claimed_str}`，實測 `{measured_str}`。"
             f"（總數 {sum(claimed.values())} vs {sum(measured.values())}）— 跑 `make sync-counts` 校正；`make version-check` 會擋。"
         )
     return findings
@@ -393,7 +392,7 @@ def render_report(
     lines.append("")
 
     sections = [
-        ("1. Count reconciliation（hook 切分 vs AGENTS.md 宣告）", check_count_reconciliation(hooks)),
+        ("1. Count reconciliation（hook 切分 vs dev-rules.md 宣告）", check_count_reconciliation(hooks)),
         ("2. Hook ↔ dev-rule 覆蓋缺口", check_hook_devrule_gap(dev_rules, hooks)),
     ]
     if memory_available:
