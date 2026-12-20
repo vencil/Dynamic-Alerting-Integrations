@@ -4,10 +4,12 @@
 # file, so a bump is a new key and no key carries a version by hand
 # (tests/shared/test_toolchain_single_source.py).
 #
-# best-effort: a failed install is a warning and the step succeeds — for tools
-# whose wrapper has a Docker fallback (pint, kube-linter). The asset only enters
-# the cache directory after a complete download, so the post-save of a failed
-# run saves nothing.
+# best-effort: a failed download, unpack or install is a warning and the step
+# succeeds — for tools whose wrapper has a Docker fallback (pint, kube-linter).
+# A checksum mismatch (install_tool.sh rc 3) and a bad pin file (rc 2) fail the
+# step regardless: those are a stale pin, not an outage, and a toolchain bump
+# that left _SHA256 behind must go red. The asset only enters the cache
+# directory once verified, so the post-save of a failed run saves nothing.
 name: Install a pinned tool
 description: Install toolchain/<tool>.env's tool, sha256-verified, with a download cache keyed on the pin file.
 inputs:
@@ -15,7 +17,7 @@ inputs:
     description: The pin file's name without `.env` (toolchain/<tool>.env); also the installed binary's name.
     required: true
   best-effort:
-    description: "`true`: a failed install is a ::warning:: and the step succeeds."
+    description: "`true`: a failed download / unpack / install is a ::warning:: and the step succeeds; a checksum mismatch or bad pin still fails."
     default: "false"
 outputs:
   version:
@@ -37,11 +39,13 @@ runs:
         TOOL: ${{ inputs.tool }}
         BEST_EFFORT: ${{ inputs.best-effort }}
       run: |
-        if bash scripts/ops/install_tool.sh "$TOOL"; then
+        rc=0
+        bash scripts/ops/install_tool.sh "$TOOL" || rc=$?
+        if [ "$rc" -eq 0 ]; then
           exit 0
         fi
-        if [ "$BEST_EFFORT" = "true" ]; then
+        if [ "$rc" -eq 1 ] && [ "$BEST_EFFORT" = "true" ]; then
           echo "::warning::$TOOL not installed (best-effort); its wrapper falls back"
           exit 0
         fi
-        exit 1
+        exit "$rc"

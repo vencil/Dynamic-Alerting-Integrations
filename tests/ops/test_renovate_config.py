@@ -428,6 +428,11 @@ def test_toolchain_pins_have_their_own_group_and_gated_majors():
                            update=update, file=d["file"])
             assert got["groupName"] == "Toolchain binaries" != image_group, (d, update, got)
             assert got["pinDigests"] is False and not got.get("dependencyDashboardApproval"), got
+            # prBodyNotes concatenates across rules: only the toolchain note,
+            # never the third-party group's `make renovate-fixup` one.
+            notes = got.get("prBodyNotes", [])
+            assert notes and all("toolchain-fixup" in n for n in notes), (d, update, notes)
+            assert not any("renovate-fixup" in n for n in notes), (d, update, notes)
             assert any("make toolchain-fixup" in n for n in got.get("prBodyNotes", [])), got
         major = _resolve(cfg, manager="custom.regex", dep=d["depName"], datasource="docker",
                          update="major", file=d["file"])
@@ -662,14 +667,14 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
             f"{rule.get('description', '')[:80]}")
         for k in keys:
             negated = [v for v in rule[k] if v.startswith("!")]
-            # #4653: one all-negated `!<prefix>/**` list on matchDepNames, the
-            # only negation this config uses (Renovate: matches when the name
-            # matches none of the negated globs).
+            # #4653 / #5052: an all-negated `!<prefix>/**` list on matchDepNames
+            # or matchFileNames, the only negation this config uses (Renovate:
+            # matches when the name / file matches none of the negated globs).
             if negated:
-                assert k == "matchDepNames" and negated == rule[k] and all(
+                assert k in ("matchDepNames", "matchFileNames") and negated == rule[k] and all(
                     re.fullmatch(r"![a-z0-9.-]+/\*\*", v) for v in negated), (
                     f"{k} {rule[k]!r}: the emulator models only an all-negated "
-                    f"`!<prefix>/**` list on matchDepNames")
+                    f"`!<prefix>/**` list on matchDepNames or matchFileNames")
                 continue
             for v in rule[k]:
                 if k == "matchFileNames":
@@ -680,6 +685,9 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
                     f"{k} value {v!r} is a pattern; the emulator matches exact strings only")
 
         def holds(k: str) -> bool:
+            if k == "matchFileNames" and all(v.startswith("!") for v in rule[k]):
+                # a dep with no file (the callers that pass none) is in no negated dir
+                return file is None or not any(fnmatch_path(file, v[1:]) for v in rule[k])
             if k == "matchFileNames":
                 return file is not None and any(fnmatch_path(file, g) for g in rule[k])
             if rule[k] and all(v.startswith("!") for v in rule[k]):

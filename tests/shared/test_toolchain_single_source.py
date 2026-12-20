@@ -36,15 +36,20 @@ _TOOLS = _lib_toolchain.tools()
 _PINS = {tool: _lib_toolchain.load(tool) for tool in _TOOLS}
 
 _SHA = re.compile(r"[0-9a-f]{64}")
-#: vibe-dl cache keys not derived from toolchain/ yet -> why. Shrinks only:
-#: test_each_not_yet_entry_still_exists fails on an entry nothing matches.
+#: Download caches whose key is not derived from toolchain/ yet: the cache's
+#: name (the `vibe-dl-<name>-` segment of its key, matched exactly) -> why.
+#: Shrinks only: test_each_not_yet_entry_still_exists fails on an entry no key
+#: has, and test_not_yet_only_shrinks pins the count — lower it as entries go.
 _NOT_YET = {
-    "vibe-dl-promtool-": "keyed on the deployed Prometheus manifest, promtool's semantic SSOT (#4958)",
-    "vibe-dl-vmutils-": "tests/rulepacks/vm_engine_version moves into toolchain/ in #5052 PR-2b",
-    "vibe-dl-vmsingle-": "tests/rulepacks/vm_engine_version moves into toolchain/ in #5052 PR-2b",
-    "vibe-dl-pytests-vector-": "Vector moves into toolchain/ in #5052 PR-2b",
-    "vibe-dl-golangci-": "golangci-lint moves into toolchain/ in #5052 PR-2b",
+    "promtool": "keyed on the deployed Prometheus manifest, promtool's semantic SSOT (#4958)",
+    "vmutils": "tests/rulepacks/vm_engine_version moves into toolchain/ in #5052 PR-2b",
+    "vmsingle": "tests/rulepacks/vm_engine_version moves into toolchain/ in #5052 PR-2b",
+    "pytests-vector": "Vector moves into toolchain/ in #5052 PR-2b",
+    "golangci": "golangci-lint moves into toolchain/ in #5052 PR-2b",
 }
+_NOT_YET_COUNT = 5
+#: `vibe-dl-<name>-` followed by an expression or a version: <name> is the cache.
+_CACHE_NAME = re.compile(r"vibe-dl-([a-z][a-z0-9-]*?)-(?:\$\{\{|\d)")
 
 
 def _prefix(tool: str) -> str:
@@ -65,7 +70,7 @@ _KEYS = sorted({key for pins in _PINS.values() for key in pins}, key=len, revers
 # A pin key given a literal: a value that is not a reference ($VAR, ${{ }},
 # _PIN["…"], a call) — what a hand-kept copy looks like in a script, a
 # workflow `env:` or a Python constant.
-_ASSIGN = re.compile(r"\b(%s)\b[ \t]*(?:=|:)[ \t]*[\"']?(?=[A-Za-z0-9])(?![A-Za-z_][A-Za-z_]*[\[(.])"
+_ASSIGN = re.compile(r"\b(%s)\b[ \t]*(?:[:?+]?=|:)[ \t]*[\"']?(?=[A-Za-z0-9])(?![A-Za-z_][A-Za-z_]*[\[(.])"
                      % "|".join(map(re.escape, _KEYS)))
 
 
@@ -160,7 +165,11 @@ def test_the_reader_refuses_what_the_three_readers_would_disagree_on():
     "env:\n  TRUFFLEHOG_VERSION: \"3.95.3\"",
     'PINT_VERSION = "0.86.0"',
     "export OPA_VERSION=v9.9.9",
-], ids=["sha", "digest-upper", "shell", "yaml-env", "python", "export"])
+    "YQ_VERSION := 4.53.6",
+    "PINT_VERSION ?= 0.86.0",
+    "ACTIONLINT_VERSION += 1.7.12",
+], ids=["sha", "digest-upper", "shell", "yaml-env", "python", "export", "make-immediate",
+        "make-conditional", "make-append"])
 def test_each_way_of_writing_a_copy_is_named(text):
     assert problems(text, ".github/workflows/x.yml")
 
@@ -219,7 +228,7 @@ def test_every_download_cache_key_is_derived_from_its_pin_file():
     assert keys, "no vibe-dl cache key found — the scan broke, not the repo"
     bad = []
     for rel, key in keys:
-        if any(marker in key for marker in _NOT_YET):
+        if _cache_name(key) in _NOT_YET:
             continue
         sources = re.findall(r"hashFiles\((.*?)\)\s*\}\}", key)
         if not sources or not all("'toolchain/" in s for s in sources):
@@ -228,10 +237,22 @@ def test_every_download_cache_key_is_derived_from_its_pin_file():
         + "\n  ".join(bad)
 
 
-@pytest.mark.parametrize("marker", sorted(_NOT_YET))
-def test_each_not_yet_entry_still_exists(marker):
-    assert any(marker in key for _rel, key in _vibe_dl_keys()), (
-        f"{marker!r} is migrated or gone: delete it from _NOT_YET")
+def _cache_name(key: str) -> "str | None":
+    m = _CACHE_NAME.search(key)
+    return m.group(1) if m else None
+
+
+@pytest.mark.parametrize("name", sorted(_NOT_YET))
+def test_each_not_yet_entry_still_exists(name):
+    assert any(_cache_name(key) == name for _rel, key in _vibe_dl_keys()), (
+        f"{name!r} is migrated or gone: delete it from _NOT_YET and lower _NOT_YET_COUNT")
+
+
+def test_not_yet_only_shrinks():
+    assert len(_NOT_YET) == _NOT_YET_COUNT, (
+        "_NOT_YET changed size: an entry that migrated lowers _NOT_YET_COUNT with it; "
+        "a new download cache is keyed on hashFiles('toolchain/<tool>.env') instead of "
+        "joining the list")
 
 
 def test_every_install_tool_use_names_a_pin_file():

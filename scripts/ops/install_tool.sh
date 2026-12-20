@@ -14,16 +14,20 @@
 #
 # The asset is kept in $VIBE_DL_DIR (default ~/.cache/vibe-dl-<tool>, the path
 # .github/actions/install-tool caches) under a versioned name and downloaded
-# only when absent. The directory is created only after a download has fully
-# succeeded, so a cache post-save after a failed download saves nothing. The
-# checksum is verified on every run, cached bytes included
-# (scripts/ops/_verify_download.sh deletes a mismatching file).
+# only when absent. A fresh download is verified before it is moved there, and
+# the directory is created only then, so a cache post-save after a failed
+# download or a checksum mismatch saves nothing. Cached bytes are verified on
+# every run too (scripts/ops/_verify_download.sh deletes a mismatching file).
 #
 # The binary is installed as <install dir>/<tool> (default /usr/local/bin,
 # through sudo when that is not writable).
 #
-# Exit codes: 0 installed · 1 download, checksum, unpack or install failed ·
-#             2 usage, or the pin file is missing or incomplete.
+# Exit codes: 0 installed · 1 download, unpack or install failed ·
+#             2 usage, or the pin file is missing or incomplete ·
+#             3 the bytes are not P_SHA256 — a stale or wrong pin, never an
+#               outage, so .github/actions/install-tool fails on it even with
+#               best-effort (a Renovate bump that moved P_VERSION without
+#               P_SHA256 must go red, renovate.json "Toolchain binaries").
 set -euo pipefail
 
 tool="${1:-}"
@@ -55,17 +59,19 @@ done
 
 dl="${VIBE_DL_DIR:-$HOME/.cache/vibe-dl-$tool}"
 asset="$dl/$tool-$version-${url##*/}"
-if [ ! -f "$asset" ]; then
+if [ -f "$asset" ]; then
+  bash "$root/scripts/ops/_verify_download.sh" "$asset" "$sha" || exit 3
+else
   part="$(mktemp)"
   if ! curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$part" "$url"; then
     rm -f "$part"
     echo "::error::install_tool: download failed: $url" >&2
     exit 1
   fi
+  bash "$root/scripts/ops/_verify_download.sh" "$part" "$sha" || exit 3
   mkdir -p "$dl"
   mv "$part" "$asset"
 fi
-bash "$root/scripts/ops/_verify_download.sh" "$asset" "$sha" || exit 1
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

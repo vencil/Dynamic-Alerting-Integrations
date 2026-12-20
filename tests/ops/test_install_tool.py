@@ -76,13 +76,25 @@ def test_the_verified_asset_is_installed_and_its_version_reported(tmp_path, memb
     assert [p.name for p in dl.iterdir()] == ["demo-tool-1.2.3-demo.tgz"]
 
 
-def test_bytes_that_are_not_the_pinned_asset_are_never_installed(tmp_path):
+def test_bytes_that_are_not_the_pinned_asset_are_never_installed_nor_cached(tmp_path):
+    """rc 3, not 1: a mismatch is a stale pin, which best-effort must not hide."""
     r, installed, dl, _out = _run(tmp_path, b"tampered", _pin("0" * 64, False))
 
-    assert r.returncode == 1, r.stdout + r.stderr
+    assert r.returncode == 3, r.stdout + r.stderr
     assert "SHA-256 mismatch" in r.stderr
     assert not installed.exists()
-    assert list(dl.iterdir()) == []  # the helper deleted the bad bytes
+    assert not dl.exists()  # verified before it may enter the cache directory
+
+
+def test_cached_bytes_that_no_longer_match_are_rc_3_and_dropped(tmp_path):
+    cached = tmp_path / "dl" / "demo-tool-1.2.3-demo.tgz"
+    cached.parent.mkdir()
+    cached.write_bytes(b"tampered")
+    r, installed, dl, _out = _run(tmp_path, _BINARY, _pin(hashlib.sha256(_BINARY).hexdigest(), False))
+
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert not installed.exists() and list(dl.iterdir()) == []
+    assert not (tmp_path / "curl.calls").exists()
 
 
 def test_a_failed_download_leaves_no_cache_directory(tmp_path):
@@ -101,3 +113,33 @@ def test_a_missing_or_incomplete_pin_is_rc_2_and_fetches_nothing(tmp_path, pin):
     assert r.returncode == 2, r.stdout + r.stderr
     assert not (tmp_path / "curl.calls").exists()
     assert not installed.exists()
+
+
+def _action_run_script() -> str:
+    import yaml
+    action = yaml.safe_load((_REPO / ".github" / "actions" / "install-tool" / "action.yml")
+                            .read_text(encoding="utf-8"))
+    (step,) = [s for s in action["runs"]["steps"] if s.get("id") == "install"]
+    return step["run"]
+
+
+@pytest.mark.parametrize("best_effort", ["true", "false"])
+@pytest.mark.parametrize("installer_rc", [0, 1, 2, 3])
+def test_best_effort_forgives_only_an_outage(tmp_path, installer_rc, best_effort):
+    """install-tool's own step, run against a stand-in installer: with
+    best-effort only rc 1 (download / unpack / install) turns green. rc 3 (the
+    bytes are not the pin's _SHA256) stays red, so a toolchain bump that moved
+    _VERSION without _SHA256 opens red even for pint and kube-linter."""
+    (tmp_path / "scripts" / "ops").mkdir(parents=True)
+    (tmp_path / "scripts" / "ops" / "install_tool.sh").write_text(f"exit {installer_rc}\n",
+                                                                  encoding="utf-8")
+    script = tmp_path / "step.sh"
+    script.write_text(_action_run_script(), encoding="utf-8")
+    env = {**os.environ, "TOOL": "demo-tool", "BEST_EFFORT": best_effort}
+    r = subprocess.run([_BASH, "--noprofile", "--norc", "-eo", "pipefail", str(script)],
+                       cwd=tmp_path, env=env, capture_output=True, text=True,
+                       encoding="utf-8", timeout=60)
+
+    forgiven = installer_rc == 1 and best_effort == "true"
+    assert r.returncode == (0 if forgiven else installer_rc), r.stdout + r.stderr
+    assert ("::warning::" in r.stdout) is forgiven
