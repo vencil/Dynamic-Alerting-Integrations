@@ -221,7 +221,7 @@ tenant-api pod
 | 產生器有擋下的 finding | 422 `GENERATOR_FINDINGS` |
 | 子程序超過記憶體上限、輸出不完整、這次寫入產生的檔太大、git 屬性會讓 commit 的位元組與判定的不同 | 422 `GENERATOR_REJECTED`（reason `memory`、`incomplete`、`too_large`、`normalized` 等），重送同一筆也不會過 |
 | 判定期限到期、容器忙碌、git 讀取失敗、重驗後仍不一致、剩餘時間不夠判定或不夠重驗 | 429 `GENERATOR_BUSY`（reason `deadline`、`busy`、`git_read`、`mismatch`、`no_time`），可稍後重送 |
-| 產生器通過，但鍵的判決（[ADR-038](./038-unread-keys-judged-by-readers.md) 決定 5）沒有完成 | reason `key_verdict_*`：時間不夠（`key_verdict_no_time`、`key_verdict_deadline`）是 429 `GENERATOR_BUSY`，其餘（`key_verdict_memory`、`key_verdict_error`、`key_verdict_platform_file`）是 422 `GENERATOR_REJECTED` |
+| 產生器通過，但鍵的判決（[ADR-038](./038-unread-keys-judged-by-readers.md) §5）沒有完成 | reason `key_verdict_*`：時間不夠（`key_verdict_no_time`、`key_verdict_deadline`）是 429 `GENERATOR_BUSY`，其餘（`key_verdict_memory`、`key_verdict_error`、`key_verdict_platform_file`）是 422 `GENERATOR_REJECTED` |
 | 常駐程序沒有回應或回應讀不懂、判定要跑的程式沒跑成、產生器比 policy 要求的版本舊或映像不給鍵的判決、容器自己出錯 | 503 `VALIDATOR_UNAVAILABLE`（reason `unreachable`、`bad_response`、`tool_fault`、`generator_too_old`、`internal_error`） |
 | 部署端 policy 檔不可用 | 503 `POLICY_UNAVAILABLE`（§5） |
 

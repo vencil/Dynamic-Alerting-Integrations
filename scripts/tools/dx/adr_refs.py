@@ -21,8 +21,10 @@ Subcommands:
     * ADR-b has no file yet — a renumbering: ADR-a's files are renamed to
       ``b-<slug>`` (``git mv``) and their own title follows.
     * ADR-b exists — a merge or a retirement: ADR-a's files are removed
-      (``git rm``; merge their content into ADR-b first). Every rewritten
-      ``ADR-b §X`` must name a section of ADR-b, and every anchor of a link
+      (``git rm``; merge their content into ADR-b and commit first: ADR-a
+      with uncommitted changes is refused, exit 2). Every rewritten
+      ``ADR-b §X`` — a ``--section-map`` target included — must name a
+      section of ADR-b, and every anchor of a link
       into ADR-a's files a heading of ADR-b's file in that language; when one
       does not, nothing is written and they are listed (exit 1): add a
       ``--section-map`` entry, or fix the reference first.
@@ -233,6 +235,18 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
     path_re = re.compile(r"(?<![\w.-])(" + "|".join(re.escape(n) for n in sorted(name_map, key=len, reverse=True)) + r")(#[^\s)\"'>\]]*)?")
     headings_b = load_adrs(root).get(b, []) if merge else []
     anchors_b = {lang: _anchors(root, n) for lang, n in files_b.items()} if merge else {}
+    if merge:
+        # A mapped token is written as given: it must name a section of ADR-b
+        # as much as a kept one does.
+        for src, dst in sorted(mapping.items()):
+            if not section_exists(headings_b, dst):
+                plan.unresolved.append(f"--section-map {src}={dst}: ADR-{b} has no section {dst}")
+        # git rm drops the file and its working-tree edits with it: refuse
+        # while ADR-a has changes not yet committed (the merged text may
+        # still be there).
+        dirty = _git(root, "status", "--porcelain", "--", *plan.removals).strip()
+        if dirty:
+            raise CallerError(f"ADR-{a} has uncommitted changes; commit or discard them first:\n{dirty}")
     texts = tracked_text(root)
     removed = set(plan.removals)
     for rel, text in texts.items():
@@ -365,7 +379,7 @@ def apply(root: Path, plan: Plan) -> None:
     for old, new in plan.renames:
         _git(root, "mv", "--", old, new)
     for rel in plan.removals:
-        _git(root, "rm", "-q", "-f", "--", rel)  # its content is merged into ADR-b by now
+        _git(root, "rm", "-q", "--", rel)  # committed (plan_move refuses otherwise); merged into ADR-b
     for rel, text in plan.texts.items():
         # Bytes: written exactly as read, line endings included.
         write_repo_artifact(root / rel, text.encode("utf-8"))

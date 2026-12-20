@@ -365,7 +365,7 @@ COMMANDS = {
     # #3016 — ADR-038 §9: per tenant and key, where it comes from,
     # who reads it, the shared verdict and what a `disable` does; --assert.
     'explain-keys': Cmd('explain_keys.py', 'tune',
-        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 決定 9)',
+        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 §9)',
         'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-038 §9)'),
     # ── GitOps ──────────────────────────────────────────────────────
     'generate-routes': Cmd('generate_alertmanager_routes.py', 'gitops',

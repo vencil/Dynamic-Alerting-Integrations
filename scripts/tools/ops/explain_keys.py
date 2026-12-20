@@ -257,7 +257,7 @@ def render_text(doc: dict[str, Any]) -> str:
 _HELP = {
     "description": {
         "zh": "對 conf.d 的每個租戶，逐鍵列出：來源層與檔案、哪些讀取端讀它、"
-              "依整天判的判決、`disable` 的作用與寫下的值（ADR-038 決定 9）。",
+              "依整天判的判決、`disable` 的作用與寫下的值（ADR-038 §9）。",
         "en": "For each tenant of a conf.d, list every key of its config: where it comes "
               "from, which readers read it, the verdict over the whole UTC day, what a "
               "`disable` does and the value as written (ADR-038 §9).",

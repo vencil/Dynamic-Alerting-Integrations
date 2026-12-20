@@ -372,6 +372,12 @@ def test_the_repository_is_clean():
         ("// (ADR-024\n// decision 5): x", "decision 5"),  # broken onto the next line
         ("// (ADR-024 decision\n// 5): x", "decision // 5"),
         ("# ADR-024 Capability\n# B, #741", "Capability # B"),
+        ("ADR-024 決定 5", "決定 5"),  # 038's zh heading is 決定
+        ("ADR-024 §決策 9", "§決策 9"),  # a § before the word: still item 9, not §決策
+        ("ADR-024 的決策 9", "決策 9"),
+        ("ADR-024（決策 9）", "決策 9"),
+        ("ADR-024: decision 9", "decision 9"),
+        ("ADR-024 Decision\u00a09", "Decision 9"),  # a no-break space
     ],
 )
 def test_non_section_forms_fail(adrs, text, want):
@@ -384,6 +390,8 @@ def test_non_section_forms_fail(adrs, text, want):
     "text",
     [
         "ADR-024 §3 item 2",  # the § form, an item inside it
+        "ADR-024 §決策 第 9 點",
+        "ADR-024 §Decision item 9",
         "(ADR-024, #741)",  # an issue after the ADR, not a part of it
         "ADR-024 #741",  # an issue number has more than two digits
         "ADR-024 決策層驗證",  # a word, not a numbered part

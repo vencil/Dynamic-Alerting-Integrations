@@ -445,7 +445,7 @@ class TestRenderMarkdown:
 
     @pytest.mark.parametrize("status, mark", [("not_computed", ":x:"), ("not_compared", ":warning:")])
     def test_a_view_without_a_result_is_never_no_changes(self, status, mark):
-        """沒有結果不是沒有變更（ADR-037 決定 4）：報告要寫出原因，最後一行不得是 No changes detected。"""
+        """沒有結果不是沒有變更（ADR-037 §4）：報告要寫出原因，最後一行不得是 No changes detected。"""
         views = {rd.VIEW_SERVED: rd.ViewResult(status, "PR side: x.yaml does not decode"),
                  rd.VIEW_ROUTES: _OK}
         md = cd.render_markdown(_report(views=views))
@@ -647,7 +647,7 @@ class TestCLI:
                 in p.stdout), p.stdout
 
     def test_old_dir_missing_is_a_first_import(self, tmp_path):
-        """base 側沒有 conf.d（第一次匯入）：所有租戶算新增，rc 1，不是呼叫錯誤（ADR-037 決定 4）。"""
+        """base 側沒有 conf.d（第一次匯入）：所有租戶算新增，rc 1，不是呼叫錯誤（ADR-037 §4）。"""
         _write_tenant(tmp_path / "new", {"mysql_connection_usage_percent": "80"})
         p = _run_cli(tmp_path / "nope", tmp_path / "new", "--format", "json")
         assert p.returncode == 1, p.stderr
@@ -1074,7 +1074,7 @@ class TestCredentialsAreNotPrinted:
             looks_secret - not_credentials - set(cd._CREDENTIAL_KEYS)
 
 
-# ── 7. 平台設定：`_` 檔的頂層鍵（ADR-037 決定 3） ─────────────
+# ── 7. 平台設定：`_` 檔的頂層鍵（ADR-037 §3） ─────────────
 
 
 def _settings(doc):
@@ -1131,7 +1131,7 @@ class TestPlatformSettings:
         ("_profiles.yaml", "profiles:\n  unused:\n    cpu: 1\n"),
     ], ids=["empty-tenants", "unbound-profile"])
     def test_full_coverage_without_a_difference_is_a_note(self, tmp_path, rel, text):
-        """#2962 (ADR-037 決定 3)：完整涵蓋、讀取端就在這裡讀、渲染沒有差異
+        """#2962 (ADR-037 §3)：完整涵蓋、讀取端就在這裡讀、渲染沒有差異
         ⇒「沒有效果」，只附註、不影響結束碼。"""
         base = {"db-a.yaml": self.TENANT, "_defaults.yaml": self.DEFAULTS}
         old, new = _pair(tmp_path, base, {**base, rel: text})
@@ -1330,7 +1330,7 @@ class TestPlatformSettings:
             ("_a.yaml", "k", "removed"), ("_z.yaml", "k", "removed"), ("a/_q.yaml", "k", "removed")]
 
     def test_an_unreadable_base_file_is_listed_not_compared(self, tmp_path):
-        """base 側的 `_` 檔讀不了：列出、rc 1（不擋修好它的 PR，ADR-037 決定 4）。"""
+        """base 側的 `_` 檔讀不了：列出、rc 1（不擋修好它的 PR，ADR-037 §4）。"""
         old, new = _pair(tmp_path,
                          {"db-a.yaml": self.TENANT, "_defaults.yaml": "defaults: [\n"},
                          {"db-a.yaml": self.TENANT, "_defaults.yaml": self.DEFAULTS})
@@ -1428,7 +1428,7 @@ def test_a_platform_default_reaches_many_tenants_as_one_entry(tmp_path):
     assert p.stdout.count("`group_wait`: `30s` → `1m`") == 1
 
 
-# ── ADR-038 決定 8：這次變更新引入的 `disable` 沒作用 ─────────
+# ── ADR-038 §8：這次變更新引入的 `disable` 沒作用 ─────────
 
 
 class TestDisableWarnings:

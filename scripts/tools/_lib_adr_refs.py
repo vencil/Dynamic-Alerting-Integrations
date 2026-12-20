@@ -75,22 +75,29 @@ _MARKUP = re.compile(r"[*_`~]|\[([^\]]*)\]\([^)]*\)")
 _LEAD_SYMBOLS = re.compile(r"^[^\w(（\[]+")
 
 # A reference to a part of an ADR in a form other than §: a word for a part
-# with its number (``Decision 9``, ``decisions 3, 4``, ``決策 4``,
+# with its number (``Decision 9``, ``decisions 3, 4``, ``決策 4``, ``決定 5``,
 # ``contract 6``, ``point 7``, ``item 8``, ``section 9``, ``Part 1``),
 # ``第 N`` (點, 項, 層, 節…), ``#N`` (one or two digits: an issue number has
 # more), or ``Capability B``. Right after ``ADR-NNN`` (its link or 's), on the
-# same line or across a line break. Not yet: ``step N`` / ``第 N 步``, the
+# same line or across a line break. A § before the word does not make it
+# one (``§決策 9`` names the whole 決策 section, not its item 9: that is
+# ``§決策 第 9 點``). Not yet: ``step N`` / ``第 N 步``, the
 # rollout steps of ADR-036 §7 (``ADR-036 step 4 (#2906)``), cited a few
 # hundred times; what replaces them is decided with that ADR's rewrite.
 _PART_WORDS = (
     r"[Dd]ecisions?|[Cc]ontracts?|[Pp]oints?|[Ii]tems?|[Ss]ections?"
-    r"|[Pp]arts?|[Cc]lauses?|決策|契約"
+    r"|[Pp]arts?|[Cc]lauses?|決策|決定|契約"
 )
-# Blanks, or a line break with the next line's comment prefix.
-_BREAK = r"(?:[ \t]*\n[ \t]*(?:#+|//+|--+|\*+|;+|>+)?[ \t]*|[ \t]+)"
+# Blanks (a no-break space too), or a line break with the next line's
+# comment prefix.
+_BREAK = r"(?:[ \t\u00a0]*\n[ \t\u00a0]*(?:#+|//+|--+|\*+|;+|>+)?[ \t\u00a0]*|[ \t\u00a0]+)"
+# What may stand between ``ADR-NNN`` and the part: blanks, or ``的``, a colon
+# or an opening parenthesis with blanks around them (``ADR-NNN 的決策 9``,
+# ``ADR-NNN（決策 9）``, ``ADR-NNN: decision 9``).
+_SEP = r"(?:" + _BREAK + r"|[ \t\u00a0]*(?:的|[:：(（])[ \t\u00a0]*)"
 NON_SECTION = re.compile(
-    r"ADR-(\d{3})" + LINK_TARGET + r"(?P<sep>" + _BREAK + r")"
-    r"(?P<form>(?:" + _PART_WORDS + r")" + _BREAK + r"\d+"
+    r"ADR-(\d{3})" + LINK_TARGET + r"(?P<sep>" + _SEP + r")"
+    r"(?P<form>§?[ \t\u00a0]?(?:" + _PART_WORDS + r")" + _BREAK + r"\d+"
     r"|第[ \t]*\d+(?![ \t]*步)"
     r"|#\d{1,2}(?!\d)"
     r"|[Cc]apabilit(?:y|ies)" + _BREAK + r"[A-Z](?!\w))"

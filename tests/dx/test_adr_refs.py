@@ -88,6 +88,9 @@ def _repo(tmp_path: Path, files: dict[str, str]) -> Path:
         p.write_text(text, encoding="utf-8")
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, timeout=30)
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True, timeout=30)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "fixture"],
+                   cwd=tmp_path, check=True, timeout=30)
     return tmp_path
 
 
@@ -148,6 +151,23 @@ def test_merge_refuses_a_section_the_target_lacks(repo: Path):
     before = _snapshot(repo)
     assert adr_refs.main(["move", "ADR-003", "ADR-001"], repo) == EXIT_VIOLATION
     assert _snapshot(repo) == before  # nothing written
+
+
+def test_merge_refuses_a_mapped_section_the_target_lacks(repo: Path):
+    # A typo in --section-map is caught like a kept token, not written as given.
+    before = _snapshot(repo)
+    status = adr_refs.main(["move", "ADR-003", "ADR-001", "--section-map", "Background=Consequense"], repo)
+    assert status == EXIT_VIOLATION
+    assert _snapshot(repo) == before
+
+
+def test_merge_refuses_uncommitted_edits_to_the_removed_adr(repo: Path):
+    # git rm would drop the edits with the file.
+    (repo / "docs/adr/003-sentinel.md").write_text(ADR_003 + "\nmerged text not yet copied\n", encoding="utf-8")
+    before = _snapshot(repo)
+    with pytest.raises(CallerError, match="uncommitted changes"):
+        adr_refs.main(["move", "ADR-003", "ADR-001", "--section-map", "Background=Consequences"], repo)
+    assert _snapshot(repo) == before
 
 
 def test_dry_run_writes_nothing(repo: Path, capsys):
