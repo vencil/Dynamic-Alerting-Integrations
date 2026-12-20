@@ -41,6 +41,8 @@ _spec.loader.exec_module(mod)
     "see docs/internal/agents/review-bots.md",
     "see docs/internal/agents",
     "[rules](../internal/agents/agent-rulebook.md)",
+    "[rules](./internal/agents/agent-rulebook.md)",
+    "[rules](../../internal/agents/agent-rulebook.md)",
 ])
 def test_agent_file_references_are_caught(line):
     assert mod.violations_in("docs/x.md", line + "\n")
@@ -55,6 +57,7 @@ def test_agent_file_references_are_caught(line):
     "internal/agents-rules is a different path",
     "myinternal/agents/ is not the folder",
     "the Go package components/tenant-api/internal/agents/",
+    "see https://example.org/docs/internal/agents/README.md",
 ])
 def test_look_alikes_are_not_caught(line):
     assert mod.violations_in("docs/x.md", line + "\n") == []

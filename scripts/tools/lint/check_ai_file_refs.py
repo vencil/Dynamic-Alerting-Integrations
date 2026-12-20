@@ -58,9 +58,11 @@ _AI_REF_RE = re.compile(
     r"|(?<![\w.-])\.(?P<dir>agents|claude|cursor)/"
     r"|(?<![\w-])\.github/instructions/"
     # docs/internal/agents/ as a path from the repo root (`docs/internal/agents`)
-    # or from a doc (`internal/agents`, `../internal/agents`); not some other
-    # tree's `internal/agents` package (`components/x/internal/agents/`).
-    r"|(?:(?<![\w./-])|(?<=docs/)|(?<=\.\./))internal/agents(?![\w.-])")
+    # or from a doc (`internal/agents`, `./internal/agents`, `../internal/agents`).
+    # The path has to start the token, so another tree's package
+    # (`components/x/internal/agents/`) or another site's URL
+    # (`https://example.org/docs/internal/agents/`) is not a reference.
+    r"|(?<![\w./:-])(?:docs/|\./|(?:\.\./)+)?internal/agents(?![\w.-])")
 
 _FRONT_MATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 

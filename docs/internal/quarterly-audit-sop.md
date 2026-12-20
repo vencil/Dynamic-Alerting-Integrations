@@ -33,7 +33,7 @@ report 寫到 `docs/internal/audit-reports/rules-drift-YYYY-MM.md`（atomic writ
 | 段 | 訊號 | 處理 |
 |---|---|---|
 | 語料盤點 | 各來源數量 | 對照上次 report 看成長趨勢 |
-| 1. Count reconciliation | 🕳️ = hook 切分數 vs CLAUDE.md 宣告不符 | 校正 CLAUDE.md（**計數一律以 YAML parse 為準，勿用 grep**——grep 會配到註解行） |
+| 1. Count reconciliation | 🕳️ = hook 切分數 vs `dev-rules.md` 宣告不符 | 跑 `make sync-counts` 校正 `dev-rules.md`（**計數一律以 YAML parse 為準，勿用 grep**——grep 會配到註解行） |
 | 2. Hook ↔ dev-rule 缺口 | 👁️ 顯式 reviewer-only / 🕳️ 未提機械防線 | 對照 `hook-vs-skill-coverage.md` §7 漏接是否已收錄；真缺則評估補 lint |
 | 3. 重複候選 | 🔁 相似度 ≥ 0.60 | 人工判斷是否合併 / 下放；**勿自動刪**（speculative 清理會誤刪仍有效規則） |
 | 4. Feedback cross-ref | 🕳️ orphan / broken ref | 補進 `MEMORY.md` index 或修連結 |
