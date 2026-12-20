@@ -11,20 +11,23 @@ package config
 //
 //	recording  custom:threshold:{id}   normalise the threshold side (version→default)
 //	recording  custom:metric:{id}      the recipe's metric side (not for absence / ==)
-//	recording  custom:{id}:{sev}:core  per-severity exact-or-fallback join + maint suppress
+//	recording  custom:{id}:{sev}:core  per-severity on(tenant) threshold join + maint suppress
 //	alert      Custom_{id}             metadata annotations, bilingual, {{ $labels.name }} title
 //
 // Invariants:
-//   - vectorised on(tenant[,version]) — no per-tenant fan-out (O(M))
+//   - vectorised on(tenant) — no per-tenant fan-out (O(M))
 //   - per cluster (ADR-006 "one tenant in several clusters"): every metric-side
 //     aggregation keeps `da_cluster` (clusterLabel) and every pairing of two
 //     metric-side operands matches on it, so two clusters of one tenant are
 //     neither merged nor paired with each other. Thresholds and maintenance
-//     are one per tenant and stay joined on(tenant[,version]) group_left.
+//     are one per tenant and stay joined on(tenant) group_left.
 //     Series without the label (a single Prometheus) group exactly as before.
 //     The one exception is absence, which is tenant-wide and says so
 //     (absenceTenantWide).
-//   - the version graceful-join is emitted unconditionally (absent version is safe)
+//   - the threshold join is a plain on(tenant) against the version="default"
+//     row (thresholdRow): a custom threshold never carries a version (none is
+//     set at resolve time and `version` is a reserved label), so every
+//     metric-side version, absent or not, falls back to that one row
 //   - aggregation uses an explicit by(tenant[,version], da_cluster) keep-list (never bare sum())
 //   - `name` rides group_left(name, mode) so on-call sees the tenant's title
 //   - the alertname is the static shape slug; humans read the `name` label
@@ -457,11 +460,21 @@ func record(name, expr string) orderedMap {
 	return orderedMap{{"record", name}, {"expr", expr}}
 }
 
-// thresholdJoinKey is what every core rule joins custom:threshold:{id} on
-// (`on(tenant, version)`, with severity fixed by the selector): the exporter
-// serves ONE row per (tenant, recipe_id, severity) (customSeriesID), so this
-// key picks at most one series of a consistent exporter.
+// thresholdJoinKey is the key custom:threshold:{id} holds one row per: the
+// exporter serves ONE row per (tenant, recipe_id, severity) (customSeriesID),
+// so this key picks at most one series of a consistent exporter. version is
+// always "default" here (normVersion), which is why the core rules join the
+// record on(tenant) alone (thresholdRow).
 const thresholdJoinKey = "tenant, version, severity"
+
+// thresholdRow is the per-(tenant, severity) threshold every core rule joins
+// on(tenant) group_left. The version="default" matcher selects the one row a
+// custom threshold has (no version is ever set for one); it also keeps the
+// right-hand side one row per tenant should a versioned row ever appear, so
+// the join cannot turn into a many-to-many failure for the whole shape.
+func thresholdRow(id, sev string) string {
+	return `custom:threshold:` + id + `{version="default", severity="` + sev + `"}`
+}
 
 // thresholdRecord is the per-tenant threshold the core rules join with
 // group_left(name, mode). `max by(…, name, mode)` collapses replicas serving
@@ -677,8 +690,7 @@ func sloCoreRecord(id, sev string, minEvents int) (orderedMap, error) {
 	if err != nil {
 		return nil, err
 	}
-	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
-	thrDefault := `custom:threshold:` + id + `{version="default", severity="` + sev + `"}`
+	thr := thresholdRow(id, sev)
 	gate := func(win string, carry bool) string {
 		// Both gates are many-to-one: a tenant's clusters are several series
 		// against its one threshold row, so the short gate needs group_left
@@ -689,21 +701,9 @@ func sloCoreRecord(id, sev string, minEvents int) (orderedMap, error) {
 			gl = " group_left(name, mode)"
 		}
 		return "(\n" +
-			"  (\n" +
-			"    custom:metric:" + id + ":" + win + "\n" +
-			"    > on(tenant, version)" + gl + "\n" +
-			"      " + thr + "\n" +
-			"  )\n" +
-			"  or\n" +
-			"  (\n" +
-			"    (\n" +
-			"      custom:metric:" + id + ":" + win + "\n" +
-			"      unless on(tenant, version)\n" +
-			"        " + thr + "\n" +
-			"    )\n" +
-			"    > on(tenant)" + gl + "\n" +
-			"      " + thrDefault + "\n" +
-			"  )\n" +
+			"  custom:metric:" + id + ":" + win + "\n" +
+			"  > on(tenant)" + gl + "\n" +
+			"    " + thr + "\n" +
 			")"
 	}
 	pair := "and on(tenant, " + clusterLabel + ")\n"
@@ -723,22 +723,11 @@ func sloCoreRecord(id, sev string, minEvents int) (orderedMap, error) {
 // metric is inlined (no per-pod recording rule).
 func eqCoreRecord(id, sev, metric, sel string) orderedMap {
 	raw := normVersion(tenantRead(metric, sel, gauge(metric)))
-	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
 	core := "(\n" +
 		"  max by(tenant, version, " + clusterLabel + ", name, mode) (\n" +
 		"    " + raw + "\n" +
-		"    == on(tenant, version) group_left(name, mode)\n" +
-		"      " + thr + "\n" +
-		"  )\n" +
-		"  or\n" +
-		"  max by(tenant, version, " + clusterLabel + ", name, mode) (\n" +
-		"    (\n" +
-		"      " + raw + "\n" +
-		"      unless on(tenant, version)\n" +
-		"        " + thr + "\n" +
-		"    )\n" +
 		"    == on(tenant) group_left(name, mode)\n" +
-		"      custom:threshold:" + id + `{version="default", severity="` + sev + `"}` + "\n" +
+		"      " + thresholdRow(id, sev) + "\n" +
 		"  )\n" +
 		")"
 	return record(coreName(id, sev), core+"\n"+maintenanceTail)
@@ -751,23 +740,10 @@ func valueCoreRecord(id string, sh customAlertShape, sev, sel string) orderedMap
 	if sh.Op == "==" {
 		return eqCoreRecord(id, sev, sh.Metric, sel)
 	}
-	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
 	core := "(\n" +
-		"  (\n" +
-		"    custom:metric:" + id + "\n" +
-		"    " + sh.Op + " on(tenant, version) group_left(name, mode)\n" +
-		"      " + thr + "\n" +
-		"  )\n" +
-		"  or\n" +
-		"  (\n" +
-		"    (\n" +
-		"      custom:metric:" + id + "\n" +
-		"      unless on(tenant, version)\n" +
-		"        " + thr + "\n" +
-		"    )\n" +
-		"    " + sh.Op + " on(tenant) group_left(name, mode)\n" +
-		"      custom:threshold:" + id + `{version="default", severity="` + sev + `"}` + "\n" +
-		"  )\n" +
+		"  custom:metric:" + id + "\n" +
+		"  " + sh.Op + " on(tenant) group_left(name, mode)\n" +
+		"    " + thresholdRow(id, sev) + "\n" +
 		")"
 	return record(coreName(id, sev), core+"\n"+maintenanceTail)
 }

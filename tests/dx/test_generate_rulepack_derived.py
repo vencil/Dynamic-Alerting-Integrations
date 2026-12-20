@@ -131,8 +131,9 @@ def test_sync_rewrites_every_item_to_its_label():
     assert problems == []
     assert "      - alert: A\n        expr: |\n          x > 1\n          unless on(tenant)\n" in out
     assert "        expr: |\n          (z > 1)\n        labels:" in out
-    # a record never carries the clause
-    assert "      - record: r:core\n        expr: |\n          y > 1\n      - alert: A" in out
+    # a record keeps the clause it was written with (#5014), in the canonical spelling
+    assert ("      - record: r:core\n        expr: |\n          y > 1\n          unless on(tenant)\n"
+            "          (user_state_filter{filter=\"maintenance\"} == 1)\n      - alert: A") in out
     again, problems = grd.sync_text(out, "p.yaml")
     assert again == out and problems == []
 
@@ -182,10 +183,39 @@ def test_semantic_check_follows_recording_rules():
     assert any("Unlabelled" in p for p in problems)
 
 
-def test_semantic_check_catches_a_double_clause():
-    rules = [{"record": "r:core", "expr": "y > 1\n" + TAIL},
-             _alert("Twice", "r:core\n" + TAIL, "mute")]
-    assert any("Twice" in p and "hold 2" in p for p in grd.semantic_problems([_RF(rules)]))
+def test_a_record_may_carry_the_clause_under_mute_alerts_only():
+    """#5014: a record held over time carries the clause so the window's events
+    are not held; the alert keeps its own. A page alert reading it is refused."""
+    rules = [{"record": "r:now", "expr": "y > 1\n" + TAIL},
+             {"record": "r:held", "expr": "max_over_time(r:now[30m])"},
+             _alert("Held", "r:held\n" + TAIL, "mute"),
+             _alert("PageReadsHeld", "r:held", "page")]
+    problems = grd.semantic_problems([_RF(rules)])
+    assert not any("Held" in p and "PageReadsHeld" not in p for p in problems), problems
+    assert any("PageReadsHeld" in p and "hold 1" in p for p in problems)
+
+
+@pytest.mark.parametrize("selector", ['{__name__=~"r:held"}', '{__name__=~"r:h.*"}', '{tenant="t"}'])
+def test_a_page_alert_with_an_unnamed_selector_is_refused_when_a_record_carries_the_clause(selector):
+    """#5014 review: a regex or missing metric name may read the clause record,
+    and the transitive count cannot follow it."""
+    rules = [{"record": "r:now", "expr": "y > 1\n" + TAIL},
+             {"record": "r:held", "expr": "max_over_time(r:now[30m])"},
+             _alert("Held", "r:held\n" + TAIL, "mute"),
+             _alert("PageByRegex", selector + " > 0", "page")]
+    problems = grd.semantic_problems([_RF(rules)])
+    assert any("PageByRegex" in p and "name no metric" in p for p in problems), problems
+    # with no record carrying the clause the same selector is not refused for this
+    rules[0] = {"record": "r:now", "expr": "y > 1"}
+    rules[2] = _alert("Held", "y > 1\n" + TAIL, "mute")
+    assert not any("name no metric" in p for p in grd.semantic_problems([_RF(rules)]))
+
+
+def test_a_record_clause_in_the_middle_is_refused():
+    rules = [{"record": "r:mid", "expr": "(y > 1\n" + TAIL + ") or z"},
+             _alert("ReadsMid", "r:mid\n" + TAIL, "mute")]
+    assert any("record r:mid" in p and "last operator" in p
+               for p in grd.semantic_problems([_RF(rules)]))
 
 
 # ── one spelling ─────────────────────────────────────────────────────────────

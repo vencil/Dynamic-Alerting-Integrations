@@ -1,30 +1,24 @@
 # Recipe: absence — platform-authored (ADR-024 Capability B, #741).
+# The governance contract of this recipe; the executable form is the exporter's
+# compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
+# and params: lines are generated from the recipe contract
+# (scripts/tools/dx/gen_recipe_contract.py --check); summary, caveat and
+# example are hand-written.
+# The rule it compiles to: put the example in a tenant's _custom_alerts and run
+#   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: absence
 status: active   # lifecycle: active|deprecated|eol (ADR-024 #6; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 instances: tenant_total   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: A metric is absent over a window (per-tenant, self-scoped).
 summary_zh: 一個指標在時間窗內缺席（per-tenant、自我圈定）。
 params:
-  metric:    {required: true,  desc: "bare metric name expected to be present"}
-  window:    {required: true,  desc: "absence window (Go duration, e.g. 10m)"}
-  threshold: {required: true,  desc: "value[:severity] — value is a presence flag (e.g. 0:critical)"}
+  metric:       {required: true, desc: "bare metric name expected to be present"}
+  window:       {required: true, desc: "absence window (Go duration, e.g. 10m)"}
+  threshold:    {required: true, desc: "value[:severity] — value is a presence flag (e.g. 0:critical)"}
   selectors:    {required: false, desc: "exact label filters (=)"}
   selectors_re: {required: false, desc: "regex label filters (=~)"}
-  mode:      {required: false, default: "page", enum: ["page", "silent"]}
-  for:       {required: false, default: "1m", enum: ["0s", "1m", "5m", "15m", "30m", "1h"], desc: "pending duration before firing (enum-bounded, TRK-326)"}
-emitted_shape: |
-  custom:threshold:<recipe_id>{severity=<sev>}
-    unless on(tenant) count by(tenant)(count_over_time(<metric><sel>[<window>]) > 0)
-  Self-scoped: only tenants that DECLARED the recipe (i.e. have the
-  user_threshold{recipe_id} series) are candidates → scope cannot leak to
-  undeclared tenants. `op`/`threshold` numeric comparison does not apply.
-  TENANT-WIDE on purpose, unlike every other recipe (ADR-006 "one tenant in
-  several clusters", contract 6): the recipe declares no clusters to expect the
-  metric in, so present in at least ONE of the tenant's clusters counts as
-  present — a cluster where it is missing is not reported while another still
-  reports it. The compiled pack says so above the rule
-  (`# da_cluster: tenant-wide by-drops-cluster (tenant) — …`), and the alert
-  carries no cluster of its own.
+  mode:         {required: false, default: "page", enum: ["page", "silent"]}
+  for:          {required: false, default: "1m", enum: ["0s", "1m", "5m", "15m", "30m", "1h"], desc: "pending duration before firing (enum-bounded, TRK-326)"}
 caveat: |
   A metric that NEVER appeared (e.g. a typo) fires immediately — this is by
   design: nothing checks at write time that the metric exists, so the first

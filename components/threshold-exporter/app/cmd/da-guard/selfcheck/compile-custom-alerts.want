@@ -18,7 +18,7 @@
         },
         {
           "record": "custom:threshold__qd__gt__w5m__for1m:warning:core",
-          "expr": "(\n  (\n    custom:metric:threshold__qd__gt__w5m__for1m\n    > on(tenant, version) group_left(name, mode)\n      custom:threshold:threshold__qd__gt__w5m__for1m{severity=\"warning\"}\n  )\n  or\n  (\n    (\n      custom:metric:threshold__qd__gt__w5m__for1m\n      unless on(tenant, version)\n        custom:threshold:threshold__qd__gt__w5m__for1m{severity=\"warning\"}\n    )\n    > on(tenant) group_left(name, mode)\n      custom:threshold:threshold__qd__gt__w5m__for1m{version=\"default\", severity=\"warning\"}\n  )\n)\nunless on(tenant)\n(user_state_filter{filter=\"maintenance\"} == 1)"
+          "expr": "(\n  custom:metric:threshold__qd__gt__w5m__for1m\n  > on(tenant) group_left(name, mode)\n    custom:threshold:threshold__qd__gt__w5m__for1m{version=\"default\", severity=\"warning\"}\n)\nunless on(tenant)\n(user_state_filter{filter=\"maintenance\"} == 1)"
         }
       ]
     },

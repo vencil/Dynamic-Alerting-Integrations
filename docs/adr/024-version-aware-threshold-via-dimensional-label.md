@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: threshold-exporter
 created_at: 2026-05-30
-updated_at: 2026-11-28
+updated_at: 2026-12-20
 ---
 
 # ADR-024: 宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts
@@ -29,6 +29,7 @@ updated_at: 2026-11-28
 - 2026-11-02：自訂告警的閾值紀錄只在 exporter 各副本一致時才送出（見「後果與已知限制」）。
 - v2.10.0：加入磁碟與 PVC 告警（§10）。
 - 2026-11-28：讀 cAdvisor、kubelet、kube-state-metrics 指標的自訂告警從 `namespace` 推出租戶，抓取時不再寫 `tenant`（§10）。
+- 2026-12-20：recipe 參數的說明也寫在契約檔，recipe 文件的整段參數由它產生（§9）。
 
 ## 決策
 
@@ -177,7 +178,7 @@ cAdvisor 的 CPU 指標本身不帶版本。kubernetes rule pack 在 recording r
 
 跨租戶隔離已由既有架構處理：`tenant` 標籤在抓取時由 namespace 決定，租戶偽造不了。所以設計問題是表達力與規則數成本。
 
-- **recipe 庫**：平台寫好的 recipe 有 `threshold`、`rate`、`ratio`、`absence`、`p99_latency`、`forecast`、`slo_burn_rate`（最後一種見 [ADR-031](031-slo-burn-rate-recipe.md)）。租戶或平台填 metric、窗口、運算子、閾值與嚴重度、`mode` 等參數，存成宣告式 YAML。*取捨*：表達力受 recipe 庫限制，換來「合法的參數一定產生合法的 PromQL」。
+- **recipe 庫**：平台寫好的 recipe 列在 recipe 契約檔（§9）與 [recipe 庫 README](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/recipes/README.md)，例如 `threshold`、`rate`、`forecast`；`slo_burn_rate` 見 [ADR-031](031-slo-burn-rate-recipe.md)。租戶或平台填 metric、窗口、運算子、閾值與嚴重度、`mode` 等參數，存成宣告式 YAML。*取捨*：表達力受 recipe 庫限制，換來「合法的參數一定產生合法的 PromQL」。
 
 - **宣告位置：每個租戶只取一處宣告**：exporter 依序找租戶自己的 `_custom_alerts`、根目錄平台檔（例如 `_platform.yaml`）`tenants:` 底下該租戶的條目、租戶綁定的 profile，取到第一處就停，不合併。根目錄平台檔頂層的 `_custom_alerts` 不會送出。`_defaults.yaml` 裡的 `_custom_alerts` 也一律不送出（不做子樹繼承），但寫的位置不同，後果不同：
 
@@ -231,7 +232,7 @@ cAdvisor 的 CPU 指標本身不帶版本。kubernetes rule pack 在 recording r
 
 ### 4. 向量化編譯：規則數隨 shape 數成長，三道護欄
 
-編譯器為每個 shape 產生一組向量化規則：一條「指標 `> on(tenant, version) group_left(name, mode)` 該 shape 的閾值」涵蓋所有宣告這個 shape 的租戶，所以規則數等於 shape 數，不是租戶數。
+編譯器為每個 shape 產生一組向量化規則：一條「指標 `> on(tenant) group_left(name, mode)` 該 shape 的閾值」涵蓋所有宣告這個 shape 的租戶，所以規則數等於 shape 數，不是租戶數。
 
 但這只對「共用同一個指標」成立。租戶 A 的 `order_created_total` 與租戶 B 的 `payment_failed_total` 一定是兩條規則，所以自訂告警的規則數隨自訂告警總數線性成長，不享有 rule pack 在 [benchmarks.md](../benchmarks.md) 量到的規則數不隨租戶數成長的特性。護欄：
 
@@ -313,13 +314,13 @@ count by(recipe_id)(count by(recipe_id, tenant)(user_threshold{component="custom
 
 portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示，界限讀下表的產生物，合不合法以 tenant-api 的寫入檢查為準。
 
-規則裡的**資料**寫在一份 recipe 契約檔 `recipe_contract.json`，與上述 Go 程式同一個 package，以 `go:embed`（Go 在編譯時把檔案內容嵌進執行檔的機制）嵌入：各 recipe 可帶、必填、不收的欄位與固定運算子，各欄位的列舉與預設值，metric、label、window、name 的格式，不可當 selector 的保留標籤，p99_latency 的 quantile 範圍，forecast 的現狀門檻、比例下限與回看推導，slo_burn_rate 的偵測窗口與燒錯倍數，生命週期狀態，每租戶上限。exporter、da-guard 與 tenant-api 經這個 package 直接讀它；其他地方的副本都由 `scripts/tools/dx/gen_recipe_contract.py` 產生，`--check` 比對到差異就紅：
+規則裡的**資料**寫在一份 recipe 契約檔 `recipe_contract.json`，與上述 Go 程式同一個 package，以 `go:embed`（Go 在編譯時把檔案內容嵌進執行檔的機制）嵌入：各 recipe 可帶、必填、不收的欄位與固定運算子，各欄位的列舉與預設值，metric、label、window、name 的格式，不可當 selector 的保留標籤，p99_latency 的 quantile 範圍，forecast 的現狀門檻、比例下限與回看推導，slo_burn_rate 的偵測窗口與燒錯倍數，生命週期狀態，每租戶上限，各參數的一行說明。exporter、da-guard 與 tenant-api 經這個 package 直接讀它；其他地方的副本都由 `scripts/tools/dx/gen_recipe_contract.py` 產生，`--check` 比對到差異就紅：
 
 | 產生物 | 用途 |
 |---|---|
 | `docs/schemas/tenant-config.schema.json` 的自訂告警條目定義 | 編輯器提示、validate-config 的 schema 檢查 |
 | portal 的 `recipe-enums.json`、`recipe-status.json` | recipe 表單的選項與狀態標示 |
-| `rule-packs/recipes/*.yaml` 的狀態、必填與否、列舉與預設值 | 給人讀的治理文件 |
+| `rule-packs/recipes/*.yaml` 的狀態、多實例語意與整段參數（必填與否、列舉、預設值、說明） | 給人讀的治理文件 |
 | `.github/custom-rule-policy.yaml` 與 `docs/custom-rule-governance.md` 的 forecast 最長回看 | 自訂規則 lint 的查詢範圍上限 |
 
 為什麼不用多份實作加比對測試：同一條規則寫成多種語言，比對測試只能抽樣，抽不到的地方會各自演變。Go 與 Python 兩份實作就曾這樣分歧：Go 不准租戶以 `mode` 當 selector，Python 的保留標籤清單沒有它。只留一份實作，這類差異就沒有地方發生。[Sloth](https://github.com/slok/sloth)、[Pyrra](https://github.com/pyrra-dev/pyrra)（兩者都從 SLO 宣告產生 Prometheus 規則）也是單一 Go 程式，驗證與產生規則共用同一份程式碼。

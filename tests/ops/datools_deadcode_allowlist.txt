@@ -59,6 +59,7 @@ scripts/tools/_lib_compat.py function require_git_project_root
 scripts/tools/_lib_compat.py function workflow_command
 scripts/tools/_lib_compat.py function write_document_bytes
 scripts/tools/_lib_compat.py function write_output_bytes
+scripts/tools/_lib_constants.py variable RECIPE_WINDOW_PATTERN
 scripts/tools/_lib_constants.py variable RESERVED_KEY_READERS
 scripts/tools/_lib_constants.py variable RESERVED_PREFIX_READERS
 scripts/tools/_lib_consumer_read.py function any_yaml_documents

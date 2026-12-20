@@ -51,7 +51,7 @@ tenants:
         mode: page
 ```
 
-編譯出的規則不含任何租戶 id。指標端跨所有租戶聚合，再以 `on(tenant, version)` 配對 threshold-exporter 為各租戶送出的閾值；沒有宣告這個形狀的租戶沒有閾值序列，配不到，就不會觸發：
+編譯出的規則不含任何租戶 id。指標端跨所有租戶聚合，再以 `on(tenant)` 配對 threshold-exporter 為各租戶送出的閾值；沒有宣告這個形狀的租戶沒有閾值序列，配不到，就不會觸發：
 
 ```text {.quote src="rule-packs/rule-pack-custom-alerts.yaml"}
   - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
@@ -59,12 +59,10 @@ tenants:
   - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
     expr: |-
       (
-        (
-          custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-          > on(tenant, version) group_left(name, mode)
-            custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{severity="warning"}
-        )
-# ...
+        custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
+        > on(tenant) group_left(name, mode)
+          custom:threshold:threshold__mysql_global_status_threads_connected__gt__w5m__for1m{version="default", severity="warning"}
+      )
       unless on(tenant)
       (user_state_filter{filter="maintenance"} == 1)
 ```

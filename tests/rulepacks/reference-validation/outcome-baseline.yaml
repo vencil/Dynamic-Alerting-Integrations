@@ -161,23 +161,23 @@ libraries:
     - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1260, runs: 1, longest: 1950}}, status: hit}
     - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {NodeReadinessFlapping: {first: 1230, runs: 1, longest: 2310}}, status: hit}
     - {fault_class: node-readiness-flap-pleg, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: false, alerts: {}}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}, status: hit}
-    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 2880}}}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 4680}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 4680}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 4680}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 4680}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 4680}}, status: hit}
+    - {fault_class: oomkill-restart-storm, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: {first: 450, runs: 1, longest: 4680}}}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 2430}}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: flapping, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 60}}, status: hit}
     - {fault_class: pod-crashloopbackoff, occurrence: 0, variant: staleness_absence, series: null, expects: probe, fired: true, alerts: {ContainerCrashLoop: {first: 330, runs: 1, longest: 60}}}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 1200}}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 1200}}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 1200}}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 1200}}, status: hit}
-    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 3, longest: 1200}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: base, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 1, longest: 4950}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f01, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 1, longest: 4950}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f02, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 1, longest: 4950}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: fanout, series: f03, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 1, longest: 4950}}, status: hit}
+    - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: noise, series: null, expects: must_detect, fired: true, alerts: {ContainerCrashLoop: {first: 3450, runs: 1, longest: 4950}}, status: hit}
     - {fault_class: slow-leak-oomkill-cycle, occurrence: 0, variant: oscillation, series: null, expects: probe, fired: false, alerts: {}}
   negative-db2.yaml:
     rules: candidate-db2.rules.yaml
