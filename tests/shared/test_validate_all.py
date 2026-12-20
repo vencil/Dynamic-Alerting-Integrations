@@ -774,9 +774,9 @@ class TestCheckInputs:
                       str(va.REPO_ROOT / "rule-packs"))]
         tool_map = [p.relative_to(va.REPO_ROOT).as_posix() for p in
                     (generate_tool_map.TOOL_MAP, generate_tool_map.TOOL_MAP_EN)]
-        # AGENTS.md (_lib_versions.PLATFORM_VERSION_DOC, #5022) and its
+        # mkdocs.yml (_lib_versions.PLATFORM_VERSION_DOC, #5041) and its
         # reader: the platform version both references print (#4820 review).
-        version = ["AGENTS.md", "scripts/tools/_lib_versions.py"]
+        version = ["mkdocs.yml", "scripts/tools/_lib_versions.py"]
         assert self._unselected("alerts", alerts + version) == []
         assert self._unselected("tool_map", tool_map + version) == []
         # a tool's suffix compares case-insensitively (_lib_toolcount)

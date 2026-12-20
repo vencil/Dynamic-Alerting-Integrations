@@ -270,7 +270,7 @@ repos:
         # (#4223: _lib_output does not; moving the import there is #3981's).
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|AGENTS\.md|scripts/tools/_lib_versions\.py)$
+        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|mkdocs\.yml|scripts/tools/_lib_versions\.py)$
 
       - id: devrules-size-check
         name: "Guard: dev-rules.md line-count cap (500)"
@@ -403,7 +403,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:AGENTS\.md|scripts/tools/_lib_(consumer_read|input|pack_catalog|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:mkdocs\.yml|scripts/tools/_lib_(consumer_read|input|pack_catalog|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: gen-agent-adapters-check
@@ -745,6 +745,15 @@ repos:
           | (.*/)?(CHANGELOG[^/]*|CLAUDE|AGENTS)
           | (.*/)?third_party/.*
           )\.(?i:md|markdown|mdown|mkdn|mkd)$
+
+      - id: ai-file-refs-check
+        name: "Product docs do not reference agent files (AGENTS.md / CLAUDE.md / .agents/ ...; #5041)"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ai_file_refs.py
+        language: python
+        pass_filenames: false
+        # Repo-wide scan; files: only decides when it runs. The tool's
+        # SCAN_GLOBS must cover every path here (pinned by its test).
+        files: ^((docs|rule-packs)/.*\.md|components/[^/]+/README[^/]*\.md|README[^/]*\.md|scripts/tools/lint/check_ai_file_refs\.py)$
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)

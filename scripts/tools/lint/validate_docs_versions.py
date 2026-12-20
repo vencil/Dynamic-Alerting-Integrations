@@ -7,7 +7,7 @@
 檢查項目:
   1. da-tools image tag 是否與 VERSION 檔一致
   2. exporter image tag / OCI chart version 是否與 Chart.yaml 一致
-  3. 平台版號（docs 與 portal JSX 的 frontmatter、tests/e2e/package.json）是否與 AGENTS.md 一致
+  3. 平台版號（docs 與 portal JSX 的 frontmatter、tests/e2e/package.json）是否與 mkdocs.yml 的 extra.platform_version 一致
   4. Rule Pack／alert badge 計數是否與實際 YAML 一致；手寫散文不得寫 Rule Pack 數字
   5. 雙語文件配對數量是否與 badge 一致
 
@@ -135,7 +135,8 @@ def read_source_versions() -> Dict[str, str]:
         if m:
             versions["exporter"] = m.group(1)
 
-    # Platform version from PLATFORM_DOC (AGENTS.md since #5022).
+    # Platform version from PLATFORM_DOC (mkdocs.yml extra.platform_version
+    # since #5041; before that the agent context file's 專案概覽 sentence).
     #
     # #1480: this used to be a fourth local regex (`PLATFORM_VERSION_PATTERN`,
     # anchored on `專案概覽 (vX.Y.Z)`). It went dead on 2026-04-09 when
@@ -149,7 +150,7 @@ def read_source_versions() -> Dict[str, str]:
     # months. Measured damage: `tests/e2e/package.json` froze at 2.6.0,
     # the exact version at which the gate stopped being able to see it.
     #
-    # `_lib_versions.read_platform_version` already reads the current shape
+    # `_lib_versions.read_platform_version` is the one reader
     # and is what the doc-map / tool-map generators use, so this defers to it
     # instead of maintaining yet another copy of the same lookup. The explicit
     # empty default keeps "could not read it" distinguishable — its own
@@ -264,7 +265,7 @@ def _collect_scannable_files(extensions: Tuple[str, ...] = SCANNABLE_EXTENSIONS,
     # Docs
     for ext in extensions:
         files.extend(_cached_rglob(DOCS_DIR,f"*{ext}"))
-    # Root READMEs + AGENTS.md / CLAUDE.md + mkdocs.yml
+    # Root READMEs + mkdocs.yml
     for name in ROOT_FILES:
         p = REPO_ROOT / name
         if os.path.lexists(p):  # #4295: a dangling or special file is read, and named

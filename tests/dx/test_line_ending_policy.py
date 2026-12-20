@@ -407,9 +407,10 @@ class TestSyncCountsEmitsLF:
             newline="\n",
         )
 
-        claude_md = root / "AGENTS.md"
+        claude_md = root / "docs" / "internal" / "dev-rules.md"
+        claude_md.parent.mkdir(parents=True)
         claude_md.write_text(
-            "# AGENTS.md\n"
+            "# dev-rules.md\n"
             "\n"
             "## 工具\n"
             "\n"

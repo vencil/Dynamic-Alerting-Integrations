@@ -252,7 +252,7 @@ Default behaviour is **soft-warn** (exit 0). Run with `--strict` to exit 1 (for 
 
 ### AI agent 從哪裡找到索引
 
-根目錄 `CLAUDE.md` 只在路由表的「Planning / Tracking ID」一列指向 [`planning-id-mapping.md`](../internal/planning-id-mapping.md) 與本 ADR，不在起手式要求 AI agent 每次先讀 `planning-index.md`。`CLAUDE.md` 是路由表，只在情境符合時把讀者帶到對的文件；要求每個 session 都先讀一份與手上工作多半無關的索引，只會加長起手成本。
+根目錄 `AGENTS.md`（各家 agent 共通的指引；`CLAUDE.md` 匯入它）只在路由表的「Planning / Tracking ID」一列指向 [`planning-id-mapping.md`](../internal/planning-id-mapping.md) 與本 ADR，不在起手式要求 AI agent 每次先讀 `planning-index.md`。`AGENTS.md` 是路由表，只在情境符合時把讀者帶到對的文件；要求每個 session 都先讀一份與手上工作多半無關的索引，只會加長起手成本。
 
 ## 後果與已知限制
 
