@@ -141,7 +141,6 @@ on:
       - "scripts/tools/_lib_parse_tree.py"
       - "scripts/tools/_lib_paths.py"
       - "scripts/tools/_lib_policy_rules.py"
-      - "scripts/tools/_lib_prometheus.py"
       - "scripts/tools/_lib_prompt.py"
       - "scripts/tools/_lib_redact.py"
       - "scripts/tools/_lib_tenant_values.py"
@@ -159,9 +158,9 @@ on:
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/config_diff.py"
       - "scripts/tools/ops/generate_alertmanager_routes.py"
-      - "scripts/tools/ops/guard_dispatch.py"
       - "scripts/tools/ops/lint_custom_rules.py"
       - "scripts/tools/ops/policy_engine.py"
+      - "toolchain/*"
       # END GENERATED path-trace
 
 permissions:

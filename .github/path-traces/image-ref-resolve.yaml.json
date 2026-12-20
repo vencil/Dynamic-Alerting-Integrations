@@ -48,29 +48,18 @@
         "scripts/ops/da_tools_go_binaries.sh",
         "scripts/ops/go_build.sh",
         "scripts/tools/_lib_compat.py",
-        "scripts/tools/_lib_confd.py",
-        "scripts/tools/_lib_confedit.py",
         "scripts/tools/_lib_constants.py",
         "scripts/tools/_lib_consumer_read.py",
         "scripts/tools/_lib_exitcodes.py",
-        "scripts/tools/_lib_godispatch.py",
         "scripts/tools/_lib_input.py",
-        "scripts/tools/_lib_io.py",
         "scripts/tools/_lib_label.py",
-        "scripts/tools/_lib_output.py",
-        "scripts/tools/_lib_parse_cache.py",
-        "scripts/tools/_lib_parse_tree.py",
         "scripts/tools/_lib_paths.py",
         "scripts/tools/_lib_prometheus.py",
-        "scripts/tools/_lib_prompt.py",
         "scripts/tools/_lib_registry.py",
         "scripts/tools/_lib_tool_fault.py",
         "scripts/tools/_lib_validation.py",
-        "scripts/tools/_lib_write_check.py",
-        "scripts/tools/_lib_yaml_strict.py",
-        "scripts/tools/ops/_registry_lib.py",
-        "scripts/tools/ops/guard_dispatch.py",
-        "scripts/tools/ops/init_project.py"
+        "scripts/tools/ops/_init_pins.py",
+        "toolchain/trivy.env"
       ],
       "import_dirs": [
         "scripts/ops",
@@ -95,7 +84,8 @@
         "k8s/00-namespaces",
         "k8s/03-monitoring",
         "k8s/crd",
-        "k8s/crd/examples"
+        "k8s/crd/examples",
+        "toolchain"
       ]
     }
   },
