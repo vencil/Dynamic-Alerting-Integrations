@@ -58,10 +58,33 @@ _AI_REF_RE = re.compile(
     r"|(?<![\w-])\.github/instructions/")
 
 _FRONT_MATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
-# `audience: [a, b]` (group 1) or a block sequence of `- a` lines (group 2).
-_AUDIENCE_RE = re.compile(
-    r"(?m)^audience:[^\S\n]*(?:\[([^\]\n]*)\][^\S\n]*$"
-    r"|(?:#[^\n]*)?\n((?:[^\S\n]*-[^\n]*(?:\n|\Z))+))")
+
+def _strip_comment(value: str) -> str:
+    return value.split("#", 1)[0].strip()
+
+
+def _audience(front_matter: str) -> "list[str] | None":
+    """The front matter's `audience:` items, inline `[a, b]` or a block of
+    `- a` lines; comments and blank lines are ignored. None when absent."""
+    lines = front_matter.splitlines()
+    for i, line in enumerate(lines):
+        if not line.startswith("audience:"):
+            continue
+        rest = _strip_comment(line[len("audience:"):])
+        if rest.startswith("[") and rest.endswith("]"):
+            return [a for a in rest[1:-1].split(",")]
+        if rest:
+            return [rest]
+        items = []
+        for nxt in lines[i + 1:]:
+            body = _strip_comment(nxt)
+            if not body:
+                continue
+            if not body.startswith("-"):
+                break
+            items.append(body[1:])
+        return items
+    return None
 
 
 def is_for_agents(text: str) -> bool:
@@ -69,14 +92,10 @@ def is_for_agents(text: str) -> bool:
     fm = _FRONT_MATTER_RE.match(text)
     if fm is None:
         return False
-    m = _AUDIENCE_RE.search(fm.group(1))
-    if m is None:
+    items = _audience(fm.group(1))
+    if items is None:
         return False
-    if m.group(1) is not None:
-        items = m.group(1).split(",")
-    else:
-        items = [ln.strip()[1:] for ln in m.group(2).splitlines() if ln.strip()]
-    names = {a.split("#", 1)[0].strip().strip("'\"") for a in items}
+    names = {a.strip().strip("'\"") for a in items}
     return bool(names & AGENT_AUDIENCES)
 
 

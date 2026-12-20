@@ -59,13 +59,18 @@ def test_root_readme_may_name_agents_md_only():
 
 
 @pytest.mark.parametrize("audience", ["[ai-agent]", "[contributors, ai-agents]",
-                                      "['maintainers', 'ai-agent']"])
+                                      "['maintainers', 'ai-agent']",
+                                      "[ai-agent]  # agent docs", "ai-agent"])
 def test_docs_written_for_agents_are_exempt(audience):
     text = f"---\ntitle: x\naudience: {audience}\n---\nsee CLAUDE.md\n"
     assert mod.violations_in("docs/adr/x.md", text) == []
 
 
-@pytest.mark.parametrize("block", ["  - ai-agent\n", "- maintainers\n- 'ai-agents'  # x\n"])
+@pytest.mark.parametrize("block", [
+    "  - ai-agent\n",
+    "- maintainers\n- 'ai-agents'  # x\n",
+    "  - maintainers\n  # agent readers\n\n  - ai-agent\n",
+])
 def test_a_block_sequence_audience_is_exempt_too(block):
     """YAML layout must not decide the exemption."""
     text = f"---\naudience:\n{block}title: x\n---\nsee CLAUDE.md\n"
