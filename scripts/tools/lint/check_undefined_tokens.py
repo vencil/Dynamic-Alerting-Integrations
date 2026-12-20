@@ -247,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "paths",
         nargs="*",
-        help="Files or directories to scan. Defaults to docs/ recursively (jsx/js/css).",
+        help="Files or directories to scan. Defaults to docs/ and tools/portal/src/ recursively (jsx/js/css).",
     )
     parser.add_argument(
         "--ci",
