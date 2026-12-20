@@ -29,9 +29,6 @@ scripts/tools/_lib_exitcodes.py attribute __stdin__
 scripts/tools/_lib_portal_pages.py variable handle_startendtag
 scripts/tools/lint/check_cli_contract.py attribute whitespace_split
 scripts/tools/lint/check_cli_contract.py function _capture_child
-scripts/tools/lint/check_iac_helm.py variable KUBE_LINTER_SHA256
-scripts/tools/lint/check_iac_vibe_rules.py variable HADOLINT_SHA256
-scripts/tools/lint/check_pint.py variable PINT_SHA256
 scripts/tools/lint/check_portal_asset_shipping.py method handle_data
 scripts/tools/lint/check_portal_asset_shipping.py method handle_endtag
 scripts/tools/ops/_federation_revocation_reconciler.py method log_message
