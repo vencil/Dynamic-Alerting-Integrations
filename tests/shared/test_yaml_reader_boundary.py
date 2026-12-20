@@ -230,7 +230,7 @@ def test_the_files_are_read(found: Scan) -> None:
     """Tripwire: the gate is only as wide as the files it walks."""
     paths = set(_scripts())
     for must in (*WRAPPER_HOMES, "scripts/tools/_lib_python.py",
-                 "scripts/ops/ci_flake_retry.py", "scripts/dx/generate_adr_index.py"):
+                 "scripts/ops/ci_flake_retry.py", "scripts/tools/dx/generate_adr_index.py"):
         assert must in paths, must
     # the wrappers are derived, not listed: the two everyone uses must be among them
     assert {"load_yaml_file"} <= found.wrappers["_lib_io"]

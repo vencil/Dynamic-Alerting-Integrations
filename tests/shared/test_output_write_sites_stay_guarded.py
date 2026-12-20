@@ -233,8 +233,9 @@ _STOPPING_CODE = 2
 # nothing about it.
 #
 # #2128 added the seven files that call the shared `_atomic_write` helper
-# (`scripts/dx/*`, `scripts/ops/audit_rules_drift` and four
-# `scripts/tools/dx/generate_*`). Three of them live OUTSIDE `scripts/tools/`:
+# (the two index generators then under `scripts/dx/` — moved into
+# `scripts/tools/dx/` by #5021 —, `scripts/ops/audit_rules_drift` and four
+# `scripts/tools/dx/generate_*`). One of them lives OUTSIDE `scripts/tools/`:
 # pinning is by repo-relative path, so they are scanned like any other; only
 # the anti-vacuity walk (`scan_tools_tree`) is rooted at `TOOLS_DIR`. What
 # keeps the helper's caller population from growing unpinned is

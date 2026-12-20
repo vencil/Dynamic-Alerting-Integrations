@@ -98,6 +98,7 @@ lang: zh
 | `gen_recipe_contract.py` | Generate the recipe copies from the one contract. |
 | `gen_tenant_id_json.py` | Generate tenant-id.json from the tenant-config schema (ADR-035 §2). |
 | `gen_test_infra_table.py` | Generate the test-helper table of docs/internal/test-map.md from the helpers' docstrings. |
+| `generate_adr_index.py` | Auto-render the ADR index tables. |
 | `generate_alert_reference.py` | Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files. |
 | `generate_byo_rulepack_table.py` | BYO Prometheus 規則包表產生器（#1267） |
 | `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
@@ -106,6 +107,7 @@ lang: zh
 | `generate_doc_map.py` | 文件導覽自動生成 |
 | `generate_metric_labels.py` | the label names each chart's Go source declares |
 | `generate_nav.py` | 從 docs/ 的 front matter 產生一份 MkDocs nav 草稿 |
+| `generate_planning_index.py` | Auto-render the unified planning index. |
 | `generate_platform_data.py` | 共用平台資料產生器 |
 | `generate_rule_pack_readme.py` | Generate rule-packs/README.md from actual YAML rule pack files. |
 | `generate_rule_pack_stats.py` | Rule Pack 統計單一來源產生器 |

@@ -330,18 +330,18 @@ repos:
 
       - id: adr-index-check
         name: ADR index drift (architecture-and-design.md + docs/adr/README{,.en}.md + mkdocs.yml ADR nav) + ADR status agrees across frontmatter / 狀態 / .en.md
-        entry: python3 -X utf8 scripts/dx/generate_adr_index.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_adr_index.py --check
         language: python
         pass_filenames: false
-        files: ^(docs/adr/([0-9].*|README(\.en)?)\.md|docs/architecture-and-design\.md|mkdocs\.yml|scripts/dx/generate_adr_index\.py)$
+        files: ^(docs/adr/([0-9].*|README(\.en)?)\.md|docs/architecture-and-design\.md|mkdocs\.yml|scripts/tools/dx/generate_adr_index\.py)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: planning-index-check
         name: Planning index drift in docs/internal/planning-index.md
-        entry: python3 -X utf8 scripts/dx/generate_planning_index.py --check
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_planning_index.py --check
         language: python
         pass_filenames: false
-        files: ^(docs/.*\.md|flaky-tests\.yaml|scripts/dx/generate_planning_index\.py|docs/internal/planning-index\.md)$
+        files: ^(docs/.*\.md|flaky-tests\.yaml|scripts/tools/dx/generate_planning_index\.py|docs/internal/planning-index\.md)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: rule-pack-stats-check
