@@ -26,12 +26,22 @@ split exists to get away from (the reason the hash came first).
 (PYTHONHASHSEED), so two xdist workers — or two CI jobs — would disagree on
 which shard a test belongs to, and a test could run twice or never. Both
 assignments below are pure in their inputs (the collected nodeids and the
-timings mapping; ties broken by path, never by dict or set order): every job
-that collects the same tree with the same timings computes the same
-partition, so the N shards cover the collection exactly once.
+timings mapping; ties broken by path, never by dict or set order), so jobs
+with the same inputs compute the same partition and the N shards cover the
+collection exactly once.
+
+⛔ "The same inputs" is checked, not assumed. Each shard records
+``collection_fingerprint`` of what it collected and the sha256 of the
+timings it split by (tests/conftest.py, into ``--shard-timings-out``), and
+the python-tests gate's merge (scripts/ops/plan_pytest_shards.py) fails
+unless all N agree. It matters more for the file-weighted split: one file
+collected by some shards and not others shifts the whole LPT order, so
+hundreds of files move — run twice or nowhere — where the hash moved only
+that file's tests.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -68,6 +78,13 @@ def file_of(nodeid: str) -> str:
     return nodeid.split("::", 1)[0]
 
 
+def collection_fingerprint(nodeids) -> str:
+    """sha256 of the SET of test files the nodeids come from (sorted, one per
+    line): what the file-weighted split is a function of."""
+    files = sorted({file_of(n) for n in nodeids})
+    return hashlib.sha256("\n".join(files).encode("utf-8")).hexdigest()
+
+
 def validate_timings(doc) -> dict[str, float] | None:
     """``{file: seconds}`` with finite, non-negative numbers, else None."""
     if not isinstance(doc, dict):
@@ -93,13 +110,15 @@ def load_timings(path: Path) -> dict[str, float]:
     """
     try:
         if path.stat().st_size > MAX_TIMINGS_BYTES:
-            raise ValueError(f"{path} exceeds {MAX_TIMINGS_BYTES} bytes")
+            raise ValueError(f"--shard-timings {path} exceeds {MAX_TIMINGS_BYTES} bytes")
         doc = json.loads(path.read_text(encoding="utf-8"))
     except OSError as exc:
-        raise ValueError(f"cannot read {path}: {exc}") from None
+        raise ValueError(f"--shard-timings: cannot read {path}: {exc.strerror or exc}") from None
+    except ValueError as exc:   # JSONDecodeError, UnicodeDecodeError
+        raise ValueError(f"--shard-timings {path} is not JSON: {exc}") from None
     timings = validate_timings(doc)
     if timings is None:
-        raise ValueError(f"{path} is not a {{file: seconds}} object")
+        raise ValueError(f"--shard-timings {path} is not a {{file: seconds}} object")
     return timings
 
 

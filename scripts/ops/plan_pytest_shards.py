@@ -13,8 +13,10 @@ Subcommands (both print JSON on stdout, warnings on stderr)
   fetch-timings   the `pytest-timings` artifact of the newest successful
                   push run of this workflow on main, as {file: seconds};
                   `{}` when there is none — fail-open, see below
-  merge           sum the shards' {file: seconds} files into one; fails if
-                  a file is unusable or the count is not --expect
+  merge           check that the N shards split the same collection by the
+                  same timings (their fingerprints agree), then sum their
+                  seconds into one {file: seconds}; fails if a file is
+                  unusable, the count is not --expect, or a fingerprint differs
 
 Fail-open vs fail-closed
 ------------------------
@@ -24,9 +26,16 @@ or an unusable file all print `{}` with a `::warning::`, and every shard
 then splits by the hash — a correct partition, only a less even one. The
 plan job runs this ONCE and hands every shard the same file, so the shards
 can never disagree on which function splits them.
+`fetch-timings` also has a total deadline (FETCH_BUDGET_S): past it, the
+remaining calls are not made and the answer is `{}` — a slow API must not
+run the plan job into its timeout, which would skip every shard.
 `merge` is fail-closed: it runs after every shard succeeded and uploaded,
 so a missing or broken file there is a broken pipeline, as in the coverage
-combine beside it.
+combine beside it. It is also where "every shard computed the same
+partition" is verified rather than assumed: each shard's file carries the
+sha256 of the test files it collected and of the timings it split by
+(tests/conftest.py), and shards that disagree may have run a test twice or
+not at all while each was green.
 
 Stdlib only, like plan_race_shards.py: the plan job has no install step.
 """
@@ -38,7 +47,9 @@ import json
 import os
 import subprocess
 import sys
+import time
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
@@ -53,35 +64,63 @@ TIMINGS_ARTIFACT = "pytest-timings"
 TIMINGS_FILE = "pytest-timings.json"
 # How many earlier successful runs to look through for an unexpired artifact.
 LOOKBACK_RUNS = 10
+# Total wall-clock budget of fetch-timings, and the cap on any one gh call.
+# Well inside the plan job's timeout-minutes (ci.yml): up to 2 + LOOKBACK_RUNS*2
+# calls at 120 s each would not be.
+FETCH_BUDGET_S = 300
+CALL_TIMEOUT_S = 120
+
+
+class _OutOfTime(Exception):
+    pass
 
 
 def warn(msg: str) -> None:
     workflow_command("warning", msg, title="Python Tests shard plan", file=sys.stderr)
 
 
-def _run(args: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(args, capture_output=True, timeout=120, check=False)
+def _run(args: list[str], timeout: float = CALL_TIMEOUT_S) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True, timeout=timeout, check=False)
 
 
-def _gh_json(runner, path: str):
-    cp = runner(["gh", "api", path])
+def _call(runner, args: list[str], deadline: float, clock):
+    left = deadline - clock()
+    if left <= 0:
+        raise _OutOfTime
+    return runner(args, timeout=min(CALL_TIMEOUT_S, left))
+
+
+def _gh_json(runner, path: str, deadline: float, clock):
+    cp = _call(runner, ["gh", "api", path], deadline, clock)
     if cp.returncode != 0:
         err = cp.stderr.decode("utf-8", "replace") if isinstance(cp.stderr, bytes) else str(cp.stderr)
         raise RuntimeError(f"gh api {path} exited {cp.returncode}: {err.strip()[:300]}")
     return json.loads(cp.stdout)
 
 
-def fetch_timings(repo: str, workflow: str, branch: str,
-                  runner=_run) -> tuple[dict[str, float], str | None]:
+def fetch_timings(repo: str, workflow: str, branch: str, runner=_run,
+                  budget_s: float = FETCH_BUDGET_S,
+                  clock=time.monotonic) -> tuple[dict[str, float], str | None]:
     """({file: seconds}, source run id) — ({}, None) when nothing is usable.
 
     Never raises for gh, network or artifact trouble: each is a warning and
-    the caller falls back to the hash split.
+    the caller falls back to the hash split. Past *budget_s* no further call
+    is made.
     """
+    deadline = clock() + budget_s
+    try:
+        return _fetch(repo, workflow, branch, runner, deadline, clock)
+    except _OutOfTime:
+        warn(f"fetch-timings ran out of its {budget_s:g} s budget; "
+             "every shard splits by the nodeid hash")
+        return {}, None
+
+
+def _fetch(repo, workflow, branch, runner, deadline, clock):
     try:
         runs = _gh_json(runner, f"repos/{repo}/actions/workflows/{workflow}/runs"
                                 f"?branch={branch}&event=push&status=success"
-                                f"&per_page={LOOKBACK_RUNS}")
+                                f"&per_page={LOOKBACK_RUNS}", deadline, clock)
         run_list = [r for r in (runs.get("workflow_runs") or []) if isinstance(r, dict)]
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError, AttributeError) as exc:
         warn(f"could not list earlier runs ({exc}); every shard splits by the nodeid hash")
@@ -90,7 +129,7 @@ def fetch_timings(repo: str, workflow: str, branch: str,
         run_id = run.get("id")
         try:
             arts = _gh_json(runner, f"repos/{repo}/actions/runs/{run_id}/artifacts"
-                                    f"?name={TIMINGS_ARTIFACT}&per_page=10")
+                                    f"?name={TIMINGS_ARTIFACT}&per_page=10", deadline, clock)
             art_list = [a for a in (arts.get("artifacts") or []) if isinstance(a, dict)]
         except (RuntimeError, ValueError, OSError, subprocess.SubprocessError, AttributeError) as exc:
             warn(f"could not list artifacts of run {run_id} ({exc})")
@@ -99,7 +138,8 @@ def fetch_timings(repo: str, workflow: str, branch: str,
             if art.get("name") != TIMINGS_ARTIFACT or art.get("expired"):
                 continue
             try:
-                cp = runner(["gh", "api", f"repos/{repo}/actions/artifacts/{art.get('id')}/zip"])
+                cp = _call(runner, ["gh", "api", f"repos/{repo}/actions/artifacts/{art.get('id')}/zip"],
+                           deadline, clock)
                 if cp.returncode != 0:
                     raise RuntimeError(f"download exited {cp.returncode}")
                 with zipfile.ZipFile(io.BytesIO(cp.stdout)) as zf:
@@ -119,20 +159,45 @@ def fetch_timings(repo: str, workflow: str, branch: str,
     return {}, None
 
 
+def _read_shard(p: Path) -> tuple[dict, dict[str, float]]:
+    """(fingerprint, seconds) of one shard's --shard-timings-out file."""
+    try:
+        if p.stat().st_size > MAX_TIMINGS_BYTES:
+            raise ValueError(f"{p} exceeds {MAX_TIMINGS_BYTES} bytes")
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"cannot read {p}: {exc.strerror or exc}") from None
+    except ValueError as exc:
+        raise ValueError(f"{p} is not JSON: {exc}") from None
+    if not isinstance(doc, dict) or set(doc) != {"fingerprint", "seconds"}:
+        raise ValueError(f"{p} is not a shard timings file ({{fingerprint, seconds}})")
+    seconds = validate_timings(doc["seconds"])
+    if seconds is None:
+        raise ValueError(f"{p}: `seconds` is not a {{file: seconds}} object")
+    fp = doc["fingerprint"]
+    if not isinstance(fp, dict) or not fp or "inconsistent" in fp:
+        raise ValueError(f"{p}: no single fingerprint (its xdist workers disagreed, "
+                         f"or it ran without --shard): {fp!r}")
+    return fp, seconds
+
+
 def merge(paths: list[Path], expect: int) -> dict[str, float]:
-    """Sum the shards' timings; ValueError if any is unusable or the count is off."""
+    """Sum the shards' seconds; ValueError if any file is unusable, the count
+    is off, or the shards did not split the same collection by the same
+    timings (the message names the odd ones out)."""
     if len(paths) != expect:
         raise ValueError(f"expected {expect} shard timings files, found {len(paths)}")
+    read = [(p, *_read_shard(p)) for p in paths]
+    keys = [json.dumps(fp, sort_keys=True) for _, fp, _ in read]
+    if len(set(keys)) != 1:
+        common, _ = Counter(keys).most_common(1)[0]
+        odd = ", ".join(f"{p} {fp}" for (p, fp, _), k in zip(read, keys) if k != common)
+        raise ValueError(
+            "the shards did not split the same collection by the same timings, so "
+            "some tests may have run twice or nowhere while every shard was green; "
+            f"most shards had {common}; different: {odd}")
     total: dict[str, float] = {}
-    for p in paths:
-        try:
-            if p.stat().st_size > MAX_TIMINGS_BYTES:
-                raise ValueError(f"{p} exceeds {MAX_TIMINGS_BYTES} bytes")
-            doc = validate_timings(json.loads(p.read_text(encoding="utf-8")))
-        except OSError as exc:
-            raise ValueError(f"cannot read {p}: {exc}") from None
-        if doc is None:
-            raise ValueError(f"{p} is not a {{file: seconds}} object")
+    for _, _, doc in read:
         for f, s in doc.items():
             total[f] = total.get(f, 0.0) + s
     return {f: round(s, 3) for f, s in sorted(total.items())}

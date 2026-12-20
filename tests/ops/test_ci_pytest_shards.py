@@ -3,8 +3,7 @@
 A shard split fails in exactly one dangerous direction: silently. If the
 matrix lists fewer shards than the command divides by, or two jobs disagree on
 which shard owns a test, some tests run nowhere and every job is still green.
-These tests pin the three things that keep the N jobs covering the tree
-exactly once:
+These tests pin what keeps the N jobs covering the tree exactly once:
 
 1. the assignment is a pure function of the nodeid (not ``hash()``, which is
    salted per process),
@@ -13,7 +12,9 @@ exactly once:
 3. each sharded ci.yml job's matrix is exactly ``1..N`` for the ``N`` its
    pytest command divides by,
 4. with per-file timings (#5052), every shard splits by the one file the
-   plan job uploads (the split itself: tests/ops/test_plan_pytest_shards.py).
+   plan job uploads, and the gate's merge — which compares the shards'
+   fingerprints of what they collected and split by — expects all N (the
+   split and the comparison themselves: tests/ops/test_plan_pytest_shards.py).
 """
 from __future__ import annotations
 

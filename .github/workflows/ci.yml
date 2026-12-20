@@ -1119,7 +1119,9 @@ jobs:
           name: pytest-shard-plan
           path: shard-plan/pytest-shard-timings.json
           if-no-files-found: error
-          retention-days: 1
+          # 3, not 1: "re-run failed jobs" re-runs the shards against THIS
+          # artifact; expired, their download fails.
+          retention-days: 3
 
   python-tests-run:
     # Not the required check: "Python Tests" is reported by the python-tests
@@ -1142,8 +1144,8 @@ jobs:
       # `shard`: the tree is split across parallel jobs by `--shard=K/4`
       # (tests/_shard.py — whole files longest-first by the timings the plan
       # job hands every shard, or a crc32 of the nodeid when it has none; a
-      # pure function either way, so every job computes the same
-      # partition). This pytest step was the required path's longest
+      # pure function either way, and the gate's timings merge verifies that
+      # every job split the same collection by the same timings). This pytest step was the required path's longest
       # step; splitting it is what shortens the path. The gate job below
       # reads `needs.python-tests-run.result`, which is `failure` if ANY
       # shard fails, so it needs no change. ⛔ The list, the `/4` in the
@@ -1565,7 +1567,8 @@ jobs:
           name: pytest-timings-shard${{ matrix.shard }}
           path: pytest-timings-shard${{ matrix.shard }}.json
           if-no-files-found: error
-          retention-days: 1
+          # 3 days, like the plan input: a re-run gate merges these.
+          retention-days: 3
 
       - name: Upload raw coverage data (this shard)
         if: always()
@@ -1788,6 +1791,10 @@ jobs:
       - name: Merge shard timings
         # Every event, so a pull request exercises what main relies on; the
         # count is a third copy of N (tests/ops/test_ci_pytest_shards.py).
+        # Also the check that every shard split the SAME collection by the
+        # SAME timings (each shard's file carries both sha256s): shards that
+        # disagree may have run tests twice or nowhere, each one green, so
+        # this fails the required check and names the odd shard.
         run: |
           set -euo pipefail
           shopt -s nullglob

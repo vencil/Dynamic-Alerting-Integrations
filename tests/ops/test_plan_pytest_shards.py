@@ -13,8 +13,12 @@ What each group guards:
                timings file is a usage error, never a silent fallback in
                one shard; `--shard-timings-out` writes {file: seconds},
                under xdist too.
-  * fetch    — fail-open: every GitHub failure prints `{}` and exit 0.
-  * merge    — fail-closed: a missing, extra or broken shard file is rc 1.
+  * fetch    — fail-open: every GitHub failure prints `{}` and exit 0,
+               and so does running out of the total time budget.
+  * merge    — fail-closed: a missing, extra or broken shard file is rc 1,
+               and so are shards whose fingerprints (collected files,
+               timings bytes) differ — the one place "every shard split the
+               same way" is checked.
 """
 from __future__ import annotations
 
@@ -34,7 +38,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 
 import plan_pytest_shards as pps  # noqa: E402
 from _shard import (  # noqa: E402
-    assign_files, file_of, load_timings, select, shard_of)
+    assign_files, collection_fingerprint, file_of, load_timings, select, shard_of)
 
 FILES = [f"tests/pkg{i % 5}/test_m{i}.py" for i in range(40)]
 SKEWED = {f: float((i * 37) % 101) for i, f in enumerate(FILES)}
@@ -133,9 +137,23 @@ def test_load_timings_is_strict(tmp_path, payload):
         load_timings(p)
 
 
-def test_load_timings_missing_file_is_an_error(tmp_path):
-    with pytest.raises(ValueError):
-        load_timings(tmp_path / "absent.json")
+@pytest.mark.parametrize("payload", [None, "not json", b"\xff\xfe", "[]"],
+                         ids=["missing", "json", "utf8", "shape"])
+def test_load_timings_errors_name_the_file(tmp_path, payload):
+    p = tmp_path / "plan-input.json"
+    if isinstance(payload, bytes):
+        p.write_bytes(payload)
+    elif payload is not None:
+        p.write_text(payload, encoding="utf-8")
+    with pytest.raises(ValueError, match="plan-input.json"):
+        load_timings(p)
+
+
+def test_the_fingerprint_is_the_set_of_files():
+    a = collection_fingerprint(NODEIDS)
+    assert a == collection_fingerprint(reversed(NODEIDS)), "order must not matter"
+    assert a == collection_fingerprint(n for n in NODEIDS if n.endswith("[a]"))
+    assert a != collection_fingerprint(n for n in NODEIDS if not n.startswith(FILES[0]))
 
 
 # ── conftest ─────────────────────────────────────────────────────────────────
@@ -170,27 +188,52 @@ def test_the_conftest_hook_partitions_by_timings(tmp_path):
     assert all(len({file_of(n) for n in p}) == 1 for p in parts), "a file was split"
 
 
+@pytest.mark.parametrize("xdist", [["-p", "no:xdist"], ["-n", "2"]], ids=["serial", "xdist"])
 @pytest.mark.parametrize("payload, extra", [
     ('{"x": -1}', ["--shard=1/2"]),        # unusable file
+    ("not json", ["--shard=1/2"]),         # broken JSON
+    (None, ["--shard=1/2"]),               # no file at all
     ('{}', []),                            # timings without --shard
-])
-def test_a_bad_timings_option_is_a_usage_error(tmp_path, payload, extra):
-    timings = tmp_path / "t.json"
-    timings.write_text(payload, encoding="utf-8")
-    proc = _pytest("--collect-only", "-q", "-p", "no:xdist", THIS,
-                   f"--shard-timings={timings}", *extra)
+], ids=["shape", "json", "missing", "no-shard"])
+def test_a_bad_timings_option_is_a_usage_error(tmp_path, payload, extra, xdist):
+    """rc 4 naming the file, under xdist too (raised in a worker's
+    collection it was an INTERNALERROR, rc 3)."""
+    timings = tmp_path / "plan-input.json"
+    if payload is not None:
+        timings.write_text(payload, encoding="utf-8")
+    proc = _pytest("--collect-only", "-q", *xdist, THIS, f"--shard-timings={timings}", *extra)
     assert proc.returncode == 4, proc.stdout + proc.stderr
+    if extra:
+        assert "plan-input.json" in proc.stderr, proc.stderr
+
+
+def _shard_out(tmp_path: Path, xdist: list[str], *extra: str) -> dict:
+    out = tmp_path / "sub" / "timings.json"
+    proc = _pytest("-q", *xdist, SIBLING, "-k", "spec_parses or malformed_spec",
+                   "--shard=1/1", f"--shard-timings-out={out}", *extra)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    return json.loads(out.read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("xdist", [["-p", "no:xdist"], ["-n", "2"]], ids=["serial", "xdist"])
-def test_timings_out_records_every_file_that_ran(tmp_path, xdist):
-    out = tmp_path / "sub" / "timings.json"
-    proc = _pytest("-q", *xdist, SIBLING, "-k", "spec_parses or malformed_spec",
-                   f"--shard-timings-out={out}")
-    assert proc.returncode == 0, proc.stdout + proc.stderr
-    doc = json.loads(out.read_text(encoding="utf-8"))
-    assert list(doc) == [SIBLING], doc
-    assert doc[SIBLING] > 0
+def test_timings_out_records_every_file_that_ran_and_the_fingerprint(tmp_path, xdist):
+    timings = tmp_path / "t.json"
+    timings.write_text('{"x.py": 1}', encoding="utf-8")
+    doc = _shard_out(tmp_path, xdist, f"--shard-timings={timings}")
+    assert list(doc["seconds"]) == [SIBLING], doc
+    assert doc["seconds"][SIBLING] > 0
+    fp = doc["fingerprint"]
+    # The files collected before the shard split (after -k / -m, which every
+    # shard applies alike).
+    assert fp["collected_files_sha256"] == collection_fingerprint([SIBLING + "::x"])
+    import hashlib
+    assert fp["timings_sha256"] == hashlib.sha256(timings.read_bytes()).hexdigest()
+    assert fp["shards"] == 1
+
+
+def test_serial_and_xdist_record_the_same_fingerprint(tmp_path):
+    assert (_shard_out(tmp_path / "a", ["-p", "no:xdist"])["fingerprint"]
+            == _shard_out(tmp_path / "b", ["-n", "2"])["fingerprint"])
 
 
 # ── fetch ────────────────────────────────────────────────────────────────────
@@ -206,7 +249,8 @@ def _zip(name: str, payload: bytes) -> bytes:
 def _gh(routes: dict[str, tuple[int, bytes]]):
     calls: list[str] = []
 
-    def run(args):
+    def run(args, timeout=None):
+        assert timeout is not None and 0 < timeout <= pps.CALL_TIMEOUT_S
         path = args[2]
         calls.append(path)
         for prefix, (rc, out) in routes.items():
@@ -257,15 +301,44 @@ def test_fetch_failures_are_warnings_never_exceptions(capsys):
     assert capsys.readouterr().err.count("::warning") >= 5
 
 
+def test_fetch_stops_at_its_total_budget_and_falls_back(capsys):
+    """Every call slow (each one advances the clock 100 s): with a 300 s
+    budget the third call is not made, and the answer is still `{}`."""
+    now = [0.0]
+    calls = []
+
+    def slow(args, timeout=None):
+        calls.append(timeout)
+        now[0] += 100
+        return subprocess.CompletedProcess(args, 0, json.dumps({
+            "workflow_runs": [{"id": i} for i in range(10)], "artifacts": []}).encode(), b"")
+    assert pps.fetch_timings("o/r", "ci.yml", "main", runner=slow, budget_s=300,
+                             clock=lambda: now[0]) == ({}, None)
+    assert len(calls) == 3, calls
+    assert calls[-1] == 100, "the last call must be capped at what is left of the budget"
+    assert "budget" in capsys.readouterr().err
+
+
+def test_the_fetch_budget_fits_the_plan_job_timeout():
+    import yaml
+    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))[
+        "jobs"]["python-tests-plan"]
+    assert pps.FETCH_BUDGET_S + pps.CALL_TIMEOUT_S < job["timeout-minutes"] * 60
+
+
 def test_fetch_cli_prints_an_empty_object_and_exits_zero_when_everything_fails(
         monkeypatch, capsys):
-    monkeypatch.setattr(pps.fetch_timings, "__defaults__", (
-        lambda args: subprocess.CompletedProcess(args, 1, b"", b"no network"),))
+    defaults = list(pps.fetch_timings.__defaults__)
+    defaults[0] = lambda args, timeout=None: subprocess.CompletedProcess(args, 1, b"", b"no network")
+    monkeypatch.setattr(pps.fetch_timings, "__defaults__", tuple(defaults))
     assert pps.main(["fetch-timings", "--repo", "o/r", "--workflow", "ci.yml"]) == 0
     assert json.loads(capsys.readouterr().out) == {}
 
 
 # ── merge ────────────────────────────────────────────────────────────────────
+
+
+FP = {"collected_files_sha256": "a" * 64, "timings_sha256": "b" * 64, "shards": 2}
 
 
 def _write(tmp_path: Path, name: str, doc) -> Path:
@@ -274,20 +347,51 @@ def _write(tmp_path: Path, name: str, doc) -> Path:
     return p
 
 
+def _shard_file(tmp_path: Path, name: str, seconds, fp=None) -> Path:
+    return _write(tmp_path, name, {"fingerprint": FP if fp is None else fp, "seconds": seconds})
+
+
 def test_merge_sums_a_file_split_across_shards(tmp_path, capsys):
-    a = _write(tmp_path, "a.json", {"x.py": 1.25, "y.py": 2})
-    b = _write(tmp_path, "b.json", {"x.py": 0.75})
+    a = _shard_file(tmp_path, "a.json", {"x.py": 1.25, "y.py": 2})
+    b = _shard_file(tmp_path, "b.json", {"x.py": 0.75})
     assert pps.main(["merge", "--expect", "2", str(a), str(b)]) == 0
     assert json.loads(capsys.readouterr().out) == {"x.py": 2.0, "y.py": 2.0}
 
 
-@pytest.mark.parametrize("case", ["count", "shape", "missing"])
+@pytest.mark.parametrize("field", ["collected_files_sha256", "timings_sha256", "shards"])
+def test_merge_refuses_shards_that_split_differently(tmp_path, field, capsys):
+    """One shard collected another file set, or split by other timings: its
+    partition is not its siblings', and the run may have skipped tests."""
+    odd = {**FP, field: "c" * 64 if field != "shards" else 3}
+    files = [_shard_file(tmp_path, f"s{k}.json", {"x.py": 1}) for k in (1, 2)]
+    files.append(_shard_file(tmp_path, "s3.json", {"y.py": 1}, fp=odd))
+    assert pps.main(["merge", "--expect", "3", *map(str, files)]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    err = captured.err
+    assert "::error" in err and "s3.json" in err, err
+    assert "s1.json" not in err and "s2.json" not in err, "named a shard that agreed"
+
+
+@pytest.mark.parametrize("fp", [None, {}, {"inconsistent": ["a", "b"]}],
+                         ids=["absent", "empty", "workers-disagreed"])
+def test_merge_refuses_a_shard_without_one_fingerprint(tmp_path, fp, capsys):
+    good = _shard_file(tmp_path, "g.json", {"x.py": 1})
+    bad = _write(tmp_path, "bad.json", {"fingerprint": fp, "seconds": {"x.py": 1}})
+    assert pps.main(["merge", "--expect", "2", str(good), str(bad)]) == 1
+    assert "bad.json" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("case", ["count", "shape", "seconds", "missing", "plain"])
 def test_merge_is_fail_closed(tmp_path, case, capsys):
-    good = _write(tmp_path, "g.json", {"x.py": 1})
+    good = _shard_file(tmp_path, "g.json", {"x.py": 1})
     files = {
         "count": [good],
-        "shape": [good, _write(tmp_path, "bad.json", {"x.py": -2})],
+        "shape": [good, _write(tmp_path, "bad.json", "[]")],
+        "seconds": [good, _shard_file(tmp_path, "bad.json", {"x.py": -2})],
         "missing": [good, tmp_path / "absent.json"],
+        # the pre-fingerprint format: no way to check the partition
+        "plain": [good, _write(tmp_path, "bad.json", {"x.py": 1})],
     }[case]
     assert pps.main(["merge", "--expect", "2", *map(str, files)]) == 1
     captured = capsys.readouterr()
