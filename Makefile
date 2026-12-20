@@ -83,11 +83,11 @@ include \
   make/local.mk
 
 # help 依檔案順序印：先 include 的各檔、最後才是本檔（help 自己的那行一直在最後）。
-# grep -h：多個檔時 grep 會在每行前加檔名，awk 就切錯欄。
+# grep -h：多個檔時 grep 會在每行前加檔名，awk 就切錯欄。target 名可含數字（bench-e2e、test-e2e…）。
 HELP_SOURCES = $(filter-out $(firstword $(MAKEFILE_LIST)),$(MAKEFILE_LIST)) $(firstword $(MAKEFILE_LIST))
 
 .PHONY: help
 help: ## 顯示說明
-	@grep -hE '^[a-zA-Z_-]+:.*?## .*$$' $(HELP_SOURCES) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## .*$$' $(HELP_SOURCES) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@# <name>-build 由 GO_BINARY_BUILD_RULE 產生，上面的 grep 看不到（#5021 PR-4）。
 	@$(foreach t,$(GO_BINARY_BUILD_TARGETS),printf "  \033[36m%-20s\033[0m %s\n" "$(t)" "從本 repo Go 原始碼建 $(t:-build=) 到 .build/$(t:-build=)（$(GO_BINARY_IMAGE_$(t)) 映像已內建）";)

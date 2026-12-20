@@ -99,6 +99,48 @@ def test_the_override_warning_is_what_make_prints(tmp_path: Path) -> None:
     assert _OVERRIDE.findall(proc.stderr) == ["t", "t"], proc.stderr
 
 
+#: Variables a caller sets from outside (environment or command line); every
+#: other variable a makefile reads must be defined by the time it is read.
+_SET_FROM_OUTSIDE = {"DA_GUARD_BINARY", "DA_CRDECODE_BINARY", "DA_READ_BINARY"}
+_UNDEFINED = re.compile(r"^(\S+?):(\d+): warning: undefined variable '([^']+)'$", re.MULTILINE)
+
+
+def _undefined_reads(stderr: str) -> list[tuple[str, str, str]]:
+    return [(f, ln, v) for f, ln, v in _UNDEFINED.findall(stderr) if v not in _SET_FROM_OUTSIDE]
+
+
+def test_no_variable_is_read_before_an_included_file_defines_it() -> None:
+    """The include order is part of the Makefile's meaning: `make/go-binaries.mk`
+    defines `DA_*_PREREQ` with `:=`, and rule lines in later files expand them
+    as they are read. Moved later in the list (or the list sorted), those rules
+    silently lose their `*-build` prerequisites and make still exits 0; this
+    warning is the only trace of it."""
+    proc = _make("--warn-undefined-variables", "-n", "help")
+    assert proc.returncode == 0, proc.stderr
+    early = _undefined_reads(proc.stderr)
+    assert not early, (
+        "variables read before any makefile defines them (an include moved ahead "
+        "of the file that defines them?): "
+        + ", ".join(f"{f}:{ln} {v}" for f, ln, v in early))
+
+
+def test_the_undefined_warning_is_what_make_prints(tmp_path: Path) -> None:
+    """A stale pattern would keep the order check green whatever make said."""
+    (tmp_path / "make").mkdir()
+    (tmp_path / "Makefile").write_text("include make/use.mk make/def.mk\n", encoding="utf-8")
+    (tmp_path / "make" / "use.mk").write_text("t: $(PREREQ)\n\t@:\n", encoding="utf-8")
+    (tmp_path / "make" / "def.mk").write_text("PREREQ := x\nx:\n\t@:\n", encoding="utf-8")
+    proc = subprocess.run(["make", "--warn-undefined-variables", "-n", "t"], cwd=tmp_path,
+                          env=lm._make_env(), capture_output=True, text=True,
+                          encoding="utf-8", timeout=60, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert _undefined_reads(proc.stderr) == [("make/use.mk", "1", "PREREQ")], proc.stderr
+
+
+#: A rule line that `make help` lists: `<target>: … ## <text>`.
+_DOCUMENTED = re.compile(r"^([A-Za-z0-9_.-]+):.*?## \S")
+
+
 def test_help_prints_every_documented_target_without_a_file_name() -> None:
     proc = _make("help")
     assert proc.returncode == 0, proc.stderr
@@ -113,3 +155,9 @@ def test_help_prints_every_documented_target_without_a_file_name() -> None:
     # `help` is the root file's only row and comes after the included files'.
     documented = [n for n in names if not n.endswith("-build")]
     assert documented[-1] == "help", documented[-3:]
+    # Every `## ` line of every file make reads has its row, once.
+    written = [m.group(1) for sl in lm.lines(REPO) if (m := _DOCUMENTED.match(sl.text))]
+    missing = sorted(set(written) - set(names))
+    assert not missing, f"documented with `## ` but not in `make help`: {missing}"
+    twice = sorted({n for n in names if names.count(n) > 1})
+    assert not twice, f"rows printed more than once by `make help`: {twice}"
