@@ -320,7 +320,7 @@ func TestCustomAlert_OverflowDeterministic(t *testing.T) {
 	}
 }
 
-// TestValidateTenantCustomAlerts covers the S5 shift-left preflight: per-recipe
+// TestValidateTenantCustomAlerts covers the tenant-api write preflight: per-recipe
 // spec validity (reused from resolveOneCustomAlert) + within-tenant uniqueness +
 // own-recipe cap. (ADR-024 §5.)
 func TestValidateTenantCustomAlerts(t *testing.T) {

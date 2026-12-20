@@ -12,7 +12,7 @@ package config
 //	user_threshold{component="custom", metric=<metric>, severity=<sev>,
 //	               recipe_id=<slug>, name=<name>, mode=<page|silent>} = <value>
 //
-// The compiled rule pack (S1+S2, CompileCustomAlertPack) joins exactly this
+// The compiled rule pack (CompileCustomAlertPack) joins exactly this
 // shape. recipe_id is the SHAPE slug, the one function both the served row and
 // the compiled rules take it from, pinned by
 // tests/dx/fixtures/recipe_id_vectors.json: a change to the slug algorithm
@@ -858,7 +858,7 @@ func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(f
 		mode = contract.Mode.Default
 	}
 	// reject unsupported mode (typo): only page|silent ride the data plane; an
-	// unknown value would surface a bogus mode label that S8 routing can't handle.
+	// unknown value would surface a mode label the Alertmanager routing does not match.
 	if !customAlertModeValid[mode] {
 		return nil, fmt.Errorf("mode %q must be one of %s", mode, oneOf(contract.Mode.Enum))
 	}

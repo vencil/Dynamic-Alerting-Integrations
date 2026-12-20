@@ -105,7 +105,7 @@ graph TB
                 TE2["Replica 2<br/>port 8080"]
             end
 
-            subgraph Rules["Projected Volume<br/>Rule Packs (×16)"]
+            subgraph Rules["Projected Volume<br/>Rule Packs"]
                 RP1["prometheus-rules-mariadb"]
                 RP2["prometheus-rules-postgresql"]
                 RP3["prometheus-rules-kubernetes"]

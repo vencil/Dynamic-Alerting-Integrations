@@ -158,13 +158,11 @@ func valueNode(v any) *yaml.Node {
 // both come from the recipe contract (config.RecipeQuotedTextFields, #3229).
 var stringTypedContractFields, stringTypedContractFieldNames = config.RecipeQuotedTextFields()
 
-// QuantileStringViolations rejects any recipe whose string-typed contract
+// StringTypedFieldViolations rejects any recipe whose string-typed contract
 // field (quantile, objective — see stringTypedContractFields) arrives as a
 // non-string JSON value (number/bool/null) — one violation per offending
-// field, carrying the same `_custom_alerts[N]` locator prefix the S5
-// validator uses so the portal modal can point at the offending card. (Name
-// kept from the original #1017 quantile-only check; it now covers every
-// string-typed contract field so the handler call site is unchanged.)
+// field, carrying the same `_custom_alerts[N]` locator prefix the write
+// preflight validator uses so the portal modal can point at the offending card.
 //
 // WHY reject instead of normalise (#1017): the field TEXT is what the
 // exporter and the compiler read. A JSON number has already lost its authored
@@ -175,7 +173,7 @@ var stringTypedContractFields, stringTypedContractFieldNames = config.RecipeQuot
 // one compiled. The schema is string-only
 // (tenant-config.schema.json), so the write plane fails loud here, symmetric
 // with the conf.d schema CI gate (check_confd_schema.py).
-func QuantileStringViolations(recipes []map[string]any) []string {
+func StringTypedFieldViolations(recipes []map[string]any) []string {
 	var viol []string
 	for i, r := range recipes {
 		for _, field := range stringTypedContractFieldNames { // sorted: deterministic order

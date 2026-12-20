@@ -127,13 +127,14 @@ func PutTenantCustomAlerts(d *Deps) *BodyRoute {
 		// optimistic concurrency is the safe default. Clients GET the tenant
 		// (which returns source_hash) first.
 		baseHash, _ := RequestBaseHash(r)
-		// #1017: quantile must arrive as a JSON STRING. A number has already
+		// #1017: a string-typed field (quantile, objective) must arrive as a
+		// JSON STRING. A number has already
 		// lost its authored text and would be merged into conf.d as a bare
 		// YAML scalar, which YAML dialects read differently (see
-		// customalerts.QuantileStringViolations). Fail loud
+		// customalerts.StringTypedFieldViolations). Fail loud
 		// before merging — symmetric with the conf.d schema CI gate, which
 		// would reject the committed file anyway (schema type: string).
-		if viol := customalerts.QuantileStringViolations(req.CustomAlerts); len(viol) > 0 {
+		if viol := customalerts.StringTypedFieldViolations(req.CustomAlerts); len(viol) > 0 {
 			violations := make([]Violation, 0, len(viol))
 			for _, v := range viol {
 				violations = append(violations, Violation{Field: "_custom_alerts", Reason: v})

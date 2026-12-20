@@ -237,7 +237,7 @@ lang: zh
 | `check_retire_drift.py` | RETIRE-ordering hard gate (#869 design item 7; matrix Gap #2). |
 | `check_retired_keys_not_taught.py` | a retired threshold key is not taught anywhere (#1200). |
 | `check_routing_profiles.py` | Lint routing profiles and domain policies (ADR-007). |
-| `check_rulepack_header_history.py` | Rule-pack header gate: no delivery history in pack, registry and recipe headers. |
+| `check_rulepack_header_history.py` | Rule-pack comment gate: no delivery history in pack, registry and recipe comments. |
 | `check_scrape_reachability.py` | Scrape-face reachability gate — every rule-consumed leaf metric must be admitted by at least one scrape job (TRK-340 / #1203, epic #1200 WS2b S6). |
 | `check_session_guard_liveness.py` | PreToolUse session-guard 可執行性 gate（#824 方案 B）。 |
 | `check_single_writer_invariant.py` | Single-writer invariant lint for the tenant-api write plane (ADR-023). |
