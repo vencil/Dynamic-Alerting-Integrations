@@ -488,6 +488,20 @@ def test_all_runs_every_pack_and_fails_by_name(stubbed, env, want_rc, failing) -
 
 
 @pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
+@pytest.mark.parametrize("python, message", [
+    ("false", "--list failed"),
+    ("true", "no registry pack has exporters"),
+], ids=["list-fails", "list-is-empty"])
+def test_all_with_no_pack_it_can_list_cannot_run(stubbed, python, message) -> None:
+    """`--all` whose `--list` fails or names nothing is exit 2 by name — never
+    an rc 0 from a loop that checked no pack (review, #5052 PR-4b)."""
+    proc, read = stubbed("--all", PYTHON=python)
+    assert proc.returncode == 2, (proc.returncode, proc.stdout[-2000:], proc.stderr[-2000:])
+    assert message in proc.stderr, proc.stderr
+    assert read("checker") == "" and "::group::" not in proc.stdout
+
+
+@pytest.mark.skipif(BASH is None, reason="bash is not on PATH")
 @pytest.mark.parametrize("env, message", [
     ({"FAIL": "info"}, "the docker daemon is not reachable"),
     ({"FAIL": "pull"}, "image pull failed"),
