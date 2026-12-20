@@ -958,9 +958,15 @@ def test_never_writes_the_workflow_job_has_no_issue_token():
     assert job["permissions"] == {"contents": "read", "actions": "read"}
     # And no job in the nightly holds an issue token any more: the absolute
     # watchdog that did was retired (ADR-032 §6 withdrawn), so a job that
-    # regains `issues: write` is a new decision, not a leftover.
+    # regains `issues: write` is a new decision, not a leftover. The one
+    # exception is report-failure (#5052 PR-3): it files the bench-record
+    # job's own red, waits on that job alone — never on this one — and runs
+    # nothing but the reporter action.
+    reporter = workflow["jobs"]["report-failure"]
+    assert reporter["needs"] == ["bench-record"]
+    assert not any("run" in s for s in reporter["steps"])
     assert all("issues" not in (j.get("permissions") or {})
-               for j in workflow["jobs"].values())
+               for name, j in workflow["jobs"].items() if name != "report-failure")
     steps = " ".join(str(s.get("run", "")) for s in job["steps"])
     assert "paired_trend_watch.py" in steps
     assert "analyze_bench_history.py" not in steps

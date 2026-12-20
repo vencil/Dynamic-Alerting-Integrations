@@ -8,8 +8,8 @@ name: Nightly Slow Tests
 # Which tests are slow is decided by the marker, not by a path list here or in
 # ci.yml: a module opts in with `pytestmark = pytest.mark.slow`.
 #
-# Advisory: schedule / dispatch only, never a PR check. GitHub notifies the
-# owner when a scheduled workflow fails.
+# Advisory: schedule / dispatch only, never a PR check. A scheduled failure
+# opens (or comments on) a tracking issue (report-failure).
 
 on:
   schedule:
@@ -59,3 +59,31 @@ jobs:
       - name: Run slow tests
         # Serial on purpose: pytest-benchmark turns itself off under xdist.
         run: python -m pytest tests/ -m slow --ignore=tests/federation-e2e --tb=short --timeout=600 -rs
+
+  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
+  # watched live. The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [slow-tests]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
+    # the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Nightly slow tests failed"
+          body: |
+            The pytest tests marked `slow` (deselected from PR CI's Python Tests) failed on main.
+            Reproduce with `python3 -m pytest -m slow <the failing module>`.

@@ -1840,6 +1840,12 @@ def test_the_cheap_verification_workflows_gate_on_nothing() -> None:
         assert set(pr) <= {"branches"} and "main" in pr.get("branches", ["main"]), \
             f"{name}: on.pull_request is narrowed: {pr!r}"
         for job_id, job in doc["jobs"].items():
+            # The scheduled-failure job (#5052 PR-3) verifies nothing: it
+            # uses the reporter action and runs nothing else.
+            steps = job.get("steps") or []
+            if any(s.get("uses") == "./.github/actions/report-scheduled-failure" for s in steps) \
+                    and not any("run" in s for s in steps):
+                continue
             assert "if" not in job, f"{name}: job {job_id} runs conditionally"
 
 

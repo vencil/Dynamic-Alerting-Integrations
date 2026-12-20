@@ -20,6 +20,7 @@ name: Python next-minor readiness probe
 #      the images build on — read from da-tools' Dockerfile, not written here.
 #   3. actions/python-versions lists a stable <next>.x (what setup-python installs).
 # Ready + scheduled run → one issue (an open one with the same title is reused).
+# A red scheduled run (the probe could not measure) → the report-failure job.
 #
 # ⛔ Fail-closed: "not ready" is ONLY pip saying no wheel set exists ("No
 # matching distribution found" / "ResolutionImpossible") or an absent tag or
@@ -35,7 +36,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: python-next-minor-probe
@@ -48,6 +48,10 @@ jobs:
     # p95 0.4 min, n=6 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
+    permissions:
+      contents: read
+      # the readiness issue (`Open issue when ready`): a finding, not a failure
+      issues: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -165,3 +169,31 @@ jobs:
                 `Auto-opened by [.github/workflows/python-next-minor-probe.yaml](https://github.com/${owner}/${repo}/blob/main/.github/workflows/python-next-minor-probe.yaml).`,
               ].join('\n'),
             });
+
+  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
+  # watched live. The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [probe]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
+    # the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Python next-minor readiness probe failed"
+          body: |
+            The weekly probe could not measure (fail-closed): a network or pip error, an unexpected Docker Hub answer, or an unparseable .python-version. "Not ready yet" is green, so this is the probe itself.
+            Read the run log and re-run with workflow_dispatch.

@@ -11,7 +11,7 @@ name: Required checks drift
 # this blocked merges. It runs daily and on every PR (no `paths:` — #3756,
 # owner ruling 2026-11-14: a cheap verification job does not keep a list of
 # what it reads); a scheduled failure opens (or comments on) one tracking
-# issue.
+# issue through the report-failure job.
 #
 # Reads `GET /repos/{owner}/{repo}/branches/main`, which needs only read
 # access — `/branches/main/protection` needs admin, which `github.token` never
@@ -45,9 +45,8 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
-      # Only the scheduled run writes, and only to open or comment on the
-      # tracking issue below.
-      issues: write
+    outputs:
+      report: ${{ steps.describe.outputs.report }}
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -121,35 +120,59 @@ jobs:
           esac
           exit "$step_rc"
 
-      - name: Open or update the tracking issue (scheduled runs only)
+      # The tracking issue's body (report-failure below). `failure()` is true
+      # for ANY failed step and the title is fixed, so the body says first
+      # which of the three this run was. Only `differ` is a finding about the
+      # file. The verdict is the compare step's; this step does not read the
+      # exit code a second time.
+      - name: Describe the failure for the tracking issue
+        id: describe
         if: failure() && github.event_name == 'schedule'
         env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           # Both empty when the compare step never got to report: a step
-          # before it failed, or it was skipped. The verdict is the compare
-          # step's; this step does not read the exit code a second time.
+          # before it failed, or it was skipped.
           COMPARE_VERDICT: ${{ steps.compare.outputs.verdict }}
           COMPARE_RC: ${{ steps.compare.outputs.rc }}
         run: |
           set -euo pipefail
-          title="[ci] required checks drift: .github/required-checks.yaml ≠ branch protection"
-          # `failure()` is true for ANY failed step, and the title is fixed (it
-          # is how the issue is found again) — so the body says first which of
-          # the three this run was. Only `differ` is a finding about the file.
           case "$COMPARE_VERDICT" in
             differ) what="The file and branch protection DIFFER." ;;
             nothing) what="NOTHING WAS COMPARED (rc=${COMPARE_RC}): branch protection could not be read or understood, or the script did not run. This run says nothing about the file." ;;
             *) what="NO RESULT (verdict='${COMPARE_VERDICT}'): the comparison did not report one — a step failed before it could. This run says nothing about the file." ;;
           esac
-          body="$(printf '%s\n\nRun: %s\n\n' "$what" "$RUN_URL"; cat "$RUNNER_TEMP/drift.txt" 2>/dev/null || true)"
-          # GitHub's search drops punctuation and matches loosely, so the hit
-          # list is narrowed to an EXACT title before reusing an issue.
-          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 \
-                       --search "required checks drift in:title" --json number,title \
-            | python3 -c 'import json,sys; t=sys.argv[1]; print(next((str(i["number"]) for i in json.load(sys.stdin) if i["title"] == t), ""))' "$title")
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "$body"
-          else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
-          fi
+          # A delimiter the drift text cannot contain.
+          delim="REPORT_$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "report<<${delim}"
+            printf '%s\n\n' "$what"
+            cat "$RUNNER_TEMP/drift.txt" 2>/dev/null || true
+            echo "${delim}"
+          } >> "$GITHUB_OUTPUT"
+
+  # A scheduled red opens, or comments on, one tracking issue; a dispatch or a
+  # PR is watched live. The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [drift]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
+    # the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "[ci] required checks drift: .github/required-checks.yaml ≠ branch protection"
+          # Empty when the drift job never reached its describe step (it timed
+          # out or was cancelled).
+          body: "${{ needs.drift.outputs.report || 'NO RESULT: the drift job reported nothing (it timed out or was cancelled before describing the failure). This run says nothing about the file.' }}"
