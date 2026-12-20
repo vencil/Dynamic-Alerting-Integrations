@@ -107,7 +107,11 @@ fi
 # whose URL or member points at another release passes the checksum.
 reported="$("$dest/$tool" "$version_arg" 2>&1)" || reported="(exit $?) $reported"
 want="${version#v}"
-if ! [[ "$reported" =~ (^|[^0-9.])v?${want//./\\.}([^0-9]|$) ]]; then
+# The pattern lives in a variable: an inline =~ regex with groups and an
+# expansion is parsed differently across bash versions; a variable is not.
+want_re=${want//./\\.}
+version_re='(^|[^0-9.])v?'"$want_re"'([^0-9]|$)'
+if ! [[ "$reported" =~ $version_re ]]; then
   rm -f "$dest/$tool" 2>/dev/null || sudo rm -f "$dest/$tool"
   echo "::error::install_tool: $dest/$tool $version_arg does not report $version: ${reported%%$'\n'*}" >&2
   exit 3

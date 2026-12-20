@@ -253,7 +253,7 @@ def test_no_dev_container_feature_option_restates_a_pin_version():
     versions = _versions()
     mirrored = {tool for tool, entries in _lib_toolchain.MIRRORS.items()
                 for mrel, *_ in entries if mrel == rel}
-    bad = [f"{feature}: {opt}={val} (toolchain/{versions[str(val)]}.env)"
+    bad = [f"{feature}: {opt}={val} (toolchain/{versions[str(val).removeprefix('v')]}.env)"
            for feature, opts in (doc.get("features") or {}).items()
            for opt, val in (opts or {}).items()
            if str(val).removeprefix("v") in versions
@@ -274,7 +274,7 @@ def test_every_trivy_action_runs_the_pinned_trivy():
     assert steps, "no trivy-action step found — the scan broke, not the repo"
     bad = [f"{rel}: {step.get('name')}: version={(step.get('with') or {}).get('version')!r}"
            for rel, step in steps
-           if not re.fullmatch(r"v\$\{\{ steps\.[a-z0-9-]+\.outputs\.version \}\}",
+           if not re.fullmatch(r"v\$\{\{\s*steps\.[a-z0-9_-]+\.outputs\.version\s*\}\}",
                                str((step.get("with") or {}).get("version", "")))]
     assert not bad, ("give trivy-action `version: v${{ steps.<id>.outputs.version }}` read "
                      "from toolchain/trivy.env:\n  " + "\n  ".join(bad))
