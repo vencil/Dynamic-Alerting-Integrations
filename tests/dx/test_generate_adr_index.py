@@ -1,4 +1,4 @@
-"""Tests for scripts/dx/generate_adr_index.py — ADR index drift gate.
+"""Tests for scripts/tools/dx/generate_adr_index.py — ADR index drift gate.
 
 Pinned contracts
 ----------------
@@ -46,8 +46,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-_DX_DIR = REPO_ROOT / "scripts" / "dx"
-sys.path.insert(0, str(_DX_DIR))
+_DX_DIR = REPO_ROOT / "scripts" / "tools" / "dx"
 
 import generate_adr_index as gai  # noqa: E402
 

@@ -48,7 +48,8 @@ sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 
 import yaml  # noqa: E402
 
-from _lib_python import detect_cli_lang, i18n_text, output_dir_type  # noqa: E402
+from _lib_i18n import detect_cli_lang, i18n_text  # noqa: E402
+from _lib_validation import output_dir_type  # noqa: E402
 from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import OutputWriteError, ensure_dir, write_operator_output  # noqa: E402

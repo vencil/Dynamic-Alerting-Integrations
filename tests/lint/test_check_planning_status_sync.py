@@ -33,8 +33,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 LINT_DIR = REPO_ROOT / "scripts" / "tools" / "lint"
-DX_DIR = REPO_ROOT / "scripts" / "dx"
-sys.path.insert(0, str(DX_DIR))
+DX_DIR = REPO_ROOT / "scripts" / "tools" / "dx"
 
 import check_planning_status_sync as cps  # noqa: E402
 from generate_planning_index import PlanningEntry  # noqa: E402

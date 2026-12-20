@@ -6,7 +6,7 @@ functions across the codebase, each pinned by INVARIANTS that must hold
 for any input — not by hand-picked example outputs.
 
 The existing `tests/shared/test_property.py` is `@slow`-marked and only
-exercises `_lib_python` helpers locally; it's skipped in CI. This file
+exercises `_lib_validation` helpers locally; it's skipped in CI. This file
 runs in CI (default fast tier) with `max_examples` clamped low so the
 runtime stays under a second.
 
@@ -1822,7 +1822,7 @@ class TestParseBuildShToolPathsProperties:
         f = tmp_path / "build.sh"
         f.write_text(
             'TOOL_FILES=(\n'
-            '  _lib_python.py\n'
+            '  _lib_io.py\n'
             '  ops/threshold_recommend.py\n'
             '  dx/tenant_verify.py\n'
             ')\n',
@@ -1830,7 +1830,7 @@ class TestParseBuildShToolPathsProperties:
         )
         result = lh.parse_build_sh_tool_paths(f)
         assert result == {
-            "_lib_python.py",
+            "_lib_io.py",
             "ops/threshold_recommend.py",
             "dx/tenant_verify.py",
         }

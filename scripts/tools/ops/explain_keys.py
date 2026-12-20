@@ -78,7 +78,8 @@ import _lib_input  # noqa: E402
 import _lib_parse_cache  # noqa: E402
 import _lib_parse_tree  # noqa: E402
 from _lib_parse_tree import ParseTreeError  # noqa: E402
-from _lib_python import detect_cli_lang, positive_seconds  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import positive_seconds  # noqa: E402
 
 SCHEMA = "da-tools.explain-keys/v3"  # v3 (#3832): no `undecidable`; v2 (#3835): judged over the whole day, no `served`
 DEFAULT_TIMEOUT = tv.DEFAULT_TIMEOUT

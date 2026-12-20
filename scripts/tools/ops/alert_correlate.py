@@ -25,12 +25,9 @@ from typing import List, Optional
 # Imports from shared library
 # ---------------------------------------------------------------------------
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from _lib_python import (  # noqa: E402
-    add_prometheus_arg,
-    detect_cli_lang,
-    parse_duration_seconds,
-    prometheus_url,
-)
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import parse_duration_seconds  # noqa: E402
 # #3133: alerts are read by the lib; a Prometheus that does not answer raises
 # QueryError (rc 2) — never "no alerts".
 from _lib_prometheus import QueryError, alertmanager_alerts, prometheus_alerts  # noqa: E402

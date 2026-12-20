@@ -68,11 +68,8 @@ from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_python import (  # noqa: E402
-    YamlFileError,
-    detect_cli_lang,
-    safe_label,
-)
+from _lib_io import YamlFileError, safe_label  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 # ADR-036 step 4 (#2906): every policy file is read by `da-guard parse-tree`
 # (yaml.v3), as the tenants the rules compare with are read by Go — a conf.d
 # file (`_defaults.yaml`'s `_policies`) from the tree's one document, as the

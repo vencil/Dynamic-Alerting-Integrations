@@ -7,7 +7,7 @@ Lint class & scope (lint-policy.md §3): drift-guard (map↔source)，作用域�
 為什麼是就地注入而不是 `docs/includes/` 片段：這兩份是**客戶會直接在 GitHub 上讀
 的整合指南**，而 `--8<--` snippet 指令在 GitHub 的 Markdown 渲染器下是純文字，
 讀者會在表格的位置看到一行 `--8<-- "docs/includes/..."`。故比照
-`scripts/dx/generate_adr_index.py` 的 sentinel 就地注入，讓表格在 GitHub 與
+`scripts/tools/dx/generate_adr_index.py` 的 sentinel 就地注入，讓表格在 GitHub 與
 MkDocs 兩邊都正常渲染。
 
 這張表在 #1246 之前是手抄的，且沒有任何 gate：實測 13 列中 9 列數字過期、

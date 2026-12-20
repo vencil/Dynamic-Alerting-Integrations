@@ -26,7 +26,7 @@ class TestCheckToolsRoot:
 
     def test_allowed_files_pass(self, tmp_path):
         tracked = _fake_tracked(
-            "scripts/tools/_lib_python.py",
+            "scripts/tools/_lib_io.py",
             "scripts/tools/validate_all.py",
         )
         assert cs.check_tools_root(tmp_path, tracked) == []
@@ -41,7 +41,7 @@ class TestCheckToolsRoot:
 
     def test_stray_file_detected(self, tmp_path):
         tracked = _fake_tracked(
-            "scripts/tools/_lib_python.py",
+            "scripts/tools/_lib_io.py",
             "scripts/tools/stray_script.py",
         )
         violations = cs.check_tools_root(tmp_path, tracked)
@@ -129,14 +129,79 @@ class TestCheckBannedDirs:
 
 
 # ---------------------------------------------------------------------------
+# check_ops_placement (#5021 rule a)
+# ---------------------------------------------------------------------------
+class TestCheckOpsPlacement:
+    """scripts/ops/ holds runners, never a shared Python library."""
+
+    def test_runners_pass(self, tmp_path):
+        tracked = _fake_tracked(
+            "scripts/ops/_da_binaries.sh",
+            "scripts/ops/check_image_refs_resolve.py",
+            "scripts/ops/exporter_capture/run.sh",
+        )
+        assert cs.check_ops_placement(tmp_path, tracked) == []
+
+    def test_shared_library_in_ops_detected(self, tmp_path):
+        tracked = _fake_tracked("scripts/ops/_lib_foo.py", "scripts/tools/_lib_io.py")
+        violations = cs.check_ops_placement(tmp_path, tracked)
+        assert len(violations) == 1
+        assert "scripts/ops/_lib_foo.py" in violations[0]
+
+
+# ---------------------------------------------------------------------------
+# check_lint_hooks_run_lints (#5021 rule b)
+# ---------------------------------------------------------------------------
+def _write_config(root: Path, text: str) -> None:
+    (root / cs.PRECOMMIT_CONFIG).write_text(text, encoding="utf-8")
+
+
+class TestCheckLintHooksRunLints:
+    """A pre-commit hook that runs a check_* runs it from scripts/tools/lint/."""
+
+    def test_lint_home_passes(self, tmp_path):
+        _write_config(tmp_path, (
+            "      - id: a\n"
+            "        entry: bash scripts/ops/with_da_binaries.sh python3 scripts/tools/lint/check_a.py\n"
+            "        files: ^(scripts/ops/check_b\\.sh|scripts/tools/dx/check_c\\.py)$\n"
+            "        # was scripts/ops/check_d.py before it moved\n"
+        ))
+        assert cs.check_lint_hooks_run_lints(tmp_path, []) == []
+
+    @pytest.mark.parametrize("entry", [
+        "python3 scripts/ops/check_x.py",
+        "bash scripts/ops/check_x.sh --ci",
+        "python3 -X utf8 ./scripts/tools/dx/check_x.py",
+        "bash $PWD/scripts/ops/check_x.sh",
+        "bash scripts/ops/check-x.sh",
+        "bash scripts/tools/lint/../../ops/check_x.sh",
+    ])
+    def test_check_outside_lint_detected(self, tmp_path, entry):
+        _write_config(tmp_path, f"      - id: x\n        entry: {entry}\n")
+        violations = cs.check_lint_hooks_run_lints(tmp_path, [])
+        assert len(violations) == 1
+        assert "check" in violations[0] and ":2 " in violations[0]
+
+    def test_unreadable_config_fails_closed(self, tmp_path):
+        violations = cs.check_lint_hooks_run_lints(tmp_path, [])
+        assert len(violations) == 1
+        assert "UNREADABLE" in violations[0]
+
+    def test_this_repo_is_clean(self):
+        root = Path(__file__).resolve().parents[2]
+        assert cs.check_lint_hooks_run_lints(root, []) == []
+
+
+# ---------------------------------------------------------------------------
 # main() integration
 # ---------------------------------------------------------------------------
 class TestMain:
     """Integration tests for main() entry point."""
 
     def test_clean_repo_returns_zero(self, tmp_path):
+        _write_config(tmp_path, "repos: []\n")
         with patch.object(cs, '_git_tracked', return_value=[
-            "scripts/tools/_lib_python.py",
+            "scripts/tools/_lib_io.py",
             "tests/test_ok.py",
         ]):
             with patch('check_structure.Path') as mock_path_cls:

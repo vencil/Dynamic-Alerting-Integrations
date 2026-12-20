@@ -44,7 +44,7 @@ from _platform_fs import require_posix_modes, symlink_or_skip  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
-for _d in (REPO_ROOT / "scripts" / "dx", REPO_ROOT / "scripts" / "ops"):
+for _d in (REPO_ROOT / "scripts" / "tools" / "dx", REPO_ROOT / "scripts" / "ops"):
     if str(_d) not in sys.path:
         sys.path.insert(0, str(_d))
 
@@ -277,10 +277,10 @@ CALLERS: dict[str, Caller] = {
         "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",
         None, _setup_byo),
     "adr_index": Caller(
-        "generate_adr_index", "scripts/dx/generate_adr_index.py:446", "--target",
+        "generate_adr_index", "scripts/tools/dx/generate_adr_index.py:446", "--target",
         _setup_adr_index),
     "planning_index": Caller(
-        "generate_planning_index", "scripts/dx/generate_planning_index.py:525", "--target",
+        "generate_planning_index", "scripts/tools/dx/generate_planning_index.py:525", "--target",
         _setup_planning_index),
     # #3981, fourth batch: both write through sync_schema.write_targets.
     "reserved_key_lists": Caller(

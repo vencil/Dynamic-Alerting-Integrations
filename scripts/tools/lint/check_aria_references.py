@@ -25,7 +25,7 @@ same JSX file. It handles three id shapes:
 
 Usage
 -----
-    python scripts/tools/dx/check_aria_references.py \\
+    python scripts/tools/lint/check_aria_references.py \\
         docs/interactive/tools/cicd-setup-wizard.jsx \\
         docs/interactive/tools/rbac-setup-wizard.jsx \\
         docs/interactive/tools/threshold-heatmap.jsx

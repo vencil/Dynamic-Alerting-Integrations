@@ -59,14 +59,10 @@ from typing import Any, Iterator, Optional
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
-from _lib_python import (  # noqa: E402
-    VALID_RESERVED_KEYS,
-    VALID_RESERVED_PREFIXES,
-    add_prometheus_arg, prometheus_url,
-    detect_cli_lang,
-    exit_on_yaml_file_error,
-    parse_duration_seconds,
-)
+from _lib_constants import VALID_RESERVED_KEYS, VALID_RESERVED_PREFIXES  # noqa: E402
+from _lib_io import add_prometheus_arg, prometheus_url, exit_on_yaml_file_error  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import parse_duration_seconds  # noqa: E402
 # #3133: a query not answered raises QueryError — never an empty result; a
 # sample is read once, by the lib (#3213).
 from _lib_prometheus import (  # noqa: E402

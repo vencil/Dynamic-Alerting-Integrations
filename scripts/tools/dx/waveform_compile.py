@@ -44,7 +44,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 import _waveform_lib as wf  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_python import ensure_dir_or_die  # noqa: E402
+from _lib_io import ensure_dir_or_die  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③c)
 from _lib_validation import output_dir_type  # noqa: E402  (#3107 ③c)
 

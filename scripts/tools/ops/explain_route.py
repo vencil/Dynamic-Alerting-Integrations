@@ -91,7 +91,7 @@ from _grar_merge import (  # noqa: E402
     resolve_routing_defaults,
     visible_routing_profiles,
 )
-from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)

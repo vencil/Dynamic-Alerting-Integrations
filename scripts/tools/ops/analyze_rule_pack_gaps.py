@@ -49,7 +49,7 @@ import _registry_lib  # noqa: E402  (#4270: a metric's pack, from the registry's
 import _rule_packs_generated  # noqa: E402  (#4519: a key's unit and default, from the registry)
 import _lib_parse_cache  # noqa: E402  (#2906: the single file through parse-tree)
 from _lib_parse_tree import FileUnreadable, Timestamp  # noqa: E402
-from _lib_python import exit_on_yaml_file_error  # noqa: E402
+from _lib_io import exit_on_yaml_file_error  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③b)
 from _lib_tenant_values import (  # noqa: E402  (#2115)

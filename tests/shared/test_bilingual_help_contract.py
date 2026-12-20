@@ -148,7 +148,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "analyze_probe.py": _R_DX,
     "axe_lite_static.py": _R_DX,
     "bump_playbook_versions.py": _R_DX,
-    "check_aria_references.py": _R_DX,
+    "check_aria_references.py": _R_LINT,
     "compile_custom_alerts.py": _R_DX,
     "coverage_delta.py": _R_DX,
     "converge_status.py": _R_DX,
@@ -160,6 +160,8 @@ ENGLISH_ONLY: dict[str, str] = {
     "gen_agent_adapters.py": _R_DX,
     "gen_recipe_contract.py": _R_DX,
     "gen_tenant_id_json.py": _R_DX,
+    "generate_adr_index.py": _R_DX,
+    "generate_planning_index.py": _R_DX,
     "gen_am_duration_json.py": _R_DX,
     "gen_test_infra_table.py": _R_DX,
     "generate_alert_reference.py": _R_DX,
@@ -579,8 +581,14 @@ def test_allowlists_shrink_only_count_pin():
     # check that the built docs site loads no third-party file unpinned. Same
     # class as the `_R_LINT` siblings: run by mkdocs_strict_check.sh (docs-ci,
     # pre-push), never by a customer; its output is page: URL: reason.
-    assert len(ENGLISH_ONLY) <= 154, (
-        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=154). Adding an "
+    # pin 156: bumped from 154 for generate_adr_index.py and
+    # generate_planning_index.py — not new tools: #5021 moved them from
+    # scripts/dx/ (outside this gate's population) into scripts/tools/dx/.
+    # Same class as gen_adr_checks.py: dx regen CLIs run by `make adr-index`
+    # / `make planning-index` and their pre-commit drift hooks, never by a
+    # customer; their output is the drift diff or the paths they rewrote.
+    assert len(ENGLISH_ONLY) <= 156, (
+        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=156). Adding an "
         "English-only tool is allowed but must be an explicit, reviewed "
         "decision — bump this pin in the same commit and justify it."
     )

@@ -60,7 +60,7 @@ updated_at: 2026-11-22
 | 層 | 做什麼 | 實作 |
 |:--|:--|:--|
 | 第一層：frontmatter 契約 | 每個追蹤項目在自己所在的位置帶固定欄位，這段 frontmatter 是唯一來源 | 本文定義欄位與列舉值 |
-| 第二層：自動發現的索引產生器 | 掃描全 repo，把合格條目彙整成 `planning-index.md` | `scripts/dx/generate_planning_index.py` |
+| 第二層：自動發現的索引產生器 | 掃描全 repo，把合格條目彙整成 `planning-index.md` | `scripts/tools/dx/generate_planning_index.py` |
 | 第三層：CI 狀態同步檢查 | PR 的 commit 宣告解決某項目時，驗證該項目已標為完成、`pr_ref` 指向這支 PR | `scripts/tools/lint/check_planning_status_sync.py` |
 
 來源永遠是各檔案裡的 frontmatter，索引只是衍生出來、隨時可以重新產生的檢視。要改某個項目的狀態就改它的來源，不改索引。
@@ -144,7 +144,7 @@ frontmatter 可以寫在四種位置，產生器都會找到：
 
 ### 第二層：自動發現的索引產生器
 
-`scripts/dx/generate_planning_index.py` 掃描上一節列的四種位置，收錄 `id` 非空、`tracking_kind` 與 `status` 都在列舉內的條目，寫進 `docs/internal/planning-index.md` 的 `<!-- PLANNING_INDEX_START -->` 與 `<!-- PLANNING_INDEX_END -->` 之間。
+`scripts/tools/dx/generate_planning_index.py` 掃描上一節列的四種位置，收錄 `id` 非空、`tracking_kind` 與 `status` 都在列舉內的條目，寫進 `docs/internal/planning-index.md` 的 `<!-- PLANNING_INDEX_START -->` 與 `<!-- PLANNING_INDEX_END -->` 之間。
 
 - 依 `status` 分組，順序是 `in-progress`、`accepted`、`proposed`、`done`、`abandoned`、`superseded`；組內依 `tracking_kind`、再依 `id` 排序。三種前綴的條目混在同一組裡，不分開顯示。
 - 每列連到來源檔；來源不是 `.md` 時（程式碼、`flaky-tests.yaml`）連結附行號。
@@ -185,7 +185,7 @@ status: wip
 # 狀態不在列舉內的規格
 ```
 
-執行 `python3 scripts/dx/generate_planning_index.py --write` 後，索引的哨點之間會是：
+執行 `python3 scripts/tools/dx/generate_planning_index.py --write` 後，索引的哨點之間會是：
 
 ```markdown
 ### done (1)
@@ -321,4 +321,4 @@ Default behaviour is **soft-warn** (exit 0). Run with `--strict` to exit 1 (for 
 - [`planning-id-mapping.md`](../internal/planning-id-mapping.md)：舊編號 → TRK 對照表與編號分區。
 - [`lint-policy.md`](../internal/lint-policy.md)：lint 的分類與治理；與本 ADR 同時推出。
 - [`dev-rules.md`](../internal/dev-rules.md) §4 Doc-as-Code：同樣主張用自動驗證取代人工記憶。
-- 實作位置：`scripts/dx/generate_planning_index.py`、`scripts/tools/lint/check_planning_status_sync.py`、`scripts/tools/lint/check_trk_index_coverage.py`、`.github/workflows/planning-status-sync.yaml`、`.github/workflows/trk-index-coverage.yaml`、`.pre-commit-config.yaml` 的 `planning-index-check`。
+- 實作位置：`scripts/tools/dx/generate_planning_index.py`、`scripts/tools/lint/check_planning_status_sync.py`、`scripts/tools/lint/check_trk_index_coverage.py`、`.github/workflows/planning-status-sync.yaml`、`.github/workflows/trk-index-coverage.yaml`、`.pre-commit-config.yaml` 的 `planning-index-check`。
