@@ -90,7 +90,7 @@ CodeRabbit 的摘要留言除了 walkthrough，還有 **Security Architecture Re
 
 ⇒ CodeRabbit 審完後：
 
-- 先核對摘要標的 `up to <sha>` 是不是目前的 head；不是就是在讀舊狀態（[`review-bots.md` §1](../../../../docs/internal/review-bots.md#1-coderabbit)）。
+- 先核對摘要標的 `up to <sha>` 是不是目前的 head；不是就是在讀舊狀態（[`review-bots.md` §1](../../../../docs/internal/agents/review-bots.md#1-coderabbit)）。
 - 逐項標 `take`／`reframe`／`reject`，或「屬既有問題，歸 #N」——與 inline finding 同一套分流，同樣要驗過才下結論。
 - 沒有 thread 可 resolve，所以處置以**一則 PR 留言**寫下來；`_proposed_` 的 hardening 若已有機制或票涵蓋，指名它，不要默默略過。
 

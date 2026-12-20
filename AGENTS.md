@@ -1,12 +1,12 @@
 # AGENTS.md — 跨 AI agent 的專案指引（共通背景正本）
 
-> 本檔是 [AGENTS.md 開放標準](https://agents.md/)（Linux Foundation AAIF）的實作。各家 agent 是否預設讀它不一樣（例如 Gemini CLI 預設只讀 `GEMINI.md`，本 repo 由 [`.gemini/settings.json`](.gemini/settings.json) 的 `context.fileName` 讓它讀本檔），逐家依官方文件的讀檔規則與設定見 [`review-bots.md` §8](docs/internal/review-bots.md#8-各家-agent-讀哪個指示檔)。
+> 本檔是 [AGENTS.md 開放標準](https://agents.md/)（Linux Foundation AAIF）的實作。各家 agent 是否預設讀它不一樣（例如 Gemini CLI 預設只讀 `GEMINI.md`，本 repo 由 [`.gemini/settings.json`](.gemini/settings.json) 的 `context.fileName` 讓它讀本檔），逐家依官方文件的讀檔規則與設定見 [`review-bots.md` §8](docs/internal/agents/review-bots.md#8-各家-agent-讀哪個指示檔)。
 >
 > **本檔是所有 agent 共通背景的正本**：不可協商項、路由表、常用指令、品質閘門、專案概覽、開發環境都只寫在這裡。Claude Code 在 repo 有 `CLAUDE.md` 時**不會**自動讀本檔、沒有時才讀，所以 [`CLAUDE.md`](CLAUDE.md) 以一行 `@AGENTS.md` 匯入本檔，自己只留 Claude Code 專屬的接線（session 起手的 hook 檢查、skill 載入與仲裁）。
 >
 > 被連結的檔案內容（架構、版本歷程、四層防線、工具清單）**刻意不複製**——複製出來的第二份必然先腐爛，而讀者無從得知讀到的是哪一份。同理，本檔**不寫版號，也不寫計數**。
 >
-> ⛔ **AI 檔與產品檔單向依賴**（[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）：本檔、`CLAUDE.md`、`.agents/` 可以指向產品檔；產品文件與工具**不引用、也不把它們當資料讀**。發版、加 hook、加 rule pack 都不該動到 AI 檔。版號正本是 `mkdocs.yml` 的 `extra.platform_version`，各種計數由 `make version-check` 對帳、`make sync-counts` 寫回，都落在產品檔。
+> ⛔ **AI 檔與產品檔單向依賴**（[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）：本檔、`CLAUDE.md`、`.agents/` 可以指向產品檔；產品文件與工具**不引用、也不把它們當資料讀**。發版、加 hook、加 rule pack 都不該動到 AI 檔。只寫給 agent 讀的文件放 [`docs/internal/agents/`](docs/internal/agents/)；產品文件不連進去（`ai-file-refs-check` 擋），孤兒文件 lint 也不把 AI 檔當連結來源。版號正本是 `mkdocs.yml` 的 `extra.platform_version`，各種計數由 `make version-check` 對帳、`make sync-counts` 寫回，都落在產品檔。
 
 ## ⛔ 不可協商
 
@@ -24,7 +24,7 @@
 
 完整規範（受眾是 contributor／人）見 [`dev-rules.md`](docs/internal/dev-rules.md)。
 
-⚠️ **跨 repo 的 AI 行為約束是另一份**：[`agent-rulebook.md`](docs/internal/agent-rulebook.md)（含路由表與仲裁）；正要寫下宣稱時的路由在 [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) skill。⛔ 兩份刻意分開——不要把認識論紀律寫進 `dev-rules.md`。
+⚠️ **跨 repo 的 AI 行為約束是另一份**：[`agent-rulebook.md`](docs/internal/agents/agent-rulebook.md)（含路由表與仲裁）；正要寫下宣稱時的路由在 [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) skill。⛔ 兩份刻意分開——不要把認識論紀律寫進 `dev-rules.md`。
 
 ## 討論與提案
 
@@ -40,7 +40,7 @@
 |---|---|
 | session 起手 / FUSE 卡死 / docker exec 無輸出 / port-forward 殘留 | `vibe-workflow` skill |
 | commit / push / refactor 前 | 上方不可協商項＋[`dev-rules.md`](docs/internal/dev-rules.md)；mkdocs strict 由 pre-push 守衛擋，提早看用 `make lint-docs-mkdocs` |
-| 正要寫「通過／修好」、「沒有 X 涵蓋」、任何數字、宣稱買到偵測力、判 CI 綠燈、修 finding 前 | `verifying-claims` skill → [`agent-rulebook.md`](docs/internal/agent-rulebook.md) |
+| 正要寫「通過／修好」、「沒有 X 涵蓋」、任何數字、宣稱買到偵測力、判 CI 綠燈、修 finding 前 | `verifying-claims` skill → [`agent-rulebook.md`](docs/internal/agents/agent-rulebook.md) |
 | K8s / docker / release / conf.d / benchmark / E2E 要看哪份 playbook | `vibe-playbook-nav` skill |
 | multi-file PR、子 agent 跑完後、spawn 長時 reviewer 前 | `vibe-subagent-review` skill |
 | release 收尾 / 打 tag | `vibe-release` skill → [`github-release-playbook.md`](docs/internal/github-release-playbook.md)（發布線清單以 `release.yaml` 的 `on.push.tags` 為準） |
@@ -59,7 +59,7 @@
 | 升級／對齊工具版本（Node、Python、trivy、helm、kubectl、kind、action…），本地與 CI 要同版 | [`toolchain-versions.md`](docs/internal/toolchain-versions.md)（SSOT 與消費端對照；守衛 `tests/shared/test_toolchain_pin_parity.py`） |
 | 哪些事機械強制、哪些要 AI 自覺、哪裡漏接 | [`hook-vs-skill-coverage.md`](docs/internal/hook-vs-skill-coverage.md) |
 | 版本歷程、in-flight 工作 | 已發布：[`CHANGELOG.md`](CHANGELOG.md)；還沒發布：[`changelog.d/`](changelog.d/README.md) 片段 |
-| Agent 開的 PR：review bot 的實測行為（CodeRabbit、Gemini、review thread、branch protection） | [`review-bots.md`](docs/internal/review-bots.md) |
+| Agent 開的 PR：review bot 的實測行為（CodeRabbit、Gemini、review thread、branch protection） | [`review-bots.md`](docs/internal/agents/review-bots.md) |
 
 ⚠️ **測試注入 seam 的適用範圍是 `components/threshold-exporter/app/*_test.go`，不是全 repo 鐵則**。該範圍內鐵則是「metrics / logger / watch 這三者一律走 seam」，不等於全面禁止 global swap。**由 `t.Parallel()` 測試寫入的 process-global 必須用冪等 reset**，不能 save-then-restore（那是「最後一個 cleanup 贏」，會還原掉別的測試的寫入）；且 reset 只解決清理、**不提供隔離**——平行測試各自需要不同值時，全域本身就是錯的機制。完整對照表與決策樹見 test-map.md。
 
@@ -112,7 +112,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ## Agent 開的 PR
 
-review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。一支 PR 預設不超過 100 個檔：CodeRabbit 每次審查有檔數上限，依據見該檔 §1；更大的改動拆成多支。
+review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/agents/review-bots.md)。一支 PR 預設不超過 100 個檔：CodeRabbit 每次審查有檔數上限，依據見該檔 §1；更大的改動拆成多支。
 
 ## 工作流 skills 與 subagent 角色
 
