@@ -68,12 +68,14 @@ def test_a_file_without_a_final_newline_does_not_glue_onto_the_next(tmp_path: Pa
 
 
 @needs_make
-def test_the_repo_text_is_the_makefile_while_it_is_one_file() -> None:
-    """Equivalence for every migrated reader: with no `include`, the text is
-    byte for byte what reading the root Makefile gave."""
-    if len(lm.sources(REPO)) != 1:
-        pytest.skip("the Makefile includes other files: the text is theirs too")
-    assert lm.text(REPO) == (REPO / "Makefile").read_text(encoding="utf-8")
+def test_the_repo_text_is_every_file_make_reads() -> None:
+    """Equivalence for every migrated reader: the text is the root Makefile and
+    each make/*.mk it includes (#5021 PR-6b), byte for byte, in make's order."""
+    sources = lm.sources(REPO)
+    assert len(sources) > 1 and sources[0] == REPO / lm.MAKEFILE, sources
+    parts = [p.read_text(encoding="utf-8") for p in sources]
+    assert all(t.endswith("\n") for t in parts)
+    assert lm.text(REPO) == "".join(parts)
 
 
 @needs_make
