@@ -11,6 +11,7 @@ import React, { useState, useMemo, useCallback, useEffect } from 'react';
 // the producer never ran.
 import {
   getAllMetricKeys, getDeclaredKeys, getValueCounterexample, counterexampleComment,
+  DEFAULT_ON_PACKS,
 } from './_common/data/rule-packs.js';
 import { parseTenantYaml } from './_common/validation/yaml-parser.js';
 import { generateSampleYaml, validateConfig } from './_common/sim/alert-engine.js';
@@ -54,7 +55,8 @@ function insertMetricIntoYaml(prev, m) {
 }
 
 function YamlValidatorTab() {
-  const [selectedPacks, setSelectedPacks] = useState(['mariadb', 'kubernetes']);
+  // The catalog's default_on packs (#4989: was typed here as ['mariadb', 'kubernetes']).
+  const [selectedPacks, setSelectedPacks] = useState(() => [...DEFAULT_ON_PACKS]);
   const [yaml, setYaml] = useState('');
   const [result, setResult] = useState(null);
 

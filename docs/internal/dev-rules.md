@@ -218,9 +218,9 @@ repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔�
 **新增 / 修改 Rule Pack：**
 ```
 1. 改 rule-packs/ 的 pack（告警附 *_zh 雙語 annotation）與 threshold-registry.yaml
-   新增 pack 時在 rule-packs/pack-catalog.yaml 加一筆（顯示名、分類、exporter 簡稱、required／
-   default_on、建議搭配；platform-data、文件表格、ALERT-REFERENCE 標題、da-tools init 都只讀它），
-   漏寫或多寫由 check_threshold_registry.py --ci 擋
+   新增 pack 時在 rule-packs/pack-catalog.yaml 加一筆（欄位說明在該檔檔頭；platform-data、portal、
+   文件表格、ALERT-REFERENCE、da-tools init、blind-spot 的 job 對照都只讀它），漏寫或多寫由
+   check_threshold_registry.py --ci 擋
 2. make rulepack-regen  # 所有從 pack／registry／目錄生成的面一次重生，生成物不要手改
 3. pre-commit run --all-files  # 還要手改的地方由各自的 gate 點名，照紅燈補
 ```

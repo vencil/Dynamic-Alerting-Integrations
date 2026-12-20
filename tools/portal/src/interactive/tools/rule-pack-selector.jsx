@@ -7,14 +7,9 @@ lang: en
 import React, { useState, useCallback } from 'react';
 import { Copy, ChevronDown } from 'lucide-react';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
-import { RULE_PACK_DATA, PACK_ORDER } from './_common/data/rule-packs.js';
+import { RULE_PACK_DATA, PACK_ORDER, CATEGORY_LABELS, REQUIRED_PACKS } from './_common/data/rule-packs.js';
 
 const t = window.__t || ((zh, en) => en);
-
-// --- Shared platform data (from platform-data.json via jsx-loader) ---
-// Still used for the `categories` slice, which is not part of the per-pack
-// catalog. Pack data itself now comes from the canonical accessor below.
-const __PD = window.__PLATFORM_DATA || {};
 
 // Rule Pack catalog from the canonical accessor (canonicalize PR-3). Online
 // this resolves to window.__PLATFORM_DATA.rulePacks; offline to the baked-in
@@ -40,17 +35,12 @@ const RULE_PACKS = (() => {
   return packs;
 })();
 
-const CATEGORIES = (() => {
-  if (__PD.categories) {
-    const cats = {};
-    const lang = window.__DA_LANG || 'en';
-    for (const [key, v] of Object.entries(__PD.categories)) {
-      cats[key] = v[lang] || v.en;
-    }
-    return cats;
-  }
-  return { database: 'Databases', messaging: 'Messaging', runtime: 'Runtime Environments', webserver: 'Web Servers', infrastructure: 'Infrastructure' };
-})();
+// Category headings from the canonical accessor (the pack catalog's
+// `categories`, online or from the generated fallback) — no offline table of
+// its own any more (#4989).
+const CATEGORIES = Object.fromEntries(
+  Object.entries(CATEGORY_LABELS).map(([key, label]) => [key, label()]),
+);
 
 // Dependency hints, also from the canonical accessor. The old offline fallback
 // carried only 4 of the 12 packs that declare dependencies (and English-only
@@ -102,7 +92,9 @@ export default function RulePackSelector() {
 
   // Calculate statistics
   const selectedPacks = Array.from(selected).map(key => RULE_PACKS[key]);
-  const alwaysIncludedPacks = ['operational', 'platform'].map(key => RULE_PACKS[key]);
+  // The catalog's `required` packs (#4989: this was a hand-written
+  // ['operational', 'platform'] and left out liveness, also required).
+  const alwaysIncludedPacks = REQUIRED_PACKS.map(key => RULE_PACKS[key]);
   const allActivePacks = [...selectedPacks, ...alwaysIncludedPacks];
 
   const totalRecordingRules = allActivePacks.reduce((sum, pack) => sum + pack.recordingRules, 0);
@@ -112,7 +104,7 @@ export default function RulePackSelector() {
   // Generate YAML snippets
   const generateProjectedVolume = () => {
     const configMapNames = Array.from(selected).map(key => RULE_PACKS[key].configMap)
-      .concat(['prometheus-rules-operational', 'prometheus-rules-platform'])
+      .concat(alwaysIncludedPacks.map(pack => pack.configMap))
       .sort();
 
     return `  - name: prometheus-rule-volumes
@@ -127,7 +119,7 @@ ${configMapNames.map(cm => `        - configMap:
 
   const generatePrometheusRuleFiles = () => {
     const configMapNames = Array.from(selected).map(key => RULE_PACKS[key].configMap)
-      .concat(['prometheus-rules-operational', 'prometheus-rules-platform'])
+      .concat(alwaysIncludedPacks.map(pack => pack.configMap))
       .sort();
 
     return configMapNames.map(cm => `      - /etc/prometheus/rules/${cm}.yaml`)
@@ -188,7 +180,7 @@ ${generateHelmValues()}`;
               {/* Always Included Banner */}
               <div className="mb-8 p-4 bg-blue-50 border border-blue-200 rounded-lg">
                 <p className="text-sm font-semibold text-blue-900">{t('始終包含', 'Always Included')}</p>
-                <p className="text-sm text-blue-700">{t('Operational 和 Platform Rule Pack 始終包含（基礎設施必需）', 'Operational and Platform rule packs are always included (infrastructure essentials)')}</p>
+                <p className="text-sm text-blue-700">{t(`${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join('、')} Rule Pack 始終包含（基礎設施必需）`, `${REQUIRED_PACKS.map(key => RULE_PACK_DATA[key].label).join(', ')} rule packs are always included (infrastructure essentials)`)}</p>
               </div>
 
               {/* Dependency Hints */}

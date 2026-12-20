@@ -79,9 +79,10 @@ FALLBACK_PATH = (
 # other, so adding a field here without teaching that gate is a red, not a
 # silent one-sided widening.
 #
-# ⚠️ `display` / `exporterFull` / `defaultOn` are deliberately absent: no
-# in-browser tool reads them, and carrying them would make the offline bundle
-# larger for nothing.
+# ⚠️ `display` / `exporterFull` are deliberately absent: no in-browser tool
+# reads them, and carrying them would make the offline bundle larger for
+# nothing. `defaultOn` is carried (#4989): the portal's default pack selection
+# reads it instead of a hand-typed list.
 _FALLBACK_FIELDS: tuple[tuple[str, object], ...] = (
     ("label", None),
     ("category", None),
@@ -90,6 +91,7 @@ _FALLBACK_FIELDS: tuple[tuple[str, object], ...] = (
     ("recordingRules", None),
     ("alertRules", None),
     ("required", False),
+    ("defaultOn", False),
     ("defaults", {}),
     ("metrics", []),
     ("dependencies", None),
@@ -139,6 +141,9 @@ def build_fallback(data: dict) -> dict:
         # hand-typed mirror inside rule-packs.js; generated here, so the
         # membership change of #4195 could not leave it stale).
         "declaredKeys": data.get("declaredKeys") or {},
+        # Offline arm of rule-packs.js CATEGORY_LABELS (#4989: it was a
+        # hand-typed table there and had drifted from the catalog's labels).
+        "categories": data["categories"],
         "rulePacks": {
             pack_id: {
                 field: (packs[pack_id].get(field)

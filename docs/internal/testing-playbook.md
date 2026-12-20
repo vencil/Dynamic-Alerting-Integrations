@@ -316,7 +316,7 @@ Job name 到 DB type 的推斷不能用 substring matching：
 
 # ✅ Segment matching — 以 -_./空格 切割後做完整匹配
 segments = set(re.split(r'[-_.\s/]+', job_lower))
-for keyword, kind in JOB_DB_MAP.items():
+for keyword, kind in JOB_KIND_MAP.items():
     if keyword in segments:
         return kind
 ```
