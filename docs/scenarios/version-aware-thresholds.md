@@ -117,7 +117,7 @@ kubectl -n monitoring port-forward svc/kube-state-metrics 8080:8080 &
 curl -s localhost:8080/metrics | grep -E 'kube_pod_labels\{.*label_app_kubernetes_io_version'
 ```
 
-repo 內 `k8s/03-monitoring/deployment-kube-state-metrics.yaml` 已內建此 arg，並有 static lint `check_ksm_version_allowlist.py` 在 CI 攔截誤配。可重現的真叢集驗證腳本見 repo 的 `test/rulepack-e2e/run.sh`。
+repo 內 `k8s/03-monitoring/deployment-kube-state-metrics.yaml` 已內建此 arg，並有 static lint `check_ksm_version_allowlist.py` 在 CI 攔截誤配。可重現的真叢集驗證腳本見 repo 的 `tests/manual/rulepack-e2e/run.sh`。
 
 ### 已知邊界
 

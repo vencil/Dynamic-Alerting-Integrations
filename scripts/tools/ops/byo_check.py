@@ -722,7 +722,7 @@ def check_prometheus(args):
     # (disk recipes enabled but the volume-stats scrape job / CSI driver is
     # missing) BEFORE the sentinel fires for every declaring tenant. We verify the
     # ACTUAL flow — a static scrape-config lint can't prove CSI NodeGetVolumeStats /
-    # nodes-proxy RBAC / the namespace keep actually match (see test/disk-stats-spike).
+    # nodes-proxy RBAC / the namespace keep actually match (see tests/manual/disk-stats-spike).
     # Scope MUST mirror the CustomRecipeDiskInert sentinel EXACTLY, or byo_check and the
     # runtime alert split-brain (Gemini adversarial finding). Two parts: (a) the SAME
     # metric set the sentinel's declared-leg matches — available_bytes OR used_bytes, as

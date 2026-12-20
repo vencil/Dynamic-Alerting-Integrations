@@ -1792,7 +1792,7 @@ repos:
         # a bare metric="cpu" pattern would false-positive on it.
 
       - id: ksm-version-allowlist
-        name: "ADR-024: kube-state-metrics must allowlist app.kubernetes.io/version (test/rulepack-e2e)"
+        name: "ADR-024: kube-state-metrics must allowlist app.kubernetes.io/version (tests/manual/rulepack-e2e)"
         # #3206 (ADR-036 §12): manifests / Helm values are read through da-crdecode
         # (kubectl's reading); with_da_binaries.sh builds it as for retire-drift-check.
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ksm_version_allowlist.py --ci

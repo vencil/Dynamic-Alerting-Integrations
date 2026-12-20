@@ -25,6 +25,7 @@ tests/
 ├── e2e/                 # Playwright E2E 測試
 ├── fixtures/            # 共用測試資料
 ├── snapshots/           # 快照基線（JSON / snap）
+├── manual/              # 手動跑的真叢集驗證腳本（kind／CSI spike；不被 pytest 收集，也不在 CI 跑）
 ├── alertmanager-inhibit/ # 手寫 AM config 與產生器 dedup 規則的抑制語意 gate（獨立 Go module）
 └── oauth2-proxy/        # tenant-api chart 的 oauth2-proxy 設定檔 gate（獨立 Go module）
 ```

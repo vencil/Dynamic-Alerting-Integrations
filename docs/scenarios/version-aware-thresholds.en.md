@@ -117,7 +117,7 @@ kubectl -n monitoring port-forward svc/kube-state-metrics 8080:8080 &
 curl -s localhost:8080/metrics | grep -E 'kube_pod_labels\{.*label_app_kubernetes_io_version'
 ```
 
-This repo's `k8s/03-monitoring/deployment-kube-state-metrics.yaml` already ships the arg, and a static lint `check_ksm_version_allowlist.py` catches the misconfiguration in CI. A reproducible real-cluster verification script lives at `test/rulepack-e2e/run.sh` in the repo.
+This repo's `k8s/03-monitoring/deployment-kube-state-metrics.yaml` already ships the arg, and a static lint `check_ksm_version_allowlist.py` catches the misconfiguration in CI. A reproducible real-cluster verification script lives at `tests/manual/rulepack-e2e/run.sh` in the repo.
 
 ### Known boundary
 
