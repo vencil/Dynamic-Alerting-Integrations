@@ -4,7 +4,8 @@
 #
 # On every push to main: restore the newest entry, build every binary the
 # CI jobs build (the Makefile's *-build targets, i.e. scripts/ops/go_build.sh
-# with the flags every builder uses), save under this tree's key, and delete
+# with the flags every builder uses), drop the build-cache files that build
+# did not use, save under this tree's key, and delete
 # every older entry, so the repository holds one ~1.2 GB entry instead of one
 # per Go change (the cache quota is 10 GB, evicted least-recently-used).
 # A PR never saves: it restores main's entry and recompiles only what it
@@ -78,12 +79,41 @@ jobs:
           fi
           echo "$BROKEN was already gone"
 
+      # Restoring the newest entry and saving it again kept every build-cache
+      # object an older tree had used: the entry grew from ~913 MB after a cold
+      # build (2026-12-18) to ~1129 MB (2026-12-20), and every job building
+      # Go restores all of it (#5052). The go command moves a cache file's
+      # mtime to now when it uses one whose mtime is over an hour old: age
+      # every restored file two hours, build, and what is still that old is
+      # what this tree did not use. Two hours, not further back: the go
+      # command's own trim (run when it exits) deletes files untouched for
+      # five days, which would cost the second `make` target the objects only
+      # it uses. Measured locally on go 1.24: after the drop, rebuilding ran
+      # no compile. Top-level files (trim.txt, README) are left alone.
+      - name: Age the restored build cache
+        if: steps.go.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          gocache=$(go env GOCACHE)
+          if [ -d "$gocache" ]; then
+            find "$gocache" -mindepth 2 -type f -exec touch -d '2 hours ago' {} +
+            echo "restored GOCACHE: $(du -sh "$gocache" | cut -f1), $(find "$gocache" -mindepth 2 -type f | wc -l) files"
+          fi
+
       - name: Build the binaries the CI jobs build
         if: steps.go.outputs.cache-hit != 'true'
         # Every `<name>-build` target (generated from go-binaries.txt plus
         # tenant-api, #5021 PR-4); tests/ops/test_go_build_cache.py reds on one
         # missing here.
         run: make da-guard-build da-parser-build da-read-build da-crdecode-build tenant-api-build
+
+      - name: Drop the build cache files this tree did not use
+        if: steps.go.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          gocache=$(go env GOCACHE)
+          find "$gocache" -mindepth 2 -type f -mmin +60 -delete
+          echo "saving GOCACHE: $(du -sh "$gocache" | cut -f1), $(find "$gocache" -mindepth 2 -type f | wc -l) files"
 
       - name: Save under this tree's key
         if: steps.go.outputs.cache-hit != 'true'

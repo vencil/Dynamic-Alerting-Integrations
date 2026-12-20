@@ -27,6 +27,7 @@ from _pysource import parse_py
 # Add scripts/tools to path
 
 import bump_docs  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 
 # ⛔ #1540: the expected count-rule set lives HERE, as a literal, and is not
@@ -2247,7 +2248,7 @@ class TestSyncCountsFlagContract:
         .github/workflows/validate.yaml 的 PR job 跑得到——
         `make pre-tag` 看不到，等於擋不住 tag。
         """
-        makefile = (bump_docs.REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        makefile = _lib_makefile.text(bump_docs.REPO_ROOT)
         body = makefile.split("\nversion-check:", 1)
         assert len(body) == 2, "Makefile 沒有 version-check target"
         recipe = body[1].split("\n.PHONY", 1)[0]
@@ -2256,7 +2257,7 @@ class TestSyncCountsFlagContract:
         assert "bump_docs.py --check" in recipe, recipe
 
     def test_pre_tag_depends_on_version_check(self):
-        makefile = (bump_docs.REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        makefile = _lib_makefile.text(bump_docs.REPO_ROOT)
         pre_tag = [ln for ln in makefile.splitlines()
                    if ln.startswith("pre-tag:")]
         assert pre_tag and "version-check" in pre_tag[0], pre_tag
@@ -3543,7 +3544,7 @@ class TestRoundEightMutationSurvivors:
         靜靜少釘一個。
         """
         import subprocess
-        mk = (Path(bump_docs.REPO_ROOT) / "Makefile").read_text(encoding="utf-8")
+        mk = _lib_makefile.text(bump_docs.REPO_ROOT)
         recipe = mk.split("\nbump-docs:", 1)[1].split("\n\n", 1)[0]
         for line in bump_docs.VERSION_LINES:
             var = line.upper().replace("-", "_")

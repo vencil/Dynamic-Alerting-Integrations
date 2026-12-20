@@ -41,6 +41,7 @@ from _go_refusal import refuses  # noqa: E402  (#3206)
 from _platform_fs import symlink_or_skip  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402
 from _tree import write_tree
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 # #3042: the compiler reads a tree as the exporter serves it (da-guard served-values).
 pytestmark = pytest.mark.usefixtures("da_guard_env")
@@ -1604,7 +1605,9 @@ def _tool_invocations(rel: str) -> list[str]:
     lines; for the YAML callers parse the document and walk string values, which drops
     comments by construction rather than by pattern.
     """
-    text = (_REPO / rel).read_text(encoding="utf-8")
+    # The Makefile is every file make reads for it (#5021), not one file.
+    text = _lib_makefile.text(_REPO) if rel == "Makefile" \
+        else (_REPO / rel).read_text(encoding="utf-8")
     if rel.endswith((".yaml", ".yml")):
         found: list[str] = []
 

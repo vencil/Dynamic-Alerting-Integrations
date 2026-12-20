@@ -19,6 +19,7 @@ from _tree import repo_files
 import generate_changelog as gc
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_VIOLATION
 from _workflow_steps import load_precommit
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 # A base ref that exists nowhere and is never resolved: the autouse fixture
 # hands it to `main()` so a test that does not care about base resolution
@@ -704,8 +705,9 @@ class TestLintWiring:
                        "as a bare line: the CHANGELOG structure check has no CI entry point")
         assert all("continue-on-error" not in s and "shell" not in s for s in steps), steps
 
-        for rel in (("Makefile",),):
-            text = repo.joinpath(*rel).read_text(encoding="utf-8")
+        for rel in ("Makefile",):
+            # every file make reads for the Makefile (#5021)
+            text = _lib_makefile.text(repo)
             only = [ln for ln in text.splitlines() if "--only " in ln]
             assert only, f"no --only line in {rel}"
             assert any("changelog_format" in ln for ln in only), (

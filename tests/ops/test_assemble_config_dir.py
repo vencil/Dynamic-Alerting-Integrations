@@ -36,6 +36,7 @@ from assemble_config_dir import (
     is_platform_file,
 )
 import assemble_config_dir  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 
 def main():
@@ -1540,7 +1541,7 @@ class TestAssemblerRenderDefaultCr:
     def test_the_help_line_names_the_default(self):
         """The help text is a `##` comment: make does not expand it, so it
         repeats the path, and this keeps the copy equal to the value."""
-        text = (self._ROOT / "Makefile").read_text(encoding="utf-8")
+        text = _lib_makefile.text(self._ROOT)
         help_line = next(line for line in text.splitlines()
                          if line.startswith("assembler-render:"))
         assert f"CR={self._default_cr()}" in help_line, help_line
@@ -1557,8 +1558,7 @@ class TestBothShardedTargetsAskAboutTheSameDirectory:
     """
 
     def _recipe(self, name: str) -> str:
-        text = (Path(__file__).resolve().parents[2] / "Makefile").read_text(
-            encoding="utf-8")
+        text = _lib_makefile.text(Path(__file__).resolve().parents[2])
         start = text.index(f"\n{name}:")
         end = text.index("\n\n", start)
         return text[start:end]

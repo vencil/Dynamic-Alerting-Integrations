@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
-_MAKEFILE = Path(__file__).resolve().parents[2] / "Makefile"
+_REPO = Path(__file__).resolve().parents[2]
 
 # An interpreter token used as a command word: at line start, or after any of
 # the separators a recipe can put in front of one.
@@ -99,8 +100,16 @@ def _uncovered_lines(text: str) -> list[int]:
     return [ln for ln, rest in _interpreter_calls(text) if not _UTF8_FLAG.search(rest)]
 
 
+def _uncovered_sites(root: Path) -> list[str]:
+    """`file:line` of each call `_uncovered_lines` finds in the files make
+    reads for *root*: a line number of the joined text points at no file
+    once the Makefile includes others."""
+    where = [f"{src.path}:{src.lineno}" for src in _lib_makefile.lines(root)]
+    return [where[n - 1] for n in _uncovered_lines(_lib_makefile.text(root))]
+
+
 def test_every_makefile_python_invocation_runs_in_utf8_mode() -> None:
-    text = _MAKEFILE.read_text(encoding="utf-8")
+    text = _lib_makefile.text(_REPO)
 
     # Guard the guard: if the extractor ever stops finding anything, the
     # assertion below becomes vacuously true and this file stops protecting
@@ -111,9 +120,9 @@ def test_every_makefile_python_invocation_runs_in_utf8_mode() -> None:
         "extractor is probably broken, not the Makefile"
     )
 
-    uncovered = _uncovered_lines(text)
+    uncovered = _uncovered_sites(_REPO)
     assert not uncovered, (
-        "Makefile starts Python outside UTF-8 mode at line(s) "
+        "Makefile starts Python outside UTF-8 mode at "
         f"{uncovered}. Either restore `export PYTHONUTF8=1` near the top or "
         "give each invocation `-X utf8`. See #1374 / the comment above the "
         "export for why this matters on non-UTF-8 hosts."
@@ -140,3 +149,12 @@ def test_a_recipe_local_export_does_not_count_as_coverage() -> None:
         "a top-level export must still count — the fix must not become a ban "
         "on the form the Makefile actually uses"
     )
+
+
+def test_an_uncovered_call_is_named_by_its_own_file_and_line(tmp_path: Path) -> None:
+    """With an `include`, the report points at the included file's line, not
+    at the line number of the joined text (5 here)."""
+    (tmp_path / "make").mkdir()
+    (tmp_path / "Makefile").write_text("include make/x.mk\nt:\n\t@true\n", encoding="utf-8")
+    (tmp_path / "make" / "x.mk").write_text("u:\n\tpython3 a.py\n", encoding="utf-8")
+    assert _uncovered_sites(tmp_path) == ["make/x.mk:2"]
