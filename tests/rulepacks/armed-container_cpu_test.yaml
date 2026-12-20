@@ -11,6 +11,9 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-armed"}'
+        values: '1x82'
       # 75 % of a 1-core limit for 10m (11.25 CPU-seconds per 15s), then 90 % (13.5).
       - series: 'container_cpu_usage_seconds_total{namespace="db-armed", pod="app-1", container="app"}'
         values: '0+11.25x40 463.5+13.5x40'

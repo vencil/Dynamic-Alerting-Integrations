@@ -418,10 +418,13 @@ class TestStep4DiskRecipePrereq:
 
     def test_scope_mirrors_sentinel_exactly(self):
         """Step 4 MUST query the same scope as the CustomRecipeDiskInert sentinel —
-        metric set (available_bytes OR used_bytes, exact, NO broad regex) AND db-.+
-        namespace on the running leg — else onboarding/runtime split-brain (a non-db
-        tenant the sentinel ignores would false-fail byo_check). Gemini adversarial
-        finding; capture the issued PromQL and assert parity with rule-pack-kubernetes."""
+        metric set (available_bytes OR used_bytes, exact, NO broad regex) AND the
+        declared tenants' namespaces on the running leg — else onboarding/runtime
+        split-brain (a namespace the sentinel ignores would false-fail byo_check).
+        Gemini adversarial finding; capture the issued PromQL and assert parity with
+        rule-pack-kubernetes (#4990: the scope is the conf.d tenant set, read off
+        tenant_metadata_info directly because a BYO Prometheus may not load the
+        kubernetes pack's recording)."""
         seen = []
         def _rec(prom_url, promql):
             seen.append(promql)
@@ -442,8 +445,11 @@ class TestStep4DiskRecipePrereq:
         assert 'metric="kubelet_volume_stats_available_bytes"' in declaring
         assert 'metric="kubelet_volume_stats_used_bytes"' in declaring
         assert "=~" not in declaring
-        # namespace-scope parity with the sentinel's pods-leg.
-        assert 'namespace=~"db-.+"' in running
+        # namespace-scope parity with the sentinel's pods-leg: the declared set,
+        # no namespace pattern.
+        assert f"and on(namespace) {bc.DECLARED_TENANT_NAMESPACES}" in running
+        assert "namespace=~" not in running
+        assert "max by(tenant) (tenant_metadata_info)" in bc.DECLARED_TENANT_NAMESPACES
 
 
 # ---------------------------------------------------------------------------
@@ -1859,5 +1865,5 @@ def test_steps_4_and_5_read_the_tenant_as_the_recipe_compiler_does():
     import inspect
     src = inspect.getsource(bc)
     for metric in ("kubelet_volume_stats_available_bytes", "container_fs_reads_total"):
-        assert f'{metric}{{namespace=~"db-.+", tenant=""}}' in src, metric
+        assert f'{metric}{{tenant=""}}' in src, metric
         assert f'{metric}{{tenant!=""}}' in src, metric

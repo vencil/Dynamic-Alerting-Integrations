@@ -146,6 +146,11 @@ tests:
   - name: notready-single-outage-and-sustained
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x146'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x146'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x79 0x13 1x50'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1"}'
@@ -260,6 +265,9 @@ tests:
   - name: notready-pod-leaves-node
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x159'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x79 0x76'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1"}'
@@ -319,6 +327,11 @@ tests:
   - name: notready-maintenance-while-firing
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x178'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x178'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x79 0x92'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1"}'
@@ -417,6 +430,11 @@ tests:
   - name: flapping-sustained
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x402'
+      - series: 'tenant_metadata_info{tenant="db-z"}'
+        values: '1x402'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x79 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x82'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1"}'
@@ -595,6 +613,13 @@ tests:
   - name: flapping-must-stay-silent
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-m"}'
+        values: '1x290'
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x290'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x290'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x79 0x1 1x37 0x1 1x158'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1"}'
@@ -710,6 +735,13 @@ tests:
   - name: flapping-three-dips-in-15m
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x198'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x198'
+      - series: 'tenant_metadata_info{tenant="db-z"}'
+        values: '1x198'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x79 0x1 1x17 0x1 1x17 0x1 1x78'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1"}'
@@ -802,6 +834,9 @@ tests:
   - name: flapping-two-clusters
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x178'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true", da_cluster="cluster-a"}'
         values: '1x79 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0x1 1x1 0'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1", da_cluster="cluster-a"}'
@@ -856,6 +891,15 @@ tests:
   - name: flapping-two-ksm-replicas
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-w"}'
+        values: '1x210'
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x210'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x210'
+      - series: 'tenant_metadata_info{tenant="db-z"}'
+        values: '1x210'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true", instance="ksm-0"}'
         values: '1x79 0x1 1x37 0x1 1x78'
       - series: 'kube_pod_info{namespace="db-x", pod="app-0", uid="u-db-x-app-0", node="node-1", instance="ksm-0"}'
@@ -981,6 +1025,11 @@ tests:
   - name: flapping-reads-only-ready-true
     interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x210'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x210'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '1x200'
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="false"}'

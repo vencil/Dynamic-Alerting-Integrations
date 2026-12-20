@@ -77,7 +77,9 @@ data:
           - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
             action: keep
             regex: "true"
-          # Only keep services in db-* namespaces
+          # Only keep services in the tenant namespaces of this lab sample (db-*):
+          # the namespace becomes `tenant` below, so the pattern must cover the
+          # namespace of every tenant declared in conf.d.
           - source_labels: [__meta_kubernetes_namespace]
             action: keep
             regex: "db-.+"
@@ -276,7 +278,13 @@ data:
             target_label: __metrics_path__
             replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
         metric_relabel_configs:
-          # Only keep container metrics from tenant namespaces
+          # Cardinality pre-filter: keep container metrics from tenant namespaces
+          # only. The rule packs scope to the tenants declared in conf.d
+          # themselves (rule-pack-kubernetes.yaml, tenant:namespace_declared:info),
+          # so this pattern is not the scope: it must be a SUPERSET of the
+          # declared tenants' namespaces (this lab sample names them db-*). A
+          # declared tenant whose namespace it misses has no container metrics:
+          # ContainerMetricsMissing and CustomRecipeDiskInert fire for it.
           - source_labels: [namespace]
             action: keep
             regex: "db-.+"
@@ -293,8 +301,8 @@ data:
           # SAME label shape as container_cpu_usage_seconds_total (no extra dimension — unlike
           # the container_fs × device trap above) and cAdvisor emits them ONLY for containers
           # with a CFS quota (i.e. a cpu limit) → a strict SUBSET of the already-kept cpu-usage
-          # series; worst case +2 series per limited db container. Inherits the db-.+ namespace
-          # keep above + the container=""/POD drop below. Collected AHEAD of the PR-2c alert
+          # series; worst case +2 series per limited db container. Inherits the namespace
+          # pre-filter above + the container=""/POD drop below. Collected AHEAD of the PR-2c alert
           # rules so threshold tuning has history to look at. NOT kept (no consumer, stays
           # dropped): container_cpu_load_average_10s and the rest of the cfs family.
           # container_oom_events_total (OOM coverage): the ONLY faithful cgroup-OOM signal.
@@ -309,7 +317,7 @@ data:
           # (no extra dimension — unlike the container_fs × device trap), emitted for every
           # container cgroup → worst case +1 series per db container, and it is a rare-event
           # counter (flat at 0 for healthy workloads, so it costs ~nothing after compression).
-          # Inherits the db-.+ namespace keep above + the container=""/POD drop below.
+          # Inherits the namespace pre-filter above + the container=""/POD drop below.
           - source_labels: [__name__]
             action: keep
             regex: "container_cpu_usage_seconds_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_periods_total|container_memory_working_set_bytes|container_memory_usage_bytes|container_oom_events_total|container_fs_reads_total|container_fs_writes_total|container_fs_reads_bytes_total|container_fs_writes_bytes_total"
@@ -367,9 +375,12 @@ data:
             target_label: __metrics_path__
             replacement: /api/v1/nodes/${1}/proxy/metrics
         metric_relabel_configs:
-          # Keep only volume-stats from tenant (db-*) namespaces. The namespace is a
-          # NATIVE label on the kubelet metric (not an SD meta label), so the
-          # keep is a metric_relabel, not a relabel.
+          # Cardinality pre-filter: keep only volume-stats from tenant namespaces
+          # (this lab sample names them db-*). Like the cAdvisor job's, it must be
+          # a SUPERSET of the namespaces of the tenants declared in conf.d — the
+          # rule packs scope to those themselves. The namespace is a NATIVE label
+          # on the kubelet metric (not an SD meta label), so the keep is a
+          # metric_relabel, not a relabel.
           - source_labels: [namespace]
             action: keep
             regex: "db-.+"

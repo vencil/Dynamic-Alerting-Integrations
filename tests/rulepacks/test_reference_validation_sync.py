@@ -4,8 +4,8 @@ WHY this exists (TRK-339 WS4a-1, ADR-030 harness fidelity):
   The catch-rate harness measures the DIRECT-PREDICATE candidates under
   tests/rulepacks/reference-validation/candidate-*.rules.yaml, not the shipped
   rule packs. run#1 shipped with silent fidelity drift — candidate `for:` values
-  invented (5m/6m where shipped says 30s/60s/3m), no namespace selectors while
-  the shipped pack scopes everything to namespace=~"db-.+", and predicates that
+  invented (5m/6m where shipped says 30s/60s/3m), selectors that differed from
+  the shipped pack's, and predicates that
   the shipped pack has since changed (#1184 sort-overflow rate-ratio, #1188
   lock-wait alert). Every such drift silently distorts the catch-rate numbers
   the epic's threshold decisions (#1175/#1176/#1196) will be based on.

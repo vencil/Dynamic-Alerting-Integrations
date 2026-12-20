@@ -77,7 +77,11 @@ _ALERT_COUNT = re.compile(
 #: Held both ways: a new rule without a firing test raises the count, a new
 #: firing test lowers it, and either fails `test_what_the_replay_reaches` until
 #: this number says what the tree does. (#4097 tracks bringing it down.)
-UNREACHED_CEILING = 43
+#: KubernetesTenantScopeMissing is one of them by construction: with the whole
+#: pack loaded, central records the tenant set itself and the guard stays
+#: silent; it fires only on the split's central half
+#: (test_kubernetes_tenant_scope.py).
+UNREACHED_CEILING = 44
 
 #: Alerts whose annotations name the cluster the alert is for. Read off the
 #: rule packs (`_cluster_naming`) and held equal to this, so one cannot be

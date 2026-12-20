@@ -28,6 +28,31 @@ evaluation_interval: 15s
 tests:
   - interval: 1m
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-e"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-m"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-n"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-o"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-q"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-r"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-u"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-v"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-w"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-x"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x249'
+      - series: 'tenant_metadata_info{tenant="db-z"}'
+        values: '1x249'
       # db-u: burst, then one more at 60m (46m after)
       - series: 'kube_pod_container_status_restarts_total{namespace="db-u", pod="p", uid="u-db-u", container="app"}'
         values: '0x9 1x1 2x1 3x45 4x179'

@@ -11,6 +11,9 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-armed"}'
+        values: '1x42'
       # Working set at 80 % of the memory limit for 5m, then 90 %.
       - series: 'container_memory_working_set_bytes{namespace="db-armed", pod="app-1", container="app"}'
         values: '80x20 90x20'
