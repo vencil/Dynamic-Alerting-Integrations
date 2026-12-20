@@ -1061,7 +1061,7 @@ lint-extract: ## 拆新 lint script（PR #154/#162/#166/#169/#170 共通 boilerp
 
 # ⛔ 這條目標原本沒宣告 .PHONY（#1620 盲審量到）。少了它，repo root
 # 只要出現一個名為 lint-docs 的檔案或目錄，make 就回 `'lint-docs' is up to date.`、
-# rc 0，而 validate_all 一次都不跑——required check `Lint Documentation` 跑的正是這條。
+# rc 0，而 validate_all 一次都不跑——required check `Lint` 跑的正是這條（#5052 起由原本的 `Lint Documentation` 併入）。
 # 實測：無 .PHONY + 同名檔 → rc 0；補上 .PHONY 的對照組 → rc 2。
 .PHONY: lint-docs
 lint-docs: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 一站式文件 lint（versions + drift + tool consistency，支援 ARGS="--parallel"；platform_data 需要 da-guard：DA_GUARD_BINARY，未設就建 .build/da-guard；規則檔經 da-read：DA_READ_BINARY，未設就建 .build/da-read（DA_READ_PREREQ／DA_READ_ENV 已含 da-crdecode）；platform_data／byo_rulepack_table 經 da-crdecode：DA_CRDECODE_BINARY，未設就建 .build/da-crdecode）

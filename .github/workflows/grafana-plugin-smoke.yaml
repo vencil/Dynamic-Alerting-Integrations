@@ -47,9 +47,6 @@ jobs:
           # The merge commit and its first parent, the base tip.
           fetch-depth: 2
 
-      # The script reads k8s/ the way kubectl does (da-crdecode, ADR-036 §12),
-      # built from this checkout by with_da_binaries.sh; without go the step
-      # fails by name, never falls back to a PyYAML reading.
       # Reads no manifest, so it needs no da-crdecode: system python3, stdlib.
       - name: Could this PR matter to the smoke?
         id: pre
@@ -58,6 +55,9 @@ jobs:
           set -euo pipefail
           python3 scripts/ops/grafana_plugin_smoke.py --may-need-run-since HEAD^1 >> "$GITHUB_OUTPUT"
 
+      # The smoke reads k8s/ the way kubectl does (da-crdecode, ADR-036 §12),
+      # built from this checkout by with_da_binaries.sh; without go the step
+      # fails by name, never falls back to a PyYAML reading.
       - name: Set up Go (da-crdecode)
         if: github.event_name != 'pull_request' || steps.pre.outputs.run == 'true'
         uses: ./.github/actions/go-build-cache

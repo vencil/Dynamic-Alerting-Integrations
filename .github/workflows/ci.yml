@@ -103,7 +103,10 @@ jobs:
             ${{ runner.os }}-pip-
 
       - name: Install dependencies
-        run: pip install pre-commit pyyaml -c requirements/ci-constraints.txt
+        # pytest: the OPA rego-examples step at the end, which runs even when a
+        # step before it failed (`!cancelled()`), so it cannot rely on a later
+        # step having installed it.
+        run: pip install pre-commit pyyaml pytest -c requirements/ci-constraints.txt
 
       # #2115 0-B/B4: `platform-data-check` reads the tenants through
       # `da-guard served-values`; its wrapper (scripts/ops/with_da_binaries.sh)
@@ -267,7 +270,7 @@ jobs:
           echo "OPA_BINARY=$DL/opa" >> "$GITHUB_ENV"
 
       # OPA_REQUIRED: an unset OPA_BINARY fails here instead of skipping.
-      # pytest: installed by the hadolint contract step above.
+      # pytest: from `Install dependencies` at the top of this job.
       - name: Evaluate the documented rego examples on OPA
         if: ${{ !cancelled() }}
         env:
@@ -2515,12 +2518,15 @@ jobs:
     # entry in one change.
     name: Lint Documentation
     runs-on: ubuntu-24.04
-    # p95 1.6 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
-    timeout-minutes: 25
+    # One `echo`: the cap is MIN_CAP, the lowest the timeout guard allows
+    # (tests/ops/test_workflow_job_timeouts.py) — `make workflow-timeouts`.
+    timeout-minutes: 20
     steps:
       - name: Checks moved to the Lint job (#5052)
-        run: echo "Lint Documentation's checks run in the Lint job since #5052; this job only keeps the required check name reported until branch protection drops it."
+        # Block scalar: in a plain scalar ` #` starts a YAML comment and would
+        # cut the string at `#5052`, leaving an unclosed quote for bash.
+        run: |
+          echo "Lint Documentation's checks run in the Lint job since #5052; this job only keeps the required check name reported until branch protection drops it."
 
   federation-e2e:
     # The required check 'Federation E2E (ADR-020 IV-2j)' is reported by federation-e2e-gate below: this job

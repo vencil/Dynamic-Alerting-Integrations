@@ -19,6 +19,9 @@ name: Bench On-Demand
 # (bench_report_pr.sh: informational comment + `perf-regression` label,
 # never blocks).
 #
+# CACHE: the bench job restores the Go cache but never saves one (see the
+# step there) — a dispatch run shares the default branch's cache scope.
+#
 # SECURITY MODEL — three-job PRIVILEGE SEPARATION (the bench job executes
 # untrusted PR code; adopted after CodeQL `actions/untrusted-checkout-toctou`
 # flagged an earlier single-job layout — per-step GH_TOKEN +
@@ -33,8 +36,11 @@ name: Bench On-Demand
 #      contents: read, NO GH_TOKEN anywhere in the job, default-branch
 #      checkout with persist-credentials: false. Fetches the PINNED SHA from
 #      gate's outputs — it never re-resolves the PR head: the SHA in the ack
-#      comment IS the SHA benched. Even a fully compromised runner here holds
-#      no credentials to exfiltrate.
+#      comment IS the SHA benched. No GITHUB_TOKEN reaches this job's steps,
+#      but the runner still holds the Actions runtime token (cache and
+#      artifact service), which PR code on the runner can read — so this job
+#      saves NO cache (a dispatch run is in the default branch's cache scope:
+#      a poisoned save would be restored by main's own jobs).
 #   3. `report` (privileged; ZERO PR code): consumes bench's verdict via job
 #      outputs and posts the comment/label. If bench died before a verdict it
 #      says so on the PR (fail-visible, never a silent red).
@@ -140,8 +146,9 @@ jobs:
 
   # ── Job 2: UNPRIVILEGED bench — the only job that touches PR code. ─────────
   # contents: read only; NO GH_TOKEN in any step env; persist-credentials:
-  # false on checkout. A malicious TestMain in the PR's test binaries finds
-  # no credentials to steal anywhere in this job.
+  # false on checkout. A malicious TestMain in the PR's test binaries finds no
+  # repository token; what it can still reach is the runner's Actions runtime
+  # token, which is why this job restores the Go cache but never saves one.
   bench:
     name: Interleaved bench vs merge-base (unprivileged, runs PR code)
     needs: gate
@@ -168,14 +175,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # ⛔ This job runs PR code and writes NO cache (#5052, CodeQL
+      # actions/cache-poisoning): a workflow_dispatch run is in the default
+      # branch's cache scope, so anything it saved — after a PR's test
+      # binaries ran — would be restored by main's own jobs. Restore only:
+      # setup-go's built-in cache off, actions/cache/restore (no post-save).
       - name: Set up Go 1.26
         id: setup-go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
 
-      - name: Cache Go modules + build
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - name: Restore Go modules + build cache (read-only)
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/go/pkg/mod
