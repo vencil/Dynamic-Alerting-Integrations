@@ -2,7 +2,7 @@
 # bench_report_pr.sh — shared PR-side informational reporter (comment + label)
 # for the bench workflows that target a PR:
 #   .github/workflows/bench-gate-pr.yaml    (pull_request auto-run)
-#   .github/workflows/bench-on-demand.yaml  (/bench comment)
+#   .github/workflows/bench-on-demand.yaml  (manual dispatch)
 # Extracted with bench_gate_compare.sh (two-stage C→B rework, 2026-07).
 # bench-attrib-main.yaml does NOT use this — it files per-commit issues
 # instead (its own inline step; different policy, deliberately not shared).

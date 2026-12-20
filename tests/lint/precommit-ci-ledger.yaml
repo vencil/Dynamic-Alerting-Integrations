@@ -59,8 +59,8 @@ hooks:
   category: a
   evidence:
     workflow: .github/workflows/ci.yml
-    job: lint-docs
-    note: '`make lint-docs` -> validate_all.py runs generate_alert_reference.py --check.'
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py runs generate_alert_reference.py --check.'
 - id: gen-agent-adapters-check
   category: b
   evidence:
@@ -81,8 +81,8 @@ hooks:
   category: a
   evidence:
     workflow: .github/workflows/ci.yml
-    job: lint-docs
-    note: '`make lint-docs` -> validate_all.py runs the cli_contract check (--ci).'
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py runs the cli_contract check (--ci).'
 - id: axe-lite-static
   category: b
   evidence:
@@ -334,13 +334,77 @@ hooks:
   evidence:
     pytest:
     - tests/lint/test_check_unpinned_deps.py
+# ── Lint Documentation merged into Lint (#5052) ─────────────────────────────
+# These hooks ran in Lint AND again inside `make lint-docs`; `make lint-docs`
+# (a step of the same Lint job) is now the one CI run of each, with the same
+# command and arguments as the hook's entry.
+- id: version-consistency
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py versions: validate_docs_versions.py --ci.'
+- id: tool-map-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py tool_map: generate_tool_map.py --check --lang all.'
+- id: doc-map-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py doc_map: generate_doc_map.py --check --lang all (ADRs included by default).'
+- id: rule-pack-stats-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py rule_pack_stats: generate_rule_pack_stats.py --check --lang all.'
+- id: byo-rulepack-table-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py byo_rulepack_table: generate_byo_rulepack_table.py --check --lang all.'
+- id: changelog-lint
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py changelog: generate_changelog.py --check.'
+- id: changelog-format
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py changelog_format: generate_changelog.py --lint CHANGELOG.md CHANGELOG-archive.md.'
+- id: includes-sync
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py includes: check_includes_sync.py --check.'
+- id: platform-data-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py platform_data: generate_platform_data.py --check.'
+- id: tool-consistency-check
+  category: a
+  evidence:
+    workflow: .github/workflows/ci.yml
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py tool_consistency: lint_tool_consistency.py.'
 # ── manual-stage hooks (#5021 B2: the rule covers them too) ─────────────────
 - id: orphan-doc-check
   category: a
   evidence:
     workflow: .github/workflows/ci.yml
-    job: lint-docs
-    note: '`make lint-docs` -> validate_all.py runs check_orphan_docs.py --ci (orphan_docs).'
+    job: lint
+    note: 'Lint job step `make lint-docs` -> validate_all.py runs check_orphan_docs.py --ci (orphan_docs).'
 - id: iac-helm-sast-check
   category: a
   evidence:

@@ -8,12 +8,12 @@ name: TRK Index Coverage
 # three-digit numbers, so a red here means someone hand-allocated a new
 # three-digit TRK instead.
 #
-# Issue and PR events check ONLY the title that fired them, read from the event
-# payload: the red lands on the issue/PR that caused it (never on an unrelated
-# PR), and the payload is authoritative where a fresh list call may lag.
-# `issues` does not fire for pull requests, so PR titles need their own trigger,
-# and `edited` must be listed (the pull_request default types omit it).
-# workflow_dispatch scans every issue/PR title.
+# Issue events check ONLY the title that fired them, read from the event
+# payload: the red lands on the issue that caused it, and the payload is
+# authoritative where a fresh list call may lag. `issues` does not fire for
+# pull requests: PR titles are checked by an advisory step in the commitlint
+# job (commitlint.yaml, #5052), not here. workflow_dispatch scans every
+# issue/PR title.
 #
 # The freeze itself (no row past TRK-392) is checked from the table alone, so it
 # runs in Python Tests via tests/lint/test_check_trk_index_coverage.py.
@@ -23,8 +23,6 @@ name: TRK Index Coverage
 on:
   issues:
     types: [opened, edited]
-  pull_request:
-    types: [opened, edited, reopened]
   workflow_dispatch:
 
 permissions:
@@ -33,13 +31,6 @@ permissions:
   # ⛔ Required for the dispatch scan: without it the issues endpoint silently
   # omits pull requests and PR-only TRK titles go unseen while the job exits 0/1.
   pull-requests: read
-
-# A newer push to the same PR cancels this run (runner slots are this repo's
-# CI bottleneck; tests/ops/test_pr_workflow_concurrency.py holds the rule).
-# Any other event groups by run id: it neither cancels nor is replaced.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   titles:
@@ -65,8 +56,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          TITLE: ${{ github.event.issue.title || github.event.pull_request.title }}
-          REF: '#${{ github.event.issue.number || github.event.pull_request.number }}'
+          TITLE: ${{ github.event.issue.title }}
+          REF: '#${{ github.event.issue.number }}'
         run: |
           set -euo pipefail
           tool=scripts/tools/lint/check_trk_index_coverage.py

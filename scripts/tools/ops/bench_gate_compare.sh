@@ -5,7 +5,7 @@
 #
 #   .github/workflows/bench-gate-pr.yaml      PR gate        (PR head vs merge-base)
 #   .github/workflows/bench-attrib-main.yaml  post-merge attribution (HEAD vs HEAD^)
-#   .github/workflows/bench-on-demand.yaml    /bench comment (PR head vs merge-base)
+#   .github/workflows/bench-on-demand.yaml    manual dispatch (PR head vs merge-base)
 #
 # Design rationale lives where it always did:
 #   - v1→v6 topology history, governance, threshold provenance

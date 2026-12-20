@@ -63,7 +63,7 @@ Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/c
 
 ## 6. 編輯 PR body 會重跑哪些 workflow
 
-只重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測（2026，`User`）：`commitlint`／`planning-status-sync` 重跑（`self-review-pass2` 自 #4224 A6 併入 `commitlint`），主 `CI` 沒有（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
+只重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測（2026，`User`）：`commitlint` 與當時的 `planning-status-sync` 重跑（`self-review-pass2` 自 #4224 A6、`planning-status-sync` 自 #5052 併入 `commitlint`），主 `CI` 沒有（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
 
 ⛔ 要問「哪些 workflow 吃 `edited`」**不能用 grep**：`grep -l 'edited' .github/workflows/*` 會撈到 `ci.yml`，命中全在英文註解裡，沒有一個是 trigger。解析 YAML 的 `on.pull_request.types`；解析失敗要當成量不到、列出來，不可靜默跳過。述詞比對的是字串，而問題問的是結構。
 

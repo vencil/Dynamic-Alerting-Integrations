@@ -133,7 +133,7 @@ frontmatter 可以寫在四種位置，產生器都會找到：
 
 `TRK-300`～`TRK-392` 這些手工配出的號碼留在 [`planning-id-mapping.md`](../internal/planning-id-mapping.md)，該表凍結在 TRK-392。`scripts/tools/lint/check_trk_index_coverage.py` 只檢查三位數號碼，有兩道關：
 
-- issue 或 PR 開立、修改標題時（`.github/workflows/trk-index-coverage.yaml`），標題裡出現表上沒有的三位數 TRK，就是有人照舊手工配號，會紅。
+- issue 開立、修改標題時（`.github/workflows/trk-index-coverage.yaml`），標題裡出現表上沒有的三位數 TRK，就是有人照舊手工配號，會紅。PR 標題由 `commitlint.yaml` 的 commitlint job 檢查，同樣的發現只加 warning 註記、不紅，因為那個 job 是必要檢查。
 - 表上多出凍結時沒有的列（包括 TRK-392 以後的號碼，以及補舊區段空號的列），在 Python Tests 裡會紅。
 
 **舊編號的處理**：
@@ -209,7 +209,7 @@ status: wip
 | 條目的 `status` 是 `done` | `status-not-done` |
 | 條目的 `pr_ref` 等於當前 PR 號碼（有給 `--pr-number` 時才檢查） | `pr-ref-missing`（沒填）／`pr-ref-mismatch`（填了別的號碼） |
 
-`.github/workflows/planning-status-sync.yaml` 在 PR 開立、推新 commit、重新開啟、編輯時執行，傳入 base 分支與 PR 號碼，**不帶 `--strict`**：有問題時印到 stderr，並在 GitHub Actions 的 PR 檢查頁面加上 warning 註記，但結束碼是 0，不擋 merge。帶 `--strict`（或同義的 `--ci`）時有問題就以結束碼 1 失敗。
+`.github/workflows/commitlint.yaml` 的 commitlint job 在 PR 開立、推新 commit、重新開啟、編輯時執行這項檢查，傳入 base 分支與 PR 號碼，**不帶 `--strict`**：有問題時印到 stderr，並在 GitHub Actions 的 PR 檢查頁面加上 warning 註記，但結束碼是 0，不擋 merge。帶 `--strict`（或同義的 `--ci`）時有問題就以結束碼 1 失敗。
 
 **只警告是這一層的定案，不是過渡期。** 這一層不升級成擋 merge（不論同一項目連續幾支 PR 沒同步），檢查不通過時不在 PR 留言（只有 warning 註記），本機 pre-push 也不跑它。frontmatter 仍是索引的唯一來源；只警告的理由是它落後的代價低：新式 `TRK-<issue 號>` 條目的編號就是追蹤 issue，讀者從 issue 的開關就看得出工作做完沒有，索引上的狀態慢一步不會讓工作失蹤。為了這種落後擋下 PR，代價不值。trailer 怎麼寫仍由 [`dev-rules.md`](../internal/dev-rules.md) §P1 規範；這一層只在 commit 寫了 trailer 時提醒 frontmatter 跟著改。`--strict` 保留給想在本機嚴格檢查的人。
 
@@ -248,7 +248,7 @@ Default behaviour is **soft-warn** (exit 0). Run with `--strict` to exit 1 (for 
 | `Resolves: TD-30` | 無 |
 | `Fix: S#74`、`Fixes: TRK-230c`、`Closes: ADR-019` | `S#74`、`TRK-230c`、`ADR-019` |
 
-**CI 的 checkout 必須拿到完整歷史。** `actions/checkout` 預設只拉一個 commit，`<base>..HEAD` 的範圍算不出來。`planning-status-sync.yaml` 與 `commitlint.yaml`（Self-Review-Pass-2 同樣讀 PR 範圍內的 trailer）都設了 `fetch-depth: 0`，並另外 `git fetch` base 分支。base ref 找不到時，工具以結束碼 2 結束並提示檢查 `fetch-depth: 0`。
+**CI 的 checkout 必須拿到完整歷史。** `actions/checkout` 預設只拉一個 commit，`<base>..HEAD` 的範圍算不出來。`commitlint.yaml`（這項檢查與 Self-Review-Pass-2 都讀 PR 範圍內的 trailer）設了 `fetch-depth: 0`，並另外 `git fetch` base 分支。base ref 找不到時，工具以結束碼 2 結束並提示檢查 `fetch-depth: 0`。
 
 ### AI agent 從哪裡找到索引
 
@@ -321,4 +321,4 @@ Default behaviour is **soft-warn** (exit 0). Run with `--strict` to exit 1 (for 
 - [`planning-id-mapping.md`](../internal/planning-id-mapping.md)：舊編號 → TRK 對照表與編號分區。
 - [`lint-policy.md`](../internal/lint-policy.md)：lint 的分類與治理；與本 ADR 同時推出。
 - [`dev-rules.md`](../internal/dev-rules.md) §4 Doc-as-Code：同樣主張用自動驗證取代人工記憶。
-- 實作位置：`scripts/tools/dx/generate_planning_index.py`、`scripts/tools/lint/check_planning_status_sync.py`、`scripts/tools/lint/check_trk_index_coverage.py`、`.github/workflows/planning-status-sync.yaml`、`.github/workflows/trk-index-coverage.yaml`、`.pre-commit-config.yaml` 的 `planning-index-check`。
+- 實作位置：`scripts/tools/dx/generate_planning_index.py`、`scripts/tools/lint/check_planning_status_sync.py`、`scripts/tools/lint/check_trk_index_coverage.py`、`.github/workflows/commitlint.yaml`、`.github/workflows/trk-index-coverage.yaml`、`.pre-commit-config.yaml` 的 `planning-index-check`。
