@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from _platform_fs import symlink_or_skip
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "lint" / "check_ai_file_refs.py"
@@ -100,7 +101,7 @@ def test_scope(tmp_path):
     w("rule-packs/README.md", "see .agents/\n")
     w("components/x/README.md", "see .claude/\n")
     w("README.md", "| [`AGENTS.md`](AGENTS.md) |\n")
-    (tmp_path / "docs" / "README-root.md").symlink_to("../README.md")
+    symlink_or_skip("../README.md", tmp_path / "docs" / "README-root.md")
     found = {f for f, _, _ in mod.scan(tmp_path)}
     assert found == {"docs/public.md", "rule-packs/README.md",
                      "components/x/README.md"}
@@ -111,7 +112,7 @@ def test_a_link_out_of_the_checkout_is_never_opened(tmp_path):
     (root / "docs").mkdir(parents=True)
     outside = tmp_path / "outside.md"
     outside.write_text("see CLAUDE.md\n", encoding="utf-8")
-    (root / "docs" / "leak.md").symlink_to(outside)
+    symlink_or_skip(outside, root / "docs" / "leak.md")
     assert mod.scan(root) == []
 
 
