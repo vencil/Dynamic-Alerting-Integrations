@@ -424,7 +424,7 @@ Apple Silicon 上 `docker pull` + `docker run` 不應出現 `WARNING: image is f
 
 ### 3. Nightly smoke 失敗排查清單
 
-`.github/workflows/try-local-smoke.yaml` 每日 02:00 UTC 跑；**連 3 次失敗自動開 `try-local-broken` issue**（assignee @vencil）。本機重現 + 排查：
+`.github/workflows/try-local-smoke.yaml` 每日 02:00 UTC 跑；**排程 run 連 3 次失敗才開一張追蹤 issue**（標題開頭 `try-local nightly smoke failing for 3+ runs`、標籤 `bug`＋`ci`＋`P1`；已有開著的就留言），由共用的 `.github/actions/report-scheduled-failure` 開。本機重現 + 排查：
 
 ```bash
 cd try-local && cp .env.example .env && docker compose up -d

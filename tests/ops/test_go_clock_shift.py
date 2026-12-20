@@ -385,8 +385,9 @@ WORKFLOW = ROOT / ".github" / "workflows" / "weekly-clock-shift.yaml"
 
 def _steps() -> list[dict]:
     doc = load_workflow(WORKFLOW)
-    (job,) = doc["jobs"].values()
-    return job["steps"]
+    # The other job is report-failure (a scheduled red's tracking issue).
+    assert set(doc["jobs"]) == {"clock-shift", "report-failure"}, list(doc["jobs"])
+    return doc["jobs"]["clock-shift"]["steps"]
 
 
 def test_the_test_step_verifies_its_own_environment_before_go_test():

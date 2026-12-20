@@ -17,14 +17,19 @@ exits 1 when the script cannot start, and that used to be reported as "they
 differ". The script prints one fixed line per verdict; the step believes an
 exit code only together with its line.
 
-⚠️ Not covered: the workflow running on GitHub — whether `failure()` and
-`steps.compare.outputs.rc` evaluate as written is not exercised by any test.
+The tracking issue itself is filed by the report-failure job through
+.github/actions/report-scheduled-failure (scripts/ops/file_failure_issue.py,
+tests/ops/test_file_failure_issue.py); the drift job only describes the
+failure, and that description is run whole here.
+
+⚠️ Not covered: the workflow running on GitHub — whether `failure()`,
+`steps.compare.outputs.rc` and the job output evaluate as written is not
+exercised by any test.
 """
 from __future__ import annotations
 
 import importlib.util
 import json
-import shutil
 from pathlib import Path
 
 import pytest
@@ -42,7 +47,7 @@ def _doc() -> dict:
 
 def _job() -> dict:
     jobs = _doc()["jobs"]
-    assert list(jobs) == ["drift"], f"jobs are now {list(jobs)}; re-read this module"
+    assert list(jobs) == ["drift", "report-failure"], f"jobs are now {list(jobs)}; re-read this module"
     return jobs["drift"]
 
 
@@ -52,8 +57,8 @@ def _compare_step() -> dict:
     return found[0]
 
 
-def _issue_step() -> dict:
-    found = [s for s in _job()["steps"] if "gh issue" in str(s.get("run", ""))]
+def _describe_step() -> dict:
+    found = [s for s in _job()["steps"] if s.get("id") == "describe"]
     assert len(found) == 1, [s.get("name") for s in found]
     return found[0]
 
@@ -195,35 +200,20 @@ def test_the_compare_step_shell_is_one_the_helper_models() -> None:
 
 # ── the tracking issue ──────────────────────────────────────────────────────
 
-def _open_issue(tmp_path: Path, verdict: str, compare_rc: str = "", *, drift: str | None,
-                existing=()):
-    """Run the whole issue step. `gh` records every call as one JSON line and
-    answers `issue list` with `existing`."""
-    step = _issue_step()
-    calls = tmp_path / "calls.jsonl"
-    listing = tmp_path / "listing.json"
-    listing.write_text(json.dumps(list(existing)), encoding="utf-8")
+def _describe(tmp_path: Path, verdict: str, compare_rc: str = "", *, drift: str | None) -> str:
+    """Run the whole describe step; return its `report` output."""
+    step = _describe_step()
     if drift is not None:
         (tmp_path / "drift.txt").write_text(drift, encoding="utf-8")
-    real_python = shutil.which("python3")
-    assert real_python, "needs python3"
-    recorder = (f'exec "{real_python}" -c \'import json, sys\n'
-                f'open(sys.argv[1], "a", encoding="utf-8").write(json.dumps(sys.argv[3:]) + "\\n")\n'
-                f'if sys.argv[3:5] == ["issue", "list"]:\n'
-                f'    sys.stdout.write(open(sys.argv[2], encoding="utf-8").read())\n'
-                f'\' "{calls}" "{listing}" "$@"\n')
+    out = tmp_path / "out"
     proc = run_step(
         step["run"], effective_shell(_doc(), _job(), step), tmp_path,
-        {"RUNNER_TEMP": str(tmp_path), "GITHUB_REPOSITORY": "o/r", "GH_TOKEN": "x",
-         "RUN_URL": "https://example.invalid/run/1", "COMPARE_RC": compare_rc,
-         "COMPARE_VERDICT": verdict},
-        {"gh": recorder})
-    rows = [json.loads(line) for line in calls.read_text(encoding="utf-8").splitlines()]
-    return proc, rows
-
-
-def _body(call: list[str]) -> str:
-    return call[call.index("--body") + 1]
+        {"RUNNER_TEMP": str(tmp_path), "GITHUB_OUTPUT": str(out), "COMPARE_RC": compare_rc,
+         "COMPARE_VERDICT": verdict}, {})
+    assert proc.returncode == 0, (proc.stdout, proc.stderr)
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("report<<REPORT_") and lines[-1] == lines[0].split("<<", 1)[1]
+    return "\n".join(lines[1:-1])
 
 
 @pytest.mark.parametrize("verdict, compare_rc, drift, first_line", [
@@ -241,32 +231,35 @@ def test_the_issue_says_which_kind_of_failure_it_was(tmp_path, verdict, compare_
                                                      first_line) -> None:
     """`failure()` is true for any failed step and the title is fixed, so the
     body is the only place the three are told apart. ⛔ Only the compare
-    step's `differ` is a finding about the file — this step does not look at
-    the exit code or the drift text to decide again."""
-    proc, calls = _open_issue(tmp_path, verdict, compare_rc, drift=drift)
-    assert proc.returncode == 0, (proc.stdout, proc.stderr)
-    assert [c[:2] for c in calls] == [["issue", "list"], ["issue", "create"]], calls
-    create = calls[1]
-    assert create[create.index("--title") + 1] == TITLE
-    body = _body(create)
+    step's `differ` is a finding about the file — the describe step does not
+    look at the exit code or the drift text to decide again."""
+    body = _describe(tmp_path, verdict, compare_rc, drift=drift)
     assert body.splitlines()[0].startswith(first_line), body
     assert ("says nothing about the file" in body.splitlines()[0]) is (verdict != "differ")
-    assert "Run: https://example.invalid/run/1" in body
-    assert (drift.strip() in body) if drift else body.rstrip().endswith("run/1")
+    if drift:
+        assert drift.strip() in body
+    else:
+        assert body.strip() == body.splitlines()[0].strip()
 
 
-def test_an_open_issue_with_the_exact_title_is_commented_not_duplicated(tmp_path) -> None:
-    existing = [{"number": 7, "title": TITLE + " (old)"}, {"number": 9, "title": TITLE}]
-    proc, calls = _open_issue(tmp_path, "differ", "1", drift="x\n", existing=existing)
-    assert proc.returncode == 0, (proc.stdout, proc.stderr)
-    assert [c[:3] for c in calls] == [["issue", "list", "--repo"], ["issue", "comment", "9"]]
-    assert _body(calls[1]).startswith("The file and branch protection DIFFER.")
-
-
-def test_the_issue_step_reads_the_compare_steps_verdict_and_only_runs_on_schedule() -> None:
-    step = _issue_step()
+def test_the_describe_step_reads_the_compare_steps_verdict_and_only_runs_on_schedule() -> None:
+    step = _describe_step()
     assert step["env"]["COMPARE_VERDICT"] == "${{ steps.compare.outputs.verdict }}"
     assert step["env"]["COMPARE_RC"] == "${{ steps.compare.outputs.rc }}"
     assert step["if"] == "failure() && github.event_name == 'schedule'"
     assert "${{" not in step["run"], "expressions reach the script through env only"
     assert 'case "$COMPARE_VERDICT" in' in step["run"] and 'case "$COMPARE_RC"' not in step["run"]
+
+
+def test_the_report_job_files_the_description_under_the_fixed_title() -> None:
+    """The drift job holds no `issues: write`: it runs on every PR. The
+    report-failure job alone files, with the description as the body."""
+    doc = _doc()
+    assert "issues" not in (_job().get("permissions") or {})
+    assert _job()["outputs"]["report"] == "${{ steps.describe.outputs.report }}"
+    report = doc["jobs"]["report-failure"]
+    assert report["needs"] == ["drift"] and report["permissions"]["issues"] == "write"
+    step = [s for s in report["steps"] if s.get("uses") == "./.github/actions/report-scheduled-failure"]
+    assert len(step) == 1
+    assert step[0]["with"]["title-prefix"] == TITLE
+    assert step[0]["with"]["body"].startswith("${{ needs.drift.outputs.report || 'NO RESULT")

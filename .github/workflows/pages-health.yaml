@@ -146,3 +146,31 @@ jobs:
             echo "::error::Live docs site unhealthy after ${ATTEMPTS} attempts (~$((ATTEMPTS * SLEEP / 60)) min). Last: root status=${root_status:-no-response} content=${root_content}, /en/ status=${en_status:-no-response}. Either the deploy didn't actually serve, or propagation is abnormally slow."
             exit 1
           fi
+
+  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
+  # watched live. The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure
+    needs: [assert-source, live-health]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
+    # the floor) — `make workflow-timeouts`.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Fetch the reporter action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "Docs site health check failed"
+          body: |
+            The scheduled Pages health check failed: either the Pages serving source is no longer the expected build type, or the production site root or /en/ does not serve the MkDocs home.
+            The failing job's log says which. A source drift is a repository setting; a serving failure needs a new deploy (Deploy Documentation).

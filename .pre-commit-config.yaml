@@ -1111,6 +1111,18 @@ repos:
         # be added by a commit touching nothing else and the hook would stay silent.
         files: ^(Makefile|scripts/tools/dx/.*\.py|scripts/tools/lint/(check_makefile_targets|_lint_exemptions)\.py|lint-exemptions\.toml|\.pre-commit-config\.yaml)$
 
+      # #5052 PR-3: a workflow with `schedule:` reports its red through
+      # .github/actions/report-scheduled-failure, or is excused in
+      # lint-exemptions.toml. The lint and the action are in scope: a change to
+      # either must re-run it.
+      - id: scheduled-failure-report-check
+        name: Scheduled workflows report their failure (or are excused)
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_scheduled_failure_report.py --ci
+        language: python
+        additional_dependencies: ['pyyaml==6.0.3']
+        pass_filenames: false
+        files: ^(\.github/workflows/.*\.ya?ml|\.github/actions/report-scheduled-failure/.*|scripts/tools/lint/(check_scheduled_failure_report|_lint_exemptions)\.py|lint-exemptions\.toml)$
+
       # --- v2.7.0 Harness Audit: 啟用原本未掛入的防守工具 ---
       - id: bilingual-content-check
         name: Bilingual content purity (CJK ratio in .en.md / zh docs)

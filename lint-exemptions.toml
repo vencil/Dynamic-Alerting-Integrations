@@ -157,6 +157,26 @@ match = "THRESHOLDS (corpus verbatim-verified 2026-07-25"
 reason = "the date is when the unversioned upstream threshold sources quoted below were last compared verbatim; a reader needs it to judge how stale those copies are, and the upstreams have no release tag to cite instead"
 
 [[exemption]]
+lint = "scheduled-failure-report"
+path = ".github/workflows/blocker-tracking-open.yaml"
+reason = "its red is the finding, and its sweep job already opens, comments on and closes its own tracking issue for it; a second issue would say the same thing"
+
+[[exemption]]
+lint = "scheduled-failure-report"
+path = ".github/workflows/nightly-dep-scan.yaml"
+reason = "its report job is the single writer of the nightly-cve-deps tracking issue and files unscanned manifests too; it exits non-zero on findings and on its own degraded writes, so a red run is already in that issue"
+
+[[exemption]]
+lint = "scheduled-failure-report"
+path = ".github/workflows/nightly-image-scan.yaml"
+reason = "its report job is the single writer of the three nightly-cve tracking issues and files unscanned images too; it exits non-zero on findings and on its own degraded writes, so a red run is already in those issues"
+
+[[exemption]]
+lint = "scheduled-failure-report"
+path = ".github/workflows/nightly-race.yaml"
+reason = "its report job is the single writer of the per-module race tracking issues and files a module with no result too; it exits non-zero whenever a module failed, so a red run is already in those issues"
+
+[[exemption]]
 lint = "threshold-reachability"
 path = "scripts/ops/inject_default_key.py"
 reason = "injects one key into a bench-fixture tree; nothing it writes is shipped, and it refuses the same shapes at the same boundary; pinned by tests/ops/test_inject_default_key.py"
