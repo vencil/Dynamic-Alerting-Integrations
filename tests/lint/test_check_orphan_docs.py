@@ -83,6 +83,29 @@ class TestScanSet:
         assert _run(root)[0] == cod.EXIT_OK
 
 
+
+class TestAgentFiles:
+    """#5041: agent files are not a product link source."""
+
+    def test_agent_only_docs_are_not_judged(self, tmp_path):
+        root = _repo(tmp_path, {"docs/internal/agents/rules.md": "# for agents\n"})
+        assert _run(root)[0] == cod.EXIT_OK
+
+    def test_a_page_only_agent_docs_link_to_is_an_orphan(self, tmp_path, capsys):
+        root = _repo(tmp_path, {"docs/internal/agents/rules.md": "[p](../page.md)\n",
+                                "docs/internal/page.md": "# p\n"})
+        rc, out = _run(root, capsys)
+        assert rc == cod.EXIT_VIOLATION
+        assert "✗ docs/internal/page.md" in out
+
+    def test_a_page_only_claude_md_links_to_is_an_orphan(self, tmp_path, capsys):
+        root = _repo(tmp_path, {"CLAUDE.md": "[p](docs/page.md)\n",
+                                "docs/page.md": "# p\n"})
+        rc, out = _run(root, capsys)
+        assert rc == cod.EXIT_VIOLATION
+        assert "✗ docs/page.md" in out
+
+
 class TestLinkForms:
     def test_repo_github_blob_url_counts_as_a_link(self, tmp_path):
         url = "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/x/GUIDE.md"

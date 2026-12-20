@@ -21,7 +21,7 @@ and this script projects that tree into whatever each vendor actually reads:
     AGENTS.md                       the Linux Foundation AAIF neutral standard
                                     (which vendors read it by default, and how
                                     to point the others at it:
-                                    docs/internal/review-bots.md section 8)
+                                    docs/internal/agents/review-bots.md section 8)
 
 A second, smaller SSOT rides along (agent 指引改善計畫 PR-D):
 

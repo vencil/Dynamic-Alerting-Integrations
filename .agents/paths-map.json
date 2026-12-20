@@ -133,7 +133,7 @@
       "id": "workflows",
       "paths": [".github/workflows/**"],
       "read": [
-        {"file": "docs/internal/agent-rulebook-shapes.md", "section": "D-04 有 gate ≠ gate 會跑"},
+        {"file": "docs/internal/agents/agent-rulebook-shapes.md", "section": "D-04 有 gate ≠ gate 會跑"},
         {"file": "tests/ops/test_ci_aggregate_gate_contract.py"}
       ],
       "note": "回報必要檢查的 workflow（`ci.yml`／`docs-ci.yaml`／`validate.yaml`）不設 path gate（#3756）：不加 `dorny/paths-filter` 步驟；aggregate gate 等待的 job 與它 `needs:` 的上游不得帶 `if:`，其 step 的 `if:` 只接受 `always()`（條件寫進 shell）；gate 只在每條 leg 都是 `success` 時通過，不得綁 `needs.*.outputs.*`——`tests/ops/test_ci_aggregate_gate_contract.py` 是那道守衛，其 docstring 列了它看不見的形狀。`on.pull_request.paths` 裡 `# BEGIN/END GENERATED path-trace` 之間由 `make workflow-path-filters` 產生、不手改（#3756）；filter 的 pattern 比對不到任何 tracked 檔會被 `workflow-path-filter-check` 擋下。"
