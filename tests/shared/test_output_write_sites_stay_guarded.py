@@ -174,7 +174,6 @@ OPEN_MODULE_NAMES = {"io": frozenset({"open"}), "codecs": frozenset({"open"})}
 WRITE_MODE_CHARS = frozenset("wax+")
 
 WRAPPER_NAME = "output_write"
-GUARD_KINDS = ("output_write", "or_die", "try")
 
 # ⛔ A closed list, not a ``_or_die`` SUFFIX: under the suffix rule any local
 # ``foo_or_die`` a tool defined for itself got a free pass here. These are the
@@ -293,7 +292,7 @@ class SinkCall:
     file: str          # repo-relative POSIX path (or "<snippet>")
     line: int
     sink: str          # how it is spelled, e.g. "open('w')", "os.makedirs"
-    guard: str | None  # one of GUARD_KINDS, or None
+    guard: str | None  # "output_write", "or_die", "try", or None
 
     @property
     def where(self) -> str:

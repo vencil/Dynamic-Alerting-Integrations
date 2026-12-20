@@ -39,13 +39,11 @@ CI wiring (see PR description for the wave-2 follow-up):
 
 Registry expiry
 ---------------
-Each entry has an `expire_at: vX.Y.Z` field. When the platform version
-(read from CHANGELOG.md latest tag or env $DA_VERSION) reaches or
-exceeds expire_at, the entry is treated as EXPIRED and will FAIL CI
-even if the test passes — driving the root-cause fix forward.
-
-Currently `--check-expiry` is opt-in; flip to default-on once the
-registry has a stable cadence of root-cause fixes landing on time.
+Each registry entry also carries `expire_at: vX.Y.Z`. This wrapper does not
+read it: an entry still in the registry is honoured. Expiry is enforced on
+the registry itself by scripts/tools/lint/check_flaky_registry.py (pre-commit
+hook `flaky-registry-check`), which fails once the shipped version reaches an
+entry's expire_at, so an expired entry has to be removed before it can land.
 """
 from __future__ import annotations
 
@@ -82,7 +80,6 @@ class FlakeEntry:
     max_retries: int
     owner: str
     tracked_by: str
-    expire_at: str
 
     def matches(self, test_name: str) -> bool:
         """Check if the test's name matches this entry's pattern."""
@@ -129,7 +126,6 @@ def load_registry(path: Path) -> list[FlakeEntry]:
             max_retries=int(item.get("max_retries", 1)),
             owner=str(item.get("owner", "")),
             tracked_by=str(item.get("tracked_by", "")),
-            expire_at=str(item.get("expire_at", "")),
         ))
     return out
 
@@ -427,7 +423,6 @@ FAIL
         FlakeEntry(
             test="TestAlpha", pattern="^TestAlpha$",
             max_retries=2, owner="@team", tracked_by="HA-N",
-            expire_at="v2.9.0",
         ),
     ]
     matched, unmatched = classify_failures(
@@ -443,7 +438,7 @@ FAIL
     # FlakeEntry.matches honors regex anchors
     e = FlakeEntry(
         test="X", pattern="^TestFoo$", max_retries=1, owner="o",
-        tracked_by="t", expire_at="v2.9.0",
+        tracked_by="t",
     )
     if not e.matches("TestFoo"):
         print("  ✗ FlakeEntry.matches: TestFoo should match ^TestFoo$",

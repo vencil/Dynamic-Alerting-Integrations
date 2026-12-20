@@ -725,7 +725,7 @@ def test_the_warm_judgement_reads_the_cold_ones_cache(monkeypatch, tmp_path):
     report = mjb.judge({"job_dir": str(job), "write": write, "base_commit": "0" * 40,
                         "deadline_seconds": 20.0, "repo": str(tmp_path), "memory_limit": 0,
                         "da_guard": "/bin/true", "warm": True})
-    (cold_b64, cold_entries), (warm_b64, warm_entries) = calls
+    (_, cold_entries), (warm_b64, warm_entries) = calls
     assert cold_entries == {} and warm_entries == {("k", "m"): b"v"}
     assert base64.b64decode(warm_b64) == b"t:\n  v: 42\n"
     assert report["warm"]["outcome"] == "ran" and report["warm"]["seconds"] > 0

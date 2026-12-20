@@ -75,7 +75,6 @@ def parse_registry(path: str) -> list:
     tools = []
     current: dict = {}
     current_key = ""
-    in_list_block = False  # for multi-line list values like appears_in
 
     for raw_line in lines:
         line = raw_line.rstrip("\n")
@@ -99,7 +98,6 @@ def parse_registry(path: str) -> list:
             if current:
                 tools.append(current)
             current = {"key": m_tool.group(1).strip()}
-            in_list_block = False
             continue
 
         # Tool-level field: `field: value` (matched on stripped line)
@@ -107,7 +105,6 @@ def parse_registry(path: str) -> list:
         if m_field and not stripped.startswith("- "):
             key = m_field.group(1)
             val = m_field.group(2).strip()
-            in_list_block = False
             current_key = key
 
             # Inline list: [a, b, c]
@@ -132,7 +129,6 @@ def parse_registry(path: str) -> list:
         # Sub-list item: `- docs/xxx.md` (matched on stripped)
         m_sub = re.match(r"^- (.+)$", stripped)
         if m_sub and not stripped.startswith("- key:"):
-            in_list_block = True
             if current_key not in current:
                 current[current_key] = []
             if isinstance(current[current_key], list):

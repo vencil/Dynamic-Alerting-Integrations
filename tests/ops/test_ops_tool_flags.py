@@ -7,10 +7,6 @@ named refusal (rc 2), and a command that is not there is a named rc 2.
 
 ci_flake_retry keeps `--` optional (owner, option A): options end at the first
 operand, as GNU `timeout` / `env` do.
-
-The three Go codemods this file also covered (`add_t_parallel`,
-`route_metrics_through_field`, `use_get_metrics`) were one-off migrations with
-no caller left and were removed in #5021.
 """
 from __future__ import annotations
 

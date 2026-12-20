@@ -577,7 +577,7 @@ def test_a_tenant_job_keeping_platform_services_is_red_beside_the_platform_job()
 # ── #4883: the standard tail ──────────────────────────────────────────────
 # A copied label is judged by its spelling, not by simulating what value it
 # ends with: the last step that may write it is the copy from its meta label,
-# immediately followed by `keep [label] .+` (RELABEL_COPIES). Every attempt
+# immediately followed by `keep [label] .+` (SCRAPE_LABEL_COPIES). Every attempt
 # to accept other spellings that end with the same value found another
 # spelling it missed.
 

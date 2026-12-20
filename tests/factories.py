@@ -335,11 +335,6 @@ class PipelineBuilder:
             self._metadata[name] = metadata
         return self
 
-    def with_dedup(self, tenant, mode):
-        """覆蓋特定 tenant 的 dedup 設定。"""
-        self._dedup[tenant] = mode
-        return self
-
     def build(self):
         """寫入 YAML 檔案並回傳 Result。"""
         result = self.Result()

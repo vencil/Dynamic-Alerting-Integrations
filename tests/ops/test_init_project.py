@@ -2126,7 +2126,7 @@ class TestMarkerFileDetection:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created1 = _init_generate.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             marker_path = os.path.join(tmpdir, '.da-init.yaml')
             assert os.path.isfile(marker_path)
 
@@ -4998,17 +4998,13 @@ class TestRoundEightMutationSurvivors:
         'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
     }
 
-    def _subdir_report(self, tmpdir, deploy='kustomize'):
-        return self._subdir_run(tmpdir, deploy)[3]
-
     def _subdir_run(self, tmpdir, deploy='kustomize'):
         """Run init into a subdirectory and hand back the whole context.
 
         ⛔ issue 1454 C needs more than the text: its assertions read the
         written artifact, then de-offset it and re-run the summary, so the
         output directory and the `created` list have to outlive the first
-        report. `_subdir_report` stays as the text-only front door for the
-        tests that only need that.
+        report.
         """
         from pathlib import Path as _P
         repo = _P(tmpdir) / 'repo'
@@ -5081,7 +5077,7 @@ class TestRoundEightMutationSurvivors:
     # 換成 argocd 的：650 條測試全綠，而 `_LANG` 預設就是 zh，所以受害的正是
     # 預設路徑上的客戶。這與本測試 docstring 描述的缺陷同形，只是往語系軸
     # 移了一格——修的是類別，不是被點名的那一格。
-    @pytest.mark.parametrize('lang,prereq_idx', [('en', 3), ('zh', 2)])
+    @pytest.mark.parametrize('lang', ['en', 'zh'])
     @pytest.mark.parametrize('deploy,binary,secret,prereqs', [
         # The pin follows the sentence, and the zh/en halves are graded
         # separately (that is what this test exists for). #4477: conf.d deploys as ConfigMap shards, applied with kubectl and
@@ -5102,7 +5098,7 @@ class TestRoundEightMutationSurvivors:
         # prerequisite is exactly what gets copied back in from an old draft.
     ])
     def test_the_credential_sentence_does_not_swap_its_two_halves(
-            self, deploy, binary, secret, prereqs, lang, prereq_idx,
+            self, deploy, binary, secret, prereqs, lang,
             monkeypatch):
         """⛔ 把那個 tuple 的兩個元素對調而全綠：argocd 那句變成
         「Set **argocd** in your CI (that is what **ARGOCD_SERVER +

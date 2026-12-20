@@ -129,6 +129,27 @@ PRECOMMIT_CONFIG = ".pre-commit-config.yaml"
 _HOOK_CHECK_PATH = re.compile(r"(?<![\w.-])(?:\./)?(scripts/(?:[\w.-]+/)*check[_-][\w-]+\.(?:py|sh))\b")
 LINT_DIR = "scripts/tools/lint/"
 
+
+def strip_yaml_comment(line: str) -> str:
+    """``line`` without its YAML comment: a ``#`` that opens the line or
+    follows whitespace, outside a quoted scalar (``'…'`` with ``''`` for a
+    quote, ``"…"`` with backslash escapes). PURE."""
+    quote, i = "", 0
+    while i < len(line):
+        ch = line[i]
+        if quote == '"' and ch == "\\":
+            i += 2
+            continue
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"":
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1].isspace()):
+            return line[:i]
+        i += 1
+    return line
+
 # ── Helpers ─────────────────────────────────────────────────────────
 
 def _git_tracked(project_root: Path) -> list[str]:
@@ -229,8 +250,10 @@ def check_lint_hooks_run_lints(project_root: Path, tracked: list[str]) -> list[s
         return [f"  UNREADABLE  {PRECOMMIT_CONFIG}  ({exc.__class__.__name__}: {exc})"]
     violations = []
     for lineno, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("#"):
-            continue
+        # A YAML comment starts at a `#` that opens the line or follows
+        # whitespace; a path named only there (`# was scripts/ops/check_d.py`)
+        # is history, not what the hook runs.
+        line = strip_yaml_comment(line)
         for match in _HOOK_CHECK_PATH.finditer(line):
             path = match.group(1)
             if path.startswith(LINT_DIR) and "/../" not in path:

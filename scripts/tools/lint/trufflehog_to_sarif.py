@@ -91,7 +91,7 @@ def _extract_location(finding: dict[str, Any]) -> tuple[str, int]:
     """
     meta = (finding.get("SourceMetadata") or {}).get("Data") or {}
     # meta is e.g. {"Git": {"file": "...", "line": 12, "commit": "..."}}
-    for source_type, payload in meta.items():
+    for payload in meta.values():
         if not isinstance(payload, dict):
             continue
         file_path = payload.get("file") or payload.get("Filename") or ""

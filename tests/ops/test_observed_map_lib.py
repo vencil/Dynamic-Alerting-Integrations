@@ -740,7 +740,7 @@ class TestMergeMaps:
         # no override (same series).
         old2 = {"k": {"pack": "p", "scope": "tenant", "direction": ">",
                       "observed_series": "tenant:a_usage:max", "refs": ["r1"]}}
-        merged2, warns2, stats2 = L.merge_maps(old2, fresh)
+        merged2, _, stats2 = L.merge_maps(old2, fresh)
         assert merged2["k"]["refs"] == ["r1"]
         assert stats2["overridden"] == 0
 

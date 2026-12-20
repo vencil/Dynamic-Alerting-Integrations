@@ -404,8 +404,6 @@ class DocCoverageAnalyzer:
 
     def get_statistics(self) -> Dict:
         """取得統計數據"""
-        total_md_files = len([f for f in self.file_coverage if not f.path.endswith(".en.md")])
-
         # 排除 .en.md 檔案用於雙語覆蓋率計算
         # 同時排除 bilingual-excluded 檔案（internal / auto-generated / root zh-only）
         non_en_files = [

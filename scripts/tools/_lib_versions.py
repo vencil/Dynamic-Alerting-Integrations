@@ -33,7 +33,6 @@ _PLATFORM_VERSION_FALLBACK = "v2.8.1"
 # product files; the agent files may point at it but are never read as data.
 # Every reader and writer names this constant instead of spelling the file.
 PLATFORM_VERSION_DOC = "mkdocs.yml"
-_DA_TOOLS_VERSION_FALLBACK = "1.11.0"
 
 # The suffix alphabet matches `_lib_compat.SEMVER_PATTERN` (underscore
 # included), so every value `bump_docs --platform` accepts and writes reads back.
@@ -129,13 +128,3 @@ def require_platform_version(doc: "Path | None" = None) -> str:
             "reader in _lib_versions.read_platform_version."
             % _PLATFORM_VERSION_FALLBACK)
     return version
-
-
-def read_da_tools_version(default: str = _DA_TOOLS_VERSION_FALLBACK) -> str:
-    """Return the da-tools version (e.g. ``1.11.0``) from its VERSION file."""
-    ver_file = REPO_ROOT / "components" / "da-tools" / "app" / "VERSION"
-    if ver_file.exists():
-        tv = ver_file.read_text(encoding="utf-8").strip()
-        if re.match(r"^[0-9]+\.[0-9]+\.[0-9]+$", tv):
-            return tv
-    return default

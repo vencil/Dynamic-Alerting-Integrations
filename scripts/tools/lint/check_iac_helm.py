@@ -467,12 +467,6 @@ def exemption_key(cname: str, check: str, container: str) -> tuple[str, ...] | N
     return (cname, check) if (cname, check) in EXEMPTIONS else None
 
 
-def exemption_for(cname: str, check: str, container: str) -> str | None:
-    """The registered rationale for this finding, or None."""
-    key = exemption_key(cname, check, container)
-    return None if key is None else EXEMPTIONS[key]
-
-
 def stale_exemptions(judged_charts: set[str], used: set[tuple[str, ...]],
                      all_charts: set[str] | None = None) -> list[tuple[str, ...]]:
     """EXEMPTIONS keys that covered no finding although every render of their

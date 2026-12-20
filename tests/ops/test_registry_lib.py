@@ -764,50 +764,6 @@ def test_render_pack_header_thresholds_then_critical_section():
 # hide (the same reason `- alert:` name matching had to become exact).
 
 
-def _synth_optional_packs():
-    packs = copy.deepcopy(SYNTH_PACKS)
-    # flat keys without a platform value (the oracle / db2 / clickhouse shape)
-    packs["gamma"] = {
-        "display": "Gamma Store",
-        "exporter": "gamma_exporter",
-        "default_on": False,
-        "rule_pack_file": "rule-packs/rule-pack-gamma.yaml",
-        "thresholds": {
-            "gamma_base": {"value": 1, "unit": "count", "desc": "base",
-                           "metric_class": "saturation"},
-            "gamma_queue": {"value": 50, "unit": "count", "desc": "queue size",
-                            "metric_class": "saturation"},
-            # base is itself optional-tier (#3778's mysql_threads_running
-            # shape) -> no generator writes it under defaults:
-            "gamma_queue_critical": {"value": 80, "unit": "count",
-                                     "desc": "queue size critical"},
-        },
-    }
-    # MIXED: flat AND _critical in the same pack — no such pack exists in the
-    # registry today, which is exactly why the generator must be pinned on it.
-    packs["delta"] = {
-        "display": "Delta Cache",
-        "exporter": "delta_exporter",
-        "default_on": False,
-        "rule_pack_file": "rule-packs/rule-pack-delta.yaml",
-        "thresholds": {
-            "delta_conn": {"value": 10, "unit": "count", "desc": "conn",
-                           "metric_class": "saturation"},
-            "delta_lag": {"value": 7, "unit": "seconds", "desc": "lag",
-                          "metric_class": "replication"},
-            # base IS a chart default below -> settable by a tenant TODAY
-            "delta_conn_critical": {"value": 20, "unit": "count",
-                                    "desc": "conn critical"},
-            # base is NOT a chart default -> genuinely dormant
-            "delta_qsize_critical": {"value": 99, "unit": "count",
-                                     "desc": "qsize critical"},
-        },
-    }
-    packs["delta"]["thresholds"]["delta_qsize"] = {
-        "value": 40, "unit": "count", "desc": "qsize", "metric_class": "saturation"}
-    return packs
-
-
 def test_pack_header_says_why_a_key_is_not_armed():
     """A non-default key's header line carries its state and Chinese reason;
     a chart default and a `<base>_critical` carry none."""

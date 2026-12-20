@@ -186,7 +186,6 @@ tracking = 1234                   # 選填：暫時性的豁免，負責拿掉�
 | `check_orphan_recordings.py` `EXEMPT_ORPHANS` | recording 名稱 | 發現只帶 record 名，而同名定義在規則檔裡不只一處 | ⚠️ 只查名稱還有定義，不查還是不是孤兒 |
 | `check_critical_tier_twins.py` `FOR_EXCEPTIONS` | warning 告警名稱 → (W 的 `for`, C 的 `for`) | 值帶資料，且告警名稱在規則檔裡不只一處 | 兩個 `for` 已相等、值對不上、或那組告警已不存在 → 錯誤；只准刪不准增 |
 | `check_exporter_capture.py` `COVERED_ELSEWHERE` | rule pack 名稱 | 發現是「這個 pack 沒對真的 exporter 驗過」，以 pack 為鍵 | 不是登記中的 pack、沒有理由、或其實也驗過了 → 錯誤 |
-| `check_orphan_lint.py` `ALLOWLIST` | lint 檔名 | — | ⚠️ 沒有過期檢查；目前 0 筆。發現就是那支檔本身，新增第一筆時改寫成豁免檔的整檔條目 |
 
 **範圍規則不是例外**：指名檔案的範圍排除（例如 datools-version-literals 的 `GENERATED_FILES`、codename-leak 的 `CODENAME_SUBJECT_FILES`）說的是「這支 lint 不看這個檔」，屬於該 lint 的掃描範圍，寫在程式碼裡；`in_exemption_scope` 對這些檔答否，所以豁免檔裡寫不進指向它們的條目。它們不列在上表。
 

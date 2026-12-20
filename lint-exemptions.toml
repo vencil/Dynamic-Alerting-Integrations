@@ -135,6 +135,16 @@ path = "scripts/tools/dx/generate_tenant_metadata.py"
 reason = "非獨立 build step — 由 generate_platform_data.py import 呼叫；metadata 已嵌入 platform-data.json (#1066)；所依賴的 import 路徑由 tests/lint/test_check_makefile_targets.py 的 TestTenantMetadataExemptionRationale 釘住"
 
 [[exemption]]
+lint = "orphan-lint"
+path = "scripts/ops/dx-run.bat"
+reason = "a Windows host runs it by hand to reach the Dev Container (docs/internal/windows-mcp-playbook.md); no repo job runs on a Windows host, and its ASCII/CRLF shape is still checked by bat-ascii-purity-check and tests/dx/test_bat_label_integrity.py"
+
+[[exemption]]
+lint = "orphan-lint"
+path = "scripts/ops/verify_operator_rbac.sh"
+reason = "run by hand against a customer cluster with its operator ServiceAccount (docs/cross-tenant-configmap-hardening.md §2.3); no repo job has that cluster to run it on"
+
+[[exemption]]
 lint = "rulepack-header-history"
 path = "rule-packs/rule-pack-mariadb.yaml"
 match = "CORPUS (verbatim-verified 2026-07-25"

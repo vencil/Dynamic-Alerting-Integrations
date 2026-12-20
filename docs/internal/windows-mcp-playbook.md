@@ -8,7 +8,7 @@ lang: zh
 ---
 # Windows-MCP — Dev Container 操作手冊 (Playbook)
 
-> AI Agent 透過 Windows-MCP Shell / Desktop Commander / Cowork VM 操作 Dev Container 的最佳實踐與已知陷阱。
+> AI Agent 透過 Windows-MCP Shell / Desktop Commander 操作 Dev Container 的最佳實踐與已知陷阱。
 > **相關文件：** [Testing Playbook](testing-playbook.md)（K8s/測試排錯）· [Benchmark Playbook](benchmark-playbook.md)（方法論、踩坑）· [GitHub Release Playbook](github-release-playbook.md)（push + release 流程）
 
 ### Quick Action Index
@@ -24,17 +24,17 @@ lang: zh
 | git 卡住 / FUSE lock | [§Git 操作決策樹](#git-操作決策樹) |
 | Windows 逃生門 | [§修復層 C](#修復層-cwindows-原生-git-fallbackfuse-側卡死時的備援路徑) |
 | 寫 `.bat` / `.ps1` wrapper | [§MCP Shell Pitfalls](#mcp-shell-pitfalls編寫-bat--ps1-wrapper-時必讀) |
-| 環境職責快查 | [§三層環境職責矩陣](#三層環境職責矩陣) |
+| 環境職責快查 | [§環境職責矩陣](#環境職責矩陣) |
 | 已知陷阱查表 | [§已知陷阱速查](#已知陷阱速查) |
 
 ## 環境概覽
 
 | 元件 | 位置 | 備註 |
 |------|------|------|
-| kubectl / kind / go / helm | Dev Container (`vibe-dev-container`) 內 | Cowork VM 無法直接使用 |
-| Python tests | Cowork VM 可直接跑 | `python3 -m pytest tests/ -v` |
+| kubectl / kind / go / helm | Dev Container (`vibe-dev-container`) 內 | Windows host 側不保證有 |
+| Python tests | Dev Container 內 | `python3 -m pytest tests/ -v` |
 | Go build/test | Dev Container 內 | `-w ../components/threshold-exporter/app` |
-| 純 Python 工具 (routing-bench 等) | 兩者皆可 | 不依賴 K8s 的優先用 Cowork VM |
+| 純 Python 工具 (routing-bench 等) | Dev Container 內 | 不依賴 K8s，不需要 kind 叢集 |
 | Mounted workspace | `/workspaces/vibe-k8s-lab` (container 內) | 雙向可見 |
 
 ## 核心原則：docker exec stdout 為空
@@ -84,7 +84,7 @@ docker exec vibe-dev-container bash -c "echo '{\"key\": \"value\"}'"
 
 ### v2.7.0 LL：`cmd.exe /c batfile` 執行時 PATH 與 PATHEXT 要同時 set
 
-Cowork session 從 PowerShell 呼叫 `cmd.exe /c batfile.bat` 時，子程序**繼承一個最精簡的 Windows PATH**（有時連 `where.exe` 都找不到），且 `PATHEXT` 環境變數會被稀釋。這對 `gh.exe` 特別致命 — `gh` 需要呼叫 `git.exe` 做本地操作，`git.exe` 透過 PATH 查找但 lookup 被 `PATHEXT` 的成員決定。
+從 PowerShell（Windows-MCP）呼叫 `cmd.exe /c batfile.bat` 時，子程序**繼承一個最精簡的 Windows PATH**（有時連 `where.exe` 都找不到），且 `PATHEXT` 環境變數會被稀釋。這對 `gh.exe` 特別致命 — `gh` 需要呼叫 `git.exe` 做本地操作，`git.exe` 透過 PATH 查找但 lookup 被 `PATHEXT` 的成員決定。
 
 **症狀**：`gh pr checks 26` 回報 `unable to find git executable in PATH; please install Git for Windows before retrying`，但 Git for Windows 其實裝好。
 
@@ -240,7 +240,7 @@ echo "DONE"
 # Step 2: 背景啟動（-d 只接腳本路徑）
 docker exec -d vibe-dev-container bash /workspaces/vibe-k8s-lab/scripts/_task.sh
 
-# Step 3: Cowork VM Bash tool 等待
+# Step 3: 呼叫端等待
 sleep 120
 
 # Step 4: Read tool 讀 _result.txt，確認結尾有 "DONE"
@@ -255,12 +255,12 @@ docker exec vibe-dev-container rm -f /workspaces/vibe-k8s-lab/scripts/_task.sh /
 
 | 情境 | 推薦方式 | 原因 |
 |------|---------|------|
-| 純 Python（routing-bench、validate）| Cowork VM 直接跑 | 最快，無 docker 開銷 |
+| 純 Python（routing-bench、validate）| `docker exec vibe-dev-container python3 ...` | 不需要 kind 叢集 |
 | K8s 查詢 | 先試 K8s MCP → fallback docker exec | K8s MCP 常 TLS timeout |
 | 多步 K8s 操作 | 寫腳本 → `docker exec bash script.sh` | 避免 timeout + 引號問題 |
 | Prometheus / Alertmanager API | docker exec + port-forward | ClusterIP 在 container 外不可達 |
 | Go build/test | `docker exec -w ../app vibe-dev-container go ...` | Go 僅在 container 內 |
-| 檔案清理 (mounted workspace) | `docker exec ... rm -f` | Cowork VM 無法直接 rm 掛載路徑 |
+| 檔案清理 (mounted workspace) | `docker exec ... rm -f` | 掛載路徑從 host 側刪檔可能撞上 phantom lock（陷阱 #44） |
 
 **K8s MCP 已知限制：** 常 TLS timeout、`name` 必填、不支援 pipe/重定向。timeout 直接 fallback docker exec，不重試。
 
@@ -306,7 +306,7 @@ helm upgrade threshold-exporter components/threshold-exporter/ -n monitoring
 
 ## PowerShell REST API（GitHub 等）
 
-Windows MCP PowerShell 是 Cowork VM 無法直連的 API（如 `api.github.com`）的橋樑。
+Windows MCP PowerShell 是 sandbox 側無法直連的 API（如 `api.github.com`）的橋樑。
 
 **JSON body 統一做法（ConvertTo-Json + UTF8 Bytes）：**
 
@@ -685,8 +685,8 @@ git apply ~/.cache/pre-commit/patch1234567890-12345
 > 互補不重疊。三者並列是 hook-hang 後 full recovery 三件套。
 
 > **保留期限**：pre-commit 預設不主動清這些 patch backup（檔案會堆積），
-> 確認復原後可手動 `rm ~/.cache/pre-commit/patch*` 清掉。Cowork VM 上
-> `~/.cache/` 是 ephemeral，session reset 也會清掉（所以救援動作要在同 session 內做完）。
+> 確認復原後可手動 `rm ~/.cache/pre-commit/patch*` 清掉。
+> 在 `~/.cache/` 是 ephemeral 的環境（雲端 session），session reset 也會清掉，救援動作要在同 session 內做完。
 
 ### Git 操作決策樹
 
@@ -694,7 +694,7 @@ git apply ~/.cache/pre-commit/patch1234567890-12345
 Git 操作入口
 │
 ├─ 1. make git-preflight（每次 git 操作前必跑）
-│  ├─ ✅ 成功 → 在 Cowork VM / Dev Container 正常操作
+│  ├─ ✅ 成功 → 在 Dev Container 正常操作
 │  └─ ❌ 失敗（lock 清不掉）
 │     │
 │     ├─ 2. Windows 逃生門
@@ -706,19 +706,19 @@ Git 操作入口
 │     ⚠️ 嘗試上限：每層最多重試 2 次，總計不超過 5 分鐘
 ```
 
-### 三層環境職責矩陣
+### 環境職責矩陣
 
-| 操作 | 主路徑：Dev Container | 備援：Cowork VM | 逃生門：Windows Native |
-|------|---------------------|----------------|---------------------|
-| Code editing | ✅ | ✅ Read+Edit | ❌ |
-| Go test | ✅ | ❌ | ❌ |
-| Python test | ✅ | ✅ | ❌ |
-| git add/commit | ✅ | ⚠️ FUSE 風險 | ✅ `win_git_escape.bat` |
-| git push | ✅ | ⚠️ FUSE 風險 | ✅ `win_git_escape.bat` |
-| git tag | ✅ | ⚠️ FUSE 風險 | ✅ `win_git_escape.bat` |
-| gh pr create / pr checks / run view | ✅ | ❌ gh 不在 VM | ✅ `win_gh.bat`（推薦） / `win_git_escape.ps1`（legacy） |
-| pre-commit | ✅ | ✅ | ❌ 環境不完整 |
-| Helm / K8s | ✅ | ❌ | ❌ |
+| 操作 | 主路徑：Dev Container | 逃生門：Windows Native |
+|------|---------------------|---------------------|
+| Code editing | ✅ | ❌ |
+| Go test | ✅ | ❌ |
+| Python test | ✅ | ❌ |
+| git add/commit | ✅ | ✅ `win_git_escape.bat` |
+| git push | ✅ | ✅ `win_git_escape.bat` |
+| git tag | ✅ | ✅ `win_git_escape.bat` |
+| gh pr create / pr checks / run view | ✅ | ✅ `win_gh.bat`（推薦） / `win_git_escape.ps1`（legacy） |
+| pre-commit | ✅ | ❌ 環境不完整 |
+| Helm / K8s | ✅ | ❌ |
 
 > **設計原則**：Dev Container 是主路徑。FUSE 卡死時 Windows 是逃生門。目標是不讓 session 卡死。
 
@@ -751,7 +751,7 @@ PR #39 寫了 1 個 `_p39_commit.ps1`。PR #40 寫了 5 個 `_p40_*.bat|.ps1`。
 | 檔案 Read/Edit/Write | Claude 的檔案 tool（走 FUSE mount） | 雙向可見、原子寫入 |
 | `git status` / `git add` / `git commit` / `git push` | `win_git_escape.bat` → Windows 原生 git | git index lock 寫在 Windows NTFS，不走 FUSE metadata |
 | Hook-gated commit（pre-commit + stage + commit-file + push） | `make win-commit MSG=... FILES=... [SKIP=...]` | 分層：sandbox 跑 hook-gate，Windows 跑 git；Windows 端 commit 內部帶 `--no-verify`（陷阱 #36），push 不帶（#1487） |
-| `gh pr create` / `gh run list` | `win_git_escape.ps1` → Windows 原生 gh | gh CLI 不在 Cowork VM 內 |
+| `gh pr create` / `gh run list` | `win_git_escape.ps1` → Windows 原生 gh | sandbox 側不保證有 gh CLI |
 | 預期 > 60s 的命令（`gh pr checks`、大型 `git push`、pre-push 全量 hook） | `win_async_exec.ps1` → fire-and-forget + poll log | 避開 MCP RPC 60s timeout（陷阱 #47） |
 | 剛被 Windows 側修改的檔案需 sandbox 側讀 | `win_read_fresh.ps1` → Win32 ReadAllBytes → 新 inode | 繞過 FUSE dentry cache（陷阱 #44） |
 | pre-commit 執行（手動跑） | 推薦走 `run_hooks_sandbox.sh`（sandbox），或 Windows 原生 Python + `python -m pre_commit` | `--files` 模式不走 stash，避開 `.git/index` 風險；檔案仍經 FUSE 讀取（陷阱 #57 根因 A） |
@@ -875,7 +875,7 @@ Windows 側剛修完的檔案（pre-commit hook EOF 換行、CI 剛寫完的 log
 
 `win_git_escape.bat commit-file` 內部跑 `git commit --no-verify`（陷阱 #36：pre-commit 的 shebang 寫死 Linux python path，Windows 側 git.exe 呼叫 hook 直接 404）。這意味著走 Windows 逃生門時，**本地 pre-commit hooks 完全被繞過**。commit-msg hook 也一樣被跳過，但那一道由 `commit_helper.py` 在 commit 前自己補跑（#1914）；這一節補的是 pre-commit 那一道。
 
-這個 wrapper 在 Cowork VM（sandbox）側跑 pre-commit，補上那個漏洞：
+這個 wrapper 在 Linux（sandbox）側跑 pre-commit，補上那個漏洞：
 
 ```bash
 bash scripts/ops/run_hooks_sandbox.sh scripts/ops/run_hooks_sandbox.sh docs/internal/windows-mcp-playbook.md
@@ -916,7 +916,7 @@ make win-commit MSG=_msg.txt FILES="scripts/ops/run_hooks_sandbox.sh docs/intern
 
 | 層 | 執行位置 | --no-verify？ | 原因 |
 |----|---------|--------------|------|
-| Sandbox hook-gate | Cowork VM（workspace 經 FUSE 掛載） | ❌ 不繞過 | 環境完整，hooks 真的有執行 |
+| Sandbox hook-gate | Linux 側（workspace 經掛載） | ❌ 不繞過 | 環境完整，hooks 真的有執行 |
 | Windows commit | Windows（NTFS） | ✅ 內部固定繞過 | 陷阱 #36：Windows git.exe 無法呼叫 pre-commit 產的 hook。commit-msg 那一道由 `commit_helper.py` 在 commit 前自己跑（#1914） |
 | Windows push | Windows（NTFS） | ⚠️ 逐格繞過三道中的兩道（#1487） | hook 真的被呼叫（守衛自 #1689 起是純 bash，Windows 跑得動），但 wrapper 設了 `MKDOCS_STRICT_BYPASS=1` / `GIT_PREFLIGHT_BYPASS=1`，那兩道讀到就自行退出 ⇒ 實際在判的是擋直推 main 那道，也是唯一沒有旗標的那道 |
 

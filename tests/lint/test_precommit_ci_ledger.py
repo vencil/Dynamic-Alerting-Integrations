@@ -49,11 +49,18 @@ not read, so such a job fails here until this check learns that shape.
 key or category, missing evidence, duplicate id), raises `LedgerError` instead
 of being read as "no entries". A workflow that is not a mapping raises too.
 
+⛔ A by-id call counts only when it ENFORCES (#5021 PR-5b): its job and step
+have no `if:` and no truthy `continue-on-error:`, and no rc-swallowing `||`
+(`|| true`, `|| :`; `|| exit <n>` and `|| false` keep the rc) follows it in
+its `;`-delimited command list. A call that may be skipped or swallowed is no
+execution point, so the hook still needs the Lint job or a ledger entry.
+
 ⚠️ What this does NOT measure: that the (a) job or the (b) tests still RED on
 a violation the hook rejects (measured once per entry when #2644 planted one),
-that an (a) job is unconditional, or
-that a by-id call is itself a gate (`tests/_ci_lint_wiring.py` pins that for
-the hooks listed in `tests/lint/test_ci_lint_hook_entries.py`).
+that an (a) job is unconditional, or the rarer ways a by-id call stops being a
+gate — `set +e`, a `shell:` override, a shell function or `trap`
+(`tests/_ci_lint_wiring.py` pins those for the hooks listed in
+`tests/lint/test_ci_lint_hook_entries.py`).
 """
 from __future__ import annotations
 
@@ -73,7 +80,9 @@ PRECOMMIT_CONFIG = REPO_ROOT / ".pre-commit-config.yaml"
 LEDGER = REPO_ROOT / "tests" / "lint" / "precommit-ci-ledger.yaml"
 WORKFLOW_DIR = ".github/workflows"
 
-HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+HOOK_CALL = re.compile(r"pre-commit run\s+([^\s;&|()<>-][^\s;&|()<>]*)")
+# What may follow `||` without swallowing the rc: a nonzero exit, or false.
+KEEPS_RC = re.compile(r"\s*(?:exit\s+(?:[1-9]\d*|\$\S+)|false)(?:\s|;|$)")
 MANUAL_STAGE_FLAG = re.compile(r"--hook-stage(?:=|\s+)manual(?=[\s;&|)]|$)")
 # One command of a compound line: a flag on the NEXT command does not count.
 SHELL_SEPARATOR = re.compile(r"&&|\|\||[;|&]")
@@ -189,11 +198,44 @@ def calls_before_precommit_install(workflows: Mapping[str, object]) -> list[str]
     return out
 
 
+def _may_skip_or_swallow(block: object) -> bool:
+    """A job or step whose failure need not fail the run: `if:`, or a truthy
+    `continue-on-error:` (an expression string counts as truthy)."""
+    return isinstance(block, Mapping) and (
+        "if" in block or block.get("continue-on-error") not in (None, False))
+
+
+def _swallowed(line: str, end: int) -> bool:
+    """A `||` after the call, within its `;`-delimited and-or list, whose
+    right side is not `exit <nonzero>` / `false` swallows the call's rc."""
+    rest = line[end:].split(";", 1)[0]
+    return any(not KEEPS_RC.match(tail) for tail in rest.split("||")[1:])
+
+
 def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
-    """hook id -> ["<workflow>::<job>", ...] for every by-id `pre-commit run`."""
+    """hook id -> ["<workflow>::<job>", ...] for every by-id `pre-commit run`
+    that ENFORCES the hook (#5021 PR-5b): neither its job nor its step has
+    `if:` or a truthy `continue-on-error:`, and no rc-swallowing `||` follows
+    it (`|| true`, `|| :`). A call that only might run is no execution point.
+    scripts/ops/ci_lint_hooks.py reads ci.yml the same way
+    (tests/ops/test_ci_lint_hooks.py pins the two readings together)."""
     called: dict[str, list[str]] = {}
-    for hook_id, where, _line in _by_id_calls(workflows):
-        called.setdefault(hook_id, []).append(where)
+    for name, workflow in sorted(workflows.items()):
+        if not isinstance(workflow, Mapping) or not isinstance(
+                workflow.get("jobs"), Mapping):
+            raise LedgerError(f"{name}: not a workflow mapping with `jobs:`")
+        for job_id, job in workflow["jobs"].items():
+            if _may_skip_or_swallow(job):
+                continue
+            for step in (job or {}).get("steps") or []:
+                if _may_skip_or_swallow(step):
+                    continue
+                for line in _logical_shell_lines(str(step.get("run") or "")):
+                    line = TRAILING_COMMENT.sub("", line)
+                    for match in HOOK_CALL.finditer(line):
+                        if not _swallowed(line, match.end()):
+                            called.setdefault(match.group(1), []).append(
+                                f"{name}::{job_id}")
     return called
 
 

@@ -152,11 +152,12 @@ def poll_exporter_gauge(name: str, lower_bound_unix_s: int, deadline_s: float) -
     return int(v or 0) * 1_000_000_000, False
 
 
-def poll_prometheus_alert_active(tenant_id: str, lower_bound_ns: int, deadline_s: float) -> int:
+def poll_prometheus_alert_active(tenant_id: str, deadline_s: float) -> int:
     """Return the activeAt of the matching firing alert in unix ns,
-    or 0 if not found within the deadline. lower_bound_ns is informational —
-    Prometheus's activeAt is always recent if found, but we use it as a
-    sanity check that we're not picking up stale alerts.
+    or 0 if not found within the deadline. No time bound is applied: a
+    stale alert cannot match, because each run fires under its own tenant
+    (`bench-run-{run_id}`, see "Run isolation" above), so a firing alert
+    for `tenant_id` is this run's.
     """
     start = time.time()
     while time.time() - start < deadline_s:
@@ -329,7 +330,7 @@ def run_phase(tenant_id: str, actual_value: float, mutate_fixture: bool) -> dict
 
     # Stage C: poll Prometheus alerts.
     if mutate_fixture:
-        t3_ns = poll_prometheus_alert_active(tenant_id, t2_ns, POLL_TIMEOUT_S)
+        t3_ns = poll_prometheus_alert_active(tenant_id, POLL_TIMEOUT_S)
     else:
         # Resolve: wait until alert is gone, then approximate t3 as
         # "first scrape after which the alert disappeared". We don't

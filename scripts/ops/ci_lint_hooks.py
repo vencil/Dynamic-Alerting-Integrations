@@ -7,9 +7,18 @@ Which hooks that is follows from two files, not from a list in ci.yml:
   minus every hook tests/lint/precommit-ci-ledger.yaml accounts for
   (another job runs the same check, a pytest reds on it, or it cannot mean
   anything in CI — the ledger says which, with evidence)
-  minus every hook a ci.yml step already calls by id (`pre-commit run <id>`,
+  minus every hook a ci.yml step already ENFORCES by id (`pre-commit run <id>`,
   such as ci-lock-check, which needs PyPI and so runs only when its inputs
   change: running it here too would undo that).
+
+A by-id call enforces only when its failure fails the run: neither its step
+nor its job carries `if:` (a skipped step enforces nothing) or a truthy
+`continue-on-error:`, and no `||` follows the call on its logical line
+(`|| true`, `|| :`, `|| echo …` swallow the rc; only `|| exit <n>` with
+n != 0 and `|| false` keep it). A call that does not enforce leaves the hook
+in Lint. ci-lock-check stays out: its step has no `if:` key — the
+diff-scoping (#5011) is a shell `if` INSIDE `run:`, and both branches are a
+bare call, so whichever runs, its rc is the step's.
 
 Only ci.yml counts, the workflow that holds this Lint job: a by-id call in a
 scheduled or otherwise narrower workflow must not take a hook out of every
@@ -46,7 +55,9 @@ REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / ".pre-commit-config.yaml"
 LEDGER = REPO / "tests" / "lint" / "precommit-ci-ledger.yaml"
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+HOOK_CALL = re.compile(r"pre-commit run\s+([^\s;&|()<>-][^\s;&|()<>]*)")
+# What may follow `||` without swallowing the rc: a nonzero exit, or false.
+KEEPS_RC = re.compile(r"\s*(?:exit\s+(?:[1-9]\d*|\$\S+)|false)(?:\s|;|$)")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
 AUTO_STAGES = {"pre-commit", "commit"}
 GATED_STAGES = AUTO_STAGES | {"manual"}
@@ -88,16 +99,38 @@ def _shell_lines(script: str) -> list[str]:
     return out
 
 
+def _may_skip_or_swallow(block) -> bool:
+    """A job or step whose failure need not fail the run: `if:` or a truthy
+    `continue-on-error:` (an expression string counts as truthy)."""
+    return isinstance(block, dict) and (
+        "if" in block or block.get("continue-on-error") not in (None, False))
+
+
+def softened(line: str, end: int) -> bool:
+    """True when a `||` after position `end` of the logical line swallows the
+    rc of the command ending there (`|| true`, `|| :`, `|| echo`, …). Only the
+    and-or list the call belongs to is read: a `;` ends it, so in
+    `pre-commit run a; b || true` the call to a still fails the step."""
+    rest = line[end:].split(";", 1)[0]
+    return any(not KEEPS_RC.match(tail) for tail in rest.split("||")[1:])
+
+
 def called_by_id(workflows) -> set[str]:
-    """Hook ids a workflow step runs by id. PURE: {file name: parsed workflow}."""
+    """Hook ids a workflow step ENFORCES by id (see the module docstring).
+    PURE: {file name: parsed workflow}."""
     ids = set()
     for name, wf in workflows.items():
         if not isinstance(wf, dict) or not isinstance(wf.get("jobs"), dict):
             raise InputError(f"{name}: not a workflow mapping with `jobs:`")
         for job in wf["jobs"].values():
+            if _may_skip_or_swallow(job):
+                continue
             for step in (job or {}).get("steps") or []:
+                if _may_skip_or_swallow(step):
+                    continue
                 for line in _shell_lines(str(step.get("run") or "")):
-                    ids.update(m.group(1) for m in HOOK_CALL.finditer(line))
+                    ids.update(m.group(1) for m in HOOK_CALL.finditer(line)
+                               if not softened(line, m.end()))
     return ids
 
 

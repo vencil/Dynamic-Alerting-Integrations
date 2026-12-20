@@ -102,25 +102,6 @@ _WRITER_CONTENT_RE = re.compile(
 )
 
 # --- 工具函式 ---
-def git_log(fmt: str, path: Path, reverse: bool = False) -> str:
-    rel = path.relative_to(REPO)
-    args = ["git", "log"]
-    if reverse:
-        args.append("--reverse")
-    else:
-        args.append("-1")
-    args += [f"--format={fmt}", "--", str(rel)]
-    try:
-        out = subprocess.check_output(
-            args, cwd=REPO, text=True, encoding="utf-8", errors="replace", stderr=subprocess.DEVNULL, timeout=30,
-        ).strip()
-        if reverse and out:
-            return out.splitlines()[0]
-        return out
-    except subprocess.CalledProcessError:
-        return ""
-
-
 def build_git_mtime_cache(paths: list[Path]) -> tuple[dict, dict]:
     """Batch-fetch first/last modified date for every path in a single
     ``git log --name-only`` pass. Much faster than N per-file calls

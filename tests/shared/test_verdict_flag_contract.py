@@ -651,15 +651,6 @@ class Recipe:
 UNPARSABLE = "<unparsable --json report>"
 
 
-def _json_status_and_rc(proc: subprocess.CompletedProcess) -> object:
-    """The --json status AND the exit code: reading the report alone would
-    pass a tool that reports the failure but exits 0 for it."""
-    try:
-        return (json.loads(proc.stdout)["status"], proc.returncode)
-    except (ValueError, KeyError, TypeError):
-        return UNPARSABLE
-
-
 R = Recipe
 RECIPES: list[Recipe] = [
     # #2494's --tolerance was removed with the numeric comparison (#4227).
