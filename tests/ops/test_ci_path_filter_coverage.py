@@ -295,9 +295,8 @@ def _dir_entries(directory: Path) -> frozenset[str]:
 INTERPRETERS = {"python", "python3", "py", "bash", "sh", "node", "ruby", "perl"}
 # Interpreter flags whose VALUE is a separate token. Without these, the
 # first-non-flag rule took the value as the script and lost the real one:
-# bench-probe-write-latency.yaml runs
-# `python3 -X utf8 scripts/tools/dx/analyze_probe.py`,
-# and the scan saw `utf8` (#3601 review).
+# a workflow running `python3 -X utf8 scripts/tools/dx/<tool>.py` was read
+# as running `utf8` (#3601 review).
 PYTHON_INTERPRETERS = {"python", "python3", "py"}
 SHELL_INTERPRETERS = {"bash", "sh"}
 INTERPRETER_VALUE_FLAGS = {
@@ -1120,17 +1119,37 @@ def test_workflow_paths_not_triggered_is_still_needed() -> None:
         + "\n".join(f"  {wf}: {p!r}" for wf, p in stale))
 
 
+# The one job `if:` that still runs before every merge: drafts are skipped,
+# and `ready_for_review` runs the job once the PR leaves draft (#5052,
+# bench-gate-pr.yaml). Accepted only together with that trigger type.
+DRAFT_SKIP_IF = "github.event.pull_request.draft == false"
+
+
+def _draft_skip_only(job: dict, workflow: dict) -> bool:
+    """True when the job's `if:` is exactly DRAFT_SKIP_IF and the workflow's
+    pull_request trigger lists `ready_for_review` (without it a PR opened as a
+    draft and marked ready with no new push would never run the job)."""
+    on = workflow.get("on", workflow.get(True)) or {}
+    pr = on.get("pull_request") if isinstance(on, dict) else None
+    types = (pr.get("types") or []) if isinstance(pr, dict) else []
+    return (str(job.get("if", "")).strip() == DRAFT_SKIP_IF
+            and "ready_for_review" in types)
+
+
 def _unconditional_runners(workflow_path: Path, script: str) -> list[str]:
     """`job/step` names that run `script` with nothing that can skip it or
     swallow its failure: no `if:` on the step, its job, or any job its job
     `needs:` (transitively — a skipped upstream skips it too), and no
-    `continue-on-error` on the step or job."""
+    `continue-on-error` on the step or job. The draft skip (DRAFT_SKIP_IF) is
+    the one job `if:` allowed: it delays the run to `ready_for_review`, it
+    does not drop it."""
     workflow = yaml.safe_load(workflow_path.read_text(encoding="utf-8")) or {}
     jobs = workflow.get("jobs") or {}
 
     def chain_ok(job_id: str, seen: frozenset[str] = frozenset()) -> bool:
         job = jobs.get(job_id) or {}
-        if job_id in seen or "if" in job or job.get("continue-on-error"):
+        if (job_id in seen or job.get("continue-on-error")
+                or ("if" in job and not _draft_skip_only(job, workflow))):
             return False
         needs = job.get("needs") or []
         needs = [needs] if isinstance(needs, str) else needs
@@ -1207,6 +1226,26 @@ def test_workflow_paths_not_triggered_is_still_justified() -> None:
         "a deliberately-not-triggered entry lost its justification — a PR "
         "changing the script would no longer be checked by what it names:\n"
         + "\n".join(f"  {b}" for b in broken))
+
+
+@pytest.mark.parametrize("types,cond,runs", [
+    ("[opened, synchronize, ready_for_review]", "github.event.pull_request.draft == false", True),
+    # Without ready_for_review a draft marked ready with no new push never runs.
+    ("[opened, synchronize]", "github.event.pull_request.draft == false", False),
+    # Any other job condition can skip the run outright.
+    ("[opened, synchronize, ready_for_review]", "github.actor != 'x'", False),
+])
+def test_draft_skip_is_the_only_job_if_that_keeps_a_runner(tmp_path: Path, types, cond, runs) -> None:
+    wf = tmp_path / "w.yaml"
+    wf.write_text(
+        f"on:\n  pull_request:\n    types: {types}\n"
+        "jobs:\n"
+        f"  pre:\n    if: {cond}\n    runs-on: x\n    steps:\n      - run: echo pre\n"
+        "  main:\n    needs: pre\n    runs-on: x\n"
+        "    steps:\n      - run: bash scripts/tools/ops/bench_gate_compare.sh\n",
+        encoding="utf-8")
+    hits = _unconditional_runners(wf, "scripts/tools/ops/bench_gate_compare.sh")
+    assert bool(hits) is runs, hits
 
 
 def test_workflow_paths_lists_are_disjoint() -> None:

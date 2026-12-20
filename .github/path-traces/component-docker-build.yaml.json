@@ -1169,7 +1169,6 @@
         "components/threshold-exporter/app/pkg/receiverspec/spec.go",
         "components/threshold-exporter/app/pkg/tenantid/tenantid.go",
         "components/threshold-exporter/app/pkg/tenantid/tenantid_test.go",
-        "components/threshold-exporter/app/probe_write_latency_test.go",
         "components/threshold-exporter/app/rulepack_contract_test.go",
         "components/threshold-exporter/app/rulepack_severity_test.go",
         "components/threshold-exporter/app/scan_wrappers_test.go",

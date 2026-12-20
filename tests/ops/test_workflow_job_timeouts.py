@@ -98,24 +98,19 @@ FLAKE_RETRY_DEFAULT_MIN = ci_flake_retry.DEFAULT_TIMEOUT_S / 60
 # renamed or moved, the anchor test fails instead of the rule going quiet.
 ANCHORS = {
     ("bench-workload-effect.yaml", "workload-effect", "BUDGET_MIN"),
-    ("bench-aa-noise-experiment.yaml", "aa", "BUDGET_S"),
-    ("bench-xmachine-aa-experiment.yaml", "plan", "BUDGET_S"),
     ("nightly-race.yaml", "race", "-timeout"),
     ("weekly-clock-shift.yaml", "clock-shift", "ci_flake_retry --timeout"),
     ("weekly-clock-shift.yaml", "clock-shift", "-timeout"),
     ("bench-gate-release.yaml", "tier2", "-timeout"),
-    ("bench-probe-write-latency.yaml", "probe", "-timeout"),
     ("forge-e2e-github.yaml", "github-e2e", "-timeout"),
     ("ci.yml", "go-tests-threshold-exporter", "ci_flake_retry --timeout"),
     ("ci.yml", "go-tests-tenant-api", "ci_flake_retry --timeout"),
 }
 
 # A budget checked in one job on behalf of another: (file, job, kind) -> the
-# job whose cap it must fit. The xmachine plan job estimates each measure
-# shard's run time against BUDGET_S before fanning out.
-BOUNDED_JOB = {
-    ("bench-xmachine-aa-experiment.yaml", "plan", "BUDGET_S"): "measure",
-}
+# job whose cap it must fit (a plan job that sizes a fan-out). Empty since the
+# only such job (bench-xmachine-aa-experiment) was removed (#5052).
+BOUNDED_JOB: dict = {}
 
 # Inner budgets whose value is not a literal (a variable, an expression) and
 # that are accepted unread: (file, job, source text) -> why. Empty on purpose —
@@ -381,12 +376,9 @@ def test_reusable_workflow_call_is_skipped() -> None:
 
 @pytest.mark.parametrize("name,old,new", [
     ("bench-workload-effect.yaml", 'BUDGET_MIN: "100"', 'BUDGET_MIN: "120"'),
-    ("bench-aa-noise-experiment.yaml", "BUDGET_S=3000", "BUDGET_S=3600"),
-    ("bench-xmachine-aa-experiment.yaml", "BUDGET_S=1200", "BUDGET_S=1800"),
     ("nightly-race.yaml", "-short -timeout=30m -json", "-short -timeout=1h -json"),
     ("weekly-clock-shift.yaml", "--timeout 5400 -- go", "--timeout 18000 -- go"),
     ("weekly-clock-shift.yaml", "-count=1 -timeout 60m ./...", "-count=1 -timeout 300m ./..."),
-    ("bench-probe-write-latency.yaml", "-test.timeout=25m", "-test.timeout=30m"),
 ])
 def test_budget_at_or_over_the_cap_goes_red(tmp_path: Path, name, old, new) -> None:
     wf = _copy(tmp_path, name)

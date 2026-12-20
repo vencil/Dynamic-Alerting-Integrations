@@ -1,0 +1,13 @@
+# actionlint config (auto-discovered). One entry, to be removed when the
+# pinned actionlint (.pre-commit-config.yaml) learns the key.
+#
+# `cache-mode` is a GitHub Actions job key (docs: workflow syntax,
+# jobs.<job_id>.cache-mode) that no actionlint release up to v1.7.12 knows.
+# bench-on-demand.yaml needs it: its bench job runs PR code under a
+# workflow_dispatch trigger, whose cache token can otherwise write the default
+# branch's cache scope (CodeQL actions/cache-poisoning, #5052). Ignored for
+# that file and that key only; every other check still runs on it.
+paths:
+  .github/workflows/bench-on-demand.yaml:
+    ignore:
+      - 'unexpected key "cache-mode" for "job" section'

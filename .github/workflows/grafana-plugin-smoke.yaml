@@ -14,7 +14,11 @@
 # the PR's own diff (`HEAD^1` of the merge commit is the base tip) whether
 # anything it would check changed. Otherwise it ends in seconds without
 # contacting grafana.com. The set of files that count is the script's own
-# discovery, so there is no second list here to drift. Whether a red run
+# discovery, so there is no second list here to drift. Before the Go setup
+# (#5052) the script's `--may-need-run-since` answers from the diff alone
+# whether ANY file that could be a target (the glob discovery walks) or the
+# smoke changed; when none did, Go is not set up at all. Its answer is a
+# superset of `--changed-since`'s, so it never skips a run that one would do. Whether a red run
 # blocks merge is recorded in .github/required-checks.yaml (`advisory:`).
 name: Grafana plugin smoke
 
@@ -43,13 +47,23 @@ jobs:
           # The merge commit and its first parent, the base tip.
           fetch-depth: 2
 
-      # The script reads k8s/ the way kubectl does (da-crdecode, ADR-036 §12),
+      # Reads no manifest, so it needs no da-crdecode: system python3, stdlib.
+      - name: Could this PR matter to the smoke?
+        id: pre
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          python3 scripts/ops/grafana_plugin_smoke.py --may-need-run-since HEAD^1 >> "$GITHUB_OUTPUT"
+
+      # The smoke reads k8s/ the way kubectl does (da-crdecode, ADR-036 §12),
       # built from this checkout by with_da_binaries.sh; without go the step
       # fails by name, never falls back to a PyYAML reading.
       - name: Set up Go (da-crdecode)
+        if: github.event_name != 'pull_request' || steps.pre.outputs.run == 'true'
         uses: ./.github/actions/go-build-cache
 
       - name: Start the pinned Grafana with the pinned plugins
+        if: github.event_name != 'pull_request' || steps.pre.outputs.run == 'true'
         env:
           EVENT: ${{ github.event_name }}
         run: |
