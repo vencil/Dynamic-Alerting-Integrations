@@ -14,10 +14,13 @@
 | [`forecast`](forecast.yaml) | 線性預測 gauge/餘量比例在提前量內越界（趨勢/耗盡） | `metric` `capacity_metric` `op` `horizon` `threshold` |
 | [`slo_burn_rate`](slo_burn_rate.yaml) | SLO 錯誤預算 burn-rate（multi-window AND；fast→critical、slow→warning） | `metric` `denominator_metric` `objective` `slo_period` `min_events` |
 
-每個 `.yaml` 是該 recipe 的**治理契約**（參數、emitted PromQL shape、範例）；可執行形式是 exporter 的 Go 編譯器
-[`custom_alert_compile.go`](../../components/threshold-exporter/app/pkg/config/custom_alert_compile.go)（`da-guard compile-custom-alerts`）。
-`.yaml` 裡只有 `status:`、`instances:` 與每個參數的 required／enum／default 由 recipe 契約生成
-（`scripts/tools/dx/gen_recipe_contract.py --check` 把關）；其餘是手寫說明，沒有檢查拿它與編譯器比對。
+每個 `.yaml` 是該 recipe 的**治理契約**（參數、範例）；可執行形式是 exporter 的 Go 編譯器
+（[`pkg/config/`](../../components/threshold-exporter/app/pkg/config/)，`da-guard compile-custom-alerts`）。
+`.yaml` 的 `status:`、`instances:` 與整段 `params:`（每個參數的 required／enum／default 與說明 `desc`）由
+[recipe 契約](../../components/threshold-exporter/app/pkg/config/recipe_contract.json)生成（`scripts/tools/dx/gen_recipe_contract.py --check` 把關）：
+參數說明只寫在契約裡——該 recipe 的 `param_desc`，沒有就用欄位的 `desc`——要改說明請改契約再跑 `make recipe-contract`。
+`summary`、`caveat` 與 `example` 是手寫的。`.yaml` 不抄編譯出的 PromQL（抄本沒有檢查、會漂移）；要看一個範例實際編成什麼規則，
+把它放進一棵 conf.d 某租戶的 `_custom_alerts`，跑 `da-tools compile-custom-alerts --config-dir <conf.d> --out <規則包>`（見下方〈編譯〉）。
 
 ## 宣告語法（`_custom_alerts`）
 
@@ -54,6 +57,7 @@ tenants:
 - **向量化（O(M)）**：相同 shape signature `(recipe, metric, op, window/horizon, quantile, denominator/capacity, selectors, for, min_events)` 的多租戶**共用一條規則**（`on(tenant) group_left`）；規則數 = shape 數，非租戶數。`for` 入 signature（控制平面靜態屬性）；`forecast` 用 `horizon`（推導 lookback）取代 `window`；`slo_burn_rate` 無 `window`（burn 窗固定屬 recipe 語意）、`objective`/`slo_period` 走資料平面**不入 shape**（改值不 re-slug），`min_events` 入 shape（字面值寫進規則）。
 - **只帶 `namespace` 的指標**：cAdvisor（`container_*`）、kubelet（`kubelet_*`）、kube-state-metrics（`kube_*`）的序列抓取時不寫 `tenant`，只以 `namespace` 標出租戶。編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上（一個 namespace 對一個租戶）；哪些前綴屬於這類由 `rule-packs/threshold-registry.yaml` 生成。見 [ADR-006「基礎設施指標的租戶歸屬」](../../docs/adr/006-tenant-mapping-topologies.md)（[#4178](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4178)）。
 - **逐叢集判定**：租戶跨多個叢集時（序列帶叢集身分 `da_cluster`），每個 recipe 以（租戶、叢集）為單位聚合與比對，告警帶 `da_cluster`；加總（`rate`）與比值（`ratio`、`forecast` 比值模式、`slo_burn_rate`）只用該叢集自己的序列，SLO 的多窗條件要在同一個叢集成立。`absence` 例外：任一個叢集有該指標就算存在，編譯出的規則上方有 `# da_cluster: tenant-wide …` 註記。閾值與維護狀態是租戶一份。見 [ADR-006「多叢集同租戶」](../../docs/adr/006-tenant-mapping-topologies.md)。
+- **`ratio` 的分母為 0 時不產生值**：分母那一側帶 `> 0`，沒有流量的窗不會算出 `+Inf`，也就不會觸發——包括 `op: "<"`，「比值掉到門檻以下」在分母為 0 時不成立，無流量本身要另用 `absence` 告警。
 - **每個租戶、每個形狀、每個 severity 只能一條**：規則以 `on(tenant, version)` join 租戶的門檻列，同一租戶兩條同形狀、同 severity 的 recipe（名稱或 mode 不同也一樣）會讓這條共用規則對所有租戶評估失敗。exporter 只送清單中的第一條、丟棄其餘並計入 `da_custom_alert_parse_errors`，da-guard 以 `custom_alert_duplicate_series` 報出（[#3112](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3112)）。
 - **shape slug = `recipe_id`**：去重鍵 + recording-rule 名 + alertname + `user_threshold` 上的選擇 label。exporter 送出的序列與編譯出的規則取自同一個 Go 函式，由 [`tests/dx/fixtures/recipe_id_vectors.json`](../../tests/dx/fixtures/recipe_id_vectors.json) 釘住：改 slug 會改名所有已部署的規則與序列。
 
@@ -63,6 +67,12 @@ tenants:
 
 - **infra 事故時的通知風暴抑制（選用）**：`slo_burn="true"` 標籤是為此準備的 inhibit target discriminator——可操作範本與「為什麼不預設出貨」的取捨見[設計文件 §Alertmanager inhibit_rules 範本](../../docs/design/config-driven.md#27-三態運營模式-operational-modes)。量測永不抑制：inhibit 只擋通知，recording 與 `ALERTS` 評估照常。
 - **告警吵度回顧**：讀 `ALERTS` 歷史的三條 documented queries（吵度排行／episode 數／風暴群聚）見[告警系列篇三 §6.1](../../docs/alerting-best-practices.md#61-告警吵度回顧三條-documented-queries)；SLO burn 告警可用 `{slo_burn="true"}` 過濾單看。
+
+### cap、覆寫與低流量邊界
+
+- **嚴重度由 recipe 固定**：fast 檔 critical、slow 檔 warning，一條宣告一定展開兩個嚴重度；不收 `threshold`。
+- **cap 計 2，覆寫有代價**：一條租戶自己的宣告佔自訂告警上限 2 個名額。建議寫在 profile 讓租戶綁定（向量化、單一 shape）；租戶要不同的 `objective` 或 `min_events` 就得寫自己的 `_custom_alerts`，花 2 個名額，而且**整份取代** profile 的清單（profile 的其他 recipe 要一併照抄）；改 `min_events`（shape 的一部分）還會多一組約 12 條規則。見 [ADR-031 §護欄](../../docs/adr/031-slo-burn-rate-recipe.md)。
+- **低流量邊界**：預設 `min_events: 10` 時，fast 檔要 5 分鐘內超過 10 個壞事件、slow 檔要 30 分鐘內超過 60 個，兩者都是「每分鐘超過 2 個壞事件」。所以**持續**低於約每分鐘 2 個請求的服務，即使 100% 錯誤也觸發不了任何一檔——這是防護照設計運作（2 個請求錯 1 個不該叫人）。slow 檔補的是**間歇性**故障（30 分鐘的總量撫平 5 分鐘窗之間的空檔），不是持續低流量。很小的服務要有意識地調低 `min_events`（最好所有租戶同一個值，shape 才維持一個），或接受持續低流量不受涵蓋。
 
 ### latency / freshness 型 SLI：instrumentation 先行（recipe 支援 deferred）
 

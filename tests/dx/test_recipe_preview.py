@@ -594,3 +594,32 @@ def test_a_recipe_metric_named_like_the_load_record_still_gets_a_verdict(value, 
     """The load proof counts only the service's own record (CodeRabbit on #3774)."""
     recipe = {**_THRESHOLD, "metric": rp._LOADED_RECORD, "name": "named_like_canary"}
     assert rp.preview_recipe(recipe, "shop-a", {"value": value})["states"][0]["state"] == want
+
+
+# ── parity with the recipe contract: nothing here is a hand copy of it ──
+
+def _contract():
+    import json
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    path = root / "components" / "threshold-exporter" / "app" / "pkg" / "config" / "recipe_contract.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_the_window_grammar_is_the_contracts():
+    """The preview parses a window with the contract's patterns.window (via
+    _lib_constants' generated block), not a pattern of its own."""
+    assert rp._DUR_FULL_RE.pattern == _contract()["patterns"]["window"]
+
+
+@pytest.mark.parametrize("unit", ["ns", "us", "µs", "ms", "s", "m", "h", "d", "w", "y", "M"])
+def test_the_unit_table_is_exactly_the_window_patterns(unit):
+    # A unit the pattern takes but the table lacks would size a window as 0.
+    import re
+    taken = bool(re.match(_contract()["patterns"]["window"], "1" + unit))
+    assert taken == (unit in rp._DUR_UNIT_NS) == bool(rp._DUR_TOKEN_RE.fullmatch("1" + unit))
+
+
+def test_supported_recipes_are_recipes_of_the_contract():
+    names = {r["name"] for r in _contract()["recipes"]}
+    assert rp.SUPPORTED_RECIPES_MVP and rp.SUPPORTED_RECIPES_MVP <= names

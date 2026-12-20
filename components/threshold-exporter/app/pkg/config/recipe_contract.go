@@ -46,6 +46,10 @@ type recipeContractRecipe struct {
 	// (instanceModeFields); value instancePerInstanceAny or
 	// instanceTenantTotal. See instanceSemantics.
 	Instances map[string]string `json:"instances"`
+	// ParamDesc is the recipe's own one-line description of a param, where
+	// the field's generic Desc does not fit it. Documentation only: nothing
+	// here reads it; gen_recipe_contract.py writes it into the recipe yaml.
+	ParamDesc map[string]string `json:"param_desc" optional:"true"`
 }
 
 // The instance semantics a recipe mode declares.
@@ -72,6 +76,9 @@ type recipeContractField struct {
 	// it, so a declaration's slug is the same with or without it. Only a
 	// required field can carry it observably.
 	DataPlane bool `json:"data_plane"`
+	// Desc is the field's one-line description in every recipe that gives
+	// no param_desc of its own. Documentation only, like ParamDesc.
+	Desc string `json:"desc" optional:"true"`
 }
 
 type recipeContractEnum struct {

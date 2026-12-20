@@ -198,9 +198,9 @@ def test_governance_yaml_status_and_enums_match_the_contract():
         assert doc["params"]["for"]["enum"] == c["for"]["enum"]
 
 
-@pytest.mark.parametrize("case", ["schema_extra_property", "missing_yaml", "unknown_param",
-                                  "undocumented_param", "bad_json", "zero_lookback_factor",
-                                  "bad_lookback_floor", "no_lookback_line",
+@pytest.mark.parametrize("case", ["schema_extra_property", "missing_yaml", "no_params_block",
+                                  "stray_param_desc", "multiline_desc", "bad_json",
+                                  "zero_lookback_factor", "bad_lookback_floor", "no_lookback_line",
                                   "lookback_comment_on_its_own_line"])
 def test_malformed_inputs_are_caller_errors(tmp_path, case):
     root = _tree(tmp_path)
@@ -208,14 +208,16 @@ def test_malformed_inputs_are_caller_errors(tmp_path, case):
         _edit_contract(root, lambda d: d["fields"].append({"name": "lookback"}))
     elif case == "missing_yaml":
         (root / gen.RECIPES_DIR_REL / "ratio.yaml").unlink()
-    elif case == "undocumented_param":
+    elif case == "no_params_block":
         p = root / gen.RECIPES_DIR_REL / "rate.yaml"
-        lines = [ln for ln in p.read_text(encoding="utf-8").split("\n") if not ln.startswith("  op:")]
-        p.write_text("\n".join(lines), encoding="utf-8")
-    elif case == "unknown_param":
-        p = root / gen.RECIPES_DIR_REL / "rate.yaml"
-        p.write_text(p.read_text(encoding="utf-8").replace(
-            "  window:", "  lookback:  {required: false, desc: \"x\"}\n  window:", 1), encoding="utf-8")
+        p.write_text(p.read_text(encoding="utf-8").replace("\nparams:", "\nparameters:", 1), encoding="utf-8")
+    elif case == "stray_param_desc":
+        # a description of a param the recipe does not take documents nothing
+        _edit_contract(root, lambda d: next(x for x in d["recipes"] if x["name"] == "rate")
+                       .setdefault("param_desc", {}).update(horizon="x"))
+    elif case == "multiline_desc":
+        _edit_contract(root, lambda d: next(f for f in d["fields"] if f["name"] == "selectors")
+                       .update(desc="two\nlines"))
     elif case == "zero_lookback_factor":
         _edit_contract(root, lambda d: d["forecast"].update(lookback_factor=0))
     elif case == "bad_lookback_floor":
@@ -447,3 +449,64 @@ def test_a_malformed_grammar_header_is_a_caller_error(tmp_path, case):
     r = _cli(root, "--check")
     assert r.returncode == 2, r.stdout + r.stderr
     assert "ERROR:" in r.stderr
+
+
+def test_a_hand_edited_params_block_is_stale_and_update_rewrites_it(tmp_path):
+    """The whole params: block is generated: a param added, dropped or
+    re-described by hand is stale, and --update puts back the contract's."""
+    root = _tree(tmp_path)
+    p = root / gen.RECIPES_DIR_REL / "rate.yaml"
+    good = p.read_text(encoding="utf-8")
+    for bad in (good.replace("  window:", '  lookback: {required: false, desc: "x"}\n  window:', 1),
+                "\n".join(ln for ln in good.split("\n") if not (ln.startswith("  op:") and "required" in ln)),
+                good.replace("regex label filters (=~)", "regex filters", 1)):
+        assert bad != good
+        p.write_text(bad, encoding="utf-8")
+        r = _cli(root, "--check")
+        assert r.returncode == 1 and f"STALE: {gen.RECIPES_DIR_REL}/rate.yaml" in r.stdout, r.stdout + r.stderr
+        assert _cli(root, "--update").returncode == 0
+        assert p.read_text(encoding="utf-8") == good
+
+
+def test_param_descriptions_come_from_the_contract(tmp_path):
+    """A param's desc is the recipe's param_desc, else the field's desc, else
+    none; every committed recipe yaml carries exactly that."""
+    c = json.loads((_REPO / gen.CONTRACT_REL).read_text(encoding="utf-8"))
+    fields = {f["name"]: f for f in c["fields"]}
+    for r in c["recipes"]:
+        doc = yaml.safe_load((_REPO / gen.RECIPES_DIR_REL / f"{r['name']}.yaml").read_text(encoding="utf-8"))
+        assert list(doc["params"]) == r["params"], r["name"]
+        for param in r["params"]:
+            want = (r.get("param_desc") or {}).get(param, fields[param].get("desc"))
+            assert doc["params"][param].get("desc") == want, (r["name"], param)
+    root = _tree(tmp_path)
+
+    def edit(d):
+        next(f for f in d["fields"] if f["name"] == "selectors")["desc"] = "generic selectors text"
+        next(x for x in d["recipes"] if x["name"] == "rate").setdefault("param_desc", {})["selectors"] = "rate's own"
+        next(f for f in d["fields"] if f["name"] == "for").pop("desc")
+        for x in d["recipes"]:
+            (x.get("param_desc") or {}).pop("for", None)
+
+    _edit_contract(root, edit)
+    assert _cli(root, "--update").returncode == 0
+    docs = {r["name"]: yaml.safe_load((root / gen.RECIPES_DIR_REL / f"{r['name']}.yaml").read_text(encoding="utf-8"))
+            for r in c["recipes"]}
+    assert docs["rate"]["params"]["selectors"]["desc"] == "rate's own"
+    assert docs["threshold"]["params"]["selectors"]["desc"] == "generic selectors text"
+    assert docs["ratio"]["params"]["selectors"]["desc"] != "generic selectors text"   # its own param_desc wins
+    assert all("desc" not in d["params"]["for"] for d in docs.values())
+
+
+def test_the_window_pattern_reaches_the_python_constants(tmp_path):
+    """The recipe preview reads RECIPE_WINDOW_PATTERN; a contract edit reaches it."""
+    import _lib_constants
+    c = json.loads((_REPO / gen.CONTRACT_REL).read_text(encoding="utf-8"))
+    assert _lib_constants.RECIPE_WINDOW_PATTERN == c["patterns"]["window"]
+    root = _tree(tmp_path)
+    _edit_contract(root, lambda d: d["patterns"].update(window="^([0-9]+(s|m|h|d))+$"))
+    r = _cli(root, "--check")
+    assert f"STALE: {gen.CONSTANTS_REL}" in r.stdout, r.stdout + r.stderr
+    assert _cli(root, "--update").returncode == 0
+    assert 'RECIPE_WINDOW_PATTERN: Final[str] = "^([0-9]+(s|m|h|d))+$"' in (
+        root / gen.CONSTANTS_REL).read_text(encoding="utf-8")
