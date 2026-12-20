@@ -272,6 +272,18 @@ class TestRealRepo:
             cmt.main()
         assert exc.value.code == 1
 
+    def test_an_unreadable_makefile_is_rc_2_not_a_clean_pass(self, monkeypatch, capsys):
+        """No make on PATH (or make refusing the Makefile) leaves the targets
+        unknown: that is a caller error, never "no tool is missing a target"."""
+        def _no_make(*_a, **_k):
+            raise _lib_makefile.MakeUnavailable("`make` is not on PATH")
+        monkeypatch.setattr(cmt, "parse_automation_references", _no_make)
+        monkeypatch.setattr(sys, "argv", ["check_makefile_targets.py", "--ci"])
+        with pytest.raises(SystemExit) as exc:
+            cmt.main()
+        assert exc.value.code == 2
+        assert "`make` is not on PATH" in capsys.readouterr().err
+
     def test_unreadable_exemption_file_is_rc_2(self, tmp_path, monkeypatch):
         (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
         monkeypatch.setattr(cmt, "REPO_ROOT", tmp_path)
