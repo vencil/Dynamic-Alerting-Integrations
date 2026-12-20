@@ -254,10 +254,12 @@ def test_renovate_json_is_strict_json_and_well_formed():
     assert len(_image_managers(cfg)) == 7
     assert len(_delivered_managers(cfg)) == 3
     # TRK-2605: plus exactly one Grafana plugin manager on the catalog datasource;
-    # #3206: and two Go-module managers, da-read's alertmanager and prometheus
-    # requirements.
+    # #3206: two Go-module managers, da-read's alertmanager and prometheus
+    # requirements; #5052: and the toolchain/ manager, whose datasource each
+    # pin file's `# renovate:` line names.
     others = [m for m in cfg["customManagers"] if m not in _image_managers(cfg)]
-    assert [m.get("datasourceTemplate") for m in others] == ["custom.grafana-plugins", "go", "go"], others
+    assert [m.get("datasourceTemplate") for m in others] == [
+        "custom.grafana-plugins", "go", "go", None], others
     assert "grafana-plugins" in cfg.get("customDatasources", {})
     assert cfg.get("packageRules"), "expected grouping + major-approval rules"
 
@@ -389,6 +391,52 @@ def test_forge_e2e_gitlab_has_its_own_group_and_gated_majors():
     major = _resolve(cfg, manager="custom.regex", dep="gitlab/gitlab-ce",
                      datasource="docker", update="major")
     assert major.get("dependencyDashboardApproval") is True, major
+
+
+def _toolchain_manager(cfg: dict) -> dict:
+    (mgr,) = [m for m in cfg["customManagers"]
+              if any("toolchain/" in p for p in _manager_file_patterns(m))]
+    return mgr
+
+
+def test_toolchain_manager_reads_every_commented_pin_and_only_those():
+    """#5052: each toolchain/<tool>.env with a `# renovate:` line is one dep,
+    its version the file's _VERSION and, when it has one, its _DIGEST the
+    image digest; a pin file without the line (kustomize) is not Renovate's."""
+    import _lib_toolchain  # noqa: PLC0415  (scripts/tools on sys.path: conftest)
+    deps = {d["file"]: d for d in _extract(_toolchain_manager(_load_config()))}
+    commented = {f"toolchain/{t}.env": t for t in _lib_toolchain.tools()
+                 if "# renovate:" in (REPO / "toolchain" / f"{t}.env").read_text(encoding="utf-8")}
+    assert set(deps) == set(commented), (sorted(deps), sorted(commented))
+    for rel, tool in commented.items():
+        pins = _lib_toolchain.load(tool)
+        prefix = tool.upper().replace("-", "_")
+        assert deps[rel]["datasource"] == "docker", deps[rel]
+        assert deps[rel]["currentValue"] == pins[f"{prefix}_VERSION"], deps[rel]
+        assert deps[rel].get("currentDigest") == pins.get(f"{prefix}_DIGEST"), (
+            f"{rel}: put {prefix}_DIGEST right under {prefix}_VERSION, or Renovate "
+            f"moves the version without the digest")
+
+
+def test_toolchain_pins_have_their_own_group_and_gated_majors():
+    cfg = _load_config()
+    image_group = _resolve(cfg, manager="custom.regex", dep="grafana/grafana",
+                           datasource="docker", update="minor").get("groupName")
+    for d in _extract(_toolchain_manager(cfg)):
+        for update in ("patch", "minor", "digest"):
+            got = _resolve(cfg, manager="custom.regex", dep=d["depName"], datasource="docker",
+                           update=update, file=d["file"])
+            assert got["groupName"] == "Toolchain binaries" != image_group, (d, update, got)
+            assert got["pinDigests"] is False and not got.get("dependencyDashboardApproval"), got
+            # prBodyNotes concatenates across rules: only the toolchain note,
+            # never the third-party group's `make renovate-fixup` one.
+            notes = got.get("prBodyNotes", [])
+            assert notes and all("toolchain-fixup" in n for n in notes), (d, update, notes)
+            assert not any("renovate-fixup" in n for n in notes), (d, update, notes)
+            assert any("make toolchain-fixup" in n for n in got.get("prBodyNotes", [])), got
+        major = _resolve(cfg, manager="custom.regex", dep=d["depName"], datasource="docker",
+                         update="major", file=d["file"])
+        assert major.get("dependencyDashboardApproval") is True, major
 
 
 def test_vector_has_its_own_group_and_gated_majors():
@@ -619,14 +667,14 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
             f"{rule.get('description', '')[:80]}")
         for k in keys:
             negated = [v for v in rule[k] if v.startswith("!")]
-            # #4653: one all-negated `!<prefix>/**` list on matchDepNames, the
-            # only negation this config uses (Renovate: matches when the name
-            # matches none of the negated globs).
+            # #4653 / #5052: an all-negated `!<prefix>/**` list on matchDepNames
+            # or matchFileNames, the only negation this config uses (Renovate:
+            # matches when the name / file matches none of the negated globs).
             if negated:
-                assert k == "matchDepNames" and negated == rule[k] and all(
+                assert k in ("matchDepNames", "matchFileNames") and negated == rule[k] and all(
                     re.fullmatch(r"![a-z0-9.-]+/\*\*", v) for v in negated), (
                     f"{k} {rule[k]!r}: the emulator models only an all-negated "
-                    f"`!<prefix>/**` list on matchDepNames")
+                    f"`!<prefix>/**` list on matchDepNames or matchFileNames")
                 continue
             for v in rule[k]:
                 if k == "matchFileNames":
@@ -637,6 +685,9 @@ def _resolve(cfg: dict, *, manager: str, dep: str, datasource: str,
                     f"{k} value {v!r} is a pattern; the emulator matches exact strings only")
 
         def holds(k: str) -> bool:
+            if k == "matchFileNames" and all(v.startswith("!") for v in rule[k]):
+                # a dep with no file (the callers that pass none) is in no negated dir
+                return file is None or not any(fnmatch_path(file, v[1:]) for v in rule[k])
             if k == "matchFileNames":
                 return file is not None and any(fnmatch_path(file, g) for g in rule[k])
             if rule[k] and all(v.startswith("!") for v in rule[k]):

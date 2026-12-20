@@ -86,16 +86,13 @@ GOLANGCI_LINT_SHA256=8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae394389
 # node-v<NODE_VERSION>-linux-x64.tar.xz from nodejs.org's SHASUMS256.txt.
 NODE_VERSION=24.22.2
 NODE_SHA256=48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75
-# hadolint is NOT pinned here: its version and checksum are read below, at run
-# time, from the lint wrapper that owns them —
-# scripts/tools/lint/check_iac_vibe_rules.py
-# (`HADOLINT_VERSION` / `HADOLINT_SHA256`) — so there is no copy here to drift
-# (#3627).
-HADOLINT_PIN_SRC=scripts/tools/lint/check_iac_vibe_rules.py
-# kube-linter, pint and promtool the same way (#3611): each pin is read from
-# the file that owns it, and none is written here.
-KUBE_LINTER_PIN_SRC=scripts/tools/lint/check_iac_helm.py
-PINT_PIN_SRC=scripts/tools/lint/check_pint.py
+# hadolint, kube-linter and pint are NOT pinned here (#3627, #3611): version,
+# checksum, URL and tarball member are read below, at run time, from
+# toolchain/<tool>.env — the one pin CI installs from too — so there is no copy
+# here to drift. promtool the same way, from the file that owns its pin.
+HADOLINT_PIN_SRC=toolchain/hadolint.env
+KUBE_LINTER_PIN_SRC=toolchain/kube-linter.env
+PINT_PIN_SRC=toolchain/pint.env
 PROMTOOL_PIN_SRC=.devcontainer/install-promtool.sh
 
 # Local machines already have a configured environment; only the ephemeral
@@ -167,13 +164,23 @@ at_pin() {
   return 1
 }
 
-# py_pin <NAME> <file>: the value of every module-level line `NAME = "value"`
-# in <file>, one per line (nothing when there is none or the file is missing).
-py_pin() {
-  sed -n -E "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]+)\"[[:space:]]*\$/\\1/p" "$2" 2>/dev/null || true
+# sh_pin <NAME> <file>: the value of every top-level line `NAME=value` in a
+# shell-format pin file, one per line (nothing when there is none or the file
+# is missing).
+sh_pin() {
+  sed -n -E "s/^$1=([^[:space:]#\"']+)[[:space:]]*\$/\\1/p" "$2" 2>/dev/null || true
 }
-HADOLINT_VERSION="$(py_pin HADOLINT_VERSION "$HADOLINT_PIN_SRC")"
-HADOLINT_SHA256="$(py_pin HADOLINT_SHA256 "$HADOLINT_PIN_SRC")"
+# tool_pin <tool> <KEY>: <PREFIX>_<KEY> of toolchain/<tool>.env, with the one
+# reference the format allows, ${<PREFIX>_VERSION}, expanded.
+tool_pin() {
+  local p raw ref
+  p="$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')"
+  raw="$(sh_pin "${p}_$2" "toolchain/$1.env")"
+  ref="\${${p}_VERSION}"
+  printf '%s' "${raw//"$ref"/$(sh_pin "${p}_VERSION" "toolchain/$1.env")}"
+}
+HADOLINT_VERSION="$(tool_pin hadolint VERSION)"
+HADOLINT_SHA256="$(tool_pin hadolint SHA256)"
 # ⛔ Shape-checked, not just non-empty: both are interpolated into a URL and a
 # checksum line, and a wrong-looking value is a broken SSOT, not a version.
 # This is also what refuses two definitions: their values joined by a newline
@@ -181,15 +188,10 @@ HADOLINT_SHA256="$(py_pin HADOLINT_SHA256 "$HADOLINT_PIN_SRC")"
 [[ "$HADOLINT_VERSION" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || HADOLINT_VERSION=""
 [[ "$HADOLINT_SHA256" =~ ^[0-9a-f]{64}$ ]] || HADOLINT_SHA256=""
 
-# sh_pin <NAME> <file>: the value of every top-level line `NAME=value` in a
-# shell script (install-promtool.sh), one per line.
-sh_pin() {
-  sed -n -E "s/^$1=([^[:space:]#\"']+)[[:space:]]*\$/\\1/p" "$2" 2>/dev/null || true
-}
-KUBE_LINTER_VERSION="$(py_pin KUBE_LINTER_VERSION "$KUBE_LINTER_PIN_SRC")"
-KUBE_LINTER_SHA256="$(py_pin KUBE_LINTER_SHA256 "$KUBE_LINTER_PIN_SRC")"
-PINT_VERSION="$(py_pin PINT_VERSION "$PINT_PIN_SRC")"
-PINT_SHA256="$(py_pin PINT_SHA256 "$PINT_PIN_SRC")"
+KUBE_LINTER_VERSION="$(tool_pin kube-linter VERSION)"
+KUBE_LINTER_SHA256="$(tool_pin kube-linter SHA256)"
+PINT_VERSION="$(tool_pin pint VERSION)"
+PINT_SHA256="$(tool_pin pint SHA256)"
 PROMTOOL_VERSION="$(sh_pin PROM_VERSION "$PROMTOOL_PIN_SRC")"
 PROMTOOL_SHA256="$(sh_pin PROM_SHA256 "$PROMTOOL_PIN_SRC")"
 [[ "$KUBE_LINTER_VERSION" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || KUBE_LINTER_VERSION=""
@@ -525,15 +527,14 @@ install_owned_pin() {
   note "$1=FAILED ($why)"
   toolchain_failed="${toolchain_failed:+$toolchain_failed; }$1: $why"
 }
-# The hadolint release asset is the bare binary, not a tarball.
+# URL and tarball member come from the pin file too (no member: the asset is
+# the bare binary, as hadolint's is).
 install_owned_pin hadolint "$HADOLINT_VERSION" "$HADOLINT_SHA256" "$HADOLINT_PIN_SRC" \
-  "https://github.com/hadolint/hadolint/releases/download/${HADOLINT_VERSION}/hadolint-Linux-x86_64"
+  "$(tool_pin hadolint URL)" "$(tool_pin hadolint MEMBER)"
 install_owned_pin kube-linter "$KUBE_LINTER_VERSION" "$KUBE_LINTER_SHA256" "$KUBE_LINTER_PIN_SRC" \
-  "https://github.com/stackrox/kube-linter/releases/download/${KUBE_LINTER_VERSION}/kube-linter-linux.tar.gz" \
-  kube-linter
+  "$(tool_pin kube-linter URL)" "$(tool_pin kube-linter MEMBER)"
 install_owned_pin pint "$PINT_VERSION" "$PINT_SHA256" "$PINT_PIN_SRC" \
-  "https://github.com/cloudflare/pint/releases/download/v${PINT_VERSION}/pint-${PINT_VERSION}-linux-amd64.tar.gz" \
-  pint-linux-amd64
+  "$(tool_pin pint URL)" "$(tool_pin pint MEMBER)"
 install_owned_pin promtool "$PROMTOOL_VERSION" "$PROMTOOL_SHA256" "$PROMTOOL_PIN_SRC" \
   "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-amd64.tar.gz" \
   "prometheus-${PROMTOOL_VERSION}.linux-amd64/promtool"

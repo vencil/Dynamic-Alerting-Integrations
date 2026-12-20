@@ -199,7 +199,7 @@ def test_download_cache_key_carries_the_pinned_version() -> None:
     ci = _CI_YML.read_text(encoding="utf-8")
     key = _same(r"^\s*key:\s*(\$\{\{ runner\.os \}\}-vibe-dl-pytests-vector-\S+)", ci,
                "ci.yml vector download-cache key")
-    assert f"-vector-{_ci_version()}-" in key, (
+    assert key.endswith(f"-vector-{_ci_version()}"), (
         f"download-cache key {key!r} does not carry the pinned vector version "
         f"{_ci_version()!r} — the key would exact-hit the old entry and the new "
         f"tarball would never be cached (ci.yml says so in its own comment)."

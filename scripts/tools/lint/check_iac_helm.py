@@ -75,22 +75,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
+import _lib_toolchain  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-KUBE_LINTER_VERSION = "v0.7.4"
-# SHA-256 of the release asset `kube-linter-linux.tar.gz` at KUBE_LINTER_VERSION.
-# The release publishes a cosign .sig but no sha256 file, so this was pinned
-# on first use (TOFU). This line is the SSOT: ci.yml's `KL_SHA256` must equal
-# it (tests/shared/test_toolchain_pin_parity.py), and
-# .claude/hooks/session-start.sh reads it at run time to install kube-linter
-# (#3611).
-KUBE_LINTER_SHA256 = "1d050a5d03e3347cc1cf5b1513f646709c65d129f7aa6c2b1a6388ffb2694671"
-# Supply-chain: pin Docker fallback images by digest (multi-arch index of the tag) so a
-# re-pushed/tampered tag can't swap the image. On version bump, re-resolve each with:
-#   docker buildx imagetools inspect <image>:<ver>   (take the top-level Digest)
-# Do NOT use `docker inspect` — on an arm64 host it can yield an arch-specific digest that
-# breaks the amd64 CI fallback. #849 follow-up. (check_k8s_manifests.py imports KUBE_LINTER_IMAGE.)
-KUBE_LINTER_DIGEST = "sha256:ac7873964c69d7dba2bd235c2bf10a7c61f783d5b08fdeaabc8f31916110329c"
+# Version, checksum and the Docker fallback's digest live in toolchain/kube-linter.env,
+# the one pin CI's install and .claude/hooks/session-start.sh read too.
+# (check_k8s_manifests.py imports KUBE_LINTER_IMAGE.)
+_KL_PIN = _lib_toolchain.load("kube-linter")
+KUBE_LINTER_VERSION = _KL_PIN["KUBE_LINTER_VERSION"]
+KUBE_LINTER_DIGEST = _KL_PIN["KUBE_LINTER_DIGEST"]
 KUBE_LINTER_IMAGE = f"docker.io/stackrox/kube-linter:{KUBE_LINTER_VERSION}@{KUBE_LINTER_DIGEST}"
 HELM_VERSION = "3.16.4"
 HELM_DIGEST = "sha256:9b25e60ae264940b276e32866d37e3088e70c4e2d1784b964dc3f90346281a74"

@@ -133,6 +133,14 @@
       ],
       "datasourceTemplate": "go",
       "versioningTemplate": "regex:^v0\\.(?<major>[1-9])(?<minor>\\d{2})\\.(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "#5052 — toolchain/<tool>.env, the one pin of each CI / dev tool binary. The '# renovate:' line names the dependency; the _VERSION line right under it is the value, and a _DIGEST line right under that (the Docker fallback image a lint wrapper runs) moves with it. Datasource docker for every tool, so the version is an image tag the release also carries. Renovate cannot write the asset checksum (_SHA256) or the copies a file that cannot read a pin keeps (_lib_toolchain.MIRRORS), so the PR opens red until `make toolchain-fixup` runs on its branch (packageRule below). A pin file without the comment (kustomize: bound to the kubectl da-tools init delivers) is not Renovate's.",
+      "managerFilePatterns": ["/^toolchain/[a-z0-9-]+\\.env$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z0-9_]+_VERSION=(?<currentValue>\\S+)(?:\\n[A-Z0-9_]+_DIGEST=(?<currentDigest>sha256:[0-9a-f]{64}))?"
+      ]
     }
   ],
   "customDatasources": {
@@ -178,10 +186,11 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "#902 L3 — group all non-major third-party image updates (incl. digest-only refreshes) into ONE PR for low review noise. The self-hosted workflow's weekly cron sets the cadence; a manual workflow_dispatch (incl. dry-run) runs on demand. #1354: scoped to custom.regex so the Dockerfile / dev-container docker deps (also datasource=docker) do NOT fall into this group — each built-in manager has its own group below. #4653: and not the da-tools init images (delivered/*): a later rule's groupName would win, but prBodyNotes is mergeable and concatenates, so without this exclusion their PRs would also carry this group's 'opens red, run make renovate-fixup' note.",
+      "description": "#902 L3 — group all non-major third-party image updates (incl. digest-only refreshes) into ONE PR for low review noise. The self-hosted workflow's weekly cron sets the cadence; a manual workflow_dispatch (incl. dry-run) runs on demand. #1354: scoped to custom.regex so the Dockerfile / dev-container docker deps (also datasource=docker) do NOT fall into this group — each built-in manager has its own group below. #4653: and not the da-tools init images (delivered/*): a later rule's groupName would win, but prBodyNotes is mergeable and concatenates, so without this exclusion their PRs would also carry this group's 'opens red, run make renovate-fixup' note. #5052: nor the toolchain/ pins (also docker datasource), for the same reason: their own rule below carries the note that applies to them.",
       "matchManagers": ["custom.regex"],
       "matchDatasources": ["docker"],
       "matchDepNames": ["!delivered/**"],
+      "matchFileNames": ["!toolchain/**"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin"],
       "groupName": "third-party container images",
       "prBodyNotes": ["⚠️ This PR opens red by design (#3799): on its branch run `make renovate-fixup` (dev container: `make dc-run CMD=\"make renovate-fixup\"`), review the diff and push. It refreshes components/da-read/go.sum, the tests/oauth2-proxy library, the federation-e2e and try-local compose refs, platform-data, the portal IMAGE_MIRROR and dist, and on the Prometheus PR every promtool pin (version and sha256, #4958). A compile error left after that is an upstream API change in a bumped Go module: fix it by hand."]
@@ -204,6 +213,14 @@
       "matchDepNames": ["prom/prometheus"],
       "groupName": "Prometheus",
       "prBodyNotes": ["⚠️ #4958: every promtool pin must be this Prometheus release. On this branch run `make renovate-fixup` (it rewrites the promtool version and sha256 from upstream sha256sums.txt), review the diff and push; Lint Rule Packs then checks that the tarball promtool is the image's /bin/promtool byte for byte."]
+    },
+    {
+      "description": "#5052 — the toolchain/ pins get their own PR. It opens red by design: Renovate moves _VERSION (and _DIGEST) but not the release asset's _SHA256, nor the mirrors _lib_toolchain.MIRRORS lists; `make toolchain-fixup` writes both. Red is mechanical: tests/shared/test_toolchain_single_source.py fails on a mirror that differs, and scripts/ops/install_tool.sh exits 3 on a stale checksum, which .github/actions/install-tool fails on even for the best-effort installs (pint, kube-linter; tests/ops/test_install_tool.py). No digest pinning: a pin without a _DIGEST line has nowhere to put one. Majors still wait for the Dependency Dashboard via the docker major rule below.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["toolchain/**"],
+      "groupName": "Toolchain binaries",
+      "pinDigests": false,
+      "prBodyNotes": ["⚠️ #5052: on this branch run `make toolchain-fixup`: it recomputes each bumped pin's `_SHA256` from the release asset and rewrites the actionlint hook's `rev:`. Check the new checksums against upstream's published ones, then push."]
     },
     {
       "description": "#1243 — Envoy's production tags are `distroless-vX.Y.Z`. Renovate's docker versioning drops a tag that has text before the version (it reads `distroless-v1.38.0` as no version at all), so with no rule the envoy refs got digest refreshes but never a tag update, and nothing warned: the pin sat 9 patches behind. This regex parses only the distroless line, so the plain `vX.Y.Z` and `-dev` tags are never proposed. tests/ops/test_renovate_config.py::test_every_image_tag_parses_under_its_versioning fails any image whose current tag its effective versioning cannot parse.",

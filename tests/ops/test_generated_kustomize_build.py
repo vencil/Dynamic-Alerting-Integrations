@@ -23,7 +23,7 @@ YAML、字串也在，每一條都成立，產物卻不能用。
 ⛔ SKIP ≠ PASS
 --------------
 本機沒有 `kustomize` 時整個模組 skip，而 skip 什麼都沒驗。CI 的
-`lint-rule-packs` job 以釘住版本（見 ``KUSTOMIZE_PIN``）與 SHA-256 安裝它，並以
+`lint-rule-packs` job 以 `toolchain/kustomize.env` 的釘版與 SHA-256 安裝它，並以
 ``KUSTOMIZE_REQUIRE=1`` 跑本模組——那裡缺 binary 或版本不符是**失敗**，不是
 skip。``test_ci_runs_this_module_with_the_pinned_kustomize`` 從 ci.yml 解析出那個
 安裝步驟與執行步驟，免得「閘門存在」與「閘門有在跑」被混為一談。
@@ -50,6 +50,7 @@ from pathlib import Path
 import pytest
 import yaml
 from _workflow_steps import load_workflow
+import _lib_toolchain  # noqa: E402  (scripts/tools on sys.path: conftest)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INIT = REPO_ROOT / "scripts" / "tools" / "ops" / "init_project.py"
@@ -65,9 +66,8 @@ KUSTOMIZE_MODULES = (
     "tests/ops/test_init_customer_instructions.py",
 )
 
-# ⛔ 與 ci.yml `Install kustomize` 步驟的版本必須相同；
-# test_ci_runs_this_module_with_the_pinned_kustomize 比對兩者。
-KUSTOMIZE_PIN = "5.8.1"
+# 唯一的釘版在 toolchain/kustomize.env；ci.yml 的 `Install kustomize` 步驟從同一個檔安裝。
+KUSTOMIZE_PIN = _lib_toolchain.get("kustomize", "KUSTOMIZE_VERSION")
 
 TENANTS = ("tenant-one", "tenant-two")
 TIMEOUT_S = 120
@@ -304,9 +304,8 @@ def test_ci_runs_this_module_with_the_pinned_kustomize():
     for name, job in (ci.get("jobs") or {}).items():
         steps = job.get("steps") or []
         installs = [s for s in steps
-                    if "kustomize" in str(s.get("run") or "")
-                    and f"KUSTOMIZE_VERSION={KUSTOMIZE_PIN}" in str(s.get("run") or "")
-                    and "_verify_download.sh" in str(s.get("run") or "")]
+                    if s.get("uses") == "./.github/actions/install-tool"
+                    and (s.get("with") or {}).get("tool") == "kustomize"]
         runs = [s for s in steps
                 if all(m in str(s.get("run") or "").split()
                        for m in KUSTOMIZE_MODULES)
@@ -344,5 +343,5 @@ def test_kubectl_kustomize_stand_in_matches_the_delivered_image():
         f"cannot do.")
     assert _KUBECTL_KUSTOMIZE[kubectl] == KUSTOMIZE_PIN, (
         f"kubectl {kubectl} embeds kustomize {_KUBECTL_KUSTOMIZE[kubectl]}, but this "
-        f"module builds with {KUSTOMIZE_PIN} — bump KUSTOMIZE_PIN (and ci.yml's "
-        f"Install kustomize) to match, or the GitLab leg tests the wrong build")
+        f"module builds with {KUSTOMIZE_PIN} — bump toolchain/kustomize.env "
+        f"to match, or the GitLab leg tests the wrong build")

@@ -145,23 +145,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_engine  # noqa: E402
+import _lib_toolchain  # noqa: E402
 from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 import _iac_warn_baseline  # noqa: E402  (#3863: the WARN register + generated table)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-HADOLINT_VERSION = "v2.12.0"
-# SHA-256 of the release binary `hadolint-Linux-x86_64` at HADOLINT_VERSION (upstream
-# .sha256, re-verified once on bump). This module is the SSOT for both values:
-# `.claude/hooks/session-start.sh` reads these two lines at runtime (#3627) — keep each
-# a single-line string literal — and ci.yml's copy is bound by
-# tests/shared/test_toolchain_pin_parity.py.
-HADOLINT_SHA256 = "56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010"
-# Supply-chain: pin the Docker fallback by digest (multi-arch index of the tag) so a
-# re-pushed/tampered tag can't swap the image. On version bump, re-resolve with:
-#   docker buildx imagetools inspect hadolint/hadolint:<ver>   (take the top-level Digest)
-# Do NOT use `docker inspect` — on an arm64 host it can yield an arch-specific digest that
-# breaks the amd64 CI fallback. #849 follow-up.
-HADOLINT_DIGEST = "sha256:30a8fd2e785ab6176eed53f74769e04f125afb2f74a6c52aef7d463583b6d45e"
+# Version, checksum and the Docker fallback's digest live in toolchain/hadolint.env,
+# the one pin CI's install and .claude/hooks/session-start.sh read too.
+_PIN = _lib_toolchain.load("hadolint")
+HADOLINT_VERSION = _PIN["HADOLINT_VERSION"]
+HADOLINT_DIGEST = _PIN["HADOLINT_DIGEST"]
 HADOLINT_IMAGE = f"hadolint/hadolint:{HADOLINT_VERSION}@{HADOLINT_DIGEST}"
 
 _HADOLINT_LEVELS = ("error", "warning", "info", "style")
