@@ -9,11 +9,13 @@ refuses) is an error, never an empty answer.
 """
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 import _lib_makefile as lm
 
@@ -65,6 +67,7 @@ def test_a_file_without_a_final_newline_does_not_glue_onto_the_next(tmp_path: Pa
     assert lm.text(root).splitlines() == ["include x.mk", "last: ; @true", "x: ; @true"]
 
 
+@needs_make
 def test_the_repo_text_is_the_makefile_while_it_is_one_file() -> None:
     """Equivalence for every migrated reader: with no `include`, the text is
     byte for byte what reading the root Makefile gave."""
@@ -176,3 +179,116 @@ def test_a_database_without_its_sections_is_an_error() -> None:
         lm.parse_variables("# Files\n")
     with pytest.raises(lm.MakefileReadError, match="MAKEFILE_LIST"):
         lm.parse_database("# Variables\nA := 1\n\n# Files\n", Path("."))
+
+
+# --- what make prints that is not a plain rule (#5066 review) -----------------
+
+_SHAPES = {"Makefile": (
+    "override OV := ov\n"
+    "define ML :=\nline1\nline2 = ghost\nendef\n"
+    "ts: VAR := tsv\nts: private PV = 2\nts: override OC += 3\nts:\n\t@echo $(VAR)\n"
+    "cont:\n\t@echo a \\\n   b \\\n\tc\n\t@echo d\n"
+    "dc:: p1\n\t@echo one\ndc:: p2\n\t@echo two\n"
+    "p1 p2: ; @true\n")}
+
+
+@needs_make
+def test_a_target_specific_variable_is_not_a_rule_line(tmp_path: Path) -> None:
+    """`ts: VAR := tsv` is printed in the block of `ts`, before its rule line."""
+    ts = lm.rules(_tree(tmp_path, _SHAPES))["ts"]
+    assert (ts.prerequisites, ts.recipe, ts.recipe_from) == ((), ("@echo $(VAR)",), ("Makefile", 10))
+
+
+@needs_make
+def test_a_continued_recipe_line_indented_with_spaces_is_kept(tmp_path: Path) -> None:
+    assert lm.rules(_tree(tmp_path, _SHAPES))["cont"].recipe == (
+        "@echo a \\", "   b \\", "c", "@echo d")
+
+
+@needs_make
+def test_every_double_colon_rule_of_a_target_is_kept(tmp_path: Path) -> None:
+    dc = lm.rules(_tree(tmp_path, _SHAPES))["dc"]
+    assert (dc.prerequisites, dc.recipe, dc.recipe_from) == (
+        ("p1", "p2"), ("@echo one", "@echo two"), ("Makefile", 17))
+
+
+@needs_make
+def test_override_and_multi_line_simple_variables(tmp_path: Path) -> None:
+    v = lm.variables(_tree(tmp_path, _SHAPES))
+    assert (v["OV"].value, v["OV"].origin, v["OV"].source) == (
+        "ov", "'override' directive", ("Makefile", 1))
+    assert (v["ML"].value, v["ML"].flavor, v["ML"].source) == (
+        "line1\nline2 = ghost", "simple", ("Makefile", 2))
+    assert "line2" not in v
+
+
+# --- nothing of the tree's runs while it is read (#5066 review F2) ------------
+
+@needs_make
+@pytest.mark.parametrize("rule", ["%:: ; +touch PWNED_$@", "%: ; +touch PWNED_$@"])
+def test_a_match_anything_rule_does_not_run_while_reading(tmp_path: Path, rule: str) -> None:
+    """The goal has a recipe of its own, so make looks for no rule to make it."""
+    root = _tree(tmp_path, {"Makefile": "x:\n\t@true\n" + rule + "\n"})
+    lm.database(root)
+    assert sorted(p.name for p in root.iterdir()) == ["Makefile"]
+    assert lm.unsafe_rules(root) == ["% (Makefile:3): a match-anything rule with a recipe"]
+
+
+@needs_make
+def test_a_rule_that_remakes_a_makefile_is_reported(tmp_path: Path) -> None:
+    """make remakes an included makefile that has a rule, whatever the goal:
+    no flag stops it, so the tree must not have one."""
+    root = _tree(tmp_path, {
+        "Makefile": "-include gen.mk\ngen.mk: ; @echo 'y: ; @true' > gen.mk\n"
+                    "include make/x.mk\nx: ; @true\n",
+        "make/x.mk": "%.mk: ; @true\n"})
+    found = lm.unsafe_rules(root)
+    assert found == ["%.mk (make/x.mk:1): remakes gen.mk, make/x.mk, read by make",
+                     "gen.mk (Makefile:2): remakes gen.mk, read by make"]
+
+
+@needs_make
+def test_a_default_rule_is_reported(tmp_path: Path) -> None:
+    root = _tree(tmp_path, {"Makefile": "x: ; @true\n.DEFAULT: ; @echo made $@\n"})
+    assert lm.unsafe_rules(root) == [
+        ".DEFAULT (Makefile:2): runs for a missing -include'd makefile"]
+
+
+@needs_make
+def test_the_repo_has_no_rule_that_runs_while_it_is_read() -> None:
+    assert lm.unsafe_rules(REPO) == []
+
+
+# --- the hooks that read the Makefile run when what they read changes --------
+
+_IMPORTS_LIB = re.compile(r"^(?:import|from) _lib_makefile\b", re.MULTILINE)
+
+
+def _hooks_missing_the_split(config: str) -> "tuple[list[str], list[str]]":
+    """Hooks whose script reads the Makefile through the library and whose
+    `files:` takes the root Makefile but not an included `make/*.mk` or the
+    library itself: a change there would not run them. Derived from the
+    scripts, not a list of hook ids. (hooks judged, hooks that miss)"""
+    judged, out = [], []
+    for repo in yaml.safe_load(config)["repos"]:
+        for hook in repo.get("hooks", []):
+            words = " ".join([hook.get("entry", ""), *(hook.get("args") or [])])
+            readers = [s for s in re.findall(r"scripts/[\w/]+\.py", words)
+                       if (REPO / s).is_file()
+                       and _IMPORTS_LIB.search((REPO / s).read_text(encoding="utf-8"))]
+            files = hook.get("files")
+            if not readers or files is None or not re.search(files, "Makefile"):
+                continue
+            judged.append(hook["id"])
+            missed = [p for p in ("make/x.mk", "scripts/tools/_lib_makefile.py")
+                      if not re.search(files, p)]
+            if missed:
+                out.append(f"{hook['id']}: {', '.join(missed)}")
+    return judged, out
+
+
+def test_every_hook_that_reads_the_makefile_runs_when_an_included_file_changes() -> None:
+    config = (REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    judged, missing = _hooks_missing_the_split(config)
+    assert {"makefile-targets-check", "chart-ship-surface", "unpinned-deps-check"} <= set(judged)
+    assert missing == []

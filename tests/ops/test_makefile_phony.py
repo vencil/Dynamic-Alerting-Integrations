@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Every target whose recipe comes from this repo's `Makefile` is `.PHONY`.
+"""Every target whose recipe comes from a file make reads for this repo's
+`Makefile` (the root file and every file it includes) is `.PHONY`.
 
 Why this hurts
 --------------
@@ -48,8 +49,10 @@ violation someone already found.
   ⛔ Disclosed rather than special-cased: this Makefile has no suffix rules,
   and a second classifier costs more than the class is worth. If one is ever
   added, fix the population here — do not add `.PHONY` to it.
-* **targets from an included makefile**, which report their own file name and
-  so fall outside a population defined by this `Makefile`.
+
+The population is every file in make's `MAKEFILE_LIST` (#5021): a target
+moved into an included `make/*.mk` reports that file as the source of its
+recipe and is judged like one in the root `Makefile`.
 
 ⚠️ This is NOT the pre-commit hook `makefile-targets-check`
 (`scripts/tools/lint/check_makefile_targets.py`). That one also reads the real
@@ -111,7 +114,7 @@ def _print_data_base(where: Path) -> str:
             f"was measured:\n  {exc}") from exc
 
 
-def _parse_db(db: str, makefile: str = "Makefile") -> list[str]:
+def _parse_db(db: str, makefiles: "tuple[str, ...]" = ("Makefile",)) -> list[str]:
     """Split from `_phony_violations` so that a database make would never
     produce — a renamed section header — can be handed in directly.
     """
@@ -137,36 +140,40 @@ def _parse_db(db: str, makefile: str = "Makefile") -> list[str]:
         lines = para.splitlines()
         src = next((m.group("file") for m in
                     (_RECIPE_FROM.match(ln) for ln in lines) if m), None)
-        if src != makefile:
+        if src not in makefiles:
             continue
         phony = _PHONY_MARK in lines
         rule = next((m for m in
                      (_RULE_LINE.match(ln) for ln in lines) if m), None)
         if rule is None:
             raise CouldNotMeasure(
-                "a rule block says its recipe came from "
-                f"'{makefile}' but no target name could be read out of it, so "
+                f"a rule block says its recipe came from '{src}' "
+                "but no target name could be read out of it, so "
                 "that target is invisible to this guard:\n" + "\n".join(lines[:8]))
         for name in rule.group("names").split():
             ours[name] = ours.get(name, True) and phony
     if not ours:
         raise CouldNotMeasure(
             f"no rule block in make's database claims a recipe from "
-            f"'{makefile}'. Either the makefile defines no targets, or the "
+            f"{', '.join(makefiles)}. Either the makefiles define no targets, or the "
             f"marker this parse matches — {_RECIPE_FROM.pattern!r} — no longer "
             f"matches what make prints. Both mean NOTHING was checked; this is "
             f"not a clean tree.")
     return sorted(name for name, phony in ours.items() if not phony)
 
 
-def _phony_violations(where: Path, makefile: str = "Makefile") -> list[str]:
-    """Targets defined in `<where>/<makefile>` that make does NOT call phony.
+def _phony_violations(where: Path, makefiles: "tuple[str, ...] | None" = None) -> list[str]:
+    """Targets defined in the files make reads for `<where>/Makefile` (or in
+    `makefiles`, as make names them) that make does NOT call phony.
 
     The production predicate. Every control group below calls this same
     function: one that ran a second copy of the logic would prove nothing
     about the copy that ships.
     """
-    return _parse_db(_print_data_base(where), makefile)
+    db = _print_data_base(where)
+    if makefiles is None:
+        makefiles = _lib_makefile.database(where).makefile_list
+    return _parse_db(db, makefiles)
 
 
 @needs_make
@@ -211,6 +218,18 @@ def test_a_target_without_a_phony_declaration_is_reported(tmp_path) -> None:
     (guarded / "Makefile").write_text(
         ".PHONY: bare-target\nbare-target:\n\t@echo ran\n", encoding="utf-8")
     assert _phony_violations(guarded) == []
+
+
+@needs_make
+def test_a_target_of_an_included_makefile_is_judged(tmp_path) -> None:
+    """The population is every file make reads, not the root `Makefile`:
+    once targets move to `make/*.mk`, they are still this guard's."""
+    tree = tmp_path / "split"
+    (tree / "make").mkdir(parents=True)
+    (tree / "Makefile").write_text(
+        "include make/x.mk\n.PHONY: a\na:\n\t@echo a\n", encoding="utf-8")
+    (tree / "make" / "x.mk").write_text("b:\n\t@echo b\n", encoding="utf-8")
+    assert _phony_violations(tree) == ["b"]
 
 
 @needs_make
@@ -347,4 +366,4 @@ def test_an_empty_population_is_not_reported_as_clean(tmp_path) -> None:
         ".PHONY: real\nreal:\n\t@echo real\n", encoding="utf-8")
     assert _phony_violations(tree) == []
     with pytest.raises(CouldNotMeasure, match="no longer"):
-        _phony_violations(tree, makefile="Makefile.nope")
+        _phony_violations(tree, makefiles=("Makefile.nope",))

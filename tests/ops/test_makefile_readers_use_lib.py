@@ -11,8 +11,13 @@ What counts as a direct read (per `.py` file under scripts/ and tests/, the
 library and its own test excepted), by walking the file's syntax tree:
 
 - a path to a file named `Makefile`: `<x> / "Makefile"`, `Path(…, "Makefile")`,
-  `<x>.joinpath(…, "Makefile")`, `os.path.join(…, "Makefile")`, or a string
-  ending in `/Makefile`;
+  `<x>.joinpath(…, "Makefile")`, `os.path.join(…, "Makefile")`, a string
+  ending in `/Makefile` (also handed to one of those: `Path("sub/Makefile")`),
+  and any of them through `str()` / `os.fspath()` / `Path()` /
+  `os.path.abspath()` and the like. The library's own name for the file
+  counts as the literal: `_lib_makefile.MAKEFILE` (under any alias of the
+  module) and `from _lib_makefile import MAKEFILE`. So does ONE item of
+  `_lib_makefile.sources()` (`sources(…)[0]` is the root file alone);
 - a name that holds one — assigned it (`MAKEFILE = REPO / "Makefile"`), a loop
   variable over a literal that lists `"Makefile"` (`for rel in ("Makefile",
   …)`, also through a name bound to such a literal), a list it was appended
@@ -20,17 +25,30 @@ library and its own test excepted), by walking the file's syntax tree:
   function of the same file that returns one, a parameter of a function or
   method of the same file that is handed one or is `parametrize`d over one;
 - READ: `.read_text()` / `.read_bytes()` / `.open()` / `.readlines()` on such
-  a path, or `open(…)` / `Path.read_text(…)` given one — except in the branch
-  of an `if <name> == "Makefile"` (or `!=`) where the name is not "Makefile"
+  a path, or `open(…)` / `Path.read_text(…)` given one — except a read OF THE
+  COMPARED NAME in the branch of an `if <name> == "Makefile"` (or `!=`) where
+  the name is not "Makefile", or after an `if <name> == "Makefile": return …`
   (the shape of a reader that sends the Makefile to the library and reads its
-  other files itself).
+  other files itself). A read there that names a Makefile of its own (a
+  literal, the library's constant) is still a read.
 
 Writing a Makefile (`(tmp_path / "Makefile").write_text(…)`, the fixtures of
 tests that run a tool on a tree of their own) is not a read, and neither is
-asking whether one exists (`.is_file()`, a project-root marker). ⚠️ Not seen:
-a path handed to a function of another module, a file name assembled at run
-time, and a read through a subprocess (`cat`, `grep`, `git show`). Those are
-for review.
+asking whether one exists (`.is_file()`, a project-root marker).
+
+⚠️ Not seen (for review):
+
+- a path handed to a function of another module, and a read through a
+  subprocess (`cat`, `grep`, `git show`);
+- a file name assembled at run time, also by string formatting:
+  `"%s/Makefile" % root`, `"{}/Makefile".format(root)`, `root + "/Makefile"`
+  (an f-string ending in `/Makefile` is seen);
+- a pytest fixture that returns a path: the test that takes it gets it by
+  parameter name, through pytest, not through a call of this file;
+- a closure: a function nested in another sees the module's names, not the
+  names of the function around it;
+- an item of `sources()` taken other than by subscript (`next(iter(…))`, an
+  unpacking `root, *_ = sources()`).
 """
 from __future__ import annotations
 
@@ -46,6 +64,9 @@ NAME = "Makefile"
 
 _READ_METHODS = {"read_text", "read_bytes", "open", "readlines"}
 _JOINERS = {"Path", "PurePath", "PosixPath", "joinpath", "join"}
+#: Calls that give the path they are handed, in another form.
+_WRAPPERS = {"str", "fspath", "abspath", "realpath", "normpath", "expanduser"}
+_LIB_MODULE = "_lib_makefile"
 
 
 def _is_name_const(node: ast.AST) -> bool:
@@ -99,11 +120,40 @@ class _Scan:
                                               *n.args.kwonlyargs)]
                      for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
         self.params: set[tuple[str, str]] = set()
+        # the library's module under the names this file gives it, and the
+        # names this file imports its `sources` / `MAKEFILE` under
+        self.lib_modules: set[str] = set()
+        self.lib_sources: set[str] = set()
+        lib_names: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                self.lib_modules |= {a.asname or a.name for a in node.names if a.name == _LIB_MODULE}
+            elif isinstance(node, ast.ImportFrom) and node.module == _LIB_MODULE:
+                lib_names |= {a.asname or a.name for a in node.names if a.name == "MAKEFILE"}
+                self.lib_sources |= {a.asname or a.name for a in node.names if a.name == "sources"}
+        self.scopes[id(tree)] = _Taint()
+        self.scopes[id(tree)].names |= lib_names
         self._propagate()
 
     # -- what an expression is -------------------------------------------
     def is_name(self, node: ast.AST, t: _Taint) -> bool:
-        return _is_name_const(node) or (isinstance(node, ast.Name) and node.id in t.names)
+        return _is_name_const(node) or (isinstance(node, ast.Name) and node.id in t.names) \
+            or self._is_lib_attr(node, "MAKEFILE")
+
+    def _is_lib_attr(self, node: ast.AST, attr: str) -> bool:
+        return isinstance(node, ast.Attribute) and node.attr == attr \
+            and isinstance(node.value, ast.Name) and node.value.id in self.lib_modules
+
+    def _is_sources_call(self, node: ast.AST) -> bool:
+        """`lm.sources(…)` / `sources(…)` imported from the library /
+        `lm.database(…).sources()`: the list of the files make reads."""
+        if not isinstance(node, ast.Call):
+            return False
+        f = node.func
+        return self._is_lib_attr(f, "sources") \
+            or (isinstance(f, ast.Name) and f.id in self.lib_sources) \
+            or (isinstance(f, ast.Attribute) and f.attr == "sources"
+                and isinstance(f.value, ast.Call) and self._is_lib_attr(f.value.func, "database"))
 
     def is_path(self, node: ast.AST, t: _Taint) -> bool:
         """Does `node` evaluate to a path to a Makefile?"""
@@ -119,13 +169,18 @@ class _Scan:
         if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
             return self.is_name(node.right, t)
         if isinstance(node, ast.Subscript):
-            return self.is_list(node.value, t)
+            # one item of the library's list of files is ONE file: the root
+            # Makefile, or whichever an index picks — never all of them
+            return self.is_list(node.value, t) or self._is_sources_call(node.value)
         if isinstance(node, ast.Call):
             name = _call_name(node.func)
             if name in _JOINERS:
                 return any(self.is_name(a.value if isinstance(a, ast.Starred) else a, t)
                            or (isinstance(a, ast.Starred) and self.is_list(a.value, t))
+                           or _is_path_const(a) or self.is_path(a, t)
                            for a in node.args)
+            if name in _WRAPPERS:
+                return any(self.is_path(a, t) for a in node.args)
             if name in {"resolve", "absolute"} and isinstance(node.func, ast.Attribute):
                 return self.is_path(node.func.value, t)
         return False
@@ -239,9 +294,11 @@ class _Scan:
             if after == before:
                 return
 
-    def _not_makefile_branch(self, node: ast.AST) -> bool:
-        """`node` sits in the branch of an `if <name> == "Makefile"` (or `!=`)
-        where the name is NOT "Makefile": the read there is of another file."""
+    def _not_makefile_names(self, node: ast.AST) -> set[str]:
+        """The names `node` sits where they are NOT "Makefile": the branch of
+        an `if <name> == "Makefile"` (or `!=`) the name is not "Makefile" in,
+        or after an `if <name> == "Makefile": … return` in the same block."""
+        out: set[str] = set()
         child = node
         parent = self.parents.get(child)
         while parent is not None:
@@ -256,20 +313,30 @@ class _Scan:
                     else child is parent.orelse
                 is_eq = isinstance(parent.test.ops[0], ast.Eq)
                 if (is_eq and in_else) or (not is_eq and in_body):
-                    return True
-            # after an `if <name> == "Makefile": … return` in the same block
+                    out.add(parent.test.left.id)
             for field in ("body", "orelse", "finalbody"):
                 block = getattr(parent, field, None)
                 if isinstance(block, list) and child in block:
-                    if any(self._makefile_case_returns(s) for s in block[:block.index(child)]):
-                        return True
+                    out |= {s.test.left.id for s in block[:block.index(child)]
+                            if self._makefile_case_returns(s)}
             child, parent = parent, self.parents.get(parent)
-        return False
+        return out
+
+    def _exempt(self, node: ast.Call, read: ast.AST) -> bool:
+        """The read is of the compared name, where that name is not
+        "Makefile", and names no Makefile of its own (a literal, the
+        library's constant)."""
+        names = self._not_makefile_names(node)
+        inside = list(ast.walk(read))
+        return any(isinstance(n, ast.Name) and n.id in names for n in inside) \
+            and not any(_is_name_const(n) or _is_path_const(n)
+                        or self._is_lib_attr(n, "MAKEFILE") for n in inside)
 
     @staticmethod
     def _makefile_case_returns(stmt: ast.stmt) -> bool:
         return isinstance(stmt, ast.If) and not stmt.orelse \
             and isinstance(stmt.test, ast.Compare) and len(stmt.test.ops) == 1 \
+            and isinstance(stmt.test.left, ast.Name) \
             and isinstance(stmt.test.ops[0], ast.Eq) \
             and _is_name_const(stmt.test.comparators[0]) \
             and bool(stmt.body) \
@@ -286,13 +353,13 @@ class _Scan:
                 func = node.func
                 if isinstance(func, ast.Attribute) and func.attr in _READ_METHODS \
                         and self.is_path(func.value, t):
-                    pass
+                    read = func.value
                 elif _call_name(func) in {"open", "read_text", "read_bytes"} and node.args \
                         and (self.is_path(node.args[0], t) or self.is_name(node.args[0], t)):
-                    pass
+                    read = node.args[0]
                 else:
                     continue
-                if not self._not_makefile_branch(node):
+                if not self._exempt(node, read):
                     out.add(node.lineno)
         return sorted(out)
 
@@ -300,9 +367,10 @@ class _Scan:
 def direct_reads(source: str) -> list[int]:
     """Line numbers of `source` that read a Makefile by path. PURE.
 
-    Every path the rule follows starts at the literal "Makefile", so a source
-    without that text has none (and is not parsed)."""
-    if NAME not in source:
+    Every path the rule follows starts at the literal "Makefile" or at the
+    library (its `MAKEFILE`, its `sources()`), so a source with neither has
+    none (and is not parsed)."""
+    if NAME not in source and _LIB_MODULE not in source:
         return []
     return _Scan(ast.parse(source)).reads()
 
@@ -363,6 +431,18 @@ _READS = {
                                    '            self._read(rel)\n'),
     "same branch": ('def read(rel):\n    if rel != "Makefile":\n        return 1\n'
                     '    return (ROOT / rel).read_text()\n\nread("Makefile")\n'),
+    "str() of a path": 'MK = ROOT / "Makefile"\nopen(str(MK)).read()\n',
+    "os.fspath() of a path": 'import os\nMK = ROOT / "Makefile"\nopen(os.fspath(MK)).read()\n',
+    "Path() of a path": 'from pathlib import Path\nMK = ROOT / "Makefile"\nPath(MK).read_text()\n',
+    "Path() of a sub path": 'from pathlib import Path\nPath("sub/Makefile").read_text()\n',
+    "the library's name for it": 'import _lib_makefile\n(ROOT / _lib_makefile.MAKEFILE).read_text()\n',
+    "the library's name, aliased": 'import _lib_makefile as lm\n(ROOT / lm.MAKEFILE).read_text()\n',
+    "the library's name, imported": ('from _lib_makefile import MAKEFILE as MK\n'
+                                     'open(ROOT / MK).read()\n'),
+    "the first file make reads": 'import _lib_makefile as lm\nlm.sources(ROOT)[0].read_text()\n',
+    "a read that is not of the compared name": (
+        'def f(rel):\n    if rel == "Makefile":\n        return 1\n'
+        '    return (REPO / "Makefile").read_text()\n'),
 }
 
 _NOT_READS = {
@@ -377,6 +457,8 @@ _NOT_READS = {
                          '    read(r)\n'),
     "the other branch (!=)": ('def read(rel):\n    return (ROOT / rel).read_text() '
                               'if rel != "Makefile" else lib.text()\n\nread("Makefile")\n'),
+    "every file make reads": ('import _lib_makefile as lm\nfor p in lm.sources(ROOT):\n'
+                              '    p.read_text()\nt = lm.text(ROOT)\n'),
 }
 
 

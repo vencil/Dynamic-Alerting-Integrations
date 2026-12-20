@@ -213,24 +213,26 @@ _CONTINUE_ON_ERROR = "continue-on-error:true"
 # Start of a YAML step, so `continue-on-error:` can be attributed to the step it
 # actually belongs to rather than to anything that happens to sit in the window.
 _STEP_START_RE = re.compile(r"^\s*-\s+(name|uses|run|id|with|env|if|shell):")
-_MAKE_ASSIGN_RE = re.compile(r"^(?P<name>[A-Z][A-Z0-9_]*)\s*:?=\s*(?P<value>\S+)")
 
 
 class CallerError(Exception):
     """The check could not be RUN — never reported as a pass."""
 
 
-def _resolve_make_vars(makefile_text: str) -> Dict[str, str]:
-    """Literal `VAR := value` assignments, enough to resolve `$(CHART_DIR)`.
+def _make_vars(repo_root: Path) -> Dict[str, str]:
+    """The variables the makefiles set, with the value make ends with
+    (`include` order, `override`, later assignments: make's answer, not the
+    last line of the joined text), enough to resolve `$(CHART_DIR)`.
 
-    Deliberately does not evaluate `$(shell …)` or recursive expansion: an
-    unresolvable target is reported as such rather than guessed at.
+    Only a value with no `$` left in it: a recursive (`=`) variable whose
+    value still refers to another is not expanded here, and an unresolvable
+    target is reported as such rather than guessed at.
     """
     out: Dict[str, str] = {}
-    for line in makefile_text.splitlines():
-        m = _MAKE_ASSIGN_RE.match(line)
-        if m and "$(" not in m.group("value"):
-            out[m.group("name")] = m.group("value")
+    for name, var in _lib_makefile.variables(repo_root).items():
+        if var.source is None or "$" in var.value or not var.value.strip():
+            continue
+        out[name] = var.value.strip()
     return out
 
 
@@ -246,13 +248,12 @@ def discover_shipping_charts(repo_root: Path = REPO_ROOT) -> Dict[str, List[str]
     sites: Dict[str, List[str]] = {}
 
     # The Makefile and every file it includes; a variable may be set in one
-    # and used in another, so the variables are read from all of them.
+    # and used in another, so its value is make's, over all of them.
     try:
-        text = _lib_makefile.text(repo_root, missing_ok=True, errors="replace")
         make_lines = list(_lib_makefile.lines(repo_root, missing_ok=True, errors="replace"))
+        make_vars = _make_vars(repo_root) if make_lines else {}
     except (OSError, _lib_makefile.MakefileReadError) as exc:
         raise CallerError(f"cannot read the Makefile of {repo_root}: {exc}") from exc
-    make_vars = _resolve_make_vars(text)
     for src in make_lines:
         if _COMMENT_RE.match(src.text):
             continue
@@ -262,7 +263,7 @@ def discover_shipping_charts(repo_root: Path = REPO_ROOT) -> Dict[str, List[str]
             if "$(" in target:
                 raise CallerError(
                     f"{src.path}:{src.lineno} packages an unresolvable target "
-                    f"{m.group('target')!r}; teach _resolve_make_vars about it "
+                    f"{m.group('target')!r}; teach _make_vars about it "
                     f"rather than letting a shipping chart go unchecked"
                 )
             sites.setdefault(target.rstrip("/"), []).append(f"{src.path}:{src.lineno}")

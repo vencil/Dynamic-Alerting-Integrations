@@ -370,6 +370,18 @@ class TestFailsClosed:
         sites = gate.discover_shipping_charts(repo)
         assert "helm/demo" in sites
 
+    def test_the_variable_is_the_value_make_ends_with(self, tmp_path: Path) -> None:
+        """The value make uses, not the last assignment in the joined text:
+        `include` comes first in the Makefile, its value is overridden after."""
+        repo = _make_repo(
+            tmp_path, chart="helm/a", workflow="# packaged from the Makefile only\n",
+            makefile="include make/x.mk\nCHART_DIR := helm/a\n"
+                     "chart:\n\t@helm package $(CHART_DIR) -d .build/\n",
+        )
+        (repo / "make").mkdir()
+        (repo / "make" / "x.mk").write_text("CHART_DIR := helm/b\n", encoding="utf-8")
+        assert set(gate.discover_shipping_charts(repo)) == {"helm/a"}
+
 
 # ---------------------------------------------------------------------------
 # .helmignore semantics (read off helm/pkg/ignore/rules.go, not from memory)
