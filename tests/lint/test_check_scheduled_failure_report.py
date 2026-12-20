@@ -73,10 +73,22 @@ def test_the_good_shape_has_no_finding() -> None:
 
 
 @pytest.mark.parametrize("old, new, says", [
-    ("if: failure() && github.event_name == 'schedule'", "if: failure()", "`if:` must name"),
+    ("if: failure() && github.event_name == 'schedule'", "if: failure()", "`if:` must be exactly"),
     ("if: failure() && github.event_name == 'schedule'", "if: github.event_name == 'schedule'",
-     "`if:` must name"),
-    ("if: failure() && github.event_name == 'schedule'", "if: always()", "`if:` must name"),
+     "`if:` must be exactly"),
+    ("if: failure() && github.event_name == 'schedule'", "if: always()", "`if:` must be exactly"),
+    # Each of these names `failure()` and the schedule, yet reports nothing
+    # (or only for one of the jobs it waits on).
+    ("if: failure() && github.event_name == 'schedule'",
+     "if: \"!failure() && github.event_name == 'schedule'\"", "`if:` must be exactly"),
+    ("if: failure() && github.event_name == 'schedule'",
+     "if: failure() && github.event_name == 'schedule' && false", "`if:` must be exactly"),
+    ("if: failure() && github.event_name == 'schedule'",
+     "if: needs.test.result == 'failure' && github.event_name == 'schedule'",
+     "`if:` must be exactly"),
+    ("      - uses: ./.github/actions/report-scheduled-failure\n",
+     "      - uses: ./.github/actions/report-scheduled-failure\n        if: false\n",
+     "must not carry its own `if:`"),
     ("    needs: [test]\n    if:", "    needs: [build]\n    if:", "does not reach test"),
     ("      contents: read\n      issues: write\n", "      contents: read\n",
      "must grant `issues: write`"),
@@ -84,7 +96,8 @@ def test_the_good_shape_has_no_finding() -> None:
      "workflow-level `permissions:` grants `issues: write`"),
     ("  advisory:\n    continue-on-error: true\n", "  advisory:\n",
      "does not reach advisory"),
-], ids=["no-schedule-in-if", "no-failure-in-if", "always", "needs-misses-a-job",
+], ids=["no-schedule-in-if", "no-failure-in-if", "always", "not-failure", "and-false",
+        "one-needs-result", "step-if", "needs-misses-a-job",
         "no-issues-write", "workflow-level-issues-write", "a-blocking-job-unreached"])
 def test_each_rule_goes_red_on_a_planted_violation(old, new, says) -> None:
     assert _GOOD.count(old) == 1, old
@@ -92,10 +105,9 @@ def test_each_rule_goes_red_on_a_planted_violation(old, new, says) -> None:
     assert reports and len(found) == 1 and says in found[0], found
 
 
-def test_a_result_condition_counts_as_a_failure() -> None:
+def test_the_condition_may_be_wrapped_in_an_expression() -> None:
     text = _GOOD.replace("if: failure() && github.event_name == 'schedule'",
-                         "if: always() && github.event_name == 'schedule' && "
-                         "needs.test.result == 'failure'")
+                         "if: ${{ failure()  &&  github.event_name == 'schedule' }}")
     assert csfr.check_workflow(_doc(text), "x.yaml") == (True, [])
 
 

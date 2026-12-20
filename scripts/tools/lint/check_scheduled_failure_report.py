@@ -56,8 +56,11 @@ WORKFLOWS_REL = ".github/workflows"
 ACTION = "./.github/actions/report-scheduled-failure"
 LINT = "scheduled-failure-report"
 
-_SCHEDULE_RE = re.compile(r"""github\.event_name\s*==\s*['"]schedule['"]""")
-_FAILURE_RE = re.compile(r"""failure\(\)|\.result\s*==\s*['"]failure['"]""")
+# The one condition a reporting job may carry. A fixed string, not a pattern:
+# a pattern that only looks for `failure()` also accepts `!failure()`,
+# `... && false`, or `needs.a.result == 'failure'` on a job that needs a and b
+# (b red, nothing filed) — each of which reads as covered and reports nothing.
+REPORT_IF = "failure() && github.event_name == 'schedule'"
 
 
 class WorkflowError(Exception):
@@ -132,10 +135,16 @@ def job_problems(doc: dict, name: str) -> list[str]:
     jobs = doc.get("jobs") or {}
     job = jobs[name]
     out = []
-    cond = str(job.get("if", ""))
-    if not (_SCHEDULE_RE.search(cond) and _FAILURE_RE.search(cond)):
-        out.append(f"job {name}: `if:` must name github.event_name == 'schedule' and a "
-                   f"failure (failure() or needs.<job>.result == 'failure'), not {cond!r}")
+    cond = " ".join(str(job.get("if", "")).split())
+    if cond.startswith("${{") and cond.endswith("}}"):
+        cond = cond[3:-2].strip()
+    if cond != REPORT_IF:
+        out.append(f"job {name}: `if:` must be exactly {REPORT_IF!r}, not {cond!r}")
+    gated = [s.get("name") or ACTION for s in job.get("steps") or []
+             if isinstance(s, dict) and s.get("uses") == ACTION and "if" in s]
+    if gated:
+        out.append(f"job {name}: the reporter step must not carry its own `if:` "
+                   f"({', '.join(gated)}); the job's condition is the one gate")
     watched = {j for j, body in jobs.items()
                if j != name and not _uses_action(body or {})
                and (body or {}).get("continue-on-error") is not True}
