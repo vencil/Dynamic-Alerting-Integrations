@@ -2,6 +2,8 @@
 # A rule pack's raw selectors, checked against its real exporter (#3833):
 #   exporter_capture_runtime.sh <pack>     capture and check one pack
 #   exporter_capture_runtime.sh --list     the packs this script can run
+#   exporter_capture_runtime.sh --all      every pack --list names, one after
+#                                          another (CI's Exporter Capture job)
 #
 # What to start is the registry's, not this script's: the pack's `exporters:`
 # entry in rule-packs/threshold-registry.yaml names the exporter image (tag +
@@ -78,9 +80,39 @@ cannot_run() {
 if [[ "$PACK" == "--list" ]]; then
   exec "$PY" "$CHECK" --list
 fi
+
+# --all (#5052): every pack --list names, in one job instead of a runner per
+# pack (owner ruling 2026-12-20: each runner restored ~1.1 GB of Go cache for a
+# capture of 15–50 s). The list is --list's, never written here. Each pack is
+# a run of this script of its own — its own containers, network and work
+# directory, all removed before the next starts — and one that fails does not
+# stop the rest: the summary names every pack and its exit code. Exit: 1 when
+# any pack has a finding, else the first other non-zero (2: could not run),
+# else 0.
+if [[ "$PACK" == "--all" && "$#" -eq 1 ]]; then
+  packs=$("$PY" "$CHECK" --list) || cannot_run "check_exporter_capture.py --list failed"
+  read -r -a packs <<<"$(printf '%s' "$packs" | tr '\n' ' ')"
+  [[ ${#packs[@]} -gt 0 ]] || cannot_run "no registry pack has exporters:"
+  summary=() worst=0
+  for p in "${packs[@]}"; do
+    echo "::group::Exporter Capture: $p"
+    began=$SECONDS
+    if bash "${BASH_SOURCE[0]}" "$p"; then rc=0; else rc=$?; fi
+    echo "::endgroup::"
+    summary+=("$(printf '%-16s rc=%s  %ss' "$p" "$rc" "$((SECONDS - began))")")
+    if [[ $rc -ne 0 ]]; then
+      echo "::error title=Exporter Capture ($p)::exporter_capture_runtime.sh $p exited $rc" \
+        "(1: a selector the pack reads is not served; 2: could not run) — its log is in the group above"
+      if [[ $rc -eq 1 || $worst -eq 0 ]]; then worst=$rc; fi
+    fi
+  done
+  echo "exporter capture, ${#packs[@]} packs:"
+  printf '  %s\n' "${summary[@]}"
+  exit "$worst"
+fi
 DRIVER="$ROOT/scripts/ops/exporter_capture/$PACK.sh"
 if [[ -z "$PACK" || "$#" -ne 1 || ! -f "$DRIVER" ]]; then
-  echo "usage: exporter_capture_runtime.sh <pack> | --list   (packs: $("$PY" "$CHECK" --list | tr '\n' ' '))" >&2
+  echo "usage: exporter_capture_runtime.sh <pack> | --list | --all   (packs: $("$PY" "$CHECK" --list | tr '\n' ' '))" >&2
   exit 2
 fi
 
