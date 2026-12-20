@@ -236,6 +236,47 @@ jobs:
           pip install pytest pathspec -c requirements/ci-constraints.txt
           python -m pytest tests/lint/test_check_iac_vibe_rules.py -q -rs
 
+      # Lint Documentation's checks (#5052; it was its own required job).
+      # `make lint-docs` (validate_all.py --only …) is the ONE place CI runs
+      # each of them: the pre-commit hooks for the same checks are ledgered to
+      # this job (tests/lint/precommit-ci-ledger.yaml, category a), so
+      # ci_lint_hooks.py above skips them instead of running them a second
+      # time. Its make prerequisites build da-guard / da-read / da-crdecode
+      # from this checkout (Go is set up above); a failed build fails the step.
+      # `!cancelled()`: a red hook above must not hide these results — the job
+      # is red either way.
+      - name: Lint documentation (make lint-docs)
+        if: ${{ !cancelled() }}
+        run: make lint-docs
+
+      # #4110: the rego examples in docs/cli-reference*.md are evaluated on a
+      # real OPA, here only. Version and checksum are read from the one pin,
+      # tests/fixtures/opa/opa.env; the download is verified before it runs.
+      - name: Install OPA (pinned)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          . tests/fixtures/opa/opa.env
+          DL="$RUNNER_TEMP/opa"
+          mkdir -p "$DL"
+          curl -fsSL -o "$DL/opa" \
+            "https://github.com/open-policy-agent/opa/releases/download/${OPA_VERSION}/opa_linux_amd64_static"
+          bash scripts/ops/_verify_download.sh "$DL/opa" "$OPA_SHA256"
+          chmod 0755 "$DL/opa"
+          echo "OPA_BINARY=$DL/opa" >> "$GITHUB_ENV"
+
+      # OPA_REQUIRED: an unset OPA_BINARY fails here instead of skipping.
+      # pytest: installed by the hadolint contract step above.
+      - name: Evaluate the documented rego examples on OPA
+        if: ${{ !cancelled() }}
+        env:
+          OPA_REQUIRED: "1"
+          # `make lint-docs` above built .build/da-guard.
+          DA_GUARD_BINARY: ${{ github.workspace }}/.build/da-guard
+          VIBE_TEST_GO_BINARIES: skip
+        run: python3 -m pytest -p no:cacheprovider -q tests/ops/test_rego_examples.py
+
   image-mirror:
     # GHCR copies of the Docker Hub images CI pulls (#4917). On 2026-12-16
     # Docker Hub refused every pull from the runners for hours and ~30
@@ -2463,113 +2504,23 @@ jobs:
           fi
 
   lint-docs:
+    # ⛔ PLACEHOLDER, pending removal (#5052). Its checks moved into the Lint
+    # job above (`make lint-docs`, the OPA rego examples), where each runs
+    # once. `Lint Documentation` is still a required check in branch
+    # protection, and .github/required-checks.yaml's order for a removal is
+    # "owner removes it from the settings first, then this entry goes" — until
+    # then something must report the name, or every PR stays `blocked`. This
+    # job does no work; Lint (also required) carries the checks. Once the
+    # owner has dropped the check, delete this job and its required-checks.yaml
+    # entry in one change.
     name: Lint Documentation
     runs-on: ubuntu-24.04
     # p95 1.6 min, n=30 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
-    # No `needs: lint` (#1398): this is a required check, and a job whose
-    # dependency failed reports `skipped`, which branch protection counts as a
-    # pass — so while `Lint` was red, `make lint-docs` had no CI run at all.
     steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          # make lint-docs runs validate_all.py --only ...,changelog,...
-          # which calls generate_changelog.py --check, which walks
-          # `<latest-tag>..HEAD` via git-describe. The default
-          # fetch-depth: 1 shallow clone has no tags, so it falls
-          # back to reading the single PR merge commit (auto-generated
-          # by GitHub, not a conventional commit) and fails. Same root
-          # cause as the Lint job fix in #9 — apply it here too.
-          fetch-depth: 0
-
-      - name: Fetch the PR base (changelog_format's new-entry cap diffs against origin/$GITHUB_BASE_REF, else origin/main)
-        # Same step as the Lint job: the cap exits 2 when the base ref is
-        # absent rather than silently falling back to HEAD.
-        run: |
-          # ⛔ Unconditional, and defaulted: the cap now resolves its base
-          # through the repo's ONE resolver (_lint_helpers.resolve_diff_base),
-          # which falls back to origin/main off a PR run instead of to HEAD.
-          # The old `if [ -n "$GITHUB_BASE_REF" ]` guard was correct only while
-          # "no base ref" meant "compare against HEAD, always green"; on a push
-          # to main it would now leave origin/main unfetched and the cap would
-          # exit 2 — fail-closed, but red for the wrong reason.
-          git fetch --no-tags origin "${GITHUB_BASE_REF:-main}"
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version-file: .python-version
-
-      - name: Cache pip packages
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-lint-docs-${{ hashFiles('**/requirements*.txt') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-lint-docs-
-            ${{ runner.os }}-pip-
-
-      - name: Install dependencies
-        # pytest: the rego-examples step below (#4110).
-        run: pip install pyyaml pytest -c requirements/ci-constraints.txt
-
-      # #2115 0-B/B4: platform-data.json embeds the tenant metadata, read
-      # through `da-guard served-values`. Built once from this checkout and
-      # exported, so both steps below (and validate_all's platform_data inside
-      # `make lint-docs`) use the same binary; a failed build fails the job.
-      - name: Set up Go (da-guard; da-read / da-crdecode)
-        uses: ./.github/actions/go-build-cache
-
-      # #3206: platform_data and byo_rulepack_table read Helm / k8s files
-      # through da-crdecode; built here once like da-guard.
-      - name: Build da-guard and da-crdecode
-        run: |
-          make da-guard-build da-crdecode-build
-          echo "DA_GUARD_BINARY=$PWD/.build/da-guard" >> "$GITHUB_ENV"
-          echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode" >> "$GITHUB_ENV"
-
-      # #3206 (ADR-036 §12): the rule files these steps read are read the way
-      # Prometheus' rule loader reads them (`da-read prometheus-rules`) and
-      # their ConfigMaps the way kubectl reads them (da-crdecode). Built from
-      # this checkout and exported; a failed build fails the job, and a tool
-      # without them fails by name — never a PyYAML fallback.
-      - name: Build da-read / da-crdecode
-        run: |
-          make da-read-build da-crdecode-build
-          echo "DA_READ_BINARY=$PWD/.build/da-read" >> "$GITHUB_ENV"
-          echo "DA_CRDECODE_BINARY=$PWD/.build/da-crdecode" >> "$GITHUB_ENV"
-
-      - name: Check platform-data integrity
-        run: python3 scripts/tools/dx/generate_platform_data.py --check
-
-      - name: Lint documentation
-        run: make lint-docs
-
-      # #4110: the rego examples in docs/cli-reference*.md are evaluated on a
-      # real OPA, here only. Version and checksum are read from the one pin,
-      # tests/fixtures/opa/opa.env; the download is verified before it runs.
-      - name: Install OPA (pinned)
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          . tests/fixtures/opa/opa.env
-          DL="$RUNNER_TEMP/opa"
-          mkdir -p "$DL"
-          curl -fsSL -o "$DL/opa" \
-            "https://github.com/open-policy-agent/opa/releases/download/${OPA_VERSION}/opa_linux_amd64_static"
-          bash scripts/ops/_verify_download.sh "$DL/opa" "$OPA_SHA256"
-          chmod 0755 "$DL/opa"
-          echo "OPA_BINARY=$DL/opa" >> "$GITHUB_ENV"
-
-      # OPA_REQUIRED: an unset OPA_BINARY fails here instead of skipping.
-      - name: Evaluate the documented rego examples on OPA
-        env:
-          OPA_REQUIRED: "1"
-          # da-guard was built and exported above (DA_GUARD_BINARY).
-          VIBE_TEST_GO_BINARIES: skip
-        run: python3 -m pytest -p no:cacheprovider -q tests/ops/test_rego_examples.py
+      - name: Checks moved to the Lint job (#5052)
+        run: echo "Lint Documentation's checks run in the Lint job since #5052; this job only keeps the required check name reported until branch protection drops it."
 
   federation-e2e:
     # The required check 'Federation E2E (ADR-020 IV-2j)' is reported by federation-e2e-gate below: this job

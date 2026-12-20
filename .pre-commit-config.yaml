@@ -1236,7 +1236,7 @@ repos:
       # is that set — a link removed from a component README orphans a doc as
       # surely as one removed under docs/ — plus the tool and the exemption
       # file whose `orphan-docs` entries it reads (stale entries fail).
-      # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint-docs.
+      # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint.
       - id: orphan-doc-check
         name: Orphan document detection
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
@@ -2481,8 +2481,8 @@ repos:
   # exit 1). NOTE the rule covers actionlint's untrusted list only —
   # privileged-only contexts (base.ref / github.base_ref / PR number) are NOT
   # flagged; those stay convention ("zero raw ${{ github.event.* }} in
-  # run:", see the env: blocks in commitlint/secret-scan/
-  # planning-status-sync/config-diff) + review.
+  # run:", see the env: blocks in commitlint/secret-scan/config-diff)
+  # + review.
   #
   # -shellcheck= / -pyflakes= pin those optional integrations OFF: the
   # binaries exist on ubuntu CI runners but not on Windows dev hosts, so an

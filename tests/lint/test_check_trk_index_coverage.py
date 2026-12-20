@@ -114,6 +114,23 @@ def test_planted_reference_turns_it_red(tmp_path: Path) -> None:
     assert _run(repo, "--ci", "--title", "chore: TRK-999 probe").returncode == 1
 
 
+@pytest.mark.parametrize("gha,annotated", [("true", True), ("", False)])
+def test_finding_without_ci_is_rc0_and_an_annotation_under_actions(
+        tmp_path: Path, gha: str, annotated: bool) -> None:
+    """The commitlint job's advisory PR-title step (#5052) runs without --ci:
+    rc 0 so the required check stays green, and the finding must still reach
+    the PR as a warning annotation under Actions (plain line elsewhere)."""
+    repo = _fixture(tmp_path, "| TRK-301 | #1 | x | — |\n")
+    env = {**_env_without_token(), "GITHUB_ACTIONS": gha}
+    proc = subprocess.run(
+        [sys.executable, str(_CHECKER), "--repo", str(repo), "--title=chore: TRK-999 probe"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=env, timeout=180)
+    assert proc.returncode == 0, proc.stderr
+    assert "✗ TRK-999" in proc.stdout
+    assert ("::warning title=TRK index::TRK-999" in proc.stdout) is annotated, proc.stdout
+
+
 def test_trk_in_the_second_column_counts_as_defined(tmp_path: Path) -> None:
     """legacy 區段把 TRK 放在第 2 欄（`| TD-030 | TRK-230 | … |`）——那也算定義。
 

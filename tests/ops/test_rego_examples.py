@@ -9,7 +9,7 @@
   `data.<package>.violations`，`(tenant, field, severity)` 的集合等於 `expected.json`。
 
 求值需要 OPA：`$OPA_BINARY`（版本須等於 `tests/fixtures/opa/opa.env` 的
-`OPA_VERSION`）。沒有時跳過——除非 `OPA_REQUIRED=1`，那時判紅：CI 的 Lint Documentation
+`OPA_VERSION`）。沒有時跳過——除非 `OPA_REQUIRED=1`，那時判紅：CI 的 Lint
 job 裝好釘版的 OPA 並設這個變數，所以那裡的「沒跑」不會讀成「過了」。Claude Code 的
 session 不允許執行 OPA binary，求值只在 CI 上跑。
 """
@@ -101,7 +101,7 @@ def _opa() -> str:
     if not binary:
         if os.environ.get("OPA_REQUIRED") == "1":
             pytest.fail("OPA_REQUIRED=1 but OPA_BINARY is not set: the examples would go unevaluated")
-        pytest.skip("OPA_BINARY is not set: the rego examples are evaluated in CI (Lint Documentation)")
+        pytest.skip("OPA_BINARY is not set: the rego examples are evaluated in CI (Lint)")
     version = subprocess.run([binary, "version"], capture_output=True, text=True, encoding="utf-8",
                              timeout=60, check=True).stdout
     want = _pin()["OPA_VERSION"].removeprefix("v")

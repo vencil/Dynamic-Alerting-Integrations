@@ -123,6 +123,8 @@ python3 docs/internal/audit-reports/bench-aa-2026-08/analyze_aa.py
 
 ## 從 job log 還原原始記錄
 
+> ⚠️ **產生這批資料的 `bench-aa-noise-experiment.yaml` 已於 [#5052](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5052) 刪除**（實驗已結束、票已關，之後沒再跑過）。要重跑或讀它的檔頭，checkout 最後仍包含它的 commit：`git checkout 8a5565c933a0771f2cf7f6688b5d11408e0e9e45 -- .github/workflows/bench-aa-noise-experiment.yaml`。本目錄的 `analyze_aa.py` 只讀本目錄的資料檔，不受影響。
+
 `aa-sessions.json` 是**解析後**的結果。要拿逐位元的原件，`bench-aa-noise-experiment.yaml` 檔頭記著還原指令（錨在記錄形狀而非欄位位置）：
 
 ```bash

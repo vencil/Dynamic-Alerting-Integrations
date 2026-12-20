@@ -1038,7 +1038,8 @@ class TestEveryCiCallerFetchesThePrBase:
                 assert any(self.FETCH in r for r in runs), (
                     f"{rel[-1]}::{job_name} runs the changelog lint without fetching "
                     f"origin/$GITHUB_BASE_REF; on a PR the cap exits 2 there")
-        assert sorted(hits) == ["lint", "lint-docs"], hits
+        # One job since #5052 folded Lint Documentation into Lint.
+        assert sorted(hits) == ["lint"], hits
 
 
 def _pr_shaped_repo(tmp_path, monkeypatch, entry: str, *,

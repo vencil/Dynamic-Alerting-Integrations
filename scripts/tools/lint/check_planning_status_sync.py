@@ -45,8 +45,8 @@ CI gotcha
 ---------
 The `actions/checkout` step MUST set ``fetch-depth: 0`` so `<base>..HEAD`
 resolves; otherwise `git log` fatals with "unknown revision" and the lint
-silently skips. The companion workflow at `.github/workflows/planning-status-sync.yaml`
-hard-codes this.
+silently skips. The commitlint job (`.github/workflows/commitlint.yaml`),
+which runs this lint, hard-codes this.
 
 Exit codes
 ----------

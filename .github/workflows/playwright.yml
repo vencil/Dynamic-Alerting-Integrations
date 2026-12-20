@@ -1,15 +1,13 @@
 name: Playwright E2E Tests
 
-# No `paths:` on either trigger (#3756, owner ruling 2026-11-14: a cheap
-# verification job runs on every PR rather than keep a hand-written list of
-# what it reads). Only the A-13 spec lint runs here; the smoke run moved to
+# No `paths:` (#3756, owner ruling 2026-11-14: a cheap verification job runs
+# on every PR rather than keep a hand-written list of what it reads). No push
+# trigger (#5052): nothing watched the push-to-main run — main-red-detector
+# only follows workflows that report a required check — and the PR run already
+# linted the same specs. Only the A-13 spec lint runs here; the smoke run moved to
 # ci.yml (#1428). The list this replaced had already missed the lint runner
 # once (#1428) and its behavioural test once (#1446).
 on:
-  push:
-    branches:
-      - main
-      - develop
   pull_request:
     branches:
       - main

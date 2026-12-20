@@ -30,6 +30,15 @@
 
 ## 重算
 
+> ⚠️ **這條線的工具已於 [#5052](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5052) 刪除**：`bench-probe-write-latency.yaml`、探針 `components/threshold-exporter/app/probe_write_latency_test.go`、分析器 `scripts/tools/dx/analyze_probe.py` 與它的測試（`tests/dx/test_analyze_probe.py`、`tests/dx/test_counterfactual_harness.py`）。它們服務的 [#1497](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1497) 已關。⛔ 因此本節與 §四 的指令**在目前的 main 上跑不起來**，下文提到「有測試在跑它」也已不成立。要重算，先取回最後仍包含它們的 commit：
+>
+> ```bash
+> git worktree add /tmp/probe-repro 8a5565c933a0771f2cf7f6688b5d11408e0e9e45
+> cd /tmp/probe-repro
+> ```
+>
+> 本目錄的資料檔（`probe-run*.txt`）與 `counterfactual.py` 保留為紀錄。
+
 ```bash
 python3 scripts/tools/dx/analyze_probe.py --archive docs/internal/audit-reports/bench-probe-2026-09
 ```

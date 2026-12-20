@@ -77,7 +77,6 @@ lang: en
 | `add_frontmatter.py` | Add YAML front matter to documentation files for MkDocs/Docusaurus integration. |
 | `agent_output_metrics.py` | Measure CHANGELOG entry lengths and PR-body evidence blocks; a ruler, not a gate. |
 | `analyze_bench_history.py` | Aggregate bench-record nightly history into per-benchmark stats. |
-| `analyze_probe.py` | Summarise BenchmarkProbeWriteLatency PROBE records - write vs load attribution. |
 | `axe_lite_static.py` | Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification). |
 | `bench_verdict.py` | Turn a benchstat comparison into the bench gate's verdict (shared core). |
 | `bump_docs.py` | 版號一致性管理工具 |
