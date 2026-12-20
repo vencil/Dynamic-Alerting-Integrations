@@ -105,8 +105,8 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s\n' \
-            "Commit \`${GITHUB_SHA}\` landed on main with a message that fails the commit rules the PR's \`commitlint\` check applies (the failing step's log says which)." \
+            "The landed-message check failed on commit \`${GITHUB_SHA}\`. Read the run log first: a failed rules step means the message breaks the rules the PR's \`commitlint\` check applies; a failure in any other step (fetch, setup, a \`gh api\` call) is infrastructure — re-run the job, and close this issue once it is green." \
             "" \
-            "main is not rewritten: land a follow-up commit that carries what was missing, then close this issue. Merge through \`make squash-merge PR=<n>\`, which checks the message before merging." \
+            "For a rules failure main is not rewritten: land a follow-up commit that carries what was missing, then close this issue. Merge through \`make squash-merge PR=<n>\`, which checks the message before merging." \
             | python3 scripts/ops/file_failure_issue.py \
                 --title-prefix "[ci] Landed commit message fails the rules: ${GITHUB_SHA:0:12}"

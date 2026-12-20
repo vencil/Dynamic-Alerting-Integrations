@@ -84,7 +84,8 @@ def dead_setup_go_caches(steps: list[dict]) -> list[str]:
         if not str(step.get("uses", "")).startswith("actions/setup-go"):
             continue
         w = step.get("with") or {}
-        if w.get("cache") is not False and "cache-dependency-path" not in w:
+        off = str(w.get("cache", True)).lower() == "false"  # bool or "false"
+        if not off and "cache-dependency-path" not in w:
             out.append(str(step.get("name") or f"#{index}"))
     return out
 
@@ -109,5 +110,6 @@ def test_the_dead_cache_predicate_catches_the_shapes_it_names() -> None:
     assert dead_setup_go_caches([{"uses": go, "with": {"go-version-file": "a/go.mod"}}])
     assert dead_setup_go_caches([{"uses": go, "with": {"cache": True}}])
     assert not dead_setup_go_caches([{"uses": go, "with": {"cache": False}}])
+    assert not dead_setup_go_caches([{"uses": go, "with": {"cache": "false"}}])
     assert not dead_setup_go_caches(
         [{"uses": go, "with": {"cache-dependency-path": "a/go.sum"}}])

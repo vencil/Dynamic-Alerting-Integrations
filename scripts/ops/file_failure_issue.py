@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Open, or comment on, the one tracking issue for a scheduled workflow that failed.
+"""Open, or comment on, the one tracking issue for a workflow that failed.
 
-Used by the `Open issue on failure` step of the scheduled workflows that file
-one (generator-supported-scale.yaml, nightly-vm-replay.yaml). Each used to carry
+Used by the `Open issue on failure` step of generator-supported-scale.yaml,
+nightly-vm-replay.yaml and main-commit-message.yaml (one issue per landed
+commit: its title prefix carries the SHA). Each used to carry
 its own copy of the same inline github-script (#5021 PR-4); the per-workflow
 part is only the title prefix and the triage text, which the step passes in.
 

@@ -7,10 +7,12 @@ setup-python and failed with ModuleNotFoundError night after night, hidden by
 `continue-on-error` and a schedule nobody read.
 
 Predicate, per job of every workflow, from the first `actions/setup-python`
-step on, until some step's `run:` has `pip install`:
+step on, until a later step's `run:` has `pip install` (any install ends the
+check for the job: which packages it installs is not compared):
   * `python[3] <path>.py` on a file in this checkout: red when the module-level
     import closure of that file (repo-local modules followed, stdlib dropped,
-    `try: ... except ImportError` guarded imports dropped) reaches a
+    `try: ... except ImportError` (or bare `except:`) guarded imports
+    dropped, local packages followed through `__init__.py`) reaches a
     third-party module. Imports inside functions are not followed: a script
     that is stdlib-only at import time may still reach one lazily.
   * `python[3] -m pytest` and `make <target>`: red (what they run is not read
@@ -28,9 +30,13 @@ import re
 import sys
 from pathlib import Path
 
+from _pysource import parse_py
 from _workflow_steps import REPO_ROOT, WORKFLOW_DIR, load_workflow
 
-_SCRIPT = re.compile(r"\bpython3?\s+(?:-[A-Za-z]+\s+)*(?:\./)?([\w./-]+\.py)\b")
+# Interpreter options before the script, with an argument where they take one
+# (`-X utf8`, `-W error`): `python3 -X utf8 scripts/...` is this repo's usual shape.
+_SCRIPT = re.compile(
+    r"\bpython3?\s+(?:-[XWQ]\s*\S+\s+|-[A-Za-z]+\s+)*(?:\./)?([\w./-]+\.py)\b")
 _OPAQUE = re.compile(r"\bpython3?\s+-m\s+pytest\b|(?:^|[\s;&|(])make\s+(?!-)[\w-]+")
 _INSTALL = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+install\b")
 _SEARCH = [REPO_ROOT / "scripts/tools",
@@ -41,23 +47,33 @@ _SEARCH = [REPO_ROOT / "scripts/tools",
 def _guarded(node: ast.Try) -> bool:
     names = set()
     for h in node.handlers:
+        if h.type is None:  # bare `except:` catches ImportError too
+            return True
         for t in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type]):
             if isinstance(t, ast.Name):
                 names.add(t.id)
     return bool(names & {"ImportError", "ModuleNotFoundError"})
 
 
-def _module_imports(body: list[ast.stmt]):
-    for node in body:
+def _module_imports(nodes: list[ast.stmt]):
+    """Imports executed at module level: every statement block is walked
+    (if/try/with/for/while/match), function and class bodies are not."""
+    for node in nodes:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
         if isinstance(node, ast.Import):
             yield from (a.name.split(".")[0] for a in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            yield node.module.split(".")[0]
-        elif isinstance(node, ast.Try) and not _guarded(node):
-            yield from _module_imports(node.body)
-        elif isinstance(node, ast.If):
-            yield from _module_imports(node.body)
-            yield from _module_imports(node.orelse)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                yield node.module.split(".")[0]
+        elif isinstance(node, ast.Try) and _guarded(node):
+            continue
+        else:
+            yield from _module_imports(
+                [c for c in ast.iter_child_nodes(node) if isinstance(c, ast.stmt)]
+                + [s for c in ast.iter_child_nodes(node)
+                   if isinstance(c, (ast.ExceptHandler, ast.match_case))
+                   for s in c.body])
 
 
 def third_party(path: Path, _seen: set[Path] | None = None) -> set[str]:
@@ -68,11 +84,12 @@ def third_party(path: Path, _seen: set[Path] | None = None) -> set[str]:
         return set()
     seen.add(path)
     found: set[str] = set()
-    for name in _module_imports(ast.parse(path.read_text(encoding="utf-8")).body):
+    for name in _module_imports(parse_py(path).body):
         if name in sys.stdlib_module_names or name == "__future__":
             continue
-        local = next((d / f"{name}.py" for d in [path.parent, *_SEARCH]
-                      if (d / f"{name}.py").is_file()), None)
+        local = next((f for d in [path.parent, *_SEARCH]
+                      for f in (d / f"{name}.py", d / name / "__init__.py")
+                      if f.is_file()), None)
         if local is None:
             found.add(name)
         else:
@@ -88,11 +105,11 @@ def missing_install(steps: list[dict], root: Path = REPO_ROOT) -> list[str]:
         if str(step.get("uses", "")).startswith("actions/setup-python"):
             armed = True
             continue
+        if not armed:
+            continue
         run = str(step.get("run", ""))
         if _INSTALL.search(run):
             return out
-        if not armed:
-            continue
         label = step.get("name") or f"#{index}"
         for rel in _SCRIPT.findall(run):
             path = root / rel
@@ -130,11 +147,24 @@ def test_the_predicate_catches_the_shapes_it_names(tmp_path: Path) -> None:
     setup = {"uses": "actions/setup-python@x"}
     install = {"run": "pip install pyyaml -c requirements/ci-constraints.txt"}
     for bad in ({"run": "python3 s/needs.py --x"}, {"run": "make bench-e2e"},
+                {"run": "python3 -X utf8 s/needs.py"},
                 {"run": "python -m pytest tests -q"}):
         assert missing_install([setup, bad], tmp_path), bad
         assert not missing_install([setup, install, bad], tmp_path), bad
         assert not missing_install([bad, setup], tmp_path), bad
+        # an install before setup-python went to another interpreter
+        assert missing_install([install, setup, bad], tmp_path), bad
     assert not missing_install([setup, {"run": "python3 s/lazy.py"}], tmp_path)
+    (tmp_path / "s/bare.py").write_text(
+        "try:\n    import yaml\nexcept:\n    yaml = None\n", encoding="utf-8")
+    assert not missing_install([setup, {"run": "python3 s/bare.py"}], tmp_path)
+    (tmp_path / "s/nested.py").write_text(
+        "import os\nwith open(os.devnull):\n    import yaml\n", encoding="utf-8")
+    assert missing_install([setup, {"run": "python3 s/nested.py"}], tmp_path)
+    (tmp_path / "s/pkg").mkdir()
+    (tmp_path / "s/pkg/__init__.py").write_text("import yaml\n", encoding="utf-8")
+    (tmp_path / "s/viapkg.py").write_text("import pkg\n", encoding="utf-8")
+    assert missing_install([setup, {"run": "python3 s/viapkg.py"}], tmp_path)
     # A real repo module: _lib_io imports PyYAML at module level.
     assert "yaml" in third_party(REPO_ROOT / "scripts/tools/dx/paired_trend_watch.py")
 
@@ -158,6 +188,6 @@ def test_pip_cache_keys_hash_the_lock() -> None:
     keys = list(_pip_cache_keys())
     assert keys, "no pip actions/cache step parsed — the walker lost its sites"
     bad = [f"{where}: {key}" for where, key in keys
-           if not re.search(r"hashFiles\([^)]*'requirements/", key)]
+           if not re.search(r"""hashFiles\([^)]*['"]requirements/""", key)]
     assert not bad, ("pip cache keys that do not hash requirements/ (the "
                      "lock):\n  " + "\n  ".join(bad))
