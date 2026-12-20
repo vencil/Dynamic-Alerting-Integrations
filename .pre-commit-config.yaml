@@ -856,7 +856,7 @@ repos:
 
       - id: aria-references-check
         name: "JSX aria-* references and htmlFor must point at an id in the same file"
-        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/check_aria_references.py
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_aria_references.py
         language: python
         # The tool takes the files to check as arguments and exits 2 when
         # given none; `files:` guarantees at least one.
