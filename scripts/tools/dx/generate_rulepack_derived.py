@@ -16,10 +16,17 @@ A recurring window (``_state_maintenance.recurring``) is evaluated by the export
 itself and turns the same tenant state on (#3639), so a one-shot and a recurring
 window mute the same alerts — through this clause, not Alertmanager silences.
 
-Recording rules in the hand-written packs never carry the clause: it lives at the
-alert, where the label is. (The compiled custom-alert pack,
-rule-pack-custom-alerts.yaml, is the Go compiler's output: its ``:core`` records
-carry the tail and every alert is ``mute``. It is checked here, never written.)
+The clause a ``mute`` alert needs lives at the alert, where the label is: the
+writer puts it there, so entering a maintenance window mutes the alert at once.
+A recording rule may carry the clause too, as its last operator, when an alert
+holds what the record says over time (``max_over_time(record[30m])``): the
+alert's clause mutes the alert, but only the record's keeps what happened in the
+window out of the hold, so the alert does not fire on it once the window ends
+(#5014). The writer neither adds nor removes a record's clause — it only puts
+it in the canonical spelling — and the check refuses one that a ``page`` alert
+reads. (The compiled custom-alert pack, rule-pack-custom-alerts.yaml, is the Go
+compiler's output: its ``:core`` records carry the tail, its alerts do not, and
+every alert is ``mute``. It is checked here, never written.)
 
 Writing
 -------
@@ -47,7 +54,10 @@ Checking (``--check``)
   2. Read the way Prometheus' rule loader reads the files (``da-read
      prometheus-rules``, ADR-036 §12), every tenant alert carries
      ``alert_source: tenant``, its label is ``mute`` or ``page``, and the alert plus the recording rules it reads (transitively)
-     hold exactly one canonical clause for ``mute`` and none for ``page``.
+     hold at least one canonical clause for ``mute`` and none for ``page``.
+     A record's clause is its last operator, like an alert's.
+     When a record carries one, a ``page`` alert (or a record it reads) whose
+     selector names no metric (``{__name__=~...}``) is refused: it may read it.
   3. Every ``filter="maintenance"`` spelling is the canonical clause: a variant
      (``=~``, ``== bool 1``, another join) is refused instead of being missed.
   4. Every selector that could select the maintenance series sits inside a
@@ -223,7 +233,7 @@ def _body(expr: str) -> "tuple[str, dict]":
     if n == 0:
         return expr, tree
     if n > 1:
-        raise ShapeError(f"{n} maintenance clauses; one alert holds at most one")
+        raise ShapeError(f"{n} maintenance clauses; one rule holds at most one")
     [clause] = _clauses(expr)
     if tree is clause:
         return _bytes_at(expr, 0, clause["lhs"]["end"]), clause["lhs"]
@@ -424,7 +434,12 @@ def sync_text(text: str, path: str) -> tuple[str, list[str]]:
             continue
         current = _clean(it.expr_text)
         if it.kind == "record":
-            mute = False
+            # A record keeps the clause it was written with (module docstring).
+            try:
+                mute = clause_count(it.expr_text) > 0
+            except ShapeError as exc:
+                problems.append(f"{path}: record {it.name}: {exc}")
+                continue
         elif it.label is None:
             problems.append(f"{path}: alert {it.name}: missing label "
                             f"`{MAINTENANCE_LABEL}: {MUTE}|{PAGE}` — decide whether "
@@ -508,6 +523,16 @@ def sync_metadata(lines: list[str], it: Item) -> list[str]:
 def _references(expr: str) -> set[str]:
     """The metrics and records *expr* reads, off its parse tree."""
     return set(_lib_consumer_read.shape_metric_names(_tree(expr)))
+
+
+def _unnamed_selectors(expr: str) -> "list[str]":
+    """The selectors of *expr* with no ``__name__`` equality matcher (a regex
+    ``{__name__=~...}``, a negative one, none at all): which records they read
+    is not provable off the tree, so ``_references`` does not follow them."""
+    return [_bytes_at(expr, n["start"], n["end"])
+            for n in _lib_consumer_read.shape_nodes(_tree(expr))
+            if n["kind"] == "selector" and not any(
+                m["name"] == "__name__" and m["type"] == "=" for m in n.get("matchers") or [])]
 
 
 def stray_selector_problems(rules: "list[tuple[str, str, str]]", selectors_of=None) -> list[str]:
@@ -618,12 +643,30 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
     problems += alert_series_problems(every, alert_selectors_of)
     problems += clause_flow_problems(every, flow_of, record_defs)
 
+    clause_records = sorted(r for r, es in records.items() if any(_clauses(e) for e in es))
+
+    def unnamed(expr: str, seen: frozenset[str]) -> "list[str]":
+        """Selectors with no literal name in *expr* and the records it reads."""
+        out = _unnamed_selectors(expr)
+        for tok in _references(expr):
+            if tok in records and tok not in seen:
+                for e in records[tok]:
+                    out += unnamed(e, seen | {tok})
+        return out
+
     def count(expr: str, seen: frozenset[str]) -> int:
         n = clause_count(expr)
         for tok in _references(expr):
             if tok in records and tok not in seen:
                 n += sum(count(e, seen | {tok}) for e in records[tok])
         return n
+
+    for path, name, expr in every:
+        if name.startswith("record ") and _clauses(expr):
+            try:
+                _body(expr)
+            except ShapeError as exc:
+                problems.append(f"{path}: {name}: {exc}")
 
     for path, r in alerts:
         name = r["alert"]
@@ -653,8 +696,18 @@ def semantic_problems(rule_files: list, selectors_of=None, alert_selectors_of=No
         except ShapeError as exc:
             problems.append(f"{path}: alert {name}: {exc}")
             continue
-        want = 1 if value == MUTE else 0
-        if n != want:
+        if value == PAGE and clause_records:
+            # A record carries the clause: a page alert must provably not read
+            # it, and a selector with no literal name may (#5014 review).
+            hidden = unnamed(r.get("expr", ""), frozenset())
+            if hidden:
+                problems.append(f"{path}: alert {name}: {MAINTENANCE_LABEL}={PAGE} but selector(s) "
+                                f"{sorted(set(hidden))} name no metric, so they may read a recording "
+                                f"rule that carries the maintenance clause ({', '.join(clause_records)}) "
+                                f"and mute the alert in a maintenance window; name the metric")
+                continue
+        if (n >= 1) != (value == MUTE):
+            want = "at least 1" if value == MUTE else "0"
             problems.append(f"{path}: alert {name}: {MAINTENANCE_LABEL}={value} but its expr and the "
                             f"recording rules it reads hold {n} maintenance clause(s), want {want}")
     return problems

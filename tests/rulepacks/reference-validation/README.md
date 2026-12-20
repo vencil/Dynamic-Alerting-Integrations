@@ -100,9 +100,10 @@ candidate 重播、評分，逐筆與 [`outcome-baseline.yaml`](outcome-baseline
 「一段」以讀回網格（30 秒）切：從第一個 firing 樣本到最後一個樣本再加 30 秒；兩段
 之間至少有一個樣本不在 firing 才算分開。candidate 每個 group 都以 30 秒評估（測試
 斷言這一點），所以只解除一次評估也看得到。同一條 series 有多個同名告警實例時，取各
-實例響鈴區間的聯集。例：k8s 的 `slow-leak-oomkill-cycle`，`ContainerCrashLoop` 記
-`{first: 3450, runs: 3, longest: 450}`——每輪響 450 秒就解除，下一次重啟再響
-（[#4900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4900)）。每個漏接與每條在本引擎所有函式庫都不響的 candidate
+實例響鈴區間的聯集。例：k8s 的 `slow-leak-oomkill-cycle`（每約 26 分鐘重啟一次），
+`ContainerCrashLoop` 記 `{first: 3450, runs: 1, longest: 4950}`——一段響到底；保持時間
+改成一小時／(3 − 1) 之前它記 `runs: 3`，每輪解除後下一次重啟再響
+（[#4900](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4900)、[#5014](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5014)）。每個漏接與每條在本引擎所有函式庫都不響的 candidate
 告警，都要在同一檔寫明原因（`known_false_negatives`／`inert_alerts`）；原因不再成立
 的條目也紅。
 
