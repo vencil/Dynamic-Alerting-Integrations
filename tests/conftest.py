@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -592,28 +593,140 @@ def pytest_addoption(parser):
         help="Run only the tests tests/_shard.py assigns to shard K of N "
              "(1-based). CI's python-tests-run matrix uses it.",
     )
+    parser.addoption(
+        "--shard-timings",
+        default=None,
+        metavar="FILE",
+        help="With --shard: split whole test files by the {file: seconds} "
+             "in FILE (longest first); an empty object means the nodeid "
+             "hash. Unreadable FILE is a usage error (tests/_shard.py).",
+    )
+    parser.addoption(
+        "--shard-timings-out",
+        default=None,
+        metavar="FILE",
+        help="Write this run's {test file: seconds} (setup + call + "
+             "teardown of every test) to FILE at the end of the session.",
+    )
+
+
+_SHARD_PLAN = pytest.StashKey[tuple]()      # (k, n, timings or None, timings sha256)
+_SHARD_FINGERPRINT_KEY = pytest.StashKey[dict]()   # without xdist: this process's
+_SHARD_FINGERPRINT = "vibe_shard_fingerprint"      # under xdist: the workeroutput key
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
-    """Keep only this shard's tests when ``--shard=K/N`` is given."""
-    spec = config.getoption("--shard")
-    # `is None`, not falsiness: an explicit `--shard=` is a malformed spec and
-    # must be a usage error, not a silent full run.
-    if spec is None:
-        return
-    from _shard import parse_shard_spec, shard_of
+    """Keep only this shard's tests when ``--shard=K/N`` is given.
 
-    try:
-        k, n = parse_shard_spec(spec)
-    except ValueError as exc:
-        raise pytest.UsageError(str(exc)) from None
+    Before selecting, record what the split was computed FROM — the set of
+    collected test files and the timings bytes (#5052). The python-tests
+    gate's merge refuses to combine shards whose fingerprints differ: with
+    the file-weighted split, one file collected in some shards and not in
+    others moves hundreds of files between shards, and tests run twice or
+    nowhere with every shard green. Nothing in this process can see that;
+    only a comparison across the shards can.
+    """
+    plan = config.stash.get(_SHARD_PLAN, None)
+    if plan is None:
+        return
+    from _shard import collection_fingerprint, select
+
+    k, n, timings, timings_sha = plan
+    fingerprint = {"collected_files_sha256": collection_fingerprint(i.nodeid for i in items),
+                   "timings_sha256": timings_sha, "shards": n}
+    if hasattr(config, "workeroutput"):     # an xdist worker: hand it to the controller
+        config.workeroutput[_SHARD_FINGERPRINT] = fingerprint
+    else:
+        config.stash[_SHARD_FINGERPRINT_KEY] = fingerprint
     keep, drop = [], []
-    for item in items:
-        (keep if shard_of(item.nodeid, n) == k else drop).append(item)
+    for item, kept in zip(items, select((i.nodeid for i in items), k, n, timings)):
+        (keep if kept else drop).append(item)
     if drop:
         config.hook.pytest_deselected(items=drop)
     items[:] = keep
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionstart(session):
+    """Read --shard / --shard-timings once, before any worker starts, so a
+    bad value is a usage error (rc 4) under xdist too — raised in a
+    worker's collection it was an INTERNALERROR (rc 3). Then arm
+    `--shard-timings-out` (#5052) in the controlling process only."""
+    config = session.config
+    spec = config.getoption("--shard")
+    timings_path = config.getoption("--shard-timings")
+    # `is None`, not falsiness: an explicit `--shard=` is a malformed spec and
+    # must be a usage error, not a silent full run.
+    if spec is None:
+        if timings_path is not None:
+            raise pytest.UsageError("--shard-timings needs --shard=K/N")
+    else:
+        import hashlib
+
+        from _shard import load_timings, parse_shard_spec
+
+        try:
+            k, n = parse_shard_spec(spec)
+            if timings_path is None:
+                timings, timings_sha = None, None
+            else:
+                timings = load_timings(Path(timings_path))
+                timings_sha = hashlib.sha256(Path(timings_path).read_bytes()).hexdigest()
+        except (ValueError, OSError) as exc:
+            raise pytest.UsageError(str(exc)) from None
+        config.stash[_SHARD_PLAN] = (k, n, timings, timings_sha)
+    timings_out = config.getoption("--shard-timings-out")
+    if timings_out is not None and not hasattr(config, "workerinput"):
+        config.pluginmanager.register(_FileTimings(Path(timings_out)), "vibe-file-timings")
+
+
+class _FileTimings:
+    """Sum each test file's setup + call + teardown seconds and write them,
+    with this shard's fingerprint, as JSON at session end (#5052: the input
+    of the next run's --shard-timings, and of the gate's cross-shard check).
+
+    Registered only in the controlling process: under xdist the workers'
+    reports reach the controller's ``pytest_runtest_logreport`` too, so a
+    worker writing its own share would only race the controller for FILE.
+    The fingerprint is computed where collection happens — in each xdist
+    worker — and arrives through ``workeroutput``; workers that disagree
+    are recorded as such, never as one of them.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.seconds: dict[str, float] = {}
+        self.worker_fingerprints: list[dict] = []
+
+    def pytest_runtest_logreport(self, report):
+        from _shard import file_of
+
+        f = file_of(report.nodeid)
+        self.seconds[f] = self.seconds.get(f, 0.0) + float(report.duration or 0.0)
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_testnodedown(self, node, error):
+        fp = getattr(node, "workeroutput", {}).get(_SHARD_FINGERPRINT)
+        if fp is not None:
+            self.worker_fingerprints.append(fp)
+
+    def pytest_sessionfinish(self, session):
+        import json
+
+        local = session.config.stash.get(_SHARD_FINGERPRINT_KEY, None)
+        seen = ([local] if local is not None else []) + self.worker_fingerprints
+        distinct = {json.dumps(fp, sort_keys=True) for fp in seen}
+        if len(distinct) == 1:
+            fingerprint = seen[0]
+        elif distinct:
+            fingerprint = {"inconsistent": sorted(distinct)}
+        else:
+            fingerprint = None
+        doc = {"fingerprint": fingerprint,
+               "seconds": {f: round(s, 3) for f, s in sorted(self.seconds.items())}}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
 @pytest.fixture(autouse=True)

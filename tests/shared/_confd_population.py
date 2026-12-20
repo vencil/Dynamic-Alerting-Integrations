@@ -30,8 +30,10 @@ fourth naming convention has to be reviewed rather than slipping by.
 from __future__ import annotations
 
 import ast
+import functools
+import os
 import pathlib
-from _pysource import parse_py
+from _pysource import REPO_ROOT, parse_py, parse_py_cached
 
 # Every spelling a Vibe tool uses for "the tenant conf.d directory" as a
 # CLI flag. ⛔ This is a legitimate enumeration only because argparse is
@@ -60,9 +62,19 @@ def parse(path: pathlib.Path) -> ast.AST | None:
     check for `None` themselves; the population functions below treat an
     unparseable file as outside every AST-derived key, which is the
     honest answer (nothing was derived).
+
+    The tree is ``parse_py_cached``'s, shared for the rest of the process
+    and READ-ONLY (no caller here transforms it): this module's own keys
+    parse each file twice per call, and several gates import it at
+    collection time, so the same ~200 tools were parsed about eight times
+    per collection (#5052; measured in the commit). A file that is not
+    UTF-8 is parsed with ``errors="replace"`` as before, uncached.
     """
     try:
-        return parse_py(path, errors="replace")
+        try:
+            return parse_py_cached(path)
+        except UnicodeDecodeError:
+            return parse_py(path, errors="replace")
     except SyntaxError:
         return None
 
@@ -100,6 +112,29 @@ def flag_names(call: ast.Call) -> "list[ast.expr] | None":
     return None
 
 
+def _memo_by_stat(fn):
+    """Cache *fn(path)* per process for a file inside this checkout, keyed
+    like ``parse_py_cached`` (path, mtime, size: a file rewritten in the
+    session is read again); one outside it (a test's ``tmp_path``) is
+    computed every time. #5052: several gates import this module at
+    collection time — in every xdist worker — and asked the same ~200
+    tools the same questions again; the walks, not the parse, were the
+    remaining cost once the tree was cached."""
+    @functools.cache
+    def at(path: str, _mtime_ns: int, _size: int):
+        return fn(pathlib.Path(path))
+
+    @functools.wraps(fn)
+    def wrapper(path: pathlib.Path):
+        resolved = pathlib.Path(path).resolve()
+        if not resolved.is_relative_to(REPO_ROOT):
+            return fn(path)
+        st = os.stat(resolved)
+        return at(str(resolved), st.st_mtime_ns, st.st_size)
+    return wrapper
+
+
+@_memo_by_stat
 def confd_flag(path: pathlib.Path) -> str | None:
     """K2 — which flag this tool takes a conf.d through, from its argparse AST.
 
@@ -155,7 +190,13 @@ def population_keys(path: pathlib.Path) -> set[str]:
 
     Empty set ⇒ outside the population. The three keys are computed
     independently so a test can prove each one admits a file on its own.
+    A fresh set per call (the cached answer is a frozenset).
     """
+    return set(_population_keys(path))
+
+
+@_memo_by_stat
+def _population_keys(path: pathlib.Path) -> frozenset[str]:
     keys: set[str] = set()
     src = path.read_text(encoding="utf-8", errors="replace")
     if mentions_confd(src):
@@ -165,4 +206,4 @@ def population_keys(path: pathlib.Path) -> set[str]:
         keys.add("import")
     if confd_flag(path) is not None:
         keys.add("flag")
-    return keys
+    return frozenset(keys)
