@@ -21,6 +21,7 @@ import pytest
 
 import generate_changelog as gc
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOL = REPO_ROOT / "scripts" / "tools" / "dx" / "generate_changelog.py"
@@ -187,7 +188,7 @@ def test_no_git_tree_is_a_refusal_not_a_pass(tmp_path):
 
 def test_pre_tag_runs_the_consumed_check():
     """The check only matters if the tag gate runs it."""
-    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    makefile = _lib_makefile.text(REPO_ROOT)
     pre_tag = next(ln for ln in makefile.splitlines() if ln.startswith("pre-tag:"))
     assert "changelog-fragments-consumed" in pre_tag.split("##")[0].split()
     assert "--check-consumed" in makefile

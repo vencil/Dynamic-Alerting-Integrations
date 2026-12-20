@@ -23,10 +23,10 @@ from pathlib import Path
 
 import pytest
 from _platform_fs import symlink_or_skip
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "ops" / "configmap_assemble.sh"
-MAKEFILE = REPO / "Makefile"
 SAMPLE_TREE = REPO / "components" / "threshold-exporter" / "config" / "conf.d"
 TARGET = "configmap-assemble"
 
@@ -76,13 +76,13 @@ def _recipe_lines() -> list[str]:
     that is neither TAB-prefixed nor blank. (Not "up to the next target
     name": inserting a target between two would point this at a neighbour.)
     """
-    lines = MAKEFILE.read_text(encoding="utf-8").splitlines()
+    lines = _lib_makefile.text(REPO).splitlines()
     start = next((i for i, ln in enumerate(lines)
                   if ln.startswith(TARGET + ":")
                   and i + 1 < len(lines) and lines[i + 1].startswith("\t")),
                  None)
     assert start is not None, (
-        f"no rule line for `{TARGET}` with a recipe right under it in {MAKEFILE}")
+        f"no rule line for `{TARGET}` with a recipe right under it in the Makefile")
     body = []
     for ln in lines[start + 1:]:
         if ln.startswith("\t"):
@@ -194,7 +194,7 @@ class TestTheRecipeIsInertToMakeAndToTheShell:
     def test_the_makefile_default_confdir_is_the_sample_tree(self):
         """#1797 in one line: the built-in default IS the tree the wrapper
         refuses. Repointing CONFDIR moves the default out of the refusal."""
-        m = re.search(r"^CONFDIR := (.+)$", MAKEFILE.read_text(encoding="utf-8"), re.M)
+        m = re.search(r"^CONFDIR := (.+)$", _lib_makefile.text(REPO), re.M)
         assert m, "CONFDIR assignment not found"
         assert (REPO / m.group(1).strip()).resolve() == SAMPLE_TREE.resolve()
 

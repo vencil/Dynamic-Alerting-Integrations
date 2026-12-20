@@ -251,7 +251,7 @@ class TestExemptions:
 class TestMainExemptions:
     def test_a_stale_entry_fails_ci(self, tmp_path, monkeypatch, capsys):
         (tmp_path / ".github").mkdir()
-        _write(tmp_path, "Makefile", "\techo ok\n")
+        _write(tmp_path, "Makefile", "x:\n\techo ok\n")
         (tmp_path / "lint-exemptions.toml").write_text(
             '[[exemption]]\nlint = "unpinned-deps"\npath = "Makefile"\n'
             'match = "echo ok"\nreason = "a reviewed reason"\n', encoding="utf-8")
@@ -262,7 +262,7 @@ class TestMainExemptions:
     def test_a_stale_entry_is_advisory_without_ci(self, tmp_path, monkeypatch, capsys):
         # Same contract as findings: without --ci the run reports and exits 0.
         (tmp_path / ".github").mkdir()
-        _write(tmp_path, "Makefile", "\techo ok\n")
+        _write(tmp_path, "Makefile", "x:\n\techo ok\n")
         (tmp_path / "lint-exemptions.toml").write_text(
             '[[exemption]]\nlint = "unpinned-deps"\npath = "Makefile"\n'
             'match = "echo ok"\nreason = "a reviewed reason"\n', encoding="utf-8")
@@ -270,9 +270,19 @@ class TestMainExemptions:
         assert gate.main() == 0
         assert "no longer match any finding" in capsys.readouterr().out
 
+    def test_a_makefile_make_cannot_read_is_rc_2(self, tmp_path, monkeypatch, capsys):
+        """The Makefile's files are make's answer (#5021); no answer is not a
+        clean tree."""
+        (tmp_path / ".github").mkdir()
+        _write(tmp_path, "Makefile", "\techo ok\n")  # a recipe before any target
+        (tmp_path / "lint-exemptions.toml").write_text("", encoding="utf-8")
+        monkeypatch.setattr(sys, "argv", ["check_unpinned_deps", "--root", str(tmp_path), "--ci"])
+        assert gate.main() == 2
+        assert "recipe commences before first target" in capsys.readouterr().err
+
     def test_an_unreadable_exemption_file_is_rc_2(self, tmp_path, monkeypatch):
         (tmp_path / ".github").mkdir()
-        _write(tmp_path, "Makefile", "\techo ok\n")
+        _write(tmp_path, "Makefile", "x:\n\techo ok\n")
         (tmp_path / "lint-exemptions.toml").write_text("not = [toml", encoding="utf-8")
         monkeypatch.setattr(sys, "argv", ["check_unpinned_deps", "--root", str(tmp_path), "--ci"])
         assert gate.main() == 2

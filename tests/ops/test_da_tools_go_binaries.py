@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HELPER = REPO_ROOT / "scripts" / "ops" / "da_tools_go_binaries.sh"
@@ -69,16 +70,23 @@ def test_the_dockerfile_copies_exactly_the_listed_binaries():
     assert sorted(src for src, _ in copied) == sorted(r[0] for r in _rows())
 
 
+def _text(rel: str) -> str:
+    """A consumer's text; the Makefile's is every file make reads for it (#5021)."""
+    if rel == "Makefile":
+        return _lib_makefile.text(REPO_ROOT)
+    return (REPO_ROOT / rel).read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("rel", CONSUMERS)
 def test_each_consumer_asks_the_helper(rel):
-    assert "da_tools_go_binaries.sh" in (REPO_ROOT / rel).read_text(encoding="utf-8")
+    assert "da_tools_go_binaries.sh" in _text(rel)
 
 
 @pytest.mark.parametrize("rel", CONSUMERS)
 def test_no_consumer_loops_over_spelled_out_names(rel):
     """A `for b in da-guard da-parser …` beside the helper call is a second
     list: it is how da-read went missing from the workflow stubs once."""
-    text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+    text = _text(rel)
     loops = re.findall(r"\bfor\s+\$*\w+\s+in\s+[\"']?da-[a-z]", text)
     assert not loops, loops
 

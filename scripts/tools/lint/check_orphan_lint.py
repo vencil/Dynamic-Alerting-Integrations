@@ -144,6 +144,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)                     # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_exemptions import (  # noqa: E402  (#5021)
     ExemptionFileError, LintExemptions, stale_message)
@@ -181,10 +182,11 @@ def gather_referencers(project_root: Path, lint_dir: Path) -> list[Path]:
     """
     referencers: list[Path] = []
 
-    for rel in (".pre-commit-config.yaml", "Makefile"):
-        p = project_root / rel
-        if p.exists():
-            referencers.append(p)
+    p = project_root / ".pre-commit-config.yaml"
+    if p.exists():
+        referencers.append(p)
+    # The Makefile and every file it includes, as make reads them (#5021).
+    referencers.extend(_lib_makefile.sources(project_root, missing_ok=True))
 
     workflows = project_root / ".github" / "workflows"
     if workflows.is_dir():
@@ -629,7 +631,11 @@ def main() -> int:
         return EXIT_CALLER_ERROR
 
     check_lints = find_check_lints(lint_dir)
-    referencers = gather_referencers(project_root, lint_dir)
+    try:
+        referencers = gather_referencers(project_root, lint_dir)
+    except (_lib_makefile.MakefileReadError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
     corpus = read_corpus(referencers) + "\n" + lint_shell_calls(lint_dir)
     reachable = registry_reachable(project_root, referencers)
     registry = registry_entries(project_root)

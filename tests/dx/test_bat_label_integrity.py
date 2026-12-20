@@ -29,6 +29,7 @@ import shutil
 import subprocess
 
 import pytest
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 # Primary MCP-caller wrappers with goto/label structure + documented caller
@@ -1551,7 +1552,7 @@ def test_ps1_pr_preflight_does_not_trust_a_python_that_runs_nothing(tmp_path) ->
 
 def _make_recipe(target: str) -> list[str]:
     """The recipe lines of `target`, `@#` comment lines dropped."""
-    lines = (REPO_ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+    lines = _lib_makefile.text().splitlines()
     start = next(i for i, ln in enumerate(lines) if ln.startswith(f"{target}:"))
     recipe = []
     for ln in lines[start + 1:]:

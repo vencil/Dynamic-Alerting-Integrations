@@ -30,6 +30,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 # Same family as the 3 modules skipped by PR #346: Git Bash on Windows mangles
 # backslash arguments — `bash C:\path\file.sh` is parsed as
@@ -390,7 +391,7 @@ def test_makefile_wrapper_treats_any_truthy_check_as_diagnose() -> None:
     Makefile, so nothing there stops a revert of the real recipe — measured: the
     revert leaves the whole module green. Hence this static pin.
     """
-    mk = (_REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    mk = _lib_makefile.text(_REPO_ROOT)
     recipe = re.search(r"^recover-index:.*?(?=^\S|\Z)", mk, re.S | re.M)
     assert recipe, "the recover-index target is gone — this guard is vacuous"
     body = recipe.group(0)
