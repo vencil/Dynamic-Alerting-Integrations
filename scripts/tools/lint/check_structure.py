@@ -124,7 +124,7 @@ PRECOMMIT_CONFIG = ".pre-commit-config.yaml"
 # A `check_*` program named by its path under scripts/ in a hook's entry or
 # args. A `files:` regex spells the dot `\.`, so it does not match: only a
 # path a hook runs does.
-_HOOK_CHECK_PATH = re.compile(r"(?<![\w/.-])(?:\./)?(scripts/(?:[\w.-]+/)*check_\w+\.(?:py|sh))\b")
+_HOOK_CHECK_PATH = re.compile(r"(?<![\w.-])(?:\./)?(scripts/(?:[\w.-]+/)*check[_-][\w-]+\.(?:py|sh))\b")
 LINT_DIR = "scripts/tools/lint/"
 
 # ── Helpers ─────────────────────────────────────────────────────────
@@ -231,7 +231,7 @@ def check_lint_hooks_run_lints(project_root: Path, tracked: list[str]) -> list[s
             continue
         for match in _HOOK_CHECK_PATH.finditer(line):
             path = match.group(1)
-            if path.startswith(LINT_DIR):
+            if path.startswith(LINT_DIR) and "/../" not in path:
                 continue
             violations.append(
                 f"  NOT-A-LINT-HOME  {PRECOMMIT_CONFIG}:{lineno}  runs {path}  "

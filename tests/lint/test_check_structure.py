@@ -172,12 +172,15 @@ class TestCheckLintHooksRunLints:
         "python3 scripts/ops/check_x.py",
         "bash scripts/ops/check_x.sh --ci",
         "python3 -X utf8 ./scripts/tools/dx/check_x.py",
+        "bash $PWD/scripts/ops/check_x.sh",
+        "bash scripts/ops/check-x.sh",
+        "bash scripts/tools/lint/../../ops/check_x.sh",
     ])
     def test_check_outside_lint_detected(self, tmp_path, entry):
         _write_config(tmp_path, f"      - id: x\n        entry: {entry}\n")
         violations = cs.check_lint_hooks_run_lints(tmp_path, [])
         assert len(violations) == 1
-        assert "check_x" in violations[0] and ":2 " in violations[0]
+        assert "check" in violations[0] and ":2 " in violations[0]
 
     def test_unreadable_config_fails_closed(self, tmp_path):
         violations = cs.check_lint_hooks_run_lints(tmp_path, [])
