@@ -2346,28 +2346,6 @@ jobs:
             echo "Playwright smoke run produced no HTML report (it stopped before the tests ran)." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  lint-docs:
-    # ⛔ PLACEHOLDER, pending removal (#5052). Its checks moved into the Lint
-    # job above (`make lint-docs`, the OPA rego examples), where each runs
-    # once. `Lint Documentation` is still a required check in branch
-    # protection, and .github/required-checks.yaml's order for a removal is
-    # "owner removes it from the settings first, then this entry goes" — until
-    # then something must report the name, or every PR stays `blocked`. This
-    # job does no work; Lint (also required) carries the checks. Once the
-    # owner has dropped the check, delete this job and its required-checks.yaml
-    # entry in one change.
-    name: Lint Documentation
-    runs-on: ubuntu-24.04
-    # One `echo`: the cap is MIN_CAP, the lowest the timeout guard allows
-    # (tests/ops/test_workflow_job_timeouts.py) — `make workflow-timeouts`.
-    timeout-minutes: 20
-    steps:
-      - name: Checks moved to the Lint job (#5052)
-        # Block scalar: in a plain scalar ` #` starts a YAML comment and would
-        # cut the string at `#5052`, leaving an unclosed quote for bash.
-        run: |
-          echo "Lint Documentation's checks run in the Lint job since #5052; this job only keeps the required check name reported until branch protection drops it."
-
   federation-e2e:
     # The required check 'Federation E2E (ADR-020 IV-2j)' is reported by federation-e2e-gate below: this job
     # `needs:` image-mirror, and a required job whose dependency fails is

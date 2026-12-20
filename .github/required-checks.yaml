@@ -58,9 +58,6 @@ required:
   - {name: Version Consistency, kind: job}
   - {name: Lint, kind: job}
   - {name: Lint Rule Packs, kind: gate}
-  # ⛔ 待移除（#5052）：它的檢查已併進 `Lint`（同為必要），ci.yml 裡同名的 job 只剩
-  # 回報名稱的佔位。照檔頭「移除」的順序：owner 先從設定拿掉，再刪這一筆與那個 job。
-  - {name: Lint Documentation, kind: job}
   - {name: Container SAST (Helm L2 + raw k8s L4), kind: job}
   - {name: commitlint, kind: job}
   # Owner 裁決 2026-11-14（#3756）。它跟 advisory 的 `I-4 Runbook Smoke Test` 一樣要
