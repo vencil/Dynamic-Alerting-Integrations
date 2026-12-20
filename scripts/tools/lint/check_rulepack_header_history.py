@@ -124,8 +124,12 @@ def scan_text(text: str) -> list[tuple[int, str, str, str]]:
     """(line number, label, matched text, line) for each marker in a comment."""
     hits = []
     for no, line in comment_lines(text):
+        # Patterns anchored at ``^#`` see the comment as if it began the
+        # line; the reported line keeps its indent for diagnostics and for
+        # exemption matching.
+        body = line.lstrip()
         for label, pat in PATTERNS:
-            m = pat.search(line)
+            m = pat.search(body)
             if m:
                 hits.append((no, label, m.group(0), line.rstrip()))
     return hits

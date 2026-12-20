@@ -43,6 +43,14 @@ def test_each_history_shape_is_flagged(line):
     assert {no for no, *_ in hits} == {2}
 
 
+def test_an_indented_version_heading_inside_groups_is_flagged():
+    text = _header("# hdr") + "  - name: x\n      # v1.12.0: Heap memory monitoring\n"
+    hits = lint.scan_text(text)
+    assert [(label, line) for _, label, _, line in hits] == [
+        ("release history", "      # v1.12.0: Heap memory monitoring"),
+    ]
+
+
 @pytest.mark.parametrize("line", [
     "# 本 pack 讀的每個原始指標選擇器，CI 都拿真實 exporter 核對（#3833）",
     "#   prometheus/mysqld_exporter v0.21.0",
