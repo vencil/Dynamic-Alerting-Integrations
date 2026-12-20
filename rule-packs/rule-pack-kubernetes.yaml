@@ -80,7 +80,7 @@ groups:
             "tenant", "$1", "namespace", "(.*)"
           )
 
-      # Limitless-pod CPU% via NODE-ALLOCATABLE (#944 PR-2b): a pod WITHOUT a cpu limit
+      # Limitless-pod CPU% via NODE-ALLOCATABLE: a pod WITHOUT a cpu limit
       # has no %-of-limit denominator (the rule above yields NOTHING for it), so
       # PodContainerHighCPU was blind. A limitless container's REAL ceiling is the NODE it
       # runs on — so measure the pod's UNBOUNDED-container cpu usage as a % of the node's
@@ -162,7 +162,7 @@ groups:
       # ADR-024 (0b): `version` is carried through every aggregation layer so
       # the per-version dimension survives to the alert join (CPU and memory).
       # CPU% per pod: bounded containers → %-of-limit; unbounded containers → %-of-node-
-      # allocatable (#944 PR-2b). Both are `or`-unioned then MAX'd INSIDE one aggregation, so a
+      # allocatable. Both are `or`-unioned then MAX'd INSIDE one aggregation, so a
       # MIXED pod contributes BOTH signals and takes its worst (a bounded container's %-of-limit
       # vs the unbounded containers' %-of-node). `max(A) or B` would instead DROP node-share for
       # any pod that already has a %-of-limit series, hiding a limitless db container behind a
@@ -180,7 +180,7 @@ groups:
       - record: tenant:pod_weakest_memory_percent:max
         expr: max by(tenant, pod, version, da_cluster) (tenant:container_memory_percent:by_container)
 
-      # CFS throttle ratio (#944 PR-2c): share of a container's ACTIVE 100ms CFS periods
+      # CFS throttle ratio: share of a container's ACTIVE 100ms CFS periods
       # in which the kernel throttled it — the USE-method saturation axis %-of-limit
       # utilisation cannot see (a bursty container can be choked hard at moderate avg
       # usage). NOT "share of wall time" and NOT "% of CPU time lost": rate(thr)/rate(per)
@@ -482,7 +482,7 @@ groups:
             "version", "default", "version", "^$"
           )
 
-      # CFS throttle (#944 PR-2c): same normalize pair as cpu/memory above. NB
+      # CFS throttle: same normalize pair as cpu/memory above. NB
       # `cpu_throttle` declares no `version` dimension (threshold-registry.yaml
       # `dimensions`: container_cpu + container_memory only, #3475) — the exporter
       # serves no per-version throttle threshold; the exact-match branch below is
@@ -797,7 +797,7 @@ groups:
           runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
           owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-      # CFS throttle (#944 PR-2c): the CHRONIC-choking sibling of PodContainerHighCPU —
+      # CFS throttle: the CHRONIC-choking sibling of PodContainerHighCPU —
       # different root cause (kernel quota enforcement vs high usage), different
       # remediation (raise the container's cpu limit / spread the burst), hence a
       # SEPARATE alert + threshold key instead of folding into the usage pipeline
@@ -1418,11 +1418,10 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # ─────────────────────────────────────────────────────────────────────
-  # (#944 PR-2b) The ContainerCpuSignalAbsent sentinel that lived here was RETIRED:
-  # it flagged limitless db pods as a CPU% blind spot, but tenant:pod_cpu_node_share
-  # (above) now measures every pod's UNBOUNDED containers via node-allocatable —
-  # per-container, so even a MIXED pod's unlimited db container is covered (#961) — so
-  # PodContainerHighCPU is no longer blind for any scheduled pod; the stopgap is obsolete.
+  # No CPU-signal-absent sentinel: tenant:pod_cpu_node_share (above) measures
+  # every pod's UNBOUNDED containers via node-allocatable, per container, so even
+  # a MIXED pod's unlimited db container is covered and PodContainerHighCPU has a
+  # CPU% for every scheduled pod.
   # ─────────────────────────────────────────────────────────────────────
   # Node health (#809): tenant-attributed node-NotReady alerting.
   # Infra signals (kube_node_status_condition) are node-scoped — they carry
@@ -1643,7 +1642,7 @@ groups:
   #       The vanish IS still caught (this rule's whole purpose): a stuck/Pending
   #       replacement AND a Terminating pod both COUNT in status_replicas, so
   #       created stays ≥2 while ready drops → ready<created fires. Live KSM
-  #       2026-06-20: cordon + force-delete a replica → status_replicas=2, ready=1.
+  #       check: cordon + force-delete a replica → status_replicas=2, ready=1.
   #   (2) `changes(kube_*_status_replicas_updated[10m]) == 0` excludes the
   #       rolling-update window (revision churn cycles pods not-ready for the
   #       rollout duration, which for a DB can exceed for:15m) → no rollout
@@ -1667,8 +1666,8 @@ groups:
   # PRECONDITION: fires only for in-cluster K8s StatefulSet/Deployment DBs
   # scraped by the platform KSM. An external / BYO-managed DB emits no kube_*
   # series → this rule is INERT for it (the #875 exporter-value rules are the
-  # only liveness signal there). Verified against live KSM v2.18.0 (2026-06-20,
-  # throwaway kind): the series + labels (namespace, statefulset) are real and
+  # only liveness signal there). Verified against live KSM v2.18.0 (throwaway
+  # kind): the series + labels (namespace, statefulset) are real and
   # status_replicas_ready / _updated behave as assumed on a real degrade+rollout.
   #
   # Metric names per KSM v2.18.0 (the deployed version); all kube_* are scraped

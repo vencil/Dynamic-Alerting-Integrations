@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""check_rulepack_header_history.py — Rule-pack header gate: no delivery history in pack, registry and recipe headers.
+"""check_rulepack_header_history.py — Rule-pack comment gate: no delivery history in pack, registry and recipe comments.
 
-The header comment of a rule pack, of the threshold registry and of a recipe
-file is read by whoever deploys or tunes the pack. It states what is true
+The comments of a rule pack, of the threshold registry and of a recipe file
+are read by whoever deploys or tunes the pack. It states what is true
 now: what the pack covers, what each key means, which invariant a ticket
 tracks. When something happened (which pull request, stage, wave or phase
 delivered it, which ruling locked it on which date, the release that added
@@ -10,8 +10,9 @@ it) belongs in the commit body and the changelog, and a reader cannot decode
 the planning codes anyway. A ticket number that names a live invariant or an
 open tracking item stays.
 
-Scope: the leading comment block (every line up to the first line that is
-neither a comment nor blank) of
+Scope: every full-line comment (a line whose first non-blank character is
+``#``: the header, the comments between groups and rules, and comment lines
+inside a block scalar such as an ``expr``) of
 
   - the rule packs (``_lib_consumer_read.RULE_PACKS``)
   - rule-packs/threshold-registry.yaml
@@ -25,7 +26,7 @@ is fixed.
 Markers: every pattern of ``check_codename_leak.PATTERNS`` (the repository's
 one catalog of internal planning codes, imported, not copied), plus the
 delivery-history shapes that catalog leaves to prose elsewhere but that a
-header never needs: ``HEADER_PATTERNS`` below.
+pack comment never needs: ``HEADER_PATTERNS`` below.
 
 Exemptions (lint-policy.md §5): a legitimate finding is excused by an entry
 in lint-exemptions.toml with ``lint = "rulepack-header-history"``, the file's
@@ -70,7 +71,7 @@ _GEN_END = "# <<< GENERATED:"
 #: Delivery-history shapes beyond the codename catalog. Each says when or in
 #: which planning slice something happened, never what is true now.
 HEADER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("pull-request sequence label", re.compile(r"\bPR-?[A-Z]\b|\bPR\d+[a-z]?\b")),
+    ("pull-request sequence label", re.compile(r"\bPR-[A-Z]\b|\bPR\d+[a-z]?\b")),
     ("delivery stage id", re.compile(r"(?<![\w#./-])S\d{1,2}[a-z]?(?![\w-])")),
     ("phase or wave number", re.compile(r"\b(?:Phase|Wave|Cycle)\s*\d")),
     ("workstream or decision code", re.compile(
@@ -102,31 +103,33 @@ def in_exemption_scope(rel: str) -> bool:
     return (REPO_ROOT / rel) in scope_files()
 
 
-def header_lines(text: str) -> list[tuple[int, str]]:
-    """(line number, line) of the leading comment block, generated blocks left out."""
+def comment_lines(text: str) -> list[tuple[int, str]]:
+    """(line number, line) of every full-line comment, generated blocks left out."""
     out: list[tuple[int, str]] = []
     generated = False
     for no, line in enumerate(text.splitlines(), 1):
         stripped = line.strip()
-        if stripped and not stripped.startswith("#"):
-            break
         if stripped.startswith(_GEN_BEGIN):
             generated = True
             continue
         if stripped.startswith(_GEN_END):
             generated = False
             continue
-        if not generated and stripped:
+        if not generated and stripped.startswith("#"):
             out.append((no, line))
     return out
 
 
 def scan_text(text: str) -> list[tuple[int, str, str, str]]:
-    """(line number, label, matched text, line) for each marker in the header."""
+    """(line number, label, matched text, line) for each marker in a comment."""
     hits = []
-    for no, line in header_lines(text):
+    for no, line in comment_lines(text):
+        # Patterns anchored at ``^#`` see the comment as if it began the
+        # line; the reported line keeps its indent for diagnostics and for
+        # exemption matching.
+        body = line.lstrip()
         for label, pat in PATTERNS:
-            m = pat.search(line)
+            m = pat.search(body)
             if m:
                 hits.append((no, label, m.group(0), line.rstrip()))
     return hits
@@ -164,7 +167,7 @@ def main() -> int:
         print(f"{rel}:{no}: {label} {match!r}: {line.strip()}", file=sys.stderr)
     if findings:
         print(
-            "\nA header states what is true now. Rewrite the line in the present\n"
+            "\nA pack comment states what is true now. Rewrite the line in the present\n"
             "tense and move when-it-happened to the commit body; keep a ticket number\n"
             "only where it names a live invariant or an open tracking item. A\n"
             "legitimate finding takes an entry in lint-exemptions.toml\n"
@@ -175,7 +178,8 @@ def main() -> int:
         print(stale_message(stale), file=sys.stderr)
     if findings or stale:
         return EXIT_VIOLATION if args.ci else EXIT_OK
-    print(f"OK: no delivery history in {len(files)} rule-pack, registry and recipe headers")
+    print(f"OK: no delivery history in the comments of {len(files)} rule-pack, "
+          "registry and recipe files")
     return EXIT_OK
 
 

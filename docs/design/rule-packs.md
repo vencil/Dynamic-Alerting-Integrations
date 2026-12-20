@@ -16,9 +16,9 @@ parent: architecture-and-design.md
 
 ## 3. Projected Volume 架構 (Rule Packs)
 
-> **⚠️ 計數陷阱**：Rule Pack **總數為 16**（以 `docs/assets/platform-data.json` 為準，= `rule-packs/pack-catalog.yaml` 的 16 個 pack）。**別直接 `ls rule-packs/*.yaml | wc -l`**——`rule-packs/` 底下除了每個 pack 一個 YAML（`platform` 也有，`rule-pack-platform.yaml`），還有三個不是標準 pack 的檔案：`rule-pack-custom-alerts.yaml`（租戶自助告警的編譯產物，不列入標準計數）、`threshold-registry.yaml`（閾值登記表）與 `pack-catalog.yaml`（各 pack 的顯示名、分類等目錄），後兩者都不是 rule pack，所以 `ls` 會比真實計數多，之後新增任何這類檔案也會再偏一次。報告 Rule Pack 數量時一律以 `platform-data.json` 為單一真實來源。
+> **⚠️ 計數陷阱**：Rule Pack 的總數以 `docs/assets/platform-data.json` 為準（= `rule-packs/pack-catalog.yaml` 列的 pack；下表與 README 徽章由產生器算出）。**別直接 `ls rule-packs/*.yaml | wc -l`**——`rule-packs/` 底下除了每個 pack 一個 YAML（`platform` 也有，`rule-pack-platform.yaml`），還有三個不是標準 pack 的檔案：`rule-pack-custom-alerts.yaml`（租戶自助告警的編譯產物，不列入標準計數）、`threshold-registry.yaml`（閾值登記表）與 `pack-catalog.yaml`（各 pack 的顯示名、分類等目錄），後兩者都不是 rule pack，所以 `ls` 會比真實計數多，之後新增任何這類檔案也會再偏一次。報告 Rule Pack 數量時一律以 `platform-data.json` 為單一真實來源。
 
-### 3.1 十六個獨立規則包
+### 3.1 獨立規則包
 
 > 本表由 `generate_rule_pack_stats.py` 從 Rule Pack 來源 YAML 產生（`rule-pack-stats-check` hook 把關），**請勿手改**。`custom-alerts`（租戶編譯 pack）刻意不列入標準計數。
 

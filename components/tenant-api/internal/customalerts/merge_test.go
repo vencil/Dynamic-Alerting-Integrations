@@ -242,10 +242,10 @@ func TestMerge_MissingTenantErrors(t *testing.T) {
 }
 
 // #1017: the write plane must never emit a bare-number quantile into conf.d —
-// QuantileStringViolations rejects non-string JSON, and a STRING quantile must
+// StringTypedFieldViolations rejects non-string JSON, and a STRING quantile must
 // round-trip QUOTED (yaml.v3 auto-quotes a number-looking !!str scalar), so
 // every reader of the file reads the authored text (recipe_id parity).
-func TestQuantileStringViolations(t *testing.T) {
+func TestStringTypedFieldViolations(t *testing.T) {
 	cases := []struct {
 		note    string
 		recipes []map[string]any
@@ -274,14 +274,14 @@ func TestQuantileStringViolations(t *testing.T) {
 			{"recipe": "slo_burn_rate", "name": "twice", "quantile": float64(0.5), "objective": float64(99)}}, 2},
 	}
 	for _, c := range cases {
-		got := QuantileStringViolations(c.recipes)
+		got := StringTypedFieldViolations(c.recipes)
 		if len(got) != c.want {
 			t.Errorf("[%s] violations = %v, want %d", c.note, got, c.want)
 		}
 	}
 	// The violation must carry the `_custom_alerts[N]` locator (the modal's
 	// index-extraction regex) pointing at the OFFENDING index, and the name.
-	viol := QuantileStringViolations([]map[string]any{
+	viol := StringTypedFieldViolations([]map[string]any{
 		{"recipe": "p99_latency", "name": "fine", "quantile": "0.95"},
 		{"recipe": "p99_latency", "name": "oops", "quantile": float64(0.95)},
 	})
@@ -289,7 +289,7 @@ func TestQuantileStringViolations(t *testing.T) {
 		t.Errorf("violation must locate index 1 by name: %v", viol)
 	}
 	// The objective violation must NAME the field (the modal surfaces the text).
-	oviol := QuantileStringViolations([]map[string]any{
+	oviol := StringTypedFieldViolations([]map[string]any{
 		{"recipe": "slo_burn_rate", "name": "o_bad", "objective": float64(99.9)},
 	})
 	if len(oviol) != 1 || !strings.Contains(oviol[0], `objective must be a JSON string (e.g. "99.9")`) {

@@ -155,10 +155,8 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     lines.append("")
     lines.append("- **成本**: 沒有對應 metric 的 recording rule 會回傳空結果集，CPU 額外開銷 < 0.1%，evaluation 時間幾乎無增長。")
     lines.append("- **簡化**: 新增 exporter 後只需配置 `_defaults.yaml` + tenant YAML，不需修改 Prometheus 設定。")
-    # #3682: no per-pack enumeration here — a hand-written list of which packs
-    # use absent() went stale the moment a pack changed (it still named
-    # mariadb after its absent() rule was removed), and this generator does
-    # not read the platform pack that lives only under k8s/.
+    # No per-pack enumeration here (#3682): a hand-written list of which packs
+    # use absent() goes stale the moment a pack changes.
     lines.append("- **安全**: 唯一的風險是 `absent()`：它在 metric 不存在時就觸發，所以只適合監看一定會被 scrape 的目標（例如 platform pack 監看 threshold-exporter 自己）。租戶 exporter 的存活不用 `absent()`，改由 `TenantExporterAbsent` 逐租戶判斷，只納管在 `_expected_exporters` 宣告了 exporter kind 的租戶；條目寫成 `kind@cluster` 時逐叢集判斷——只在 exporter 的存在序列帶 `da_cluster` 的地方成立；序列沒有 `da_cluster` 時，該租戶這一種只要有一個 exporter 在回應，它宣告的每個叢集都算存在（見 liveness pack 的檔頭）。")
     lines.append("")
     required = [name for name, entry in _lib_pack_catalog.load_pack_catalog()["packs"].items()
@@ -248,9 +246,8 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
 def count_preloaded_packs(rule_packs_dir: Path) -> int:
     """Prose pack-count: the platform's preloaded rule packs.
 
-    ⛔ #1451: delegates to `validate_docs_versions.count_rule_packs`, the same
-    counter the README badge is written and checked with. This used to count
-    the configmaps itself (missing any rule-pack-*.yaml without a configmap).
+    ⛔ Delegates to `validate_docs_versions.count_rule_packs`, the same
+    counter the README badge is written and checked with (#1451).
     """
     return count_rule_packs(rule_packs_dir)["pack_count"]
 
