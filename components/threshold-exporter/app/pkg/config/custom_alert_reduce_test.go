@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// threshold's reduce (#4990): last (the default) is the instant read every
+// threshold's reduce: last (the default) is the instant read every
 // existing rule compiles to; avg/max/min read <reduce>_over_time over the
 // window. The behaviour against data is
 // tests/dx/test_custom_alerts_instance_semantics.py's.
