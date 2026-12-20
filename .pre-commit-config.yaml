@@ -841,7 +841,7 @@ repos:
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # Was only in `make lint-portal`, which CI does not call → not gated
-        # (tools/portal/CLAUDE.md「新增 portal lint」). Reads fixed paths →
+        # (tools/portal/AGENTS.md「新增 portal lint」). Reads fixed paths →
         # pass_filenames:false; CI Lint job names it. Both ends trigger it:
         # the registry and the JSX tree it resolves `file:` against.
         files: ^(docs/assets/tool-registry\.yaml|tools/portal/src/interactive/tools/.*\.jsx)$
@@ -2344,7 +2344,8 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_undefined_tokens.py --ci
         language: python
         pass_filenames: false
-        files: ^docs/.*\.(jsx|js|css|html)$
+        # tools/portal/src too (#5041): the portal JSX lives there since TRK-230.
+        files: ^(docs|tools/portal/src)/.*\.(jsx|js|css|html)$
         # Auto-stage, FATAL on findings (default for new lints when
         # post-rewrite violation count is 0; mirrors PR #169 / #170).
         # If existing codebase has violations, add granular `--strict-undefined_tokens`

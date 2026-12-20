@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import re
 
 import pytest
@@ -590,15 +591,37 @@ def test_the_enforced_trailer_key_is_named_in_the_always_on_file():
         )
 
 
-def test_claude_md_imports_agents_md():
-    """CLAUDE.md must import AGENTS.md with a bare `@AGENTS.md` line.
+def _tracked_claude_mds():
+    out = subprocess.run(
+        ["git", "ls-files", "--", "CLAUDE.md", "*/CLAUDE.md"],
+        cwd=gaa.REPO_ROOT, capture_output=True, text=True, encoding="utf-8",
+        timeout=30, check=True).stdout.split()
+    return sorted(p for p in out if not p.startswith(".claude/worktrees/"))
+
+
+def test_every_claude_md_is_found():
+    """The parametrisation below must not go vacuous."""
+    found = _tracked_claude_mds()
+    assert "CLAUDE.md" in found
+    assert "tools/portal/CLAUDE.md" in found
+
+
+@pytest.mark.parametrize("rel", _tracked_claude_mds())
+def test_claude_md_imports_agents_md(rel):
+    """Every CLAUDE.md must import its sibling AGENTS.md with a bare
+    `@AGENTS.md` line, and that sibling must exist.
 
     Claude Code does not read AGENTS.md on its own while a CLAUDE.md exists
     (measured on Claude Code 2.1.353, #5022), so this one line is the only
-    thing that puts the shared non-negotiables in front of it. A link, a
-    mention, or the line inside a code fence does not import.
+    thing that puts the shared guidance in front of it. A link, a mention, or
+    the line inside a code fence does not import. Nested directories follow
+    the same shape since #5041 (`tools/portal/`): the content lives in the
+    vendor-neutral AGENTS.md, the CLAUDE.md only wires Claude Code to it.
     """
-    with open(os.path.join(gaa.REPO_ROOT, "CLAUDE.md"), encoding="utf-8") as fh:
+    path = os.path.join(gaa.REPO_ROOT, rel)
+    assert os.path.isfile(os.path.join(os.path.dirname(path), gaa.OUT_ENTRY)), (
+        f"{rel} has no sibling {gaa.OUT_ENTRY} to import")
+    with open(path, encoding="utf-8") as fh:
         lines = fh.read().splitlines()
     in_fence, imports = False, []
     for line in lines:
@@ -607,7 +630,7 @@ def test_claude_md_imports_agents_md():
             continue
         if not in_fence and line.strip() == "@" + gaa.OUT_ENTRY:
             imports.append(line)
-    assert imports, "CLAUDE.md has no `@AGENTS.md` import line outside a code fence"
+    assert imports, f"{rel} has no `@AGENTS.md` import line outside a code fence"
 
 
 

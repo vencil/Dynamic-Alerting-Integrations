@@ -8,7 +8,8 @@ paths:
 # vibe-paths-portal
 
 先讀：
-- `tools/portal/CLAUDE.md`
+- `tools/portal/AGENTS.md`
+- `docs/internal/design-system-guide.md` §TL;DR / Quick Start
 - `docs/internal/jsx-multi-file-pattern.md` §Build & verify loop
 
 約束：`docs/assets/dist/` 是 build 產物、不進 git（#3738）：commit 只含 source，本機要看結果再 `make portal-build`；`make test-portal` 跑 Vitest；Windows host 要在 worktree 內 build。
