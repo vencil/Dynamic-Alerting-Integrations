@@ -81,8 +81,7 @@ required:
   - {name: Documentation Checks, kind: job}
   # Owner 裁決 2026-12-19（#5009）：改動依賴清單的 PR 不得帶進可修的 HIGH／CRITICAL
   # 已知漏洞，與發版閘門同一個 SCAN_FILTER。沒動到清單的 PR 不裝 Trivy、秒過。
-  # `pending`：job 合進 main 並回報過一次後，owner 到設定加上它，再把這個旗標拿掉。
-  - {name: Dependency Vulnerability Gate, kind: job, pending: true}
+  - {name: Dependency Vulnerability Gate, kind: job}
 
 # 刻意「紅了也不擋 merge」的檢查，附理由。這些理由以前寫在各 workflow 的註解裡，
 # 以「某日量測：不是 required」的形式存在，設定一變就過期；搬到這裡之後，測試保證
