@@ -185,6 +185,8 @@ def merge(paths: list[Path], expect: int) -> dict[str, float]:
     """Sum the shards' seconds; ValueError if any file is unusable, the count
     is off, or the shards did not split the same collection by the same
     timings (the message names the odd ones out)."""
+    if expect < 1:
+        raise ValueError(f"--expect must be at least 1, not {expect}")
     if len(paths) != expect:
         raise ValueError(f"expected {expect} shard timings files, found {len(paths)}")
     read = [(p, *_read_shard(p)) for p in paths]

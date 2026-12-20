@@ -397,3 +397,11 @@ def test_merge_is_fail_closed(tmp_path, case, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "::error" in captured.err
+
+
+@pytest.mark.parametrize("expect", ["0", "-1"])
+def test_merge_refuses_an_expectation_of_no_shards(expect, capsys):
+    """`--expect 0` with no files must not pass as 'every shard agreed'."""
+    assert pps.main(["merge", "--expect", expect]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "--expect must be at least 1" in captured.err
