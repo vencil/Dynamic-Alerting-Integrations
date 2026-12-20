@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""adr_refs.py — move every reference of an ADR, or rename one of its sections.
+"""adr_refs.py — open a new ADR, move every reference of an ADR, or rename one of its sections.
 
 An ADR is merged into another, retired into another, or renumbered; one of
 its sections is renamed or renumbered. Each of these leaves references all
@@ -10,6 +10,14 @@ rewrites them in one pass, with the same parser as
 what the lint calls a reference is what gets moved.
 
 Subcommands:
+
+``new TOPIC "English title" [--title-zh "<Chinese title>"]``
+    Issues the next number of TOPIC (``docs/adr/topics.yaml``: its
+    ``issued`` + 1, which is written back), and writes the Chinese and
+    English skeletons ``<number>-<slug>.md`` / ``.en.md``, the slug derived
+    from the English title, status ``Proposed`` dated today. Refused (exit 2)
+    for an unknown topic, a full range, an empty slug or a number that
+    already has a file. Then fill both files in and run ``make adr-index``.
 
 ``move ADR-a ADR-b [--section-map OLD=NEW ...]``
     Every reference of ADR-a becomes one of ADR-b: ``ADR-a``, ``ADR-a §X``
@@ -48,9 +56,11 @@ source, but some generators reflow text (``swag`` wraps the descriptions in
 regenerate commands for what it touched (``DERIVED``), then the checks to run.
 
 Usage:
+    python3 scripts/tools/dx/adr_refs.py new tenant-api "Caller identity" --title-zh "<Chinese title>"
     python3 scripts/tools/dx/adr_refs.py move ADR-005 ADR-008 --dry-run
     python3 scripts/tools/dx/adr_refs.py move ADR-003 ADR-001 --section-map 'Background=Consequences'
     python3 scripts/tools/dx/adr_refs.py rename-section ADR-017 9 10
+    make adr-new TOPIC=tenant-api TITLE="Caller identity" [TITLE_ZH="<Chinese title>"] [DRY_RUN=1]
     make adr-move FROM=ADR-005 TO=ADR-008 [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
     make adr-rename-section ADR=ADR-017 OLD=9 NEW=10 [DRY_RUN=1]
 
@@ -61,6 +71,7 @@ not a git checkout, a git command failed).
 from __future__ import annotations
 
 import argparse
+import datetime
 import os
 import re
 import subprocess
@@ -85,6 +96,8 @@ from _lib_adr_refs import (  # noqa: E402
     section_spans,
 )
 from check_doc_links import _gfm_anchor  # noqa: E402  (the site's and GitHub's anchor)
+import _lib_adr_topics as topics_lib  # noqa: E402  (#5054: topic ranges, issued, slug)
+from _lib_versions import PlatformVersionUnreadable, require_platform_version  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 GIT_TIMEOUT = 60
@@ -431,6 +444,124 @@ def report(plan: Plan, dry_run: bool) -> int:
     return EXIT_OK
 
 
+# The skeletons `new` writes, in the section order the ADR-writing guide
+# asks for. One line of status, no emoji: the index derives the emoji.
+_SKELETON = {
+    "zh": """---
+title: "ADR-{n}: {title_zh}"
+tags: [adr]
+audience: [platform-engineers]
+version: {version}
+lang: zh
+id: ADR-{n}
+tracking_kind: adr
+status: proposed
+created_at: {date}
+updated_at: {date}
+---
+
+# ADR-{n}: {title_zh}
+
+> **Language / 語言：** **中文 (Current)** | [English](./{n}-{slug}.en.md)
+
+## 狀態
+
+**Proposed**（{date}）
+
+## 背景
+
+## 決策
+
+## 後果與已知限制
+
+## 考慮過的替代方案
+
+## 相關
+""",
+    "en": """---
+title: "ADR-{n}: {title}"
+tags: [adr]
+audience: [platform-engineers]
+version: {version}
+lang: en
+---
+
+# ADR-{n}: {title}
+
+> **Language / 語言：** [中文](./{n}-{slug}.md) | **English (Current)**
+
+## Status
+
+**Proposed** ({date})
+
+## Context
+
+## Decision
+
+## Consequences and known limitations
+
+## Alternatives considered
+
+## Related
+""",
+}
+
+
+def _yaml_title(text: str) -> str:
+    """*text* as it may stand inside the skeleton's double-quoted `title:`."""
+    if any(c in text for c in '"\\\n'):
+        raise CallerError(f"a title may not hold a double quote, a backslash or a line break: {text!r}")
+    return text.strip()
+
+
+def plan_new(root: Path, topic_id: str, title: str, title_zh: str,
+             today: "datetime.date | None" = None) -> Plan:
+    """The files `new` writes: the two skeletons and topics.yaml."""
+    try:
+        topics = topics_lib.load_topics(root)
+    except topics_lib.TopicsError as e:
+        raise CallerError(str(e)) from e
+    topic = next((t for t in topics if t.id == topic_id), None)
+    if topic is None:
+        raise CallerError(f"no topic {topic_id!r}; topics: {', '.join(t.id for t in topics)}")
+    n = topic.issued + 1
+    if n > topic.hi:
+        raise CallerError(f"topic {topic_id!r} has issued every number up to {topic.hi}; "
+                          f"widen its range in {topics_lib.TOPICS_FILE}")
+    title, title_zh = _yaml_title(title), _yaml_title(title_zh or title)
+    slug = topics_lib.slugify(title)
+    if not slug:
+        raise CallerError(f"the English title {title!r} gives an empty file name; "
+                          f"write it with ASCII letters or digits")
+    taken = sorted(p.name for p in (root / ADR_DIR).glob(f"{n}-*.md"))
+    if taken:
+        raise CallerError(f"ADR-{n} already has {', '.join(taken)}; "
+                          f"{topics_lib.TOPICS_FILE} `issued` of {topic_id!r} is behind")
+    try:
+        version = require_platform_version(root / "mkdocs.yml")
+    except PlatformVersionUnreadable as e:
+        raise CallerError(str(e)) from e
+    fields = dict(n=n, slug=slug, title=title, title_zh=title_zh, version=version,
+                  date=(today or datetime.date.today()).isoformat())
+    topics_rel = topics_lib.TOPICS_FILE.as_posix()
+    plan = Plan()
+    plan.texts[(ADR_DIR / f"{n}-{slug}.md").as_posix()] = _SKELETON["zh"].format(**fields)
+    plan.texts[(ADR_DIR / f"{n}-{slug}.en.md").as_posix()] = _SKELETON["en"].format(**fields)
+    plan.texts[topics_rel] = topics_lib.set_issued(
+        (root / topics_lib.TOPICS_FILE).read_text(encoding="utf-8"), topic_id, n)
+    return plan
+
+
+def report_new(plan: Plan, dry_run: bool) -> int:
+    verb = "would write" if dry_run else "wrote"
+    for rel in plan.texts:
+        print(f"{verb} {rel}", file=sys.stderr)
+    if not dry_run:
+        print("Next: fill in both files (.agents/skills/vibe-adr-writing/SKILL.md), "
+              "then run make adr-index", file=sys.stderr)
+    return EXIT_OK
+
+
 def _section_map(items: list[str]) -> dict[str, str]:
     out = {}
     for item in items:
@@ -444,6 +575,11 @@ def _section_map(items: list[str]) -> dict[str, str]:
 def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     ap = ToolArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    nw = sub.add_parser("new", help="issue the next number of a topic and write the two skeletons")
+    nw.add_argument("topic", help="a topic id of docs/adr/topics.yaml")
+    nw.add_argument("title", help="the English title; the file name is derived from it")
+    nw.add_argument("--title-zh", default="", help="the Chinese title (default: the English one)")
+    nw.add_argument("--dry-run", action="store_true", help="list what would be written; write nothing")
     mv = sub.add_parser("move", help="move every reference of ADR-a to ADR-b")
     mv.add_argument("src", help="ADR-a")
     mv.add_argument("dst", help="ADR-b")
@@ -457,6 +593,13 @@ def main(argv: list[str] | None = None, root: Path | None = None) -> int:
     rs.add_argument("--dry-run", action="store_true", help="list what would change; write nothing")
     args = ap.parse_args(argv)
     base = root if root is not None else REPO_ROOT
+    if args.cmd == "new":
+        plan = plan_new(base, args.topic, args.title, args.title_zh)
+        status = report_new(plan, args.dry_run)
+        if not args.dry_run:
+            write_repo_artifacts([(base / rel, text.encode("utf-8"))
+                                  for rel, text in plan.texts.items()])
+        return status
     if args.cmd == "move":
         plan = plan_move(base, _number(args.src), _number(args.dst), _section_map(args.section_map))
     else:

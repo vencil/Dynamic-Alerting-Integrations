@@ -26,9 +26,21 @@ not — so a missing `status:`, `status: Accepted` or a status name outside that
 set (`Extended`) is a mismatch too, as is an `.en.md` without a readable
 `## Status` line.
 
-Only the first `<emoji> **Name**` in each status block is read — the same one
-the index table shows. A block that appends a later status after the first
-(`✅ **Accepted** → ⛔ **Superseded**`) is read as the first.
+Only the first `**Name**` in each status block is read — the same one the
+index table shows. A block that appends a later status after the first
+(`**Accepted** → **Superseded**`) is read as the first. The emoji the index
+shows is derived from that name (`_lib_adr_topics.STATUS_EMOJI`); an emoji
+written in the ADR is skipped, not compared.
+
+Topics (`docs/adr/topics.yaml`, read through `_lib_adr_topics`): the index is
+grouped by topic, the ADRs numbered below 100 last, under "awaiting
+renumbering". Every ADR numbered 100 or above must also keep the conventions
+`_lib_adr_topics` describes (number in a topic's range and not above its
+`issued`, file name derived from the English title, a one-line status in both
+languages), and every topic's `issued` must be at least its highest existing
+number and must not be lower than in the base revision (`$LINT_DIFF_BASE`,
+else `origin/$GITHUB_BASE_REF`, else `HEAD`): numbers are never reissued.
+Both modes exit 1 without writing when one of these fails.
 
 Why discovery-based (not hand-curated): each new ADR previously required a hub-doc edit
 that was easy to forget. ADR-018 / ADR-019 / ADR-020 all reached merge before any hub
@@ -37,7 +49,9 @@ cross-reference was added. Pre-commit drift gate kills that class of bug.
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +75,7 @@ from _lib_io import check_repo_artifact, write_repo_artifacts  # noqa: E402  (#3
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056: abbreviated flags refused)
 # The frontmatter status vocabulary: the planning index's own set (#2664).
 from generate_planning_index import STATUSES as PLANNING_STATUSES  # noqa: E402
+import _lib_adr_topics as topics_lib  # noqa: E402  (#5054: topics, numbering, status line)
 
 # Make stdout tolerate non-ASCII on Windows shells (cp950, cp1252).
 if hasattr(sys.stdout, "reconfigure"):
@@ -95,16 +110,16 @@ STATUS_BLOCK_RE = re.compile(
     r"^##\s+狀態\s*\n(.*?)(?=^##\s|\Z)",
     re.DOTALL | re.MULTILINE,
 )
-# Match `<emoji> **Status Name**` — covers ✅/🟢/🟡/🔵/⛔/❌/🟠/⚪ + ASCII letter status names.
+# Match `**Status Name**`, after an optional emoji the older ADRs still write
+# (✅/🟢/🟡/🔵/⛔/❌/🟠/⚪); the emoji is not read — the index derives its own.
 STATUS_LINE_RE = re.compile(
-    r"(?P<emoji>[✅🟢🟡🔵⛔❌🟠⚪])\s*\*\*(?P<name>[A-Za-z][A-Za-z\- ]*?)\*\*"
+    r"(?:[✅🟢🟡🔵⛔❌🟠⚪]\s*)?\*\*(?P<name>[A-Za-z][A-Za-z\- ]*?)\*\*"
 )
 # The `.en.md` sibling's status block, read with the same STATUS_LINE_RE.
 EN_STATUS_BLOCK_RE = re.compile(
     r"^##\s+Status\s*\n(.*?)(?=^##\s|\Z)",
     re.DOTALL | re.MULTILINE,
 )
-VERSION_RE = re.compile(r"v\d+\.\d+\.\d+")
 FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 
@@ -112,14 +127,23 @@ FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 class AdrEntry:
     number: str       # zero-padded "001"
     title: str        # bare title, with "ADR-NNN: " prefix stripped
-    status_emoji: str
-    status_name: str  # e.g. "Accepted", "Proposed", "Extended"
-    version: str      # first vX.Y.Z found in the status block (may be "")
+    status_name: str  # e.g. "Accepted", "Proposed"
     rel_path: str     # relative to architecture-and-design.md, e.g. "adr/001-...-md"
     en_title: str = ""     # title from the `.en.md` sibling, "" when there is none
     en_filename: str = ""  # the `.en.md` sibling's name, "" when there is none
     fm_status: str = ""    # frontmatter `status:` as written, "" when absent
     en_status_name: str = ""  # the `.en.md` sibling's `## Status` name, "" when unreadable
+    status_block: str = ""     # the `## 狀態` section, stripped
+    en_status_block: str = ""  # the `.en.md` `## Status` section, stripped
+
+    @property
+    def status_emoji(self) -> str:
+        """The index's emoji for this status, derived from its name."""
+        return topics_lib.STATUS_EMOJI.get(_norm_status(self.status_name), "⚪")
+
+    @property
+    def filename(self) -> str:
+        return self.rel_path.split("/", 1)[1]
 
 
 class AdrParseError(ValueError):
@@ -160,15 +184,11 @@ def parse_adr(path: Path) -> AdrEntry:
     sl = STATUS_LINE_RE.search(status_block)
     if not sl:
         raise AdrParseError(
-            f"{path.name}: no `<emoji> **Status**` pattern found in `## 狀態` section"
+            f"{path.name}: no `**Status**` pattern found in `## 狀態` section"
         )
-    emoji = sl.group("emoji")
     status_name = sl.group("name").strip()
 
-    v = VERSION_RE.search(status_block)
-    version = v.group(0) if v else ""
-
-    en_title, en_filename, en_status_name = "", "", ""
+    en_title, en_filename, en_status_name, en_block = "", "", "", ""
     en_path = path.with_name(path.name[: -len(".md")] + ".en.md")
     if en_path.is_file():
         en_text = en_path.read_text(encoding="utf-8")
@@ -177,20 +197,21 @@ def parse_adr(path: Path) -> AdrEntry:
         en_title = TITLE_PREFIX_RE.sub("", (en_meta.get("title") or "").strip()).strip()
         en_filename = en_path.name
         en_sb = EN_STATUS_BLOCK_RE.search(en_text)
+        en_block = en_sb.group(1).strip() if en_sb else ""
         en_sl = STATUS_LINE_RE.search(en_sb.group(1)) if en_sb else None
         en_status_name = en_sl.group("name").strip() if en_sl else ""
 
     return AdrEntry(
         number=number,
         title=title,
-        status_emoji=emoji,
         status_name=status_name,
-        version=version,
         rel_path=f"adr/{path.name}",
         en_title=en_title,
         en_filename=en_filename,
         fm_status=str(meta.get("status") or "").strip(),
         en_status_name=en_status_name,
+        status_block=status_block,
+        en_status_block=en_block,
     )
 
 
@@ -223,7 +244,7 @@ def status_mismatches(entries: List[AdrEntry]) -> List[str]:
         if e.en_filename:
             if not e.en_status_name:
                 out.append(
-                    f"ADR-{e.number}: {e.en_filename} has no `<emoji> **Status**` line "
+                    f"ADR-{e.number}: {e.en_filename} has no `**Status**` line "
                     f"under `## Status` (`## 狀態` says {e.status_name!r})"
                 )
             elif _norm_status(e.en_status_name) != body:
@@ -231,6 +252,93 @@ def status_mismatches(entries: List[AdrEntry]) -> List[str]:
                     f"ADR-{e.number}: {e.en_filename} `## Status` {e.en_status_name!r} "
                     f"!= {zh_file} `## 狀態` {e.status_name!r}"
                 )
+    return out
+
+
+def convention_problems(entries: List[AdrEntry],
+                        topics: "list[topics_lib.Topic] | None") -> List[str]:
+    """One line per break of the numbering conventions (`_lib_adr_topics`).
+
+    ADRs numbered below 100 are the old numbering and exempt; every other one
+    must sit in a topic's range, not above its `issued`, have an `.en.md`
+    whose title gives its file name, and a one-line status in both files.
+    Every topic's `issued` must reach its highest existing number."""
+    out = []
+    for e in entries:
+        n = int(e.number)
+        if n < topics_lib.FIRST_TOPIC_NUMBER:
+            continue
+        where = f"ADR-{e.number} ({e.filename})"
+        topic = topics_lib.topic_for(topics or [], n)
+        if topic is None:
+            out.append(f"{where}: number is in no topic range of {topics_lib.TOPICS_FILE}")
+        elif n > topic.issued:
+            out.append(f"{where}: number is above topic {topic.id!r}'s `issued: {topic.issued}` "
+                       f"— open ADRs with `make adr-new`, which raises it")
+        if not e.en_filename:
+            out.append(f"{where}: has no `.en.md`; ADRs numbered "
+                       f"{topics_lib.FIRST_TOPIC_NUMBER}+ are written in both languages")
+        else:
+            want = f"{e.number}-{topics_lib.slugify(e.en_title)}.md"
+            if e.filename != want:
+                out.append(f"{where}: file name must follow the English title: {want} "
+                           f"(`make adr-move` renames it with its references)")
+        for label, block in (("`## 狀態`", e.status_block),
+                             ("`.en.md` `## Status`", e.en_status_block if e.en_filename else None)):
+            if block is None:
+                continue
+            if "\n" in block or not topics_lib.STATUS_LINE.match(block):
+                out.append(f"{where}: {label} must be one line `**Name**（YYYY-MM-DD）` "
+                           f"(no emoji; optional `→ ADR-NNN`), got {block[:60]!r}")
+    for t in topics or []:
+        top = max((int(e.number) for e in entries if t.owns(int(e.number))), default=None)
+        if top is not None and t.issued < top:
+            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} `issued: {t.issued}` is below "
+                       f"ADR-{top:03d}, which exists — numbers are never reissued")
+    return out
+
+
+def _base_ref() -> str:
+    """The revision `issued` is compared against: `$LINT_DIFF_BASE`, else
+    `origin/$GITHUB_BASE_REF` (a pull request in CI), else `HEAD`."""
+    if os.environ.get("LINT_DIFF_BASE"):
+        return os.environ["LINT_DIFF_BASE"]
+    if os.environ.get("GITHUB_BASE_REF"):
+        return f"origin/{os.environ['GITHUB_BASE_REF']}"
+    return "HEAD"
+
+
+def issued_regressions(topics: "list[topics_lib.Topic]", adr_dir: Path,
+                       base: "str | None" = None) -> List[str]:
+    """One line per topic whose `issued` is lower than at *base*.
+
+    A base where `topics.yaml` does not exist (or a tree outside git) passes:
+    there is nothing to regress from. A base copy that does not parse is
+    named as such; it cannot vouch for anything."""
+    base = base or _base_ref()
+    # `<rev>:./<name>` is read relative to the working directory, the ADR
+    # directory itself, so the repository root is never looked up.
+    rel = f"./{topics_lib.TOPICS_FILE.name}"
+    try:
+        res = subprocess.run(["git", "show", f"{base}:{rel}"], cwd=adr_dir,
+                             capture_output=True, check=False, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if res.returncode != 0:
+        return []
+    try:
+        before = topics_lib.parse_topics(res.stdout.decode("utf-8"), f"{base}:{rel}")
+    except (topics_lib.TopicsError, UnicodeDecodeError) as e:
+        return [f"cannot read the base copy to compare `issued` against: {e}"]
+    now = {t.id: t.issued for t in topics}
+    out = []
+    for t in before:
+        if t.id not in now:
+            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} (issued up to {t.issued} at {base}) was removed "
+                       f"— its numbers would be free to reissue")
+        elif now[t.id] < t.issued:
+            out.append(f"{topics_lib.TOPICS_FILE}: topic {t.id!r} `issued` went from {t.issued} at {base} to "
+                       f"{now[t.id]} — numbers are never reissued")
     return out
 
 
@@ -245,23 +353,47 @@ def discover_adrs(adr_dir: Path = ADR_DIR) -> List[Path]:
     return files
 
 
-def render_table(entries: List[AdrEntry], link_prefix: str = "adr/", lang: str = "zh") -> str:
-    """Render a Markdown table. Trailing newline included so sentinel block stays clean.
-
-    `lang="en"` uses the `.en.md` sibling's title and link where one exists and falls
-    back to the ZH file otherwise (some ADRs are ZH-only by language policy).
-    """
-    header = "| ADR | Title | Status | Version |" if lang == "en" else "| ADR | 標題 | 狀態 | 版本 |"
-    lines = [header, "|-----|------|------|------|"]
+def _one_table(entries: List[AdrEntry], link_prefix: str, lang: str) -> "list[str]":
+    header = "| ADR | Title | Status |" if lang == "en" else "| ADR | 標題 | 狀態 |"
+    lines = [header, "|-----|------|------|"]
     for e in entries:
-        title, filename = e.title, e.rel_path.split("/", 1)[1]
+        title, filename = e.title, e.filename
         if lang == "en" and e.en_filename:
             title, filename = e.en_title or e.title, e.en_filename
         title_cell = f"[{title}]({link_prefix}{filename})"
-        status_cell = f"{e.status_emoji} {e.status_name}"
-        version_cell = e.version or "—"
-        lines.append(f"| ADR-{e.number} | {title_cell} | {status_cell} | {version_cell} |")
-    return "\n".join(lines) + "\n"
+        lines.append(f"| ADR-{e.number} | {title_cell} | {e.status_emoji} {e.status_name} |")
+    return lines
+
+
+LEGACY_LABEL = {"zh": "待重編（舊編號）", "en": "Awaiting renumbering (old numbers)"}
+
+
+def render_table(entries: List[AdrEntry], link_prefix: str = "adr/", lang: str = "zh",
+                 topics: "list[topics_lib.Topic] | None" = None) -> str:
+    """Render the index: one Markdown table per topic that has ADRs, under a
+    bold label (not a heading, so it fits any target's outline), the ADRs
+    numbered below 100 last. With no topic ADRs, one unlabelled table.
+    Trailing newline included so the sentinel block stays clean.
+
+    `lang="en"` uses the `.en.md` sibling's title and link where one exists and falls
+    back to the ZH file otherwise.
+    """
+    groups: "list[tuple[str, list[AdrEntry]]]" = []
+    for t in topics or []:
+        mine = [e for e in entries if t.owns(int(e.number))]
+        if mine:
+            label = (f"{t.en} ({t.lo}–{t.hi})" if lang == "en"
+                     else f"{t.zh}（{t.lo}–{t.hi}）")
+            groups.append((label, mine))
+    grouped = {id(e) for _, g in groups for e in g}
+    rest = [e for e in entries if id(e) not in grouped]
+    if not groups:
+        return "\n".join(_one_table(rest, link_prefix, lang)) + "\n"
+    if rest:
+        groups.append((LEGACY_LABEL["en" if lang == "en" else "zh"], rest))
+    blocks = ["\n".join([f"**{label}**", ""] + _one_table(g, link_prefix, lang))
+              for label, g in groups]
+    return "\n\n".join(blocks) + "\n"
 
 
 def nav_label(e: AdrEntry, lang: str = "zh") -> str:
@@ -405,6 +537,24 @@ def main() -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
+    try:
+        topics = (topics_lib.parse_topics(
+            (args.adr_dir / topics_lib.TOPICS_FILE.name).read_text(encoding="utf-8"))
+            if (args.adr_dir / topics_lib.TOPICS_FILE.name).is_file() else None)
+    except (topics_lib.TopicsError, OSError, UnicodeDecodeError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+
+    problems = convention_problems(entries, topics)
+    if topics:
+        problems += issued_regressions(topics, args.adr_dir)
+    if problems:
+        for line in problems:
+            print(f"CONVENTION: {line}", file=sys.stderr)
+        print("  Numbering and status rules: docs/adr/topics.yaml and "
+              "scripts/tools/_lib_adr_topics.py; nothing was written.", file=sys.stderr)
+        return 1
+
     mismatches = status_mismatches(entries)
     if mismatches:
         for line in mismatches:
@@ -433,7 +583,8 @@ def main() -> int:
             if lang == "mkdocs":
                 new = render_mkdocs(current, entries, target)
             else:
-                new = replace_sentinel_block(current, render_table(entries, prefix, lang), target)
+                new = replace_sentinel_block(
+                    current, render_table(entries, prefix, lang, topics), target)
         except ValueError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 2

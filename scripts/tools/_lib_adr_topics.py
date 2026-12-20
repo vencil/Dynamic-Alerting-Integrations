@@ -1,0 +1,159 @@
+"""ADR numbering and status conventions, read in one place.
+
+``docs/adr/topics.yaml`` divides the ADR numbers into topic ranges and keeps,
+per topic, the highest number issued so far (``issued``). Two tools read it
+and must agree on what it says:
+
+* ``dx/generate_adr_index.py`` — groups the index by topic and checks every
+  ADR numbered 100 or above against these conventions;
+* ``dx/adr_refs.py new`` (``make adr-new``) — issues the next number of a
+  topic, writes the two skeleton files and raises ``issued``.
+
+The conventions an ADR numbered 100 or above keeps (the older numbers are
+exempt until they are renumbered):
+
+* its number lies inside one topic's range and is not above that topic's
+  ``issued``;
+* its file name is ``<number>-<slugify(English title)>.md``, so the name
+  changes only when the title does;
+* its status section is one line: ``**Accepted**（YYYY-MM-DD）`` in Chinese,
+  ``**Accepted** (YYYY-MM-DD)`` in English, optionally followed by
+  ``→ ADR-NNN`` (the successor). No emoji: the index derives it from the
+  status name (:data:`STATUS_EMOJI`).
+
+``issued`` only grows: a number is never issued twice, not even after its ADR
+is deleted, so an old link or search result never lands on another decision.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from _lib_yaml_strict import strict_safe_load
+
+TOPICS_FILE = Path("docs/adr/topics.yaml")
+
+#: The lowest number a topic may own. Numbers below it are the old,
+#: un-grouped numbering, no longer issued.
+FIRST_TOPIC_NUMBER = 100
+LAST_NUMBER = 999
+
+#: The index's status emoji, by the frontmatter status name. An ADR writes
+#: the name only; the emoji is the index's to choose, so all ADRs agree.
+STATUS_EMOJI = {
+    "proposed": "🟡",
+    "accepted": "✅",
+    "in-progress": "🔵",
+    "done": "✅",
+    "superseded": "⚪",
+    "abandoned": "❌",
+}
+
+_TOPIC_ID = re.compile(r"^[a-z][a-z0-9-]*$")
+
+#: A one-line status section of an ADR numbered 100 or above, in either
+#: language: the name in bold, an optional date in full- or half-width
+#: parentheses, an optional successor.
+STATUS_LINE = re.compile(
+    r"^\*\*(?P<name>[A-Za-z][A-Za-z -]*?)\*\*"
+    r"(?:\s*[（(]\d{4}-\d{2}-\d{2}[）)])?"
+    r"(?:\s*→\s*ADR-\d{3})?$"
+)
+
+
+class TopicsError(ValueError):
+    """``topics.yaml`` is missing, unreadable or breaks one of its rules."""
+
+
+@dataclass(frozen=True)
+class Topic:
+    id: str
+    lo: int
+    hi: int
+    zh: str
+    en: str
+    issued: int
+
+    def owns(self, number: int) -> bool:
+        return self.lo <= number <= self.hi
+
+
+def parse_topics(text: str, where: str = str(TOPICS_FILE)) -> list[Topic]:
+    """The topics of a ``topics.yaml`` text, validated. Raises TopicsError."""
+    try:
+        data = strict_safe_load(text)
+    except Exception as e:  # yaml.YAMLError and the duplicate-key refusal
+        raise TopicsError(f"{where}: not readable YAML: {e}") from e
+    items = data.get("topics") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not items:
+        raise TopicsError(f"{where}: needs a non-empty `topics:` list")
+    out: list[Topic] = []
+    for i, item in enumerate(items):
+        at = f"{where}: topics[{i}]"
+        if not isinstance(item, dict):
+            raise TopicsError(f"{at} is not a mapping")
+        tid, rng, issued = item.get("id"), item.get("range"), item.get("issued")
+        if not isinstance(tid, str) or not _TOPIC_ID.match(tid):
+            raise TopicsError(f"{at}: `id` must be kebab-case, got {tid!r}")
+        if (not isinstance(rng, list) or len(rng) != 2
+                or not all(type(x) is int for x in rng)):
+            raise TopicsError(f"{at} ({tid}): `range` must be [lo, hi] integers")
+        lo, hi = rng
+        if not FIRST_TOPIC_NUMBER <= lo <= hi <= LAST_NUMBER:
+            raise TopicsError(f"{at} ({tid}): range {rng} must lie within "
+                              f"{FIRST_TOPIC_NUMBER}..{LAST_NUMBER}")
+        if type(issued) is not int or not lo - 1 <= issued <= hi:
+            raise TopicsError(f"{at} ({tid}): `issued` must be an integer in "
+                              f"{lo - 1}..{hi} ({lo - 1} = none issued yet), got {issued!r}")
+        for key in ("zh", "en"):
+            if not isinstance(item.get(key), str) or not item[key].strip():
+                raise TopicsError(f"{at} ({tid}): `{key}` (the topic's name) is missing")
+        out.append(Topic(tid, lo, hi, item["zh"].strip(), item["en"].strip(), issued))
+    seen: set[str] = set()
+    for t in out:
+        if t.id in seen:
+            raise TopicsError(f"{where}: topic id {t.id!r} appears twice")
+        seen.add(t.id)
+    ordered = sorted(out, key=lambda t: t.lo)
+    for a, b in zip(ordered, ordered[1:]):
+        if b.lo <= a.hi:
+            raise TopicsError(f"{where}: ranges of {a.id!r} and {b.id!r} overlap")
+    return ordered
+
+
+def load_topics(root: Path) -> list[Topic]:
+    path = root / TOPICS_FILE
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise TopicsError(f"{TOPICS_FILE}: cannot read: {e}") from e
+    return parse_topics(text)
+
+
+def topic_for(topics: list[Topic], number: int) -> "Topic | None":
+    return next((t for t in topics if t.owns(number)), None)
+
+
+def slugify(title: str) -> str:
+    """The file-name slug of an English title: lower case, every run of
+    characters other than ASCII letters and digits turned into one ``-``."""
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+
+
+def set_issued(text: str, topic_id: str, value: int) -> str:
+    """*text* (a ``topics.yaml``) with *topic_id*'s ``issued`` set to *value*,
+    every other byte kept, comments included."""
+    lines = text.split("\n")
+    start = next((i for i, ln in enumerate(lines)
+                  if re.match(rf"^\s*-\s+id:\s*{re.escape(topic_id)}\s*$", ln)), None)
+    if start is None:
+        raise TopicsError(f"{TOPICS_FILE}: no `- id: {topic_id}` line")
+    for i in range(start + 1, len(lines)):
+        if re.match(r"^\s*-\s+id:", lines[i]):
+            break
+        m = re.match(r"^(\s*issued:\s*)\d+(\s*(?:#.*)?)$", lines[i])
+        if m:
+            lines[i] = f"{m.group(1)}{value}{m.group(2)}"
+            return "\n".join(lines)
+    raise TopicsError(f"{TOPICS_FILE}: topic {topic_id!r} has no `issued: N` line")

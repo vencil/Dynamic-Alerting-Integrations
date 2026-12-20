@@ -1,0 +1,35 @@
+# ADR 編號的主題區段與發號水位（單一來源）。
+#
+# 每個主題擁有一段編號；新 ADR 一律用 `make adr-new TOPIC=<id> TITLE="<英文標題>"`
+# 開檔，它取 `issued + 1` 並把 `issued` 寫回這裡。
+#
+# ⛔ `issued` 只增不減：ADR 刪除或合併後編號也不重用（舊連結與搜尋結果才不會指到
+#    別的決策）。`make adr-index-check` 會擋下比基準版本小的 `issued`，也會擋下
+#    比該區段任何現存 ADR 編號小的 `issued`。
+# 區段之間不得重疊，且都在 100–999 內；100 以下的舊編號不再發出。
+topics:
+  - id: alerting
+    range: [100, 199]
+    zh: 告警規則與通知
+    en: Alerting rules and notification
+    issued: 99
+  - id: config
+    range: [200, 299]
+    zh: 設定樹與交付
+    en: Config tree and delivery
+    issued: 199
+  - id: tenant-api
+    range: [300, 399]
+    zh: tenant-api
+    en: tenant-api
+    issued: 299
+  - id: deployment
+    range: [400, 499]
+    zh: 部署、多叢集與租戶聯邦
+    en: Deployment, multi-cluster and tenant federation
+    issued: 399
+  - id: engineering
+    range: [500, 599]
+    zh: Portal 與工程流程
+    en: Portal and engineering flow
+    issued: 499
