@@ -451,9 +451,10 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 
 	// Goroutine-late-observation race: an in-flight fireDebounced from
 	// earlier in THIS test may complete after our final read. Reload and
-	// batch are not in lockstep — only batch +
-	// DebounceFiredCount() are atomic (Step 1+2 of fireDebounced under
-	// m.debounce.mu). Reload is observed AFTER diffAndReload (Step 4),
+	// batch are not in lockstep — batch and DebounceFiredCount() are
+	// recorded back to back (Steps 1+2 of fireDebounced, after
+	// m.debounce.mu is released), so once the fire counter is quiet they
+	// agree. Reload is observed AFTER diffAndReload (Step 4),
 	// making its leak window much wider:
 	//
 	//   fireDebounced steps:
@@ -465,16 +466,28 @@ func TestFireDebounced_EmitsBatchAndDuration(t *testing.T) {
 	// A late reload observation can leave deltaReload=2 with
 	// deltaBatchCount=1, so reload and batch are not in lockstep. The
 	// testable invariants:
-	//   1. deltaBatchCount == deltaFire (these ARE atomic per fireDebounced)
+	//   1. deltaBatchCount == deltaFire (recorded back to back, before the reload)
 	//   2. deltaReload >= deltaFire (we observed at least our own fires;
 	//      prior leak's late ObserveReloadDuration may add more)
 	//   3. when deltaReload == deltaFire AND deltaFire == 1 (no leak
 	//      detected), batch sum == numTriggers exactly.
+	//
+	// The fire counter going quiet says nothing about step 4: a
+	// diffAndReload slower than the quiescence window leaves our own
+	// reload sample unrecorded, and reading it now gives deltaReload=0.
+	// So wait, bounded, until every fire we counted has
+	// recorded its reload, and fail here, naming the gap, if they never do.
+	if !waitFor(t, 5*time.Second, func() bool {
+		return histogramSampleCount(t, fresh.ReloadDuration)-baseReload >= deltaFire
+	}) {
+		t.Fatalf("reload samples never caught up with fires within 5s: deltaReload=%d < deltaFire=%d",
+			histogramSampleCount(t, fresh.ReloadDuration)-baseReload, deltaFire)
+	}
 	deltaReload := histogramSampleCount(t, fresh.ReloadDuration) - baseReload
 	deltaBatchCount := histogramSampleCount(t, fresh.DebounceBatch) - baseBatchCount
 
 	if deltaBatchCount != deltaFire {
-		t.Errorf("batch-fire lockstep violated: deltaBatch=%d != deltaFire=%d (both atomic under m.debounce.mu in fireDebounced steps 1+2)", deltaBatchCount, deltaFire)
+		t.Errorf("batch-fire lockstep violated: deltaBatch=%d != deltaFire=%d (recorded back to back in fireDebounced steps 1+2)", deltaBatchCount, deltaFire)
 	}
 	if deltaReload < deltaFire {
 		t.Errorf("at-least-our-own invariant violated: deltaReload=%d < deltaFire=%d", deltaReload, deltaFire)

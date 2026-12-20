@@ -131,6 +131,7 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	if err := m.Load(); err != nil {
 		t.Fatalf("initial Load: %v", err)
 	}
+	baseReload := histogramSampleCount(t, fresh.ReloadDuration)
 
 	// Snapshot baseline merged_hash for every tenant we plan to mutate.
 	baseline := make(map[string]string, numFiles)
@@ -175,6 +176,18 @@ func TestSlowWriteTornStateStress_FinalConvergence(t *testing.T) {
 	fireCount := m.DebounceFiredCount()
 	if fireCount < 1 {
 		t.Fatalf("expected at least 1 fire after settle, got %d", fireCount)
+	}
+
+	// The fire counter goes up before diffAndReload runs, so a quiet
+	// counter does not mean the last reload has finished: reading the
+	// hashes now can catch a reload still in flight. Wait, bounded, until
+	// every counted fire has recorded its reload sample; invariant (2)
+	// below still judges what that reload produced.
+	if !waitFor(t, settleTimeout, func() bool {
+		return histogramSampleCount(t, fresh.ReloadDuration)-baseReload >= fireCount
+	}) {
+		t.Fatalf("reload samples never caught up with fires within %v: reloads=%d < fires=%d",
+			settleTimeout, histogramSampleCount(t, fresh.ReloadDuration)-baseReload, fireCount)
 	}
 
 	// (3) Fire-count observability — informational only.
