@@ -631,7 +631,7 @@ Phase .a0 已將主要互動工具加 `data-testid`（wizard、playground、conf
 > **PR #55 Issue #53 enforcement 落地**：
 >
 > 1. `pr_preflight.py --check-commit-msg` 擴 `validate_commit_msg_body()`：每個 post-header 非註解行 > 100 chars → ERROR；缺 blank-line-after-header → WARN。保守策略 — 比 CI 還嚴（CI body-max-line-length 放寬到 200），但可靠防 PR #51 類 class of error。`test_preflight_msg_validator.py` 從 20 → 29 tests
-> 2. 窄 bypass 直接寫 `SKIP=head-blob-hygiene git commit -F _msg.txt`：commit-msg hook 仍跑，防 `--no-verify` 的 all-or-nothing 災（原本包它的 `make commit-bypass-hh` 隨 FUSE 逃生門於 #5021 退役）
+> 2. 窄 bypass 直接寫 `SKIP=head-blob-hygiene git commit -F _msg.txt`：commit-msg hook 仍跑，防 `--no-verify` 的 all-or-nothing 災
 >
 > **規則**：`git commit --no-verify` 只在 `SKIP=` 本身失效（如 commit-msg 自己 bug）時才用，且 commit message 需寫明 bypass 原因
 
