@@ -402,11 +402,14 @@ def test_one_instance_crossing(recipe, mode, op, semantic, compiled):
             "promql_expr_test": [
                 # A silent cell is only evidence while both sides of the
                 # comparison exist: the tenant's threshold row and its metric
-                # side (a pack that fails to load is silent too).
+                # side (a pack that fails to load is silent too). `==` has no
+                # metric-side record: its core compares the raw series, which
+                # are this test's own input.
                 *({"expr": f'clamp_max(count by (tenant) ({{__name__=~"{name}", tenant="{tenant}"}}), 1)',
                    "eval_time": _EVAL,
                    "exp_samples": [{"labels": f'{{tenant="{tenant}"}}', "value": 1}]}
-                  for name in ("custom:threshold:.+", "custom:(metric|fcbase):.+")),
+                  for name in ("custom:threshold:.+", "custom:(metric|fcbase):.+")
+                  if not (op == "==" and name.startswith("custom:(metric"))),
                 {"expr": f'max by (tenant) (ALERTS{{alertstate="firing", component="custom", tenant="{tenant}"}})',
                  "eval_time": _EVAL,
                  "exp_samples": [{"labels": f'{{tenant="{tenant}"}}', "value": 1}] if fires else []},

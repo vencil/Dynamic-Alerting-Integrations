@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: threshold-exporter
 created_at: 2026-07-05
-updated_at: 2026-11-24
+updated_at: 2026-12-20
 ---
 # ADR-029: 租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後
 
@@ -20,6 +20,8 @@ updated_at: 2026-11-24
 2026-11-24 修訂：改寫為現行行為。決策不變。
 
 2026-11-24 修訂：selector 的值改為在寫入與產生路徑同步確認 Prometheus 載入得了，原本「`selectors_re` 的正規表示式語法沒有同步驗證」的已知限制移除。
+
+2026-12-20 修訂：指標端的錄製規則只留宣告了該形狀的租戶，範例跟著更新。隔離的決策不變。
 
 本 ADR 只有中文版（依語言政策，部分 ADR 不另製英文版）。
 
@@ -51,11 +53,16 @@ tenants:
         mode: page
 ```
 
-編譯出的規則不含任何租戶 id。指標端跨所有租戶聚合，再以 `on(tenant)` 配對 threshold-exporter 為各租戶送出的閾值；沒有宣告這個形狀的租戶沒有閾值序列，配不到，就不會觸發：
+編譯出的規則不含任何租戶 id。指標端讀所有送出這個指標的租戶、依租戶聚合，再以 `and on(tenant)` 只留下 threshold-exporter 為這個形狀送出閾值列（`user_threshold`）的租戶，所以錄下來的序列數跟著宣告數走，不跟著送出指標的租戶數走。核心規則再以 `on(tenant)` 配對各租戶的閾值；沒有宣告這個形狀的租戶沒有閾值序列：指標端不錄它，核心規則也配不到它，不會觸發：
 
 ```text {.quote src="rule-packs/rule-pack-custom-alerts.yaml"}
   - record: custom:metric:threshold__mysql_global_status_threads_connected__gt__w5m__for1m
-    expr: label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+    expr: |-
+      (
+      label_replace(max by(tenant, version, da_cluster) (mysql_global_status_threads_connected), "version", "default", "version", "^$")
+      )
+      and on(tenant)
+        user_threshold{component="custom", metric="mysql_global_status_threads_connected", recipe_id="threshold__mysql_global_status_threads_connected__gt__w5m__for1m"}
   - record: custom:threshold__mysql_global_status_threads_connected__gt__w5m__for1m:warning:core
     expr: |-
       (

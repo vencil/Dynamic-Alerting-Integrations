@@ -146,3 +146,33 @@ tests:
       - eval_time: 520m
         alertname: Custom_forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim
         exp_alerts: []
+
+  # ── The base is kept to the declaring tenants (the compiler's declaredOnly).
+  #    stable-c's threshold row disappears for 20m (an exporter restart): the
+  #    base is still recorded through the gap, because a tenant seen declaring
+  #    within the lookback stays in it — the history predict_linear reads has
+  #    no hole, so the prediction is the one an unfiltered base gives.
+  #    nodecl-e emits the same metrics but declares nothing: no base series. ──
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_available_bytes{tenant="stable-c", namespace="stab", persistentvolumeclaim="data-stab-0", instance="10.0.0.2:10250", job="kubelet"}'
+        values: '500+0x300'
+      - series: 'kubelet_volume_stats_capacity_bytes{tenant="stable-c", namespace="stab", persistentvolumeclaim="data-stab-0", instance="10.0.0.2:10250", job="kubelet"}'
+        values: '1000+0x300'
+      - series: 'user_threshold{component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim", tenant="stable-c", severity="warning", name="disk_will_fill", mode="page"}'
+        values: '0.15+0x200 _x20 0.15+0x80'
+      - series: 'kubelet_volume_stats_available_bytes{tenant="nodecl-e", namespace="nodecl", persistentvolumeclaim="data-nodecl-0", instance="10.0.0.4:10250", job="kubelet"}'
+        values: '500+0x300'
+      - series: 'kubelet_volume_stats_capacity_bytes{tenant="nodecl-e", namespace="nodecl", persistentvolumeclaim="data-nodecl-0", instance="10.0.0.4:10250", job="kubelet"}'
+        values: '1000+0x300'
+    promql_expr_test:
+      # inside the gap: no threshold row now, the base still recorded
+      - expr: 'user_threshold{tenant="stable-c"}'
+        eval_time: 215m
+        exp_samples: []
+      # every minute of the last hour, gap included, and stable-c only
+      - expr: 'count_over_time(custom:fcbase:forecast__kubelet_volume_stats_available_bytes__lt__h4h__den_kubelet_volume_stats_capacity_bytes__for30m__gb_persistentvolumeclaim[1h])'
+        eval_time: 230m
+        exp_samples:
+          - labels: '{tenant="stable-c", persistentvolumeclaim="data-stab-0"}'
+            value: 60

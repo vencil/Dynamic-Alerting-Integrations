@@ -201,3 +201,68 @@ def test_forecast_raw_mode_is_judged_per_cluster(tmp_path, da_guard_env):
         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
     )
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
+
+
+def test_metric_side_series_grow_with_declarations_not_emitters(tmp_path, da_guard_env):
+    """The recorded metric side of the pack: 50 tenants emit the metrics
+    (two instances each), 2 of them declare a threshold, a raw-mode forecast
+    and an slo_burn_rate. Per declaring tenant that is 6 custom:metric series
+    (threshold 1, forecast 1, slo one per burn window: 4), 2 custom:fcinst
+    (one per instance) and 2 custom:bad (one per short window); the 48 tenants
+    that declared nothing record none. benchmarks.md §1.2 quotes these
+    counts."""
+    import yaml
+    import _lib_tenant_values as tv
+
+    emitting, declaring = 50, 2
+    confd = tmp_path / "conf.d"
+    confd.mkdir()
+    (confd / "_defaults.yaml").write_text("defaults:\n  cpu: 80\n", encoding="utf-8")
+    tenants = [f"t{i:02d}" for i in range(emitting)]
+    for t in tenants[:declaring]:
+        (confd / f"{t}.yaml").write_text(
+            f"tenants:\n  {t}:\n    _custom_alerts:\n"
+            "      - {recipe: threshold, name: a, metric: app_queue, op: '>', window: 5m, threshold: '100:warning'}\n"
+            "      - {recipe: forecast, name: b, metric: app_disk_used, op: '>', horizon: 4h, threshold: '1000:warning'}\n"
+            "      - {recipe: slo_burn_rate, name: c, metric: app_err_total, "
+            "denominator_metric: app_req_total, objective: '99.9'}\n", encoding="utf-8")
+    pack = cc.build_pack(confd)
+    (tmp_path / "pack.yaml").write_text(cc._render(pack.groups), encoding="utf-8")
+    served = tv.load_served_tree(confd).tenants
+
+    series = []
+    for t in tenants:
+        for pod in ("p0", "p1"):
+            series += [(f'app_queue{{tenant="{t}", pod="{pod}"}}', "10+0x40"),
+                       (f'app_disk_used{{tenant="{t}", pod="{pod}"}}', "10+1x40"),
+                       (f'app_err_total{{tenant="{t}", pod="{pod}"}}', "0+1x40"),
+                       (f'app_req_total{{tenant="{t}", pod="{pod}"}}', "0+100x40")]
+        for row in (served[t].values.get("_custom_alerts") or []) if t in served else []:
+            labels = {**row["labels"], "component": "custom", "metric": row["metric"],
+                      "severity": row["severity"], "tenant": t}
+            body = ",".join(f'{k}="{v}"' for k, v in sorted(labels.items()))
+            series.append((f"user_threshold{{{body}}}", f"{row['value']}x40"))
+    per_declaring = {"metric": 6, "fcinst": 2, "bad": 2}
+    family = ('label_replace({__name__=~"custom:(metric|fcbase|fcinst|bad):.+"}, '
+              '"family", "$1", "__name__", "custom:([a-z]+):.*")')
+    (tmp_path / "test.yaml").write_text(yaml.safe_dump({
+        "rule_files": ["pack.yaml"],
+        "evaluation_interval": "1m",
+        "tests": [{
+            "interval": "1m",
+            "input_series": [{"series": s, "values": v} for s, v in series],
+            "promql_expr_test": [
+                {"expr": f"count by (family) ({family})", "eval_time": "30m",
+                 "exp_samples": [{"labels": f'{{family="{f}"}}', "value": n * declaring}
+                                 for f, n in per_declaring.items()]},
+                {"expr": f"count by (tenant) ({family})", "eval_time": "30m",
+                 "exp_samples": [{"labels": f'{{tenant="{t}"}}', "value": sum(per_declaring.values())}
+                                 for t in tenants[:declaring]]},
+            ],
+        }],
+    }, sort_keys=False), encoding="utf-8")
+    result = subprocess.run(
+        [_PROMTOOL, "test", "rules", "test.yaml"],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+    )
+    assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
