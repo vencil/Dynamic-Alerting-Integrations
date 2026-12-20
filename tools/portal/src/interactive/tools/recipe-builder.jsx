@@ -18,6 +18,7 @@ import {
   isValidMetric,
   opOptions,
   eqBlockedByGroupBy,
+  eqBlockedByReduce,
   opFor,
   forecastFloorError,
   allRequiredValid,
@@ -473,7 +474,10 @@ export default function RecipeBuilder(props) {
       const note = eqBlockedByGroupBy(recipe, initialValue)
         ? t(`這筆 recipe 帶 group_by（${JSON.stringify(initialValue.group_by)}），exporter 不接受 group_by 與 == 並用，所以這裡不提供 ==。要用 ==，請先在租戶 YAML 拿掉 group_by。`,
           `This recipe has a group_by (${JSON.stringify(initialValue.group_by)}), and the exporter does not accept group_by with ==, so == is not offered here. To use ==, remove the group_by in the tenant YAML first.`)
-        : null;
+        : eqBlockedByReduce(recipe, initialValue)
+          ? t(`這筆 recipe 帶 reduce: ${initialValue.reduce}，exporter 只接受 == 搭配 reduce: ${ENUMS.reduceDefault}（逐筆比對原始值），所以這裡不提供 ==。要用 ==，請先在租戶 YAML 拿掉 reduce。`,
+            `This recipe has reduce: ${initialValue.reduce}, and the exporter accepts == only with reduce: ${ENUMS.reduceDefault} (it compares the raw value), so == is not offered here. To use ==, remove the reduce in the tenant YAML first.`)
+          : null;
       return select(field, LABELS[field], opOptions(recipe, initialValue), { held: true, note });
     }
     if (['severity', 'mode', 'for', 'horizon'].includes(field)) {

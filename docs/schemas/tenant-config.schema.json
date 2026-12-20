@@ -1417,7 +1417,7 @@
     "customAlertInstance": {
       "type": "object",
       "title": "Custom Alert Recipe Instance",
-      "description": "One parameterized custom alert. The compiler groups instances by shape signature (recipe, metric, op, window, quantile, denominator, selectors) and emits ONE vectorized rule per shape.",
+      "description": "One parameterized custom alert. The compiler groups instances by shape signature (recipe, metric, op, window, reduce, quantile, denominator, selectors) and emits ONE vectorized rule per shape.",
       "required": ["recipe", "name", "metric"],
       "allOf": [
         {"$comment": "GENERATED from components/threshold-exporter/app/pkg/config/recipe_contract.json by scripts/tools/dx/gen_recipe_contract.py --update — DO NOT EDIT. The per-recipe declaration rules, the same ones custom_alert.go checkRecipeFields applies.", "if": {"properties": {"recipe": {"const": "threshold"}}, "required": ["recipe"]}, "then": {"required": ["window", "threshold"]}},
@@ -1427,7 +1427,7 @@
         {"if": {"properties": {"recipe": {"const": "p99_latency"}}, "required": ["recipe"]}, "then": {"required": ["window", "threshold"]}},
         {"if": {"properties": {"recipe": {"const": "forecast"}}, "required": ["recipe"]}, "then": {"required": ["horizon", "threshold"]}},
         {"if": {"properties": {"recipe": {"const": "slo_burn_rate"}}, "required": ["recipe"]}, "then": {"required": ["denominator_metric", "objective"], "not": {"anyOf": [{"required": ["threshold"]}]}, "properties": {"op": {"const": ">"}}}},
-        {"if": {"properties": {"op": {"const": "=="}}, "required": ["op"]}, "then": {"properties": {"recipe": {"enum": ["threshold"]}, "group_by": {"maxItems": 0}}}},
+        {"if": {"properties": {"op": {"const": "=="}}, "required": ["op"]}, "then": {"properties": {"recipe": {"enum": ["threshold"]}, "group_by": {"maxItems": 0}, "reduce": {"const": "last"}}}},
         {"if": {"properties": {"recipe": {"enum": ["absence", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"properties": {"group_by": {"maxItems": 0}}}}
       ],
       "properties": {
@@ -1503,6 +1503,13 @@
           "description": "Evaluation/rate window, e.g. '5m', '10m'.",
           "pattern": "^([0-9]+(ns|us|µs|ms|s|m|h))+$",
           "examples": ["5m", "10m", "1h"]
+        },
+        "reduce": {
+          "type": "string",
+          "title": "Reduce (threshold recipe)",
+          "description": "How the threshold recipe reads each instance's series before aggregating the instances and comparing. `last` (default): the instant value; `window` then only identifies the rule (it is in the recipe_id) and does not change what is read. `avg`/`max`/`min`: `<reduce>_over_time(<metric>[<window>])`, so `window` is the evaluation window. A value other than `last` adds `reduce_<value>` to the recipe_id; writing `last` is the same rule as leaving it out. Not allowed with op `==` (an exact code match compares the raw value). Other recipes ignore it, as they ignore any field outside their params.",
+          "enum": ["last", "avg", "max", "min"],
+          "default": "last"
         },
         "quantile": {
           "type": "string",

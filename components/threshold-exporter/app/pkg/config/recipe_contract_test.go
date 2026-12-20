@@ -107,8 +107,15 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 		}),
 		"empty edit int pattern": mutateContract(t, func(m map[string]any) { sub(m, "edit_number")["int"] = "" }),
 	}
+	// reduce: the default must be the instant read existing rules compile
+	// to, and every other value a range function the compiler emits.
+	bad["reduce default not the instant read"] = mutateContract(t, func(m map[string]any) { sub(m, "reduce")["default"] = "avg" })
+	bad["reduce default outside its enum"] = mutateContract(t, func(m map[string]any) { sub(m, "reduce")["default"] = "first" })
+	bad["reduce the compiler does not emit"] = mutateContract(t, func(m map[string]any) {
+		sub(m, "reduce")["enum"] = []any{"last", "avg", "quantile"}
+	})
 	for _, k := range []string{"reserved_labels", "template_metachars", "fields", "forecast",
-		"quantile", "group_by", "horizon", "base_required", "patterns", "recipes", "lifecycle", "op", "edit_number"} {
+		"quantile", "group_by", "horizon", "base_required", "patterns", "recipes", "lifecycle", "op", "edit_number", "reduce"} {
 		bad["drop "+k] = mutateContract(t, func(m map[string]any) { delete(m, k) })
 		bad["null "+k] = mutateContract(t, func(m map[string]any) { m[k] = nil })
 	}

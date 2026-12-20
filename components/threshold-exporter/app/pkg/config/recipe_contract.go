@@ -128,7 +128,11 @@ type recipeContract struct {
 		Slug      map[string]string `json:"slug"`
 		EqRecipes []string          `json:"eq_recipes"`
 	} `json:"op"`
-	For      recipeContractEnum   `json:"for"`
+	For recipeContractEnum `json:"for"`
+	// Reduce is how the threshold recipe reads each instance's series:
+	// the default is the instant value, every other value names the
+	// <value>_over_time function run over the window (reduceOverTime).
+	Reduce   recipeContractEnum   `json:"reduce"`
 	Mode     recipeContractEnum   `json:"mode"`
 	Horizon  recipeContractValues `json:"horizon"`
 	GroupBy  recipeContractValues `json:"group_by"`
@@ -264,9 +268,20 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 	for _, e := range []struct {
 		what string
 		enum recipeContractEnum
-	}{{"for", c.For}, {"mode", c.Mode}, {"slo_period", c.SloBurnRate.SloPeriod}} {
+	}{{"for", c.For}, {"reduce", c.Reduce}, {"mode", c.Mode}, {"slo_period", c.SloBurnRate.SloPeriod}} {
 		if !contains(e.enum.Enum, e.enum.Default) {
 			return c, fmt.Errorf("%s default %q is not in %v", e.what, e.enum.Default, e.enum.Enum)
+		}
+	}
+	// The default reduce is the instant read; every other value must be a
+	// range function the compiler emits (and the CI policy and VictoriaMetrics
+	// accept).
+	if c.Reduce.Default != reduceInstant {
+		return c, fmt.Errorf("reduce default %q must be %q (the instant read existing rules compile to)", c.Reduce.Default, reduceInstant)
+	}
+	for _, r := range c.Reduce.Enum {
+		if r != reduceInstant && !reduceOverTime[r] {
+			return c, fmt.Errorf("reduce %q is not one the compiler emits (%s or one of %s)", r, reduceInstant, reduceOverTimeNames)
 		}
 	}
 	if !contains(c.Op.Enum, c.Op.Default) {
