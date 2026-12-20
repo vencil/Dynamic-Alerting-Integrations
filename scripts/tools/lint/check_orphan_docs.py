@@ -65,10 +65,14 @@ ENTRY_POINTS = frozenset({
 OUT_OF_SCOPE_FILES = frozenset({
     "docs/tags.md",             # MkDocs Material tags 外掛產生標籤索引頁
 })
+# Docs written for agents alone (#5041): neither judged as orphans nor read as
+# link sources, so a product page that only they link to is still an orphan.
+AGENT_DOCS_PREFIX = "docs/internal/agents/"
+
 OUT_OF_SCOPE_PREFIXES = (
     "docs/includes/",           # pymdownx.snippets 以 --8<-- 嵌入他頁，不單獨被連
     "docs/internal/archive/",   # 已歸檔：刻意不再從現行文件連過去
-    "docs/internal/agents/",    # 只寫給 agent 的文件：由 AI 檔連過去，本 lint 不讀 AI 檔（#5041）
+    AGENT_DOCS_PREFIX,          # 只寫給 agent 的文件：由 AI 檔連過去，本 lint 不讀 AI 檔（#5041）
     # vendored 上游原始碼：README 是上游的，不是本 repo 的文件
     "components/threshold-exporter/app/third_party/yaml.v3/",
 )
@@ -198,6 +202,8 @@ class OrphanDocChecker:
         # Build reference graph: which files are referenced by others
         referenced: Set[str] = set()
         for md_rel in all_md:
+            if md_rel.startswith(AGENT_DOCS_PREFIX):
+                continue  # agent-only docs are not a product link source
             filepath = self.repo_root / md_rel
             links = self._extract_links_from_file(filepath)
             # The page's own identity: a symlink copy's links resolve to its

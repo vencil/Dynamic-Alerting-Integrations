@@ -39,6 +39,8 @@ _spec.loader.exec_module(mod)
     "tools/portal/CLAUDE.md lists the lints",
     "[rules](internal/agents/agent-rulebook.md)",
     "see docs/internal/agents/review-bots.md",
+    "see docs/internal/agents",
+    "[rules](../internal/agents/agent-rulebook.md)",
 ])
 def test_agent_file_references_are_caught(line):
     assert mod.violations_in("docs/x.md", line + "\n")
@@ -50,6 +52,9 @@ def test_agent_file_references_are_caught(line):
     "Claude Code is a product name, not a file",
     "the agents/ directory of some other tool",
     "external/agents/ is another tool's folder",
+    "internal/agents-rules is a different path",
+    "myinternal/agents/ is not the folder",
+    "the Go package components/tenant-api/internal/agents/",
 ])
 def test_look_alikes_are_not_caught(line):
     assert mod.violations_in("docs/x.md", line + "\n") == []

@@ -57,7 +57,10 @@ _AI_REF_RE = re.compile(
     r"(?<![\w.-])(?P<file>AGENTS|CLAUDE|GEMINI)\.md\b"
     r"|(?<![\w.-])\.(?P<dir>agents|claude|cursor)/"
     r"|(?<![\w-])\.github/instructions/"
-    r"|(?<![\w-])internal/agents/")
+    # docs/internal/agents/ as a path from the repo root (`docs/internal/agents`)
+    # or from a doc (`internal/agents`, `../internal/agents`); not some other
+    # tree's `internal/agents` package (`components/x/internal/agents/`).
+    r"|(?:(?<![\w./-])|(?<=docs/)|(?<=\.\./))internal/agents(?![\w.-])")
 
 _FRONT_MATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 

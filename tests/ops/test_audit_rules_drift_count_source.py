@@ -4,8 +4,8 @@
 （產品工具不得以 AI 檔為資料來源）。稽核器沒跟著改，於是每季報表都印
 「找不到宣告字串」——讀起來像是句子不見了，其實是讀錯檔。
 
-這裡對真 repo 跑：句子在、數字與 .pre-commit-config.yaml 一致時應印 ✅。
-數字漂移由 ``make version-check`` 擋，所以這條斷言不會因正常增減 hook 而紅。
+這裡對真 repo 跑，只斷言找得到句子（不是 ⚠️）。數字漂移由 ``make version-check``
+擋，本地增減 hook 還沒 ``make sync-counts`` 時這條不該跟著紅。
 """
 from __future__ import annotations
 
@@ -23,6 +23,6 @@ import audit_rules_drift as ard  # noqa: E402
 def test_count_reconciliation_finds_the_sentence_in_dev_rules():
     findings = ard.check_count_reconciliation(ard.load_hooks())
     assert len(findings) == 1, findings
-    assert findings[0].startswith("✅"), findings[0]
+    assert not findings[0].startswith("⚠️"), findings[0]
     assert "dev-rules.md" in findings[0]
 

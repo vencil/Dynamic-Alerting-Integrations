@@ -59,8 +59,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEV_RULES = REPO_ROOT / "docs" / "internal" / "dev-rules.md"
 PRECOMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 SKILLS_DIR = REPO_ROOT / ".agents" / "skills"
-# The hook-count sentence lives in dev-rules.md (DEV_RULES above): #5041 moved
-# it out of AGENTS.md, because product tooling must not read agent files.
+# The hook-count sentence lives in dev-rules.md (DEV_RULES above); #5041 moved
+# it out of AGENTS.md.
 MEMORY_INDEX_NAME = "MEMORY.md"
 DEFAULT_REPORT_DIR = REPO_ROOT / "docs" / "internal" / "audit-reports"
 
