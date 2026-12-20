@@ -98,6 +98,15 @@ jobs:
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$head_ref"
 
+      # A checkout that failed left no helper to run: fetch that one file.
+      - name: Fetch the issue helper (checkout failed)
+        if: failure() && hashFiles('scripts/ops/file_failure_issue.py') == ''
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: scripts/ops/file_failure_issue.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Open issue on failure
         if: failure()
         env:

@@ -37,6 +37,10 @@ LABELS = ("bug", "ci", "P2")
 EXIT_ERROR = 2
 
 
+_PER_PAGE = 100
+_MAX_PAGES = 20
+
+
 class ApiError(Exception):
     """GitHub could not be asked, or refused."""
 
@@ -104,12 +108,21 @@ def file_issue(api: Api, *, title_prefix: str, body: str, run_url: str,
                today: str | None = None) -> str:
     """Comment on the open tracking issue or open one. Returns what was done."""
     today = today or _today()
-    open_issues = api.get("issues", state="open", labels=",".join(LABELS), per_page=100)
-    if not isinstance(open_issues, list):
-        raise ApiError("GET issues: the answer is not a list")
-    existing = next((i for i in open_issues
-                     if "pull_request" not in i and str(i.get("title", "")).startswith(title_prefix)),
-                    None)
+    existing = None
+    # Every page: a per-commit prefix can sit behind 100 newer open issues of
+    # the same labels, and a missed match opens a duplicate.
+    for page in range(1, _MAX_PAGES + 1):
+        open_issues = api.get("issues", state="open", labels=",".join(LABELS),
+                              per_page=_PER_PAGE, page=page)
+        if not isinstance(open_issues, list):
+            raise ApiError("GET issues: the answer is not a list")
+        existing = next((i for i in open_issues
+                         if "pull_request" not in i
+                         and str(i.get("title", "")).startswith(title_prefix)), None)
+        if existing or len(open_issues) < _PER_PAGE:
+            break
+    else:
+        raise ApiError(f"GET issues: more than {_MAX_PAGES * _PER_PAGE} open issues; refusing to guess")
     if existing:
         api.write("POST", f"issues/{existing['number']}/comments",
                   {"body": f"Still failing on {today} — run: {run_url}"})

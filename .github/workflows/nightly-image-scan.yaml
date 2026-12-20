@@ -320,6 +320,7 @@ jobs:
     steps:
       # Authenticated Docker Hub pulls (rate-limit headroom); guarded no-op without creds.
       - name: Docker Hub login (no-op without creds)
+        id: dockerhub-login
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
         # Optional rate-limit headroom: a failed or hung login falls back to
         # anonymous pulls; the scan steps stay fatal.
@@ -355,9 +356,11 @@ jobs:
           NAME: ${{ matrix.name }}
           # The index read on Docker Hub counts against a pull limit; with
           # the login's account it is the account's limit, not the shared
-          # runner IP's. Empty on a fork: read anonymously.
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          # runner IP's. Empty on a fork, or when the login above failed
+          # (its continue-on-error): read anonymously rather than present a
+          # credential the registry just refused.
+          DOCKERHUB_USERNAME: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_USERNAME || '' }}
+          DOCKERHUB_TOKEN: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_TOKEN || '' }}
         run: python3 -X utf8 scripts/tools/dx/scan_image_platforms.py --ref "$REF" --name "$NAME" --bucket thirdparty --out "trivy-$NAME"
 
       - name: Summarize findings
@@ -477,6 +480,7 @@ jobs:
       # Authenticated Docker Hub pulls (rate-limit headroom); guarded no-op without
       # creds. Two of the refs are Docker Hub (alpine/kubectl, alpine/helm).
       - name: Docker Hub login (no-op without creds)
+        id: dockerhub-login
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
         # Optional rate-limit headroom: a failed or hung login falls back to
         # anonymous pulls; the scan steps stay fatal.
@@ -508,9 +512,11 @@ jobs:
           NAME: ${{ matrix.name }}
           # The index read on Docker Hub counts against a pull limit; with
           # the login's account it is the account's limit, not the shared
-          # runner IP's. Empty on a fork: read anonymously.
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          # runner IP's. Empty on a fork, or when the login above failed
+          # (its continue-on-error): read anonymously rather than present a
+          # credential the registry just refused.
+          DOCKERHUB_USERNAME: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_USERNAME || '' }}
+          DOCKERHUB_TOKEN: ${{ steps.dockerhub-login.outcome == 'success' && secrets.DOCKERHUB_TOKEN || '' }}
         run: python3 -X utf8 scripts/tools/dx/scan_image_platforms.py --ref "$REF" --name "$NAME" --bucket delivered --out "trivy-$NAME"
 
       - name: Summarize findings

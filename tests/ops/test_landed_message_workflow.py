@@ -46,7 +46,13 @@ def test_a_failure_files_its_own_issue_per_commit() -> None:
     assert "scripts/ops/file_failure_issue.py" in last["run"]
     assert "${GITHUB_SHA:0:12}" in last["run"], "the issue is keyed by commit"
     assert job["permissions"].get("issues") == "write"
-    assert sum("if" in s for s in job["steps"]) == 1, "only the issue step is conditional"
+    conditional = [s for s in job["steps"] if "if" in s]
+    assert conditional == job["steps"][-2:], "only the two failure steps are conditional"
+    fetch = job["steps"][-2]
+    # A checkout that failed leaves no helper: the step before fetches it alone.
+    assert fetch["if"] == "failure() && hashFiles('scripts/ops/file_failure_issue.py') == ''"
+    assert fetch["uses"].startswith("actions/checkout@")
+    assert fetch["with"]["sparse-checkout"] == "scripts/ops/file_failure_issue.py"
     detector = load_workflow(ROOT / ".github/workflows/main-red-detector.yml")
     name = load_workflow(WORKFLOW)["name"]
     assert name not in detector["on"]["workflow_run"]["workflows"]
