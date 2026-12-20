@@ -4,7 +4,7 @@ package main
 // decides what has expired and nothing else. Every tree here is run at a
 // minute inside its window (01:15) and one outside it (12:00) of the same
 // day: the documents must be byte-for-byte the same but for `at`, and
-// exit 0. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// exit 0. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"bytes"

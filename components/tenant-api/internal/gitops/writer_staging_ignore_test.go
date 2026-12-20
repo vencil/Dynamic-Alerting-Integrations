@@ -4,7 +4,7 @@ package gitops
 // every write path, as `git add` in the serving worktree refuses it: the
 // staging worktree of a PR write and of a batch checks out only conf.d,
 // and gets the .gitignore files above it as well (checkoutAncestorIgnores).
-// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"context"

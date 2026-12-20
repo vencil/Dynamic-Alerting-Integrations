@@ -4,7 +4,7 @@ package main
 // call is judged in one tree, with every other file of the batch in place;
 // one refusal and nothing is written, every refused file named; a write
 // that fails part-way removes the files emit created, and names the files
-// edit already renamed. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// edit already renamed. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"bytes"

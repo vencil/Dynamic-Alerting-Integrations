@@ -14,7 +14,7 @@ package main
 // the incremental tenant-only reload included). The tests below hand the
 // audit "a tenant with a refused key".
 //
-// Injection discipline (CLAUDE.md §測試注入 Seam): metrics via SetMetrics
+// Injection discipline (docs/internal/test-map.md §測試注入 Seam): metrics via SetMetrics
 // + freshMetrics, logger via SetLogger. No global swaps.
 
 import (

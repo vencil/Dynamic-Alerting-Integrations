@@ -4,7 +4,7 @@ package main
 // through the three documents that carry them — served-values' keys[],
 // effective's dead_entries, key-verdict's rows and findings — on one tree:
 // a tenant file whose second window is inside its first, and a profile whose
-// windows cover the whole day. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// windows cover the whole day. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"reflect"
