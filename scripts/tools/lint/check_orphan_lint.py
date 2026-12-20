@@ -71,9 +71,15 @@ The same question, asked of every script, not only ``check_*.py``: a file under
 ``scripts/`` that is meant to be RUN (git mode 100755, or a ``.sh`` / ``.py`` /
 ``.bash`` starting with a shebang) must have a runner — ``Makefile``,
 ``.pre-commit-config.yaml``, ``.github/`` (workflows and actions), GitLab CI,
-``.claude/settings.json`` hooks, ``.devcontainer/``, a component's code or
-image (the da-tools entrypoint dispatches ``scripts/tools/**``), another file
-under ``scripts/``, or a test under ``tests/`` that runs or imports it. Its
+``.claude/settings.json`` hooks and the scripts under ``.claude/hooks/`` they
+run (``session-start.sh`` installs ``scripts/hooks/commit-msg``),
+``.devcontainer/``, a component's code or image (the da-tools entrypoint
+dispatches ``scripts/tools/**``), another file under ``scripts/``, or a test
+under ``tests/``. A test counts by design: a script with a unit test that
+imports or runs it is kept alive by that test. The cost is that any ``.py`` /
+``.sh`` under ``tests/`` that merely names the path counts too; this lint's own
+test is the one excluded (``_NOT_RUNNERS``), because its fixtures name real
+scripts. Its
 basename, its repo path, or (for Python) an ``import`` of its module counts,
 but only in the text that would execute: comment lines and trailing comments
 are dropped, and a Python file's docstrings and ``#`` comments are blanked
@@ -413,7 +419,10 @@ _RUNNER_FILES = frozenset({
     "Makefile", ".pre-commit-config.yaml", ".claude/settings.json", ".gitlab-ci.yml",
 })
 _RUNNER_PREFIXES = (".github/", ".gitlab/", ".devcontainer/", "make/", "components/",
-                    "scripts/", "tests/")
+                    "scripts/", "tests/", ".claude/hooks/")
+# Files under a runner prefix that are not runners: this lint's own test names
+# real script paths in its fixtures, which would keep those scripts "alive".
+_NOT_RUNNERS = frozenset({"tests/lint/test_check_orphan_lint.py"})
 _RUNNER_SUFFIXES = (".py", ".sh", ".bash", ".bat", ".ps1", ".yml", ".yaml", ".json",
                     ".mk", ".go", ".toml")
 # tests/ runs a script from test code, not from fixtures or ledgers that only
@@ -442,6 +451,8 @@ def is_runner_file(rel: str) -> bool:
     """True for a tracked file whose text can run a script (see module docstring)."""
     if rel in _RUNNER_FILES:
         return True
+    if rel in _NOT_RUNNERS:
+        return False
     if not rel.startswith(_RUNNER_PREFIXES) or _SKIP_DIRS.intersection(rel.split("/")):
         return False
     name = rel.rsplit("/", 1)[-1]

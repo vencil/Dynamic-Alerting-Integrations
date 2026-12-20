@@ -136,6 +136,11 @@ reason = "非獨立 build step — 由 generate_platform_data.py import 呼叫�
 
 [[exemption]]
 lint = "orphan-lint"
+path = "scripts/ops/dx-run.bat"
+reason = "a Windows host runs it by hand to reach the Dev Container (docs/internal/windows-mcp-playbook.md); no repo job runs on a Windows host, and its ASCII/CRLF shape is still checked by bat-ascii-purity-check and tests/dx/test_bat_label_integrity.py"
+
+[[exemption]]
+lint = "orphan-lint"
 path = "scripts/ops/verify_operator_rbac.sh"
 reason = "run by hand against a customer cluster with its operator ServiceAccount (docs/cross-tenant-configmap-hardening.md §2.3); no repo job has that cluster to run it on"
 

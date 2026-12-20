@@ -486,6 +486,8 @@ class TestOrphanScripts:
         ("scripts/other.sh", "source \"$(dirname \"$0\")/ops/s.sh\"\n"),
         ("tests/test_s.py", "subprocess.run(['bash', str(ROOT / 'scripts' / 'ops' / 's.sh')])\n"),
         ("components/x/Dockerfile", "COPY scripts/ops/s.sh /app/\n"),
+        # session-start.sh installs scripts/hooks/commit-msg this way (#5021)
+        (".claude/hooks/session-start.sh", "cp scripts/ops/s.sh .git/hooks/s\n"),
     ])
     def test_each_runner_kind_rescues(self, tmp_path, runner, text):
         assert _orphans(tmp_path, {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}) == []
@@ -509,6 +511,8 @@ class TestOrphanScripts:
         ("tests/fixtures.yaml", "cmd: bash scripts/ops/s.sh\n"),
         ("docs/guide.md", "Run `scripts/ops/s.sh`.\n"),
         ("Makefile", "x:\n\tbash scripts/ops/old_s.sh scripts/ops/s.shx\n"),
+        # this lint's own test: its fixtures name real scripts, it runs none
+        ("tests/lint/test_check_orphan_lint.py", 'FIXTURE = "scripts/ops/s.sh"\n'),
     ])
     def test_prose_comments_and_lookalikes_do_not_rescue(self, tmp_path, runner, text):
         files = {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}
