@@ -21,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: Where a reader of the PR description would have to appear.
 SCANNED = ("scripts/", ".github/workflows/", ".pre-commit-config.yaml", "Makefile",
-           "components/da-tools/app/")
+           "make/", "components/da-tools/app/")
 
 #: The shapes that carry or parse it.
 TOKENS = ("PR_BODY", "pull_request.body", "toJSON(github.event.pull_request",
