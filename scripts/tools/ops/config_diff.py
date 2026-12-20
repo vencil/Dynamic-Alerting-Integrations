@@ -949,8 +949,13 @@ def estimate_affected_alerts(metric_key):
     ``—`` means no rule-pack alert reads the key (the change reaches no
     alert); ``unknown`` means the rule packs could not be read — none found,
     a pack Prometheus' rule loader refuses, or no da-read — and stderr says
-    which.
+    which. A reserved key (``_silent_mode``, ``_routing``, …) is no
+    threshold: rules read it some other way (TenantSilentCritical reads
+    ``_silent_mode``), so it is not looked up and the cell says so rather
+    than ``—``.
     """
+    if str(metric_key).startswith("_"):
+        return "not looked up (reserved key)"
     alerts = alerts_for_key(metric_key)
     if alerts is None:
         return "unknown"

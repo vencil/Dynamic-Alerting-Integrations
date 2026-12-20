@@ -106,3 +106,25 @@ def test_a_configmap_whose_data_is_no_mapping_is_named(tmp_path, capsys):
     assert lint.main(["--monitor-dir", str(d)]) == lint.EXIT_CALLER_ERROR
     assert ("(object 1): ConfigMap prometheus-rules-demo: its data is list, not a mapping"
             in capsys.readouterr().err)
+
+
+def test_a_required_pack_mounted_optional_is_a_violation():
+    # pack-catalog `required: true` → its ConfigMap source must not be
+    # `optional: true`: a missing optional source projects nothing and
+    # Prometheus starts without the pack's rules, with no error anywhere.
+    required = lint.required_pack_configmaps(
+        {"packs": {"liveness": {"required": True}, "mariadb": {"required": False}}})
+    assert required == {"prometheus-rules-liveness"}
+    found = lint.check_required_not_optional(
+        required, {"prometheus-rules-liveness", "prometheus-rules-mariadb"})
+    assert len(found) == 1 and "prometheus-rules-liveness" in found[0]
+    assert lint.check_required_not_optional(required, {"prometheus-rules-mariadb"}) == []
+
+
+def test_optional_mounts_reads_the_optional_flag(tmp_path):
+    deployment = tmp_path / "deployment.yaml"
+    deployment.write_text(_DEPLOYMENT.replace(
+        "              name: prometheus-rules-demo\n",
+        "              name: prometheus-rules-demo\n              optional: true\n"),
+        encoding="utf-8")
+    assert lint.optional_mounts(deployment) == {"prometheus-rules-demo"}

@@ -17,7 +17,8 @@ Live audit at S#86 codify time: 0 violations across all 7 categories
 What it flags
 -------------
 Any reference of the form `var(--da-<category>-<name>)` in JSX
-(`.jsx`), JS (`.js`), or CSS (`.css`) files under `docs/` whose
+(`.jsx`), JS (`.js`), CSS (`.css`) or HTML files under `docs/` and
+`tools/portal/src/` whose
 `<category>-<name>` does not appear as a `--da-<category>-<name>:`
 definition in `docs/assets/design-tokens.css` (light or dark `:root`
 block).
@@ -247,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "paths",
         nargs="*",
-        help="Files or directories to scan. Defaults to docs/ and tools/portal/src/ recursively (jsx/js/css).",
+        help="Files or directories to scan. Defaults to docs/ and tools/portal/src/ recursively (jsx/js/css/html).",
     )
     parser.add_argument(
         "--ci",

@@ -2,7 +2,7 @@
 //
 // Design:
 //   - _rbac.yaml is loaded on startup and hot-reloaded on change (SHA-256 detection).
-//   - The parsed config is stored in an atomic.Value for lock-free reads.
+//   - The parsed config is held by configwatcher (an atomic.Pointer) for lock-free reads.
 //   - Group → Tenant mapping supports wildcards ("*") and prefix patterns ("db-a-*").
 //   - Permissions: "read" | "write" | "admin".
 //
@@ -82,8 +82,7 @@ type GroupRule struct {
 	Domains      []string     `yaml:"domains,omitempty" json:"domains,omitempty"`           // ["finance", "ecommerce"] — empty = all
 
 	// OrgScope opts this rule into the org-scope axis (ADR-027 §7).
-	// Empty (the default) = the rule places no org restriction and behaves
-	// byte-identically to pre-P4. When set, its value is the claim KEY (e.g.
+	// Empty (the default) = the rule places no org restriction. When set, its value is the claim KEY (e.g.
 	// "org-code") whose caller value must be one of the target tenant's orgs
 	// (from _tenant_orgs.yaml, keyed by tenant ID) for the rule to grant that
 	// tenant. The key MUST be declared in the oauth2-proxy config
@@ -124,7 +123,7 @@ type RBACConfig struct {
 }
 
 // Manager holds the hot-reloadable RBAC config. The hot-reload
-// machinery (atomic.Value + SHA-256 dedup + WatchLoop) lives in the
+// machinery (atomic.Pointer + SHA-256 dedup + WatchLoop) lives in the
 // embedded configwatcher.Watcher; this type only adds the
 // permission-check methods.
 //
@@ -148,8 +147,7 @@ type Manager struct {
 	// value wired from tenantorg.OrgsForTenant in main.go — the same DI shape as
 	// SetScopeAuditor. nil (the default, e.g. a bare NewManager
 	// in tests) means the middleware read gate resolves no orgs → the tenant is
-	// treated as unlabeled, which with no org-scoped rule is byte-identical to the
-	// pre-P4c org-blind read path. Only the middleware read path uses it; the
+	// treated as unlabeled, so with no org-scoped rule the read is org-blind. Only the middleware read path uses it; the
 	// write plane resolves orgs handler-side via handler.OrgAllowed.
 	orgResolver func(tenantID string) []string
 }

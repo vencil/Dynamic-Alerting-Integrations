@@ -128,7 +128,7 @@ lang: zh
 :   已退役的客戶導入 Go library（2026-11-22，[#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)）：曾把相似的告警規則聚類，提出 `_defaults.yaml` 與租戶 override 的候選（[ADR-018](adr/018-profile-as-directory-default.md)）。從未接到任何 CLI。導入客戶規則請用逐租戶的 [`migrate`](cli-reference.md#migrate)。
 
 **Projected Volume**
-:   Kubernetes Volume 類型，可將多個 ConfigMap 掛載至同一目錄。本平台用於將所有 Rule Pack ConfigMap 掛載至 Prometheus 的 rules 目錄，每個設定 `optional: true`。
+:   Kubernetes Volume 類型，可將多個 ConfigMap 掛載至同一目錄。本平台用於將所有 Rule Pack ConfigMap 掛載至 Prometheus 的 rules 目錄，除了必載的 liveness、operational、platform 之外，每個設定 `optional: true`。
 
 **Prometheus Operator**
 :   CNCF 的 Kubernetes operator，以 CRD 管理 Prometheus / Alertmanager。本平台可與既有 Operator 環境整合（見 Operator CRD）。

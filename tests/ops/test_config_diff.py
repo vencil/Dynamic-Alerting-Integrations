@@ -188,6 +188,11 @@ class TestEstimateAffectedAlerts:
     def test_a_key_no_alert_reads(self):
         assert cd.estimate_affected_alerts("cpu") == "—"
 
+    def test_a_reserved_key_is_not_looked_up(self, monkeypatch):
+        # TenantSilentCritical reads _silent_mode, so "—" (no alert) is false.
+        monkeypatch.setattr(cd, "alerts_for_key", lambda key: [])
+        assert cd.estimate_affected_alerts("_silent_mode") == "not looked up (reserved key)"
+
     def test_unknown_when_the_rule_packs_are_missing(self, monkeypatch):
         monkeypatch.setattr(cd, "alerts_for_key", lambda key: None)
         assert cd.estimate_affected_alerts("mysql_connection_usage_percent") == "unknown"
