@@ -8,15 +8,28 @@ asks make's own rule database (`make --print-data-base`, so an included `.mk`
 or an `$(eval)`-generated rule is read too) for every recipe and checks each
 path it runs.
 
-"Runs" means a path in COMMAND position, nothing looser: the first word of a
-simple command (`./scripts/run_load.sh`), or the first operand of an
-interpreter word — python / python3 (after its `-X utf8`-style flags), bash,
-sh, node, `go run`, `source` / `.`. A path that is only an argument (an output
-file, a `--config-dir`, an `echo`ed example) is not run and not checked:
-reading every path-shaped word flagged generated outputs and usage examples.
-A word holding make or shell expansion (`$`), a glob or a pattern (`*`, `%`)
-is not a literal path and is skipped — an assembled name cannot be checked
-without running the recipe.
+Which words are checked: every literal path on a command line that is run or
+handed to something that runs it, not only the first one. A wrapper puts the
+real program in the second position (`bash scripts/ops/with_da_binaries.sh
+python3 ./scripts/tools/dx/describe_tenant.py`), so stopping at the first path
+would leave the wrapped one unchecked. Concretely, per simple command:
+
+- the command word itself when it is a path (`./scripts/run_load.sh`);
+- for an interpreter (python / python3, bash, sh, node, `go run`, `source` /
+  `.`) its first operand, after its flags;
+- and anywhere on the line, every path whose name says it is a program
+  (`.py`, `.sh`, `.bash`, `.mjs`, `.js`, `.go`, `.bat`, `.ps1`) — the
+  wrapped program, a script handed as an argument.
+
+Shell command substitution (`$$(sh scripts/ops/x.sh)`, quoted or not), the
+string of a `bash -c` / `sh -c`, and the command a wrapper script is handed
+are read as commands too. Skipped: the arguments of
+`echo` / `printf` (a usage example, not a run), the word after a `>` / `>>`
+redirect (an output), and any word holding make or shell expansion (`$`), a
+glob or a pattern (`*`, `%`) — an assembled name cannot be checked without
+running the recipe. A data path (`--config-dir conf.d/x`, `cp conf/a.yaml
+out/`) is not checked: reading every path-shaped word flagged generated
+outputs.
 
 ⚠️ The recipe reader is tests/ops/test_makefile_hook_targets.py's `recipes()`;
 #5021 PR-6 moves the make-database readers to one shared helper, and this
@@ -53,6 +66,11 @@ _FLAG_WITH_VALUE = {"-X", "-W"}
 _NO_FILE_FLAGS = {"-m", "-c", "-e", "-p"}
 # A prefix that only sets up the environment (`$(DA_GUARD_ENV) python3 …`).
 _ENV_PREFIX = re.compile(r"^\$[A-Z_]+_ENV$|^env$")
+# A path whose name says it is a program; checked wherever it sits on the line.
+_PROGRAM_SUFFIXES = (".py", ".sh", ".bash", ".mjs", ".js", ".go", ".bat", ".ps1")
+_PRINTERS = {"echo", "printf"}
+_REDIRECTS = {">", ">>", "2>", "&>", "<"}
+_SHELLS = {"bash", "sh"}
 
 
 def _logical(lines: list[str]) -> list[str]:
@@ -67,6 +85,26 @@ def _logical(lines: list[str]) -> list[str]:
     if buf:
         out.append(buf)
     return out
+
+
+def _split_substitutions(line: str) -> tuple[str, list[str]]:
+    """Pull each `$$(cmd …)` — shell command substitution as make writes it,
+    quoted or not — out of the line: the line keeps a `$_` in its place, and
+    the bodies come back to be read as command lines of their own."""
+    bodies, out, i = [], [], 0
+    while i < len(line):
+        if line.startswith("$$(", i):
+            depth, j = 1, i + 3
+            while j < len(line) and depth:
+                depth += {"(": 1, ")": -1}.get(line[j], 0)
+                j += 1
+            bodies.append(line[i + 3:j - 1])
+            out.append("$_")
+            i = j
+            continue
+        out.append(line[i])
+        i += 1
+    return "".join(out), bodies
 
 
 def _mask_make_expansions(line: str) -> str:
@@ -117,8 +155,53 @@ def _is_literal_path(word: str) -> bool:
     return "/" in word and not any(c in word for c in "$*%?[{,") and not word.startswith("-")
 
 
-def invoked_paths(recipe: list[str]) -> list[str]:
-    """Repo-relative paths a recipe runs, in order. PURE.
+def _starts_command(word: str) -> bool:
+    return (_is_literal_path(word) or bool(_PYTHON.match(word)) or word in _INTERPRETERS
+            or word == "go")
+
+
+def _paths_of(words: list[str], cwd: str) -> list[str]:
+    """Run paths of one simple command (keywords and env prefix already off)."""
+    head, rest = words[0], words[1:]
+    out: list[str] = []
+    if _is_literal_path(head):
+        out.append(cwd + head)
+    elif head == "go" and rest[:1] == ["run"] or _PYTHON.match(head) or head in _INTERPRETERS:
+        operands = rest[1:] if head == "go" else list(rest)
+        while operands and operands[0].startswith("-"):
+            flag = operands.pop(0)
+            if head in _SHELLS and flag == "-c" and operands:
+                out += invoked_paths([operands[0]], cwd)
+                operands = []
+            elif flag in _NO_FILE_FLAGS:
+                operands = []
+            elif flag in _FLAG_WITH_VALUE and operands:
+                operands.pop(0)
+        if operands and _is_literal_path(operands[0]):
+            out.append(cwd + operands[0])
+            # A wrapper runs the command that follows it
+            # (`bash scripts/ops/dx-run.sh bash -c '…'`).
+            if len(operands) > 1 and _starts_command(operands[1]):
+                out += _paths_of(operands[1:], cwd)
+    if head in _PRINTERS:
+        return out
+    skip_next = False
+    for word in rest:
+        if skip_next:
+            skip_next = False
+            continue
+        if word in _REDIRECTS:
+            skip_next = True
+            continue
+        if not any(c.isspace() for c in word) and _is_literal_path(word) \
+                and word.endswith(_PROGRAM_SUFFIXES) \
+                and cwd + word not in out:
+            out.append(cwd + word)
+    return out
+
+
+def invoked_paths(recipe: list[str], cwd: str = "") -> list[str]:
+    """Repo-relative paths a recipe runs, in order (see module docstring). PURE.
 
     A literal `cd <dir>` earlier on the same logical line makes later run
     paths relative to that directory (`cd components/x && go run ./cmd/y`)."""
@@ -127,33 +210,23 @@ def invoked_paths(recipe: list[str]) -> list[str]:
         line = line.lstrip("@-+ \t")
         if line.startswith("#"):
             continue
-        cwd = ""
+        line, bodies = _split_substitutions(line)
+        for body in bodies:
+            out += [p for p in invoked_paths([body], cwd) if p not in out]
+        here = cwd
         for words in _commands(_mask_make_expansions(line)):
             while words and (_ASSIGNMENT.match(words[0]) or _ENV_PREFIX.match(words[0])
                              or words[0] in _KEYWORDS):
                 words = words[1:]
             if not words:
                 continue
-            head, rest = words[0], words[1:]
-            if head == "cd":
-                target = rest[0] if rest else ""
-                cwd = (target.rstrip("/") + "/") if _is_literal_path(target + "/") else ""
+            if words[0] == "cd":
+                target = words[1] if len(words) > 1 else ""
+                here = (target.rstrip("/") + "/") if _is_literal_path(target + "/") else ""
                 continue
-            if _is_literal_path(head):
-                out.append(cwd + head)
-                continue
-            if head == "go" and rest[:1] == ["run"]:
-                rest = rest[1:]
-            elif not (_PYTHON.match(head) or head in _INTERPRETERS):
-                continue
-            while rest and rest[0].startswith("-"):
-                flag = rest.pop(0)
-                if flag in _NO_FILE_FLAGS:
-                    rest = []
-                elif flag in _FLAG_WITH_VALUE and rest:
-                    rest.pop(0)
-            if rest and _is_literal_path(rest[0]):
-                out.append(cwd + rest[0])
+            for path in _paths_of(words, here):
+                if path not in out:
+                    out.append(path)
     return [p.replace("/./", "/").removeprefix("./") for p in out]
 
 
@@ -195,7 +268,19 @@ def test_every_path_a_recipe_runs_exists() -> None:
     ("cd tools && node scripts/d.mjs", ["tools/scripts/d.mjs"]),
     ("cd components/t && go run ./cmd/gen", ["components/t/cmd/gen"]),
     ("@# a comment naming python3 scripts/old.py", []),
-    ("bash -c 'set -e; python3 scripts/inner.py'", []),
+    ("bash -c 'set -e; python3 scripts/inner.py'", ["scripts/inner.py"]),
+    # wrapped commands: the program in the second position is checked too
+    ("bash scripts/ops/with_da_binaries.sh python3 ./scripts/tools/dx/d.py",
+     ["scripts/ops/with_da_binaries.sh", "scripts/tools/dx/d.py"]),
+    ("@bash scripts/ops/dx-run.sh bash -c 'pip install x; python3 tests/c/run.py'",
+     ["scripts/ops/dx-run.sh", "tests/c/run.py"]),
+    ("bash scripts/ops/dx-run.sh bash scripts/ops/dc_go_test.sh",
+     ["scripts/ops/dx-run.sh", "scripts/ops/dc_go_test.sh"]),
+    ("go build -o .build/x $$(sh scripts/ops/da_tools_go_binaries.sh)",
+     ["scripts/ops/da_tools_go_binaries.sh"]),
+    ('@bins="$$(sh scripts/ops/g.sh)" && for b in $$bins; do touch "x/$$b"; done',
+     ["scripts/ops/g.sh"]),
+    ("python3 scripts/a.py --hook scripts/b.sh > out/c.py", ["scripts/a.py", "scripts/b.sh"]),
     ("kubectl exec -n $(TENANT) deploy/db -- sh", []),
     ("pytest $(if $(findstring x,$(A)),--cov-report=html:.build/h) -q", []),
     ("node -p \"require('./x/y.json')\"", []),
@@ -205,7 +290,8 @@ def test_every_path_a_recipe_runs_exists() -> None:
     ("@echo 'run python3 scripts/never.py'", []),
     ("python3 -m pytest tests/ops -q", []),
     ("python3 scripts/tools/check_$(NAME).py", []),
-    ("cp scripts/a.sh out/", []),
+    ("cp scripts/a.sh out/", ["scripts/a.sh"]),
+    ("cp conf/a.yaml out/", []),
     ("mkdir -p docs/out", []),
 ])
 def test_reader_finds_only_run_paths(line: str, want: list[str]) -> None:
@@ -215,5 +301,8 @@ def test_reader_finds_only_run_paths(line: str, want: list[str]) -> None:
 def test_planted_missing_path_is_red(tmp_path: Path) -> None:
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "here.sh").write_text("", encoding="utf-8")
-    targets = {"ok": ["@bash scripts/here.sh"], "gone": ["@python3 scripts/gone.py --ci"]}
-    assert missing(targets, tmp_path) == ["gone: runs scripts/gone.py, which does not exist"]
+    targets = {"ok": ["@bash scripts/here.sh"], "gone": ["@python3 scripts/gone.py --ci"],
+               "wrapped": ["@bash scripts/here.sh python3 ./scripts/wrapped_gone.py"]}
+    assert missing(targets, tmp_path) == [
+        "gone: runs scripts/gone.py, which does not exist",
+        "wrapped: runs scripts/wrapped_gone.py, which does not exist"]
