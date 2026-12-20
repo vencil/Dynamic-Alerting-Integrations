@@ -9,9 +9,7 @@ Currently enforced (audit playbook-audit-2026-04 §H1, §H2):
      Reason: dev-rules #11. FUSE mount truncates files lacking EOF newline
      and may inject NUL bytes. The repair layer (`fix_file_hygiene.py`)
      and detection layer (`detect_sed_damage.py`) already exist; this is
-     the prevention layer at the harness. The shell-function override
-     `vibe-sed-guard.sh` does not fire from Claude Code's Bash tool
-     (no .bashrc sourcing), so we attach here instead.
+     the prevention layer at the harness.
 
      The command is split into shell words and segments (`&&`, `;`, `|`, …),
      so a `sed -i` that is only text inside a quoted string is not an edit,

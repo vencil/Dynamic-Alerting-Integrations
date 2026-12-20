@@ -65,12 +65,35 @@ runs a check as a step (``mkdocs_strict_check.sh`` runs
 read too, but only what would execute (``lint_shell_calls`` — comment lines
 dropped), so a prose mention in a lint still rescues nothing.
 
-Allowlist
----------
-A ``check_*.py`` that is intentionally standalone (manual-only, invoked by a human
-on demand, wired to no runner) may be listed in ``ALLOWLIST`` with a one-line
-justification. Helper modules are ``_``-prefixed (``_lib*.py`` / ``_lint_helpers.py``)
-and never match the ``check_*.py`` glob, so they need no allowlist entry.
+Every executable under ``scripts/`` (#5021)
+------------------------------------------
+The same question, asked of every script, not only ``check_*.py``: a file under
+``scripts/`` that is meant to be RUN (git mode 100755, or a ``.sh`` / ``.py`` /
+``.bash`` starting with a shebang) must have a runner — ``Makefile``,
+``.pre-commit-config.yaml``, ``.github/`` (workflows and actions), GitLab CI,
+``.claude/settings.json`` hooks, ``.devcontainer/``, a component's code or
+image (the da-tools entrypoint dispatches ``scripts/tools/**``), another file
+under ``scripts/``, or a test under ``tests/`` that runs or imports it. Its
+basename, its repo path, or (for Python) an ``import`` of its module counts,
+but only in the text that would execute: comment lines and trailing comments
+are dropped, and a Python file's docstrings and ``#`` comments are blanked
+(``executable_reference_text``), so a usage line in the script's own
+docstring, or a comment elsewhere, rescues nothing. The file's own text never
+counts for itself. Docs are not runners: a script only a page tells a human to
+run is manual-only and says so in the exemption file (below).
+
+Exemptions
+----------
+A script that is intentionally standalone (manual-only, run by a human on
+demand, wired to no runner) is excused by a whole-file entry in the repo-root
+``lint-exemptions.toml`` — ``lint = "orphan-lint"``, the script's path, no
+``match``, and a ``reason`` (lint-policy.md §5). An entry for a script that is
+no longer orphaned covers nothing and is reported stale (rc 1 with ``--ci``),
+so it cannot outlive the reason it was written for. Prefer wiring a script into
+a runner, or deleting it, over exempting it. Helper modules are
+``_``-prefixed (``_lib*.py`` / ``_lint_helpers.py``) and never match the
+``check_*.py`` glob; without a shebang or the exec bit they are not
+"executables" either.
 
 Known limitation (accepted, like check_lint_toolchain_fit.py): detection is a
 word-boundary filename match against the runner corpus (see ``_is_referenced`` —
@@ -98,9 +121,10 @@ Usage:
     python3 scripts/tools/lint/check_orphan_lint.py --ci   # exit 1 on orphans
 
 Exit codes (see scripts/tools/_lib_exitcodes.py):
-    0 = no orphan lints
-    1 = orphan / dead lint(s) found (--ci mode)
-    2 = caller/environment error (e.g. lint dir missing)
+    0 = no orphan lints or scripts
+    1 = orphan / dead lint(s) or script(s), or a stale exemption (--ci mode)
+    2 = caller/environment error (lint dir missing, lint-exemptions.toml
+        unreadable or invalid, git ls-files failed)
 """
 from __future__ import annotations
 
@@ -115,6 +139,8 @@ sys.path.insert(0, _THIS_DIR)                     # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lint_exemptions import (  # noqa: E402  (#5021)
+    ExemptionFileError, LintExemptions, stale_message)
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -123,14 +149,6 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 # ── Config ──────────────────────────────────────────────────────────
-
-# check_*.py files that are intentionally standalone (manual-only / human-invoked,
-# wired to no runner). Each entry: basename -> one-line justification. Keep empty
-# unless a check genuinely has no runner home; prefer wiring a check into a runner
-# over allowlisting it.
-ALLOWLIST: dict[str, str] = {
-    # "check_example_manual.py": "manual-only forensic tool, run on demand (#NNN)",
-}
 
 # Directories to never descend into when scanning scripts/ for sibling-script
 # referencers. Tree-walking under scripts/ must skip local virtualenvs and vendored
@@ -385,6 +403,189 @@ def find_orphans(
     return orphans
 
 
+# ── Every executable under scripts/ (#5021) ─────────────────────────
+
+SCRIPTS_DIR = "scripts"
+_SHEBANG_SUFFIXES = (".sh", ".py", ".bash")
+# Runner files outside scripts/: these exact paths, plus every file under the
+# prefixes below whose suffix (or name) says it holds code or CI config.
+_RUNNER_FILES = frozenset({
+    "Makefile", ".pre-commit-config.yaml", ".claude/settings.json", ".gitlab-ci.yml",
+})
+_RUNNER_PREFIXES = (".github/", ".gitlab/", ".devcontainer/", "make/", "components/",
+                    "scripts/", "tests/")
+_RUNNER_SUFFIXES = (".py", ".sh", ".bash", ".bat", ".ps1", ".yml", ".yaml", ".json",
+                    ".mk", ".go", ".toml")
+# tests/ runs a script from test code, not from fixtures or ledgers that only
+# NAME it (tests/ops/datools_deadcode_allowlist.txt lists paths).
+_TEST_RUNNER_SUFFIXES = (".py", ".sh")
+# A `#` comment: one that opens the line, or one after whitespace.
+_HASH_COMMENT = re.compile(r"(?m)(?:^|(?<=\s))#.*$")
+_TRIPLE_QUOTED = re.compile(r"(\"\"\"|\'\'\')(?s:.*?)\1")
+_WORD_RUN = re.compile(r"[\w./-]+")
+_RUN_SUFFIXES = (".py", ".sh", ".bash", ".bat", ".ps1")
+_IMPORT_TOKEN = re.compile(
+    r"^\s*(?:from\s+([\w.]+)\s+import\b|import\s+([\w.]+(?:\s+as\s+\w+)?"
+    r"(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*))", re.M)
+
+
+def in_exemption_scope(rel: str) -> bool:
+    """A lint-exemptions.toml path this lint can report: a file under scripts/
+    (a check_*.py lint is one too). Whether it is EXECUTABLE needs its mode
+    and first bytes, which the exemption checker does not have; an entry for a
+    non-executable never matches a finding and is reported stale."""
+    return rel.startswith(SCRIPTS_DIR + "/") and not _SKIP_DIRS.intersection(
+        rel.split("/"))
+
+
+def is_runner_file(rel: str) -> bool:
+    """True for a tracked file whose text can run a script (see module docstring)."""
+    if rel in _RUNNER_FILES:
+        return True
+    if not rel.startswith(_RUNNER_PREFIXES) or _SKIP_DIRS.intersection(rel.split("/")):
+        return False
+    name = rel.rsplit("/", 1)[-1]
+    if rel.startswith("tests/"):
+        return name.endswith(_TEST_RUNNER_SUFFIXES)
+    return name.endswith(_RUNNER_SUFFIXES) or name.startswith("Dockerfile")
+
+
+def executable_scripts(entries: list[tuple[str, str]], root: Path) -> list[str]:
+    """Repo paths under scripts/ meant to be run: mode 100755, or a shebang
+    ``.sh`` / ``.py`` / ``.bash``. ``entries`` is ``git ls-files -s``'s
+    (mode, path) pairs."""
+    out = []
+    for mode, rel in entries:
+        if not in_exemption_scope(rel):
+            continue
+        if mode == "100755":
+            out.append(rel)
+            continue
+        if rel.endswith(_SHEBANG_SUFFIXES):
+            try:
+                with open(root / rel, "rb") as fh:
+                    if fh.read(2) == b"#!":
+                        out.append(rel)
+            except OSError:
+                continue
+    return sorted(out)
+
+
+def _blank_python_noise(text: str) -> str:
+    """Python source with triple-quoted strings and ``#`` comments blanked.
+
+    Docstrings (a usage line naming the script) are triple-quoted; so are
+    embedded fixture files, which are not executions either. An ordinary
+    string literal stays: an argv list is a call. Done by pattern, not by
+    ``ast`` / ``tokenize`` (seconds over tests/): a ``\"\"\"`` inside a
+    one-quoted string, or a string holding " #", can only blank MORE text,
+    which can add an orphan finding but never hide one."""
+    return _HASH_COMMENT.sub("", _TRIPLE_QUOTED.sub("", text))
+
+
+def executable_reference_text(rel: str, text: str) -> str:
+    """A runner file's text reduced to what would execute (comments dropped)."""
+    if rel.endswith(".py"):
+        return _blank_python_noise(text)
+    if rel.endswith(".json"):
+        return text
+    if rel.endswith(".bat"):
+        return "\n".join(ln for ln in text.splitlines()
+                         if not re.match(r"\s*(?:@?rem\b|::)", ln, re.I))
+    if rel.endswith(".go"):
+        return "\n".join(re.sub(r"(^|\s)//.*$", "", ln) for ln in text.splitlines())
+    return _HASH_COMMENT.sub("", text)
+
+
+def _raw_tokens(rel: str, code: str) -> set[str]:
+    """Basenames and ``scripts/…`` paths named in ``code`` (each maximal run of
+    path characters is one token: ``disable_check_foo.py`` and
+    ``check_foo.pyc`` do not name ``check_foo.py``), plus ``py:<module>``
+    imports for a Python file."""
+    tokens: set[str] = set()
+    for run in set(_WORD_RUN.findall(code)):
+        if "." not in run and "/" not in run:
+            continue
+        run = run.rstrip(".")
+        base = run.rsplit("/", 1)[-1]
+        if base.endswith(_RUN_SUFFIXES):
+            tokens.add(base)
+        at = run.find(SCRIPTS_DIR + "/")
+        if at == 0 or (at > 0 and run[at - 1] == "/"):
+            tokens.add(run[at:].rstrip("/"))
+    if rel.endswith(".py"):
+        for frm, imp in _IMPORT_TOKEN.findall(code):
+            names = [frm] if frm else [n.split()[0] for n in imp.split(",")]
+            tokens.update("py:" + n.strip().rsplit(".", 1)[-1] for n in names if n.strip())
+    return tokens
+
+
+def reference_tokens(rel: str, text: str) -> set[str]:
+    """What one runner file names: basenames (``x.py``), repo paths
+    (``scripts/…``) and, from a Python file, imported module names
+    (``py:<module>``, last dotted component) — in the text that executes."""
+    return _raw_tokens(rel, executable_reference_text(rel, text))
+
+
+def script_keys(rel: str) -> list[str]:
+    """The tokens that name script ``rel``: its path, basename, module."""
+    name = rel.rsplit("/", 1)[-1]
+    keys = [rel]
+    if "." in name:
+        keys.append(name)
+    if name.endswith(".py"):
+        keys.append("py:" + name[:-3])
+    return keys
+
+
+def build_reference_index(root: Path, tracked: list[str],
+                          wanted: set[str] | None = None) -> dict[str, set[str]]:
+    """token -> the runner files that name it.
+
+    With ``wanted`` (the scripts' keys), a file whose raw text names none of
+    them is skipped before the costly comment/docstring reduction — reducing
+    can only remove tokens, never add one."""
+    index: dict[str, set[str]] = {}
+    for rel in tracked:
+        if not is_runner_file(rel):
+            continue
+        try:
+            text = (root / rel).read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if wanted is not None and not (_raw_tokens(rel, text) & wanted):
+            continue
+        for tok in reference_tokens(rel, text):
+            index.setdefault(tok, set()).add(rel)
+    return index
+
+
+def find_orphan_scripts(scripts: list[str], index: dict[str, set[str]]) -> list[str]:
+    """Executables no runner file OTHER THAN ITSELF names."""
+    orphans = []
+    for rel in scripts:
+        keys = script_keys(rel)
+        if not any(index.get(k, set()) - {rel} for k in keys):
+            orphans.append(rel)
+    return orphans
+
+
+def git_index(root: Path) -> list[tuple[str, str]]:
+    """(mode, path) of every tracked file. Raises OSError when git fails."""
+    import subprocess  # noqa: PLC0415
+    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=root, capture_output=True,
+                         check=False, timeout=60)
+    if out.returncode != 0:
+        raise OSError(out.stderr.decode("utf-8", "replace").strip() or "git ls-files failed")
+    entries = []
+    for rec in out.stdout.decode("utf-8", "replace").split("\0"):
+        if not rec:
+            continue
+        meta, _, path = rec.partition("\t")
+        entries.append((meta.split()[0], path))
+    return entries
+
+
 # ── Main ────────────────────────────────────────────────────────────
 
 def main() -> int:
@@ -404,35 +605,68 @@ def main() -> int:
         print(f"✗ lint dir not found: {lint_dir}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
+    try:
+        exemptions = LintExemptions("orphan-lint", scope="full", whole_file=True,
+                                    root=project_root)
+        entries = git_index(project_root)
+    except (ExemptionFileError, OSError) as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
+
     check_lints = find_check_lints(lint_dir)
     referencers = gather_referencers(project_root, lint_dir)
     corpus = read_corpus(referencers) + "\n" + lint_shell_calls(lint_dir)
     reachable = registry_reachable(project_root, referencers)
-    entries = registry_entries(project_root)
-    orphans = find_orphans(check_lints, corpus, ALLOWLIST, reachable)
+    registry = registry_entries(project_root)
+    lint_rel = lint_dir.relative_to(project_root).as_posix()
+    orphans = [n for n in find_orphans(check_lints, corpus, reachable=reachable)
+               if exemptions.exempt(f"{lint_rel}/{n}") is None]
 
-    if not orphans:
-        allow_note = f" ({len(ALLOWLIST)} allowlisted)" if ALLOWLIST else ""
-        print(f"✓ All {len(check_lints)} executable lints are wired to a "
-              f"runner{allow_note}.")
+    scripts = executable_scripts(entries, project_root)
+    wanted = {k for rel in scripts for k in script_keys(rel)}
+    index = build_reference_index(project_root, [p for _, p in entries], wanted)
+    orphan_scripts = [r for r in find_orphan_scripts(scripts, index)
+                      if exemptions.exempt(r) is None]
+    stale = exemptions.unmatched(scripts + [f"{lint_rel}/{n}" for n in check_lints])
+
+    if not orphans and not orphan_scripts and not stale:
+        used = len(exemptions.used)
+        note = f" ({used} manual-only, in lint-exemptions.toml)" if used else ""
+        print(f"✓ All {len(check_lints)} executable lints and {len(scripts)} "
+              f"executable scripts are wired to a runner{note}.")
         return EXIT_OK
 
-    print("✗ Orphan / dead lint(s) — wired into no runner:")
-    registered = {v: k for k, v in entries.items()}
-    for name in orphans:
-        if name in registered:
-            print(f"  DEAD  scripts/tools/lint/{name}  (in validate_all TOOLS as "
-                  f"'{registered[name]}', but no automatic caller selects it "
-                  f"with --only — registry membership is not execution, #1492)")
-        else:
-            print(f"  DEAD  scripts/tools/lint/{name}")
-    print()
-    print("Fix: wire each into a runner — a .pre-commit-config.yaml entry:, "
-          "a validate_all.py TOOLS row that an automatic --only list SELECTS, "
-          "a Makefile recipe, a CI workflow run: step, or invoke it from a "
-          "dx/ops sibling script. If it is")
-    print("genuinely manual-only, add it to ALLOWLIST in this file with a "
-          "justification.")
+    if orphans:
+        print("✗ Orphan / dead lint(s) — wired into no runner:")
+        registered = {v: k for k, v in registry.items()}
+        for name in orphans:
+            if name in registered:
+                print(f"  DEAD  scripts/tools/lint/{name}  (in validate_all TOOLS as "
+                      f"'{registered[name]}', but no automatic caller selects it "
+                      f"with --only — registry membership is not execution, #1492)")
+            else:
+                print(f"  DEAD  scripts/tools/lint/{name}")
+        print()
+        print("Fix: wire each into a runner — a .pre-commit-config.yaml entry:, "
+              "a validate_all.py TOOLS row that an automatic --only list SELECTS, "
+              "a Makefile recipe, a CI workflow run: step, or invoke it from a "
+              "dx/ops sibling script.")
+        print()
+    if orphan_scripts:
+        print("✗ Executable script(s) under scripts/ that nothing runs:")
+        for rel in orphan_scripts:
+            print(f"  NO-RUNNER  {rel}")
+        print()
+        print("Fix: delete it if it is dead; else run it from the Makefile, "
+              "pre-commit, a workflow, .claude/settings.json, another script or a "
+              "test.")
+        print()
+    if orphans or orphan_scripts:
+        print("If it is genuinely manual-only, add a whole-file entry to "
+              "lint-exemptions.toml: lint = \"orphan-lint\", its path, and a "
+              "reason (docs/internal/lint-policy.md §5).")
+    if stale:
+        print(stale_message(stale))
 
     return EXIT_VIOLATION if args.ci else EXIT_OK
 

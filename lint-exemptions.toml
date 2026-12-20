@@ -135,6 +135,11 @@ path = "scripts/tools/dx/generate_tenant_metadata.py"
 reason = "非獨立 build step — 由 generate_platform_data.py import 呼叫；metadata 已嵌入 platform-data.json (#1066)；所依賴的 import 路徑由 tests/lint/test_check_makefile_targets.py 的 TestTenantMetadataExemptionRationale 釘住"
 
 [[exemption]]
+lint = "orphan-lint"
+path = "scripts/ops/verify_operator_rbac.sh"
+reason = "run by hand against a customer cluster with its operator ServiceAccount (docs/cross-tenant-configmap-hardening.md §2.3); no repo job has that cluster to run it on"
+
+[[exemption]]
 lint = "threshold-reachability"
 path = "scripts/ops/inject_default_key.py"
 reason = "injects one key into a bench-fixture tree; nothing it writes is shipped, and it refuses the same shapes at the same boundary; pinned by tests/ops/test_inject_default_key.py"

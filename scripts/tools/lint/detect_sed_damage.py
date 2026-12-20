@@ -5,8 +5,8 @@ Pre-commit hook that checks if staged files show signs of sed -i damage:
 1. NUL bytes appeared in a file that didn't have them before
 2. File was truncated (>50% size reduction compared to HEAD)
 
-This is a DETECTION layer — the prevention layer is vibe-sed-guard.sh.
-The REPAIR layer is fix_file_hygiene.py.
+This is a DETECTION layer — the prevention layer is the harness hook
+scripts/session-guards/preflight_bash.py. The REPAIR layer is fix_file_hygiene.py.
 
 Allowing one legitimate shrink (#5021)
 --------------------------------------
