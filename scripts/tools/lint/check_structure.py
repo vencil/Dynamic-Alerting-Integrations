@@ -8,6 +8,31 @@ normalised.  Catches common drift scenarios:
      validate_all)
   2. Test files (test_*.py) should only live under tests/
   3. Test output directories should not be tracked
+  4. scripts/ops/ placement (#5021): see "Where a script lives" below
+
+Where a script lives (#5021):
+
+  scripts/ops/          CI / ops runners: what a workflow, the Makefile or a
+                        git / session hook calls to DO something — build, run
+                        an e2e, mirror an image, download a pinned binary,
+                        ask a registry — plus their shell wrappers and env
+                        files. A check that needs the network or a release
+                        moment may live here (check_image_refs_resolve.py,
+                        check_promtool_matches_image.sh, ...).
+  scripts/tools/lint/   read-only verdicts over the tree (pass / fail), the
+                        kind pre-commit gates a commit with.
+  scripts/tools/dx/     contributor tooling: generators, release helpers,
+                        checks of state outside the tree.
+  scripts/tools/ops/    the operator-facing da-tools CLIs.
+  scripts/tools/        (root) shared libraries, allowlisted below.
+
+  What is enforced mechanically (the rest is review):
+    a. no shared Python library (`_lib_*.py`) under scripts/ops/ — the shared
+       libraries are scripts/tools/ root files (ALLOWED_TOOLS_ROOT);
+    b. a pre-commit hook that runs a `check_*.py` / `check_*.sh` from
+       scripts/ runs it from scripts/tools/lint/ — a verdict that gates a
+       commit is a lint, and lives with the lints, not in scripts/ops/ or
+       scripts/tools/dx/.
 
 (A docs/-root `.jsx` placement rule lived here until #5021: the portal's JSX
 moved to tools/portal/ and docs/ has none, so it guarded nothing.)
@@ -23,6 +48,7 @@ Exit codes:
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -92,6 +118,15 @@ BANNED_TRACKED_DIRS = [
     "tests/_test_output",
     "tests/_test_multidb_output",
 ]
+
+# The pre-commit config whose hooks rule (b) reads, repo-relative.
+PRECOMMIT_CONFIG = ".pre-commit-config.yaml"
+
+# A `check_*` program named by its path under scripts/ in a hook's entry or
+# args. A `files:` regex spells the dot `\.`, so it does not match: only a
+# path a hook runs does.
+_HOOK_CHECK_PATH = re.compile(r"(?<![\w/.-])(?:\./)?(scripts/(?:[\w.-]+/)*check_\w+\.(?:py|sh))\b")
+LINT_DIR = "scripts/tools/lint/"
 
 # ── Helpers ─────────────────────────────────────────────────────────
 
@@ -168,6 +203,45 @@ def check_banned_dirs(project_root: Path, tracked: list[str]) -> list[str]:
     return violations
 
 
+def check_ops_placement(project_root: Path, tracked: list[str]) -> list[str]:
+    """Rule (a): scripts/ops/ holds runners, never a shared Python library."""
+    violations = []
+    for f in tracked:
+        if not f.startswith("scripts/ops/"):
+            continue
+        basename = os.path.basename(f)
+        if basename.startswith("_lib_") and basename.endswith(".py"):
+            violations.append(
+                f"  MISPLACED  {f}  (a shared library → scripts/tools/ root, "
+                f"listed in ALLOWED_TOOLS_ROOT here)"
+            )
+    return violations
+
+
+def check_lint_hooks_run_lints(project_root: Path, tracked: list[str]) -> list[str]:
+    """Rule (b): a pre-commit hook that runs a `check_*` runs it from lint/."""
+    config = project_root / PRECOMMIT_CONFIG
+    try:
+        text = config.read_text(encoding="utf-8")
+    except OSError as exc:
+        # Fail closed: an unread config would read as "no hook breaks it".
+        return [f"  UNREADABLE  {PRECOMMIT_CONFIG}  ({exc.__class__.__name__}: {exc})"]
+    violations = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith("#"):
+            continue
+        for match in _HOOK_CHECK_PATH.finditer(line):
+            path = match.group(1)
+            if path.startswith(LINT_DIR):
+                continue
+            violations.append(
+                f"  NOT-A-LINT-HOME  {PRECOMMIT_CONFIG}:{lineno}  runs {path}  "
+                f"(a check pre-commit gates a commit with is a lint → move it "
+                f"to {LINT_DIR})"
+            )
+    return violations
+
+
 # ── Main ────────────────────────────────────────────────────────────
 
 def main() -> int:
@@ -190,6 +264,8 @@ def main() -> int:
         ("scripts/tools/ root cleanliness", check_tools_root),
         ("Test file placement", check_test_placement),
         ("Banned tracked directories", check_banned_dirs),
+        ("scripts/ops placement", check_ops_placement),
+        ("pre-commit check_* hooks run lints", check_lint_hooks_run_lints),
     ]
 
     for label, check_fn in checks:
