@@ -33,10 +33,31 @@ from pathlib import Path
 from _pysource import parse_py
 from _workflow_steps import REPO_ROOT, WORKFLOW_DIR, load_workflow
 
-# Interpreter options before the script, with an argument where they take one
-# (`-X utf8`, `-W error`; the two branches start on disjoint letters, so no backtracking): `python3 -X utf8 scripts/...` is this repo's usual shape.
-_SCRIPT = re.compile(
-    r"\bpython3?\s+(?:-[XW]\s*\S+\s+|-(?![XW])[A-Za-z]+\s+)*(?:\./)?([\w./-]+\.py)\b")
+_PYTHON = re.compile(r"python3?")
+_OPT_WITH_ARG = {"-X", "-W"}  # `-X utf8`, `-W error`
+
+
+def _scripts(run: str) -> list[str]:
+    """Script paths run as `python[3] [options] <path>.py` in *run*: a word
+    scan, not one regex (a repeated option group next to a path pattern
+    backtracks, CodeQL py/redos). Options before the script are skipped,
+    with their argument for -X / -W (`python3 -X utf8 scripts/...` is this
+    repo's usual shape); -m / -c end the scan (not a file)."""
+    words, out = [w for w in re.split(r"[\s;&|()]+", run) if w], []
+    for i, w in enumerate(words):
+        if not _PYTHON.fullmatch(w.rsplit("/", 1)[-1]):
+            continue
+        j = i + 1
+        while j < len(words) and words[j].startswith("-"):
+            if words[j] in ("-m", "-c"):
+                break
+            j += 2 if words[j] in _OPT_WITH_ARG else 1
+        else:
+            if j < len(words) and words[j].endswith(".py"):
+                out.append(words[j].removeprefix("./"))
+    return out
+
+
 _OPAQUE = re.compile(r"\bpython3?\s+-m\s+pytest\b|(?:^|[\s;&|(])make\s+(?!-)[\w-]+")
 _INSTALL = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+install\b")
 _SEARCH = [REPO_ROOT / "scripts/tools",
@@ -111,7 +132,7 @@ def missing_install(steps: list[dict], root: Path = REPO_ROOT) -> list[str]:
         if _INSTALL.search(run):
             return out
         label = step.get("name") or f"#{index}"
-        for rel in _SCRIPT.findall(run):
+        for rel in _scripts(run):
             path = root / rel
             if path.is_file() and (mods := third_party(path)):
                 out.append(f"{label}: {rel} imports {sorted(mods)}")
