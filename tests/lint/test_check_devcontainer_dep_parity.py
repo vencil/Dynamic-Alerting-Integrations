@@ -145,6 +145,39 @@ class TestDevcontainerParsing:
         with pytest.raises(mod.ParityError, match="cannot parse"):
             mod.devcontainer_packages(p)
 
+    def test_unterminated_block_comment_is_caller_error(self, tmp_path):
+        """Dropping the rest would let a truncated file parse as what came before."""
+        p = tmp_path / "devcontainer.json"
+        p.write_text('{"postCreateCommand": "pip install foo"} /* cut off', encoding="utf-8")
+        with pytest.raises(mod.ParityError, match="unterminated /\\* comment"):
+            mod.devcontainer_packages(p)
+
+    def test_block_comment_keeps_line_breaks_and_strings(self, tmp_path):
+        p = tmp_path / "devcontainer.json"
+        p.write_text('{\n/* a\n b */ "postCreateCommand": "pip install \\"foo\\" '
+                     'https://x/*y*/"\n}', encoding="utf-8")
+        assert mod._strip_jsonc_comments(p.read_text(encoding="utf-8")).count("\n") == 3
+        # the `/*` inside the string value is text, not a comment opener
+        assert mod.devcontainer_packages(p) == {"foo", "https://x/*y*/"}
+
+    def test_undecodable_file_is_caller_error(self, tmp_path):
+        p = tmp_path / "devcontainer.json"
+        p.write_bytes(b'{"postCreateCommand": "pip install \xff"}')
+        with pytest.raises(mod.ParityError, match="cannot read devcontainer.json"):
+            mod.devcontainer_packages(p)
+
+    def test_non_object_json_is_caller_error(self, tmp_path):
+        p = tmp_path / "devcontainer.json"
+        p.write_text("[1, 2]", encoding="utf-8")
+        with pytest.raises(mod.ParityError, match="not a JSON object"):
+            mod.devcontainer_packages(p)
+
+    def test_non_string_postcreatecommand_is_caller_error(self, tmp_path):
+        p = tmp_path / "devcontainer.json"
+        p.write_text('{"postCreateCommand": {"a": "pip install x"}}', encoding="utf-8")
+        with pytest.raises(mod.ParityError, match="expected string or list"):
+            mod.devcontainer_packages(p)
+
 
 class TestCiParsing:
     def test_picks_full_suite_job_not_aggregation_gate(self, tmp_path):
