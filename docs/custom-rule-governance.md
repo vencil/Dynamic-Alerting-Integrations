@@ -415,6 +415,7 @@ flowchart TD
 
 - **(1)↔(2) 已有 HARD gate**：CI 的「Rule-pack configmap drift」HARD gate 於 **PR 期**從 rule-pack 原始檔重建 configmap，逐條規則比對已提交的副本（缺副本、孤兒副本都擋）（`tests/ops/test_operator_generate_rule_copies.py` 守複本產生器）。
 - **(1)/(2)↔(3) 是唯一沒蓋到的 runtime 腿**：reload 失敗、projected-volume lag、手改 configmap、孤兒規則殘留——PR 期 gate 全看不到。由 `da-tools runtime-audit`（**唯讀**，查 `/api/v1/rules` 的 rule identity + health）補上，分類 MISSING / UNHEALTHY / ORPHAN（用法見 [CLI Reference](cli-reference.md#runtime-audit)）。
+- **threshold-exporter 副本之間不一致**：自訂告警的閾值紀錄只在各副本送出相同的 name 與 mode 時產生，不一致時那一條告警暫停、不觸發。正常 reload 約一兩分鐘內收斂；不一致持續 10 分鐘，平台告警 `CustomAlertReplicasDisagree` 觸發，同樣只偵測、不自癒（機制見 [ADR-024](adr/024-version-aware-threshold-via-dimensional-label.md) 與 [VictoriaMetrics 整合](integration/victoriametrics-integration.md) 的 3.1 節）。
 
 **邊界決策（locked）**：runtime 對帳一律 **偵測 → 報告（exit code / 指標）→ 由人決定**，對齊平台既有 silent-failure 範式（#631 phantom reload / #643 silent parse / #652 cardinality truncation）。
 
