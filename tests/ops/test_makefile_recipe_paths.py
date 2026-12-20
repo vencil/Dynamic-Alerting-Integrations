@@ -25,7 +25,9 @@ would leave the wrapped one unchecked. Concretely, per simple command:
 Shell command substitution (`$$(sh scripts/ops/x.sh)`, bare or in double
 quotes, resolved against the directory of any `cd` before it), the string of
 a `bash -c` / `sh -c`, and the command a wrapper script is handed are read
-as commands too; inside single quotes `$$(` is text. Skipped: the arguments of
+as commands too (also a `$$(…)` single-quoted inside a `bash -c '…'` string,
+which is that inner shell's substitution); elsewhere inside single quotes
+`$$(` is text. Skipped: the arguments of
 `echo` / `printf` (a usage example, not a run), the word after a `>` / `>>`
 redirect (an output), and any word holding make or shell expansion (`$`), a
 glob or a pattern (`*`, `%`) — an assembled name cannot be checked without
@@ -33,22 +35,20 @@ running the recipe. A data path (`--config-dir conf.d/x`, `cp conf/a.yaml
 out/`) is not checked: reading every path-shaped word flagged generated
 outputs.
 
-⚠️ The recipe reader is tests/ops/test_makefile_hook_targets.py's `recipes()`;
-#5021 PR-6 moves the make-database readers to one shared helper, and this
-module should then import it from there.
+The recipes come from scripts/tools/_lib_makefile.py, the one reader of
+make's rule database (#5021 PR-6a).
 """
 from __future__ import annotations
 
 import re
 import shlex
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from test_makefile_hook_targets import recipes
+import _lib_makefile
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -121,9 +121,16 @@ def _split_substitutions(line: str) -> tuple[str, list[str]]:
 def _mask_make_expansions(line: str) -> str:
     """Each `$(…)` / `${…}` (nested, as make writes them) becomes `$NAME` for
     a plain variable and `$_` otherwise, so its commas and parentheses are not
-    read as shell syntax."""
+    read as shell syntax. `$$` is make's escaped dollar, a `$` for the shell:
+    left as it is, so a `$$(cmd)` that `_split_substitutions` did not take out
+    (single-quoted here, a command of a `bash -c '…'` string) still reaches
+    the reading of that string."""
     out, i = [], 0
     while i < len(line):
+        if line.startswith("$$", i):
+            out.append("$$")
+            i += 2
+            continue
         if line[i] == "$" and i + 1 < len(line) and line[i + 1] in "({":
             close = {"(": ")", "{": "}"}[line[i + 1]]
             depth, j = 1, i + 2
@@ -260,17 +267,9 @@ def missing(targets: dict[str, list[str]], root: Path) -> list[str]:
     return out
 
 
-def _database() -> dict[str, list[str]]:
-    proc = subprocess.run(["make", "--print-data-base", "--question"], cwd=REPO,
-                          capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", check=False, timeout=120)
-    assert proc.returncode in (0, 1), proc.stderr
-    return recipes(proc.stdout)
-
-
 @needs_make
 def test_every_path_a_recipe_runs_exists() -> None:
-    targets = _database()
+    targets = _lib_makefile.recipes(REPO)
     paths = {p for body in targets.values() for p in invoked_paths(body)}
     # Anti-vacuity: the reader must still find the run paths it was written on.
     assert {"scripts/run_load.sh", "scripts/ops/dx_run.py"} <= paths, sorted(paths)[:20]
@@ -303,6 +302,15 @@ def test_every_path_a_recipe_runs_exists() -> None:
     ("@echo '$$(python3 scripts/never.py)'", []),
     ('x="$$(python3 scripts/q.py)"', ["scripts/q.py"]),
     ('bash -c "y=$$(sh scripts/r.sh)"', ["scripts/r.sh"]),
+    # a single-quoted `bash -c` string: its `$$(…)` is the inner shell's
+    ("bash -c 'x=$$(python3 scripts/inner.py)'", ["scripts/inner.py"]),
+    ("@bash -c 'set -e; y=$$(sh scripts/a.sh); python3 scripts/b.py'",
+     ["scripts/a.sh", "scripts/b.py"]),
+    ("bash -c 'echo \"$$(python3 scripts/inner.py)\"'", ["scripts/inner.py"]),
+    # ...but not a single-quoted one handed to anything else
+    ("@printf '%s\\n' '$$(python3 scripts/never.py)'", []),
+    ("grep -q '$$(python3 scripts/never.py)' out.txt", []),
+    ("x=$${HOME}/bin && sh $$x/run.sh", []),
     # an interpreter's operand is a file even without a slash
     ("cd tests/e2e-bench && python3 aggregate.py", ["tests/e2e-bench/aggregate.py"]),
     ("bash run.sh --fast", ["run.sh"]),

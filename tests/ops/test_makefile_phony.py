@@ -60,11 +60,12 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+import _lib_makefile  # noqa: E402  (#5021: make's rule database, the one reader)
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -97,24 +98,17 @@ class CouldNotMeasure(AssertionError):
 
 
 def _print_data_base(where: Path) -> str:
-    """make's rule database for the `Makefile` in `where`. Runs no recipe."""
-    r = subprocess.run(
-        ["make", "--print-data-base", "--question"],
-        cwd=where, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=300)
-    # `--question` exits 1 for "would need remaking", which is the normal
-    # answer for a tree full of phony targets. 2 is a real make error.
-    if r.returncode not in (0, 1):
+    """make's rule database for the `Makefile` in `where`. Runs no recipe.
+
+    Asked through scripts/tools/_lib_makefile.py, the one reader of make's
+    database (#5021); it asks for a goal of its own, so the Makefile's default
+    goal is not evaluated."""
+    try:
+        return _lib_makefile.database(where).raw
+    except _lib_makefile.MakefileReadError as exc:
         raise CouldNotMeasure(
-            f"make exited {r.returncode} for the tree at {where} and printed "
-            f"no usable database, so NOTHING was measured. What make said:\n"
-            f"  {r.stderr.strip()}\n"
-            f"⚠️ Read that line before assuming the Makefile is malformed. "
-            f"`--question` evaluates the default goal, so a perfectly valid "
-            f"Makefile whose default goal has a MISSING PREREQUISITE fails "
-            f"here too ('No rule to make target …, needed by …'), and the "
-            f"problem is that prerequisite, not the syntax.")
-    return r.stdout
+            f"make gave no usable database for the tree at {where}, so NOTHING "
+            f"was measured:\n  {exc}") from exc
 
 
 def _parse_db(db: str, makefile: str = "Makefile") -> list[str]:

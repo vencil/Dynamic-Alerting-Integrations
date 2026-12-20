@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT = REPO_ROOT / "scripts" / "tools" / "dx" / "check_advisory_patched_versions.py"
@@ -259,7 +260,7 @@ def test_main_exit_codes(repo, tmp_path, monkeypatch, capsys) -> None:
 
 def test_pre_tag_runs_the_check() -> None:
     """Wired into `make pre-tag`, and not behind ADVISORY_ACK."""
-    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    makefile = _lib_makefile.text(REPO_ROOT)
     pre_tag = next(line for line in makefile.splitlines() if line.startswith("pre-tag:"))
     assert " advisory-patched-check " in pre_tag, pre_tag
     recipe = makefile.split("advisory-patched-check: ##", 1)[1].split("\n\n", 1)[0]

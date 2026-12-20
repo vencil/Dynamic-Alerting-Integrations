@@ -22,6 +22,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
+
 _REPO = Path(__file__).resolve().parents[2]
 _DIST = _REPO / "docs" / "assets" / "dist"
 _MARKER = "sourceMappingURL"
@@ -88,8 +90,19 @@ def test_portal_tests_runs_the_guard_on_its_build() -> None:
 
 
 # What builds the dist that ships, and the files that could pass it a flag.
+# The Makefile is read as every file make reads for it (#5021), so it is not
+# in the tuple of single files.
 _SHIPPING_BUILDS = ("components/da-portal/Dockerfile", ".github/workflows/mkdocs-deploy.yaml",
-                    "Makefile", "tools/portal/package.json")
+                    "tools/portal/package.json")
+
+
+def _shipping_build_lines():
+    """(file, line number, line) of every shipping build file."""
+    for rel in _SHIPPING_BUILDS:
+        for n, line in enumerate((_REPO / rel).read_text(encoding="utf-8").splitlines(), 1):
+            yield rel, n, line
+    for src in _lib_makefile.lines(_REPO):
+        yield src.path, src.lineno, src.text
 
 
 def test_no_shipping_build_asks_for_source_maps() -> None:
@@ -97,8 +110,7 @@ def test_no_shipping_build_asks_for_source_maps() -> None:
     only the Portal Tests build, so a consumer that passed the flag
     (``npm run build -- --sourcemap``, or a package.json script that does)
     would ship maps with CI green."""
-    bad = [f"{rel}:{n}: {line.strip()}" for rel in _SHIPPING_BUILDS
-           for n, line in enumerate((_REPO / rel).read_text(encoding="utf-8").splitlines(), 1)
+    bad = [f"{rel}:{n}: {line.strip()}" for rel, n, line in _shipping_build_lines()
            if "--sourcemap" in line]
     assert not bad, "a shipping build passes --sourcemap:\n  " + "\n  ".join(bad)
 

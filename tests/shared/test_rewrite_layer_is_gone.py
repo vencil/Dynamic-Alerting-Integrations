@@ -57,6 +57,7 @@ if str(HERE) not in sys.path:
 from _ast_refs import refs  # noqa: E402
 from _confd_population import parse  # noqa: E402
 from _tree import repo_files  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO = HERE.parents[1]
 SCRIPTS = REPO / "scripts"
@@ -237,7 +238,8 @@ DELETED_NAMES = re.compile(r"(?<![A-Za-z0-9])(?:_lib_)?yaml_keys(?![A-Za-z0-9])"
 
 
 def _infra_files() -> "list[pathlib.Path]":
-    out = [REPO / ".pre-commit-config.yaml", REPO / "Makefile"]
+    # the Makefile is every file make reads for it (#5021)
+    out = [REPO / ".pre-commit-config.yaml", *_lib_makefile.sources(REPO)]
     out += sorted((REPO / ".github" / "workflows").glob("*.y*ml"))
     out += sorted(p for p in repo_files("Dockerfile", "build.sh")
                   if p.is_relative_to(REPO / "components"))

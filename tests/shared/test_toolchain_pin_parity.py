@@ -44,12 +44,13 @@ import pytest
 import yaml
 
 from _tree import repo_files
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 _REPO = Path(__file__).resolve().parents[2]
 _WORKFLOWS = _REPO / ".github" / "workflows"
 _DEVCONTAINER = _REPO / ".devcontainer" / "devcontainer.json"
 _INSTALL_TRIVY = _REPO / ".devcontainer" / "install-trivy.sh"
-_MAKEFILE = _REPO / "Makefile"
+_MAKEFILE = _REPO / "Makefile"  # exists; its text is _lib_makefile.text() (#5021)
 _IAC_HELM = _REPO / "scripts" / "tools" / "lint" / "check_iac_helm.py"
 _SESSION_START = _REPO / ".claude" / "hooks" / "session-start.sh"
 _PRECOMMIT = _REPO / ".pre-commit-config.yaml"
@@ -409,7 +410,7 @@ def test_trivy_binary_is_pinned_and_identical_in_ci_makefile_and_container() -> 
     ci_ver = next(iter(ci.values()))
 
     mk = _one(r"^TRIVY_VERSION\s*:?=\s*(\S+)\s*$",
-              _MAKEFILE.read_text(encoding="utf-8"), "Makefile TRIVY_VERSION")
+              _lib_makefile.text(_REPO), "Makefile TRIVY_VERSION")
     dc = _one(r"^TRIVY_VERSION=(\S+)\s*$",
               _INSTALL_TRIVY.read_text(encoding="utf-8"), "install-trivy.sh TRIVY_VERSION")
     assert ci_ver == f"v{mk}" == f"v{dc}", (

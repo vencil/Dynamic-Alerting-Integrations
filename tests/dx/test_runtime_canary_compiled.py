@@ -31,6 +31,7 @@ for _p in (_DX, _LINT, _TOOLS):
 
 import compile_custom_alerts as cc  # noqa: E402
 from _workflow_steps import load_precommit, load_workflow  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 pytestmark = pytest.mark.usefixtures("da_guard_env")
 
@@ -134,7 +135,7 @@ def _ci_runs() -> list[str]:
 
 
 def _make_recipe(target: str) -> str:
-    lines = (_REPO / "Makefile").read_text(encoding="utf-8").splitlines()
+    lines = _lib_makefile.text(_REPO).splitlines()
     start = next(i for i, l in enumerate(lines) if l.startswith(f"{target}:"))
     body = []
     for line in lines[start + 1:]:

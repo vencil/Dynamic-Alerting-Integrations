@@ -33,8 +33,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
-_MAKEFILE = Path(__file__).resolve().parents[2] / "Makefile"
+_REPO = Path(__file__).resolve().parents[2]
 
 # An interpreter token used as a command word: at line start, or after any of
 # the separators a recipe can put in front of one.
@@ -100,7 +101,7 @@ def _uncovered_lines(text: str) -> list[int]:
 
 
 def test_every_makefile_python_invocation_runs_in_utf8_mode() -> None:
-    text = _MAKEFILE.read_text(encoding="utf-8")
+    text = _lib_makefile.text(_REPO)
 
     # Guard the guard: if the extractor ever stops finding anything, the
     # assertion below becomes vacuously true and this file stops protecting

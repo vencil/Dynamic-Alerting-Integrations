@@ -33,6 +33,7 @@ from pathlib import Path
 import pytest
 from _child_signals import signals_to_default  # noqa: E402
 from _platform_fs import symlink_or_else, symlink_or_skip  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 # Every test in this module invokes require_preflight_pass.sh via
 # `bash <script-path>`. Git Bash on Windows mangles `C:\path\file`
@@ -232,7 +233,7 @@ def test_the_banner_names_what_make_runs_for_a_host_without_make(tmp_path: Path)
     name the same script, or it sends people to a tool that moved. Which
     interpreter it names is the next tests' business."""
     recipe = re.search(r"^pr-preflight:.*\n((?:\t.*\n)+)",
-                       (_REPO_ROOT / "Makefile").read_text(encoding="utf-8"), re.MULTILINE)
+                       _lib_makefile.text(_REPO_ROOT), re.MULTILINE)
     assert recipe, "Makefile has no pr-preflight recipe"
     scripts = re.findall(r"python3?\s+(\S+\.py)", recipe.group(1))
     assert len(scripts) == 1, f"expected one script in the recipe: {recipe.group(1)}"
