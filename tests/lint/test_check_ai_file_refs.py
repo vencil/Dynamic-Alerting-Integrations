@@ -172,6 +172,7 @@ def test_the_scan_covers_every_path_the_hook_fires_on():
     "// per AGENTS.md's NN-lang",
     "// see AGENTS.md#nn-tenant-agnostic",
     "// AGENTS.md 的 NN-lang",
+    "// AGENTS.md 的 #nn-lang",
 ])
 def test_rule_citations_in_code_are_caught(line):
     assert mod.code_violations_in(f"package x\n{line}\n") == [(2, line.strip())]

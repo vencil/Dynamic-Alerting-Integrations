@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI-file reference gate — product docs and code do not depend on agent files (#5041).
+"""AI-file reference gate — product docs cite no agent file, product code cites no agent-file rule (#5041).
 
 WHY: the agent files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/`,
 `.claude/`, `.cursor/`, `.github/instructions/`, and `docs/internal/agents/`,
@@ -18,8 +18,8 @@ in its `agents/` folder); changelogs are history and are not scanned.
 
 CODE (#5060): `components/**/*.go` and `scripts/tools/**/*.py` are scanned
 too, but only for the shape of a rule citation — `AGENTS.md`/`CLAUDE.md`/
-`GEMINI.md` followed on the same line by a stable rule ID (`NN-...`, or its
-`#nn-` anchor) or right after it by a section mark (`§`), and any
+`GEMINI.md` followed anywhere on the same line by a stable rule ID (`NN-...`,
+or its `#nn-` anchor) or right after it by a section mark (`§`), and any
 `agent-rulebook` mention. A comment that cites a rule cites its
 product source instead (`docs/internal/dev-rules.md`, `test-map.md`, the
 issue). A plain mention is left alone: a comment telling history ("the
@@ -83,10 +83,11 @@ CODE_SCAN_GLOBS = (
 CODE_EXCLUDED = frozenset({"scripts/tools/lint/check_ai_file_refs.py"})
 # A file name, then on the same line: a section mark right after it, a rule
 # ID anywhere after it (`AGENTS.md non-negotiable NN-tenant-agnostic`,
-# `AGENTS.md's NN-lang`), or an anchor (`AGENTS.md#nn-lang`).
+# `AGENTS.md's NN-lang`), or its anchor anywhere after it (`AGENTS.md#nn-lang`,
+# `AGENTS.md 的 #nn-lang`).
 _CODE_RULE_REF_RE = re.compile(
     r"(?<![\w.-])(?:AGENTS|CLAUDE|GEMINI)\.md"
-    r"(?:[^a-zA-Z]{0,3}§|.*?(?<![\w-])NN-[a-z]|#nn-)"
+    r"(?:[^a-zA-Z]{0,3}§|.*?(?:(?<![\w-])NN-[a-z]|#nn-))"
     r"|(?<![\w.-])agent-rulebook")
 _CODE_LITERALS = ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "agent-rulebook")
 
