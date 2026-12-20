@@ -182,6 +182,8 @@ def schema_members(c):
         (["op"], "enum", c["op"]["enum"]),
         (["op"], "default", c["op"]["default"]),
         (["window"], "pattern", p["window"]),
+        (["reduce"], "enum", c["reduce"]["enum"]),
+        (["reduce"], "default", c["reduce"]["default"]),
         (["quantile"], "pattern", p["decimal"]),
         (["selectors", "propertyNames"], "pattern", p["label"]),
         (["selectors_re", "propertyNames"], "pattern", p["label"]),
@@ -267,7 +269,9 @@ def schema_all_of(c):
     out.append({
         "if": {"properties": {"op": {"const": "=="}}, "required": ["op"]},
         "then": {"properties": {"recipe": {"enum": c["op"]["eq_recipes"]},
-                                "group_by": _NO_GROUP_BY}},
+                                "group_by": _NO_GROUP_BY,
+                                # `==` compares the raw value: the instant read only.
+                                "reduce": {"const": c["reduce"]["default"]}}},
     })
     no_group_by = [r["name"] for r in c["recipes"] if not r["group_by"]]
     if no_group_by:
@@ -469,6 +473,7 @@ def param_spec(c, recipe, param):
         "op": (op_enum(c, recipe), c["op"]["default"]),
         "mode": (c["mode"]["enum"], c["mode"]["default"]),
         "for": (c["for"]["enum"], c["for"]["default"]),
+        "reduce": (c["reduce"]["enum"], c["reduce"]["default"]),
         "horizon": (c["horizon"]["enum"], None),
         "quantile": (None, c["quantile"]["default"]),
         "slo_period": (slo["slo_period"]["enum"], slo["slo_period"]["default"]),

@@ -126,6 +126,21 @@
       "_note": "slo_burn_rate: objective and slo_period are NOT shape components — a different objective + the 28d period yields a slug BYTE-IDENTICAL to the minev10/for1m vector above (editing them never re-slugs; the values ride the data plane via user_threshold).",
       "input": {"recipe": "slo_burn_rate", "metric": "http_requests_errors_total", "denominator_metric": "http_requests_total", "objective": "95", "slo_period": "28d"},
       "recipe_id": "slo_burn_rate__http_requests_errors_total__gt__den_http_requests_total__minev10__for1m"
+    },
+    {
+      "_note": "#4990 threshold reduce: `last` (the default, the instant read) is normalised to nothing, so an authored `reduce: last` mints the slug BYTE-IDENTICAL to the first vector (no reduce) — it never forks a second recipe_id for the same rule.",
+      "input": {"recipe": "threshold", "metric": "order_queue_depth", "op": ">", "window": "5m", "reduce": "last"},
+      "recipe_id": "threshold__order_queue_depth__gt__w5m__for1m"
+    },
+    {
+      "_note": "#4990 threshold reduce avg/max/min: one OPTIONAL `reduce_<value>` part right after the window part, only when not `last`.",
+      "input": {"recipe": "threshold", "metric": "order_queue_depth", "op": ">", "window": "5m", "reduce": "avg"},
+      "recipe_id": "threshold__order_queue_depth__gt__w5m__reduce_avg__for1m"
+    },
+    {
+      "_note": "#4990 threshold reduce with a selector: reduce takes NO hash slot (enum-bounded and visible in the slug whenever set), so the `__x{hash}` is the same as the reduce-less vector `threshold__m__s_region_x_1__gt__w5m__for1m__x90759469cc8214ce` above.",
+      "input": {"recipe": "threshold", "metric": "m", "op": ">", "window": "5m", "reduce": "max", "selectors": {"region": "x_1"}},
+      "recipe_id": "threshold__m__s_region_x_1__gt__w5m__reduce_max__for1m__x90759469cc8214ce"
     }
   ]
 }
