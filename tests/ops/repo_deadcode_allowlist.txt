@@ -103,7 +103,6 @@ tests/shared/test_verdict_flag_contract.py method log_message
 tests/shared/test_victorialogs_consumers.py method log_message
 
 [record-field] a dataclass / NamedTuple / message field the code fills but nothing reads by attribute: serialised through asdict(), JSON or the wire format
-scripts/ops/ci_flake_retry.py variable expire_at
 scripts/tools/_lib_doc_yaml_inventory.py variable fence_line
 scripts/tools/_lib_key_verdict.py variable switched_off_with
 scripts/tools/_lib_tenant_values.py variable switched_off_with
@@ -128,9 +127,7 @@ tests/ops/test_backtest_threshold.py variable cpu_mapped
 tests/ops/test_cardinality_forecasting.py variable far_east_tz
 tests/ops/test_explain_route_trace.py variable failing_amtool
 tests/ops/test_generated_ci_artifacts.py variable flips
-tests/ops/test_init_project.py variable prereq_idx
 tests/ops/test_migrate_credentials.py variable judging_run
-tests/ops/test_notification_tester.py variable expected_ok
 tests/ops/test_performance.py variable plain_linux
 tests/ops/test_tenant_id_as_text.py variable tenant_api_env
 tests/ops/test_threshold_alerts.py variable fresh_index
@@ -152,6 +149,3 @@ scripts/tools/dx/migrate_ssot_language.py variable in_fm
 scripts/tools/dx/migrate_ssot_language.py variable partner_name
 # Computed for _slice()'s check that the quoted span is still in the text.
 tests/dx/test_canary_quotation_pins.py variable OPEN
-# Reported, not fixed here: the bench driver accepts a lower bound it does not
-# apply when polling for the alert; changing what it measures is its own change.
-tests/e2e-bench/driver/driver.py variable lower_bound_ns

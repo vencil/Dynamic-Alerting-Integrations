@@ -26,7 +26,6 @@ side to ``(IsADirectoryError, PermissionError)`` would let a real permission
 failure pass as the directory case there, and Linux CI is where these tests
 carry weight.
 """
-import errno
 import functools
 import os
 import shutil

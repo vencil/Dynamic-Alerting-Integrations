@@ -153,7 +153,6 @@ def alpha_entry():
     return ci_retry.FlakeEntry(
         test="TestAlpha", pattern="^TestAlpha$",
         max_retries=2, owner="@team", tracked_by="HA-N",
-        expire_at="v2.9.0",
     )
 
 
