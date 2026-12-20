@@ -79,7 +79,14 @@ const forecastMinSamples = 3
 // are a different set of labels — a new Alertmanager identity, and the one
 // an `alert_source="tenant"` matcher selects. A level-2 pack's alerts are
 // missed by that matcher, so a pack below this level is named stale.
-const CustomAlertSemantics = 3
+//
+// Level 4: the metric side records only the tenants that declare the shape
+// (declaredOnly). A declared tenant's threshold, rate, ratio and slo_burn_rate
+// alerts fire as before, but a forecast reads a base that holds only what was
+// recorded while the tenant declared it: a tenant newly declaring a forecast
+// shape another tenant already uses starts with no base history and waits on
+// the cold-start gate, where at level 3 the base already held its samples.
+const CustomAlertSemantics = 4
 
 // orderedMap is a JSON object that keeps its key order, so the rule pack
 // compile_custom_alerts.py serialises from it is byte-stable (record/alert, expr, for,
@@ -537,8 +544,12 @@ type sideRecord struct {
 // user_threshold rows, scraped far more often than the base is recorded, and
 // reading them over a lookback of up to two days at every evaluation would
 // cost more than the predict_linear it guards. A gap longer than the floor
-// restarts the history, and the cold-start gate keeps the alert quiet until
-// it has refilled, the same as for a newly declared shape.
+// stops the base for the rest of the gap. Prometheus does not drop the
+// samples recorded before it: on return, those still inside the lookback
+// count toward the cold-start gate and predict_linear fits across the hole,
+// so the alert can resume at once on fewer points. Only a base with no
+// samples left in the lookback (a newly declared shape, or a gap longer than
+// the lookback) waits on the gate.
 func declaredOnly(expr, id, metric, history string) string {
 	set := declaredRows(id, metric)
 	if history != "" {
