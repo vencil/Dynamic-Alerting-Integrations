@@ -199,6 +199,7 @@ on:
       - "scripts/tools/_lib_cluster_identity.py"
       - "scripts/tools/_lib_confd.py"
       - "scripts/tools/_lib_i18n.py"
+      - "scripts/tools/_lib_makefile.py"
       - "scripts/tools/_lib_metric_sources.py"
       - "scripts/tools/_lib_output.py"
       - "scripts/tools/ops/_grar_merge.py"
@@ -426,7 +427,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
+          # action bump). Same version as make/pre-tag.mk TRIVY_VERSION and
           # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
           version: v0.74.0
           image-ref: local-pr-test/${{ matrix.name }}:pr

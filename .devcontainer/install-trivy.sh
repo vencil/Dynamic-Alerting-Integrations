@@ -14,7 +14,7 @@
 # disagreement read as "the image changed" rather than "the scanner did" (#1337).
 #
 # Pin sync: TRIVY_VERSION below MUST equal the workflows' `version:` (minus the
-# leading `v`) and the Makefile's TRIVY_VERSION — enforced by
+# leading `v`) and make/pre-tag.mk's TRIVY_VERSION — enforced by
 # tests/shared/test_toolchain_pin_parity.py. Bump every pin together, together
 # with TRIVY_SHA256 (from upstream trivy_<ver>_checksums.txt).
 set -euo pipefail

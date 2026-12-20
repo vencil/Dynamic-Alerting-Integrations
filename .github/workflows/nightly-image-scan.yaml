@@ -186,7 +186,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
+          # action bump). Same version as make/pre-tag.mk TRIVY_VERSION and
           # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
           version: v0.74.0
           image-ref: local-scan/${{ matrix.name }}:nightly

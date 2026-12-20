@@ -25,9 +25,10 @@
 *.md    text eol=lf
 *.txt   text eol=lf
 
-# Dockerfile / Makefile
+# Dockerfile / Makefile（與它 include 的 make/*.mk，#5021 PR-6b）
 Dockerfile* text eol=lf
 Makefile    text eol=lf
+*.mk        text eol=lf
 
 # Windows-specific shells — MUST be CRLF.
 # cmd.exe mis-parses LF-only .bat files (treats every word as a command,
