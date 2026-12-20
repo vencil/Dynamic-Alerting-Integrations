@@ -174,7 +174,7 @@ reason = "its report job is the single writer of the three nightly-cve tracking 
 [[exemption]]
 lint = "scheduled-failure-report"
 path = ".github/workflows/nightly-race.yaml"
-reason = "its report job is the single writer of the per-module race tracking issues and files a module with no result too; it exits non-zero whenever a module failed, so a red run is already in those issues"
+reason = "its report job is the single writer of the per-module race tracking issues and files a module with no result too; it exits non-zero whenever a module failed, so a red run from a module is already in those issues; a red report job itself (checkout or setup failing before the script runs) files nothing — a reporter here would also fire on every module failure and file a duplicate"
 
 [[exemption]]
 lint = "threshold-reachability"

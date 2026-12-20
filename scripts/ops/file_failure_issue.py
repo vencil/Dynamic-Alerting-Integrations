@@ -159,8 +159,10 @@ def file_issue(api: Api, *, title_prefix: str, body: str, run_url: str,
     else:
         raise ApiError(f"GET issues: more than {_MAX_PAGES * _PER_PAGE} open issues; refusing to guess")
     if existing:
+        # This run's own report goes along: the issue's opening text describes
+        # the first failure, and a later one can fail differently.
         api.write("POST", f"issues/{existing['number']}/comments",
-                  {"body": f"Still failing on {today} — run: {run_url}"})
+                  {"body": f"Still failing on {today} — run: {run_url}\n\n{body.rstrip()}"})
         return f"commented on #{existing['number']}"
     lines = [body.rstrip("\n"), "", f"Run: {run_url}", ""]
     if streak_runs:

@@ -64,6 +64,7 @@ def test_comments_on_the_open_one():
     assert rc == 0 and len(calls) == 2
     assert calls[1][0][3] == "repos/o/r/issues/7/comments"
     assert calls[1][1]["body"].startswith("Still failing on ")
+    assert calls[1][1]["body"].endswith("\n\nt"), "this run's report goes into the comment"
 
 
 def test_finds_the_open_one_past_the_first_page():
