@@ -229,6 +229,6 @@ reason = "dev-tool globals without a lockfile (mermaid-cli and puppeteer on the 
 
 [[exemption]]
 lint = "unpinned-deps"
-path = "Makefile"
+path = "make/bench.mk"
 match = 'benchstat@latest"'
 reason = "hint text inside an echo, not an install; the real benchstat install in bench-gate-release.yaml is pinned"

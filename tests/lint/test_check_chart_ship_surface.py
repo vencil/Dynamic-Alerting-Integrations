@@ -97,9 +97,11 @@ class TestLiveRepoIsClean:
         assert any(
             "release.yaml" in site for site in sites["helm/tenant-api"]
         ), sites["helm/tenant-api"]
-        # threshold-exporter is packaged by the Makefile too, through $(CHART_DIR).
+        # threshold-exporter is packaged by the Makefile too, through $(CHART_DIR):
+        # by the root file or a make/*.mk it includes (#5021 PR-6b).
         assert any(
-            site.startswith("Makefile:") for site in sites["helm/threshold-exporter"]
+            re.match(r"(?:Makefile|make/[^/]+\.mk):\d+$", site)
+            for site in sites["helm/threshold-exporter"]
         ), sites["helm/threshold-exporter"]
 
     def test_every_live_ship_declaration_survives_helmignore(self) -> None:

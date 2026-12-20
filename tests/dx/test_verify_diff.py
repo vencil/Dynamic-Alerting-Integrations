@@ -252,6 +252,16 @@ class TestSelect:
         assert r["mode"] == "subset"
         assert "tests/helm" in r["selected"]
 
+    def test_an_included_makefile_selects_what_the_makefile_selects(self, synth_repo):
+        """make/*.mk is read with the Makefile (#5021 PR-6b); tests only spell
+        "Makefile", so a change there selects the tests that name it."""
+        vmap = {"import_map": {}, "text_map": {"Makefile": ["tests/ops/test_mk.py"]}}
+        r = vd.select_tests(["make/lint.mk"], vmap, _rules(), synth_repo)
+        assert r["mode"] == "subset"
+        assert "tests/ops/test_mk.py" in r["selected"]
+        r = vd.select_tests(["make/sub/x.mk"], vmap, _rules(), synth_repo)
+        assert "tests/ops/test_mk.py" not in r["selected"]
+
     def test_dir_rule_external_runner(self, synth_repo):
         vmap = vd.build_map(synth_repo)
         r = vd.select_tests(["tests/contract/run_contract_tests.py"], vmap,

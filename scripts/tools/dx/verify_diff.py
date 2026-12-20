@@ -84,7 +84,7 @@ _SKIP_DIR_NAMES = {
 # 文字掃描：test 原始碼中的 repo 路徑字串（頂層目錄白名單起頭、≥2 段）
 _PATH_REF_RE = re.compile(
     r'(?:scripts|components|rule-packs|helm|k8s|try-local|tools|docs|'
-    r'environments|tests|\.github)'
+    r'environments|tests|make|\.github)'
     r'/[A-Za-z0-9_\-][A-Za-z0-9_\-./]*'
 )
 
@@ -97,6 +97,11 @@ _SPECIAL_BASENAMES = {
     "tool-registry.yaml": "docs/assets/tool-registry.yaml",
     "mkdocs.yml": "mkdocs.yml",
 }
+
+# 根 Makefile include 的檔（#5021 PR-6b 起目標分在 make/*.mk）。make 每次都連同
+# Makefile 一起讀它們，測試經 _lib_makefile 讀 Makefile 時也讀到它們，而測試原始碼
+# 只寫得出 "Makefile"：所以改了其中一份，就選「引用 Makefile」的那些測試。
+_MAKEFILE_INCLUDE_RE = re.compile(r"^make/[^/]+\.mk$")
 
 
 # =============================================================================
@@ -515,8 +520,9 @@ def select_tests(changed: list, vmap: dict, rules: dict, repo_root: Path) -> dic
                 add(t, f"import: 測試 import 了 {f}")
             matched = True
 
+        as_makefile = "Makefile" if _MAKEFILE_INCLUDE_RE.match(f) else None
         for ref, tests in vmap.get("text_map", {}).items():
-            if f == ref or f.startswith(ref + "/"):
+            if f == ref or f.startswith(ref + "/") or ref == as_makefile:
                 for t in tests:
                     add(t, f"text-ref: 測試原始碼引用 {ref}")
                 matched = True

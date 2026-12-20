@@ -40,6 +40,7 @@ on:
       - "scripts/tools/_lib_compat.py"
       - "scripts/tools/_lib_exitcodes.py"
       - "scripts/tools/_lib_label.py"
+      - "scripts/tools/_lib_makefile.py"
       - "scripts/tools/_lib_output.py"
       - "scripts/tools/_lib_yaml_strict.py"
       # END GENERATED path-trace

@@ -54,6 +54,9 @@ times (owner ruling on #3756). Three pieces:
             the trace, looked up in the directories holding those files and
             followed to a fixpoint — what a branch the CI arguments do not
             reach would load;
+          · when the trace holds the root `Makefile`, every tracked file make
+            reads with it (`make/*.mk`, make's own `MAKEFILE_LIST` through
+            `_lib_makefile`; #5021 PR-6b): make reads them on every run;
           · the workflow file, its trace file, and MACHINERY (this tool and
             atime_trace.py) with their imports.
         An entry whose every file a hand-written pattern already covers is
@@ -219,6 +222,7 @@ from pathlib import Path
 sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, "tools"))
 
 import _lib_exitcodes  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021 PR-6b: the files make reads with the Makefile)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     ensure_dir, exit_on_output_write_error, is_special_file, write_repo_artifact,
     write_repo_artifacts)
@@ -953,6 +957,36 @@ def literal_import_closure(root: Path, seeds: set[str], import_dirs: list[str],
     return seeds | done
 
 
+def makefile_closure(root: Path, files: set[str], tracked: frozenset[str]) -> set[str]:
+    """The tracked files make reads with the root Makefile, when `files` holds it.
+
+    make reads every file the Makefile includes (`make/*.mk`, #5021 PR-6b) on
+    every run, whatever the goal, so a job that read the Makefile read those
+    too. A trace recorded before a file was included (or split out) does not
+    name it, and `assert` would then fail the first run that reads it; which
+    files they are is make's answer (`_lib_makefile.sources`), as for every
+    reader of the Makefile. Adding an `include` changes the answer, so
+    `generate --check` asks for the region to be written again before CI does.
+    """
+    if _lib_makefile.MAKEFILE not in files:
+        return set()
+    try:
+        sources = _lib_makefile.sources(root, missing_ok=True)
+    except _lib_makefile.MakefileReadError as exc:
+        raise _caller_error(
+            f"the files make reads with {root / _lib_makefile.MAKEFILE} are unknown "
+            f"({exc}), so a job that read it cannot be listed whole.") from exc
+    out: set[str] = set()
+    for path in sources:
+        try:
+            rel = path.relative_to(root).as_posix()
+        except ValueError:
+            continue
+        if rel in tracked:
+            out.add(rel)
+    return out
+
+
 # ── what a workflow's list must hold ────────────────────────────────────────
 
 def matching(entry: str, tracked: tuple[str, ...]) -> list[str]:
@@ -977,6 +1011,7 @@ def required_entries(root: Path, workflow: str, trace: dict,
         list(MACHINERY_IMPORT_DIRS), tracked)
     for job in trace["jobs"].values():
         files = {f for f in job["files"] if f in tracked}
+        files |= makefile_closure(root, files, tracked)
         # Each leg's kept listings, as `record` / `assert --out` judged them
         # (with that leg's import directories); not judged again by the
         # merged `import_dirs` (see `listing_kept`).

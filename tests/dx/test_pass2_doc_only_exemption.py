@@ -74,6 +74,7 @@ def test_documentation_paths_are_exempt(path):
     "scripts/tools/dx/pr_preflight.py",
     ".github/workflows/ci.yml",
     "Makefile",
+    "make/lint.mk",
     "changelog.md.bak",
     "mydocs/readme.txt",
     "foo/docs/x.py",
