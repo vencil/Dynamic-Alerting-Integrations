@@ -437,7 +437,7 @@ func TestCompiledAggregationKeysOnTenantMetricsAreReserved(t *testing.T) {
 // keeps da_cluster, and every pairing of two metric-side operands matches on
 // it — the exact text per recipe, so dropping the label from one recipe's
 // grouping (or from one side of a ratio) fails here by name. The threshold
-// joins stay on(tenant[, version]): thresholds are one per tenant.
+// joins stay on(tenant): thresholds are one per tenant.
 func TestCompiledRulesKeepTheClusterPerRecipe(t *testing.T) {
 	t.Parallel()
 
@@ -632,8 +632,7 @@ func TestSloCorePairsItsWindowsPerCluster(t *testing.T) {
 		// The threshold join and the maintenance mute stay per tenant; the
 		// short gate is many-to-one as well (a tenant's clusters against its
 		// one threshold row), so it says group_left too.
-		for _, w := range []string{"> on(tenant, version) group_left(name, mode)", "> on(tenant) group_left(name, mode)",
-			"> on(tenant, version) group_left\n", "> on(tenant) group_left\n",
+		for _, w := range []string{"> on(tenant) group_left(name, mode)", "> on(tenant) group_left\n",
 			"unless on(tenant)\n(user_state_filter"} {
 			if !strings.Contains(expr, w) {
 				t.Errorf("%s core lacks %q:\n%s", sev, w, expr)

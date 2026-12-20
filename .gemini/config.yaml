@@ -14,7 +14,7 @@
 #
 # ⚠ 額度用完時會留一則「daily quota limit」通知而不是 review（官方文件沒寫，取自
 #  別的 repo 2026 下半年的實際留言）。通知、沒回應都算「沒審」，不是「沒 finding」
-#  ——見 docs/internal/review-bots.md。
+#  ——見 docs/internal/agents/review-bots.md。
 have_fun: false
 # 關掉 persistent memory（#4827）：它會從我們的回覆學規則、在後續 PR 引用，學到的
 #  多是美化類建議，還把其他文件的條文標成 styleguide。那些規則不在 repo 裡、看不到也

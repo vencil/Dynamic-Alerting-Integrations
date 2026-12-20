@@ -94,7 +94,7 @@ def test_adversarial_selector_value_compiles_to_valid_promql(tmp_path, compiled_
 
 def test_one_tenants_two_alerts_of_one_shape_leave_the_shared_rule_working(tmp_path, da_guard_env):
     """#3112: the pack has ONE rule per (recipe_id, severity) for every tenant,
-    joined on(tenant, version) to the tenant's threshold row. A tenant writing
+    joined on(tenant) to the tenant's threshold row. A tenant writing
     two alerts of that shape and severity under different names used to get
     both rows served — two series on the joined side, so the rule's
     evaluation failed ("many-to-many matching not allowed") and NO tenant of

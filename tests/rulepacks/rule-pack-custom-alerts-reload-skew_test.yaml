@@ -3,7 +3,7 @@
 #      （CI 也以 vmalert-tool 跑同一份：tests/rulepacks/test_vm_alert_parity.py，不列 catalog）
 #
 # 編譯出的 pack 每個 (recipe_id, severity) 只有一條規則，所有租戶共用；core 規則以
-# `on(tenant, version) group_left(name, mode)` 接 custom:threshold:{id}。exporter 跑
+# `on(tenant) group_left(name, mode)` 接 custom:threshold:{id}。exporter 跑
 # 兩個副本、各自 hot-reload，租戶改了某條自訂告警的 mode 或 name 時，一兩分鐘內兩個
 # 副本會送出兩筆只差 mode／name 的 user_threshold。threshold 紀錄只在副本一致時才送出
 # 該 (tenant, version, severity)：

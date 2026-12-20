@@ -1,44 +1,25 @@
 # Recipe: threshold — platform-authored (ADR-024 Capability B, #741).
-# Human governance contract for the `threshold` recipe. The executable form is
-# components/threshold-exporter/app/pkg/config/custom_alert_compile.go. Only the
-# `status:` / `instances:` lines and each param's required / enum / default are
-# generated from the recipe contract (scripts/tools/dx/gen_recipe_contract.py --check);
-# the rest is hand-written prose that no check compares with the compiler.
+# The governance contract of this recipe; the executable form is the exporter's
+# compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
+# and params: lines are generated from the recipe contract
+# (scripts/tools/dx/gen_recipe_contract.py --check); summary, caveat and
+# example are hand-written.
+# The rule it compiles to: put the example in a tenant's _custom_alerts and run
+#   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: threshold
 status: active   # lifecycle: active|deprecated|eol (ADR-024 #6; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
 instances: per_instance_any   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
 summary: A gauge metric crosses a threshold value.
 summary_zh: 一個 gauge 指標越過閾值。
 params:
-  metric:    {required: true,  desc: "bare Prometheus gauge metric name (^[a-zA-Z_][a-zA-Z0-9_]*$)"}
-  op:        {required: false, default: ">", enum: [">", ">=", "<", "<=", "=="],
-              desc: "`==` is threshold-recipe-only (#810): exact match for an integer status/error code
-                on a raw gauge; computed-value recipes reject it as float-fragile. `==` uses ANY-MATCH
-                semantics — it compares each replica's raw value to the code BEFORE aggregating, so the
-                alert fires if ANY instance equals the code (divergent codes across replicas do NOT
-                mask each other; #819). Caveat: one recipe matches ONE code — tracking many codes via
-                many `==` recipes grows shapes linearly (eats the per-tenant cap); prefer the label-form
-                workaround (emit the code as a label + `selectors`, #810 option 1) for several codes."}
-  window:    {required: true,  desc: "evaluation window (Go duration, e.g. 5m)"}
-  threshold: {required: true,  desc: "value[:severity] — severity ∈ {warning,critical}, default warning"}
-  selectors:    {required: false, desc: "exact label filters (=), assembled safely by the compiler"}
+  metric:       {required: true, desc: "bare Prometheus gauge metric name (^[a-zA-Z_][a-zA-Z0-9_]*$)"}
+  op:           {required: false, default: ">", enum: [">", ">=", "<", "<=", "=="], desc: "`==` is threshold-recipe-only (#810): exact match for an integer status/error code on a raw gauge; computed-value recipes reject it as float-fragile. `==` uses ANY-MATCH semantics — it compares each replica's raw value to the code BEFORE aggregating, so the alert fires if ANY instance equals the code (divergent codes across replicas do NOT mask each other; #819). Caveat: one recipe matches ONE code — tracking many codes via many `==` recipes grows shapes linearly (eats the per-tenant cap); prefer the label-form workaround (emit the code as a label + `selectors`, #810 option 1) for several codes."}
+  window:       {required: true, desc: "evaluation window (Go duration, e.g. 5m)"}
+  threshold:    {required: true, desc: "value[:severity] — severity ∈ {warning,critical}, default warning"}
+  selectors:    {required: false, desc: "exact label filters (=)"}
   selectors_re: {required: false, desc: "regex label filters (=~)"}
-  mode:      {required: false, default: "page", enum: ["page", "silent"]}
-  for:       {required: false, default: "1m", enum: ["0s", "1m", "5m", "15m", "30m", "1h"], desc: "pending duration before firing (enum-bounded, TRK-326)"}
-emitted_shape: |
-  <agg> by(tenant,version,da_cluster)(<metric><selectors>) {op} on(tenant[,version])
-    group_left(name, mode) custom:threshold:<recipe_id>{severity=<sev>}
-  (version graceful-join + per-severity split + maintenance suppress + metadata annotations)
-  <agg> follows `instances: per_instance_any` (#4276): max for >/>=, min for </<=,
-  so the alert fires when ANY instance crosses (before #4276 it was max for every
-  op: </<= fired only when ALL instances were below).
-  Per cluster (ADR-006 "one tenant in several clusters"): where the tenant's
-  series carry `da_cluster` — a Prometheus that holds several clusters' data —
-  each cluster is aggregated and compared on its own and the alert carries its
-  `da_cluster`; series without the label group exactly as `by(tenant[,version])`.
-  The threshold is one per tenant and applies to every cluster.
-  `==` compares each raw series first, then keeps one match per
-  (tenant, version, da_cluster): max by(tenant,version,da_cluster,name,mode)(…).
+  mode:         {required: false, default: "page", enum: ["page", "silent"]}
+  for:          {required: false, default: "1m", enum: ["0s", "1m", "5m", "15m", "30m", "1h"], desc: "pending duration before firing (enum-bounded, TRK-326)"}
 example:
   recipe: threshold
   name: queue_depth_high

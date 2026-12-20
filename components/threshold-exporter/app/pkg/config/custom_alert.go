@@ -1305,7 +1305,7 @@ func CustomAlertDuplicates(tenant string, overrides map[string]ScheduledValue) [
 //
 // A row is keyed without name and mode because the compiled pack has ONE
 // rule per (recipe_id, severity) for every tenant, joined
-// `on(tenant, version) group_left(name, mode)` to
+// `on(tenant) group_left(name, mode)` to
 // `max by(tenant, version, severity, name, mode) (user_threshold{…})`: two
 // rows of one tenant that differ only in name or mode leave two series on
 // that side, and the evaluation fails ("many-to-many matching not allowed")
