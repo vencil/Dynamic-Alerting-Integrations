@@ -9,8 +9,11 @@
 #     fires as ONE stretch on both alerts — no resolve/re-fire per cycle;
 #   * a single event 46m or 80m after a burst never sends a second notification;
 #   * a 30m period never fires;
-#   * the record is held without a maintenance exclusion, so a loop that ended
-#     during maintenance fires once maintenance ends, for at most the hold.
+#   * maintenance is excluded before the hold (the loop_now record carries the
+#     clause) and after it (each alert carries it): a loop that ended during
+#     maintenance stays silent once maintenance ends (db-m), a loop still going
+#     after it fires at its next event (db-n), and a loop that was firing before
+#     a short maintenance is muted during it and fires on after it (db-q).
 # Each "min_over_time(... or vector(0))[Nm:1m]" checks every minute of the window,
 # so a one-minute gap fails it.
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-loop-hold_test.yaml
@@ -73,6 +76,24 @@ tests:
         values: '1x239'
       - series: 'user_state_filter{tenant="db-m", filter="maintenance"}'
         values: '1x39 0x199'
+      # db-n: the same burst under the same maintenance, then one more restart at 47m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-n", pod="p", uid="u-db-n", container="app"}'
+        values: '0x9 1x1 2x1 3x32 4x194'
+      - series: 'container_oom_events_total{namespace="db-n", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x32 4x194'
+      - series: 'user_state_filter{tenant="db-n", filter="container_crashloop"}'
+        values: '1x239'
+      - series: 'user_state_filter{tenant="db-n", filter="maintenance"}'
+        values: '1x39 0x199'
+      # db-q: burst at 10/12/14m, firing, then a short maintenance from 20m to 24m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-q", pod="p", uid="u-db-q", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'container_oom_events_total{namespace="db-q", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'user_state_filter{tenant="db-q", filter="container_crashloop"}'
+        values: '1x239'
+      - series: 'user_state_filter{tenant="db-q", filter="maintenance"}'
+        values: '0x19 1x4 0x215'
       # db-r: restart burst only (OOM counter flat) — the OOM alert must stay silent
       - series: 'kube_pod_container_status_restarts_total{namespace="db-r", pod="p", uid="u-db-r", container="app"}'
         values: '0x9 1x1 2x1 3x225'
@@ -148,19 +169,35 @@ tests:
       - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-z"}) or vector(0))[239m:1m])'
         eval_time: 239m
         exp_samples: [{labels: '{}', value: 0}]
-      # db-m: muted while maintenance is on
-      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-m"}) or vector(0))[39m:1m])'
-        eval_time: 39m
-        exp_samples: [{labels: '{}', value: 0}]
-      # db-m: fires once maintenance ends, though the last restart was at 14m — the held loop record has no maintenance
-      # exclusion (the pack contract allows one canonical clause, on the alert). Bounded by the hold:
-      - expr: '(count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-m"}) or vector(0))'
-        eval_time: 45m
-        exp_samples: [{labels: '{}', value: 1}]
-      - expr: '(count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-m"}) or vector(0))'
-        eval_time: 45m
-        exp_samples: [{labels: '{}', value: 1}]
-      # db-m: and silent from 90m on
-      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-m"}) or vector(0))[150m:1m])'
+      # db-m: the loop ran and ended inside maintenance: silent throughout, also once maintenance ends at 40m
+      # (the loop_now record's clause keeps the window's events out of the hold; #5014)
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-m"}) or vector(0))[239m:1m])'
         eval_time: 239m
         exp_samples: [{labels: '{}', value: 0}]
+      # db-n: silent through maintenance and until the next restart at 47m, then both fire within two minutes
+      # (the 60s record group, then for: 30s)
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-n"}) or vector(0))[46m:1m])'
+        eval_time: 46m
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: '(count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-n"}) or vector(0))'
+        eval_time: 49m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: '(count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-n"}) or vector(0))'
+        eval_time: 49m
+        exp_samples: [{labels: '{}', value: 1}]
+      # db-q: firing before maintenance, muted during it (the alert's clause), firing again after it:
+      # the hold began before the window, so it is a continuation, not a new loop.
+      # Only the OOM alert is muted during this 5-minute window: ContainerCrashLoop's keep_firing_for
+      # (10m) holds it through a window that short — on main too, the platform-wide question is #4348.
+      - expr: '(count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", alertstate="firing", tenant="db-q"}) or vector(0))'
+        eval_time: 18m
+        exp_samples: [{labels: '{}', value: 2}]
+      - expr: 'max_over_time((count(ALERTS{alertname="ContainerOOMKilledCritical", tenant="db-q"}) or vector(0))[2m:1m])'
+        eval_time: 23m
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: '(count(ALERTS{alertname="ContainerCrashLoop", alertstate="firing", tenant="db-q"}) or vector(0))'
+        eval_time: 23m
+        exp_samples: [{labels: '{}', value: 1}]
+      - expr: '(count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", alertstate="firing", tenant="db-q"}) or vector(0))'
+        eval_time: 27m
+        exp_samples: [{labels: '{}', value: 2}]

@@ -90,7 +90,8 @@ data:
     \ \\\"event\\\", \\\"oom\\\", \\\"\\\", \\\"\\\")\\n    and on(namespace, pod,\
     \ container, da_cluster)\\n    (max by(namespace, pod, container, da_cluster)\
     \ (changes(container_oom_events_total{namespace=~\\\"db-.+\\\", container!=\\\"\
-    \\\", container!=\\\"POD\\\"}[20m])) > 0)\\n  )\\n) >= 3\\n\"\n  - record: tenant:container_loop:by_container\n\
+    \\\", container!=\\\"POD\\\"}[20m])) > 0)\\n  )\\n) >= 3\\nunless on(tenant)\\\
+    n(user_state_filter{filter=\\\"maintenance\\\"} == 1)\\n\"\n  - record: tenant:container_loop:by_container\n\
     \    expr: 'max_over_time(tenant:container_loop_now:by_container[30m])\n\n   \
     \   '\n- name: kubernetes-state-matching\n  interval: 15s\n  rules:\n  - record:\
     \ tenant:container_waiting_reason:count\n    expr: \"label_replace(\\n  count\

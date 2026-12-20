@@ -16,11 +16,16 @@ test, not something to slip in by editing the pack.
 Every number is read out of the shipped rule pack, so changing the window, the
 threshold or the hold alone fails here. What each value does to notifications is
 pinned in rule-pack-kubernetes-loop-hold_test.yaml.
+
+The record that is held ends in the canonical maintenance clause, so events in
+a maintenance window are not held and do not fire once it ends (#5014).
 """
 from __future__ import annotations
 
 import re
 from pathlib import Path
+
+import sys
 
 import yaml
 
@@ -32,7 +37,10 @@ LOOP_NOW = "tenant:container_loop_now:by_container"
 COUNTS = ("tenant:container_restarts_1h:by_container", "tenant:container_oom_events_1h:by_container")
 READERS = ("ContainerCrashLoop", "ContainerOOMKilledCritical")
 
-_UNIT = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800, "y": 31536000}
+sys.path.insert(0, str(REPO / "scripts" / "tools" / "dx"))
+from generate_rulepack_derived import MAINTENANCE_TAIL  # noqa: E402  (the one spelling)
+
+_UNIT = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0, "w": 604800.0, "y": 31536000.0}
 _DUR = re.compile(r"(\d+)(ms|[smhdwy])")
 
 
@@ -69,7 +77,11 @@ def test_hold_is_window_over_threshold_minus_one():
     loop_now = _expr(LOOP_NOW)
     for name in COUNTS:
         assert name in loop_now, f"{LOOP_NOW} no longer reads {name}"
-    thresholds = re.findall(r"\)\s*>=\s*(\d+)\s*$", loop_now.strip())
+    body = loop_now.strip()
+    assert body.endswith(MAINTENANCE_TAIL), (
+        f"{LOOP_NOW} must end in the maintenance clause, so the window's events are not held (#5014)")
+    body = body[: -len(MAINTENANCE_TAIL)]
+    thresholds = re.findall(r"\)\s*>=\s*(\d+)\s*$", body.strip())
     assert len(thresholds) == 1, f"{LOOP_NOW}: no single trailing '>= N' threshold"
     threshold = int(thresholds[0])
     assert threshold >= 2

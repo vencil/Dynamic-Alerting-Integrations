@@ -328,10 +328,13 @@ groups:
   # count, as an earlier revision did, re-notified any restart up to ~2h after
   # a burst). Not keep_firing_for either: that would also keep a muted alert
   # firing for the whole hold after maintenance is switched on (ADR-026).
-  # The maintenance clause stays on each alert (one canonical clause per
-  # alert, generate_rulepack_derived.py), so a loop that ran during a
-  # maintenance window is still held and fires when the window closes if its
-  # last event was less than ~50m (20m + 30m) earlier.
+  # The maintenance clause is on both sides of the hold: on each alert, so
+  # switching maintenance on mutes it at once, and on the loop_now record, so
+  # what happened during the window is not held and does not fire once the
+  # window ends (generate_rulepack_derived.py allows a record's clause when
+  # only mute alerts read it). A loop that is still going when the window
+  # ends fires again within a minute; one that was firing just before a short
+  # window keeps its hold and fires on after it (#5014).
   # OOM restarts count as restarts too: the waiting arm already fires for an
   # OOM crash loop, and excluding a container with any OOM kill would hide an
   # hour of other restarts after one.
@@ -342,11 +345,13 @@ groups:
   # the same name inside the hour. A counter that went DOWN in the window (the
   # kubelet can restart a pod's count) counts only its current value — a lower
   # bound, never inflated.
-  # Each record reads the one before it in the same group: Prometheus
-  # evaluates a group's rules in order and sees them at once; vmalert does not
-  # see a same-group record's sample from the same evaluation, so there the
-  # loop record starts up to two evaluations (2m) later — the 20m recency
-  # half is read from the raw counters and is not delayed.
+  # The restart arm reads records of this group, each the one before it:
+  # Prometheus evaluates a group's rules in order and sees them at once;
+  # vmalert does not see a same-group record's sample from the same
+  # evaluation, so there the loop record starts up to two evaluations (2m)
+  # later — the 20m recency half is read from the raw counters and is not
+  # delayed. The OOM arm reads tenant:container_oom_events_1h:by_container
+  # from kubernetes-oom-normalization, another group, at its last evaluation.
   - name: kubernetes-restart-normalization
     interval: 60s
     rules:
@@ -387,6 +392,8 @@ groups:
               (max by(namespace, pod, container, da_cluster) (changes(container_oom_events_total{namespace=~"db-.+", container!="", container!="POD"}[20m])) > 0)
             )
           ) >= 3
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
       - record: tenant:container_loop:by_container
         expr: |
           max_over_time(tenant:container_loop_now:by_container[30m])
