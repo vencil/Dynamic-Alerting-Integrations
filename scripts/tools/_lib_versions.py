@@ -24,63 +24,46 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # SSOT current on every release.
 _PLATFORM_VERSION_FALLBACK = "v2.8.1"
 
-# The file the platform version is declared in (its `## 專案概覽` section).
-# AGENTS.md is the always-on context SSOT every agent reads (#5022); CLAUDE.md
-# only imports it. Every reader and writer of that sentence names this
-# constant instead of spelling the file, so moving it again is a one-line edit.
-PLATFORM_VERSION_DOC = "AGENTS.md"
+# The file the platform version is declared in: `extra.platform_version` of
+# the docs site config, which bump_docs.py already writes on every release.
+#
+# ⛔ Not AGENTS.md / CLAUDE.md (#5041). The version used to live in the agent
+# context file's 專案概覽 sentence, so every release edited an AI file and
+# rewording that file turned four version lints red. Product data lives in
+# product files; the agent files may point at it but are never read as data.
+# Every reader and writer names this constant instead of spelling the file.
+PLATFORM_VERSION_DOC = "mkdocs.yml"
 _DA_TOOLS_VERSION_FALLBACK = "1.11.0"
 
-# Two spellings of the platform version are matched, both as *precise*
-# phrases — never as an anchor plus a scanning window.
-#
-# ⛔ Three invariants, each of which was violated by an earlier draft and is
-# pinned by a test. The full account lives in issue #1480; do not re-add it
-# here.
-#   1. The search starts at the `## 專案概覽` HEADING and never at the top of
-#      the file (an unanchored search reads a quoted release note above it).
-#   2. The anchor must be a heading line (a table-of-contents entry that
-#      merely mentions 專案概覽 must not move it).
-#   3. Whitespace between the heading text and `(v` is horizontal-only:
-#      `\s` matches newlines, so `\s*` there silently re-creates the
-#      unbounded window these patterns replaced.
-# There is deliberately NO distance limit — the phrases decide what counts,
-# so how far the version sits from the heading stops mattering.
-_VERSION_TOKEN = r"([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)"
-# The heading that opens the section the version lives in. Must be a
-# heading line: a bare mention of 專案概覽 in prose or a table of
-# contents cannot move where the search starts.
-_SECTION_HEADING_RE = re.compile(r"(?m)^#{1,6}[^\S\n]*專案概覽")
-
-_PLATFORM_VERSION_PATTERNS = (
-    # Current: the bold lead-in line under the heading.
-    re.compile(r"Multi-Tenant Dynamic Alerting 平台 \(v" + _VERSION_TOKEN),
-    # Historical (<= v2.6.0): inline in the heading itself.
-    #
-    # ⛔ The whitespace class is horizontal-only. `\s` matches newlines, so
-    # writing `\s*` between the heading text and `(v` re-creates the very
-    # loose window this pattern was written to replace: it spans any number
-    # of blank lines and reads a bare `(v9.9.9)` further down the file as the
-    # platform version. Measured on `## 專案概覽` + 10 blank lines +
-    # `(v9.9.9)`: the newline-swallowing class returns 9.9.9, this one
-    # returns nothing, and the real inline spelling still matches.
-    #
-    # Found only because #1480 collapsed `check_frontmatter_versions` onto
-    # this reader and *its* existing test covered that shape. ⚠️ Not "this
-    # module's tests missed it" — `_lib_versions` has no test file at all,
-    # which is the more useful thing to know about the reader four tools
-    # now share.
-    re.compile(r"(?m)^#{1,6}[^\S\n]*專案概覽[^\S\n]*\(v" + _VERSION_TOKEN),
-)
+# The suffix alphabet matches `_lib_compat.SEMVER_PATTERN` (underscore
+# included), so every value `bump_docs --platform` accepts and writes reads back.
+_VERSION_TOKEN = r"([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z._-]+)?)"
+# The top-level `extra:` mapping. Must be a line of its own at column 0, so a
+# nested `extra:` key or a comment that mentions it cannot move the search.
+_EXTRA_BLOCK_RE = re.compile(r"(?m)^extra:[^\S\n]*(?:#[^\n]*)?$")
+# The next top-level key ends the block.
+_TOP_LEVEL_KEY_RE = re.compile(r"(?m)^[^\s#][^\n]*:")
+# The indentation of the block's first key: the depth of its direct children.
+_FIRST_CHILD_RE = re.compile(r"(?m)^([^\S\n]+)[^\s#]")
+# `  platform_version: "2.9.0"` directly inside the block. Whitespace is
+# horizontal-only so the value can never be taken from a later line, and the
+# quotes are optional so a hand-edited unquoted value still reads. The
+# indentation is filled in per file (see read_platform_version), so a deeper
+# `extra.<map>.platform_version` cannot answer for the direct child.
+_PLATFORM_VERSION_TAIL = (
+    r"platform_version:[^\S\n]*([\"']?)v?"
+    + _VERSION_TOKEN + r"\1[^\S\n]*(?:#[^\n]*)?$")
 
 
 def read_platform_version(
     default: str = _PLATFORM_VERSION_FALLBACK,
     doc: Path | None = None,
 ) -> str:
-    """Return the platform version (e.g. ``v2.8.1``) from PLATFORM_VERSION_DOC.
+    """Return the platform version (e.g. ``v2.9.0``) from PLATFORM_VERSION_DOC.
 
-    Returns *default* when that file is missing or neither spelling matches.
+    Reads ``extra.platform_version`` of the mkdocs config. Returns *default*
+    when that file is missing, has no top-level ``extra:`` block, or the block
+    has no well-formed ``platform_version``.
 
     Args:
         default: value returned when the version cannot be read. Pass ``""``
@@ -95,35 +78,24 @@ def read_platform_version(
         return default
     text = path.read_text(encoding="utf-8")
 
-    # ⛔ The search starts at the `## 專案概覽` heading, never at the top of
-    # the file.
-    #
-    # An earlier revision searched the whole document, on the reasoning that
-    # the product-name phrase is specific enough that "an unrelated mention
-    # cannot satisfy it". Blind review measured that away: put a line naming
-    # the product with a version ABOVE the heading — a changelog snippet, a
-    # quoted release note — and the unanchored search returns that one. The
-    # reader this replaced *was* anchored, so dropping the anchor was a
-    # regression, and the reasoning was the exact "it happens to be correct
-    # on today's file" argument this module exists to stop making. The phrase
-    # being unique today is a property of today's file, not of the
-    # pattern.
-    #
-    # ⚠️ Anchoring is NOT the six-line window that was rejected above. There
-    # is no distance limit: the anchor only says where to start reading, and
-    # the precise phrases still say what counts. The anchor itself must be a
-    # heading line, so a table-of-contents entry or a cross-reference that
-    # merely mentions 專案概覽 cannot move it.
-    anchor = _SECTION_HEADING_RE.search(text)
+    # A regex, not yaml.safe_load: mkdocs.yml carries `!!python/name:` tags
+    # that safe_load refuses, and the callers include tools that must not
+    # depend on PyYAML being importable.
+    anchor = _EXTRA_BLOCK_RE.search(text)
     if anchor is None:
         return default
-    section = text[anchor.start():]
-
-    for pattern in _PLATFORM_VERSION_PATTERNS:
-        m = pattern.search(section)
-        if m:
-            return "v" + m.group(1)
-    return default
+    block = text[anchor.end():]
+    nxt = _TOP_LEVEL_KEY_RE.search(block)
+    if nxt is not None:
+        block = block[:nxt.start()]
+    child = _FIRST_CHILD_RE.search(block)
+    if child is None:
+        return default
+    m = re.search("(?m)^" + re.escape(child.group(1)) + _PLATFORM_VERSION_TAIL,
+                  block)
+    if m is None:
+        return default
+    return "v" + m.group(2)
 
 
 class PlatformVersionUnreadable(RuntimeError):
@@ -154,7 +126,7 @@ def require_platform_version(doc: "Path | None" = None) -> str:
         raise PlatformVersionUnreadable(
             f"could not read the platform version from {PLATFORM_VERSION_DOC}; refusing to "
             "stamp the stale fallback %r into generated output. Fix the "
-            "anchor in _lib_versions.read_platform_version."
+            "reader in _lib_versions.read_platform_version."
             % _PLATFORM_VERSION_FALLBACK)
     return version
 

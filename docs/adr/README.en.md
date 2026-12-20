@@ -83,4 +83,3 @@ New here? Pick based on your needs:
 
 - [`docs/architecture-and-design.en.md`](../architecture-and-design.en.md) — Complete architecture design
 - [`docs/getting-started/for-platform-engineers.en.md`](../getting-started/for-platform-engineers.en.md) — Platform engineer quick start guide
-- [`CLAUDE.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/CLAUDE.md) — AI development context guide

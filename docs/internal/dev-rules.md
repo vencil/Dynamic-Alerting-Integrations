@@ -9,7 +9,7 @@ lang: zh
 # 開發規範 (Development Rules)
 
 > 本專案的開發規範 + 互動工具變更 SOP。
-> 違反任何一條都會觸發 pre-commit hook / SAST 攔截，或在 review 階段被退回。
+> 違反任何一條都會觸發 pre-commit hook / SAST 攔截，或在 review 階段被退回。pre-commit 共 144 auto-run + 5 manual-stage hooks，清單見 `.pre-commit-config.yaml`；這組數字由 `make sync-counts` 同步，改寫句型會讓 `Version Consistency` 轉紅。pre-push 守衛不在其中，見 §12。
 >
 > **相關文件：** [governance-security.md](../governance-security.md)（SAST 規則細節、Schema 驗證）· [doc-map.md](doc-map.md)（Change Impact Matrix）· [testing-playbook.md](testing-playbook.md)（SAST 合規）
 
@@ -51,11 +51,11 @@ lang: zh
 
 **關聯**：詳見 `docs/design/config-driven.md` §2.1 三態邏輯。
 
-### 4. Doc-as-Code：CHANGELOG / CLAUDE.md / README 同步更新
+### 4. Doc-as-Code：CHANGELOG / README 同步更新
 
 **規則**：任何影響 API、schema、CLI、配置格式、文件結構的變更，必須同步更新：
 - changelog — 在 `changelog.d/` 新增一份片段檔（`CHANGELOG.md` 的 `[Unreleased]` 已凍結，[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)；格式見 [`commit-convention.md`](commit-convention.md#changelog-fragments-changelogd)）
-- `CLAUDE.md` — 若影響 Agent routing 或計數
+- `AGENTS.md` — **只**在 agent 的工作方式改變時（路由、不可協商項、常用指令）。產品變更不必動它：AI 檔與產品檔單向依賴，版號與計數都不寫在 AI 檔（[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）
 - `README.md` / `README.en.md` — 若影響使用者第一眼看到的資訊
 - `docs/architecture-and-design.md` 的 **Mermaid / C4 架構圖** — 若變更動到 sequence / data-flow / component boundary（視為 schema 等級需同步項；對應 adversarial self-review 第 6 lens，TRK-303）
 

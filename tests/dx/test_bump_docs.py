@@ -568,7 +568,7 @@ class TestPhaseAddedCountRules:
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
         rules = bump_docs._build_count_rules()
         jsx_rules = [r for r in rules
-                     if r["file"] == "docs/internal/dev-rules.md"]
+                     if r.get("id") == "dev-rules-jsx-tools"]
         assert len(jsx_rules) == 1
         rule = jsx_rules[0]
 
@@ -1266,26 +1266,26 @@ class TestVersionLineExpectation:
     def test_missing_version_lines_reports_unreadable_line(self, tmp_path,
                                                            monkeypatch):
         """SSOT 讀不到 → 出現在 missing_version_lines()，而不是安靜消失。"""
-        # REPO_ROOT 指到空目錄 → AGENTS.md 不在 → platform 讀不到；
+        # REPO_ROOT 指到空目錄 → mkdocs.yml 不在 → platform 讀不到；
         # 其餘五條的 SSOT 是模組層絕對路徑，仍讀真 repo。
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
         missing = dict((line, src) for line, src, _ in
                        bump_docs.missing_version_lines())
         assert "platform" in missing
-        assert missing["platform"] == "AGENTS.md"
+        assert missing["platform"] == "mkdocs.yml"
 
     def test_reworded_platform_doc_is_reported_not_dropped(self, tmp_path,
                                                            monkeypatch):
         """審查者的原始 repro：同一個版號、換句話說，platform 線不可以消失。"""
-        (tmp_path / "AGENTS.md").write_text(
-            "## 專案概覽\n\n**Dynamic Alerting 多租戶平台 v2.9.0** — …\n",
+        (tmp_path / "mkdocs.yml").write_text(
+            "extra:\n  platform_version_x: \"2.9.0\"\n",
             encoding="utf-8")
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
         versions = bump_docs.read_current_versions()
         assert "platform" not in versions          # 確實讀不到（前提成立）
         assert any(line == "platform"
                    for line, _, _ in bump_docs.missing_version_lines(versions)), (
-            "AGENTS.md 換了句型之後，platform 必須被報成 NO-SSOT——"
+            "mkdocs.yml 改了鍵名之後，platform 必須被報成 NO-SSOT——"
             "而不是變成「沒有 platform 這條線」。")
 
     def test_check_fails_when_a_line_has_no_ssot(self, monkeypatch, capsys,
@@ -3211,15 +3211,13 @@ class TestRoundSevenMutationSurvivors:
         沒有任何東西釘住它**接受**什麼形狀。
         """
         monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
-        md = tmp_path / "AGENTS.md"
-        md.write_text(
-            "**Multi-Tenant Dynamic Alerting 平台 (v2.9.0)** — Config-driven\n",
-            encoding="utf-8", newline="\n")
+        md = tmp_path / "mkdocs.yml"
+        md.write_text('extra:\n  platform_version: "2.9.0"\n',
+                      encoding="utf-8", newline="\n")
         assert bump_docs.read_current_versions().get("platform") == "2.9.0"
-        # 同一句話換掉產品名，或把版號換成非版號，都不得被讀成 SSOT
-        md.write_text(
-            "**Multi-Tenant Dynamic Alerting 平台 (nightly build)** — x\n",
-            encoding="utf-8", newline="\n")
+        # 把版號換成非版號，不得被讀成 SSOT
+        md.write_text('extra:\n  platform_version: "nightly build"\n',
+                      encoding="utf-8", newline="\n")
         assert "platform" not in bump_docs.read_current_versions(), (
             "平台 SSOT 的 anchor 把一個不是版號的括號內容讀成了版號")
 
@@ -4352,6 +4350,24 @@ def test_a_source_of_truth_that_is_a_fifo_is_rc2_not_a_hang(tmp_path, monkeypatc
     version = tmp_path / "VERSION"
     os.mkfifo(version)
     monkeypatch.setattr(bump_docs, "DA_TOOLS_VERSION", version)
+    signal.alarm(20)
+    try:
+        with pytest.raises(OutputWriteError, match="not a regular file"):
+            bump_docs.read_current_versions()
+    finally:
+        _unguard(prev)
+
+
+def test_a_platform_doc_that_is_a_fifo_is_rc2_not_a_hang(tmp_path, monkeypatch):
+    """#5041: the platform version goes through the shared reader, which does
+    not guard; the `_read_target` preflight must still refuse a FIFO."""
+    import signal
+    from _lib_output import OutputWriteError
+    prev = _hang_guard()
+    os.mkfifo(tmp_path / bump_docs.PLATFORM_VERSION_DOC)
+    monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bump_docs, "DA_TOOLS_VERSION", tmp_path / "absent")
+    monkeypatch.setattr(bump_docs, "CHART_YAML", tmp_path / "absent2")
     signal.alarm(20)
     try:
         with pytest.raises(OutputWriteError, match="not a regular file"):

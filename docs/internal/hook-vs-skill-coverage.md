@@ -178,7 +178,7 @@ lang: zh
 | **SAST 7 條的 1/3/7**（encoding/chmod/stderr） | 👁️ reviewer convention（bandit 只蓋 2/4/5/6） | 進 repo | dev-rule #5 明列 |
 | **A-13**（`test.skip()` / `test.fixme()`）在 worktree 內 | 🔧 `playwright-lint`，但只在有 `tests/e2e/node_modules` 的 checkout 跑得起來 | 新 worktree 對它是壞的 | [#1428](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1428)：三入口收斂到 `e2e_spec_lint.sh`，`tests/lint/test_e2e_spec_lint.py` 釘住三者真的執行它且 CI job 不得帶 `if:` / `continue-on-error`；該 job 非 required |
 | **起手式 + `sed -i` 衛生**在 web session 內 | 🔧 `.claude/settings.json` 的 hook，只在 project root == 本 repo 時載入 | hook 根本沒被註冊，畫面與「沒有這條規則」無法區分 | [#1719](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1719)：SessionStart hook + `/tmp/vibe-session-start-hook.ran` marker 可觀測；⛔ marker 只有「有／無」兩態，分不出「hook 沒被呼叫」與「被呼叫但定位 repo root 時就 exit 1」（後者發生在 marker 寫入前）；根因修法未裁決 |
-| **nested `CLAUDE.md`**（`tools/portal/CLAUDE.md`） | 🔧 Claude Code 原生，但只在 Read 工具讀該子樹時帶入 | Bash `cat` 不觸發 | [#1757](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1757)：推廣前先量真實觸發率 |
+| **nested `CLAUDE.md`**（`tools/portal/CLAUDE.md`，內容是 `@AGENTS.md`，正本在同目錄 `AGENTS.md`） | 🔧 Claude Code 原生，但只在 Read 工具讀該子樹時帶入 | Bash `cat` 不觸發 | [#1757](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1757)：推廣前先量真實觸發率 |
 
 最後三列同族：機制存在但只在某形態下能執行——缺依賴（A-13）、缺註冊（#1719）、缺叫用形式（nested）。判「有沒有 hook」時要連問依賴在不在、註冊載入了沒、叫用方式會不會觸發。
 

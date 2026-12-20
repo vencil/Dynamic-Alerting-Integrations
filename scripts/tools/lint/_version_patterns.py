@@ -27,7 +27,7 @@ from _lib_versions import PLATFORM_VERSION_DOC  # noqa: E402
 # ============================================================================
 CHART_YAML = REPO_ROOT / "helm" / "threshold-exporter" / "Chart.yaml"
 DA_TOOLS_VERSION = REPO_ROOT / "components" / "da-tools" / "app" / "VERSION"
-PLATFORM_DOC = REPO_ROOT / PLATFORM_VERSION_DOC  # the 專案概覽 sentence (_lib_versions)
+PLATFORM_DOC = REPO_ROOT / PLATFORM_VERSION_DOC  # mkdocs.yml extra.platform_version (_lib_versions)
 RULE_PACKS_DIR = REPO_ROOT / "rule-packs"
 DOCS_DIR = REPO_ROOT / "docs"
 
@@ -46,8 +46,10 @@ PORTAL_JSX_FRONTMATTER_ROOT = "tools/portal/src"
 # Extensions to scan for version references
 SCANNABLE_EXTENSIONS: Tuple[str, ...] = (".md", ".jsx", ".json")
 
-# Root files to include in scans
-ROOT_FILES = ("README.md", "README.en.md", "AGENTS.md", "CLAUDE.md", "mkdocs.yml")
+# Root files to include in scans. The agent files (AGENTS.md / CLAUDE.md) are
+# deliberately absent (#5041): they carry no version, and product tooling does
+# not read AI files.
+ROOT_FILES = ("README.md", "README.en.md", "mkdocs.yml")
 
 # ============================================================================
 # Pattern definitions for each type of version/count check

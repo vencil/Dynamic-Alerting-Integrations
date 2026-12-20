@@ -86,20 +86,20 @@ class DocCoverageAnalyzer:
     # - docs/internal/** → maintainer 內部文件，zh-only by policy
     # - rule-packs/**     → auto-generated from rule-pack metadata
     # - CHANGELOG.md      → root prose changelog, zh-only
-    # - CLAUDE.md         → AI agent 指引，zh-only
     BILINGUAL_EXCLUDE_PATH_PREFIXES = (
         "docs/internal/",
         "rule-packs/",
     )
     BILINGUAL_EXCLUDE_RELATIVE_PATHS = {
         "CHANGELOG.md",
-        "CLAUDE.md",
     }
 
     def __init__(self, repo_root: str):
         self.repo_root = Path(repo_root).resolve()
         self.scan_dirs = ["docs", "rule-packs"]
-        self.root_md_files = ["README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md"]
+        # No AI agent files (AGENTS.md / CLAUDE.md): product tools do not
+        # read them, and they are not product docs (#5041).
+        self.root_md_files = ["README.md", "README.en.md", "CHANGELOG.md"]
 
         # 覆蓋率結果
         self.file_coverage: List[FileCoverage] = []
