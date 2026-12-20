@@ -1,8 +1,9 @@
 # Recipe: threshold — platform-authored (ADR-024 Capability B, #741).
 # The governance contract of this recipe; the executable form is the exporter's
 # compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
-# and params: lines are generated from the recipe contract (scripts/tools/dx/
-# gen_recipe_contract.py --check); summary, caveat and example are hand-written.
+# and params: lines are generated from the recipe contract
+# (scripts/tools/dx/gen_recipe_contract.py --check); summary, caveat and
+# example are hand-written.
 # The rule it compiles to: put the example in a tenant's _custom_alerts and run
 #   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
 recipe: threshold
