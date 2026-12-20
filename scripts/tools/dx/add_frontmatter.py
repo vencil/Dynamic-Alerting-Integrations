@@ -6,7 +6,7 @@ Scans .md files in docs/, rule-packs/, and root level, adding front matter with:
 - title (extracted from filename or first H1)
 - tags (assigned by file pattern)
 - audience (assigned by file pattern)
-- version (extracted from content or the platform version in AGENTS.md)
+- version (extracted from content or the platform version in mkdocs.yml)
 - lang (zh/en based on filename)
 
 Supports --check and --dry-run modes.
@@ -194,8 +194,8 @@ def extract_version(filepath: str, base_dir: str) -> str:
     except OSError:
         pass
 
-    # Fallback: the platform version, read by the shared reader from the
-    # project-overview sentence (#5022: AGENTS.md, not CLAUDE.md).
+    # Fallback: the platform version, read by the shared reader from
+    # mkdocs.yml extra.platform_version (#5041).
     try:
         version = read_platform_version(
             default="", doc=Path(base_dir) / PLATFORM_VERSION_DOC)

@@ -77,7 +77,8 @@ from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     OutputWriteError, exit_on_output_write_error, is_special_file,
     write_repo_artifacts)
 from _lib_toolcount import count_by_subdir, count_scope  # noqa: E402
-from _lib_versions import PLATFORM_VERSION_DOC  # noqa: E402  (#5022: AGENTS.md)
+from _lib_versions import (  # noqa: E402  (#5041: mkdocs.yml)
+    PLATFORM_VERSION_DOC, read_platform_version)
 from _version_patterns import (  # noqa: E402
     DOCS_TREE_SYMLINK_ALIASES,
     PORTAL_JSX_FRONTMATTER_ROOT,
@@ -143,8 +144,7 @@ DA_PORTAL_CHART_YAML = REPO_ROOT / "helm" / "da-portal" / "Chart.yaml"
 # WHICH file and WHICH shape stopped parsing.
 VERSION_LINE_SOURCES = {
     "platform": (PLATFORM_VERSION_DOC,
-                 "`**Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)**` in the "
-                 "專案概覽 lead-in line"),
+                 '`platform_version: "X.Y.Z"` in the top-level `extra:` block'),
     "exporter": ("helm/threshold-exporter/Chart.yaml", '`appVersion: "X.Y.Z"`'),
     "tools": ("components/da-tools/app/VERSION", "the whole file (bare X.Y.Z)"),
     "portal": ("helm/da-portal/Chart.yaml", '`appVersion: "X.Y.Z"`'),
@@ -829,20 +829,11 @@ def _build_platform_rules():
 
     # NOTE: Chart.yaml version 已移至 _build_exporter_rules()
 
-    # Project overview platform version (AGENTS.md since #5022; the file is
-    # _lib_versions.PLATFORM_VERSION_DOC, shared with every reader).
-    # Format (since v2.6.0, when the heading was simplified):
-    #   ## 專案概覽
-    #
-    #   **Multi-Tenant Dynamic Alerting 平台 (v2.6.0)** — ...
-    # The version lives in the bold lead-in line, not the heading itself,
-    # so the anchor is the platform name + version, not the heading text.
-    rules.append({
-        "file": PLATFORM_VERSION_DOC,
-        "desc": f"{PLATFORM_VERSION_DOC} project overview version",
-        "pattern": r"Multi-Tenant Dynamic Alerting 平台 \(v[0-9]+\.[0-9]+[^)]*\)",
-        "replacement": lambda v: f"Multi-Tenant Dynamic Alerting 平台 (v{v})",
-    })
+    # ⚠️ Deleted (#5041): the agent context file's project-overview sentence
+    # (`Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)`). The platform version's
+    # SSOT is now mkdocs.yml `extra.platform_version`
+    # (_lib_versions.PLATFORM_VERSION_DOC), which the mkdocs rule below writes;
+    # the agent files carry no version, so a release edits no AI file.
 
     # ⚠️ Deleted: `平台版本（vX.Y.Z+）` in components/da-tools/README.md. That
     # sentence is gone from the README; the file's platform version now lives
@@ -1519,8 +1510,10 @@ def _build_count_rules():
     # the tail wagging the dog. Deleting is the honest option; what remains
     # below is every count sentence that actually exists.
 
-    # AGENTS.md: pre-commit hook breakdown (auto-run + manual-stage). The
-    # sentence moved from CLAUDE.md with the rest of the shared context (#5022).
+    # dev-rules.md: pre-commit hook breakdown (auto-run + manual-stage). The
+    # sentence lived in the agent context file (CLAUDE.md, then AGENTS.md via
+    # #5022) and moved to the contributor rules in #5041: adding a hook is a
+    # product change and must not edit an AI file.
     # Source-of-truth count derived dynamically from .pre-commit-config.yaml stages.
     #
     # ⛔ The `+ N pre-push` term is deliberately gone (#1689). The three pre-push
@@ -1535,9 +1528,9 @@ def _build_count_rules():
     auto_n, manual_n, _push_n = _count_precommit_hook_stages()
     rules.append({
         "id": "precommit-hook-breakdown",
-        "file": "AGENTS.md",
+        "file": "docs/internal/dev-rules.md",
         "desc": (
-            f"AGENTS.md: pre-commit hook breakdown "
+            f"dev-rules.md: pre-commit hook breakdown "
             f"({auto_n} auto + {manual_n} manual)"
         ),
         "pattern": (
@@ -1794,21 +1787,14 @@ def read_current_versions():
         if m:
             versions["exporter"] = m.group(1)
 
-    # Platform version from PLATFORM_VERSION_DOC (AGENTS.md since #5022).
-    # Since v2.6.0 the heading "## 專案概覽" no longer carries a version
-    # suffix; the version moved to the bold lead-in line below the heading
-    # ("**Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)** — ..."). The
-    # anchor here must stay in sync with the write rule in
-    # _build_platform_rules() above.
-    platform_doc = REPO_ROOT / PLATFORM_VERSION_DOC
-    if platform_doc.exists():
-        content = _read_target(platform_doc)
-        m = re.search(
-            r"Multi-Tenant Dynamic Alerting 平台 \(v([0-9]+\.[0-9]+[^)]*)\)",
-            content,
-        )
-        if m:
-            versions["platform"] = m.group(1)
+    # Platform version from PLATFORM_VERSION_DOC (mkdocs.yml since #5041),
+    # through the one shared reader so this cannot drift from the lints.
+    # This module's REPO_ROOT, not the reader's default, so a test that points
+    # REPO_ROOT at a sandbox reads the sandbox.
+    platform = read_platform_version(
+        default="", doc=REPO_ROOT / PLATFORM_VERSION_DOC)
+    if platform:
+        versions["platform"] = platform.lstrip("v")
 
     # da-tools version from VERSION file
     if DA_TOOLS_VERSION.exists():
@@ -2879,7 +2865,7 @@ def main():
     parser.add_argument("--sync-counts", action="store_true",
                         help="Auto-update hardcoded counts (pre-commit hooks, "
                              "JSX tools, rule packs, Python tools) across "
-                             "AGENTS.md, README.md, README.en.md and "
+                             "README.md, README.en.md and "
                              "docs/internal/dev-rules.md")
 
     args = parser.parse_args()

@@ -435,13 +435,9 @@ class TestReadSourceVersions:
         # Chart.yaml
         chart = tmp_path / "Chart.yaml"
         _write(chart, 'apiVersion: v2\nappVersion: "2.5.0"\n')
-        # CLAUDE.md
-        claude = tmp_path / "AGENTS.md"
-        _write(claude,
-            "# CLAUDE.md\n\n"
-            "## 專案概覽 (v2.7.0)\n\n"
-            "Body...\n"
-        )
+        # mkdocs.yml (PLATFORM_VERSION_DOC, #5041)
+        claude = tmp_path / "mkdocs.yml"
+        _write(claude, 'site_name: x\nextra:\n  platform_version: "2.7.0"\n')
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", ver_file)
         monkeypatch.setattr(mod, "CHART_YAML", chart)
         monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
@@ -835,125 +831,74 @@ class TestPlatformVersionSourceIsLoadBearing:
     because both of its consumers were guarded by ``if "platform" in
     versions`` they simply stopped running.  The tool printed
     ``platform:  v???`` and exited 0 for five releases (v2.7.0..v2.9.1).
+
+    The source moved to mkdocs.yml ``extra.platform_version`` in #5041; the
+    cases below pin the same properties on that shape: anchored at the
+    top-level block, value on the key's own line, the injected file honoured.
     """
 
     @staticmethod
-    def _claude(tmp_path, body):
-        path = tmp_path / "AGENTS.md"
+    def _doc(tmp_path, body):
+        path = tmp_path / "mkdocs.yml"
         path.write_bytes(body.encode("utf-8"))
         return path
 
-    def test_reads_the_current_lead_in_line_spelling(self, tmp_path,
-                                                     monkeypatch):
-        claude = self._claude(tmp_path, (
-            "# CLAUDE.md\n\n## 專案概覽\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — ...\n"))
+    def _read(self, tmp_path, monkeypatch, body):
         monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
         monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert mod.read_source_versions().get("platform") == "3.4.5"
+        monkeypatch.setattr(mod, "PLATFORM_DOC", self._doc(tmp_path, body))
+        return mod.read_source_versions().get("platform")
 
-    def test_still_reads_the_historical_inline_spelling(self, tmp_path,
-                                                        monkeypatch):
-        """Both spellings resolve, so moving the version again is survivable."""
-        claude = self._claude(tmp_path,
-                              "# CLAUDE.md\n\n## 專案概覽 (v3.4.5)\n\nBody\n")
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert mod.read_source_versions().get("platform") == "3.4.5"
+    def test_reads_extra_platform_version(self, tmp_path, monkeypatch):
+        assert self._read(tmp_path, monkeypatch, (
+            "site_name: x\nextra:\n  social: []\n"
+            '  platform_version: "3.4.5"  # bumped by bump_docs\n'
+            "nav: []\n")) == "3.4.5"
 
-    def test_a_bare_version_below_the_heading_is_not_the_platform_version(
+    def test_an_unquoted_value_still_reads(self, tmp_path, monkeypatch):
+        assert self._read(tmp_path, monkeypatch,
+                          "extra:\n  platform_version: 3.4.5\n") == "3.4.5"
+
+    def test_a_value_on_the_next_line_is_not_read(self, tmp_path, monkeypatch):
+        """⛔ Horizontal whitespace only: the value is never taken from a
+        later line (the newline-swallowing `\\s*` bug of the old reader)."""
+        assert self._read(tmp_path, monkeypatch, (
+            "extra:\n  platform_version:\n\n  other: \"9.9.9\"\n")) is None
+
+    def test_the_key_in_another_top_level_block_does_not_win(
             self, tmp_path, monkeypatch):
-        r"""⛔ Must-not-fire half of the two spellings above.
+        """⛔ The search is anchored at the top-level `extra:` block."""
+        assert self._read(tmp_path, monkeypatch, (
+            'theme:\n  platform_version: "1.0.0"\n'
+            'extra:\n  platform_version: "3.4.5"\n')) == "3.4.5"
 
-        The inline pattern originally joined the heading text to `(v` with
-        `\s*`, and `\s` matches newlines — so a 'precise phrase' silently
-        spanned any number of blank lines and read a stray `(v9.9.9)`
-        further down the file as the platform version. The class is
-        horizontal-only now. Nothing in this module caught it; the existing
-        `check_frontmatter_versions` test did, once #1480 pointed both at
-        the same reader.
-        """
-        claude = self._claude(
-            tmp_path, "# CLAUDE.md\n\n## 專案概覽\n" + "\n" * 10 + "(v9.9.9)\n")
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert "platform" not in mod.read_source_versions()
+    def test_a_nested_extra_cannot_move_the_anchor(self, tmp_path, monkeypatch):
+        """The anchor must be a column-0 key, not any `extra:` mention."""
+        assert self._read(tmp_path, monkeypatch, (
+            "# extra: is below\n"
+            'theme:\n  extra:\n    platform_version: "1.0.0"\n'
+            'extra:\n  platform_version: "3.4.5"\n')) == "3.4.5"
 
-    def test_a_stray_product_line_above_the_heading_does_not_win(
+    def test_the_block_ends_at_the_next_top_level_key(
             self, tmp_path, monkeypatch):
-        """⛔ The search is anchored at the heading, not at the top of file.
+        assert self._read(tmp_path, monkeypatch, (
+            "extra:\n  social: []\n"
+            'nav:\n  platform_version: "1.0.0"\n')) is None
 
-        An earlier revision searched the whole document because the product
-        name plus `(v` "cannot be satisfied by an unrelated mention". A
-        quoted release note above the heading satisfies it exactly, and the
-        reader this replaced was anchored — so the unanchored version was a
-        regression, justified by a property of that day's CLAUDE.md rather
-        than of the pattern.
-        """
-        claude = self._claude(tmp_path, (
-            "# CLAUDE.md\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v1.0.0)** — old release note\n\n"
-            "## 專案概覽\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — the real one\n"))
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert mod.read_source_versions().get("platform") == "3.4.5"
-
-    def test_a_toc_entry_cannot_move_the_anchor(self, tmp_path, monkeypatch):
-        """The anchor must be a heading line.
-
-        The reader this replaced anchored on *any* line containing 專案概覽,
-        so a table-of-contents entry hijacked it. Requiring `^#{1,6}` costs
-        nothing and removes that whole family.
-        """
-        claude = self._claude(tmp_path, (
-            "- [專案概覽](#overview)\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v1.0.0)** — stray\n\n"
-            "## 專案概覽\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — the real one\n"))
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert mod.read_source_versions().get("platform") == "3.4.5"
-
-    def test_no_overview_heading_yields_no_platform_key(
-            self, tmp_path, monkeypatch):
-        """No heading to anchor on ⇒ unreadable ⇒ the fail-closed path."""
-        claude = self._claude(tmp_path, (
-            "# CLAUDE.md\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v1.0.0)** — stray\n"))
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert "platform" not in mod.read_source_versions()
+    def test_no_extra_block_yields_no_platform_key(self, tmp_path, monkeypatch):
+        """No block to anchor on ⇒ unreadable ⇒ the fail-closed path."""
+        assert self._read(tmp_path, monkeypatch,
+                          'site_name: x\nplatform_version: "1.0.0"\n') is None
 
     def test_reads_the_file_it_is_told_to_read(self, tmp_path, monkeypatch):
         """⛔ The injection seam itself.
 
-        An earlier draft of this fix called the shared reader with no path
-        argument, so it read the *real* CLAUDE.md no matter what a test
-        injected — and the existing seam test kept passing for that reason
-        while testing nothing. Asserting a version this repository does not
-        have is what makes that impossible to repeat.
+        An earlier draft called the shared reader with no path argument, so
+        it read the *real* file no matter what a test injected. Asserting a
+        version this repository does not have makes that impossible.
         """
-        claude = self._claude(tmp_path, (
-            "# CLAUDE.md\n\n## 專案概覽\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v99.98.97)** — ...\n"))
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert mod.read_source_versions().get("platform") == "99.98.97"
-
-    def test_absent_anchor_yields_no_platform_key(self, tmp_path, monkeypatch):
-        claude = self._claude(tmp_path, "# CLAUDE.md\n\nNo overview heading.\n")
-        monkeypatch.setattr(mod, "DA_TOOLS_VERSION", tmp_path / "absent")
-        monkeypatch.setattr(mod, "CHART_YAML", tmp_path / "absent2")
-        monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
-        assert "platform" not in mod.read_source_versions()
+        assert self._read(tmp_path, monkeypatch,
+                          'extra:\n  platform_version: "99.98.97"\n') == "99.98.97"
 
     def test_every_source_of_truth_fails_closed_not_just_the_platform_one(
             self, tmp_path, monkeypatch, capsys):
@@ -973,9 +918,7 @@ class TestPlatformVersionSourceIsLoadBearing:
         This is also the must-not-fire half: `platform` is readable here, so
         it must NOT report a source failure.
         """
-        claude = self._claude(tmp_path, (
-            "# CLAUDE.md\n\n## 專案概覽\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v3.4.5)** — ...\n"))
+        claude = self._doc(tmp_path, 'extra:\n  platform_version: "3.4.5"\n')
         monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         # The shape that actually happens: a stray `v` the reader refuses.
         bad = tmp_path / "VERSION"
@@ -1049,14 +992,14 @@ class TestPlatformVersionSourceIsLoadBearing:
         """The whole point: no platform version ⇒ an ERROR, not a silent skip.
 
         ⛔ The exit-code half is asserted **differentially**, against a control
-        run on the same tree with a readable CLAUDE.md. A bare
+        run on the same tree with a readable PLATFORM_DOC. A bare
         `assert exit_code != 0` would pass whenever the repository happens to
         hold any unrelated error, so it proves nothing about this issue —
         raised by CodeRabbit on #1493, and correct. Subtracting the control
         cancels whatever unrelated errors exist, in either direction: this
         stays honest on a dirty tree and does not go red because of one.
         """
-        # Control first: the real CLAUDE.md, same tree, same checks. Shared
+        # Control first: the real PLATFORM_DOC, same tree, same checks. Shared
         # with the other read-only consumers — `--ci` only decides the exit
         # code (`main()`'s single `args.ci` branch), the payload is the same.
         before, _ = repo_json_baseline
@@ -1064,7 +1007,7 @@ class TestPlatformVersionSourceIsLoadBearing:
                     if i["check"].endswith("-version-source")], before["summary"]
         baseline_errors = before["summary"]["errors"]
 
-        claude = self._claude(tmp_path, "# CLAUDE.md\n\nNo overview heading.\n")
+        claude = self._doc(tmp_path, "site_name: x\nnav: []\n")
         monkeypatch.setattr(mod, "PLATFORM_DOC", claude)
         after, code = self._run_json(monkeypatch, capsys)
 
@@ -1084,12 +1027,12 @@ class TestPlatformVersionSourceIsLoadBearing:
         """⛔ Must-tolerate control.
 
         A check that only ever fires cannot be told apart from one wired to
-        fire unconditionally; this runs against the real CLAUDE.md, which
+        fire unconditionally; this runs against the real PLATFORM_DOC, which
         does carry a platform version.
         """
         payload, _ = repo_json_baseline
         assert payload["source_of_truth"]["platform"], (
-            "the real CLAUDE.md should yield a platform version")
+            "the real PLATFORM_DOC should yield a platform version")
         assert not [i for i in payload["issues"]
                     if i["check"] == "platform-version-source"]
 
@@ -1705,12 +1648,14 @@ class TestTheHookFiresOnEverythingTheGateReads:
         assert len(opened) >= 100, (
             "only %d files recorded — the driver, not the tree, is the "
             "likely explanation: %s" % (len(opened), opened[:20]))
-        for expected in ("AGENTS.md",
-                         "components/da-tools/app/VERSION",
+        for expected in ("components/da-tools/app/VERSION",
                          "helm/threshold-exporter/Chart.yaml",
                          "mkdocs.yml",
                          "tests/e2e/package.json"):
             assert expected in opened, (expected, len(opened))
+        # #5041: the gate reads no AI file — AI and product files are one-way.
+        for ai_file in ("AGENTS.md", "CLAUDE.md"):
+            assert ai_file not in opened, ai_file
         assert "scripts/tools/lint/validate_docs_versions.py" in modules, modules
         assert "scripts/tools/lint/_version_patterns.py" in modules, modules
 

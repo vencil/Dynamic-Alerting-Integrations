@@ -320,64 +320,29 @@ class TestFixDrift:
 
 
 class TestReadPlatformVersion:
-    """Tests for read_platform_version supporting both CLAUDE.md header formats."""
+    """The wrapper strips the ``v`` and maps "unreadable" to None.
 
-    def test_inline_format(self, tmp_path, monkeypatch):
-        """Inline format: ``## 專案概覽 (v2.0.0)`` — the early format."""
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
-        assert cfv.read_platform_version() == "2.0.0"
+    The reader's own invariants (block anchoring, same-line value) are pinned
+    in tests/lint/test_validate_docs_versions.py, next to the other caller.
+    """
 
-    def test_body_format(self, tmp_path, monkeypatch):
-        """Body format: ``## 專案概覽`` + bold tagline with version on next line.
-
-        This mirrors the current CLAUDE.md (v2.6.0+) layout where the
-        heading is separated from the version-bearing tagline by a blank
-        line, e.g.::
-
-            ## 專案概覽
-
-            **Multi-Tenant Dynamic Alerting 平台 (v2.6.0)** — ...
-        """
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text(
-            "## 專案概覽\n\n"
-            "**Multi-Tenant Dynamic Alerting 平台 (v2.6.0)** — Config-driven.\n",
-            encoding="utf-8",
-        )
-        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
+    def test_reads_extra_platform_version(self, tmp_path, monkeypatch):
+        doc = tmp_path / "mkdocs.yml"
+        doc.write_text('site_name: x\nextra:\n  platform_version: "2.6.0"\n',
+                       encoding="utf-8")
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", doc)
         assert cfv.read_platform_version() == "2.6.0"
 
     def test_missing_file(self, tmp_path, monkeypatch):
-        """Missing CLAUDE.md returns None (caller decides how to error)."""
-        monkeypatch.setattr(cfv, "PLATFORM_DOC", tmp_path / "nonexistent.md")
+        """Missing PLATFORM_DOC returns None (caller decides how to error)."""
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", tmp_path / "nonexistent.yml")
         assert cfv.read_platform_version() is None
 
-    def test_no_anchor(self, tmp_path, monkeypatch):
-        """File exists but has no 專案概覽 anchor → None."""
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("# Some other content\n(v9.9.9)\n", encoding="utf-8")
-        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
-        # Must not match the stray (v9.9.9) — anchor-less.
-        assert cfv.read_platform_version() is None
-
-    def test_a_bare_version_near_the_heading_is_not_the_platform_version(
-            self, tmp_path, monkeypatch):
-        """A stray version-shaped token under the anchor must not be read.
-
-        The reader requires a precise phrase, so distance to the heading is
-        irrelevant — which is the point: the previous implementation scanned
-        six lines past the anchor and would have taken this one.
-        """
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text(
-            "## 專案概覽\n"
-            + ("\n" * 10)
-            + "(v9.9.9)\n",
-            encoding="utf-8",
-        )
-        monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
+    def test_no_extra_block(self, tmp_path, monkeypatch):
+        """A platform_version outside a top-level ``extra:`` is not read."""
+        doc = tmp_path / "mkdocs.yml"
+        doc.write_text('theme:\n  platform_version: "9.9.9"\n', encoding="utf-8")
+        monkeypatch.setattr(cfv, "PLATFORM_DOC", doc)
         assert cfv.read_platform_version() is None
 
 
@@ -433,9 +398,9 @@ class TestCLI:
             "---\ntitle: Test\nversion: v2.0.0\n---\n", encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        # Create CLAUDE.md for platform version
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
+        # Create mkdocs.yml for the platform version
+        claude = tmp_path / "mkdocs.yml"
+        claude.write_text('extra:\n  platform_version: "2.0.0"\n', encoding="utf-8")
         monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         assert emit_result(cfv.main(["--json"])) == 0  # Should not exit
@@ -474,8 +439,8 @@ class TestCLI:
             "---\nversion: v1.0.0\n---\n", encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
+        claude = tmp_path / "mkdocs.yml"
+        claude.write_text('extra:\n  platform_version: "2.0.0"\n', encoding="utf-8")
         monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         with pytest.raises(SystemExit) as exc_info:
@@ -490,14 +455,14 @@ class TestCLI:
             "---\nversion: v2.0.0\n---\n", encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
+        claude = tmp_path / "mkdocs.yml"
+        claude.write_text('extra:\n  platform_version: "2.0.0"\n', encoding="utf-8")
         monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         cfv.main(["--ci"])  # Should not raise
 
-    def test_cli_missing_claude_md(self, tmp_path, monkeypatch):
-        """CLAUDE.md 不存在 → caller-error (exit 2, #452)"""
+    def test_cli_missing_platform_doc(self, tmp_path, monkeypatch):
+        """PLATFORM_DOC 不存在 → caller-error (exit 2, #452)"""
         monkeypatch.setattr(cfv, "PLATFORM_DOC", tmp_path / "nonexistent.md")
         with pytest.raises(SystemExit) as exc_info:
             cfv.main([])
@@ -512,8 +477,8 @@ class TestCLI:
                         encoding="utf-8")
         monkeypatch.setattr(cfv, "DOCS_DIR", docs)
         monkeypatch.setattr(cfv, "REPO_ROOT", tmp_path)
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("## 專案概覽 (v2.0.0)\n", encoding="utf-8")
+        claude = tmp_path / "mkdocs.yml"
+        claude.write_text('extra:\n  platform_version: "2.0.0"\n', encoding="utf-8")
         monkeypatch.setattr(cfv, "PLATFORM_DOC", claude)
 
         cfv.main(["--fix"])
@@ -526,16 +491,16 @@ class TestCLI:
 # ============================================================
 
 
-def _claude_md(root, version="2.0.0"):
-    claude = root / "AGENTS.md"
-    claude.write_text(f"## 專案概覽 (v{version})\n", encoding="utf-8")
+def _platform_doc(root, version="2.0.0"):
+    claude = root / "mkdocs.yml"
+    claude.write_text(f'extra:\n  platform_version: "{version}"\n', encoding="utf-8")
     return claude
 
 
 def _point(monkeypatch, root, docs):
     monkeypatch.setattr(cfv, "REPO_ROOT", root)
     monkeypatch.setattr(cfv, "DOCS_DIR", docs)
-    monkeypatch.setattr(cfv, "PLATFORM_DOC", _claude_md(root))
+    monkeypatch.setattr(cfv, "PLATFORM_DOC", _platform_doc(root))
 
 
 class TestHiddenIsJudgedBelowDocsDir:

@@ -648,7 +648,7 @@ foreach ($r in $fails) {
 
 5. 🛡️ **敘述風格一致性** `[部分自動化於 hook: repo-name-check, bilingual-structure-check]`
    - 禁止代號/暗語進入文件（如「場景 A/B」）——用描述性名稱（如「中央評估/邊緣評估」）
-   - 禁止推銷語言進入 repo（CLAUDE.md 規範 #6）
+   - 禁止推銷語言進入 repo（[`dev-rules.md` §6](dev-rules.md)）
    - 數字引用（場景數、工具數、Rule Pack 數）與 `platform-data.json` / `tool-registry.yaml` 對齊
 
 6. **Playbook 經驗回寫**
@@ -666,10 +666,9 @@ foreach ($r in $fails) {
    - README 的「為什麼要用」和「怎麼開始」路徑清晰
    - 場景數、工具數、Rule Pack 數等數字與實際一致
 
-9. 🛡️ **CLAUDE.md 準確性** `[已自動化於 hook: version-consistency]`
-   - 工具數量、場景數、CLI 命令數與 CHANGELOG 一致
-   - Playbook 引用路徑正確
-   - 新增概念有被收錄
+9. 🛡️ **計數準確性** `[已自動化於 hook: version-consistency]`
+   - 工具數量、場景數、CLI 命令數由 `make version-check` 對帳，落在 README 與 `dev-rules.md`
+   - 發版不動 AI 檔：`AGENTS.md`／`CLAUDE.md` 不寫版號與計數，平台版號正本是 `mkdocs.yml` 的 `extra.platform_version`（[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）
 
 ### Phase 4: 版號 + 品質閘門
 

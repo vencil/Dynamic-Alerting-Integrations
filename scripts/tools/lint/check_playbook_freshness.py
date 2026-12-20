@@ -93,7 +93,7 @@ def get_project_version(repo_root: Path) -> Optional[str]:
         if match:
             return match.group(1)
 
-    # fallback: 專案概覽的平台版號（#5022 起在 AGENTS.md，由共用讀取器讀）
+    # fallback: 平台版號（mkdocs.yml extra.platform_version，由共用讀取器讀；#5041）
     platform = read_platform_version(default="", doc=repo_root / PLATFORM_VERSION_DOC)
     if platform:
         match = re.fullmatch(r"v(\d+\.\d+\.\d+)", platform)
