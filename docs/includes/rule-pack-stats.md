@@ -15,8 +15,8 @@
 | rabbitmq | built-in rabbitmq_prometheus | 16 | 12 |
 | jvm | Micrometer / client_java / jmx_exporter | 9 | 7 |
 | nginx | nginx-prometheus-exporter | 9 | 7 |
-| kubernetes | cAdvisor + kube-state-metrics | 38 | 17 |
+| kubernetes | cAdvisor + kube-state-metrics | 39 | 17 |
 | liveness | threshold-exporter | 1 | 7 |
 | operational | threshold-exporter | 0 | 4 |
 | platform | threshold-exporter | 1 | 68 |
-| **合計** | | **185** | **226** |
+| **合計** | | **186** | **226** |

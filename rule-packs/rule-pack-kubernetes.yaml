@@ -322,19 +322,28 @@ groups:
   # cost of a later resolve; change the guard on purpose if that is chosen.
   # A loop of 30 min or slower never has three
   # events in one hour and is not caught: accepted, pinned by
-  # rule-pack-kubernetes-crashloop_test.yaml.
+  # rule-pack-kubernetes-crashloop_test.yaml. Just under 30 min (29.5m) the
+  # moment per cycle is shorter than the 60s evaluation and may be missed, so
+  # such a loop can notify per cycle or not at all; the boundary is not exact.
   # The hold sits on the condition, not on the hour's count: a single event
   # an hour after a burst is not a loop and does not re-notify (holding the
   # count, as an earlier revision did, re-notified any restart up to ~2h after
   # a burst). Not keep_firing_for either: that would also keep a muted alert
   # firing for the whole hold after maintenance is switched on (ADR-026).
   # The maintenance clause is on both sides of the hold: on each alert, so
-  # switching maintenance on mutes it at once, and on the loop_now record, so
-  # what happened during the window is not held and does not fire once the
-  # window ends (generate_rulepack_derived.py allows a record's clause when
-  # only mute alerts read it). A loop that is still going when the window
-  # ends fires again within a minute; one that was firing just before a short
-  # window keeps its hold and fires on after it (#5014).
+  # switching maintenance on mutes it at once, and on the record the hold
+  # reads (tenant:container_loop_unmuted:by_container), so what happened
+  # during the window is not held and does not fire once the window ends
+  # (generate_rulepack_derived.py allows a record's clause when only mute
+  # alerts read it). Those two records sit in kubernetes-threshold-
+  # normalization, a central group: the maintenance series comes from the
+  # threshold-exporter on the central Prometheus (ADR-004), so a split
+  # deployment needs no copy of it on the edge for this gate (an edge group
+  # without it would match nothing and hold the window's events). When the window ends
+  # the loop is judged as if there had been no window: if the last event is
+  # within 20m and the hour holds three, it fires (as an unheld condition
+  # would) and is held from then; if not, it stays silent. A loop that was
+  # firing just before a short window keeps its hold and fires on after it.
   # OOM restarts count as restarts too: the waiting arm already fires for an
   # OOM crash loop, and excluding a container with any OOM kill would hide an
   # hour of other restarts after one.
@@ -392,11 +401,6 @@ groups:
               (max by(namespace, pod, container, da_cluster) (changes(container_oom_events_total{namespace=~"db-.+", container!="", container!="POD"}[20m])) > 0)
             )
           ) >= 3
-          unless on(tenant)
-          (user_state_filter{filter="maintenance"} == 1)
-      - record: tenant:container_loop:by_container
-        expr: |
-          max_over_time(tenant:container_loop_now:by_container[30m])
 
   # -------------------------------------------------------
   # Normalization: Pod state matching (kube-state-metrics)
@@ -429,6 +433,16 @@ groups:
   - name: kubernetes-threshold-normalization
     interval: 15s
     rules:
+      # The restart / OOM loop outside maintenance, then held (see
+      # kubernetes-restart-normalization above for why both are here).
+      - record: tenant:container_loop_unmuted:by_container
+        expr: |
+          tenant:container_loop_now:by_container
+          unless on(tenant)
+          (user_state_filter{filter="maintenance"} == 1)
+      - record: tenant:container_loop:by_container
+        expr: |
+          max_over_time(tenant:container_loop_unmuted:by_container[30m])
       # ADR-024 version-aware threshold (CPU pilot): keep BOTH `version` and
       # `severity` dimensions (a tenant may declare `container_cpu{version="v2"}:
       # "60:critical"`), normalize empty version → "default". `max` (not `sum`)

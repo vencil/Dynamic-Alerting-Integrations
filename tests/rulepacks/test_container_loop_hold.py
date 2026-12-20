@@ -17,8 +17,11 @@ Every number is read out of the shipped rule pack, so changing the window, the
 threshold or the hold alone fails here. What each value does to notifications is
 pinned in rule-pack-kubernetes-loop-hold_test.yaml.
 
-The record that is held ends in the canonical maintenance clause, so events in
-a maintenance window are not held and do not fire once it ends (#5014).
+The hold reads the loop record less the canonical maintenance clause, so
+events in a maintenance window are not held and do not fire once it ends
+(#5014); those two records run on the central Prometheus, where the
+threshold-exporter serves the maintenance series (ADR-004), as the split tool
+routes groups.
 """
 from __future__ import annotations
 
@@ -34,11 +37,14 @@ PACK = REPO / "rule-packs" / "rule-pack-kubernetes.yaml"
 
 LOOP = "tenant:container_loop:by_container"
 LOOP_NOW = "tenant:container_loop_now:by_container"
+UNMUTED = "tenant:container_loop_unmuted:by_container"
 COUNTS = ("tenant:container_restarts_1h:by_container", "tenant:container_oom_events_1h:by_container")
 READERS = ("ContainerCrashLoop", "ContainerOOMKilledCritical")
 
 sys.path.insert(0, str(REPO / "scripts" / "tools" / "dx"))
+sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
 from generate_rulepack_derived import MAINTENANCE_TAIL  # noqa: E402  (the one spelling)
+from generate_rule_pack_split import split_rule_pack  # noqa: E402  (which plane a group runs on)
 
 _UNIT = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0, "w": 604800.0, "y": 31536000.0}
 _DUR = re.compile(r"(\d+)(ms|[smhdwy])")
@@ -77,11 +83,7 @@ def test_hold_is_window_over_threshold_minus_one():
     loop_now = _expr(LOOP_NOW)
     for name in COUNTS:
         assert name in loop_now, f"{LOOP_NOW} no longer reads {name}"
-    body = loop_now.strip()
-    assert body.endswith(MAINTENANCE_TAIL), (
-        f"{LOOP_NOW} must end in the maintenance clause, so the window's events are not held (#5014)")
-    body = body[: -len(MAINTENANCE_TAIL)]
-    thresholds = re.findall(r"\)\s*>=\s*(\d+)\s*$", body.strip())
+    thresholds = re.findall(r"\)\s*>=\s*(\d+)\s*$", loop_now.strip())
     assert len(thresholds) == 1, f"{LOOP_NOW}: no single trailing '>= N' threshold"
     threshold = int(thresholds[0])
     assert threshold >= 2
@@ -90,8 +92,10 @@ def test_hold_is_window_over_threshold_minus_one():
     assert len(recency) == 1, f"{LOOP_NOW}: recency windows differ {sorted(recency)}"
     assert recency.pop() < window
 
+    assert _expr(UNMUTED).strip() == f"{LOOP_NOW}\n{MAINTENANCE_TAIL}", (
+        f"{UNMUTED} must be {LOOP_NOW} less the maintenance clause, so the window's events are not held (#5014)")
     loop = _expr(LOOP)
-    assert LOOP_NOW in loop and "max_over_time" in loop, f"{LOOP} is no longer a hold of {LOOP_NOW}"
+    assert UNMUTED in loop and "max_over_time" in loop, f"{LOOP} is no longer a hold of {UNMUTED}"
     holds = _ranges(loop)
     assert len(holds) == 1
     assert holds.pop() == window / (threshold - 1), (
@@ -119,4 +123,16 @@ def test_both_alerts_read_the_held_record():
     for alert in READERS:
         reads = _reads(alert, stop=frozenset({LOOP}))
         assert LOOP in reads, f"{alert} does not read {LOOP}"
-        assert LOOP_NOW not in reads, f"{alert} reads the unheld {LOOP_NOW} besides the hold"
+        for unheld in (LOOP_NOW, UNMUTED):
+            assert unheld not in reads, f"{alert} reads the unheld {unheld} besides the hold"
+
+
+def test_the_maintenance_gate_and_the_hold_run_on_central():
+    """The threshold-exporter serves the maintenance series on the central
+    Prometheus (ADR-004): on an edge without it the gate would match nothing
+    and hold the window's events."""
+    doc = yaml.safe_load(PACK.read_text(encoding="utf-8"))
+    _, central = split_rule_pack(doc["groups"])
+    on_central = {r.get("record") for g in central for r in g["rules"]}
+    for name in (UNMUTED, LOOP):
+        assert name in on_central, f"{name} would run on the edge, where the maintenance series is absent"

@@ -12,8 +12,11 @@
 #   * maintenance is excluded before the hold (the loop_now record carries the
 #     clause) and after it (each alert carries it): a loop that ended during
 #     maintenance stays silent once maintenance ends (db-m), a loop still going
-#     after it fires at its next event (db-n), and a loop that was firing before
-#     a short maintenance is muted during it and fires on after it (db-q).
+#     after it fires at its next event (db-n), a loop that was firing before
+#     a short maintenance is muted during it and fires on after it (db-q), and
+#     when maintenance ends with the last event still within 20m the loop is
+#     judged as if there had been no window and fires (db-e; an unheld
+#     condition fires there too).
 # Each "min_over_time(... or vector(0))[Nm:1m]" checks every minute of the window,
 # so a one-minute gap fails it.
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-loop-hold_test.yaml
@@ -85,6 +88,15 @@ tests:
         values: '1x239'
       - series: 'user_state_filter{tenant="db-n", filter="maintenance"}'
         values: '1x39 0x199'
+      # db-e: burst at 10/12/14m under a maintenance that ends at 20m
+      - series: 'kube_pod_container_status_restarts_total{namespace="db-e", pod="p", uid="u-db-e", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'container_oom_events_total{namespace="db-e", pod="p", container="app"}'
+        values: '0x9 1x1 2x1 3x225'
+      - series: 'user_state_filter{tenant="db-e", filter="container_crashloop"}'
+        values: '1x239'
+      - series: 'user_state_filter{tenant="db-e", filter="maintenance"}'
+        values: '1x19 0x219'
       # db-q: burst at 10/12/14m, firing, then a short maintenance from 20m to 24m
       - series: 'kube_pod_container_status_restarts_total{namespace="db-q", pod="p", uid="u-db-q", container="app"}'
         values: '0x9 1x1 2x1 3x225'
@@ -185,6 +197,14 @@ tests:
       - expr: '(count(ALERTS{alertname="ContainerOOMKilledCritical", alertstate="firing", tenant="db-n"}) or vector(0))'
         eval_time: 49m
         exp_samples: [{labels: '{}', value: 1}]
+      # db-e: silent while maintenance is on; once it ends at 20m the last restart (14m) is within 20m and
+      # the hour holds three, so both fire — the window does not hide a loop that is still current
+      - expr: 'max_over_time((count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", tenant="db-e"}) or vector(0))[19m:1m])'
+        eval_time: 19m
+        exp_samples: [{labels: '{}', value: 0}]
+      - expr: '(count(ALERTS{alertname=~"ContainerCrashLoop|ContainerOOMKilledCritical", alertstate="firing", tenant="db-e"}) or vector(0))'
+        eval_time: 23m
+        exp_samples: [{labels: '{}', value: 2}]
       # db-q: firing before maintenance, muted during it (the alert's clause), firing again after it:
       # the hold began before the window, so it is a continuation, not a new loop.
       # Only the OOM alert is muted during this 5-minute window: ContainerCrashLoop's keep_firing_for
