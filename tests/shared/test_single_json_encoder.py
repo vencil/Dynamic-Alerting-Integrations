@@ -351,7 +351,7 @@ def json_formatters(root: pathlib.Path = TOOLS) -> dict[str, set[str]]:
         for stem, tree in trees:
             text = _JsonText(tree, stem, found)
             # A formatter imported here is one of this module's names too
-            # (`_lib_python` re-exports `_lib_io`'s).
+            # (a module that re-exports another's formatter).
             for name in text.fmt - found.get(stem, set()):
                 found.setdefault(stem, set()).add(name)
                 grew = True
@@ -465,6 +465,7 @@ JSON_CALLS: dict[str, int] = {
     "dx/gen_am_duration_json.py": 1,
     "dx/gen_recipe_contract.py": 5,
     "dx/gen_tenant_id_json.py": 1,
+    "dx/generate_adr_index.py": 1,  # #5021 moved it in from scripts/dx/: a YAML double-quoted scalar for mkdocs nav, not a document
     "dx/generate_crd_schemas.py": 2,
     "dx/generate_metric_labels.py": 1,
     "dx/measure_judgement_budget.py": 3,

@@ -361,7 +361,7 @@ make version-check
 python3 scripts/tools/dx/bump_docs.py --check
 ```
 
-確保 CLAUDE.md、README、CHANGELOG 的版號同步。
+確保 README、文件 front matter 與 `mkdocs.yml` 的版號同步；平台版號的正本是 `mkdocs.yml` 的 `extra.platform_version`。
 
 ## 效能監控
 

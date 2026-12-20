@@ -151,7 +151,7 @@ import _lib_exitcodes  # noqa: E402  (the one exit path: tests/shared/test_singl
 from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack file names)
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, is_special_file, write_repo_artifacts)
-from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
+from _lib_i18n import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
 import _lib_pack_catalog  # noqa: E402  (each pack's alert_prefix)
 
 #: The label of ``tenant_expected_exporter`` that carries the kind — the label

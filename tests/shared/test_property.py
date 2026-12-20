@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 
 pytestmark = pytest.mark.slow
 
-import _lib_python as lib
+import _lib_validation
 
 
 # ============================================================
@@ -27,7 +27,7 @@ class TestParseDurationProperties:
     @settings(max_examples=200)
     def test_int_passthrough(self, value):
         """任何非負整數直接回傳原值。"""
-        result = lib.parse_duration_seconds(value)
+        result = _lib_validation.parse_duration_seconds(value)
         assert result == value
 
     @given(value=st.floats(min_value=0, max_value=10**9, allow_nan=False,
@@ -35,7 +35,7 @@ class TestParseDurationProperties:
     @settings(max_examples=200)
     def test_float_truncated_to_int(self, value):
         """浮點數輸入截斷為 int（回傳型別 Optional[int]）。"""
-        result = lib.parse_duration_seconds(value)
+        result = _lib_validation.parse_duration_seconds(value)
         assert result == int(value)
 
     @given(n=st.integers(min_value=1, max_value=10**6),
@@ -44,7 +44,7 @@ class TestParseDurationProperties:
     def test_valid_duration_returns_positive(self, n, unit):
         """任何 {n}{unit} 格式回傳正數。"""
         duration = f"{n}{unit}"
-        result = lib.parse_duration_seconds(duration)
+        result = _lib_validation.parse_duration_seconds(duration)
         assert result is not None
         assert result > 0
 
@@ -54,7 +54,7 @@ class TestParseDurationProperties:
     def test_unit_scaling_correct(self, n, unit):
         """單位換算倍率正確：s=1, m=60, h=3600。"""
         duration = f"{n}{unit}"
-        result = lib.parse_duration_seconds(duration)
+        result = _lib_validation.parse_duration_seconds(duration)
         multiplier = {"s": 1, "m": 60, "h": 3600}[unit]
         assert result == n * multiplier
 
@@ -62,7 +62,7 @@ class TestParseDurationProperties:
     @settings(max_examples=500)
     def test_never_raises(self, text):
         """任何字串輸入都不應拋出例外（回傳值或 None）。"""
-        result = lib.parse_duration_seconds(text)
+        result = _lib_validation.parse_duration_seconds(text)
         assert result is None or isinstance(result, (int, float))
 
     @given(value=st.one_of(
@@ -75,7 +75,7 @@ class TestParseDurationProperties:
     def test_non_string_non_numeric_returns_none(self, value):
         """非字串非數值輸入回傳 None。"""
         assume(not isinstance(value, (int, float)))
-        result = lib.parse_duration_seconds(value)
+        result = _lib_validation.parse_duration_seconds(value)
         assert result is None
 
 
@@ -90,8 +90,8 @@ class TestValidateAndClampProperties:
     @settings(max_examples=300)
     def test_group_wait_always_in_bounds(self, seconds):
         """group_wait 結果永遠在 5s–300s (5m) 範圍內。"""
-        val, warnings = lib.validate_and_clamp("group_wait", f"{seconds}s", "test")
-        result_seconds = lib.parse_duration_seconds(val)
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", f"{seconds}s", "test")
+        result_seconds = _lib_validation.parse_duration_seconds(val)
         assert result_seconds is not None
         assert 5 <= result_seconds <= 300
 
@@ -99,8 +99,8 @@ class TestValidateAndClampProperties:
     @settings(max_examples=300)
     def test_group_interval_always_in_bounds(self, seconds):
         """group_interval 結果永遠在 5s–300s (5m) 範圍內。"""
-        val, warnings = lib.validate_and_clamp("group_interval", f"{seconds}s", "test")
-        result_seconds = lib.parse_duration_seconds(val)
+        val, warnings = _lib_validation.validate_and_clamp("group_interval", f"{seconds}s", "test")
+        result_seconds = _lib_validation.parse_duration_seconds(val)
         assert result_seconds is not None
         assert 5 <= result_seconds <= 300
 
@@ -108,8 +108,8 @@ class TestValidateAndClampProperties:
     @settings(max_examples=300)
     def test_repeat_interval_always_in_bounds(self, seconds):
         """repeat_interval 結果永遠在 60s–259200s (72h) 範圍內。"""
-        val, warnings = lib.validate_and_clamp("repeat_interval", f"{seconds}s", "test")
-        result_seconds = lib.parse_duration_seconds(val)
+        val, warnings = _lib_validation.validate_and_clamp("repeat_interval", f"{seconds}s", "test")
+        result_seconds = _lib_validation.parse_duration_seconds(val)
         assert result_seconds is not None
         assert 60 <= result_seconds <= 259200
 
@@ -117,7 +117,7 @@ class TestValidateAndClampProperties:
     @settings(max_examples=200)
     def test_within_bounds_no_warning(self, seconds):
         """group_wait 在合法範圍內無 warning。"""
-        val, warnings = lib.validate_and_clamp("group_wait", f"{seconds}s", "test")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", f"{seconds}s", "test")
         assert warnings == []
         assert val == f"{seconds}s"
 
@@ -126,7 +126,7 @@ class TestValidateAndClampProperties:
     @settings(max_examples=300)
     def test_invalid_input_never_crashes(self, param, text):
         """任何字串輸入都不應拋出例外。"""
-        val, warnings = lib.validate_and_clamp(param, text, "test")
+        val, warnings = _lib_validation.validate_and_clamp(param, text, "test")
         # 回傳值永遠是字串或數值
         assert val is not None
 
@@ -142,8 +142,8 @@ class TestFormatDurationRoundtrip:
     @settings(max_examples=300)
     def test_format_then_parse_identity(self, seconds):
         """format_duration → parse_duration_seconds 回到原值。"""
-        formatted = lib.format_duration(seconds)
-        parsed = lib.parse_duration_seconds(formatted)
+        formatted = _lib_validation.format_duration(seconds)
+        parsed = _lib_validation.parse_duration_seconds(formatted)
         assert parsed == seconds
 
     @given(n=st.integers(min_value=1, max_value=10**6),
@@ -152,7 +152,7 @@ class TestFormatDurationRoundtrip:
     def test_parse_then_format_then_parse_stable(self, n, unit):
         """parse → format → parse 結果穩定。"""
         original = f"{n}{unit}"
-        seconds = lib.parse_duration_seconds(original)
-        formatted = lib.format_duration(seconds)
-        reparsed = lib.parse_duration_seconds(formatted)
+        seconds = _lib_validation.parse_duration_seconds(original)
+        formatted = _lib_validation.format_duration(seconds)
+        reparsed = _lib_validation.parse_duration_seconds(formatted)
         assert reparsed == seconds

@@ -76,7 +76,10 @@ _IGNORE_MARKER = "# undefined-tokens: ignore"
 _IGNORE_LOOKBACK_LINES = 3
 
 _TOKENS_CSS = PROJECT_ROOT / "docs" / "assets" / "design-tokens.css"
-_DEFAULT_SCAN_DIR = PROJECT_ROOT / "docs"
+# docs/ (hub pages, design-tokens.css itself) AND the portal source. The
+# portal JSX moved to tools/portal/src in TRK-230 and this default was never
+# widened, so the tool and its hook saw none of it until #5041.
+_DEFAULT_SCAN_DIRS = (PROJECT_ROOT / "docs", PROJECT_ROOT / "tools" / "portal" / "src")
 _DEFAULT_SCAN_EXTS = (".jsx", ".js", ".css", ".html")
 
 # Match a `var(--da-<full-name>)` reference. The full-name part
@@ -215,9 +218,10 @@ def _resolve_target_paths(args: argparse.Namespace) -> list[Path]:
                     out.extend(candidate.rglob(f"*{ext}"))
         return sorted(set(out))
     out = []
-    if _DEFAULT_SCAN_DIR.is_dir():
-        for ext in _DEFAULT_SCAN_EXTS:
-            out.extend(_DEFAULT_SCAN_DIR.rglob(f"*{ext}"))
+    for scan_dir in _DEFAULT_SCAN_DIRS:
+        if scan_dir.is_dir():
+            for ext in _DEFAULT_SCAN_EXTS:
+                out.extend(scan_dir.rglob(f"*{ext}"))
     return sorted(set(out))
 
 
@@ -243,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "paths",
         nargs="*",
-        help="Files or directories to scan. Defaults to docs/ recursively (jsx/js/css).",
+        help="Files or directories to scan. Defaults to docs/ and tools/portal/src/ recursively (jsx/js/css).",
     )
     parser.add_argument(
         "--ci",

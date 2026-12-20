@@ -63,8 +63,9 @@ from _lib_output import (  # noqa: E402
 )
 
 # Standard library only (`_lib_i18n` imports no other `_lib_*`), so the
-# PyYAML-less run speaks DA_LANG too. It used to come through `_lib_python`,
-# which needs PyYAML: without it every message fell back to English.
+# PyYAML-less run speaks DA_LANG too. It used to come through the shared-lib
+# facade (retired by #5021), which needs PyYAML: without it every message fell
+# back to English.
 from _lib_i18n import detect_cli_lang, i18n_text as t  # noqa: E402
 
 from _lib_exitcodes import (  # noqa: E402

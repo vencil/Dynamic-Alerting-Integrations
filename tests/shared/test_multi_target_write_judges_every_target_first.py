@@ -27,7 +27,6 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 TOOLS = REPO / "scripts" / "tools"
-sys.path.insert(0, str(REPO / "scripts" / "dx"))
 
 import _lib_output  # noqa: E402
 from _lib_output import (  # noqa: E402

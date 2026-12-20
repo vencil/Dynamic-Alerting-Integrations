@@ -96,7 +96,7 @@ INVALID_ARG_EXIT2_EXEMPT: set[str] = {
     # raises an uncaught FileNotFoundError. That used to be Python's default
     # exit 1; since #3090 the crash hook makes it 2 — but as a crash
     # (traceback), not a rejected flag, so they stay exempt here.
-    # Minor known inconsistency in non-customer-facing dx tools; left as-is
+    # Minor known inconsistency in non-customer-facing dx / lint tools; left as-is
     # to avoid widening this sweep. Their valid exit paths DO use the 0/1/2
     # constants (see the files' main()).
     "check_aria_references.py",

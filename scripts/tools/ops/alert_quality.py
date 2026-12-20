@@ -33,13 +33,10 @@ from typing import Any, Optional
 # Imports from shared library
 # ---------------------------------------------------------------------------
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from _lib_python import (  # noqa: E402
-    detect_cli_lang,
-    QueryError,
-    parse_duration_seconds,
-    prometheus_range,
-    safe_label,
-)
+from _lib_io import safe_label  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import parse_duration_seconds  # noqa: E402
+from _lib_prometheus import QueryError, prometheus_range  # noqa: E402
 # #3213: a sample is read once, by the lib (+Inf / -Inf / NaN included).
 from _lib_prometheus import finite_row_samples  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)

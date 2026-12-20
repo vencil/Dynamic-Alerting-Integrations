@@ -35,7 +35,6 @@ without anyone having to remember to update a hub doc.
 """
 from __future__ import annotations
 
-import argparse
 import re
 import sys
 from dataclasses import dataclass, field
@@ -46,12 +45,13 @@ import yaml
 
 # Reuse the shared atomic-write helper (LF-forcing + private tmp + os.replace).
 # Same import pattern as generate_adr_index.py.
-_TOOLS_DX = Path(__file__).resolve().parent.parent / "tools" / "dx"
+_TOOLS_DX = Path(__file__).resolve().parent
 sys.path.insert(0, str(_TOOLS_DX))
 sys.path.insert(0, str(_TOOLS_DX.parent))
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_io import exit_on_output_write_error, output_write  # noqa: E402  (#2128)
 from _lib_io import write_repo_artifact  # noqa: E402  (#3107 v2)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056: abbreviated flags refused)
 
 # Make stdout tolerate non-ASCII on Windows shells.
 if hasattr(sys.stdout, "reconfigure"):
@@ -60,7 +60,7 @@ if hasattr(sys.stdout, "reconfigure"):
     except (AttributeError, OSError):
         pass
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 TARGET_DOC = REPO_ROOT / "docs" / "internal" / "planning-index.md"
 SENTINEL_START = "<!-- PLANNING_INDEX_START -->"
 SENTINEL_END = "<!-- PLANNING_INDEX_END -->"
@@ -454,7 +454,7 @@ def replace_sentinel_block(content: str, body: str) -> str:
 # ---------------------------------------------------------------------------
 @exit_on_output_write_error
 def main() -> int:
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description="Generate the unified planning index (ADR-019, discovery-based index layer).",
     )
     mode = ap.add_mutually_exclusive_group(required=True)
@@ -510,7 +510,7 @@ def main() -> int:
         print(
             f"DRIFT: planning index in {rel_target} is stale.\n"
             f"  Run `make planning-index` (or "
-            f"`python scripts/dx/generate_planning_index.py --write`) to sync.",
+            f"`python scripts/tools/dx/generate_planning_index.py --write`) to sync.",
             file=sys.stderr,
         )
         return 1

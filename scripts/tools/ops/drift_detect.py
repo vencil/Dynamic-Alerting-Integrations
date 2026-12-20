@@ -34,7 +34,7 @@ from typing import Dict, List, Optional, Tuple
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
-from _lib_python import detect_cli_lang, i18n_text  # noqa: E402
+from _lib_i18n import detect_cli_lang, i18n_text  # noqa: E402
 from _lib_i18n import in_lang  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402

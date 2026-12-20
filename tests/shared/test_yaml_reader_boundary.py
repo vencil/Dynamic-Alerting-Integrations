@@ -25,7 +25,7 @@ writer is not a reader). The readers in `_lib_io` (`WRAPPER_HOMES`;
 definition reaches an entry, directly or through another one — are entries
 themselves, computed from the AST (`wrappers()`): where they are defined is
 not a point, where they are used is. A module that re-exports an entry
-(`_lib_python` re-exports `_lib_io.load_yaml_file`) passes it on under the
+(`_lib_io` re-exports `_lib_yaml_strict.strict_safe_load`) passes it on under the
 name it binds. A point is identified by (repo path, qualname of the enclosing
 def/class or `"<module>"`) with a count — no line numbers, which drift with
 every edit.
@@ -140,7 +140,7 @@ def _entries_of(module: str, known: "dict[str, set[str]]") -> "frozenset[str] | 
 def _reaches(ref: Ref, known: "dict[str, set[str]]", own: "set[str]") -> bool:
     """Whether *ref* reaches a parser: an entry, or a wrapper or re-export of
     one by its module (`_lib_io.load_yaml_file`, or `load_yaml_file` imported
-    from `_lib_python`); a bare name a star import may have bound
+    from a module that re-exports it); a bare name a star import may have bound
     (`from yaml import *`); or — in a wrapper home — one of the home's own
     wrappers (*own*) by bare name."""
     if ref.via_import:
@@ -229,8 +229,8 @@ def found() -> Scan:
 def test_the_files_are_read(found: Scan) -> None:
     """Tripwire: the gate is only as wide as the files it walks."""
     paths = set(_scripts())
-    for must in (*WRAPPER_HOMES, "scripts/tools/_lib_python.py",
-                 "scripts/ops/ci_flake_retry.py", "scripts/dx/generate_adr_index.py"):
+    for must in (*WRAPPER_HOMES,
+                 "scripts/ops/ci_flake_retry.py", "scripts/tools/dx/generate_adr_index.py"):
         assert must in paths, must
     # the wrappers are derived, not listed: the two everyone uses must be among them
     assert {"load_yaml_file"} <= found.wrappers["_lib_io"]
@@ -345,11 +345,11 @@ _LIB_IO = (
     "class Strict(yaml.SafeLoader):\n"
     "    pass\n"
 )
-_LIB_PY = "from _lib_io import load_yaml_file\n"
+_LIB_REEXPORT = "from _lib_io import load_yaml_file\n"
 
 
 def _points(src: str) -> "dict[tuple[str, str], int]":
-    s = scan({"scripts/tools/_lib_io.py": _LIB_IO, "scripts/tools/_lib_python.py": _LIB_PY,
+    s = scan({"scripts/tools/_lib_io.py": _LIB_IO, "scripts/tools/_lib_reexport.py": _LIB_REEXPORT,
               "scripts/t.py": src})
     return {k: n for k, n in s.points.items() if k[0] == "scripts/t.py"}
 
@@ -374,7 +374,7 @@ def _at(*scopes: str) -> "dict[tuple[str, str], int]":
     ("import yaml\ndef f(t):\n    return yaml.load(t, Loader=yaml.CSafeLoader)\n", _at("f", "f")),
     ("from yaml import loader as pure\nL = pure.SafeLoader\n", _at("<module>")),
     ("from _lib_io import Strict\nclass Mine(Strict):\n    pass\n", _at("Mine")),
-    ("from _lib_python import load_yaml_file\ndef f(p):\n    return load_yaml_file(p)\n",
+    ("from _lib_reexport import load_yaml_file\ndef f(p):\n    return load_yaml_file(p)\n",
      _at("f")),
     ("def f():\n    import yaml\n    return yaml.full_load('x')\n", _at("f")),
     # star imports bind every entry of the module

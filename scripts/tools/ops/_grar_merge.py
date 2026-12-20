@@ -30,13 +30,12 @@ from urllib.parse import urlparse
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-from _lib_python import (  # noqa: E402
-    PLATFORM_DEFAULTS,
+from _lib_constants import PLATFORM_DEFAULTS, RECEIVER_TYPES  # noqa: E402
+from _lib_validation import (  # noqa: E402
     validate_and_clamp,
     receiver_exactly_one_problem,
     receiver_optional_problem,
     receiver_required_problem,
-    RECEIVER_TYPES,
 )
 from _lib_validation import INVALID_DURATION_HINT, am_duration_seconds  # noqa: E402
 from _lib_validation import (  # noqa: E402  (#2766 finding kinds)

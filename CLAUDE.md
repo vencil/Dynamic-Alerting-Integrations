@@ -40,6 +40,10 @@ CLAUDE_CODE_REMOTE=true CLAUDE_PROJECT_DIR="$PWD" bash .claude/hooks/session-sta
 
 多 skill 同時匹配時，本地 `vibe-*` 優先於環境層 generic，**僅限「Vibe 已有專屬流程」的範圍**：`vibe-workflow` > 環境層 session-bootstrap；`AGENTS.md` 不可協商項與 [`dev-rules.md`](docs/internal/dev-rules.md) > `engineering:code-review` 的 git / commit / branch / trailer 部分；`vibe-playbook-nav` > 跨 K8s / Helm / release / E2E 的 generic 指引。環境層 skill 仍負責其專業領域（`engineering:debug` 的 reproduce、`data:*` 的分析等），不在此範圍者照常自主使用。
 
+## 記憶筆記的生命週期
+
+Claude Code 的 memory 筆記記的是程式碼留不住的東西（owner 的裁決與理由、進行中的計畫）。一條工作線收尾（PR 合併、追蹤票關閉）時，把那條線的 project 筆記改成「已完成」並只留仍然有效的裁決；過期的進度與交接不要留著，下一個 session 會把它當現況讀。
+
 ## GitHub：Claude Code session 的通道差異
 
 resolve review thread 有兩條路：MCP `pull_request_read(get_review_comments)` 取 thread 的 GraphQL node id → `resolve_review_thread`；或 REST `GET /repos/{o}/{r}/pulls/{n}/ccr/review_threads` 列出、`POST .../ccr/comments/{comment_id}/resolve`（`/unresolve` 同，可逆）。⛔ **原生 GraphQL 在走 GitHub 代理的 Claude Code session 被通道擋掉**，回的是端點指引而非權限錯誤 ⇒ 不是身分問題，換身分重試無意義。⚠️ **本機 CLI（直接用 `gh` 認證）正好相反**：`ccr/review_threads` 回 404，而 `gh api graphql` 的 `reviewThreads` 查詢與 `resolveReviewThread` mutation 都可用。⇒ 先看自己在哪一種 session，一條 404 或一條被擋都不代表 resolve 做不到。哪種身分量過、哪種沒量，見 [`review-bots.md` §2](docs/internal/review-bots.md#2-resolve-review-thread)。

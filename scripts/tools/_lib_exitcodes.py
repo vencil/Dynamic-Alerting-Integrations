@@ -327,7 +327,7 @@ _ORIGINAL_STDERR: Any = None
 _lossy_stderr()
 
 # Import-time stdout hardening (cp950-class consoles): every da-tools CLI
-# imports at least one of the four root libs (_lib_compat / _lib_python /
+# imports at least one of the three root libs (_lib_compat /
 # _lib_godispatch / this module) at module level — i.e. before
 # argparse.parse_args() can print --help — so chain-importing _lib_compat
 # here guarantees unencodable characters degrade instead of crashing.

@@ -342,7 +342,7 @@ def test_migrate_credentials_lists_what_it_cannot_judge(tmp_path):
 # Alertmanager 閘門（da-read）的拒收訊息不帶值，由
 # test_generate_routes_validate_parity.py 釘住，不在這個 helper 的範圍。
 
-from _lib_python import RECEIVER_TYPES  # noqa: E402
+from _lib_constants import RECEIVER_TYPES  # noqa: E402
 from _lib_validation import CREDENTIAL_PLAINTEXT_SITES, CREDENTIAL_REF_SITES  # noqa: E402
 
 _BASES = {

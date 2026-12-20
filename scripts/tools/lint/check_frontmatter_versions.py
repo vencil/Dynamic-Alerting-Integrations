@@ -2,7 +2,8 @@
 """check_frontmatter_versions.py — Frontmatter version global scan
 
 Scans all docs/**/*.md frontmatter 'version:' fields and compares against
-the platform version declared in AGENTS.md (_lib_versions.PLATFORM_VERSION_DOC). Reports version drift.
+the platform version declared in mkdocs.yml extra.platform_version
+(_lib_versions.PLATFORM_VERSION_DOC). Reports version drift.
 
 Usage:
   python3 scripts/tools/lint/check_frontmatter_versions.py
@@ -78,21 +79,10 @@ def read_platform_version() -> Optional[str]:
 
     Delegates to :func:`_lib_versions.read_platform_version`, which is the
     reader the doc-map / tool-map generators and the ``version-consistency``
-    hook all share. ``None`` when PLATFORM_DOC is missing or neither spelling
-    matches — the caller decides how to report that.
-
-    ⛔ This used to be a fourth private copy of the same lookup, and it read
-    CLAUDE.md the looser of the two this change collapses: anchor on the
-    first line
-    containing ``專案概覽``, then scan that line plus five more for a
-    ``(vX.Y.Z)`` token. That shape trades one expiry date for three — an
-    earlier mention of 專案概覽 (a table of contents entry, a cross-reference)
-    wins the anchor; an admonition under the heading pushes the real lead-in
-    out of the window; and ``[^)]*`` swallows any prose sharing the
-    parentheses. It happened to be correct on the CLAUDE.md of the day, which
-    is exactly how #1480's sibling copy stayed broken for five releases
-    without anyone noticing. The shared reader matches two *precise* phrases
-    instead, so distance to the heading stops mattering.
+    hook all share. ``None`` when PLATFORM_DOC is missing or holds no
+    well-formed ``extra.platform_version`` — the caller decides how to report
+    that. ⛔ Do not grow a private copy of the lookup here: #1480 found a
+    sibling copy that stayed wrong for five releases.
     """
     return _read_shared_platform_version(
         default="", doc=PLATFORM_DOC).lstrip("v") or None

@@ -15,7 +15,7 @@ REPO = os.path.join(os.path.dirname(__file__), "..", "..")
 
 import _grar_validate as gv  # noqa: E402
 from _grar_merge import IgnoredKeyWarning  # noqa: E402
-from _lib_python import RECEIVER_TYPES  # noqa: E402
+from _lib_constants import RECEIVER_TYPES  # noqa: E402
 from _lib_exitcodes import emit_result  # noqa: E402  (#3216: in-process main() → exit status)
 
 

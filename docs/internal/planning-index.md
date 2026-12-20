@@ -8,13 +8,13 @@ lang: zh
 
 # Planning Index — Discovery-based Backlog View
 
-> **本文件為 derived view，由 `scripts/dx/generate_planning_index.py` 自動產生。**
+> **本文件為 derived view，由 `scripts/tools/dx/generate_planning_index.py` 自動產生。**
 >
 > 修改 status / pr_ref 等請改 source file（各 backlog `.md` 的 frontmatter / 嵌入式 yaml block、`flaky-tests.yaml`、code 內 `// TECH-DEBT(id=...)` 註解）。改完跑 `make planning-index` 重新渲染；pre-commit drift gate `planning-index-check` 會擋 stale 表。
 >
 > Source 與 namespace 政策見 [ADR-019](../adr/019-planning-ssot.md)；legacy ID → TRK 對映見 [`planning-id-mapping.md`](planning-id-mapping.md)。
 >
-> 本檔由 `scripts/dx/generate_planning_index.py` 寫入；不要手動編輯哨點之間的內容。
+> 本檔由 `scripts/tools/dx/generate_planning_index.py` 寫入；不要手動編輯哨點之間的內容。
 
 ## 索引
 

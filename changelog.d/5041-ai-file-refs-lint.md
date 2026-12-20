@@ -1,0 +1,7 @@
+---
+section: Added
+topic: dx
+issues: [5041]
+created: 2026-12-20T10:30:00+08:00
+---
+- **新 lint `check_ai_file_refs`：產品文件不得引用 AI 檔（dx；[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）**：掃描 `docs/`（不含 `docs/internal/`）、`rule-packs/`、各 component README 與根目錄 README，引用 `AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`.agents/`、`.claude/`、`.cursor/`、`.github/instructions/` 即擋（pre-commit hook `ai-file-refs-check`）。front matter `audience` 含 `ai-agent`／`ai-agents` 的文件本來就是寫給 agent 的，不擋；根目錄 README 可以指向 `AGENTS.md`（跨廠商 agent 的入口）。同時修掉既有的 8 處引用：README 的 agent 入口改指 `AGENTS.md`、ADR 索引拿掉 `CLAUDE.md`、平台工程師入門的版號同步說明改指 `mkdocs.yml`。

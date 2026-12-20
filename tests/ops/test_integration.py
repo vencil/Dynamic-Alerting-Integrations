@@ -18,7 +18,7 @@ from factories import make_am_config, make_am_receiver, write_yaml
 import pathlib
 
 import _lib_input
-from _lib_python import write_onboard_hints
+from _lib_io import write_onboard_hints
 
 
 def read_onboard_hints(path):

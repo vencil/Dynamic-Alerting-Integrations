@@ -6,7 +6,7 @@
 # in prod and the whole feature is inert. promtool used a synthetic series; this
 # proves the real KSM output shape.
 #
-# Apply: kubectl apply -f test/rulepack-e2e/ksm-and-versioned-pods.yaml
+# Apply: kubectl apply -f tests/manual/rulepack-e2e/ksm-and-versioned-pods.yaml
 ---
 apiVersion: v1
 kind: Namespace

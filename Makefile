@@ -1091,14 +1091,14 @@ lint-egress: $(DA_CRDECODE_PREREQ) ## #566 T4 — log-aggregation 圖表 egress 
 
 .PHONY: adr-index adr-index-check
 adr-index: ## 重新渲染 ADR 索引表（architecture-and-design.md + docs/adr/README{,.en}.md）與 mkdocs.yml 的 ADR nav 及英文標籤；新增/修改 ADR 後跑
-	@python3 ./scripts/dx/generate_adr_index.py --write
+	@python3 ./scripts/tools/dx/generate_adr_index.py --write
 
 adr-index-check: ## 驗證 ADR 索引表 freshness（pre-commit 已掛同等檢查）
 	@pre-commit run adr-index-check --all-files
 
 .PHONY: planning-index planning-index-check
 planning-index: ## 重新渲染 docs/internal/planning-index.md（修改任何 source frontmatter / flaky-tests / code annotation 後跑）
-	@python3 ./scripts/dx/generate_planning_index.py --write
+	@python3 ./scripts/tools/dx/generate_planning_index.py --write
 
 planning-index-check: ## 驗證 planning-index.md freshness（pre-commit 已掛同等檢查）
 	@pre-commit run planning-index-check --all-files

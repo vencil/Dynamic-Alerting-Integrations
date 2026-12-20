@@ -1063,7 +1063,7 @@ class TestSaturationGenerateReport:
         # ⛔ Assert the WHOLE URL, not the trailing path segment: a substring
         # match is satisfied by a relative path or the wrong host, which is
         # exactly the drift this replaced.
-        from _lib_python import DOCS_SITE_BASE
+        from _lib_constants import DOCS_SITE_BASE
         assert DOCS_SITE_BASE + "alerting-design-fundamentals/" in report
         assert "docs/alerting-design-fundamentals.md" not in report, (
             "the repo-relative form is unreachable for the report's reader")

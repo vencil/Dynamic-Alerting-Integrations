@@ -82,7 +82,8 @@ from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
-from _lib_python import YamlFileError, detect_cli_lang  # noqa: E402
+from _lib_io import YamlFileError  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_label import printable_lines  # noqa: E402  (#4774: a child's lines as shown)
 from _lib_exitcodes import (  # noqa: E402
@@ -151,9 +152,7 @@ import sys
 
 import yaml
 
-from _lib_python import (  # noqa: E402
-    DOCS_SITE_BASE,
-)
+from _lib_constants import DOCS_SITE_BASE  # noqa: E402
 # #1577 / #2114: tenant declarations are scanned by
 # `_lib_confd.tenant_declarations` since #2315. `check_profiles` reads
 # `_profiles.yaml` through the exporter-key loader (#2297: a profile name is

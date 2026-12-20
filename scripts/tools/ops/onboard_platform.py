@@ -65,18 +65,17 @@ from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 
-from _lib_python import (  # noqa: E402
+from _lib_constants import RECEIVER_TYPES  # noqa: E402
+from _lib_io import (  # noqa: E402
     YamlFileError,
     exit_on_yaml_file_error,
     safe_label,
-    validate_and_clamp,
     write_onboard_hints,
     OutputWriteError,
     ensure_dir_or_die,
-    output_dir_type,
     write_operator_output_or_die,
-    RECEIVER_TYPES,
 )
+from _lib_validation import validate_and_clamp, output_dir_type  # noqa: E402
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, Report)
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)

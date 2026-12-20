@@ -59,9 +59,9 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
-from _lib_python import (  # noqa: E402
-    add_prometheus_arg, prometheus_url, DOCS_INSTALL_URL, positive_int_seconds,
-)
+from _lib_constants import DOCS_INSTALL_URL  # noqa: E402
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_validation import positive_int_seconds  # noqa: E402
 # #3133: a query not answered raises QueryError, never "no sample"; the
 # sample is read once, by the lib (#3213).
 from _lib_prometheus import QueryError, prometheus_instant, vector_sample  # noqa: E402

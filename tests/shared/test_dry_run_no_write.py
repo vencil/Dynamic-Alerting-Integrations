@@ -635,14 +635,15 @@ RECIPES: list[Recipe] = [
     # 先前是 1）。寫入模式在同樣的 exit 2 下仍會寫（write_control 量的就是這個）。
     R("bump_docs", variant="versions",
       build=lambda t, s: ["--platform", "99.0.0", "--tools", "99.0.0", "--dry-run"],
-      sandbox=("AGENTS.md", "components/da-tools/app",
+      sandbox=("mkdocs.yml", "components/da-tools/app",
                "helm/federation-reconciler/values.yaml"),
       cwd="repo", ok_exits=(2,), write_ok_exits=(2,), write_control=True),
     R("bump_docs", variant="sync-counts",
       build=lambda t, s: (
-          _edit(_sb(t, "AGENTS.md"), " auto-run + ", "0 auto-run + ")
+          _edit(_sb(t, "docs/internal/dev-rules.md"), " auto-run + ",
+                "0 auto-run + ")
           or ["--sync-counts", "--dry-run"]),
-      sandbox=("AGENTS.md", ".pre-commit-config.yaml"),
+      sandbox=("docs/internal/dev-rules.md", ".pre-commit-config.yaml"),
       cwd="repo", ok_exits=(1,), write_ok_exits=(1,), write_control=True),
 
     R("bump_playbook_versions",

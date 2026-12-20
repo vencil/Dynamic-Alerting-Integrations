@@ -4,16 +4,9 @@
 >
 > **本檔是所有 agent 共通背景的正本**：不可協商項、路由表、常用指令、品質閘門、專案概覽、開發環境都只寫在這裡。Claude Code 在 repo 有 `CLAUDE.md` 時**不會**自動讀本檔、沒有時才讀，所以 [`CLAUDE.md`](CLAUDE.md) 以一行 `@AGENTS.md` 匯入本檔，自己只留 Claude Code 專屬的接線（session 起手的 hook 檢查、skill 載入與仲裁）。
 >
-> 被連結的檔案內容（架構、版本歷程、四層防線、工具清單）**刻意不複製**——複製出來的第二份必然先腐爛，而讀者無從得知讀到的是哪一份。同理，本檔**不寫沒有機制在維持的計數**。
+> 被連結的檔案內容（架構、版本歷程、四層防線、工具清單）**刻意不複製**——複製出來的第二份必然先腐爛，而讀者無從得知讀到的是哪一份。同理，本檔**不寫版號，也不寫計數**。
 >
-> ⛔ **反過來也成立：本檔裡凡是還留著的數字，都是有機制的，動它會弄紅閘門。** 各自在原地標註了守它的是誰。要判斷某個數字屬哪一類，別用 grep 找那個數字——機制是「算出來再比對」而不是把數字寫死。權威清單在 `bump_docs.py` 的 `_build_count_rules()`：
->
-> ```bash
-> make version-check   # 對帳（版號＋計數）；DEAD 規則會 fail-closed
-> make sync-counts     # 計數漂了才跑：寫回與來源一致的數字
-> ```
->
-> ⚠️ 別直接跑 `bump_docs.py --sync-counts`：它要 da-read，乾淨樹上沒有 `.build/` 也沒設 `DA_READ_BINARY` 時會 exit 2（`da-read was not found`）。兩個 make 目標缺件時會先建（冷建約 3 分鐘，#3857）。
+> ⛔ **AI 檔與產品檔單向依賴**（[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）：本檔、`CLAUDE.md`、`.agents/` 可以指向產品檔；產品文件與工具**不引用、也不把它們當資料讀**。發版、加 hook、加 rule pack 都不該動到 AI 檔。版號正本是 `mkdocs.yml` 的 `extra.platform_version`，各種計數由 `make version-check` 對帳、`make sync-counts` 寫回，都落在產品檔。
 
 ## ⛔ 不可協商
 
@@ -26,12 +19,18 @@
 - **NN-evidence**｜**⛔ 宣稱要配證據區塊，沒有就不准宣稱** — 「測試過了」「lint 乾淨」「build 成功」「修好了」「CI 綠」每一句都是**主張**，同一則訊息裡要配一個證據區塊：以 `$ <指令>` 開頭的 fenced block，接該次實際輸出的節錄（≤ 8 行，不含 `$` 那行與 fence；含 rc 或 pass/fail 那行）。指令必須是**這一輪**跑過的：上一輪的結果不算、部分檢查不算、「應該會過」不算、agent 回報成功不算（自己看 diff）。沒跑就寫一行 `[未驗] <宣稱>`；跑不了的補一句擋住它的那件事，不寫辯解——**「量不到」與「量了沒事」必須可區分**。過程敘事（第一次怎麼錯、後來怎麼改）只進 commit body，不進回覆、PR body 與 CHANGELOG。判別語：讀者要拿這段做什麼？拍板 → 結論＋改變裁決的量測；重做或驗證 → 指令與輸出；不再重蹈 → commit／docstring／CHANGELOG。 ⚠️ 本 repo 燒過的具體形狀是**管線遮蔽 exit code**：`cmd | head; echo $?` 讀到的是 `head` 的 rc；要 rc 就別接管線。
 - **NN-no-main**｜**禁止直推 main** — 一律 branch → PR → owner 明示後 merge。pre-push hook 攔截（`scripts/ops/protect_main_push.sh` + `require_preflight_pass.sh`）。
 - **NN-no-sed-i**｜**禁止對掛載路徑用 `sed -i`** — 會截斷缺少 EOF 換行的檔案。用讀取＋改寫，或 pipe。
-- **NN-doc-as-code**｜**Doc-as-Code** — 影響 API / schema / CLI 的變更須同步 changelog + `AGENTS.md` + `README.md`。changelog 一律寫成 `changelog.d/` 片段檔：`CHANGELOG.md` 的 `[Unreleased]` 已凍結，往裡面新增條目會被 `changelog-format` 擋下（[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)；格式見 [`changelog.d/README.md`](changelog.d/README.md)）。
+- **NN-doc-as-code**｜**Doc-as-Code** — 影響 API / schema / CLI 的變更須同步 changelog + `README.md`（`AGENTS.md` 只在 agent 工作方式改變時才動，見 [`dev-rules.md` §4](docs/internal/dev-rules.md)）。changelog 一律寫成 `changelog.d/` 片段檔：`CHANGELOG.md` 的 `[Unreleased]` 已凍結，往裡面新增條目會被 `changelog-format` 擋下（[#2102](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2102)；格式見 [`changelog.d/README.md`](changelog.d/README.md)）。
 - **NN-tenant-agnostic**｜**Tenant-Agnostic** — 產品程式碼與規則禁止 hardcode tenant id（例如 `db-a`）。**路徑範圍**以 `check_hardcode_tenant.py` 的 `_DEFAULT_SCAN_ROOTS` 減去 `_is_excluded_path` 為準（hook 的 `files:` 只決定何時跑，兩者由 `TestScopeParity` 對齊）：promtool 測試輸入與其他測試資料不在此列。⚠️ hook 只抓 PromQL label selector 的 `=` 字面值；Go 預設值、CLI 範例字串等其他寫法同樣禁止，由 reviewer 把關。詳 [`dev-rules.md` §2](docs/internal/dev-rules.md)。
 
 完整規範（受眾是 contributor／人）見 [`dev-rules.md`](docs/internal/dev-rules.md)。
 
 ⚠️ **跨 repo 的 AI 行為約束是另一份**：[`agent-rulebook.md`](docs/internal/agent-rulebook.md)（含路由表與仲裁）；正要寫下宣稱時的路由在 [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) skill。⛔ 兩份刻意分開——不要把認識論紀律寫進 `dev-rules.md`。
+
+## 討論與提案
+
+- **先結論後理由**：第一句給建議或答案，接著才是支撐它的量測與取捨；不鋪陳背景，不列沒打算採用的選項（被否決的替代方案只在設計文件裡寫）。
+- **往根源問**：先問要解決的問題是什麼、限制從哪來，從那裡推方案；不要從「別處怎麼做」或「現在怎麼做」類比起步。答不出根源就先量，不要開始發散。
+- **不確定就說不確定**：說清楚還缺哪個量測、怎麼量，不用語氣填補（宣稱的規則見 `NN-evidence`）。
 
 ## 往哪裡看
 
@@ -66,9 +65,7 @@
 
 ## 專案概覽
 
-**Multi-Tenant Dynamic Alerting 平台 (v2.9.0)** — config-driven、SHA-256 hot-reload、Directory Scanner。Go（`threshold-exporter` / `tenant-api`）+ Python 工具鏈 + Helm/K8s + Prometheus/Alertmanager。架構見 [`architecture-and-design.md`](docs/architecture-and-design.md)；**版本歷程一律以 [`CHANGELOG.md`](CHANGELOG.md) 為準、in-flight 工作以 [`changelog.d/`](changelog.d/README.md) 為準**，本檔不複述。
-
-⛔ 上面那個版號**不是裝飾**：`_lib_versions.read_platform_version()` 以本檔的 `## 專案概覽` 標題為錨、抓 `Multi-Tenant Dynamic Alerting 平台 (vX.Y.Z)` 這個確切句型（讀哪一份檔由 `_lib_versions.PLATFORM_VERSION_DOC` 決定），`check_frontmatter_versions` / doc-map / tool-map / version-consistency 四處共用它。**改動這一行或這個標題名會讓那四支 lint 一起 rc 2**——要改版號請連同 release 流程一起改，不要順手重寫句型。
+**Multi-Tenant Dynamic Alerting 平台** — config-driven、SHA-256 hot-reload、Directory Scanner。Go（`threshold-exporter` / `tenant-api`）+ Python 工具鏈 + Helm/K8s + Prometheus/Alertmanager。架構見 [`architecture-and-design.md`](docs/architecture-and-design.md)；**版本歷程一律以 [`CHANGELOG.md`](CHANGELOG.md) 為準、in-flight 工作以 [`changelog.d/`](changelog.d/README.md) 為準**，本檔不複述。
 
 **語言策略（policy locked）**：**中文為主 SSOT + 英文為輔**（`foo.md` ZH / `foo.en.md` EN），**不執行 ZH→EN 遷移**。Phase 1 pilot 工具保留為 dormant option，不執行也不刪除。重新評估的觸發條件與完整評估依據見 [#145](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/145#issuecomment-4587136920)（trigger 觸發時 reopen 取用）。
 
@@ -99,9 +96,7 @@
 
 ## 品質閘門
 
-143 auto-run + 5 manual-stage hooks，清單見 [`.pre-commit-config.yaml`](.pre-commit-config.yaml)。
-
-⛔ 上面那組數字由 `bump_docs.py --sync-counts` 自動同步（入口是 `make sync-counts`）——**改寫這個句型會讓同步規則變 DEAD、`Version Consistency` 轉紅**（它 fail-closed 在「規則撈不到東西」而不是靜默放行）。要改句型請一併改 `_build_count_rules()` 的 `pattern`。
+清單見 [`.pre-commit-config.yaml`](.pre-commit-config.yaml)。
 
 手動觸發：
 
@@ -117,7 +112,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ## Agent 開的 PR
 
-review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。
+review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。一支 PR 預設不超過 100 個檔：CodeRabbit 每次審查有檔數上限，依據見該檔 §1；更大的改動拆成多支。
 
 ## 工作流 skills 與 subagent 角色
 

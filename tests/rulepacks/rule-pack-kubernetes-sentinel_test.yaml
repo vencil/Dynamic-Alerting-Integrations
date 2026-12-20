@@ -1,7 +1,7 @@
 # promtool unit test — ADR-024 VersionAwareThresholdInert sentinel.
 # Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-sentinel_test.yaml
 #
-# Proves the silent-failure detector the kind e2e (test/rulepack-e2e/) showed is
+# Proves the silent-failure detector the kind e2e (tests/manual/rulepack-e2e/) showed is
 # reachable, AND that the hardened 3-leg logic does NOT false-fire on scale-to-zero
 # (the Gemini edge). Legs: (1) version threshold declared, (2) tenant pods running,
 # (3) KSM emits ZERO pod labels cluster-wide.

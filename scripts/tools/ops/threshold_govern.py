@@ -58,12 +58,9 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
 
-from _lib_python import (  # noqa: E402
-    add_prometheus_arg, prometheus_url,
-    detect_cli_lang,
-    exit_on_yaml_file_error,
-    parse_duration_seconds,
-)
+from _lib_io import add_prometheus_arg, prometheus_url, exit_on_yaml_file_error  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import parse_duration_seconds  # noqa: E402
 from _lib_tenant_values import exit_on_served_values_error  # noqa: E402  (#2116)
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)
 from _lib_exitcodes import (  # noqa: E402

@@ -30,7 +30,9 @@ import sys
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-from _lib_python import probe_health, add_prometheus_arg, prometheus_url, url_type  # noqa: E402
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_validation import url_type  # noqa: E402
+from _lib_prometheus import probe_health  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: every answer is checked by the lib (prometheus_instant's shape
 # check, one count reading); a query not answered is a failed check, never
@@ -697,7 +699,7 @@ def check_prometheus(args):
     # (disk recipes enabled but the volume-stats scrape job / CSI driver is
     # missing) BEFORE the sentinel fires for every declaring tenant. We verify the
     # ACTUAL flow — a static scrape-config lint can't prove CSI NodeGetVolumeStats /
-    # nodes-proxy RBAC / the namespace keep actually match (see test/disk-stats-spike).
+    # nodes-proxy RBAC / the namespace keep actually match (see tests/manual/disk-stats-spike).
     # Scope MUST mirror the CustomRecipeDiskInert sentinel EXACTLY, or byo_check and the
     # runtime alert split-brain (Gemini adversarial finding). Two parts: (a) the SAME
     # metric set the sentinel's declared-leg matches — available_bytes OR used_bytes, as
