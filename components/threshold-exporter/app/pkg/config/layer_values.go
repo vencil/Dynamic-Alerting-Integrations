@@ -2,8 +2,8 @@
 
 package config
 
-// Reserved values judged where they are written (ADR-038 decision
-// 10): the shared key verdict's reading of the values the exporter does not
+// Reserved values judged where they are written (ADR-038 §10):
+// the shared key verdict's reading of the values the exporter does not
 // read.
 //
 // ⛔ PER FILE AND LAYER, NEVER ON A MERGED VALUE. The flat config's tenant

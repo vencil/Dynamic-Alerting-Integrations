@@ -140,7 +140,7 @@ def _judge_reachable(err):
 
 
 def _judge_cluster_identity(config_yaml, err, endpoint_absent=False):
-    """Judge `cluster_identity` (ADR-006 contract 1 and 7, #4097): the running
+    """Judge `cluster_identity` (ADR-006 §Contract items 1 and 7, #4097): the running
     Prometheus says which cluster it is in — `global.external_labels.da_cluster`
     — a single cluster too.
 

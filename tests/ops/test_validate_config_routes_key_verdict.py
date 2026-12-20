@@ -129,7 +129,7 @@ def test_a_profile_key_is_judged_from_the_profile_layer_bound_or_not(tmp_path, t
 
 
 def test_a_tree_with_no_root_platform_file_is_judged(tmp_path):
-    """#3832 (ADR-038 decision 7): a tree with no root platform file is
+    """#3832 (ADR-038 §7): a tree with no root platform file is
     judged as any other; a threshold key no layer declares is unread and
     fails the row. A typo and a key the platform does not declare read the
     same (ADR-038's known limits), so the one advice names both fixes and
@@ -174,7 +174,7 @@ def test_a_key_finding_next_to_a_routing_one_gets_both_pieces_of_advice(tmp_path
 
 def test_a_tree_with_only_routing_is_no_undecidable_failure(tmp_path):
     """No root platform file but no threshold key either: nothing the
-    verdict could not judge, so nothing fails (ADR-038 decision 7)."""
+    verdict could not judge, so nothing fails (ADR-038 §7)."""
     r = vc.check_routes(_tree(tmp_path, {
         "ta.yaml": "tenants:\n  ta:\n    _routing: {receiver: {type: webhook, url: \"https://x.example\"}}\n"}))
     assert r["status"] != vc.FAIL, r

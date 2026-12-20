@@ -427,7 +427,7 @@ def format_duration(seconds: int) -> str:
 
 def routing_disabled(value: Any) -> bool:
     """Whether a tenant's `_routing` string switches its routing off, as the
-    route generator — routing's one judge (ADR-036 section 9) — reads it:
+    route generator — routing's one judge (ADR-036 §9) — reads it:
     Python ``str.strip()`` (U+001C–U+001F are white space here) then
     ``lower()``, so ``"\x1coff"`` disables and ``"d\u0130sable"`` does not.
     Pinned by tests/shared/routing_policy_parity_matrix.json. ⛔ Not a

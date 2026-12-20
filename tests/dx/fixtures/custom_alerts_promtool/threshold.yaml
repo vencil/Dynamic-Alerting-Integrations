@@ -1,4 +1,4 @@
-# promtool unit test — Custom Alerts (ADR-024 Capability B, #741), THRESHOLD recipe.
+# promtool unit test — Custom Alerts (ADR-024 §3, #741), THRESHOLD recipe.
 # Run: promtool test rules tests/rulepacks/rule-pack-custom-alerts-threshold_test.yaml
 #
 # Proves the dominant custom-alert path: a tenant app metric with NO `version`

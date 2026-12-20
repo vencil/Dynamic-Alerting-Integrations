@@ -43,7 +43,7 @@ spec:
           type: RuntimeDefault
       {{- if include "threshold-exporter.shardOwner" . }}
       {{- $so := .Values.shardOwner }}
-      # ADR-042 point 7: the shards are collected by the garbage collector once
+      # ADR-042 §Decision item 7: the shards are collected by the garbage collector once
       # no retained ReplicaSet owns them (values.yaml shardOwner). Only the
       # init container holds an API token (the shard-owner-token volume).
       serviceAccountName: threshold-exporter
@@ -115,7 +115,7 @@ spec:
           - "-reload-interval"
           - "{{ .Values.exporter.reloadInterval }}"
           {{- if include "threshold-exporter.shardOwner" . }}
-          # ADR-042 decision 7: the init container's status, served as
+          # ADR-042 §Decision item 7: the init container's status, served as
           # da_shard_owner_unowned_shards.
           - "-shard-owner-status"
           - "/var/run/shard-owner/unowned"

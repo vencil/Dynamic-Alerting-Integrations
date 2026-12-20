@@ -54,7 +54,7 @@ func TestValidateBodyOnlyIsTheBodyHalfOfValidate(t *testing.T) {
 		{"non-finite threshold (#3140)", "tenants:\n  db-a:\n    mysql_connections: \"-Inf\"\n"},
 		// ⚠️ Not #3267's other refused values (`abc`, `1e999`): whether one
 		// blocks depends on the file the write replaces (refusedThresholdValues,
-		// the ADR-038 decision 12 ratchet), so validate alone judges them.
+		// the ADR-038 §12 ratchet), so validate alone judges them.
 		// ⛔ THE ONE THAT ACTUALLY GUARDS THE DUPLICATION. The two validators each
 		// call cfg.ValidateTenantCustomAlerts on their own line; every other row
 		// here rides on the shared validateShape and so cannot drift. Without this

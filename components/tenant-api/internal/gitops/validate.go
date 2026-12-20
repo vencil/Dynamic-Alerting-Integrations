@@ -668,7 +668,7 @@ func eolGuardErrs(baseRaw []byte, baseErr error, yamlContent, tenantID string, r
 // yamlContent, whose plain decode is tcfg, merged over configDir's root
 // platform surface ("" — none).
 //
-// #3267 (ADR-038 decision 12: values are judged as the reader parses them):
+// #3267 (ADR-038 §12: values are judged as the reader parses them):
 // the body is judged as the exporter decodes it (cfg.DecodeTenantBody, GET's
 // tenant-layer decode too) — a threshold written as null is no write
 // (#2518), a dimensional key takes the exporter's canonical spelling

@@ -1,4 +1,4 @@
-# promtool behavioural test for ConfigShardsNotOwned (ADR-042 decision 7).
+# promtool behavioural test for ConfigShardsNotOwned (ADR-042 §Decision item 7).
 # The exporter serves da_shard_owner_unowned_shards{replicaset} once per pod,
 # read from the shard-owner init container's status file. Scrape 30s.
 #

@@ -35,7 +35,7 @@ forked, and never returns. In order:
    judgement ran is that write's ``memory`` instead — never ``ran``, whatever the
    generator concluded without it; a fault in the same judgement wins. In
    the key verdict that end is the verdict's own ``memory`` (ADR-038
-   decision 5: a verdict not completed, with its reason).
+   §5: a verdict not completed, with its reason).
 6. Report over one pipe (``_gsvc_proto`` frames): the content hashes of the
    base tree's files as soon as the tree is read, each new parse-cache entry the moment its
    parse finishes, and the result last — so a process the deadline kills
@@ -505,7 +505,7 @@ def _judge(job: ChildJob, stream: _Stream) -> dict:
     return out
 
 
-# ── the key verdict (ADR-038 decision 5) ─────────────────────────────────
+# ── the key verdict (ADR-038 §5) ─────────────────────────────────
 #
 # After a write the generator passes, the shared verdict on the keys of the
 # tenants the write touches (_lib_key_verdict.judge_tree, `--tenant`), in
@@ -637,7 +637,7 @@ def run_judgement(job: ChildJob, tree_dir: str, irregular: "dict[str, str]",
         # keys itself below (key_verdict()), after a pass and within this
         # judgement's deadline; the CLI's would judge every write a second time.
         # #1560 ⑤-b: a credential written out refuses the write only in a
-        # file the write changes (ADR-038 decision 5: tenant-api refuses by
+        # file the write changes (ADR-038 §5: tenant-api refuses by
         # what the files it writes hold); elsewhere it is a NOTICE. A deleted
         # file holds nothing.
         gar.main(argv, key_verdict=False,

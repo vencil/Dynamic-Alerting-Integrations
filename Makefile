@@ -1100,6 +1100,16 @@ adr-index: ## 重新渲染 ADR 索引表（architecture-and-design.md + docs/adr
 adr-index-check: ## 驗證 ADR 索引表 freshness（pre-commit 已掛同等檢查）
 	@pre-commit run adr-index-check --all-files
 
+.PHONY: adr-move adr-rename-section
+adr-move: ## 把 ADR 的所有引用改指向另一份（合併、退役、重編號）：FROM=ADR-a TO=ADR-b [SECTION_MAP='舊=新 …'] [DRY_RUN=1]；TO 不存在時改檔名，存在時刪除 FROM 的檔案
+	@test -n "$(FROM)" -a -n "$(TO)" || { echo "usage: make adr-move FROM=ADR-a TO=ADR-b [SECTION_MAP='OLD=NEW ...'] [DRY_RUN=1]" >&2; exit 2; }
+	@python3 ./scripts/tools/dx/adr_refs.py move $(FROM) $(TO) \
+		$(foreach m,$(SECTION_MAP),--section-map '$(m)') $(if $(DRY_RUN),--dry-run)
+
+adr-rename-section: ## 改 ADR 一個小節的標題並改寫所有 ADR-n §舊 引用、連結錨點與 adr-check 標記：ADR=ADR-n OLD=舊 NEW=新 [DRY_RUN=1]
+	@test -n "$(ADR)" -a -n "$(OLD)" -a -n "$(NEW)" || { echo "usage: make adr-rename-section ADR=ADR-n OLD=<section> NEW=<section> [DRY_RUN=1]" >&2; exit 2; }
+	@python3 ./scripts/tools/dx/adr_refs.py rename-section $(ADR) '$(OLD)' '$(NEW)' $(if $(DRY_RUN),--dry-run)
+
 .PHONY: planning-index planning-index-check
 planning-index: ## 重新渲染 docs/internal/planning-index.md（修改任何 source frontmatter / flaky-tests / code annotation 後跑）
 	@python3 ./scripts/tools/dx/generate_planning_index.py --write

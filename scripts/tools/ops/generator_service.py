@@ -424,11 +424,11 @@ class Metrics:
     accept_errors: Counter = field(default_factory=Counter)
     peer_rejected: int = 0
     peak_rss_bytes: int = 0
-    #: ADR-038 decision 5: key verdicts by outcome — complete, or why not
+    #: ADR-038 §5: key verdicts by outcome — complete, or why not
     #: (KEY_VERDICT_OUTCOMES) — and the latest one's duration.
     key_verdicts: Counter = field(default_factory=Counter)
     key_verdict_seconds: float = 0.0
-    #: ADR-038 decision 5: the time the latest judgement took from its
+    #: ADR-038 §5: the time the latest judgement took from its
     #: request's arrival (queue included) over its time budget (deadline_ms,
     #: capped) — the supported size's own measure.
     judgement_deadline_ratio: float = 0.0
@@ -1044,7 +1044,7 @@ class Service:
                    "rendered": rendered if isinstance(rendered, dict) else None}
             kv = res.get("key_verdict")
             if isinstance(kv, dict):
-                # ADR-038 decision 5: reported, never the result.
+                # ADR-038 §5: reported, never the result.
                 doc["key_verdict"] = kv
                 self.metrics.key_verdicts[kv.get("reason") or kv.get("status") or "error"] += 1
                 self.metrics.key_verdict_seconds = float(kv.get("seconds") or 0.0)
@@ -1565,7 +1565,7 @@ class Service:
         out += ["# HELP da_generator_key_verdict_seconds Duration of the latest key verdict.",
                 "# TYPE da_generator_key_verdict_seconds gauge",
                 f"da_generator_key_verdict_seconds {self.metrics.key_verdict_seconds}",
-                "# HELP da_generator_judgement_deadline_ratio The time the latest judgement took, queue included, over its time budget; alert above 0.5, near 1 key verdicts run out of time (ADR-038 decision 5).",
+                "# HELP da_generator_judgement_deadline_ratio The time the latest judgement took, queue included, over its time budget; alert above 0.5, near 1 key verdicts run out of time (ADR-038 §5).",
                 "# TYPE da_generator_judgement_deadline_ratio gauge",
                 f"da_generator_judgement_deadline_ratio {self.metrics.judgement_deadline_ratio}",
                 "# HELP da_generator_tree_tenants Tenants in the tree the latest judgement read.",

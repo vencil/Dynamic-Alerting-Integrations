@@ -1,4 +1,4 @@
-# promtool unit test — Custom Alerts (ADR-024 Capability B, #741), FORECAST recipe.
+# promtool unit test — Custom Alerts (ADR-024 §3, #741), FORECAST recipe.
 # Proves the forecast lead-time semantics: a tenant whose disk headroom ratio
 # (avail/capacity) is FALLING fires while it still has headroom (current ratio
 # > floor), because predict_linear over the platform-derived 8h lookback says it

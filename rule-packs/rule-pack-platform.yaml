@@ -342,7 +342,7 @@ groups:
           description: "{{ $value | printf \"%.0f\" }} restarts in the last hour"
           runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/design/high-availability.md"
 
-      # --- Config shard ownership (ADR-042 decision 7) ---
+      # --- Config shard ownership (ADR-042 §Decision item 7) ---
       # The chart's shard-owner init container adds the pod's ReplicaSet to
       # the ownerReferences of every config shard it mounts and never fails
       # the pod; what it could not do (after retries) the exporter serves as

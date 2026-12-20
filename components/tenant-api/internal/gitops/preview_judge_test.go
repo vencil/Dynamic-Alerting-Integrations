@@ -115,7 +115,7 @@ func TestKeyVerdictRefusal_ReadsBlocks(t *testing.T) {
 }
 
 // #3591: a value_unread finding is KeyValidation's to refuse, with the
-// ADR-038 decision 12 ratchet; the verdict's copy refuses nothing, or an
+// ADR-038 §12 ratchet; the verdict's copy refuses nothing, or an
 // untouched unread value would refuse every write to the tenant.
 func TestKeyVerdictRefusal_ValueUnreadIsKeyValidations(t *testing.T) {
 	t.Parallel()

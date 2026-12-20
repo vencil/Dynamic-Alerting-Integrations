@@ -681,7 +681,7 @@ def _refuse_nested_enforced(fname: str, result: dict) -> None:
         result, "routing_enforced_below_root", fname, "_routing_enforced",
         f"{shown_file(fname)}: _routing_enforced is read only at the conf.d root — a "
         f"NOC route scoped to one subtree is not supported (ADR-017 "
-        f"Decision 9); move it to a root platform file or "
+        f"§9); move it to a root platform file or "
         f"delete it")
 
 
@@ -817,7 +817,7 @@ def _parse_nested_config(data: dict, fname: str, level: str,
                          reserved: "bool | None" = None) -> None:
     """The routing-plane keys of one file BELOW the conf.d root (#2326).
 
-    ADR-017 Decision 9:
+    ADR-017 §9:
 
     * `_routing_defaults` is read from the directory's defaults CARRIER
       only (the one `_defaults.yaml` / `.yml` the threshold chain reads), at
@@ -896,7 +896,7 @@ def _parse_nested_config(data: dict, fname: str, level: str,
                         f"the conf.d root that takes the {key} away from "
                         f"every tenant under {shown_file(level)}/ that does not set its "
                         f"own, and their alerts fall silently to the "
-                        f"catch-all (ADR-017 Decision 9); set "
+                        f"catch-all (ADR-017 §9); set "
                         f"a value or remove the key")
             result.setdefault("routing_defaults_levels", {})[level] = rd
 
@@ -1214,7 +1214,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
         print(f"ERROR: {config_dir_problem.message}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    # #2326 (ADR-016 §Decision item 3, ADR-017 Decision 9): this reader walks the WHOLE
+    # #2326 (ADR-016 §Decision item 3, ADR-017 §9): this reader walks the WHOLE
     # tree, with the walker every other reader of the threshold plane uses
     # (`list_config_tree`: hidden directories pruned, directory symlinks
     # reported). Until #2326 it was flat — a tenant in a subdirectory got no
@@ -1401,7 +1401,7 @@ def _parse_config_files(config_dir: str, reader: "_lib_parse_cache.ConfdReader |
             continue
 
         # #2326 (f): the `tenants:` block of a platform file BELOW the root is
-        # read by no plane (ADR-017 Decision 5); threshold-exporter WARNs about
+        # read by no plane (ADR-017 §5); threshold-exporter WARNs about
         # it, and so does this reader now that it opens the file.
         if level != ROOT_LEVEL and is_reserved:
             if data.get("tenants"):
@@ -2543,7 +2543,7 @@ def credential_findings(tree: "TenantTree", *, scope: "frozenset[str] | None" = 
     *scope* (the generator container: the files the write changes, relative
     to the conf.d root): a fact in another file does not block — a NOTICE
     (``blocks: never``) instead; tenant-api refuses a write for what the
-    files it writes hold (ADR-038 decision 5), not for a file it did not
+    files it writes hold (ADR-038 §5), not for a file it did not
     touch. None (every CLI run): every fact blocks.
 
     A file that cannot be read has no facts: the generator refuses the

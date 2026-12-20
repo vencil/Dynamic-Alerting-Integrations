@@ -232,7 +232,7 @@ func (m *TenantMerge) platformLayerNotices(tid string) []string {
 	for _, sup := range m.platform[tid] {
 		layer := m.display.tenantLayer(tid, sup.keys)
 		// Whether any reader reads a key is the shared key verdict's: it
-		// reports a platform file's keys itself (ADR-038 decision 6).
+		// reports a platform file's keys itself (ADR-038 §6).
 		pv := layer.validateOverrideKeys()
 		msgs := append(append([]string(nil), pv.Errors...), pv.Notices...)
 		sort.Strings(msgs)
@@ -409,7 +409,7 @@ func LoadRootPlatform(configDir string) RootPlatform {
 // written as null is no write, dimensional keys take the canonical
 // spelling, and a reserved key keeps its schedule as written for
 // the #3269 finding. The one decode both GET's tenant layer and tenant-api's
-// write gate — body and the file it replaces alike, the ADR-038 decision 12
+// write gate — body and the file it replaces alike, the ADR-038 §12
 // ratchet's two sides — judge a tenant's values on.
 //
 // On an error the config is the zero value: a body that does not decode

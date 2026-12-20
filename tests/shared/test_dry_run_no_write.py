@@ -466,6 +466,21 @@ def _reword_repo(tmp: Path) -> list[str]:
     return [mapping, "--dry-run"]
 
 
+def _adr_repo(tmp: Path) -> list[str]:
+    """adr_refs 以工具所在的樹當 repo root、讀 `git ls-files`：在 sandbox 副本
+    裡放兩份 ADR 與一份引用它的文件，整棵副本建成 git repo。"""
+    root = _sb(tmp, "")
+    adr = root / "docs" / "adr"
+    adr.mkdir(parents=True, exist_ok=True)
+    (adr / "003-sentinel.md").write_text("# ADR-003: sentinel\n\n## 決策\n", encoding="utf-8")
+    (root / "docs" / "guide.md").write_text(
+        "See [ADR-003](adr/003-sentinel.md) §決策.\n", encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "fixture")
+    return ["move", "ADR-003", "ADR-103", "--dry-run"]
+
+
 def _ssot_pilot(tmp: Path) -> list[str]:
     pilot = _sb(tmp, "docs/pilot")
     pilot.mkdir(parents=True, exist_ok=True)
@@ -646,6 +661,11 @@ RECIPES: list[Recipe] = [
       sandbox=("docs/internal/dev-rules.md", ".pre-commit-config.yaml"),
       cwd="repo", ok_exits=(1,), write_ok_exits=(1,), write_control=True),
 
+    # 改號模式：ADR-003 的檔改名成 103、引用改寫（寫入走 git mv）。
+    R("adr_refs",
+      lambda t, s: _adr_repo(t),
+      sandbox=(), cwd="repo", env=lambda t: dict(_GIT_ENV), write_control=True),
+
     R("bump_playbook_versions",
       lambda t, s: ["--to", "v99.0.0", "--dry-run"],
       sandbox=_PLAYBOOKS, cwd="repo", write_control=True),
@@ -759,7 +779,7 @@ def test_recipe_table_covers_every_dry_run_tool():
 # 隨舊的 ns/op 趨勢監測退役。
 # ops 少一支：generate_tenant_mapping_rules 在 #4291 隨 1:N 映射一起移除。
 # dx 再少一支：sync_tool_registry 在 #4783 移除（registry 成為唯一工具清單）。
-EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 13}
+EXPECTED_DRY_RUN_TOOLS_PER_DIR = {"ops": 16, "dx": 14}
 
 
 def test_dry_run_tool_count_per_dir_is_pinned():

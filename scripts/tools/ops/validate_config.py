@@ -1257,7 +1257,7 @@ def check_profiles(config_dir: str) -> dict[str, object]:
         if not p_data:
             warnings.append(f"profile={p_name}: empty profile (no metric keys)")
             continue
-        # ⛔ No key-name judgment here (#3042, ADR-038 decision 3): whether a
+        # ⛔ No key-name judgment here (#3042, ADR-038 §3): whether a
         # `_` key in a profile is read is the shared key verdict (`routes` row),
         # from the registry's layers — `_custom_alerts`, for one, is read in
         # a profile (ADR-024 §3).
@@ -2052,7 +2052,7 @@ _ALL_DAY_UNGATHERED = ("the exporter's /metrics cannot be gathered at any minute
 def check_no_alert(config_dir: str, verdict: "key_verdict.TreeVerdict | None" = None,
                    judge: bool = True) -> dict[str, object]:
     """Threshold keys /metrics serves that no shipped alert compares (ADR-038
-    decision 10, #3591): a typo the exporter still serves
+    §10, #3591): a typo the exporter still serves
     (`mysql_connectoins` in the root `defaults:`), a `<key>_critical` tier
     whose rule pack has no critical tier.
 
@@ -2869,7 +2869,7 @@ CHECKS: "tuple[Check, ...]" = (
         "defaults-impact --config-dir <dir>` prints the same report.",
         "docs/cli-reference.md#validate-config",
     ),
-    # Served keys no shipped alert compares (ADR-038 decision 10, #3591) —
+    # Served keys no shipped alert compares (ADR-038 §10, #3591) —
     # unconditional, advisory: WARN at most, never a FAIL. It reads the key
     # verdict the `routes` row gave (`_no_alert_call`). Each line names the
     # file, the key, the reason and the tenants.

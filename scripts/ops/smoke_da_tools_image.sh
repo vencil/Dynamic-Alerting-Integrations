@@ -17,7 +17,7 @@
 #   2. `config-diff` on tests/fixtures/da-tools-smoke/{old,new}/conf.d — the trees
 #      differ only in `_defaults.yaml` — mounted read-only, as the image's own
 #      USER, which must not be the uid that owns the files. One run per row
-#      of config-diff's exit-code contract (ADR-037 decision 4), judged on the
+#      of config-diff's exit-code contract (ADR-037 §4), judged on the
 #      versioned `--format json` fields rather than on report wording:
 #        both sides 0644 → rc 1, `threshold_changes` carries the changed key;
 #                          the Markdown report (what customer pipelines

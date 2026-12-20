@@ -1,6 +1,6 @@
 package main
 
-// key_verdict.go — the shared key verdict (ADR-038 decisions 4–7) over a
+// key_verdict.go — the shared key verdict (ADR-038 §4–§7) over a
 // tree: da-guard reads the tree, pkg/keyverdict judges.
 // `da-guard key-verdict` prints it; `da-guard write` refuses a batch that
 // leaves a tenant a key no reader reads at ERROR (write_worsen.go).
@@ -269,7 +269,7 @@ func keyVerdictOf(dir string, opts keyVerdictOpts, at time.Time) (keyVerdictResu
 		Heads:     heads,
 		// A tree with no root platform file gets the built-in layer,
 		// so every threshold key is judged as in any other tree (ADR-038
-		// decision 7).
+		// §7).
 	}
 	for _, ec := range tree.Tenants {
 		ec = ec.AsWritten() // #2031: as `da-guard effective` prints it

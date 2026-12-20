@@ -221,7 +221,7 @@ const keysUnreadDisabled = "disabled_unread"
 
 // formatKeysUnreadLog is collectKeysUnread's line: no severity word, since
 // how severe an unread key is depends on where it is written (ADR-038
-// decision 4), which the shared key verdict judges.
+// §4), which the shared key verdict judges.
 func formatKeysUnreadLog(ku []valueNotServed, context string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b,

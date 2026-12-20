@@ -1,5 +1,5 @@
 // Package keyverdict is the one verdict on "does any reader read this key"
-// (ADR-038 decisions 4–7): for every key of every tenant, read / unread
+// (ADR-038 §4–§7): for every key of every tenant, read / unread
 // with a severity and a reason, and the findings a report
 // prints — deduplicated by file and key, the profile-layer judgment.
 //
@@ -97,7 +97,7 @@ const (
 	// not judged (whether the exporter reads it is measured on a tenant),
 	// said so rather than left to read as judged and fine.
 	KindProfileNotJudged = "profile_not_judged"
-	// KindValueUnread (ADR-038 decision 10): a reserved key's value
+	// KindValueUnread (ADR-038 §10): a reserved key's value
 	// the exporter reads in no way it was written to be read — an unknown
 	// word, a `_metadata` field TenantMetadata does not know, a `_profile`
 	// naming no profile — judged in the file and layer that writes it
@@ -1018,7 +1018,7 @@ func profileNotFilled(tenant string, notServed map[string]config.NotServedKey, a
 }
 
 // unboundProfileFindings is a notice for every threshold key of a profile
-// no tenant binds (ADR-038 decision 4): whether the exporter reads
+// no tenant binds (ADR-038 §4): whether the exporter reads
 // it is what it does on a tenant, and no tenant has it, so it is not
 // judged — said so, once per file and key, rather than left to read as
 // judged and fine. A `_` key there is judged by the registry

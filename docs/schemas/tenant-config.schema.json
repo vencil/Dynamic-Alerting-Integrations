@@ -151,7 +151,7 @@
         },
         "_custom_alerts": {
           "$ref": "#/definitions/customAlertList",
-          "title": "Custom Alerts (v2.9.0 ADR-024 Capability B)",
+          "title": "Custom Alerts (v2.9.0 ADR-024 §3)",
           "description": "Tenant-authored declarative custom alerts via platform recipes. Declared here (tenant leaf) they apply only to this tenant and replace, whole, the list of the profile it binds (no merge; ADR-024 §3). Compiled to ONE vectorized rule per shape (rule count = shape count, not per-tenant fan-out). Tenants never write PromQL."
         }
       },
@@ -1381,7 +1381,7 @@
       "properties": {
         "_metadata": {
           "$ref": "#/definitions/metadata",
-          "description": "Not inherited from a _defaults.yaml: the merge skips _metadata at every level, and below the conf.d root a non-null value is a da-guard subtree_default_reserved_key error (#3341; the full condition table is ADR-017 Decision 4). Write it in each tenant's own entry, or in a root platform file's `tenants:` entry."
+          "description": "Not inherited from a _defaults.yaml: the merge skips _metadata at every level, and below the conf.d root a non-null value is a da-guard subtree_default_reserved_key error (#3341; the full condition table is ADR-017 §4). Write it in each tenant's own entry, or in a root platform file's `tenants:` entry."
         },
         "_routing": {
           "$ref": "#/definitions/routing",
@@ -1394,11 +1394,11 @@
         },
         "_silent_mode": {
           "$ref": "#/definitions/silentMode",
-          "description": "Not inherited from a subtree _defaults.yaml (below the conf.d root): the exporter does not apply it, and a non-null value there is a da-guard subtree_default_reserved_key error (#3341; the full condition table is ADR-017 Decision 4). Write it in each tenant's own entry."
+          "description": "Not inherited from a subtree _defaults.yaml (below the conf.d root): the exporter does not apply it, and a non-null value there is a da-guard subtree_default_reserved_key error (#3341; the full condition table is ADR-017 §4). Write it in each tenant's own entry."
         },
         "_severity_dedup": {
           "$ref": "#/definitions/severityDedup",
-          "description": "Not inherited from a subtree _defaults.yaml (below the conf.d root): the exporter does not apply it, and a non-null value there is a da-guard subtree_default_reserved_key error (#3341; the full condition table is ADR-017 Decision 4). Write it in each tenant's own entry; same vocabulary as the tenant-level key (definitions.severityDedup)."
+          "description": "Not inherited from a subtree _defaults.yaml (below the conf.d root): the exporter does not apply it, and a non-null value there is a da-guard subtree_default_reserved_key error (#3341; the full condition table is ADR-017 §4). Write it in each tenant's own entry; same vocabulary as the tenant-level key (definitions.severityDedup)."
         },
         "_custom_alerts": {
           "$ref": "#/definitions/customAlertList",
@@ -1410,7 +1410,7 @@
     },
     "customAlertList": {
       "type": "array",
-      "title": "Custom Alert Recipe Declarations (v2.9.0 ADR-024 Capability B)",
+      "title": "Custom Alert Recipe Declarations (v2.9.0 ADR-024 §3)",
       "description": "List of custom alert recipe instances. Each fills a platform-authored recipe's parameters — the tenant never writes PromQL. The exporter takes each tenant's list from one place — its own entry, else its `tenants:` entry in a root platform file, else the bound profile — and never merges; `_custom_alerts` in a _defaults.yaml is not served (ADR-024 §3). See rule-packs/recipes/ and docs/design/config-driven.md.",
       "items": { "$ref": "#/definitions/customAlertInstance" }
     },

@@ -23,14 +23,14 @@
   "packages": [
     {
       "package": "pkg/pyyamlcompat",
-      "category": "ADR-036 section 11: Go code imitating how Python (PyYAML) reads YAML",
+      "category": "ADR-036 §11: Go code imitating how Python (PyYAML) reads YAML",
       "disposition": "deleted",
       "notes": "Deleted in ADR-036 step 3 (#2905). It decoded a yaml.v3 node into the value PyYAML's SafeLoader builds; with the generator the only judge of routing and policy nothing needs it. A file the generator refuses for a key PyYAML counts twice is named by parse-tree (duplicate_key), not by a Go copy of the rule.",
       "importers": []
     },
     {
       "package": "pkg/receiverspec",
-      "category": "Not a row of ADR-036 section 11: the Go copy of the generator's receiver rules, whose judging callers ADR-036 removes (#2899)",
+      "category": "Not a row of ADR-036 §11: the Go copy of the generator's receiver rules, whose judging callers ADR-036 removes (#2899)",
       "disposition": "split",
       "notes": "Split done in ADR-036 step 3 (#2905): the judging part (Check and the per-type field rules) is deleted; Known stays for the exporter (pkg/config looks a receiver type up; it does not judge).",
       "importers": [
@@ -39,7 +39,7 @@
     },
     {
       "package": "pkg/routingpolicy",
-      "category": "ADR-036 section 11: Go code imitating how Python reads YAML, mixed with small helpers unrelated to parsing",
+      "category": "ADR-036 §11: Go code imitating how Python reads YAML, mixed with small helpers unrelated to parsing",
       "disposition": "deleted",
       "notes": "Deleted in ADR-036 step 3 (#2905): the PyYAML emulation (shapeWork, pyResolve, ParseDomainPolicies, UnmarshalPolicy, the policyDecoder that turned SpacesOnly on) and the Go routing and policy judgement da-guard ran. The helpers that do not parse had moved before (#2899): IsValidTenantID (callers use pkg/tenantid), LevelOf and IsDomainPolicyFile (internal/confdlayout); the routing-profiles file names are cmd/da-guard's routingProfilesNames. IsDisabled had no caller left once da-guard stopped judging routing (#2904).",
       "importers": []

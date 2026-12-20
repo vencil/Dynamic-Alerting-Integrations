@@ -1,5 +1,5 @@
 {{- /*
-  ADR-042 point 7: the shards' collector is Kubernetes' garbage collector.
+  ADR-042 §Decision item 7: the shards' collector is Kubernetes' garbage collector.
   The Deployment's init container (shard-owner) adds the pod's ReplicaSet to
   each listed shard's ownerReferences; these are its only permissions:
   `get` on ReplicaSets (their names carry a pod-template hash, unknown here)

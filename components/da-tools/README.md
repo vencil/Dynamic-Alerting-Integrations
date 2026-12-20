@@ -175,7 +175,7 @@ commit／PR 前驗 schema、路由、基數、政策。
 | [`threshold-recommend`](../../docs/cli-reference.md#threshold-recommend) | 閾值推薦引擎 (基於歷史 P50/P95/P99) |
 | [`threshold-govern`](../../docs/cli-reference.md#threshold-govern) | 閾值治理報告 — 推薦→過濾→列出該調的腐敗閾值（唯讀，不寫入；#656） |
 | [`explain-route`](../../docs/cli-reference.md#explain-route) | 路由合併管線除錯器 (四層展開 + 設定檔擴展) |
-| [`explain-keys`](../../docs/cli-reference.md#explain-keys) | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 決定 9) |
+| [`explain-keys`](../../docs/cli-reference.md#explain-keys) | 逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 §9) |
 
 ### 4.7 GitOps
 
