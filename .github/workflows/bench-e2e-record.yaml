@@ -105,6 +105,9 @@ jobs:
         with:
           python-version-file: .python-version
 
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
       # `make bench-e2e` builds .build/da-guard (go build): the synthetic
       # fixture generator confirms every file it writes through
       # `da-guard parse-tree` (ADR-036 §2, #2906). Go comes from go.mod, as

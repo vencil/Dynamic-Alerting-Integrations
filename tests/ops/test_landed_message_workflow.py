@@ -28,8 +28,28 @@ GIT_ENV = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
 
 
 def _step_scripts() -> list[str]:
+    """The checking steps; the `if: failure()` issue step is pinned apart."""
     doc = load_workflow(WORKFLOW)
-    return [s["run"] for s in doc["jobs"]["check"]["steps"] if "run" in s]
+    return [s["run"] for s in doc["jobs"]["check"]["steps"]
+            if "run" in s and "if" not in s]
+
+
+def test_a_failure_files_its_own_issue_per_commit() -> None:
+    """Sticky (#5052 B8): the landed commit stays on main, so its report must
+    not be cleared by the next green push the way main-red-detector's
+    newest-run verdict is. The workflow files one issue per commit through
+    file_failure_issue.py (which never closes one) and is not watched by
+    main-red-detector."""
+    job = load_workflow(WORKFLOW)["jobs"]["check"]
+    last = job["steps"][-1]
+    assert last.get("if") == "failure()", last
+    assert "scripts/ops/file_failure_issue.py" in last["run"]
+    assert "${GITHUB_SHA:0:12}" in last["run"], "the issue is keyed by commit"
+    assert job["permissions"].get("issues") == "write"
+    assert sum("if" in s for s in job["steps"]) == 1, "only the issue step is conditional"
+    detector = load_workflow(ROOT / ".github/workflows/main-red-detector.yml")
+    name = load_workflow(WORKFLOW)["name"]
+    assert name not in detector["on"]["workflow_run"]["workflows"]
 
 
 # How Actions runs a `run:` step with the default bash shell: its own process,

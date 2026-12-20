@@ -136,6 +136,10 @@ jobs:
       # isn't allowed in `if`, so gate on the mirrored env var (#902 / #907 review).
       - name: Docker Hub login (no-op without creds)
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        # Optional rate-limit headroom: a failed or hung login falls back to
+        # anonymous pulls; the scan steps stay fatal.
+        continue-on-error: true
+        timeout-minutes: 2
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -317,6 +321,10 @@ jobs:
       # Authenticated Docker Hub pulls (rate-limit headroom); guarded no-op without creds.
       - name: Docker Hub login (no-op without creds)
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        # Optional rate-limit headroom: a failed or hung login falls back to
+        # anonymous pulls; the scan steps stay fatal.
+        continue-on-error: true
+        timeout-minutes: 2
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -470,6 +478,10 @@ jobs:
       # creds. Two of the refs are Docker Hub (alpine/kubectl, alpine/helm).
       - name: Docker Hub login (no-op without creds)
         if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        # Optional rate-limit headroom: a failed or hung login falls back to
+        # anonymous pulls; the scan steps stay fatal.
+        continue-on-error: true
+        timeout-minutes: 2
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}

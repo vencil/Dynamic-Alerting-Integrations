@@ -2751,12 +2751,17 @@ _TRIVY_EXTRA_ALLOWED: dict[str, frozenset[str]] = {
 }
 
 
-# Steps whose failure is allowed to be discarded, as {job: {step name}}. Empty
-# on purpose: the nightly workflow currently has ZERO of them, and its whole
+# Steps whose failure is allowed to be discarded, as {job: {step name}}. The
 # design is fail-loud (summarize_trivy_cve.sh runs under `set -e` so an
-# unpullable image aborts instead of degrading to COUNT=0). An entry here is a
+# unpullable image aborts instead of degrading to COUNT=0); an entry here is a
 # decision that has to be argued, not config.
-_NIGHTLY_DISARM_ALLOWED: dict[str, frozenset[str]] = {}
+#   * Docker Hub login — optional headroom: without it the pulls go anonymous
+#     and a pull that then fails still fails its scan step (#5052 B5).
+_DOCKERHUB_LOGIN = "Docker Hub login (no-op without creds)"
+_NIGHTLY_DISARM_ALLOWED: dict[str, frozenset[str]] = {
+    job: frozenset({_DOCKERHUB_LOGIN})
+    for job in ("scan", "scan-thirdparty", "scan-delivered")
+}
 
 # Steps allowed to carry a NARROWING `if:` (one `_if_narrows` cannot read as
 # strictly-wider), as {job: {step name}}, each with its reason. Everything else

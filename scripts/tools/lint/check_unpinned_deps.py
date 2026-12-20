@@ -22,8 +22,8 @@ gate so a NEW unpinned install can't silently reintroduce the drift.
 What counts as pinned (NOT a violation)
   pip : the command carries `-r`/`--requirement` or `-c`/`--constraint`
         (a requirements/constraints file pins every package), OR every
-        named package carries `==`/`@`, OR it only upgrades pip itself
-        (`--upgrade pip`).
+        named package carries `==`/`@`. `--upgrade pip` is no exception:
+        an unpinned pip floats like any other package.
   go  : `go install|run <mod>@<version>` where <version> is a real tag or
         pseudo-version — `@latest`/`@master`/`@main`/`@HEAD` flag, and so
         does a shell variable (`@${X}`, `@$X`): what it holds is not checked.
@@ -152,7 +152,6 @@ def _pip_unpinned(rest: str) -> List[str]:
     lowered = {t.split("=", 1)[0] for t in toks}
     if lowered & {"-r", "--requirement", "-c", "--constraint"}:
         return []  # a requirements/constraints file pins everything installed
-    upgrading = bool({"-U", "--upgrade"} & set(toks))
     unpinned: List[str] = []
     for t in toks:
         if t.startswith("-") or "/" in t or t in ("\\",):
@@ -160,8 +159,6 @@ def _pip_unpinned(rest: str) -> List[str]:
         name = t.strip("'\"")
         if not name:
             continue
-        if name == "pip" and upgrading:
-            continue  # `pip install --upgrade pip`
         if "==" in name or "@" in name:
             continue
         unpinned.append(name)
