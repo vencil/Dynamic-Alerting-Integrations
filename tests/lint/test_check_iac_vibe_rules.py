@@ -516,9 +516,11 @@ def test_ci_runs_this_file_against_the_pinned_hadolint_and_requires_it():
                    for words in (shlex.split(line, comments=True) for line in script.splitlines()))
 
     steps = job["steps"]
+    # A hard install: best-effort would let a failed download reach the tests.
     installs = [i for i, s in enumerate(steps)
-                if "/usr/local/bin/hadolint" in shlex.split(
-                    (s.get("run") or "").replace("\\\n", " "), comments=True)]
+                if s.get("uses") == "./.github/actions/install-tool"
+                and (s.get("with") or {}).get("tool") == "hadolint"
+                and str((s.get("with") or {}).get("best-effort", "false")) != "true"]
     tests = [i for i, s in enumerate(steps) if runs_this_file(s)]
     assert len(installs) == 1 and len(tests) == 1, (installs, tests)
     assert tests[0] > installs[0], "the tests run before hadolint is installed"

@@ -135,6 +135,7 @@ lang: en
 | `squash_merge.py` | the one merge path: compose the squash message, check |
 | `sync_schema.py` | Generate the reserved `_` key lists from the one registry. |
 | `tenant_verify.py` | Verify a tenant's effective config — print merged_hash and source_hash. |
+| `toolchain_fixup.py` | Finish a Renovate toolchain PR: recompute each bumped pin's sha256 and its mirrors (#5052). |
 | `verify_diff.py` | diff-scoped Python test selector (rule mapping + fail-closed; testing-ROI W6-E MVP) |
 | `waveform_compile.py` | fault-waveform pack 驗證 / 回讀 / 物化編譯器（ADR-030 決策層驗證） |
 | `waveform_score.py` | temporal-match + episode 對帳 + catch-rate 報告器（ADR-030） |
@@ -307,6 +308,7 @@ lang: en
 - `scripts/tools/_lib_tenant_uniqueness.py`: Does this ARTIFACT declare one tenant twice? The measurement.
 - `scripts/tools/_lib_tenant_values.py`: Per-tenant values from Go: /metrics via da-guard served-values, /effective via da-guard effective.
 - `scripts/tools/_lib_tool_fault.py`: The one record of "an external program of this process did not run" (#3862).
+- `scripts/tools/_lib_toolchain.py`: Read toolchain/<tool>.env — the one place a pinned tool's version and checksum are written.
 - `scripts/tools/_lib_toolcount.py`: One scan behind the "N 個 Python 工具" sentence.
 - `scripts/tools/_lib_validation.py`: Validation and parsing helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_versions.py`: Version SSOT readers for the dx doc-generation tools.

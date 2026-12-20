@@ -1,72 +1,37 @@
-"""actionlint pin parity — the linter that judges OUR workflows must be the
-linter that judges the workflows we SHIP (#1347).
+"""actionlint parity — the linter that judges OUR workflows must be the linter
+that judges the workflows we SHIP (#1347).
 
-Two independent copies of "which actionlint" now exist:
-
-  * ``.pre-commit-config.yaml`` pins the upstream ``rhysd/actionlint`` hook by
-    ``rev:``. That hook only ever sees ``^\\.github/workflows/`` — the repo's own
-    workflow tree.
-  * ``.github/workflows/ci.yml`` installs a pinned CLI into the
-    ``python-tests-run`` job, where ``tests/ops/test_generated_ci_artifacts.py``
-    runs it over the workflow ``da-tools init`` generates for CUSTOMER repos and
-    over the portal wizard's preview copy.
-
-Nothing bound them. actionlint's rule set moves between releases (new checks,
-tightened expression typing), so a skew means the artifacts we ship to customers
+Two callers run actionlint: the upstream ``rhysd/actionlint`` pre-commit hook
+(``.pre-commit-config.yaml``; it only sees ``^\\.github/workflows/``), and
+``tests/ops/test_generated_ci_artifacts.py``, which runs the CLI ci.yml installs
+over the workflow ``da-tools init`` generates for CUSTOMER repos and over the
+portal wizard's preview copy. A skew between them means the artifacts we ship
 are judged by a different — possibly weaker — engine than the one gating this
-repo, while both checks stay green. Worse, the skew is invisible: neither file
-mentions the other.
+repo, while both checks stay green.
 
-Same shape as ``tests/shared/test_vector_pin_parity.py``; separate file rather
-than an extension of it because that one is a Vector-specific narrative and its
-helpers are wired to Vector's four pins.
+Which VERSION is not this file's: toolchain/actionlint.env is the one pin, and
+the hook's ``rev:`` its one permitted mirror, held equal by
+tests/shared/test_toolchain_single_source.py. What is here: the two callers
+pass the same engine arguments, and the generated-artifact gate cannot reach
+the binary by a route that skips it.
 
-Pure file parsing — no actionlint, no network — so it runs in the standard
-Python Tests job rather than only on binary-gated runs.
+Pure file parsing — no actionlint, no network.
 """
 from __future__ import annotations
 
 import ast
-import re
 from pathlib import Path
 
 import pytest
 import yaml
 
 _REPO = Path(__file__).resolve().parents[2]
-_CI_YML = _REPO / ".github" / "workflows" / "ci.yml"
 _PRE_COMMIT = _REPO / ".pre-commit-config.yaml"
 # ⛔ ONE literal string: scripts/tools/dx/verify_diff.py maps source→test by
 # scanning for literal path strings (the #1313 lesson).
 _GENERATED_CI_TEST = _REPO / "tests/ops/test_generated_ci_artifacts.py"
 
 _ACTIONLINT_REPO = "https://github.com/rhysd/actionlint"
-
-
-def _one(pattern: str, text: str, what: str) -> str:
-    matches = re.findall(pattern, text, re.MULTILINE)
-    assert len(matches) == 1, (
-        f"expected exactly one {what} match for /{pattern}/, found "
-        f"{len(matches)}: {matches}"
-    )
-    return matches[0]
-
-
-def _same(pattern: str, text: str, what: str) -> str:
-    """Every match identical, at least one — the ci.yml-side twin of `_one`.
-
-    ci.yml installed this toolchain in two jobs from #1910 until #4224 folded
-    the advisory coverage copy into `python-tests-run`; any later copy must
-    agree with the first. Two copies that agree are one pin spelled twice,
-    and a copy that disagrees is exactly the drift this reports.
-    """
-    matches = re.findall(pattern, text, re.MULTILINE)
-    assert matches, f"expected at least one {what} match for /{pattern}/, found none"
-    assert len(set(matches)) == 1, (
-        f"{what}: {len(matches)} matches in ci.yml disagree — the two jobs' "
-        f"copies drifted apart: {matches}"
-    )
-    return matches[0]
 
 
 def _hook_entry() -> dict:
@@ -83,11 +48,6 @@ def _hook_entry() -> dict:
         f".pre-commit-config.yaml, found {len(entries)}"
     )
     return entries[0]
-
-
-def _ci_version() -> str:
-    return _same(r"""^\s*ACTIONLINT_VERSION=["']?([^\s"'#]+)""",
-                _CI_YML.read_text(encoding="utf-8"), "ci.yml ACTIONLINT_VERSION")
 
 
 _BINARY = "actionlint"
@@ -253,56 +213,8 @@ def _classify_actionlint_uses(src: str) -> tuple[list[tuple[int, set, str]], lis
 
 
 def test_files_exist() -> None:
-    for p in (_CI_YML, _PRE_COMMIT, _GENERATED_CI_TEST):
+    for p in (_PRE_COMMIT, _GENERATED_CI_TEST):
         assert p.is_file(), f"missing {p}"
-
-
-def test_ci_install_matches_the_pre_commit_rev() -> None:
-    """⛔ The load-bearing one."""
-    rev = _hook_entry()["rev"]
-    assert rev.startswith("v"), (
-        f"actionlint hook rev {rev!r} is not a v-prefixed tag — this gate "
-        f"compares it to ci.yml's bare ACTIONLINT_VERSION"
-    )
-    assert rev.lstrip("v") == _ci_version(), (
-        f"actionlint VERSION skew: .pre-commit-config.yaml pins {rev!r} but "
-        f"ci.yml installs {_ci_version()!r}. The repo's own workflows and the "
-        f"workflows `da-tools init` ships to customers would then be judged by "
-        f"different rule sets. Bump BOTH together (and refresh the SHA-256 and "
-        f"the download-cache key in ci.yml)."
-    )
-
-
-def test_ci_install_pins_a_sha256() -> None:
-    """The install must be checksum-verified, like the Vector sibling."""
-    ci = _CI_YML.read_text(encoding="utf-8")
-    # _one() already proves there is exactly one 64-hex ACTIONLINT_SHA256.
-    _same(r"^\s*ACTIONLINT_SHA256=([0-9a-f]{64})", ci, "ci.yml ACTIONLINT_SHA256")
-    # ⛔ Anchored to the start of a line, like the three checks above it. This
-    # one was a whole-file substring test, and the file it searches is full of
-    # prose: measured, replacing the real `bash scripts/ops/_verify_download.sh
-    # …` line with a `# TODO(...)` comment containing the same literal left this
-    # gate at 10 passed while an unverified binary went onto the runner. Same
-    # class as the prose-satisfies-a-behaviour-check bug fixed in the sibling
-    # guard — a class fixed in one file has to be swept in the others, and this
-    # is the sweep.
-    _same(
-        r"""^\s*bash\s+scripts/ops/_verify_download\.sh\s+"\$DL/actionlint-\$\{ACTIONLINT_VERSION\}\.tgz\"""",
-        ci,
-        "ci.yml actionlint checksum-verification command",
-    )
-
-
-def test_download_cache_key_carries_the_pinned_version() -> None:
-    """A stale cache key exact-hits the old entry and the new tarball never gets
-    cached (ci.yml says so in its own comment about the Vector pin)."""
-    ci = _CI_YML.read_text(encoding="utf-8")
-    key = _same(r"^\s*key:\s*(\$\{\{ runner\.os \}\}-vibe-dl-pytests-\S+)", ci,
-               "ci.yml python-tests download-cache key")
-    assert f"-actionlint-{_ci_version()}" in key, (
-        f"download-cache key {key!r} does not carry the pinned actionlint "
-        f"version {_ci_version()!r}"
-    )
 
 
 def test_engine_args_match_the_pre_commit_hook() -> None:
