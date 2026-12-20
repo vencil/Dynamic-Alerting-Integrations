@@ -21,6 +21,10 @@ Checks (per configmap-rules-*.yaml):
      real `data:` key (else the path projects nothing → rule file missing).
   3. every `data:` key in the ConfigMap MUST be projected by some `items[].key`
      (else that rule file is silently dropped even though the pack is mounted).
+  4. a pack the catalog marks `required: true` (rule-packs/pack-catalog.yaml)
+     MUST NOT be projected with `optional: true` — an optional source whose
+     ConfigMap is missing projects nothing and Prometheus starts anyway, so
+     Silent Mode or `TenantExporterAbsent` would vanish without an error.
 
 Exit codes: 0 ok / 1 violation / 2 caller error (see _lib_exitcodes).
 
@@ -40,6 +44,7 @@ from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 # ADR-036 §12 (#3206): every manifest is read the way kubectl reads it.
 import _lib_consumer_read  # noqa: E402
+import _lib_pack_catalog  # noqa: E402  (which packs are required)
 
 MONITOR_DIR = Path(_lib_consumer_read.CONFIGMAP_RULES.directory)
 DEPLOYMENT = MONITOR_DIR / "deployment-prometheus.yaml"
@@ -131,6 +136,40 @@ def deployment_mounts(deployment_path: Path) -> Dict[str, Dict[str, str]]:
     return out
 
 
+def optional_mounts(deployment_path: Path) -> Set[str]:
+    """configMap names the `rules` projected volume marks `optional: true`."""
+    out: Set[str] = set()
+    for doc in _lib_consumer_read.kubernetes_documents(str(deployment_path)):
+        if doc["kind"] != "Deployment":
+            continue
+        volumes = (((doc.get("spec") or {}).get("template") or {}).get("spec") or {}).get("volumes") or []
+        for vol in volumes:
+            if not isinstance(vol, dict) or vol.get("name") != RULES_VOLUME_NAME:
+                continue
+            for src in ((vol.get("projected") or {}).get("sources")) or []:
+                cm = (src or {}).get("configMap") if isinstance(src, dict) else None
+                if isinstance(cm, dict) and cm.get("name") and cm.get("optional") is True:
+                    out.add(str(cm["name"]))
+    return out
+
+
+def required_pack_configmaps(catalog: dict) -> Set[str]:
+    """`prometheus-rules-<pack>` for every pack the catalog marks required."""
+    return {f"prometheus-rules-{name}"
+            for name, entry in catalog["packs"].items() if entry["required"]}
+
+
+def check_required_not_optional(required: Set[str], optional: Set[str]) -> List[str]:
+    """Check 4: a required pack's source is not `optional: true`."""
+    return [
+        f"ConfigMap '{name}' is a required pack (pack-catalog.yaml) but its source in "
+        f"{DEPLOYMENT.name}'s '{RULES_VOLUME_NAME}' volume is `optional: true` → if the "
+        f"ConfigMap is missing, Prometheus starts without its rules and nothing errors. "
+        f"Drop `optional: true` for it."
+        for name in sorted(required & optional)
+    ]
+
+
 def check(packs: Dict[str, Set[str]], mounts: Dict[str, Set[str]]) -> List[str]:
     """Return a list of human-readable violation strings (empty = ok).
 
@@ -203,6 +242,9 @@ def main(argv: List[str] | None = None) -> int:
         packs = configmap_rule_packs(monitor_dir)
         mounts = deployment_mounts(deployment)
         violations = check(packs, mounts)
+        violations += check_required_not_optional(
+            required_pack_configmaps(_lib_pack_catalog.load_pack_catalog()),
+            optional_mounts(deployment))
     except _lib_consumer_read.ConsumerReadError as exc:
         print(f"Error: cannot read a manifest the way kubectl does: {exc}", file=sys.stderr)
         for line in exc.stderr_lines:

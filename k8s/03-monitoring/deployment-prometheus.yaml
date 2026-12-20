@@ -156,8 +156,11 @@ spec:
         # into /etc/prometheus/rules/ (matched by rule_files: "*.yml")
         # Each ConfigMap is maintained by its respective team.
         #
-        # optional: true — 允許租戶透過 kubectl delete cm 卸載不需要的
-        # Rule Pack，Prometheus 不會因缺少 ConfigMap 而 Crash。
+        # optional: true — 選用的 Rule Pack 刪掉 ConfigMap 即卸載，Prometheus
+        # 不會因缺少 ConfigMap 而起不來。必載的 pack（pack-catalog.yaml 標
+        # required: true 的 liveness／operational／platform）刻意不設 optional：
+        # 它們缺席時 Pod 起不來，而不是靜默少掉 Silent Mode 與 exporter 存活告警
+        # （check_configmap_mount_completeness.py 守住）。
         # 自訂規則包 (configmap-rules-custom-*.yaml) 與 migrate-rule 的
         # migrated 規則不在這裡掛載：由客戶自己的 Prometheus 載入（ADR-005、#4226）。
         # ============================================================
@@ -270,19 +273,16 @@ spec:
                       path: nginx-alert.yml
               - configMap:
                   name: prometheus-rules-platform
-                  optional: true
                   items:
                     - key: platform-alert.yml
                       path: platform-alert.yml
               - configMap:
                   name: prometheus-rules-liveness
-                  optional: true
                   items:
                     - key: liveness-alert.yml
                       path: liveness-alert.yml
               - configMap:
                   name: prometheus-rules-operational
-                  optional: true
                   items:
                     - key: operational-alert.yml
                       path: operational-alert.yml

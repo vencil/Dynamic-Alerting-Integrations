@@ -607,7 +607,7 @@ A: Check whether your webhook URL matches an fnmatch pattern under `allowed_doma
 A: First use `validate_config.py` to check syntax and schema, then `config_diff.py` to see blast radius, finally test in a shadow monitoring environment (see shadow-monitoring-sop.md).
 
 **Q: What is Rule Pack optional: true?**
-A: A Kubernetes Projected Volume feature. With `optional: true`, if the ConfigMap doesn't exist, Prometheus still starts (volume mount is empty). Use for safe Rule Pack uninstallation.
+A: A Kubernetes Projected Volume feature. With `optional: true`, if the ConfigMap doesn't exist, Prometheus still starts (volume mount is empty). Use for safe Rule Pack uninstallation. The required liveness, operational and platform packs are deliberately not `optional`: without them Prometheus does not start, instead of silently losing Silent Mode and the exporter liveness alerts.
 
 **Q: Do I need to customize rules within a Rule Pack?**
 A: Don't modify Rule Packs directly. Use `_routing.overrides[]` in tenant YAML to override routing for single rules, or add custom rules via custom rule governance (lint_custom_rules.py).

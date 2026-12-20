@@ -5,8 +5,9 @@
 // (pkg/config.ScanDirTree) reads it. The walker is not changed and never sees
 // an encoded name.
 //
-// ⛔ THE CONTRACT (path-v1), in one place — the assembly side (the Python
-// tools, through `da-guard confd-encode`) and the read side (the exporter's
+// ⛔ THE CONTRACT (path-v1), in one place — the assembly side (`da-guard
+// confd-split`, which writes the ConfigMap shards, and `da-guard
+// confd-encode`) and the read side (the exporter's
 // -config-decode-dir, `da-guard confd-decode`) both call this package:
 //
 //   - Encoding: the relative path's `/` becomes `..`. `finance/us/_defaults.yaml`
