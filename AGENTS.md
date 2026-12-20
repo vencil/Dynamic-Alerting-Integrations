@@ -112,7 +112,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ## Agent 開的 PR
 
-review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。
+review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。一支 PR 預設不超過 100 個檔：CodeRabbit 每次審查有檔數上限，依據見該檔 §1；更大的改動拆成多支。
 
 ## 工作流 skills 與 subagent 角色
 
