@@ -28,8 +28,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import sys
-
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -41,8 +39,7 @@ UNMUTED = "tenant:container_loop_unmuted:by_container"
 COUNTS = ("tenant:container_restarts_1h:by_container", "tenant:container_oom_events_1h:by_container")
 READERS = ("ContainerCrashLoop", "ContainerOOMKilledCritical")
 
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "dx"))
-sys.path.insert(0, str(REPO / "scripts" / "tools" / "ops"))
+# tests/conftest.py puts scripts/tools/dx and scripts/tools/ops on sys.path.
 from generate_rulepack_derived import MAINTENANCE_TAIL  # noqa: E402  (the one spelling)
 from generate_rule_pack_split import split_rule_pack  # noqa: E402  (which plane a group runs on)
 
