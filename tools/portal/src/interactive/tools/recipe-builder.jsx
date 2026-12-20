@@ -37,11 +37,12 @@ const t = window.__t || ((zh, en) => en);
  * A no-PromQL "Smart Form, Dumb Handoff" component: it produces a valid
  * `_custom_alerts` recipe object and hands it off — it does NOT own the
  * write. Two exits:
- *   - onSubmit absent (S6b-1 standalone, GitOps persona): renders a
+ *   - onSubmit absent (standalone, GitOps persona): renders a
  *     copy-paste YAML snippet WITH the full tenants/<id>/_custom_alerts
- *     wrapper (review OQ2 fix — no "where do I paste it" friction).
- *   - onSubmit present (S6b-2, folded into tenant-manager): hands the
- *     RecipeObject to the write authority (name-based mutation + PUT+S5).
+ *     wrapper (no "where do I paste it" friction).
+ *   - onSubmit present (folded into tenant-manager): hands the
+ *     RecipeObject to the write authority (name-based mutation + PUT with
+ *     the tenant-api write preflight).
  *
  * The recipe/validation/YAML engine (status, field model, per-field +
  * whole-recipe validation, plain-English summary, RecipeObject + YAML
@@ -50,7 +51,7 @@ const t = window.__t || ((zh, en) => en);
  * the exporter's recipe contract, #3229) — NO hardcoded enums.
  * ─────────────────────────────────────────────────────────────────── */
 
-/* ── default live S6a fetcher (overridable for tests / tenant-manager) ─ */
+/* ── default live metric fetcher (overridable for tests / tenant-manager) ─ */
 function defaultFetchMetrics(tenantId, q, signal) {
   const qs = q ? `?q=${encodeURIComponent(q)}` : '';
   return apiFetch(`/api/v1/tenants/${encodeURIComponent(tenantId)}/metrics${qs}`, { signal })
@@ -88,8 +89,8 @@ function defaultPreviewFetch(tenantId, recipeObj, scenario, signal) {
 function MetricField({ label, value, onChange, tenantId, fetchMetrics, inputClass, required, testid }) {
   // Fully controlled: the input value IS the parent's field value (no local
   // mirror state). onChange commits every keystroke, so a derived-state copy
-  // would only risk going stale on an external value change (S6b-2 cheap-edit
-  // / programmatic reset). Ghost status is the only local state.
+  // would only risk going stale on an external value change (an edit opened
+  // from tenant-manager / a programmatic reset). Ghost status is the only local state.
   const [suggestions, setSuggestions] = useState([]);
   const [ghost, setGhost] = useState('idle'); // idle|validating|ok|ghost|unavailable
   const debounced = useDebouncedValue(value || '', 300);

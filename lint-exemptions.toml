@@ -145,6 +145,18 @@ path = "scripts/ops/verify_operator_rbac.sh"
 reason = "run by hand against a customer cluster with its operator ServiceAccount (docs/cross-tenant-configmap-hardening.md §2.3); no repo job has that cluster to run it on"
 
 [[exemption]]
+lint = "rulepack-header-history"
+path = "rule-packs/rule-pack-mariadb.yaml"
+match = "CORPUS (verbatim-verified 2026-07-25"
+reason = "the date is when the unversioned upstream rule corpora (awesome-prometheus-alerts, mysqld-mixin) were last compared verbatim with the copies quoted below; a reader needs it to judge how stale those copies are, and the upstreams have no release tag to cite instead"
+
+[[exemption]]
+lint = "rulepack-header-history"
+path = "rule-packs/rule-pack-mariadb.yaml"
+match = "THRESHOLDS (corpus verbatim-verified 2026-07-25"
+reason = "the date is when the unversioned upstream threshold sources quoted below were last compared verbatim; a reader needs it to judge how stale those copies are, and the upstreams have no release tag to cite instead"
+
+[[exemption]]
 lint = "threshold-reachability"
 path = "scripts/ops/inject_default_key.py"
 reason = "injects one key into a bench-fixture tree; nothing it writes is shipped, and it refuses the same shapes at the same boundary; pinned by tests/ops/test_inject_default_key.py"

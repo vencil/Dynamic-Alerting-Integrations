@@ -1597,11 +1597,11 @@ repos:
         # but forget to regenerate its configmap → this fails locally before the
         # CI hard gate does. Fix: `make rulepack-configmaps`, then commit both.
 
-      # A rule pack, registry or recipe header states what is true now; when it
-      # happened (PR sequence, stage, wave, phase, dated ruling, release) goes
-      # to the commit body. Generated blocks are fixed at their source.
+      # A comment in a rule pack, the registry or a recipe states what is true
+      # now; when it happened (PR sequence, stage, wave, phase, dated ruling,
+      # release) goes to the commit body. Generated blocks are fixed at their source.
       - id: rulepack-header-history
-        name: "Rule pack, registry and recipe headers carry no delivery history"
+        name: "Rule pack, registry and recipe comments carry no delivery history"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_header_history.py --ci
         language: python
         pass_filenames: false

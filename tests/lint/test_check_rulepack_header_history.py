@@ -2,7 +2,7 @@
 
 The repository is clean, so a pattern that matched nothing would be
 invisible: each delivery-history shape is fed a line it must flag, and the
-lines a header legitimately carries (a ticket that tracks an invariant, an
+lines a pack comment legitimately carries (a ticket that tracks an invariant, an
 exporter version, a calibration-day step, an example timestamp) must pass.
 """
 
@@ -43,6 +43,14 @@ def test_each_history_shape_is_flagged(line):
     assert {no for no, *_ in hits} == {2}
 
 
+def test_an_indented_version_heading_inside_groups_is_flagged():
+    text = _header("# hdr") + "  - name: x\n      # v1.12.0: Heap memory monitoring\n"
+    hits = lint.scan_text(text)
+    assert [(label, line) for _, label, _, line in hits] == [
+        ("release history", "      # v1.12.0: Heap memory monitoring"),
+    ]
+
+
 @pytest.mark.parametrize("line", [
     "# 本 pack 讀的每個原始指標選擇器，CI 都拿真實 exporter 核對（#3833）",
     "#   prometheus/mysqld_exporter v0.21.0",
@@ -53,21 +61,44 @@ def test_each_history_shape_is_flagged(line):
     "# 相關：#1176（precision 校準）",
     "# ADR-024 §8 lifecycle",
     "# Micrometer JvmThreadMetrics.java 在 v1.0.0／v1.0.11／v1.1.0 各 tag 的內容",
+    "#   PRE-EDIT rule, and the process stays Up.",
+    "# PRE: the value before the edit",
+    "# PRO tip: read the runbook first",
+    "# pinned by promtool case S1-scrape-jitter-absorbed",
 ])
 def test_present_tense_lines_pass(line):
     assert lint.scan_text(_header(line)) == []
 
 
-def test_generated_blocks_and_the_body_are_not_read():
+def test_generated_blocks_are_not_read():
     text = (
         "# Rule Pack: demo\n"
         "# >>> GENERATED:threshold-registry:pack-demo — generated block\n"
         "#   key: 1   # renamed in PR-2 (#1196 C identity fix)\n"
         "# <<< GENERATED:threshold-registry:pack-demo\n"
-        "groups:\n"
-        "  # Phase 3 rollout, landed in PR-2\n"
+        "groups: []\n"
     )
     assert lint.scan_text(text) == []
+
+
+def test_comments_below_the_header_are_read():
+    """A comment between groups, before a rule, or inside an ``expr`` block
+    scalar is read like the header: the history narrative a reader meets
+    beside a rule is the same problem as the one in the header."""
+    text = (
+        "# Rule Pack: demo\n"
+        "groups:\n"
+        "  # ── Replica collapse (#1595 D1b) ──\n"
+        "  - name: demo\n"
+        "    rules:\n"
+        "      # Since #3483 every exporter pod is a scrape target\n"
+        "      - alert: Demo\n"
+        "        expr: |\n"
+        "          # landed in PR-2\n"
+        "          up == 0\n"
+        "        labels: {severity: warning}  # Phase 3 rollout\n"
+    )
+    assert {no for no, *_ in lint.scan_text(text)} == {3, 6, 9}
 
 
 def test_the_codename_catalog_is_imported_not_copied():

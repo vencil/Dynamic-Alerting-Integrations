@@ -1,4 +1,4 @@
-"""Tests for the Custom Alerts vectorized compiler (ADR-024 Capability B, #741 S2).
+"""Tests for the Custom Alerts vectorized compiler (ADR-024 Capability B).
 
 The rules are da-guard compile-custom-alerts' (#3229); this file pins what the
 pack built through `compile_custom_alerts.py` holds and the script's own I/O
@@ -104,10 +104,10 @@ def test_same_shape_multi_tenant_one_rule(tmp_path):
     names = _alert_names(pack)
     shape_alerts = [n for n in names if n.startswith("Custom_")]
     assert len(shape_alerts) == 1                       # ONE shape rule covers both tenants (O(M))
-    assert names.count("CustomRecipeSilent") == 1       # global silent sentinel injected exactly ONCE (S7/S8)
+    assert names.count("CustomRecipeSilent") == 1       # global silent sentinel injected exactly ONCE
 
 
-# --- 2b. S7/S8 routing: component label + silent sentinel ------------------
+# --- 2b. routing: component label + silent sentinel -----------------------
 def _alert_rules(pack) -> list:
     return [r for g in pack.groups for r in g.get("rules", []) if "alert" in r]
 
@@ -280,9 +280,9 @@ def test_same_for_still_vectorizes_one_shape(tmp_path):
 
 # --- 5b. #1008 / F3: injective recipe_id; what the exporter rejects ----------
 def test_f3_lossy_selector_collision_resolved(tmp_path):
-    # S1: selector values differing only in a sanitise-folded char ('us-east-1' vs
-    # 'us_east_1') USED to collapse to one recipe_id → cross-tenant compile abort. The
-    # injective __x{hash} suffix now yields TWO distinct shapes, no collision.
+    # Selector values differing only in a sanitise-folded char ('us-east-1' vs
+    # 'us_east_1') would collapse to one recipe_id (a cross-tenant compile abort)
+    # without the injective __x{hash} suffix, which yields TWO distinct shapes.
     write_tree(tmp_path, {
         "a.yaml": 'tenants:\n  ta:\n    _custom_alerts:\n'
             '      - {recipe: threshold, name: r, metric: m, selectors: {region: "us-east-1"}, op: ">", window: 5m, threshold: "1:warning"}\n',
@@ -295,7 +295,7 @@ def test_f3_lossy_selector_collision_resolved(tmp_path):
 
 
 def test_f3_separator_aliasing_collision_resolved(tmp_path):
-    # S2: NON-lossy separator aliasing — {region_x:"1"} and {region:"x_1"} both flatten to
+    # NON-lossy separator aliasing — {region_x:"1"} and {region:"x_1"} both flatten to
     # the slug part `s_region_x_1` with NO lossy char, yet are distinct shapes. The hash
     # is over the STRUCTURED signature (not the flat join), so they no longer collide.
     write_tree(tmp_path, {
@@ -644,8 +644,8 @@ def test_forecast_raw_mode_threshold_not_bounded_by_band(tmp_path):
 
 
 # --- 9. cost guardrail: NOT this compiler's (#3042) ---------------------------
-# The per-tenant cap (max_custom_recipes, S4) used to be enforced here, by
-# quarantining the recipes over it. It now lives where a write is judged:
+# The per-tenant cap (max_custom_recipes) is enforced where a write is judged,
+# not here:
 # da-guard `custom_alert_over_cap` (validate-config's `guard_errors`) and
 # tenant-api's write check. The compiler builds a rule for every entry the
 # exporter serves — a rule nobody's series joins is the only thing it could
@@ -793,7 +793,7 @@ def test_slo_objective_disable_still_compiles(tmp_path):
     assert len(shapes) == 1 and shapes[0]["severities"] == ["critical", "warning"]
 
 
-# --- D. disk-recipe prerequisite notice (#692 P0③ W3) ----------------------
+# --- D. disk-recipe prerequisite notice (#692) -----------------------------
 # A recipe over kubelet_volume_stats_* compiles fine but only fires if the cluster
 # has CSI NodeGetVolumeStats + a volume-stats scrape job keeping the tenant
 # namespaces — plumbing the compiler can't verify (it derives `tenant` from
@@ -884,7 +884,7 @@ def test_a_committed_pack_that_cannot_be_read_is_left_as_it_was(tmp_path, monkey
     assert out.read_text(encoding="utf-8") == "committed: as it was\n"
 
 
-# --- D2. disk-IOPS-recipe prerequisite notice (#692 P0④) -------------------
+# --- D2. disk-IOPS-recipe prerequisite notice (#692) -----------------------
 # A rate recipe over container_fs_* compiles fine but only fires if cadvisor scrapes
 # container_fs from the tenant namespaces AND the storage exposes I/O to cgroup
 # blkio (network volumes bypass it). main() surfaces it at author-time; byo_check is
@@ -922,7 +922,7 @@ def test_prereq_notices_go_by_the_metric_read_not_the_text(tmp_path, capsys):
 
 
 # --- E. CLI default ↔ CI canonical source (drift gate) ----------------------
-# The committed pack is compiled from the LIVE conf.d (#741 S3b), so a bare
+# The committed pack is compiled from the LIVE conf.d, so a bare
 # `--check` must scan that same tree — a diverged default makes every
 # no-argument local run report phantom drift against the committed pack.
 def test_cli_default_config_dir_matches_canonical_callers():

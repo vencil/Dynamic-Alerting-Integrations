@@ -374,7 +374,7 @@ if [[ "${SCALING_CURVE}" == true ]]; then
   # Rule Packs grouped by tier:
   #   Tier 1 (3): mariadb, kubernetes, platform  (base set)
   #   Tier 2 (6): + redis, mongodb, elasticsearch
-  #   Tier 3 (9): + oracle, db2, clickhouse      (full set = current state)
+  #   Tier 3 (9): + oracle, db2, clickhouse
   TIER2_CMS="prometheus-rules-redis prometheus-rules-mongodb prometheus-rules-elasticsearch"
   TIER3_CMS="prometheus-rules-oracle prometheus-rules-db2 prometheus-rules-clickhouse"
   # #3471: which files are the rules ConfigMaps (restored at the end) is the
@@ -395,7 +395,7 @@ for f in files:
     print(f)
 ' "${SCRIPT_DIR}/tools" "${SCRIPT_DIR}/..") || exit 2
 
-  # --- Measure at 9 Rule Packs (current state) ---
+  # --- Measure with every pack loaded (tiers 1-3 and the rest) ---
   sleep 20  # ensure stable eval metrics
   SC_9_GROUPS=$(prom_scalar 'count(prometheus_rule_group_rules)')
   SC_9_RULES=$(prom_scalar 'sum(prometheus_rule_group_rules)')
