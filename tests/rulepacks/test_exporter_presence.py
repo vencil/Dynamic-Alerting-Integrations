@@ -6,7 +6,7 @@
   declare with no presence metric would page forever; a kind the schema
   refuses is a dead row), and the exporter's own allowed-kind table (generated;
   a kind the exporter refuses would be the key verdict's error on a value the
-  schema accepts). ``_lib_constants.JOB_DB_MAP`` names only kinds.
+  schema accepts). ``_rule_packs_generated.JOB_KIND_MAP`` names only kinds.
 * The three alerts that need presence — TenantExporterAbsent and
   TenantExporterUndeclared (liveness pack), MassExporterOutage (platform pack) —
   carry the expression the registry renders, inline (parsed, not grepped); no
@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 import _lib_exporter_presence as presence  # noqa: E402
 from _lib_consumer_read import RULE_PACKS  # noqa: E402
-import _lib_constants  # noqa: E402
+import _rule_packs_generated  # noqa: E402
 import _lib_metric_sources as ms  # noqa: E402
 import _registry_lib  # noqa: E402
 import _grar_validate  # noqa: E402
@@ -113,12 +113,13 @@ def test_exporter_allowed_kinds_equal_the_registry_kinds():
     assert text == _registry_lib.render_expected_kinds_go(doc)
 
 
-def test_job_db_map_names_only_kinds():
-    """`_lib_constants.JOB_DB_MAP` (job name -> kind, blind-spot-discovery's
-    inference) may name fewer kinds than the registry — not every kind can be
-    told from a job name — never one the registry does not have."""
-    values = set(_lib_constants.JOB_DB_MAP.values())
-    assert values, "JOB_DB_MAP is empty: the subset check would pass on nothing"
+def test_job_kind_map_names_only_kinds():
+    """`_rule_packs_generated.JOB_KIND_MAP` (job name -> kind, blind-spot-
+    discovery's inference, generated from the catalog's job_names) may name
+    fewer kinds than the registry — not every kind can be told from a job
+    name — never one the registry does not have."""
+    values = set(_rule_packs_generated.JOB_KIND_MAP.values())
+    assert values, "JOB_KIND_MAP is empty: the subset check would pass on nothing"
     assert values <= _registry_kinds(), sorted(values - _registry_kinds())
 
 
@@ -478,9 +479,11 @@ def test_the_unset_notice_is_on_exactly_the_packs_with_unset_keys():
 
 
 def test_alert_prefix_is_the_packs_own():
-    """Each ALERT_PREFIX entry is the prefix every alert of that pack already
-    carries, so the generated name follows the pack's convention."""
-    for pack, prefix in presence.ALERT_PREFIX.items():
+    """Each catalog alert_prefix is the prefix every alert of that pack
+    already carries, so the generated name follows the pack's convention."""
+    table = presence.alert_prefix_table()
+    assert table, "no pack of the catalog writes alert_prefix"
+    for pack, prefix in table.items():
         alerts = _pack_alerts(pack)
         assert alerts, pack
         assert all(a.startswith(prefix) for a in alerts), (pack, [a for a in alerts if not a.startswith(prefix)])
@@ -533,10 +536,30 @@ def test_every_shipped_state_filter_copy_offers_the_unset_notice_off():
 
 def _copy_registry(root: Path) -> None:
     """A tree a generator is pointed at with `--root` carries its own
-    threshold registry: the presence table is read from it (#4570)."""
-    dst = root / "rule-packs" / "threshold-registry.yaml"
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_bytes((ROOT / "rule-packs" / "threshold-registry.yaml").read_bytes())
+    threshold registry and pack catalog: the presence table is read from the
+    one (#4570), the alert names' prefixes from the other (#4989)."""
+    for name in ("threshold-registry.yaml", "pack-catalog.yaml"):
+        dst = root / "rule-packs" / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((ROOT / "rule-packs" / name).read_bytes())
+
+
+def test_root_reads_that_trees_catalog(tmp_path):
+    """#4989: `--root` names the ThresholdNotConfigured alerts from that
+    tree's catalog: a prefix renamed there is an alert the packs do not have
+    (rc 2, the alert named), and the catalog here is not read."""
+    for pack in sorted({p for p, _alert in presence.alert_exprs()}):
+        dst = tmp_path / pack
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes((ROOT / pack).read_bytes())
+    _copy_registry(tmp_path)
+    cat = tmp_path / "rule-packs" / "pack-catalog.yaml"
+    text = cat.read_text(encoding="utf-8")
+    assert text.count("    alert_prefix: Redis\n") == 1
+    cat.write_text(text.replace("    alert_prefix: Redis\n", "    alert_prefix: Rediz\n"),
+                   encoding="utf-8")
+    assert presence.main(["--root", str(tmp_path)]) == 2
+    assert presence.unset_notice_alert("redis") == "RedisThresholdNotConfigured"
 
 
 def _stale_tree(tmp_path):

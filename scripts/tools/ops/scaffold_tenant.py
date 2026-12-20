@@ -441,8 +441,9 @@ _SCAFFOLD_PACK_EXTRAS = {'kubernetes': {'state_filters': {'container_crashloop':
  'rabbitmq': {'dimensional_example': {'rabbitmq_queue_messages{queue="payment-events"}': '50000',
                                       'rabbitmq_queue_messages{queue="bulk-processing"}': '500000'}}}
 
-# RULE_PACKS: the registry's threshold half (display / exporter / default_on /
-# rule_pack_file / thresholds) plus the extras above. Same
+# RULE_PACKS: the generated THRESHOLD_PACKS (exporter / rule_pack_file /
+# thresholds from the registry, display / default_on from the pack catalog)
+# plus the extras above. Same
 # shape and API as the hand-written dict it replaces; edit thresholds in the
 # registry, never here.
 RULE_PACKS = {

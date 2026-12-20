@@ -12,27 +12,20 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Loading } from './_common/components/Loading.jsx';
 import { fetchPageData } from './_common/api/api-fetch.js';
 import { useCopyToClipboard } from './_common/hooks/useCopyToClipboard.js';
-import { annotateCounterexamples } from './_common/data/rule-packs.js';
+import { annotateCounterexamples, RULE_PACK_DATA, REQUIRED_PACKS } from './_common/data/rule-packs.js';
+import { SELECTABLE_PACKS } from './_common/data/pack-catalog.js';
 import { resolveTemplateData } from './template-gallery/placeholders.js';
 
 const t = window.__t || ((zh, en) => en);
 
-/* ── Fallback pack list (used if JSON fetch fails) ── */
-const FALLBACK_PACKS = [
-  { id: 'mariadb', label: 'MariaDB' },
-  { id: 'postgresql', label: 'PostgreSQL' },
-  { id: 'redis', label: 'Redis' },
-  { id: 'mongodb', label: 'MongoDB' },
-  { id: 'elasticsearch', label: 'Elasticsearch' },
-  { id: 'oracle', label: 'Oracle' },
-  { id: 'db2', label: 'DB2' },
-  { id: 'clickhouse', label: 'ClickHouse' },
-  { id: 'kafka', label: 'Kafka' },
-  { id: 'rabbitmq', label: 'RabbitMQ' },
-  { id: 'jvm', label: 'JVM' },
-  { id: 'nginx', label: 'Nginx' },
-  { id: 'kubernetes', label: 'Kubernetes' },
-];
+/* ── The selectable Rule Packs (id + label), from the pack catalog ──
+ * Every pack a tenant opts into, in pack order, with the catalog's label
+ * (pack-catalog.js, read from platform-data or its generated fallback).
+ * This used to be a typed 13-pack list here plus a second copy in
+ * template-data.json's `packs` (#4989); the required packs are always on
+ * and need no template, so they are not in it. */
+const ALL_PACKS = SELECTABLE_PACKS;
+const REQUIRED_LABELS = REQUIRED_PACKS.map((id) => RULE_PACK_DATA[id]?.label || id);
 
 /* Convert bilingual JSON object { zh, en } to localized string */
 function tText(obj) {
@@ -111,11 +104,7 @@ export default function TemplateGallery() {
       });
   }, []);
 
-  /* Derive ALL_PACKS and TEMPLATES from loaded data */
-  const ALL_PACKS = useMemo(() => {
-    return (templateData && templateData.packs) || FALLBACK_PACKS;
-  }, [templateData]);
-
+  /* Derive TEMPLATES from loaded data (the pack list is the catalog's) */
   const TEMPLATES = useMemo(() => {
     if (!templateData || !templateData.templates) return [];
     return templateData.templates.map(hydrateTemplate);
@@ -300,8 +289,8 @@ export default function TemplateGallery() {
             ))}
           </div>
           <div className="mt-2 text-xs text-slate-500">
-            {t(`${coveredPacks.size} / ${ALL_PACKS.length} selectable Rule Packs 有模板（operational 和 platform 自動啟用，無需 tenant 配置）`,
-               `${coveredPacks.size} / ${ALL_PACKS.length} selectable Rule Packs have templates (operational and platform are auto-enabled, no tenant config needed)`)}
+            {t(`${coveredPacks.size} / ${ALL_PACKS.length} selectable Rule Packs 有模板（${REQUIRED_LABELS.join('、')} 自動啟用，無需 tenant 配置）`,
+               `${coveredPacks.size} / ${ALL_PACKS.length} selectable Rule Packs have templates (${REQUIRED_LABELS.join(', ')} are auto-enabled, no tenant config needed)`)}
           </div>
         </div>
       </div>

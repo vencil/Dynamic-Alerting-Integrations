@@ -43,9 +43,13 @@ diagnosed (18 dead keys from four hand-copied surfaces drifting):
      ``docs/schemas/pack-catalog.schema.json`` and its own cross-entry rules,
      its packs are exactly the shipped rule-pack files less the compiled ones
      (``_lib_consumer_read.COMPILED_PACKS``), every registry pack is one of
-     them and every platform pack (``PLATFORM_PACKS``) is ``required``. The
-     RULE_PACKS module takes each registry pack's display and default_on
-     from it, so a catalog change is also a stale module until ``--regen``.
+     them, every platform pack (``PLATFORM_PACKS``) is ``required``, every
+     pack with an unset-notice key writes ``alert_prefix`` and only an
+     exporter kind (a registry pack with ``presence:``) writes ``job_names``.
+     The RULE_PACKS module takes each registry pack's display and default_on
+     and the job-name map from it, and the shipped rule packs' metric_group
+     labels and group names from the packs, so a catalog or rule-pack change
+     is also a stale module until ``--regen``.
 
 ``--regen`` changes two conf.d files (the dev template and the try-local
 seed ``_defaults.yaml``), so it follows ADR-036 §2: only Go writes conf.d.
@@ -218,6 +222,21 @@ def pack_catalog_problems(
         if not packs.get(name, {}).get("required"):
             problems.append(f"pack-catalog: the platform pack {name!r} must be "
                             "`required: true`")
+    # The generated <prefix>ThresholdNotConfigured alert of a pack with an
+    # unset-notice key is named from its alert_prefix (_lib_exporter_presence).
+    for name in sorted(set(registry_lib.unset_notice_keys(doc).values())):
+        if name in packs and packs[name]["alert_prefix"] is None:
+            problems.append(f"pack-catalog: {name!r} has unset-notice keys in the "
+                            "threshold registry, so it needs `alert_prefix:` (its "
+                            "<prefix>ThresholdNotConfigured alert is named from it)")
+    # blind_spot_discovery maps a job to a kind a tenant can declare: the
+    # registry's packs with `presence:`.
+    kinds = set(registry_lib.expected_exporter_kinds(doc))
+    for name, entry in packs.items():
+        if entry["job_names"] and name not in kinds:
+            problems.append(f"pack-catalog: {name!r} writes `job_names:` but is no "
+                            "exporter kind (its threshold-registry pack has no "
+                            "`presence:`)")
     return problems
 
 
@@ -289,8 +308,9 @@ def run_check(
         if msg:
             errors.append(f"stale-surface: {msg}")
 
-    # 3b. the generated RULE_PACKS module (scaffold_tenant's threshold half,
-    #     display / default_on from the pack catalog).
+    # 3b. the generated RULE_PACKS module (the registry's packs with display /
+    #     default_on from the pack catalog, the catalog's job-name map, the
+    #     shipped rule packs' metric_group labels and group names).
     module_path = (surface_paths or {}).get(registry_lib.RULE_PACKS_MODULE_ID)
     try:
         catalog = (_lib_pack_catalog.load_pack_catalog(catalog_path)

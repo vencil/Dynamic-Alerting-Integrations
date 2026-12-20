@@ -13,10 +13,19 @@
 #                   （_lib_consumer_read.PLATFORM_PACKS）必為 true
 #   default_on      新租戶預設勾選（預設 false）
 #   suggests        建議一起選的 pack；suggest_reason 是給人看的理由（en／zh）
+#   alert_prefix    這個 pack 每支告警名稱的前綴（例 MariaDB）；生成的
+#                   <prefix>ThresholdNotConfigured 告警用它命名。registry 裡有
+#                   unset-notice 鍵的 pack 必填（_lib_exporter_presence 讀）
+#   job_names       blind-spot-discovery 拿 Prometheus job 名稱判 exporter 種類用
+#                   的名稱／關鍵字（全小寫）。只寫在 registry 有 presence: 的
+#                   pack 上，同一個名稱只能屬於一個 pack。⛔ 刻意不寫 nginx、
+#                   jvm：`nginx` 會命中平台的 ingress-nginx job，jvm 從 job 名稱
+#                   看不出來。順序就是關鍵字比對的順序（pack 順序、再名稱順序）
 #
 # 讀取端：scripts/tools/_lib_pack_catalog.py（驗證並回傳有序目錄）。
 # check_threshold_registry.py --ci 守：pack 集合等於出貨的 pack 檔（扣掉編譯
-# 產生的）、registry 的 packs 都在這裡、平台 pack 都是 required。
+# 產生的）、registry 的 packs 都在這裡、平台 pack 都是 required、有 unset-notice
+# 鍵的 pack 有 alert_prefix、job_names 只在 exporter 種類上。
 # 改完跑 make rulepack-regen 重產各生成面。
 
 categories:
@@ -31,6 +40,8 @@ packs:
     label: MariaDB / MySQL
     category: database
     exporter_short: mysqld_exporter
+    alert_prefix: MariaDB
+    job_names: [mysql, mariadb, mysqld, mysqld_exporter, mysql_exporter]
     default_on: true
     suggests: [kubernetes]
     suggest_reason:
@@ -40,6 +51,7 @@ packs:
     label: PostgreSQL
     category: database
     exporter_short: postgres_exporter
+    job_names: [postgres, postgresql, pg, postgres_exporter]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement DB monitoring
@@ -48,6 +60,8 @@ packs:
     label: Redis
     category: database
     exporter_short: redis_exporter
+    alert_prefix: Redis
+    job_names: [redis, redis_exporter]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement DB monitoring
@@ -56,6 +70,8 @@ packs:
     label: MongoDB
     category: database
     exporter_short: mongodb_exporter
+    alert_prefix: MongoDB
+    job_names: [mongo, mongodb, mongodb_exporter]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement DB monitoring
@@ -64,6 +80,8 @@ packs:
     label: Elasticsearch
     category: database
     exporter_short: elasticsearch_exporter
+    alert_prefix: Elasticsearch
+    job_names: [elasticsearch, elastic, es]
     suggests: [kubernetes, jvm]
     suggest_reason:
       en: ES runs on JVM; K8s monitors container resources
@@ -72,6 +90,8 @@ packs:
     label: Oracle Database
     category: database
     exporter_short: query-exporter
+    alert_prefix: Oracle
+    job_names: [oracle, oracledb, oracledb_exporter]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement DB monitoring
@@ -80,6 +100,8 @@ packs:
     label: IBM DB2
     category: database
     exporter_short: query-exporter
+    alert_prefix: DB2
+    job_names: [db2]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement DB monitoring
@@ -88,6 +110,8 @@ packs:
     label: ClickHouse
     category: database
     exporter_short: built-in /metrics
+    alert_prefix: ClickHouse
+    job_names: [clickhouse]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement DB monitoring
@@ -96,6 +120,8 @@ packs:
     label: Apache Kafka
     category: messaging
     exporter_short: kafka_exporter
+    alert_prefix: Kafka
+    job_names: [kafka, kafka_exporter]
     suggests: [kubernetes, jvm]
     suggest_reason:
       en: Kafka brokers run on JVM; K8s monitors pods
@@ -104,6 +130,8 @@ packs:
     label: RabbitMQ
     category: messaging
     exporter_short: built-in rabbitmq_prometheus
+    alert_prefix: RabbitMQ
+    job_names: [rabbitmq, rabbit]
     suggests: [kubernetes]
     suggest_reason:
       en: Container resource alerts complement MQ monitoring
@@ -112,6 +140,7 @@ packs:
     label: JVM
     category: runtime
     exporter_short: Micrometer / client_java / jmx_exporter
+    alert_prefix: JVM
     suggests: [kubernetes]
     suggest_reason:
       en: JVM apps typically run in K8s pods
@@ -120,6 +149,7 @@ packs:
     label: Nginx
     category: webserver
     exporter_short: nginx-prometheus-exporter
+    alert_prefix: Nginx
     suggests: [kubernetes]
     suggest_reason:
       en: Ingress/proxy pods benefit from K8s resource alerts

@@ -1108,6 +1108,11 @@ def _regen_setup(tmp_path, monkeypatch, dev_text=None, seed_text=None):
     registry.parent.mkdir(parents=True)
     registry.write_text((REPO / "rule-packs" / "threshold-registry.yaml").read_text(
         encoding="utf-8") + "# stale\n", encoding="utf-8")
+    # …and the shipped rule packs: the RULE_PACKS module's group sets are
+    # read from the rule packs under `_REPO_ROOT` (#4989).
+    import _lib_consumer_read
+    for pack in _lib_consumer_read.RULE_PACKS.files_under(REPO):
+        (root / "rule-packs" / pack.name).write_bytes(pack.read_bytes())
     monkeypatch.setattr(lib, "REGISTRY_PATH", str(registry))
     monkeypatch.setattr(lib, "_REPO_ROOT", str(root))
     monkeypatch.setattr(lib, "DEV_DEFAULTS_PATH", str(dev))

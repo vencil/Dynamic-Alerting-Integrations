@@ -122,6 +122,43 @@ class TestVerdict:
         mod = _load_module()
         assert (mod.missing_commands([cited], [executed]) == []) is ok
 
+    @pytest.mark.parametrize("cited,executed,ok", [
+        # #5041 misfire 1: a `|` inside quotes is not a pipe.
+        ('grep -n "result=\\|--- FAIL" go.log',
+         'gh api x > go.log; echo rc=$?; grep -n "result=\\|--- FAIL" go.log', True),
+        ("jq '.a | .b' f", "cd /r && jq '.a | .b' f", True),
+        (".b' f", "cd /r && jq '.a | .b' f", False),        # half a quoted pipe is no segment
+        # #5041 misfire 2: the output's destination is not part of the claim.
+        ("pytest -q t.py", "pytest -q t.py > out.txt 2>&1; echo rc=$?", True),
+        ("make preflight", "make preflight >> log 2> err", True),
+        ("pytest -q t.py", "pytest -q t.py -k x > out.txt", False),  # arguments still count
+        ("awk '>' f", "awk '>' f", True),                  # a quoted `>` is an argument
+        ("awk f", "awk '>' f", False),
+        # A leading `cd <dir>` may be left off the rest of the chain.
+        ("make sm > o 2>&1; echo rc=$?; tail -8 o",
+         "cd /repo; make sm > o 2>&1; echo rc=$?; tail -8 o", True),
+        ("pytest -q t.py && echo ok", "cd '/a b' && pytest -q t.py && echo ok", True),
+        # ...but only the leading cd: a middle run of segments is not a citation.
+        ("echo rc=$?; tail -8 o", "cd /repo; make sm > o; echo rc=$?; tail -8 o", False),
+        ("make sm; echo rc=$?", "cd /repo; make sm; echo rc=$?; tail -8 o", False),
+    ])
+    def test_quotes_and_redirections(self, cited, executed, ok):
+        mod = _load_module()
+        assert (mod.missing_commands([cited], [executed]) == []) is ok
+
+    @pytest.mark.parametrize("text,claims", [
+        # #5041 misfire 3: asking about a future state claims nothing.
+        ("CI 全綠、GitHub 顯示可合併後，要我把 PR 合進 main 嗎？", []),
+        ("等 CI 綠了再合併嗎？", []),
+        ("Merge once the suite has passed?", []),
+        # A reported outcome stays a claim even when a question follows it.
+        ("測試通過了，要合併嗎？", ["測試通過了，要合併嗎"]),
+        ("CI 綠了。要合併嗎？", ["CI 綠了"]),
+    ])
+    def test_conditional_questions_are_not_claims(self, text, claims):
+        mod = _load_module()
+        assert mod.claim_sentences(text) == claims
+
     def test_cited_command_that_never_ran_blocks_even_without_claim_words(self):
         """Source is checked independently of shape: a fabricated `$ cmd` is
         a false claim whatever the prose around it says."""

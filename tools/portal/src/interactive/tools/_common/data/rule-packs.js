@@ -21,7 +21,8 @@ purpose: |
   different thresholds.
 
   The projection carries label / category / exporter / configMap /
-  recordingRules / alertRules / required / defaults / metrics / dependencies.
+  recordingRules / alertRules / required / defaultOn / defaults / metrics /
+  dependencies, and the catalog's `categories` at the top level.
   The four derived fields (exporter,
   configMap, recordingRules, alertRules) were added by canonicalize PR-3
   so the pack-count consumers (rule-pack-matrix, rule-pack-selector,
@@ -42,7 +43,9 @@ purpose: |
   Public API:
     RULE_PACK_DATA            map of packId to {label, category, defaults, metrics, ...}
     PACK_ORDER                ordered packId list (window.__PLATFORM_DATA.packOrder || the generated fallback's packOrder)
-    CATEGORY_LABELS           map of category to i18n thunk
+    CATEGORY_LABELS           map of category to i18n thunk (catalog `categories`)
+    DEFAULT_ON_PACKS          packIds selected for a new tenant (catalog default_on), pack order
+    REQUIRED_PACKS            packIds always deployed (catalog required), pack order
     getAllMetricKeys(packs)   flatten defaults to [{key, pack, label, value, unit, desc}]
     DECLARED_KEYS             window.__PLATFORM_DATA.declaredKeys || {} — keys the
                               platform recognises but assigns NO value to
@@ -91,13 +94,23 @@ const RULE_PACK_DATA = window.__PLATFORM_DATA?.rulePacks
 const PACK_ORDER = window.__PLATFORM_DATA?.packOrder
   || RULE_PACKS_FALLBACK.packOrder;
 
-const CATEGORY_LABELS = {
-  database: () => t('資料庫', 'Databases'),
-  messaging: () => t('訊息佇列', 'Messaging'),
-  runtime: () => t('運行環境', 'Runtime'),
-  webserver: () => t('網頁伺服器', 'Web Servers'),
-  infrastructure: () => t('基礎設施', 'Infrastructure'),
-};
+// Category id -> label thunk, from the pack catalog's `categories`
+// (rule-packs/pack-catalog.yaml) — live platform-data first, else the
+// generated fallback's own copy. It used to be a hand-typed table here, and it
+// had drifted: 'Runtime' against the catalog's 'Runtime Environments' (#4989).
+// A thunk, not a string, so a language switch after module eval still shows.
+const CATEGORIES = window.__PLATFORM_DATA?.categories
+  || RULE_PACKS_FALLBACK.categories;
+const CATEGORY_LABELS = Object.fromEntries(
+  Object.entries(CATEGORIES).map(([id, l]) => [id, () => t(l.zh, l.en)]),
+);
+
+// The packs a new tenant starts with (catalog `default_on`) and the packs that
+// are always deployed (catalog `required`), in pack order — what the portal
+// pre-selects and what it shows as "always included", instead of a list typed
+// into each tool (#4989).
+const DEFAULT_ON_PACKS = PACK_ORDER.filter((id) => RULE_PACK_DATA[id]?.defaultOn);
+const REQUIRED_PACKS = PACK_ORDER.filter((id) => RULE_PACK_DATA[id]?.required);
 
 function getAllMetricKeys(selectedPacks) {
   const keys = [];
@@ -357,6 +370,7 @@ function sameNumber(rawScalar, value) {
 
 export {
   RULE_PACK_DATA, CATEGORY_LABELS, getAllMetricKeys, PACK_ORDER,
+  DEFAULT_ON_PACKS, REQUIRED_PACKS,
   DECLARED_KEYS, getDeclaredKeys, getPackThresholds, silentByDefaultPacks, getValueCounterexample,
   counterexampleVerdict, counterexampleComment, counterexampleLabel,
   counterexampleObserved, annotateCounterexamples,

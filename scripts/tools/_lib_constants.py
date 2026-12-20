@@ -324,42 +324,13 @@ RECEIVER_URL_FIELDS: Final[dict[str, list[str]]] = {
 }
 
 # ============================================================
-# Exporter-kind Inference Maps (Job name + Metric prefix → kind)
+# Exporter-kind Inference (Job name + Metric prefix → kind)
 # ============================================================
-# JOB_DB_MAP: Prometheus job name → exporter kind（完整比對 + 關鍵字比對）；
-#   blind_spot_discovery 用它判 live target 是哪一種 exporter。值必須是租戶
-#   `_expected_exporters` 能宣告的 kind（registry 帶 presence 的 pack，#4026、#4097）
-#   的子集——只涵蓋資料庫類的 kind。⛔ 刻意不收 nginx、jvm：`nginx` 這個關鍵字會
-#   命中平台的 ingress-nginx job，jvm 則從 job 名稱看不出來；所以 live 的 nginx／jvm
-#   exporter 在 blind-spot 是 `unrecognized`、不會是 blind spot（宣告了仍算 covered）；
-#   tests/rulepacks/test_exporter_presence.py 與 tests/ops/test_blind_spot_discovery.py 守著。
-# 指標名稱前綴 → kind 不在這裡：由 threshold registry 的 metric_prefixes 決定
-# （_registry_lib.pack_of_metric，#4270）。
-JOB_DB_MAP: Final[dict[str, str]] = {
-    # MariaDB / MySQL
-    "mysql": "mariadb", "mariadb": "mariadb", "mysqld": "mariadb",
-    "mysqld_exporter": "mariadb", "mysql_exporter": "mariadb",
-    # PostgreSQL
-    "postgres": "postgresql", "postgresql": "postgresql", "pg": "postgresql",
-    "postgres_exporter": "postgresql",
-    # Redis
-    "redis": "redis", "redis_exporter": "redis",
-    # MongoDB
-    "mongo": "mongodb", "mongodb": "mongodb", "mongodb_exporter": "mongodb",
-    # Kafka
-    "kafka": "kafka", "kafka_exporter": "kafka",
-    # RabbitMQ
-    "rabbitmq": "rabbitmq", "rabbit": "rabbitmq",
-    # Elasticsearch
-    "elasticsearch": "elasticsearch", "elastic": "elasticsearch",
-    "es": "elasticsearch",
-    # Oracle
-    "oracle": "oracle", "oracledb": "oracle", "oracledb_exporter": "oracle",
-    # ClickHouse
-    "clickhouse": "clickhouse",
-    # DB2
-    "db2": "db2",
-}
+# Neither map lives here. Prometheus job name → kind is each pack's
+# `job_names` in rule-packs/pack-catalog.yaml, generated into
+# `_rule_packs_generated.JOB_KIND_MAP` (blind_spot_discovery reads it, #4989);
+# metric-name prefix → kind is the threshold registry's metric_prefixes
+# (_registry_lib.pack_of_metric, #4270).
 
 # ============================================================
 # Onboard Hints (pipeline state between onboard → scaffold)

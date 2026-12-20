@@ -8,10 +8,11 @@ Complements analyze_rule_pack_gaps.py (custom rule vs Rule Pack coverage).
 Blind Spot Discovery analyzes infrastructure coverage vs tenant config coverage.
 
 Limitation: the kind of a live target is inferred from its job name
-(`JOB_DB_MAP`), which covers the database-like kinds only. A live nginx or jvm
-exporter is reported as `unrecognized` and is never a blind spot; a DECLARED
-nginx / jvm still counts as covered. No `nginx` job keyword is added on
-purpose: it would match the platform's ingress-nginx jobs.
+(`JOB_KIND_MAP`, generated from the pack catalog's `job_names`), which covers
+the database-like kinds only. A live nginx or jvm exporter is reported as
+`unrecognized` and is never a blind spot; a DECLARED nginx / jvm still counts
+as covered. No `nginx` job keyword is written on purpose: it would match the
+platform's ingress-nginx jobs; a jvm is not told by its job name.
 
 Usage:
   python3 scripts/tools/ops/blind_spot_discovery.py --prometheus http://localhost:9090 --config-dir conf.d/
@@ -27,7 +28,6 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_constants import JOB_DB_MAP  # noqa: E402
 from _lib_io import add_prometheus_arg, prometheus_url, exit_on_yaml_file_error  # noqa: E402
 # #4026, #4097: the exporter kinds a tenant is monitored for are the ones its
 # `_expected_exporters` declares, as the exporter reads it
@@ -50,6 +50,9 @@ import _lib_parse_cache  # noqa: E402
 # The kinds a tenant may declare: the registry's packs with a presence metric,
 # as the generated module carries them (no repo tree needed, #4097).
 from _rule_packs_generated import EXPECTED_EXPORTER_KINDS  # noqa: E402
+# Job name or keyword -> kind: the pack catalog's `job_names`, in catalog
+# order, generated beside the kinds (#4989).
+from _rule_packs_generated import JOB_KIND_MAP  # noqa: E402
 
 
 def query_prometheus_targets(prom_url):
@@ -95,22 +98,24 @@ def extract_db_instances(targets, exclude_jobs=None):
 
 
 def _infer_kind_from_job(job):
-    """Infer the exporter kind from a job name using JOB_DB_MAP.
+    """Infer the exporter kind from a job name using JOB_KIND_MAP.
 
     Matching strategy (in order):
     1. Exact match against full job name
-    2. Segment match — split job name by separators and match each word
-    This avoids false positives like 'es' matching 'prometheus'.
+    2. Segment match — split job name by separators; the first segment, in
+       the job name's own order, that is a known name decides
+    This avoids false positives like 'es' matching 'prometheus', and the
+    answer for a job with two known segments (``kafka-es``) does not depend
+    on the order of JOB_KIND_MAP.
     """
     job_lower = job.lower()
     # Exact match
-    if job_lower in JOB_DB_MAP:
-        return JOB_DB_MAP[job_lower]
+    if job_lower in JOB_KIND_MAP:
+        return JOB_KIND_MAP[job_lower]
     # Segment match (split by common separators: -, _, ., /)
-    segments = set(re.split(r'[-_.\s/]+', job_lower))
-    for keyword, kind in JOB_DB_MAP.items():
-        if keyword in segments:
-            return kind
+    for segment in re.split(r'[-_.\s/]+', job_lower):
+        if segment in JOB_KIND_MAP:
+            return JOB_KIND_MAP[segment]
     return "unknown"
 
 

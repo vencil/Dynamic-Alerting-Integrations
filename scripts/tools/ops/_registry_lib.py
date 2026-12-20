@@ -24,10 +24,13 @@ reachability gate's producer policy keeps the generators' ``defaults:`` and
 ``optional_overrides`` free of them.
 
 The registry FILE is authored by hand and is the only place a
-threshold is written. ``scaffold_tenant.RULE_PACKS``'s threshold half is a
-GENERATED module (``_rule_packs_generated.py``, ``render_rule_packs_module``)
-— generated rather than read at runtime because the da-tools image ships a
-flat tool layout with no repo tree to find the YAML in. The extraction
+threshold is written. What the tools read of it at runtime is a GENERATED
+module, ``_rule_packs_generated.py`` (``render_rule_packs_module``), rendered
+from the registry, the pack catalog (rule-packs/pack-catalog.yaml: display,
+default_on, the job-name map) and the shipped rule packs' group names —
+generated rather than read at runtime because the da-tools image ships a flat
+tool layout with no repo tree to find the YAML in. ``scaffold_tenant.RULE_PACKS``
+is its ``THRESHOLD_PACKS`` plus scaffold's own per-pack extras. The extraction
 (``build_registry_doc``) survives as the registry's self-consistency check:
 ``fixed_point_problems`` projects the registry back to the RULE_PACKS shape,
 extracts it again and requires the same document, so every rule the
@@ -819,9 +822,14 @@ _RULE_PACKS_MODULE_HEADER = (
     "readers build in with a platform value (`arming: default`, the same derivation\n"
     "as builtin_defaults_gen.go, #3832), and EXPECTED_EXPORTER_KINDS: the packs with\n"
     "`presence:`, the kinds a tenant may name in `_expected_exporters` (#4097).\n"
+    "JOB_KIND_MAP: job name or keyword -> exporter kind, from the catalog's\n"
+    "job_names in catalog order (blind_spot_discovery). SHIPPED_METRIC_GROUPS\n"
+    "and SHIPPED_RULE_GROUPS: every alert `metric_group` label and every rule\n"
+    "group name of the shipped rule packs (the alertmanager route generator and\n"
+    "byo-check run where no rule-pack tree is).\n"
     "SHIPS_WITH: the packs' files, which the da-tools image carries beside this\n"
     "module (scripts/tools/lint/_shipped_set.py reads it).\n"
-    "Edit the registry or the catalog, then run\n"
+    "Edit the registry, the catalog or a rule pack, then run\n"
     "  python3 scripts/tools/lint/check_threshold_registry.py --regen\n"
     "`--ci` (pre-commit, CI) fails while this file is stale.\n"
     '"""\n'
@@ -922,15 +930,59 @@ def scaffold_packs(doc: dict, catalog: Optional[dict] = None) -> dict:
     return out
 
 
-def render_rule_packs_module(doc: dict, catalog: Optional[dict] = None) -> str:
+def shipped_rule_groups(root: Optional[str] = None) -> "tuple[frozenset[str], frozenset[str]]":
+    """(every ``metric_group`` label an alert of the shipped rule packs
+    carries, every rule group name of them), read from the rule packs of the
+    checkout at *root* (default: this one) — ``_lib_consumer_read.RULE_PACKS``,
+    compiled packs included — as Prometheus' rule loader reads them
+    (``da-read prometheus-rules``, ADR-036 §12). The custom-alert compiler's
+    templated ``slo_{{…}}`` group is left out (no route can name it). Raises
+    ValueError when *root* holds no rule pack: an empty answer would render
+    as "no group ships". Repo-only: the generated module carries the answer
+    into the image."""
+    base = root or _repo_path_or_raise(_REPO_ROOT, "rule-packs/")
+    files = _lib_consumer_read.RULE_PACKS.files_under(base)
+    if not files:
+        raise ValueError(f"no rule pack under {base}: the shipped rule groups "
+                         "cannot be read")
+    metric_groups: set[str] = set()
+    rule_groups: set[str] = set()
+    for rule_file in _lib_consumer_read.prometheus_rule_files(files):
+        for group in (rule_file.documents[0] or {}).get("groups") or []:
+            rule_groups.add(str(group.get("name")))
+            for rule in group.get("rules") or []:
+                if "alert" not in rule:
+                    continue
+                mg = (rule.get("labels") or {}).get("metric_group")
+                if isinstance(mg, str) and mg and not mg.startswith("slo_{{"):
+                    metric_groups.add(mg)
+    return frozenset(metric_groups), frozenset(rule_groups)
+
+
+def _frozenset_literal(name: str, items) -> str:
+    body = "".join(f"    {v!r},\n" for v in sorted(items))
+    return f"\n{name} = frozenset({{\n{body}}})\n"
+
+
+def render_rule_packs_module(doc: dict, catalog: Optional[dict] = None,
+                             rule_groups: "Optional[tuple[frozenset[str], frozenset[str]]]" = None
+                             ) -> str:
     """The exact text of the generated module for *doc* (*catalog* as in
-    `scaffold_packs`)."""
+    `scaffold_packs`; *rule_groups* as `shipped_rule_groups` returns it,
+    default this checkout's rule packs)."""
     import pprint
 
+    import _lib_pack_catalog  # noqa: PLC0415  (repo-side render only)
+
+    if catalog is None:
+        catalog = _lib_pack_catalog.load_pack_catalog()
+    metric_groups, group_names = rule_groups if rule_groups is not None else shipped_rule_groups()
     packs = scaffold_packs(doc, catalog)
     body = pprint.pformat(packs, indent=1, width=100, sort_dicts=False)
     builtin = ", ".join(repr(k) for k in sorted(builtin_defaults(doc)))
     kinds = ", ".join(repr(k) for k in expected_exporter_kinds(doc))
+    jobs = "".join(f"    {job!r}: {kind!r},\n"
+                   for job, kind in _lib_pack_catalog.job_kind_map(catalog).items())
     # The image's copy of each threshold pack (#4481, #1494): the one roster
     # of them is the registry, so the packaging reads it from here.
     pack_files = "".join(f"    {f!r},\n" for f in sorted(
@@ -938,6 +990,9 @@ def render_rule_packs_module(doc: dict, catalog: Optional[dict] = None) -> str:
     return (_RULE_PACKS_MODULE_HEADER + "\nTHRESHOLD_PACKS = " + body + "\n"
             + "\nBUILTIN_DEFAULT_KEYS = frozenset({" + builtin + "})\n"
             + "\nEXPECTED_EXPORTER_KINDS = (" + kinds + (",)\n" if kinds else ")\n")
+            + "\nJOB_KIND_MAP = {\n" + jobs + "}\n"
+            + _frozenset_literal("SHIPPED_METRIC_GROUPS", metric_groups)
+            + _frozenset_literal("SHIPPED_RULE_GROUPS", group_names)
             + "\nSHIPS_WITH = (\n" + pack_files + ")\n")
 
 
@@ -956,14 +1011,16 @@ def packaged_registry_doc() -> dict:
 
 
 def check_rule_packs_module(doc: dict, path: Optional[str] = None,
-                            catalog: Optional[dict] = None) -> Optional[str]:
+                            catalog: Optional[dict] = None,
+                            rule_groups: "Optional[tuple[frozenset[str], frozenset[str]]]" = None
+                            ) -> Optional[str]:
     """None when the generated module is fresh, else what is wrong with it
-    (*catalog* as in `scaffold_packs`)."""
+    (*catalog*, *rule_groups* as in `render_rule_packs_module`)."""
     p = path or RULE_PACKS_MODULE_PATH
     if not os.path.isfile(p):
         return f"{p} (surface {RULE_PACKS_MODULE_ID!r}) does not exist"
     with open(p, encoding="utf-8") as fh:
-        if fh.read() != render_rule_packs_module(doc, catalog):
+        if fh.read() != render_rule_packs_module(doc, catalog, rule_groups):
             return (f"{p} (surface {RULE_PACKS_MODULE_ID!r}) is not what the "
                     "registry generates")
     return None
@@ -2075,7 +2132,8 @@ def shipped_dimensions_for_packs(
     see. Without it a ``container_cpu{version="v2"}`` a tenant writes is
     unread there.
 
-    Derived from each key's ``dimensions`` in ``scaffold_tenant.RULE_PACKS``,
+    Derived from each key's ``dimensions`` in ``scaffold_tenant.RULE_PACKS``
+    (the generated module's ``THRESHOLD_PACKS``, rendered from the registry),
     the field the registry's (and so the chart's) declaration is generated
     from; a full selection equals ``dimension_entries`` of the registry.
     Order is RULE_PACKS order."""
