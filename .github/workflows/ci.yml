@@ -455,6 +455,13 @@ jobs:
       # _fixture_files() accepts `_test.yml` too — a `.yml` fixture counted as
       # COVERED by the baseline while never being executed here is exactly the
       # asymmetry that makes the coverage number a lie.
+      #
+      # The files run $(nproc) at a time (#5052): one after another they took
+      # 134-230 s here (main, 2026-12-20, n=5). Each file's output and exit
+      # code go to files of their own and are printed in glob order after
+      # every file ran, so a failure reads under its own file name, and every
+      # failing file is named — not only the first. A file with no verdict
+      # recorded (xargs never ran it) counts as failed.
       - name: Rule-pack promtool unit tests (alert fire/no-fire contracts)
         run: |
           set -euo pipefail
@@ -464,11 +471,27 @@ jobs:
             echo "::error::no tests/rulepacks/*_test.{yaml,yml} found — the glob or the fixtures moved"
             exit 1
           fi
+          out=$(mktemp -d)
+          printf '%s\0' "${tests[@]}" | xargs -0 -P "$(nproc)" -I{} \
+            sh -c 'if promtool test rules "$1" > "$2/${1##*/}.log" 2>&1; then echo passed; else echo failed; fi > "$2/${1##*/}.verdict"' _ {} "$out"
+          failed=()
           for t in "${tests[@]}"; do
             echo "::group::$t"
-            promtool test rules "$t"
+            if [ -f "$out/${t##*/}.log" ]; then cat "$out/${t##*/}.log"; fi
             echo "::endgroup::"
+            verdict="not run"
+            if [ -f "$out/${t##*/}.verdict" ]; then verdict=$(cat "$out/${t##*/}.verdict"); fi
+            if [ "$verdict" != passed ]; then
+              echo "::error file=$t::promtool test rules $t: $verdict"
+              failed+=("$t")
+            fi
           done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "${#failed[@]} of ${#tests[@]} promtool test files failed:"
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+          fi
+          echo "all ${#tests[@]} promtool test files passed"
 
       - name: Preview would-fire e2e (pinned promtool x JUnit report contract)
         # The preview's firing/inactive verdict is version-bound: it is read from
@@ -857,7 +880,7 @@ jobs:
       - name: "DB2 queries run against a real DB2 and serve the derived names (HARD gate — #3833)"
         run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_queries_runtime.sh db2
 
-  exporter-capture-packs:
+  exporter-capture:
     # #3833 (owner ruling 2026-11-28): the list of metrics an exporter serves
     # comes from the REAL exporter, at a pinned version. A registry pack with
     # `exporters:` (rule-packs/threshold-registry.yaml) names the exporter
@@ -867,65 +890,32 @@ jobs:
     # rules read selects no captured series.
     #
     # The packs come from the registry, not from this file (owner ruling
-    # 2026-11-29, replacing the 2026-11-20 "a job of its own per pack"): this
-    # job lists them with the runtime script's own --list, the matrix below
-    # runs one leg per pack, and the `Exporter Capture` gate is the one
-    # required check. A pack joins by its registry `exporters:`, a driver and
-    # leaving check_exporter_capture.py's UNVERIFIED ledger; no CI edit, no
-    # new branch-protection name.
-    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape, and
-    # the list step's `run:` word for word (LIST_RUN there).
-    name: Exporter Capture (packs)
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    # p95 0.4 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
-    timeout-minutes: 25
-    outputs:
-      packs: ${{ steps.list.outputs.packs }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
-        with:
-          python-version-file: .python-version
-
-      - name: Install dependencies
-        run: pip install pyyaml jsonschema -c requirements/ci-constraints.txt
-
-      - name: List the packs with `exporters:`
-        id: list
-        shell: bash
-        # An empty list is a failure: the matrix below would have no leg and
-        # the gate nothing to weigh.
-        run: |
-          packs=$(bash scripts/ops/exporter_capture_runtime.sh --list)
-          json=$(printf '%s\n' "$packs" | python3 -c 'import json, sys; print(json.dumps(sys.stdin.read().split()))')
-          echo "packs: $json"
-          [ "$json" != "[]" ] || { echo "::error::no registry pack has exporters:"; exit 1; }
-          echo "packs=$json" >> "$GITHUB_OUTPUT"
-
-  exporter-capture:
-    name: Exporter Capture (${{ matrix.pack }})
-    needs: [exporter-capture-packs, image-mirror]
+    # 2026-11-29): `--all` runs every pack the script's own --list names. A
+    # pack joins by its registry `exporters:`, a driver and leaving
+    # check_exporter_capture.py's UNVERIFIED ledger; no CI edit, no new
+    # branch-protection name.
+    # One job, the packs one after another (owner ruling 2026-12-20, #5052),
+    # not a matrix leg per pack: each leg restored the ~1.1 GB Go build cache
+    # (~38 s) and set up Python for a capture of 15-50 s — 10 legs took
+    # ~780 runner-seconds a run, ~255 of them capturing. Each pack's log is a
+    # group of its own, a failing pack an `::error` naming it, and the script
+    # ends with a summary of every pack's exit code.
+    # tests/ops/test_exporter_capture_runtime_wiring.py holds that shape.
+    #
+    # The required check 'Exporter Capture' is reported by
+    # exporter-capture-gate below: this job `needs:` image-mirror, and a
+    # required job whose dependency fails is SKIPPED, which branch protection
+    # counts as success (#4917).
+    name: Exporter Capture — run
+    needs: [image-mirror]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: read   # the CI image mirror (#4917)
-    # The postgresql leg took 67-76 s (PR #4363, 2026-11-28), the two image
-    # pulls included. The script exits 2 by name when a pull fails 3 times.
-    # 15 -> 25: raised to the formula's suggestion, one bucket above
-    # the floor (p95 1.9 min, n=300, 2026-12-19) — `make workflow-timeouts`.
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        pack: ${{ fromJSON(needs.exporter-capture-packs.outputs.packs) }}
+    # The ten matrix legs' capture steps summed to ~255 s (main, 2026-12-20,
+    # n=5 runs), plus one Go cache restore (~38 s) and setup. A pack whose
+    # image pull fails retries three times and exits 2 by name.
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -953,40 +943,33 @@ jobs:
       # ⛔ One command, nothing around it (see the Oracle step in Lint Rule Packs).
       # The comparison reads the rule pack and judges each selector the way
       # Prometheus does (da-read).
-      - name: "Pack selectors are served by the pinned exporter (HARD gate — #3833)"
-        env:
-          PACK: ${{ matrix.pack }}
-        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh "$PACK"
+      - name: "Pack selectors are served by the pinned exporter, every registry pack (HARD gate — #3833)"
+        run: bash scripts/ops/with_da_binaries.sh bash scripts/ops/exporter_capture_runtime.sh --all
 
   exporter-capture-gate:
-    # Aggregation gate for the matrix above: the required check, whatever the
-    # packs are. Same contract as the Go Tests gate (#3756): every leg
-    # `success` → pass, anything else → fail. A failed list job skips every
-    # matrix leg, and `skipped` fails here.
+    # Reports the required check 'Exporter Capture' (#4917): exporter-capture waits for the CI
+    # image mirror, so a mirror failure would SKIP it — and a skipped required
+    # check reads as success. Same contract as the other gates: success passes,
+    # anything else (failure, cancelled, skipped, unresolved) fails.
     name: Exporter Capture
     runs-on: ubuntu-24.04
     # p95 0.1 min, n=30 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions: {}
-    needs: [exporter-capture-packs, exporter-capture]
+    needs: [exporter-capture]
     if: always()
     steps:
-      - name: Verify every pack's capture succeeded
+      - name: Verify exporter-capture succeeded
         env:
-          R_LIST: ${{ needs.exporter-capture-packs.result }}
-          R_CAP: ${{ needs.exporter-capture.result }}
+          RUN_RESULT: ${{ needs.exporter-capture.result }}
         run: |
-          echo "pack list: $R_LIST"
-          echo "captures:  $R_CAP"
-          for r in "$R_LIST" "$R_CAP"; do
-            if [ "$r" = "success" ]; then
-              continue
-            fi
-            echo "::error::an exporter capture job did not succeed (result=$r)"
-            exit 1
-          done
-          echo "Exporter capture gate satisfied."
+          echo "exporter-capture: $RUN_RESULT"
+          if [ "$RUN_RESULT" = "success" ]; then
+            exit 0
+          fi
+          echo "::error::exporter-capture did not succeed (result=$RUN_RESULT)"
+          exit 1
 
   iac-helm-sast:
     # Container/k8s SAST Layers 2 + 4 (#448 / TRK-312 + TRK-314).
