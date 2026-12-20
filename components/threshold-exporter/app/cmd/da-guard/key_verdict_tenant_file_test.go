@@ -5,7 +5,7 @@ package main
 // tenant file — is read by no reader. Before, only the tenant-config schema
 // gate (check_confd_schema, CI) refused it: the shared verdict gave no
 // finding, so a tree changed straight in git (direct mode) had nothing that
-// judged it. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// judged it. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"bytes"
