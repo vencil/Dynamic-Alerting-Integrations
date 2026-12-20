@@ -108,6 +108,7 @@ from _lib_exitcodes import (  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -244,27 +245,27 @@ def discover_shipping_charts(repo_root: Path = REPO_ROOT) -> Dict[str, List[str]
     """Chart dir -> the call sites that package it. Derived, not enumerated."""
     sites: Dict[str, List[str]] = {}
 
-    makefile = repo_root / "Makefile"
-    make_vars: Dict[str, str] = {}
-    if makefile.is_file():
-        try:
-            text = makefile.read_text(encoding="utf-8", errors="replace")
-        except OSError as exc:
-            raise CallerError(f"cannot read {makefile}: {exc}") from exc
-        make_vars = _resolve_make_vars(text)
-        for n, line in enumerate(text.splitlines(), 1):
-            if _COMMENT_RE.match(line):
-                continue
-            m = _HELM_PACKAGE_RE.search(line)
-            if m:
-                target = _expand(m.group("target"), make_vars)
-                if "$(" in target:
-                    raise CallerError(
-                        f"Makefile:{n} packages an unresolvable target "
-                        f"{m.group('target')!r}; teach _resolve_make_vars about it "
-                        f"rather than letting a shipping chart go unchecked"
-                    )
-                sites.setdefault(target.rstrip("/"), []).append(f"Makefile:{n}")
+    # The Makefile and every file it includes; a variable may be set in one
+    # and used in another, so the variables are read from all of them.
+    try:
+        text = _lib_makefile.text(repo_root, missing_ok=True, errors="replace")
+        make_lines = list(_lib_makefile.lines(repo_root, missing_ok=True, errors="replace"))
+    except (OSError, _lib_makefile.MakefileReadError) as exc:
+        raise CallerError(f"cannot read the Makefile of {repo_root}: {exc}") from exc
+    make_vars = _resolve_make_vars(text)
+    for src in make_lines:
+        if _COMMENT_RE.match(src.text):
+            continue
+        m = _HELM_PACKAGE_RE.search(src.text)
+        if m:
+            target = _expand(m.group("target"), make_vars)
+            if "$(" in target:
+                raise CallerError(
+                    f"{src.path}:{src.lineno} packages an unresolvable target "
+                    f"{m.group('target')!r}; teach _resolve_make_vars about it "
+                    f"rather than letting a shipping chart go unchecked"
+                )
+            sites.setdefault(target.rstrip("/"), []).append(f"{src.path}:{src.lineno}")
 
     wf_dir = repo_root / ".github" / "workflows"
     if wf_dir.is_dir():
@@ -297,12 +298,17 @@ def discover_shipping_charts(repo_root: Path = REPO_ROOT) -> Dict[str, List[str]
     return sites
 
 
+def _makefiles(repo_root: Path) -> List[Path]:
+    """The Makefile and every file it includes, as make reads them (#5021)."""
+    try:
+        return _lib_makefile.sources(repo_root, missing_ok=True)
+    except _lib_makefile.MakefileReadError as exc:
+        raise CallerError(f"cannot read the Makefile of {repo_root}: {exc}") from exc
+
+
 def _call_site_files(repo_root: Path) -> List[Path]:
     """Makefile + every workflow — the two places a chart is packaged or pushed."""
-    found: List[Path] = []
-    makefile = repo_root / "Makefile"
-    if makefile.is_file():
-        found.append(makefile)
+    found: List[Path] = _makefiles(repo_root)
     wf_dir = repo_root / ".github" / "workflows"
     if wf_dir.is_dir():
         try:
@@ -410,10 +416,7 @@ def matching_pattern(name: str, patterns: List[str]) -> str | None:
 
 def _runner_files(repo_root: Path) -> List[Path]:
     """Files that may invoke `helm package`: the Makefile and every workflow."""
-    files: List[Path] = []
-    makefile = repo_root / "Makefile"
-    if makefile.is_file():
-        files.append(makefile)
+    files: List[Path] = _makefiles(repo_root)
     wf_dir = repo_root / ".github" / "workflows"
     if wf_dir.is_dir():
         try:

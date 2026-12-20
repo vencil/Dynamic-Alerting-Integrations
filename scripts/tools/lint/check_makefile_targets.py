@@ -19,7 +19,7 @@ becomes reachable again the entry covers nothing and main() reports it stale
 written for, and nothing would catch the reference later being removed.
 
 Exit: 0 ok / 1 (--ci) unreferenced tool or stale entry / 2 lint-exemptions.toml
-unreadable or invalid.
+unreadable or invalid, or make could not say which files the Makefile reads.
 
 用法:
     python3 scripts/tools/lint/check_makefile_targets.py [--ci] [--json]
@@ -41,11 +41,11 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lint_exemptions import ExemptionFileError, LintExemptions  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 
 DX_DIR = REPO_ROOT / "scripts" / "tools" / "dx"
-MAKEFILE = REPO_ROOT / "Makefile"
 
 DX_REL = "scripts/tools/dx"
 
@@ -84,11 +84,10 @@ def parse_automation_references() -> Set[str]:
     """
     refs = set()
 
-    # Makefile
-    if MAKEFILE.is_file():
-        content = MAKEFILE.read_text(encoding="utf-8")
-        for m in re.finditer(r"scripts/tools/dx/([a-z_]+\.py)", content):
-            refs.add(m.group(1))
+    # Makefile, with every file it includes
+    content = _lib_makefile.text(REPO_ROOT, missing_ok=True)
+    for m in re.finditer(r"scripts/tools/dx/([a-z_]+\.py)", content):
+        refs.add(m.group(1))
 
     # Pre-commit config
     precommit = REPO_ROOT / ".pre-commit-config.yaml"
@@ -163,7 +162,11 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         sys.exit(EXIT_CALLER_ERROR)
 
-    automation_refs = parse_automation_references()
+    try:
+        automation_refs = parse_automation_references()
+    except _lib_makefile.MakefileReadError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(EXIT_CALLER_ERROR)
     dx_tools = find_dx_generators(DX_DIR)
     issues = check_coverage(dx_tools, automation_refs, exemptions)
     issues.extend(check_stale_exemptions(dx_tools, exemptions))

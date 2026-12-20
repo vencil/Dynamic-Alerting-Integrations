@@ -356,7 +356,7 @@ class TestFailsClosed:
         repo = _make_repo(
             tmp_path,
             workflow="# no helm package here\n",
-            makefile="\t@helm package $(MYSTERY_DIR) -d .build/\n",
+            makefile="chart:\n\t@helm package $(MYSTERY_DIR) -d .build/\n",
         )
         with pytest.raises(gate.CallerError, match="unresolvable target"):
             gate.discover_shipping_charts(repo)
@@ -365,7 +365,7 @@ class TestFailsClosed:
         repo = _make_repo(
             tmp_path,
             workflow="# packaged from the Makefile only\n",
-            makefile="CHART_DIR  := helm/demo\n\t@helm package $(CHART_DIR) -d .build/\n",
+            makefile="CHART_DIR  := helm/demo\nchart:\n\t@helm package $(CHART_DIR) -d .build/\n",
         )
         sites = gate.discover_shipping_charts(repo)
         assert "helm/demo" in sites
@@ -690,12 +690,12 @@ class TestPackageVerificationWiring:
         repo = self._repo(
             tmp_path,
             "# no helm package in this workflow\n",
-            makefile="\t@helm package helm/demo -d .build/\n"
+            makefile="chart:\n\t@helm package helm/demo -d .build/\n"
             "\t@helm push .build/demo-1.0.0.tgz oci://reg/charts\n",
         )
         v = gate.check_package_verification_wiring(repo)
         assert len(v) == 1
-        assert v[0].startswith("Makefile:1")
+        assert v[0].startswith("Makefile:2")
 
     def test_unlistable_workflows_dir_is_a_caller_error(
         self, tmp_path: Path, monkeypatch

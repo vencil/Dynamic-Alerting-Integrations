@@ -73,6 +73,7 @@ except Exception:  # pragma: no cover - compat shim optional
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import require_project_root  # noqa: E402  (#2852)
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 sys.path.insert(0, _THIS_DIR)
 from _lint_exemptions import ExemptionFileError, LintExemptions, stale_message  # noqa: E402
 
@@ -114,10 +115,11 @@ def _target_files(root: Path) -> List[Path]:
     acts = root / ".github" / "actions"
     if acts.is_dir():
         out += sorted(acts.glob("*/action.yml")) + sorted(acts.glob("*/action.yaml"))
-    for extra in ("Makefile", ".devcontainer/devcontainer.json"):
-        p = root / extra
-        if p.is_file():
-            out.append(p)
+    # The Makefile and every file it includes, as make reads them (#5021).
+    out += _lib_makefile.sources(root, missing_ok=True)
+    p = root / ".devcontainer" / "devcontainer.json"
+    if p.is_file():
+        out.append(p)
     # Dockerfiles anywhere in the tree (skip vendored / worktree dirs).
     for cur, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
@@ -284,7 +286,11 @@ def main() -> int:
         print(f"ERROR: {e}", file=sys.stderr)
         return EXIT_CALLER_ERROR
 
-    targets = _target_files(root)
+    try:
+        targets = _target_files(root)
+    except _lib_makefile.MakefileReadError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_CALLER_ERROR
     findings = scan_repo(root, exemptions)
     stale = exemptions.unmatched(p.relative_to(root).as_posix() for p in targets)
     for ex in exemptions.used:
