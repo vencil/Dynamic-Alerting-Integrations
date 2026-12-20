@@ -19,8 +19,8 @@ name: Bench On-Demand
 # (bench_report_pr.sh: informational comment + `perf-regression` label,
 # never blocks).
 #
-# CACHE: the bench job restores the Go cache but never saves one (see the
-# step there) — a dispatch run shares the default branch's cache scope.
+# CACHE: the bench job runs with `cache-mode: read` (restore only, enforced
+# on the cache token) — a dispatch run shares the default branch's cache scope.
 #
 # SECURITY MODEL — three-job PRIVILEGE SEPARATION (the bench job executes
 # untrusted PR code; adopted after CodeQL `actions/untrusted-checkout-toctou`
@@ -38,9 +38,10 @@ name: Bench On-Demand
 #      gate's outputs — it never re-resolves the PR head: the SHA in the ack
 #      comment IS the SHA benched. No GITHUB_TOKEN reaches this job's steps,
 #      but the runner still holds the Actions runtime token (cache and
-#      artifact service), which PR code on the runner can read — so this job
-#      saves NO cache (a dispatch run is in the default branch's cache scope:
-#      a poisoned save would be restored by main's own jobs).
+#      artifact service), which PR code on the runner can read — so the job
+#      carries `cache-mode: read`: that token cannot save (a dispatch run is
+#      in the default branch's cache scope; a poisoned save would be restored
+#      by main's own jobs).
 #   3. `report` (privileged; ZERO PR code): consumes bench's verdict via job
 #      outputs and posts the comment/label. If bench died before a verdict it
 #      says so on the PR (fail-visible, never a silent red).
@@ -148,7 +149,7 @@ jobs:
   # contents: read only; NO GH_TOKEN in any step env; persist-credentials:
   # false on checkout. A malicious TestMain in the PR's test binaries finds no
   # repository token; what it can still reach is the runner's Actions runtime
-  # token, which is why this job restores the Go cache but never saves one.
+  # token, which is why this job runs with `cache-mode: read`.
   bench:
     name: Interleaved bench vs merge-base (unprivileged, runs PR code)
     needs: gate
@@ -158,6 +159,14 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+    # ⛔ The fix for CodeQL actions/cache-poisoning: the runner's cache token
+    # itself can only restore. workflow_dispatch is a TRUSTED trigger (its
+    # default cache access in the default branch's scope is write; the old
+    # issue_comment trigger was low-trust, read-only by default — why CodeQL
+    # never flagged it). Restore-only steps alone do not close it: PR code on
+    # the runner can lift the token and save directly. Enforced by GitHub
+    # with a scoped token (docs: workflow syntax, jobs.<job_id>.cache-mode).
+    cache-mode: read
     outputs:
       regression: ${{ steps.compare.outputs.regression }}
       regressions: ${{ steps.compare.outputs.regressions }}
