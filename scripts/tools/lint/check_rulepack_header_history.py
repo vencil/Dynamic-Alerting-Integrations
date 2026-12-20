@@ -71,7 +71,7 @@ _GEN_END = "# <<< GENERATED:"
 #: Delivery-history shapes beyond the codename catalog. Each says when or in
 #: which planning slice something happened, never what is true now.
 HEADER_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("pull-request sequence label", re.compile(r"\bPR-?[A-Z]\b(?!-)|\bPR\d+[a-z]?\b")),
+    ("pull-request sequence label", re.compile(r"\bPR-[A-Z]\b|\bPR\d+[a-z]?\b")),
     ("delivery stage id", re.compile(r"(?<![\w#./-])S\d{1,2}[a-z]?(?![\w-])")),
     ("phase or wave number", re.compile(r"\b(?:Phase|Wave|Cycle)\s*\d")),
     ("workstream or decision code", re.compile(

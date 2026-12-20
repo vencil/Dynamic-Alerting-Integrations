@@ -54,6 +54,8 @@ def test_each_history_shape_is_flagged(line):
     "# ADR-024 §8 lifecycle",
     "# Micrometer JvmThreadMetrics.java 在 v1.0.0／v1.0.11／v1.1.0 各 tag 的內容",
     "#   PRE-EDIT rule, and the process stays Up.",
+    "# PRE: the value before the edit",
+    "# PRO tip: read the runbook first",
     "# pinned by promtool case S1-scrape-jitter-absorbed",
 ])
 def test_present_tense_lines_pass(line):
