@@ -64,7 +64,8 @@ candidate 的 `for:` / severity / raw-metric selector 與出貨 pack **逐條鎖
 而當時出貨是 30s/60s/3m + `namespace=~"db-.+"`）。
 
 **注入 namespace 紀律**：K8s 波形一律注入 `namespace: db-ref`（落在 lab 樣本
-cadvisor scrape keep-list 的 `namespace=~"db-.+"` 預過濾之內）；`db-ref` 是參考 fixture
+cadvisor scrape keep-list 的 `namespace=~"db-.+"` 預過濾之內，與實際 lab 抓取路徑一致；
+harness 直接寫進 VM、不經抓取，換 namespace 不會在 harness 裡造成 MISS）；`db-ref` 是參考 fixture
 識別子，非真實租戶 id。出貨 pack 另以 conf.d 宣告的租戶集合限定 namespace（join，
 不是 matcher），candidate 不重現這層（見 ledger 的 `direct-predicate-form`）。
 

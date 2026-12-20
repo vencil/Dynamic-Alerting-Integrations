@@ -95,6 +95,11 @@ groups:
       # `kube_pod_labels` series but no version label gets `version` "" → "default".
       # The VersionAwareThresholdInert sentinel (below) detects the missing
       # allowlist at runtime.
+      # The right-hand side is limited to the declared set as well: group_left
+      # needs ONE row per (namespace, pod, da_cluster) across the whole right
+      # side, checked before matching, so two kube_pod_labels rows for one pod
+      # in an undeclared namespace (two KSM sources) would fail the rule for
+      # every tenant. Same on the three joins below.
       - record: tenant:container_cpu_percent:by_container
         expr: |
           label_replace(
@@ -114,7 +119,7 @@ groups:
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels,
+                  kube_pod_labels and on(namespace) tenant:namespace_declared:info,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -166,7 +171,7 @@ groups:
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels,
+                  kube_pod_labels and on(namespace) tenant:namespace_declared:info,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -196,7 +201,7 @@ groups:
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels,
+                  kube_pod_labels and on(namespace) tenant:namespace_declared:info,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -262,7 +267,7 @@ groups:
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels,
+                  kube_pod_labels and on(namespace) tenant:namespace_declared:info,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),

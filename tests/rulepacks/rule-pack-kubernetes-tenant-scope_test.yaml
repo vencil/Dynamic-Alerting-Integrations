@@ -11,6 +11,9 @@
 #                    has the declared tenant only).
 #   D) FULL PACK   → KubernetesTenantScopeMissing stays silent where central
 #                    evaluates the whole pack: it computes the set itself.
+#   E) VERSION JOIN → two KSM sources reporting one pod of an undeclared
+#                    namespace do not break the group_left version join for
+#                    the declared tenants (its right side is scoped too).
 # What the guard does on a split central is pinned in
 # test_kubernetes_tenant_scope.py, which runs promtool on the split's central half.
 rule_files:
@@ -89,3 +92,27 @@ tests:
       - eval_time: 15m
         alertname: KubernetesTenantScopeMissing
         exp_alerts: []
+
+  # ── E) kube-system's coredns pod reported by two KSM sources: duplicate rows
+  # on the join's right side, outside the declared set — shop-x still gets its
+  # CPU% (an unscoped right side fails the whole rule on the duplicate) ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="shop-x"}'
+        values: '1x10'
+      - series: 'container_cpu_usage_seconds_total{namespace="shop-x", pod="web-0", container="web"}'
+        values: '0+60x10'
+      - series: 'kube_pod_container_resource_limits{namespace="shop-x", pod="web-0", container="web", resource="cpu"}'
+        values: '2x10'
+      - series: 'kube_pod_labels{namespace="shop-x", pod="web-0", label_app_kubernetes_io_version="1.2"}'
+        values: '1x10'
+      - series: 'kube_pod_labels{namespace="kube-system", pod="coredns-0", instance="ksm-a:8080"}'
+        values: '1x10'
+      - series: 'kube_pod_labels{namespace="kube-system", pod="coredns-0", instance="ksm-b:8080"}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: tenant:container_cpu_percent:by_container
+        eval_time: 6m
+        exp_samples:
+          - labels: 'tenant:container_cpu_percent:by_container{namespace="shop-x", pod="web-0", container="web", tenant="shop-x", version="1.2"}'
+            value: 50

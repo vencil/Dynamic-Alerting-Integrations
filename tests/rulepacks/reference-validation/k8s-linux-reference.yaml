@@ -9,8 +9,10 @@
 # 驗證：python3 scripts/tools/dx/waveform_compile.py --check <this file>
 #
 # ⚠️ 注入 namespace 紀律（TRK-339 WS4a-1 保真度修復）：容器訊號一律注入
-# `namespace: db-ref` —— 必須落在 cadvisor scrape keep-list 的
-# `namespace=~"db-.+"` 預過濾之內，否則序列在抓取端就被丟掉、整軸假 MISS。
+# `namespace: db-ref` —— 與 lab 樣本 cadvisor scrape keep-list 的
+# `namespace=~"db-.+"` 預過濾一致，同一組波形拿到實際 lab 抓取路徑上也看得到。
+# harness 直接寫進 VM、不經抓取，candidate 也不帶 namespace matcher，所以在
+# harness 裡換 namespace 不會造成 MISS；這是與 lab 對齊的慣例，不是 harness 的限制。
 # `db-ref` 是參考 fixture 識別子，非真實租戶 id。
 # ---------------------------------------------------------------------
 

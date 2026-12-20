@@ -24,13 +24,14 @@ data:
     n      )\\n      /\\n      sum by(namespace, pod, container, da_cluster) (\\n\
     \        kube_pod_container_resource_limits{resource=\\\"cpu\\\"}\\n      )\\\
     n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
-    n      label_replace(\\n        kube_pod_labels,\\n        \\\"version\\\", \\\
-    \"$1\\\", \\\"label_app_kubernetes_io_version\\\", \\\"(.+)\\\"\\n      )\\n \
-    \ ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n\
-    \  - record: tenant:pod_cpu_node_share:limitless\n    expr: \"label_replace(\\\
-    n  (\\n    (\\n      (\\n        sum by(namespace, pod, da_cluster) (\\n     \
-    \     sum by(namespace, pod, container, da_cluster) (\\n            rate(container_cpu_usage_seconds_total{container!=\\\
-    \"\\\", container!=\\\"POD\\\"}[5m])\\n          )\\n          unless on(namespace,\
+    n      label_replace(\\n        kube_pod_labels and on(namespace) tenant:namespace_declared:info,\\\
+    n        \\\"version\\\", \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\"\
+    , \\\"(.+)\\\"\\n      )\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\
+    \", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:pod_cpu_node_share:limitless\n \
+    \   expr: \"label_replace(\\n  (\\n    (\\n      (\\n        sum by(namespace,\
+    \ pod, da_cluster) (\\n          sum by(namespace, pod, container, da_cluster)\
+    \ (\\n            rate(container_cpu_usage_seconds_total{container!=\\\"\\\",\
+    \ container!=\\\"POD\\\"}[5m])\\n          )\\n          unless on(namespace,\
     \ pod, container, da_cluster)\\n          sum by(namespace, pod, container, da_cluster)\
     \ (\\n            kube_pod_container_resource_limits{resource=\\\"cpu\\\"}\\n\
     \          )\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
@@ -38,22 +39,22 @@ data:
     \ by(node, da_cluster) (kube_node_status_allocatable{resource=\\\"cpu\\\"})\\\
     n        * on(node, da_cluster) group_right()\\n          kube_pod_info\\n   \
     \   )\\n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
-    n      label_replace(\\n        kube_pod_labels,\\n        \\\"version\\\", \\\
-    \"$1\\\", \\\"label_app_kubernetes_io_version\\\", \\\"(.+)\\\"\\n      )\\n \
-    \ ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n\
-    \  - record: tenant:container_memory_percent:by_container\n    expr: \"label_replace(\\\
-    n  (\\n    (\\n      (\\n        sum by(namespace, pod, container, da_cluster)\
-    \ (\\n          container_memory_working_set_bytes{container!=\\\"\\\", container!=\\\
-    \"POD\\\"}\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
+    n      label_replace(\\n        kube_pod_labels and on(namespace) tenant:namespace_declared:info,\\\
+    n        \\\"version\\\", \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\"\
+    , \\\"(.+)\\\"\\n      )\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\
+    \", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:container_memory_percent:by_container\n\
+    \    expr: \"label_replace(\\n  (\\n    (\\n      (\\n        sum by(namespace,\
+    \ pod, container, da_cluster) (\\n          container_memory_working_set_bytes{container!=\\\
+    \"\\\", container!=\\\"POD\\\"}\\n        )\\n        and on(namespace) tenant:namespace_declared:info\\\
     n      )\\n      /\\n      sum by(namespace, pod, container, da_cluster) (\\n\
     \        kube_pod_container_resource_limits{resource=\\\"memory\\\"}\\n      )\\\
     n      * 100\\n    )\\n    * on(namespace, pod, da_cluster) group_left(version)\\\
-    n      label_replace(\\n        kube_pod_labels,\\n        \\\"version\\\", \\\
-    \"$1\\\", \\\"label_app_kubernetes_io_version\\\", \\\"(.+)\\\"\\n      )\\n \
-    \ ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n\
-    \  - record: tenant:pod_weakest_cpu_percent:max\n    expr: \"max by(tenant, pod,\
-    \ version, da_cluster) (\\n  tenant:container_cpu_percent:by_container\\n  or\\\
-    n  tenant:pod_cpu_node_share:limitless\\n)\\n\"\n  - record: tenant:pod_weakest_memory_percent:max\n\
+    n      label_replace(\\n        kube_pod_labels and on(namespace) tenant:namespace_declared:info,\\\
+    n        \\\"version\\\", \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\"\
+    , \\\"(.+)\\\"\\n      )\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\
+    \", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:pod_weakest_cpu_percent:max\n  \
+    \  expr: \"max by(tenant, pod, version, da_cluster) (\\n  tenant:container_cpu_percent:by_container\\\
+    n  or\\n  tenant:pod_cpu_node_share:limitless\\n)\\n\"\n  - record: tenant:pod_weakest_memory_percent:max\n\
     \    expr: max by(tenant, pod, version, da_cluster) (tenant:container_memory_percent:by_container)\n\
     \  - record: tenant:container_cpu_throttle_percent:by_container\n    expr: \"\
     label_replace(\\n  (\\n    (\\n      (\\n        sum by(namespace, pod, container,\
@@ -62,11 +63,12 @@ data:
     n      )\\n      /\\n      (\\n        sum by(namespace, pod, container, da_cluster)\
     \ (\\n          rate(container_cpu_cfs_periods_total{container!=\\\"\\\", container!=\\\
     \"POD\\\"}[5m])\\n        ) > 0\\n      )\\n      * 100\\n    )\\n    * on(namespace,\
-    \ pod, da_cluster) group_left(version)\\n      label_replace(\\n        kube_pod_labels,\\\
-    n        \\\"version\\\", \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\"\
-    , \\\"(.+)\\\"\\n      )\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\
-    \", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:pod_weakest_cpu_throttle_percent:max\n\
-    \    expr: \"max by(tenant, pod, version, da_cluster) (\\n  tenant:container_cpu_throttle_percent:by_container\\\
+    \ pod, da_cluster) group_left(version)\\n      label_replace(\\n        kube_pod_labels\
+    \ and on(namespace) tenant:namespace_declared:info,\\n        \\\"version\\\"\
+    , \\\"$1\\\", \\\"label_app_kubernetes_io_version\\\", \\\"(.+)\\\"\\n      )\\\
+    n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\
+    \n  - record: tenant:pod_weakest_cpu_throttle_percent:max\n    expr: \"max by(tenant,\
+    \ pod, version, da_cluster) (\\n  tenant:container_cpu_throttle_percent:by_container\\\
     n  and on(namespace, pod, container, da_cluster)\\n  (tenant:container_cpu_percent:by_container\
     \ > 20)\\n)\\n\"\n- name: kubernetes-oom-normalization\n  interval: 1m\n  rules:\n\
     \  - record: tenant:container_oom_events_1h:by_container\n    expr: \"label_replace(\\\

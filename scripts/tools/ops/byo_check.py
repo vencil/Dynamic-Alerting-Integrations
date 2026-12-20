@@ -491,7 +491,9 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
             "detail": f"{len(candidates)} running tenant(s) declared a disk recipe but NO "
                       "kubelet_volume_stats arrive from their namespaces. Verify (1) CSI "
                       "NodeGetVolumeStats, (2) a kubelet volume-stats scrape job that keeps "
-                      "the db-* namespaces. CustomRecipeDiskInert will fire for all.",
+                      "every declared tenant's namespace (the shipped job keeps only db-* "
+                      "namespaces: widen its regex for any other tenant). "
+                      "CustomRecipeDiskInert will fire for all.",
         }
     elif missing:
         return {
@@ -499,7 +501,8 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
             "status": "warn",
             "detail": "volume-stats arrive for some tenants, but these declaring+running "
                       f"tenant(s) have none: {', '.join(missing[:10])} — check PVC mount / "
-                      "CSI / that the tenant's namespace is its id (1:1).",
+                      "CSI / that the tenant's namespace is its id (1:1) / that the "
+                      "volume-stats scrape job keeps that namespace.",
         }
     else:
         return {

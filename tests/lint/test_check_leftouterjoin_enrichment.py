@@ -102,6 +102,7 @@ def test_a_name_outside_a_selector_is_not_a_read(expr):
     'label_replace(max by(tenant) (last_over_time(tenant_metadata_info[5m])), "namespace", "$1", "tenant", "(.+)")',
     "group by (tenant) (tenant_metadata_info)",
     "x and on(namespace) label_replace(count by(tenant) (tenant_metadata_info), \"namespace\", \"$1\", \"tenant\", \"(.+)\")",
+    "max by (tenant) ((last_over_time(tenant_metadata_info[5m:1m])))",
 ])
 def test_the_tenant_set_passes(expr):
     assert lint.expr_violations(expr) == [], expr
@@ -113,6 +114,10 @@ def test_the_tenant_set_passes(expr):
     "topk by (tenant) (1, tenant_metadata_info)",
     'count_values by (tenant) ("v", tenant_metadata_info)',
     "max (tenant_metadata_info)",
+    # a `by` label that names no metadata label, filled with one's value
+    'max by (tenant, version) (label_replace(tenant_metadata_info, "version", "$1", "tier", "(.+)"))',
+    'max by (tenant, version) (last_over_time(label_replace(tenant_metadata_info, "version", "$1", "owner", "(.+)")[5m:1m]))',
+    'max by (tenant, v) (label_join(tenant_metadata_info, "v", ",", "runbook_url"))',
 ])
 def test_an_aggregation_that_keeps_metadata_or_no_tenant_is_flagged(expr):
     assert lint.expr_violations(expr), expr
