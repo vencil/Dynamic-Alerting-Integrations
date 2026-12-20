@@ -850,7 +850,7 @@ func TestValidationMessagesNameOnlyReadableTenants(t *testing.T) {
 	const own = "tenants:\n  " + orgEnfTenantIn + ":\n    _silent_mode: \"warning\"\n"
 	// The bad expires is an error, the bad silent mode a value notice on GET,
 	// mysql_cpu a renamed-key notice. (An unread key is the shared key
-	// verdict's, which GET does not ask for: ADR-038 decision 11.)
+	// verdict's, which GET does not ask for: ADR-038 §11.)
 	hidden := []string{orgEnfTenantOut, "secret_mode_b", "secret_expiry_b", "mysql_cpu"}
 	files := map[string]string{
 		"_defaults.yaml":         "defaults:\n  mysql_threads_running: 5\n",

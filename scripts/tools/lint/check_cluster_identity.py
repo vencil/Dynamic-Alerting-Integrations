@@ -52,14 +52,14 @@ Two shapes say what their series carry themselves, whatever the source:
 a selector with the matcher `da_cluster=""` selects exactly the series
 WITHOUT the label and is flat; `label_replace(v, "da_cluster", "<text>", …)`
 with a non-empty replacement writes the label and is cluster. They are how
-"expected in this cluster" is written (ADR-006 contract 6): the declared
+"expected in this cluster" is written (ADR-006 §Contract item 6): the declared
 cluster is copied from `tenant_expected_exporter{expected_cluster}` into
 `da_cluster` and matched `on (tenant, pack, da_cluster)` against presence,
 and presence with no cluster at all is read separately, `on (tenant, pack)`.
 
 Not judged (say so rather than look covered)
 --------------------------------------------
-  * "expected but absent" per cluster (ADR-006 contract 6): `expected unless
+  * "expected but absent" per cluster (ADR-006 §Contract item 6): `expected unless
     on (tenant, pack) present` has a flat left side, so one reporting
     cluster hides a silent one and nothing here says so. That is closed by
     declaring the expected clusters (`kind@cluster` in `_expected_exporters`,
@@ -130,7 +130,7 @@ Declared today: MariaDBNoPrimary ("the tenant has a writable node somewhere"),
 TenantExporterReplicaDown ("another target of the tenant is up") and, in a
 compiled custom-alert pack, the core of every `absence` recipe ("the metric
 is present in at least one of the tenant's clusters" — a recipe declares no
-clusters to expect it in, ADR-006 contract 6). The last one is written by
+clusters to expect it in, ADR-006 §Contract item 6). The last one is written by
 the compiler (custom_alert_compile.go `absenceTenantWide`), since nobody
 edits that pack by hand.
 

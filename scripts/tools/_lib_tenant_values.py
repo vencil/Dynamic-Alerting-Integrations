@@ -115,7 +115,7 @@ would have.
   resolver reads it, None when it accepts none. The collector does not read
   `_routing` (the route generator does), so it is not in `values`; a
   `_routing` the resolver rejects is in `unserved`, as written.
-* `keys` (ADR-038 decision 5) — every key of the tenant's merged config and
+* `keys` (ADR-038 §5) — every key of the tenant's merged config and
   of `unserved`, spelt as there -> `ServedKey(exporter, reason, registered,
   declared, hint)`: whether the exporter reads it (a threshold key, a `_` key
   the reserved-key registry does not list and `_custom_alerts`: whether it
@@ -469,7 +469,7 @@ class TenantValues(NamedTuple):
     # collector does not read it, so it is not in `values`); None when the
     # resolver accepts none for the tenant.
     routing: dict[str, Any] | None = None
-    # ADR-038 decision 5: every key of the tenant's merged config and of
+    # ADR-038 §5: every key of the tenant's merged config and of
     # `unserved` -> whether the exporter reads it, and why not.
     keys: dict[str, "ServedKey"] = {}
     # The custom-alert rows the tenant's `_custom_alerts` asks /metrics to
@@ -599,7 +599,7 @@ CUSTOM_ALERT_STATUSES = frozenset({"served", "disabled", "rejected", "duplicate"
 
 
 class ServedKey(NamedTuple):
-    """One entry of served-values' per-tenant `keys` (ADR-038 decision 5):
+    """One entry of served-values' per-tenant `keys` (ADR-038 §5):
     facts, no verdict. `reason` is None when `exporter` is True, else one of
     `SERVED_KEY_REASONS`; `registered` is None for a key without the `_`
     prefix; `declared` is the registry's other readers of a `_` key, reader
@@ -610,7 +610,7 @@ class ServedKey(NamedTuple):
     declared: dict[str, tuple[str, ...]] = {}
     hint: str | None = None
     # Only from `disable_effects=True`, for a key that reads `disable` in some
-    # part of the day: "effective" | "noop" (ADR-038 decision 8).
+    # part of the day: "effective" | "noop" (ADR-038 §8).
     disable: str | None = None
     # #3140: why the exporter's row resolver refused the key's value at
     # `at` — one of `SERVED_KEY_REFUSALS` ("non_finite", "unparsed") — both
@@ -993,7 +993,7 @@ class NotCompiledEntry(NamedTuple):
 
 class LifecycleUse(NamedTuple):
     """A recipe whose contract status is not active, and the tenants a
-    compiled entry declares it for (ADR-024 #6)."""
+    compiled entry declares it for (ADR-024 §8)."""
     recipe: str
     status: str  # "deprecated" | "eol"
     tenants: tuple[str, ...]

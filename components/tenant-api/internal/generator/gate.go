@@ -174,7 +174,7 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 }
 
 // refuseUnjudged refuses a pass whose key verdict is missing or did not
-// complete (ADR-038 decision 5: no fallback — neither taken unjudged nor
+// complete (ADR-038 §5: no fallback — neither taken unjudged nor
 // judged by another key check). No verdict at all is a generator image
 // older than that decision: the container is unavailable (ADR-036 §3). A
 // verdict that did not complete refuses this write (keyVerdictReasons):
@@ -185,7 +185,7 @@ func (g *Gate) ValidateWrites(ctx context.Context, base string, files []gitops.P
 func (g *Gate) refuseUnjudged(ctx context.Context, kv *KeyVerdict, base string, files int) error {
 	if kv == nil {
 		return unavailable(ReasonGeneratorTooOld, "the generator passed the write without a key "+
-			"verdict: its image predates ADR-038 decision 5, so whether every key of the write is read "+
+			"verdict: its image predates ADR-038 §5, so whether every key of the write is read "+
 			"cannot be judged")
 	}
 	if kv.Status == gitops.KeyVerdictComplete {
@@ -237,7 +237,7 @@ var keyVerdictReasons = map[string]struct{ reason, message string }{
 }
 
 // keyVerdict is a pass's complete key verdict as gitops has it (ADR-038
-// decision 5): refuseUnjudged has refused every other. The service's
+// §5): refuseUnjudged has refused every other. The service's
 // message is not passed on.
 func keyVerdict(kv *KeyVerdict) *gitops.KeyVerdict {
 	out := &gitops.KeyVerdict{Status: gitops.KeyVerdictComplete, Truncated: kv.Truncated,

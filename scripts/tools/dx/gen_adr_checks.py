@@ -60,6 +60,7 @@ _BEGIN = re.compile(r"<!-- BEGIN GENERATED: adr-checks section=(\d+) -->")
 SKIP_PATHS = {
     "scripts/tools/dx/gen_adr_checks.py": "this generator's own documentation",
     "tests/lint/test_gen_adr_checks.py": "this generator's fixtures",
+    "tests/dx/test_adr_refs.py": "adr_refs.py's fixtures: a made-up repository's markers",
 }
 
 # A marker is a comment line on its own — //, ///, #, /*, *, <!--, -- or a

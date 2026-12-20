@@ -70,7 +70,7 @@ var DiscoverQuery = strictquery.Declare(prefixParam)
 // @Description Lists the metric names that have at least one series
 // @Description carrying {tenant="<id>"} in the last 24h, optionally
 // @Description filtered by a name prefix. Backs the portal recipe-
-// @Description authoring UX (ADR-024 Capability B). Stateless proxy over
+// @Description authoring UX (ADR-024 §3). Stateless proxy over
 // @Description Prometheus; the result can only contain the tenant's own
 // @Description metrics.
 // @Tags        tenants

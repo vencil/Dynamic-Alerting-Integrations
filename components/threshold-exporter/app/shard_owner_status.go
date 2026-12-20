@@ -1,6 +1,6 @@
 package main
 
-// ADR-042 decision 7: the chart's shard-owner init container adds this
+// ADR-042 §Decision item 7: the chart's shard-owner init container adds this
 // pod's ReplicaSet to the ownerReferences of every shard it mounts, and
 // never fails the pod. What it could not do it writes, as `<N> <ReplicaSet>`, to a
 // file on a volume the exporter container mounts too (the chart's

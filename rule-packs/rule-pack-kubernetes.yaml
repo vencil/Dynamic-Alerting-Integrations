@@ -1080,7 +1080,7 @@ groups:
       #     product — the alert's value, which the descriptions print — stays
       #     the number of declared thresholds, as before.
       #   * the threshold count has no labels (thresholds are per tenant, not
-      #     per cluster: ADR-006 contract 3) and meets every cluster's row
+      #     per cluster: ADR-006 §Contract item 3) and meets every cluster's row
       #     through `on() group_right()`; with no threshold declared `count()`
       #     returns nothing and so does the product — no `or vector(0)` needed.
       #   * `and on(tenant) max by(tenant)(…)` keeps the pod rows of the

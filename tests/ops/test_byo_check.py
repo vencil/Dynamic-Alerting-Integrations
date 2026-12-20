@@ -1527,8 +1527,8 @@ class TestStep1PrimaryError:
 
 
 # ---------------------------------------------------------------------------
-# #4097: the running Prometheus says which cluster it is in (ADR-006 contract
-# 1 and 7) — `global.external_labels.da_cluster`, read by the one reader.
+# #4097: the running Prometheus says which cluster it is in (ADR-006
+# §Contract items 1 and 7) — `global.external_labels.da_cluster`, read by the one reader.
 # ---------------------------------------------------------------------------
 _CONFIG_SET = ("global:\n  scrape_interval: 15s\n  external_labels:\n    da_cluster: cluster-a\n"
                "scrape_configs: []\n")

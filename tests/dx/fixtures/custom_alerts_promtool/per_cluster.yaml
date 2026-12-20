@@ -515,7 +515,7 @@ tests:
 
   # ── absence stays TENANT-WIDE: the heartbeat is present in east only →
   #    silent. A recipe declares no clusters to expect the metric in, so
-  #    present in at least one cluster counts as present (ADR-006 contract 6);
+  #    present in at least one cluster counts as present (ADR-006 §Contract item 6);
   #    west's missing heartbeat is NOT reported. ──
   - interval: 15s
     input_series:
@@ -567,7 +567,7 @@ tests:
               tier: gold
 
   # ── the tenant's thresholds, maintenance state and metadata ALSO carry
-  #    `da_cluster` (ADR-006 contract 3: they do when they are federated from
+  #    `da_cluster` (ADR-006 §Contract item 3: they do when they are federated from
   #    each cluster, same content). They are still one per tenant: the
   #    threshold record collapses them, so nothing matches many-to-many and
   #    each cluster is judged once. east 500 (below), west 1500 → west only. ──

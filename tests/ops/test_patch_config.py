@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_patch_config.py — patch-config 是本機 conf.d 編輯器（#4477，ADR-042 第 8 項）。
+"""test_patch_config.py — patch-config 是本機 conf.d 編輯器（#4477，ADR-042 §決策 第 8 項）。
 
 驗證：
   1. 檔案的選定：宣告該租戶的那一個租戶檔（子目錄也算）；兩個檔宣告、或

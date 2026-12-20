@@ -105,7 +105,7 @@ FAIL: 2 error(s) found (listed above)
 
 - **profile 對所在子樹可見**：租戶解析 `_routing_profile: X` 時，找自己這一層或祖先層定義的 profile。profile 名稱**整棵樹唯一**：同一個名稱定義在兩個檔案是錯誤（根目錄同時有 `.yaml` 與 `.yml` 撞名也算），訊息點名兩個檔案，產生器結束碼 2。
 - **policy 只作用於所在子樹**：子樹 policy 的 `tenants:` 點名子樹外的租戶是錯誤（`--strict` 下 ERROR，否則 WARN），訊息與「到處都找不到這個租戶」分開。不同層級的 policy **疊加判定**：租戶必須滿足每一條適用於它的 policy，所以子樹只能收緊。
-- **合併順序不變**：`_routing_defaults` 改由各目錄層組成的鏈提供，`_routing_enforced` 只認根目錄；規格見 [ADR-017 決策 9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。tenant-api 只服務根目錄的租戶檔；寫入時的 policy 判定由產生器對整棵樹做。
+- **合併順序不變**：`_routing_defaults` 改由各目錄層組成的鏈提供，`_routing_enforced` 只認根目錄；規格見 [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。tenant-api 只服務根目錄的租戶檔；寫入時的 policy 判定由產生器對整棵樹做。
 
 ### 相關工具
 

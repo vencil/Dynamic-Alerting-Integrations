@@ -1,4 +1,4 @@
-"""diagnose：exporter 健康逐叢集判定（ADR-006 契約 6，#1200）。
+"""diagnose：exporter 健康逐叢集判定（ADR-006 §契約 第 6 點，#1200）。
 
 先前的查詢是 `min by(tenant) (mysql_up{…})`：租戶宣告 `mariadb@east`、
 `mariadb@west`，east 完全沒有序列、west 是 1 時回 `healthy`——同一時間

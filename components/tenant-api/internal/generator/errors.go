@@ -66,7 +66,7 @@ const (
 )
 
 // Reasons of a *RejectedError for a write the generator passed but whose
-// key verdict did not complete (ADR-038 decision 5): the write is refused,
+// key verdict did not complete (ADR-038 §5): the write is refused,
 // since whether every key of it is read was not judged. Retryable only when
 // time ran out (key_verdict_no_time, key_verdict_deadline).
 const (

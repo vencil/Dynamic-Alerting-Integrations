@@ -654,7 +654,7 @@ CLUSTER_LABEL = _lib_cluster_identity.CLUSTER_IDENTITY_LABEL
 def external_label_errors(prom_yaml_text: str) -> list[str]:
     """Errors for a Prometheus configuration's ``global.external_labels``:
     CLUSTER-IDENTITY when it does not say which cluster it is in (ADR-006
-    contract 1 and 7, #4097), EXTERNAL-TENANT when it writes ``tenant``
+    §Contract items 1 and 7, #4097), EXTERNAL-TENANT when it writes ``tenant``
     (``_lib_metric_sources.external_tenant_problem``, #4434).
 
     The rule packs group and match per (tenant, da_cluster). The label is one

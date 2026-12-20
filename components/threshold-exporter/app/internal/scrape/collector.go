@@ -590,7 +590,7 @@ func (c *Collector) collectUnsetThresholds(ch chan<- prometheus.Metric, unset []
 // user_threshold_unset{tenant, pack, key} carries: a kind IS a rule pack
 // (the ones with a presence metric, config.ExpectedExporterKinds).
 //
-// `kind@cluster` (ADR-006 contract 6): the row names the cluster the kind
+// `kind@cluster` (ADR-006 §Contract item 6): the row names the cluster the kind
 // must report from, and the rule matches it against the presence series'
 // `da_cluster`, so one cluster reporting no longer hides another that went
 // quiet. The label is `expected_cluster`, NOT `da_cluster`, and a row for a

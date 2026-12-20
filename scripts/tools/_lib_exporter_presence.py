@@ -8,7 +8,7 @@ asks, per (tenant, pack), whether an exporter OF THAT KIND is reporting:
 
     tenant_expected_exporter unless on(tenant, pack) (<presence>)
 
-An entry may also be ``kind@cluster`` (ADR-006 contract 6): the series then
+An entry may also be ``kind@cluster`` (ADR-006 §Contract item 6): the series then
 carries ``expected_cluster`` and the question is asked per cluster — see
 "Per cluster" below.
 

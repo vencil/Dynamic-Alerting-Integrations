@@ -54,7 +54,7 @@ type ProposedFile struct {
 // WriteValidator judges the conf.d tree at base with files written over it.
 // A nil error lets the write commit those exact bytes; any error refuses it,
 // and is returned to the Writer's caller unchanged. With a nil error it may
-// return a Judgement: the key verdict on the write (ADR-038 decision 5,
+// return a Judgement: the key verdict on the write (ADR-038 §5,
 // key_verdict.go), on which the Writer may still refuse it
 // (keyVerdictRefusal), and the split of the judged tree the write commits
 // with it (#4570, rendered_split.go). A nil Judgement, or nil fields, is

@@ -1,7 +1,7 @@
 name: Nightly VM Replay Staleness
 
-# Nightly wiring for tests/rulepacks/test_vm_replay_staleness.py (#947 / ADR-025
-# Part 2) — until now the ONLY known test module with ZERO CI coverage: it needs
+# Nightly wiring for tests/rulepacks/test_vm_replay_staleness.py (#947 / ADR-025) —
+# until now the ONLY known test module with ZERO CI coverage: it needs
 # a live vmsingle + the vmalert binary + promtool, none of which the "Python
 # Tests" job provisions, so it silently skipped everywhere except a manually
 # provisioned dev container. A harness edit (vm_harness.py), a promtool re-pin,

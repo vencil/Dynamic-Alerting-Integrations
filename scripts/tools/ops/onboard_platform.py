@@ -1140,7 +1140,7 @@ _CLUSTER_IDENTITY_UNKNOWN = (
 
 def analyze_cluster_identity(config):
     """Whether the parsed Prometheus *config* says which cluster it is in —
-    `global.external_labels.da_cluster` (ADR-006 contract 1 and 7, #4097).
+    `global.external_labels.da_cluster` (ADR-006 §Contract items 1 and 7, #4097).
     The label comes from the external labels alone: no relabelling writes it,
     so the suggested ``relabel_configs`` never carry it.
 

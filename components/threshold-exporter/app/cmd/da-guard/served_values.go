@@ -272,7 +272,7 @@ type servedTenantValues struct {
 	// resolver accepts no `_routing` for the tenant; a `_routing` it
 	// rejects is in Unserved, as written.
 	Routing map[string]any `json:"routing,omitempty"`
-	// Keys (ADR-038 decision 5): for every key of the tenant's merged
+	// Keys (ADR-038 §5): for every key of the tenant's merged
 	// config and every key of Unserved, whether the exporter reads it, why
 	// not, and what the reserved-key registry declares for a `_` key — and
 	// for every threshold key the root `defaults:` writes as a
@@ -1639,7 +1639,7 @@ func servedKeys(tv servedTenantValues,
 			e.Reason = keyReasonStateFilterUndeclared
 		default:
 			// Registered for the exporter: read, whether or not its value
-			// is one the resolver accepts (ADR-038 decision 10 judges that).
+			// is one the resolver accepts (ADR-038 §10 judges that).
 			e.Exporter = true
 		}
 		out[k] = e

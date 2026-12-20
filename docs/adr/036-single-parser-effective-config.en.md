@@ -215,7 +215,7 @@ In the container a resident process fetches files from git and caches each file'
 | The generator has a blocking finding | 422 `GENERATOR_FINDINGS` |
 | The child exceeds its memory limit, the output is incomplete, the files this write produces are too large, git attributes would commit other bytes than the ones judged | 422 `GENERATOR_REJECTED` (reason `memory`, `incomplete`, `too_large`, `normalized` and so on); resending the same write does not get past it |
 | The judgement deadline expires, the container is busy, the git read fails, a re-judgement still does not match, too little time is left to judge or to re-judge | 429 `GENERATOR_BUSY` (reason `deadline`, `busy`, `git_read`, `mismatch`, `no_time`); may be resent later |
-| The generator passed, but the key verdict ([ADR-038](./038-unread-keys-judged-by-readers.en.md) decision 5) did not complete | reason `key_verdict_*`: out of time (`key_verdict_no_time`, `key_verdict_deadline`) is 429 `GENERATOR_BUSY`, the rest (`key_verdict_memory`, `key_verdict_error`, `key_verdict_platform_file`) 422 `GENERATOR_REJECTED` |
+| The generator passed, but the key verdict ([ADR-038](./038-unread-keys-judged-by-readers.en.md) §5) did not complete | reason `key_verdict_*`: out of time (`key_verdict_no_time`, `key_verdict_deadline`) is 429 `GENERATOR_BUSY`, the rest (`key_verdict_memory`, `key_verdict_error`, `key_verdict_platform_file`) 422 `GENERATOR_REJECTED` |
 | The resident process does not answer or its answer cannot be read, a program of the judgement did not run, the generator is older than the policy requires or the image gives no key verdict, the container's own error | 503 `VALIDATOR_UNAVAILABLE` (reason `unreachable`, `bad_response`, `tool_fault`, `generator_too_old`, `internal_error`) |
 | The deployment's policy file is unusable | 503 `POLICY_UNAVAILABLE` (§5) |
 
@@ -268,7 +268,7 @@ Which da-tools version a customer's CI uses has nothing to do with tenant-api, s
 
 When the two sides differ, either side refusing keeps the config out of Alertmanager: when customer CI is stricter, a write tenant-api accepted is stopped in CI; when the container is stricter, tenant-api refuses a write CI would accept. Neither lets violating config through; the cost is that the two verdicts disagree.
 
-This does not cover the platform-default thresholds: their values are compiled into the readers ([ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) decision 11), so when the checkers (da-guard in CI, tenant-api) are newer than the running exporter, a tree relying on built-in values passes the checker while the exporter does not serve those rows. That lets something through; whether the two sides agree shows in whether the digests of their built-in tables match.
+This does not cover the platform-default thresholds: their values are compiled into the readers ([ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md) §11), so when the checkers (da-guard in CI, tenant-api) are newer than the running exporter, a tree relying on built-in values passes the checker while the exporter does not serve those rows. That lets something through; whether the two sides agree shows in whether the digests of their built-in tables match.
 
 Narrowing the version gap:
 

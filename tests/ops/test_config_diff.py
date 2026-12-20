@@ -223,7 +223,7 @@ def _ca_modified(field, old, new):
 
 
 class TestCustomAlertDiff:
-    """Custom alert recipe diffing (ADR-024 Capability B, #741)."""
+    """Custom alert recipe diffing (ADR-024 §3, #741)."""
 
     def test_added_removed_modified(self):
         old = {"db-b": {"x": _recipe("x"), "gone": _recipe("gone")}}
@@ -743,7 +743,7 @@ class TestCLI:
         assert "not computed" in p.stdout, (label, p.stdout)
         # The exporter skips a directory without a word, so its view of the
         # tree computes (db-a is gone from it); every other shape stops both
-        # renderers, and nothing may then read as "removed" (ADR-037 decision 4:
+        # renderers, and nothing may then read as "removed" (ADR-037 §4:
         # the view that fails says so, the others compare as usual).
         if label != "directory":
             assert "removed" not in p.stdout, (label, p.stdout)

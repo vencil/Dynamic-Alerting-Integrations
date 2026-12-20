@@ -87,7 +87,7 @@ projected:
 {{- end -}}
 
 {{- /*
-  ADR-042 point 7: "true" when the shard-owner init container, its
+  ADR-042 §Decision item 7: "true" when the shard-owner init container, its
   ServiceAccount and Role render.
 */ -}}
 {{- define "threshold-exporter.shardOwner" -}}

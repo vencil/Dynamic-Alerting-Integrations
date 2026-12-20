@@ -89,7 +89,7 @@ DECLARED_SUBTREES: Dict[str, Set[str]] = {
     # `files/` (relay_token.js) left with the reverse proxy (ADR-027 §5).
     "helm/da-portal": {"templates"},
     # `files/` holds shard-owner.sh, the shard-owner init container's script
-    # (ADR-042 point 7): templates/deployment.yaml reads it with .Files.Get.
+    # (ADR-042 §Decision item 7): templates/deployment.yaml reads it with .Files.Get.
     "helm/threshold-exporter": {"templates", "files"},
     "helm/tenant-api": {"templates"},
 }

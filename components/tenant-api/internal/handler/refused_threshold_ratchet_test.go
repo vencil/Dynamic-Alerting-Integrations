@@ -1,6 +1,6 @@
 package handler
 
-// #3267 (ADR-038 decision 12): a threshold value the exporter refuses —
+// #3267 (ADR-038 §12): a threshold value the exporter refuses —
 // other than a non-finite number (#3140, strict) — blocks a write that puts
 // it there, and is a notice when the tenant file already holds it as the
 // exporter reads it, on every write path: PUT, the batches and custom-alerts.

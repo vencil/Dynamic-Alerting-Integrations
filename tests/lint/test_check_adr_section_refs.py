@@ -351,3 +351,46 @@ def test_a_section_number_with_a_letter_is_one_token(adrs):
 # adr-check: ADR-027/9.8a
 def test_the_repository_is_clean():
     assert lint.find_findings() == []
+
+
+# A part of an ADR cited in a form other than § (#5054).
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("ADR-024 Decision 9", "Decision 9"),
+        ("ADR-024 decisions 3, 4", "decisions 3"),
+        ("ADR-024 決策 4）", "決策 4"),
+        ("ADR-024 contract 6", "contract 6"),
+        ("ADR-024 point 7", "point 7"),
+        ("ADR-024 item 8", "item 8"),
+        ("ADR-024 section 9", "section 9"),
+        ("ADR-024 第 7 點", "第 7"),
+        ("ADR-024 #6;", "#6"),
+        ("ADR-024 Capability B,", "Capability B"),
+        ("[ADR-024](../adr/024-example.md) Decision 9", "Decision 9"),
+        ("ADR-024's decision 5", "decision 5"),
+        ("// (ADR-024\n// decision 5): x", "decision 5"),  # broken onto the next line
+        ("// (ADR-024 decision\n// 5): x", "decision // 5"),
+        ("# ADR-024 Capability\n# B, #741", "Capability # B"),
+    ],
+)
+def test_non_section_forms_fail(adrs, text, want):
+    found = lint.scan_text("x.go", text, adrs)
+    assert [(f.line, f.section) for f in found] == [(1, want)]
+    assert "§" in found[0].reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ADR-024 §3 item 2",  # the § form, an item inside it
+        "(ADR-024, #741)",  # an issue after the ADR, not a part of it
+        "ADR-024 #741",  # an issue number has more than two digits
+        "ADR-024 決策層驗證",  # a word, not a numbered part
+        "ADR-024 clause",  # no number
+        "ADR-024 step 4 (#2906)",  # not yet a finding (see the lint's docstring)
+        "ADR-024 第 3 步",
+    ],
+)
+def test_section_and_other_forms_pass(adrs, text):
+    assert [f for f in lint.scan_text("x.go", text, adrs) if "not a §" in f.reason] == []

@@ -1352,7 +1352,7 @@ RECIPES: list[Recipe] = [
       ]],
 
     # ── explain_keys ───────────────────────────────────────────────────────
-    # #3016 (ADR-038 decision 9): the per-key report (exit 0) and the
+    # #3016 (ADR-038 §9): the per-key report (exit 0) and the
     # caller-error envelope (no such --config-dir), both one document.
     R("explain_keys", "report",
       lambda t, s: ["--config-dir", str(SEED_CONF_D), "--json"],

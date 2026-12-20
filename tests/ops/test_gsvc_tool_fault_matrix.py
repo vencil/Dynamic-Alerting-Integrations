@@ -349,7 +349,7 @@ def _assert_memory(rig, where: str) -> None:
     assert status == 200, (where, doc)
     assert st["ready"] is True and st["tool_fault"] is None, (where, st)
     if doc["result"] == "pass":
-        # ADR-038 decision 5: the key verdict's own memory is reported as
+        # ADR-038 §5: the key verdict's own memory is reported as
         # a verdict not completed (tenant-api refuses the write on it).
         kv = doc.get("key_verdict") or {}
         assert (kv.get("status"), kv.get("reason")) == ("not_completed", "memory"), \

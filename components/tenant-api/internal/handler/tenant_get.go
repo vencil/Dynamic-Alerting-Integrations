@@ -30,7 +30,7 @@ type TenantDetail struct {
 	// Warnings is the BLOCKING validation set (KeyValidation.Errors) — what a
 	// write of this exact file would be rejected on by tenant-api's own value
 	// checks. Whether any reader reads a key is not here: the shared key
-	// verdict (ADR-038 decision 5) judges that, on a write; GET does not ask
+	// verdict (ADR-038 §5) judges that, on a write; GET does not ask
 	// for it (decision 11: `da-tools explain-keys`, CI). It judges only the keys
 	// the tenant's own file writes: a problem in a root platform file's
 	// `tenants:` entry for this tenant (#2208), or in the profile the tenant

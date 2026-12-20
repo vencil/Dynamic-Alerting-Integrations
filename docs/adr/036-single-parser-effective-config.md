@@ -274,7 +274,7 @@ tenant-api pod
 
 兩邊版本不同時，任一邊拒收，設定都進不了 Alertmanager：客戶 CI 較嚴時，tenant-api 接受的寫入會在 CI 被擋下；容器較嚴時，tenant-api 會拒收 CI 原本會接受的寫入。兩者都不放行違規的設定，代價是判定不一致。
 
-這條不涵蓋平台預設啟用的閾值：它們的值編譯在讀取端裡（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 決策 11），檢查端（CI 的 da-guard、tenant-api）比部署中的 exporter 新時，一棵靠內建值的樹在檢查端通過，exporter 卻不送那些列。這是放行；兩邊是否對齊，看兩者內建表的摘要是否相同。
+這條不涵蓋平台預設啟用的閾值：它們的值編譯在讀取端裡（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) §11），檢查端（CI 的 da-guard、tenant-api）比部署中的 exporter 新時，一棵靠內建值的樹在檢查端通過，exporter 卻不送那些列。這是放行；兩邊是否對齊，看兩者內建表的摘要是否相同。
 
 縮小版本落差的做法：
 

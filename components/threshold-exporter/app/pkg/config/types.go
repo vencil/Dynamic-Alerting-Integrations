@@ -443,7 +443,7 @@ type prefixReaders struct {
 }
 
 // RegisteredReaders is what the reserved-key registry declares for the `_`
-// key k: each reader → the layers it reads k in (ADR-038 decision 2), taken
+// key k: each reader → the layers it reads k in (ADR-038 §2), taken
 // from the key's own entry, else from the first registered prefix k carries.
 // registered is false for a key the registry does not list and for a
 // retired key (RetiredHint). A copy: the caller may keep or change it.
