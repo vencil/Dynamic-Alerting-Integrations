@@ -7,6 +7,10 @@ description: 設計階段的 Socratic ideation：用提問逼出 MVP 範圍、ex
 
 先發散提問、再收斂 locked decision、最後外審；不是一次給答案。錨例來自 [ADR-020](../../../docs/adr/020-tenant-federation.md)（四輪設計討論、兩輪外審）。
 
+## 回到根源（發散之前）
+
+先寫下三件事，寫不出來就先去量，不要開始發散：要解決的問題是什麼（誰在哪個情境下痛、怎麼觀察到）；限制從哪來（物理、外部服務、既有契約，還是只是現在的做法）；拆到不能再拆的事實是什麼。之後的方案從這些事實推，不從「別的專案怎麼做」或「現在怎麼做」類比起步——類比只拿來在第 1 題找現成解。
+
 ## 五個提問（發散階段逐項問）
 
 1. **Reuse-over-build**：有沒有現成的開源／proven 方案？（ADR-020 用 prom-label-proxy 不自寫 endpoint；對齊 lint-adoption 的 adopt-then-wrap）

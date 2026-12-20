@@ -35,7 +35,6 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import re
 
 import pytest
@@ -43,6 +42,7 @@ import pytest
 import gen_agent_adapters as gaa  # noqa: E402
 import _lib_output as gaa_output  # noqa: E402
 from _platform_fs import can_symlink, symlink_or_skip  # noqa: E402
+from _tree import repo_files  # noqa: E402
 
 
 FM = b"---\nname: x\ndescription: d\n---\n"
@@ -592,11 +592,10 @@ def test_the_enforced_trailer_key_is_named_in_the_always_on_file():
 
 
 def _tracked_claude_mds():
-    out = subprocess.run(
-        ["git", "ls-files", "--", "CLAUDE.md", "*/CLAUDE.md"],
-        cwd=gaa.REPO_ROOT, capture_output=True, text=True, encoding="utf-8",
-        timeout=30, check=True).stdout.split()
-    return sorted(p for p in out if not p.startswith(".claude/worktrees/"))
+    # repo_files(): tracked plus untracked-not-ignored, so a CLAUDE.md that is
+    # not `git add`-ed yet is still checked.
+    rels = (p.relative_to(gaa.REPO_ROOT).as_posix() for p in repo_files("CLAUDE.md"))
+    return sorted(r for r in rels if not r.startswith(".claude/worktrees/"))
 
 
 def test_every_claude_md_is_found():

@@ -26,6 +26,12 @@
 
 ⚠️ **跨 repo 的 AI 行為約束是另一份**：[`agent-rulebook.md`](docs/internal/agent-rulebook.md)（含路由表與仲裁）；正要寫下宣稱時的路由在 [`verifying-claims`](.agents/skills/verifying-claims/SKILL.md) skill。⛔ 兩份刻意分開——不要把認識論紀律寫進 `dev-rules.md`。
 
+## 討論與提案
+
+- **先結論後理由**：第一句給建議或答案，接著才是支撐它的量測與取捨；不鋪陳背景，不列沒打算採用的選項（被否決的替代方案只在設計文件裡寫）。
+- **往根源問**：先問要解決的問題是什麼、限制從哪來，從那裡推方案；不要從「別處怎麼做」或「現在怎麼做」類比起步。答不出根源就先量，不要開始發散。
+- **不確定就說不確定**：說清楚還缺哪個量測、怎麼量，不用語氣填補（宣稱的規則見 `NN-evidence`）。
+
 ## 往哪裡看
 
 ⛔ 先查這張表再開始，不要靠記憶重建規則。表中的 skill 都是 [`.agents/skills/`](.agents/skills/) 底下的純 markdown，任何 agent 都能直接讀（清單在下方〈工作流 skills〉）。
@@ -106,7 +112,7 @@ pre-commit run --hook-stage manual --all-files   # manual stage（較重）
 
 ## Agent 開的 PR
 
-review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。
+review bot（CodeRabbit、Gemini）、review thread、branch protection 與 merge 判讀的實測行為與原則，一律見 [`review-bots.md`](docs/internal/review-bots.md)。一支 PR 預設不超過 100 個檔：CodeRabbit 每次審查有檔數上限，依據見該檔 §1；更大的改動拆成多支。
 
 ## 工作流 skills 與 subagent 角色
 
