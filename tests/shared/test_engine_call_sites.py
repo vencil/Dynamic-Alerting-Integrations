@@ -99,8 +99,7 @@ NOT_ENGINES: dict[str, str] = {
     "cosign": "image signing in release_publish (run through its RUN seam), not a "
               "lint verdict",
     "pre-commit": "pr_preflight runs `pre-commit run --all-files` and takes its exit "
-                  "status as the verdict, not a parsed report (fuse_plumbing_commit, "
-                  "which probed `--version`, was removed in #5021)",
+                  "status as the verdict, not a parsed report",
     "notify-send": "desktop notification (validate_all --notify)",
     "osascript": "desktop notification (validate_all --notify)",
     "powershell": "desktop notification (validate_all --notify)",
