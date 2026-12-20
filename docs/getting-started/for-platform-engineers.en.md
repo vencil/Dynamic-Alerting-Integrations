@@ -361,7 +361,7 @@ make version-check
 python3 scripts/tools/dx/bump_docs.py --check
 ```
 
-Ensure versions in CLAUDE.md, README, and CHANGELOG are synchronized.
+Ensure versions in the README, doc front matter and `mkdocs.yml` are synchronized; the platform version's source of truth is `extra.platform_version` in `mkdocs.yml`.
 
 ## Performance Monitoring
 

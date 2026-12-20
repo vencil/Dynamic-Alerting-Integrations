@@ -746,6 +746,15 @@ repos:
           | (.*/)?third_party/.*
           )\.(?i:md|markdown|mdown|mkdn|mkd)$
 
+      - id: ai-file-refs-check
+        name: "Product docs do not reference agent files (AGENTS.md / CLAUDE.md / .agents/ ...; #5041)"
+        entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ai_file_refs.py
+        language: python
+        pass_filenames: false
+        # Repo-wide scan; files: only decides when it runs. The tool's
+        # SCAN_GLOBS must cover every path here (pinned by its test).
+        files: ^((docs|rule-packs)/.*\.md|components/[^/]+/README[^/]*\.md|README(\.en)?\.md|scripts/tools/lint/check_ai_file_refs\.py)$
+
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_engagement_disclosure.py
