@@ -23,7 +23,7 @@ compares the tarball promtool with the image's ``/bin/promtool`` byte for byte
 
 ⚠️ Scope: this makes the platform's REFERENCE deployment consistent. It says
 nothing about a BYO customer's Prometheus; the oldest one the rule packs load
-on is ``scripts/ops/prometheus-floor.env``'s, held by its own CI step (#4929).
+on is ``toolchain/prometheus-floor.env``'s, held by its own CI step (#4929).
 
 Pure file parsing — no promtool, no Docker — so it runs in the standard
 `Python Tests` job, not just promtool-gated runs.

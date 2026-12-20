@@ -44,28 +44,25 @@ _HELM = _pin("HELM")
 _NODE = _pin("NODE")
 _GOLANGCI = _pin("GOLANGCI_LINT")
 
-# hadolint's pin is not in the script: it reads the lint wrapper's (#3627).
-_HADOLINT_SRC = "scripts/tools/lint/check_iac_vibe_rules.py"
-_HADOLINT_SRC_TEXT = (_REPO_ROOT / _HADOLINT_SRC).read_text(encoding="utf-8")
+# hadolint's pin is not in the script: it reads toolchain/hadolint.env (#3627).
+_HADOLINT_SRC = "toolchain/hadolint.env"
 
 
-def _py_pin(name: str, text: str = _HADOLINT_SRC_TEXT) -> str:
-    found = re.findall(rf'^{name}\s*=\s*"([^"]+)"\s*$', text, re.MULTILINE)
-    assert len(found) == 1, f"{name} in {_HADOLINT_SRC}: {found}"
+def _env_pin(name: str, src: str = _HADOLINT_SRC) -> str:
+    found = re.findall(rf"^{name}=(\S+)$", (_REPO_ROOT / src).read_text(encoding="utf-8"),
+                       re.MULTILINE)
+    assert len(found) == 1, f"{name} in {src}: {found}"
     return found[0]
 
 
-_HADOLINT = _py_pin("HADOLINT_VERSION")
+_HADOLINT = _env_pin("HADOLINT_VERSION")
 
 # kube-linter, pint and promtool: pins read from the files that own them (#3611).
-_OWNED_PIN_SRCS = ("scripts/tools/lint/check_iac_helm.py", "scripts/tools/lint/check_pint.py",
+_OWNED_PIN_SRCS = ("toolchain/kube-linter.env", "toolchain/pint.env",
                    ".devcontainer/install-promtool.sh")
-_KUBE_LINTER = _py_pin("KUBE_LINTER_VERSION",
-                       (_REPO_ROOT / _OWNED_PIN_SRCS[0]).read_text(encoding="utf-8"))
-_PINT = _py_pin("PINT_VERSION", (_REPO_ROOT / _OWNED_PIN_SRCS[1]).read_text(encoding="utf-8"))
-_PROMTOOL = re.findall(r"^PROM_VERSION=(\S+)$",
-                       (_REPO_ROOT / _OWNED_PIN_SRCS[2]).read_text(encoding="utf-8"),
-                       re.MULTILINE)[0]
+_KUBE_LINTER = _env_pin("KUBE_LINTER_VERSION", _OWNED_PIN_SRCS[0])
+_PINT = _env_pin("PINT_VERSION", _OWNED_PIN_SRCS[1])
+_PROMTOOL = _env_pin("PROM_VERSION", _OWNED_PIN_SRCS[2])
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="cloud-only script (bash)")
 
@@ -519,12 +516,11 @@ def test_a_tool_that_cannot_be_installed_fails_the_run(tmp_path, curl, why):
 
 
 def _set_hadolint_pin(repo: Path, **values: str) -> None:
-    """Rewrite the copied lint wrapper's HADOLINT_* lines (the script's SSOT)."""
+    """Rewrite the copied toolchain/hadolint.env's HADOLINT_* lines (the script's SSOT)."""
     f = repo / _HADOLINT_SRC
     text = f.read_text(encoding="utf-8")
     for name, value in values.items():
-        text, n = re.subn(rf'^{name}\s*=\s*"[^"]+"\s*$', f'{name} = "{value}"', text,
-                          flags=re.MULTILINE)
+        text, n = re.subn(rf"^{name}=\S+$", f"{name}={value}", text, flags=re.MULTILINE)
         assert n == 1, name
     f.write_text(text, encoding="utf-8")
 
@@ -554,8 +550,8 @@ def test_hadolint_that_cannot_be_installed_fails_the_run(tmp_path, curl, why):
     assert not (tmp_path / "tool-bin" / "hadolint").exists()
 
 
-def test_hadolint_pin_is_read_from_the_lint_wrapper_at_run_time(tmp_path):
-    """The script carries no hadolint version of its own: bump the wrapper and
+def test_hadolint_pin_is_read_from_its_toolchain_file_at_run_time(tmp_path):
+    """The script carries no hadolint version of its own: bump the pin file and
     the script asks for the new one. A copy in the script would still fetch the
     old version here."""
     repo = _repo(tmp_path)
@@ -594,7 +590,7 @@ def test_an_unreadable_hadolint_pin_fails_without_downloading(tmp_path, damage):
     repo = _repo(tmp_path)
     f = repo / _HADOLINT_SRC
     text = f.read_text(encoding="utf-8")
-    line = f'HADOLINT_VERSION = "{_HADOLINT}"\n'
+    line = f"HADOLINT_VERSION={_HADOLINT}\n"
     if damage == "missing":
         text = text.replace(line, "")
     elif damage == "duplicated":
@@ -642,11 +638,7 @@ def _set_owned_pin(repo: Path, tool: str, name: str, value: str) -> None:
     """Rewrite one pin line in the repo copy of the tool's SSOT file."""
     f = repo / _OWNED[tool][1]
     text = f.read_text(encoding="utf-8")
-    if f.suffix == ".py":
-        text, n = re.subn(rf'^{name}\s*=\s*"[^"]+"\s*$', f'{name} = "{value}"', text,
-                          flags=re.MULTILINE)
-    else:
-        text, n = re.subn(rf"^{name}=\S+$", f"{name}={value}", text, flags=re.MULTILINE)
+    text, n = re.subn(rf"^{name}=\S+$", f"{name}={value}", text, flags=re.MULTILINE)
     assert n == 1, (tool, name)
     f.write_text(text, encoding="utf-8")
 

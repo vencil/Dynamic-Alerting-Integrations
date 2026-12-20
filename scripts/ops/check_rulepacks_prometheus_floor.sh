@@ -7,7 +7,7 @@
 # a rule pack can start using syntax that only a newer Prometheus understands,
 # CI stays green, and a customer on the floor version finds out when the rules
 # fail to load. This runs `promtool check rules` from the floor version itself
-# (scripts/ops/prometheus-floor.env) over every rule pack.
+# (toolchain/prometheus-floor.env) over every rule pack.
 #
 # Usage: check_rulepacks_prometheus_floor.sh   (from the repo root)
 # Env:   VIBE_DL_DIR — download cache (default $HOME/.cache/vibe-dl-prometheus-floor,
@@ -19,10 +19,10 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
-# shellcheck source=scripts/ops/prometheus-floor.env
-. scripts/ops/prometheus-floor.env
-: "${PROMETHEUS_FLOOR_VERSION:?not set in scripts/ops/prometheus-floor.env}"
-: "${PROMETHEUS_FLOOR_SHA256:?not set in scripts/ops/prometheus-floor.env}"
+# shellcheck source=toolchain/prometheus-floor.env
+. toolchain/prometheus-floor.env
+: "${PROMETHEUS_FLOOR_VERSION:?not set in toolchain/prometheus-floor.env}"
+: "${PROMETHEUS_FLOOR_SHA256:?not set in toolchain/prometheus-floor.env}"
 
 if [ "$(uname -s)-$(uname -m)" != "Linux-x86_64" ]; then
     # Only the linux-amd64 tarball's digest is pinned; running anything else
@@ -70,6 +70,6 @@ ver="$("$promtool" --version 2>&1)"
 echo "${ver%%$'\n'*}"
 echo "checking ${#packs[@]} rule pack(s) against the BYO floor, Prometheus ${PROMETHEUS_FLOOR_VERSION}"
 if ! "$promtool" check rules "${packs[@]}"; then
-    echo "::error::a rule pack does not load on Prometheus ${PROMETHEUS_FLOOR_VERSION}, the documented BYO floor (scripts/ops/prometheus-floor.env). Rewrite the rule so the floor can load it, or raise the floor: that is breaking for BYO users and needs the docs and a changelog.d fragment in the same PR." >&2
+    echo "::error::a rule pack does not load on Prometheus ${PROMETHEUS_FLOOR_VERSION}, the documented BYO floor (toolchain/prometheus-floor.env). Rewrite the rule so the floor can load it, or raise the floor: that is breaking for BYO users and needs the docs and a changelog.d fragment in the same PR." >&2
     exit 1
 fi
