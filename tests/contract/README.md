@@ -74,7 +74,7 @@ CONTRACT_MAX_EXAMPLES=50 make contract-test
 當前 CI step:
 ```yaml
 - name: Install schemathesis
-  # Pinned version — see tests/contract/requirements.txt (#1158).
+  # Versions: requirements/ci-constraints.txt, via the file's own `-c` (#1158).
   run: pip install -r tests/contract/requirements.txt
 - name: Run schemathesis contract tests
   env:

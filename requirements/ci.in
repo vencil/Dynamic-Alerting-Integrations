@@ -67,9 +67,18 @@ pytest-xdist==3.8.0
 pytest-benchmark==5.2.3
 
 # --- property-based generation (same family as the schemathesis flake) ---
-# hypothesis is also pinned in tests/contract/requirements.txt for the
-# contract-fuzz job; keep the two in lockstep when bumping (#1158).
+# hypothesis drives the contract fuzz too: `filter_too_much`, the health check
+# behind the schemathesis seed-flake, is a hypothesis HealthCheck, so it is
+# pinned here rather than left to schemathesis's transitive range.
 hypothesis==6.156.9
+
+# --- contract fuzz (tests/contract/requirements.txt names it, -c's the lock) --
+# run_contract_tests.py depends on schemathesis 4.x CLI semantics (`--url`,
+# `--max-examples`, `--checks <name,...>`, `--suppress-health-check
+# filter_too_much`). Bump deliberately with hypothesis, and re-verify the
+# flag and health-check names, when schemathesis crosses 5.x, hypothesis
+# crosses 7.x, or the filter_too_much flake recurs on these pins (#1158).
+schemathesis==4.23.0
 
 # --- parsers / validators (behavior-affecting on major bumps) ------------
 jsonschema==4.26.0

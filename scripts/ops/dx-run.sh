@@ -11,7 +11,7 @@
 #   scripts/ops/dx-run.sh go test ./...
 #   scripts/ops/dx-run.sh --status
 #   scripts/ops/dx-run.sh --up
-#   scripts/ops/dx-run.sh --detach bash /workspaces/vibe-k8s-lab/scripts/long_task.sh
+#   scripts/ops/dx-run.sh --detach bash scripts/long_task.sh
 #
 # Why a wrapper at all:
 #   docker exec's stdout is unreliable under PowerShell/MCP shells. The

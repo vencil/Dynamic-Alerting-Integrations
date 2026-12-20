@@ -54,6 +54,7 @@ _SESSION_START = _REPO / ".claude" / "hooks" / "session-start.sh"
 _PRECOMMIT = _REPO / ".pre-commit-config.yaml"
 _CONSTRAINTS = _REPO / "requirements" / "ci-constraints.txt"
 _PYTHON_VERSION_FILE = _REPO / ".python-version"
+_NVMRC = _REPO / ".nvmrc"
 
 _RUNNER = "ubuntu-24.04"
 
@@ -151,23 +152,33 @@ def test_every_job_runs_on_the_pinned_runner_and_the_container_matches() -> None
 # ── Node ────────────────────────────────────────────────────────────────────
 
 
-def test_node_version_is_one_value_and_matches_the_dev_container() -> None:
+def _nvmrc_major() -> str:
+    """The Node SSOT (#5021 PR-4): `.nvmrc`, one major number and nothing else.
+
+    A major, not an exact release: the dev container feature, every
+    `FROM node:<major>-…` and setup-node all resolve "latest <major>.x", so an
+    exact version here would claim a precision no consumer has."""
+    text = _NVMRC.read_text(encoding="utf-8")
+    assert re.fullmatch(r"\d+\n?", text), (
+        f".nvmrc is {text!r}; it must be one major number ('lts'/'latest' change "
+        f"major on their own, and an exact version is more than any consumer pins).")
+    return text.strip()
+
+
+def test_node_version_is_one_value_and_every_consumer_reads_nvmrc() -> None:
+    major = _nvmrc_major()
     dc = str(_feature("node")["version"])
-    assert re.fullmatch(r"\d+", dc), (
-        f"devcontainer node feature version is {dc!r}; it must be a major number. "
-        f"'lts'/'latest' change major on their own while CI stays put.")
-    seen = {}
+    assert dc == major, (
+        f"devcontainer node feature version is {dc!r} but .nvmrc (the SSOT) says "
+        f"{major}. Move the feature with .nvmrc.")
+    bad = {}
     for f, j, _job, step in _action_steps("actions/setup-node"):
         with_ = step.get("with") or {}
-        v = with_.get("node-version")
-        assert v is not None and "node-version-file" not in with_, (
-            f"{f}:{j} setup-node has no literal node-version — this gate cannot "
-            f"compare it. Pin a literal major.")
-        seen[f"{f}:{j}"] = str(v)
-    bad = {k: v for k, v in seen.items() if v != dc}
+        if "node-version" in with_ or with_.get("node-version-file") != ".nvmrc":
+            bad[f"{f}:{j}"] = {k: v for k, v in with_.items() if k.startswith("node-version")}
     assert not bad, (
-        f"node-version must equal the dev container's Node {dc} everywhere; "
-        f"drifted: {bad}")
+        "every actions/setup-node step reads `node-version-file: .nvmrc` (the SSOT) "
+        f"and carries no literal `node-version`; these do not: {bad}")
 
 
 _NODE_IMAGE_RE = re.compile(
@@ -175,7 +186,7 @@ _NODE_IMAGE_RE = re.compile(
     re.MULTILINE | re.IGNORECASE)
 
 
-def test_every_node_image_is_the_dev_container_major() -> None:
+def test_every_node_image_is_the_nvmrc_major() -> None:
     """`FROM node:<tag>` builds the shipped portal bundles (da-portal's
     `portal-build` stage, #3738) — the same esbuild run `make portal-build` does
     in the dev container and CI's setup-node does. A different Node major there
@@ -183,7 +194,7 @@ def test_every_node_image_is_the_dev_container_major() -> None:
     re-hashed before (the reason CI pins setup-node to the dev container's major).
     The tag must start with `<major>-` or `<major>.` (or be exactly the major);
     a digest is allowed after it, a floating `lts`/`alpine` is not."""
-    dc = str(_feature("node")["version"])
+    dc = _nvmrc_major()
     sites, bad = [], []
     for path in repo_files("Dockerfile"):
         rel = path.relative_to(_REPO).as_posix()
@@ -195,7 +206,7 @@ def test_every_node_image_is_the_dev_container_major() -> None:
     assert sites, ("no `FROM node:` in any Dockerfile — da-portal's portal-build "
                    "stage left the walker's reach; re-derive this test's floor")
     assert not bad, (
-        f"node images must be the dev container's Node {dc}:\n  " + "\n  ".join(bad))
+        f"node images must be .nvmrc's Node {dc}:\n  " + "\n  ".join(bad))
 
 
 # ── Python ──────────────────────────────────────────────────────────────────
@@ -347,6 +358,39 @@ def test_image_pip_pins_are_the_ci_constraints() -> None:
     assert not bad, "Dockerfile pip pins must equal requirements/ci-constraints.txt:\n  " + "\n  ".join(bad)
 
 
+def test_contract_requirements_name_only_constrained_packages() -> None:
+    """tests/contract/requirements.txt lists names only and takes versions from
+    the CI constraints via `-c`. A name with no pin there would install the
+    latest release, and the dependency scan reads the constraints file, not
+    this one (#5021 PR-4 review): every name must be pinned in the constraints."""
+    path = _REPO / "tests" / "contract" / "requirements.txt"
+    raw = path.read_text(encoding="utf-8").splitlines()
+    # pip joins a `\` continuation before it strips comments; this reading
+    # strips per physical line, so a continuation could hide a name or option.
+    assert not [ln for ln in raw if ln.rstrip().endswith("\\")], (
+        f"{path.name}: no line continuations; one requirement or option per line")
+    lines = [ln.split("#", 1)[0].strip() for ln in raw]
+    lines = [ln for ln in lines if ln]
+    constraint = "-c ../../requirements/ci-constraints.txt"
+    assert constraint in lines, (
+        f"{path.name} no longer constrains against requirements/ci-constraints.txt")
+    # Any other option line would escape the check below: `-r extra.txt`
+    # pulls in names this test never reads, `--index-url` changes where they
+    # come from.
+    options = [ln for ln in lines if ln.startswith("-") and ln != constraint]
+    assert not options, (
+        f"{path.name}: only `{constraint}` may be an option line; got {options}")
+    names = [ln for ln in lines if not ln.startswith("-")]
+    assert names, f"{path.name} lists no package — re-derive this test"
+    want = _constraints()
+    bad = [n for n in names
+           if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", n)
+           or re.sub(r"[-_.]+", "-", n).lower() not in want]
+    assert not bad, (
+        f"{path.name}: write the bare name and pin it in requirements/ci-constraints.txt:\n  "
+        + "\n  ".join(bad))
+
+
 # ── Trivy ───────────────────────────────────────────────────────────────────
 
 
@@ -439,16 +483,16 @@ def test_session_start_installs_the_dev_container_version(pin: str, feature: str
         f"checks {pin}_SHA256 — the pin this test binds is not what gets installed.")
 
 
-def test_session_start_node_major_is_the_dev_container_major() -> None:
+def test_session_start_node_major_is_the_nvmrc_major() -> None:
     """session-start pins an exact node release so the download can be
-    verified (#3611); the SSOT is still the dev container's MAJOR, and this is
-    what keeps the two from splitting."""
+    verified (#3611); the SSOT is still .nvmrc's MAJOR (#5021 PR-4), and this
+    is what keeps the two from splitting."""
     src = _SESSION_START.read_text(encoding="utf-8")
     ver = _one(r"^NODE_VERSION=(\d+\.\d+\.\d+)\s*$", src, "session-start.sh NODE_VERSION")
     _one(r"^NODE_SHA256=([0-9a-f]{64})\s*$", src, "session-start.sh NODE_SHA256")
-    dc = str(_feature("node")["version"])
+    dc = _nvmrc_major()
     assert ver.split(".")[0] == dc, (
-        f"session-start.sh NODE_VERSION={ver} but the dev container's node is {dc}. "
+        f"session-start.sh NODE_VERSION={ver} but .nvmrc (the Node SSOT) says {dc}. "
         f"Pin a {dc}.x release and its SHA-256 from nodejs.org's SHASUMS256.txt.")
     assert "v${NODE_VERSION}" in src and '"$NODE_SHA256"' in src, (
         "session-start.sh no longer builds its node download from NODE_VERSION and "
@@ -878,7 +922,7 @@ def test_a_package_ci_constraints_pins_is_pinned_in_every_hook() -> None:
 
 
 @pytest.mark.parametrize("path", [_DEVCONTAINER, _INSTALL_TRIVY, _MAKEFILE, _IAC_HELM,
-                                  _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV,
+                                  _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV, _NVMRC,
                                   _JSX_LOADER])
 def test_inputs_exist(path: Path) -> None:
     assert path.is_file(), f"missing {path}"

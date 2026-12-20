@@ -4,6 +4,14 @@
   // so "passes in the container, fails on the runner" cannot be an OS delta.
   // Asserted by tests/shared/test_toolchain_pin_parity.py (#1337).
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  // Where the checkout lives in the container, and (runArgs `--name` below)
+  // what the container is called: THE source for both (#5021 PR-4).
+  // scripts/ops/dx_run.py reads them from here, and the Makefile's dc-* targets
+  // go through it; tests/ops/test_dx_run.py reds on a copy of either literal in
+  // scripts/, the Makefile or a workflow. Without workspaceMount the folder
+  // would be /workspaces/<name of the host clone>, which differs per machine.
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/vibe-k8s-lab,type=bind",
+  "workspaceFolder": "/workspaces/vibe-k8s-lab",
   "features": {
     // 1. Docker-in-Docker (Kind 核心)
     // Docker stays "latest" ON PURPOSE: the feature resolves a version against
@@ -30,7 +38,8 @@
       "helm": "4.3.0"
     },
     // 3. Node.js (很多 MCP connector 需要；portal build / Playwright)
-    // PINNED to the same major as every `node-version:` in .github/workflows.
+    // PINNED to the major in /.nvmrc (the Node SSOT, #5021 PR-4; every setup-node
+    // step reads `node-version-file: .nvmrc`, tests/shared/test_toolchain_pin_parity.py).
     // "lts" moved under us: it follows the Node release line, so the container
     // silently changes major when a new line enters LTS, while CI stays put.
     "ghcr.io/devcontainers/features/node:1": {

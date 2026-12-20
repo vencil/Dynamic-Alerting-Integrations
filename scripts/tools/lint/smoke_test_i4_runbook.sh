@@ -13,7 +13,7 @@
 # and amtool params" suggestion.
 #
 # Run: bash scripts/tools/lint/smoke_test_i4_runbook.sh
-# Run in dev container: docker exec vibe-dev-container bash /workspaces/vibe-k8s-lab/scripts/tools/lint/smoke_test_i4_runbook.sh
+# Run in dev container: make dc-run CMD="bash scripts/tools/lint/smoke_test_i4_runbook.sh"
 
 set -u
 

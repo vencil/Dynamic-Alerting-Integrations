@@ -50,7 +50,7 @@ container. After this gate goes green you may still need to rebuild the
 container (or `pip install` by hand) for the packages to exist. Verify a live
 container with:
 
-    docker exec vibe-dev-container bash -lc 'python -m pip show <pkg>'
+    docker exec <dev container> bash -lc 'python -m pip show <pkg>'
 
 Exit codes (dev-rules #13)
 --------------------------
@@ -68,12 +68,10 @@ import shlex
 import sys
 from pathlib import Path
 
-import yaml
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
-from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 from _lib_compat import try_utf8_stdout  # noqa: E402
@@ -153,22 +151,71 @@ def packages_from_pip_command(command: str) -> set[str]:
 
 
 def _strip_jsonc_comments(text: str) -> str:
-    """Drop `//` line comments so devcontainer.json (JSONC) parses as JSON.
+    """Drop `//` and `/* */` comments so devcontainer.json (JSONC) parses as JSON.
 
-    Only strips `//` that starts a line (after optional whitespace). A naive
-    strip would corrupt URLs like `https://...` inside string values.
-    """
-    return re.sub(r"^[ \t]*//.*$", "", text, flags=re.MULTILINE)
+    Scans string state, so a `//` inside a value (`https://...`) stays and a
+    comment after a value on the same line goes (#5021 PR-4 review). Line
+    breaks inside a block comment are kept, so json's error positions still
+    point at the right line."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    in_str = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if c == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if c == '"':
+                in_str = False
+            i += 1
+        elif c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+        elif text.startswith("//", i):
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            if j < 0:
+                # Dropping the rest would let a truncated file parse as the
+                # object before it; JSON itself would reject it.
+                raise ParityError(f"unterminated /* comment at offset {i}")
+            end = j + 2
+            out.append("\n" * text.count("\n", i, end))
+            i = end
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
+
+
+def load_devcontainer(path: Path) -> dict:
+    """devcontainer.json (JSONC) as a dict. ParityError when it cannot be read.
+
+    The one reader: dx_run.py takes the container name and workspace folder
+    from it (#5021 PR-4), this lint the declared packages."""
+    if not path.is_file():
+        raise ParityError(f"devcontainer.json not found: {path}")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ParityError(f"cannot read {path.name}: {exc}") from exc
+    try:
+        data = json.loads(_strip_jsonc_comments(text))
+    except json.JSONDecodeError as exc:
+        raise ParityError(f"cannot parse {path.name}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ParityError(f"{path.name} is not a JSON object")
+    return data
 
 
 def devcontainer_packages(path: Path) -> set[str]:
     """Packages declared by devcontainer.json's postCreateCommand."""
-    if not path.is_file():
-        raise ParityError(f"devcontainer.json not found: {path}")
-    try:
-        data = json.loads(_strip_jsonc_comments(path.read_text(encoding="utf-8")))
-    except json.JSONDecodeError as exc:
-        raise ParityError(f"cannot parse {path.name}: {exc}") from exc
+    data = load_devcontainer(path)
 
     command = data.get("postCreateCommand")
     if command is None:
@@ -187,6 +234,11 @@ def ci_packages(path: Path) -> set[str]:
     """Packages installed by the ci.yml job that runs the full pytest suite."""
     if not path.is_file():
         raise ParityError(f"ci.yml not found: {path}")
+    # PyYAML only here: dx_run.py imports this module on the host for
+    # load_devcontainer(), where pyyaml may be missing (#5021 PR-4).
+    import yaml  # noqa: PLC0415
+    from _lib_yaml_strict import strict_safe_load  # noqa: PLC0415  (#4111: duplicate keys refused)
+
     try:
         data = strict_safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:

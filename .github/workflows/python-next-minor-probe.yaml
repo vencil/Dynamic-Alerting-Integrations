@@ -16,7 +16,8 @@ name: Python next-minor readiness probe
 #      the Dockerfiles' `pip install` lines (never listed here) under the same
 #      constraints. A dependency without a wheel would need a compiler
 #      (rpds-py is Rust) in CI and in every image.
-#   2. Docker Hub has python:<next>-alpine3.23 (the images' base).
+#   2. Docker Hub has python:<next>-alpine<minor>, <minor> being the Alpine
+#      the images build on — read from da-tools' Dockerfile, not written here.
 #   3. actions/python-versions lists a stable <next>.x (what setup-python installs).
 # Ready + scheduled run → one issue (an open one with the same title is reused).
 #
@@ -109,12 +110,16 @@ jobs:
           # shellcheck disable=SC2086  # word-splitting the package list is the point
           probe musl --platform musllinux_1_2_x86_64 $image_pkgs
 
-          # 2. base image tag
+          # 2. base image tag, on the Alpine minor the images use now
+          # (tests/ops/test_alpine_minor.py holds every final image to one).
+          alpine="$(grep -oE '^FROM python:[0-9.]+-alpine[0-9]+\.[0-9]+' components/da-tools/app/Dockerfile \
+            | head -1 | sed 's/.*-alpine//')"
+          [ -n "$alpine" ] || { echo "::error::no python alpine base in components/da-tools/app/Dockerfile"; exit 1; }
           code="$(curl -sS -o /dev/null -w '%{http_code}' \
-            "https://hub.docker.com/v2/repositories/library/python/tags/${next}-alpine3.23")"
+            "https://hub.docker.com/v2/repositories/library/python/tags/${next}-alpine${alpine}")"
           case "$code" in
-            200) echo "image python:${next}-alpine3.23: ok" ;;
-            404) echo "image python:${next}-alpine3.23: absent"; missing+=("image python:${next}-alpine3.23") ;;
+            200) echo "image python:${next}-alpine${alpine}: ok" ;;
+            404) echo "image python:${next}-alpine${alpine}: absent"; missing+=("image python:${next}-alpine${alpine}") ;;
             *) echo "::error::Docker Hub answered HTTP $code"; exit 1 ;;
           esac
 

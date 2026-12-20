@@ -431,3 +431,192 @@ class TestDepDoctor:
             with patch("subprocess.run",
                        side_effect=AssertionError("must not exec")):
                 assert mod._run_dep_doctor("c", "/ws") == 0
+
+
+# ── devcontainer.json is the one source of the name and the folder (#5021 PR-4)
+
+
+def test_settings_come_from_devcontainer_json():
+    mod = _load()
+    name, ws = mod.devcontainer_settings()
+    assert (name, ws) == ("vibe-dev-container", "/workspaces/vibe-k8s-lab")
+
+
+def test_workspace_mount_targets_the_workspace_folder():
+    """Without workspaceMount the folder is /workspaces/<host clone name>, so
+    `workspaceFolder` would name a path that only exists on some machines."""
+    mod = _load()
+    _name, ws = mod.devcontainer_settings()  # also puts the lint dir on sys.path
+    import check_devcontainer_dep_parity as parity  # noqa: PLC0415
+    data = parity.load_devcontainer(mod.DEVCONTAINER_JSON)
+    mount = dict(kv.split("=", 1) for kv in data["workspaceMount"].split(","))
+    assert mount.get("target") == ws, (mount, ws)
+
+
+@pytest.mark.parametrize("text,match", [
+    ('{"runArgs": ["--privileged"], "workspaceFolder": "/w"}', "--name"),
+    ('{"runArgs": ["--name", "a", "--name", "b"], "workspaceFolder": "/w"}', "--name"),
+    ('{"runArgs": ["--name", "a"]}', "workspaceFolder"),
+    ('{"runArgs": ["--name", "a"], "workspaceFolder": "w"}', "workspaceFolder"),
+    ("not json", "cannot parse"),
+])
+def test_settings_fail_closed(tmp_path, text, match):
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text(text, encoding="utf-8")
+    with pytest.raises(mod.DevcontainerError, match=match):
+        mod.devcontainer_settings(p)
+
+
+def test_env_overrides_devcontainer(monkeypatch):
+    mod = _load()
+    monkeypatch.setenv("DX_CONTAINER", "other")
+    monkeypatch.setenv("DX_WORKSPACE", "/elsewhere")
+    assert (mod._container(), mod._workspace()) == ("other", "/elsewhere")
+
+
+#: Files that may spell the literals, each with why. Everything else under
+#: _LITERAL_SCOPE reads devcontainer.json (through dx_run.py) instead.
+_LITERAL_ALLOWED = {
+    ".devcontainer/devcontainer.json": "the source",
+    "scripts/tools/lint/check_repo_name.py":
+        "exempts the container path from the wrong-repo-name lint (a path shape, not a use)",
+    "scripts/session-guards/preflight_bash.py":
+        "recognises a `sed -i` target on the container mount by its path shape (#5022 owns it)",
+}
+_LITERAL_SCOPE = ("scripts/", "components/", ".github/", ".devcontainer/", "try-local/", "helm/")
+
+
+def literal_restatements(files: dict[str, str]) -> list[str]:
+    """`path:line` for every copy of the name or folder outside the allowlist. PURE."""
+    mod = _load()
+    name, ws = mod.devcontainer_settings()
+    out = []
+    for rel, text in sorted(files.items()):
+        if rel in _LITERAL_ALLOWED or rel.endswith(".md"):
+            continue
+        if not (rel == "Makefile" or rel.endswith(".mk") or rel.startswith(_LITERAL_SCOPE)):
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if ws in line or name in line:
+                out.append(f"{rel}:{n}: {line.strip()}")
+    return out
+
+
+def test_no_copy_of_the_container_name_or_workspace_folder():
+    """The literals used to live in dx_run.py's defaults, the Makefile's
+    contract-test and comments that had drifted from both. Docs (*.md) and
+    tests may show them; code reads devcontainer.json."""
+    sys.path.insert(0, str(_REPO_ROOT / "tests"))
+    from _tree import repo_files  # noqa: PLC0415  (tracked AND new untracked files)
+
+    files = {}
+    for p in repo_files():
+        rel = p.relative_to(_REPO_ROOT).as_posix()
+        if not p.is_symlink():
+            try:
+                files[rel] = p.read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                continue
+    assert "Makefile" in files and "scripts/ops/dx_run.py" in files, "population empty"
+    found = literal_restatements(files)
+    assert not found, ("the dev container's name / workspace folder restated — read "
+                       "them through scripts/ops/dx_run.py (devcontainer.json):\n  "
+                       + "\n  ".join(found))
+    stale = [rel for rel in _LITERAL_ALLOWED if rel not in files]
+    assert not stale, f"allowlist names files that are gone: {stale}"
+
+
+def test_literal_guard_sees_a_planted_copy():
+    planted = {"Makefile": "x:\n\tdocker exec vibe-dev-container true\n",
+               "scripts/ops/a.sh": "cd /workspaces/vibe-k8s-lab\n",
+               "docs/a.md": "cd /workspaces/vibe-k8s-lab\n",
+               "tests/a.py": "'vibe-dev-container'\n"}
+    assert [f.split(":")[0] for f in literal_restatements(planted)] == ["Makefile", "scripts/ops/a.sh"]
+
+
+def test_settings_are_read_without_pyyaml(tmp_path):
+    """dx_run runs on the host, where pyyaml may be missing: reading
+    devcontainer.json (plain JSONC) must not import it (#5021 PR-4 review)."""
+    (tmp_path / "yaml.py").write_text('raise ImportError("no yaml (simulated)")\n', encoding="utf-8")
+    code = ("import importlib.util, sys; "
+            f"spec = importlib.util.spec_from_file_location('dx_run', {str(_SCRIPT)!r}); "
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); "
+            "print(m.devcontainer_settings())")
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                          encoding="utf-8", timeout=60,
+                          env={**os.environ, "PYTHONPATH": str(tmp_path)}, check=False)
+    assert proc.returncode == 0, proc.stderr
+    assert "vibe-dev-container" in proc.stdout, proc.stdout
+
+
+@pytest.mark.parametrize("folder,want", [("/", "/"), ("/w/", "/w"), ("/w", "/w")])
+def test_workspace_root_stays_root(tmp_path, folder, want):
+    """`rstrip("/")` alone turns `/` into "" — passed to `docker exec -w` as nothing."""
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text('{"runArgs": ["--name", "a"], "workspaceFolder": "%s"}' % folder, encoding="utf-8")
+    assert mod.devcontainer_workspace(p) == want
+
+
+@pytest.mark.parametrize("env,text,call,want", [
+    # DX_WORKSPACE set: the name is still read, a missing workspaceFolder is not.
+    ({"DX_WORKSPACE": "/x"}, '{"runArgs": ["--name", "a"]}', "_container", "a"),
+    ({"DX_WORKSPACE": "/x"}, '{"runArgs": ["--name", "a"]}', "_workspace", "/x"),
+    # DX_CONTAINER set: a missing --name does not block the workspace.
+    ({"DX_CONTAINER": "c"}, '{"workspaceFolder": "/w"}', "_workspace", "/w"),
+    ({"DX_CONTAINER": "c"}, '{"workspaceFolder": "/w"}', "_container", "c"),
+])
+def test_an_override_stands_in_for_its_own_field_only(tmp_path, monkeypatch, env, text, call, want):
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text(text, encoding="utf-8")
+    monkeypatch.setattr(mod, "DEVCONTAINER_JSON", p)
+    for k in ("DX_CONTAINER", "DX_WORKSPACE"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert getattr(mod, call)() == want
+
+
+def test_jsonc_comments_outside_strings_are_dropped(tmp_path):
+    """Dev Container tooling reads JSONC: a comment after a value, a block
+    comment, and a `//` inside a string value must all be handled."""
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text(
+        '{\n'
+        '  // whole-line comment\n'
+        '  "runArgs": ["--name", "a"], // trailing comment\n'
+        '  /* block\n     comment */ "workspaceFolder": "/w", /* inline */\n'
+        '  "image": "https://example.invalid/x//y"\n'
+        '}\n', encoding="utf-8")
+    assert mod.devcontainer_settings(p) == ("a", "/w")
+    import check_devcontainer_dep_parity as parity  # noqa: PLC0415  (on sys.path via _load)
+    assert parity.load_devcontainer(p)["image"] == "https://example.invalid/x//y"
+
+
+@pytest.mark.parametrize("raw", [
+    pytest.param(b'{"runArgs": true, "workspaceFolder": "/w"}', id="runArgs-not-a-list"),
+    pytest.param(b'{"runArgs": ["--name", 3], "workspaceFolder": "/w"}', id="runArgs-not-strings"),
+    pytest.param(b'{"runArgs": ["--name", "a"], "workspaceFolder": "/w"}/*', id="unterminated-comment"),
+    pytest.param(b'{"runArgs": ["--name", "\xff"], "workspaceFolder": "/w"}', id="not-utf-8"),
+])
+def test_a_malformed_devcontainer_is_a_devcontainer_error(tmp_path, raw):
+    """Each of these used to escape as a traceback (or, for the unterminated
+    comment, be accepted); main() only turns DevcontainerError into EXIT_ENV
+    with the override hint (#5036 review)."""
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_bytes(raw)
+    with pytest.raises(mod.DevcontainerError):
+        mod.devcontainer_settings(p)
+
+
+def test_an_unreadable_devcontainer_is_a_devcontainer_error(tmp_path):
+    mod = _load()
+    p = tmp_path / "devcontainer.json"
+    p.write_text("{}", encoding="utf-8")
+    with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+        with pytest.raises(mod.DevcontainerError):
+            mod.devcontainer_settings(p)

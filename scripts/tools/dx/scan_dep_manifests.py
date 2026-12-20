@@ -106,7 +106,6 @@ MANIFESTS: Tuple[Manifest, ...] = (
              dev_deps=True, minus="shipped-npm-portal"),
     Manifest("toolchain-npm-e2e", "toolchain", "tests/e2e/package-lock.json", "npm", dev_deps=True),
     Manifest("toolchain-pip-ci-constraints", "toolchain", "requirements/ci-constraints.txt", "pip"),
-    Manifest("toolchain-pip-contract", "toolchain", "tests/contract/requirements.txt", "pip"),
     Manifest("toolchain-pip-federation-e2e", "toolchain",
              "tests/federation-e2e/requirements.txt", "pip"),
     Manifest("toolchain-go-ops-tools", "toolchain", "scripts/tools/ops/go.mod", "gomod"),
@@ -125,6 +124,8 @@ NOT_SCANNED: Dict[str, str] = {
         "vendored source with no requirements; a scanner cannot see it "
         "(#2681, toolchain-versions.md) — its own README holds the manual OSV check",
     "pyproject.toml": "tool configuration only; it declares no dependencies",
+    "tests/contract/requirements.txt":
+        "names only; its versions are requirements/ci-constraints.txt's (scanned above, #5021 PR-4)",
 }
 
 #: The file name Trivy recognises each kind by, and the files read beside it.

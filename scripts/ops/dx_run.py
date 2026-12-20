@@ -14,7 +14,7 @@ Motivation:
 
 Modes (default: --run):
   --run   <cmd...>   Default. Exec <cmd> in container, capture to
-                     /workspaces/vibe-k8s-lab/_dx_out.txt, tee to stdout,
+                     <workspace>/_dx_out.txt, tee to stdout,
                      return container exit code.
   --detach <cmd...>  `docker exec -d` for long-running ops. The wrapper
                      writes a small shell script that runs <cmd> with
@@ -23,9 +23,12 @@ Modes (default: --run):
   --status           Print container name + running state.
   --up               Start container if stopped. Idempotent.
 
-Container + workspace are configurable via env:
-  DX_CONTAINER   — default: vibe-dev-container
-  DX_WORKSPACE   — default: /workspaces/vibe-k8s-lab
+
+Container + workspace come from .devcontainer/devcontainer.json — the
+`--name` in `runArgs` and `workspaceFolder` (#5021 PR-4: one source, not a
+default restated here). Env overrides them:
+  DX_CONTAINER   — the container name
+  DX_WORKSPACE   — the workspace folder inside the container
 
 Called from scripts/ops/dx-run.{sh,bat} and Makefile dc-* targets.
 """
@@ -52,9 +55,53 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 #: `docker:` line on stderr says which.
 EXIT_ENV = 2
 
-DEFAULT_CONTAINER = "vibe-dev-container"
-DEFAULT_WORKSPACE = "/workspaces/vibe-k8s-lab"
+DEVCONTAINER_JSON = Path(__file__).resolve().parents[2] / ".devcontainer" / "devcontainer.json"
 OUT_FILE = "_dx_out.txt"
+
+
+class DevcontainerError(Exception):
+    """devcontainer.json does not say what dx-run needs. Never a silent default."""
+
+
+def _devcontainer(path: Path) -> dict:
+    lint_dir = Path(__file__).resolve().parents[1] / "tools" / "lint"
+    if str(lint_dir) not in sys.path:
+        sys.path.insert(0, str(lint_dir))
+    import check_devcontainer_dep_parity as parity  # noqa: PLC0415
+
+    try:
+        return parity.load_devcontainer(path)
+    except parity.ParityError as exc:
+        raise DevcontainerError(str(exc)) from exc
+
+
+def devcontainer_container_name(path: Path = DEVCONTAINER_JSON) -> str:
+    """The value after `--name` in devcontainer.json's `runArgs`. Required: a
+    guessed default is how the literal used to live in three places (#5021 PR-4)."""
+    args = _devcontainer(path).get("runArgs") or []
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        raise DevcontainerError(f"{path.name}: `runArgs` must be a list of strings, got {args!r}")
+    names = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "--name"]
+    names += [a.split("=", 1)[1] for a in args if isinstance(a, str) and a.startswith("--name=")]
+    if len(names) != 1 or not isinstance(names[0], str) or not names[0]:
+        raise DevcontainerError(
+            f"{path.name}: expected exactly one `--name <container>` in runArgs, got {names}")
+    return names[0]
+
+
+def devcontainer_workspace(path: Path = DEVCONTAINER_JSON) -> str:
+    """devcontainer.json's `workspaceFolder`, absolute, without a trailing `/`
+    (but `/` itself stays `/`)."""
+    ws = _devcontainer(path).get("workspaceFolder")
+    if not isinstance(ws, str) or not ws.startswith("/"):
+        raise DevcontainerError(
+            f"{path.name}: `workspaceFolder` must be an absolute path, got {ws!r}")
+    return ws.rstrip("/") or "/"
+
+
+def devcontainer_settings(path: Path = DEVCONTAINER_JSON) -> tuple[str, str]:
+    """(container name, workspace folder) as devcontainer.json declares them."""
+    return devcontainer_container_name(path), devcontainer_workspace(path)
 
 # ── Live dependency doctor (#1254 follow-up) ─────────────────────────
 #
@@ -171,11 +218,13 @@ def _run_dep_doctor(name: str, ws: str) -> int:
 
 
 def _container() -> str:
-    return os.environ.get("DX_CONTAINER", DEFAULT_CONTAINER)
+    # Each override stands in for its own field only: the other field is not
+    # read, so a devcontainer.json missing it does not block (#5021 PR-4 review).
+    return os.environ.get("DX_CONTAINER") or devcontainer_container_name(DEVCONTAINER_JSON)
 
 
 def _workspace() -> str:
-    return os.environ.get("DX_WORKSPACE", DEFAULT_WORKSPACE)
+    return os.environ.get("DX_WORKSPACE") or devcontainer_workspace(DEVCONTAINER_JSON)
 
 
 def _docker_exists() -> bool:
@@ -343,15 +392,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    if args.status:
-        return cmd_status()
-    if args.up:
-        return cmd_up()
+    try:
+        if args.status:
+            return cmd_status()
+        if args.up:
+            return cmd_up()
 
-    cmd = list(args.cmd)
-    if cmd and cmd[0] == "--":
-        cmd = cmd[1:]
-    return cmd_run(cmd, detach=args.detach)
+        cmd = list(args.cmd)
+        if cmd and cmd[0] == "--":
+            cmd = cmd[1:]
+        return cmd_run(cmd, detach=args.detach)
+    except DevcontainerError as exc:
+        print(f"dx-run: {exc} (or set DX_CONTAINER / DX_WORKSPACE)", file=sys.stderr)
+        return EXIT_ENV
 
 
 if __name__ == "__main__":

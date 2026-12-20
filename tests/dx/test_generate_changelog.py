@@ -689,8 +689,8 @@ class TestLintWiring:
         0, and reports nothing: the defect class this ticket is about.
         """
         repo = Path(__file__).resolve().parents[2]
-        ci = (repo / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        assert "pre-commit run changelog-format --all-files" in ci
+        from _ci_lint_wiring import assert_ci_lint_job_runs_hook  # noqa: PLC0415
+        assert_ci_lint_job_runs_hook("changelog-format", "the CHANGELOG structure check")
 
         for rel in (("Makefile",),):
             text = repo.joinpath(*rel).read_text(encoding="utf-8")
@@ -1026,8 +1026,10 @@ class TestEveryCiCallerFetchesThePrBase:
         import yaml
         repo = Path(__file__).resolve().parents[2]
         hits = []
+        from _ci_lint_wiring import expand_lint_runner  # noqa: PLC0415  (#5021 PR-4)
         for rel in ((".github", "workflows", "ci.yml"), (".github", "workflows", "docs-ci.yaml")):
-            wf = yaml.safe_load(repo.joinpath(*rel).read_text(encoding="utf-8"))
+            wf = expand_lint_runner({"w": yaml.safe_load(
+                repo.joinpath(*rel).read_text(encoding="utf-8"))})["w"]
             for job_name, job in wf.get("jobs", {}).items():
                 runs = [s.get("run", "") for s in job.get("steps", []) if isinstance(s, dict)]
                 if not any(("changelog-format" in r or "changelog_format" in r or re.search(r"make lint-docs(\s|$)", r)) for r in runs):
