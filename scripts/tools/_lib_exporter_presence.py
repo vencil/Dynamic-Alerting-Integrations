@@ -89,8 +89,10 @@ liveness is written for — so a same-named series from elsewhere does not count
 
 The kinds are the registry's and nobody else's: the exporter's allowed-kind
 table (generated), the ``_expected_exporters`` enum of
-docs/schemas/tenant-config.schema.json and ``_lib_constants.JOB_DB_MAP`` are
-held to them by ``tests/rulepacks/test_exporter_presence.py``, which also
+docs/schemas/tenant-config.schema.json and ``JOB_KIND_MAP`` (generated into
+``_rule_packs_generated`` from the pack catalog's ``job_names``, which
+``check_threshold_registry.py --ci`` keeps to these kinds) are held to them
+by ``tests/rulepacks/test_exporter_presence.py``, which also
 holds the three alerts' ``expr`` equal to :func:`alert_exprs` (``--write`` and
 the check mode compare the parsed ``expr``, not a text block).
 
@@ -150,6 +152,7 @@ from _lib_consumer_read import RULE_PACKS  # noqa: E402  (#3471: the rule-pack f
 from _lib_output import (  # noqa: E402  (#3981: the artifact entry)
     exit_on_output_write_error, is_special_file, write_repo_artifacts)
 from _lib_python import detect_cli_lang  # noqa: E402  (dev-rules §9: CLI help 語言)
+import _lib_pack_catalog  # noqa: E402  (each pack's alert_prefix)
 
 #: The label of ``tenant_expected_exporter`` that carries the kind — the label
 #: ``user_threshold_unset{tenant, pack, key}`` already uses.
@@ -173,23 +176,27 @@ def _registry():
     return _registry_lib
 
 
-#: The threshold registry the tables below are read from: None is this
-#: tree's; :func:`registry_of` points it at another checkout's.
+#: The threshold registry and the pack catalog the tables below are read
+#: from: None is this tree's; :func:`registry_of` points them at another
+#: checkout's.
 _REGISTRY_FILE: "str | None" = None
+_CATALOG_FILE: "str | None" = None
 
 
 @contextlib.contextmanager
 def registry_of(root: "str | os.PathLike[str]") -> Iterator[None]:
-    """Read the threshold registry from the checkout at *root* while the
-    block runs (a generator's ``--root``: the rule packs it rewrites and the
-    presence table it writes into them come from the same tree, #4570)."""
-    global _REGISTRY_FILE
-    saved = _REGISTRY_FILE
+    """Read the threshold registry and the pack catalog from the checkout at
+    *root* while the block runs (a generator's ``--root``: the rule packs it
+    rewrites and the presence table and alert names it writes into them come
+    from the same tree, #4570)."""
+    global _REGISTRY_FILE, _CATALOG_FILE
+    saved = _REGISTRY_FILE, _CATALOG_FILE
     _REGISTRY_FILE = os.path.join(os.fspath(root), *_registry().REGISTRY_REL)
+    _CATALOG_FILE = os.path.join(os.fspath(root), *_lib_pack_catalog.SHIPS_WITH[0].split("/"))
     try:
         yield
     finally:
-        _REGISTRY_FILE = saved
+        _REGISTRY_FILE, _CATALOG_FILE = saved
 
 
 def _registry_doc() -> dict:
@@ -229,24 +236,29 @@ def undeclared_kinds() -> list[str]:
     return lib.undeclared_notice_kinds(_registry_doc())
 
 
-#: pack → the prefix every alert of that pack carries. Alertnames are unique
-#: across rule packs (check_vmalert_coverage), so the unconfigured-threshold
-#: alert is <prefix>ThresholdNotConfigured (#1200 D-A A3);
-#: tests/rulepacks/test_exporter_presence.py holds each prefix to the pack's
-#: own alerts.
-ALERT_PREFIX: dict[str, str] = {
-    "clickhouse": "ClickHouse", "db2": "DB2", "elasticsearch": "Elasticsearch",
-    "jvm": "JVM", "kafka": "Kafka", "mariadb": "MariaDB", "mongodb": "MongoDB",
-    "nginx": "Nginx", "oracle": "Oracle", "rabbitmq": "RabbitMQ", "redis": "Redis",
-}
 UNSET_NOTICE_SUFFIX = "ThresholdNotConfigured"
+
+
+def alert_prefix_table() -> dict[str, str]:
+    """pack → the prefix every alert of that pack carries: the pack catalog's
+    ``alert_prefix`` (rule-packs/pack-catalog.yaml). Alertnames are unique
+    across rule packs (check_vmalert_coverage), so the unconfigured-threshold
+    alert is <prefix>ThresholdNotConfigured (#1200 D-A A3).
+    check_threshold_registry.py --ci requires a prefix on every pack with an
+    unset-notice key; tests/rulepacks/test_exporter_presence.py holds each
+    prefix to the pack's own alerts."""
+    catalog = _lib_pack_catalog.load_pack_catalog(_CATALOG_FILE)
+    return {name: entry["alert_prefix"] for name, entry in catalog["packs"].items()
+            if entry["alert_prefix"] is not None}
 
 
 def unset_notice_alert(pack: str) -> str:
     """The unconfigured-threshold alert's name in *pack*."""
-    if pack not in ALERT_PREFIX:
-        raise ValueError(f"pack {pack!r} reads unset-notice keys but has no ALERT_PREFIX")
-    return ALERT_PREFIX[pack] + UNSET_NOTICE_SUFFIX
+    prefixes = alert_prefix_table()
+    if pack not in prefixes:
+        raise ValueError(f"pack {pack!r} reads unset-notice keys but has no alert_prefix "
+                         "(rule-packs/pack-catalog.yaml packs.<pack>.alert_prefix)")
+    return prefixes[pack] + UNSET_NOTICE_SUFFIX
 
 
 JOB_SELECTOR = 'job="tenant-exporters"'

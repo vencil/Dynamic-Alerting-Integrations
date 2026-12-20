@@ -1032,3 +1032,72 @@ def test_unknown_fields_of_mixed_key_types_are_a_value_error():
                            "exporter_short": "x", 1: "v", "typo": True}}}
     with pytest.raises(ValueError, match="unknown fields"):
         _lib_pack_catalog.parse_pack_catalog(doc)
+
+
+# ── 5b. alert_prefix and job_names (#4989 PR-B2) ─────────────────────────────
+
+def test_a_pack_with_unset_notice_keys_and_no_alert_prefix_is_named(tmp_path):
+    """Its <prefix>ThresholdNotConfigured alert is named from alert_prefix:
+    without one the alert generator would have no name to write."""
+    assert "redis" in set(lib.unset_notice_keys(lib.load_registry()).values())
+    path = _catalog_variant(tmp_path, lambda d: d["packs"]["redis"].pop("alert_prefix"))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert any("'redis' has unset-notice keys" in p and "alert_prefix" in p
+               for p in problems), problems
+
+
+def test_a_job_name_in_two_packs_is_refused(tmp_path):
+    """blind_spot_discovery maps a job to ONE kind: a name in two packs'
+    job_names would be answered by whichever pack comes first."""
+    path = _catalog_variant(tmp_path, lambda d: d["packs"]["redis"]["job_names"].append("mysql"))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert any("'mysql'" in p and "packs.mariadb.job_names" in p
+               and "packs.redis.job_names" in p for p in problems), problems
+
+
+def test_job_names_on_a_pack_that_is_no_exporter_kind_are_named(tmp_path):
+    """kubernetes has no registry presence: a tenant cannot declare it, so a
+    job mapped to it could never be a blind spot or covered."""
+    path = _catalog_variant(tmp_path, lambda d: d["packs"]["kubernetes"].update(
+        job_names=["kube-state-metrics"]))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert any("'kubernetes' writes `job_names:` but is no exporter kind" in p
+               for p in problems), problems
+
+
+@pytest.mark.parametrize("bad", [["MySQL"], [], ["my sql"], ["mysql", "mysql"]])
+def test_a_malformed_job_names_list_is_refused(bad):
+    import _lib_pack_catalog
+    doc = {"categories": {"database": {"en": "D", "zh": "D"}},
+           "packs": {"x": {"label": "X", "category": "database",
+                           "exporter_short": "x", "job_names": bad}}}
+    with pytest.raises(ValueError, match="job_names"):
+        _lib_pack_catalog.parse_pack_catalog(doc)
+
+
+def test_the_job_kind_map_keeps_catalog_order():
+    """The generated map is in pack order, then each pack's job_names as
+    written, so a reordered catalog regenerates the module deterministically
+    (which kind a job maps to does not depend on it: blind_spot_discovery
+    takes the job name's first known segment)."""
+    import _lib_pack_catalog
+    doc = {"categories": {"database": {"en": "D", "zh": "D"}},
+           "packs": {"b": {"label": "B", "category": "database", "exporter_short": "b",
+                           "job_names": ["bb", "b"]},
+                     "a": {"label": "A", "category": "database", "exporter_short": "a",
+                           "job_names": ["a"]}}}
+    catalog = _lib_pack_catalog.parse_pack_catalog(doc)
+    assert list(_lib_pack_catalog.job_kind_map(catalog).items()) == [
+        ("bb", "b"), ("b", "b"), ("a", "a")]
+
+
+def test_a_rule_pack_group_change_is_a_stale_module():
+    """SHIPPED_METRIC_GROUPS / SHIPPED_RULE_GROUPS are rendered from the rule
+    packs: a renamed group leaves the committed module stale."""
+    doc = lib.load_registry()
+    metric_groups, rule_groups = lib.shipped_rule_groups()
+    assert lib.check_rule_packs_module(doc) is None
+    assert lib.check_rule_packs_module(
+        doc, rule_groups=(metric_groups | {"renamed_group"}, rule_groups)) is not None
+    assert lib.check_rule_packs_module(
+        doc, rule_groups=(metric_groups, rule_groups - {"tenant-liveness"})) is not None

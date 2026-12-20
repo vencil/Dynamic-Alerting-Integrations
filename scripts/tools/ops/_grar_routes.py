@@ -365,27 +365,13 @@ def tenant_slot_verdicts(tenant: str, routing: dict,
 # ============================================================
 
 # #3692: every `metric_group` the shipped rule packs carry — the values an
-# override's `metric_group:` can match among the shipped alerts. Pinned equal
-# to the rule packs as Prometheus reads them by
-# tests/ops/test_grar_override_metric_group.py (it computes the set with
-# check_metric_group_pairs.collect_groups_by_pack): change a pack's group and
-# that test names this constant. A copy, not a read, because the generator
-# runs where the rule packs are not (the da-tools image ships no repo tree).
-SHIPPED_METRIC_GROUPS: frozenset[str] = frozenset({
-    "clickhouse_active_connections", "container_cpu", "container_cpu_throttle",
-    "container_memory", "container_oom_killed", "db2_connections_active",
-    "db2_lock_wait_time", "es_disk_usage_percent", "es_heap_usage_percent",
-    "es_pending_tasks", "es_search_latency_ms", "jvm_gc_time_percent", "jvm_memory",
-    "jvm_threads", "kafka_consumer_lag",
-    "kafka_under_replicated_partitions", "mariadb_liveness",
-    "mongodb_connections_current", "mongodb_liveness", "mongodb_replication_lag",
-    "mysql_connection_usage_percent", "mysql_replication_lag", "mysql_threads_running",
-    "nginx_connections", "nginx_request_rate", "nginx_waiting",
-    "oracle_sessions_active", "oracle_tablespace_used_percent", "pg_connections",
-    "pg_replication_lag", "rabbitmq_connections", "rabbitmq_node_mem_percent",
-    "rabbitmq_queue_messages", "rabbitmq_unacked_messages",
-    "redis_connected_clients", "redis_memory_used_bytes", "redis_replication_lag",
-})
+# override's `metric_group:` can match among the shipped alerts. GENERATED into
+# _rule_packs_generated from the shipped rule packs (`make rulepack-regen`;
+# check_threshold_registry.py --ci fails while it is stale), because the
+# generator runs where the rule packs are not (the da-tools image ships no
+# repo tree). tests/ops/test_grar_override_metric_group.py holds it to the
+# packs as Prometheus reads them.
+from _rule_packs_generated import SHIPPED_METRIC_GROUPS  # noqa: E402
 
 
 def _unknown_metric_group_warning(override: dict, idx: int, tenant: str) -> list[str]:

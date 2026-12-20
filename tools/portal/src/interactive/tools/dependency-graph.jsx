@@ -43,22 +43,31 @@ const PACKS = (() => {
   return packs;
 })();
 
-const EDGES = [
-  { from: 'mariadb', to: 'kubernetes', type: 'suggests', reason: t('容器資源監控補充 DB 監控', 'Container resource monitoring complements DB monitoring') },
-  { from: 'postgresql', to: 'kubernetes', type: 'suggests', reason: t('容器資源監控', 'Container resource monitoring') },
-  { from: 'redis', to: 'kubernetes', type: 'suggests', reason: t('容器資源監控', 'Container resource monitoring') },
-  { from: 'mongodb', to: 'kubernetes', type: 'suggests', reason: t('容器資源監控', 'Container resource monitoring') },
-  { from: 'kafka', to: 'kubernetes', type: 'suggests', reason: t('Kafka broker 容器監控', 'Kafka broker container monitoring') },
-  { from: 'kafka', to: 'jvm', type: 'requires', reason: t('Kafka 運行在 JVM 上', 'Kafka runs on JVM') },
-  { from: 'elasticsearch', to: 'jvm', type: 'requires', reason: t('ES 運行在 JVM 上', 'ES runs on JVM') },
-  { from: 'elasticsearch', to: 'kubernetes', type: 'suggests', reason: t('容器資源監控', 'Container resource monitoring') },
+// Pack -> pack edges are the catalog's `suggests` (rule-packs/pack-catalog.yaml,
+// via RULE_PACK_DATA[*].dependencies), each with its pack's suggest_reason. They
+// used to be typed here and had drifted: kafka/elasticsearch -> jvm drawn as
+// 'requires' while the catalog only suggests it, oracle / db2 / clickhouse /
+// jvm -> kubernetes missing (#4989). The platform has no "requires" between
+// packs: every pack can be deployed on its own.
+const PACK_EDGES = Object.entries(RULE_PACK_DATA).flatMap(([from, p]) => {
+  const dep = p.dependencies;
+  if (!dep) return [];
+  const reason = typeof dep.reason === 'object' ? t(dep.reason.zh, dep.reason.en) : dep.reason;
+  return (dep.suggests || []).map((to) => ({ from, to, type: 'suggests', reason }));
+});
+
+// ⛔ CONCEPTUAL edges only: each touches a node the platform does not ship as a
+// Rule Pack (CONCEPTUAL_NODES above — node, etcd, coredns, blackbox), so no
+// catalog can derive them. Hand-written on purpose; never put a pack -> pack
+// edge here (write `suggests` in the catalog instead).
+const CONCEPTUAL_EDGES = [
   { from: 'kubernetes', to: 'node', type: 'suggests', reason: t('節點層監控補充 Pod 監控', 'Node-level monitoring complements pod monitoring') },
   { from: 'etcd', to: 'kubernetes', type: 'requires', reason: t('etcd 是 K8s 核心元件', 'etcd is a core K8s component') },
   { from: 'coredns', to: 'kubernetes', type: 'requires', reason: t('CoreDNS 是 K8s DNS 服務', 'CoreDNS is K8s DNS service') },
-  { from: 'rabbitmq', to: 'kubernetes', type: 'suggests', reason: t('容器資源監控', 'Container resource monitoring') },
-  { from: 'nginx', to: 'kubernetes', type: 'suggests', reason: t('Ingress controller 容器監控', 'Ingress controller container monitoring') },
   { from: 'nginx', to: 'blackbox', type: 'suggests', reason: t('HTTP 端點探測補充內部 metrics', 'HTTP endpoint probing complements internal metrics') },
 ];
+
+const EDGES = [...PACK_EDGES, ...CONCEPTUAL_EDGES];
 
 // Node category colors → design tokens (#444). Each category resolves to a
 // --da-color-dep-<cat>-{bg,light,text} triple defined in design-tokens.css
