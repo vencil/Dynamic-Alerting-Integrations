@@ -227,6 +227,46 @@ jobs:
             exit 2
           fi
 
+      # ⚠️ ACCEPTED SECURITY FINDING（待 owner 裁決）—— CodeQL
+      # `actions/cache-poisoning/poisonable-step`，PR #5059 的 alert #550（本步驟）
+      # 與 #551（下面的「Render step summary」），各 1 筆 high。處置比照
+      # `bench-workload-effect.yaml` 的 #392–#395：dismissal 只活在 UI 的下拉選單裡，
+      # 下一個讀這個檔的人看不到，所以理由寫在這裡。
+      #
+      # 規則點的是一個**形狀**：在 default branch 的特權情境（`workflow_dispatch`）裡，
+      # 執行由 `needs.gate.outputs.head_sha` 決定、不在 default branch 上的程式碼。
+      # 它不看有沒有寫 cache 的步驟——實測如下：把 cache 改成只讀（`cache: false`
+      # 加 `actions/cache/restore`）之後，兩筆仍在；再加上 job 層的
+      # `cache-mode: read` 之後，兩筆還是在（2abf5b9）。
+      #
+      # WHAT IS REAL. 跟 `bench-workload-effect.yaml` 不一樣，這裡跑的是**任意 PR 的
+      # 程式碼**，包括 fork 的 PR，不是 main 已經包含的修訂。PR 的 test binary 在
+      # runner 上執行時，可以竄改本 job 的量測輸出與 verdict，也讀得到 runner 的
+      # Actions runtime token（cache／artifact 服務）。
+      #
+      # WHAT IS MITIGATED.
+      #   - `cache-mode: read`：GitHub 發給這個 job 的 cache token 本身就不能 save
+      #     （scoped token，平台強制，跟步驟寫法無關）。setup-go 設 `cache: false`，
+      #     cache 步驟只用 `actions/cache/restore`。⇒ 規則描述的「毒化 default
+      #     branch cache」這條路，由 token 層擋下。
+      #   - `permissions: contents: read`，checkout 設 `persist-credentials: false`，
+      #     整個 job 沒有 GH_TOKEN，沒有 `id-token`。留言、貼標籤在另外兩個 job
+      #     （`gate`、`report`），它們不跑 PR 的程式碼。
+      #   - 跑的是 `gate` 釘住的 SHA，而且 `gate` 已經把這個 SHA 留言在 PR 上（可稽核）。
+      #     觸發需要 dispatch 權限，也就是 repo write 權限：是 maintainer 決定要跑
+      #     這支 PR，不是任何留言都能觸發。
+      #   - 產物只是參考用的 PR 留言與 `perf-regression` 標籤，不擋 merge，也不是
+      #     任何 release 資產的來源。被竄改的 verdict，最壞就是一則錯的參考留言。
+      #
+      # WHY ACCEPTED. 原本由 `issue_comment` 觸發的 `/bench`，也是同一個形狀：特權
+      # 情境下執行 PR 的程式碼。差別只在 cache 的預設權限：`issue_comment` 是
+      # low-trust 觸發器，預設只能讀 cache，所以 CodeQL 不報。這裡用
+      # `cache-mode: read` 把權限壓到同一個等級，因此改成 dispatch 並沒有比原本多讓步。
+      #
+      # ⛔ RE-EXAMINE IF：本 job 取得 `contents: read` 以外的權限／`cache-mode` 被拿掉
+      # 或改成可寫／出現任何會 save 的 cache action／verdict 開始擋 merge 或被
+      # release 流程消費／觸發方式不再需要人手 dispatch。另外，CodeQL 若開始採信
+      # `cache-mode`，這兩筆 alert 應該會自行關閉，屆時這段可以刪掉。
       - name: Run interleaved bench + verdict (shared core)
         id: compare
         # ROUNDS=6 — do NOT lower: Mann-Whitney U min two-sided p = 2/C(2n,n);
