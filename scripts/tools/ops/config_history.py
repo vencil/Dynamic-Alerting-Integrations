@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.join(str(_THIS_DIR), ".."))
 from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, CallerError, encode_json  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 import _lib_parse_cache  # noqa: E402  (#3206: da-guard's listing)
 from _lib_io import (  # noqa: E402  (#1789, #3107, #3982, #4250)
     OutputWriteError, ensure_dir, exit_on_output_write_error, write_repo_artifacts)

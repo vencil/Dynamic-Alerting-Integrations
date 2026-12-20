@@ -218,9 +218,10 @@ def delivered_refs(root: Path) -> set[str]:
     #   * load a COPY from a tmp dir and `sys.path` gains FOUR tmp entries at the
     #     FRONT, permanently;
     #   * one load caches 136 modules, of which NINE are first-party under generic
-    #     names (`_lib_python`, `_lib_compat`, `_registry_lib`, …). `root` is
-    #     caller supplied (`--root`), so a tree shipping its own `_lib_python`
-    #     beside `init_project.py` becomes the process-wide `_lib_python`.
+    #     names (`_lib_io`, `_lib_compat`, `_registry_lib`, …; counted before
+    #     #5021 retired the shared-lib facade). `root` is caller supplied
+    #     (`--root`), so a tree shipping its own `_lib_io` beside
+    #     `init_project.py` becomes the process-wide `_lib_io`.
     #     ⛔ Restoring the PATH does not undo this — module caching is precisely
     #     the mechanism that outlives a path restore — which is why the rollback
     #     below also clears modules, rather than only popping our own key. Which
@@ -276,7 +277,7 @@ def delivered_refs(root: Path) -> set[str]:
         # fails. It also made every repeat call re-import the world.
         #
         # The threat this rollback exists for is stated one paragraph up: a tree
-        # under caller-supplied `root` shipping its own `_lib_python`. So the
+        # under caller-supplied `root` shipping its own `_lib_io`. So the
         # deletion is scoped to modules whose file lives under `root` — the same
         # derivation, aimed at the thing the comment actually describes.
         for _name in set(sys.modules) - saved_modules:

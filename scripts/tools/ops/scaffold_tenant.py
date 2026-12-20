@@ -34,10 +34,10 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
-from _lib_python import (  # noqa: E402
-    detect_cli_lang, ensure_dir_or_die, output_dir_type, write_operator_output_or_die,
-    DOCS_INSTALL_URL, DOCS_SITE_BASE,
-)
+from _lib_constants import DOCS_INSTALL_URL, DOCS_SITE_BASE  # noqa: E402
+from _lib_io import ensure_dir_or_die, write_operator_output_or_die  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
+from _lib_validation import output_dir_type  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_input  # noqa: E402  (#3445: --from-onboard is read by the lib)

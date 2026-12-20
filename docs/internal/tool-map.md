@@ -298,7 +298,6 @@ lang: zh
 - `scripts/tools/_lib_portal_pages.py`：The portal host pages and the scripts and stylesheets each one loads (#4984).
 - `scripts/tools/_lib_prometheus.py`：HTTP and Prometheus query helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_prompt.py`：The one read of an interactive answer from stdin, and the questions on it.
-- `scripts/tools/_lib_python.py`：Shared library for Dynamic Alerting Python tools.
 - `scripts/tools/_lib_redact.py`：Which config fields hold a credential, and how a report prints them.
 - `scripts/tools/_lib_registry.py`：Does an image ref resolve? Asked of its registry through the distribution v2 API (#3611).
 - `scripts/tools/_lib_shadow_report.py`：The shadow-monitoring documents: the migration mapping migrate-rule writes,

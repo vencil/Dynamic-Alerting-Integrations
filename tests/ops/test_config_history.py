@@ -83,7 +83,7 @@ class TestSha256:
 # ── 2. 語言偵測（r3 W2 起走 canonical detect_cli_lang）───────────────
 #
 # rogue `_detect_lang`（只檢查 zh 前綴 → DA_LANG=en 輸給 LC_ALL=zh）已在
-# r3 W2 移除；模組現 import `_lib_python.detect_cli_lang`。本區改釘
+# r3 W2 移除；模組現 import `_lib_i18n.detect_cli_lang`。本區改釘
 # 「config_history 模組取得的偵測結果」符合 canonical 契約。
 
 class TestDetectLang:

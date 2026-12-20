@@ -68,7 +68,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS = REPO_ROOT / "scripts" / "tools"
 
 import _lib_io as lio  # noqa: E402
-import _lib_python as lp  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _pysource import parse_py  # noqa: E402
 
@@ -101,10 +100,6 @@ class TestYamlFileErrorClass:
         assert "\n" not in text, "one line — callers interpolate it into a report line"
         assert exc.path == "conf.d/alpha.yaml"
         assert exc.cause is cause
-
-    def test_facade_re_exports_it(self):
-        assert lp.YamlFileError is lio.YamlFileError
-        assert lp.exit_on_yaml_file_error is lio.exit_on_yaml_file_error
 
 
 class TestLoadYamlFileContentEncoding:
@@ -172,7 +167,7 @@ class TestLoadYamlFileContentEncoding:
         assert isinstance(ei.value.__cause__, yaml.YAMLError)
 
     def test_missing_empty_none_keep_default_semantics(self, tmp_path):
-        """Pinned by test_lib_python / test_property_tools too; repeated here so
+        """Pinned by test_lib_shared / test_property_tools too; repeated here so
         this file is self-contained about what did NOT change."""
         assert lio.load_yaml_file(str(tmp_path / "nope.yaml")) is None
         assert lio.load_yaml_file(str(tmp_path / "nope.yaml"), default={}) == {}
@@ -578,11 +573,11 @@ _LIB_ROOTS = {"load_yaml_file",
               # #4073: the whole-day readers' (OPA bridge, evaluate-policy)
               # one load, which raises what load_served_facts raises.
               "load_whole_day"}
-_LIB_MODULES = {"_lib_io", "_lib_python", "scripts.tools._lib_io", "scripts.tools._lib_python",
+_LIB_MODULES = {"_lib_io", "scripts.tools._lib_io",
                 "_lib_tenant_values", "scripts.tools._lib_tenant_values"}
 # Handler spellings that catch YamlFileError (a yaml.YAMLError). Matched on
 # the LAST attribute segment, so `yaml.error.YAMLError`, `_lib_io.YamlFileError`
-# and `_lib_python.YamlFileError` count too (re-review: they were judged
+# and `scripts.tools._lib_io.YamlFileError` count too (re-review: they were judged
 # unguarded); a bare `except:` and `BaseException` catch everything.
 _GUARD_NAMES = {"YAMLError", "YamlFileError", "Exception", "BaseException", "_INPUT_ERRORS"}
 _ENTRY = "exit_on_yaml_file_error"
@@ -807,13 +802,13 @@ def _sites_of(src: str) -> list[tuple[int, str, bool]]:
 def test_scanner_sees_module_alias_attribute_calls():
     """`import _lib_io as lio; lio.load_yaml_file(p)` is a lib site."""
     assert _sites_of("import _lib_io as lio\ndef f(p):\n    return lio.load_yaml_file(p)\n")
-    assert _sites_of("import _lib_python\ndef f(p):\n    return _lib_python.load_yaml_file(p)\n")
+    assert _sites_of("import _lib_io\ndef f(p):\n    return _lib_io.load_yaml_file(p)\n")
 
 
 @pytest.mark.parametrize("handler", [
     "except:", "except BaseException:", "except Exception:",
     "except yaml.error.YAMLError:", "except _lib_io.YamlFileError:",
-    "except _lib_python.YamlFileError:", "except (OSError, yaml.YAMLError):",
+    "except scripts.tools._lib_io.YamlFileError:", "except (OSError, yaml.YAMLError):",
 ])
 def test_scanner_accepts_every_handler_spelling_that_catches_it(handler):
     """Each of these catches a YamlFileError at runtime; the first cut of the
@@ -827,7 +822,7 @@ def test_scanner_accepts_every_handler_spelling_that_catches_it(handler):
     "load_yaml_file")(p)`` (no static name at all). A site reached through
     one of those is invisible, i.e. silently passes — the scanner errs open
     on shapes it cannot see, which is the direction to remember."""
-    src = ("import yaml\nimport _lib_io\nimport _lib_python\n"
+    src = ("import yaml\nimport _lib_io\n"
            "from _lib_io import load_yaml_file\n"
            f"def f(p):\n    try:\n        return load_yaml_file(p)\n    {handler}\n        return None\n")
     sites = _sites_of(src)

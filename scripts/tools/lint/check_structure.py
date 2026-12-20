@@ -63,7 +63,6 @@ import _lib_compat  # noqa: E402,F401  (import-time side effect; see _lib_compat
 
 # Files allowed directly in scripts/tools/ (not in a subdirectory)
 ALLOWED_TOOLS_ROOT = {
-    "_lib_python.py",
     "_lib_constants.py",
     "_lib_io.py",
     "_lib_output.py",      # #4223: the output entries, no PyYAML / _lib_constants (_lib_io re-exports them)

@@ -53,23 +53,21 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 
-# ── Re-exports from _lib_python (kept for test backward-compat) ─────
-# ⛔ Imported here and NOT added to the `_lib_python` block below: that block
-# carries `# noqa: F401` because everything in it is a re-export kept for
-# test backward-compat, and `test_grar_facade_reexports` pins that set. These
+# ── Re-exports from _lib_constants (kept for test backward-compat) ─────
+# ⛔ Imported here and NOT added to the `_lib_constants` F401 line below: that
+# line carries `# noqa: F401` because it is a re-export kept for test
+# backward-compat, and `test_grar_facade_reexports` pins that set. These
 # two are USED, not re-exported.
 from _lib_io import (  # noqa: E402  (#1538 output-layer escaping, #1789)
     OutputWriteError, safe_label,
 )
 # #2766: the --findings-json temp-file write. Module form, because the bare
-# name is already a `_lib_python` re-export in the F401 block below.
+# name was a re-export of the shared-lib facade #5021 retired.
 import _lib_io  # noqa: E402
 from _lib_validation import key_segment  # noqa: E402  (#1560 ⑤-b: keys into findings)
 from _lib_validation import artifact_file_type  # noqa: E402  (#3107 ③a: -o refuses `-`)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
-from _lib_python import (  # noqa: E402, F401
-    PLATFORM_DEFAULTS,
-)
+from _lib_constants import PLATFORM_DEFAULTS  # noqa: E402, F401
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, die_caller_error,
     effective_crash_exit_code, json_file_text)

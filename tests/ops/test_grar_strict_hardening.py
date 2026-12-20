@@ -1304,14 +1304,14 @@ class TestPlatformPackLocationIsLayoutIndependent:
     def _stage(tmpdir, with_pack: bool):
         """把 module 與 pack 擺成映像的扁平佈局。
 
-        ⚠️ 只複製 `_grar_validate.py` 與 `_lib_python.py`。其餘遞移相依
-        （`_lib_compat` / `_lib_constants` …）仍由 `tests/conftest.py` 放進
+        ⚠️ 只複製 `_grar_validate.py` 與它直接 import 的 `_lib_constants.py`、
+        `_lib_validation.py`。其餘遞移相依（`_lib_compat` …）仍由 `tests/conftest.py` 放進
         `sys.path` 的 **repo 樹**解析——所以這不是完整的映像模擬，只是把
         **被測函式看到的 `__file__`** 放到扁平位置。完整的映像 import 由
         `tests/ops/test_image_flat_layout.py` 負責。
         """
         import shutil
-        for fname in ("_grar_validate.py", "_lib_python.py"):
+        for fname in ("_grar_validate.py", "_lib_constants.py", "_lib_validation.py"):
             src = (os.path.join(_OPS_DIR, fname) if fname.startswith("_grar")
                    else os.path.join(REPO_ROOT, "scripts", "tools", fname))
             shutil.copy2(src, os.path.join(tmpdir, fname))

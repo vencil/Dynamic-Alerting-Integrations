@@ -31,7 +31,9 @@ import urllib.parse
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-from _lib_python import probe_health, add_prometheus_arg, prometheus_url, url_list_type  # noqa: E402
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_validation import url_list_type  # noqa: E402
+from _lib_prometheus import probe_health  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: every answer is checked by the lib; a query not answered is a failed
 # check, never a missing one.

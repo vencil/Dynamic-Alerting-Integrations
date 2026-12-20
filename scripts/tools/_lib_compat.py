@@ -77,9 +77,9 @@ def harden_stdout_errors() -> None:
         the exact consoles our customer base uses. The only spot that
         is guaranteed to run before parse_args() is module import — so
         this helper is invoked at import time of the shared root libs
-        (_lib_compat itself, plus _lib_exitcodes / _lib_python /
-        _lib_godispatch chain-import it). Every ops tool imports at
-        least one of those four at module level (gate:
+        (_lib_compat itself, plus _lib_exitcodes / _lib_godispatch
+        chain-import it). Every ops tool imports at
+        least one of those three at module level (gate:
         tests/shared/test_console_encoding_resilience.py).
 
     What this does (and deliberately does NOT do):

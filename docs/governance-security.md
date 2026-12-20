@@ -169,7 +169,7 @@ da-tools validate-config --config-dir conf.d/ --json
 
 ### Python SSRF 保護
 
-`_lib_python.py` 中的 `_validate_url_scheme()` 對所有 HTTP 請求做 URL scheme 白名單驗證（僅允許 http/https），搭配 timeout 限制。
+`_lib_prometheus.py` 中的 `_validate_url_scheme()` 對所有 HTTP 請求做 URL scheme 白名單驗證（僅允許 http/https），搭配 timeout 限制。
 
 ### 機密管理 (Secret Management)
 

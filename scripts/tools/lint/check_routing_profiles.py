@@ -22,7 +22,8 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
-from _lib_python import YamlFileError, detect_cli_lang  # noqa: E402
+from _lib_io import YamlFileError  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 # #2123: a key written twice in one mapping is a YamlFileError like bad syntax.
 # #2114: tenant ids as the exporter keys them (raw text), on that same strict read.
 # ADR-036 step 4 (#2906): conf.d content is `da-guard parse-tree`'s, as the

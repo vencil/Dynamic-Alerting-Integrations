@@ -28,7 +28,7 @@ import yaml
 
 import lint_custom_rules  # noqa: E402
 import _lib_exitcodes  # noqa: E402
-from _lib_python import parse_duration_seconds  # noqa: E402
+from _lib_validation import parse_duration_seconds  # noqa: E402
 
 
 # ── Shared Fixture ────────────────────────────────────────────────

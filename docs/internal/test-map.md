@@ -257,7 +257,7 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `ops/test_generate_alertmanager_routes.py` | routing / receiver / inhibit / enforced | 最大功能測試 |
 | `ops/test_scaffold_db.py` | RULE_PACKS catalogue / scaffold generation / YAML validation | |
 | `ops/test_scaffold_tenant.py` | scaffold_tenant.py 核心功能與租戶建立 | 含 routing profile / topology |
-| `shared/test_lib_python.py` | _lib_python 共用函式庫 | |
+| `shared/test_lib_shared.py` | scripts/tools 根目錄共用庫（_lib_io / _lib_validation / _lib_i18n / _lib_prometheus） | |
 | `shared/test_entrypoint.py` | da-tools CLI entrypoint | |
 | `ops/test_onboard_platform.py` | 完整 onboard 管線 | parametrize receiver types |
 | `ops/test_integration.py` | 跨模組 routing + PipelineBuilder | |

@@ -886,8 +886,7 @@ def test_the_scan_sees_the_requests_it_is_about(repo_scan):
 def test_the_list_without_httpexception_turns_its_users_red():
     """The handlers are resolved through ``TRANSPORT_ERRORS`` itself: with
     ``HTTPException`` taken out of the real list, every helper that catches
-    the list is a finding — the ones that reach the lib through its facade
-    (``_lib_python``) among them."""
+    the list is a finding."""
     sources = _repo_sources()
     whole = "OSError, http.client.HTTPException, ValueError)"
     assert sources[LIB].count(whole) == 1

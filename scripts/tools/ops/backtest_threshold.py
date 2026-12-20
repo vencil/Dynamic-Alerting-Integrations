@@ -59,11 +59,12 @@ from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_prometheus import http_get_json  # noqa: E402  (#3133: the reachability probe; not a query)
-from _lib_python import prometheus_range, QueryError, add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_prometheus import prometheus_range, QueryError  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③b)
 from _lib_prometheus import sample_value  # noqa: E402  (#3213 the one sample reading)
-from _lib_python import YamlFileError  # noqa: E402
+from _lib_io import YamlFileError  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
 from _lib_io import OutputWriteError  # noqa: E402  (#3089 output preflight)
 from _lib_cluster_identity import (  # noqa: E402  (#1200: one replay per cluster)

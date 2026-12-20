@@ -535,14 +535,6 @@ def test_prometheus_rules_refuses_an_unknown_type():
         lp.prometheus_rules("http://p", rule_type="alerts")
 
 
-def test_the_facade_does_not_re_export_the_tuple_readers():
-    """#3133 batch 4: a tool takes a tuple reader from _lib_prometheus, by
-    name — the shrink-only gate above sees that import."""
-    import _lib_python
-    assert not [n for n in ("http_get_json", "query_prometheus_instant", "query_prometheus_range")
-                if hasattr(_lib_python, n)]
-
-
 def test_query_error_is_a_named_caller_error():
     exc = lp.QueryError("timeout")
     assert isinstance(exc, _lib_exitcodes.CallerError)
@@ -606,9 +598,9 @@ def test_uncaught_query_error_is_rc2_with_one_line(tmp_path, call, answer, reaso
 # is held to the same list: no tool beyond those three may start using it.
 _TUPLE_HELPERS = frozenset({"http_get_json", "query_prometheus_instant",
                             "query_prometheus_range", "instant_or_error"})
-# Matched on the module's last dotted part, so `scripts.tools._lib_python`,
-# `tools._lib_prometheus` and a relative `from ._lib_python import` all count.
-_LIB_MODULES = frozenset({"_lib_python", "_lib_prometheus"})
+# Matched on the module's last dotted part, so `scripts.tools._lib_prometheus`,
+# `tools._lib_prometheus` and a relative `from ._lib_prometheus import` all count.
+_LIB_MODULES = frozenset({"_lib_prometheus"})
 # Raw HTTP (urlopen, an opener, a socket…) is not matched by name here any
 # more: every spelling a review found got past a name list. Whether an ops
 # tool opens connections without the lib is observed at run time —
@@ -688,16 +680,16 @@ def test_tuple_helper_users_only_shrink():
 
 
 @pytest.mark.parametrize("src,want", [
-    ("from _lib_python import http_get_json\n", {"http_get_json"}),
+    ("from _lib_prometheus import http_get_json\n", {"http_get_json"}),
     ("from _lib_prometheus import query_prometheus_range as q\n", {"query_prometheus_range"}),
     ("import _lib_prometheus as lp\nlp.query_prometheus_instant('u', 'q')\n",
      {"query_prometheus_instant"}),
-    ("from _lib_python import prometheus_range, QueryError\n", set()),
+    ("from _lib_prometheus import prometheus_range, QueryError\n", set()),
     ("import _lib_prometheus as p\nf = getattr(p, 'query_prometheus_range')\n",
      {"query_prometheus_range"}),
     ("x = getattr(o, 'prometheus_range')\n", set()),
     ("from _lib_prometheus import *\n", {"*"}),
-    ("from scripts.tools._lib_python import *\n", {"*"}),
+    ("from scripts.tools._lib_prometheus import *\n", {"*"}),
     ("from ._lib_prometheus import query_prometheus_range\n", {"query_prometheus_range"}),
     ("from tools._lib_prometheus import http_get_json\n", {"http_get_json"}),
     ("import urllib.request\nurllib.request.urlopen('u')\n", set()),

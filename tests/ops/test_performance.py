@@ -56,10 +56,10 @@ class TestImportPerformance:
         elapsed_ms = (time.monotonic() - start) * 1000
         return elapsed_ms
 
-    def test_lib_python_import(self):
-        """_lib_python import < 500ms。"""
-        elapsed = self._measure_import("_lib_python")
-        assert elapsed < 500 * _SCALE, f"_lib_python import took {elapsed:.0f}ms (limit: {500 * _SCALE}ms)"
+    def test_lib_io_import(self):
+        """_lib_io import < 500ms（#5021 前量的是共用庫門面，它 import 的就是 _lib_io 等子模組）。"""
+        elapsed = self._measure_import("_lib_io")
+        assert elapsed < 500 * _SCALE, f"_lib_io import took {elapsed:.0f}ms (limit: {500 * _SCALE}ms)"
 
     def test_generate_routes_import(self):
         """generate_alertmanager_routes import < 1000ms。"""

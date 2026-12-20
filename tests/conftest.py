@@ -2,7 +2,7 @@
 
 This conftest.py is loaded automatically by pytest before any test module.
 It sets up sys.path so every test can ``import scaffold_tenant``, ``import
-_lib_python``, ``import bump_docs``, etc. without per-file boilerplate.
+_lib_io``, ``import bump_docs``, etc. without per-file boilerplate.
 
 Factory helpers are defined in ``tests/factories.py``.
 """

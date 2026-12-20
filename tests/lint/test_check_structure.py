@@ -26,7 +26,7 @@ class TestCheckToolsRoot:
 
     def test_allowed_files_pass(self, tmp_path):
         tracked = _fake_tracked(
-            "scripts/tools/_lib_python.py",
+            "scripts/tools/_lib_io.py",
             "scripts/tools/validate_all.py",
         )
         assert cs.check_tools_root(tmp_path, tracked) == []
@@ -41,7 +41,7 @@ class TestCheckToolsRoot:
 
     def test_stray_file_detected(self, tmp_path):
         tracked = _fake_tracked(
-            "scripts/tools/_lib_python.py",
+            "scripts/tools/_lib_io.py",
             "scripts/tools/stray_script.py",
         )
         violations = cs.check_tools_root(tmp_path, tracked)
@@ -198,7 +198,7 @@ class TestMain:
     def test_clean_repo_returns_zero(self, tmp_path):
         _write_config(tmp_path, "repos: []\n")
         with patch.object(cs, '_git_tracked', return_value=[
-            "scripts/tools/_lib_python.py",
+            "scripts/tools/_lib_io.py",
             "tests/test_ok.py",
         ]):
             with patch('check_structure.Path') as mock_path_cls:

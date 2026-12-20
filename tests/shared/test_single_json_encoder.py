@@ -351,7 +351,7 @@ def json_formatters(root: pathlib.Path = TOOLS) -> dict[str, set[str]]:
         for stem, tree in trees:
             text = _JsonText(tree, stem, found)
             # A formatter imported here is one of this module's names too
-            # (`_lib_python` re-exports `_lib_io`'s).
+            # (a module that re-exports another's formatter).
             for name in text.fmt - found.get(stem, set()):
                 found.setdefault(stem, set()).add(name)
                 grew = True

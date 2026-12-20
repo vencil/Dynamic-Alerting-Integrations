@@ -33,7 +33,7 @@ pytestmark = pytest.mark.slow
 
 from factories import make_receiver, make_tenant_yaml, write_yaml
 
-from _lib_python import parse_duration_seconds, format_duration, validate_and_clamp
+from _lib_validation import parse_duration_seconds, format_duration, validate_and_clamp
 from generate_alertmanager_routes import (
     generate_routes,
     generate_inhibit_rules,

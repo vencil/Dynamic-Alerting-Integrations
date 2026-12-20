@@ -13,7 +13,7 @@ _THIS_DIR = Path(__file__).resolve().parent
 for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
     if _p not in sys.path:
         sys.path.insert(0, _p)
-from _lib_python import ensure_dir_or_die, exit_on_output_write_error  # noqa: E402
+from _lib_io import ensure_dir_or_die, exit_on_output_write_error  # noqa: E402
 from _lib_io import OutputWriteError, check_writable_artifact, write_repo_artifact  # noqa: E402
 import _lib_write_check  # noqa: E402
 import _lib_confedit  # noqa: E402

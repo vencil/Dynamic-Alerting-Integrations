@@ -169,7 +169,7 @@ All `_lib_*.py` submodules must include complete type hints (PEP 484). ⚠️ Th
 
 ### Python SSRF Protection
 
-`_validate_url_scheme()` in `_lib_python.py` validates URL scheme whitelist (http/https only) for all HTTP requests, paired with timeout limits.
+`_validate_url_scheme()` in `_lib_prometheus.py` validates URL scheme whitelist (http/https only) for all HTTP requests, paired with timeout limits.
 
 ### Secret Management
 
