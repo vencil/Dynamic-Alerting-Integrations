@@ -29,6 +29,23 @@ tests:
   #   db-i  counter drops 12 -> 0, then 1 restart -> silent (counts 1, not 12) ──
   - interval: 1m
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-c"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-d"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-e"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-f"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-g"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-h"}'
+        values: '1x95'
+      - series: 'tenant_metadata_info{tenant="db-i"}'
+        values: '1x95'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-a", pod="app-0", uid="u-a", container="app"}'
         values: '7x9 8x2 9x2 10x2 11x2 12x40'
       - series: 'tenant_metadata_info{tenant="db-a", runbook_url="http://rb/a", owner="team-a", tier="gold"}'
@@ -154,6 +171,9 @@ tests:
   #    10m keep_firing_for). ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-k"}'
+        values: '1x410'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-k", pod="p", uid="u-k", container="app", reason="CrashLoopBackOff"}'
         values: 'stale stale 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 stale 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 stale 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-k", pod="p", uid="u-k", container="app"}'
@@ -294,6 +314,9 @@ tests:
   # ── db-l: 12-minute runs: the back-off resets, each wait is ~10s (at most one sample) — the waiting arm never holds 30s; the restart arm fires. Fires by 45m. ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-l"}'
+        values: '1x190'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-l", pod="p", uid="u-db-l", container="app", reason="CrashLoopBackOff"}'
         values: 'stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-l", pod="p", uid="u-db-l", container="app"}'
@@ -323,6 +346,9 @@ tests:
   # ── db-m: each restart waits two 15s samples: under the 30s for:; the restart arm fires. Fires by 45m. ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-m"}'
+        values: '1x190'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-m", pod="p", uid="u-db-m", container="app", reason="CrashLoopBackOff"}'
         values: 'stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-m", pod="p", uid="u-db-m", container="app"}'
@@ -352,6 +378,9 @@ tests:
   # ── db-o: three-sample waits. Fires by 45m. ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-o"}'
+        values: '1x190'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-o", pod="p", uid="u-db-o", container="app", reason="CrashLoopBackOff"}'
         values: 'stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-o", pod="p", uid="u-db-o", container="app"}'
@@ -381,6 +410,9 @@ tests:
   # ── db-p: four-sample waits. Fires by 45m. ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-p"}'
+        values: '1x190'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-p", pod="p", uid="u-db-p", container="app", reason="CrashLoopBackOff"}'
         values: 'stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale 1 1 1 1'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-p", pod="p", uid="u-db-p", container="app"}'
@@ -413,6 +445,9 @@ tests:
   #    90s and re-fires at 150s (the parity gate runs this file on vmalert-tool).
   - interval: 30s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-q"}'
+        values: '1x50'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-q", pod="p", uid="u-db-q", container="app", reason="CrashLoopBackOff"}'
         values: 'stale 1 1 stale 1 stale 1 1 stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-q", pod="p", uid="u-db-q", container="app"}'
@@ -516,6 +551,9 @@ tests:
   #    resolved at 81m45s and re-fired at 88m30s (vmalert-tool).
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-r"}'
+        values: '1x610'
       - series: 'kube_pod_container_status_waiting_reason{namespace="db-r", pod="p", uid="u-db-r", container="app", reason="CrashLoopBackOff"}'
         values: 'stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale stale'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-r", pod="p", uid="u-db-r", container="app"}'
@@ -647,6 +685,11 @@ tests:
   #    catching it, decide that on purpose and move this pin.
   - interval: 1m
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-s"}'
+        values: '1x250'
+      - series: 'tenant_metadata_info{tenant="db-t"}'
+        values: '1x250'
       - series: 'kube_pod_container_status_restarts_total{namespace="db-s", pod="p", uid="u-db-s", container="app"}'
         values: '0x4 1x25 2x25 3x25 4x25 5x25 6x25 7x79'
       - series: 'user_state_filter{tenant="db-s", filter="container_crashloop"}'

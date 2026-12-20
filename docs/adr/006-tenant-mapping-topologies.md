@@ -9,7 +9,7 @@ tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-03-16
-updated_at: 2026-12-03
+updated_at: 2026-12-20
 ---
 # ADR-006: 租戶映射拓撲 (1:1, N:1)
 
@@ -36,6 +36,8 @@ updated_at: 2026-12-03
 2026-11-28 修訂：以 recording rule 產生映射序列的 1:N 做法與它的工具一併移除。共用實例改為規劃在規則評估時依「分區歸屬」接上租戶（[#4391](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4391)），在那之前於抓取時自己寫 `metric_relabel_configs`（見「共用實例」）。
 
 2026-12-03 修訂：共用實例的 tablespace 由實例擁有者在 `_partition_owners` 交給其他租戶，Oracle 與 DB2 的 tablespace 規則在評估時依它移轉租戶（[ADR-040](./040-partition-owner-join.md)）；其餘共用實例的指標仍在抓取時自己寫 `metric_relabel_configs`。
+
+2026-12-20 修訂：Kubernetes 規則包判定的租戶 namespace 改由 conf.d 宣告的租戶集合決定，不再以 namespace 名稱的 `db-` 前綴認定；抓取設定的 `db-` 篩選只剩減少抓取量的作用。多叢集分層評估時，邊緣要從中央聯邦拉租戶清單（見「基礎設施指標的租戶歸屬」）。
 
 ## 決策
 
@@ -182,9 +184,15 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 - 自助告警的編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上。哪些指標屬於這類，由 `rule-packs/threshold-registry.yaml` 裡沒有 `presence` 的 pack（kubernetes）的 `metric_prefixes` 決定：`container_`、`kube_`、`kubelet_`。
 - 租戶自己寫的規則以 `namespace="<租戶>", tenant=""` 選這類序列；寫成 `tenant="<租戶>"` 會被自訂規則 lint 擋下，因為那樣選不到任何序列。
 
+**哪些 namespace 算租戶，由 conf.d 宣告的租戶決定，不由 namespace 的名稱決定。** threshold-exporter 為每個宣告的租戶輸出一條 `tenant_metadata_info{tenant="<租戶>"}`；Kubernetes 規則包先把它整理成租戶集合 `tenant:namespace_declared:info`（`namespace` 等於租戶 id，不帶 `da_cluster`），每條把 `namespace` 寫成 `tenant` 的規則都以 `and on(namespace)` 與這個集合相交。平台附的抓取設定仍只保留 `db-` 開頭的 namespace，但那只是為了少抓一些序列，不決定租戶身分：宣告了、namespace 卻不是 `db-` 開頭的租戶，在平台附的設定下抓不到它的資料，看門告警 `CustomRecipeDiskInert` 會指出來；沒宣告的 namespace，即使是 `db-` 開頭，Kubernetes 規則包也不判定。這也代表：租戶 id 與 namespace 不同名的租戶，收不到基礎設施告警；N:1 宣告的 namespace（例如 `ns-prod`）規則包不讀。
+
+集合的來源只在 threshold-exporter 所在的那台 Prometheus。多叢集分層評估時（[Federation 整合指南](../integration/federation-integration.md) §8），threshold-exporter 在中央，而 Kubernetes 規則包的 recording rule 在邊緣算，所以邊緣要多一個 federation job 從中央拉 `tenant_metadata_info`（§8.4）；中央從邊緣拉資料時則要排除它，否則同一個租戶會有兩條。`da-tools rule-pack-split` 的報告在 `validation.edge_central_inputs` 列出邊緣規則讀的中央序列。邊緣沒拉到時，Kubernetes 規則包在那個叢集沒有任何租戶，告警全部靜默；中央的 `KubernetesTenantScopeMissing` 會指出「這個叢集有租戶 exporter 在回報，卻沒有送回租戶集合」。
+
 多叢集集中評估時，邊緣只送帶 `tenant` 的序列，外加租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列，自訂告警在中央從 `namespace` 推出租戶（[Federation 整合指南](../integration/federation-integration.md) §4）。kube-state-metrics 的原始序列不送，讀 `kube_*` 的自訂告警在這種部署不會觸發。
 
 例：kubelet 送出 `kubelet_volume_stats_available_bytes{namespace="db-a", persistentvolumeclaim="data"}` 與同名的 `_capacity_bytes` 時，看門告警讀的 recording rule 得到 `tenant:kubelet_volume_stats:count{tenant="db-a"}`；只帶 `tenant`、沒有 `namespace` 的序列不算任何租戶的（`tests/rulepacks/rule-pack-kubernetes-custom-disk-inert_test.yaml` 的 B 與 B2 兩個案例）。
+
+例：conf.d 宣告了 `db-a` 與 `shop-a`，叢集裡另有沒宣告的 `db-x`。`tenant:namespace_declared:info` 只有 `{namespace="db-a"}` 與 `{namespace="shop-a"}`；`db-x` 的 Pod 不進任何租戶的計數。`shop-a` 設了磁碟告警、Pod 在跑，但平台附的抓取設定濾掉了它的 kubelet 指標，於是 `CustomRecipeDiskInert{tenant="shop-a"}` 響起；同樣情形的未宣告 namespace 不響（同一個測試檔的 K 與 L 兩個案例，以及 `tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml`）。
 
 ## 背景
 
@@ -245,6 +253,9 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 
 - **N:1 客戶在遷移當天就會收到訊號。** [ADR-024](024-version-aware-threshold-via-dimensional-label.md) 的看門告警 `CustomRecipeDiskInert`：租戶設了磁碟告警、它的 Pod 也在跑，但歸屬後的磁碟指標一直沒出現，它就會響。N:1 客戶因此收到「這條告警沒生效」的明確訊號，而不是無聲漏報。
 - **N:1 不支援。** 等真有 N:1 客戶（例如讀寫分離的資料庫）需要基礎設施告警，再把映射補上。
+- **租戶 id 必須等於 namespace。** 租戶集合以租戶 id 當 namespace 比對，不同名的租戶收不到基礎設施告警，也沒有訊號指出這件事。
+- **分層評估多一份部署契約。** 邊緣要從中央拉 `tenant_metadata_info`；漏設時中央的 `KubernetesTenantScopeMissing` 會響，但在它 `for: 10m` 之前，那個叢集的 Kubernetes 告警是靜默的。threshold-exporter 停止回報超過 5 分鐘時集合也會清空，這段期間由 `ThresholdExporterAbsent` 告警。
+- **查詢成本。** 以前 namespace 篩選寫在選擇器裡，Prometheus 選序列時就濾掉；現在先選出全部 namespace 的序列再相交，大叢集上規則評估讀的序列變多，抓取端的 `db-` 篩選仍在時差異有限。
 
 ## 考慮過的替代方案
 
@@ -262,6 +273,13 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 
 - **抓取時把 `namespace` 寫成 `tenant`**：規則可以直接讀 `tenant`。但這要每一種安裝方式都照做才成立，平台只控制得了自己附的 Prometheus 設定。Prometheus Operator 的安裝裡，kubelet 的 ServiceMonitor 來自上游 chart（kube-prometheus-stack）；Helm 覆寫 list 時整份取代，客戶加一條 relabel 就得連同上游預設的那幾條 drop 一起抄，而那些預設會隨 chart 版本改變，平台的文件守不住。漏做的安裝上，讀這些指標的規則選不到序列、不會告警。kube-state-metrics 的指標本來就只以 `namespace` 讀，兩種做法並存也讓「這類指標帶不帶 `tenant`」沒有單一答案。
 - **在規則裡從 `namespace` 推導**（採用）：與安裝方式無關，也與 kube-state-metrics 的讀法一致。代價是每條讀這類指標的規則都要推導一次，由規則包的 recording rule 與自助告警的編譯器負責，租戶自己寫的規則則由 lint 檢查寫法。
+
+### 哪些 namespace 算租戶
+
+- **以 namespace 名稱的正規表示式認定（例如 `db-.+`）**：寫法簡單，選擇器裡就能濾掉。但租戶的清單就有了兩份：conf.d 一份、正規表示式一份，兩份不一致時規則包判定的租戶與平台認得的租戶不同；而把租戶命名慣例寫進規則，違反規則不得寫死租戶的原則。
+- **在中央相交**：邊緣不必拉租戶清單。但邊緣得把所有 namespace 的序列都送到中央，federation 的流量與中央的序列數隨叢集裡的 namespace 數成長，而不是隨租戶數。
+- **讓每個邊緣設定自己的正規表示式**：不必聯邦。但每個叢集各一份租戶清單，與第一項同樣的問題，只是份數更多。
+- **與 conf.d 宣告的租戶集合相交**（採用）：租戶清單只有一份，與其他規則包一致。代價是分層評估時邊緣要從中央聯邦一條序列，以及上面列的查詢成本。
 
 ### 多叢集的叢集身分
 

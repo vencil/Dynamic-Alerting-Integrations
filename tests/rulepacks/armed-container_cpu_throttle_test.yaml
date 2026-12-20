@@ -11,6 +11,9 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-armed"}'
+        values: '1x190'
       # 20 % of CFS periods throttled for 20m (30 of 150 per 15s), then 30 % (45 of 150).
       - series: 'container_cpu_cfs_throttled_periods_total{namespace="db-armed", pod="app-1", container="app"}'
         values: '0+30x80 2445+45x120'

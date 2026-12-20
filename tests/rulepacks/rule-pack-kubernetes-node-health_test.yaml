@@ -23,6 +23,9 @@ tests:
   #    node-2 Ready hosts db-c; db-d has only a Failed pod on node-1 (ghost). ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x30'
       # node readiness: status="true" gauge — 0 = NotReady, 1 = Ready.
       - series: 'kube_node_status_condition{node="node-1", condition="Ready", status="true"}'
         values: '0x48'

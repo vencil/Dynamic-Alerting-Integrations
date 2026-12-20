@@ -1,0 +1,118 @@
+# promtool unit test — the kubernetes pack's tenant scope (#4990).
+# Run: promtool test rules tests/rulepacks/rule-pack-kubernetes-tenant-scope_test.yaml
+#
+# The pack reads only the namespaces of the tenants declared in conf.d:
+# tenant:namespace_declared:info is threshold-exporter's tenant_metadata_info
+# folded to one row per tenant, with `namespace` = the tenant id (ADR-006).
+#   A) SHAPE       → one row per tenant whatever the replicas, their metadata or a
+#                    federation hop add; the name of a namespace plays no part.
+#   B) GAP         → a missed scrape inside 5m does not drop the tenant from the set.
+#   C) UNDECLARED  → a namespace no tenant declares is not read (the pod-state count
+#                    has the declared tenant only).
+#   D) FULL PACK   → KubernetesTenantScopeMissing stays silent where central
+#                    evaluates the whole pack: it computes the set itself.
+#   E) VERSION JOIN → two KSM sources reporting one pod of an undeclared
+#                    namespace do not break the group_left version join for
+#                    the declared tenants (its right side is scoped too).
+# What the guard does on a split central is pinned in
+# test_kubernetes_tenant_scope.py, which runs promtool on the split's central half.
+rule_files:
+  - ../../rule-packs/rule-pack-kubernetes.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # ── A) two replicas disagreeing on metadata during a reload, plus a copy a
+  # federation hop brought with its own job/instance: one row per tenant ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{job="threshold-exporter", instance="10.0.0.1:8080", tenant="db-a", runbook_url="http://rb/old", owner="team-a", tier="gold"}'
+        values: '1x10'
+      - series: 'tenant_metadata_info{job="threshold-exporter", instance="10.0.0.2:8080", tenant="db-a", runbook_url="http://rb/new", owner="team-a", tier="gold"}'
+        values: '1x10'
+      - series: 'tenant_metadata_info{job="federate-central", instance="central:9090", tenant="shop-x", runbook_url="", owner="", tier=""}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: tenant:namespace_declared:info
+        eval_time: 5m
+        exp_samples:
+          - labels: 'tenant:namespace_declared:info{tenant="db-a", namespace="db-a"}'
+            value: 1
+          - labels: 'tenant:namespace_declared:info{tenant="shop-x", namespace="shop-x"}'
+            value: 1
+
+  # ── B) a 3-minute gap in the only replica's series: the set holds ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x5 _x3 1x5'
+    promql_expr_test:
+      - expr: tenant:namespace_declared:info
+        eval_time: 8m
+        exp_samples:
+          - labels: 'tenant:namespace_declared:info{tenant="db-a", namespace="db-a"}'
+            value: 1
+      # gone for longer than the window: the set empties
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x2'
+    promql_expr_test:
+      - expr: tenant:namespace_declared:info
+        eval_time: 9m
+        exp_samples: []
+
+  # ── C) db-a declared, db-b and kube-system not: only db-a is read ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x10'
+      - series: 'kube_pod_info{namespace="db-a", pod="a-0", node="n1", uid="u1"}'
+        values: '1x10'
+      - series: 'kube_pod_info{namespace="db-b", pod="b-0", node="n1", uid="u2"}'
+        values: '1x10'
+      - series: 'kube_pod_info{namespace="kube-system", pod="coredns-0", node="n1", uid="u3"}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: tenant:pod_state_metrics:count
+        eval_time: 5m
+        exp_samples:
+          - labels: 'tenant:pod_state_metrics:count{tenant="db-a"}'
+            value: 1
+
+  # ── D) central evaluates the whole pack: an edge's exporters arrive with
+  # `da_cluster` and no edge set does, yet central's own set answers ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x20'
+      - series: 'up{job="tenant-exporters", tenant="db-a", instance="10.1.0.1:9104", da_cluster="west"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: KubernetesTenantScopeMissing
+        exp_alerts: []
+
+  # ── E) kube-system's coredns pod reported by two KSM sources: duplicate rows
+  # on the join's right side, outside the declared set — shop-x still gets its
+  # CPU% (an unscoped right side fails the whole rule on the duplicate) ──
+  - interval: 1m
+    input_series:
+      - series: 'tenant_metadata_info{tenant="shop-x"}'
+        values: '1x10'
+      - series: 'container_cpu_usage_seconds_total{namespace="shop-x", pod="web-0", container="web"}'
+        values: '0+60x10'
+      - series: 'kube_pod_container_resource_limits{namespace="shop-x", pod="web-0", container="web", resource="cpu"}'
+        values: '2x10'
+      - series: 'kube_pod_labels{namespace="shop-x", pod="web-0", label_app_kubernetes_io_version="1.2"}'
+        values: '1x10'
+      - series: 'kube_pod_labels{namespace="kube-system", pod="coredns-0", instance="ksm-a:8080"}'
+        values: '1x10'
+      - series: 'kube_pod_labels{namespace="kube-system", pod="coredns-0", instance="ksm-b:8080"}'
+        values: '1x10'
+    promql_expr_test:
+      - expr: tenant:container_cpu_percent:by_container
+        eval_time: 6m
+        exp_samples:
+          - labels: 'tenant:container_cpu_percent:by_container{namespace="shop-x", pod="web-0", container="web", tenant="shop-x", version="1.2"}'
+            value: 50

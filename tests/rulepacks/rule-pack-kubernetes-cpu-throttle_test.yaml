@@ -90,6 +90,9 @@ tests:
   # ── B) same breach, NO metadata → BARE fire (onboarding-vacuum branch) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x94'
       - series: 'container_cpu_cfs_throttled_periods_total{namespace="db-b", pod="mysql-0", container="mysqld"}'
         values: '0+45x100'
       - series: 'container_cpu_cfs_periods_total{namespace="db-b", pod="mysql-0", container="mysqld"}'
@@ -176,6 +179,9 @@ tests:
   #      `unless` clause — the #973 db-e lesson) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-e"}'
+        values: '1x94'
       - series: 'container_cpu_cfs_throttled_periods_total{namespace="db-e", pod="mysql-0", container="mysqld"}'
         values: '0+45x100'
       - series: 'container_cpu_cfs_periods_total{namespace="db-e", pod="mysql-0", container="mysqld"}'
@@ -299,6 +305,9 @@ tests:
   #      the only way to assert this (exp_samples cannot express NaN). ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-i"}'
+        values: '1x94'
       - series: 'container_cpu_cfs_throttled_periods_total{namespace="db-i", pod="dead-0", container="mysqld"}'
         values: '500x100'
       - series: 'container_cpu_cfs_periods_total{namespace="db-i", pod="dead-0", container="mysqld"}'

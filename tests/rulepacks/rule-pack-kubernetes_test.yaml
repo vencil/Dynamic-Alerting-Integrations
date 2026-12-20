@@ -16,6 +16,9 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x54'
       # db-a: 90% CPU (rate 0.9 / limit 1), metadata present, no maintenance.
       - series: 'container_cpu_usage_seconds_total{namespace="db-a", pod="app-1", container="app"}'
         values: '0+13.5x48'
@@ -139,6 +142,11 @@ tests:
   # ---------------------------------------------------------------------
   - interval: 1m
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x60'
+      - series: 'tenant_metadata_info{tenant="db-e"}'
+        values: '1x60'
       # db-a: 5 OOM kills (t=10,12,14,16,18), metadata present, no maintenance.
       - series: 'container_oom_events_total{namespace="db-a", pod="app-1", container="app"}'
         values: '0x9 1x1 2x1 3x1 4x1 5x42'

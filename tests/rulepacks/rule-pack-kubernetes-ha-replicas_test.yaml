@@ -27,12 +27,29 @@ rule_files:
 
 evaluation_interval: 15s
 
+# The degraded record reads the tenant set another group records
+# (tenant:namespace_declared:info). promtool orders the groups of one
+# evaluation at random unless told, so at t=0 the set may not exist yet and
+# the `for:15m` boundary cases below would fire one evaluation late. A running
+# Prometheus has the set from its first evaluation on: evaluate the set's group
+# before this one, as it then is. (Groups not listed keep promtool's order.)
+group_eval_order:
+  - kubernetes-tenant-scope-normalization
+  - kubernetes-ha-replicas
+
 tests:
   # ── degraded HA SS (enriched) + degraded HA Deploy (bare) fire; healthy &
   #    single-instance stay silent. (81 samples × 15s = 20m, past for:15m) ──
   - interval: 15s
     name: ha-degraded-fires-healthy-and-singleinstance-silent
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x74'
+      - series: 'tenant_metadata_info{tenant="db-c"}'
+        values: '1x74'
+      - series: 'tenant_metadata_info{tenant="db-e"}'
+        values: '1x74'
       # db-a — StatefulSet, desired 2, created 2, only 1 ready → degraded; metadata.
       - series: 'kube_statefulset_replicas{namespace="db-a", statefulset="mariadb"}'
         values: '2x80'
@@ -131,6 +148,9 @@ tests:
   - interval: 15s
     name: cross-tenant-maintenance-isolation
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-d"}'
+        values: '1x74'
       - series: 'kube_statefulset_replicas{namespace="db-a", statefulset="mariadb"}'
         values: '2x80'
       - series: 'kube_statefulset_status_replicas{namespace="db-a", statefulset="mariadb"}'
@@ -206,11 +226,14 @@ tests:
         alertname: TenantHAReplicasDegraded
         exp_alerts: []
 
-  # ── non-db namespace must NOT fire — guards the `namespace=~"db-.+"` filter
-  #    (the only test standing between that filter and a silent removal). ──
+  # ── an undeclared namespace must NOT fire — guards the tenant-set join
+  #    (`and on(namespace) tenant:namespace_declared:info`). Another tenant is
+  #    declared, so the set is not empty: the silence is the scope. ──
   - interval: 15s
     name: non-db-namespace-excluded
     input_series:
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x80'
       - series: 'kube_statefulset_replicas{namespace="prod", statefulset="api"}'
         values: '3x80'
       - series: 'kube_statefulset_status_replicas{namespace="prod", statefulset="api"}'
@@ -381,6 +404,9 @@ tests:
   - interval: 15s
     name: deployment-maintenance-suppressed
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x74'
       - series: 'kube_deployment_spec_replicas{namespace="db-b", deployment="mongo"}'
         values: '3x80'
       - series: 'kube_deployment_status_replicas_available{namespace="db-b", deployment="mongo"}'

@@ -34,8 +34,9 @@ pack_level:
     reason: >-
       README §「Candidate rules 不是生產規則的 proxy」——recording-rule 管線
       （max/sum by(tenant) 聚合、user_threshold 解析、user_state_filter
-      maintenance gate、tenant_metadata_info enrichment）刻意不重現：聚合會剝除
-      注入歸因 label。管線層由 rule-pack-*_test.yaml promtool fixture 與
+      maintenance gate、tenant_metadata_info enrichment、kubernetes pack 以 conf.d
+      宣告租戶集合限定 namespace 的 join〔tenant:namespace_declared:info〕）刻意不重現：
+      聚合會剝除注入歸因 label，租戶集合需要 harness 不注入的 tenant_metadata_info。管線層由 rule-pack-*_test.yaml promtool fixture 與
       vmalert parity gate A 補償（對真規則測）。
 
 # ---------------------------------------------------------------------
@@ -123,6 +124,11 @@ absent_from_candidate:
       tracking: "#1177"
     - alert: TenantHAReplicasDegraded
       reason: KSM replica gauge 的 vanish 偵測（#875/#888），波形庫無 replica-degradation signature。
+    - alert: KubernetesTenantScopeMissing
+      reason: >-
+        邊緣評估的部署契約守衛（#4990）：某叢集的租戶 exporter 有送到中央、卻沒送租戶集合
+        時發出，讀的是 federation 拓樸而不是故障波形；harness 不建模多叢集。出貨規則由
+        test_kubernetes_tenant_scope.py 對拆分後的中央規則測。
 
 # ---------------------------------------------------------------------
 # 單條 alert 的欄位級分歧（field: for / keep_firing_for / severity / predicate_structure）

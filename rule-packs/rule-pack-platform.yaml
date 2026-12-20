@@ -1500,8 +1500,8 @@ groups:
       #
       # kube_pod_container_status_restarts_total comes from kube-state-metrics
       # (scraped via the annotated Service in the monitoring namespace), NOT from
-      # cAdvisor — the cAdvisor job's metric_relabel keep-list is scoped to
-      # `namespace=~"db-.+"` and drops the monitoring namespace entirely, so a
+      # cAdvisor — the cAdvisor job's metric_relabel keep-list is a tenant-
+      # namespace pre-filter and drops the monitoring namespace entirely, so a
       # container_* expression here would never produce a sample.
       #
       # ⚠️ `>= 4`, NOT the sibling ThresholdExporterHighRestarts's `> 3`, and the
@@ -1555,9 +1555,10 @@ groups:
       # federation-proxy upstream with it. None of the obvious signals notice —
       # the self-scrape is static localhost:9090 so `up{job="prometheus"}` stays
       # 1, prometheus_config_last_reload_successful stays 1, and the repo's
-      # ContainerImagePullFailure is built on a recording rule scoped to
-      # `namespace=~"db-.+"` (rule-pack-kubernetes.yaml), which excludes
-      # monitoring entirely. Hence severity CRITICAL, not warning.
+      # ContainerImagePullFailure is built on a recording rule scoped to the
+      # namespaces of the tenants declared in conf.d (rule-pack-kubernetes.yaml,
+      # tenant:namespace_declared:info), which excludes monitoring entirely.
+      # Hence severity CRITICAL, not warning.
       #
       # Shape mirrors LogProjectionGeneratorStuck below (same KSM waiting-reason
       # idiom, same reason list), with the non-init metric.

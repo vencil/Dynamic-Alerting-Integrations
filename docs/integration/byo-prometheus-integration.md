@@ -95,10 +95,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
-      # 只保留 tenant namespace（依你的命名規則調整 regex）
+      # 先篩掉不可能是租戶的 namespace，少抓一些；誰是租戶由 conf.d 的宣告決定，
+      # regex 只要涵蓋每個宣告租戶的 namespace（依你的命名規則調整）
       - source_labels: [__meta_kubernetes_namespace]
         action: keep
-        regex: "db-.+"                    # ← 調整為你的 tenant namespace 命名模式
+        regex: "db-.+"                    # ← 調整為涵蓋你所有租戶 namespace 的模式
       # 平台元件交給步驟 2 的 platform-components：裝在 tenant namespace 的平台 chart
       # 若也被這裡抓到，job 會變成 tenant-exporters，平台告警就找不到它
       - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
@@ -261,7 +262,7 @@ curl -s 'http://<your-prometheus>:9090/api/v1/query?query=user_threshold{compone
 | ConfigMap 名稱 | 內容 | 規則數 |
 |----------------|------|--------|
 | `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 11R + 18A |
-| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 39R + 17A |
+| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 40R + 18A |
 | `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 16R + 14A |
 | `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 10R + 11A |
 | `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 14R + 12A |
@@ -448,10 +449,11 @@ scrape_configs:
         target_label: __metrics_path__
         replacement: /api/v1/nodes/${1}/proxy/metrics
     metric_relabel_configs:
-      # 只留 tenant namespace 的 volume-stats（與步驟 1 同慣例）
+      # 先篩掉非租戶 namespace 的 volume-stats（與步驟 1 同慣例；只是預先篩選，
+      # 規則包只判定 conf.d 宣告的租戶，被這裡濾掉的宣告租戶由 CustomRecipeDiskInert 指出）
       - source_labels: [namespace]
         action: keep
-        regex: "db-.+"                     # ← 改成你叢集的 tenant namespace 命名模式！
+        regex: "db-.+"                     # ← 改成涵蓋你叢集所有租戶 namespace 的模式！
       - source_labels: [__name__]
         action: keep
         regex: "kubelet_volume_stats_.*"

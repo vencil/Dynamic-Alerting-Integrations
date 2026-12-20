@@ -64,6 +64,9 @@ tests:
   # ── B) LIMITLESS below threshold: rate 1.0 core / node 4 = 25% < 80 → SILENT ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-y"}'
+        values: '1x54'
       - series: 'container_cpu_usage_seconds_total{namespace="db-y", pod="mysql-0", container="mysqld"}'
         values: '0+15x48'
       - series: 'kube_pod_info{namespace="db-y", pod="mysql-0", node="node-1"}'

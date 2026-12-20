@@ -48,9 +48,12 @@ excused from it. `up` and `scrape_*` are every target's: they are flat
 only under a `job` this file lists as a platform job, and a `job` it does
 not know is a failure of the shipped-tree test, not a guess.
 
-Two shapes say what their series carry themselves, whatever the source:
+Three shapes say what their series carry themselves, whatever the source:
 a selector with the matcher `da_cluster=""` selects exactly the series
-WITHOUT the label and is flat; `label_replace(v, "da_cluster", "<text>", …)`
+WITHOUT the label and is flat; one with `da_cluster!=""` selects exactly the
+series WITH it and is cluster (KubernetesTenantScopeMissing reads the copies
+of the tenant set that edges send this way, while the set the same name
+records is flat); `label_replace(v, "da_cluster", "<text>", …)`
 with a non-empty replacement writes the label and is cluster. They are how
 "expected in this cluster" is written (ADR-006 §Contract item 6): the declared
 cluster is copied from `tenant_expected_exporter{expected_cluster}` into
@@ -236,6 +239,9 @@ def selector_scope(node: dict, records: "dict[str, str]") -> str:
     if any(m["name"] == CLUSTER_LABEL and m["type"] == "=" and m["value"] == ""
            for m in node["matchers"]):
         return FLAT   # exactly the series that carry no cluster
+    if any(m["name"] == CLUSTER_LABEL and m["type"] == "!=" and m["value"] == ""
+           for m in node["matchers"]):
+        return CLUSTER   # exactly the series that carry one
     job = _job_of(node)
     if job is not None and job in CLUSTER_JOBS:
         return CLUSTER
