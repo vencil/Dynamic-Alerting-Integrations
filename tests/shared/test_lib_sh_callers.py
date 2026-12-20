@@ -41,8 +41,15 @@ def definitions(lib_text: str) -> dict[str, str]:
 
 def code_text(text: str) -> str:
     """Shell text reduced to what runs: `#` comments dropped and quoted text
-    blanked, except a `$(…)` inside double quotes, which is code. PURE."""
-    out, quote, i = [], "", 0
+    blanked, except a `$(…)` inside double quotes, which is code and is
+    cleaned the same way. PURE."""
+    return _clean(text, 0, nested=False)[0]
+
+
+def _clean(text: str, i: int, *, nested: bool) -> tuple[str, int]:
+    """Clean ``text`` from ``i``; when ``nested`` (inside ``$(``), stop after
+    the unquoted ``)`` that closes it → (cleaned text, index past it)."""
+    out, quote, depth = [], "", 0
     while i < len(text):
         ch = text[i]
         if quote == "'":
@@ -54,12 +61,8 @@ def code_text(text: str) -> str:
                 i += 2
                 continue
             if text.startswith("$(", i):
-                depth, j = 1, i + 2
-                while j < len(text) and depth:
-                    depth += {"(": 1, ")": -1}.get(text[j], 0)
-                    j += 1
-                out.append(text[i:j])
-                i = j
+                inner, i = _clean(text, i + 2, nested=True)
+                out.append("$(" + inner)
                 continue
             quote = "" if ch == '"' else quote
             out.append("\n" if ch == "\n" else " ")
@@ -71,9 +74,16 @@ def code_text(text: str) -> str:
                 i += 1
             continue
         else:
+            if nested and ch == "(":
+                depth += 1
+            elif nested and ch == ")":
+                if not depth:
+                    out.append(")")
+                    return "".join(out), i + 1
+                depth -= 1
             out.append(ch)
         i += 1
-    return "".join(out)
+    return "".join(out), i
 
 
 def calls(name: str, text: str) -> bool:
@@ -141,13 +151,15 @@ def test_comments_and_lookalikes_rescue_nothing() -> None:
 def test_command_positions() -> None:
     for text in ("planted", "a && planted", "a || planted x", "x=$(planted)",
                  "{ planted; }", "while planted; do :; done", "! planted",
-                 "planted>/dev/null", "planted</dev/null", 'x="$(planted)"'):
+                 "planted>/dev/null", "planted</dev/null", 'x="$(planted)"',
+                 'x="$(a "$(b)" && planted)"'):
         assert calls("planted", code_text(text)), text
 
 
 def test_quoted_text_rescues_nothing() -> None:
     for text in ('printf "%s\\n" "if planted fails"', "echo 'then planted'",
-                 'echo "a; planted"'):
+                 'echo "a; planted"',
+                 'echo "$(printf \'%s\\n\' \'if planted fails\')"'):
         assert not calls("planted", code_text(text)), text
     caller = 'source scripts/_lib.sh\nhelper\nprintf "%s\\n" "if planted fails"\n'
     assert uncalled(_LIB, [caller]) == ["planted"]
