@@ -152,7 +152,7 @@ groups:
     rules:
       # Rule A — per-tenant exporter liveness (取代全域 absent() 漏報)。
       # for:3m 起點：吸收 scrape 抖動 (staleness lookback) 與滾動 drain 期間
-      # pod reschedule (< 3m 重新上線不 fire，promtool S1/S3)。可後調。
+      # pod reschedule (< 3m 重新上線不 fire，rule-pack-liveness_test.yaml 的 S1-scrape-jitter-absorbed／S3-reschedule-within-for-absorbed 釘住）。可後調。
       # Scope: 只抓「乾淨死透/缺席」; 詐屍 CrashLoop flap 由 ContainerCrashLoop
       # (kubelet waiting-reason) 覆蓋，刻意不在此疊邏輯 — 見檔頭「Scope 邊界」段 (#880)。
       # tenant_expected_exporter 由 threshold-exporter 的每個副本各送一份（逐 pod
@@ -248,7 +248,7 @@ groups:
       # （promtool R11b 釘住）。
       # ⚠️ 配對鍵只有 tenant、不含 service：同租戶的 up==1 可能來自【別的 Service】。
       # 那時本規則照響（warning）；若掛掉的是某個 kind 唯一的副本，Rule A 也會對
-      # 那個 kind 響 critical（#3771 起 Rule A 按 kind 判斷）。仍漏的只有
+      # 那個 kind 響 critical（Rule A 按 kind 判斷）。仍漏的只有
       # 「同一個 kind 兩個 Service、其中一個全掛」：只剩本規則的 warning。
       # 嚴重度 warning＋maintenance: mute：副本級（同租戶仍有健康 target）可被維護
       # 靜音；租戶整體缺席（Rule A）是 page（docs/design/config-driven.md）。

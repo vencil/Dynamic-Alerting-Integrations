@@ -1,4 +1,4 @@
-"""Tests for recipe_preview.preview_recipe — recipe would-fire preview (#657 P2).
+"""Tests for recipe_preview.preview_recipe — recipe would-fire preview (#657).
 
 The firing/inactive assertions need `promtool` (they go through the real
 compiler + promtool, the two-eval-homes rule) → scoped skip, NOT a module-level
@@ -451,7 +451,7 @@ class TestWouldFire:
     def test_absence_fires_on_simulated_absence(self):
         """absence, with its metric absent over the window, ACTUALLY fires through
         the real compiler + promtool — assert state == 'firing' (NOT merely
-        'no crash'; the P2 selectors_re false-inactive lesson). No scenario value
+        'no crash': a selectors_re bug once read a firing recipe as inactive). No scenario value
         needed (presence-based). NB: promtool-gated like all of TestWouldFire →
         runs in the dev container / locally but SKIPS in the 'Python Tests' CI job;
         the in-CI absence guards are the builder test + the promtool-pin parity

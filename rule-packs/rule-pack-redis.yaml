@@ -20,13 +20,12 @@
 #   redis_connected_clients: 200   # count — Connected clients warning
 #       未啟用（依部署而定）：正常的連線數取決於伺服器前面的客戶端連線池。佔 maxclients 的比例另有一條不必填值的告警 RedisConnectionSaturation（90%）
 #   redis_evicted_keys_rate: 100
-#       keys/s — Key eviction rate; #1196 B identity fix: renamed from redis_evicted_keys_total
-#       (alert demands _rate) + moved optional_overrides→defaults — unwired dead key, no alias
+#       keys/s — Key eviction rate (the name the alert reads; redis_evicted_keys_total is not read)
 #       未啟用（依部署而定）：LRU 快取淘汰是常態，可容忍的速率取決於工作負載
 #   redis_replication_lag: 30
 #       seconds — Replica lag warning; 30 = same anchor as mysql/pg replication_lag — redis
 #       replication is normally sub-second, so 30s is unambiguous trouble (noise-averse pick, #1231
-#       owner call); #1196 C identity fix, no alias
+#       owner call)
 #       未啟用（尚未量測，#4707）：只有一個來源，且不是 Redis 自己的：Zabbix 在 30 秒告警，但讀的是 replica 端的
 #       master_last_io_seconds_ago，不是 master 回報的各 replica lag。Redis Cloud 的 600 秒是資料庫之間的 Replica
 #       Of；AWS ElastiCache 不給數字。30 秒是比照 MySQL／PostgreSQL 訂的
@@ -502,7 +501,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
-  # Unconfigured thresholds (#1200 D-A A3, #1175)
+  # Unconfigured thresholds
   # -------------------------------------------------------
   # The platform ships no value for some keys this pack reads; until the
   # tenant (or the platform's conf.d) writes one, the alert comparing against
