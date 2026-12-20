@@ -38,21 +38,24 @@ def test_a_failure_files_its_own_issue_per_commit() -> None:
     """Sticky (#5052 B8): the landed commit stays on main, so its report must
     not be cleared by the next green push the way main-red-detector's
     newest-run verdict is. The workflow files one issue per commit through
-    file_failure_issue.py (which never closes one) and is not watched by
-    main-red-detector."""
+    .github/actions/report-scheduled-failure (file_failure_issue.py, which
+    never closes one) and is not watched by main-red-detector."""
     job = load_workflow(WORKFLOW)["jobs"]["check"]
     last = job["steps"][-1]
     assert last.get("if") == "failure()", last
-    assert "scripts/ops/file_failure_issue.py" in last["run"]
-    assert "${GITHUB_SHA:0:12}" in last["run"], "the issue is keyed by commit"
+    assert last["uses"] == "./.github/actions/report-scheduled-failure"
+    assert last["with"]["title-prefix"].endswith("${{ github.sha }}"), "the issue is keyed by commit"
     assert job["permissions"].get("issues") == "write"
     conditional = [s for s in job["steps"] if "if" in s]
     assert conditional == job["steps"][-2:], "only the two failure steps are conditional"
     fetch = job["steps"][-2]
-    # A checkout that failed leaves no helper: the step before fetches it alone.
-    assert fetch["if"] == "failure() && hashFiles('scripts/ops/file_failure_issue.py') == ''"
+    # A checkout that failed leaves no action: the step before fetches its
+    # directory alone (the action fetches the script and its libraries).
+    assert fetch["if"] == ("failure() && "
+                           "hashFiles('.github/actions/report-scheduled-failure/action.yml') == ''")
     assert fetch["uses"].startswith("actions/checkout@")
-    assert fetch["with"]["sparse-checkout"] == "scripts/ops/file_failure_issue.py"
+    assert fetch["with"]["sparse-checkout"] == ".github/actions/report-scheduled-failure"
+    assert fetch["with"]["persist-credentials"] is False
     detector = load_workflow(ROOT / ".github/workflows/main-red-detector.yml")
     name = load_workflow(WORKFLOW)["name"]
     assert name not in detector["on"]["workflow_run"]["workflows"]

@@ -56,11 +56,14 @@ jobs:
         working-directory: try-local
         run: docker compose down -v --remove-orphans
 
-  # File a tracking issue only when this run AND the previous 2 completed runs
-  # all failed (3+ consecutive). Schedule-only so manual dispatch never files.
-  notify-on-streak:
-    name: file issue on 3+ consecutive failures
-    needs: smoke
+  # A scheduled red opens, or comments on, one tracking issue — but only when
+  # this run and the 2 completed runs before it on the same branch all failed
+  # (`streak`, the threshold this job filed at before the shared reporter).
+  # A dispatch is watched live. The job alone holds `issues: write`
+  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  report-failure:
+    name: Report a scheduled failure (3 in a row)
+    needs: [smoke]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     # No successful run in the window (2026-12-19): the formula's suggestion for
@@ -70,64 +73,22 @@ jobs:
       contents: read
       issues: write
     steps:
-      - name: Check failure streak and open issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          # The 2 most recent COMPLETED runs (this run is still in progress).
-          prev="$(gh run list --repo "$REPO" --workflow try-local-smoke.yaml \
-                    --branch main --status completed --limit 2 \
-                    --json conclusion --jq '[.[].conclusion] | @tsv')"
-          echo "previous 2 conclusions: ${prev:-<none>}"
-          fails="$(printf '%s' "$prev" | tr '\t' '\n' | grep -c '^failure$' || true)"
-          if [ "${fails:-0}" -lt 2 ]; then
-            echo "not 3 consecutive failures yet — skipping."
-            exit 0
-          fi
-          # Dedup: don't pile on if a tracking issue is already open.
-          open_count="$(gh issue list --repo "$REPO" --label try-local-broken \
-                          --state open --json number --jq 'length')"
-          if [ "${open_count:-0}" -gt 0 ]; then
-            echo "an open try-local-broken issue already exists — not duplicating."
-            exit 0
-          fi
-          # Ensure the label exists. NOT `|| true`: try-local-broken is the dedup
-          # key for the lookup above, and `gh issue create --label` fails outright
-          # when the label is missing — so swallowing a create failure loses the
-          # ALERT, not just the label. That is exactly how #1228 turned a 422 into
-          # 33 silent nights. `--force` is create-or-update, so its exit code is
-          # ambiguous (update-failed vs create-failed); ask the API which it was
-          # instead of guessing.
-          label_ok=1
-          if ! gh label create try-local-broken --repo "$REPO" --color B60205 \
-                 --description "try-local onboarding stack is broken" --force; then
-            if gh api "repos/$REPO/labels/try-local-broken" --silent 2>/dev/null; then
-              echo "::warning::could not update the try-local-broken label, but it exists — continuing."
-            else
-              label_ok=0
-              echo "::error::label try-local-broken is missing and could not be created; filing WITHOUT it. Dedup is degraded (the lookup above will stop finding this issue) until the label is fixed."
-            fi
-          fi
-          last3="$(gh run list --repo "$REPO" --workflow try-local-smoke.yaml \
-                     --branch main --limit 3 \
-                     --json createdAt,conclusion,url \
-                     --jq '.[] | "- \(.createdAt) [\(.conclusion)] \(.url)"')"
-          body="$(printf 'The try-local stack smoke test has failed 3+ consecutive nightly runs — the #449 onboarding showcase is likely broken.\n\nLast 3 runs:\n%s\n\nTriage locally:\n```\ncd try-local && cp .env.example .env && docker compose up -d\nbash smoke.sh\n```\n' "$last3")"
-          # Degraded path files without the dedup label rather than not at all: a
-          # duplicate issue is visible and closable, a missing one is silence.
-          if [ "$label_ok" -eq 1 ]; then
-            gh issue create --repo "$REPO" \
-              --title "try-local nightly smoke failing for 3+ runs" \
-              --label try-local-broken --label P1 --label documentation \
-              --assignee vencil \
-              --body "$body"
-          else
-            gh issue create --repo "$REPO" \
-              --title "try-local nightly smoke failing for 3+ runs" \
-              --label P1 --label documentation \
-              --assignee vencil \
-              --body "$body"
-            exit 1  # degraded state must not be able to live here quietly
-          fi
+      - name: Fetch the reporter action
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: .github/actions/report-scheduled-failure
+          persist-credentials: false
+
+      - uses: ./.github/actions/report-scheduled-failure
+        with:
+          title-prefix: "try-local nightly smoke failing for 3+ runs"
+          streak: "3"
+          priority: P1
+          body: |
+            The try-local stack smoke test has failed 3+ consecutive runs — the #449 onboarding showcase is likely broken.
+
+            Triage locally (docs/internal/github-release-playbook.md, "Nightly smoke"):
+            ```
+            cd try-local && cp .env.example .env && docker compose up -d
+            bash smoke.sh
+            ```

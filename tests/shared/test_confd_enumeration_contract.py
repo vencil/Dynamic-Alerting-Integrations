@@ -577,6 +577,8 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "build output it budgets, a repo-owned tree (issue 4530)",
     "lint/check_orphan_lint.py":
         "globs .github/workflows",
+    "lint/check_scheduled_failure_report.py":
+        "globs .github/workflows",
     "lint/check_unpinned_deps.py":
         "globs .github/workflows",
     "lint/check_percent_render_pinned.py":
