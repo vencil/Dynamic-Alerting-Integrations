@@ -124,6 +124,7 @@ PRECOMMIT_CONFIG = ".pre-commit-config.yaml"
 # A `check_*` program named by its path under scripts/ in a hook's entry or
 # args. A `files:` regex spells the dot `\.`, so it does not match: only a
 # path a hook runs does.
+_YAML_COMMENT = re.compile(r"(?:^|(?<=\s))#.*$")
 _HOOK_CHECK_PATH = re.compile(r"(?<![\w.-])(?:\./)?(scripts/(?:[\w.-]+/)*check[_-][\w-]+\.(?:py|sh))\b")
 LINT_DIR = "scripts/tools/lint/"
 
@@ -227,8 +228,10 @@ def check_lint_hooks_run_lints(project_root: Path, tracked: list[str]) -> list[s
         return [f"  UNREADABLE  {PRECOMMIT_CONFIG}  ({exc.__class__.__name__}: {exc})"]
     violations = []
     for lineno, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith("#"):
-            continue
+        # A YAML comment starts at a `#` that opens the line or follows
+        # whitespace; a path named only there (`# was scripts/ops/check_d.py`)
+        # is history, not what the hook runs.
+        line = _YAML_COMMENT.sub("", line)
         for match in _HOOK_CHECK_PATH.finditer(line):
             path = match.group(1)
             if path.startswith(LINT_DIR) and "/../" not in path:

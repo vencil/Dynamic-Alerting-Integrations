@@ -169,6 +169,18 @@ class TestCheckLintHooksRunLints:
         assert cs.check_lint_hooks_run_lints(tmp_path, []) == []
 
     @pytest.mark.parametrize("entry", [
+        "python3 scripts/tools/lint/check_a.py # was scripts/ops/check_d.py",
+        "python3 scripts/tools/lint/check_a.py\t# scripts/tools/dx/check_e.sh moved",
+    ])
+    def test_trailing_comment_is_not_what_the_hook_runs(self, tmp_path, entry):
+        _write_config(tmp_path, f"      - id: a\n        entry: {entry}\n")
+        assert cs.check_lint_hooks_run_lints(tmp_path, []) == []
+
+    def test_hash_inside_a_word_does_not_start_a_comment(self, tmp_path):
+        _write_config(tmp_path, "      - id: x\n        entry: bash x#y scripts/ops/check_x.sh\n")
+        assert len(cs.check_lint_hooks_run_lints(tmp_path, [])) == 1
+
+    @pytest.mark.parametrize("entry", [
         "python3 scripts/ops/check_x.py",
         "bash scripts/ops/check_x.sh --ci",
         "python3 -X utf8 ./scripts/tools/dx/check_x.py",
