@@ -158,12 +158,12 @@ WATCHDOG_IDENTITY_LABELS = {"alertname": "Watchdog", "severity": "none"}
 WATCHDOG_UNKNOWN_VALUE_LABELS = frozenset({CLUSTER_IDENTITY_LABEL})
 
 
-def _matcher_could_match_watchdog(matcher: str) -> bool:
-    """Could the Watchdog heartbeat, as Alertmanager receives it, match this?"""
-    parsed = _INHIBIT_MATCHER_RE.match(matcher)
-    if parsed and parsed.group(1) in WATCHDOG_UNKNOWN_VALUE_LABELS:
+def _matcher_could_match_watchdog(name: str, op: str, value: str) -> bool:
+    """Could the Watchdog heartbeat, as Alertmanager receives it, match this
+    one matcher (an atom of ``_split_matcher_element``)?"""
+    if name in WATCHDOG_UNKNOWN_VALUE_LABELS:
         return True
-    return _matcher_matches_labels(matcher, WATCHDOG_IDENTITY_LABELS)
+    return _atom_matches_labels(name, op, value, WATCHDOG_IDENTITY_LABELS)
 
 _INHIBIT_MATCHER_RE = re.compile(r'^\s*([a-zA-Z_]\w*)\s*(=~|!~|!=|=)\s*"?(.*?)"?\s*$')
 
@@ -178,7 +178,12 @@ def _matcher_matches_labels(matcher: str, labels: dict[str, str]) -> bool:
     m = _INHIBIT_MATCHER_RE.match(matcher)
     if not m:
         return True
-    name, op, value = m.group(1), m.group(2), m.group(3)
+    return _atom_matches_labels(m.group(1), m.group(2), m.group(3), labels)
+
+
+def _atom_matches_labels(name: str, op: str, value: str, labels: dict[str, str]) -> bool:
+    """One parsed matcher against a concrete label set; an invalid regex
+    value is treated as a match (see _matcher_matches_labels)."""
     actual = labels.get(name, "")
     if op == "=":
         return actual == value
@@ -427,10 +432,13 @@ def find_watchdog_suppressing_inhibits(inhibit_rules: list[dict] | None) -> list
     for i, rule in enumerate(inhibit_rules or []):
         if not isinstance(rule, dict):
             continue
-        targets = _inhibit_target_matchers(rule)
-        if targets is None:
+        if _inhibit_target_matchers(rule) is None:
             continue
-        if all(_matcher_could_match_watchdog(m) for m in targets):
+        # Atoms, not list elements: one element may hold several
+        # comma-separated matchers, all AND-joined. An element that cannot
+        # be read is judged "could match" (fail closed).
+        atoms = _side_atoms(rule, "target")
+        if atoms is None or all(_matcher_could_match_watchdog(*a) for a in atoms):
             out.append((i, rule))
     return out
 

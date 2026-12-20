@@ -150,8 +150,8 @@ def collect_alerts(root: Path = PROJECT_ROOT) -> dict[str, dict]:
     """Return {alert_name: labels} across both trees.
 
     The 3-copy gate keeps T1/T2 semantically synced; where both trees define
-    an alert, T1 labels win (first-seen otherwise). T2-only platform alerts
-    contribute their own labels.
+    an alert, T1 labels win (first-seen otherwise); an alert in one tree only
+    contributes its own labels.
 
     Every rule file is read the way Prometheus' rule loader reads it (#3206,
     ADR-036 §12: `da-read prometheus-rules`; a T2 ConfigMap's outer layer

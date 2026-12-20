@@ -583,7 +583,7 @@ The platform's rule packs use only standard PromQL, so Thanos Ruler and vmalert 
 A: No. If you enable `--web.enable-lifecycle`, `curl -X POST /-/reload` performs a hot reload. ConfigMap changes are also automatically synced to Pod mount paths by Kubelet (typically 1–2 minute delay).
 
 **Q: Can I mount only some rule packs?**
-A: Yes. All rule packs use `optional: true`; you only need to add the ones you need. Unmounted rule packs have no impact on Prometheus.
+A: Yes, add only the ones you need; optional rule packs use `optional: true`, and an unmounted one has no impact on Prometheus. The liveness, operational and platform packs are required: always mount them, without `optional`, or Silent Mode and the tenant-exporter liveness alerts disappear without a trace.
 
 **Q: Will my existing alerting rules conflict?**
 A: No. Dynamic threshold rule packs use independent metric namespaces (`user_threshold`, `user_state_filter`, `tenant:*` recording rules) and won't conflict with your existing rules. However, we recommend running both in parallel during the Shadow Monitoring phase (see [Shadow Monitoring SOP](../shadow-monitoring-sop.md)) before switching.

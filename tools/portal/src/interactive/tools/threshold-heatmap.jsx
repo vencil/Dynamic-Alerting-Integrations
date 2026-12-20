@@ -451,7 +451,7 @@ export default function ThresholdHeatmap() {
                     {t('當前閾值', 'Current Threshold')}
                   </span>
                   <div className="text-2xl font-mono font-bold text-[color:var(--da-color-accent)]">
-                    {detailCell.value ? detailCell.value.toFixed(2) : 'N/A'}
+                    {typeof detailCell.value === 'number' ? detailCell.value.toFixed(2) : 'N/A'}
                   </div>
                 </div>
 
@@ -461,12 +461,12 @@ export default function ThresholdHeatmap() {
                   </span>
                   <div className="mt-2 space-y-1 text-xs text-[color:var(--da-color-fg)] font-mono">
                     <div>
-                      {t('距平均值', 'vs Mean')}: {detailCell.value
+                      {t('距平均值', 'vs Mean')}: {typeof detailCell.value === 'number'
                         ? ((detailCell.value - stats.mean) / stats.mean * 100).toFixed(1)
                         : 'N/A'}%
                     </div>
                     <div>
-                      {t('距最大值', 'vs Max')}: {detailCell.value
+                      {t('距最大值', 'vs Max')}: {typeof detailCell.value === 'number'
                         ? ((stats.max - detailCell.value) / stats.max * 100).toFixed(1)
                         : 'N/A'}%
                     </div>

@@ -1547,6 +1547,21 @@ class TestWatchdogInhibitImmunity:
                "target_matchers": ['da_cluster="prod-a"', 'severity="warning"']}]
         assert find_watchdog_suppressing_inhibits(ok) == []
 
+    def test_comma_joined_matchers_in_one_element_are_all_read(self):
+        # Alertmanager reads one list element as several AND-joined matchers;
+        # judging only the first made the verdict depend on their order.
+        for target in ('severity="none", da_cluster="x"',
+                       'alertname="Watchdog", severity="none"',
+                       '{da_cluster="x", severity="none"}'):
+            bad = [{"source_matchers": ['alertname="ClusterDown"'],
+                    "target_matchers": [target]}]
+            assert len(find_watchdog_suppressing_inhibits(bad)) == 1, target
+        for target in ('da_cluster="x", severity="warning"',
+                       'severity="warning", da_cluster="x"'):
+            ok = [{"source_matchers": ['alertname="ClusterDown"'],
+                   "target_matchers": [target]}]
+            assert find_watchdog_suppressing_inhibits(ok) == [], target
+
     def test_negative_matcher_suppressing_watchdog_flagged(self):
         # Negative-matching trap (Gemini Day-2 review): a "suppress everything
         # that's NOT critical" rule (severity!="critical") MATCHES Watchdog's
