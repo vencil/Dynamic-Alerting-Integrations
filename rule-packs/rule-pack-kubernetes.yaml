@@ -70,55 +70,6 @@ groups:
             "namespace", "$1", "tenant", "(.+)"
           )
 
-  # Guard for the split deployment's contract above, evaluated on central.
-  # A cluster is judged when its tenant exporters reach central (`up` of the
-  # tenant-exporters job, which carries the cluster's `da_cluster`) and none of
-  # its tenant-set rows do: that edge's Prometheus evaluates the recordings of
-  # this pack against an empty set, so every Kubernetes alert of the tenants in
-  # that cluster is silent. One alert per such cluster.
-  #   * `unless on() group(…{da_cluster=""})`: a tenant set WITHOUT a cluster
-  #     is the one central computes itself — central evaluates the whole pack
-  #     (no split), reads the edges' raw series and needs no copy on them.
-  #   * `and on() group(tenant_metadata_info)`: central has a tenant set to
-  #     federate. When threshold-exporter is gone every edge loses the set with
-  #     it; that is ThresholdExporterAbsent's, not one alert per cluster.
-  # NOT seen here: an edge whose tenant exporters do not reach central either
-  # (nothing tells central the cluster exists — its exporters' own liveness
-  # alerts fire), an edge that federates a stale or partial set, and a
-  # deployment where central evaluates the whole pack for some edges and the
-  # split for others (central's own set silences the guard for all of them).
-  - name: kubernetes-tenant-scope-alerts
-    rules:
-      - alert: KubernetesTenantScopeMissing
-        expr: |
-          group by(da_cluster) (up{job="tenant-exporters", da_cluster!=""})
-          unless on(da_cluster)
-          group by(da_cluster) (tenant:namespace_declared:info{da_cluster!=""})
-          unless on()
-          group(tenant:namespace_declared:info{da_cluster=""})
-          and on()
-          group(tenant_metadata_info)
-        for: 10m
-        labels:
-          severity: warning
-          maintenance: page
-          alert_source: tenant
-          # Platform-scoped like VersionAwareThresholdInert: the expr keeps
-          # `da_cluster` only, so the alert has no tenant; written as "" for
-          # custom-rule-policy required_labels.
-          tenant: ""
-        annotations:
-          platform_summary: "Cluster {{ $labels.da_cluster }} sends no tenant set — its Prometheus does not federate threshold-exporter's tenant metadata series from central, so every Kubernetes alert of the tenants there is silent"
-          platform_summary_zh: "叢集 {{ $labels.da_cluster }} 沒有租戶集合 — 它的 Prometheus 沒有從中央 federate threshold-exporter 的租戶 metadata 序列，該叢集上租戶的 Kubernetes 告警全部不會響"
-          summary: "Kubernetes alerts are blind in cluster {{ $labels.da_cluster }} — no tenant set on its Prometheus"
-          summary_zh: "叢集 {{ $labels.da_cluster }} 的 Kubernetes 告警看不到任何租戶 — 它的 Prometheus 沒有租戶集合"
-          description: "Tenant exporters of cluster {{ $labels.da_cluster }} reach central, but that cluster sends no tenant:namespace_declared:info. Its Prometheus evaluates the Kubernetes pack's recordings against an empty tenant set, so CPU, memory, restart, node and replica alerts cannot fire for its tenants. Add the federation job that pulls threshold-exporter's tenant metadata series from central to that Prometheus (docs/integration/federation-integration.md, edge evaluation)."
-          description_zh: "叢集 {{ $labels.da_cluster }} 的租戶 exporter 有送到中央，但該叢集沒有送 tenant:namespace_declared:info。它的 Prometheus 以空的租戶集合評估 Kubernetes pack 的錄製規則，該叢集租戶的 CPU、記憶體、重啟、節點與副本告警都不會響。請在那台 Prometheus 加上從中央拉 threshold-exporter 租戶 metadata 序列的 federation job（docs/integration/federation-integration.md 的邊緣評估一節）。"
-          platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
-          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
-          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
-          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
-
   # -------------------------------------------------------
   # Normalization: Container resource metrics
   # -------------------------------------------------------
@@ -777,6 +728,56 @@ groups:
           (
             max by(tenant, da_cluster) (tenant:container_loop:by_container{event="oom"})
           )
+
+  # Guard for the split deployment's contract on
+  # kubernetes-tenant-scope-normalization, evaluated on central.
+  # A cluster is judged when its tenant exporters reach central (`up` of the
+  # tenant-exporters job, which carries the cluster's `da_cluster`) and none of
+  # its tenant-set rows do: that edge's Prometheus evaluates the recordings of
+  # this pack against an empty set, so every Kubernetes alert of the tenants in
+  # that cluster is silent. One alert per such cluster.
+  #   * `unless on() group(…{da_cluster=""})`: a tenant set WITHOUT a cluster
+  #     is the one central computes itself — central evaluates the whole pack
+  #     (no split), reads the edges' raw series and needs no copy on them.
+  #   * `and on() group(tenant_metadata_info)`: central has a tenant set to
+  #     federate. When threshold-exporter is gone every edge loses the set with
+  #     it; that is ThresholdExporterAbsent's, not one alert per cluster.
+  # NOT seen here: an edge whose tenant exporters do not reach central either
+  # (nothing tells central the cluster exists — its exporters' own liveness
+  # alerts fire), an edge that federates a stale or partial set, and a
+  # deployment where central evaluates the whole pack for some edges and the
+  # split for others (central's own set silences the guard for all of them).
+  - name: kubernetes-tenant-scope-alerts
+    rules:
+      - alert: KubernetesTenantScopeMissing
+        expr: |
+          group by(da_cluster) (up{job="tenant-exporters", da_cluster!=""})
+          unless on(da_cluster)
+          group by(da_cluster) (tenant:namespace_declared:info{da_cluster!=""})
+          unless on()
+          group(tenant:namespace_declared:info{da_cluster=""})
+          and on()
+          group(tenant_metadata_info)
+        for: 10m
+        labels:
+          severity: warning
+          maintenance: page
+          alert_source: tenant
+          # Platform-scoped like VersionAwareThresholdInert: the expr keeps
+          # `da_cluster` only, so the alert has no tenant; written as "" for
+          # custom-rule-policy required_labels.
+          tenant: ""
+        annotations:
+          platform_summary: "Cluster {{ $labels.da_cluster }} sends no tenant set — its Prometheus does not federate threshold-exporter's tenant metadata series from central, so every Kubernetes alert of the tenants there is silent"
+          platform_summary_zh: "叢集 {{ $labels.da_cluster }} 沒有租戶集合 — 它的 Prometheus 沒有從中央 federate threshold-exporter 的租戶 metadata 序列，該叢集上租戶的 Kubernetes 告警全部不會響"
+          summary: "Kubernetes alerts are blind in cluster {{ $labels.da_cluster }} — no tenant set on its Prometheus"
+          summary_zh: "叢集 {{ $labels.da_cluster }} 的 Kubernetes 告警看不到任何租戶 — 它的 Prometheus 沒有租戶集合"
+          description: "Tenant exporters of cluster {{ $labels.da_cluster }} reach central, but that cluster sends no tenant:namespace_declared:info. Its Prometheus evaluates the Kubernetes pack's recordings against an empty tenant set, so CPU, memory, restart, node and replica alerts cannot fire for its tenants. Add the federation job that pulls threshold-exporter's tenant metadata series from central to that Prometheus (docs/integration/federation-integration.md, edge evaluation)."
+          description_zh: "叢集 {{ $labels.da_cluster }} 的租戶 exporter 有送到中央，但該叢集沒有送 tenant:namespace_declared:info。它的 Prometheus 以空的租戶集合評估 Kubernetes pack 的錄製規則，該叢集租戶的 CPU、記憶體、重啟、節點與副本告警都不會響。請在那台 Prometheus 加上從中央拉 threshold-exporter 租戶 metadata 序列的 federation job（docs/integration/federation-integration.md 的邊緣評估一節）。"
+          platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
   # Alert Rules: Container resources (Weakest Link)
