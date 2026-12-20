@@ -61,7 +61,7 @@ def case(label, shards, machine_sd, jitter, seed, check):
     with tempfile.TemporaryDirectory() as td:
         d = pathlib.Path(td)
         synth(d, shards, machine_sd, jitter, seed)
-        p, c, ev, tot = estimators(*load(d))
+        p, c, ev, _ = estimators(*load(d))
         amp = c / p if p else float("inf")
         ok, why = check(p, c, amp)
         print(f"{label:<44}PAIRED {100*p:6.3f}%  CROSS {100*c:6.3f}%  "
