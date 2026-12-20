@@ -52,7 +52,7 @@ tenants:
         min_events: 10                            # fast 檔 5m 窗內壞事件數下限，預設 10
 ```
 
-編譯器產生的形狀（示意，省略 selector、版本處理與維護窗；實際編出的規則用 `da-tools compile-custom-alerts --config-dir <conf.d> --out <規則包>` 看）：
+編譯器產生的形狀（示意，省略 selector、版本處理、只留宣告租戶的過濾與維護窗；實際編出的規則用 `da-tools compile-custom-alerts --config-dir <conf.d> --out <規則包>` 看）：
 
 ```text
   custom:metric:<id>:<win> = sum by(tenant,da_cluster)(rate(<bad><sel>[<win>]))

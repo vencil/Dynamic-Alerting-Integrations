@@ -5,7 +5,7 @@
 # Run `bash scripts/ops/with_da_binaries.sh python3 scripts/tools/dx/compile_custom_alerts.py --config-dir tests/rulepacks/runtime-canary-recipe --out tests/rulepacks/runtime-canary.compiled.rules.yaml` after editing the conf.d `_custom_alerts` it compiles.
 # Rule count = SHAPE count (vectorized, not per-tenant; ADR-024 §4).
 # Compiler: da-guard dev
-# Custom-alert semantics: 3 (recompile a pack below the compiler's level; its rules carry an older meaning)
+# Custom-alert semantics: 4 (recompile a pack below the compiler's level; its rules carry an older meaning)
 # ============================================================
 groups:
 - name: custom-alerts-normalization
@@ -14,7 +14,12 @@ groups:
   - record: custom:threshold:threshold__canary_pipeline_heartbeat__gt__w5m__for1m
     expr: label_replace(max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m"}) and on(tenant, version, severity) (count by(tenant, version, severity) (max by(tenant, version, severity, name, mode) (user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m"})) == 1), "version", "default", "version", "^$")
   - record: custom:metric:threshold__canary_pipeline_heartbeat__gt__w5m__for1m
-    expr: label_replace(max by(tenant, version, da_cluster) (canary_pipeline_heartbeat), "version", "default", "version", "^$")
+    expr: |-
+      (
+      label_replace(max by(tenant, version, da_cluster) (canary_pipeline_heartbeat), "version", "default", "version", "^$")
+      )
+      and on(tenant)
+        user_threshold{component="custom", metric="canary_pipeline_heartbeat", recipe_id="threshold__canary_pipeline_heartbeat__gt__w5m__for1m"}
   - record: custom:threshold__canary_pipeline_heartbeat__gt__w5m__for1m:warning:core
     expr: |-
       (

@@ -2,7 +2,7 @@
   "schema": "da-guard.compile-custom-alerts/v1",
   "config_hash": "52288814bb386bd985ea1713ac5b51d1e5c4ff7ada90fa3bf2d45f08e309bcb8",
   "compiler_version": "{version}",
-  "semantics": 3,
+  "semantics": 4,
   "groups": [
     {
       "name": "custom-alerts-normalization",
@@ -14,7 +14,7 @@
         },
         {
           "record": "custom:metric:threshold__qd__gt__w5m__for1m",
-          "expr": "label_replace(max by(tenant, version, da_cluster) (qd), \"version\", \"default\", \"version\", \"^$\")"
+          "expr": "(\nlabel_replace(max by(tenant, version, da_cluster) (qd), \"version\", \"default\", \"version\", \"^$\")\n)\nand on(tenant)\n  user_threshold{component=\"custom\", metric=\"qd\", recipe_id=\"threshold__qd__gt__w5m__for1m\"}"
         },
         {
           "record": "custom:threshold__qd__gt__w5m__for1m:warning:core",
