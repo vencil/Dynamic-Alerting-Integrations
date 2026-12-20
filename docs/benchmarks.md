@@ -87,6 +87,7 @@ lang: zh
 - **成本誠實**：這條保證**只對「同指標共用」成立**——不同指標必然產生不同規則，所以規則總數隨**自訂告警的種類**增長、不隨租戶數。由每租戶上限（預設 20 種）封頂，防單一租戶灌爆。
 - **給租戶**：你寫 YAML recipe、不碰 PromQL，告警秒級生效；而且不會因為你新增告警就拖慢整個平台。
 - **給 Platform Engineer**：規則總數 = O(告警種類)、非 O(租戶數 × 告警種類)；容量規劃對「自訂告警種類數」估算，每租戶上限 + 全域規則數預算（規劃中）為護欄。
+- **錄製序列跟著宣告數走**：每個形狀的指標端錄製規則（`custom:metric:*`，以及 forecast 的 base、`slo_burn_rate` 的各窗比值與壞事件數）只錄**宣告了這個形狀的租戶**，剛好也送出同一指標、但沒宣告的租戶不錄。穩態下錄製序列數 = 宣告租戶數 ×（每個宣告租戶的條數），與送出指標的租戶數無關；例外是 forecast 的 base 的過渡期：租戶停止宣告後，它的 base 還會再錄最多 1 小時（契約的 lookback 下限）。實測：50 個租戶送出指標（每租戶 2 個實例），其中 2 個宣告 `threshold`、raw 模式 `forecast`、`slo_burn_rate` 三個形狀，指標端共錄 **20** 條序列（每個宣告租戶 10 條：`custom:metric` 6、`custom:fcinst` 2、`custom:bad` 2）；若每個送出指標的租戶都錄，會是 500 條。送出指標的租戶增為 100 個時仍是 20 條。
 
 詳 [ADR-024 §向量化編譯](adr/024-version-aware-threshold-via-dimensional-label.md)。
 
@@ -242,4 +243,5 @@ lang: zh
 | 目錄掃描（§1） | `ScanDirTree_*_Cold`（全讀＋hash＋tenant 宣告 parse）／`ScanDirTree_*_Warm`（mtime fast-path，stat-only） |
 | 端到端告警 fire（§2） | `make bench-e2e`（5-anchor harness，nightly `bench-record.yaml`） |
 | Soak 漂移（§4） | `run_chaos_soak.py`（雙軌 GOGC=20 / GOGC=100） |
+| 自訂告警指標端錄製序列（§1.2） | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters`（promtool） |
 | 回歸閘門 | `bench-gate-pr.yaml`（Tier 1） |

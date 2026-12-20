@@ -589,7 +589,12 @@ func TestRawForecastPredictsEachInstanceBeforeAggregating(t *testing.T) {
 				t.Errorf("op %q: raw mode still records %s, the name the aggregate was recorded under", op, name)
 			case strings.HasPrefix(name, forecastInstanceBase):
 				base = name
-				if got := rule.get("expr").(string); got != "m_i" {
+				// The instances' own series, kept to the tenants that declared
+				// within the contract's lookback floor (the prediction reads
+				// 7200s; declaredOnly caps the filter's range).
+				id := strings.TrimPrefix(name, forecastInstanceBase)
+				want := "(\nm_i\n)\nand on(tenant)\n  count_over_time(" + declaredRows(id, "m_i") + "[" + contract.Forecast.LookbackFloor + "])"
+				if got := rule.get("expr").(string); got != want {
 					t.Errorf("op %q: %s aggregates the instances: %q", op, name, got)
 				}
 			case strings.HasPrefix(name, "custom:metric:"):

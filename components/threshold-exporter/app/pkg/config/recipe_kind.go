@@ -54,8 +54,10 @@ type recipeKind interface {
 	// compares the raw series instead).
 	metricSideOnEveryOp() bool
 	// metricSide is the records the core reads besides the threshold
-	// (custom:metric:{id} and what it is built from); nil for none.
-	metricSide(id string, sh customAlertShape, sel string) ([]any, error)
+	// (custom:metric:{id} and what it is built from); nil for none. The
+	// compiler keeps each to the tenants that declared the shape
+	// (declaredOnly), so a kind returns them unfiltered.
+	metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error)
 	// core is the per-severity core record.
 	core(id string, sh customAlertShape, sev, sel string) (orderedMap, error)
 	// coreDeclaration is the declaration every core of the recipe carries
@@ -174,8 +176,8 @@ func (valueCrossing) alertText(sh customAlertShape) (en, zh string) {
 // metricRecord builds from the kind's metricExpr.
 type oneMetricRecord struct{}
 
-func (oneMetricRecord) metricSide(id string, sh customAlertShape, sel string) ([]any, error) {
-	return []any{metricRecord(id, sh, sel)}, nil
+func (oneMetricRecord) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
+	return []sideRecord{metricRecord(id, sh, sel)}, nil
 }
 
 // metricExprRecipe is a kind whose metric side is one custom:metric:{id}
@@ -334,7 +336,9 @@ func (absenceKind) comparesValue() bool       { return false }
 func (absenceKind) metricSideOnEveryOp() bool { return false }
 func (absenceKind) alertLabels() []orderedKV  { return nil }
 
-func (absenceKind) metricSide(string, customAlertShape, string) ([]any, error) { return nil, nil }
+func (absenceKind) metricSide(string, customAlertShape, string) ([]sideRecord, error) {
+	return nil, nil
+}
 
 func (absenceKind) core(id string, sh customAlertShape, sev, sel string) (orderedMap, error) {
 	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
@@ -407,7 +411,7 @@ func (forecastKind) resolve(tenant string, spec CustomAlertSpec) ([]ResolvedThre
 // metricSideOnEveryOp: forecastRecords is the metric side whatever the op.
 func (forecastKind) metricSideOnEveryOp() bool { return true }
 
-func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]any, error) {
+func (forecastKind) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
 	return forecastRecords(id, sh, sel)
 }
 
@@ -458,7 +462,7 @@ func (sloBurnRateKind) objectiveText(spec CustomAlertSpec) (string, bool) {
 	return spec.Objective.value, true
 }
 
-func (sloBurnRateKind) metricSide(id string, sh customAlertShape, sel string) ([]any, error) {
+func (sloBurnRateKind) metricSide(id string, sh customAlertShape, sel string) ([]sideRecord, error) {
 	return sloBurnRecords(id, sh, sel), nil
 }
 

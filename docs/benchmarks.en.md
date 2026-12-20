@@ -87,6 +87,7 @@ The O(M) guarantee for platform rules covers **platform-authored** rules. **Tena
 - **Honest about cost**: this guarantee holds **only for "same-metric sharing"** — different metrics necessarily produce different rules, so total rule count grows with the **number of custom-alert kinds**, not tenant count. A per-tenant cap (default 20 kinds) prevents any single tenant from flooding.
 - **For tenants**: you write a YAML recipe, never touch PromQL, alerts take effect in seconds — and adding your alert won't slow down the whole platform.
 - **For platform engineers**: total rule count = O(alert kinds), not O(tenants × alert kinds); capacity-plan against "number of custom-alert kinds", with the per-tenant cap + a global rule-count budget (planned) as guardrails.
+- **Recorded series follow the declarations**: each shape's metric-side recording rules (`custom:metric:*`, plus forecast's base and `slo_burn_rate`'s per-window ratios and bad-event counts) record **only the tenants that declared that shape**; a tenant that happens to emit the same metric without declaring it is not recorded. In steady state, recorded series = declaring tenants × (series per declaring tenant), independent of how many tenants emit the metric; the exception is forecast's base during a transition: after a tenant stops declaring, its base is still recorded for up to 1 hour (the contract's lookback floor). Measured: 50 tenants emit the metrics (2 instances each) and 2 of them declare three shapes — `threshold`, raw-mode `forecast`, `slo_burn_rate`; the metric side records **20** series (10 per declaring tenant: 6 `custom:metric`, 2 `custom:fcinst`, 2 `custom:bad`), where recording every emitting tenant would be 500. With 100 emitting tenants it is still 20.
 
 See [ADR-024 §Vectorized compilation](adr/024-version-aware-threshold-via-dimensional-label.md).
 
@@ -242,4 +243,5 @@ Key milestones in how performance evolved across versions — useful when assess
 | Directory scan (§1) | `ScanDirTree_*_Cold` (read + hash + tenant-declaration parse) / `ScanDirTree_*_Warm` (mtime fast-path, stat-only) |
 | End-to-end alert fire (§2) | `make bench-e2e` (5-anchor harness, nightly `bench-record.yaml`) |
 | Soak drift (§4) | `run_chaos_soak.py` (dual-track GOGC=20 / GOGC=100) |
+| Custom-alert metric-side recorded series (§1.2) | `tests/dx/test_custom_alerts_promtool.py::test_metric_side_series_grow_with_declarations_not_emitters` (promtool) |
 | Regression gate | `bench-gate-pr.yaml` (Tier 1) |
