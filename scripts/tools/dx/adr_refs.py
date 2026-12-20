@@ -130,7 +130,12 @@ def _git(root: Path, *args: str) -> str:
         raise CallerError(f"git {args[0]}: {e}") from e
     if res.returncode != 0:
         raise CallerError(f"git {' '.join(args)}: {res.stderr.decode('utf-8', 'replace').strip()}")
-    return res.stdout.decode("utf-8")
+    try:
+        return res.stdout.decode("utf-8")
+    except UnicodeDecodeError as e:
+        # Not "replace": a path with U+FFFD in it names no file, and the
+        # rewrite would then miss it or fail half way. Refuse before writing.
+        raise CallerError(f"git {args[0]}: output is not UTF-8 (a file name in another encoding?): {e}") from e
 
 
 def tracked_text(root: Path) -> dict[str, str]:

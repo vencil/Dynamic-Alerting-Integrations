@@ -229,6 +229,15 @@ def test_caller_errors(repo: Path, argv: list[str]):
         adr_refs.main(argv, repo)
 
 
+def test_git_output_that_is_not_utf8_is_a_caller_error(repo: Path, monkeypatch):
+    # A path decoded with "replace" would name no file; refused before any write.
+    class Res:
+        returncode, stdout, stderr = 0, b"docs/\xff.md\0", b""
+    monkeypatch.setattr(adr_refs.subprocess, "run", lambda *a, **k: Res())
+    with pytest.raises(CallerError, match="not UTF-8"):
+        adr_refs.main(["move", "ADR-003", "ADR-103"], repo)
+
+
 def test_derived_names_the_regenerators_of_the_touched_files():
     cmds = adr_refs.derived(["docs/adr/001-x.md", "components/tenant-api/internal/handler/h.go", "README.md"])
     assert cmds[:2] == ["make adr-index", "python3 scripts/tools/dx/gen_adr_checks.py --write"]
