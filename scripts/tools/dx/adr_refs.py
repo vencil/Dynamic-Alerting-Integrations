@@ -74,7 +74,7 @@ sys.path.insert(0, os.path.join(_THIS_DIR, ".."))
 sys.path.insert(0, os.path.join(_THIS_DIR, "..", "lint"))
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, CallerError  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_output import write_repo_artifact  # noqa: E402
+from _lib_output import check_writable_artifact, write_repo_artifacts  # noqa: E402
 from _lib_adr_refs import (  # noqa: E402
     ADR_DIR,
     ADR_FILE,
@@ -376,13 +376,18 @@ def plan_rename_section(root: Path, n: str, old: str, new: str) -> Plan:
 
 
 def apply(root: Path, plan: Plan) -> None:
+    # Every file to rewrite is judged writable before the first git mv / rm
+    # and the first write (#4250): a refused one leaves the tree untouched.
+    # A renamed file is judged under its old name, where it still is.
+    before = {new: old for old, new in plan.renames}
+    for rel in plan.texts:
+        check_writable_artifact(root / before.get(rel, rel))
     for old, new in plan.renames:
         _git(root, "mv", "--", old, new)
     for rel in plan.removals:
         _git(root, "rm", "-q", "--", rel)  # committed (plan_move refuses otherwise); merged into ADR-b
-    for rel, text in plan.texts.items():
-        # Bytes: written exactly as read, line endings included.
-        write_repo_artifact(root / rel, text.encode("utf-8"))
+    # Bytes: written exactly as read, line endings included.
+    write_repo_artifacts([(root / rel, text.encode("utf-8")) for rel, text in plan.texts.items()])
 
 
 def derived(touched: list[str]) -> list[str]:

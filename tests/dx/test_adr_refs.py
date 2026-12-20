@@ -12,6 +12,7 @@ import pytest
 
 import adr_refs
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, CallerError
+from _lib_output import OutputWriteError
 
 ADR_001 = """# ADR-001: severity dedup
 
@@ -167,6 +168,19 @@ def test_merge_refuses_uncommitted_edits_to_the_removed_adr(repo: Path):
     before = _snapshot(repo)
     with pytest.raises(CallerError, match="uncommitted changes"):
         adr_refs.main(["move", "ADR-003", "ADR-001", "--section-map", "Background=Consequences"], repo)
+    assert _snapshot(repo) == before
+
+
+def test_a_file_that_cannot_be_written_leaves_the_tree_untouched(repo: Path, monkeypatch):
+    # Judged before the first git mv and the first write: no half-moved ADR.
+    def refuse(path, **_):
+        if str(path).endswith("app/main.go"):
+            raise OutputWriteError(path, PermissionError(13, "Permission denied"))
+        return str(path)
+    monkeypatch.setattr(adr_refs, "check_writable_artifact", refuse)
+    before = _snapshot(repo)
+    with pytest.raises(OutputWriteError):
+        adr_refs.main(["move", "ADR-003", "ADR-103"], repo)
     assert _snapshot(repo) == before
 
 
