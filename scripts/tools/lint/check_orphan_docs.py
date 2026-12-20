@@ -46,14 +46,17 @@ _REPO_URL_RE = re.compile(
 
 
 SCAN_DIRS = ("docs", "components", "rule-packs")
-ROOT_MDS = ("README.md", "README.en.md", "CHANGELOG.md", "CLAUDE.md")
+# ⛔ No agent file here (#5041): product docs must not depend on AGENTS.md /
+# CLAUDE.md, so a page only an agent file links to is an orphan of the
+# product tree. Pages written for agents alone live in docs/internal/agents/,
+# out of scope below.
+ROOT_MDS = ("README.md", "README.en.md", "CHANGELOG.md")
 
 # 入口點：讀者從這裡進來，不需要被其他文件引用。
 ENTRY_POINTS = frozenset({
     "README.md",
     "README.en.md",
     "CHANGELOG.md",
-    "CLAUDE.md",
     "docs/index.md",            # 文件站首頁
 })
 
@@ -65,6 +68,7 @@ OUT_OF_SCOPE_FILES = frozenset({
 OUT_OF_SCOPE_PREFIXES = (
     "docs/includes/",           # pymdownx.snippets 以 --8<-- 嵌入他頁，不單獨被連
     "docs/internal/archive/",   # 已歸檔：刻意不再從現行文件連過去
+    "docs/internal/agents/",    # 只寫給 agent 的文件：由 AI 檔連過去，本 lint 不讀 AI 檔（#5041）
     # vendored 上游原始碼：README 是上游的，不是本 repo 的文件
     "components/threshold-exporter/app/third_party/yaml.v3/",
 )

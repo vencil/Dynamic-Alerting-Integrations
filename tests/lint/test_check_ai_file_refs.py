@@ -37,6 +37,8 @@ _spec.loader.exec_module(mod)
     "Cursor reads .cursor/skills/",
     "Copilot reads .github/instructions/x.md",
     "tools/portal/CLAUDE.md lists the lints",
+    "[rules](internal/agents/agent-rulebook.md)",
+    "see docs/internal/agents/review-bots.md",
 ])
 def test_agent_file_references_are_caught(line):
     assert mod.violations_in("docs/x.md", line + "\n")
@@ -47,6 +49,7 @@ def test_agent_file_references_are_caught(line):
     "foo.claude/bar is not the directory",
     "Claude Code is a product name, not a file",
     "the agents/ directory of some other tool",
+    "external/agents/ is another tool's folder",
 ])
 def test_look_alikes_are_not_caught(line):
     assert mod.violations_in("docs/x.md", line + "\n") == []

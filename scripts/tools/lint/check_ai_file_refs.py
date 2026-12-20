@@ -2,7 +2,8 @@
 """AI-file reference gate — product docs do not depend on agent files (#5041).
 
 WHY: the agent files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/`,
-`.claude/`, `.cursor/`, `.github/instructions/`) and the product docs have
+`.claude/`, `.cursor/`, `.github/instructions/`, and `docs/internal/agents/`,
+the docs written for agents alone) and the product docs have
 different lifecycles and different readers. The dependency is one-way: agent
 files may point at product docs, product docs do not point back. A product doc
 that cites an agent file couples the two, so reorganising the agent layer
@@ -12,8 +13,8 @@ operators to keep "CLAUDE.md" in sync).
 
 WHAT IS SCANNED: the published product surfaces — `docs/**/*.md` outside
 `docs/internal/`, `rule-packs/**/*.md`, `components/*/README*.md` and the root
-`README*.md`. `docs/internal/` is the maintainers' working area and is where
-the agent-layer docs live; changelogs are history and are not scanned.
+`README*.md`. `docs/internal/` is the maintainers' working area (the agent-only docs sit
+in its `agents/` folder); changelogs are history and are not scanned.
 
 EXEMPT: a doc whose front matter `audience:` lists `ai-agent` (or
 `ai-agents`) is written FOR
@@ -55,7 +56,8 @@ AGENT_AUDIENCES = frozenset({"ai-agent", "ai-agents"})
 _AI_REF_RE = re.compile(
     r"(?<![\w.-])(?P<file>AGENTS|CLAUDE|GEMINI)\.md\b"
     r"|(?<![\w.-])\.(?P<dir>agents|claude|cursor)/"
-    r"|(?<![\w-])\.github/instructions/")
+    r"|(?<![\w-])\.github/instructions/"
+    r"|(?<![\w-])internal/agents/")
 
 _FRONT_MATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
