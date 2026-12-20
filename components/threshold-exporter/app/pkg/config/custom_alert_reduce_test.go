@@ -133,6 +133,20 @@ func TestThresholdReduceRejected(t *testing.T) {
 			t.Errorf("%s: resolve accepted it", name)
 		}
 	}
+	// With a reduce the window is a PromQL range: zero and Go-only units are
+	// refused, while the instant read keeps taking them as before (window
+	// there only identifies the rule).
+	for _, w := range []string{"0s", "1ns", "500us"} {
+		spec := thrReduce("avg", ">")
+		spec.Window = w
+		if _, err := RecipeID(spec); err == nil || !strings.Contains(err.Error(), "not a positive PromQL range duration") {
+			t.Errorf("reduce avg, window %q: RecipeID error %v", w, err)
+		}
+		spec.Reduce = ""
+		if _, err := RecipeID(spec); err != nil {
+			t.Errorf("reduce last, window %q: %v", w, err)
+		}
+	}
 	// `==` keeps the instant read, written or not.
 	for _, r := range []string{"", "last"} {
 		if got := mustRecipeID(t, thrReduce(r, "==")); got != "threshold__m1__eq__w5m__for1m" {

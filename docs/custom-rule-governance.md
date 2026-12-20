@@ -479,7 +479,7 @@ flowchart TD
 | `last`（預設，不寫也是它） | 評估當下的瞬時值 | 只作識別：進 recipe_id，不影響讀到的值 |
 | `avg` | `avg_over_time(<metric>[<window>])` | 評估窗：窗內平均越線才響，濾掉短暫尖峰 |
 | `max` | `max_over_time(<metric>[<window>])` | 評估窗：窗內任一樣本越過 `>`／`>=` 即響，評估當下已消失的尖峰也抓得到 |
-| `min` | `min_over_time(<metric>[<window>])` | 評估窗：搭 `>`／`>=` 表示「整個窗都在閾值之上」；搭 `<`／`<=` 則窗內任一樣本低於即響 |
+| `min` | `min_over_time(<metric>[<window>])` | 評估窗：搭 `>`／`>=` 表示「窗內已取得的每個樣本都在閾值之上」（不保證樣本涵蓋整個窗：新序列只有一個樣本時就會成立）；搭 `<`／`<=` 則窗內任一樣本低於即響 |
 
 非 `last` 時 recipe_id 在 window 段後多一段 `reduce_<值>`，例如 `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`；明寫 `reduce: last` 與不寫是同一條規則、同一個 recipe_id。`op: "=="` 只接受 `last`：代碼比對比的是原始值，對窗內平均做等值比較很脆弱，兩側 validator 都會拒收。其他 recipe 不收 `reduce`，寫了會被忽略（如同 `forecast` 寫了 `window`）。
 

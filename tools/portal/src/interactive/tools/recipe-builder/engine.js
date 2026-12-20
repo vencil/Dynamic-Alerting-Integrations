@@ -32,8 +32,11 @@ purpose: |
     isFieldValid(field, value)      per-field validity
     opOptions(recipe[, original])   the operators the op select offers; no `==`
                                     when the record keeps a stored group_by (#3958)
+                                    or a stored non-instant reduce
     eqBlockedByGroupBy(recipe, original)
                                     whether `==` is withheld for that reason
+    eqBlockedByReduce(recipe, original)
+                                    the same for a stored non-instant reduce
     opFor(recipe, op[, original])   the op to keep when the recipe changes
     allRequiredValid(recipe, f[, original])
                                     summary/submit gate
@@ -222,13 +225,24 @@ function eqBlockedByGroupBy(recipe, original) {
   return !(g === null || g === undefined || (Array.isArray(g) && g.length === 0));
 }
 
+/* eqBlockedByReduce: the same for a stored reduce. The form has no reduce
+ * field and an edit carries the stored one over, and the exporter refuses
+ * `==` with any reduce but the instant read (the contract default). */
+function eqBlockedByReduce(recipe, original) {
+  if (!original || !ownsKey(original, 'reduce') || !ENUMS.eqRecipes.includes(recipe)) return false;
+  const r = original.reduce;
+  return !(r === null || r === undefined || r === '' || r === ENUMS.reduceDefault);
+}
+
 /* The operators a recipe accepts: `==` only on the contract's eq recipes
  * (#810 — exact match on a raw gauge; computed floats reject it), and not
- * when an edit keeps a stored group_by (eqBlockedByGroupBy). */
+ * when an edit keeps a stored group_by (eqBlockedByGroupBy) or a stored
+ * non-instant reduce (eqBlockedByReduce). */
 function opOptions(recipe, original) {
   const spec = recipeSpec(recipe);
   if (spec && spec.fixedOp) return [spec.fixedOp];
-  const eq = ENUMS.eqRecipes.includes(recipe) && !eqBlockedByGroupBy(recipe, original);
+  const eq = ENUMS.eqRecipes.includes(recipe) && !eqBlockedByGroupBy(recipe, original)
+    && !eqBlockedByReduce(recipe, original);
   return ENUMS.op.filter((op) => op !== '==' || eq);
 }
 
@@ -424,6 +438,7 @@ export {
   isFieldValid,
   opOptions,
   eqBlockedByGroupBy,
+  eqBlockedByReduce,
   opFor,
   forecastFloorError,
   allRequiredValid,

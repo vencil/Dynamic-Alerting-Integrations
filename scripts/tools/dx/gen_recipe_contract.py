@@ -337,6 +337,7 @@ def render_portal_enums(c, g):
         "op": c["op"]["enum"],
         "opDefault": c["op"]["default"],
         "eqRecipes": c["op"]["eq_recipes"],
+        "reduceDefault": c["reduce"]["default"],
         "horizon": c["horizon"]["enum"],
         "for": c["for"]["enum"],
         "forDefault": c["for"]["default"],

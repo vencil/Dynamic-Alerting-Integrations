@@ -5,6 +5,8 @@ package config
 import (
 	"fmt"
 	"strconv"
+
+	"github.com/prometheus/common/model"
 )
 
 // recipeKind is what the exporter does with one custom-alert recipe beyond
@@ -232,6 +234,13 @@ func (thresholdKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	if sh.Op == "==" {
 		return fmt.Errorf("reduce %q is not supported for op \"==\": an exact code match compares the raw value "+
 			"(reduce %s); a value reduced over the window compared for equality is float-fragile", r, reduceInstant)
+	}
+	// With a reduce the window becomes a PromQL range, which the window
+	// pattern (a Go duration) does not bound: Prometheus reads it with
+	// model.ParseDuration (no ns/us) and refuses a zero range.
+	if d, err := model.ParseDuration(spec.Window); err != nil || d <= 0 {
+		return fmt.Errorf("window %q is not a positive PromQL range duration (units y/w/d/h/m/s/ms), "+
+			"which reduce %q reads the window as", spec.Window, r)
 	}
 	sh.Reduce = r
 	return nil

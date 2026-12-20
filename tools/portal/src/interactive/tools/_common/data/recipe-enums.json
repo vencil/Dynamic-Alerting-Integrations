@@ -20,6 +20,7 @@
   "eqRecipes": [
     "threshold"
   ],
+  "reduceDefault": "last",
   "horizon": [
     "1h",
     "2h",
