@@ -7,7 +7,7 @@ package handler
 // wherever the tree after the write holds it, as `da-guard key-verdict`
 // does. The committed registry retires no key, so the unset admission is
 // Deps.hooks.retiredThresholdKeys (the seam), not the generated table. Tenant ids
-// and the retired key are fixture names (AGENTS.md NN-tenant-agnostic).
+// and the retired key are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"net/http"

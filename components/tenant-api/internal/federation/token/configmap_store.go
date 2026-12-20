@@ -75,7 +75,7 @@ type ConfigMapStore struct {
 	name      string
 	// logger, when nil, falls back to slog.Default(). A test injects a
 	// buffer-backed logger to assert the revocation event without swapping the
-	// global default (test-seam discipline, CLAUDE.md §測試注入 Seam).
+	// global default (test-seam discipline, docs/internal/test-map.md §測試注入 Seam).
 	logger *slog.Logger
 	// lastContractViolations makes the contract-violation warning
 	// EDGE-triggered instead of level-triggered (#1235 / TRK-349).

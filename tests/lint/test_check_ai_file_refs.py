@@ -9,6 +9,9 @@ docs. Pinned here:
     is judged as that README
   - the real repository is clean
   - the scan covers every path the pre-commit hook fires on
+  - product code (Go under components/, Python under scripts/tools/) may not
+    cite an agent-file rule (`AGENTS.md NN-...`, `CLAUDE.md §...`,
+    `agent-rulebook`); a plain mention telling history is not caught (#5060)
 """
 from __future__ import annotations
 
@@ -141,8 +144,62 @@ def test_the_scan_covers_every_path_the_hook_fires_on():
     files_re = re.compile(hooks[0]["files"])
     for rel in ("docs/getting-started/x.md", "docs/adr/README.md",
                 "rule-packs/README.md", "components/da-tools/README.md",
-                "README.md", "README.en.md"):
+                "README.md", "README.en.md",
+                "components/threshold-exporter/app/x_test.go",
+                "components/tenant-api/internal/gitops/x.go",
+                "scripts/tools/ops/x.py", "scripts/tools/lint/check_ai_file_refs.py"):
         assert files_re.search(rel), rel
         assert any(Path(rel).match(g) or
-                   (g.startswith("docs/**") and rel.startswith("docs/"))
-                   for g in mod.SCAN_GLOBS), rel
+                   (g.startswith(("docs/**", "components/**", "scripts/tools/**"))
+                    and rel.startswith(g.split("**")[0])
+                    and rel.endswith(g.rsplit("*", 1)[1]))
+                   for g in mod.SCAN_GLOBS + mod.CODE_SCAN_GLOBS), rel
+    # The other direction: a file a code glob scans must fire the hook, or a
+    # new citation lands without the hook ever running on it.
+    for g in mod.CODE_SCAN_GLOBS:
+        sample = g.replace("**", "a/b").replace("*", "x")
+        assert files_re.search(sample), (g, sample)
+
+
+@pytest.mark.parametrize("line", [
+    "// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).",
+    "// global default (test-seam discipline, CLAUDE.md §測試注入 Seam).",
+    "// see CLAUDE.md, §Skill 體系",
+    "# per GEMINI.md NN-lang",
+    "    silently replaced by the default (agent-rulebook D-06).",
+    "    see docs/internal/agents/agent-rulebook-shapes.md",
+    "# scan. AGENTS.md non-negotiable NN-tenant-agnostic names the scope",
+    "// per AGENTS.md's NN-lang",
+    "// see AGENTS.md#nn-tenant-agnostic",
+    "// AGENTS.md 的 NN-lang",
+])
+def test_rule_citations_in_code_are_caught(line):
+    assert mod.code_violations_in(f"package x\n{line}\n") == [(2, line.strip())]
+
+
+@pytest.mark.parametrize("line", [
+    "# CLAUDE.md used to carry the version sentence; it moved to mkdocs.yml",
+    "// Tenant ids are fixture names (docs/internal/dev-rules.md §2).",
+    "// docs/internal/test-map.md §測試注入 Seam",
+    "MY-AGENTS.md NN-x",
+    "my-agent-rulebook",
+    "CLAUDE.md used to live in §3 of README",
+    "AGENTS.md lists the NNN-kebab-case ADR names",
+])
+def test_plain_mentions_in_code_are_not_caught(line):
+    assert mod.code_violations_in(f"{line}\n") == []
+
+
+def test_code_scope(tmp_path):
+    def w(rel, text):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    cite = "// fixture names (AGENTS.md NN-tenant-agnostic)\n"
+    w("components/x/app/a_test.go", cite)
+    w("scripts/tools/ops/b.py", "# agent-rulebook D-06\n")
+    w("scripts/tools/lint/check_ai_file_refs.py", "# agent-rulebook\n")
+    w("tests/c.py", "# agent-rulebook D-06\n")
+    w("components/x/app/d.yaml", cite)
+    found = {f for f, _, _ in mod.scan(tmp_path)}
+    assert found == {"components/x/app/a_test.go", "scripts/tools/ops/b.py"}

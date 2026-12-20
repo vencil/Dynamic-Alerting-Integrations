@@ -17,7 +17,7 @@ package handler
 // been committed" — never "nothing was written" — and the publish marker
 // stays, so recovery brings the serving file up once the branch reads again.
 // Before the fix every variant said "batch failed, nothing was written".
-// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"bytes"

@@ -3,7 +3,7 @@ package main
 // `da-guard write` replace and delete: a replace is a whole new text
 // at a path that may hold a file (nothing of it kept, put in place as an
 // edit is), a delete removes a file and is undone by linking it back. Tenant
-// ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"errors"

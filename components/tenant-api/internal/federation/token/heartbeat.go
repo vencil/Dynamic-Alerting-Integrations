@@ -65,7 +65,7 @@ const DefaultHeartbeatInterval = 5 * time.Minute
 type Heartbeater struct {
 	// logger, when nil, falls back to slog.Default() — the same per-instance
 	// seam ConfigMapStore uses, so a test captures the emission into a buffer
-	// without a global slog swap (CLAUDE.md §測試注入 Seam).
+	// without a global slog swap (docs/internal/test-map.md §測試注入 Seam).
 	logger *slog.Logger
 }
 
