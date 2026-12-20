@@ -18,21 +18,9 @@ groups:
   - record: custom:threshold__canary_pipeline_heartbeat__gt__w5m__for1m:warning:core
     expr: |-
       (
-        (
-          custom:metric:threshold__canary_pipeline_heartbeat__gt__w5m__for1m
-          > on(tenant, version) group_left(name, mode)
-            custom:threshold:threshold__canary_pipeline_heartbeat__gt__w5m__for1m{severity="warning"}
-        )
-        or
-        (
-          (
-            custom:metric:threshold__canary_pipeline_heartbeat__gt__w5m__for1m
-            unless on(tenant, version)
-              custom:threshold:threshold__canary_pipeline_heartbeat__gt__w5m__for1m{severity="warning"}
-          )
-          > on(tenant) group_left(name, mode)
-            custom:threshold:threshold__canary_pipeline_heartbeat__gt__w5m__for1m{version="default", severity="warning"}
-        )
+        custom:metric:threshold__canary_pipeline_heartbeat__gt__w5m__for1m
+        > on(tenant) group_left(name, mode)
+          custom:threshold:threshold__canary_pipeline_heartbeat__gt__w5m__for1m{version="default", severity="warning"}
       )
       unless on(tenant)
       (user_state_filter{filter="maintenance"} == 1)

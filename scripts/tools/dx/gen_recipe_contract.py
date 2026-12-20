@@ -19,19 +19,23 @@ every other copy is GENERATED from it:
   - Portal : tools/portal/src/interactive/tools/_common/data/recipe-enums.json
              and recipe-status.json (imported by recipe-builder)
   - Python : the block between the GENERATED markers in
-             scripts/tools/_lib_constants.py (the forecast's longest
-             lookback, the pattern of a threshold number, the characters
-             trimmed around one, and edit_number: the spellings of a number
-             `da-guard write` takes, #3866)
+             scripts/tools/_lib_constants.py (the pattern of a threshold
+             number, the characters trimmed around one, edit_number: the
+             spellings of a number `da-guard write` takes, #3866, and the
+             pattern of a recipe window, which the recipe preview parses)
   - Policy : the compiled pack's forecast `max_range_duration` (the longest
              lookback a compiled forecast reads) in
              .github/custom-rule-policy.yaml — the one line that carries
              `# forecast lookback` (#4099: that file is the lint's built-in
              policy, and the docs include it, so it is the only copy)
   - Recipes: the `status:` and `instances:` lines (the recipe's instance
-             semantics, #4276) and each param's `required:` / `enum:` /
-             `default:` in rule-packs/recipes/*.yaml, whose params must be
-             exactly the recipe's (the rest is hand-written and kept)
+             semantics, #4276) and the whole `params:` block of
+             rule-packs/recipes/*.yaml: one line per param of the recipe, in
+             the contract's order, with its `required:` / `default:` /
+             `enum:` and its `desc:` — the recipe's param_desc for that
+             param, else the field's desc, else none. Param descriptions are
+             written only in the contract. The rest of the yaml (summary,
+             example, caveat) is hand-written and kept
 
 The grammar of a threshold number is the contract's patterns.thresholdNumber.
 The rest of a threshold value's grammar is not the recipe contract's: the
@@ -398,11 +402,13 @@ def forecast_max_lookback(c):
     return _duration(max(factor * longest, _seconds(f["lookback_floor"])))
 
 
-def _py_str(s):
-    """*s* as a Python string literal on one line."""
-    if not s.isascii() or not s.isprintable():
+def _py_str(s, escape=False):
+    """*s* as a Python string literal on one line, in ASCII. With *escape* a
+    non-ASCII character is written as its \\u escape (the window pattern's
+    `µs`), which Python reads back as the same character."""
+    if not s.isprintable() or not (escape or s.isascii()):
         raise ContractError(f"cannot write {s!r} as a one-line ASCII literal")
-    return json.dumps(s)
+    return json.dumps(s, ensure_ascii=True)
 
 
 def render_constants(c, g):
@@ -415,6 +421,7 @@ def render_constants(c, g):
         f'EDIT_INT_PATTERN: Final[str] = {_py_str(c["edit_number"]["int"])}',
         f'EDIT_FLOAT_PATTERN: Final[str] = {_py_str(c["edit_number"]["float"])}',
         f'EDIT_INT_MAX_LENGTH: Final[int] = {int(c["edit_number"]["int_max_length"])}',
+        f'RECIPE_WINDOW_PATTERN: Final[str] = {_py_str(c["patterns"]["window"], escape=True)}',
         PY_END,
     ]) + "\n"
 
@@ -442,10 +449,13 @@ def splice_python(text, block, rel=CONSTANTS_REL):
 # ---------------------------------------------------------------- recipes
 
 _STATUS_LINE = re.compile(r"^status:.*$", re.M)
-_PARAM_LINE = re.compile(r"^  ([a-z_]+):(\s*)\{(.*)$")
-_ENUM_TOKEN = re.compile(r"enum: \[[^\]]*\]")
-_DEFAULT_TOKEN = re.compile(r'default: (?:"[^"]*"|[^,}\s]+)')
-_REQUIRED_TOKEN = re.compile(r"required: (?:true|false),\s*")
+#: The ``params:`` block: its header line and every line under it that is
+#: indented (a param, or a continuation of one written over several lines),
+#: plus a blank line or a column-0 comment that more of the block follows:
+#: YAML lets a comment sit at column 0 inside the mapping, and ending the
+#: block there would leave the params after it beside the regenerated ones.
+_PARAMS_BLOCK = re.compile(
+    r"^params:[ \t]*\n(?:[ \t]+.*\n|(?:[ \t]*|#.*)\n(?=(?:[ \t]*\n|#.*\n)*[ \t]+\S))*", re.M)
 
 
 def _yaml_flow(v):
@@ -466,15 +476,50 @@ def param_spec(c, recipe, param):
     }.get(param, (None, None))
 
 
-def _set_token(line, token_re, rendered, after_re):
-    """*line* with the token *token_re* matches replaced by *rendered*, or
-    inserted after the *after_re* match when absent."""
-    if token_re.search(line):
-        return token_re.sub(lambda _m: rendered, line, count=1)
-    m = after_re.search(line)
-    if not m:
-        raise ContractError(f"cannot place {rendered!r} in {line!r}")
-    return line[:m.end()] + rendered + ", " + line[m.end():]
+def param_desc(c, recipe, param):
+    """The one-line description of *param* in *recipe* (a contract recipe
+    entry): its own ``param_desc``, else the field's ``desc``, else None."""
+    own = recipe.get("param_desc") or {}
+    if param in own:
+        return own[param]
+    return next((f.get("desc") for f in c["fields"] if f["name"] == param), None)
+
+
+def _check_descs(c, recipe):
+    """Raise ContractError for a param_desc that names no param of *recipe*,
+    or a description that is not one line of text."""
+    own = recipe.get("param_desc") or {}
+    if not isinstance(own, dict):
+        raise ContractError(f"{CONTRACT_REL}: recipe {recipe['name']!r} param_desc must be an object")
+    stray = sorted(set(own) - set(recipe["params"]))
+    if stray:
+        raise ContractError(f"{CONTRACT_REL}: recipe {recipe['name']!r} param_desc names {stray}, "
+                            "which are not its params")
+    for param in recipe["params"]:
+        d = param_desc(c, recipe, param)
+        if d is not None and (not isinstance(d, str) or not d.strip() or not d.isprintable()):
+            raise ContractError(f"{CONTRACT_REL}: the description of {param!r} in recipe "
+                                f"{recipe['name']!r} must be one non-empty line of text")
+
+
+def render_params(c, recipe):
+    """The ``params:`` block of *recipe*'s yaml: one flow mapping per param,
+    in the contract's order."""
+    required = set(c["base_required"]) | set(recipe["required"])
+    width = max(len(p) for p in recipe["params"]) + 1
+    lines = ["params:"]
+    for param in recipe["params"]:
+        members = [f"required: {'true' if param in required else 'false'}"]
+        enum, default = param_spec(c, recipe["name"], param)
+        if default is not None:
+            members.append(f"default: {_yaml_flow(default)}")
+        if enum is not None:
+            members.append(f"enum: {_yaml_flow(enum)}")
+        desc = param_desc(c, recipe, param)
+        if desc is not None:
+            members.append(f"desc: {_yaml_flow(desc)}")
+        lines.append(f"  {(param + ':').ljust(width)} {{{', '.join(members)}}}")
+    return "\n".join(lines) + "\n"
 
 
 _INSTANCES_LINE = re.compile(r"^instances:.*$", re.M)
@@ -505,39 +550,17 @@ def render_recipe_yaml(text, c, rel):
     recipe = next((r for r in c["recipes"] if r["name"] == name), None)
     if recipe is None:
         raise ContractError(f"{rel}: {name!r} is not a recipe in the contract")
+    _check_descs(c, recipe)
     status = (f"status: {recipe['status']}   # lifecycle: {'|'.join(c['lifecycle'])} "
               f"(ADR-024 #6; SSOT = {CONTRACT_REL})")
     if len(_STATUS_LINE.findall(text)) != 1:
         raise ContractError(f"{rel}: expected exactly one top-level status: line")
     text = _STATUS_LINE.sub(lambda _m: status, text, count=1)
     text = _set_instances_line(text, recipe, rel)
-    required = set(c["base_required"]) | set(recipe["required"])
-    seen = []
-    out, in_params = [], False
-    for line in text.split("\n"):
-        if line.startswith("params:"):
-            in_params = True
-        elif in_params and line and not line.startswith(" "):
-            in_params = False
-        m = _PARAM_LINE.match(line) if in_params else None
-        if m:
-            param = m.group(1)
-            if param not in recipe["params"]:
-                raise ContractError(f"{rel}: param {param!r} is not one of the {name} recipe's params")
-            seen.append(param)
-            line = _set_token(line, re.compile(r"required: (?:true|false)"),
-                              f"required: {'true' if param in required else 'false'}", re.compile(r"\{"))
-            enum, default = param_spec(c, name, param)
-            if default is not None:
-                line = _set_token(line, _DEFAULT_TOKEN, f"default: {_yaml_flow(default)}", _REQUIRED_TOKEN)
-            if enum is not None:
-                anchor = _DEFAULT_TOKEN if default is not None else _REQUIRED_TOKEN
-                line = _set_token(line, _ENUM_TOKEN, f"enum: {_yaml_flow(enum)}", re.compile(anchor.pattern + r",\s*"))
-        out.append(line)
-    missing = [p for p in recipe["params"] if p not in seen]
-    if missing:
-        raise ContractError(f"{rel}: params {missing} of the {name} recipe are not documented")
-    return "\n".join(out)
+    blocks = _PARAMS_BLOCK.findall(text)
+    if len(blocks) != 1:
+        raise ContractError(f"{rel}: expected exactly one top-level params: block")
+    return _PARAMS_BLOCK.sub(lambda _m: render_params(c, recipe), text, count=1)
 
 
 # ---------------------------------------------------------------- main

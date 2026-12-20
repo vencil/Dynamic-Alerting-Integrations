@@ -43,6 +43,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 import compile_custom_alerts as cc  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402  (on the path compile_custom_alerts adds)
+from _lib_constants import RECIPE_WINDOW_PATTERN  # noqa: E402  (generated from the recipe contract)
 import _lib_parse_cache  # noqa: E402
 import _lib_engine as engine  # noqa: E402  (#3611: a promtool run counts only on its proof)
 
@@ -54,19 +55,22 @@ import _lib_engine as engine  # noqa: E402  (#3611: a promtool run counts only o
 # WITHOUT a compile, so it is never mislabeled firing/error.
 # Per-type branches (here + build_preview_test + the validation gates + reason
 # rendering) are deliberately NOT a registry abstraction — revisit only when a
-# 3rd recipe type is actually scheduled (2026-07 ROI review).
+# 3rd recipe type is actually scheduled (2026-07 ROI review). Each name must be
+# a recipe of the contract (tests/dx/test_recipe_preview.py pins it).
 SUPPORTED_RECIPES_MVP = frozenset({"threshold", "absence"})
 
 # `window` and the compiled rule's `for:` are Prometheus/Go durations — PARSE them
 # (not a fixed map: the allowed `for:` values are the recipe contract's) to size
 # the series and the eval_time. It can be COMPOUND ("1h30m") and
-# carry sub-second units ("500ms"), per the schema grammar
-# ^([0-9]+(ns|us|µs|ms|s|m|h))+$ — the compiler interpolates it RAW into
+# carry sub-second units ("500ms"), per the contract's patterns.window (read
+# from _lib_constants' generated block) — the compiler interpolates it RAW into
 # count_over_time(metric[window]) (Prometheus parses it), so a narrower parser here
 # would false-ERROR a valid, would-actually-fire recipe (adversarial review). Return
 # None on a malformed / zero window so the caller fail-closes to error rather than
 # guess → wrong eval_time → a real firing misread (CodeRabbit #873).
-_DUR_FULL_RE = re.compile(r"^([0-9]+(?:ns|us|µs|ms|s|m|h))+$")
+_DUR_FULL_RE = re.compile(RECIPE_WINDOW_PATTERN)
+# The units below must be exactly the pattern's (the test pins it): a unit the
+# pattern takes and this table lacks would read as zero and fail closed.
 _DUR_TOKEN_RE = re.compile(r"(\d+)(ns|us|µs|ms|s|m|h)")
 # nanoseconds per unit — INTEGER, so a pathological 400-digit window stays in
 # Python's arbitrary-precision int and NEVER hits an int→float OverflowError (the

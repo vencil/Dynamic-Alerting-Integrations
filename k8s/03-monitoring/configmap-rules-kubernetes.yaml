@@ -72,30 +72,39 @@ data:
     \"db-.+\\\", container!=\\\"\\\", container!=\\\"POD\\\"}[1h])\\n    -\\n    min_over_time(container_oom_events_total{namespace=~\\\
     \"db-.+\\\", container!=\\\"\\\", container!=\\\"POD\\\"}[1h])\\n  ),\\n  \\\"\
     tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n- name: kubernetes-restart-normalization\n\
-    \  interval: 1m\n  rules:\n  - record: tenant:container_restart_burst:by_container\n\
-    \    expr: \"label_replace(\\n  (\\n    sum by(namespace, pod, container, da_cluster)\
-    \ (\\n      max by(namespace, pod, uid, container, da_cluster) (\\n        (\\\
-    n          max_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
-    \"db-.+\\\"}[1h])\\n          -\\n          min_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
-    \"db-.+\\\"}[1h])\\n          unless\\n          resets(kube_pod_container_status_restarts_total{namespace=~\\\
-    \"db-.+\\\"}[1h]) > 0\\n        )\\n        or\\n        (\\n          last_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
-    \"db-.+\\\"}[1h])\\n          and\\n          resets(kube_pod_container_status_restarts_total{namespace=~\\\
-    \"db-.+\\\"}[1h]) > 0\\n        )\\n      )\\n    ) >= 3\\n  ),\\n  \\\"tenant\\\
-    \", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:container_restart_loop:by_container\n\
-    \    expr: 'max_over_time(tenant:container_restart_burst:by_container[1h])\n\n\
-    \      and on(namespace, pod, container, da_cluster)\n\n      (max by(namespace,\
-    \ pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total{namespace=~\"\
-    db-.+\"}[20m])) > 0)\n\n      '\n- name: kubernetes-state-matching\n  interval:\
-    \ 15s\n  rules:\n  - record: tenant:container_waiting_reason:count\n    expr:\
-    \ \"label_replace(\\n  count by(namespace, reason, da_cluster) (\\n    kube_pod_container_status_waiting_reason{namespace=~\\\
-    \"db-.+\\\"} > 0\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"\
-    (.*)\\\"\\n)\\n\"\n  - record: tenant:container_crashloop_waiting:by_container\n\
-    \    expr: \"label_replace(\\n  max by(namespace, pod, container, da_cluster)\
-    \ (\\n    kube_pod_container_status_waiting_reason{namespace=~\\\"db-.+\\\", reason=\\\
-    \"CrashLoopBackOff\\\"} > 0\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\
-    \", \\\"(.*)\\\"\\n)\\n\"\n- name: kubernetes-threshold-normalization\n  interval:\
-    \ 15s\n  rules:\n  - record: tenant_version:alert_threshold:container_cpu\n  \
-    \  expr: \"label_replace(\\n  max by(tenant, version, severity) (\\n    user_threshold{component=\\\
+    \  interval: 1m\n  rules:\n  - record: tenant:container_restarts_1h:by_container\n\
+    \    expr: \"label_replace(\\n  sum by(namespace, pod, container, da_cluster)\
+    \ (\\n    max by(namespace, pod, uid, container, da_cluster) (\\n      (\\n  \
+    \      max_over_time(kube_pod_container_status_restarts_total{namespace=~\\\"\
+    db-.+\\\"}[1h])\\n        -\\n        min_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
+    \"db-.+\\\"}[1h])\\n        unless\\n        resets(kube_pod_container_status_restarts_total{namespace=~\\\
+    \"db-.+\\\"}[1h]) > 0\\n      )\\n      or\\n      (\\n        last_over_time(kube_pod_container_status_restarts_total{namespace=~\\\
+    \"db-.+\\\"}[1h])\\n        and\\n        resets(kube_pod_container_status_restarts_total{namespace=~\\\
+    \"db-.+\\\"}[1h]) > 0\\n      )\\n    )\\n  ),\\n  \\\"tenant\\\", \\\"$1\\\"\
+    , \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n  - record: tenant:container_loop_now:by_container\n\
+    \    expr: \"(\\n  (\\n    label_replace(tenant:container_restarts_1h:by_container,\
+    \ \\\"event\\\", \\\"restart\\\", \\\"\\\", \\\"\\\")\\n    and on(namespace,\
+    \ pod, container, da_cluster)\\n    (max by(namespace, pod, container, da_cluster)\
+    \ (changes(kube_pod_container_status_restarts_total{namespace=~\\\"db-.+\\\"}[20m]))\
+    \ > 0)\\n  )\\n  or\\n  (\\n    label_replace(tenant:container_oom_events_1h:by_container,\
+    \ \\\"event\\\", \\\"oom\\\", \\\"\\\", \\\"\\\")\\n    and on(namespace, pod,\
+    \ container, da_cluster)\\n    (max by(namespace, pod, container, da_cluster)\
+    \ (changes(container_oom_events_total{namespace=~\\\"db-.+\\\", container!=\\\"\
+    \\\", container!=\\\"POD\\\"}[20m])) > 0)\\n  )\\n) >= 3\\n\"\n- name: kubernetes-state-matching\n\
+    \  interval: 15s\n  rules:\n  - record: tenant:container_waiting_reason:count\n\
+    \    expr: \"label_replace(\\n  count by(namespace, reason, da_cluster) (\\n \
+    \   kube_pod_container_status_waiting_reason{namespace=~\\\"db-.+\\\"} > 0\\n\
+    \  ),\\n  \\\"tenant\\\", \\\"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\
+    \n  - record: tenant:container_crashloop_waiting:by_container\n    expr: \"label_replace(\\\
+    n  max by(namespace, pod, container, da_cluster) (\\n    kube_pod_container_status_waiting_reason{namespace=~\\\
+    \"db-.+\\\", reason=\\\"CrashLoopBackOff\\\"} > 0\\n  ),\\n  \\\"tenant\\\", \\\
+    \"$1\\\", \\\"namespace\\\", \\\"(.*)\\\"\\n)\\n\"\n- name: kubernetes-threshold-normalization\n\
+    \  interval: 15s\n  rules:\n  - record: tenant:container_loop_unmuted:by_container\n\
+    \    expr: 'tenant:container_loop_now:by_container\n\n      unless on(tenant)\n\
+    \n      (user_state_filter{filter=\"maintenance\"} == 1)\n\n      '\n  - record:\
+    \ tenant:container_loop:by_container\n    expr: 'max_over_time(tenant:container_loop_unmuted:by_container[30m])\n\
+    \n      '\n  - record: tenant_version:alert_threshold:container_cpu\n    expr:\
+    \ \"label_replace(\\n  max by(tenant, version, severity) (\\n    user_threshold{component=\\\
     \"container\\\", metric=\\\"cpu\\\"}\\n  ),\\n  \\\"version\\\", \\\"default\\\
     \", \\\"version\\\", \\\"^$\\\"\\n)\\n\"\n  - record: tenant_version:pod_weakest_cpu_percent:vlabeled\n\
     \    expr: \"label_replace(\\n  max by(tenant, version, da_cluster) (tenant:pod_weakest_cpu_percent:max),\\\
@@ -151,8 +160,8 @@ data:
     \"default\\\", severity=\\\"critical\\\"}\\n  )\\n)\\n\"\n  - record: rule_pack_kubernetes:container_oom_killed_warning:core\n\
     \    expr: \"(\\n  max by(tenant, da_cluster) (tenant:container_oom_events_1h:by_container)\
     \ > 0\\n)\\n\"\n  - record: rule_pack_kubernetes:container_oom_killed_critical:core\n\
-    \    expr: \"(\\n  max by(tenant, da_cluster) (tenant:container_oom_events_1h:by_container)\
-    \ >= 3\\n)\\n\"\n"
+    \    expr: \"(\\n  max by(tenant, da_cluster) (tenant:container_loop:by_container{event=\\\
+    \"oom\\\"})\\n)\\n\"\n"
   kubernetes-alert.yml: "groups:\n- name: kubernetes-container-alerts\n  rules:\n\
     \  - alert: PodContainerHighCPU\n    expr: 'rule_pack_kubernetes:pod_container_high_cpu_warning:core\n\
     \n      unless on(tenant)\n\n      (user_state_filter{filter=\"maintenance\"}\
@@ -314,9 +323,10 @@ data:
     \ == 1)\n\n      '\n    for: 30s\n    labels:\n      alert_source: tenant\n  \
     \    maintenance: mute\n      metric_group: container_oom_killed\n      severity:\
     \ critical\n      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description:\
-    \ '{{ $value | printf \"%.0f\" }} OOM kills in the last hour on a single container\
-    \ — this is a repeating kill/restart loop, not a one-off tuning event.'\n    \
-    \  description_zh: 過去一小時內單一容器發生 {{ $value | printf \"%.0f\" }} 次 OOM 終止 — 這是反覆的終止／重啟迴圈，並非一次性的調校事件。\n\
+    \ Up to {{ $value | printf \"%.0f\" }} OOM kills within an hour on a single container,\
+    \ the latest within 20m at some point in the last 30m — this is a repeating kill/restart\
+    \ loop, not a one-off tuning event.\n      description_zh: 過去 30 分鐘內曾有單一容器在一小時內遭\
+    \ OOM 終止達 {{ $value | printf \"%.0f\" }} 次、且 20 分鐘內仍有一次 — 這是反覆的終止／重啟迴圈，並非一次性的調校事件。\n\
     \      owner: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n\
     \      platform_summary: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
@@ -324,11 +334,12 @@ data:
     \ {{ $labels.tenant }}: >=3 OOM kills on one container within 1h — it is not converging\
     \ on its memory limit. Raise the limit as emergency mitigation, then find the\
     \ real driver (leak / unbounded query / cache sizing); check ContainerCrashLoop\
-    \ too, and drill down via tenant:container_oom_events_1h:by_container'\n     \
-    \ platform_summary_zh: '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
-    \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}]\
-    \ {{ $labels.tenant }}: 單一容器 1 小時內遭 OOM 終止 >=3 次 — 容器無法收斂在現有記憶體 limit 內。緊急緩解可先提高\
-    \ limit，事後務必找出真因（記憶體洩漏／無界查詢／快取設定）；並一併查看 ContainerCrashLoop，以 tenant:container_oom_events_1h:by_container\
+    \ too, and drill down via tenant:container_loop:by_container{event=\"oom\"} and\
+    \ tenant:container_oom_events_1h:by_container'\n      platform_summary_zh: '[{{\
+    \ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: 單一容器 1 小時內遭 OOM 終止 >=3 次 — 容器無法收斂在現有記憶體 limit 內。緊急緩解可先提高 limit，事後務必找出真因（記憶體洩漏／無界查詢／快取設定）；並一併查看\
+    \ ContainerCrashLoop，以 tenant:container_loop:by_container{event=\"oom\"} 與 tenant:container_oom_events_1h:by_container\
     \ 定位容器'\n      runbook_url: '{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})`\
     \ $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end\
     \ }}'\n      summary: CRITICAL repeated OOM kills in {{ $labels.tenant }}\n  \
@@ -337,23 +348,23 @@ data:
     \ index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}'\n- name: kubernetes-pod-state-alerts\n\
     \  rules:\n  - alert: ContainerCrashLoop\n    expr: \"(\\n  count by(tenant, da_cluster)\
     \ (\\n    tenant:container_crashloop_waiting:by_container\\n    or on(namespace,\
-    \ pod, container, da_cluster)\\n    tenant:container_restart_loop:by_container\\\
-    n  )\\n  * on(tenant) group_left\\n  max by(tenant) (user_state_filter{filter=\\\
+    \ pod, container, da_cluster)\\n    tenant:container_loop:by_container{event=\\\
+    \"restart\\\"}\\n  )\\n  * on(tenant) group_left\\n  max by(tenant) (user_state_filter{filter=\\\
     \"container_crashloop\\\"})\\n) > 0\\nunless on(tenant)\\n(user_state_filter{filter=\\\
     \"maintenance\\\"} == 1)\\n\"\n    for: 30s\n    keep_firing_for: 10m\n    labels:\n\
     \      alert_source: tenant\n      maintenance: mute\n      severity: critical\n\
     \      tenant: '{{ $labels.tenant }}'\n    annotations:\n      description: '{{\
     \ $value }} container(s) crash-looping: in CrashLoopBackOff now, or restarted\
-    \ >=3 times within an hour, any such hour in the last two (once within 20m) —\
-    \ per container in tenant:container_crashloop_waiting:by_container and tenant:container_restart_loop:by_container'\n\
-    \      description_zh: '{{ $value }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或過去兩小時內有任一小時重啟\
-    \ >=3 次（最近 20 分鐘內仍有重啟）— 逐容器見 tenant:container_crashloop_waiting:by_container 與\
-    \ tenant:container_restart_loop:by_container'\n      owner: '{{ with query (printf\
-    \ `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index .\
-    \ 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary: '[{{ with\
+    \ >=3 times within an hour with one restart within 20m at some point in the last\
+    \ 30m — per container in tenant:container_crashloop_waiting:by_container and tenant:container_loop:by_container{event=\"\
+    restart\"}'\n      description_zh: '{{ $value }} 個容器處於崩潰迴圈：目前在 CrashLoopBackOff，或在過去\
+    \ 30 分鐘內曾有一小時內重啟 >=3 次且 20 分鐘內仍有重啟 — 逐容器見 tenant:container_crashloop_waiting:by_container\
+    \ 與 tenant:container_loop:by_container{event=\"restart\"}'\n      owner: '{{ with\
     \ query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{\
-    \ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant }}:\
-    \ crash loop detected — check deployment and image health'\n      platform_summary_zh:\
+    \ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}'\n      platform_summary:\
+    \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
+    \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
+    \ }}: crash loop detected — check deployment and image health'\n      platform_summary_zh:\
     \ '[{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant)\
     \ }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}] {{ $labels.tenant\
     \ }}: 偵測到崩潰迴圈 — 請檢查部署和映像檔案狀態'\n      runbook_url: '{{ with query (printf `topk(1,\
