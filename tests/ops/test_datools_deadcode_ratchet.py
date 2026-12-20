@@ -33,6 +33,15 @@ A vulture line this file cannot parse fails the test rather than being
 dropped. vulture other than the pinned version fails too: another version
 may report a different set.
 
+The repo-wide run (#5021 PR-5b): the same ratchet over every repo-owned
+Python file (tracked ``.py`` outside ``testdata/`` / ``fixtures/``), against
+``repo_deadcode_allowlist.txt``. It answers the other question — what nothing
+in the repo uses at all — so there a test is a caller. pytest's own entry
+points (``@pytest.fixture``, ``@pytest.hookimpl``, ``pytest_*``) are passed to
+vulture as ignored rather than listed; ``[fixed-signature]`` holds parameters
+whose name the caller fixes (a fixture requested for its side effect, a
+parametrize column).
+
 No vulture → skip; VIBE_REQUIRE_VULTURE=1 (CI's python-tests-run, which
 installs it) fails instead.
 """
@@ -48,16 +57,19 @@ from pathlib import Path
 
 import pytest
 
+from _tree import repo_files
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIR = REPO_ROOT / "scripts" / "tools"
 ENTRYPOINT = REPO_ROOT / "components" / "da-tools" / "app" / "entrypoint.py"
 CONSTRAINTS = REPO_ROOT / "requirements" / "ci-constraints.txt"
 ALLOWLIST = Path(__file__).resolve().parent / "datools_deadcode_allowlist.txt"
+REPO_ALLOWLIST = Path(__file__).resolve().parent / "repo_deadcode_allowlist.txt"
 
 MIN_CONFIDENCE = 60
 IMPORT_GROUP = "unused-import"
 GROUPS = ("false-positive", "record-field", "repo-tool-only", "test-only", "unused",
-          IMPORT_GROUP)
+          "fixed-signature", IMPORT_GROUP)
 KINDS = ("attribute", "class", "function", "import", "method", "property", "variable")
 
 _GROUP_RE = re.compile(r"^\[([a-z-]+)\]\s+\S")
@@ -74,10 +86,9 @@ def shipped_files() -> list[Path]:
     """The Python files the da-tools image ships: the entrypoint plus the
     ``.py`` files of the shipped set build.sh copies
     (``scripts/tools/lint/_shipped_set.py``, never a copy of it)."""
-    try:
-        from _shipped_set import compute_tree
-    finally:
-        sys.path.remove(str(TOOLS_DIR / "lint"))
+    # scripts/tools/lint is on sys.path through tests/conftest.py; taking it
+    # off here would break the next call in the same process.
+    from _shipped_set import compute_tree
     return [ENTRYPOINT, *(REPO_ROOT / p for p in compute_tree().python)]
 
 
@@ -161,7 +172,9 @@ def test_vulture_parser_refuses_a_line_it_cannot_read():
         parse_vulture("a.py:3: unreachable code after 'return' (100% confidence)\n")
 
 
-def test_vulture_matches_the_allowlist():
+def _vulture(files: list[str], *extra: str) -> set[Key]:
+    """Run the pinned vulture over ``files`` (repo-relative) → its findings.
+    Skips when vulture is absent (fails under VIBE_REQUIRE_VULTURE=1)."""
     if importlib.util.find_spec("vulture") is None:
         assert not _REQUIRE, "VIBE_REQUIRE_VULTURE=1 but vulture is not installed"
         pytest.skip("vulture not installed (set VIBE_REQUIRE_VULTURE=1 to fail instead)")
@@ -170,25 +183,23 @@ def test_vulture_matches_the_allowlist():
     assert have == want, (
         f"vulture {have} is installed, the list was taken with {want}: "
         f"pip install vulture=={want} -c requirements/ci-constraints.txt")
-
-    files = [str(p.relative_to(REPO_ROOT)) for p in shipped_files()]
     proc = subprocess.run(
-        # SHIPS_WITH is read by _shipped_set's AST walk, never by a name lookup,
-        # so vulture would report every declaration of it as an unused variable.
         [sys.executable, "-m", "vulture", "--min-confidence", str(MIN_CONFIDENCE),
-         "--ignore-names", "SHIPS_WITH", *files],
+         *extra, *files],
         cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=_TIMEOUT)
     # 0: nothing found, 3: dead code found; anything else is vulture failing.
     assert proc.returncode in (0, 3), f"vulture exited {proc.returncode}:\n{proc.stderr}"
-    found = parse_vulture(proc.stdout)
-    allowed = parse_allowlist(ALLOWLIST.read_text(encoding="utf-8"))
+    return parse_vulture(proc.stdout)
 
-    rel_allow = ALLOWLIST.relative_to(REPO_ROOT)
+
+def _ratchet_problems(found: set[Key], allowlist: Path, scope: str) -> list[str]:
+    allowed = parse_allowlist(allowlist.read_text(encoding="utf-8"))
+    rel_allow = allowlist.relative_to(REPO_ROOT)
     problems: list[str] = []
     new = sorted(found - allowed.keys())
     if new:
         problems.append(
-            f"vulture reports unused code in the da-tools shipped set, not in {rel_allow}:\n"
+            f"vulture reports unused code in {scope}, not in {rel_allow}:\n"
             + "".join(f"  {' '.join(k)}\n" for k in new)
             + "Delete each, or — if it must stay — add its line under the group that says why "
             "(a new reason is a new `[group] reason` line).")
@@ -201,4 +212,43 @@ def test_vulture_matches_the_allowlist():
         if (allowed[key] == IMPORT_GROUP) != (key[1] == "import"):
             problems.append(f"{' '.join(key)} is under [{allowed[key]}]: "
                             f"[{IMPORT_GROUP}] holds exactly the unused imports.")
+    return problems
+
+
+def test_vulture_matches_the_allowlist():
+    files = [str(p.relative_to(REPO_ROOT)) for p in shipped_files()]
+    # SHIPS_WITH is read by _shipped_set's AST walk, never by a name lookup,
+    # so vulture would report every declaration of it as an unused variable.
+    found = _vulture(files, "--ignore-names", "SHIPS_WITH")
+    problems = _ratchet_problems(found, ALLOWLIST, "the da-tools shipped set")
     assert not problems, "\n\n".join(problems)
+
+
+def repo_python_files() -> list[str]:
+    """Every repo-owned Python file: tracked ``.py`` outside fixture data
+    (a ``testdata`` / ``fixtures`` directory holds inputs, not code)."""
+    return sorted(
+        p.relative_to(REPO_ROOT).as_posix() for p in repo_files(".py")
+        if not {"testdata", "fixtures"} & set(p.relative_to(REPO_ROOT).parts))
+
+
+def test_repo_python_dead_code_matches_its_allowlist():
+    """The same ratchet over ALL repo Python (#5021 PR-5b): here a name used
+    anywhere in the repo — a test included — is used. What stays unused is in
+    REPO_ALLOWLIST under the group that says why.
+
+    pytest's own entry points are not dead code and are not listed one by one:
+    a function under ``@pytest.fixture`` (also ``@<module>.fixture``) or
+    ``@pytest.hookimpl`` is called by pytest, and so is any ``pytest_*`` hook.
+    A fixture REQUESTED only for its side effect (a test parameter it never
+    reads) is still reported; it is listed under [false-positive]."""
+    files = repo_python_files()
+    assert len(files) > 1000, len(files)  # anti-vacuity: the tree, not a corner of it
+    found = _vulture(files, "--ignore-names", "SHIPS_WITH,pytest_*",
+                     "--ignore-decorators", "@pytest.fixture,@*.fixture,@pytest.hookimpl")
+    problems = _ratchet_problems(found, REPO_ALLOWLIST, "the repo's Python")
+    assert not problems, "\n\n".join(problems)
+
+
+def test_repo_allowlist_parses():
+    parse_allowlist(REPO_ALLOWLIST.read_text(encoding="utf-8"))

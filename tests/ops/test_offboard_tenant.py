@@ -257,16 +257,14 @@ class TestExecuteOffboard:
 # main CLI
 # ---------------------------------------------------------------------------
 class TestMainCLI:
-    def test_precheck_mode(self, tmp_path, capsys):
+    def test_precheck_mode(self, tmp_path, capsys, monkeypatch):
         configs = {
             "db-a.yaml": {"tenants": {"db-a": {"mysql_connections": "80"}}},
         }
         d = _make_config_dir(tmp_path, configs)
 
-        with pytest.raises(SystemExit) if False else __import__("contextlib").nullcontext():
-            import sys as _sys
-            _sys.argv = ["offboard_tenant.py", "db-a", "--config-dir", d]
-            ot.main()
+        monkeypatch.setattr("sys.argv", ["offboard_tenant.py", "db-a", "--config-dir", d])
+        ot.main()
 
         captured = capsys.readouterr()
         assert "Pre-check" in captured.out

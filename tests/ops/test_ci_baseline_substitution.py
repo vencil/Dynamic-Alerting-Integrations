@@ -1094,14 +1094,6 @@ def test_detect_still_resolves_a_present_tree_on_a_pull_request(
     assert f"conf_d={EXPORTER_CONF_D}" in out.read_text(encoding="utf-8")
 
 
-def _step_using(workflow: Path, action: str) -> Step:
-    hits = [s for s in _steps(workflow) if action in str(s.raw.get("uses") or "")]
-    assert len(hits) == 1, (
-        f"expected exactly one step using {action} in {workflow.name}, "
-        f"found {[s.name for s in hits]}")
-    return hits[0]
-
-
 @needs_bash
 def test_da_guard_flags_an_unrecognised_scope_kind_instead_of_dropping_it(
         tmp_path) -> None:
@@ -1299,7 +1291,7 @@ def test_da_guard_report_does_not_carry_findings_between_trees(tmp_path) -> None
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     # tree-a: writes findings, exits 0.  tree-b: caller error, writes nothing.
-    _stub(runner_temp / "da-guard" if False else bin_dir, "da-guard-shim", "")
+    _stub(bin_dir, "da-guard-shim", "")
     (runner_temp / "da-guard").write_text(
         "#!/usr/bin/env bash\n"
         "out=\"\"; dir=\"\"\n"

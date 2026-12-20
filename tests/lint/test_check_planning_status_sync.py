@@ -84,7 +84,6 @@ def _commit(repo, msg):
     prev = f.read_text(encoding="utf-8") if f.exists() else ""
     f.write_text(prev + "x\n", encoding="utf-8")
     _git("add", "a.txt", cwd=repo)
-    _git("commit", "-q", "-F", "-", cwd=repo, input=msg) if False else None
     proc = subprocess.run(
         ["git", "commit", "-q", "-F", "-"],
         cwd=str(repo),

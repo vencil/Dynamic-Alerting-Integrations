@@ -451,7 +451,6 @@ def _run(args):
     # takes process_file()'s read-only branch regardless of --dry-run.
     read_only = args.dry_run or args.check
     modified_count = 0
-    missing_frontmatter = []
 
     if not read_only:
         # #4250: every file is rendered, and every one judged writable,

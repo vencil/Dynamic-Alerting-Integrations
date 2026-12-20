@@ -186,7 +186,7 @@ def test_config_map_is_immutable_and_renamed_on_change() -> None:
     _helm_or_skip()
     _, cm, _, _ = _parts()
     assert cm.get("immutable") is True
-    _, cm2, ta2, _ = _parts("oauth2Proxy.claimHeaders.org=X-Org")
+    _, cm2, _, _ = _parts("oauth2Proxy.claimHeaders.org=X-Org")
     assert cm2["metadata"]["name"] != cm["metadata"]["name"]
     names = [(v.get("configMap") or {}).get("name") for v in _parts("oauth2Proxy.claimHeaders.org=X-Org")[3]["volumes"].values()]
     assert cm2["metadata"]["name"] in names

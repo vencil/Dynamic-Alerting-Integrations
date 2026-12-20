@@ -80,15 +80,9 @@ def check_language_toggle(content: str) -> List[Dict]:
     Detects: both branches returning the same string (e.g., '中文 / EN' in both).
     """
     issues = []
-    # Look for ternary or if/else patterns in language toggle
-    # Pattern: condition ? 'A' : 'B' where A === B
-    ternary_pattern = re.compile(
-        r"""(['"](.*?)['"])\s*:\s*(['"](.*?)['"]) """
-    )
-
-    # Also check updateLbl or setLanguage functions
+    # Look for ternary patterns (condition ? 'A' : 'B' where A === B) in
+    # updateLbl / setLanguage functions.
     in_toggle_fn = False
-    return_values = []
 
     for i, line in enumerate(content.splitlines(), 1):
         stripped = line.strip()
@@ -96,7 +90,6 @@ def check_language_toggle(content: str) -> List[Dict]:
         # Detect toggle-related functions
         if re.search(r"function\s+(setLanguage|updateLbl|toggleLang)", stripped):
             in_toggle_fn = True
-            return_values = []
             continue
 
         if in_toggle_fn:

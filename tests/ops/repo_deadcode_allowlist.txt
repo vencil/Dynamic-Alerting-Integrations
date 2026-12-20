@@ -1,0 +1,157 @@
+# What vulture reports unused across ALL repo-owned Python (every tracked .py
+# outside a testdata/ or fixtures/ directory), the ratchet's repo-wide run
+# (#5021 PR-5b). Here a name used anywhere in the repo, a test included, is
+# used; the da-tools image's own dead weight is datools_deadcode_allowlist.txt.
+# Guarded by tests/ops/test_datools_deadcode_ratchet.py
+# (test_repo_python_dead_code_matches_its_allowlist): a finding missing here,
+# or a line vulture no longer reports, is red. The list only shrinks.
+#
+# Same format as datools_deadcode_allowlist.txt: `[group] reason` starts a
+# group; each line below it is `<repo-relative path> <kind> <name>`. pytest's
+# own entry points (@pytest.fixture, @pytest.hookimpl, pytest_* hooks) are
+# passed to vulture as ignored, not listed.
+
+[false-positive] vulture cannot see the caller: a stdlib or library protocol (http.server handler methods and class attributes, HTMLParser handle_*, ast.NodeVisitor visit_*, shlex attributes, tarfile pax_headers, a pytest report's longrepr, a Mock's side_effect, sys.__stdin__, PEP 562 module __getattr__), a name read through getattr or a child process's code string, a pin constant read as text by another file, a type alias named only in a string annotation, or an attribute a test sets on purpose to show it is not read
+components/da-tools/app/entrypoint.py attribute __stdin__
+components/recipe-preview/app.py attribute close_connection
+components/recipe-preview/app.py method address_string
+components/recipe-preview/app.py method log_message
+components/recipe-preview/app.py method verify_request
+components/recipe-preview/app.py variable client_address
+components/recipe-preview/app.py variable daemon_threads
+components/recipe-preview/app.py variable server_version
+scripts/session-guards/preflight_bash.py attribute whitespace
+scripts/session-guards/preflight_bash.py attribute whitespace_split
+scripts/session-guards/stop_evidence.py attribute whitespace_split
+scripts/tools/_lib_confedit.py variable HeadFor
+scripts/tools/_lib_doc_yaml_inventory.py attribute key_name
+scripts/tools/_lib_exitcodes.py attribute __stdin__
+scripts/tools/_lib_portal_pages.py variable handle_startendtag
+scripts/tools/lint/check_cli_contract.py attribute whitespace_split
+scripts/tools/lint/check_cli_contract.py function _capture_child
+scripts/tools/lint/check_iac_helm.py variable KUBE_LINTER_SHA256
+scripts/tools/lint/check_iac_vibe_rules.py variable HADOLINT_SHA256
+scripts/tools/lint/check_pint.py variable PINT_SHA256
+scripts/tools/lint/check_portal_asset_shipping.py method handle_data
+scripts/tools/lint/check_portal_asset_shipping.py method handle_endtag
+scripts/tools/ops/_federation_revocation_reconciler.py method log_message
+scripts/tools/ops/_registry_lib.py function __getattr__
+tests/_encoding_gate.py attribute longrepr
+tests/_platform_fs.py function require_case_sensitive_names
+tests/dx/test_check_release_immutable.py attribute pax_headers
+tests/dx/test_preflight_marker.py method _another_hook_types_template
+tests/dx/test_preflight_marker.py method _insert_exit_0
+tests/dx/test_preflight_marker.py method _leading_blank_line
+tests/dx/test_preflight_marker.py method _older_version
+tests/dx/test_preflight_marker.py method _truncate
+tests/federation-e2e/mock_logstore.py method log_message
+tests/ops/test_alert_quality.py attribute suppression_grade
+tests/ops/test_alert_quality.py method log_message
+tests/ops/test_backtest_threshold.py method log_message
+tests/ops/test_batch_diagnose.py attribute side_effect
+tests/ops/test_cardinality_forecasting.py method log_message
+tests/ops/test_da_assembler.py attribute side_effect
+tests/ops/test_diagnose.py attribute side_effect
+tests/ops/test_generated_ci_artifacts.py attribute whitespace_split
+tests/ops/test_gitops_check.py attribute side_effect
+tests/ops/test_go_build_ssot.py attribute whitespace
+tests/ops/test_go_build_ssot.py attribute whitespace_split
+tests/ops/test_grafana_plugin_smoke.py method log_message
+tests/ops/test_makefile_recipe_paths.py attribute whitespace_split
+tests/ops/test_nightly_scan_matrix_drift.py attribute whitespace_split
+tests/ops/test_notification_tester.py attribute daemon_threads
+tests/ops/test_notification_tester.py attribute side_effect
+tests/ops/test_notification_tester.py method log_message
+tests/ops/test_notification_tester_render_ledger.py method log_message
+tests/ops/test_policy_opa_bridge.py method log_message
+tests/ops/test_range_query_failure_rc.py method log_message
+tests/ops/test_release_tenant_api_pin_capability_gate.py attribute whitespace_split
+tests/ops/test_shadow_verify.py attribute side_effect
+tests/ops/test_threshold_recommend.py attribute side_effect
+tests/ops/test_trylocal_smoke_checks.py attribute daemon_threads
+tests/ops/test_trylocal_smoke_checks.py method log_message
+tests/perf/datools_capacity_baseline.py method log_message
+tests/shared/_ast_refs.py method visit_AnnAssign
+tests/shared/_stub_upstream.py attribute daemon_threads
+tests/shared/test_ci_flag_contract.py attribute daemon_threads
+tests/shared/test_declared_input_fault_injection.py method log_message
+tests/shared/test_dry_run_no_write.py attribute daemon_threads
+tests/shared/test_entrypoint_copies.py method visit_AnnAssign
+tests/shared/test_entrypoint_copies.py method visit_JoinedStr
+tests/shared/test_json_stdout_contract.py attribute daemon_threads
+tests/shared/test_json_stdout_contract.py method do_DELETE
+tests/shared/test_json_stdout_contract.py method log_message
+tests/shared/test_json_stdout_contract.py variable protocol_version
+tests/shared/test_lib_registry.py method log_message
+tests/shared/test_lib_registry.py variable do_HEAD
+tests/shared/test_lib_shared.py attribute side_effect
+tests/shared/test_ops_http_through_lib.py attribute daemon_threads
+tests/shared/test_ops_http_through_lib.py method log_message
+tests/shared/test_output_path_write_failure.py attribute daemon_threads
+tests/shared/test_portal_asset_notice.py method handle_endtag
+tests/shared/test_portal_no_inline_script.py method handle_data
+tests/shared/test_portal_no_inline_script.py method handle_endtag
+tests/shared/test_query_error.py method log_message
+tests/shared/test_reserved_key_probes.py method custom_alert_compiler
+tests/shared/test_reserved_key_probes.py method log_projection
+tests/shared/test_stub_upstream.py attribute daemon_threads
+tests/shared/test_stub_upstream.py method log_message
+tests/shared/test_stub_upstream.py variable protocol_version
+tests/shared/test_vector_tenant_sink_headers.py method log_message
+tests/shared/test_verdict_flag_contract.py attribute daemon_threads
+tests/shared/test_verdict_flag_contract.py method log_message
+tests/shared/test_victorialogs_consumers.py method log_message
+
+[record-field] a dataclass / NamedTuple / message field the code fills but nothing reads by attribute: serialised through asdict(), JSON or the wire format
+scripts/ops/ci_flake_retry.py variable expire_at
+scripts/tools/_lib_doc_yaml_inventory.py variable fence_line
+scripts/tools/_lib_key_verdict.py variable switched_off_with
+scripts/tools/_lib_tenant_values.py variable switched_off_with
+scripts/tools/dx/generate_planning_index.py variable target_version
+scripts/tools/ops/_gsvc_proto.py attribute base_blobs
+scripts/tools/ops/_gsvc_proto.py variable base_blobs
+scripts/tools/ops/alert_quality.py attribute days_since_last_fire
+scripts/tools/ops/alert_quality.py attribute total_alertnames
+scripts/tools/ops/alert_quality.py variable days_since_last_fire
+scripts/tools/ops/alert_quality.py variable total_alertnames
+
+[fixed-signature] a parameter whose name the caller fixes: a pytest fixture requested only for its side effect, or a parametrize column the test body does not read
+tests/dx/test_verify_release.py variable fake_cosign
+tests/helm/test_federation_reconciler_projection_grace.py variable recwarn
+tests/lint/test_check_admin_config_schema.py variable tenant_api_env
+tests/lint/test_check_cross_ns_url_consistency.py variable restore_lint_config
+tests/lint/test_check_go_fmt.py variable empty_path
+tests/lint/test_check_go_fmt.py variable stub_path
+tests/lint/test_check_iac_vibe_rules.py variable dfs
+tests/lint/test_check_k8s_manifests.py variable synthetic_exemption
+tests/ops/test_backtest_threshold.py variable cpu_mapped
+tests/ops/test_cardinality_forecasting.py variable far_east_tz
+tests/ops/test_explain_route_trace.py variable failing_amtool
+tests/ops/test_generated_ci_artifacts.py variable flips
+tests/ops/test_init_project.py variable prereq_idx
+tests/ops/test_migrate_credentials.py variable judging_run
+tests/ops/test_notification_tester.py variable expected_ok
+tests/ops/test_performance.py variable plain_linux
+tests/ops/test_tenant_id_as_text.py variable tenant_api_env
+tests/ops/test_threshold_alerts.py variable fresh_index
+tests/ops/test_threshold_alerts.py variable no_da_read
+tests/shared/test_am_duration_parity.py variable fresh_rule
+tests/shared/test_caller_path_manifest.py variable argument
+tests/shared/test_readonly_tools_read_parse_tree.py variable no_parse_tree_binary
+tests/shared/test_tenant_id_rule.py variable fresh_rule
+
+[unused] nothing reads it; kept on purpose (the reason is on the line above each entry)
+# Kept: migrate_ssot_language.py is the dormant ZH->EN migration tool, kept
+# unexecuted and undeleted by the language policy (AGENTS.md).
+scripts/tools/dx/migrate_ssot_language.py function update_nav_link
+# Kept: migrate_ssot_language.py is the dormant ZH->EN migration tool, kept
+# unexecuted and undeleted by the language policy (AGENTS.md).
+scripts/tools/dx/migrate_ssot_language.py variable in_fm
+# Kept: migrate_ssot_language.py is the dormant ZH->EN migration tool, kept
+# unexecuted and undeleted by the language policy (AGENTS.md).
+scripts/tools/dx/migrate_ssot_language.py variable partner_name
+# Computed for _slice()'s check that the quoted span is still in the text.
+tests/dx/test_canary_quotation_pins.py variable OPEN
+# Reported, not fixed here: the bench driver accepts a lower bound it does not
+# apply when polling for the alert; changing what it measures is its own change.
+tests/e2e-bench/driver/driver.py variable lower_bound_ns

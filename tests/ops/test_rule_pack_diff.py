@@ -625,7 +625,7 @@ def test_every_field_a_shipped_rule_sets_is_diffed():
     for path, pack in zip(packs, loaded):
         assert pack is not None, path
         for gi, group in enumerate(pack.get("groups") or []):
-            for ri, rule in enumerate(group.get("rules") or []):
+            for rule in group.get("rules") or []:
                 name = rule.get("alert") or rule.get("record")
                 for field in set(rule) - {"alert", "record"}:
                     seen.add(field)

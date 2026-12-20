@@ -438,7 +438,7 @@ def test_verify_ingest_passes_when_all_present():
     bounds = iw.series_ts_bounds(lines)
     by_sid = {f"{s.metric}{wf._fmt_labels(s.labels)}": s for s in series}
 
-    def responder(expr, s_, e_, st_):
+    def responder(expr, s_, e_, _st):
         if expr == iw.ALL_SERIES_SELECTOR:
             return [{}] * len(series)          # 總數吻合
         s = by_sid[expr]
@@ -455,7 +455,7 @@ def test_verify_ingest_flags_series_count_mismatch():
     bounds = iw.series_ts_bounds(lines)
     by_sid = {f"{s.metric}{wf._fmt_labels(s.labels)}": s for s in series}
 
-    def responder(expr, s_, e_, st_):
+    def responder(expr, s_, e_, _st):
         if expr == iw.ALL_SERIES_SELECTOR:
             return [{}] * (len(series) + 1)    # 窗內多一條（並發寫入者/TOCTOU）
         s = by_sid[expr]

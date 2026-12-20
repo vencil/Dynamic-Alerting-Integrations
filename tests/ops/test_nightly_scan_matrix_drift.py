@@ -2290,7 +2290,6 @@ def test_reading_the_pin_table_leaves_no_process_state_behind(
     mod = _load_extractor(f"_extractor_no_leak_{_slug(appended)}")
 
     before_path = list(sys.path)
-    before_modules = set(sys.modules)
     if raises is None:
         mod.delivered_refs(root)
     else:

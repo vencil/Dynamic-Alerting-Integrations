@@ -188,10 +188,6 @@ def require_tool(name: str) -> None:
 #: The exception type opening a directory for writing raises on this OS.
 DIR_WRITE_ERROR = PermissionError if os.name == "nt" else IsADirectoryError
 
-#: ``strerror`` text a tool echoes for that failure on this OS.
-DIR_WRITE_STRERROR = os.strerror(errno.EACCES if os.name == "nt" else errno.EISDIR)
-
-
 # ── running a tool where a chmod really denies (#3206) ──────────────────
 
 import contextlib  # noqa: E402

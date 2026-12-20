@@ -2126,7 +2126,7 @@ class TestMarkerFileDetection:
                 'namespace': 'monitoring',
                 'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
             }
-            created1 = _init_generate.run_init(config, tmpdir)
+            _init_generate.run_init(config, tmpdir)
             marker_path = os.path.join(tmpdir, '.da-init.yaml')
             assert os.path.isfile(marker_path)
 
@@ -4998,17 +4998,13 @@ class TestRoundEightMutationSurvivors:
         'da_tools_image': 'ghcr.io/vencil/da-tools:latest',
     }
 
-    def _subdir_report(self, tmpdir, deploy='kustomize'):
-        return self._subdir_run(tmpdir, deploy)[3]
-
     def _subdir_run(self, tmpdir, deploy='kustomize'):
         """Run init into a subdirectory and hand back the whole context.
 
         ⛔ issue 1454 C needs more than the text: its assertions read the
         written artifact, then de-offset it and re-run the summary, so the
         output directory and the `created` list have to outlive the first
-        report. `_subdir_report` stays as the text-only front door for the
-        tests that only need that.
+        report.
         """
         from pathlib import Path as _P
         repo = _P(tmpdir) / 'repo'

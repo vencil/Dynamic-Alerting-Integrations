@@ -236,7 +236,7 @@ def main() -> None:
             entries = scan_ll_entries(filepath, current)
             name = Path(rel_path).stem
             if entries:
-                for heading, ver_str, drift in entries:
+                for heading, _ver, drift in entries:
                     icon = "🔴" if drift >= MAX_MINOR_DRIFT else "🟡"
                     action = " → 退火三選一" if drift >= MAX_MINOR_DRIFT else ""
                     print(f"  {icon} {name}: {heading} "
