@@ -7,7 +7,7 @@ package main
 // this key", answered twice. Every layout × key shape — a dimensional key
 // whose base is declared only under `dimensions:` included — is in step;
 // this matrix keeps it so, so a new path that
-// moves one of them turns it red. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// moves one of them turns it red. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"io"

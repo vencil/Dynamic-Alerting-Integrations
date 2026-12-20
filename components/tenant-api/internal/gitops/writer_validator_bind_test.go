@@ -13,7 +13,7 @@ package gitops
 //   - a single write whose body equals the file is a no-op and asks
 //     nothing, as a batch op's does.
 //
-// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"context"

@@ -211,7 +211,7 @@ func TestConfigMapStore_RefusesNewerSchema(t *testing.T) {
 // anchor: a newly-added revocation emits exactly one federation_token_revoked
 // event carrying an opaque token_id + expires_at and NO tenant identifier
 // (D3 PII minimization); an idempotent re-revoke re-emits nothing. The logger
-// is injected per-instance — no global slog swap (CLAUDE.md §測試注入 Seam).
+// is injected per-instance — no global slog swap (docs/internal/test-map.md §測試注入 Seam).
 func TestConfigMapStore_RevokeEmitsEvent(t *testing.T) {
 	t.Parallel()
 	st, _ := newFakeConfigMapStore(t)

@@ -19,7 +19,7 @@ package gitops
 // found here — update-ref fails and HEAD cannot be read — was fixed in #3173
 // and lives in write_outcome_test.go.)
 //
-// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"context"

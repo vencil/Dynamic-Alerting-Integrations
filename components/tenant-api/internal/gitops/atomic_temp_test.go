@@ -3,7 +3,7 @@ package gitops
 // #1070: writeFileAtomic's temp files that a killed process leaves behind
 // are removed at startup (PruneAtomicTemps) — exactly those, nothing else.
 //
-// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"os"

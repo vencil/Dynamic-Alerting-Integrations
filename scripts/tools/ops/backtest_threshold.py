@@ -117,7 +117,7 @@ def parse_lookback(lookback_str):
     ⛔ #1625: this used to ``return 7 * 86400`` on a non-match, so a bare
     ``7`` (the shape the docs taught), ``banana`` and the empty string all
     measured 604800 s and the run exited 0 — a supplied-but-unusable value
-    silently replaced by the default (agent-rulebook D-06). The grammar is
+    silently replaced by the default. The grammar is
     deliberately NOT widened: the fix is to fail loud, not to accept more.
     """
     m = re.match(r"^(\d+)([dhm])$", lookback_str)
