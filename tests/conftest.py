@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -592,28 +593,82 @@ def pytest_addoption(parser):
         help="Run only the tests tests/_shard.py assigns to shard K of N "
              "(1-based). CI's python-tests-run matrix uses it.",
     )
+    parser.addoption(
+        "--shard-timings",
+        default=None,
+        metavar="FILE",
+        help="With --shard: split whole test files by the {file: seconds} "
+             "in FILE (longest first); an empty object means the nodeid "
+             "hash. Unreadable FILE is a usage error (tests/_shard.py).",
+    )
+    parser.addoption(
+        "--shard-timings-out",
+        default=None,
+        metavar="FILE",
+        help="Write this run's {test file: seconds} (setup + call + "
+             "teardown of every test) to FILE at the end of the session.",
+    )
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     """Keep only this shard's tests when ``--shard=K/N`` is given."""
     spec = config.getoption("--shard")
+    timings_path = config.getoption("--shard-timings")
     # `is None`, not falsiness: an explicit `--shard=` is a malformed spec and
     # must be a usage error, not a silent full run.
     if spec is None:
+        if timings_path is not None:
+            raise pytest.UsageError("--shard-timings needs --shard=K/N")
         return
-    from _shard import parse_shard_spec, shard_of
+    from _shard import load_timings, parse_shard_spec, select
 
     try:
         k, n = parse_shard_spec(spec)
+        timings = load_timings(Path(timings_path)) if timings_path is not None else None
     except ValueError as exc:
         raise pytest.UsageError(str(exc)) from None
     keep, drop = [], []
-    for item in items:
-        (keep if shard_of(item.nodeid, n) == k else drop).append(item)
+    for item, kept in zip(items, select((i.nodeid for i in items), k, n, timings)):
+        (keep if kept else drop).append(item)
     if drop:
         config.hook.pytest_deselected(items=drop)
     items[:] = keep
+
+
+def pytest_sessionstart(session):
+    """Arm `--shard-timings-out` (#5052) in the controlling process only."""
+    config = session.config
+    timings_out = config.getoption("--shard-timings-out")
+    if timings_out is not None and not hasattr(config, "workerinput"):
+        config.pluginmanager.register(_FileTimings(Path(timings_out)), "vibe-file-timings")
+
+
+class _FileTimings:
+    """Sum each test file's setup + call + teardown seconds; write them as
+    JSON at session end (#5052: the input of the next run's --shard-timings).
+
+    Registered only in the controlling process: under xdist the workers'
+    reports reach the controller's ``pytest_runtest_logreport`` too, so a
+    worker writing its own share would only race the controller for FILE.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.seconds: dict[str, float] = {}
+
+    def pytest_runtest_logreport(self, report):
+        from _shard import file_of
+
+        f = file_of(report.nodeid)
+        self.seconds[f] = self.seconds.get(f, 0.0) + float(report.duration or 0.0)
+
+    def pytest_sessionfinish(self, session):
+        import json
+
+        doc = {f: round(s, 3) for f, s in sorted(self.seconds.items())}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(doc, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
 @pytest.fixture(autouse=True)

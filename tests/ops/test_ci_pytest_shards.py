@@ -11,7 +11,9 @@ exactly once:
 2. the real conftest hook partitions a real collection — disjoint, and the
    union is the unsharded collection,
 3. each sharded ci.yml job's matrix is exactly ``1..N`` for the ``N`` its
-   pytest command divides by.
+   pytest command divides by,
+4. with per-file timings (#5052), every shard splits by the one file the
+   plan job uploads (the split itself: tests/ops/test_plan_pytest_shards.py).
 """
 from __future__ import annotations
 
@@ -245,3 +247,44 @@ def test_every_shard_measures_through_sysmon():
            if "pytest tests/" in str(s.get("run", "")) and "--cov" in str(s.get("run"))]
     assert len(cov) == 1, "exactly one sharded pytest step runs with --cov"
     assert (cov[0].get("env") or {}).get("COVERAGE_CORE") == "sysmon"
+
+
+# ── timings-weighted split (#5052) ──────────────────────────────────────────
+
+
+def _merge_script() -> str:
+    runs = [s["run"] for s in _ci_jobs()["python-tests"]["steps"]
+            if s.get("name") == "Merge shard timings"]
+    assert len(runs) == 1, "the timings merge step moved or was renamed"
+    return runs[0]
+
+
+def test_the_timings_merge_expects_every_shard():
+    """A third copy of N: left behind when N changes, the merge either fails
+    every green run or publishes timings for part of the tree."""
+    m = re.search(r"--expect (\d+)", _merge_script())
+    assert m, "the merge step no longer passes --expect"
+    assert int(m.group(1)) == _matrix_n()
+
+
+def test_every_shard_splits_by_the_one_file_the_plan_job_uploads():
+    """Every shard must split by the SAME timings, or tests run twice or
+    nowhere with every shard green: the plan job uploads one file, each shard
+    downloads exactly that artifact and passes the file it lands as; the
+    shards wait for the plan job, which carries no `if:` (a skipped plan
+    would skip every shard, and the gate reads a skip as red)."""
+    jobs = _ci_jobs()
+    plan, run = jobs["python-tests-plan"], jobs["python-tests-run"]
+    assert "if" not in plan
+    assert "python-tests-plan" in run["needs"]
+    ups = [s["with"] for s in plan["steps"] if "upload-artifact" in str(s.get("uses", ""))]
+    assert len(ups) == 1, ups
+    downs = [s["with"] for s in run["steps"]
+             if "download-artifact" in str(s.get("uses", ""))
+             and s.get("with", {}).get("name") == ups[0]["name"]]
+    assert len(downs) == 1, f"no shard step downloads {ups[0]['name']}"
+    landed = f"{downs[0]['path']}/{Path(ups[0]['path']).name}"
+    for cmd in _pytest_runs(run):
+        if "--shard=" in cmd:
+            assert f"--shard-timings={landed}" in cmd.split(), (
+                f"the sharded pytest does not split by {landed}: {cmd}")

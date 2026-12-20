@@ -1093,13 +1093,58 @@ jobs:
           bash .devcontainer/install-trivy.sh
           python3 "$tool" --mode gate --out dep-gate --changed "${changed[@]}"
 
+  python-tests-plan:
+    # Hands every Python shard the SAME per-file timings (#5052): the newest
+    # `pytest-timings` artifact of a successful push run on main (the
+    # python-tests gate uploads it there), as one artifact of THIS run. With
+    # it the shards split whole files longest-first (tests/_shard.py); with
+    # `{}` they split by the nodeid hash. Fetched once, here, and not by each
+    # shard: two shards reading two different artifacts (a main run finishing
+    # in between) would split by different plans, and a test could run twice
+    # or nowhere with every shard green.
+    # Fail-open: no artifact, an expired one, a token that may not read
+    # actions (a fork's pull request) or any gh error writes `{}` with a
+    # ::warning:: and exits 0 (scripts/ops/plan_pytest_shards.py). No `if:`:
+    # a skipped plan would skip every shard, and the gate reads that as red.
+    name: Python Tests — plan
+    runs-on: ubuntu-24.04
+    # New job (#5052), no run history yet; the gate job's cap: a checkout and
+    # a few REST calls — `make workflow-timeouts` once it has run.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read # list main's earlier runs and download their timings artifact
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Fetch the previous main run's per-file timings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p shard-plan
+          python3 scripts/ops/plan_pytest_shards.py fetch-timings \
+            --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main \
+            > shard-plan/pytest-shard-timings.json
+          python3 -c 'import json, sys; print(len(json.load(open(sys.argv[1]))), "file(s) timed")' \
+            shard-plan/pytest-shard-timings.json
+
+      - name: Upload the shard plan input
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-shard-plan
+          path: shard-plan/pytest-shard-timings.json
+          if-no-files-found: error
+          retention-days: 1
+
   python-tests-run:
     # Not the required check: "Python Tests" is reported by the python-tests
     # aggregate below, which needs every shard of this job to succeed (the
     # same pattern as go-tests). A matrix job reports one check per shard,
     # none of them under the required name.
     name: Python Tests — run (${{ matrix.shard }}/4)
-    needs: [image-mirror]
+    needs: [image-mirror, python-tests-plan]
     runs-on: ubuntu-24.04
     # p95 26.1 min, n=120 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
@@ -1112,8 +1157,10 @@ jobs:
       packages: read   # the CI image mirror (#4917)
     strategy:
       # `shard`: the tree is split across parallel jobs by `--shard=K/4`
-      # (tests/_shard.py — a crc32 of the nodeid, so every job computes the
-      # same partition). This pytest step was the required path's longest
+      # (tests/_shard.py — whole files longest-first by the timings the plan
+      # job hands every shard, or a crc32 of the nodeid when it has none; a
+      # pure function either way, so every job computes the same
+      # partition). This pytest step was the required path's longest
       # step; splitting it is what shortens the path. The gate job below
       # reads `needs.python-tests-run.result`, which is `failure` if ANY
       # shard fails, so it needs no change. ⛔ The list, the `/4` in the
@@ -1465,6 +1512,15 @@ jobs:
         # So every shard runs it whole, before its own slice (~2s).
         run: pytest tests/ops/test_ci_pytest_shards.py -q -p no:cacheprovider
 
+      - name: Download the shard plan input
+        # The plan job's file, the same bytes in every shard. A failed
+        # download fails the shard: falling back here, alone, would split
+        # this shard by another function than its siblings.
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: pytest-shard-plan
+          path: shard-plan
+
       - name: Run pytest
         # Coverage rides on THIS run (#4224). It used to be a second, advisory
         # copy of the whole suite (`python-coverage`, same tree plus --cov),
@@ -1506,10 +1562,27 @@ jobs:
         # suite's hot spots are measured in THIS coordinate system (4-core
         # runner + coverage), not inferred from a developer host. Cheap:
         # xdist reports per-test wall time it already has.
-        # --shard: this job's slice of the tree (see the matrix comment).
+        # --shard: this job's slice of the tree (see the matrix comment);
+        # --shard-timings: the plan job's {file: seconds} it is split by;
+        # --shard-timings-out: what this slice took per file, summed over
+        # the shards by the gate into the next run's timings (#5052).
+        # --dist worksteal (#5052): xdist's default `load` hands each worker
+        # a fixed chunk up front, so one worker that drew the slow tests
+        # runs on alone at the end; worksteal lets idle workers take queued
+        # tests from busy ones (pytest-xdist >= 3.2; the pin is
+        # requirements/ci-constraints.txt).
         env:
           COVERAGE_CORE: sysmon
-        run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4
+        run: pytest tests/ -m "not slow" --ignore=tests/federation-e2e -x --tb=short --timeout=300 -n auto --dist worksteal --cov --cov-report= --cov-fail-under=0 --durations=40 --durations-min=1.0 --shard=${{ matrix.shard }}/4 --shard-timings=shard-plan/pytest-shard-timings.json --shard-timings-out=pytest-timings-shard${{ matrix.shard }}.json
+
+      - name: Upload per-file timings (this shard)
+        # Only reached when pytest succeeded: the gate merges them only then.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-timings-shard${{ matrix.shard }}
+          path: pytest-timings-shard${{ matrix.shard }}.json
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload raw coverage data (this shard)
         if: always()
@@ -1722,6 +1795,33 @@ jobs:
           path: coverage.xml
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Download shard timings
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: pytest-timings-shard*
+          path: timings-shards
+
+      - name: Merge shard timings
+        # Every event, so a pull request exercises what main relies on; the
+        # count is a third copy of N (tests/ops/test_ci_pytest_shards.py).
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(timings-shards/*/pytest-timings-shard*.json)
+          python3 scripts/ops/plan_pytest_shards.py merge --expect 4 "${files[@]}" > pytest-timings.json
+
+      - name: Upload the timings for the next runs
+        # Only a push to main publishes: the plan job reads nothing else.
+        # 30 days so a quiet stretch on main does not expire it into the
+        # hash fallback.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-timings
+          path: pytest-timings.json
+          if-no-files-found: error
+          retention-days: 30
 
   # CI-ROI split: the former monolithic go-tests job serialized
   # threshold-exporter `go test -race`, tenant-api `go test -race`, the swag
