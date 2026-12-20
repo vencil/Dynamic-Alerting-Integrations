@@ -491,7 +491,9 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
             "detail": f"{len(candidates)} running tenant(s) declared a disk recipe but NO "
                       "kubelet_volume_stats arrive from their namespaces. Verify (1) CSI "
                       "NodeGetVolumeStats, (2) a kubelet volume-stats scrape job that keeps "
-                      "the db-* namespaces. CustomRecipeDiskInert will fire for all.",
+                      "every declared tenant's namespace (the shipped job keeps only db-* "
+                      "namespaces: widen its regex for any other tenant). "
+                      "CustomRecipeDiskInert will fire for all.",
         }
     elif missing:
         return {
@@ -499,7 +501,8 @@ def _judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, runn
             "status": "warn",
             "detail": "volume-stats arrive for some tenants, but these declaring+running "
                       f"tenant(s) have none: {', '.join(missing[:10])} — check PVC mount / "
-                      "CSI / that the tenant's namespace is its id (1:1).",
+                      "CSI / that the tenant's namespace is its id (1:1) / that the "
+                      "volume-stats scrape job keeps that namespace.",
         }
     else:
         return {
@@ -567,6 +570,17 @@ def _judge_step5_disk_iops_recipe_prereq(declaring, err, arriving, arriving_err,
             "detail": f"{len(candidates)} running disk-IOPS-recipe tenant(s) all have "
                       "container_fs from their namespaces",
         }
+
+
+#: #4990: the namespaces of the tenants declared in conf.d — the scope the
+#: kubernetes rule pack reads (rule-pack-kubernetes.yaml records it as
+#: `tenant:namespace_declared:info`). Read off threshold-exporter's
+#: `tenant_metadata_info` directly: a BYO Prometheus may load the custom-alert
+#: recipes without the kubernetes pack, so the recording may not exist there.
+#: `max by(tenant)` folds the replicas; a tenant is its namespace (ADR-006).
+DECLARED_TENANT_NAMESPACES = (
+    'label_replace(max by(tenant) (tenant_metadata_info), "namespace", "$1", "tenant", "(.+)")'
+)
 
 
 #: #4178: a query for cAdvisor / kubelet series that still carry a scrape-written
@@ -704,8 +718,9 @@ def check_prometheus(args):
     # runtime alert split-brain (Gemini adversarial finding). Two parts: (a) the SAME
     # metric set the sentinel's declared-leg matches — available_bytes OR used_bytes, as
     # an exact-OR, NOT a broad `=~kubelet_volume_stats_.*` regex that would also catch
-    # capacity/inodes recipes the sentinel ignores; (b) the SAME db-.+ namespace scope on
-    # the running leg below. Keep both in sync with rule-pack-kubernetes.yaml's sentinel.
+    # capacity/inodes recipes the sentinel ignores; (b) the SAME namespace scope — the
+    # declared tenants' namespaces (DECLARED_TENANT_NAMESPACES) — on the arriving and
+    # running legs below. Keep both in sync with rule-pack-kubernetes.yaml's sentinel.
     declaring, err = query_prometheus(
         prom_url,
         'count by(tenant) ('
@@ -726,14 +741,16 @@ def check_prometheus(args):
             # scrape writes `tenant`); a series that carries one keeps it — the
             # recipe compiler's own reading (custom_alert_compile.go tenantRead).
             'count by(tenant) (label_replace('
-            'kubelet_volume_stats_available_bytes{namespace=~"db-.+", tenant=""}, '
+            'kubelet_volume_stats_available_bytes{tenant=""} '
+            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
             '"tenant", "$1", "namespace", "(.+)") '
             'or kubelet_volume_stats_available_bytes{tenant!=""})'
         )
         running, running_err = query_prometheus(
             prom_url,
             'count by(tenant) (label_replace('
-            'kube_pod_status_phase{namespace=~"db-.+", phase="Running"} == 1, '
+            'kube_pod_status_phase{phase="Running"} == 1 '
+            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
             '"tenant", "$1", "namespace", "(.+)"))'
         )
     checks.append(_judge_step4_disk_recipe_prereq(declaring, err, arriving, arriving_err, running,
@@ -767,15 +784,16 @@ def check_prometheus(args):
             # #4178: cAdvisor's series name the tenant only as `namespace`; one
             # that carries a `tenant` keeps it, as the recipe compiler reads it.
             'count by(tenant) (label_replace('
-            'container_fs_reads_total{namespace=~"db-.+", tenant=""} '
-            'or container_fs_writes_total{namespace=~"db-.+", tenant=""}, '
+            '(container_fs_reads_total{tenant=""} or container_fs_writes_total{tenant=""}) '
+            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
             '"tenant", "$1", "namespace", "(.+)") '
             'or container_fs_reads_total{tenant!=""} or container_fs_writes_total{tenant!=""})'
         )
         running, running_err = query_prometheus(
             prom_url,
             'count by(tenant) (label_replace('
-            'kube_pod_status_phase{namespace=~"db-.+", phase="Running"} == 1, '
+            'kube_pod_status_phase{phase="Running"} == 1 '
+            f'and on(namespace) {DECLARED_TENANT_NAMESPACES}, '
             '"tenant", "$1", "namespace", "(.+)"))'
         )
     checks.append(_judge_step5_disk_iops_recipe_prereq(declaring, err, arriving, arriving_err,

@@ -26,12 +26,21 @@ runtime canary's rule bundle (tests/rulepacks/runtime-canary.compiled.rules.yaml
 the compiler's output, and its hand-authored runtime-canary.meta.rules.yaml) — read the way
 Prometheus' rule loader reads it, ADR-036 §12:
   1. expr: `tenant_metadata_info` may appear only as the right-hand operand of
-     `and` / `unless`, which match on presence and keep only left-hand labels.
+     `and` / `unless`, which match on presence and keep only left-hand labels,
+     or under an aggregation to one row per tenant (`max by(tenant) (…)`: one
+     of LABEL_DROPPING_AGGREGATIONS whose `by` list names `tenant` and none of
+     METADATA_LABELS), reading the series directly (through parentheses, a
+     subquery and `*_over_time` only — a `label_replace` there could copy a
+     metadata value into a kept label): the result is the tenant set,
+     whatever the replicas serve, so no metadata value can reach an identity. The
+     kubernetes pack's tenant set is read that way (`tenant:namespace_declared:info`).
      `or` is refused like any join: it passes right-hand series through with
      their labels (`X or tenant_metadata_info` fires one alert per metadata
      series, carrying runbook_url/owner/tier). Any other use — a group_left /
      group_right / one-to-one arithmetic or comparison match, on either side,
-     an aggregation of it, an `or` inside a joined operand — is refused.
+     an aggregation that keeps a metadata label (`without (…)`, a `by` list
+     naming one, `topk` and the other aggregations that return input series,
+     `count_values`), an `or` inside a joined operand — is refused.
   2. annotations (and labels): no read of the metadata labels off the alert —
      `$labels.runbook_url`, `.Labels.owner`, `index $labels "tier"`, … (those
      labels no longer exist on the alert) — and every metadata query template
@@ -92,6 +101,11 @@ METADATA_ANNOTATIONS: Dict[str, str] = {lbl: metadata_annotation(lbl) for lbl in
 
 # `and` / `unless` only: `or` copies the right-hand series and their labels.
 _SET_OPS = ("and", "unless")
+# Aggregations whose result carries exactly their `by` labels: `topk` /
+# `bottomk` / `limitk` / `limit_ratio` return input series whole,
+# `count_values` adds a label of values, `quantile` and `stddev` keep the
+# `by` labels too but read the value — harmless, yet nothing needs them here.
+LABEL_DROPPING_AGGREGATIONS = frozenset({"max", "min", "sum", "count", "group", "avg"})
 _TMI = "tenant_metadata_info"
 _ALT = "|".join(METADATA_LABELS)
 # Reads of a metadata label off the alert (or any sample) outside the canonical
@@ -123,6 +137,22 @@ def _reads_tmi(node: dict) -> bool:
     return node.get("kind") == "selector" and _TMI in _lib_consumer_read.shape_metric_names(node)
 
 
+def _direct_tmi_read(node: dict) -> "dict | None":
+    """The `tenant_metadata_info` selector *node* reads with its labels
+    untouched — itself, or under parentheses, a subquery and `*_over_time`
+    calls only — else None. Anything else between an aggregation and the
+    selector (`label_replace`, `label_join`, a vector match) can move a
+    metadata label's value into a label the aggregation keeps."""
+    while True:
+        kind = node.get("kind")
+        if kind in ("paren", "subquery"):
+            node = node["expr"]
+        elif kind == "call" and node["name"].endswith("_over_time") and len(node["args"]) == 1:
+            node = node["args"][0]
+        else:
+            return node if _reads_tmi(node) else None
+
+
 def tree_violations(expr: str, tree: dict) -> List[str]:
     """Why *expr*, whose Prometheus tree is *tree*, joins tenant metadata
     (empty list = it does not). `tenant_metadata_info` may be read anywhere on
@@ -135,6 +165,12 @@ def tree_violations(expr: str, tree: dict) -> List[str]:
     for node in _lib_consumer_read.shape_nodes(tree):
         if node.get("kind") == "binary" and node["op"] in _SET_OPS:
             allowed |= {id(n) for n in _lib_consumer_read.shape_nodes(node["rhs"]) if _reads_tmi(n)}
+        elif (node.get("kind") == "aggregate" and node["op"] in LABEL_DROPPING_AGGREGATIONS
+              and not node["without"] and "tenant" in node["labels"]
+              and not set(node["labels"]) & set(METADATA_LABELS)):
+            direct = _direct_tmi_read(node["expr"])
+            if direct is not None:
+                allowed.add(id(direct))
     bad = [n for n in _lib_consumer_read.shape_nodes(tree) if _reads_tmi(n) and id(n) not in allowed]
     if not bad:
         return []

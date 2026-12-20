@@ -257,6 +257,7 @@ The *In maintenance* column is each alert's `maintenance` label: `muted` means t
 
 | Alert Name | Severity | In maintenance | Trigger Condition | Recommended Action | Related Metric |
 |---|---|---|---|---|---|
+| KubernetesTenantScopeMissing | warning | fires | Cluster {{ $labels.da_cluster }} sends no tenant set  | Check alert metrics and review related logs; contact platform team for assistance if needed | up |
 | PodContainerHighCPU | warning | muted | [tier] {{ $labels.tenant }}: container CPU pressure  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:pod_container_high_cpu_warning:core |
 | PodContainerHighCPUCritical | critical | muted | [tier] {{ $labels.tenant }}: container CPU CRITICAL  | Check alert metrics and review related logs; contact platform team for assistance if needed | rule_pack_kubernetes:pod_container_high_cpu_critical:core |
 | PodContainerHighMemory | warning | muted | [tier] {{ $labels.tenant }}: container memory pressure  | Check resource consumption and optimize configuration; consider increasing memory or enabling compression | rule_pack_kubernetes:pod_container_high_memory_warning:core |

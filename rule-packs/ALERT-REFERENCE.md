@@ -257,6 +257,7 @@ lang: zh
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
+| KubernetesTenantScopeMissing | warning | 照常觸發 | 叢集 {{ $labels.da_cluster }} 沒有租戶集合  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | up |
 | PodContainerHighCPU | warning | 靜音 | [tier] {{ $labels.tenant }}: 容器 CPU 壓力過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pod_container_high_cpu_warning:core |
 | PodContainerHighCPUCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 容器 CPU 達臨界  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | rule_pack_kubernetes:pod_container_high_cpu_critical:core |
 | PodContainerHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: 容器記憶體壓力過高  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | rule_pack_kubernetes:pod_container_high_memory_warning:core |

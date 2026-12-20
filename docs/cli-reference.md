@@ -3301,6 +3301,8 @@ split-output/
 
 group 名稱沒有 `-normalization`／`-threshold-normalization`／`-alerts` 後綴時，工具依資料位置逐條分配（recording rule 到 edge、alert 到 central），並印一行 WARN。
 
+edge 規則讀到只有中央才有的 threshold-exporter 序列時（例如 kubernetes pack 的租戶集合讀 `tenant_metadata_info`），每個檔印一行 `NOTE: edge must federate from central (<檔名>): <序列>`，`--json` 報告的 `validation.edge_central_inputs` 列同一份清單；這些序列要加進邊緣的 federation job（[Federation 整合指南](integration/federation-integration.md) §8.4）。
+
 **範例**
 
 ```bash

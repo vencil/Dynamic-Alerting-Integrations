@@ -437,14 +437,23 @@ def federated_infra_selector() -> str:
     ``federated_infra_families`` with, beside ``{tenant!=""}``: the tenant
     namespaces' series, whose tenant the recipe compiler derives centrally
     (docs/integration/federation-integration.md §4, pinned by
-    tests/rulepacks/test_exporter_metric_prefixes.py)."""
+    tests/rulepacks/test_exporter_metric_prefixes.py).
+
+    The namespace pattern is a cardinality PRE-FILTER, not the tenant scope:
+    a `match[]` selector cannot join another series, so it cannot read the
+    tenant set declared in conf.d. The rules do that themselves
+    (rule-pack-kubernetes.yaml, `tenant:namespace_declared:info`), so the
+    pattern only has to be a superset of the declared tenants' namespaces —
+    `db-.+` is the lab sample's naming, as in the scrape keep of
+    k8s/03-monitoring/configmap-prometheus.yaml."""
     alt = "|".join(p.rstrip("_") for p in federated_infra_families())
     return '{__name__=~"(' + alt + ')_.+", namespace=~"db-.+"}'
 
 
 def federated_infra_keep_regex() -> str:
     """The remote-write keep over ``[tenant, __name__, namespace]`` that sends
-    what ``{tenant!=""}`` and ``federated_infra_selector`` select together."""
+    what ``{tenant!=""}`` and ``federated_infra_selector`` select together
+    (the same namespace pre-filter)."""
     alt = "|".join(p.rstrip("_") for p in federated_infra_families())
     return ".+;.*;.*|;(" + alt + ")_.+;db-.+"
 

@@ -37,6 +37,9 @@ tests:
   # ── A) INERT: version threshold + pods running + KSM emits NO pod labels → FIRE ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-a", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-a", pod="app-1"}'
@@ -78,6 +81,9 @@ tests:
   # ── B) HEALTHY: version threshold + KSM emits version-labelled pod labels → SILENT ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-a", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-a", pod="app-v1-x"}'
@@ -100,6 +106,9 @@ tests:
   # ── C) DEFAULT-ONLY: no version-specific thresholds → SILENT (no false alarm) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-a", component="container", metric="cpu", severity="warning"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-a", pod="app-1"}'
@@ -113,6 +122,9 @@ tests:
   #      for a version-less pod → leg 3 >0 → SILENT (Gemini false positive eliminated) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-a", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-a", pod="app-noversion"}'
@@ -140,6 +152,9 @@ tests:
   # ── F) the declaring tenant has no pods, another tenant does, no pod labels → SILENT ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-b", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-a", pod="app-1"}'
@@ -152,6 +167,11 @@ tests:
   # ── F2) … and once the declaring tenant runs a pod (still no pod labels) → FIRE ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-a"}'
+        values: '1x54'
+      - series: 'tenant_metadata_info{tenant="db-b"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-b", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-a", pod="app-1"}'

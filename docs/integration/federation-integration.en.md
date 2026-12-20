@@ -30,7 +30,7 @@ Not applicable: single-cluster deployments (refer directly to main README), Edge
 
 | Aspect | Central Evaluation | Edge Evaluation |
 |--------|--------------------------------|------------------------------|
-| threshold-exporter Location | Central cluster | Each edge cluster |
+| threshold-exporter Location | Central cluster | Central cluster (edges pull `tenant_metadata_info` from central, §8.4) |
 | Rule Pack Evaluation Location | Central Prometheus | Edge Prometheus |
 | Data Transfer | federation / remote-write raw metrics | federation / remote-write recording rule results |
 | Latency | Affected by scrape interval × 2 | Near real-time |
@@ -264,7 +264,7 @@ scrape_configs:
 Important notes:
 
 - `honor_labels: true` ensures that edge `tenant` and `cluster` labels are preserved
-- `match[]` uses `{tenant!=""}` to restrict pulling only metrics with tenant label, avoiding pulling edge infrastructure metrics. The second selector is the exception: the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces. They carry the tenant only as `namespace`, not `tenant`, and tenants' custom disk and IOPS recipes read them centrally, the compiler deriving the tenant from `namespace` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). Only the metrics the edge scrape keeps are sent. kube-state-metrics (`kube_*`) is not: its series are many and no central rule reads raw KSM, so a custom recipe reading `kube_*` does not fire under central evaluation.
+- `match[]` uses `{tenant!=""}` to restrict pulling only metrics with tenant label, avoiding pulling edge infrastructure metrics. The second selector is the exception: the cAdvisor (`container_*`) and kubelet (`kubelet_*`) series of the tenant namespaces. They carry the tenant only as `namespace`, not `tenant`, and tenants' custom disk and IOPS recipes read them centrally, the compiler deriving the tenant from `namespace` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). Only the metrics the edge scrape keeps are sent. The `namespace=~"db-.+"` of that selector is a cardinality pre-filter (following the example's namespace naming), not the tenant scope: a `match[]` cannot join another series, and the Kubernetes pack's rules scope themselves to the tenant set declared in conf.d, so the pattern only has to cover the namespaces of every declared tenant. kube-state-metrics (`kube_*`) is not: its series are many and no central rule reads raw KSM, so a custom recipe reading `kube_*` does not fire under central evaluation.
 - `scrape_interval` is recommended to be 30s, working with the edge 15s interval to ensure data consistency
 - Federation endpoint does not support TLS client cert by default; cross-internet deployments require additional VPN or reverse proxy setup
 
@@ -480,7 +480,7 @@ The Edge Evaluation architecture partitions Rule Packs into two layers, enabling
 | Edge | Edge Prometheus | Data Normalization (recording rules) | Part 1: `*-normalization` groups |
 | Central | Central Prometheus | Threshold Normalization + Alert Rules | Parts 2+3: `*-threshold-normalization` + `*-alerts` groups |
 
-After edge Prometheus runs Part 1, it pushes only recording rule results (e.g., `tenant:mysql_connection_usage:percent`) through federation/remote-write, significantly reducing cross-cluster data volume. The central cluster, upon receiving normalized metrics, performs comparison against threshold-exporter thresholds and generates alerts.
+After edge Prometheus runs Part 1, it pushes only recording rule results (e.g., `tenant:mysql_connection_usage:percent`) through federation/remote-write, significantly reducing cross-cluster data volume. The central cluster, upon receiving normalized metrics, performs comparison against threshold-exporter thresholds and generates alerts. threshold-exporter runs only on central; the Kubernetes pack's edge recording rules need its tenant list, so the edges pull `tenant_metadata_info` back from central (§8.4).
 
 ```mermaid
 graph TB
@@ -497,6 +497,7 @@ graph TB
         CP -->|alert rules| AM
     end
     EP -->|"federation / remote-write<br/>recording rule results"| CP
+    CP -->|"federation<br/>tenant_metadata_info"| EP
 ```
 
 ### 8.2 Using da-tools rule-pack-split
@@ -547,20 +548,50 @@ da-tools federation-check e2e \
     --edge-urls http://edge-1:9090,http://edge-2:9090
 ```
 
-### 8.4 Deployment Steps
+### 8.4 Series the Edge Pulls from Central
+
+The Kubernetes pack's recording rules read only the namespaces of the tenants declared in conf.d: they scope with `and on(namespace) tenant:namespace_declared:info`, a tenant set computed from threshold-exporter's `tenant_metadata_info` ([ADR-006 "Tenant attribution of infrastructure metrics"](../adr/006-tenant-mapping-topologies.en.md)). After the split those recording rules run on the edge while threshold-exporter runs only on central, so every edge Prometheus must pull that series back from central. On an edge that does not, the tenant set is empty and no Kubernetes alert of any tenant in that cluster fires.
+
+```yaml
+# prometheus.yml (edge cluster)
+scrape_configs:
+  - job_name: "federation-central-tenant-set"
+    honor_labels: true
+    metrics_path: "/federate"
+    params:
+      "match[]":
+        - '{__name__="tenant_metadata_info"}'
+    static_configs:
+      - targets: ["prometheus-central.example.com:9090"]
+    scrape_interval: 30s
+    scrape_timeout: 25s
+```
+
+When central pulls from the edges, exclude the same name; otherwise the edge's copy comes back to central with the edge's cluster label, next to the series central scrapes itself:
+
+```yaml
+      "match[]":
+        - '{tenant!="", __name__!="tenant_metadata_info"}'
+```
+
+- `da-tools rule-pack-split` lists, per pack, the central-only series its edge rules read: in the NOTE lines of its output and in `validation.edge_central_inputs` of `validation-report.json`. The `match[]` above must cover all of them.
+- The tenant set reads the last value within 5 minutes, so a short restart of central's threshold-exporter or a missed federation scrape or two does not change the scope; when threshold-exporter is down for longer than 5 minutes every edge's set empties together, and the platform pack's `ThresholdExporterAbsent` alerts.
+- Central's `KubernetesTenantScopeMissing` (Kubernetes pack) alerts for a cluster whose tenant exporters reach central while it sends no `tenant:namespace_declared:info`. It does not fire when central evaluates the whole pack itself (no split).
+
+### 8.5 Deployment Steps
 
 1. **Split**: Run `da-tools rule-pack-split` to generate edge/central YAML
 2. **Edge deployment**: Deploy `edge-rules/*.yaml` to each edge cluster's Prometheus (ConfigMap or PrometheusRule CRD)
-3. **Federation/Remote-Write**: Ensure edge recording rule results are received by the central cluster
+3. **Federation/Remote-Write**: Ensure edge recording rule results are received by the central cluster; every edge pulls `tenant_metadata_info` from central, and central excludes it when pulling from the edges (§8.4)
 4. **Central deployment**: Deploy `central-rules/*.yaml` to central Prometheus alongside threshold-exporter
 5. **Verify**: Run `da-tools federation-check e2e` to confirm end-to-end alerting pipeline
 
-### 8.5 Migrating from Central Evaluation to Edge Evaluation
+### 8.6 Migrating from Central Evaluation to Edge Evaluation
 
 The Central Evaluation architecture can be seamlessly upgraded to Edge Evaluation:
 
 1. Replace full Rule Packs in central cluster with `central-rules/` content (Parts 2+3)
-2. Deploy `edge-rules/` content (Part 1) to edge clusters
+2. Deploy `edge-rules/` content (Part 1) to edge clusters, with the federation job that pulls `tenant_metadata_info` from central (§8.4)
 3. Switch federation/remote-write from raw metrics to recording rule results
 4. Roll out per-cluster — both architectures can coexist (different edge clusters choose independently)
 
