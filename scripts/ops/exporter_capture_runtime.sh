@@ -91,13 +91,13 @@ fi
 # else 0.
 if [[ "$PACK" == "--all" && "$#" -eq 1 ]]; then
   packs=$("$PY" "$CHECK" --list) || cannot_run "check_exporter_capture.py --list failed"
-  read -r -a packs <<<"$(printf '%s' "$packs" | tr '\n' ' ')"
+  read -r -a packs <<<"${packs//$'\n'/ }"
   [[ ${#packs[@]} -gt 0 ]] || cannot_run "no registry pack has exporters:"
   summary=() worst=0
   for p in "${packs[@]}"; do
     echo "::group::Exporter Capture: $p"
     began=$SECONDS
-    if bash "${BASH_SOURCE[0]}" "$p"; then rc=0; else rc=$?; fi
+    if "$BASH" "${BASH_SOURCE[0]}" "$p"; then rc=0; else rc=$?; fi
     echo "::endgroup::"
     summary+=("$(printf '%-16s rc=%s  %ss' "$p" "$rc" "$((SECONDS - began))")")
     if [[ $rc -ne 0 ]]; then
