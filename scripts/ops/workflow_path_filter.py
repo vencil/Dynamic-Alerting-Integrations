@@ -356,9 +356,6 @@ ADVISORY_PATH_GATES: dict[str, tuple[str, str]] = {
         DIFF_DRIVEN,
         "the benchmark's inputs: non-test Go of the exporter and the scripts "
         "that interleave and compare. The short list is deliberate"),
-    "bench-probe-write-latency.yaml": (
-        DIFF_DRIVEN,
-        "a self-test of the probe: the probe's test file and its analyser"),
     "bench-workload-effect.yaml": (
         DIFF_DRIVEN,
         "a self-test of the diagnostic: the two scripts it runs"),

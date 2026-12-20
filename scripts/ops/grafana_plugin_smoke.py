@@ -34,6 +34,11 @@ ends here with rc 0 and never depends on grafana.com. The set is this
 script's own discovery, so a new plugin-pinning manifest is covered without
 a second list to keep in step (a workflow `paths` filter would be one).
 
+The workflow asks `--may-need-run-since` before even that: whether the diff
+touches any file that could be a target (TARGET_DIR/**/TARGET_GLOB, the same
+glob discovery walks) or the smoke. It reads no manifest, so a PR that touches
+none of them skips the Go setup that discovery's da-crdecode needs.
+
 Usage:
   python3 scripts/ops/grafana_plugin_smoke.py            # docker run each
   python3 scripts/ops/grafana_plugin_smoke.py --changed-since HEAD^1
@@ -53,6 +58,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fnmatch
 import http.client
 import importlib.util
 import ipaddress
@@ -65,7 +71,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parents[2]
 # #3579: the one exit (_lib_exitcodes.run) lives in scripts/tools/; appended,
@@ -76,6 +82,11 @@ from _lib_compat import workflow_command  # noqa: E402  (#4626: escapes the data
 # The smoke's own files: a change to either is a change to what is checked.
 SELF_FILES = ("scripts/ops/grafana_plugin_smoke.py",
               ".github/workflows/grafana-plugin-smoke.yaml")
+# Where targets() looks: every file under TARGET_DIR whose name matches
+# TARGET_GLOB. maybe_relevant() reads the same two, so the cheap pre-check and
+# the discovery cannot disagree about which files could be a target.
+TARGET_DIR = "k8s"
+TARGET_GLOB = "*.y*ml"
 PREINSTALL_ENVS = ("GF_PLUGINS_PREINSTALL", "GF_PLUGINS_PREINSTALL_SYNC")
 PASSED_ENVS = PREINSTALL_ENVS + ("GF_PLUGINS_DISABLE_PLUGINS",)
 _GRAFANA_REPO = re.compile(r"(?:^|/)grafana/grafana(?:-oss|-enterprise)?$")
@@ -128,7 +139,7 @@ def targets(root: Path = REPO) -> list[dict]:
     $DA_CRDECODE_BINARY or .build/da-crdecode): a file it refuses, or no
     da-crdecode, raises ConsumerReadError, never a PyYAML reading."""
     out = []
-    paths = sorted((root / "k8s").rglob("*.y*ml"))
+    paths = sorted((root / TARGET_DIR).rglob(TARGET_GLOB))
     read = _consumer_read().kubernetes_documents_of(paths)
     for path in paths:
         for doc in read[str(path)]:
@@ -347,6 +358,19 @@ def relevant(found: list[dict], changed: set[str]) -> list[str]:
     return sorted(changed & ({t["file"] for t in found} | set(SELF_FILES)))
 
 
+def maybe_relevant(changed: set[str]) -> list[str]:
+    """The changed files that COULD make it worth running, without reading any
+    manifest: every target is a TARGET_DIR/**/TARGET_GLOB file, so a diff with
+    none of those and no SELF_FILES cannot be relevant(). A superset of
+    relevant()'s answer, needing neither da-crdecode nor go (#5052: the
+    workflow skips its Go setup when this is empty)."""
+    def could_be_target(path: str) -> bool:
+        p = PurePosixPath(path)
+        return (len(p.parts) > 1 and p.parts[0] == TARGET_DIR
+                and fnmatch.fnmatchcase(p.name, TARGET_GLOB))
+    return sorted(f for f in changed if f in SELF_FILES or could_be_target(f))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base-url", help="check this running Grafana instead of starting one")
@@ -356,7 +380,18 @@ def main(argv: list[str] | None = None) -> int:
                          "is still installing (default 240, one budget for both)")
     ap.add_argument("--changed-since", metavar="REF",
                     help="run only if `git diff REF HEAD` touches a target or the smoke")
+    ap.add_argument("--may-need-run-since", metavar="REF",
+                    help="print `run=true|false`: whether `git diff REF HEAD` touches a file "
+                         "that could be a target or the smoke; reads no manifest, needs no "
+                         "da-crdecode (a GITHUB_OUTPUT line for skipping the setup)")
     args = ap.parse_args(argv)
+
+    if args.may_need_run_since:
+        why = maybe_relevant(changed_files(args.may_need_run_since))
+        print(f"run={'true' if why else 'false'}")
+        print(f"could matter since {args.may_need_run_since}: {', '.join(why) or 'nothing'}",
+              file=sys.stderr)
+        return 0
 
     try:
         found = targets()

@@ -97,7 +97,8 @@ name: Bench Gate (PR-time, Tier 1)
 #   commit that introduced B, to stage risk): once bench-attrib-main has proven
 #   itself, PRs stop auto-running the bench — delete this workflow's
 #   `pull_request` trigger block below. On-demand PR benching then lives in
-#   bench-on-demand.yaml (`/bench` comment, OWNER/MEMBER only), which already
+#   bench-on-demand.yaml (manual `workflow_dispatch` with a `pr_number`;
+#   dispatching needs write access to the repo), which already
 #   carries the full harness, so the flip is a one-block deletion here.
 # SOAK CHECKLIST (what "proven itself" means, before the flip):
 #   - attrib runs green on real merges; issue open/dedupe/auto-close behaves.
@@ -113,7 +114,9 @@ on:
     # posts a comment + `perf-regression` label, never blocks merge — see
     # .github/required-checks.yaml), so the
     # `override: bench-regress-ok` label + its `labeled`-event honoring are gone.
-    types: [opened, synchronize, reopened]
+    # `ready_for_review`: drafts are skipped (job `if` below), so the gate must
+    # fire when a draft is marked ready even if no new commit follows (#5052).
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # Scope to benchmarkable changes only (issue #433 W3). Watching the
       # whole app dir fired the gate on PRs with no benchmarkable Go delta —
@@ -164,6 +167,10 @@ jobs:
   # Phase 2 removed the override-label check, so this job is now just merge-base.
   preflight:
     name: Preflight (merge-base)
+    # Draft PRs do not run the bench (#5052): ~15 runner-min per push on a
+    # result that is advisory anyway. `bench` needs this job, so it is skipped
+    # too; `ready_for_review` above runs it once the PR leaves draft.
+    if: github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     # p95 0.4 min, n=30 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.

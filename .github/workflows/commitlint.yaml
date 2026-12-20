@@ -8,12 +8,24 @@
 # `commitlint` because that string is the required check in branch protection
 # (.github/required-checks.yaml); renaming it would be a two-phase change for
 # no behaviour.
+#
+# The job also carries two ADVISORY checks (#5052; they were their own
+# workflows, planning-status-sync.yaml and the pull_request leg of
+# trk-index-coverage.yaml). Advisory by the tools' own soft mode, not by
+# swallowing: both run without --strict/--ci, so a finding is rc 0 plus a
+# `::warning::` annotation, while rc 2 (could not measure) still fails — no
+# `continue-on-error` in a required job (#4939,
+# tests/ops/test_required_checks_ssot.py). They need the same full-history
+# checkout and base ref, and this job's trigger types are a superset of both
+# old ones — one runner instead of three per PR event.
 name: Commitlint
 
 on:
   pull_request:
-    # `edited` lets PR title amendments re-trigger the check without
-    # close/reopen. See dev-rules.md §S6 / v2.8.0-planning.md Trap #12.
+    # `edited` lets PR title/body amendments re-trigger the check without
+    # close/reopen (the title check and the TRK title check read the title;
+    # planning-status-sync reads the commit range). See dev-rules.md §S6 /
+    # v2.8.0-planning.md Trap #12.
     types: [opened, synchronize, reopened, edited]
 
 # A newer push to the same PR cancels this run (runner slots are this repo's
@@ -92,3 +104,35 @@ jobs:
         run: |
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-pass2-trailer-strict --base-ref "$BASE" --head-ref "$HEAD_REF"
+
+      # ── Advisory checks (#5052): findings are rc 0 + annotations (see the
+      # header). `!cancelled()` so a red step above does not hide them. ──────
+      # ADR-019 Layer 3: soft-warn by design (no `--strict`), not a rollout
+      # phase. pyyaml: generate_planning_index, which the lint imports, reads
+      # frontmatter.
+      - name: Install dependencies (advisory planning check)
+        if: ${{ !cancelled() }}
+        run: pip install pyyaml -c requirements/ci-constraints.txt
+
+      - name: Planning trailers ↔ frontmatter (advisory)
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python3 -X utf8 scripts/tools/lint/check_planning_status_sync.py \
+            --base "$BASE" --pr-number "$PR_NUMBER"
+
+      # #2106: a three-digit TRK in the title that the frozen index does not
+      # list means someone hand-allocated a number. No --ci: a finding is a
+      # warning annotation, not a red. Issues (and the full dispatch scan)
+      # stay in trk-index-coverage.yaml. `--title=` form: a title that looks
+      # like a flag must stay a value.
+      - name: TRK index covers the PR title (advisory)
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          REF: '#${{ github.event.pull_request.number }}'
+        run: |
+          python3 -X utf8 scripts/tools/lint/check_trk_index_coverage.py \
+            --title="$TITLE" --title-ref="$REF"

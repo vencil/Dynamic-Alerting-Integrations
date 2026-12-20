@@ -1855,7 +1855,7 @@ def test_the_real_ledger_holds_both_kinds_and_the_ruled_members() -> None:
     # The two diff-driven jobs that run code left with #3756's 11-28 ruling:
     # they are traced (the next test).
     assert by_kind[wpf.DIFF_DRIVEN] == [
-        "bench-gate-pr.yaml", "bench-probe-write-latency.yaml",
+        "bench-gate-pr.yaml",
         "bench-workload-effect.yaml", "bench-workload-record.yaml"]
     assert wpf.READ_ASSERTION_ORDER == ()
     # Every trace records its listings: backtest.yaml left with #4446's

@@ -279,9 +279,6 @@ DX_SITES = [
     ("converge-status --scope", "dx/converge_status.py", ["--scope", "{D}"], "--scope {D}", 2),
     ("add-frontmatter --base-dir", "dx/add_frontmatter.py", ["--base-dir", "{D}", "--check"],
      "--base-dir {D}", 2),
-    ("analyze-probe --from-log", "dx/analyze_probe.py", ["--from-log", "{F}"],
-     "--from-log {F}", 2),
-    ("analyze-probe --archive", "dx/analyze_probe.py", ["--archive", "{D}"], "--archive {D}", 2),
     # #3276: stdlib-only tools, reached once the judgement left `_lib_io`.
     ("coverage-delta before", "dx/coverage_delta.py", ["{F}", "{F}"],
      "coverage report not usable: {F}", 2),
@@ -328,8 +325,6 @@ DX_SITES = [
     # is judged by its own check, past the one on the flag.
     ("list-subprocess-only-modules .git", "dx/list_subprocess_only_modules.py",
      ["--repo", "{NX}"], "{NX}/.git", 2),
-    ("analyze-probe --archive run file", "dx/analyze_probe.py", ["--archive", "{NX}"],
-     "--archive {NX}/probe-run1.txt", 2),
     # Not rows — the locked case does not reach their check; each is pinned
     # below by a path whose stat fails with ENAMETOOLONG (not "nothing
     # there"), which the old checks raised on or called missing:
@@ -518,16 +513,6 @@ def test_reword_chain_mapping_not_a_file_is_a_caller_error(tree, name):
     proc = _cli("reword_chain.py", str(tree / name), "--dry-run")
     assert proc.returncode == 2, proc.stderr
     assert f"ERROR: mapping file {tree / name}: " in proc.stderr
-
-
-def test_analyze_probe_from_log_directory_is_a_caller_error(tree):
-    """E3: a --from-log that is a directory was a traceback at rc 1 (the
-    locked cases are DX_SITES rows)."""
-    proc = _cli("analyze_probe.py", "--from-log", str(tree / "d"))
-    out = proc.stdout + proc.stderr
-    assert proc.returncode == 2, out
-    assert "Traceback" not in out
-    assert f"::error::--from-log {tree / 'd'}: {os.strerror(errno.EISDIR)}" in out
 
 
 def test_doc_coverage_repo_root_file_is_a_caller_error(tree):
