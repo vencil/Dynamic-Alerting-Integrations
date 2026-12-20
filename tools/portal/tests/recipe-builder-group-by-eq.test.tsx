@@ -11,7 +11,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import RecipeBuilder from '../src/interactive/tools/recipe-builder.jsx';
 import ENUMS from '../src/interactive/tools/_common/data/recipe-enums.json';
 import {
-  opOptions, opFor, eqBlockedByGroupBy, allRequiredValid, recipeSummary, initialFormState, buildRecipeObject,
+  opOptions, opFor, eqBlockedByGroupBy, eqBlockedByReduce, allRequiredValid, recipeSummary, initialFormState, buildRecipeObject,
 } from '../src/interactive/tools/recipe-builder/engine.js';
 
 const stored = { recipe: 'threshold', name: 'a1', metric: 'm', threshold: '80:warning', window: '5m', group_by: ['pod'] };
@@ -105,5 +105,32 @@ describe('form: the op select on an edit with a stored group_by', () => {
     open({ ...stored, for: '7m' });
     const forSelect = screen.getByTestId('field-for') as HTMLSelectElement;
     expect(Array.from(forSelect.options).map((o) => o.value)).not.toContain('7m');
+  });
+});
+
+describe('engine: no == while the record keeps a stored non-instant reduce', () => {
+  const reduced = { recipe: 'threshold', name: 'a1', metric: 'm', threshold: '80:warning', window: '5m', reduce: 'avg' };
+
+  it('avg / max / min withhold == and the gate refuses it', () => {
+    for (const reduce of ['avg', 'max', 'min']) {
+      const rec = { ...reduced, reduce };
+      expect(eqBlockedByReduce('threshold', rec)).toBe(true);
+      expect(opOptions('threshold', rec)).not.toContain('==');
+      const f = { ...initialFormState(rec), op: '==' };
+      expect(allRequiredValid('threshold', f, rec)).toBe(false);
+      expect(opFor('threshold', '==', rec)).toBe('>');
+    }
+  });
+
+  it('the instant read keeps == (omitted, empty, or the contract default)', () => {
+    const { reduce: _r, ...none } = reduced;
+    for (const rec of [none, { ...reduced, reduce: '' }, { ...reduced, reduce: ENUMS.reduceDefault }]) {
+      expect(eqBlockedByReduce('threshold', rec)).toBe(false);
+      expect(opOptions('threshold', rec)).toContain('==');
+    }
+    const rec = { ...reduced, reduce: ENUMS.reduceDefault };
+    const f = { ...initialFormState(rec), op: '==' };
+    expect(allRequiredValid('threshold', f, rec)).toBe(true);
+    expect(buildRecipeObject('threshold', f, rec).reduce).toBe(ENUMS.reduceDefault);
   });
 });

@@ -6,7 +6,7 @@
 
 | recipe | 用途 | 關鍵參數 |
 |---|---|---|
-| [`threshold`](threshold.yaml) | gauge 越過閾值 | `metric` `op` `window` `threshold` |
+| [`threshold`](threshold.yaml) | gauge 越過閾值（`reduce` 選讀瞬時值或窗內 avg／max／min） | `metric` `op` `window` `reduce` `threshold` |
 | [`rate`](rate.yaml) | counter 每秒增率越界 | `metric` `op` `window` `threshold` |
 | [`ratio`](ratio.yaml) | 兩 counter 增率比值越界（除零安全） | `metric` `denominator_metric` `op` `window` `threshold` |
 | [`absence`](absence.yaml) | 指標在時間窗內缺席（自我圈定） | `metric` `window` `threshold` |
@@ -54,7 +54,7 @@ tenants:
 ## 安全與向量化
 
 - **防注入**：`metric` 嚴格 `^[a-zA-Z_][a-zA-Z0-9_]*$`（禁冒號/括號/運算子）；label 過濾只能走 `selectors`/`selectors_re`，由編譯器組裝 + value 跳脫。保留 label（`tenant`/`version`/`severity`/…）禁設。
-- **向量化（O(M)）**：相同 shape signature `(recipe, metric, op, window/horizon, quantile, denominator/capacity, selectors, for, min_events)` 的多租戶**共用一條規則**（`on(tenant) group_left`）；規則數 = shape 數，非租戶數。`for` 入 signature（控制平面靜態屬性）；`forecast` 用 `horizon`（推導 lookback）取代 `window`；`slo_burn_rate` 無 `window`（burn 窗固定屬 recipe 語意）、`objective`/`slo_period` 走資料平面**不入 shape**（改值不 re-slug），`min_events` 入 shape（字面值寫進規則）。
+- **向量化（O(M)）**：相同 shape signature `(recipe, metric, op, window/horizon, reduce, quantile, denominator/capacity, selectors, for, min_events)` 的多租戶**共用一條規則**（`on(tenant) group_left`）；規則數 = shape 數，非租戶數。`for` 入 signature（控制平面靜態屬性）；`forecast` 用 `horizon`（推導 lookback）取代 `window`；`slo_burn_rate` 無 `window`（burn 窗固定屬 recipe 語意）、`objective`/`slo_period` 走資料平面**不入 shape**（改值不 re-slug），`min_events` 入 shape（字面值寫進規則）；`threshold` 的 `reduce` 只有不是預設值 `last` 時才入 slug（`reduce_<值>`），既有 recipe_id 不變，`reduce: last` 等同不寫（說明見 [自訂規則治理 §8](../../docs/custom-rule-governance.md)）。
 - **只帶 `namespace` 的指標**：cAdvisor（`container_*`）、kubelet（`kubelet_*`）、kube-state-metrics（`kube_*`）的序列抓取時不寫 `tenant`，只以 `namespace` 標出租戶。編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上（一個 namespace 對一個租戶）；哪些前綴屬於這類由 `rule-packs/threshold-registry.yaml` 生成。見 [ADR-006「基礎設施指標的租戶歸屬」](../../docs/adr/006-tenant-mapping-topologies.md)（[#4178](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4178)）。
 - **逐叢集判定**：租戶跨多個叢集時（序列帶叢集身分 `da_cluster`），每個 recipe 以（租戶、叢集）為單位聚合與比對，告警帶 `da_cluster`；加總（`rate`）與比值（`ratio`、`forecast` 比值模式、`slo_burn_rate`）只用該叢集自己的序列，SLO 的多窗條件要在同一個叢集成立。`absence` 例外：任一個叢集有該指標就算存在，編譯出的規則上方有 `# da_cluster: tenant-wide …` 註記。閾值與維護狀態是租戶一份。見 [ADR-006「多叢集同租戶」](../../docs/adr/006-tenant-mapping-topologies.md)。
 - **`ratio` 的分母為 0 時不產生值**：分母那一側帶 `> 0`，沒有流量的窗不會算出 `+Inf`，也就不會觸發——包括 `op: "<"`，「比值掉到門檻以下」在分母為 0 時不成立。沒有流量要另外告警：counter 還在被抓取但不再增加，用 `rate` 對分母那個 counter 設 `op: "<="`、`threshold: "0"`；序列整個不見了，才用 `absence`（它只看有沒有樣本，不看 counter 有沒有增加）。

@@ -20,6 +20,7 @@
   "eqRecipes": [
     "threshold"
   ],
+  "reduceDefault": "last",
   "horizon": [
     "1h",
     "2h",
@@ -139,6 +140,7 @@
     "capacity_metric",
     "op",
     "window",
+    "reduce",
     "horizon",
     "quantile",
     "threshold",
@@ -162,6 +164,7 @@
         "metric",
         "op",
         "window",
+        "reduce",
         "threshold",
         "selectors",
         "selectors_re",

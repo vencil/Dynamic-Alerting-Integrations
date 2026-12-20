@@ -95,6 +95,7 @@ type CustomAlertSpec struct {
 	Metric            string            `yaml:"metric"`
 	Op                string            `yaml:"op"`
 	Window            string            `yaml:"window"`
+	Reduce            string            `yaml:"reduce"` // threshold: instant read (last) or <reduce>_over_time[window]
 	Threshold         string            `yaml:"threshold"`
 	Quantile          flexStr           `yaml:"quantile"`
 	DenominatorMetric string            `yaml:"denominator_metric"`
@@ -190,6 +191,9 @@ var (
 	// permitted `for` values — enum-bounded (TRK-326 / #751) so `for` entering
 	// the recipe_id slug keeps cardinality a small constant per base-shape.
 	customAlertForValid = stringSet(contract.For.Enum)
+	// permitted threshold `reduce` values — enum-bounded: a non-instant one
+	// enters the recipe_id slug and is interpolated raw as <reduce>_over_time.
+	customAlertReduceValid = stringSet(contract.Reduce.Enum)
 	// permitted group_by dimensions (ADR-024 §Addendum disk recipes) — bounded so a
 	// per-PVC disk-fill alert can fire per volume without unbounding cardinality.
 	// Each entry enters the recipe_id slug.
@@ -243,7 +247,8 @@ func caHashField(s string) string {
 // has none: absence has no op, forecast and slo_burn_rate no window (a stray authored
 // `window` must not fork the hash), forecast's den slot is its capacity_metric. A new
 // recipe-specific field takes no slot (min_events: charset-bounded and always visible
-// in the slug), so existing hashes never move. One frozen quirk: a recipe without a den
+// in the slug; threshold's reduce: enum-bounded and in the slug whenever it is not the
+// instant read), so existing hashes never move. One frozen quirk: a recipe without a den
 // field hashes the authored denominator_metric (authoredDen) — a stray one forks the
 // hash, and changing that would re-slug those recipe_ids.
 func shapeHashSuffix(sh customAlertShape, k recipeKind, authoredDen string) string {
@@ -628,6 +633,8 @@ type customAlertShape struct {
 	Op string
 	// Window: rate/ratio/p99_latency/threshold/absence only.
 	Window string
+	// Reduce: threshold only; "" = the instant read (reduce last).
+	Reduce string
 	// Quantile: p99_latency only (contract default applied).
 	Quantile string
 	// Denominator: ratio and slo_burn_rate.
@@ -1235,6 +1242,7 @@ func (s CustomAlertSpec) Fields() map[string]any {
 	str("metric", s.Metric)
 	str("op", s.Op)
 	str("window", s.Window)
+	str("reduce", s.Reduce)
 	str("threshold", s.Threshold)
 	str("quantile", string(s.Quantile))
 	str("denominator_metric", s.DenominatorMetric)
