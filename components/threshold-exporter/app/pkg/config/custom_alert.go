@@ -157,13 +157,6 @@ func (s *strictInt) UnmarshalYAML(n *yaml.Node) error {
 // Every enum, pattern and band below comes from recipe_contract.json;
 // the comments say why each exists, the contract says what it holds.
 var (
-	customAlertRecipes = func() map[string]bool {
-		m := map[string]bool{}
-		for _, r := range contract.Recipes {
-			m[r.Name] = true
-		}
-		return m
-	}()
 	customAlertOpSlug = contract.Op.Slug
 	// recipes that may use op "==": exact match suits integer status/
 	// error codes on a RAW gauge; other recipes emit computed floats.
@@ -242,43 +235,28 @@ func caHashField(s string) string {
 
 // shapeHashSuffix is the #1008/F3 disambiguation suffix for a selector-bearing recipe_id:
 // the first 16 hex (64-bit) of SHA-256 over a length-prefixed canonical of the STRUCTURED
-// shape identity. Fields are emitted in a FIXED order with an explicit "" for a field not
-// applicable to the recipe. Golden-vector pinned (tests/dx/fixtures/recipe_id_vectors.json).
-func shapeHashSuffix(spec CustomAlertSpec, op string, items []selectorItem, gb []string) string {
-	isForecast := spec.Recipe == "forecast"
-	den := spec.DenominatorMetric
-	if isForecast {
-		den = spec.CapacityMetric
-	}
-	hashOp := op
-	if spec.Recipe == "absence" {
-		hashOp = ""
-	}
-	window := spec.Window
-	// slo_burn_rate has NO window slot (fixed burn windows are recipe semantics;
-	// a stray authored `window` is ignored — like forecast — so it must not fork
-	// the hash). Existing recipes' field list/order is UNCHANGED; min_events needs
-	// no hash field (charset-bounded + always visible in the slug as minev{N}).
-	if isForecast || spec.Recipe == "slo_burn_rate" {
-		window = ""
-	}
-	quantile := ""
-	if spec.Recipe == "p99_latency" {
-		quantile = string(spec.Quantile)
-		if quantile == "" {
-			quantile = contract.Quantile.Default
+// shape identity. Golden-vector pinned (tests/dx/fixtures/recipe_id_vectors.json).
+//
+// The canonical form is 8 fields in a FIXED order — recipe, metric, op, window,
+// quantile, horizon, den, for — then the selectors and group_by. The four middle
+// slots are the recipe kind's identity fields (shapeField.hash), "" where the recipe
+// has none: absence has no op, forecast and slo_burn_rate no window (a stray authored
+// `window` must not fork the hash), forecast's den slot is its capacity_metric. A new
+// recipe-specific field takes no slot (min_events: charset-bounded and always visible
+// in the slug), so existing hashes never move. One frozen quirk: a recipe without a den
+// field hashes the authored denominator_metric (authoredDen) — a stray one forks the
+// hash, and changing that would re-slug those recipe_ids.
+func shapeHashSuffix(sh customAlertShape, k recipeKind, authoredDen string) string {
+	var slot [hashSlots]string
+	slot[hashDen] = authoredDen
+	for _, f := range k.identity() {
+		if f.hash != noHashSlot {
+			slot[f.hash] = f.value(sh)
 		}
 	}
-	horizon := ""
-	if isForecast {
-		horizon = spec.Horizon
-	}
-	forVal := spec.For
-	if forVal == "" {
-		forVal = contract.For.Default
-	}
+	items, gb := sh.Items, sh.GroupBy
 	var b strings.Builder
-	for _, f := range []string{spec.Recipe, spec.Metric, hashOp, window, quantile, horizon, den, forVal} {
+	for _, f := range []string{sh.Recipe, sh.Metric, sh.Op, slot[hashWindow], slot[hashQuantile], slot[hashHorizon], slot[hashDen], sh.For} {
 		b.WriteString(caHashField(f))
 	}
 	b.WriteString(caHashField("sel"))
@@ -670,8 +648,9 @@ type customAlertShape struct {
 // unchanged.
 func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	var sh customAlertShape
-	if !customAlertRecipes[spec.Recipe] {
-		return sh, fmt.Errorf("unknown recipe %q", spec.Recipe)
+	k, err := kindOf(spec.Recipe)
+	if err != nil {
+		return sh, err
 	}
 	op := spec.Op
 	if op == "" {
@@ -700,70 +679,14 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 		return sh, fmt.Errorf("op \"==\" is only allowed for the %s recipe "+
 			"(raw-gauge status-code match); %s does not support it", oneOf(contract.Op.EqRecipes), spec.Recipe)
 	}
-	if spec.Recipe == "absence" {
-		// A presence check has no comparison: the op is not in its slug nor
-		// in any rule it emits, so it is not in its shape either — or two
-		// entries on one recipe_id, one with a stray `op:`, would be refused
-		// as a collision (CompileCustomAlertPack compares shapes whole).
+	if !k.comparesValue() {
+		// A presence check has no comparison: the op is not in its shape.
 		sh.Op = ""
 	} else if _, ok := customAlertOpSlug[op]; !ok {
 		return sh, fmt.Errorf("unknown op %q", op)
 	}
-	switch spec.Recipe {
-	case "forecast":
-		// forecast: lookback derives from `horizon` (the compiler's
-		// forecastLookbackSeconds), so the tenant supplies `horizon` (enum),
-		// NOT a window. capacity_metric present → ratio mode.
-		h := spec.Horizon // required by the contract (checkRecipeFields)
-		if !customAlertHorizonValid[h] {
-			return sh, fmt.Errorf("horizon %q must be one of %s", h, oneOf(contract.Horizon.Enum))
-		}
-		sh.Horizon = h
-		if spec.CapacityMetric != "" {
-			if err := validateCustomAlertMetric(spec.CapacityMetric, "capacity_metric"); err != nil {
-				return sh, err
-			}
-			sh.Capacity = spec.CapacityMetric
-		}
-	case "slo_burn_rate":
-		// ADR-031: the burn windows (1h/5m fast, 6h/30m slow) are FIXED recipe
-		// semantics — no window (a stray authored `window` is ignored, like
-		// forecast). `objective` replaces `threshold`; objective/slo_period are
-		// validated here (ADR-029: tenant input is validated before it reaches
-		// the served thresholds or the rules) but never enter the slug.
-		if err := validateSloObjective(spec.Objective); err != nil {
-			return sh, err
-		}
-		if _, err := sloPeriod(spec); err != nil {
-			return sh, err
-		}
-		if err := validateCustomAlertMetric(spec.DenominatorMetric, "denominator_metric"); err != nil {
-			return sh, err
-		}
-		sh.Denominator = spec.DenominatorMetric
-		// min_events IS a shape component (the compiler writes the literal into
-		// the rule text): default materialised into the slug as minev{N}.
-		if sh.MinEvents, err = sloMinEvents(spec); err != nil {
-			return sh, err
-		}
-	default:
-		sh.Window = spec.Window
-		if spec.Recipe == "p99_latency" {
-			q := string(spec.Quantile)
-			if q == "" {
-				q = contract.Quantile.Default
-			}
-			if err := validateQuantile(q); err != nil {
-				return sh, err
-			}
-			sh.Quantile = q
-		}
-		if spec.Recipe == "ratio" {
-			if err := validateCustomAlertMetric(spec.DenominatorMetric, "denominator_metric"); err != nil {
-				return sh, err
-			}
-			sh.Denominator = spec.DenominatorMetric
-		}
+	if err := k.shape(spec, &sh); err != nil {
+		return sh, err
 	}
 	// `for` is part of the rule identity (a Prometheus `for:` is a static rule
 	// attribute, unlike data-plane `mode`): two tenants differing only in `for`
@@ -790,7 +713,7 @@ func recipeShape(spec CustomAlertSpec) (customAlertShape, error) {
 	// ambiguous). A selector is the only tenant-controlled free-form slug field,
 	// so a selector-bearing recipe carries a suffix over the STRUCTURED identity.
 	if len(spec.Selectors) > 0 || len(spec.SelectorsRe) > 0 {
-		sh.hash = shapeHashSuffix(spec, op, items, sh.GroupBy)
+		sh.hash = shapeHashSuffix(sh, k, spec.DenominatorMetric)
 	}
 	return sh, nil
 }
@@ -809,26 +732,15 @@ func (sh customAlertShape) ID() string {
 		}
 		parts = append(parts, prefix+"_"+it.key+"_"+it.value)
 	}
-	if sh.Recipe == "absence" {
-		parts = append(parts, "absent")
-	} else {
+	k := mustKindOf(sh.Recipe)
+	if k.comparesValue() {
 		parts = append(parts, customAlertOpSlug[sh.Op])
+	} else {
+		parts = append(parts, "absent")
 	}
-	switch sh.Recipe {
-	case "forecast":
-		parts = append(parts, "h"+sh.Horizon)
-		if sh.Capacity != "" {
-			parts = append(parts, "den_"+sh.Capacity)
-		}
-	case "slo_burn_rate":
-		parts = append(parts, "den_"+sh.Denominator, "minev"+strconv.Itoa(sh.MinEvents))
-	default:
-		parts = append(parts, "w"+sh.Window)
-		if sh.Recipe == "p99_latency" {
-			parts = append(parts, "q"+sh.Quantile)
-		}
-		if sh.Recipe == "ratio" {
-			parts = append(parts, "den_"+sh.Denominator)
+	for _, f := range k.identity() {
+		if v := f.value(sh); v != "" || !f.optional {
+			parts = append(parts, f.prefix+v)
 		}
 	}
 	parts = append(parts, "for"+sh.For)
@@ -876,15 +788,17 @@ type ResolvedSloObjective struct {
 // ADR-031). No version label is set: the rule's normalize layer fills empty
 // version → "default" (no-version main path).
 func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, error) {
-	// slo_burn_rate (ADR-031) branches early: objective replaces threshold, the
-	// recipe has no window, and severity fans out per burn tier — none of the
-	// value:severity machinery below applies.
-	if spec.Recipe == "slo_burn_rate" {
-		return resolveSloBurnRate(tenant, spec)
+	k, err := kindOf(spec.Recipe)
+	if err != nil {
+		return nil, err
 	}
-	if !customAlertRecipes[spec.Recipe] {
-		return nil, fmt.Errorf("unknown recipe %q", spec.Recipe)
-	}
+	return k.resolve(tenant, spec)
+}
+
+// resolveThresholdRows resolves a recipe whose row comes from the
+// `threshold: value[:severity]` tail (thresholdTail); checkValue, when set,
+// is the recipe's own bound on the value.
+func resolveThresholdRows(tenant string, spec CustomAlertSpec, checkValue func(float64) error) ([]ResolvedThreshold, error) {
 	op := spec.Op
 	if op == "" {
 		op = contract.Op.Default
@@ -934,11 +848,10 @@ func resolveOneCustomAlert(tenant string, spec CustomAlertSpec) ([]ResolvedThres
 			err: fmt.Errorf("threshold value %q is not numeric: it must be a finite decimal number "+
 				"of at most 20 digits, with an optional exponent", valueStr)}
 	}
-	// forecast ratio mode: the threshold is a headroom-fraction floor
-	// (avail/capacity), so it must be in (0, forecastCurrentBand) — a floor >= 1 would
-	// fire permanently; a floor >= the current-state band is silently neutered by the band gate (forecastRecords).
-	if lo := contract.Forecast.RatioFloorExclusiveMinimum; spec.Recipe == "forecast" && spec.CapacityMetric != "" && (value <= lo || value >= forecastCurrentBand) {
-		return nil, fmt.Errorf("forecast ratio-mode threshold %v must be in (%v,%v): a floor >= the current-state band is neutered by the band gate", value, lo, forecastCurrentBand)
+	if checkValue != nil {
+		if err := checkValue(value); err != nil {
+			return nil, err
+		}
 	}
 	mode := spec.Mode
 	if mode == "" {
@@ -1260,8 +1173,8 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 		// slo_burn_rate: echo the raw objective for the user_slo_objective gauge.
 		// Reaching here means resolveSloBurnRate already ParseFloat'ed it (the
 		// disable case exited via errCustomAlertDisabled above → no gauge).
-		if spec.Recipe == "slo_burn_rate" {
-			if v, perr := strconv.ParseFloat(spec.Objective.value, 64); perr == nil {
+		if obj, ok := mustKindOf(spec.Recipe).objectiveText(spec); ok {
+			if v, perr := strconv.ParseFloat(obj, 64); perr == nil {
 				w.objective = &ResolvedSloObjective{Tenant: tenant, RecipeID: w.entry.RecipeID, Objective: v}
 			}
 		}
@@ -1290,19 +1203,16 @@ func walkCustomAlertSpecs(tenant string, overrides map[string]ScheduledValue, lo
 }
 
 // disabledProbe resolves a switched-off spec with a value in its place — the
-// threshold's value half (its severity kept) or the objective — so every
-// other check runs. The value is one every recipe accepts (inside the
-// forecast ratio band); it enters no recipe_id.
+// threshold's value half (its severity kept) or the objective
+// (recipeKind.switchedOn) — so every other check runs.
 func disabledProbe(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, error) {
-	probe := spec
-	if spec.Recipe == "slo_burn_rate" {
-		probe.Objective = taggedScalar{value: "99", tag: spec.Objective.tag}
-	} else {
-		_, severity, err := parseCustomAlertThreshold(spec.Threshold)
-		if err != nil {
-			return nil, err
-		}
-		probe.Threshold = strconv.FormatFloat(forecastCurrentBand/2, 'f', -1, 64) + ":" + severity
+	k, err := kindOf(spec.Recipe)
+	if err != nil {
+		return nil, err
+	}
+	probe, err := k.switchedOn(spec)
+	if err != nil {
+		return nil, err
 	}
 	return resolveOneCustomAlert(tenant, probe)
 }
