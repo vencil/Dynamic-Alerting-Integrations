@@ -169,6 +169,16 @@ def fake_repo(tmp_path):
     return main, wt
 
 
+def _call(payload: dict):
+    """The vendor-neutral call the Claude Code adapter makes of *payload*."""
+    sys.path.insert(0, str(_SCRIPT.parent))
+    spec = importlib.util.spec_from_file_location("_claude_code", _SCRIPT.parent / "_claude_code.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.to_call(payload)
+
+
 class TestCandidates:
     def test_absolute_path_in_main_and_worktree_are_both_repo_relative(self, fake_repo):
         mod = _load_module()
@@ -209,14 +219,14 @@ class TestCandidates:
         main, _wt = fake_repo
         payload = {"tool_name": "Write", "cwd": str(main),
                    "tool_input": {"file_path": str(main / "helm" / "new.yaml")}}
-        assert mod.candidate_paths(payload) == ["helm/new.yaml"]
+        assert mod.candidate_paths(_call(payload)) == ["helm/new.yaml"]
 
     def test_bash_candidates_are_existing_paths_only(self, fake_repo):
         mod = _load_module()
         main, _wt = fake_repo
         payload = {"tool_name": "Bash", "cwd": str(main),
                    "tool_input": {"command": "cat helm/values.yaml helm/missing.yaml | head"}}
-        assert mod.candidate_paths(payload) == ["helm/values.yaml"]
+        assert mod.candidate_paths(_call(payload)) == ["helm/values.yaml"]
 
     def test_backslash_paths_are_normalised(self, fake_repo):
         mod = _load_module()
@@ -241,6 +251,25 @@ def _context(proc) -> str | None:
     if not proc.stdout.strip():
         return None
     return json.loads(proc.stdout)["hookSpecificOutput"]["additionalContext"]
+
+
+class TestMarker:
+    def test_a_save_keeps_what_another_call_saved_since_the_read(self, tmp_path):
+        """#5022: two calls of one session read the marker, then each saved
+        its own set — the last writer erased the other's keys, and that entry
+        fired again. A save now merges into what is on disk."""
+        mod = _load_module()
+        marker = tmp_path / "m.json"
+        mod.save_fired(marker, {"a:edit"})
+        mine = mod.load_fired(marker)       # this call reads {"a:edit"}
+        mod.save_fired(marker, {"b:bash"})  # another call saves meanwhile
+        mod.save_fired(marker, mine | {"c:edit"})
+        assert mod.load_fired(marker) == {"a:edit", "b:bash", "c:edit"}
+
+    def test_a_save_leaves_no_temp_file_behind(self, tmp_path):
+        mod = _load_module()
+        mod.save_fired(tmp_path / "m.json", {"a:edit"})
+        assert [p.name for p in tmp_path.iterdir()] == ["m.json"]
 
 
 class TestHook:

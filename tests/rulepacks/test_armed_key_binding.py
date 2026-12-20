@@ -13,7 +13,7 @@ pack 檔與告警都從 registry／規則包取。這支測試替每個鍵檢查
 5. 把門檻推到極大與極小兩個極端各重播一次，promtool 都要失敗——
    證明「響」與「不響」兩個期望都是門檻決定的，不是 `for:` 還沒滿或波形湊巧。
 
-租戶 id 是 fixture 名（CLAUDE.md #9）。
+租戶 id 是 fixture 名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 
@@ -81,7 +81,7 @@ def _path(key: str) -> Path:
 
 
 def _pack_rules(key: str) -> dict[str, dict]:
-    pack = _REPO / _DOC["packs"][_KEYS[key]["pack"]]["rule_pack_file"]
+    pack = _REPO / lib.pack_rule_file(_KEYS[key]["pack"])
     doc = yaml.safe_load(pack.read_text(encoding="utf-8"))
     return {r["alert"]: r for g in doc["groups"] for r in g["rules"] if "alert" in r}
 
@@ -100,7 +100,7 @@ def _threshold_series(group: dict) -> list[dict]:
 def _threshold_selector(key: str) -> dict[str, str]:
     """The `component` / `metric` labels this key's threshold is read under:
     what the pack's `…:alert_threshold:<key>` recording rule selects."""
-    pack = _REPO / _DOC["packs"][_KEYS[key]["pack"]]["rule_pack_file"]
+    pack = _REPO / lib.pack_rule_file(_KEYS[key]["pack"])
     doc = yaml.safe_load(pack.read_text(encoding="utf-8"))
     exprs = [r["expr"] for g in doc["groups"] for r in g["rules"]
              if str(r.get("record", "")).endswith(f":alert_threshold:{key}")]
@@ -176,7 +176,7 @@ def test_the_file_loads_the_real_pack_for_one_tenant(key):
     assert path.is_file(), (f"{key} ships armed (arming: default) but has no "
                             f"tests/rulepacks/{path.name}: write one (see a sibling armed-*_test.yaml)")
     doc = yaml.safe_load(path.read_text(encoding="utf-8"))
-    pack = _DOC["packs"][_KEYS[key]["pack"]]["rule_pack_file"]
+    pack = lib.pack_rule_file(_KEYS[key]["pack"])
     assert doc["rule_files"] == [f"../../{pack}"], doc["rule_files"]
     assert len(doc["tests"]) == 1, "one test group: the same tenant, below then above"
     tenants = {t for s in doc["tests"][0]["input_series"]

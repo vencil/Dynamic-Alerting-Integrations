@@ -9,7 +9,7 @@ the old function gave at the same instant (its body is kept below as the
 oracle, with only the instant passed in), and that a run reads the clock
 once however many pairs there are.
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

@@ -9,7 +9,7 @@
 
 產生的 conf.d 文字怎麼判、怎麼寫是 `da-guard write` 的（`_lib_confedit`），不在這裡。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

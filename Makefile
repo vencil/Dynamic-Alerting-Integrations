@@ -240,12 +240,12 @@ inspect-tenant: ## AI Agent: 檢查 Tenant 健康 (使用: make inspect-tenant T
 
 .PHONY: git-lock
 git-lock: ## 診斷 .git lock 殘留（只列、不刪；加 ARGS="--clean" 另修壞掉的 HEAD）
-	@bash scripts/session-guards/git_check_lock.sh $(ARGS)
+	@bash scripts/ops/git_check_lock.sh $(ARGS)
 
 .PHONY: git-preflight
 git-preflight: ## Git 操作前自動降噪（關閉 VS Code Git + 列出 stale lock、修 HEAD）
-	@python3 scripts/session-guards/vscode_git_toggle.py off 2>/dev/null || true
-	@bash scripts/session-guards/git_check_lock.sh --clean 2>/dev/null || true
+	@python3 scripts/ops/vscode_git_toggle.py off 2>/dev/null || true
+	@bash scripts/ops/git_check_lock.sh --clean 2>/dev/null || true
 
 .PHONY: pr-preflight
 pr-preflight: ## PR 收尾前檢查
@@ -255,6 +255,10 @@ pr-preflight: ## PR 收尾前檢查
 .PHONY: pr-preflight-quick
 pr-preflight-quick: ## PR 快速檢查（--skip-hooks 只跳 pre-commit --all-files；守衛 wiring 照跑，marker 等價）
 	@python3 scripts/tools/dx/pr_preflight.py --skip-hooks $(ARGS)
+
+.PHONY: workflow-timeouts
+workflow-timeouts: ## 每個 CI job 的 timeout-minutes 對照 Actions 最近成功 run 的 p95／max 與公式值（#4999；只報告不寫檔；ARGS="--limit 50 / --workflow ci.yml / --strict"；需 gh 與網路）
+	@python3 scripts/tools/dx/workflow_timeouts.py $(ARGS)
 
 .PHONY: diag-pr
 diag-pr: ## PR CI 自動排障（#446；ARGS="<PR-N>" 或 ARGS="<PR-N> --json"）
@@ -267,23 +271,12 @@ squash-merge: ## 合併 PR 的唯一路徑：組 squash 訊息、用 commit 規�
 
 .PHONY: session-cleanup
 session-cleanup: ## Session 結束或異常終止後的清理
-	@python3 scripts/session-guards/vscode_git_toggle.py on 2>/dev/null || true
-	@bash scripts/session-guards/git_check_lock.sh --clean 2>/dev/null || true
+	@python3 scripts/ops/vscode_git_toggle.py on 2>/dev/null || true
+	@bash scripts/ops/git_check_lock.sh --clean 2>/dev/null || true
 	@-pkill -f "[k]ubectl.*port-forward" 2>/dev/null; true
 	@rm -f _out.txt _err.txt 2>/dev/null || true
 	@echo "✅ Session cleanup 完成"
 
-.PHONY: agent-progress
-agent-progress: ## 長時 agent progress ledger 快照 + liveness 探針（協議見 vibe-subagent-review skill；用：make agent-progress SCOPE=dev/sec741 [N=10]）
-	@if [ -z "$(SCOPE)" ]; then echo "❌ SCOPE is required. e.g. make agent-progress SCOPE=dev/sec741"; exit 1; fi
-	@n='$(N)'; case "$$n" in ""|*[!0-9]*) [ -n "$$n" ] && echo "⚠️  N='$$n' 非數字，改用預設 10"; n=10;; esac; \
-	files=$$(find "$(SCOPE)" -name 'PROGRESS.jsonl' 2>/dev/null | sort); \
-	if [ -z "$$files" ]; then echo "⚠️  $(SCOPE) 下沒有 PROGRESS.jsonl（目錄不存在、agent 尚未寫入、或 spawn prompt 未內嵌 ledger 契約）"; exit 1; fi; \
-	for f in $$files; do \
-		echo "== $$f =="; tail -n "$$n" "$$f"; \
-		if [ -n "$$(find "$$f" -mmin +15 2>/dev/null)" ]; then echo "⚠️  LIVENESS: $$f 已 >15 分鐘未更新——agent 可能卡死/zombie，考慮介入"; fi; \
-		echo ""; \
-	done
 
 .PHONY: agent-adapters
 agent-adapters: ## 由 .agents/ 中性 SSOT 重生跨 AI 轉接檔（.claude/** + .cursor/skills/vibe-paths-* + .github/instructions/vibe-paths-* + AGENTS.md；改完 SSOT 必跑）
@@ -721,8 +714,19 @@ version-check: $(DA_READ_PREREQ) ## 檢查版號一致性 + 計數一致性 (CI 
 # 也沒設 DA_READ_BINARY 的乾淨樹上會以 exit 2 失敗（da-read was not found）；
 # 跟 version-check 一樣掛 $(DA_READ_PREREQ)，缺 da-read／da-crdecode 就先建。
 .PHONY: sync-counts
-sync-counts: $(DA_READ_PREREQ) ## 把 README／CLAUDE.md 等處的計數寫回與來源一致（只檢查用 make version-check；需要 da-read：DA_READ_BINARY，未設就建 .build/da-read）
+sync-counts: $(DA_READ_PREREQ) ## 把 README／AGENTS.md 等處的計數寫回與來源一致（只檢查用 make version-check；需要 da-read：DA_READ_BINARY，未設就建 .build/da-read）
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/bump_docs.py --sync-counts
+
+# #5011：requirements/ci-constraints.txt 是 requirements/ci.in 經 uv 編出的鎖檔，
+# 不手改。編譯指令、Python 版本與平台的取法都在 scripts/ops/ci_lock.sh（pre-commit
+# hook 也呼叫它），這裡只是入口。
+.PHONY: ci-lock
+ci-lock: ## 由 requirements/ci.in 重編 requirements/ci-constraints.txt（uv；升遞移依賴：UPGRADE=<套件>）
+	@bash scripts/ops/ci_lock.sh $(if $(UPGRADE),--upgrade-package $(UPGRADE))
+
+.PHONY: ci-lock-check
+ci-lock-check: ## 檢查 requirements/ci-constraints.txt 正是 ci.in 的編譯結果（需連 PyPI；make 對兩種失敗都回 2，要分辨看訊息或直接跑 bash scripts/ops/ci_lock.sh --check：rc 1＝不一致，rc 2＝沒比成）
+	@bash scripts/ops/ci_lock.sh --check
 
 .PHONY: pre-tag
 pre-tag: version-check lint-docs lint-image-caveats init-chart-pin-published chart-image-flags wizard-chart-pins-released playbook-freshness-ll changelog-fragments-consumed changelog-release-date draft-advisory-check advisory-patched-check benchmark-report-warn docker-build-all trivy-scan-all ## ⛔ Pre-tag 品質閘門（所有檢查必須通過才能打 tag；benchmark-report + trivy informational）

@@ -174,6 +174,11 @@ def load_ignored_commits() -> List[str]:
     and the offending commit would otherwise block every subsequent
     `--check` run until a new tag is cut. Listing the SHA here is the
     least-destructive escape hatch.
+
+    An entry only means something while its commit is inside the
+    ``<latest tag>..HEAD`` window ``--check`` walks; once a tag is cut past
+    it, :func:`stale_ignored_commits` makes ``--check`` fail until the line
+    is deleted (#5021).
     """
     try:
         result = subprocess.run(
@@ -202,6 +207,56 @@ def load_ignored_commits() -> List[str]:
     except OSError:
         return []
     return prefixes
+
+
+def _git_ok(args: List[str]) -> Optional[subprocess.CompletedProcess]:
+    """Run git; None when it could not run at all."""
+    try:
+        return subprocess.run(["git"] + args, capture_output=True, text=True,
+                              encoding="utf-8", timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def stale_ignored_commits(prefixes: List[str],
+                          latest_tag: Optional[str]) -> List[str]:
+    """One message per ``.changelog-lint-ignore`` entry that excuses nothing.
+
+    An entry is live only when it names exactly one commit that is reachable
+    from HEAD and not from *latest_tag* — the ``<tag>..HEAD`` window
+    ``--check`` walks, with the tag from :func:`get_latest_tag` (the same
+    ``git describe --tags`` lookup, so every tag line counts). Anything else
+    can never skip a commit again: the commit predates the tag, is not on
+    this history, or the prefix resolves to nothing / to several commits.
+    An unresolvable entry fails rather than passing — "cannot tell" must not
+    read as "still needed" (a shallow clone is the usual cause; the message
+    says how to deepen it).
+    """
+    problems: List[str] = []
+    for prefix in prefixes:
+        r = _git_ok(["rev-parse", "--verify", "--quiet", f"{prefix}^{{commit}}"])
+        if r is None or r.returncode != 0 or not r.stdout.strip():
+            problems.append(
+                f"{prefix}: does not resolve to exactly one commit (unknown, ambiguous, "
+                "or missing from a shallow clone: `git fetch --unshallow --tags`)")
+            continue
+        sha = r.stdout.strip()
+        on_head = _git_ok(["merge-base", "--is-ancestor", sha, "HEAD"])
+        if on_head is None or on_head.returncode not in (0, 1):
+            problems.append(f"{prefix}: cannot tell whether it is reachable from HEAD")
+            continue
+        if on_head.returncode == 1:
+            problems.append(f"{prefix}: not reachable from HEAD, so it skips nothing")
+            continue
+        if latest_tag:
+            before = _git_ok(["merge-base", "--is-ancestor", sha, latest_tag])
+            if before is None or before.returncode not in (0, 1):
+                problems.append(f"{prefix}: cannot tell whether it predates {latest_tag}")
+            elif before.returncode == 0:
+                problems.append(
+                    f"{prefix}: already in {latest_tag}, outside the "
+                    f"{latest_tag}..HEAD window --check walks")
+    return problems
 
 
 # ── Parsing ──────────────────────────────────────────────────────────
@@ -967,11 +1022,24 @@ def main() -> int:
         else:
             print("No tags found, reading all commits", file=sys.stderr)
 
+    # --check: an ignore entry the latest tag has moved past is dead (#5021).
+    # Judged against get_latest_tag() whatever --since says: that is the
+    # window every hook and CI run walks.
+    stale: List[str] = []
+    if args.check:
+        stale = stale_ignored_commits(load_ignored_commits(), get_latest_tag())
+        if stale:
+            print(f"❌ {len(stale)} stale .changelog-lint-ignore entr"
+                  f"{'y' if len(stale) == 1 else 'ies'} (delete the line):",
+                  file=sys.stderr)
+            for line in stale:
+                print(f"  {line}", file=sys.stderr)
+
     # Get commits
     commits = get_commits_since(since_ref)
     if not commits:
         print("No commits found since reference point.", file=sys.stderr)
-        return EXIT_OK
+        return EXIT_VIOLATION if stale else EXIT_OK
 
     print(f"Found {len(commits)} commits", file=sys.stderr)
 
@@ -1021,6 +1089,8 @@ def main() -> int:
             )
             for sha, subject in real_failures:
                 print(f"  {sha} {subject}", file=sys.stderr)
+            return EXIT_VIOLATION
+        if stale:
             return EXIT_VIOLATION
         print(f"✅ All {len(commits)} commits follow conventional format", file=sys.stderr)
         return EXIT_OK

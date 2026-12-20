@@ -13,7 +13,7 @@
 5. ``--findings-json`` 的格式（``da-tools.findings/v1``）、每一種結束都寫、
    原子寫入、寫不進去是結束碼 2。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

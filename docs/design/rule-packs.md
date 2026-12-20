@@ -16,7 +16,7 @@ parent: architecture-and-design.md
 
 ## 3. Projected Volume 架構 (Rule Packs)
 
-> **⚠️ 計數陷阱**：Rule Pack **總數為 16**（以 `docs/assets/platform-data.json` 為準，= `PACK_ORDER` 的 16 個 pack）。**別直接 `ls rule-packs/*.yaml | wc -l`**——`rule-packs/` 底下除了每個 pack 一個 YAML（`platform` 也有，`rule-pack-platform.yaml`），還有兩個不是標準 pack 的檔案：`rule-pack-custom-alerts.yaml`（租戶自助告警的編譯產物，不列入標準計數）與 `threshold-registry.yaml`（閾值登記表，不是 rule pack），所以 `ls` 會比真實計數多，之後新增任何這類檔案也會再偏一次。報告 Rule Pack 數量時一律以 `platform-data.json` 為單一真實來源。
+> **⚠️ 計數陷阱**：Rule Pack **總數為 16**（以 `docs/assets/platform-data.json` 為準，= `rule-packs/pack-catalog.yaml` 的 16 個 pack）。**別直接 `ls rule-packs/*.yaml | wc -l`**——`rule-packs/` 底下除了每個 pack 一個 YAML（`platform` 也有，`rule-pack-platform.yaml`），還有三個不是標準 pack 的檔案：`rule-pack-custom-alerts.yaml`（租戶自助告警的編譯產物，不列入標準計數）、`threshold-registry.yaml`（閾值登記表）與 `pack-catalog.yaml`（各 pack 的顯示名、分類等目錄），後兩者都不是 rule pack，所以 `ls` 會比真實計數多，之後新增任何這類檔案也會再偏一次。報告 Rule Pack 數量時一律以 `platform-data.json` 為單一真實來源。
 
 ### 3.1 十六個獨立規則包
 
@@ -25,22 +25,22 @@ parent: architecture-and-design.md
 <!-- RULE_PACK_INVENTORY_START -->
 | Rule Pack | ConfigMap 名稱 | Recording Rules | Alert Rules |
 |-----------|-----------------|-----------------|-------------|
-| MariaDB/MySQL | `prometheus-rules-mariadb` | 11 | 18 |
+| MariaDB / MySQL | `prometheus-rules-mariadb` | 11 | 18 |
 | PostgreSQL | `prometheus-rules-postgresql` | 8 | 8 |
 | Redis | `prometheus-rules-redis` | 16 | 14 |
 | MongoDB | `prometheus-rules-mongodb` | 10 | 11 |
 | Elasticsearch | `prometheus-rules-elasticsearch` | 14 | 12 |
-| Oracle | `prometheus-rules-oracle` | 15 | 13 |
-| DB2 | `prometheus-rules-db2` | 17 | 13 |
+| Oracle Database | `prometheus-rules-oracle` | 15 | 13 |
+| IBM DB2 | `prometheus-rules-db2` | 17 | 13 |
 | ClickHouse | `prometheus-rules-clickhouse` | 12 | 9 |
-| Kafka | `prometheus-rules-kafka` | 8 | 6 |
+| Apache Kafka | `prometheus-rules-kafka` | 8 | 6 |
 | RabbitMQ | `prometheus-rules-rabbitmq` | 16 | 12 |
 | JVM | `prometheus-rules-jvm` | 9 | 7 |
 | Nginx | `prometheus-rules-nginx` | 9 | 7 |
 | Kubernetes | `prometheus-rules-kubernetes` | 38 | 17 |
 | Exporter Liveness | `prometheus-rules-liveness` | 1 | 7 |
 | Operational | `prometheus-rules-operational` | 0 | 4 |
-| Platform | `prometheus-rules-platform` | 1 | 68 |
+| Platform Self-Monitoring | `prometheus-rules-platform` | 1 | 68 |
 | **總計** | | **185** | **226** (= **411** rules) |
 <!-- RULE_PACK_INVENTORY_END -->
 

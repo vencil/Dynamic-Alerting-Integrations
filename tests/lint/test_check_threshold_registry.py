@@ -39,9 +39,13 @@ def test_real_repo_is_green():
 # ── violations are caught (synthetic artifacts on tmp_path) ───────────────
 
 def _write_registry_variant(tmp_path, mutate):
-    """Write the real registry with `mutate(doc)` applied; returns the path."""
+    """Write the real registry with `mutate(doc)` applied; returns the path.
+    The derived `critical_of` the reader adds is taken out first: the file
+    never carries it."""
     import yaml
     doc = lib.load_registry()
+    for entry in doc["keys"].values():
+        entry.pop("critical_of", None)
     mutate(doc)
     p = tmp_path / "threshold-registry.yaml"
     p.write_text(
@@ -119,16 +123,24 @@ def test_dropped_key_without_regen_leaves_the_module_stale(tmp_path):
     assert _module_stale(gate.run_check(registry_path=path))
 
 
-def test_a_wrong_critical_of_is_inconsistent(tmp_path):
-    """The fixed point, through the gate: critical_of is derived, so an
-    authored one that disagrees is refused before anything is generated."""
-    def wrong(doc):
-        key = next(k for k, e in doc["keys"].items() if "critical_of" in e)
-        doc["keys"][key].pop("critical_of")
-    path = _write_registry_variant(tmp_path, wrong)
+def test_an_authored_critical_of_is_refused(tmp_path):
+    """critical_of is derived on read, so the file never carries it: one
+    written there — even the value the reader would derive — is refused
+    before anything is generated."""
+    def authored(doc):
+        doc["keys"]["pg_connections_critical"]["critical_of"] = "pg_connections"
+    path = _write_registry_variant(tmp_path, authored)
     result = gate.run_check(registry_path=path)
-    assert any(e.startswith("inconsistent:") and "critical_of" in e
+    assert any("critical_of" in e and "never written" in e
                for e in result["errors"]), result
+
+
+def test_the_reader_derives_critical_of_where_the_base_is_in_the_pack():
+    keys = lib.load_registry()["keys"]
+    assert keys["pg_connections_critical"]["critical_of"] == "pg_connections"
+    assert "critical_of" not in keys["pg_connections"]
+    assert all(e.get("critical_of") == k[: -len("_critical")]
+               for k, e in keys.items() if "critical_of" in e)
 
 
 def test_missing_registry_file_is_a_violation(tmp_path):
@@ -268,12 +280,12 @@ def test_regen_writes_registry_and_surfaces(monkeypatch, tmp_path):
 
 
 def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
-    """A registry-derived surface path carrying `..` must fail loud, not
+    """A derived surface path carrying `..` must fail loud, not
     splice a file outside the repo (CodeRabbit review of #1222).
 
     ⛔ HERMETIC, and that is load-bearing rather than tidy. This test used to
     call `regen_surfaces` on the REAL registry with only one pack's
-    `rule_pack_file` poisoned. `regen_surfaces` then wrote each surface as it
+    rule file path poisoned. `regen_surfaces` then wrote each surface as it
     went and only raised when it reached the bad one (it now splices all in
     memory and writes none on a refusal — this test still keeps the real
     files out of reach rather than lean on that), so the earlier surfaces —
@@ -288,7 +300,7 @@ def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
     against a tmp repo root, so nothing outside tmp_path is touched.
 
     ⛔ The escape TARGET is derived, not guessed. `surface_specs` joins
-    `rule_pack_file` onto `_REPO_ROOT`, so `../../outside.yaml` climbs two
+    `pack_rule_file(pack)` onto `_REPO_ROOT`, so `../../outside.yaml` climbs two
     levels out of the patched root — an earlier revision asserted about
     `tmp_path/outside.yaml`, a location the code can never reach, so the check
     was vacuous. The fake root is nested one level deeper here (`sandbox/repo`)
@@ -336,7 +348,7 @@ def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
     # succeeds, and the extra line inside the block makes the render differ, so
     # an unguarded run reaches the write instead of no-op'ing.
     marker = lib.begin_marker(f"pack-{victim}", "")
-    original = (REPO_ROOT / doc["packs"][victim]["rule_pack_file"]).read_text(
+    original = (REPO_ROOT / lib.pack_rule_file(victim)).read_text(
         encoding="utf-8")
     assert marker in original, f"pack {victim} lost its generated-block marker"
     escape = (fake_root / ".." / ".." / "outside.yaml").resolve()
@@ -345,7 +357,11 @@ def test_regen_surfaces_rejects_path_escaping_repo_root(tmp_path, monkeypatch):
         encoding="utf-8")
     seeded = escape.read_text(encoding="utf-8")
 
-    doc["packs"][victim]["rule_pack_file"] = "../../outside.yaml"
+    # The pack's file name is derived (`pack_rule_file`), so the poison goes
+    # into the derivation, the one place a surface path comes from.
+    real_rule_file = lib.pack_rule_file
+    monkeypatch.setattr(lib, "pack_rule_file", lambda name: (
+        "../../outside.yaml" if name == victim else real_rule_file(name)))
     with pytest.raises(ValueError, match="escapes repo root"):
         regen_surfaces(doc)
     assert escape.read_text(encoding="utf-8") == seeded, (
@@ -932,3 +948,87 @@ def test_the_hook_files_pattern_matches_every_file_regen_writes():
     assert not missing, (
         "the threshold-registry-check hook does not fire when these files change; "
         f"add them to its `files:` in .pre-commit-config.yaml: {missing}")
+
+
+# ── 5. the pack catalog against the shipped packs and the registry ───────────
+
+def _catalog_variant(tmp_path, mutate):
+    import yaml
+    real = REPO_ROOT / "rule-packs" / "pack-catalog.yaml"
+    doc = yaml.safe_load(real.read_text(encoding="utf-8"))
+    mutate(doc)
+    p = tmp_path / "pack-catalog.yaml"
+    p.write_text(yaml.safe_dump(doc, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return str(p)
+
+
+def test_the_committed_catalog_holds():
+    assert gate.pack_catalog_problems(lib.load_registry()) == []
+
+
+def test_a_shipped_pack_missing_from_the_catalog_is_named(tmp_path):
+    path = _catalog_variant(tmp_path, lambda d: d["packs"].pop("redis"))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert any("'redis' ships but has no entry" in p for p in problems), problems
+    assert any("registry's pack 'redis' is not in the catalog" in p for p in problems), problems
+
+
+def test_a_catalog_pack_with_no_rule_file_is_named(tmp_path):
+    def add(d):
+        d["packs"]["ghost"] = {"label": "Ghost", "category": "database",
+                               "exporter_short": "ghost_exporter"}
+    problems = gate.pack_catalog_problems(
+        lib.load_registry(), catalog_path=_catalog_variant(tmp_path, add))
+    assert problems == ["pack-catalog: 'ghost' has an entry but no shipped rule pack "
+                        "file (rule-pack-ghost.yaml)"]
+
+
+def test_an_unknown_field_fails_the_schema(tmp_path):
+    path = _catalog_variant(tmp_path, lambda d: d["packs"]["redis"].update(colour="red"))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert any(p.startswith("pack-catalog: schema: packs/redis:") for p in problems), problems
+
+
+def test_a_suggestion_of_no_pack_is_refused(tmp_path):
+    path = _catalog_variant(tmp_path, lambda d: d["packs"]["jvm"].update(
+        suggests=["nosuchpack"], suggest_reason={"en": "x", "zh": "x"}))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert any("nosuchpack" in p for p in problems), problems
+
+
+def test_a_platform_pack_that_is_not_required_is_named(tmp_path):
+    path = _catalog_variant(tmp_path, lambda d: d["packs"]["platform"].pop("required"))
+    problems = gate.pack_catalog_problems(lib.load_registry(), catalog_path=path)
+    assert "pack-catalog: the platform pack 'platform' must be `required: true`" in problems
+
+
+def test_a_pack_name_no_file_can_carry_is_named_not_a_crash(tmp_path):
+    """A catalog pack whose name holds a path separator is a violation the
+    gate lists with the rest, not a ValueError out of RULE_PACKS.file_name."""
+    def add(d):
+        d["packs"]["bad/name"] = {"label": "Bad", "category": "database",
+                                  "exporter_short": "bad_exporter"}
+    problems = gate.pack_catalog_problems(
+        lib.load_registry(), catalog_path=_catalog_variant(tmp_path, add))
+    assert any("'bad/name' has an entry but no shipped rule pack file" in p
+               for p in problems), problems
+
+
+def test_a_catalog_that_does_not_parse_is_a_violation_not_a_crash(tmp_path):
+    """A key written twice: run_check reports it (rc 1 in --ci), and the
+    RULE_PACKS module step that reads the same catalog does not crash it."""
+    real = (REPO_ROOT / "rule-packs" / "pack-catalog.yaml").read_text(encoding="utf-8")
+    p = tmp_path / "pack-catalog.yaml"
+    p.write_text(real + "\ncategories: {}\n", encoding="utf-8")
+    errors = gate.run_check(catalog_path=str(p))["errors"]
+    assert any(e.startswith("pack-catalog:") and "unparseable" in e for e in errors), errors
+    assert any("RULE_PACKS module cannot be rendered" in e for e in errors), errors
+
+
+def test_unknown_fields_of_mixed_key_types_are_a_value_error():
+    import _lib_pack_catalog
+    doc = {"categories": {"database": {"en": "D", "zh": "D"}},
+           "packs": {"x": {"label": "X", "category": "database",
+                           "exporter_short": "x", 1: "v", "typo": True}}}
+    with pytest.raises(ValueError, match="unknown fields"):
+        _lib_pack_catalog.parse_pack_catalog(doc)

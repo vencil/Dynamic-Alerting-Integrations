@@ -84,8 +84,10 @@ class Exemption:
     def key(self) -> tuple[str, str, str]:
         return (self.lint, self.path, self.match or "")
 
-    def covers(self, path: str, text: str) -> bool:
-        return path == self.path and (self.match is None or self.match in text)
+    def covers(self, path: str, text: str, *, exact: bool = False) -> bool:
+        if path != self.path or self.match is None:
+            return path == self.path
+        return self.match == text if exact else self.match in text
 
     def describe(self) -> str:
         where = self.path if self.match is None else f"{self.path} :: {self.match!r}"
@@ -239,10 +241,14 @@ class LintExemptions:
                     f"{EXEMPTIONS_FILE}: {lint} reports findings inside files, so an entry "
                     f"needs match (a whole-file entry would switch the lint off): {bad}")
 
-    def exempt(self, path: str, text: str = "") -> Optional[Exemption]:
-        """The entry covering this finding, or None. Records the use."""
+    def exempt(self, path: str, text: str = "", *,
+               exact: bool = False) -> Optional[Exemption]:
+        """The entry covering this finding, or None. Records the use.
+
+        ``exact``: ``match`` must equal *text* rather than occur in it, for a
+        lint whose finding text is a whole token (a link target)."""
         for e in self._mine:
-            if e.covers(path, text):
+            if e.covers(path, text, exact=exact):
                 self._used.add(e.key)
                 return e
         return None

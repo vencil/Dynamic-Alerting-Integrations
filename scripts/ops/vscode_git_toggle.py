@@ -8,10 +8,13 @@
 
   VS Code 會即時 hot-reload settings.json，不需重啟。
 
-用法（經 launcher 走直譯器探測；Windows 裸 `python` 是 Store stub，#824）：
-  bash scripts/session-guards/run-hooks.sh vscode_git_toggle.py off  # 關閉 Git（Agent 模式）
-  bash scripts/session-guards/run-hooks.sh vscode_git_toggle.py on   # 打開 Git（手動模式）
-  bash scripts/session-guards/run-hooks.sh vscode_git_toggle.py      # 顯示目前狀態
+不是 hook：session-guards/session-init.py 在每個 session 第一次呼叫時以
+子行程跑它一次（`off`），其餘由 Makefile 呼叫。
+
+用法：
+  make vscode-git-off                                # 關閉 Git（Agent 模式）
+  make vscode-git-on                                 # 打開 Git（手動模式）
+  python3 scripts/ops/vscode_git_toggle.py           # 顯示目前狀態
 
 設計原則：
   - 只動 git.enabled / git.autoRepositoryDetection / git.autofetch
@@ -21,7 +24,6 @@
 """
 
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -29,8 +31,6 @@ from pathlib import Path
 # 直接 UnicodeEncodeError，hook 鏈路因此七週把成功記成 partial（#489 sweep
 # 漏掃 session-guards/）。寫入先於 print 落地，所以毀的是 telemetry 不是功能。
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
-_lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
 try:
     from _lib_compat import try_utf8_stdout
 except Exception:  # pragma: no cover — standalone fallback, never block
@@ -57,7 +57,7 @@ def find_repo_root() -> Path:
     for parent in [current, *current.parents]:
         if (parent / ".git").exists():
             return parent
-    # fallback: 用腳本自己的位置推算 (scripts/session-guards/ → repo root)
+    # fallback: 用腳本自己的位置推算 (scripts/ops/ → repo root)
     script_dir = Path(__file__).resolve().parent
     return script_dir.parent.parent
 
@@ -110,8 +110,8 @@ def apply_toggle(settings_path: Path, action: str) -> None:
         print(f"  git.autofetch = {settings.get('git.autofetch', '(預設 True)')}")
         print()
         print("用法：")
-        print("  bash scripts/session-guards/run-hooks.sh vscode_git_toggle.py off  # 關閉")
-        print("  bash scripts/session-guards/run-hooks.sh vscode_git_toggle.py on   # 打開")
+        print("  make vscode-git-off  # 關閉")
+        print("  make vscode-git-on   # 打開")
 
 
 def main() -> None:

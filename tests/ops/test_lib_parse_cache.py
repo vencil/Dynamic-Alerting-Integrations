@@ -14,7 +14,7 @@
 5. 讀不了的檔不進快取；MemoryError 記在快取上。
 6. 只改一個檔時，只有那個檔走 parse-tree（單檔模式），次數＝它的轉換模式數。
 
-Tenant ids are fixture names (CLAUDE.md #9).
+Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

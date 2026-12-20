@@ -98,7 +98,7 @@ def test_inventory_table_column_counts_are_uniform(stats, lang):
 def test_inventory_table_covers_every_pack_exactly_once(stats, lang):
     table = gen.render_design_table(stats, lang=lang)
     found = re.findall(r"`prometheus-rules-([a-z0-9]+)`", table)
-    assert sorted(found) == sorted(gen._pack_order())
+    assert found == list(gen._catalog_packs())
     assert len(found) == len(set(found)) == 16
 
 
@@ -113,12 +113,28 @@ def test_inventory_totals_match_the_rows(stats, lang):
     assert f"**{stats['total']}**" in table
 
 
-def test_labels_come_from_the_shared_source_not_a_local_copy():
-    """Re-typing the labels here would create the 7th hand-maintained copy."""
-    from generate_platform_data import PACK_LABELS, PACK_ORDER
-    assert gen._pack_order() == list(PACK_ORDER)
-    for key in PACK_ORDER:
-        assert gen._pack_label(key) == PACK_LABELS.get(key, key)
+def test_labels_come_from_the_shared_source_not_a_local_copy(stats):
+    """Re-typing the labels here would create the 7th hand-maintained copy:
+    the rows and the exporter column are rule-packs/pack-catalog.yaml's, the
+    same entries platform-data.json serialises."""
+    import _lib_pack_catalog
+    catalog = _lib_pack_catalog.load_pack_catalog()["packs"]
+    assert gen._catalog_packs() == catalog
+    for lang in _LANGS:
+        table = gen.render_design_table(stats, lang=lang)
+        for key, entry in catalog.items():
+            assert f"| {entry['label']} | `prometheus-rules-{key}` " in table
+        fragment = gen.generate_markdown_table(stats, lang=lang)
+        for key in stats["per_pack"]:
+            assert f"| {key} | {catalog[key]['exporter_short']} |" in fragment
+
+
+def test_a_shipped_pack_the_catalog_lacks_is_refused(stats, monkeypatch):
+    monkeypatch.setattr(gen, "_catalog_packs", lambda: {})
+    with pytest.raises(ValueError, match="pack-catalog"):
+        gen.generate_markdown_table(stats, lang="en")
+    with pytest.raises(ValueError, match="pack-catalog"):
+        gen.render_design_table(stats, lang="en")
 
 
 # --------------------------------------------------------------------------

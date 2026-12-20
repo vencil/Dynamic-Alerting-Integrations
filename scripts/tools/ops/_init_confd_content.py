@@ -16,66 +16,23 @@ for _p in (str(_THIS_DIR), str(_THIS_DIR.parent)):  # flat image / repo layout
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import _lib_confedit  # noqa: E402
+import _lib_pack_catalog  # noqa: E402  (rule-packs/pack-catalog.yaml)
 from _registry_lib import shipped_dimensions_for_packs  # noqa: E402
 
 
 # ============================================================
 # Rule Pack catalog (labels and auto-enable)
 # ============================================================
-# Only what is init-specific: the display label and `auto_enabled`. No
+# Read from rule-packs/pack-catalog.yaml (`_lib_pack_catalog`, shipped beside
+# this module in the image): the label, and `auto_enabled` for a pack the
+# catalog marks `required` (always deployed, so not offered as a choice). No
 # threshold key lives here, and none is written by this tool (#3924): every
 # key of the threshold registry is built into the readers (#3832, #4163) — the
 # platform's number for a key it ships armed, off for every other — so the
-# generated `_defaults.yaml` names none, and the tenant stub seeds none (it
-# used to seed `<base>_critical` keys from a `critical_seeds` list here).
+# generated `_defaults.yaml` names none, and the tenant stub seeds none.
 RULE_PACK_CATALOG = {
-    'mariadb': {
-        'label': 'MariaDB / MySQL',
-    },
-    'postgresql': {
-        'label': 'PostgreSQL',
-    },
-    'redis': {
-        'label': 'Redis',
-    },
-    'mongodb': {
-        'label': 'MongoDB',
-    },
-    'elasticsearch': {
-        'label': 'Elasticsearch',
-    },
-    'oracle': {
-        'label': 'Oracle',
-    },
-    'db2': {
-        'label': 'IBM DB2',
-    },
-    'clickhouse': {
-        'label': 'ClickHouse',
-    },
-    'kafka': {
-        'label': 'Apache Kafka',
-    },
-    'rabbitmq': {
-        'label': 'RabbitMQ',
-    },
-    'jvm': {
-        'label': 'JVM Applications',
-    },
-    'nginx': {
-        'label': 'Nginx',
-    },
-    'kubernetes': {
-        'label': 'Kubernetes',
-    },
-    'operational': {
-        'label': 'Operational (auto-enabled)',
-        'auto_enabled': True,
-    },
-    'platform': {
-        'label': 'Platform Self-Monitoring (auto-enabled)',
-        'auto_enabled': True,
-    },
+    name: {'label': entry['label'], **({'auto_enabled': True} if entry['required'] else {})}
+    for name, entry in _lib_pack_catalog.load_pack_catalog()['packs'].items()
 }
 
 # ============================================================

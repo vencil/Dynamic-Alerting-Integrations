@@ -150,9 +150,9 @@ PR-portal-11 ([#213](https://github.com/vencil/Dynamic-Alerting-Integrations/pul
 **兩個必踩坑**：
 
 - **`auth` step 的雙條件** (`currentStep.id === 'auth' && config.tier === 'tier2'`) — `config.tier === 'tier2'` 邏輯**必須留在 orchestrator**（決定 step 是否出現），不要搬進 `StepAuth`；否則 step nav 顯示這個 step 但 component 內 early-return → 一片空白卡關。
-- **sed-damage threshold**：deployment-wizard 抽完 504 → ~150 LOC（70% shrink）+ alert-builder 616 → ~200 LOC（67% shrink）→ 兩個都觸發 `sed-damage-guard`。需把兩個路徑加進 `.sed-damage-allowlist`（PR-portal-9 #211 portal-shared.jsx 已有先例 + PR-portal-6 #208 機制本身）。
+- **sed-damage threshold**：deployment-wizard 抽完 504 → ~150 LOC（70% shrink）+ alert-builder 616 → ~200 LOC（67% shrink）→ 兩個都觸發 `sed-damage-guard`。抽檔那次 commit 以 `SED_DAMAGE_ALLOW_SHRINK=<兩個路徑> git commit ...` 放行（只放行該次、NUL 檢查照跑；原本的 `.sed-damage-allowlist` 已於 #5021 刪除）。
 
-**預估規模**：10 個新檔 + 2 個 orchestrator 改動 + 2 個 allowlist 條目 ≈ -770 LOC orchestrator 總減量；單一 PR ~800 LOC delta（reviewable，跟 PR-portal-10 同級）。
+**預估規模**：10 個新檔 + 2 個 orchestrator 改動 ≈ -770 LOC orchestrator 總減量；單一 PR ~800 LOC delta（reviewable，跟 PR-portal-10 同級）。
 
 **時程：post-v2.8.0**。當前兩個工具功能正常（loader-level boundary from PR-portal-2 仍能接全工具失敗），不是 bug 是 incremental quality。塞進 v2.8.0 release window 會讓 release notes 變雜（已 11 個 portal PR）。若 ship 後客戶遇到「某 step 壞掉拖死整個 wizard」事件再提前。
 
@@ -785,7 +785,7 @@ v2.6.0 Phase .c-R2 發現 WritePR git push 失敗後仍回傳 PRWriteResult。�
 
 **待擴充（同一份 `renovate.json` 增量加 manager，各有 trigger）：**
 
-- **C — lang-deps（Python / Go / npm）**：原 backlog 項，CI matrix 穩定後導入（把 `pip_requirements`/`gomod`/`npm` 加進 `enabledManagers`）。確保安全修補及時套用。**勿與 image 綁同一 PR**：image group 是 `matchDatasources: ["docker"]`、lang-deps 為不同 datasource 自然分流；導入時走 **domain-based grouping**（如 `monitoring-images` / `backend-deps` / `frontend-deps` 各自 PR），在 review noise 與 bisection 可除錯性間取平衡——目前 14 image 併一 PR 是合理 ROI，但混入 lang-deps 後單一紅燈會難定位是哪個升級（外部 review）。
+- **C — lang-deps（Python / Go / npm）**：⚠️ Go 已落地（[#5010](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5010)，只限 `components/**`、不含 da-read，一支每月 `Go modules` PR；範圍與排除見 [`toolchain-versions.md`](toolchain-versions.md)「誰負責升」）；pip 的 ci-constraints 已改成由 `requirements/ci.in` 經 uv 編出的鎖檔（#5011；交給 Renovate 的 pip-compile manager 與否另評），npm 維持手動（owner 2026-12-19 裁決）。PAT 換 GitHub App token 不是前置（另開 #5019）。原 backlog 項，CI matrix 穩定後導入（把 `pip_requirements`/`gomod`/`npm` 加進 `enabledManagers`）。確保安全修補及時套用。**勿與 image 綁同一 PR**：image group 是 `matchDatasources: ["docker"]`、lang-deps 為不同 datasource 自然分流；導入時走 **domain-based grouping**（如 `monitoring-images` / `backend-deps` / `frontend-deps` 各自 PR），在 review noise 與 bisection 可除錯性間取平衡——目前 14 image 併一 PR 是合理 ROI，但混入 lang-deps 後單一紅燈會難定位是哪個升級（外部 review）。
 - **B — 下載工具的 version+SHA-256 連動。** repo 對下載的第三方工具走「download + `scripts/ops/_verify_download.sh` 驗 pinned SHA-256」（hadolint / promtool / pint / kube-linter / vector @ `ci.yml`；golangci-lint @ `validate.yaml`；政策見 #849/#851）。Renovate 預設只 bump 版號字串、不重算 SHA → 升級 PR 會在 `_verify_download.sh` 紅燈、自動升級斷鏈。**解法需 self-hosted `postUpgradeTasks`**（升級後跑腳本重算 SHA 寫回——hosted app 做不到，故 L3 選 self-hosted）+ 客製 `customManagers` 讀對應 release `checksums.txt` 的 datasource 同步 `*_SHA256`。
 
   > ⚠️ **golangci-lint 額外陷阱（#914 對抗 review 已驗證）**：它現在驗的是 **`install.sh`**，而官方 release 的 `checksums.txt` **只列 binary tarball 的 SHA、不含 `install.sh`**（v2.12.2 實測：`install.sh` 0 筆、`golangci-lint-2.12.2-linux-amd64.tar.gz` 有）。所以 Renovate **無法**靠 release checksums 更新 install.sh 的 hash。**Category B 落地前須先把 golangci-lint 改成直接下載 binary tarball**（`golangci-lint-<ver>-linux-amd64.tar.gz`，其 SHA 必在官方 checksums），即可用 Renovate 內建 datasource 無縫同步——hadolint/promtool/pint/kube-linter 本來就下載 binary、無此問題。

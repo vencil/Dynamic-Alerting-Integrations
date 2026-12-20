@@ -7,7 +7,7 @@ package gitops
 // not ride along in the tenant's commit; and the operator's staged change
 // is still staged afterwards, whether the write committed or not.
 //
-// Tenant ids are fixture names (CLAUDE.md #9).
+// Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"context"

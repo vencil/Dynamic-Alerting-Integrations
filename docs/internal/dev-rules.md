@@ -8,16 +8,16 @@ lang: zh
 ---
 # 開發規範 (Development Rules)
 
-> 本專案的 13 條開發規範 + 互動工具變更 SOP。從 `CLAUDE.md` 搬出，避免 tier 1 context 太肥。
+> 本專案的開發規範 + 互動工具變更 SOP。
 > 違反任何一條都會觸發 pre-commit hook / SAST 攔截，或在 review 階段被退回。
 >
 > **相關文件：** [governance-security.md](../governance-security.md)（SAST 規則細節、Schema 驗證）· [doc-map.md](doc-map.md)（Change Impact Matrix）· [testing-playbook.md](testing-playbook.md)（SAST 合規）
 
 ## 為什麼要有這份文件
 
-`CLAUDE.md` 是 tier 1 context，每次 session 都會載入。13 條規範中大部分 Agent 不需要每次都讀完整規則——只需要知道「有這條規則存在，詳細見這裡」。本文件是規範的 Single Source of Truth，CLAUDE.md 只保留 Top 3 最常被違反的條目 + 一個 pointer。
+本文件是開發規範的 Single Source of Truth。每次 session 都載入的檔案（`AGENTS.md`）只放不可協商項與路由，細節一律在這裡；那邊引用不可協商項用穩定 ID（`NN-lang` 等），不用編號。
 
-## 13 條開發規範
+## 開發規範
 
 ### 1. ConfigMap 禁止 heredoc 寫入
 
@@ -147,7 +147,7 @@ lang: zh
 
 **規則**：繁中規範管的是 **AI 對人的輸出**（agent 回應、PR / issue 留言、commit 訊息、`docs/**`）；**repo 內工具印給 operator 的字串沿用該工具既有慣例**（`scripts/tools/**` 目前為英文），改既有字串時⛔**不得只翻被改到的那幾行**。依據：owner 在 [#1244](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1244#discussion_r3652358781) 對同類 finding 連續三次駁回（「會造成單一檔案內混語⋯若要統一改語言，那是獨立的一致性工作」）。該裁決解決了「不要只翻一半」卻沒寫下**涵蓋範圍** ⇒ 同一條 finding 在每支動到 operator-visible 字串的 PR 上復發（最近 [#1580](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1580)）；本條補上那一半。
 
-**⚠️ 機械強制不完整，本條不宣稱能單獨終結它**：觸發該 finding 的 path instruction 在 **CodeRabbit UI 側**（`.coderabbit.yaml` 的 `path_instructions` 只有文件路徑那三條、內容是「文件宣稱要對得上程式」，**沒有**語言規則；`inheritance: true` 讓 UI 值續用）⇒ repo 側改不到那個 glob；本條靠 `CLAUDE.md` #1 與 `AGENTS.md` #2 的措辭生效——**那兩處才是 CodeRabbit 引用的原文**。仍復發需 owner 到 UI 調整。⚠️ 本條**不擋 i18n**（獨立決定）；CLI `--help` 的 `detect_cli_lang()`（§9）不受影響。
+**⚠️ 機械強制不完整，本條不宣稱能單獨終結它**：觸發該 finding 的 path instruction 在 **CodeRabbit UI 側**（`.coderabbit.yaml` 的 `path_instructions` 只有文件路徑那三條、內容是「文件宣稱要對得上程式」，**沒有**語言規則；`inheritance: true` 讓 UI 值續用）⇒ repo 側改不到那個 glob；本條靠 `AGENTS.md` 不可協商 `NN-lang` 的措辭生效——**那裡才是 CodeRabbit 引用的原文**（`CLAUDE.md` 以 `@AGENTS.md` 匯入同一份）。仍復發需 owner 到 UI 調整。⚠️ 本條**不擋 i18n**（獨立決定）；CLI `--help` 的 `detect_cli_lang()`（§9）不受影響。
 
 ### 10. 雙語政策：internal docs 不需英文版
 
@@ -163,14 +163,14 @@ lang: zh
 
 **規則**：禁止對掛載路徑（`/sessions/*/mnt/**`、`/workspaces/vibe-k8s-lab/**`、`C:\Users\<user>\vibe-k8s-lab\**`）用 `sed -i`——FUSE 下截斷缺 EOF newline 的檔案 + 可能注入 NUL bytes。**改檔決策樹**：單檔小改→Read+Edit；整檔重寫→Read+Write；批次跨檔→Python + `scripts/tools/_lib_atomic_write.py`；真的要 pipe →`git show HEAD:<f> | sed '...' | tr -d '\0' > <f>`（非 in-place，HEAD 讀避 FUSE stale）。
 
-✅ **四層防護**：(1) Prevent (harness) — `preflight_bash.py` PreToolUse hook 攔 `sed -i`+掛載路徑（audit-2026-04 §H1）；(2) Detect — `detect_sed_damage.py` (commit-time NUL+截斷)；(3) Repair — `fix_file_hygiene.py` (auto-補 EOF + 移 NUL)；(4) Shell — `vibe-sed-guard.sh`（shell function，須自行 `source`；repo 內無自動安裝點）。**Symlink 例外**：symlink proxy md 在 `.pre-commit-config.yaml` `exclude` 排除（詳 [windows-mcp-playbook §v2.7.1 LL](windows-mcp-playbook.md#v271-llend-of-file-fixer-會把-symlink-blob-弄壞)）。**行尾同屬檔案衛生**：`scripts/`+`components/`+`helm/` 任何寫出文字的呼叫（含 `Path.open`/`os.fdopen`/`NamedTemporaryFile`/`TextIOWrapper`，不只裸 `open`/`write_text`）須明確傳**字串字面值** `newline=`（`os.linesep` 實測仍是 CRLF、不算表態），否則同一支工具在 Linux 出 LF、Windows 出 CRLF——pre-commit `open-encoding-audit` 在 commit 當下擋（#1366；`# line-ending: ignore` 只給沒有字面值可給的參數透傳），詳 [hook-vs-skill-coverage §3](hook-vs-skill-coverage.md)。**檔案模式同屬檔案衛生（Windows host）**：本 repo 有 138 個檔 committed 為 `100755`，而 **host 與 dev container 兩邊都觀察不到 exec bit**——host 是 NTFS，container 是 Windows bind mount（實測 `ls -l` 全為 `-rwxrwxrwx`）。⇒ `core.filemode = true` 在這台機器上兩邊都製造幽靈漂移：host 端 138 個純模式 `M`，**container 端 2163 個且方向相反**（`644 => 755`，實測）。後果不只是吵：`git add` 會把不相干的翻轉 staged 進 PR、`git merge` **在 commit 之前**就被擋、pre-push 的 pre-commit 報 `Your pre-commit configuration is unstaged` **並建議 `git add .pre-commit-config.yaml`**（⛔ 照做即是把無關翻轉塞進 PR）。**正解是共用值**：本機 `.git/config` 已設 `core.filemode = false`，**所有 worktree（含新建的）自動繼承**——實測只靠共用值、不設任何 per-tree 覆寫，全新 worktree 漂移為 0。不影響 CI（config 不進版控，Linux runner 自行偵測）。⛔ 兩條經實測否決、勿重試：user-global `includeIf` 贏不了 repo-local；`chmod -x` 那 138 個檔不對。⚠️ **勘誤**：本節曾寫「`git -c` 傳不進 hook 自己 fork 的 git，故須用 `GIT_CONFIG_PARAMETERS`」——**是錯的**，`git -c` 的實作就是把參數寫進 `GIT_CONFIG_PARAMETERS` 再 fork，實測穿透兩層 fork，兩者等價。**驗收**用 `git show --format= --raw <sha>` 確認每行兩側模式相同——⚠️ **只比對狀態為 `M` 的行**：`A`/`D` 的一側是 `000000`（新增/刪除，非翻轉），而歷史上也存在合法的 `100755 → 100644`，不排除就會誤報（我自己的 awk 犯過）（`--numstat` 看不到模式；`git status --porcelain` 在漂移狀態下恆非空，不可當「還原乾淨了嗎」的儀器）。
+✅ **四層防護**：(1) Prevent (harness) — `preflight_bash.py` PreToolUse hook 攔 `sed -i`+掛載路徑（audit-2026-04 §H1）；(2) Detect — `detect_sed_damage.py` (commit-time NUL+截斷；合法重構縮檔只放行當次：`SED_DAMAGE_ALLOW_SHRINK=<path>[,<path>] git commit ...`，`make win-commit` 的 hook gate 沿用同一個環境變數，NUL 檢查不可放行，#5021)；(3) Repair — `fix_file_hygiene.py` (auto-補 EOF + 移 NUL)；(4) Shell — `vibe-sed-guard.sh`（shell function，須自行 `source`；repo 內無自動安裝點）。**Symlink 例外**：symlink proxy md 在 `.pre-commit-config.yaml` `exclude` 排除（詳 [windows-mcp-playbook §v2.7.1 LL](windows-mcp-playbook.md#v271-llend-of-file-fixer-會把-symlink-blob-弄壞)）。**行尾同屬檔案衛生**：`scripts/`+`components/`+`helm/` 任何寫出文字的呼叫（含 `Path.open`/`os.fdopen`/`NamedTemporaryFile`/`TextIOWrapper`，不只裸 `open`/`write_text`）須明確傳**字串字面值** `newline=`（`os.linesep` 實測仍是 CRLF、不算表態），否則同一支工具在 Linux 出 LF、Windows 出 CRLF——pre-commit `open-encoding-audit` 在 commit 當下擋（#1366；`# line-ending: ignore` 只給沒有字面值可給的參數透傳），詳 [hook-vs-skill-coverage §3](hook-vs-skill-coverage.md)。**檔案模式同屬檔案衛生（Windows host）**：本 repo 有 138 個檔 committed 為 `100755`，而 **host 與 dev container 兩邊都觀察不到 exec bit**——host 是 NTFS，container 是 Windows bind mount（實測 `ls -l` 全為 `-rwxrwxrwx`）。⇒ `core.filemode = true` 在這台機器上兩邊都製造幽靈漂移：host 端 138 個純模式 `M`，**container 端 2163 個且方向相反**（`644 => 755`，實測）。後果不只是吵：`git add` 會把不相干的翻轉 staged 進 PR、`git merge` **在 commit 之前**就被擋、pre-push 的 pre-commit 報 `Your pre-commit configuration is unstaged` **並建議 `git add .pre-commit-config.yaml`**（⛔ 照做即是把無關翻轉塞進 PR）。**正解是共用值**：本機 `.git/config` 已設 `core.filemode = false`，**所有 worktree（含新建的）自動繼承**——實測只靠共用值、不設任何 per-tree 覆寫，全新 worktree 漂移為 0。不影響 CI（config 不進版控，Linux runner 自行偵測）。⛔ 兩條經實測否決、勿重試：user-global `includeIf` 贏不了 repo-local；`chmod -x` 那 138 個檔不對。⚠️ **勘誤**：本節曾寫「`git -c` 傳不進 hook 自己 fork 的 git，故須用 `GIT_CONFIG_PARAMETERS`」——**是錯的**，`git -c` 的實作就是把參數寫進 `GIT_CONFIG_PARAMETERS` 再 fork，實測穿透兩層 fork，兩者等價。**驗收**用 `git show --format= --raw <sha>` 確認每行兩側模式相同——⚠️ **只比對狀態為 `M` 的行**：`A`/`D` 的一側是 `000000`（新增/刪除，非翻轉），而歷史上也存在合法的 `100755 → 100644`，不排除就會誤報（我自己的 awk 犯過）（`--numstat` 看不到模式；`git status --porcelain` 在漂移狀態下恆非空，不可當「還原乾淨了嗎」的儀器）。
 
 ### 12. Branch + PR 流程：禁止直推 main
 
 **規則**：任何變更走 feature branch → PR → owner 同意後 merge；命名 `feat/` / `fix/` / `chore/` / `docs/`。歷史教訓：多次未審核直推 main 後才發現問題。
 
 ✅ **Codified**：
-- `scripts/ops/protect_main_push.sh` pre-push hook 攔截 main push。⛔ **`pre-commit install` 不會裝它**（只裝 pre-commit 那一層），安裝配方只有 `bash scripts/ops/install_prepush_hook.sh`（冪等）。⛔ **也不要假設「一定有人替我裝了」**：自動呼叫端有兩個（`scripts/session-guards/session-init.py`、`.claude/hooks/session-start.sh`，都 shell out 到同一支；裝不起來會出聲），而多 repo 的 web session 兩個都不跑（[#1719](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1719)）。⚠️ **`.git/hooks/pre-push` 在不在都不是答案**（全新 clone 上 git-lfs 會佔著那個檔名）——「接上了沒」只有 `make pr-preflight` 的 `Local hooks` 那一列回答，沒接上時它 FAIL 並印出上面那條指令。⛔ **`pre-commit install --hook-type pre-push` 不是替代方案（[#1689](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1689)）**：經 pre-commit 執行的守衛看不到任何 refspec，連單推 `main` 都印 `Passed` 放行（見下方 `_prepush_refs.sh` 那條）
+- `scripts/ops/protect_main_push.sh` pre-push hook 攔截 main push。⛔ **`pre-commit install` 不會裝它**（只裝 pre-commit 那一層），安裝配方只有 `bash scripts/ops/install_prepush_hook.sh`（冪等）。⛔ **也不要假設「一定有人替我裝了」**：自動呼叫端有兩個（`scripts/session-guards/session-init.py`、`.claude/hooks/session-start.sh`，都 shell out 到同一支；裝不起來會出聲），而 web session 載不載入本 repo 的 hook，以 [`hook-vs-skill-coverage.md` §2](hook-vs-skill-coverage.md) 為準（[#1719](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1719)）。⚠️ **`.git/hooks/pre-push` 在不在都不是答案**（全新 clone 上 git-lfs 會佔著那個檔名）——「接上了沒」只有 `make pr-preflight` 的 `Local hooks` 那一列回答，沒接上時它 FAIL 並印出上面那條指令。⛔ **`pre-commit install --hook-type pre-push` 不是替代方案（[#1689](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1689)）**：經 pre-commit 執行的守衛看不到任何 refspec，連單推 `main` 都印 `Passed` 放行（見下方 `_prepush_refs.sh` 那條）
 - `make pr-preflight`（merge 前必跑）寫 `.git/.preflight-ok.<SHA>` marker；`scripts/ops/require_preflight_pass.sh` 走 `gh pr list --head <branch> --state open` 判斷（OPEN PR 才擋，WIP 直接放行）。⛔ **不是 `gh pr view`**——該腳本在那段查詢的註解裡逐字寫明為何不能用它：`pr view` 對「這個分支沒有 PR」與「查詢本身失敗」回同一種非零，而這兩者必須落在閘門的相反側（⛔ 這裡刻意不寫行號：那個註解在 [#1664](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1664) 的改動中被往下推了 20 行，而三個載體裡的行號沒有一個跟著動）
 - ✅ pre-push guard 只從 git 的 stdin 取得 refspec（`scripts/ops/_prepush_refs.sh`；⛔ 哪幾支 source 它，以該檔的呼叫端為準，本文刻意不複述），由 `scripts/ops/prepush_dispatch.sh` 把完整 stdin 各餵一份（[#1689](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/1689)）。經 pre-commit 跑的守衛 stdin 是空的（pre-commit 先讀走），什麼都看不到而放行，所以它們不註冊為 pre-commit 的 pre-push stage，也不讀 pre-commit 匯出的環境變數（[#2688](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/2688)）。
 
@@ -218,7 +218,10 @@ repo 與 issues 皆 **PUBLIC**、公開寫入**不可逆**（索引/fork/存檔�
 **新增 / 修改 Rule Pack：**
 ```
 1. 改 rule-packs/ 的 pack（告警附 *_zh 雙語 annotation）與 threshold-registry.yaml
-2. make rulepack-regen  # 所有從 pack／registry 生成的面一次重生，生成物不要手改
+   新增 pack 時在 rule-packs/pack-catalog.yaml 加一筆（顯示名、分類、exporter 簡稱、required／
+   default_on、建議搭配；platform-data、文件表格、ALERT-REFERENCE 標題、da-tools init 都只讀它），
+   漏寫或多寫由 check_threshold_registry.py --ci 擋
+2. make rulepack-regen  # 所有從 pack／registry／目錄生成的面一次重生，生成物不要手改
 3. pre-commit run --all-files  # 還要手改的地方由各自的 gate 點名，照紅燈補
 ```
 
@@ -522,7 +525,7 @@ Secret leak 防線是 L0/L1/L2/L3 四層：L0 GitHub native push-protection（re
 2. **Secret 推上 public repo → 立即進 SOP** — `secret-leak-remediation-sop.md` 鐵律 ASSUME COMPROMISE / ROTATE FIRST：先去 provider console revoke/rotate，洗 git history 是次要善後。任何 contributor 都有 unilateral 授權執行 rotate，不必等 approve。
 3. **罰則** — `--no-verify` 繞過 secret scan 屬 process violation，須記入 incident post-mortem（SOP Step 5，blameless 但留痕）。重複發生 → 檢討是否將 L1 升格為更難繞過的機制（如 server-side `pull_request` 必跑 + 必過）。
 
-## 常被違反 Top 4（CLAUDE.md 會保留這四條）
+## 歷史上最常被違反的四條
 
 根據歷史 LL 與 pre-commit 攔截記錄，以下四條最容易被違反：
 

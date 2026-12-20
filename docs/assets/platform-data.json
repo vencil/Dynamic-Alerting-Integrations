@@ -35,7 +35,7 @@
   },
   "rulePacks": {
     "mariadb": {
-      "label": "MariaDB/MySQL",
+      "label": "MariaDB / MySQL",
       "category": "database",
       "exporter": "mysqld_exporter",
       "configMap": "prometheus-rules-mariadb",
@@ -128,7 +128,7 @@
         "redis_evicted_keys_rate",
         "redis_replication_lag"
       ],
-      "display": "Redis (oliver006/redis_exporter)",
+      "display": "Redis (redis_exporter)",
       "exporterFull": "oliver006/redis_exporter",
       "dependencies": {
         "suggests": [
@@ -154,7 +154,7 @@
         "mongodb_replication_lag",
         "mongodb_opcounters_rate"
       ],
-      "display": "MongoDB (percona/mongodb_exporter)",
+      "display": "MongoDB (mongodb_exporter)",
       "exporterFull": "percona/mongodb_exporter",
       "defaults": {
         "mongodb_replication_lag": {
@@ -217,7 +217,7 @@
       }
     },
     "oracle": {
-      "label": "Oracle",
+      "label": "Oracle Database",
       "category": "database",
       "exporter": "query-exporter",
       "configMap": "prometheus-rules-oracle",
@@ -260,7 +260,7 @@
       }
     },
     "db2": {
-      "label": "DB2",
+      "label": "IBM DB2",
       "category": "database",
       "exporter": "query-exporter",
       "configMap": "prometheus-rules-db2",
@@ -337,7 +337,7 @@
       }
     },
     "kafka": {
-      "label": "Kafka",
+      "label": "Apache Kafka",
       "category": "messaging",
       "exporter": "kafka_exporter",
       "configMap": "prometheus-rules-kafka",
@@ -350,7 +350,7 @@
         "kafka_under_replicated_partitions",
         "kafka_broker_count"
       ],
-      "display": "Apache Kafka (danielqsj/kafka-exporter)",
+      "display": "Apache Kafka (kafka_exporter)",
       "exporterFull": "danielqsj/kafka-exporter",
       "defaults": {
         "kafka_under_replicated_partitions": {
@@ -387,7 +387,7 @@
         "rabbitmq_consumers",
         "rabbitmq_unacked_messages"
       ],
-      "display": "RabbitMQ (built-in rabbitmq_prometheus plugin)",
+      "display": "RabbitMQ (built-in rabbitmq_prometheus)",
       "exporterFull": "rabbitmq",
       "defaults": {
         "rabbitmq_node_mem_percent": {
@@ -473,7 +473,7 @@
         "container_cpu_throttle",
         "container_memory"
       ],
-      "display": "Kubernetes (cAdvisor + KSM)",
+      "display": "Kubernetes (cAdvisor + kube-state-metrics)",
       "exporterFull": "cAdvisor + kube-state-metrics",
       "defaults": {
         "container_cpu": {
@@ -519,7 +519,7 @@
       "metrics": []
     },
     "platform": {
-      "label": "Platform",
+      "label": "Platform Self-Monitoring",
       "category": "infrastructure",
       "exporter": "threshold-exporter",
       "configMap": "prometheus-rules-platform",

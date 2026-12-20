@@ -1,20 +1,21 @@
-"""GENERATED from rule-packs/threshold-registry.yaml — DO NOT EDIT.
+"""GENERATED from rule-packs/threshold-registry.yaml and pack-catalog.yaml — DO NOT EDIT.
 
-The threshold half of scaffold_tenant.RULE_PACKS: per pack its
-display/exporter/default_on/rule_pack_file(/queries/presence/metric_prefixes/
-undeclared_notice/exporters/unchecked_alternatives)
+THRESHOLD_PACKS, the registry's packs as scaffold_tenant reads them: per pack
+display/default_on (from the pack catalog), exporter, rule_pack_file (the
+pack's file, as _lib_consumer_read.RULE_PACKS names it), the registry's
+queries/presence/metric_prefixes/undeclared_notice/exporters/unchecked_alternatives
 and its `thresholds` (registry key order), BUILTIN_DEFAULT_KEYS: the keys the
 readers build in with a platform value (`arming: default`, the same derivation
 as builtin_defaults_gen.go, #3832), and EXPECTED_EXPORTER_KINDS: the packs with
 `presence:`, the kinds a tenant may name in `_expected_exporters` (#4097).
 SHIPS_WITH: the packs' files, which the da-tools image carries beside this
 module (scripts/tools/lint/_shipped_set.py reads it).
-Edit the registry, then run
+Edit the registry or the catalog, then run
   python3 scripts/tools/lint/check_threshold_registry.py --regen
 `--ci` (pre-commit, CI) fails while this file is stale.
 """
 
-THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
+THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + kube-state-metrics)',
                 'exporter': 'cAdvisor + kube-state-metrics',
                 'default_on': True,
                 'rule_pack_file': 'rule-packs/rule-pack-kubernetes.yaml',
@@ -184,7 +185,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                                        'data-loss window (#1200 '
                                                                        'WS5-P0-a)',
                                                                'metric_class': 'replication'}}},
- 'redis': {'display': 'Redis (oliver006/redis_exporter)',
+ 'redis': {'display': 'Redis (redis_exporter)',
            'exporter': 'oliver006/redis_exporter',
            'default_on': False,
            'rule_pack_file': 'rule-packs/rule-pack-redis.yaml',
@@ -239,7 +240,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                              'unit': 'seconds',
                                                              'desc': 'Replica lag critical',
                                                              'metric_class': 'replication'}}},
- 'mongodb': {'display': 'MongoDB (percona/mongodb_exporter)',
+ 'mongodb': {'display': 'MongoDB (mongodb_exporter)',
              'exporter': 'percona/mongodb_exporter',
              'default_on': False,
              'rule_pack_file': 'rule-packs/rule-pack-mongodb.yaml',
@@ -664,7 +665,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                                                   'connections '
                                                                                   'critical',
                                                                           'metric_class': 'saturation'}}},
- 'kafka': {'display': 'Apache Kafka (danielqsj/kafka-exporter)',
+ 'kafka': {'display': 'Apache Kafka (kafka_exporter)',
            'exporter': 'danielqsj/kafka-exporter',
            'default_on': False,
            'rule_pack_file': 'rule-packs/rule-pack-kafka.yaml',
@@ -712,7 +713,7 @@ THRESHOLD_PACKS = {'kubernetes': {'display': 'Kubernetes (cAdvisor + KSM)',
                                                                          'desc': 'Under-replicated '
                                                                                  'critical',
                                                                          'metric_class': 'replication'}}},
- 'rabbitmq': {'display': 'RabbitMQ (built-in rabbitmq_prometheus plugin)',
+ 'rabbitmq': {'display': 'RabbitMQ (built-in rabbitmq_prometheus)',
               'exporter': 'rabbitmq',
               'default_on': False,
               'rule_pack_file': 'rule-packs/rule-pack-rabbitmq.yaml',

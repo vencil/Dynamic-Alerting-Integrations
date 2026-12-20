@@ -1,0 +1,85 @@
+---
+title: "審查 bot 與 PR 迴路：GitHub 行為事實表"
+tags: [internal, ai-tooling, github, review]
+audience: [ai-agent, maintainers]
+version: v2.9.0
+lang: zh
+---
+
+# 審查 bot 與 PR 迴路：GitHub 行為事實表
+
+> 這份是 CodeRabbit／Gemini／GitHub 行為事實的**唯一來源**；`AGENTS.md` 只連過來，不複製內容。
+>
+> 每條事實標「最後核對：日期（身分）」與證據。身分是核對當下操作 GitHub 的 `user.type`（`User`／`Bot`）；標「未量」的就是沒量過，不要推論。這些行為屬於外部服務，會飄：用之前先重量，量到不同就改這裡。本檔不寫新的數字宣稱。
+
+⚠️ 取決於**本 session 以什麼身分操作 GitHub**——看 PR 作者的 `user.type`，別假設。同一個 `GH_TOKEN` 在不同 session 可能是不同身分。
+
+## 1. CodeRabbit
+
+| 事實 | 最後核對 | 證據 |
+|---|---|---|
+| 對 `Bot` 作者的 PR 直接留 `Review skipped — Bot user detected`；`User` 作者的會審 | 2026（`claude[bot]` 與 `User` 各一） | [#1838](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1838) 被跳過、[#1841](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1841) 有審 |
+| 觸發過一次後，後續 push 不自動再審（[`.coderabbit.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.coderabbit.yaml) 設 `auto_incremental_review: false`） | 設定檔現況 | `.coderabbit.yaml` |
+| PR 頁面的 **Merge Risk 橫幅停在被審過的那個 commit**，修完仍寫舊 finding。force-push／squash 後該 commit 可能已不在分支上 | 2026（`User`） | [#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830)：`git merge-base --is-ancestor <橫幅 sha> HEAD` rc 1 |
+
+⇒ 判斷方式：看作者型別，不看你用哪個工具開 PR；橫幅讀成「被審當時」的狀態，不是現況。
+
+## 2. Resolve review thread
+
+走哪條路取決於 session 類型，兩類**正好相反**：
+
+- **走 GitHub 代理的 session**（`User`；`Bot` 未量）：MCP `pull_request_read(get_review_comments)` 取 thread 的 GraphQL node id → `resolve_review_thread`；或 REST `GET /repos/{o}/{r}/pulls/{n}/ccr/review_threads` 列出、`POST .../ccr/comments/{comment_id}/resolve`（`/unresolve` 同，可逆）。原生 GraphQL 被通道擋掉，回的是端點指引而非權限錯誤——不是身分問題，換身分重試無意義。
+- **本機 CLI（直接用 `gh` 認證）**（`User`）：`ccr/review_threads` 回 404；`gh api graphql` 的 `reviewThreads` 查詢與 `resolveReviewThread` mutation 可用。證據：[#2099](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/2099)、[#2101](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/2101)。
+
+一條 404 或一條被擋，都不代表 resolve 做不到；先看自己在哪一種 session。
+
+## 3. 「為什麼 blocked」：branch protection 端點
+
+`GET /branches/main/protection` 回 200，吐出完整設定（required checks、conversation-resolution、linear-history 等）。最後核對：2026-09-20（`User`）；`Bot` 未量。先前記載的「回 403、與身分無關」不成立，差異原因未查明 ⇒ **先打這支端點，不要預設只能做差分**。讀不到時的退路才是差分：比對前後兩個 head 的 check 名單與結論，相同就代表不是 CI 造成的，再往 review／thread 方向找。
+
+## 4. Gemini 備援審查
+
+Gemini 是**手動叫的備援**，不是第二個主審。設定在 [`.gemini/config.yaml`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/.gemini/config.yaml)（開 PR 時不自動動作）與 `.gemini/styleguide.md`。CodeRabbit 被限額跳過、或 push 後要對最終版再看一次時，在 PR 留言 `/gemini review`。
+
+⛔ **只有出現 review 才算審過。** 以下兩句與「什麼都沒回」都是「沒審」，不是「沒 finding」：
+
+| bot 留言 | 來源與核對狀態 |
+|---|---|
+| `You have reached your daily quota limit. Please wait up to 24 hours and I will start processing your requests again!` | 官方文件沒寫；別的 repo 在 2026-07 與 2026-11 實際收到。本 repo 未碰過 |
+| `Gemini is unable to generate a review for this pull request due to the file types involved not being currently supported.` | 只出現在別的 repo 閘門設定的例子，沒看到實際留言。本 repo 未碰過 |
+
+本 repo 撞到任何一句就核對並補進這裡。官方文件另寫明它不對 `.github/workflows/` 產生建議。
+
+- App 是 Google Cloud 企業版（要綁帳單的 GCP 專案；個人免費版已無安裝入口）。
+- 最後核對：2026（`User` 作者、草稿 PR），證據 [#4806](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/4806)：留言後約 1 分鐘回 review，行內留言用繁中、總評仍是英文。
+- 對 `Bot` 作者的 PR 會不會審：**未量**。別拿 CodeRabbit 的行為（第 1 節）去推。
+
+## 5. 讀數：`mergeable_state` 與 combined-status
+
+- 權威訊號是 `mergeable_state`。`unstable` 的意思是 required checks 都過了、只有非必要的 check 紅，**可以 merge**。
+- combined-status（`GET /commits/<sha>/status`）：本 repo 的 CI 走 check-runs，`.github/workflows/` 沒有任何一支提到 `statuses:`，所以它**常常**回空 `contexts`。但第三方 App 仍會寫 legacy status：[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 兩個 head 上皆回 `state: success` + 一筆 `context: CodeRabbit`（2026，`User`）。
+- ⇒ 空集合**不能**拿來判斷「還有東西沒跑完」，非空也**不代表** CI 有結論；兩個方向都要回頭看 `mergeable_state` 與 check-runs。
+
+## 6. 編輯 PR body 會重跑哪些 workflow
+
+只重觸發**自己在 `on.pull_request.types` 宣告了 `edited` 的 workflow**，不是全部。[#1830](https://github.com/vencil/Dynamic-Alerting-Integrations/pull/1830) 實測（2026，`User`）：`commitlint`／`planning-status-sync` 重跑（`self-review-pass2` 自 #4224 A6 併入 `commitlint`），主 `CI` 沒有（`ci.yml` 沒寫 `types:`，預設值不含 `edited`）。⇒ 別預設改 body 就是一輪完整 CI。
+
+⛔ 要問「哪些 workflow 吃 `edited`」**不能用 grep**：`grep -l 'edited' .github/workflows/*` 會撈到 `ci.yml`，命中全在英文註解裡，沒有一個是 trigger。解析 YAML 的 `on.pull_request.types`；解析失敗要當成量不到、列出來，不可靜默跳過。述詞比對的是字串，而問題問的是結構。
+
+## 7. 審查指示的兩份複本
+
+Docs 類審查指示同時存在於 `.coderabbit.yaml` 的 `path_instructions`（`&docs_claims`）與 `.gemini/styleguide.md` 的「文件」一節。兩份由 `tests/dx/test_review_bot_instructions.py` 比對正規化後的文字，不靠人工同步。CodeRabbit 讀的是 **base branch** 的 `.coderabbit.yaml`：改它的 PR 自己吃不到新指示，合併後才生效。
+
+生成物（`.claude/skills`、`.claude/agents`、`.cursor/skills/vibe-paths-*`、`.github/instructions/vibe-paths-*`）不該被 Gemini 審；`.gemini/config.yaml` 的 `ignore_patterns` 須涵蓋生成器的每個輸出根，同一支測試守它。
+
+## 8. 各家 agent 讀哪個指示檔
+
+最後核對：2026-12-19，官方文件（見證據）；未實跑各家工具。
+
+| 工具 | 讀什麼 | 證據 |
+|---|---|---|
+| Gemini CLI | 預設只讀 `GEMINI.md`；要讀 `AGENTS.md` 須在 `settings.json` 設 `context.fileName`（可為陣列，如 `["AGENTS.md", "GEMINI.md"]`） | [gemini-md.md](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/gemini-md.md) |
+| Copilot coding agent（文件現稱 cloud agent） | `.github/copilot-instructions.md`、`.github/instructions/*.instructions.md`，以及目錄樹中最近的 `AGENTS.md`（也可用根目錄單一 `CLAUDE.md` 或 `GEMINI.md`） | [GitHub Docs：repository instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions) |
+| Copilot code review | `.github/copilot-instructions.md` 與 `.github/instructions/*.instructions.md`；同頁寫審 PR 時從 head branch 讀 repository custom instructions、agent instructions 與 agent skills，但**沒有逐檔列出** code review 讀不讀 `AGENTS.md` | 同上 |
+
+⚠️ ⇒ Gemini CLI 預設不讀 `AGENTS.md`；本 repo 以 `.gemini/settings.json` 設 `context.fileName: ["AGENTS.md", "GEMINI.md"]`，讓它在本 repo 讀 `AGENTS.md`（保留 `GEMINI.md` 是為了不擋使用者自己放的檔），`test_gemini_cli_reads_agents_md` 釘住這一項。`.gemini/` 同時是 Gemini Code Assist GitHub App 的設定目錄：它的[官方文件](https://docs.cloud.google.com/gemini/docs/code-review/customize-repo-review)只列 `config.yaml` 與 `styleguide.md`，沒有提到 `settings.json`。兩者實際互不干擾、以及 CLI 確實載入這份設定，**都未實跑驗證**（僅依官方文件）。

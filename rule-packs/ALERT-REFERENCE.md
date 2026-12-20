@@ -17,41 +17,90 @@ lang: zh
 
 ---
 
-## ClickHouse Rule Pack
+## MariaDB / MySQL Rule Pack
 
-> 本 pack 的告警以 `clickhouse/clickhouse-server` 25.8.33.6 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`-- --prometheus.endpoint=/metrics --prometheus.port=9363`。
+> 本 pack 的告警以 `prometheus/mysqld_exporter` v0.21.0 的實際輸出核對過。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
-| ClickHouseHighQueryRate | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 查詢率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_queries:rate5m |
-| ClickHouseHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線已超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:clickhouse_active_connections:max |
-| ClickHouseHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:clickhouse_active_connections:max |
-| ClickHouseHighPartCount | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse partition merge 壓力  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_max_part_count:max |
-| ClickHouseReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 複寫隊列過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replication_queue:max |
-| ClickHouseHighFailedQueryRate | warning | 靜音 | 查詢失敗率：{{ $value \| printf "%.1f" }} 次查詢/秒 | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
-| ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
-| ClickHouseRejectedInserts | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 以 Too many parts 拒絕了 INSERT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_inserts:increase5m |
-| ClickHouseThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+| MariaDBDown | warning | 靜音 | {{ $labels.instance }} 的 mysql_up=0  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_up |
+| MariaDBClusterDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 沒有任何 mysqld 回報 up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_up |
+| MariaDBNoPrimary | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的所有實例皆為 read_only  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_variables_read_only |
+| MariaDBSemiSyncDegraded | warning | 靜音 | [tier] {{ $labels.tenant }}：semi-sync 已退回 async  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_variables_rpl_semi_sync_master_enabled |
+| MariaDBSemiSyncReplicasGone | critical | 照常觸發 | [tier] {{ $labels.tenant }}：沒有任何 semi-sync replica 連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_variables_rpl_semi_sync_master_enabled |
+| MariaDBReplicaIOThreadDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica IO 執行緒已停止（Slave_IO_Running=No） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_slave_status_slave_io_running |
+| MariaDBReplicaSQLThreadDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica SQL 執行緒已停止（Slave_SQL_Running=No） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_slave_status_slave_sql_running |
+| MariaDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲超出閾值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_replication_lag:max |
+| MariaDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲達臨界  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_replication_lag:max |
+| MariaDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：連線數閾值超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mysql_connection_usage:percent |
+| MariaDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線數飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mysql_connection_usage:percent |
+| MariaDBHighThreadsRunning | warning | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和（threads_running，非主機 CPU%）超出  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_threads_running:avg1m |
+| MariaDBHighThreadsRunningCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和達臨界（threads_running，非主機 CPU%） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_threads_running:avg1m |
+| MariaDBSystemBottleneck | critical | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和與連線皆超出  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_connection_usage:percent |
+| MariaDBRecentRestart | info | 靜音 | 運行時間僅 {{ $value }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_uptime |
+| MariaDBHighSlowQueries | warning | 靜音 | [tier] {{ $labels.tenant }}：慢查詢率升高  | 檢查慢查詢日誌，找出優化候選；考慮調整相關參數 | tenant:mysql_slow_queries:rate5m |
+| MariaDBHighAbortedConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：中止連線率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_aborted_connections:rate5m |
+| MariaDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
-## DB2 Rule Pack
+## PostgreSQL Rule Pack
+
+> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster`。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
-| DB2DatabaseDown | critical | 照常觸發 | DB2 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
-| DB2QueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
-| DB2HighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:db2_connections_active:max |
-| DB2HighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:db2_connections_active:max |
-| DB2LowBufferpoolHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 bufferpool 命中率偏低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_bufferpool_hit_ratio:min |
-| DB2HighLogUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 交易日誌使用率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_log_usage_percent:max |
-| DB2HighDeadlockRate | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 死鎖次數升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_deadlocks:increase5m |
-| DB2TablespaceAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 tablespace 即將滿容  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_tablespace_used_percent:max |
-| DB2StoragePathAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 storage path 的檔案系統即將滿容  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_storage_path_used_percent:max |
-| DB2HighLockWaitTime | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 鎖等待時間過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_lock_wait_time:rate5m |
-| DB2HighLockWaitTimeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：DB2 鎖等待達嚴重水位  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_lock_wait_time:rate5m |
-| DB2HighSortOverflow | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 sort overflow 比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_sort_overflow_ratio:avg |
-| DB2ThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+| PostgreSQLDown | critical | 照常觸發 | pg_up=0，持續 15 秒，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | pg_up |
+| PostgreSQLHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:pg_connection_usage:ratio |
+| PostgreSQLHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:pg_connection_usage:ratio |
+| PostgreSQLHighReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲升高  | 檢查複寫狀態、網路連線；檢查複寫隊列堆積情況 | tenant:pg_replication_lag:max |
+| PostgreSQLHighReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲嚴重  | 立即檢查副本健康狀態；考慮手動追趕或重新同步 | tenant:pg_replication_lag:max |
+| PostgreSQLHighDeadlocks | warning | 靜音 | [tier] {{ $labels.tenant }}：偵測到死鎖  | 分析死鎖查詢日誌、調整應用邏輯減少衝突；考慮增加鎖定超時時間 | tenant:pg_deadlocks:increase5m |
+| PostgreSQLHighRollbackRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：回滾比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_rollback_ratio:rate5m |
+| PostgreSQLRecentRestart | info | 靜音 | PostgreSQL 運行時間僅 {{ $value \| printf "%.0f" }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_postmaster_start_time_seconds |
+
+---
+
+## Redis Rule Pack
+
+> 本 pack 的告警以 `oliver006/redis_exporter` v1.97.0 的實際輸出核對過。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| RedisDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：Redis {{ $labels.instance }} 沒有回應 exporter（redis_up=0） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
+| RedisHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體閾值超過  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
+| RedisHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體達嚴重水位  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
+| RedisHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:redis_connected_clients:max |
+| RedisHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:redis_connected_clients:max |
+| RedisHighKeyEvictions | warning | 靜音 | [tier] {{ $labels.tenant }}: Key 驅逐率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_evicted_keys:rate5m |
+| RedisReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
+| RedisReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 副本嚴重落後  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
+| RedisConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數接近 maxclients  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_connection_usage:ratio |
+| RedisMemoryNearMaxmemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體接近 maxmemory（noeviction） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_memory_usage_noeviction:ratio |
+| RedisRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 在 maxclients 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_rejected_connections:increase5m |
+| RedisOOMRejectingWrites | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 對寫入回 OOM  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_oom_errors:increase5m |
+| RedisLowHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}: 快取命中率過低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_keyspace_hit_ratio:avg |
+| RedisThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
+## MongoDB Rule Pack
+
+> 本 pack 的告警以 `percona/mongodb_exporter` 0.54.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| MongoDBDown | warning | 靜音 | {{ $labels.instance }} 的 mongodb_up=0  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
+| MongoDBClusterDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 沒有任何 mongod 回報 up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
+| MongoDBNoPrimary | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica set 成員可連線但沒有 PRIMARY  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_state |
+| MongoDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線閾值超過  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
+| MongoDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mongodb_connections_current:max |
+| MongoDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
+| MongoDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB secondary 嚴重落後 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
+| MongoDBHighOperations | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 作業率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_opcounters:rate5m |
+| MongoDBHighPageFaults | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB Page Fault 率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_page_faults:rate5m |
+| MongoDBConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線池接近飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_connection_usage:ratio |
+| MongoDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
@@ -76,6 +125,100 @@ lang: zh
 
 ---
 
+## Oracle Database Rule Pack
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| OracleDatabaseDown | critical | 照常觸發 | Oracle 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
+| OracleQueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
+| OracleHighActiveSessions | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle 活動 session 數升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_sessions_active:max |
+| OracleHighActiveSessionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：Oracle 活動 session 數達嚴重水位  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_sessions_active:max |
+| OracleTablespaceAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle tablespace 即將滿容  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_tablespace_used_percent:max |
+| OracleTablespaceAlmostFullCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：Oracle tablespace 空間即將用盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_tablespace_used_percent:max |
+| OracleHighWaitTime | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle 等待時間升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_wait_time:rate5m |
+| OracleHighProcessCount | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle process 數逼近 PROCESSES 上限  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_process_usage:percent |
+| OracleHighPGAUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle PGA 逼近 PGA_AGGREGATE_LIMIT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_pga_usage:percent |
+| OracleHighHardParseTime | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle hard parse 佔 DB time 比例過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_hard_parse_time:percent |
+| OraclePGALimitNotSet | info | 靜音 | {{ $labels.tenant }}：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響  | 替 instance 標籤指出的資料庫設定 PGA_AGGREGATE_LIMIT，PGA 比例就會開始計算；不需要 PGA 告警就把 oracle_pga_usage_percent 寫成 "disable"，提醒隨之結束 | oracledb_pga_aggregate_limit_bytes |
+| OracleHighSessionUtilization | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle session 限制即將達到  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_session_utilization:ratio |
+| OracleThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
+## IBM DB2 Rule Pack
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| DB2DatabaseDown | critical | 照常觸發 | DB2 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
+| DB2QueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
+| DB2HighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:db2_connections_active:max |
+| DB2HighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：DB2 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:db2_connections_active:max |
+| DB2LowBufferpoolHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 bufferpool 命中率偏低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_bufferpool_hit_ratio:min |
+| DB2HighLogUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 交易日誌使用率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_log_usage_percent:max |
+| DB2HighDeadlockRate | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 死鎖次數升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_deadlocks:increase5m |
+| DB2TablespaceAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 tablespace 即將滿容  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_tablespace_used_percent:max |
+| DB2StoragePathAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 storage path 的檔案系統即將滿容  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_storage_path_used_percent:max |
+| DB2HighLockWaitTime | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 鎖等待時間過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_lock_wait_time:rate5m |
+| DB2HighLockWaitTimeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：DB2 鎖等待達嚴重水位  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_lock_wait_time:rate5m |
+| DB2HighSortOverflow | warning | 靜音 | [tier] {{ $labels.tenant }}：DB2 sort overflow 比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:db2_sort_overflow_ratio:avg |
+| DB2ThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
+## ClickHouse Rule Pack
+
+> 本 pack 的告警以 `clickhouse/clickhouse-server` 25.8.33.6 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`-- --prometheus.endpoint=/metrics --prometheus.port=9363`。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| ClickHouseHighQueryRate | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 查詢率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_queries:rate5m |
+| ClickHouseHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線已超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:clickhouse_active_connections:max |
+| ClickHouseHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:clickhouse_active_connections:max |
+| ClickHouseHighPartCount | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse partition merge 壓力  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_max_part_count:max |
+| ClickHouseReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 複寫隊列過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_replication_queue:max |
+| ClickHouseHighFailedQueryRate | warning | 靜音 | 查詢失敗率：{{ $value \| printf "%.1f" }} 次查詢/秒 | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_failed_queries:rate5m |
+| ClickHouseRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_connections:increase5m |
+| ClickHouseRejectedInserts | critical | 靜音 | [tier] {{ $labels.tenant }}：ClickHouse 以 Too many parts 拒絕了 INSERT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:clickhouse_rejected_inserts:increase5m |
+| ClickHouseThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
+## Apache Kafka Rule Pack
+
+> 本 pack 的告警以 `danielqsj/kafka-exporter` v1.11.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--kafka.server=<伺服器位址>`。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| KafkaHighConsumerLag | warning | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
+| KafkaHighConsumerLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
+| KafkaUnderReplicatedPartitions | warning | 靜音 | [tier] {{ $labels.tenant }}: 複製不足分割區  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
+| KafkaUnderReplicatedPartitionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 複製不足情況嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
+| KafkaLowBrokerCount | warning | 靜音 | [tier] {{ $labels.tenant }}: broker 數量低於最小值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_broker_count:max |
+| KafkaThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
+## RabbitMQ Rule Pack
+
+> 本 pack 的告警以 `rabbitmq` 4.4.1 的實際輸出核對過。伺服器設定檔要有這些行，否則有告警沒有資料：`prometheus.return_per_object_metrics = true`。
+
+| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
+|---|---|---|---|---|---|
+| RabbitMQHighQueueDepth | warning | 靜音 | [tier] {{ $labels.tenant }}: 佇列深度超過閾值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_queue_messages:max |
+| RabbitMQHighQueueDepthCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 佇列深度嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_queue_messages:max |
+| RabbitMQHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體使用率過高  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
+| RabbitMQHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體嚴重  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
+| RabbitMQHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
+| RabbitMQHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 連線數嚴重  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:rabbitmq_connections:max |
+| RabbitMQLowConsumers | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 消費者數量過少  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_consumers:min |
+| RabbitMQHighUnackedMessages | warning | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
+| RabbitMQHighUnackedMessagesCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
+| RabbitMQMemoryAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體告警  | 釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher | tenant:rabbitmq_memory_alarm:max |
+| RabbitMQDiskAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 磁碟告警  | 釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低 disk_free_limit 只會縮小磁碟寫滿前的安全邊際 | tenant:rabbitmq_disk_alarm:max |
+| RabbitMQThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+
+---
+
 ## JVM Rule Pack
 
 > 本 pack 的告警以 `prometheus/client_java`（跑在 eclipse-temurin 25.0.5.1_2-jdk 上） 的實際輸出核對過。指標由應用程式內的函式庫輸出，核對時 classpath 上是：`io.prometheus:prometheus-metrics-instrumentation-jvm:1.10.0` `io.prometheus:prometheus-metrics-core:1.10.0` `io.prometheus:prometheus-metrics-model:1.10.0` `io.prometheus:prometheus-metrics-config:1.10.0` `io.prometheus:prometheus-metrics-exposition-textformats:1.10.0`。
@@ -94,18 +237,19 @@ lang: zh
 
 ---
 
-## Kafka Rule Pack
+## Nginx Rule Pack
 
-> 本 pack 的告警以 `danielqsj/kafka-exporter` v1.11.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--kafka.server=<伺服器位址>`。
+> 本 pack 的告警以 `nginx/nginx-prometheus-exporter` 1.5.3 的實際輸出核對過。
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
-| KafkaHighConsumerLag | warning | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
-| KafkaHighConsumerLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 消費者延遲嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_consumer_lag:max |
-| KafkaUnderReplicatedPartitions | warning | 靜音 | [tier] {{ $labels.tenant }}: 複製不足分割區  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
-| KafkaUnderReplicatedPartitionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 複製不足情況嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_under_replicated_partitions:sum |
-| KafkaLowBrokerCount | warning | 靜音 | [tier] {{ $labels.tenant }}: broker 數量低於最小值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:kafka_broker_count:max |
-| KafkaThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
+| NginxHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：Nginx 連線閾值已超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:nginx_connections_active:max |
+| NginxHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 Nginx 連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:nginx_connections_active:max |
+| NginxRequestRateSpike | warning | 靜音 | [tier] {{ $labels.tenant }}：request 速率尖峰  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
+| NginxRequestRateSpikeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 request 速率  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
+| NginxConnectionBacklog | warning | 靜音 | [tier] {{ $labels.tenant }}：連線積壓正在累積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
+| NginxConnectionBacklogCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重連線積壓  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
+| NginxThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---
 
@@ -133,7 +277,7 @@ lang: zh
 
 ---
 
-## liveness
+## Exporter Liveness Rule Pack
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
 |---|---|---|---|---|---|
@@ -147,69 +291,6 @@ lang: zh
 
 ---
 
-## MariaDB Rule Pack
-
-> 本 pack 的告警以 `prometheus/mysqld_exporter` v0.21.0 的實際輸出核對過。
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| MariaDBDown | warning | 靜音 | {{ $labels.instance }} 的 mysql_up=0  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_up |
-| MariaDBClusterDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 沒有任何 mysqld 回報 up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_up |
-| MariaDBNoPrimary | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的所有實例皆為 read_only  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_variables_read_only |
-| MariaDBSemiSyncDegraded | warning | 靜音 | [tier] {{ $labels.tenant }}：semi-sync 已退回 async  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_variables_rpl_semi_sync_master_enabled |
-| MariaDBSemiSyncReplicasGone | critical | 照常觸發 | [tier] {{ $labels.tenant }}：沒有任何 semi-sync replica 連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_variables_rpl_semi_sync_master_enabled |
-| MariaDBReplicaIOThreadDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica IO 執行緒已停止（Slave_IO_Running=No） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_slave_status_slave_io_running |
-| MariaDBReplicaSQLThreadDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica SQL 執行緒已停止（Slave_SQL_Running=No） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mysql_slave_status_slave_sql_running |
-| MariaDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲超出閾值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_replication_lag:max |
-| MariaDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲達臨界  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_replication_lag:max |
-| MariaDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：連線數閾值超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mysql_connection_usage:percent |
-| MariaDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線數飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mysql_connection_usage:percent |
-| MariaDBHighThreadsRunning | warning | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和（threads_running，非主機 CPU%）超出  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_threads_running:avg1m |
-| MariaDBHighThreadsRunningCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和達臨界（threads_running，非主機 CPU%） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_threads_running:avg1m |
-| MariaDBSystemBottleneck | critical | 靜音 | [tier] {{ $labels.tenant }}：執行緒飽和與連線皆超出  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_connection_usage:percent |
-| MariaDBRecentRestart | info | 靜音 | 運行時間僅 {{ $value }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mysql_global_status_uptime |
-| MariaDBHighSlowQueries | warning | 靜音 | [tier] {{ $labels.tenant }}：慢查詢率升高  | 檢查慢查詢日誌，找出優化候選；考慮調整相關參數 | tenant:mysql_slow_queries:rate5m |
-| MariaDBHighAbortedConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：中止連線率升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mysql_aborted_connections:rate5m |
-| MariaDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
-
----
-
-## MongoDB Rule Pack
-
-> 本 pack 的告警以 `percona/mongodb_exporter` 0.54.0 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--compatible-mode --collector.diagnosticdata --collector.replicasetstatus`。
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| MongoDBDown | warning | 靜音 | {{ $labels.instance }} 的 mongodb_up=0  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
-| MongoDBClusterDown | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 沒有任何 mongod 回報 up=1  | 立即檢查伺服器狀態、網路連線；查看系統日誌 | mongodb_up |
-| MongoDBNoPrimary | critical | 照常觸發 | 租戶 {{ $labels.tenant }} 的 replica set 成員可連線但沒有 PRIMARY  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | mongodb_rs_members_state |
-| MongoDBHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線閾值超過  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:mongodb_connections_current:max |
-| MongoDBHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:mongodb_connections_current:max |
-| MongoDBReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
-| MongoDBReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: MongoDB secondary 嚴重落後 primary  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_replication_lag:max |
-| MongoDBHighOperations | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 作業率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_opcounters:rate5m |
-| MongoDBHighPageFaults | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB Page Fault 率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_page_faults:rate5m |
-| MongoDBConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: MongoDB 連線池接近飽和  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:mongodb_connection_usage:ratio |
-| MongoDBThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
-
----
-
-## Nginx Rule Pack
-
-> 本 pack 的告警以 `nginx/nginx-prometheus-exporter` 1.5.3 的實際輸出核對過。
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| NginxHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：Nginx 連線閾值已超出  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:nginx_connections_active:max |
-| NginxHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 Nginx 連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:nginx_connections_active:max |
-| NginxRequestRateSpike | warning | 靜音 | [tier] {{ $labels.tenant }}：request 速率尖峰  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
-| NginxRequestRateSpikeCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重 request 速率  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_requests:rate5m |
-| NginxConnectionBacklog | warning | 靜音 | [tier] {{ $labels.tenant }}：連線積壓正在累積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
-| NginxConnectionBacklogCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：嚴重連線積壓  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:nginx_connections_waiting:max |
-| NginxThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
-
----
-
 ## Operational Rule Pack
 
 | 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
@@ -218,86 +299,5 @@ lang: zh
 | TenantSilentCritical | none | 照常觸發 | [tier] {{ $labels.tenant }}：嚴重等級靜默中  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_silent_mode |
 | TenantSeverityDedupEnabled | none | 照常觸發 | [tier] {{ $labels.tenant }}：嚴重度去重已開啟  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | user_severity_dedup |
 | TenantConfigEvent | warning | 照常觸發 | [tier] {{ $labels.tenant }}：定時組態已過期並停用（{{ $labels.event }}） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | da_config_event |
-
----
-
-## Oracle Database Rule Pack
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| OracleDatabaseDown | critical | 照常觸發 | Oracle 存活查詢 90 秒內沒有成功，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | query_timestamp |
-| OracleQueryStalled | warning | 靜音 | [tier] {{ $labels.tenant }}：資料庫有回應，但查詢 {{ $labels.query }} 已停止  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | queries_total |
-| OracleHighActiveSessions | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle 活動 session 數升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_sessions_active:max |
-| OracleHighActiveSessionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：Oracle 活動 session 數達嚴重水位  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_sessions_active:max |
-| OracleTablespaceAlmostFull | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle tablespace 即將滿容  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_tablespace_used_percent:max |
-| OracleTablespaceAlmostFullCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：Oracle tablespace 空間即將用盡  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_tablespace_used_percent:max |
-| OracleHighWaitTime | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle 等待時間升高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_wait_time:rate5m |
-| OracleHighProcessCount | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle process 數逼近 PROCESSES 上限  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_process_usage:percent |
-| OracleHighPGAUsage | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle PGA 逼近 PGA_AGGREGATE_LIMIT  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_pga_usage:percent |
-| OracleHighHardParseTime | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle hard parse 佔 DB time 比例過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_hard_parse_time:percent |
-| OraclePGALimitNotSet | info | 靜音 | {{ $labels.tenant }}：PGA_AGGREGATE_LIMIT 為 0，OracleHighPGAUsage 不會響  | 替 instance 標籤指出的資料庫設定 PGA_AGGREGATE_LIMIT，PGA 比例就會開始計算；不需要 PGA 告警就把 oracle_pga_usage_percent 寫成 "disable"，提醒隨之結束 | oracledb_pga_aggregate_limit_bytes |
-| OracleHighSessionUtilization | warning | 靜音 | [tier] {{ $labels.tenant }}：Oracle session 限制即將達到  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:oracle_session_utilization:ratio |
-| OracleThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
-
----
-
-## PostgreSQL Rule Pack
-
-> 本 pack 的告警以 `prometheus-community/postgres_exporter` v0.21.1 的實際輸出核對過。exporter（沒有獨立 exporter 時是伺服器本身）要依序帶上這些啟動參數，否則有告警沒有資料：`--collector.postmaster`。
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| PostgreSQLDown | critical | 照常觸發 | pg_up=0，持續 15 秒，實例：{{ $labels.instance }} | 立即檢查伺服器狀態、網路連線；查看系統日誌 | pg_up |
-| PostgreSQLHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}：連線使用率過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:pg_connection_usage:ratio |
-| PostgreSQLHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：連線飽和  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:pg_connection_usage:ratio |
-| PostgreSQLHighReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲升高  | 檢查複寫狀態、網路連線；檢查複寫隊列堆積情況 | tenant:pg_replication_lag:max |
-| PostgreSQLHighReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}：複寫延遲嚴重  | 立即檢查副本健康狀態；考慮手動追趕或重新同步 | tenant:pg_replication_lag:max |
-| PostgreSQLHighDeadlocks | warning | 靜音 | [tier] {{ $labels.tenant }}：偵測到死鎖  | 分析死鎖查詢日誌、調整應用邏輯減少衝突；考慮增加鎖定超時時間 | tenant:pg_deadlocks:increase5m |
-| PostgreSQLHighRollbackRatio | warning | 靜音 | [tier] {{ $labels.tenant }}：回滾比率過高  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:pg_rollback_ratio:rate5m |
-| PostgreSQLRecentRestart | info | 靜音 | PostgreSQL 運行時間僅 {{ $value \| printf "%.0f" }}s（少於 5 分鐘） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | pg_postmaster_start_time_seconds |
-
----
-
-## RabbitMQ Rule Pack
-
-> 本 pack 的告警以 `rabbitmq` 4.4.1 的實際輸出核對過。伺服器設定檔要有這些行，否則有告警沒有資料：`prometheus.return_per_object_metrics = true`。
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| RabbitMQHighQueueDepth | warning | 靜音 | [tier] {{ $labels.tenant }}: 佇列深度超過閾值  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_queue_messages:max |
-| RabbitMQHighQueueDepthCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 佇列深度嚴重  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_queue_messages:max |
-| RabbitMQHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體使用率過高  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
-| RabbitMQHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體嚴重  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:rabbitmq_node_mem_percent:ratio |
-| RabbitMQHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:rabbitmq_connections:max |
-| RabbitMQHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 連線數嚴重  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:rabbitmq_connections:max |
-| RabbitMQLowConsumers | warning | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 消費者數量過少  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_consumers:min |
-| RabbitMQHighUnackedMessages | warning | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
-| RabbitMQHighUnackedMessagesCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: 未確認訊息嚴重堆積  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:rabbitmq_unacked_messages:max |
-| RabbitMQMemoryAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 記憶體告警  | 釋放記憶體（消化佇列、增加 consumer）或調高 vm_memory_high_watermark；watermark 為 0 時本來就會擋住所有 publisher | tenant:rabbitmq_memory_alarm:max |
-| RabbitMQDiskAlarm | critical | 靜音 | [tier] {{ $labels.tenant }}: RabbitMQ 磁碟告警  | 釋放該節點的磁碟空間（清除或搬移資料、擴充磁碟）；調低 disk_free_limit 只會縮小磁碟寫滿前的安全邊際 | tenant:rabbitmq_disk_alarm:max |
-| RabbitMQThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
-
----
-
-## Redis Rule Pack
-
-> 本 pack 的告警以 `oliver006/redis_exporter` v1.97.0 的實際輸出核對過。
-
-| 告警名稱 | 嚴重度 | 維護期間 | 觸發條件 | 建議動作 | 相關指標 |
-|---|---|---|---|---|---|
-| RedisDown | critical | 照常觸發 | [tier] {{ $labels.tenant }}：Redis {{ $labels.instance }} 沒有回應 exporter（redis_up=0） | 立即檢查伺服器狀態、網路連線；查看系統日誌 | redis_up |
-| RedisHighMemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體閾值超過  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
-| RedisHighMemoryCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體達嚴重水位  | 檢查資源消耗、優化配置；考慮增加記憶體或啟用壓縮 | tenant:redis_memory_used_bytes:max |
-| RedisHighConnections | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數過高  | 檢查連線池配置、應用連線是否有洩漏；考慮增加最大連線數 | tenant:redis_connected_clients:max |
-| RedisHighConnectionsCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數達嚴重水位  | 立即介入，檢查活躍連線、殺掉閒置連線；考慮應用端限流 | tenant:redis_connected_clients:max |
-| RedisHighKeyEvictions | warning | 靜音 | [tier] {{ $labels.tenant }}: Key 驅逐率提升  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_evicted_keys:rate5m |
-| RedisReplicationLag | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 複製延遲  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
-| RedisReplicationLagCritical | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 副本嚴重落後  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_replication_lag:max |
-| RedisConnectionSaturation | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 連線數接近 maxclients  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_connection_usage:ratio |
-| RedisMemoryNearMaxmemory | warning | 靜音 | [tier] {{ $labels.tenant }}: Redis 記憶體接近 maxmemory（noeviction） | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_memory_usage_noeviction:ratio |
-| RedisRejectedConnections | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 在 maxclients 拒絕了連線  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_rejected_connections:increase5m |
-| RedisOOMRejectingWrites | critical | 靜音 | [tier] {{ $labels.tenant }}: Redis 對寫入回 OOM  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_oom_errors:increase5m |
-| RedisLowHitRatio | warning | 靜音 | [tier] {{ $labels.tenant }}: 快取命中率過低  | 檢查告警指標、查看相關日誌；如需協助請聯絡平台團隊 | tenant:redis_keyspace_hit_ratio:avg |
-| RedisThresholdNotConfigured | info | 靜音 | {{ $labels.key }}：沒有門檻值，讀它的告警不會響 | 在租戶設定寫入該 key 的門檻值即可啟用，根層不必先宣告（#4163）。不需要這條告警就寫 "disable"，提醒隨之結束 | user_threshold_unset |
 
 ---

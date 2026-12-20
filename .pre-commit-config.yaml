@@ -270,7 +270,7 @@ repos:
         # (#4223: _lib_output does not; moving the import there is #3981's).
         additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
-        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|CLAUDE\.md|scripts/tools/_lib_versions\.py)$
+        files: ^(scripts/tools/.*\.[pP][yY]|docs/internal/tool-map(\.en)?\.md|AGENTS\.md|scripts/tools/_lib_versions\.py)$
 
       - id: devrules-size-check
         name: "Guard: dev-rules.md line-count cap (500)"
@@ -359,7 +359,7 @@ repos:
         pass_filenames: false
         # 也涵蓋兩個注入目標本身（#1277）：手改 sentinel 區塊內的生成表
         # 若不觸發 hook 就不會被擋——與 byo-rulepack-table-check 同一課。
-        files: (?:^(rule-packs/.*\.ya?ml$|k8s/03-monitoring/.*\.ya?ml$|docs/architecture-and-design(\.en)?\.md$|docs/design/rule-packs(\.en)?\.md$|scripts/tools/dx/generate_rule_pack_stats\.py$|scripts/tools/dx/generate_platform_data\.py$))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/.*\.ya?ml$|k8s/03-monitoring/.*\.ya?ml$|docs/architecture-and-design(\.en)?\.md$|docs/design/rule-packs(\.en)?\.md$|scripts/tools/dx/generate_rule_pack_stats\.py$|scripts/tools/dx/generate_platform_data\.py$))|^(?:scripts/tools/_lib_(consumer_read|input|pack_catalog)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: byo-rulepack-table-check
@@ -403,13 +403,15 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/generate_alert_reference.py --check
         language: python
         pass_filenames: false
-        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:CLAUDE\.md|scripts/tools/_lib_(consumer_read|input|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
+        files: (?:^rule-packs/(.*\.ya?ml|ALERT-REFERENCE(\.en)?\.md)$)|^(?:AGENTS\.md|scripts/tools/_lib_(consumer_read|input|pack_catalog|versions)\.py|scripts/tools/dx/generate_alert_reference\.py|scripts/tools/ops/_rule_packs_generated\.py|scripts/ops/with_da_binaries\.sh|components/da-read/.*)$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: gen-agent-adapters-check
         name: Agent adapter drift (.agents/ SSOT → .claude/** + .cursor/** + .github/instructions/** + AGENTS.md)
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/dx/gen_agent_adapters.py --check
         language: python
+        # pyyaml: .agents/model-tiers.yaml（角色 tier → 各家模型，#5022）。
+        additional_dependencies: ['pyyaml==6.0.3']
         pass_filenames: false
         # 觸發面必須同時含 SSOT 與轉接檔：只掛 .agents/ 的話，「有人直接改
         # .claude/skills/**」這個本 gate 的主要目標情境不會觸發它——而那正是
@@ -687,7 +689,7 @@ repos:
         # alone must reach this hook too, and so must a change to how the
         # exporter resolves that tree (the whole Go module: served-values reads
         # what the collector's scrape resolved) or how da-guard is dispatched.
-        files: (?:^(rule-packs/|k8s/03-monitoring/|docs/assets/platform-data\.json|scripts/tools/ops/scaffold_tenant\.py|scripts/tools/dx/generate_platform_data\.py|scripts/tools/dx/generate_tenant_metadata\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|components/threshold-exporter/config/conf\.d/|tools/portal/src/interactive/tools/_common/data/rule-packs-fallback\.json))|^(?:scripts/tools/_lib_(consumer_read|input)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
+        files: (?:^(rule-packs/|k8s/03-monitoring/|docs/assets/platform-data\.json|scripts/tools/ops/scaffold_tenant\.py|scripts/tools/dx/generate_platform_data\.py|scripts/tools/dx/generate_tenant_metadata\.py|scripts/tools/_lib_tenant_values\.py|scripts/tools/ops/guard_dispatch\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/|components/threshold-exporter/config/conf\.d/|tools/portal/src/interactive/tools/_common/data/rule-packs-fallback\.json))|^(?:scripts/tools/_lib_(consumer_read|input|pack_catalog)\.py|scripts/ops/with_da_(read|crdecode)\.sh|components/da-read/.*|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum)))$
         additional_dependencies: ['pyyaml==6.0.3']
 
       - id: repo-name-check
@@ -900,8 +902,10 @@ repos:
         # pre-commit 因觸發面不合完全不啟動該 hook。
         # Any file under docs/, rule-packs/, .agents/, not only .md: a link's
         # target is a file of any kind, and deleting one breaks the link.
-        # .doclinkignore: the exemptions the check reads.
-        files: ^((docs|rule-packs|\.agents)/.*|(AGENTS|README(\.en)?|CHANGELOG|CLAUDE)\.md|\.doclinkignore)$
+        # lint-exemptions.toml: the `doc-links` exemptions the check reads
+        # (stale entries fail); rule_packs_bridge.py: RULE_PACK_DOCS decides
+        # which pages resolve their links from docs/rule-packs/ (#5021).
+        files: ^((docs|rule-packs|\.agents)/.*|(AGENTS|README(\.en)?|CHANGELOG|CLAUDE)\.md|lint-exemptions\.toml|scripts/mkdocs/rule_packs_bridge\.py)$
 
       - id: html-doc-links-check
         name: Raw HTML doc-link validation (MkDocs-aware)
@@ -1221,14 +1225,15 @@ repos:
       # it sat red with 11 orphans). The scan set is the TRACKED .md under
       # docs/, components/, rule-packs/ plus the root entry docs, so `files:`
       # is that set — a link removed from a component README orphans a doc as
-      # surely as one removed under docs/ — plus the tool and its ignore list.
+      # surely as one removed under docs/ — plus the tool and the exemption
+      # file whose `orphan-docs` entries it reads (stale entries fail).
       # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint-docs.
       - id: orphan-doc-check
         name: Orphan document detection
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
         language: python
         pass_filenames: false
-        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG|CLAUDE)\.md|\.docorphan-ignore|scripts/tools/lint/check_orphan_docs\.py)$
+        files: ^((docs|components|rule-packs)/.*\.md|(README(\.en)?|CHANGELOG|CLAUDE)\.md|lint-exemptions\.toml|scripts/tools/lint/check_orphan_docs\.py)$
 
       # Layer 2 glossary-driven codename gate (#469). PROMOTED to blocking in
       # Phase B (#710): `--ci` hard-fails on confirmed INTERNAL codename leaks
@@ -1587,7 +1592,7 @@ repos:
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_header_history.py --ci
         language: python
         pass_filenames: false
-        files: '^rule-packs/(rule-pack-[^/]*\.ya?ml|threshold-registry\.yaml|recipes/[^/]*\.yaml)$|^scripts/tools/lint/(check_rulepack_header_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
+        files: '^rule-packs/(rule-pack-[^/]*\.ya?ml|threshold-registry\.yaml|pack-catalog\.yaml|recipes/[^/]*\.yaml)$|^scripts/tools/lint/(check_rulepack_header_history|check_codename_leak|_lint_exemptions)\.py$|^lint-exemptions\.toml$'
 
       # A tenant-api comment states the contract and the invariant; which PR,
       # cycle, phase or release delivered the code goes to the commit body. A
@@ -1921,7 +1926,7 @@ repos:
         # `migrate_rule` and six more `_lib_*` modules — loaded on every run via
         # onboard_platform / scaffold_tenant / check_confd_schema — joined this
         # list: all seven were read by the gate and none fired it.
-        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml)|helm/threshold-exporter/values\.yaml|environments/[^/]+/threshold-exporter\.yaml|(.*/)?(?i:_defaults[^/]*\.ya?ml)|scripts/tools/ops/(scaffold_tenant|_rule_packs_generated|_observed_map_lib|_init_confd_content|_registry_lib|onboard_platform|migrate_rule|guard_dispatch)\.py|scripts/tools/_lib_(atomic_write|compat|confd|confedit|constants|consumer_read|engine|exitcodes|godispatch|i18n|io|kubectl|label|metric_sources|output|parse_cache|parse_tree|paths|prometheus|prompt|python|validation|write_check|yaml_strict)\.py|scripts/ops/(guard_defaults_scopes\.py|with_da_binaries\.sh)|scripts/tools/lint/(check_(threshold_reachability|confd_schema)|_lint_exemptions)\.py|lint-exemptions\.toml|docs/schemas/platform-defaults\.schema\.json|components/threshold-exporter/app/.*)$
+        files: ^(scripts/tools/_lib_(consumer_read|input|tool_fault)\.py|scripts/ops/with_da_binaries\.sh|components/threshold-exporter/app/(cmd/da-crdecode/.*|go\.(mod|sum))|rule-packs/(rule-pack-.*\.ya?ml|threshold-registry\.yaml|pack-catalog\.yaml)|helm/threshold-exporter/values\.yaml|environments/[^/]+/threshold-exporter\.yaml|(.*/)?(?i:_defaults[^/]*\.ya?ml)|scripts/tools/ops/(scaffold_tenant|_rule_packs_generated|_observed_map_lib|_init_confd_content|_registry_lib|onboard_platform|migrate_rule|guard_dispatch)\.py|scripts/tools/_lib_(atomic_write|compat|confd|confedit|constants|consumer_read|engine|exitcodes|godispatch|i18n|io|kubectl|label|metric_sources|output|pack_catalog|parse_cache|parse_tree|paths|prometheus|prompt|python|validation|write_check|yaml_strict)\.py|scripts/ops/(guard_defaults_scopes\.py|with_da_binaries\.sh)|scripts/tools/lint/(check_(threshold_reachability|confd_schema)|_lint_exemptions)\.py|lint-exemptions\.toml|docs/schemas/platform-defaults\.schema\.json|components/threshold-exporter/app/.*)$
 
       - id: threshold-registry-check
         name: "threshold registry SoT — schema + fixed point + generated-surface freshness + prose membership (TRK-339 WS1a / #1200)"
@@ -1934,7 +1939,7 @@ repos:
         # (scripts/tools/ops/_rule_packs_generated.py), because the da-tools
         # image ships no repo tree to read the YAML from. Gated: JSON-Schema
         # shape (pre-generation hard gate) + the registry is a fixed point of
-        # its own extraction (a wrong critical_of, an arming: default on an
+        # its own extraction (an authored critical_of, an arming: default on an
         # optional key, a missing portability reason, an alias onto no key → red) +
         # freshness of every GENERATED surface (the RULE_PACKS module / pack
         # header threshold sections / the shipped `dimensions:` blocks, #3475 /
@@ -1943,7 +1948,10 @@ repos:
         # the Go built-in defaults table, #3832)
         # + the built-in table's digest named by a `⚠️ breaking` changelog
         # fragment or CHANGELOG.md (#3832: changing it is breaking)
-        # + header-prose key membership (F6).
+        # + header-prose key membership (F6)
+        # + the pack catalog (rule-packs/pack-catalog.yaml: schema, its own
+        # rules, its packs == the shipped pack files less the compiled ones,
+        # the registry's packs among them, every platform pack required).
         # Fix: edit the registry, then `check_threshold_registry.py --regen`
         # + commit.
         # (check_threshold_reachability.py is in the filter because its
@@ -1951,7 +1959,7 @@ repos:
         # Every file --regen writes (_registry_lib.GENERATED_FILES and the
         # surface_specs paths) must match `files:` below — pinned by
         # tests/lint/test_check_threshold_registry.py (#4346).
-        files: ^(rule-packs/(threshold-registry\.yaml|rule-pack-.*\.ya?ml)|docs/schemas/threshold-registry\.schema\.json|scripts/tools/ops/(scaffold_tenant|_registry_lib|_rule_packs_generated)\.py|scripts/tools/lint/check_threshold_(registry|reachability)\.py|helm/threshold-exporter/values\.yaml|(components/threshold-exporter/config|try-local/seed)/conf\.d/_defaults\.yaml|components/threshold-exporter/app/pkg/config/(retired_threshold_keys|builtin_defaults|unset_threshold_keys|expected_exporter_kinds|namespace_keyed_prefixes)_gen\.go|tests/rulepacks/platform-builtin-defaults-digest_test\.yaml|changelog\.d/.*\.md|CHANGELOG\.md)$
+        files: ^(rule-packs/(threshold-registry\.yaml|pack-catalog\.yaml|rule-pack-.*\.ya?ml)|docs/schemas/(threshold-registry|pack-catalog)\.schema\.json|scripts/tools/_lib_pack_catalog\.py|scripts/tools/ops/(scaffold_tenant|_registry_lib|_rule_packs_generated)\.py|scripts/tools/lint/check_threshold_(registry|reachability)\.py|helm/threshold-exporter/values\.yaml|(components/threshold-exporter/config|try-local/seed)/conf\.d/_defaults\.yaml|components/threshold-exporter/app/pkg/config/(retired_threshold_keys|builtin_defaults|unset_threshold_keys|expected_exporter_kinds|namespace_keyed_prefixes)_gen\.go|tests/rulepacks/platform-builtin-defaults-digest_test\.yaml|changelog\.d/.*\.md|CHANGELOG\.md)$
 
       - id: retired-keys-not-taught
         name: "a retired threshold key (registry retired_keys) is not named in docs, samples, scripts or the portal (#1200)"
@@ -2414,6 +2422,24 @@ repos:
         # committed file had no consumer (found in PR #983 review, 2026-07-03;
         # the dead auto-commit step was removed). This hook makes a future
         # instance of the same mistake fail loudly instead of silently.
+
+      - id: ci-lock-check
+        name: "requirements/ci-constraints.txt is the uv compile of requirements/ci.in (#5011)"
+        # scripts/ops/ci_lock.sh --check recompiles the lock into a temp copy
+        # and diffs it, so a changed ci.in without `make ci-lock`, or a lock
+        # edited into a shape the compile does not produce, fails (rc 1).
+        # Needs PyPI (uv resolves against the index); a failed compile is
+        # rc 2 with its own message, not reported as drift. Called directly,
+        # not via make, so a Windows host without make can still run it.
+        # The uv version is the one ci.in pins, so the hook and `make ci-lock`
+        # write the same lock
+        # (test_precommit_hook_dependency_pins_match_ci_constraints). CI (Lint)
+        # calls it with --from-ref/--to-ref, so `files:` below decides there too.
+        entry: bash scripts/ops/ci_lock.sh --check
+        language: python
+        additional_dependencies: ['uv==0.13.17']
+        pass_filenames: false
+        files: ^(requirements/(ci\.in|ci-constraints\.txt)|\.python-version|scripts/ops/ci_lock\.sh)$
 
       - id: unpinned-deps-check
         name: "Block unpinned pip/go/npm dependency installs in CI/build (#1158)"

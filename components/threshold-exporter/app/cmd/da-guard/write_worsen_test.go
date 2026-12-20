@@ -4,7 +4,7 @@ package main
 // (write_worsen.go): whatever the after-tree has that the before-tree did
 // not — a path that loses its readers, a verdict or problem on any entry, a
 // validation error — refuses the whole call, reason worsens_tree. Tenant ids
-// are fixture names (CLAUDE.md #9).
+// are fixture names (AGENTS.md NN-tenant-agnostic).
 
 import (
 	"os"

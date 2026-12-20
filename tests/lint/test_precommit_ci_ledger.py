@@ -17,7 +17,10 @@ reader most easily mistakes for a gate — it sits in the same file, with the
 same `--ci` flag — yet nothing runs it unless someone types
 `--hook-stage manual`: `orphan-doc-check` sat there red (11 orphans) with no
 CI or make entry point. A by-id call for a manual hook must carry
-`--hook-stage manual` to run at all; the call is matched by id either way.
+`--hook-stage manual` to run at all; the call is matched by id either way,
+and a by-id call of a manual-only hook that lacks the flag on its (logical)
+line is its own violation — without it `pre-commit run` looks for the hook at
+the `pre-commit` stage and runs nothing (#5021 PR-3).
 
 And the ledger may not rot: an entry must name a hook that still exists, is
 still auto-stage, is NOT already called by id (the entry would be dead weight),
@@ -34,6 +37,13 @@ skips flags, so `pre-commit run --all-files` names nothing.
 "Auto stage" follows pre-commit's own resolution: the hook's `stages:`, else
 the top-level `default_stages:`, else every stage. A hook is auto when the
 result contains `pre-commit` (or the legacy alias `commit`).
+
+⛔ A by-id call must also be able to RUN (#5037): an earlier step of the same
+job has to install the `pre-commit` package (`INSTALLS_PRE_COMMIT`). #5035 put
+`pre-commit run ci-lock-check` in `lint-rule-packs`, a job that never installs
+it; the ledger was satisfied and CI failed with rc 127. Only a `run:` install
+earns credit — a `uses:` action or a container image that ships pre-commit is
+not read, so such a job fails here until this check learns that shape.
 
 ⛔ Fail-closed: a ledger that does not parse, or whose shape is off (unknown
 key or category, missing evidence, duplicate id), raises `LedgerError` instead
@@ -64,7 +74,15 @@ LEDGER = REPO_ROOT / "tests" / "lint" / "precommit-ci-ledger.yaml"
 WORKFLOW_DIR = ".github/workflows"
 
 HOOK_CALL = re.compile(r"pre-commit run\s+([^\s-][^\s]*)")
+MANUAL_STAGE_FLAG = re.compile(r"--hook-stage(?:=|\s+)manual(?=[\s;&|)]|$)")
+# One command of a compound line: a flag on the NEXT command does not count.
+SHELL_SEPARATOR = re.compile(r"&&|\|\||[;|&]")
 TRAILING_COMMENT = re.compile(r"(^|\s)#.*$")
+# An install command (pip / pip3 / python -m pip / pipx / uv pip / uv tool)
+# naming the `pre-commit` package itself — not `pre-commit-hooks`, not a call.
+INSTALLS_PRE_COMMIT = re.compile(
+    r"(?:\bpip3?|\bpipx|\buv\s+pip|\buv\s+tool)\s+install\b.*"
+    r"(?<![\w.-])pre-commit(?![\w-])")
 AUTO_STAGES = {"pre-commit", "commit"}
 # Stages whose hooks need a CI execution point: auto, plus `manual` (#5021 B2).
 GATED_STAGES = AUTO_STAGES | {"manual"}
@@ -111,9 +129,23 @@ def all_hooks(config: Mapping) -> set[str]:
     return {h["id"] for r in config.get("repos") or [] for h in r.get("hooks") or []}
 
 
-def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
-    """hook id -> ["<workflow>::<job>", ...] for every by-id `pre-commit run`."""
-    called: dict[str, list[str]] = {}
+def manual_only_hooks(config: Mapping) -> set[str]:
+    """Ids of the hooks that run ONLY when `--hook-stage manual` is passed."""
+    default = config.get("default_stages")
+    out = set()
+    for repo in config.get("repos") or []:
+        for hook in repo.get("hooks") or []:
+            stages = hook.get("stages", default)
+            if stages is not None and "manual" in stages and not AUTO_STAGES & set(stages):
+                out.add(hook["id"])
+    return out
+
+
+def _by_id_calls(workflows: Mapping[str, object]):
+    """(hook id, "<workflow>::<job>", command) per by-id `pre-commit run`.
+
+    The command is the piece of the logical line between shell separators, so
+    a stage flag is credited only to the call it belongs to."""
     for name, workflow in sorted(workflows.items()):
         if not isinstance(workflow, Mapping) or not isinstance(
                 workflow.get("jobs"), Mapping):
@@ -122,10 +154,59 @@ def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
             for step in (job or {}).get("steps") or []:
                 for line in _logical_shell_lines(str(step.get("run") or "")):
                     line = TRAILING_COMMENT.sub("", line)
-                    for match in HOOK_CALL.finditer(line):
-                        called.setdefault(match.group(1), []).append(
-                            f"{name}::{job_id}")
+                    for segment in SHELL_SEPARATOR.split(line):
+                        for match in HOOK_CALL.finditer(segment):
+                            yield match.group(1), f"{name}::{job_id}", segment
+
+
+def calls_before_precommit_install(workflows: Mapping[str, object]) -> list[str]:
+    """One message per by-id call in a job that has not installed pre-commit yet.
+
+    Credit goes only to an EARLIER step of the same job whose `run:` has an
+    install command naming the `pre-commit` package (see `INSTALLS_PRE_COMMIT`);
+    a later step, another job, a `uses:` action or a container image earns none
+    (#5037)."""
+    out = []
+    for name, workflow in sorted(workflows.items()):
+        if not isinstance(workflow, Mapping) or not isinstance(
+                workflow.get("jobs"), Mapping):
+            raise LedgerError(f"{name}: not a workflow mapping with `jobs:`")
+        for job_id, job in workflow["jobs"].items():
+            installed = False
+            for step in (job or {}).get("steps") or []:
+                for line in _logical_shell_lines(str(step.get("run") or "")):
+                    line = TRAILING_COMMENT.sub("", line)
+                    for segment in SHELL_SEPARATOR.split(line):
+                        for match in HOOK_CALL.finditer(segment):
+                            if not installed:
+                                out.append(
+                                    f"{match.group(1)}: called in {name}::{job_id} "
+                                    f"before any step of that job installs pre-commit "
+                                    f"— the call fails with `pre-commit: command not "
+                                    f"found` (rc 127)")
+                        if INSTALLS_PRE_COMMIT.search(segment):
+                            installed = True
+    return out
+
+
+def hooks_called_by_id(workflows: Mapping[str, object]) -> dict[str, list[str]]:
+    """hook id -> ["<workflow>::<job>", ...] for every by-id `pre-commit run`."""
+    called: dict[str, list[str]] = {}
+    for hook_id, where, _line in _by_id_calls(workflows):
+        called.setdefault(hook_id, []).append(where)
     return called
+
+
+def manual_calls_without_stage(config: Mapping,
+                               workflows: Mapping[str, object]) -> list[str]:
+    """One message per by-id call of a manual-only hook missing the flag."""
+    manual = manual_only_hooks(config)
+    return [
+        f"{hook_id}: manual-stage hook called in {where} without "
+        f"`--hook-stage manual` — that call runs nothing"
+        for hook_id, where, line in _by_id_calls(workflows)
+        if hook_id in manual and not MANUAL_STAGE_FLAG.search(line)
+    ]
 
 
 def _nonempty_str(value: object) -> bool:
@@ -218,7 +299,8 @@ def ledger_violations(config: Mapping, workflows: Mapping[str, object],
     gated = gated_hooks(config)
     gated_set, every = set(gated), all_hooks(config)
     called = hooks_called_by_id(workflows)
-    out = []
+    out = manual_calls_without_stage(config, workflows)
+    out += calls_before_precommit_install(workflows)
     for hook_id in gated:
         if hook_id not in called and hook_id not in ledger:
             out.append(
@@ -287,8 +369,17 @@ def _cfg(*hooks: dict, default_stages: list[str] | None = None) -> dict:
     return cfg
 
 
+INSTALL = "pip install pre-commit pyyaml -c requirements/ci-constraints.txt"
+
+
 def _wf(*runs: str, job: str = "lint") -> dict:
-    return {"jobs": {job: {"steps": [{"run": r} for r in runs]}}}
+    """One job whose first step installs pre-commit, then one step per run."""
+    return {"jobs": {job: {"steps": [{"run": r} for r in (INSTALL, *runs)]}}}
+
+
+def _jobs(**jobs: list[dict]) -> dict:
+    """A workflow with the given steps per job, installing nothing implicitly."""
+    return {"jobs": {job_id: {"steps": steps} for job_id, steps in jobs.items()}}
 
 
 def _tree(tmp_path: Path) -> Path:
@@ -328,6 +419,7 @@ GREEN_HOOKS = [{"id": "called"}, {"id": "by-job"}, {"id": "by-test"},
                {"id": "push-only", "stages": ["pre-push"]}]
 GREEN_WORKFLOWS = {"ci.yml": _wf("pre-commit run called --all-files",
                                  "pre-commit run manual-called --hook-stage manual --all-files",
+                                 "pre-commit run manual-called --hook-stage manual; echo done",
                                  "# pre-commit run push-only --all-files",
                                  "pre-commit run --all-files")}
 
@@ -352,6 +444,22 @@ def test_synthetic_green(tmp_path: Path) -> None:
     pytest.param([*GREEN_HOOKS, {"id": "new-manual", "stages": ["manual"]}],
                  GREEN_WORKFLOWS, GREEN_LEDGER, "new-manual", "no CI execution point",
                  id="unregistered-manual-hook"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="manual-hook-called-without-stage-flag"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files  # --hook-stage manual")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="stage-flag-in-a-comment-does-not-count"),
+    pytest.param(GREEN_HOOKS,
+                 {"ci.yml": _wf("pre-commit run called --all-files",
+                                "pre-commit run manual-called --all-files && "
+                                "pre-commit run manual-called --hook-stage manual --all-files")},
+                 GREEN_LEDGER, "manual-called", "without `--hook-stage manual`",
+                 id="stage-flag-on-the-next-command-does-not-count"),
     pytest.param(GREEN_HOOKS, GREEN_WORKFLOWS, [*GREEN_LEDGER, _x("push-only")],
                  "push-only", "neither an auto- nor a manual-stage hook",
                  id="ledger-hook-not-gated"),
@@ -388,6 +496,63 @@ def test_synthetic_red(tmp_path: Path, hooks, workflows, entries, culprit,
     violations = ledger_violations(_cfg(*hooks), workflows, ledger, root)
     named = [v for v in violations if v.startswith(f"{culprit}:")]
     assert named and any(fragment in v for v in named), violations
+
+
+CALL = {"run": "pre-commit run called --all-files"}
+
+
+@pytest.mark.parametrize("workflow", [
+    pytest.param(_jobs(lint=[{"run": INSTALL}, CALL]), id="pip-install"),
+    pytest.param(_jobs(lint=[{"run": "python -m pip install -c c.txt pre-commit"}, CALL]),
+                 id="python-m-pip"),
+    pytest.param(_jobs(lint=[{"run": "pipx install 'pre-commit==4.0.1'"}, CALL]),
+                 id="pipx-pinned"),
+    pytest.param(_jobs(lint=[{"run": "uv tool install pre-commit"}, CALL]), id="uv-tool"),
+    pytest.param(_jobs(lint=[{"run": "pip install pre-commit && "
+                                     "pre-commit run called --all-files"}]),
+                 id="install-earlier-on-the-same-line"),
+])
+def test_precommit_installed_before_call_green(workflow: dict) -> None:
+    assert calls_before_precommit_install({"ci.yml": workflow}) == []
+
+
+@pytest.mark.parametrize("workflow", [
+    # #5035 (1f796775c): the step landed in `lint-rule-packs`, which sets up
+    # Python and promtool but never pre-commit — CI said rc 127.
+    pytest.param(_jobs(**{
+        "lint": [{"run": INSTALL}, {"run": "pre-commit run other --all-files"}],
+        "lint-rule-packs": [{"uses": "actions/setup-python@v5"},
+                            {"name": "Install promtool",
+                             "run": "bash scripts/ops/install-promtool.sh"},
+                            CALL]}),
+                 id="5035-call-in-a-job-without-pre-commit"),
+    pytest.param(_jobs(lint=[CALL, {"run": INSTALL}]), id="install-after-call"),
+    pytest.param(_jobs(lint=[{"run": "# pip install pre-commit"}, CALL]),
+                 id="install-in-a-comment"),
+    pytest.param(_jobs(lint=[{"run": "true  # pip install pre-commit"}, CALL]),
+                 id="install-in-a-trailing-comment"),
+    pytest.param(_jobs(lint=[{"run": "pip install pre-commit-hooks"}, CALL]),
+                 id="installs-another-package"),
+    pytest.param(_jobs(lint=[{"run": "echo pre-commit"}, CALL]),
+                 id="names-pre-commit-without-installing"),
+    pytest.param(_jobs(lint=[{"uses": "./.github/actions/setup-precommit"}, CALL]),
+                 id="uses-action-earns-no-credit"),
+])
+def test_precommit_installed_before_call_red(workflow: dict) -> None:
+    violations = calls_before_precommit_install({"ci.yml": workflow})
+    assert any(v.startswith("called:") and "installs pre-commit" in v
+               for v in violations), violations
+
+
+def test_install_check_reaches_ledger_violations(tmp_path: Path) -> None:
+    root = _tree(tmp_path)
+    ledger = parse_ledger(yaml.safe_dump({"hooks": GREEN_LEDGER}))
+    workflows = {**GREEN_WORKFLOWS,
+                 "other.yml": _jobs(bare=[CALL])}
+    violations = ledger_violations(_cfg(*GREEN_HOOKS), workflows, ledger, root)
+    assert violations == [
+        "called: called in other.yml::bare before any step of that job installs "
+        "pre-commit — the call fails with `pre-commit: command not found` (rc 127)"]
 
 
 @pytest.mark.parametrize("hook, default_stages, auto", [

@@ -1,8 +1,9 @@
 #!/bin/sh
 # commit-msg — validate conventional-commits header against .commitlintrc.yaml
 #
-# Installed into .git/hooks/commit-msg by scripts/session-guards/session-init.py
-# (PR #44 commit 6). Can also be installed manually:
+# Installed into .git/hooks/commit-msg by .claude/hooks/session-start.sh (remote
+# sessions) or scripts/session-guards/session-init.py (local sessions). Can also
+# be installed manually:
 #
 #     cp scripts/hooks/commit-msg .git/hooks/commit-msg
 #     chmod +x .git/hooks/commit-msg
@@ -27,8 +28,8 @@ if [ ! -f "$PREFLIGHT" ]; then
 fi
 
 # Resolve a python interpreter that exists, actually runs, and is Python 3.
-# session-init.py auto-heals the pre-commit shebang but commit-msg runs in a
-# plain shell, so we try common candidates ourselves.
+# commit-msg runs in a plain shell with no interpreter probe of its own, so we
+# try common candidates ourselves.
 #
 # Windows note: on fresh Windows installs %LOCALAPPDATA%\Microsoft\WindowsApps
 # ships a `python3.exe` "App Execution Alias" stub that passes `command -v` but

@@ -57,7 +57,7 @@ describe('rule-packs accessor — platform-data resolution', () => {
   it('falls back to the baked-in catalog when the global is absent', async () => {
     const { RULE_PACK_DATA } = await import('../src/interactive/tools/_common/data/rule-packs.js');
     expect(RULE_PACK_DATA.mariadb).toBeDefined();
-    expect(RULE_PACK_DATA.mariadb.label).toBe('MariaDB/MySQL');
+    expect(RULE_PACK_DATA.mariadb.label).toBe('MariaDB / MySQL');  // rule-packs/pack-catalog.yaml
   });
 
   it('falls back when jsx-loader sets the global to null (fetch-failure path)', async () => {

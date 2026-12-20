@@ -82,6 +82,7 @@ JSON_DECODE_CALLS: dict[str, int] = {
     "dx/sync_schema.py": 2,
     "dx/waveform_compile.py": 1,
     "dx/waveform_score.py": 2,
+    "dx/workflow_timeouts.py": 1,
     "lint/check_admin_config_schema.py": 2,
     "lint/check_blocker_tracking_open.py": 1,
     "lint/check_cli_contract.py": 2,

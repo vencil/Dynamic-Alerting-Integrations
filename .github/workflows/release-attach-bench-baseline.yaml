@@ -38,7 +38,9 @@ permissions:
 jobs:
   attach-bench-baseline:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    # p95 0.2 min, n=7 successful executions (2026-12-19); cap = the formula's
+    # suggestion, one bucket above the floor — `make workflow-timeouts`.
+    timeout-minutes: 25
     steps:
       - name: Checkout (for gh CLI auth context)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0

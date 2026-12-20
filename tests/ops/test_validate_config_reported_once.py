@@ -4,7 +4,7 @@
 子目錄送不出去的鍵（含退役鍵）、根 `defaults:` 底下的 `_` 鍵。判決在 Go 讀主閘門那個集合時
 標上 `gate_kind`，`routes` 列略過這些，由 `guard_errors` 列帶修法句報一次；三種裡有兩種
 兩邊的名稱不同，所以不能靠名稱配對。`routes` 列的 `FAIL:` 摘要只計數，不再重列明細。
-租戶 id 是 fixture 名（CLAUDE.md #9）。
+租戶 id 是 fixture 名（AGENTS.md NN-tenant-agnostic）。
 """
 from __future__ import annotations
 

@@ -29,10 +29,7 @@ DESC = f"Share of the limit. Replaces the absolute key {KEY} (\"a unit change\")
 REGISTRY = f"""version: 1
 packs:
   zz:
-    display: ZZ
     exporter: zz_exporter
-    default_on: false
-    rule_pack_file: rule-packs/rule-pack-zz.yaml
 keys:
   zz_usage_percent:
     pack: zz
@@ -58,6 +55,17 @@ retired_keys:
     hint: "no critical tier"
 """
 
+# The generated module takes each pack's face from the catalog, so the tree
+# carries one that has the fixture's pack.
+CATALOG = """categories:
+  database: {en: Database, zh: 資料庫}
+packs:
+  zz:
+    label: ZZ
+    category: database
+    exporter_short: zz_exporter
+"""
+
 
 def _tree(tmp_path: Path, files: dict, registry: str | None = REGISTRY) -> "tuple[Path, list]":
     files = dict(files)
@@ -70,6 +78,8 @@ def _tree(tmp_path: Path, files: dict, registry: str | None = REGISTRY) -> "tupl
             p.write_bytes(text)
         else:
             p.write_text(text, encoding="utf-8")
+    if registry is not None and "\n  zz:\n" in registry:  # on disk, not scanned
+        (tmp_path / "rule-packs" / "pack-catalog.yaml").write_text(CATALOG, encoding="utf-8")
     return tmp_path, sorted(files)
 
 

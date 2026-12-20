@@ -76,6 +76,8 @@ ALLOWED = {
         (1, "a waveform pack, the repo's own test-signal input read only by the waveform tools"),
     ('scripts/tools/dx/bump_docs.py', '_count_precommit_hook_stages'):
         (1, '.pre-commit-config.yaml, read only by pre-commit (Python)'),
+    ('scripts/tools/dx/gen_agent_adapters.py', 'load_model_tiers'):
+        (1, '.agents/model-tiers.yaml, role tier -> vendor model (#5022); the agent-adapter generator is its only reader'),
     ('scripts/tools/dx/generate_changelog.py', 'parse_fragment'):
         (1, 'changelog.d fragment frontmatter; only the changelog tool reads it'),
     ('scripts/tools/dx/generate_crd_schemas.py', 'run'):
@@ -98,6 +100,8 @@ ALLOWED = {
         (1, 'the commit-scope source of truth, a repo data file read only by lints'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'load_config'):
         (1, "this lint's own config data file"),
+    ('scripts/tools/dx/workflow_timeouts.py', 'load_specs'):
+        (1, 'GitHub workflows (their jobs, names and timeout-minutes); read by GitHub Actions, no Go consumer'),
     ('scripts/tools/dx/renovate_fixup.py', '_yaml'):
         (1, 'the federation-e2e and try-local docker compose files (read by compose-go) and the nightly-image-scan workflow (read by GitHub Actions); no Go consumer in this repo'),
     ('scripts/tools/lint/check_cross_ns_url_consistency.py', 'scan_compose'):
@@ -163,6 +167,8 @@ ALLOWED = {
         (1, "the observed-map, the repo's own threshold data read only by Python tools"),
     ('scripts/tools/ops/_registry_lib.py', 'load_registry'):
         (1, "rule-packs/threshold-registry.yaml, the repo's own registry read only by Python tools"),
+    ('scripts/tools/_lib_pack_catalog.py', 'read_pack_catalog'):
+        (1, "rule-packs/pack-catalog.yaml, the repo's own rule-pack catalog read only by Python tools"),
     ('scripts/tools/ops/validate_migration.py', 'load_mapping'):
         (1, 'the migration mapping migrate-rule writes (#4227), a migration input read only by Python tools'),
     # #3445: `_lib_input.document` reads a declared input file (`decode_bytes`,

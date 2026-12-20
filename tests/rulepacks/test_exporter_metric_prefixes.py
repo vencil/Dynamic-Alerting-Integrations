@@ -60,7 +60,7 @@ def raw_reads() -> "dict[str, set[str]]":
     """pack -> the raw metrics its own rules read (no recording rule, no
     series Prometheus writes), off the parse tree."""
     packs = _packs()
-    files = [ROOT / meta["rule_pack_file"] for meta in packs.values()]
+    files = [ROOT / cr.RULE_PACKS.directory / cr.RULE_PACKS.file_name(name) for name in packs]
     out: "dict[str, set[str]]" = {}
     for name, rule_file in zip(packs, cr.prometheus_rule_files(files)):
         rules = [r for g in rule_file.groups for r in g.get("rules") or []]

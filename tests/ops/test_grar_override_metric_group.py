@@ -4,7 +4,7 @@
 copy of every group the shipped rule packs carry — a copy because the
 generator runs where the packs are not. This file pins it equal to the packs
 as Prometheus reads them, and pins the advisory an override gets when its
-group is none of them. Tenant ids are fixture names (CLAUDE.md #9).
+group is none of them. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

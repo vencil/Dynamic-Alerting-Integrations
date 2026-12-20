@@ -1,27 +1,31 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: run session-start guards once per Claude session.
+"""Session guard: run the session-start chores once per agent session.
 
 設計：
-  - 由 .claude/settings.json 註冊為 PreToolUse hook（matcher=Bash|Write|Edit）
-  - 第一次 tool call：跑 vscode_git_toggle off → 寫 marker → exit 0
-  - 後續 tool call：marker 存在 → O(1) no-op exit 0
-  - Session 識別：stdin payload 的 session_id（#824 — hook env 實測並無
+  - 由 dispatch.py 在每個 command／write／edit 呼叫時叫用（matcher 見
+    `.claude/settings.json`；接線由 check_session_guard_liveness.py 驗）
+  - 第一次呼叫：跑 `scripts/ops/vscode_git_toggle.py off`、裝 git hooks
+    （commit-msg 與 pre-push 守衛；雲端 session 由 `.claude/hooks/session-start.sh`
+    負責，這裡跳過）→ 寫 marker、heartbeat、一筆 telemetry → 放行
+  - 後續呼叫：marker 存在 → 一次 stat，什麼都不寫
+  - Session 識別：call 的 session_id（#824 — hook env 實測並無
     CLAUDE_SESSION_ID）> env var > 同日 fallback
   - Marker 在 /tmp/ 而非 .git/ → 不影響 repo、避開 FUSE 寫入風險
-  - 另刷 repo-local heartbeat（.vibe/guards-heartbeat，gitignored）供
-    pre-commit liveness gate 驗「guard 還活著」（#824 方案 B）
+  - repo-local heartbeat（.vibe/guards-heartbeat，gitignored）每個 session
+    寫一次，供 pre-commit liveness gate 驗「guard 還活著」（#824 方案 B）
 
 失敗策略：
-  絕對不 block tool call。vscode_git_toggle 失敗也寫 marker 並 exit 0，
-  只把警告印到 stderr（PreToolUse 的 stderr 不會干擾 tool 輸出）。
+  絕對不 block tool call。vscode_git_toggle 失敗也寫 marker 並放行，
+  只把警告印到 stderr。pre-push 守衛沒裝上是例外：以 context 告訴模型。
 
-Telemetry（v2.8.0 Phase .b — PR feat/v280-session-init-telemetry）：
-  每次 hook 呼叫 append 一筆 JSON Lines 到 log，供後續 audit：
+Telemetry：
+  每個 session 的初始化 append 一筆 JSON Lines（後續呼叫不寫），供 `--stats`：
     - Log path：`$VIBE_SESSION_LOG` / `$XDG_CACHE_HOME/vibe/session-init.log`
       / `%LOCALAPPDATA%\\vibe\\session-init.log` / `~/.cache/vibe/session-init.log`
-    - Event 種類：`init` / `noop` / `force`（`--status` / `--stats` 不寫 log）
+      （`_guardlib.resolve_log_path`；過 `_guardlib.LOG_MAX_BYTES` 輪替成 `.1`）
+    - Event 種類：`init` / `force`（`--status` / `--stats` 不寫 log）
     - 欄位：ts / session_id / marker_digest / event / duration_ms /
-      vscode_toggle / vscode_msg / marker_path / repo_root / pid / argv
+      vscode_toggle / vscode_msg / marker_path / repo_root / pid / argv / hook_status
     - Log 寫入失敗永不 block；僅 stderr 警告
     - Log 可透過 `VIBE_SESSION_LOG=/dev/null` 停用
 
@@ -39,7 +43,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
-import hashlib
 import json
 import os
 import shutil
@@ -48,26 +51,20 @@ import sys
 import time
 from pathlib import Path
 
-# UTF-8 stdout/stderr guard (#824) — session-guards/ was missed by the #489
-# Phase B encoding sweep; on cp950 consoles the ✅ emoji print in
-# vscode_git_toggle crashed and falsified telemetry as "partial" for 7 weeks.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
-_lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
-try:
-    from _lib_compat import try_utf8_stdout
-except Exception:  # pragma: no cover — standalone fallback, never block
-    def try_utf8_stdout() -> None:  # type: ignore
-        return None
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _guardlib as gl  # noqa: E402  (#3598: the one reader of the payload)
+import _lib_exitcodes  # noqa: E402  (#3579: the run() exit, under the hook protocol)
+_lib_exitcodes.use_hook_protocol()  # a crash or a failed write never blocks (exit 1)
 
 MARKER_DIR = Path("/tmp")  # nosec B108  # a fixed marker path other sessions and docs look for
 MARKER_PREFIX = "vibe-session-init"
 
+TAG = "session-init"
+LOG_ENV = "VIBE_SESSION_LOG"
+LOG_NAME = "session-init.log"
+
 # Telemetry 事件種類
 EVENT_INIT = "init"
-EVENT_NOOP = "noop"
 EVENT_FORCE = "force"
 
 
@@ -105,12 +102,13 @@ def _session_id(payload_sid: str | None = None) -> str:
 
 
 def _touch_heartbeat(repo_root: Path) -> None:
-    """Repo-local liveness heartbeat（#824 方案 B）。
+    """Repo-local liveness heartbeat（#824 方案 B），每個 session 寫一次。
 
     寫在 repo 內（gitignored `.vibe/`）而非 /tmp：host session-init 寫入、
     dev container 透過共享 mount 也看得到，pre-commit 的 liveness gate
-    才能跨環境驗新鮮度。trade-off：repo mount 寫入有 FUSE 風險，但這是
-    host 端 python 寫 NTFS（FUSE 風險在 container 側），且失敗永不 block。
+    才能跨環境驗新鮮度（它要的是「七天內有 session 跑過」，不是每次呼叫）。
+    trade-off：repo mount 寫入有 FUSE 風險，但這是 host 端 python 寫 NTFS
+    （FUSE 風險在 container 側），且失敗永不 block。
     """
     target = os.environ.get("VIBE_GUARDS_HEARTBEAT") or str(
         repo_root / ".vibe" / "guards-heartbeat"
@@ -118,9 +116,7 @@ def _touch_heartbeat(repo_root: Path) -> None:
     try:
         p = Path(target)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(
-            _dt.datetime.now(_dt.timezone.utc).isoformat() + "\n", encoding="utf-8", newline="\n"
-        )
+        p.write_text(gl.utc_now_iso() + "\n", encoding="utf-8", newline="\n")
     except OSError as exc:
         print(
             f"[session-init] warning: could not touch heartbeat {target}: {exc}",
@@ -130,88 +126,17 @@ def _touch_heartbeat(repo_root: Path) -> None:
 
 def _marker_path(sid: str) -> Path:
     """將 session ID hash 成短而安全的檔名。"""
-    digest = hashlib.sha256(sid.encode()).hexdigest()[:16]
-    return MARKER_DIR / f"{MARKER_PREFIX}.{digest}"
-
-
-def _resolve_log_path(os_name: str, env: dict, home: Path) -> Path:
-    """Pure resolver — easy to unit-test without monkey-patching `os.name`.
-
-    優先序：
-      1. `VIBE_SESSION_LOG` 環境變數（可設 `/dev/null` 或 `NUL` 停用）
-      2. Windows：`%LOCALAPPDATA%\\vibe\\session-init.log`
-      3. Linux/Mac：`$XDG_CACHE_HOME/vibe/session-init.log`
-      4. Fallback：`~/.cache/vibe/session-init.log`（Windows fallback
-         `~/AppData/Local/vibe/session-init.log`）
-    """
-    override = env.get("VIBE_SESSION_LOG")
-    if override:
-        return Path(override)
-    if os_name == "nt":
-        base = env.get("LOCALAPPDATA") or str(home / "AppData" / "Local")
-    else:
-        base = env.get("XDG_CACHE_HOME") or str(home / ".cache")
-    return Path(base) / "vibe" / "session-init.log"
+    return MARKER_DIR / f"{MARKER_PREFIX}.{gl.sid_digest(sid)}"
 
 
 def _log_path() -> Path:
     """Cross-platform telemetry log path (reads current process env)."""
-    return _resolve_log_path(os.name, dict(os.environ), Path.home())
-
-
-def _is_disabled_log_path(path: Path) -> bool:
-    """判斷 log path 是否代表「停用」(/dev/null / NUL / 空字串)。"""
-    s = str(path).strip().lower()
-    return s in ("", "/dev/null", "nul")
-
-
-def _write_log(
-    *,
-    event: str,
-    sid: str,
-    marker: Path,
-    repo_root: Path,
-    duration_ms: float,
-    vscode_toggle: str,
-    vscode_msg: str,
-    argv: list[str],
-    hook_status: dict | None = None,
-) -> None:
-    """Append one JSON Lines entry. 絕不 raise — 失敗只印 stderr warning。"""
-    path = _log_path()
-    if _is_disabled_log_path(path):
-        return
-    entry = {
-        "ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
-        "session_id": sid,
-        "marker_digest": marker.name.split(".", 1)[-1],
-        "event": event,
-        "duration_ms": round(duration_ms, 2),
-        "vscode_toggle": vscode_toggle,
-        "vscode_msg": vscode_msg,
-        "marker_path": str(marker),
-        "repo_root": str(repo_root),
-        "pid": os.getpid(),
-        "argv": argv,
-    }
-    if hook_status is not None:
-        entry["hook_status"] = hook_status
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        # ensure_ascii=False so CJK messages 不 escape 成 \uXXXX
-        line = json.dumps(entry, ensure_ascii=False)
-        with path.open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write(line + "\n")
-    except OSError as exc:
-        print(
-            f"[session-init] warning: could not write log {path}: {exc}",
-            file=sys.stderr,
-        )
+    return gl.log_path(LOG_ENV, LOG_NAME)
 
 
 def _run_vscode_git_toggle(repo_root: Path) -> tuple[bool, str]:
-    """呼叫同目錄的 vscode_git_toggle.py off。"""
-    script = repo_root / "scripts" / "session-guards" / "vscode_git_toggle.py"
+    """呼叫 scripts/ops/vscode_git_toggle.py off（它不是 hook，只是 session 起手的一步）。"""
+    script = repo_root / "scripts" / "ops" / "vscode_git_toggle.py"
     if not script.exists():
         return False, f"vscode_git_toggle.py not found at {script}"
     try:
@@ -235,60 +160,15 @@ def _run_vscode_git_toggle(repo_root: Path) -> tuple[bool, str]:
 
 
 # ---------------------------------------------------------------------------
-# Git hook healing (PR #44 C6)
+# Git hooks
 # ---------------------------------------------------------------------------
-# Two problems this fixes:
-#   1. .git/hooks/pre-commit ships from pre-commit install with a hardcoded
-#      python path (e.g. /usr/local/python/current/bin/python3). That path
-#      exists in the devcontainer but NOT in the sandbox. First commit from
-#      sandbox fails "bad interpreter: No such file or directory".
-#   2. commit-msg hook (new in PR #44 C2) lives at scripts/hooks/commit-msg.
-#      Git doesn't auto-install it; we want it copied to .git/hooks/commit-msg
-#      on session start so local commits get validated immediately.
-#
-# Both are idempotent: if already healed, _heal_git_hooks is a no-op.
-
-
-def _heal_pre_commit_shebang(repo_root: Path) -> str:
-    """If .git/hooks/pre-commit shebang points to a non-existent interpreter,
-    rewrite it to `#!/usr/bin/env python3` (portable fallback).
-
-    Returns a human-readable status string.
-    """
-    hook = repo_root / ".git" / "hooks" / "pre-commit"
-    if not hook.exists():
-        return "no pre-commit hook installed"
-    try:
-        # encoding must match the write side below (utf-8). A locale-default
-        # read here would make this a cp950-read → utf-8-write round trip,
-        # silently transcoding any non-ASCII byte in the hook.
-        content = hook.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        return f"read failed: {exc}"
-    lines = content.split("\n", 1)
-    if not lines or not lines[0].startswith("#!"):
-        return "no shebang"
-    shebang = lines[0]
-    # Extract interpreter path: "#!/path/to/python" → "/path/to/python"
-    # Handle "#!/usr/bin/env python3" (env-style) separately — always works.
-    interp = shebang[2:].strip().split()[0] if len(shebang) > 2 else ""
-    if interp == "/usr/bin/env":
-        return "already using /usr/bin/env"
-    if not interp:
-        return "empty shebang"
-    if Path(interp).exists():
-        return f"interpreter ok: {interp}"
-    # Rewrite: replace first line with #!/usr/bin/env python3
-    new_content = "#!/usr/bin/env python3\n" + (lines[1] if len(lines) > 1 else "")
-    try:
-        # newline="\n" is load-bearing: this rewrites a git hook's shebang
-        # line, and a CRLF-terminated `#!/usr/bin/env python3` makes the
-        # kernel look for the interpreter "python3\r" ("bad interpreter").
-        hook.write_text(new_content, encoding="utf-8", newline="\n")
-        os.chmod(hook, 0o755)  # nosec B103  # a git hook must be executable
-        return f"healed: {interp} → /usr/bin/env python3"
-    except OSError as exc:
-        return f"write failed: {exc}"
+# One owner per kind of session, never both:
+#   * a cloud session (CLAUDE_CODE_REMOTE=true) — .claude/hooks/session-start.sh
+#     installs pre-push, commit-msg and pre-commit before the first tool call,
+#     and a session that has to run it by hand (#1719) gets all three from it;
+#   * any other session — session-start.sh exits early there, so this file
+#     installs commit-msg and the pre-push guards on the first tool call.
+# Both delegate pre-push to scripts/ops/install_prepush_hook.sh.
 
 
 def _install_commit_msg_hook(repo_root: Path) -> str:
@@ -361,10 +241,13 @@ def _install_prepush_hook(repo_root: Path) -> str:
     return (proc.stdout or "").strip().splitlines()[-1][:160] if proc.stdout.strip() else "ok"
 
 
-def _heal_git_hooks(repo_root: Path) -> dict:
-    """Run all hook-healing steps. Returns status dict for telemetry."""
+def _install_git_hooks(repo_root: Path, env: dict | None = None) -> dict:
+    """Install commit-msg + pre-push unless session-start.sh owns them.
+    Returns status dict for telemetry."""
+    env = os.environ if env is None else env
+    if env.get("CLAUDE_CODE_REMOTE") == "true":
+        return {"skipped": "cloud session: .claude/hooks/session-start.sh installs git hooks"}
     return {
-        "pre_commit_shebang": _heal_pre_commit_shebang(repo_root),
         "commit_msg": _install_commit_msg_hook(repo_root),
         "prepush": _install_prepush_hook(repo_root),
     }
@@ -372,23 +255,22 @@ def _heal_git_hooks(repo_root: Path) -> dict:
 
 def _do_init(
     repo_root: Path, marker: Path, *, sid: str, event: str, argv: list[str]
-) -> int:
-    """執行起手式並寫 marker + heartbeat + telemetry log。"""
+) -> str:
+    """執行起手式並寫 marker + heartbeat + telemetry log。
+
+    回傳要給模型的 context（沒事時是空字串）。
+    """
     t0 = time.monotonic()
     success, msg = _run_vscode_git_toggle(repo_root)
-    # Heal git hooks (idempotent — no file change if already healed).
-    # Doesn't affect overall session-init success; hook healing failures
-    # are telemetered but don't block tool calls.
-    hook_status = _heal_git_hooks(repo_root)
+    hook_status = _install_git_hooks(repo_root)
     duration_ms = (time.monotonic() - t0) * 1000.0
-    toggle_status = "ok" if success else "partial"
     try:
         marker.parent.mkdir(parents=True, exist_ok=True)
         status_line = "ok" if success else f"partial: {msg}"
         marker.write_text(
             f"{status_line}\n"
             f"session={sid}\n"
-            f"written_at={_dt.datetime.now(_dt.timezone.utc).isoformat()}\n",
+            f"written_at={gl.utc_now_iso()}\n",
             encoding="utf-8",
             newline="\n",
         )
@@ -411,11 +293,10 @@ def _do_init(
     # .git/hooks/pre-push: the installer refused, and not one character reached
     # the session.
     #
-    # ⛔ stderr ALONE does not reach the model. This function returns 0 by
-    # design (never block a tool call), and PreToolUse only feeds stderr back on
-    # exit 2 — which is how both session guards "died silently for 7 weeks"
-    # (#824). run-hooks.sh already solved this one file over: additionalContext
-    # on stdout arrives as a system reminder. Emit BOTH, same as it does.
+    # ⛔ stderr ALONE does not reach the model: a guard that does not block
+    # only reaches it through context (the adapter's additionalContext). So
+    # return it as context, and print it to stderr for the transcript too.
+    warning = ""
     prepush = hook_status.get("prepush", "")
     if prepush and not prepush.startswith("[install_prepush_hook] installed"):
         warning = (
@@ -423,71 +304,39 @@ def _do_init(
             "[session-init]    dev-rule #12 (no direct push to main) has no local "
             "enforcement in this session. Fix: bash scripts/ops/install_prepush_hook.sh"
         )
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "additionalContext": warning,
-                    }
-                },
-                ensure_ascii=False,
-            )
-        )
         print(warning, file=sys.stderr)
     _touch_heartbeat(repo_root)
-    _write_log(
-        event=event,
-        sid=sid,
-        marker=marker,
-        repo_root=repo_root,
-        duration_ms=duration_ms,
-        vscode_toggle=toggle_status,
-        vscode_msg=msg,
-        argv=argv,
-        hook_status=hook_status,
-    )
-    return 0  # 永不 block tool call
+    gl.append_jsonl(_log_path(), {
+        "ts": gl.utc_now_iso(),
+        "session_id": sid,
+        "marker_digest": marker.name.split(".", 1)[-1],
+        "event": event,
+        "duration_ms": round(duration_ms, 2),
+        "vscode_toggle": "ok" if success else "partial",
+        "vscode_msg": msg,
+        "marker_path": str(marker),
+        "repo_root": str(repo_root),
+        "pid": os.getpid(),
+        "argv": argv,
+        "hook_status": hook_status,
+    }, tag=TAG)
+    return warning
 
 
-def _do_noop(repo_root: Path, marker: Path, *, sid: str, argv: list[str]) -> int:
-    """Marker 已存在時的 O(1) 路徑 — 刷 heartbeat + append log entry。"""
-    _touch_heartbeat(repo_root)
-    _write_log(
-        event=EVENT_NOOP,
-        sid=sid,
-        marker=marker,
-        repo_root=repo_root,
-        duration_ms=0.0,
-        vscode_toggle="skipped",
-        vscode_msg="marker present",
-        argv=argv,
-    )
-    return 0
+def handle(call: gl.Call, *, force: bool = False, argv: list[str] | None = None) -> gl.Outcome:
+    """Once per session: the chores above. Every later call: one stat."""
+    sid = _session_id(call.session_id or None)
+    marker = _marker_path(sid)
+    if marker.exists() and not force:
+        return gl.ALLOW
+    warning = _do_init(_find_repo_root(), marker, sid=sid,
+                       event=EVENT_FORCE if force else EVENT_INIT, argv=argv or [])
+    return gl.Outcome(context=warning)
 
 
 def _read_log_entries(path: Path) -> list[dict]:
-    """Read JSON Lines log, skipping malformed lines."""
-    if not path.exists():
-        return []
-    entries: list[dict] = []
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    entries.append(json.loads(line))
-                except json.JSONDecodeError:
-                    # 歪斜的 line（例如寫到一半被 SIGKILL）— skip
-                    continue
-    except OSError as exc:
-        print(
-            f"[session-init] warning: could not read log {path}: {exc}",
-            file=sys.stderr,
-        )
-    return entries
+    """Read JSON Lines log (rotated half first), skipping malformed lines."""
+    return gl.read_jsonl(path)
 
 
 def _print_stats(
@@ -495,7 +344,7 @@ def _print_stats(
 ) -> int:
     """印 telemetry 摘要。"""
     path = _log_path()
-    if _is_disabled_log_path(path):
+    if gl.is_disabled_path(path):
         print("telemetry disabled (VIBE_SESSION_LOG resolves to null sink)")
         return 0
     entries = _read_log_entries(path)
@@ -560,7 +409,7 @@ def _print_stats(
 
 
 def main(argv: list[str] | None = None) -> int:
-    try_utf8_stdout()
+    gl.try_utf8_stdout()
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--force",
@@ -595,7 +444,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    repo_root = _find_repo_root()
     # --status / --stats 是查詢，不消費 stdin payload（手動偵錯時 stdin
     # 可能是 terminal）；hook 正常路徑才讀 payload 取真實 session_id。
     payload_sid = None if (args.status or args.stats) else _payload_session_id()
@@ -627,14 +475,10 @@ def main(argv: list[str] | None = None) -> int:
 
     # argv string for log (filter out None, keep compact)
     logged_argv = list(argv) if argv is not None else list(sys.argv[1:])
-
-    if marker.exists() and not args.force:
-        return _do_noop(repo_root, marker, sid=sid, argv=logged_argv)  # O(1) no-op
-
-    event = EVENT_FORCE if args.force else EVENT_INIT
-    return _do_init(repo_root, marker, sid=sid, event=event, argv=logged_argv)
+    import _claude_code
+    outcome = handle(gl.Call(action="", session_id=sid), force=args.force, argv=logged_argv)
+    return _claude_code.emit(_claude_code.render(_claude_code.EVENT_PRE_TOOL_USE, [outcome]))
 
 
 if __name__ == "__main__":
-    import _lib_exitcodes
     _lib_exitcodes.run(main)

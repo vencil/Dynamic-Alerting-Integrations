@@ -774,10 +774,9 @@ class TestCheckInputs:
                       str(va.REPO_ROOT / "rule-packs"))]
         tool_map = [p.relative_to(va.REPO_ROOT).as_posix() for p in
                     (generate_tool_map.TOOL_MAP, generate_tool_map.TOOL_MAP_EN)]
-        # CLAUDE.md: the platform version both references print.
-        # CLAUDE.md and its reader: the platform version both references
-        # print (#4820 review).
-        version = ["CLAUDE.md", "scripts/tools/_lib_versions.py"]
+        # AGENTS.md (_lib_versions.PLATFORM_VERSION_DOC, #5022) and its
+        # reader: the platform version both references print (#4820 review).
+        version = ["AGENTS.md", "scripts/tools/_lib_versions.py"]
         assert self._unselected("alerts", alerts + version) == []
         assert self._unselected("tool_map", tool_map + version) == []
         # a tool's suffix compares case-insensitively (_lib_toolcount)
@@ -785,11 +784,11 @@ class TestCheckInputs:
 
     def test_links_runs_for_any_target_it_can_lose_and_for_its_exemptions(self):
         """#4820 review: a link's target is a file of any kind; deleting a
-        .py under docs/ breaks a link to it. .doclinkignore holds the
-        exemptions the check reads."""
+        .py under docs/ breaks a link to it. lint-exemptions.toml holds the
+        `doc-links` exemptions the check reads (#5021)."""
         assert self._unselected("links", [
             "docs/internal/audit-reports/x/counterfactual.py",
-            "docs/assets/image.png", ".doclinkignore"]) == []
+            "docs/assets/image.png", "lint-exemptions.toml"]) == []
 
     def test_an_unreadable_config_is_none(self, tmp_path, capsys):
         bad = tmp_path / ".pre-commit-config.yaml"
