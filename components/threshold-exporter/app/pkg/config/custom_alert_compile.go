@@ -543,13 +543,14 @@ type sideRecord struct {
 // contract's lookback floor, not its lookback: the set is the raw
 // user_threshold rows, scraped far more often than the base is recorded, and
 // reading them over a lookback of up to two days at every evaluation would
-// cost more than the predict_linear it guards. A gap longer than the floor
-// stops the base for the rest of the gap. Prometheus does not drop the
-// samples recorded before it: on return, those still inside the lookback
-// count toward the cold-start gate and predict_linear fits across the hole,
-// so the alert can resume at once on fewer points. Only a base with no
-// samples left in the lookback (a newly declared shape, or a gap longer than
-// the lookback) waits on the gate.
+// cost more than the predict_linear it guards. The base goes on being
+// recorded for up to the floor after the last row, then stops for the rest
+// of the gap. Prometheus does not drop the samples recorded before it: on
+// return, those still inside the lookback count toward the cold-start gate
+// and predict_linear fits across the hole, so the alert can resume at once
+// on fewer points. The gate holds it quiet only while the lookback holds no
+// more than forecastMinSamples of them: a newly declared shape, or a gap
+// that outlasted the floor and the lookback together.
 func declaredOnly(expr, id, metric, history string) string {
 	set := declaredRows(id, metric)
 	if history != "" {
