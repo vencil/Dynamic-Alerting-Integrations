@@ -2,7 +2,7 @@
 # building this repo's Go binaries restores (.github/actions/go-build-cache;
 # its header says why setup-go's own cache went stale and what the key hashes).
 #
-# On every push to main: restore the newest entry, build the four binaries the
+# On every push to main: restore the newest entry, build every binary the
 # CI jobs build (the Makefile's *-build targets, i.e. scripts/ops/go_build.sh
 # with the flags every builder uses), save under this tree's key, and delete
 # every older entry, so the repository holds one ~1.2 GB entry instead of one

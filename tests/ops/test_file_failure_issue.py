@@ -41,7 +41,7 @@ def test_opens_one_when_none_is_open():
                   runner=_runner([{"number": 1, "title": "Nightly X failed", "pull_request": {}}], calls))
     assert rc == 0
     (get, _), (post, body) = calls
-    assert get[get.index("-f") + 1:] == ["state=open", "-f", "labels=bug,ci,P2", "-f", "per_page=100"]
+    assert get[get.index("-f") + 1:] == ["state=open", "-f", "labels=bug,ci,P2", "-f", "per_page=100", "-f", "page=1"]
     assert post[:4] == ["api", "-X", "POST", "repos/o/r/issues"]
     assert body["title"].startswith("Nightly X failed (") and body["labels"] == ["bug", "ci", "P2"]
     assert "Run: https://github.com/o/r/actions/runs/42" in body["body"]
@@ -56,6 +56,24 @@ def test_comments_on_the_open_one():
     assert rc == 0 and len(calls) == 2
     assert calls[1][0][3] == "repos/o/r/issues/7/comments"
     assert calls[1][1]["body"].startswith("Still failing on ")
+
+
+def test_finds_the_open_one_past_the_first_page():
+    """A per-commit prefix behind 100 newer open issues is still found: no duplicate."""
+    mod, calls = _load(), []
+    pages = {"1": [{"number": n, "title": f"other {n}"} for n in range(100, 200)],
+             "2": [{"number": 7, "title": "Nightly X failed (2026-12-01)"}]}
+
+    def run(args, stdin):
+        calls.append((args, json.loads(stdin) if stdin else None))
+        if args[2] == "GET":
+            page = next(a for a in args if a.startswith("page=")).split("=", 1)[1]
+            return SimpleNamespace(returncode=0, stdout=json.dumps(pages[page]), stderr="")
+        return SimpleNamespace(returncode=0, stdout="{}", stderr="")
+
+    assert mod.main(["--title-prefix", "Nightly X failed"], env=ENV, stdin=io.StringIO("t\n"), runner=run) == 0
+    gets = [a for a, _ in calls if a[2] == "GET"]
+    assert len(gets) == 2 and calls[-1][0][3] == "repos/o/r/issues/7/comments"
 
 
 def test_missing_environment_or_body_is_exit_2():
