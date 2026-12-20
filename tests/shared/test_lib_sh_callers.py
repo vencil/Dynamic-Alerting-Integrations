@@ -12,7 +12,8 @@ stays. This turns that sentence into a check. A function is called when
 
 A file that does not source the library cannot run its functions, so the
 many unrelated `log` / `err` words elsewhere in the tree rescue nothing; a
-`#` comment rescues nothing either.
+`#` comment and quoted text (`printf "%s" "if planted fails"`) rescue nothing
+either, but a `$(…)` inside double quotes still runs (`"$(planted)"`).
 """
 from __future__ import annotations
 
@@ -25,7 +26,6 @@ LIB = REPO_ROOT / "scripts" / "_lib.sh"
 _DEFINITION = re.compile(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{?", re.M)
 # A line that sources the library; its path may hold `$(cd … && pwd)`.
 _SOURCES_LIB = re.compile(r"^[ \t]*(?:source|\.)[ \t]+[^\n#]*_lib\.sh\b", re.M)
-_COMMENT = re.compile(r"(?m)(?:^|(?<=\s))#.*$")
 _CALLER_SUFFIXES = (".sh", ".bash", ".yml", ".yaml", ".py")
 
 
@@ -39,26 +39,63 @@ def definitions(lib_text: str) -> dict[str, str]:
     return out
 
 
+def code_text(text: str) -> str:
+    """Shell text reduced to what runs: `#` comments dropped and quoted text
+    blanked, except a `$(…)` inside double quotes, which is code. PURE."""
+    out, quote, i = [], "", 0
+    while i < len(text):
+        ch = text[i]
+        if quote == "'":
+            quote = "" if ch == "'" else quote
+            out.append("\n" if ch == "\n" else " ")
+        elif quote == '"':
+            if ch == "\\":
+                out.append("  ")
+                i += 2
+                continue
+            if text.startswith("$(", i):
+                depth, j = 1, i + 2
+                while j < len(text) and depth:
+                    depth += {"(": 1, ")": -1}.get(text[j], 0)
+                    j += 1
+                out.append(text[i:j])
+                i = j
+                continue
+            quote = "" if ch == '"' else quote
+            out.append("\n" if ch == "\n" else " ")
+        elif ch in "'\"":
+            quote = ch
+            out.append(" ")
+        elif ch == "#" and (i == 0 or text[i - 1].isspace()):
+            while i < len(text) and text[i] != "\n":
+                i += 1
+            continue
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def calls(name: str, text: str) -> bool:
-    """True when `text` (comments already dropped) runs `name` as a command. PURE."""
+    """True when `text` (already through `code_text`) runs `name` as a command. PURE."""
     return re.search(
         rf"(?:^|[;&|({{!]|\$\(|\b(?:then|do|else|if|while|until)\b)[ \t]*{re.escape(name)}"
-        r"(?=[ \t;|&)}]|$)", text, re.M) is not None
+        r"(?=[ \t;|&)}<>]|$)", text, re.M) is not None
 
 
 def uncalled(lib_text: str, caller_texts: list[str]) -> list[str]:
     """Functions of the library no caller reaches, in definition order. PURE."""
-    defs = definitions(lib_text)
-    callers = [_COMMENT.sub("", t) for t in caller_texts if _SOURCES_LIB.search(t)]
-    live = {n for n in defs if any(calls(n, t) for t in callers)}
+    bodies = {name: code_text(body) for name, body in definitions(lib_text).items()}
+    callers = [code_text(t) for t in caller_texts if _SOURCES_LIB.search(t)]
+    live = {n for n in bodies if any(calls(n, t) for t in callers)}
     grew = True
     while grew:  # a function a live function runs is live too
         grew = False
-        for name, body in defs.items():
-            if name not in live and any(calls(name, _COMMENT.sub("", defs[f])) for f in live):
+        for name in bodies:
+            if name not in live and any(calls(name, bodies[f]) for f in live):
                 live.add(name)
                 grew = True
-    return [n for n in defs if n not in live]
+    return [n for n in bodies if n not in live]
 
 
 def _caller_texts() -> list[str]:
@@ -103,5 +140,14 @@ def test_comments_and_lookalikes_rescue_nothing() -> None:
 
 def test_command_positions() -> None:
     for text in ("planted", "a && planted", "a || planted x", "x=$(planted)",
-                 "{ planted; }", "while planted; do :; done", "! planted"):
-        assert calls("planted", text), text
+                 "{ planted; }", "while planted; do :; done", "! planted",
+                 "planted>/dev/null", "planted</dev/null", 'x="$(planted)"'):
+        assert calls("planted", code_text(text)), text
+
+
+def test_quoted_text_rescues_nothing() -> None:
+    for text in ('printf "%s\\n" "if planted fails"', "echo 'then planted'",
+                 'echo "a; planted"'):
+        assert not calls("planted", code_text(text)), text
+    caller = 'source scripts/_lib.sh\nhelper\nprintf "%s\\n" "if planted fails"\n'
+    assert uncalled(_LIB, [caller]) == ["planted"]

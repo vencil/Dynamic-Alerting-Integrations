@@ -176,6 +176,15 @@ class TestCheckLintHooksRunLints:
         _write_config(tmp_path, f"      - id: a\n        entry: {entry}\n")
         assert cs.check_lint_hooks_run_lints(tmp_path, []) == []
 
+    @pytest.mark.parametrize("entry", [
+        """'python3 -W "ignore: # note" scripts/ops/check_x.py'""",
+        '"bash -c \'echo # x\' && bash scripts/ops/check_x.sh"',
+        """'it''s # still quoted scripts/ops/check_x.py'""",
+    ])
+    def test_hash_inside_quotes_does_not_start_a_comment(self, tmp_path, entry):
+        _write_config(tmp_path, f"      - id: x\n        entry: {entry}\n")
+        assert len(cs.check_lint_hooks_run_lints(tmp_path, [])) == 1
+
     def test_hash_inside_a_word_does_not_start_a_comment(self, tmp_path):
         _write_config(tmp_path, "      - id: x\n        entry: bash x#y scripts/ops/check_x.sh\n")
         assert len(cs.check_lint_hooks_run_lints(tmp_path, [])) == 1

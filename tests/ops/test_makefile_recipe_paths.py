@@ -16,14 +16,16 @@ would leave the wrapped one unchecked. Concretely, per simple command:
 
 - the command word itself when it is a path (`./scripts/run_load.sh`);
 - for an interpreter (python / python3, bash, sh, node, `go run`, `source` /
-  `.`) its first operand, after its flags;
+  `.`) its first operand, after its flags, with or without a `/`
+  (`cd tests/e2e-bench && python3 aggregate.py`);
 - and anywhere on the line, every path whose name says it is a program
   (`.py`, `.sh`, `.bash`, `.mjs`, `.js`, `.go`, `.bat`, `.ps1`) — the
   wrapped program, a script handed as an argument.
 
-Shell command substitution (`$$(sh scripts/ops/x.sh)`, quoted or not), the
-string of a `bash -c` / `sh -c`, and the command a wrapper script is handed
-are read as commands too. Skipped: the arguments of
+Shell command substitution (`$$(sh scripts/ops/x.sh)`, bare or in double
+quotes, resolved against the directory of any `cd` before it), the string of
+a `bash -c` / `sh -c`, and the command a wrapper script is handed are read
+as commands too; inside single quotes `$$(` is text. Skipped: the arguments of
 `echo` / `printf` (a usage example, not a run), the word after a `>` / `>>`
 redirect (an output), and any word holding make or shell expansion (`$`), a
 glob or a pattern (`*`, `%`) — an assembled name cannot be checked without
@@ -87,19 +89,28 @@ def _logical(lines: list[str]) -> list[str]:
     return out
 
 
+_SUB_MARK = re.compile(r"__SUB(\d+)__")
+
+
 def _split_substitutions(line: str) -> tuple[str, list[str]]:
     """Pull each `$$(cmd …)` — shell command substitution as make writes it,
-    quoted or not — out of the line: the line keeps a `$_` in its place, and
-    the bodies come back to be read as command lines of their own."""
+    bare or in double quotes — out of the line: the line keeps a
+    `$__SUB<n>__` mark in its place, and the bodies come back to be read as
+    command lines of their own where the mark sits (after any earlier `cd`).
+    Inside single quotes `$$(` is text, not a substitution."""
     bodies, out, i = [], [], 0
+    quote = ""
     while i < len(line):
-        if line.startswith("$$(", i):
+        ch = line[i]
+        if ch in "'\"" and (not quote or quote == ch):
+            quote = "" if quote else ch
+        if quote != "'" and line.startswith("$$(", i):
             depth, j = 1, i + 3
             while j < len(line) and depth:
                 depth += {"(": 1, ")": -1}.get(line[j], 0)
                 j += 1
+            out.append(f"$__SUB{len(bodies)}__")
             bodies.append(line[i + 3:j - 1])
-            out.append("$_")
             i = j
             continue
         out.append(line[i])
@@ -151,8 +162,12 @@ def _commands(line: str) -> list[list[str]]:
     return [c for c in out if c]
 
 
+def _is_literal_word(word: str) -> bool:
+    return bool(word) and not any(c in word for c in "$*%?[{,") and not word.startswith("-")
+
+
 def _is_literal_path(word: str) -> bool:
-    return "/" in word and not any(c in word for c in "$*%?[{,") and not word.startswith("-")
+    return "/" in word and _is_literal_word(word)
 
 
 def _starts_command(word: str) -> bool:
@@ -177,7 +192,9 @@ def _paths_of(words: list[str], cwd: str) -> list[str]:
                 operands = []
             elif flag in _FLAG_WITH_VALUE and operands:
                 operands.pop(0)
-        if operands and _is_literal_path(operands[0]):
+        # An interpreter's file operand is a path even without a `/`
+        # (`cd tests/e2e-bench && python3 aggregate.py`).
+        if operands and _is_literal_word(operands[0]):
             out.append(cwd + operands[0])
             # A wrapper runs the command that follows it
             # (`bash scripts/ops/dx-run.sh bash -c '…'`).
@@ -211,10 +228,11 @@ def invoked_paths(recipe: list[str], cwd: str = "") -> list[str]:
         if line.startswith("#"):
             continue
         line, bodies = _split_substitutions(line)
-        for body in bodies:
-            out += [p for p in invoked_paths([body], cwd) if p not in out]
         here = cwd
         for words in _commands(_mask_make_expansions(line)):
+            for n in (int(m) for w in words for m in _SUB_MARK.findall(w)):
+                if n < len(bodies):  # a `bash -c` string re-read: marks are the caller's
+                    out += [p for p in invoked_paths([bodies[n]], here) if p not in out]
             while words and (_ASSIGNMENT.match(words[0]) or _ENV_PREFIX.match(words[0])
                              or words[0] in _KEYWORDS):
                 words = words[1:]
@@ -281,6 +299,15 @@ def test_every_path_a_recipe_runs_exists() -> None:
     ('@bins="$$(sh scripts/ops/g.sh)" && for b in $$bins; do touch "x/$$b"; done',
      ["scripts/ops/g.sh"]),
     ("python3 scripts/a.py --hook scripts/b.sh > out/c.py", ["scripts/a.py", "scripts/b.sh"]),
+    # quoting: single quotes make `$$(` text; double quotes keep it a substitution
+    ("@echo '$$(python3 scripts/never.py)'", []),
+    ('x="$$(python3 scripts/q.py)"', ["scripts/q.py"]),
+    ('bash -c "y=$$(sh scripts/r.sh)"', ["scripts/r.sh"]),
+    # an interpreter's operand is a file even without a slash
+    ("cd tests/e2e-bench && python3 aggregate.py", ["tests/e2e-bench/aggregate.py"]),
+    ("bash run.sh --fast", ["run.sh"]),
+    # a substitution runs where it sits: after the `cd`
+    ("cd tools && bins=$$(sh scripts/list.sh)", ["tools/scripts/list.sh"]),
     ("kubectl exec -n $(TENANT) deploy/db -- sh", []),
     ("pytest $(if $(findstring x,$(A)),--cov-report=html:.build/h) -q", []),
     ("node -p \"require('./x/y.json')\"", []),
