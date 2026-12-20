@@ -226,7 +226,7 @@ Cross-tenant isolation is already handled by the existing architecture: the `ten
 
 ### 4. Vectorized compilation: rule count grows with the shape count, three guardrails
 
-The compiler generates one vectorized rule set per shape: a single "metric `> on(tenant, version) group_left(name, mode)` the shape's threshold" covers every tenant declaring that shape, so the rule count equals the shape count, not the tenant count.
+The compiler generates one vectorized rule set per shape: a single "metric `> on(tenant) group_left(name, mode)` the shape's threshold" covers every tenant declaring that shape, so the rule count equals the shape count, not the tenant count.
 
 That holds only for a shared metric. Tenant A's `order_created_total` and tenant B's `payment_failed_total` are necessarily two rules, so the custom-alert rule count grows linearly with the total number of custom alerts and does not enjoy the "rule count independent of tenant count" property [benchmarks.md](../benchmarks.en.md) measures for rule packs. Guardrails:
 

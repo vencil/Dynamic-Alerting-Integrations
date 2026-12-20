@@ -58,7 +58,7 @@ tenants:
 - **只帶 `namespace` 的指標**：cAdvisor（`container_*`）、kubelet（`kubelet_*`）、kube-state-metrics（`kube_*`）的序列抓取時不寫 `tenant`，只以 `namespace` 標出租戶。編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上（一個 namespace 對一個租戶）；哪些前綴屬於這類由 `rule-packs/threshold-registry.yaml` 生成。見 [ADR-006「基礎設施指標的租戶歸屬」](../../docs/adr/006-tenant-mapping-topologies.md)（[#4178](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4178)）。
 - **逐叢集判定**：租戶跨多個叢集時（序列帶叢集身分 `da_cluster`），每個 recipe 以（租戶、叢集）為單位聚合與比對，告警帶 `da_cluster`；加總（`rate`）與比值（`ratio`、`forecast` 比值模式、`slo_burn_rate`）只用該叢集自己的序列，SLO 的多窗條件要在同一個叢集成立。`absence` 例外：任一個叢集有該指標就算存在，編譯出的規則上方有 `# da_cluster: tenant-wide …` 註記。閾值與維護狀態是租戶一份。見 [ADR-006「多叢集同租戶」](../../docs/adr/006-tenant-mapping-topologies.md)。
 - **`ratio` 的分母為 0 時不產生值**：分母那一側帶 `> 0`，沒有流量的窗不會算出 `+Inf`，也就不會觸發——包括 `op: "<"`，「比值掉到門檻以下」在分母為 0 時不成立，無流量本身要另用 `absence` 告警。
-- **每個租戶、每個形狀、每個 severity 只能一條**：規則以 `on(tenant, version)` join 租戶的門檻列，同一租戶兩條同形狀、同 severity 的 recipe（名稱或 mode 不同也一樣）會讓這條共用規則對所有租戶評估失敗。exporter 只送清單中的第一條、丟棄其餘並計入 `da_custom_alert_parse_errors`，da-guard 以 `custom_alert_duplicate_series` 報出（[#3112](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3112)）。
+- **每個租戶、每個形狀、每個 severity 只能一條**：規則以 `on(tenant)` join 租戶的門檻列，同一租戶兩條同形狀、同 severity 的 recipe（名稱或 mode 不同也一樣）會讓這條共用規則對所有租戶評估失敗。exporter 只送清單中的第一條、丟棄其餘並計入 `da_custom_alert_parse_errors`，da-guard 以 `custom_alert_duplicate_series` 報出（[#3112](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3112)）。
 - **shape slug = `recipe_id`**：去重鍵 + recording-rule 名 + alertname + `user_threshold` 上的選擇 label。exporter 送出的序列與編譯出的規則取自同一個 Go 函式，由 [`tests/dx/fixtures/recipe_id_vectors.json`](../../tests/dx/fixtures/recipe_id_vectors.json) 釘住：改 slug 會改名所有已部署的規則與序列。
 
 ## slo_burn_rate 補充

@@ -232,7 +232,7 @@ cAdvisor 的 CPU 指標本身不帶版本。kubernetes rule pack 在 recording r
 
 ### 4. 向量化編譯：規則數隨 shape 數成長，三道護欄
 
-編譯器為每個 shape 產生一組向量化規則：一條「指標 `> on(tenant, version) group_left(name, mode)` 該 shape 的閾值」涵蓋所有宣告這個 shape 的租戶，所以規則數等於 shape 數，不是租戶數。
+編譯器為每個 shape 產生一組向量化規則：一條「指標 `> on(tenant) group_left(name, mode)` 該 shape 的閾值」涵蓋所有宣告這個 shape 的租戶，所以規則數等於 shape 數，不是租戶數。
 
 但這只對「共用同一個指標」成立。租戶 A 的 `order_created_total` 與租戶 B 的 `payment_failed_total` 一定是兩條規則，所以自訂告警的規則數隨自訂告警總數線性成長，不享有 rule pack 在 [benchmarks.md](../benchmarks.md) 量到的規則數不隨租戶數成長的特性。護欄：
 
