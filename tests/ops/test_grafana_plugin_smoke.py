@@ -515,6 +515,32 @@ def test_a_pin_bump_goes_on_to_grafana(monkeypatch) -> None:
     assert called == [t]
 
 
+def test_the_pre_check_is_a_superset_of_relevant() -> None:
+    """maybe_relevant() must never drop a file relevant() keeps: if it did, the
+    workflow would skip a smoke `--changed-since` would have run (#5052)."""
+    found = smoke.targets()
+    files = {t["file"] for t in found}
+    assert files, "vacuous: no target in the repo"
+    changed = files | set(smoke.SELF_FILES) | {"README.md", "k8s/README.md",
+                                                "docs/k8s/x.yaml", "k8s"}
+    assert set(smoke.relevant(found, changed)) <= set(smoke.maybe_relevant(changed))
+    # The counterpart: nothing outside TARGET_DIR/**/TARGET_GLOB ∪ SELF_FILES.
+    assert smoke.maybe_relevant({"README.md", "k8s/README.md", "docs/k8s/x.yaml", "k8s"}) == []
+
+
+def test_the_pre_check_needs_no_manifest_reader(monkeypatch, capsys) -> None:
+    def boom(*a, **k):
+        raise AssertionError("the pre-check read a manifest")
+
+    monkeypatch.setattr(smoke, "targets", boom)
+    monkeypatch.setattr(smoke, "changed_files", lambda since: {"README.md"})
+    assert smoke.main(["--may-need-run-since", "HEAD^1"]) == 0
+    assert capsys.readouterr().out == "run=false\n"
+    monkeypatch.setattr(smoke, "changed_files", lambda since: {"k8s/a/b.yml"})
+    assert smoke.main(["--may-need-run-since", "HEAD^1"]) == 0
+    assert capsys.readouterr().out == "run=true\n"
+
+
 # ── the workflow ─────────────────────────────────────────────────────
 
 
@@ -538,3 +564,15 @@ def test_the_workflow_runs_the_script_against_the_base_tip() -> None:
     assert checkout and checkout[0]["with"]["fetch-depth"] == 2, checkout
     runs = "\n".join(s.get("run", "") for s in job["steps"])
     assert f"{SCRIPT} --changed-since HEAD^1" in runs, runs
+    assert f"{SCRIPT} --may-need-run-since HEAD^1" in runs, runs
+
+
+def test_the_go_setup_is_skipped_only_by_the_pre_check() -> None:
+    """Go and the smoke run on every dispatch, and on a PR exactly when the
+    pre-check said run=true (#5052)."""
+    [job] = _workflow()["jobs"].values()
+    cond = "github.event_name != 'pull_request' || steps.pre.outputs.run == 'true'"
+    go = [s for s in job["steps"] if s.get("uses") == "./.github/actions/go-build-cache"]
+    smoke_step = [s for s in job["steps"] if "--changed-since" in s.get("run", "")]
+    assert go and smoke_step
+    assert go[0].get("if") == cond and smoke_step[0].get("if") == cond

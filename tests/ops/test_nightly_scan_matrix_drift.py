@@ -1650,8 +1650,13 @@ def _platform_scan_step(bucket: str) -> dict:
     return {
         "name": "Trivy scan (every platform we ship)",
         "env": {"REF": "${{ matrix.ref }}", "NAME": "${{ matrix.name }}",
-                "DOCKERHUB_USERNAME": "${{ secrets.DOCKERHUB_USERNAME }}",
-                "DOCKERHUB_TOKEN": "${{ secrets.DOCKERHUB_TOKEN }}"},
+                # Only after a successful login: the login may fail
+                # (continue-on-error, #5052 B5), and a refused credential
+                # would turn the anonymous fallback into a scan failure.
+                "DOCKERHUB_USERNAME": ("${{ steps.dockerhub-login.outcome == 'success' "
+                                       "&& secrets.DOCKERHUB_USERNAME || '' }}"),
+                "DOCKERHUB_TOKEN": ("${{ steps.dockerhub-login.outcome == 'success' "
+                                    "&& secrets.DOCKERHUB_TOKEN || '' }}")},
         "run": (f'python3 -X utf8 {_PLATFORM_SCAN_TOOL} --ref "$REF" --name "$NAME" '
                 f'--bucket {bucket} --out "trivy-$NAME"'),
     }
@@ -1679,6 +1684,10 @@ def test_the_registry_buckets_scan_every_platform_of_their_own_matrix_ref() -> N
             f"{_platform_scan_step(bucket)!r}. Any other key (`if:`, "
             "`continue-on-error:`, more env) or argument changes what is scanned "
             "or whether a failure shows; argue it here first.")
+        logins = [s for s in steps if s.get("id") == "dockerhub-login"]
+        assert len(logins) == 1 and "docker/login-action" in str(logins[0].get("uses", "")), (
+            f"{job_name}: the scan reads steps.dockerhub-login.outcome; without that "
+            "login step the outcome is empty and the account's credentials are never used")
         names = [s.get("name") for s in steps]
         installs = [s for s in steps if s.get("run") == "bash .devcontainer/install-trivy.sh"]
         assert len(installs) == 1 and names.index(installs[0]["name"]) < names.index(scans[0]["name"]), (
@@ -2751,12 +2760,17 @@ _TRIVY_EXTRA_ALLOWED: dict[str, frozenset[str]] = {
 }
 
 
-# Steps whose failure is allowed to be discarded, as {job: {step name}}. Empty
-# on purpose: the nightly workflow currently has ZERO of them, and its whole
+# Steps whose failure is allowed to be discarded, as {job: {step name}}. The
 # design is fail-loud (summarize_trivy_cve.sh runs under `set -e` so an
-# unpullable image aborts instead of degrading to COUNT=0). An entry here is a
+# unpullable image aborts instead of degrading to COUNT=0); an entry here is a
 # decision that has to be argued, not config.
-_NIGHTLY_DISARM_ALLOWED: dict[str, frozenset[str]] = {}
+#   * Docker Hub login — optional headroom: without it the pulls go anonymous
+#     and a pull that then fails still fails its scan step (#5052 B5).
+_DOCKERHUB_LOGIN = "Docker Hub login (no-op without creds)"
+_NIGHTLY_DISARM_ALLOWED: dict[str, frozenset[str]] = {
+    job: frozenset({_DOCKERHUB_LOGIN})
+    for job in ("scan", "scan-thirdparty", "scan-delivered")
+}
 
 # Steps allowed to carry a NARROWING `if:` (one `_if_narrows` cannot read as
 # strictly-wider), as {job: {step name}}, each with its reason. Everything else

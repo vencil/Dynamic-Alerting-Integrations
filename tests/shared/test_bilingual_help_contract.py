@@ -145,7 +145,6 @@ ENGLISH_ONLY: dict[str, str] = {
     "agent_output_metrics.py": _R_DX,
     "analyze_bench_history.py": _R_DX,
     "bench_verdict.py": _R_DX,
-    "analyze_probe.py": _R_DX,
     "axe_lite_static.py": _R_DX,
     "bump_playbook_versions.py": _R_DX,
     "check_aria_references.py": _R_LINT,
@@ -590,8 +589,10 @@ def test_allowlists_shrink_only_count_pin():
     # Same class as gen_adr_checks.py: dx regen CLIs run by `make adr-index`
     # / `make planning-index` and their pre-commit drift hooks, never by a
     # customer; their output is the drift diff or the paths they rewrote.
-    assert len(ENGLISH_ONLY) <= 156, (
-        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=156). Adding an "
+    # pin 155: lowered from 156 when analyze_probe.py was deleted together
+    # with bench-probe-write-latency.yaml, its only caller (#5052).
+    assert len(ENGLISH_ONLY) <= 155, (
+        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=155). Adding an "
         "English-only tool is allowed but must be an explicit, reviewed "
         "decision — bump this pin in the same commit and justify it."
     )

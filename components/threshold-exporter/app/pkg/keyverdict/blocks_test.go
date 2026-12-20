@@ -2,7 +2,7 @@ package keyverdict
 
 // The gates' rules (blocks.go): which severities block, what a whole-tree
 // gate refuses, and what a write adds. Tenant ids are fixture names
-// (AGENTS.md NN-tenant-agnostic).
+// (docs/internal/dev-rules.md §2).
 
 import (
 	"reflect"

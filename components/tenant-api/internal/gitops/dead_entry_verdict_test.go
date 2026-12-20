@@ -4,7 +4,7 @@ package gitops
 // with its ratchet (an entry already on disk that the write leaves as it is
 // written is a notice): the verdict's copy neither refuses the write nor is
 // repeated as the tenant's advice. About another tenant of the file it is
-// shown as any finding. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// shown as any finding. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"context"

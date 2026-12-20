@@ -17,9 +17,9 @@ name: Landed commit message
 # (scripts/tools/dx/squash_merge.py). A red run here means a merge went
 # around it; the fix is a follow-up commit, not a rewrite of main.
 #
-# .github/workflows/main-red-detector.yml watches this workflow and opens the
-# tracking issue when it fails (the reason it may, without reporting a
-# required check, is in tests/ops/test_main_red_report.py).
+# A failure opens its own issue, one per landed commit, that stays open until
+# a person closes it: the commit stays on main, so the next green push must not
+# clear it (main-red-detector judges by the newest run and would).
 
 on:
   push:
@@ -37,6 +37,11 @@ jobs:
     # p95 0.3 min, n=30 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+      # the per-commit failure issue (last step)
+      issues: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -92,3 +97,25 @@ jobs:
             --jq "[.[] | select(.merge_commit_sha == \"${SHA}\")][0].head.ref // \"\"")
           python3 -X utf8 scripts/tools/dx/pr_preflight.py \
             --check-pass2-trailer-strict --base-ref "$BEFORE" --head-ref "$head_ref"
+
+      # A checkout that failed left no helper to run: fetch that one file.
+      - name: Fetch the issue helper (checkout failed)
+        if: failure() && hashFiles('scripts/ops/file_failure_issue.py') == ''
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: scripts/ops/file_failure_issue.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Open issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' \
+            "The landed-message check failed on commit \`${GITHUB_SHA}\`. Read the run log first: a failed rules step means the message breaks the rules the PR's \`commitlint\` check applies; a failure in any other step (fetch, setup, a \`gh api\` call) is infrastructure — re-run the job, and close this issue once it is green." \
+            "" \
+            "For a rules failure main is not rewritten: land a follow-up commit that carries what was missing, then close this issue. Merge through \`make squash-merge PR=<n>\`, which checks the message before merging." \
+            | python3 scripts/ops/file_failure_issue.py \
+                --title-prefix "[ci] Landed commit message fails the rules: ${GITHUB_SHA:0:12}"

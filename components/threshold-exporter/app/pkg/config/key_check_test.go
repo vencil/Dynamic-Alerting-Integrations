@@ -5,7 +5,7 @@ package config
 // exporter's log and tenant-api read it); Reason is what da-guard hands the
 // route generator and must carry nothing the author wrote. The fixtures put
 // a canary in the metric name (an unregistered one, where the kind allows),
-// a label name and a label value. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+// a label name and a label value. Tenant ids are fixture names (docs/internal/dev-rules.md §2).
 
 import (
 	"strings"

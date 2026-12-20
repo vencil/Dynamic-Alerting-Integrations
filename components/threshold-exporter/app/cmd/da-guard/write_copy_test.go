@@ -3,7 +3,7 @@ package main
 // `da-guard write`'s copy entry (assemble_config_dir): another
 // tree's file, byte for byte, at a path of this one — judged and put in place
 // as a create (or, with replace, a replace). Tenant ids are fixture names
-// (AGENTS.md NN-tenant-agnostic).
+// (docs/internal/dev-rules.md §2).
 
 import (
 	"encoding/json"

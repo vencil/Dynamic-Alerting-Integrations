@@ -535,7 +535,7 @@ def generate_markdown(report: ForecastReport) -> str:
 def duration_arg(value: str) -> str:
     """argparse ``type`` for ``--lookback``: validate, return the ORIGINAL string.
 
-    ⛔ #1625 class (agent-rulebook D-06): ``main()`` used to do
+    ⛔ #1625 class: ``main()`` used to do
     ``parse_duration_seconds(args.lookback) or 30 * SECONDS_PER_DAY``, so a
     supplied-but-unusable ``--lookback`` (``banana``, ``''``, ``0s``) was
     silently replaced by the default and the run exited 0. A value that is

@@ -114,6 +114,7 @@ jobs:
         id: setup-go
         with:
           go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
       # golangci-lint, version pinned in the job's env GOLANGCI_VERSION (kept equal to
       # the dev container's by tests/ops/test_go_lint_module_coverage.py).
       # Download the pinned install script and verify its SHA-256 BEFORE

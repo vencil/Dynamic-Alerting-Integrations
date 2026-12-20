@@ -1,78 +1,85 @@
-name: Bench On-Demand (/bench)
+name: Bench On-Demand
 
-# `/bench` PR-comment trigger — the post-soak home of PR-time benching in the
-# two-stage C→B rework (2026-07). FULLY FUNCTIONAL now (not a stub): once
-# bench-attrib-main.yaml has soaked 2-4 weeks, the owner flips PR benching
-# from automatic to on-demand by deleting bench-gate-pr.yaml's `pull_request`
-# trigger block — zero changes needed here. Until then this coexists with the
-# auto-run gate (an extra manual knob, e.g. to re-measure after a re-run
-# request or on a PR whose paths didn't trigger the gate).
+# Manual PR bench: `workflow_dispatch` with the PR number (#5052 replaced the
+# `/bench` PR-comment trigger: it started a run on EVERY issue/PR comment, all
+# but a handful ending `skipped`, and any later comment on the same PR
+# cancelled an in-flight bench through the shared concurrency group).
+#   gh workflow run bench-on-demand.yaml -f pr_number=<N>
+# Authorization = permission to dispatch a workflow (write access to the repo),
+# so the comment author_association check is gone with the comment.
+#
+# Coexists with the auto-run gate (bench-gate-pr.yaml): an extra manual knob,
+# e.g. to re-measure after a noisy result, on a draft PR (the auto gate skips
+# drafts), or on a PR whose paths didn't trigger the gate. If the owner ever
+# flips PR benching to on-demand only (bench-gate-pr.yaml header, FLIP), this
+# workflow needs no change.
 #
 # Verdict semantics + PR reporting are IDENTICAL to bench-gate-pr.yaml — same
 # shared core (scripts/tools/ops/bench_gate_compare.sh) and same reporter
 # (bench_report_pr.sh: informational comment + `perf-regression` label,
 # never blocks).
 #
-# SECURITY MODEL — three-job PRIVILEGE SEPARATION (the GitHub-documented
-# pattern for issue_comment workflows that must execute untrusted PR code;
-# adopted after CodeQL `actions/untrusted-checkout-toctou` correctly flagged
-# the previous single-job layout — per-step GH_TOKEN + persist-credentials:
-# false is NOT sufficient isolation when privileged steps share one runner's
-# process space with steps that execute PR test binaries):
+# CACHE: the bench job runs with `cache-mode: read` (restore only, enforced
+# on the cache token) — a dispatch run shares the default branch's cache scope.
+#
+# SECURITY MODEL — three-job PRIVILEGE SEPARATION (the bench job executes
+# untrusted PR code; adopted after CodeQL `actions/untrusted-checkout-toctou`
+# flagged an earlier single-job layout — per-step GH_TOKEN +
+# persist-credentials: false is NOT sufficient isolation when privileged steps
+# share one runner's process space with steps that execute PR test binaries):
 #
 #   1. `gate` (privileged; ZERO PR code, zero PR git objects — pure gh api):
-#      author_association check (job `if`), resolves head/base SHAs ONCE,
-#      posts the fail-loud auditable ack comment echoing the exact benched
-#      SHA. This is the ONLY place the PR head is resolved.
+#      resolves head/base SHAs ONCE, posts the fail-loud auditable ack comment
+#      echoing the exact benched SHA. This is the ONLY place the PR head is
+#      resolved.
 #   2. `bench` (UNPRIVILEGED; the only job that touches PR code):
 #      contents: read, NO GH_TOKEN anywhere in the job, default-branch
 #      checkout with persist-credentials: false. Fetches the PINNED SHA from
-#      gate's outputs — it never re-resolves the PR head, which roots out the
-#      TOCTOU: the SHA in the ack comment IS the SHA benched. Even a fully
-#      compromised runner here holds no credentials to exfiltrate.
+#      gate's outputs — it never re-resolves the PR head: the SHA in the ack
+#      comment IS the SHA benched. No GITHUB_TOKEN reaches this job's steps,
+#      but the runner still holds the Actions runtime token (cache and
+#      artifact service), which PR code on the runner can read — so the job
+#      carries `cache-mode: read`: that token cannot save (a dispatch run is
+#      in the default branch's cache scope; a poisoned save would be restored
+#      by main's own jobs).
 #   3. `report` (privileged; ZERO PR code): consumes bench's verdict via job
 #      outputs and posts the comment/label. If bench died before a verdict it
 #      says so on the PR (fail-visible, never a silent red).
 #
-#   - The chain only starts for comment author_association ∈ {OWNER, MEMBER}:
-#     a maintainer explicitly requests a bench run (the standard /ok-to-test
-#     pattern). Drive-by fork comments cannot trigger it.
 #   - TOCTOU residual: the head is resolved AT GATE TIME, which can differ
-#     from what the maintainer saw if the author force-pushes between the
-#     comment and the run. Mitigations: the ack comment echoes the exact
-#     benched SHA (authoritative audit trail), and a commit-date-vs-comment-
-#     date probe warns when the head looks newer than the /bench comment
-#     (best-effort — committer dates are author-controlled). If a force-push
-#     discards the audited SHA before bench fetches it, the run FAILS rather
-#     than silently benching something else.
+#     from what the dispatcher reviewed if the author pushes in between. The
+#     ack comment echoes the exact benched SHA (authoritative audit trail). If
+#     a force-push discards the audited SHA before bench fetches it, the run
+#     FAILS rather than silently benching something else.
+#   - The harness (workflow-adjacent scripts, canary) is checked out from the
+#     DEFAULT branch explicitly: a dispatch can name any ref, and the harness
+#     must not come from the PR being measured.
 #   - Verdict transfer: only the compact fields (regression flag + flagged
 #     rows + inconclusive fields) cross the job boundary — far under the 1MB
 #     job-outputs cap. The full benchstat text never leaves the bench job;
 #     it is rendered into that job's step summary.
 
 on:
-  issue_comment:
-    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to bench (PR head vs its merge-base)"
+        required: true
+        type: string
 
 # Default for every job; the privileged jobs elevate explicitly below.
 permissions:
   contents: read
 
 concurrency:
-  # Rapid repeat /bench on the same PR: only the latest matters.
-  group: bench-on-demand-${{ github.event.issue.number }}
+  # Repeat dispatches for the same PR: only the latest matters.
+  group: bench-on-demand-${{ inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
   # ── Job 1: privileged gate — resolve refs + auditable ack. No PR code. ─────
   gate:
     name: Gate + resolve refs (privileged, no PR code)
-    # Only PR comments (issue_comment also fires on plain issues), `/bench`
-    # command only, OWNER/MEMBER authors only (see SECURITY MODEL).
-    if: >-
-      github.event.issue.pull_request
-      && startsWith(github.event.comment.body, '/bench')
-      && contains(fromJSON('["OWNER", "MEMBER"]'), github.event.comment.author_association)
     runs-on: ubuntu-24.04
     # No successful run in the window (2026-12-19): the formula's suggestion for
     # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
@@ -97,10 +104,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           # Bound via env, not raw ${{ }} in run: (#1021 class house rule).
-          PR_NUMBER: ${{ github.event.issue.number }}
-          COMMENT_CREATED_AT: ${{ github.event.comment.created_at }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
+          # A free-text input: digits only before it reaches gh / an API path.
+          case "$PR_NUMBER" in
+            ''|*[!0-9]*) echo "::error::pr_number must be a PR number (got '$PR_NUMBER')"; exit 2 ;;
+          esac
           head_sha=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid --jq .headRefOid)
           base_ref=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json baseRefName --jq .baseRefName)
           if [ -z "$head_sha" ] || [ -z "$base_ref" ]; then
@@ -113,45 +123,33 @@ jobs:
             echo "::error::Could not compute merge-base between $head_sha and $base_ref"
             exit 2
           fi
-          # TOCTOU probe (best-effort): the head we resolved is "now", not
-          # "what the maintainer saw when they commented". If the head
-          # commit's committer date postdates the /bench comment, someone
-          # pushed in between — warn loudly so the approver re-checks.
-          # Committer dates are author-controlled (backdatable), so this only
-          # catches the lazy case; the authoritative audit trail is the
-          # SHA-echo ack comment below.
-          commit_date=$(gh api "repos/$REPO/commits/$head_sha" --jq .commit.committer.date)
-          commit_epoch=$(date -d "$commit_date" +%s)
-          comment_epoch=$(date -d "$COMMENT_CREATED_AT" +%s)
-          if [ "$commit_epoch" -gt "$comment_epoch" ]; then
-            echo "::warning::PR head $head_sha is NEWER than the /bench comment (commit $commit_date > comment $COMMENT_CREATED_AT) — the branch moved after approval; verify the benched SHA in the ack comment is what you meant to bench."
-          fi
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
           echo "Resolved: head=$head_sha merge-base=$base_sha (base ref: $base_ref)"
 
       # Auditable ack (TOCTOU mitigation): echo the EXACT SHA being benched
-      # back onto the PR before the bench starts, so the approving maintainer
-      # can compare it against the head they reviewed. Fail-loud on purpose —
+      # back onto the PR before the bench starts, so the dispatcher can
+      # compare it against the head they reviewed. Fail-loud on purpose —
       # without this trail an on-demand run of attacker-swappable code is not
       # auditable, so no comment ⇒ no bench (the bench job `needs` this one).
       - name: Post auditable ack (exact benched SHA)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ inputs.pr_number }}
           HEAD_SHA: ${{ steps.refs.outputs.head_sha }}
           BASE_SHA: ${{ steps.refs.outputs.base_sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           gh pr comment "$PR_NUMBER" --repo "$REPO" --body \
-            "🏁 \`/bench\` started — benching PR head \`$HEAD_SHA\` vs merge-base \`$BASE_SHA\`. If the branch moved since you commented, this SHA is what actually gets measured. Run: $RUN_URL"
+            "🏁 on-demand bench started — benching PR head \`$HEAD_SHA\` vs merge-base \`$BASE_SHA\`. If the branch moved since you dispatched, this SHA is what actually gets measured. Run: $RUN_URL"
 
   # ── Job 2: UNPRIVILEGED bench — the only job that touches PR code. ─────────
   # contents: read only; NO GH_TOKEN in any step env; persist-credentials:
-  # false on checkout. A malicious TestMain in the PR's test binaries finds
-  # no credentials to steal anywhere in this job.
+  # false on checkout. A malicious TestMain in the PR's test binaries finds no
+  # repository token; what it can still reach is the runner's Actions runtime
+  # token, which is why this job runs with `cache-mode: read`.
   bench:
     name: Interleaved bench vs merge-base (unprivileged, runs PR code)
     needs: gate
@@ -161,6 +159,14 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: read
+    # ⛔ The fix for CodeQL actions/cache-poisoning: the runner's cache token
+    # itself can only restore. workflow_dispatch is a TRUSTED trigger (its
+    # default cache access in the default branch's scope is write; the old
+    # issue_comment trigger was low-trust, read-only by default — why CodeQL
+    # never flagged it). Restore-only steps alone do not close it: PR code on
+    # the runner can lift the token and save directly. Enforced by GitHub
+    # with a scoped token (docs: workflow syntax, jobs.<job_id>.cache-mode).
+    cache-mode: read
     outputs:
       regression: ${{ steps.compare.outputs.regression }}
       regressions: ${{ steps.compare.outputs.regressions }}
@@ -168,22 +174,30 @@ jobs:
       inconclusive: ${{ steps.compare.outputs.inconclusive }}
       inconclusive_reason: ${{ steps.compare.outputs.inconclusive_reason }}
     steps:
-      # Default-branch checkout = TRUSTED harness (workflow, scripts, canary
-      # all come from main); full history so the merge-base commit resolves.
+      # Default-branch checkout = TRUSTED harness (scripts, canary all come
+      # from main — named explicitly, since a dispatch can run from any ref);
+      # full history so the merge-base commit resolves.
       - name: Checkout default branch (trusted harness; full history)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
 
+      # ⛔ This job runs PR code and writes NO cache (#5052, CodeQL
+      # actions/cache-poisoning): a workflow_dispatch run is in the default
+      # branch's cache scope, so anything it saved — after a PR's test
+      # binaries ran — would be restored by main's own jobs. Restore only:
+      # setup-go's built-in cache off, actions/cache/restore (no post-save).
       - name: Set up Go 1.26
         id: setup-go
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
 
-      - name: Cache Go modules + build
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      - name: Restore Go modules + build cache (read-only)
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -199,7 +213,7 @@ jobs:
           # (a re-resolution here is exactly the CodeQL TOCTOU finding): the
           # SHA the gate ack'd on the PR is byte-for-byte the SHA benched.
           HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
-          PR_NUMBER: ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ inputs.pr_number }}
         run: |
           set -euo pipefail
           # By-SHA fetch first (GitHub serves ref-reachable SHAs); fall back
@@ -209,10 +223,50 @@ jobs:
             || git fetch origin "pull/$PR_NUMBER/head" \
             || true
           if ! git rev-parse --verify -q "$HEAD_SHA^{commit}" >/dev/null; then
-            echo "::error::audited PR head $HEAD_SHA is no longer fetchable (force-push discarded it?) — re-comment /bench to audit and bench the new head."
+            echo "::error::audited PR head $HEAD_SHA is no longer fetchable (force-push discarded it?) — dispatch again to audit and bench the new head."
             exit 2
           fi
 
+      # ⚠️ ACCEPTED SECURITY FINDING（待 owner 裁決）—— CodeQL
+      # `actions/cache-poisoning/poisonable-step`，PR #5059 的 alert #550（本步驟）
+      # 與 #551（下面的「Render step summary」），各 1 筆 high。處置比照
+      # `bench-workload-effect.yaml` 的 #392–#395：dismissal 只活在 UI 的下拉選單裡，
+      # 下一個讀這個檔的人看不到，所以理由寫在這裡。
+      #
+      # 規則點的是一個**形狀**：在 default branch 的特權情境（`workflow_dispatch`）裡，
+      # 執行由 `needs.gate.outputs.head_sha` 決定、不在 default branch 上的程式碼。
+      # 它不看有沒有寫 cache 的步驟——實測如下：把 cache 改成只讀（`cache: false`
+      # 加 `actions/cache/restore`）之後，兩筆仍在；再加上 job 層的
+      # `cache-mode: read` 之後，兩筆還是在（2abf5b9）。
+      #
+      # WHAT IS REAL. 跟 `bench-workload-effect.yaml` 不一樣，這裡跑的是**任意 PR 的
+      # 程式碼**，包括 fork 的 PR，不是 main 已經包含的修訂。PR 的 test binary 在
+      # runner 上執行時，可以竄改本 job 的量測輸出與 verdict，也讀得到 runner 的
+      # Actions runtime token（cache／artifact 服務）。
+      #
+      # WHAT IS MITIGATED.
+      #   - `cache-mode: read`：GitHub 發給這個 job 的 cache token 本身就不能 save
+      #     （scoped token，平台強制，跟步驟寫法無關）。setup-go 設 `cache: false`，
+      #     cache 步驟只用 `actions/cache/restore`。⇒ 規則描述的「毒化 default
+      #     branch cache」這條路，由 token 層擋下。
+      #   - `permissions: contents: read`，checkout 設 `persist-credentials: false`，
+      #     整個 job 沒有 GH_TOKEN，沒有 `id-token`。留言、貼標籤在另外兩個 job
+      #     （`gate`、`report`），它們不跑 PR 的程式碼。
+      #   - 跑的是 `gate` 釘住的 SHA，而且 `gate` 已經把這個 SHA 留言在 PR 上（可稽核）。
+      #     觸發需要 dispatch 權限，也就是 repo write 權限：是 maintainer 決定要跑
+      #     這支 PR，不是任何留言都能觸發。
+      #   - 產物只是參考用的 PR 留言與 `perf-regression` 標籤，不擋 merge，也不是
+      #     任何 release 資產的來源。被竄改的 verdict，最壞就是一則錯的參考留言。
+      #
+      # WHY ACCEPTED. 原本由 `issue_comment` 觸發的 `/bench`，也是同一個形狀：特權
+      # 情境下執行 PR 的程式碼。差別只在 cache 的預設權限：`issue_comment` 是
+      # low-trust 觸發器，預設只能讀 cache，所以 CodeQL 不報。這裡用
+      # `cache-mode: read` 把權限壓到同一個等級，因此改成 dispatch 並沒有比原本多讓步。
+      #
+      # ⛔ RE-EXAMINE IF：本 job 取得 `contents: read` 以外的權限／`cache-mode` 被拿掉
+      # 或改成可寫／出現任何會 save 的 cache action／verdict 開始擋 merge 或被
+      # release 流程消費／觸發方式不再需要人手 dispatch。另外，CodeQL 若開始採信
+      # `cache-mode`，這兩筆 alert 應該會自行關閉，屆時這段可以刪掉。
       - name: Run interleaved bench + verdict (shared core)
         id: compare
         # ROUNDS=6 — do NOT lower: Mann-Whitney U min two-sided p = 2/C(2n,n);
@@ -242,12 +296,12 @@ jobs:
           REGRESSION_BASIS: ${{ steps.compare.outputs.regression_basis }}
           BENCHSTAT_TXT: ${{ steps.compare.outputs.benchstat_txt }}
           COMPARE_DESC: |
-            `/bench` on-demand run: compared PR HEAD (`${{ needs.gate.outputs.head_sha }}`)
+            On-demand run: compared PR HEAD (`${{ needs.gate.outputs.head_sha }}`)
             against merge-base (`${{ needs.gate.outputs.base_sha }}`).
           REGRESSION_NOTE: |
             **Informational only — this does NOT block merge.** A `perf-regression` label
             and a PR comment were applied. If the slowdown is a deliberate correctness/safety
-            trade-off, just note it in the PR; otherwise fix the perf and re-run `/bench` (the
+            trade-off, just note it in the PR; otherwise fix the perf and dispatch `bench-on-demand.yaml` again (the
             label is removed automatically once the regression clears). The nightly
             `bench-record` trend watchdog independently watches main for sustained drift.
         run: bash scripts/tools/ops/bench_render_summary.sh
@@ -271,13 +325,14 @@ jobs:
       - name: Checkout default branch (reporter script only)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Report verdict (informational — comment + label, never blocks)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ inputs.pr_number }}
           BENCH_RESULT: ${{ needs.bench.result }}
           REGRESSION: ${{ needs.bench.outputs.regression }}
           INCONCLUSIVE: ${{ needs.bench.outputs.inconclusive }}
@@ -287,10 +342,10 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$BENCH_RESULT" != "success" ]; then
-            # Fail-visible: the requester saw the ack comment, so a dead bench
+            # Fail-visible: the PR saw the ack comment, so a dead bench
             # must be announced on the PR too — never a silent red run.
             gh pr comment "$PR_NUMBER" --repo "$REPO" --body \
-              "💥 \`/bench\` run failed before producing a verdict (bench job result: $BENCH_RESULT) — no regression judgement was made. See the job log: $RUN_URL"
+              "💥 on-demand bench run failed before producing a verdict (bench job result: $BENCH_RESULT) — no regression judgement was made. See the job log: $RUN_URL"
             exit 0
           fi
           bash scripts/tools/ops/bench_report_pr.sh

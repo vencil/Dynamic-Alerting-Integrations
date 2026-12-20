@@ -540,8 +540,9 @@ def nested_yaml_warning(
 
 
 # Directories already warned about in THIS process. Module-level state, so it
-# carries the repo's usual obligation (CLAUDE.md): anything that writes it must
-# be resettable idempotently rather than save-and-restore.
+# carries the repo's usual obligation (docs/internal/test-map.md §測試注入
+# Seam): anything that writes it must be resettable idempotently rather than
+# save-and-restore.
 _WARNED: set[str] = set()
 
 

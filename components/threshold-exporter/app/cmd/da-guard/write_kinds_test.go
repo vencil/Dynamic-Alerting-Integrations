@@ -3,7 +3,7 @@ package main
 // `da-guard write`: one batch of edits, creates and moves, judged
 // once; a move carries a file byte for byte; comments in a created value are
 // written as comments and are never content. Tenant ids are fixture names
-// (AGENTS.md NN-tenant-agnostic).
+// (docs/internal/dev-rules.md §2).
 
 import (
 	"errors"

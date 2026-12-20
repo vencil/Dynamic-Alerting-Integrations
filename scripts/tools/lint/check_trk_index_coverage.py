@@ -29,8 +29,9 @@ TRK 在第 2 欄）。散文裡提到某個 TRK **不算**它被定義了——�
 
 掃描面：issue / PR 標題
 -----------------------
-由 ``.github/workflows/trk-index-coverage.yaml`` 跑（#2106）：issue／PR 事件只驗
-觸發它的那一個標題（``--title``，不需 token），``workflow_dispatch`` 才全量掃
+由 ``.github/workflows/trk-index-coverage.yaml`` 跑（#2106）：issue 事件只驗
+觸發它的那一個標題（``--title``，不需 token）；PR 標題由 commitlint job 以不帶
+``--ci`` 的同一個 ``--title`` 驗（#5052：發現只是 warning 註記，不擋必要檢查），``workflow_dispatch`` 才全量掃
 （``--all-titles``，需要 ``GH_TOKEN``；⛔ 拿不到就 **rc 2**，絕不當成掃過了。
 GitHub 的 search API 對本 token 回 403 ⇒ 改用列 issue 再本地過濾）。表本身
 （凍結、解析）每次都驗，不需要任何掃描面。
@@ -86,7 +87,7 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
-from _lib_compat import try_utf8_stdout  # noqa: E402
+from _lib_compat import try_utf8_stdout, workflow_command  # noqa: E402
 from _lib_i18n import i18n_text  # noqa: E402
 from _lib_prometheus import TRANSPORT_ERRORS, transport_error_text  # noqa: E402
 
@@ -272,12 +273,19 @@ def main(argv: list[str] | None = None) -> "int | Report":
     else:
         print(f"[trk-index] 表上定義 {len(defined)} 個 TRK；"
               f"掃描面：{', '.join(surfaces) or '（只驗表）'}")
-        for n in past_freeze:
-            print(f"  ✗ TRK-{n} 被登記在 {_MAPPING}，但表已凍結（到 TRK-{_FROZEN_MAX}）："
-                  "新條目改用 TRK-<issue 號>，不要再加列或補洞")
-        for n in missing:
-            print(f"  ✗ TRK-{n} 被引用（{used[n]}）卻不在 {_MAPPING} 的索引裡 → "
-                  "三位數屬於凍結的舊表，新條目改用四位數以上的新追蹤 issue 號")
+        found = [f"TRK-{n} 被登記在 {_MAPPING}，但表已凍結（到 TRK-{_FROZEN_MAX}）："
+                 "新條目改用 TRK-<issue 號>，不要再加列或補洞" for n in past_freeze]
+        found += [f"TRK-{n} 被引用（{used[n]}）卻不在 {_MAPPING} 的索引裡 → "
+                  "三位數屬於凍結的舊表，新條目改用四位數以上的新追蹤 issue 號"
+                  for n in missing]
+        # Under Actions each finding is also a warning annotation (#5052): the
+        # PR-title check runs without --ci inside the required commitlint job,
+        # so rc stays 0 and the annotation is what a reviewer sees.
+        gha = os.environ.get("GITHUB_ACTIONS") == "true"
+        for line in found:
+            print(f"  ✗ {line}")
+            if gha:
+                workflow_command("warning", line, title="TRK index")
         if missing or past_freeze:
             print(f"[trk-index] 共 {len(missing) + len(past_freeze)} 個問題。")
         else:

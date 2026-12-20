@@ -155,7 +155,8 @@ grep "ns/op" /tmp/bench.txt   # 僅看結果行
 | 項目 | 值 |
 |---|---|
 | 工作流檔案 | `.github/workflows/bench-gate-pr.yaml` |
-| 觸發條件 | `pull_request: [opened, synchronize, reopened]` + path filter |
+| 觸發條件 | `pull_request: [opened, synchronize, reopened, ready_for_review]` + path filter；**草稿 PR 不跑**（[#5052](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5052)），轉為 ready 時補跑一次 |
+| 手動重跑 | `gh workflow run bench-on-demand.yaml -f pr_number=<N>`（同一套 harness 與回報；有 repo 寫入權才能 dispatch，草稿 PR 也能用）|
 | Path filter | `components/threshold-exporter/app/**` / `rule-packs/**` / 此 workflow 自己 |
 | 拓樸 | **單 runner INTERLEAVED + control canary**（v6）：兩個 worktree（base + pr 同時 checkout）→ `go test -c` 預編譯 → 迴圈交替跑 base,pr,base,pr,…（含 canary）→ benchstat。harness = `scripts/tools/ops/bench_interleave.sh` |
 | Wall time | **~20–25 min**（與 v5 count=6 同總 benchtime；多 process 啟動由「只編譯一次」抵銷）|

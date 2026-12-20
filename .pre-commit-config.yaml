@@ -747,13 +747,13 @@ repos:
           )\.(?i:md|markdown|mdown|mkdn|mkd)$
 
       - id: ai-file-refs-check
-        name: "Product docs do not reference agent files (AGENTS.md / CLAUDE.md / .agents/ ...; #5041)"
+        name: "Product docs and code do not reference agent files (AGENTS.md / CLAUDE.md / .agents/ ...; #5041, #5060)"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_ai_file_refs.py
         language: python
         pass_filenames: false
         # Repo-wide scan; files: only decides when it runs. The tool's
         # SCAN_GLOBS must cover every path here (pinned by its test).
-        files: ^((docs|rule-packs)/.*\.md|components/[^/]+/README[^/]*\.md|README[^/]*\.md|scripts/tools/lint/check_ai_file_refs\.py)$
+        files: ^((docs|rule-packs)/.*\.md|components/[^/]+/README[^/]*\.md|README[^/]*\.md|components/.*\.go|scripts/tools/.*\.py)$
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)
@@ -1236,7 +1236,7 @@ repos:
       # is that set — a link removed from a component README orphans a doc as
       # surely as one removed under docs/ — plus the tool and the exemption
       # file whose `orphan-docs` entries it reads (stale entries fail).
-      # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint-docs.
+      # CI: `make lint-docs` (validate_all.py orphan_docs) in ci.yml lint.
       - id: orphan-doc-check
         name: Orphan document detection
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_orphan_docs.py --ci
@@ -2481,8 +2481,8 @@ repos:
   # exit 1). NOTE the rule covers actionlint's untrusted list only —
   # privileged-only contexts (base.ref / github.base_ref / PR number) are NOT
   # flagged; those stay convention ("zero raw ${{ github.event.* }} in
-  # run:", see the env: blocks in commitlint/secret-scan/
-  # planning-status-sync/config-diff) + review.
+  # run:", see the env: blocks in commitlint/secret-scan/config-diff)
+  # + review.
   #
   # -shellcheck= / -pyflakes= pin those optional integrations OFF: the
   # binaries exist on ubuntu CI runners but not on Windows dev hosts, so an
@@ -2501,7 +2501,7 @@ repos:
   # --- GHA security audit (zizmor; #3756 ③c, owner 2026-11-28) ---
   # Official OSS engine through its upstream pre-commit hook, no Vibe wrapper
   # (iac-lint-baseline "existing open-source engine first"). Which audits run
-  # is .github/zizmor.yml: three on, the rest off, zero findings at adoption.
+  # is .github/zizmor.yml: four on, the rest off, zero findings at adoption.
   # --offline: no GitHub API (the online audits need a token and the network,
   # and would differ between a laptop and CI). --persona=regular: zizmor's
   # minimal-false-positive set. --no-ignores: an inline `# zizmor: ignore[...]`
@@ -2509,7 +2509,7 @@ repos:
   # fixed, or the audit is turned off in .github/zizmor.yml, in the open.
   # --no-progress: the upstream hook's own arg, restated because `args:`
   # replaces it.
-  # CI gate: ci.yml Lint job runs it BY NAME, as for actionlint.
+  # CI gate: ci.yml Lint job, via scripts/ops/ci_lint_hooks.py, as for actionlint.
   # Pin: this `rev` only (tests/shared/test_zizmor_pin.py).
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
     rev: v1.32.0

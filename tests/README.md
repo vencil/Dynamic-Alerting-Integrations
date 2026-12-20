@@ -64,7 +64,7 @@ Go 測試**不在** `tests/`，而是與被測程式碼同目錄：
 | `Portal Tests` (ci.yml) | `tools/portal/tests/*.test.{ts,tsx}` Vitest 單元測試（ESM Option C；monorepo restructure 後從 tests/portal/ 搬入） |
 | `Nightly Race Detector` (nightly-race.yaml) | Go `-race -count=10 -short`，advisory only（`-short` 讓窮舉矩陣跑縮小版；完整矩陣由 PR CI 的 `-race -count=1` 跑，#2977）。每個 module 依上一晚各 package 耗時分片平行跑，`merge` 合併後只解析一次；module 清單與片數在 `scripts/ops/plan_race_shards.py`（#3541） |
 | `Nightly Slow Tests` (nightly-slow-tests.yaml) | `pytest tests/ -m slow`，advisory only（schedule／dispatch，不擋 PR） |
-| `Lint Documentation` (ci.yml) | `make lint-docs`（含 changelog / link / structure check） |
+| `Lint` (ci.yml) | 未被 `tests/lint/precommit-ci-ledger.yaml` 排除的 pre-commit hook（`scripts/ops/ci_lint_hooks.py`）＋ `make lint-docs`（文件 lint；#5052 起由原本的 `Lint Documentation` 併入） |
 | `Visual Regression Baseline Update` (visual-baseline.yaml) | manual `workflow_dispatch`，重產 visual.spec.ts 基線（限 Ubuntu CI） |
 
 **慢測試**：模組層 `pytestmark = pytest.mark.slow` 的測試不在 PR 的 `Python Tests` 跑，改由 `Nightly Slow Tests` 跑；`make test` 全跑。哪些測試是慢的由 marker 決定，不在 workflow 或本檔列路徑——要看清單：`git grep -n "mark.slow" tests/`。
