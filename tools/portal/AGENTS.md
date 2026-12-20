@@ -24,7 +24,7 @@ gh api repos/vencil/Dynamic-Alerting-Integrations/commits/<sha>/check-runs --jq 
 
 ## 新增 portal lint
 
-⛔ **只放進 Makefile 的 `lint-portal` target 等於沒上膛——CI 不呼叫它。** CI 的 `Lint` job 跑的是**逐條列出的** `pre-commit run <id> --all-files`（`make lint-docs` 在另一個 job `Lint Documentation`）。而 `check_orphan_lint` 把「Makefile 有引用」算成已接線，所以它會過——**過了不等於有在擋**。要真的生效：`.pre-commit-config.yaml` 加 `- id:`（`pass_filenames: false`、`files:` 寫它實際掃的路徑），**並且**在 `ci.yml` 的 Lint job 補一行。
+⛔ **只放進 Makefile 的 `lint-portal` target 等於沒上膛——CI 不呼叫它。** CI 的 `Lint` job 跑的是 `.pre-commit-config.yaml` 的 hook（`scripts/ops/ci_lint_hooks.py` 逐一 `pre-commit run <id> --all-files`，`tests/lint/precommit-ci-ledger.yaml` 登記過的除外）加上同一個 job 裡的 `make lint-docs`，不跑 `make lint-portal`。而 `check_orphan_lint` 把「Makefile 有引用」算成已接線，所以它會過——**過了不等於有在擋**。要真的生效：`.pre-commit-config.yaml` 加 `- id:`（`pass_filenames: false`、`files:` 寫它實際掃的路徑）；沒登記進 ledger 的 hook 預設就會在 Lint job 跑。
 
 ## 新增 portal 要消費的資料
 

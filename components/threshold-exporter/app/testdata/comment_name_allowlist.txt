@@ -60,7 +60,6 @@ macOS                           # product
 MethodByName                    # stdlib (reflect)
 MetricsQL                       # product (VictoriaMetrics query language)
 MiB                             # unit
-MixedMode                       # fragment of the CI BENCH_RE regex
 MultiError                      # client_golang (prometheus.MultiError)
 NewFastRegexMatcher             # prometheus (model/labels)
 NewLocalBuilder                 # k8s cli-runtime

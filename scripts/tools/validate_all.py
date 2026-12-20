@@ -315,7 +315,7 @@ def _conflicting_flags(args, only_set):
 
     Callers were measured before any pair was rejected: the automatic
     invocations (then Makefile `lint-docs` and docs-ci.yaml `drift-checks`;
-    since #4224 only the Makefile, which CI runs as `Lint Documentation`)
+    since #4224 only the Makefile, which CI runs in the `Lint` job)
     pass `--only` with `--ci` or with `$(ARGS)`, and no file in the repo
     passes any pair listed here outside this tool's own tests.
     """

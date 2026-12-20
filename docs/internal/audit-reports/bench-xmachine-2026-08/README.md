@@ -20,6 +20,8 @@ python3 docs/internal/audit-reports/bench-xmachine-2026-08/reproduce.py
 
 ## 證據索引
 
+> ⚠️ **下表的 `bench-xmachine-aa-experiment.yaml` 已於 [#5052](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5052) 刪除**（實驗已結束、票已關，之後沒再跑過）。要重跑，checkout 最後仍包含它的 commit：`git checkout 8a5565c933a0771f2cf7f6688b5d11408e0e9e45 -- .github/workflows/bench-xmachine-aa-experiment.yaml`。`reproduce.py`／`selftest.py` 只讀本目錄的資料檔，不受影響。
+
 | | |
 |---|---|
 | **產生資料的指令** | `.github/workflows/bench-xmachine-aa-experiment.yaml`，`workflow_dispatch` 於 `main` @ `931f952c`，inputs `shards=16 rounds=6 count=5 benchtime=1s` |
