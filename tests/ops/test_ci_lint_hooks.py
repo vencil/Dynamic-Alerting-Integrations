@@ -69,6 +69,59 @@ def test_called_by_id_reads_run_scripts(script, want):
     assert mod.called_by_id(wf) == want
 
 
+# #5021 PR-5b: a call takes a hook out of Lint only when it ENFORCES the hook.
+_ENFORCING_CASES = [
+    pytest.param({}, {}, "pre-commit run a --all-files", {"a"}, id="plain-removed"),
+    pytest.param({}, {"if": "github.event_name == 'push'"}, "pre-commit run a --all-files",
+                 set(), id="step-if-stays"),
+    pytest.param({"if": "always()"}, {}, "pre-commit run a --all-files", set(),
+                 id="job-if-stays"),
+    pytest.param({}, {"continue-on-error": True}, "pre-commit run a --all-files", set(),
+                 id="step-continue-on-error-stays"),
+    pytest.param({"continue-on-error": "${{ matrix.experimental }}"}, {},
+                 "pre-commit run a --all-files", set(), id="job-continue-on-error-expr-stays"),
+    pytest.param({}, {"continue-on-error": False}, "pre-commit run a --all-files", {"a"},
+                 id="continue-on-error-false-removed"),
+    pytest.param({}, {}, "pre-commit run a --all-files || true", set(), id="or-true-stays"),
+    pytest.param({}, {}, "pre-commit run a --all-files || :", set(), id="or-colon-stays"),
+    pytest.param({}, {}, "pre-commit run a --all-files || echo failed", set(),
+                 id="or-echo-stays"),
+    pytest.param({}, {}, "pre-commit run a \\\n  --all-files || true", set(),
+                 id="or-true-after-continuation-stays"),
+    pytest.param({}, {}, "pre-commit run a --all-files && b || true", set(),
+                 id="or-true-on-the-list-stays"),
+    pytest.param({}, {}, "pre-commit run a --all-files || exit 1", {"a"},
+                 id="or-exit-1-removed"),
+    pytest.param({}, {}, "pre-commit run a --all-files || false", {"a"}, id="or-false-removed"),
+    pytest.param({}, {}, "pre-commit run a --all-files; b || true", {"a"},
+                 id="or-true-of-the-next-command-removed"),
+    pytest.param({}, {}, "if [ -z \"$B\" ]; then\n  pre-commit run a --all-files\nelse\n"
+                 "  pre-commit run a --from-ref \"$B\" --to-ref HEAD\nfi", {"a"},
+                 id="shell-if-inside-run-removed"),
+]
+
+
+@pytest.mark.parametrize("job_keys, step_keys, script, want", _ENFORCING_CASES)
+def test_only_an_enforcing_call_takes_a_hook_out_of_lint(job_keys, step_keys, script, want):
+    """A step with `if:` may be skipped, `|| true` swallows the rc: either way
+    no ci.yml step enforces the hook, so Lint must keep running it."""
+    mod = _load()
+    wf = {"w.yml": {"jobs": {"j": {**job_keys, "steps": [{**step_keys, "run": script}]}}}}
+    assert mod.called_by_id(wf) == want
+    assert mod.select(CONFIG | {"repos": [{"hooks": [{"id": "a"}, {"id": "z"}]}]},
+                      {"hooks": []}, mod.called_by_id(wf)) == (
+        [("z", False)] if want else [("a", False), ("z", False)])
+
+
+@pytest.mark.parametrize("job_keys, step_keys, script, want", _ENFORCING_CASES)
+def test_the_ledger_reads_enforcement_the_same_way(job_keys, step_keys, script, want):
+    sys.path.insert(0, str(REPO / "tests" / "lint"))
+    from test_precommit_ci_ledger import hooks_called_by_id  # noqa: PLC0415
+
+    wf = {"w.yml": {"jobs": {"j": {**job_keys, "steps": [{**step_keys, "run": script}]}}}}
+    assert set(hooks_called_by_id(wf)) == want
+
+
 def test_called_by_id_matches_the_ledger_reading():
     """The script reads by-id calls the way the ledger test does, so a hook it
     skips is one that test credits to a ci.yml step."""
