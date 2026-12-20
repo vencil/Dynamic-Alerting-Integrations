@@ -103,7 +103,7 @@
     "shardOwner": {
       "type": "object",
       "additionalProperties": false,
-      "description": "ADR-042 point 7: the init container that adds the pod's ReplicaSet to each listed shard's ownerReferences, so the garbage collector removes old shards. Only with thresholdConfig.configMaps.",
+      "description": "ADR-042 §Decision item 7: the init container that adds the pod's ReplicaSet to each listed shard's ownerReferences, so the garbage collector removes old shards. Only with thresholdConfig.configMaps.",
       "properties": {
         "enabled": {"type": "boolean"},
         "image": {

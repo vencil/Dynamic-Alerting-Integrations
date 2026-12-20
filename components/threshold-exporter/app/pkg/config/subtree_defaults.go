@@ -1210,7 +1210,7 @@ func floatsInTheGrammar(raw any) any {
 // `"disable"`, `"70:critical"` and a schedule — none of which `map[string]float64`
 // would accept. Judging the source by the destination's domain is the whole
 // point; judging it by `map[string]float64` instead would stop `"disable"`
-// inheriting, and ADR-017 Decision 4 names `"disable"` as the sanctioned way for a
+// inheriting, and ADR-017 §4 names `"disable"` as the sanctioned way for a
 // threshold key to opt out of the chain.
 //
 // ⚠️ THE COST, STATED. Because the admitted domain is wider than the source

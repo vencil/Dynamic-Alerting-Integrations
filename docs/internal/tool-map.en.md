@@ -75,6 +75,7 @@ lang: en
 | Tool | Description |
 |------|------|
 | `add_frontmatter.py` | Add YAML front matter to documentation files for MkDocs/Docusaurus integration. |
+| `adr_refs.py` | move every reference of an ADR, or rename one of its sections. |
 | `agent_output_metrics.py` | Measure CHANGELOG entry lengths and PR-body evidence blocks; a ruler, not a gate. |
 | `analyze_bench_history.py` | Aggregate bench-record nightly history into per-benchmark stats. |
 | `axe_lite_static.py` | Axe-lite: static WCAG heuristics for JSX files (Phase .a0 Day 5 verification). |
@@ -268,6 +269,7 @@ lang: en
 
 ## Shared Libraries
 
+- `scripts/tools/_lib_adr_refs.py`: How the repository cites an ADR, parsed in one place.
 - `scripts/tools/_lib_atomic_write.py`: Atomic write helper shared by the regen tools (Trap #60, #2082, #2128).
 - `scripts/tools/_lib_checks.py`: The checklist report the ``*-check`` / ``*-verify`` tools print.
 - `scripts/tools/_lib_cluster_identity.py`: Which cluster a Prometheus says it is in — `global.external_labels.da_cluster`.

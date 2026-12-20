@@ -1170,7 +1170,7 @@ def test_real_da_guard_reports_a_silence_time_box(tmp_path, da_guard):
     assert got == {"_silent_mode": (tv.TimeBox("warning", "2027-01-01T00:00:00Z", False),)}
 
 
-# ── ADR-038 決定 5：keys 與 routing ─────────────────────────────────────────
+# ── ADR-038 §5：keys 與 routing ─────────────────────────────────────────
 
 def test_output_without_keys_is_broken(tmp_path):
     """這支工具讀的 schema 卻沒有 keys：壞掉的輸出，不靜默讀成「沒有任何鍵」。"""

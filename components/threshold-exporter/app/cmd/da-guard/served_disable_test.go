@@ -1,7 +1,7 @@
 package main
 
 // served_disable_test.go — served-values --disable-effects (ADR-038
-// decision 8): what each switched-off key's `disable` does to the
+// §8): what each switched-off key's `disable` does to the
 // user_threshold rows /metrics serves.
 
 import (

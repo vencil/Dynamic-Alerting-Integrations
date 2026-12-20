@@ -503,7 +503,7 @@ func TestRefuseNormalized(t *testing.T) {
 // errOf is a ValidateWrites answer's error.
 func errOf(_ *gitops.Judgement, err error) error { return err }
 
-// ADR-038 decision 5: a pass's key verdict reaches the Writer — only the
+// ADR-038 §5: a pass's key verdict reaches the Writer — only the
 // matching pass's: a first pass that judged other content judged another
 // tree, and its findings are not this write's.
 func TestValidateWrites_KeyVerdictOfTheMatchingPassOnly(t *testing.T) {
@@ -539,7 +539,7 @@ func TestValidateWrites_KeyVerdictOfTheMatchingPassOnly(t *testing.T) {
 	}
 }
 
-// ADR-038 decision 5: a pass whose key verdict did not complete refuses the
+// ADR-038 §5: a pass whose key verdict did not complete refuses the
 // write — retryable (429) only when time ran out — and never passes on the
 // service's message (it can carry a platform path or stderr); a pass without
 // one (an image older than that decision) is VALIDATOR_UNAVAILABLE.

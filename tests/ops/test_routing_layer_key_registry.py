@@ -1,6 +1,6 @@
 """產生器的路由層鍵判斷涵蓋登錄表宣告為產生器讀的每個鍵。
 
-登錄表見 ADR-038 決定 2；da-guard 的 exit 4 涵蓋只有產生器判得了的內容見決定 5。
+登錄表見 ADR-038 §2；da-guard 的 exit 4 涵蓋只有產生器判得了的內容見決定 5。
 
 `_grar_parse._is_routing_layer_key` 是手寫的（Go 的 `config.IsRoutingLayerKey`
 是它的雙胞胎，由 `registered_readers_test.go` 依同一條規則守住），不由登錄表產生。

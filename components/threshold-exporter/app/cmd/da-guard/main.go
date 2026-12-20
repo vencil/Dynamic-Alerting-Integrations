@@ -100,7 +100,7 @@
 // not a verdict), 2 caller error.
 //
 // Subcommand `compile-custom-alerts` (compile_custom_alerts.go)
-// prints, as JSON, the custom-alert rule pack (ADR-024 Capability B) compiled
+// prints, as JSON, the custom-alert rule pack (ADR-024 §3) compiled
 // from the entries served-values lists, beside the entries it does not serve,
 // the non-active recipes in use and the load's parse_failed / skipped /
 // unreadable. Same exit codes as served-values; a tree whose /metrics cannot

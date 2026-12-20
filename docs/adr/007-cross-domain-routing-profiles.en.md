@@ -99,7 +99,7 @@ In a hierarchical conf.d ([ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en
 
 - **A profile is visible to its subtree**: resolving `_routing_profile: X`, a tenant looks at profiles defined on its own level or an ancestor's. Profile names are **unique across the whole tree**: one name defined in two files is an error (a `.yaml` and a `.yml` at the root clashing counts too), the message names both files, and the generator exits 2.
 - **A policy applies only to its subtree**: a subtree policy whose `tenants:` names a tenant outside the subtree is an error (ERROR under `--strict`, WARN otherwise), worded apart from "this tenant is found nowhere". Policies on different levels **stack**: a tenant must satisfy every policy that applies to it, so a subtree can only tighten.
-- **The merge order is unchanged**: `_routing_defaults` is supplied by the chain of directory levels and `_routing_enforced` is read only at the root; see [ADR-017 Decision 9](017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories). tenant-api serves only the tenant files at the root; the policy verdict on a write is the generator's, over the whole tree.
+- **The merge order is unchanged**: `_routing_defaults` is supplied by the chain of directory levels and `_routing_enforced` is read only at the root; see [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.en.md#9-routing-settings-are-inherited-level-by-level-along-directories). tenant-api serves only the tenant files at the root; the policy verdict on a write is the generator's, over the whole tree.
 
 ### Related tools
 

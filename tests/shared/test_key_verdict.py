@@ -1,4 +1,4 @@
-"""ADR-038 決定 4–7：共用判決（`da-guard key-verdict`，經 `_lib_key_verdict` 讀）。
+"""ADR-038 §4–7：共用判決（`da-guard key-verdict`，經 `_lib_key_verdict` 讀）。
 
 每棵樹都用真的 da-guard 跑：判決是 Go 的（`pkg/keyverdict`），這裡釘住它對
 真實的樹給出的答案；樹到不了的分支在 `pkg/keyverdict/keyverdict_test.go`。
@@ -323,7 +323,7 @@ def test_a_bare_string_is_not_read_as_its_characters(tmp_path):
 
 
 def test_a_profile_finding_in_a_subset_is_judged_over_the_requested_tenants(tmp_path):
-    """profile 的 `_` 鍵逐 profile 判（ADR-038 決定 4）：有沒有 finding 與要求了
+    """profile 的 `_` 鍵逐 profile 判（ADR-038 §4）：有沒有 finding 與要求了
     哪些租戶無關，子集只把 finding 列出的綁定租戶縮到要求的那些。profile 裡的
     `_routing*` 不進租戶的視圖，所以規則點名它、排除 db-a 也讀不到它，全樹與子集
     都報同一條。"""

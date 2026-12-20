@@ -1045,7 +1045,7 @@ Fixture 供 §v2.8.0 1000-Tenant Hierarchical Baseline (上方) 與 §Phase 2 e2
 
 ### Schema Validation — `validate_tenant_keys`（已移除）
 
-這支 Python 鍵名驗證已刪除（[ADR-038](../adr/038-unread-keys-judged-by-readers.md) 決定 11）：一個 key 有沒有讀取端讀改由共用的鍵判決判，`version` label 與改名提示改由 da-guard served-values 的 `key_checks` 給。舊數據（1000 tenant 約 1 ms）不再對應任何現行程式，不再列出。
+這支 Python 鍵名驗證已刪除（[ADR-038](../adr/038-unread-keys-judged-by-readers.md) §11）：一個 key 有沒有讀取端讀改由共用的鍵判決判，`version` label 與改名提示改由 da-guard served-values 的 `key_checks` 給。舊數據（1000 tenant 約 1 ms）不再對應任何現行程式，不再列出。
 
 ### pytest-benchmark 微觀基線
 

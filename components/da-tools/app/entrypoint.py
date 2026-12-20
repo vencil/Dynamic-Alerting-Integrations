@@ -362,11 +362,11 @@ COMMANDS = {
     'explain-route': Cmd('explain_route.py', 'tune',
         '路由合併管線除錯器 (四層展開 + 設定檔擴展)',
         'Routing merge pipeline debugger (four-layer expansion + profile)'),
-    # #3016 — ADR-038 decision 9: per tenant and key, where it comes from,
+    # #3016 — ADR-038 §9: per tenant and key, where it comes from,
     # who reads it, the shared verdict and what a `disable` does; --assert.
     'explain-keys': Cmd('explain_keys.py', 'tune',
-        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 決定 9)',
-        'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-038 decision 9)'),
+        '逐鍵列出來源、讀取端、判決與 disable 的作用；--assert 對照預期結果 (ADR-038 §9)',
+        'Per key: source, readers, verdict, what a disable does; --assert checks it (ADR-038 §9)'),
     # ── GitOps ──────────────────────────────────────────────────────
     'generate-routes': Cmd('generate_alertmanager_routes.py', 'gitops',
         '租戶 YAML → route/receiver/inhibit 合併進 Alertmanager 設定',
@@ -387,7 +387,7 @@ COMMANDS = {
     'generator-service': Cmd('generator_service.py', 'gitops',
         '產生器容器的服務：經 Unix socket 判定寫入後的 conf.d 能否通過 generate-routes --validate --strict (ADR-036 §3)',
         'Generator container service: judge a conf.d plus writes with generate-routes --validate --strict over a Unix socket (ADR-036 §3)'),
-    # #4225 — ADR-024 Capability B: a conf.d's `_custom_alerts` compiled into
+    # #4225 — ADR-024 §3: a conf.d's `_custom_alerts` compiled into
     # a rule pack through `da-guard compile-custom-alerts`. Outside this
     # repository --config-dir and --out are both required.
     'compile-custom-alerts': Cmd('compile_custom_alerts.py', 'gitops',

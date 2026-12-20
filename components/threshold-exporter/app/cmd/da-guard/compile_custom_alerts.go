@@ -1,7 +1,7 @@
 package main
 
 // compile_custom_alerts.go — `da-guard compile-custom-alerts`:
-// the custom-alert rule pack (ADR-024 Capability B) as JSON, for
+// the custom-alert rule pack (ADR-024 §3) as JSON, for
 // scripts/tools/dx/compile_custom_alerts.py to serialise and recipe-preview to
 // evaluate. The entries are the exporter's (config.CustomAlertEntries, the
 // same function served-values lists them with); the rule text is
@@ -39,7 +39,7 @@ type notCompiledEntry struct {
 }
 
 // lifecycleUse: a recipe whose contract status is not active, and the
-// tenants a compiled entry declares it for (ADR-024 #6): such recipes keep
+// tenants a compiled entry declares it for (ADR-024 §8): such recipes keep
 // compiling (no silent alert loss); the caller says so.
 type lifecycleUse struct {
 	Recipe  string   `json:"recipe"`

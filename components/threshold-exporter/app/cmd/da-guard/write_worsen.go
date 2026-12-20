@@ -23,7 +23,7 @@ package main
 //     a copy repairs the tree;
 //   - a tenant key the shared key verdict (ADR-038; key_verdict.go, its
 //     ERROR layer) reads as unread at ERROR that it did not before the call
-//    , in a file the batch writes (ADR-038 decision 6): a misspelt key, a
+//    , in a file the batch writes (ADR-038 §6): a misspelt key, a
 //     dimensional key whose labels the root `dimensions:` does not declare,
 //     an unregistered `_` key. Keyed by (tenant, key), so an error already
 //     there does not block an unrelated write and a fix passes; a batch that
@@ -171,7 +171,7 @@ func worsening(disk, after *config.TreeScan, afterDoc *parseTreeDoc, overlays []
 // misspelt key is refused, one that fixes such a key or touches another key
 // beside it is not.
 //
-// ⛔ Scoped to the files the batch writes (ADR-038 decision 6): a batch that
+// ⛔ Scoped to the files the batch writes (ADR-038 §6): a batch that
 // writes only a platform file — a root `_defaults.yaml` dropping a default,
 // a `dimensions:` declaration removed — and so leaves a key in some other
 // file read by nothing is not refused for that here; validate-config and

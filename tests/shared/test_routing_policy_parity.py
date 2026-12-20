@@ -2,7 +2,7 @@
 
 The route generator is the one judge of how a tenant's routing resolves
 (`_routing_defaults` -> routing profile -> tenant `_routing`) and of which
-receiver types an ADR-007 domain policy rejects (ADR-036 section 9). The
+receiver types an ADR-007 domain policy rejects (ADR-036 §9). The
 table began as a cross-language parity matrix: until ADR-036 step 3 (#2905)
 two Go readers (`pkg/routingpolicy`, da-guard's routing checks) asserted it
 too. Both were deleted with the Go routing code, and with them the gate that

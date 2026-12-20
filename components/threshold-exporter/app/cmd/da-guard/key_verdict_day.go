@@ -4,7 +4,7 @@ package main
 // tenant over its whole UTC day, never at one instant.
 //
 // A key is read when some reader reads it in SOME part of the day (ADR-038
-// decision 1, as decision 8 already judges a `disable`): what the verdict
+// §1, as decision 8 already judges a `disable`): what the verdict
 // says of a tree depends on --at only through what has expired (`expires:`),
 // never on the time of day the check runs at.
 //

@@ -59,7 +59,7 @@ conf.d/
 
 1. **深度不限，命名是建議。** 建議用 `{domain}/{region}/{env}/` 三層，與 `_metadata` 的欄位對齊；但任何深度都會被掃描。`_defaults.yaml` 的繼承也沒有深度上限：從根目錄到租戶所在目錄，每一層的 `_defaults.yaml` 都進繼承鏈（語意見 ADR-017）。
 2. **哪些檔案算數。** 掃描遞迴走訪整棵樹，略過隱藏目錄。檔名轉成小寫後以 `.yaml`／`.yml` 結尾才讀；以 `_` 開頭的是平台檔（`_defaults.yaml` 等），不是租戶設定、不產生 metric。
-3. **閾值面與路由面走同一套階層。** threshold-exporter 吐出的 metric、`/effective`，與路由生成器產生的 Alertmanager 路由，讀的是同一棵樹。路由設定沿目錄鏈逐層繼承，語意記在 [ADR-017 決策 9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。整棵樹都讀之後，子目錄有設定檔本身不是錯誤；會擋下的是：子目錄檔案裡出現 `_routing_enforced`（rc 2，它只認根目錄）、同一個租戶 id 在多個檔案宣告（rc 1），以及 ADR-017 決策 9 列出的其餘錯誤。
+3. **閾值面與路由面走同一套階層。** threshold-exporter 吐出的 metric、`/effective`，與路由生成器產生的 Alertmanager 路由，讀的是同一棵樹。路由設定沿目錄鏈逐層繼承，語意記在 [ADR-017 §9](017-defaults-yaml-inheritance-dual-hash.md#9-路由設定沿目錄逐層繼承)。整棵樹都讀之後，子目錄有設定檔本身不是錯誤；會擋下的是：子目錄檔案裡出現 `_routing_enforced`（rc 2，它只認根目錄）、同一個租戶 id 在多個檔案宣告（rc 1），以及 ADR-017 §9 列出的其餘錯誤。
 4. **遷移是可選的。** `migrate-conf-d` 依每個租戶的 `_metadata.domain/region/environment` 規劃搬移，預設只列出計畫（`--dry-run`），`--apply` 才搬。缺 `_metadata` 的檔案不動，列出來讓人決定。
 5. **部署時，ConfigMap 以路徑編碼的 key 帶整棵樹，exporter 載入時解碼回目錄樹。** ConfigMap 的 key 是平的、不能含 `/`，所以部署組裝（`make configmap-assemble`、`da-tools init --deploy kustomize` 產生的 kustomize base）把子目錄裡的檔以「相對路徑、`/` 寫成 `..`」當 key 放進去，另加一個標記 key `.da-confd-encoding`（內容 `path-v1`）。Kubernetes 只禁止 key 整個是 `.`、`..` 或以 `..` 開頭，中間的 `..` 合法。exporter 以 `-config-decode-dir`（chart 值 `thresholdConfig.pathEncoded`，預設開啟）啟動時，每次掃描前把掛載點的 key 解碼、寫進一個固定的真實目錄，再由原本的目錄掃描讀它，所以繼承、熱重載與 hash 的行為與直接讀那棵樹相同。
    - **編碼規則（組裝時強制，違反就結束碼 1、逐條具名、什麼都不寫）：** 每一段路徑非空、只含 `[-._a-zA-Z0-9]`、不含 `..`、不以 `.` 開頭也不以 `.` 結尾；整個 key 不超過 253 bytes；整組路徑不分大小寫比較時不得撞名（檔與檔、檔與目錄、目錄的兩種拼法）。在這些規則下，key 裡的 `..` 只可能是分隔符，解碼就是以 `..` 切段，結果唯一：`a...b` 切成 `a` 與 `.b`，`.b` 以 `.` 開頭，拒收而不是猜。

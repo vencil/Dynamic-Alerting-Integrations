@@ -2,7 +2,7 @@
 
 package config
 
-// #3227 (ADR-038 decision 12): a reserved key's VALUE is judged at the write
+// #3227 (ADR-038 §12): a reserved key's VALUE is judged at the write
 // gate by the exporter's own reading of it (CheckReservedValue) — and, #3267,
 // a threshold key's value by its row resolvers' (thresholdRefusalIn) —
 // and a value

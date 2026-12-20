@@ -339,7 +339,7 @@ resolved(t) = rd(t) ⊕ profiles[t._routing_profile] ⊕ t._routing
 
 **為什麼**：在此之前，平台的預設值要由 `da-tools init` 連數字複製進客戶的根目錄 `_defaults.yaml`。那份檔案之後歸客戶所有，平台新增的預設啟用鍵與重新校準的值都進不來，對應的告警不會響，也沒有錯誤訊息。Helm chart 的值隨 chart 升級、客戶只寫差異，conf.d 這一側沒有同樣的機制。現在客戶的樹只放覆寫與退出，預設值跟著讀取端出貨：`da-tools init` 與 `da-tools scaffold` 產生的根 `_defaults.yaml` 不寫這些鍵，註解只說明下表的寫法、不列數字（寫進註解的數字一樣會過期；現值由 `da-tools validate-config` 的 `platform_defaults` 列回答）。既有的樹裡與內建值相同的數字是複製品，那一列會註明；`da-tools migrate-builtin-defaults` 刪掉它們，判斷一個值是不是複製品的方式是刪掉後各租戶送出的列不變。
 
-**一條規則決定它的所有行為：內建層給的值，效果等同把同一個數字寫在根目錄 `defaults:`，差別只有來源標示。** 根目錄給了數字的鍵用根目錄的數字；根目錄沒寫、寫 `null`（決策 4）或寫了讀不了的值（da-guard 照舊以 `root_default_refused` 報錯）的鍵，都拿內建值。所以凡是「根目錄 `defaults:` 有值」的既有規則，內建層給值的鍵一律適用：子目錄與租戶可以覆寫它、可以寫 `"disable"` 關掉它；租戶寫的 `<鍵>_critical` 會送出 critical 列；租戶寫這個鍵不會被判為沒有讀取端讀（[ADR-038](038-unread-keys-judged-by-readers.md) 決定 7）；`"disable"` 過期（`expires:`）後失效，基底列回來。
+**一條規則決定它的所有行為：內建層給的值，效果等同把同一個數字寫在根目錄 `defaults:`，差別只有來源標示。** 根目錄給了數字的鍵用根目錄的數字；根目錄沒寫、寫 `null`（決策 4）或寫了讀不了的值（da-guard 照舊以 `root_default_refused` 報錯）的鍵，都拿內建值。所以凡是「根目錄 `defaults:` 有值」的既有規則，內建層給值的鍵一律適用：子目錄與租戶可以覆寫它、可以寫 `"disable"` 關掉它；租戶寫的 `<鍵>_critical` 會送出 critical 列；租戶寫這個鍵不會被判為沒有讀取端讀（[ADR-038](038-unread-keys-judged-by-readers.md) §7）；`"disable"` 過期（`expires:`）後失效，基底列回來。
 
 | 想要的結果 | 寫法 |
 |:--|:--|
@@ -373,7 +373,7 @@ tenants:
 
 `da-guard served-values` 給 `t1` 的 redis 與 jvm 鍵（節錄）：`redis_connected_clients` 200、severity `warning`；`redis_replication_lag_critical` 60、severity `critical`（基底沒有值，critical 照送）；`jvm_threads` 500（根目錄整族關閉，租戶給了值就回來）。`t2` 這兩個規則包的鍵一列都沒有。da-guard 結束碼 0。
 
-**根目錄的 `"disable"`**：「關掉」在每一層都是同一個寫法。根目錄寫 `<鍵>: "disable"`，每個租戶都繼承它，與子目錄 `_defaults.yaml` 寫 `"disable"` 的效果相同，只是往上一層：整族關閉（基底、`<鍵>_critical`、維度鍵，[ADR-038](038-unread-keys-judged-by-readers.md) 決定 8）；子目錄、profile 或租戶自己給了值，那個範圍的整族就回來，包括租戶寫的 `<鍵>_critical`；租戶自己的 `"disable"` 過期後，落回繼承來的根目錄 `"disable"`，不是平台值。租戶檔裡的 `<鍵>_critical` 或維度鍵因此被關掉時，da-guard 的鍵判決報 `disable_cascade` 警告，不擋。`validate-config` 的 `platform_defaults` 列把這個鍵標為 `opted_out`。
+**根目錄的 `"disable"`**：「關掉」在每一層都是同一個寫法。根目錄寫 `<鍵>: "disable"`，每個租戶都繼承它，與子目錄 `_defaults.yaml` 寫 `"disable"` 的效果相同，只是往上一層：整族關閉（基底、`<鍵>_critical`、維度鍵，[ADR-038](038-unread-keys-judged-by-readers.md) §8）；子目錄、profile 或租戶自己給了值，那個範圍的整族就回來，包括租戶寫的 `<鍵>_critical`；租戶自己的 `"disable"` 過期後，落回繼承來的根目錄 `"disable"`，不是平台值。租戶檔裡的 `<鍵>_critical` 或維度鍵因此被關掉時，da-guard 的鍵判決報 `disable_cascade` 警告，不擋。`validate-config` 的 `platform_defaults` 列把這個鍵標為 `opted_out`。
 
 根目錄的 `"disable"` 比子目錄嚴格：
 

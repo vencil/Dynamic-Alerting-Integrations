@@ -14,7 +14,7 @@ package config
 // ⛔ WHY A TABLE AND NOT A READER CHECK. The exporter serves a row for any
 // numeric key a `defaults:` declares, so a retired key the deployment's own
 // root `_defaults.yaml` still writes is "read" by the exporter, and only the
-// advisory `no_alert` row said nothing alerts on it (ADR-038 decision 10:
+// advisory `no_alert` row said nothing alerts on it (ADR-038 §10:
 // the deployment's own rules may read such a key, which the platform cannot
 // see). The registry is what knows the key was retired, so the shared key
 // verdict refuses it from this table, in every layer, whatever reads it.

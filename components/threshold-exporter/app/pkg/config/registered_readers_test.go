@@ -1,7 +1,7 @@
 package config
 
 // registered_readers_test.go — RegisteredReaders answers what
-// reserved_keys.json declares (ADR-038 decision 2). The generated tables it
+// reserved_keys.json declares (ADR-038 §2). The generated tables it
 // reads are kept equal to the JSON by sync_schema.py --check; this pins the
 // lookup itself: a key's own entry first, then the first prefix, and a
 // retired key never registered.

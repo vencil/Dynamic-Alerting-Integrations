@@ -54,6 +54,20 @@ What is checked, in every git-tracked text file:
        must be one of the numbered list items at the start of a line in the
        section (its subsections included).
 
+4. A part of an ADR cited in a form other than § — ``ADR-NNN Decision 9``,
+   ``decisions 3, 4``, ``contract 6``, ``point 7``, ``item 8``, ``section 9``,
+   ``Part 1``, their Chinese forms, ``#6`` (one or two digits; an issue
+   number has more), ``Capability B`` — right after ``ADR-NNN`` (or
+   its link), a line break between them included, is a finding: such a form
+   is checked against nothing, so it goes stale unseen (#5054). Write the
+   section instead: ``ADR-017 §9``; a numbered list item inside a section as
+   ``ADR-006 §Contract item 4`` (or its Chinese form), which check 3
+   verifies. Not yet a finding: ``step N`` (and its Chinese form), the
+   rollout steps in ADR-036 §7's table.
+
+The parsing is shared with ``dx/adr_refs.py`` (which moves and renames
+references) in ``scripts/tools/_lib_adr_refs.py``.
+
 Not checked: a section cited without its ADR (``§7`` alone, ``see §3
 below``) — inside an ADR that is its own; elsewhere it cannot be resolved.
 Nor a break inside a reference (``ADR-024 §`` with the section on the next
@@ -90,9 +104,20 @@ sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, ".."))  # Repo subdir layout
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION, Report  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
+from _lib_adr_refs import (  # noqa: E402,F401  (Heading, load_*: this lint's tests read them here)
+    ADR_DIR,
+    NON_SECTION_HINT,
+    Heading,
+    Section,
+    inside_section,
+    load_adrs,
+    load_sections,
+    non_section_forms,
+    references,
+    section_exists,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-ADR_DIR = Path("docs/adr")
 
 # Paths not scanned, each with its reason. Keep it short: a stale reference
 # anywhere else is fixed, not exempted.
@@ -100,23 +125,9 @@ SKIP_PATHS: dict[str, str] = {
     "CHANGELOG.md": "released notes record what a release said at the time; they are not rewritten",
     "docs/CHANGELOG.md": "a symlink to CHANGELOG.md, for the docs site",
     "tests/lint/test_check_adr_section_refs.py": "this lint's own fixtures: references made up to fail",
+    "tests/dx/test_adr_refs.py": "adr_refs.py's fixtures: references to the ADRs of a made-up repository",
 }
 SKIP_SUFFIXES = (".golden", ".png", ".jpg", ".svg", ".ico", ".gz", ".woff", ".woff2", ".pdf")
-
-# A section token: a number, a code (letters then a digit: D3, S6b-2), or a
-# name running to the next space or punctuation.
-_TOKEN = r"(?:\d+(?:\.\d+)*[a-z]?(?![A-Za-z])|[A-Za-z]{1,4}\d[\w-]*|[^\s,;:()（）、。，；：/\\\[\]{}\"'`*|<>]+)"
-# ADR-NNN, then an optional 's, or the target of a markdown link whose text
-# it is (``[ADR-020](../adr/020-….md)``), an optional space, then the first
-# §section, which may open a link's text (``[§section](…)``).
-_LINK_TARGET = r"(?:'s|\]\([^)\s]*\))?"
-_REF = re.compile(r"ADR-(\d{3})" + _LINK_TARGET + r"\s?\[?§\s?(" + _TOKEN + r")")
-# A line that ends with ADR-NNN (or its link), and the comment prefix of the
-# line after it: the reference may continue there (see the module docstring).
-_REF_AT_EOL = re.compile(r"ADR-(\d{3})" + _LINK_TARGET + r"\s*$")
-_COMMENT_PREFIX = re.compile(r"^\s*(?:#+|//+|--+|\*+|;+|>+)?\s*")
-# Further sections chained after a reference: "、§3", ", §3", " / §3", " and §3".
-_CHAIN = re.compile(r"\s*(?:[、,，/]|\band\b|與|和|及)\s*§\s?(" + _TOKEN + r")")
 
 # ADR-027's withdrawn draft codes (the "舊引用對照" table the rewrite
 # retired): after "ADR-027" with only separators between, a finding.
@@ -132,37 +143,6 @@ _OLD_024 = re.compile(
     r"(OQ-\d+|PR-?\d+[a-z]?|AC-\d+|Phase\s?\d+|Pass-\d+|§\s?3\s+Reef(?:\s?\d+)?)(?![\w-])"
 )
 
-# What a reference names inside its section (#4293): a quoted name, or an
-# item number, right after its last section token.
-_QUOTED = re.compile(r'[,，]?\s+["“「]([^"”」\n]{2,80})["”」]')
-# A quote opened at the end of a line, and its rest on the next line.
-_QUOTE_OPEN = re.compile(r'[,，]?\s+["“「]([^"”」\n]{1,80})$')
-_QUOTE_REST = re.compile(r'([^"”」\n]{0,80})["”」]')
-_ITEM = re.compile(r"\s+(?:item\s?(\d+)|第\s?(\d+)\s?[項项条條點点])")
-_LIST_ITEM = re.compile(r"^(\d+)\.\s")
-_SPACES = re.compile(r"\s+")
-
-_HEADING = re.compile(r"^(#{2,6})\s+(.*?)\s*#*\s*$")
-_LEAD_NUMBER = re.compile(r"^(\d+(?:\.\d+)*)[.)、：:]?(?:\s+|$)")
-_LEAD_CODE = re.compile(r"^([A-Za-z]{1,4}\d[\w-]*)[.)：:]?(?:\s+|$)")
-_MARKUP = re.compile(r"[*_`~]|\[([^\]]*)\]\([^)]*\)")
-
-
-@dataclass(frozen=True)
-class Heading:
-    number: str  # "7", "2.3", or ""
-    code: str  # "D3" (lower-cased), or ""
-    name: str  # the rest, lower-cased, markup removed
-
-
-@dataclass(frozen=True)
-class Section:
-    heading: Heading
-    items: frozenset[int]  # the numbers of its numbered list items
-    text: str  # heading and body, markup and spaces removed, lower-cased
-    file: str = ""  # the ADR file it is in
-    pos: int = 0  # its place among that file's headings
-
 
 @dataclass(frozen=True)
 class Finding:
@@ -171,199 +151,6 @@ class Finding:
     adr: str
     section: str
     reason: str
-
-
-# Leading symbols a heading may open with (⚠️, ⛔, ✅ and the like): not part
-# of its name.
-_LEAD_SYMBOLS = re.compile(r"^[^\w(（\[]+")
-
-
-def _clean(text: str) -> str:
-    return _LEAD_SYMBOLS.sub("", _MARKUP.sub(lambda m: m.group(1) or "", text).strip())
-
-
-def parse_heading(text: str) -> Heading:
-    """Split a heading into its leading number, leading code and name."""
-    text = _clean(text)
-    number = code = ""
-    m = _LEAD_NUMBER.match(text)
-    if m:
-        number, text = m.group(1), text[m.end():]
-    else:
-        m = _LEAD_CODE.match(text)
-        if m:
-            code, text = m.group(1).lower(), text[m.end():]
-    return Heading(number, code, text.strip().lower())
-
-
-def read_headings(path: Path) -> list[Heading]:
-    """The level-2+ headings of a markdown file, outside fenced code blocks."""
-    out: list[Heading] = []
-    fence = ""
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            marker = stripped[:3]
-            fence = "" if fence == marker else (fence or marker)
-            continue
-        if fence:
-            continue
-        m = _HEADING.match(line)
-        if m:
-            out.append(parse_heading(m.group(2)))
-    return out
-
-
-def _flat(text: str) -> str:
-    return _SPACES.sub("", _clean(text)).lower()
-
-
-def read_sections(path: Path) -> list[Section]:
-    """Every level-2+ section of a markdown file, outside fenced code
-    blocks: its heading, the numbers of its top-level numbered items, and its
-    text up to the next heading of the same or a higher level (subsections
-    included)."""
-    lines = path.read_text(encoding="utf-8").splitlines()
-    heads: list[tuple[int, int, str]] = []  # line index, level, heading text
-    fence = ""
-    for i, line in enumerate(lines):
-        stripped = line.lstrip()
-        if stripped.startswith(("```", "~~~")):
-            marker = stripped[:3]
-            fence = "" if fence == marker else (fence or marker)
-            continue
-        if fence:
-            continue
-        m = _HEADING.match(line)
-        if m:
-            heads.append((i, len(m.group(1)), m.group(2)))
-    out: list[Section] = []
-    for k, (i, level, text) in enumerate(heads):
-        end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(lines))
-        body = lines[i + 1:end]
-        items = frozenset(int(m.group(1)) for b in body if (m := _LIST_ITEM.match(b)))
-        out.append(Section(parse_heading(text), items, _flat(" ".join([text, *body])), path.name, k))
-    return out
-
-
-def load_sections(root: Path, tracked: set[str] | None = None) -> dict[str, list[Section]]:
-    """ADR number → the sections of its files (every language)."""
-    out: dict[str, list[Section]] = {}
-    for p in sorted((root / ADR_DIR).glob("[0-9][0-9][0-9]-*.md")):
-        if tracked is not None and (ADR_DIR / p.name).as_posix() not in tracked:
-            continue
-        out.setdefault(p.name[:3], []).extend(read_sections(p))
-    return out
-
-
-def load_adrs(root: Path, tracked: set[str] | None = None) -> dict[str, list[Heading]]:
-    """ADR number → the headings of its files (every language). With tracked,
-    only the ADR files git tracks count: an ADR left unstaged must not make a
-    reference pass here that fails on a clean checkout in CI."""
-    adrs: dict[str, list[Heading]] = {}
-    for p in sorted((root / ADR_DIR).glob("[0-9][0-9][0-9]-*.md")):
-        if tracked is not None and (ADR_DIR / p.name).as_posix() not in tracked:
-            continue
-        adrs.setdefault(p.name[:3], []).extend(read_headings(p))
-    return adrs
-
-
-def section_exists(headings: list[Heading], token: str) -> bool:
-    """Whether token names one of headings (see the module docstring)."""
-    token = token.rstrip(".")
-    if re.fullmatch(r"\d+(?:\.\d+)*", token):
-        return any(h.number == token for h in headings)
-    t = token.lower()
-    for h in headings:
-        if h.code and h.code == t:
-            return True
-        name = h.name
-        if not name:
-            continue
-        if name.startswith(t) or (len(name) >= 2 and t.startswith(name)):
-            return True
-        # A name inside the heading ("§fail-open" for "Adjacent gap:
-        # gateway fail-open, accepted"): three characters or more, so a
-        # stray letter does not match.
-        if len(t) >= 3 and t in name:
-            return True
-    return False
-
-
-@dataclass(frozen=True)
-class Reference:
-    adr: str
-    sections: list[str]
-    quoted: str | None = None  # a quoted name after the last section
-    item: int | None = None  # an item number after the last section
-    quote_open: str | None = None  # a quote opened at the end of the line
-
-
-def _sections_after(m: re.Match[str], text: str) -> Reference:
-    """The section a _REF match names, those chained after it, and a quoted
-    name or an item number right after the last one."""
-    tokens = [m.group(2)]
-    pos = m.end()
-    while True:
-        c = _CHAIN.match(text, pos)
-        if not c:
-            break
-        tokens.append(c.group(1))
-        pos = c.end()
-    quoted = item = quote_open = None
-    if q := _QUOTED.match(text, pos):
-        quoted = q.group(1)
-    elif n := _ITEM.match(text, pos):
-        item = int(n.group(1) or n.group(2))
-    elif o := _QUOTE_OPEN.match(text, pos):
-        quote_open = o.group(1)
-    return Reference(m.group(1), tokens, quoted, item, quote_open)
-
-
-def _close_quote(ref: Reference, next_line: str | None) -> Reference:
-    """ref with a quote it opened at the end of its line closed on the
-    next line, when the next line closes one."""
-    if ref.quote_open is None or next_line is None:
-        return ref
-    rest = next_line[_COMMENT_PREFIX.match(next_line).end():]
-    m = _QUOTE_REST.match(rest)
-    if not m:
-        return ref
-    return Reference(ref.adr, ref.sections, f"{ref.quote_open} {m.group(1)}", ref.item)
-
-
-def _references(line: str, next_line: str | None) -> list[Reference]:
-    """Every reference one line makes, one broken onto the next line
-    included."""
-    refs = [_close_quote(_sections_after(m, line), next_line) for m in _REF.finditer(line)]
-    eol = _REF_AT_EOL.search(line)
-    if eol and next_line is not None:
-        rest = next_line[_COMMENT_PREFIX.match(next_line).end():]
-        joined = f"ADR-{eol.group(1)} {rest}"
-        m = _REF.match(joined)  # matches only when § (or [§) opens rest
-        if m:
-            refs.append(_sections_after(m, joined))
-    return refs
-
-
-def _inside_section(sections: list[Section], ref: Reference) -> str | None:
-    """Why what ref names inside its last section is not there, or None."""
-    if ref.quoted is None and ref.item is None:
-        return None
-    tok = ref.sections[-1]
-    named = [s for s in sections if section_exists([s.heading], tok)]
-    # A section named in one language only: the section at the same place
-    # in a file where the token names nothing is the same section.
-    places = {s.pos for s in named}
-    files = {s.file for s in named}
-    held = named + [s for s in sections if s.file not in files and s.pos in places]
-    if ref.quoted is not None:
-        want = _flat(ref.quoted)
-        if not any(want in s.text for s in held):
-            return f'the quoted name "{ref.quoted}" is not in §{tok}'
-    elif not any(ref.item in s.items for s in held):
-        return f"§{tok} has no item {ref.item}"
-    return None
 
 
 def scan_text(path: str, text: str, adrs: dict[str, list[Heading]],
@@ -380,7 +167,7 @@ def scan_text(path: str, text: str, adrs: dict[str, list[Heading]],
             out.append(Finding(path, lineno, "024", m.group(1),
                                "a code of the rollout or the replaced draft; cite the section that holds it now"))
         next_line = lines[lineno] if lineno < len(lines) else None
-        for ref in _references(line, next_line):
+        for ref in references(line, next_line):
             headings = adrs.get(ref.adr)
             missing = False
             for tok in ref.sections:
@@ -391,9 +178,12 @@ def scan_text(path: str, text: str, adrs: dict[str, list[Heading]],
                     out.append(Finding(path, lineno, ref.adr, tok, "no heading of the ADR has this number or name"))
                     missing = True
             if not missing and sections is not None:
-                why = _inside_section(sections.get(ref.adr, []), ref)
+                why = inside_section(sections.get(ref.adr, []), ref)
                 if why:
                     out.append(Finding(path, lineno, ref.adr, ref.sections[-1], why))
+    for lineno, adr, form in non_section_forms(text):
+        out.append(Finding(path, lineno, adr, form, f"not a § reference; {NON_SECTION_HINT}"))
+    out.sort(key=lambda f: f.line)
     return out
 
 

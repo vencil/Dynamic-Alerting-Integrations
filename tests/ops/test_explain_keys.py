@@ -1,4 +1,4 @@
-"""`da-tools explain-keys`（ADR-038 決定 9）：逐鍵列出來源、讀取端、判決與 disable 的作用，
+"""`da-tools explain-keys`（ADR-038 §9）：逐鍵列出來源、讀取端、判決與 disable 的作用，
 並以 `--assert` 對照預期結果。以行程方式跑，與 pipeline 一樣讀結束碼。"""
 from __future__ import annotations
 
@@ -210,7 +210,7 @@ def test_a_missing_config_dir_is_a_caller_error(tmp_path):
 
 def test_a_tree_with_no_root_platform_file_is_judged(tmp_path):
     """#3832：沒讀到任何根平台檔的樹照常判（平台預設啟用的閾值內建在讀取端，
-    ADR-038 決定 7）：拼錯的閾值鍵判 unread（no_row），不再是 undecidable。"""
+    ADR-038 §7）：拼錯的閾值鍵判 unread（no_row），不再是 undecidable。"""
     d = tmp_path / "conf.d"
     d.mkdir()
     (d / "ta.yaml").write_text("tenants:\n  ta:\n    mysql_conections: 70\n", encoding="utf-8")

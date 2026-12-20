@@ -79,7 +79,7 @@ func TestExpectedExportersOf(t *testing.T) {
 		{"a rule pack without a presence metric", "[kubernetes]", nil, "entry [0] is not an exporter kind"},
 		{"an empty entry", `[""]`, nil, "entry [0] is not an exporter kind"},
 		{"a repeat", "[redis, mariadb, redis]", nil, "entry [2] repeats"},
-		// kind@cluster (ADR-006 contract 6).
+		// kind@cluster (ADR-006 §Contract item 6).
 		{"one kind in two clusters", "[mariadb@east, mariadb@west]", []string{"mariadb@east", "mariadb@west"}, ""},
 		{"per cluster beside a bare kind of another kind", "[mariadb@east, redis, mariadb@west]", []string{"mariadb@east", "redis", "mariadb@west"}, ""},
 		{"the same cluster for two kinds", "[redis@east, mariadb@east]", []string{"redis@east", "mariadb@east"}, ""},

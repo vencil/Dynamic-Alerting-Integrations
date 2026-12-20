@@ -719,7 +719,7 @@ class TestProfilesExtended:
 
     def test_profile_row_judges_no_key_names(self):
         """A `_` key in a profile is not this row's to judge (#3042): the
-        shared key verdict is (ADR-038 decision 3; the `routes` row). Neither
+        shared key verdict is (ADR-038 §3; the `routes` row). Neither
         `_custom_alerts` — read in a profile (ADR-024 §3) — nor a key the
         registry does not list makes the row WARN."""
         with tempfile.TemporaryDirectory() as d:
