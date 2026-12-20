@@ -133,6 +133,14 @@
       ],
       "datasourceTemplate": "go",
       "versioningTemplate": "regex:^v0\\.(?<major>[1-9])(?<minor>\\d{2})\\.(?<patch>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "description": "#5052 — toolchain/<tool>.env, the one pin of each CI / dev tool binary. The '# renovate:' line names the dependency; the _VERSION line right under it is the value, and a _DIGEST line right under that (the Docker fallback image a lint wrapper runs) moves with it. Datasource docker for every tool, so the version is an image tag the release also carries. Renovate cannot write the asset checksum (_SHA256) or the copies a file that cannot read a pin keeps (_lib_toolchain.MIRRORS), so the PR opens red until `make toolchain-fixup` runs on its branch (packageRule below). A pin file without the comment (kustomize: bound to the kubectl da-tools init delivers) is not Renovate's.",
+      "managerFilePatterns": ["/^toolchain/[a-z0-9-]+\\.env$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z0-9_]+_VERSION=(?<currentValue>\\S+)(?:\\n[A-Z0-9_]+_DIGEST=(?<currentDigest>sha256:[0-9a-f]{64}))?"
+      ]
     }
   ],
   "customDatasources": {
@@ -204,6 +212,14 @@
       "matchDepNames": ["prom/prometheus"],
       "groupName": "Prometheus",
       "prBodyNotes": ["⚠️ #4958: every promtool pin must be this Prometheus release. On this branch run `make renovate-fixup` (it rewrites the promtool version and sha256 from upstream sha256sums.txt), review the diff and push; Lint Rule Packs then checks that the tarball promtool is the image's /bin/promtool byte for byte."]
+    },
+    {
+      "description": "#5052 — the toolchain/ pins get their own PR. It opens red by design: Renovate moves _VERSION (and _DIGEST) but not the release asset's _SHA256, nor the mirrors _lib_toolchain.MIRRORS lists; `make toolchain-fixup` writes both (tests/shared/test_toolchain_single_source.py holds the mirrors equal; scripts/ops/install_tool.sh refuses a stale checksum). No digest pinning: a pin without a _DIGEST line has nowhere to put one. Majors still wait for the Dependency Dashboard via the docker major rule below.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["toolchain/**"],
+      "groupName": "Toolchain binaries",
+      "pinDigests": false,
+      "prBodyNotes": ["⚠️ #5052: on this branch run `make toolchain-fixup`: it recomputes each bumped pin's `_SHA256` from the release asset and rewrites the actionlint hook's `rev:`. Check the new checksums against upstream's published ones, then push."]
     },
     {
       "description": "#1243 — Envoy's production tags are `distroless-vX.Y.Z`. Renovate's docker versioning drops a tag that has text before the version (it reads `distroless-v1.38.0` as no version at all), so with no rule the envoy refs got digest refreshes but never a tag update, and nothing warned: the pin sat 9 patches behind. This regex parses only the distroless line, so the plain `vX.Y.Z` and `-dev` tags are never proposed. tests/ops/test_renovate_config.py::test_every_image_tag_parses_under_its_versioning fails any image whose current tag its effective versioning cannot parse.",

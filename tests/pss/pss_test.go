@@ -4,7 +4,7 @@
 //
 // Why the library: the API server's PodSecurity admission plugin is built
 // from k8s.io/pod-security-admission. Evaluating rendered manifests with the
-// same code, at the minor version pinned by scripts/ops/kind-node-image.env,
+// same code, at the minor version pinned by toolchain/kind-node-image.env,
 // means there is no hand-written copy of the restricted profile to drift
 // from upstream.
 //
@@ -71,13 +71,13 @@ var nodeImageRE = regexp.MustCompile(`(?m)^KIND_NODE_IMAGE=kindest/node:v(\d+)\.
 // version of the kind node image, the repo's single source for it.
 func clusterVersion(t *testing.T) (int, int) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "scripts", "ops", "kind-node-image.env"))
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), "toolchain", "kind-node-image.env"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := nodeImageRE.FindSubmatch(b)
 	if m == nil {
-		t.Fatal("scripts/ops/kind-node-image.env: no KIND_NODE_IMAGE=kindest/node:vX.Y.Z@sha256:<digest> line")
+		t.Fatal("toolchain/kind-node-image.env: no KIND_NODE_IMAGE=kindest/node:vX.Y.Z@sha256:<digest> line")
 	}
 	major, _ := strconv.Atoi(string(m[1]))
 	minor, _ := strconv.Atoi(string(m[2]))
@@ -101,7 +101,7 @@ func TestLibraryTracksTheNodeImage(t *testing.T) {
 		t.Fatal("go.mod does not require k8s.io/pod-security-admission v0.N.x")
 	}
 	if got, _ := strconv.Atoi(string(m[1])); major != 1 || got != minor {
-		t.Fatalf("go.mod pins k8s.io/pod-security-admission v0.%d.x; the kind node image is v%d.%d (scripts/ops/kind-node-image.env), so pin v0.%d.x",
+		t.Fatalf("go.mod pins k8s.io/pod-security-admission v0.%d.x; the kind node image is v%d.%d (toolchain/kind-node-image.env), so pin v0.%d.x",
 			got, major, minor, minor)
 	}
 }

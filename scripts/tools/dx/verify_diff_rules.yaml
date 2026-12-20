@@ -120,7 +120,7 @@ dir_rules:
     runner: "make dc-go-test MOD=pss"
     justification: "pss_test.go 以 restricted 判定 k8s/ 底下每個帶 pod spec 的 manifest"
   - name: pss-input-node-image
-    source: "scripts/ops/kind-node-image.env"
+    source: "toolchain/kind-node-image.env"
     suite: tests/pss
     runner: "make dc-go-test MOD=pss"
     justification: "判定版本取自 kind node image 的 minor，go.mod 的 pod-security-admission 版本也以它對齊"

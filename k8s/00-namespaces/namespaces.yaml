@@ -1,6 +1,6 @@
 # Pod Security Standards (#1018): every app-tier namespace ENFORCES restricted.
 # - enforce-version is the minor of the kind node image
-#   (scripts/ops/kind-node-image.env), so an apiserver upgrade does not tighten
+#   (toolchain/kind-node-image.env), so an apiserver upgrade does not tighten
 #   the profile under running workloads unannounced.
 # - warn/audit stay on the unpinned (latest) form on purpose: they report drift
 #   against the newest standard before it is enforced.
