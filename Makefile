@@ -944,6 +944,10 @@ platform-data: $(DA_GUARD_PREREQ) $(DA_READ_PREREQ) ## 產生 docs/assets/platfo
 renovate-fixup: $(DA_CRDECODE_PREREQ) ## 在 Renovate「third-party container images」或「Prometheus」PR 分支上補齊它寫不到的連動修改（da-read go.sum、oauth2-proxy 測試函式庫、federation-e2e／try-local compose、platform-data＋portal IMAGE_MIRROR＋dist；#3799；promtool 的版號與 sha256 改成部署的 Prometheus 版，#4958）。需要 go 與 make；剩下的紅燈是上游 API 變更，要人修
 	@$(DA_CRDECODE_ENV) python3 ./scripts/tools/dx/renovate_fixup.py
 
+.PHONY: toolchain-fixup
+toolchain-fixup: ## 在 Renovate「Toolchain binaries」PR 分支上補齊它寫不到的：toolchain/<tool>.env 的 SHA256（下載 URL 重算）與 MIRRORS 列的副本（actionlint hook 的 rev；#5052）。TOOLS="a b" 指定工具，預設是相對 origin/main 改過的 pin 檔
+	@python3 ./scripts/tools/dx/toolchain_fixup.py $(foreach t,$(TOOLS),--tool $(t))
+
 .PHONY: rulepack-configmaps
 rulepack-configmaps: $(DA_READ_PREREQ) ## 從 rule-packs/ 重生 k8s/03-monitoring/configmap-rules-*.yaml
 	@$(DA_READ_ENV) python3 ./scripts/tools/dx/generate_rulepack_configmaps.py

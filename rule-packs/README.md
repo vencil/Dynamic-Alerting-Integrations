@@ -51,9 +51,10 @@ lang: zh
 
 ### 動態卸載 (optional: true)
 
-所有 Rule Pack 在 Projected Volume 中均設定 `optional: true`，這代表：
+除了必載的 pack，Rule Pack 在 Projected Volume 中均設定 `optional: true`，這代表：
 
-- **卸載不崩潰**: 刪除任何 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。
+- **卸載不崩潰**: 刪除這些 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。
+- **必載的不能卸載**: `liveness`、`operational`、`platform` 在 `pack-catalog.yaml` 標為 `required`，掛載時**不設** `optional`：少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，而不是靜默缺規則（`check_configmap_mount_completeness.py` 守住）。
 - **適用場景**: 大型客戶可能有自己的規則體系，需要關閉平台的黃金標準 Rule Pack，改用 `custom_` 前綴的遷移規則或完全自訂的規則。
 - **重新載入**: 重新 `kubectl apply` 對應的 ConfigMap YAML 即可恢復。Prometheus 的 `--web.enable-lifecycle` 端點或 SHA-256 hash 偵測會自動觸發重載。
 

@@ -58,11 +58,10 @@ jobs:
           python-version-file: .python-version
 
       - name: Install bandit
-        # Pinned to the dev-container version so local/CI behaviour matches.
+        # Version from the lock (requirements/ci.in).
         run: |
           set -euo pipefail
-          python3 -m pip install --quiet --upgrade pip
-          python3 -m pip install --quiet 'bandit==1.9.4'
+          python3 -m pip install --quiet bandit -c requirements/ci-constraints.txt
           bandit --version
 
       - name: Run bandit (medium severity + confidence)

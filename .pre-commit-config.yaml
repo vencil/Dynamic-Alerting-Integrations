@@ -1593,11 +1593,11 @@ repos:
         # but forget to regenerate its configmap → this fails locally before the
         # CI hard gate does. Fix: `make rulepack-configmaps`, then commit both.
 
-      # A rule pack, registry or recipe header states what is true now; when it
-      # happened (PR sequence, stage, wave, phase, dated ruling, release) goes
-      # to the commit body. Generated blocks are fixed at their source.
+      # A comment in a rule pack, the registry or a recipe states what is true
+      # now; when it happened (PR sequence, stage, wave, phase, dated ruling,
+      # release) goes to the commit body. Generated blocks are fixed at their source.
       - id: rulepack-header-history
-        name: "Rule pack, registry and recipe headers carry no delivery history"
+        name: "Rule pack, registry and recipe comments carry no delivery history"
         entry: bash scripts/ops/with_da_binaries.sh python3 -X utf8 scripts/tools/lint/check_rulepack_header_history.py --ci
         language: python
         pass_filenames: false
@@ -2501,7 +2501,7 @@ repos:
   # --- GHA security audit (zizmor; #3756 ③c, owner 2026-11-28) ---
   # Official OSS engine through its upstream pre-commit hook, no Vibe wrapper
   # (iac-lint-baseline "existing open-source engine first"). Which audits run
-  # is .github/zizmor.yml: three on, the rest off, zero findings at adoption.
+  # is .github/zizmor.yml: four on, the rest off, zero findings at adoption.
   # --offline: no GitHub API (the online audits need a token and the network,
   # and would differ between a laptop and CI). --persona=regular: zizmor's
   # minimal-false-positive set. --no-ignores: an inline `# zizmor: ignore[...]`
@@ -2509,7 +2509,7 @@ repos:
   # fixed, or the audit is turned off in .github/zizmor.yml, in the open.
   # --no-progress: the upstream hook's own arg, restated because `args:`
   # replaces it.
-  # CI gate: ci.yml Lint job runs it BY NAME, as for actionlint.
+  # CI gate: ci.yml Lint job, via scripts/ops/ci_lint_hooks.py, as for actionlint.
   # Pin: this `rev` only (tests/shared/test_zizmor_pin.py).
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
     rev: v1.32.0

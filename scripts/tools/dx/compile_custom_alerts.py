@@ -747,7 +747,7 @@ def main() -> int:
     for notice in lifecycle_notices(pack.lifecycle):
         print(f"  ⚠ recipe-lifecycle: {notice}", file=sys.stderr)
 
-    # Prerequisite notice (#692 P0③ W3): disk-fill recipes (kubelet_volume_stats_*)
+    # Prerequisite notice (#692): disk-fill recipes (kubelet_volume_stats_*)
     # depend on cluster-side plumbing the compiler CANNOT verify — a CSI driver
     # implementing NodeGetVolumeStats and a kubelet volume-stats scrape job that keeps
     # the tenant namespaces (the compiler derives `tenant` from `namespace`, #4178).
@@ -773,7 +773,7 @@ def main() -> int:
               "volume-stats scrape job that keeps the tenant namespaces. Verify the live flow "
               f"with `{byo_check}`.", file=sys.stderr)
 
-    # Prerequisite notice (#692 P0④): disk-IOPS recipes (container_fs_*) depend on a
+    # Prerequisite notice (#692): disk-IOPS recipes (container_fs_*) depend on a
     # cadvisor container_fs scrape keeping the tenant namespaces AND on the storage exposing
     # I/O to cgroup blkio — network volumes (NFS/EFS) bypass blkio and emit 0. It is
     # PER-CONTAINER, not per-PVC. We INFORM at author-time; byo_check.py is the live

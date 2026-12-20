@@ -8,7 +8,7 @@
 * 對那棵樹跑 `opa-evaluate --dry-run --at <expected.at>` 得到 input，以 `opa eval` 求
   `data.<package>.violations`，`(tenant, field, severity)` 的集合等於 `expected.json`。
 
-求值需要 OPA：`$OPA_BINARY`（版本須等於 `tests/fixtures/opa/opa.env` 的
+求值需要 OPA：`$OPA_BINARY`（版本須等於 `toolchain/opa.env` 的
 `OPA_VERSION`）。沒有時跳過——除非 `OPA_REQUIRED=1`，那時判紅：CI 的 Lint
 job 裝好釘版的 OPA 並設這個變數，所以那裡的「沒跑」不會讀成「過了」。Claude Code 的
 session 不允許執行 OPA binary，求值只在 CI 上跑。
@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from _tree import repo_files  # noqa: E402  (tests/ on sys.path: conftest)
+import _lib_toolchain  # noqa: E402  (scripts/tools on sys.path: conftest)
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = (ROOT / "docs" / "cli-reference.md", ROOT / "docs" / "cli-reference.en.md")
@@ -46,12 +47,7 @@ def _examples(doc: Path) -> dict[str, str]:
 
 
 def _pin() -> dict[str, str]:
-    out = {}
-    for line in (FIXTURES / "opa.env").read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            key, _, value = line.partition("=")
-            out[key] = value
-    return out
+    return _lib_toolchain.load("opa")
 
 
 ZH, EN = (_examples(d) for d in DOCS)
@@ -91,7 +87,7 @@ def test_every_rego_block_in_the_docs_is_a_checked_example():
 
 def test_the_pin_is_one_version_and_one_checksum():
     pin = _pin()
-    assert set(pin) == {"OPA_VERSION", "OPA_SHA256"}, pin
+    assert set(pin) == {"OPA_VERSION", "OPA_SHA256", "OPA_URL"}, pin
     assert re.fullmatch(r"v\d+\.\d+\.\d+", pin["OPA_VERSION"]), pin
     assert re.fullmatch(r"[0-9a-f]{64}", pin["OPA_SHA256"]), pin
 

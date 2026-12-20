@@ -1,6 +1,6 @@
 """The BYO Prometheus floor has one source, and the docs and CI follow it (#4929).
 
-`scripts/ops/prometheus-floor.env` holds the oldest Prometheus a
+`toolchain/prometheus-floor.env` holds the oldest Prometheus a
 bring-your-own Prometheus may run. Two things hang off it:
 
 - the docs' "Prometheus ≥ X.Y" prerequisite, which used to be hand-written in
@@ -24,7 +24,7 @@ import yaml
 _REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO / "tests"))
 from _tree import repo_files  # noqa: E402
-_FLOOR_ENV = _REPO / "scripts" / "ops" / "prometheus-floor.env"
+_FLOOR_ENV = _REPO / "toolchain" / "prometheus-floor.env"
 _CHECK_SCRIPT = _REPO / "scripts" / "ops" / "check_rulepacks_prometheus_floor.sh"
 _CI_YML = _REPO / ".github" / "workflows" / "ci.yml"
 _TOOLCHAIN_DOC = _REPO / "docs" / "internal" / "toolchain-versions.md"
@@ -85,7 +85,7 @@ def test_every_doc_claim_names_the_floor():
             if got != want:
                 wrong.append(f"{path.relative_to(_REPO)}: Prometheus ≥ {got}")
     assert not wrong, (
-        f"scripts/ops/prometheus-floor.env says the BYO floor is {version}; "
+        f"toolchain/prometheus-floor.env says the BYO floor is {version}; "
         f"these docs say otherwise: {wrong}"
     )
 
@@ -99,10 +99,10 @@ def test_the_pages_that_state_the_floor_still_state_it():
 def test_the_check_reads_the_floor_instead_of_writing_its_own():
     version, sha = _floor()
     script = _CHECK_SCRIPT.read_text(encoding="utf-8")
-    assert ". scripts/ops/prometheus-floor.env" in script
+    assert ". toolchain/prometheus-floor.env" in script
     assert version not in script and sha not in script, (
         "the check script spells the floor itself; it must only read "
-        "scripts/ops/prometheus-floor.env"
+        "toolchain/prometheus-floor.env"
     )
     # Which files are rule packs comes from the one declaration (#4929 review).
     assert "cr.RULE_PACKS.files_under(" in script
@@ -128,4 +128,4 @@ def test_ci_runs_the_check_in_lint_rule_packs_with_a_cache_keyed_on_the_floor():
 
 
 def test_the_toolchain_table_names_the_floor_source():
-    assert "scripts/ops/prometheus-floor.env" in _TOOLCHAIN_DOC.read_text(encoding="utf-8")
+    assert "toolchain/prometheus-floor.env" in _TOOLCHAIN_DOC.read_text(encoding="utf-8")

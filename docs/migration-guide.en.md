@@ -13,7 +13,7 @@ lang: en
 >
 > **First time migrating?** Start with the [Incremental Migration Playbook](scenarios/incremental-migration-playbook.en.md); multi-system simultaneous swaps (Prom→VM + rules + AM) follow the [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.en.md).
 >
-> **⚠️ Migration Safety Guarantee:** The flow is **incremental and rollback-friendly**. Migrated alerts written by `da-tools migrate` carry `da_migrated: "true"` and, until cutover, go only to a shadow receiver in Alertmanager that notifies no one; Projected Volume's `optional: true` lets you unmount any rule pack at any time without affecting Prometheus.
+> **⚠️ Migration Safety Guarantee:** The flow is **incremental and rollback-friendly**. Migrated alerts written by `da-tools migrate` carry `da_migrated: "true"` and, until cutover, go only to a shadow receiver in Alertmanager that notifies no one; Projected Volume's `optional: true` lets you unmount an optional rule pack at any time without affecting Prometheus (not the required liveness, operational and platform packs).
 >
 > **Alerts wired to automation (webhooks)?** Re-sends, replays, and dual-running during migration are double-execution risks for the **action layer** — read [Beyond Actionable §4–§5](alerting-best-practices.en.md) (idempotency gates and irreversible-action defenses) first.
 >
@@ -409,7 +409,7 @@ Full SOP (shadow route interception, the `_routing_migrated` cutover, K8s Job sa
 
 ### 14. Rule Pack Dynamic Toggle
 
-Every Rule Pack projected-volume entry uses `optional: true`, allowing on-demand unmount / re-enable:
+Every optional Rule Pack projected-volume entry uses `optional: true`, allowing on-demand unmount / re-enable (the required liveness, operational and platform packs do not, and cannot be unmounted):
 
 ```bash
 # Unmount (e.g. when you bring your own MariaDB rules and want the golden pack off)

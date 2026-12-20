@@ -103,6 +103,9 @@ markdown==3.10.3
 # set, so the test refuses any version but this one. Bump with a re-taken
 # tests/ops/datools_deadcode_allowlist.txt in the same PR.
 vulture==2.16
+# bandit: security-audit.yaml's Python SAST gate; another version may report a
+# different set against bandit.yaml.
+bandit==1.9.4
 
 # --- hook + docs toolchain (drift breaks lint / strict docs build) -------
 pre-commit==4.6.0

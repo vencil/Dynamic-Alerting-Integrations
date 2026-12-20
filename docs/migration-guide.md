@@ -13,7 +13,7 @@ lang: zh
 >
 > **第一次遷移？** 先讀 [漸進式遷移 Playbook](scenarios/incremental-migration-playbook.md)；多系統同步換（Prom→VM + 規則 + AM）走 [Multi-System Migration Playbook](scenarios/multi-system-migration-playbook.md)。
 >
-> **⚠️ 遷移安全保證：** 流程**漸進式且可回退**。`da-tools migrate` 產生的 migrated 告警帶 `da_migrated: "true"`，切換前在 Alertmanager 只送到不通知任何人的 shadow receiver；Projected Volume `optional: true` 允許隨時卸載任何規則包不影響 Prometheus 運行。
+> **⚠️ 遷移安全保證：** 流程**漸進式且可回退**。`da-tools migrate` 產生的 migrated 告警帶 `da_migrated: "true"`，切換前在 Alertmanager 只送到不通知任何人的 shadow receiver；Projected Volume `optional: true` 允許隨時卸載選用的規則包、不影響 Prometheus 運行（必載的 liveness、operational、platform 除外）。
 >
 > **告警接了自動化動作（webhook）？** 遷移期間的重送／重放／雙跑對**動作層**是 double-execution 風險——先讀 [Actionable 之後 §4–§5](alerting-best-practices.md)（冪等閘與不可逆動作防線）。
 >
@@ -409,7 +409,7 @@ da-tools batch-diagnose && da-tools blind-spot --config-dir /data/conf.d
 
 ### 14. Rule Pack 動態開關
 
-每個 Rule Pack 的 Projected Volume 都設 `optional: true`，允許隨時卸載 / 啟用：
+選用的 Rule Pack 在 Projected Volume 都設 `optional: true`，允許隨時卸載 / 啟用（必載的 liveness、operational、platform 不設，不能卸載）：
 
 ```bash
 # 卸載（如自帶 MariaDB 規則想關掉黃金標準）

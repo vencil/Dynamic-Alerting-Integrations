@@ -61,9 +61,10 @@ class TestPipDetection:
     def test_double_equals_ok(self):
         assert gate._pip_unpinned(" --quiet 'bandit==1.9.4'") == []
 
-    def test_upgrade_pip_self_ok(self):
-        assert gate._pip_unpinned(" --upgrade pip") == []
-        assert gate._pip_unpinned(" --quiet --upgrade pip") == []
+    def test_upgrade_pip_self_flagged(self):
+        assert gate._pip_unpinned(" --upgrade pip") == ["pip"]
+        assert gate._pip_unpinned(" --quiet -U pip") == ["pip"]
+        assert gate._pip_unpinned(" --upgrade 'pip==26.0'") == []
 
     def test_bare_package_flagged(self):
         assert gate._pip_unpinned(" pyyaml") == ["pyyaml"]
@@ -71,7 +72,7 @@ class TestPipDetection:
 
     def test_stops_at_shell_operator(self):
         # only the pip command counts, not a following `&& something`
-        assert gate._pip_unpinned(" --no-cache-dir --upgrade pip && echo done") == []
+        assert gate._pip_unpinned(" --no-cache-dir 'pip==26.0' && echo done") == []
 
     def test_trailing_shell_comment_not_tokenized(self):
         # a pinned install with a trailing `# comment` must not tokenize the

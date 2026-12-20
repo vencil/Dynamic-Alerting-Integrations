@@ -582,7 +582,7 @@ da-tools byo-check prometheus --prometheus http://<your-prometheus>:9090
 A: 不需要。如果你啟用了 `--web.enable-lifecycle`，`curl -X POST /-/reload` 即可熱載入。ConfigMap 的變更也會由 Kubelet 自動同步到 Pod 的掛載路徑（通常延遲 1–2 分鐘）。
 
 **Q: 我可以只掛載部分規則包嗎？**
-A: 可以。所有規則包使用 `optional: true`，你只需加入你需要的。未掛載的規則包不會影響 Prometheus。
+A: 可以，你只需加入你需要的；選用的規則包設 `optional: true`，未掛載不會影響 Prometheus。liveness、operational、platform 三個是必載的，請一律掛上且不設 `optional`：少了它們，Silent Mode 與租戶 exporter 存活告警會無聲消失。
 
 **Q: 我現有的 alerting rule 會衝突嗎？**
 A: 不會。動態閾值規則包使用獨立的指標命名空間（`user_threshold`、`user_state_filter`、`tenant:*` recording rules），不會與你現有的規則衝突。但建議在 Shadow Monitoring 階段（參考 [Shadow Monitoring SOP](../shadow-monitoring-sop.md)）雙軌並行一段時間再切換。

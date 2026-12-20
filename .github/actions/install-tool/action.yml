@@ -1,0 +1,51 @@
+# One pinned tool, installed from its toolchain/<tool>.env by
+# scripts/ops/install_tool.sh (download → sha256 verify → install into
+# /usr/local/bin). The download is cached under a key derived from the pin
+# file, so a bump is a new key and no key carries a version by hand
+# (tests/shared/test_toolchain_single_source.py).
+#
+# best-effort: a failed download, unpack or install is a warning and the step
+# succeeds — for tools whose wrapper has a Docker fallback (pint, kube-linter).
+# A checksum mismatch (install_tool.sh rc 3) and a bad pin file (rc 2) fail the
+# step regardless: those are a stale pin, not an outage, and a toolchain bump
+# that left _SHA256 behind must go red. The asset only enters the cache
+# directory once verified, so the post-save of a failed run saves nothing.
+name: Install a pinned tool
+description: Install toolchain/<tool>.env's tool, sha256-verified, with a download cache keyed on the pin file.
+inputs:
+  tool:
+    description: The pin file's name without `.env` (toolchain/<tool>.env); also the installed binary's name.
+    required: true
+  best-effort:
+    description: "`true`: a failed download / unpack / install is a ::warning:: and the step succeeds; a checksum mismatch or bad pin still fails."
+    default: "false"
+outputs:
+  version:
+    description: "<TOOL>_VERSION from the pin file, for an action that takes `with: version:`."
+    value: ${{ steps.install.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Cache the pinned download
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ~/.cache/vibe-dl-${{ inputs.tool }}
+        key: ${{ runner.os }}-vibe-dl-${{ inputs.tool }}-${{ hashFiles(format('toolchain/{0}.env', inputs.tool)) }}
+
+    - name: Install
+      id: install
+      shell: bash
+      env:
+        TOOL: ${{ inputs.tool }}
+        BEST_EFFORT: ${{ inputs.best-effort }}
+      run: |
+        rc=0
+        bash scripts/ops/install_tool.sh "$TOOL" || rc=$?
+        if [ "$rc" -eq 0 ]; then
+          exit 0
+        fi
+        if [ "$rc" -eq 1 ] && [ "$BEST_EFFORT" = "true" ]; then
+          echo "::warning::$TOOL not installed (best-effort); its wrapper falls back"
+          exit 0
+        fi
+        exit "$rc"

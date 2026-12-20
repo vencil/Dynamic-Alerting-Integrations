@@ -34,7 +34,7 @@ lang: zh
 |------|---------|---------|
 | *設計深入（spoke）* | | |
 | [Config-Driven 設計](design/config-driven.md) | 三態配置、Directory Scanner、多層嚴重度、排程閾值、路由、Tenant API、繼承引擎 | Platform / SRE / Domain Expert |
-| [Rule Packs 與 Projected Volume](design/rule-packs.md) | 16 個規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
+| [Rule Packs 與 Projected Volume](design/rule-packs.md) | 規則包、三部分結構、雙語 Annotation | Platform / Domain Expert |
 | [高可用性 (HA)](design/high-availability.md) | 2 副本策略、PDB、滾動更新、SLA 99.9%+ | Platform / SRE |
 | [Runtime Canary 設計](design/runtime-canary.md) | 自訂告警編譯管線端到端活性、dead-man's-switch、壞租戶隔離兩層說明（ADR-025 設計就緒） | Platform / SRE |
 | [Recipe would-fire 預覽設計](design/recipe-would-fire-preview.md) | 在同一 modal 看 recipe 會不會 fire；compiler+promtool inverted-assert、facade host、合成輸入（#657 P1 設計就緒） | Platform / Domain Expert / SRE |
@@ -107,7 +107,7 @@ graph TB
                 TE2["Replica 2<br/>port 8080"]
             end
 
-            subgraph Rules["Projected Volume<br/>Rule Packs (×16)"]
+            subgraph Rules["Projected Volume<br/>Rule Packs"]
                 RP1["prometheus-rules-mariadb"]
                 RP2["prometheus-rules-postgresql"]
                 RP3["prometheus-rules-kubernetes"]

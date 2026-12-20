@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Open, or comment on, the one tracking issue for a scheduled workflow that failed.
+"""Open, or comment on, the one tracking issue for a workflow that failed.
 
-Used by the `Open issue on failure` step of the scheduled workflows that file
-one (generator-supported-scale.yaml, nightly-vm-replay.yaml). Each used to carry
+Used by the `Open issue on failure` step of generator-supported-scale.yaml,
+nightly-vm-replay.yaml and main-commit-message.yaml (one issue per landed
+commit: its title prefix carries the SHA). Each used to carry
 its own copy of the same inline github-script (#5021 PR-4); the per-workflow
 part is only the title prefix and the triage text, which the step passes in.
 
@@ -34,6 +35,10 @@ sys.path.append(os.path.join(os.path.dirname(os.path.realpath(__file__)), os.par
 
 LABELS = ("bug", "ci", "P2")
 EXIT_ERROR = 2
+
+
+_PER_PAGE = 100
+_MAX_PAGES = 20
 
 
 class ApiError(Exception):
@@ -103,12 +108,21 @@ def file_issue(api: Api, *, title_prefix: str, body: str, run_url: str,
                today: str | None = None) -> str:
     """Comment on the open tracking issue or open one. Returns what was done."""
     today = today or _today()
-    open_issues = api.get("issues", state="open", labels=",".join(LABELS), per_page=100)
-    if not isinstance(open_issues, list):
-        raise ApiError("GET issues: the answer is not a list")
-    existing = next((i for i in open_issues
-                     if "pull_request" not in i and str(i.get("title", "")).startswith(title_prefix)),
-                    None)
+    existing = None
+    # Every page: a per-commit prefix can sit behind 100 newer open issues of
+    # the same labels, and a missed match opens a duplicate.
+    for page in range(1, _MAX_PAGES + 1):
+        open_issues = api.get("issues", state="open", labels=",".join(LABELS),
+                              per_page=_PER_PAGE, page=page)
+        if not isinstance(open_issues, list):
+            raise ApiError("GET issues: the answer is not a list")
+        existing = next((i for i in open_issues
+                         if "pull_request" not in i
+                         and str(i.get("title", "")).startswith(title_prefix)), None)
+        if existing or len(open_issues) < _PER_PAGE:
+            break
+    else:
+        raise ApiError(f"GET issues: more than {_MAX_PAGES * _PER_PAGE} open issues; refusing to guess")
     if existing:
         api.write("POST", f"issues/{existing['number']}/comments",
                   {"body": f"Still failing on {today} — run: {run_url}"})

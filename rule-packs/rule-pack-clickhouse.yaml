@@ -424,7 +424,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
-  # Unconfigured thresholds (#1200 D-A A3, #1175)
+  # Unconfigured thresholds
   # -------------------------------------------------------
   # The platform ships no value for some keys this pack reads; until the
   # tenant (or the platform's conf.d) writes one, the alert comparing against

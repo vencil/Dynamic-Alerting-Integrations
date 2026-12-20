@@ -40,9 +40,10 @@ from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCAN_DIRS = ("helm", "k8s")
-# tenant-api uses TA_DEV_BYPASS_AUTH / --dev-bypass-auth; recipe-preview (#657) uses
-# PREVIEW_DEV_BYPASS_AUTH. Both are local-dev-only escape hatches that must never
-# appear in a deployable manifest (ADR-022 L4); list every component's token here.
+# tenant-api's local-dev escape hatch is TA_DEV_BYPASS_AUTH / --dev-bypass-auth.
+# PREVIEW_DEV_BYPASS_AUTH is recipe-preview's old one: the service no longer reads
+# it (#1040), but an image from before that does, so it stays forbidden too.
+# None of them may appear in a deployable manifest (ADR-022 L4).
 FORBIDDEN = re.compile(r"(?i)(TA_DEV_BYPASS_AUTH|PREVIEW_DEV_BYPASS_AUTH|dev-bypass-auth)")
 
 

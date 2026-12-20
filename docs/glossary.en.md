@@ -128,7 +128,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 :   A retired customer-import Go library (2026-11-22, [#4228](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4228)) that clustered similar alert rules and proposed `_defaults.yaml` and tenant-override candidates ([ADR-018](adr/018-profile-as-directory-default.en.md)). It was never wired to a CLI. To import customer rules, use the per-tenant [`migrate`](cli-reference.en.md#migrate).
 
 **Projected Volume**
-:   A Kubernetes Volume type that mounts multiple ConfigMaps into a single directory. This platform uses it to mount every Rule Pack ConfigMap into Prometheus's rules directory, each set to `optional: true`.
+:   A Kubernetes Volume type that mounts multiple ConfigMaps into a single directory. This platform uses it to mount every Rule Pack ConfigMap into Prometheus's rules directory, each set to `optional: true` except the required liveness, operational and platform packs.
 
 **Prometheus Operator**
 :   The CNCF Kubernetes operator that manages Prometheus / Alertmanager via CRDs. The platform can integrate with an existing Operator environment (see Operator CRD).
@@ -139,7 +139,7 @@ This page lists common terms and abbreviations found throughout the Dynamic Aler
 :   Prometheus pre-computation rules that store complex query results as new time series. Extensively used in this platform's Rule Packs, e.g., `tenant:mysql_connection_usage:percent`.
 
 **Rule Pack**
-:   Predefined bundles of Prometheus recording rules + alert rules. Currently 16 packs: MariaDB/MySQL, PostgreSQL, Redis, MongoDB, Elasticsearch, Oracle, DB2, ClickHouse, Kafka, RabbitMQ, JVM, Nginx, Kubernetes, Exporter Liveness, Operational, Platform.
+:   Predefined bundles of Prometheus recording rules + alert rules: MariaDB/MySQL, PostgreSQL, Redis, MongoDB, Elasticsearch, Oracle, DB2, ClickHouse, Kafka, RabbitMQ, JVM, Nginx, Kubernetes, Exporter Liveness, Operational, Platform.
 
 **Routing Profile**
 :   A profile defining how alerts route to receivers, consumed by `generate_alertmanager_routes.py`, paired with the Domain Policies webhook-domain guardrails.

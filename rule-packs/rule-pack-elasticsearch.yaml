@@ -16,22 +16,22 @@
 #
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
 #   es_heap_usage_percent: 85   [chart-default]
-#       % — JVM heap usage warning; #1196 C identity fix: renamed from es_jvm_memory_used_percent
-#       (alert demands es_heap_usage_percent) — unwired dead key, no alias
+#       % — JVM heap usage warning (the name the alert reads; es_jvm_memory_used_percent is not
+#       read)
 #   es_disk_usage_percent: 85   [chart-default]
 #       % — Disk USAGE % warning (used = 1 - available/size, recording rule
 #       tenant:es_disk_usage_percent:max, compared with >); 85 = same band as oracle/db2
-#       tablespace_used_percent; #1196 C semantic flip: replaces es_filesystem_free_percent 15 (FREE
-#       %) — carrying 15 into a used-% rule would fire permanently
+#       tablespace_used_percent. A USED %, not the FREE % es_filesystem_free_percent (not read): a
+#       free-% value such as 15 would fire permanently here
 #   es_pending_tasks: 50
 #       count — Pending cluster tasks warning; 50 = existing de-facto shipped value (init_project.py
-#       catalog + examples/es-prod.yaml); #1196 D: key was alert-demanded but absent from scaffold
+#       catalog + examples/es-prod.yaml)
 #       未啟用（依部署而定）：正常的 pending task 量隨叢集規模與變更頻率而定
 #   es_search_latency_ms: 1000
 #       ms — Avg search latency warning (rate(query_time)/rate(query_total), per-query mean); 1000 =
 #       Awesome Prometheus Alerts ElasticsearchHighQueryLatency anchor (same formula, 1s/5m warning)
 #       — the only community rule semantically identical to ours; full derivation + calibration
-#       caveat in the pack header (#1196 D)
+#       caveat in the pack header
 #       未啟用（依部署而定）：可接受的搜尋延遲是各部署的服務等級選擇
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
@@ -431,7 +431,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
-  # Unconfigured thresholds (#1200 D-A A3, #1175)
+  # Unconfigured thresholds
   # -------------------------------------------------------
   # The platform ships no value for some keys this pack reads; until the
   # tenant (or the platform's conf.d) writes one, the alert comparing against

@@ -58,13 +58,14 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' ||
        github.event.workflow_run.conclusion == 'failure')
     steps:
-      - name: Checkout PR head
+      - name: Checkout default branch
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          # Need the coverage_delta.py script + tests; full history not
-          # required.
-          ref: ${{ github.event.workflow_run.head_sha }}
+          # workflow_run holds a write token: run main's coverage_delta.py, never
+          # the PR's; the PR's coverage.xml is data only (test_workflow_run_safety).
+          ref: ${{ github.sha }}
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -136,8 +137,11 @@ jobs:
             echo "::warning::missing coverage.xml on one side — skipping"
             exit 0
           fi
+          # Random delimiter: file names in the PR's coverage.xml cannot end
+          # the heredoc and write other step outputs.
+          eof="COVERAGE_EOF_$(openssl rand -hex 16)"
           {
-            echo 'COMMENT<<COVERAGE_EOF'
+            echo "COMMENT<<$eof"
             python scripts/tools/dx/coverage_delta.py \
               main-coverage/coverage.xml \
               pr-coverage/coverage.xml \
@@ -146,7 +150,7 @@ jobs:
             # main-branch run we compared against.
             echo ""
             echo "_Base: \`${{ steps.find-base.outputs.base_sha }}\`_"
-            echo 'COVERAGE_EOF'
+            echo "$eof"
           } >> "$GITHUB_OUTPUT"
 
       - name: Find PR number for this workflow_run

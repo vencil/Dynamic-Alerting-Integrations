@@ -12,7 +12,7 @@ mechanical.
 
 WHAT THIS CHECKS: across the two rule trees (T1 `rule-packs/rule-pack-*.yaml`
 incl. custom-alerts; T2 `k8s/03-monitoring/configmap-rules-*.yaml` with
-ConfigMap `data` re-parsed — platform pack is T2-only), every alert pair
+ConfigMap `data` re-parsed; the platform pack is in both), every alert pair
 `X` / `XCritical` (exact full-name equality, `Critical` suffix; corroborated
 by the severity convention: the Critical side labelled `critical`, the base
 side `warning`/`info`) must have `labels.metric_group` present on BOTH sides
@@ -150,8 +150,8 @@ def collect_alerts(root: Path = PROJECT_ROOT) -> dict[str, dict]:
     """Return {alert_name: labels} across both trees.
 
     The 3-copy gate keeps T1/T2 semantically synced; where both trees define
-    an alert, T1 labels win (first-seen otherwise). T2-only platform alerts
-    contribute their own labels.
+    an alert, T1 labels win (first-seen otherwise); an alert in one tree only
+    contributes its own labels.
 
     Every rule file is read the way Prometheus' rule loader reads it (#3206,
     ADR-036 §12: `da-read prometheus-rules`; a T2 ConfigMap's outer layer

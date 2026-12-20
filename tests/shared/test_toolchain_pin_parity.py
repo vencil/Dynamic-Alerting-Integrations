@@ -1,7 +1,8 @@
 """Toolchain pin parity — the dev container and CI run the SAME toolchain (#1337).
 
-The per-tool parity gates that already existed (actionlint, vector, promtool,
-golangci-lint) each bind one binary. Everything else drifted freely, and the
+The per-tool parity gates that already existed (vector, promtool, golangci-lint)
+each bind one binary; tools pinned in toolchain/ have no copies to bind
+(test_toolchain_single_source.py). Everything else drifted freely, and the
 drift was measured, not hypothetical, before this gate:
 
   * ``node-version`` was 18 ×2, 20 ×3 and 24 ×1 across workflows, while the dev
@@ -499,106 +500,24 @@ def test_session_start_node_major_is_the_nvmrc_major() -> None:
         "checks NODE_SHA256 — the pin this test binds is not what gets installed.")
 
 
-# ── CI binary vs lint-wrapper Docker fallback ──────────────────────────────
+# ── promtool: session-start reads its owner's pin ──────────────────────────
+# hadolint, kube-linter and pint read toolchain/<tool>.env (their copies are
+# tests/shared/test_toolchain_single_source.py's business).
 
 
-@pytest.mark.parametrize("ci_var,wrapper,const", [
-    ("HADOLINT_VERSION", "check_iac_vibe_rules.py", "HADOLINT_VERSION"),
-    ("KL", "check_iac_helm.py", "KUBE_LINTER_VERSION"),
-])
-def test_ci_lint_binary_matches_the_wrapper_fallback(ci_var: str, wrapper: str, const: str) -> None:
-    """ci.yml installs the binary; the wrapper falls back to a digest-pinned
-    image of ITS OWN version when the binary is missing (Windows hosts, a failed
-    CI download). Two versions = findings that depend on which path ran. The
-    comments in ci.yml said "pin matches"; nothing checked it until now."""
-    ci = set(re.findall(rf"^\s*{ci_var}=(v[0-9][^\s\"'#]*)",
-                        (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), re.MULTILINE))
-    assert len(ci) == 1, f"expected one ci.yml {ci_var} value, got {sorted(ci)}"
-    src = (_REPO / "scripts" / "tools" / "lint" / wrapper).read_text(encoding="utf-8")
-    pinned = _one(rf'^{const}\s*=\s*"([^"]+)"', src, f"{wrapper} {const}")
-    assert ci == {pinned}, (
-        f"ci.yml {ci_var}={ci.pop()} but {wrapper} {const}={pinned}. Bump both "
-        f"(and the wrapper's image digest) together.")
-
-
-_VIBE_RULES = _REPO / "scripts" / "tools" / "lint" / "check_iac_vibe_rules.py"
-
-
-def test_ci_hadolint_checksum_matches_the_wrapper() -> None:
-    """The wrapper is the SSOT for the hadolint binary's checksum as well as its
-    version (#3627): the remote-session bootstrap reads it from there. ci.yml
-    still writes its own copy in the install step; it must be the same bytes,
-    or CI and a remote session verify different binaries."""
-    ci = set(re.findall(r"^\s*HADOLINT_SHA256=([0-9a-f]{64})\s*$",
-                        (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), re.MULTILINE))
-    assert len(ci) == 1, f"expected one ci.yml HADOLINT_SHA256 value, got {sorted(ci)}"
-    pinned = _one(r'^HADOLINT_SHA256\s*=\s*"([0-9a-f]{64})"\s*$',
-                  _VIBE_RULES.read_text(encoding="utf-8"),
-                  "check_iac_vibe_rules.py HADOLINT_SHA256")
-    assert ci == {pinned}, (
-        f"ci.yml HADOLINT_SHA256={ci.pop()} but check_iac_vibe_rules.py has {pinned}. "
-        f"Re-verify the upstream checksum of hadolint-Linux-x86_64 and write it in both.")
-
-
-def test_session_start_reads_the_hadolint_pin_from_the_wrapper() -> None:
-    """session-start installs hadolint (#3627) from the wrapper's pin read at
-    run time, so it has no copy to fall behind. This binds that shape: it names
-    the wrapper as its pin source, reads both constants out of it, and assigns
-    neither a literal of its own (a copy written later would silently win)."""
+def test_session_start_reads_the_promtool_pin_from_its_owner() -> None:
+    """promtool (#3611): session-start names the file that owns its pin, reads
+    both values out of it, and assigns no literal of its own (a copy written
+    later would silently win)."""
     src = _SESSION_START.read_text(encoding="utf-8")
-    pin_src = _one(r"^HADOLINT_PIN_SRC=(\S+)\s*$", src, "session-start.sh HADOLINT_PIN_SRC")
-    assert _REPO / pin_src == _VIBE_RULES, (
-        f"session-start.sh reads the hadolint pin from {pin_src}, not from the wrapper "
-        f"that owns it ({_VIBE_RULES.relative_to(_REPO)}).")
-    for name in ("HADOLINT_VERSION", "HADOLINT_SHA256"):
-        assigns = re.findall(rf"^\s*{name}=(.*)$", src, re.MULTILINE)
-        assert assigns == [f'"$(py_pin {name} "$HADOLINT_PIN_SRC")"'], (
-            f"session-start.sh must set {name} only from the wrapper "
-            f"(`py_pin {name} \"$HADOLINT_PIN_SRC\"`); found {assigns}.")
-    assert '${HADOLINT_VERSION}' in src and '"$HADOLINT_SHA256"' in src, (
-        "session-start.sh no longer builds its hadolint download from HADOLINT_VERSION "
-        "and checks HADOLINT_SHA256 — the pin this test binds is not what gets installed.")
-
-
-@pytest.mark.parametrize("ci_var,wrapper,const", [
-    ("KL_SHA256", "check_iac_helm.py", "KUBE_LINTER_SHA256"),
-    ("PINT_SHA256", "check_pint.py", "PINT_SHA256"),
-])
-def test_ci_lint_checksum_matches_the_wrapper(ci_var: str, wrapper: str, const: str) -> None:
-    """kube-linter and pint as hadolint (#3611): the wrapper owns the release
-    tarball's checksum, session-start reads it from there, and ci.yml's own
-    copy in its install step must be the same bytes — or CI and a remote
-    session verify different archives."""
-    ci = set(re.findall(rf"^\s*{ci_var}=([0-9a-f]{{64}})\s*$",
-                        (_WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), re.MULTILINE))
-    assert len(ci) == 1, f"expected one ci.yml {ci_var} value, got {sorted(ci)}"
-    src = (_REPO / "scripts" / "tools" / "lint" / wrapper).read_text(encoding="utf-8")
-    pinned = _one(rf'^{const}\s*=\s*"([0-9a-f]{{64}})"\s*$', src, f"{wrapper} {const}")
-    assert ci == {pinned}, (
-        f"ci.yml {ci_var}={ci.pop()} but {wrapper} {const}={pinned}. Re-verify the "
-        f"upstream checksum and write it in both.")
-
-
-@pytest.mark.parametrize("src_var,owner,reader,names", [
-    ("KUBE_LINTER_PIN_SRC", "scripts/tools/lint/check_iac_helm.py", "py_pin",
-     (("KUBE_LINTER_VERSION", "KUBE_LINTER_VERSION"), ("KUBE_LINTER_SHA256", "KUBE_LINTER_SHA256"))),
-    ("PINT_PIN_SRC", "scripts/tools/lint/check_pint.py", "py_pin",
-     (("PINT_VERSION", "PINT_VERSION"), ("PINT_SHA256", "PINT_SHA256"))),
-    ("PROMTOOL_PIN_SRC", ".devcontainer/install-promtool.sh", "sh_pin",
-     (("PROMTOOL_VERSION", "PROM_VERSION"), ("PROMTOOL_SHA256", "PROM_SHA256"))),
-])
-def test_session_start_reads_owned_pins_from_their_ssot(src_var, owner, reader, names) -> None:
-    """kube-linter, pint and promtool (#3611), as hadolint: session-start names
-    the file that owns each pin, reads both values out of it, and assigns no
-    literal of its own (a copy written later would silently win)."""
-    src = _SESSION_START.read_text(encoding="utf-8")
-    pin_src = _one(rf"^{src_var}=(\S+)\s*$", src, f"session-start.sh {src_var}")
-    assert pin_src == owner, f"session-start.sh reads {src_var} from {pin_src}, not {owner}"
-    for var, const in names:
+    owner = ".devcontainer/install-promtool.sh"
+    pin_src = _one(r"^PROMTOOL_PIN_SRC=(\S+)\s*$", src, "session-start.sh PROMTOOL_PIN_SRC")
+    assert pin_src == owner, f"session-start.sh reads PROMTOOL_PIN_SRC from {pin_src}, not {owner}"
+    for var, const in (("PROMTOOL_VERSION", "PROM_VERSION"), ("PROMTOOL_SHA256", "PROM_SHA256")):
         assigns = re.findall(rf"^\s*{var}=(.*)$", src, re.MULTILINE)
-        assert assigns == [f'"$({reader} {const} "${src_var}")"'], (
+        assert assigns == [f'"$(sh_pin {const} "$PROMTOOL_PIN_SRC")"'], (
             f"session-start.sh must set {var} only from {owner} "
-            f"(`{reader} {const} \"${src_var}\"`); found {assigns}.")
+            f"(`sh_pin {const} \"$PROMTOOL_PIN_SRC\"`); found {assigns}.")
         assert f"${var}" in src or f"${{{var}}}" in src
 
 
@@ -635,7 +554,7 @@ def test_kubectl_is_pinned_through_the_option_the_feature_actually_reads() -> No
 
 # ── kind node image (= the Kubernetes version of every local cluster) ────────
 
-_KIND_NODE_ENV = _REPO / "scripts" / "ops" / "kind-node-image.env"
+_KIND_NODE_ENV = _REPO / "toolchain" / "kind-node-image.env"
 _KIND_NODE_RE = r"kindest/node:v(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}"
 # Where a cluster can be created from. Markdown is out of scope: runbooks show
 # commands to a reader, they do not create the clusters `make setup` or CI use.

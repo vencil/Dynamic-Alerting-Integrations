@@ -181,6 +181,9 @@ ENGLISH_ONLY: dict[str, str] = {
     # #3799: maintainer runs it on a Renovate PR branch; output is file paths,
     # image refs and the go/make commands it runs.
     "renovate_fixup.py": _R_DX,
+    # #5052: maintainer runs it on a Renovate toolchain PR branch; output is
+    # pin keys, URLs and file paths.
+    "toolchain_fixup.py": _R_DX,
     "reword_chain.py": _R_DX,
     "run_chaos_soak.py": _R_DX,
     "scaffold_lint.py": _R_DX,

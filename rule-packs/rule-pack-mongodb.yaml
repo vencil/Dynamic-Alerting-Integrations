@@ -20,15 +20,14 @@
 #       未啟用（依部署而定）：正常的連線數取決於工作負載與資料庫前面的連線池大小。佔「已用＋可用」連線的比例另有一條不必填值的告警
 #       MongoDBConnectionSaturation（80%）
 #   mongodb_replication_lag: 10   [chart-default]
-#       seconds — Replication lag warning; #1196 C identity fix: renamed from
-#       mongodb_repl_lag_seconds (alert demands mongodb_replication_lag) — unwired dead key, no
-#       alias. The pinned exporter serves the name (#3833); on an idle healthy set the primary's
+#       seconds — Replication lag warning (the name the alert reads; mongodb_repl_lag_seconds is not
+#       read). The pinned exporter serves the name (#3833); on an idle healthy set the primary's
 #       view reads 10s on about one scrape in six, never two in a row, which for: 2m absorbs; the
 #       exporter reports whole seconds and the alert is a strict >, so that reading never crosses
 #       10. Shipped by default (#4719)
 #   mongodb_opcounters_rate: 10000
-#       ops/s — Total operations rate; #1196 B identity fix: renamed from mongodb_opcounters_total
-#       (alert demands _rate) + moved optional_overrides→defaults — unwired dead key, no alias
+#       ops/s — Total operations rate (the name the alert reads; mongodb_opcounters_total is not
+#       read)
 #       未啟用（依部署而定）：操作量是工作負載而非故障，任何數字都只適用於特定部署
 #
 # <base>_critical（critical 層；沒有平台值）：租戶、子目錄或 profile 寫了就送一條
@@ -411,7 +410,7 @@ groups:
           tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
 
   # -------------------------------------------------------
-  # Unconfigured thresholds (#1200 D-A A3, #1175)
+  # Unconfigured thresholds
   # -------------------------------------------------------
   # The platform ships no value for some keys this pack reads; until the
   # tenant (or the platform's conf.d) writes one, the alert comparing against
