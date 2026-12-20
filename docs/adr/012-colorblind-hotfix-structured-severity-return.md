@@ -68,7 +68,7 @@ render 端把文字標籤放在 `<td>` 上，符號用 `aria-hidden="true"` 藏�
                         const { colorClass, symbol, tier } = getCellSeverity(
                           value, stats.min, stats.max, stats.p95
                         );
-                        const hasValue = typeof value === 'number';
+                        const hasValue = Number.isFinite(value);
                         const valueText = hasValue ? value.toFixed(0) : '—';
                         const tierText = tierLabel(tier);
                         const ariaLabel = hasValue

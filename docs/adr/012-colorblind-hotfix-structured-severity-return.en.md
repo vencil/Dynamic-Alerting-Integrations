@@ -63,7 +63,7 @@ The render side puts the text label on the `<td>` and hides the symbol with `ari
                         const { colorClass, symbol, tier } = getCellSeverity(
                           value, stats.min, stats.max, stats.p95
                         );
-                        const hasValue = typeof value === 'number';
+                        const hasValue = Number.isFinite(value);
                         const valueText = hasValue ? value.toFixed(0) : '—';
                         const tierText = tierLabel(tier);
                         const ariaLabel = hasValue

@@ -154,7 +154,7 @@ export default function ThresholdHeatmap() {
     for (const tenant of tenants) {
       for (const metric of metrics) {
         const val = tenantData[tenant]?.[metric];
-        if (typeof val === 'number') vals.push(val);
+        if (Number.isFinite(val)) vals.push(val);
       }
     }
     return vals;
@@ -362,7 +362,7 @@ export default function ThresholdHeatmap() {
                         const { colorClass, symbol, tier } = getCellSeverity(
                           value, stats.min, stats.max, stats.p95
                         );
-                        const hasValue = typeof value === 'number';
+                        const hasValue = Number.isFinite(value);
                         const valueText = hasValue ? value.toFixed(0) : '—';
                         const tierText = tierLabel(tier);
                         const ariaLabel = hasValue
@@ -451,7 +451,7 @@ export default function ThresholdHeatmap() {
                     {t('當前閾值', 'Current Threshold')}
                   </span>
                   <div className="text-2xl font-mono font-bold text-[color:var(--da-color-accent)]">
-                    {typeof detailCell.value === 'number' ? detailCell.value.toFixed(2) : 'N/A'}
+                    {Number.isFinite(detailCell.value) ? detailCell.value.toFixed(2) : 'N/A'}
                   </div>
                 </div>
 
@@ -461,12 +461,12 @@ export default function ThresholdHeatmap() {
                   </span>
                   <div className="mt-2 space-y-1 text-xs text-[color:var(--da-color-fg)] font-mono">
                     <div>
-                      {t('距平均值', 'vs Mean')}: {typeof detailCell.value === 'number'
+                      {t('距平均值', 'vs Mean')}: {Number.isFinite(detailCell.value)
                         ? ((detailCell.value - stats.mean) / stats.mean * 100).toFixed(1)
                         : 'N/A'}%
                     </div>
                     <div>
-                      {t('距最大值', 'vs Max')}: {typeof detailCell.value === 'number'
+                      {t('距最大值', 'vs Max')}: {Number.isFinite(detailCell.value)
                         ? ((stats.max - detailCell.value) / stats.max * 100).toFixed(1)
                         : 'N/A'}%
                     </div>
