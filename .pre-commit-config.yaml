@@ -1678,7 +1678,7 @@ repos:
         files: ^(components/threshold-exporter/app/pkg/config/recipe_contract\.json|scripts/tools/dx/(gen_recipe_contract|sync_schema)\.py|scripts/tools/_lib_constants\.py|docs/schemas/tenant-config\.schema\.json|tools/portal/src/interactive/tools/_common/data/recipe-(enums|status)\.json|rule-packs/recipes/[^/]+\.yaml|tests/shared/threshold_value_matrix\.json|\.github/custom-rule-policy\.yaml)$
         # The schema's customAlertInstance enums/patterns, the portal's
         # recipe-enums.json / recipe-status.json, _lib_constants.py's GENERATED block and
-        # rule-packs/recipes/*.yaml's status/enum/default and the compiled pack's
+        # rule-packs/recipes/*.yaml's status/instances/params (with each param's desc) and the compiled pack's
         # forecast max_range_duration (custom-rule-policy.yaml; the docs include it) are GENERATED from the
         # recipe contract the exporter embeds. Edit the contract but forget to
         # regenerate (or hand-edit a copy) → this fails before CI. Fix:

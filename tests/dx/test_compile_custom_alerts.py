@@ -734,7 +734,7 @@ def test_slo_core_structure_and_measurement_never_suppressed(tmp_path):
     # is compiler-side, ADR-031 §1)
     assert f"custom:metric:{rid}:6h" in slow and f"custom:metric:{rid}:30m" in slow
     assert f"(custom:bad:{rid}:30m > 60)" in slow
-    # threshold join keeps the version exact-or-fallback + group_left(name, mode) idiom
+    # threshold join: on(tenant) against the version="default" row + group_left(name, mode)
     assert 'version="default", severity="critical"' in fast
     assert "group_left(name, mode)" in fast
     # measurement is NEVER suppressed: no maintenance unless on any SLI/bad record
