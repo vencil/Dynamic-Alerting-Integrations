@@ -41,7 +41,7 @@ from _pysource import read_py
 # whole point is that drift in the facade must fail AGAINST this list,
 # not silently follow it.
 EXPECTED_REEXPORTS: dict[str, tuple[str, ...]] = {
-    "_lib_python": (
+    "_lib_constants": (
         "PLATFORM_DEFAULTS",
     ),
     "_grar_validate": (

@@ -67,9 +67,8 @@ _THIS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_python import (  # noqa: E402
-    ensure_dir_or_die, output_dir_type, write_operator_output_or_die,
-)
+from _lib_io import ensure_dir_or_die, write_operator_output_or_die  # noqa: E402
+from _lib_validation import output_dir_type  # noqa: E402
 from _lib_output import OutputWriteError, check_writable_artifact  # noqa: E402  (#4250)
 from _lib_exitcodes import die_caller_error  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)

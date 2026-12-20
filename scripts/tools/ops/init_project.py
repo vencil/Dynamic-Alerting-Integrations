@@ -41,7 +41,7 @@ from _lib_compat import try_utf8_stdout  # noqa: E402
 from _lib_i18n import lookup  # noqa: E402  (the one text-table lookup)
 sys.path.insert(0, str(_THIS_DIR))  # Docker flat layout
 sys.path.insert(0, str(_THIS_DIR.parent))  # Repo subdir layout
-from _lib_python import output_dir_type  # noqa: E402
+from _lib_validation import output_dir_type  # noqa: E402
 from _lib_exitcodes import EXIT_VIOLATION, EXIT_CALLER_ERROR  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_parse_cache  # noqa: E402  (ADR-036 §2, #2906)

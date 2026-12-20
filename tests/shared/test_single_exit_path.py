@@ -737,7 +737,7 @@ def test_ways_around_run_are_faults(src, line):
 
 #: The trees whose modules must enter through run() (#3579, owner
 #: 2026-11-05). Repo-relative POSIX prefixes.
-GATED_TREES = ("scripts/tools/", "scripts/ops/", "scripts/dx/", "scripts/session-guards/")
+GATED_TREES = ("scripts/tools/", "scripts/ops/", "scripts/session-guards/")
 
 #: No pending list: the entries that did not go through run() when the gate
 #: widened (#3579) have all migrated, so a new or moved `__main__` enters

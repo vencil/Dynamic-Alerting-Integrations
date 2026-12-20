@@ -205,7 +205,7 @@ MUTATIONS: list[Mutation] = [
     # ── parse_duration_seconds (_lib_validation) ──────────────────
     Mutation(
         target_file="scripts/tools/_lib_validation.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="duration: drop float from numeric pass-through (only int)",
         fn_name="parse_duration_seconds",
         old="    if isinstance(value, (int, float)):\n        return int(value)",
@@ -213,7 +213,7 @@ MUTATIONS: list[Mutation] = [
     ),
     Mutation(
         target_file="scripts/tools/_lib_validation.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="duration: drop type-check (let m.match raise on non-string)",
         fn_name="parse_duration_seconds",
         old="    if not value or not isinstance(value, str):\n        return None",
@@ -225,7 +225,7 @@ MUTATIONS: list[Mutation] = [
     # ── format_duration (_lib_validation) ─────────────────────────
     Mutation(
         target_file="scripts/tools/_lib_validation.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="format: drop modulo check (3600s+1 wrongly emits 'h' rounded)",
         fn_name="format_duration",
         old="    if seconds >= 3600 and seconds % 3600 == 0:",
@@ -233,7 +233,7 @@ MUTATIONS: list[Mutation] = [
     ),
     Mutation(
         target_file="scripts/tools/_lib_validation.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="format: drop minute-modulo check (61s wrongly emits 'm')",
         fn_name="format_duration",
         old="    if seconds >= 60 and seconds % 60 == 0:",
@@ -242,7 +242,7 @@ MUTATIONS: list[Mutation] = [
     # ── validate_and_clamp (_lib_validation) ──────────────────────
     Mutation(
         target_file="scripts/tools/_lib_validation.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="clamp: invert lower-bound check (< → <=)",
         fn_name="validate_and_clamp",
         old="    if seconds < min_sec:",
@@ -250,7 +250,7 @@ MUTATIONS: list[Mutation] = [
     ),
     Mutation(
         target_file="scripts/tools/_lib_validation.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="clamp: invert upper-bound check (> → >=)",
         fn_name="validate_and_clamp",
         old="    if seconds > max_sec:",
@@ -316,7 +316,7 @@ MUTATIONS: list[Mutation] = [
     # ── load_yaml_file (_lib_io) ─────────────────────────────────
     Mutation(
         target_file="scripts/tools/_lib_io.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="load_yaml: drop isfile check (would attempt to open missing path)",
         fn_name="load_yaml_file",
         old="    if not path or not Path(path).is_file():\n        return default",
@@ -324,7 +324,7 @@ MUTATIONS: list[Mutation] = [
     ),
     Mutation(
         target_file="scripts/tools/_lib_io.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="load_yaml: drop None-coalesce (empty file returns None instead of default)",
         fn_name="load_yaml_file",
         old="    return data if data is not None else default",
@@ -368,7 +368,7 @@ MUTATIONS: list[Mutation] = [
     # ── detect_cli_lang (_lib_i18n) ──────────────────────────────
     Mutation(
         target_file="scripts/tools/_lib_i18n.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="detect_lang: swap precedence (DA_LANG/LC_ALL/LANG → LANG/LC_ALL/DA_LANG)",
         fn_name="detect_cli_lang",
         old='for var in ("DA_LANG", "LC_ALL", "LANG"):',
@@ -376,7 +376,7 @@ MUTATIONS: list[Mutation] = [
     ),
     Mutation(
         target_file="scripts/tools/_lib_i18n.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="detect_lang: default falls to 'zh' instead of 'en'",
         fn_name="detect_cli_lang",
         old='        if val.startswith("en"):\n            return "en"\n    return "en"',
@@ -385,7 +385,7 @@ MUTATIONS: list[Mutation] = [
     # ── i18n_text (_lib_i18n) ────────────────────────────────────
     Mutation(
         target_file="scripts/tools/_lib_i18n.py",
-        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_python.py",
+        test_file="tests/shared/test_property_tools.py tests/shared/test_lib_shared.py",
         label="i18n: swap zh/en branches (always returns wrong language)",
         fn_name="i18n_text",
         old='    return zh if detect_cli_lang() == "zh" else en',

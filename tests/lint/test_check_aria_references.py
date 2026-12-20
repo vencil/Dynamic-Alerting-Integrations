@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-_TOOL = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "dx" / "check_aria_references.py"
+_TOOL = Path(__file__).resolve().parents[2] / "scripts" / "tools" / "lint" / "check_aria_references.py"
 
 
 def _run(*args: str) -> subprocess.CompletedProcess:

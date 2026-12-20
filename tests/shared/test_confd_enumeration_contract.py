@@ -547,6 +547,9 @@ FLAT_OUTSIDE_POPULATION: dict[str, str] = {
         "repo's own Python tools, counted case-insensitively (issue 1541)",
     "dx/gen_agent_adapters.py":
         "os.listdir over .agents/skills — the repo-owned skill SSOT it generates adapters from",
+    "dx/generate_adr_index.py":
+        "globs docs/adr/ — the repo-owned ADR files it indexes (moved in from "
+        "scripts/dx/ by #5021)",
     "dx/gen_recipe_contract.py":
         "globs rule-packs/recipes/*.yaml — the repo-owned recipe governance "
         "documents it writes status/enum/default into (issue 3229)",

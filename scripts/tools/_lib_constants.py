@@ -1,7 +1,7 @@
 """Domain constants for Dynamic Alerting platform.
 
-Split from _lib_python.py in v2.3.0 for reduced coupling.
-Import via _lib_python.py facade for backward compatibility.
+Split from the former shared-lib facade in v2.3.0 for reduced coupling;
+import from this module directly (the facade was retired in #5021).
 """
 from __future__ import annotations
 

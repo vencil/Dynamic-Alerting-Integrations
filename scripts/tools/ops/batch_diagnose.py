@@ -54,9 +54,8 @@ from _lib_kubectl import KubectlError, kubectl_get  # noqa: E402  (#3349)
 from diagnose import CommandTimeoutError, DEADLINE_GRACE_S  # noqa: E402  (#2968)
 from diagnose import deadline as diagnose_deadline  # noqa: E402  (#2968)
 from diagnose import Answers, answering, prefetch_answers  # noqa: E402
-from _lib_python import (  # noqa: E402
-    add_prometheus_arg, prometheus_url, positive_int, positive_seconds,
-)
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_validation import positive_int, positive_seconds  # noqa: E402
 from _lib_io import write_operator_output_or_die  # noqa: E402  (#3107 ③b)
 from _lib_validation import operator_file_type  # noqa: E402  (#3107 ③b)
 from _lib_exitcodes import (  # noqa: E402

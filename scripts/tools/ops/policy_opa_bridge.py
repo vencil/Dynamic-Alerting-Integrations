@@ -146,10 +146,8 @@ import _lib_input  # noqa: E402  (#3902)
 import _lib_parse_cache  # noqa: E402
 import _lib_confd  # noqa: E402  (warn_skipped_nested_carriers)
 import _lib_parse_tree  # noqa: E402
-from _lib_python import (  # noqa: E402
-    detect_cli_lang,
-    exit_on_yaml_file_error,
-)
+from _lib_io import exit_on_yaml_file_error  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 from _lib_tenant_values import (  # noqa: E402  (#2115 0-B)
     exit_on_served_values_error,
     key_spellings,

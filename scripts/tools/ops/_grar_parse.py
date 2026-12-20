@@ -32,7 +32,7 @@ from _lib_validation import (  # noqa: E402  (#1560 ⑤-b: the one plaintext jud
     NEEDS_REFERENCE, PROXY_CREDENTIAL, URL_USERINFO,
     credential_shape_problems, plaintext_credential_findings, ref_path_text,
 )
-from _lib_python import RECEIVER_TYPES  # noqa: E402  (#1560 ⑤-b)
+from _lib_constants import RECEIVER_TYPES  # noqa: E402  (#1560 ⑤-b)
 from _lib_constants import PLATFORM_ROUTING_KEYS  # noqa: E402  (#2904: a carrier's top-level keys)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping; #3276)

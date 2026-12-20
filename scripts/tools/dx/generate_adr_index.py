@@ -36,7 +36,6 @@ cross-reference was added. Pre-commit drift gate kills that class of bug.
 """
 from __future__ import annotations
 
-import argparse
 import json
 import re
 import sys
@@ -53,14 +52,14 @@ import yaml
 # emit CRLF, creating noise diffs even though .gitattributes normalises on
 # commit) and writes via a private tmp + os.replace, defending against FUSE
 # Trap #60 mid-flush corruption.
-_TOOLS_DX = Path(__file__).resolve().parent.parent / "tools" / "dx"
+_TOOLS_DX = Path(__file__).resolve().parent
 sys.path.insert(0, str(_TOOLS_DX))
 sys.path.insert(0, str(_TOOLS_DX.parent))
 from _lib_yaml_strict import strict_safe_load  # noqa: E402  (#4111: duplicate keys refused)
 from _lib_io import exit_on_output_write_error, output_write  # noqa: E402  (#2128)
 from _lib_io import check_repo_artifact, write_repo_artifacts  # noqa: E402  (#3107 v2, #4250)
+from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056: abbreviated flags refused)
 # The frontmatter status vocabulary: the planning index's own set (#2664).
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_planning_index import STATUSES as PLANNING_STATUSES  # noqa: E402
 
 # Make stdout tolerate non-ASCII on Windows shells (cp950, cp1252).
@@ -70,7 +69,7 @@ if hasattr(sys.stdout, "reconfigure"):
     except (AttributeError, OSError):
         pass
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 ADR_DIR = REPO_ROOT / "docs" / "adr"
 TARGET_DOC = REPO_ROOT / "docs" / "architecture-and-design.md"
 MKDOCS_YML = REPO_ROOT / "mkdocs.yml"
@@ -375,7 +374,7 @@ def read_target_doc(target: Path, flag: "str | None") -> "str | None":
 
 @exit_on_output_write_error
 def main() -> int:
-    ap = argparse.ArgumentParser(
+    ap = ToolArgumentParser(
         description="Generate the ADR index tables (architecture-and-design.md + docs/adr/README{,.en}.md).",
     )
     mode = ap.add_mutually_exclusive_group(required=True)
@@ -458,7 +457,7 @@ def main() -> int:
         for name in stale:
             print(f"DRIFT: ADR index in {name} is stale.", file=sys.stderr)
         print(
-            "  Run `make adr-index` (or `python scripts/dx/generate_adr_index.py --write`) to sync.",
+            "  Run `make adr-index` (or `python scripts/tools/dx/generate_adr_index.py --write`) to sync.",
             file=sys.stderr,
         )
         return 1

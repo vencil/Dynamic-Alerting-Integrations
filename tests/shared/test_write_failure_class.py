@@ -35,7 +35,6 @@ import pytest
 import _lib_io  # noqa: E402  (sys.path via tests/conftest.py)
 import _lib_output  # noqa: E402
 from _platform_fs import symlink_or_skip  # noqa: E402
-import _lib_python  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -273,9 +272,6 @@ class TestLibraryPassthrough:
                      "write_operator_output_or_die", "open_operator_output"):
             # #4223: one object, defined in _lib_output — not a second copy.
             assert getattr(_lib_io, name) is getattr(_lib_output, name), name
-        # The facade keeps only the names a tool imports through it.
-        for name in ("OutputWriteError", "ensure_dir_or_die", "write_operator_output_or_die"):
-            assert getattr(_lib_python, name) is getattr(_lib_io, name), name
 
 
 def test_helper_module_has_no_import_cycle_with_exitcodes():

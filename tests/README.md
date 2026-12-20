@@ -30,6 +30,7 @@ tests/
 ├── e2e-bench/                    # Playwright E2E benchmark (有自己的 README)
 ├── fixtures/                     # Python 共用測試資料
 ├── golden/                       # Golden file 比對基準
+├── manual/                       # 手動跑的真叢集驗證腳本（不被 pytest 收集，CI 不跑）
 └── snapshots/                    # JSON 快照（help 全文 .snap 已改結構契約）
 ```
 

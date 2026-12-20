@@ -36,11 +36,8 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 import _lib_input  # noqa: E402  (#3797: the deployment policy is a declared document)
-from _lib_python import (  # noqa: E402
-    parse_duration_seconds,
-    RECEIVER_TYPES,
-    RECEIVER_URL_FIELDS,
-)
+from _lib_constants import RECEIVER_TYPES, RECEIVER_URL_FIELDS  # noqa: E402
+from _lib_validation import parse_duration_seconds  # noqa: E402
 from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registry)
     PLATFORM_ROUTING_KEYS,
     RETIRED_RESERVED_KEYS,

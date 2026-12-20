@@ -121,8 +121,9 @@ COPY scripts/tools/_lib_compat.py               ./core/_lib_compat.py
 # judges the recipe through da-guard) → _lib_parse_cache / _lib_parse_tree
 # (the reader's fail-closed exit, #3206), guard_dispatch → _lib_godispatch, both
 # of them → _lib_consumer_read (the reader binaries' env names, #3424), and
-# _lib_python → _lib_validation, _lib_prometheus. Missing any of them fails the
-# preview — and `docker build` still succeeds.
+# _lib_validation, _lib_prometheus (once reached through the retired
+# shared-lib facade, #5021). Missing any of them fails the preview — and
+# `docker build` still succeeds.
 # tests/ops/test_recipe_preview_image_layout.py judges a recipe in this layout.
 COPY scripts/tools/_lib_io.py                   ./core/_lib_io.py
 # #4223: _lib_io → _lib_output (the output entries, re-exported there).
@@ -145,7 +146,6 @@ COPY scripts/tools/_lib_consumer_read.py        ./core/_lib_consumer_read.py
 # #3862: the three readers above record "this program did not run" there.
 COPY scripts/tools/_lib_tool_fault.py           ./core/_lib_tool_fault.py
 COPY scripts/tools/ops/guard_dispatch.py        ./core/ops/guard_dispatch.py
-COPY scripts/tools/_lib_python.py               ./core/_lib_python.py
 COPY scripts/tools/_lib_validation.py           ./core/_lib_validation.py
 COPY scripts/tools/_lib_prometheus.py           ./core/_lib_prometheus.py
 COPY scripts/tools/_lib_engine.py               ./core/_lib_engine.py

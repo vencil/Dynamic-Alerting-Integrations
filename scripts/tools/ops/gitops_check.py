@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 from _lib_exitcodes import (  # noqa: E402
     EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report)

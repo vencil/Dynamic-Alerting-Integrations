@@ -31,7 +31,7 @@ WHAT IT DOES NOT SEE
 --------------------
 * A parser class reached through ``getattr``, ``importlib`` or an assignment
   (``P = argparse.ArgumentParser``) — the call through ``P`` is not read.
-* Code outside ``scripts/tools`` (``scripts/ops``, ``scripts/dx``,
+* Code outside ``scripts/tools`` (``scripts/ops``,
   ``scripts/session-guards``): repository tooling, not the operator tools;
   not in this gate's population.
 """

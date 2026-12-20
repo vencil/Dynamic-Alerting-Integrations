@@ -109,7 +109,7 @@ class TestSafeWrite:
     def test_the_no_pyyaml_run_speaks_da_lang(self, tmp_path, monkeypatch):
         """The language comes from `_lib_i18n` (standard library only), so a
         run without PyYAML answers in DA_LANG. It used to come through
-        `_lib_python`, which needs PyYAML, and every message fell back to
+        the shared-lib facade (retired by #5021), which needs PyYAML, and every message fell back to
         English."""
         monkeypatch.setenv("DA_LANG", "zh")
         missing = tmp_path / "no-such-dir"

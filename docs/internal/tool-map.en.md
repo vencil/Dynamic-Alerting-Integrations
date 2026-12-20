@@ -83,7 +83,6 @@ lang: en
 | `bump_docs.py` | 版號一致性管理工具 |
 | `bump_playbook_versions.py` | Bump `verified-at-version:` front-matter across the 4 operational playbooks. |
 | `check_advisory_patched_versions.py` | every advisory's `patched_versions` names a version that exists (#1269). |
-| `check_aria_references.py` | Static JSX ARIA reference closure validator (Phase .a0 Day 5 verification). |
 | `check_release_immutable.py` | a released version is never published twice with different content (#3848). |
 | `compile_custom_alerts.py` | Compile Custom Alert recipes → rule-packs/rule-pack-custom-alerts.yaml. |
 | `converge_status.py` | Judge whether a multi-round fix chain is converging, from its ROUNDS.jsonl ledger. |
@@ -98,6 +97,7 @@ lang: en
 | `gen_recipe_contract.py` | Generate the recipe copies from the one contract. |
 | `gen_tenant_id_json.py` | Generate tenant-id.json from the tenant-config schema (ADR-035 §2). |
 | `gen_test_infra_table.py` | Generate the test-helper table of docs/internal/test-map.md from the helpers' docstrings. |
+| `generate_adr_index.py` | Auto-render the ADR index tables. |
 | `generate_alert_reference.py` | Auto-generate ALERT-REFERENCE.md from Rule Pack YAML files. |
 | `generate_byo_rulepack_table.py` | BYO Prometheus 規則包表產生器（#1267） |
 | `generate_changelog.py` | Generate CHANGELOG draft entries from conventional commits. |
@@ -106,6 +106,7 @@ lang: en
 | `generate_doc_map.py` | 文件導覽自動生成 |
 | `generate_metric_labels.py` | the label names each chart's Go source declares |
 | `generate_nav.py` | 從 docs/ 的 front matter 產生一份 MkDocs nav 草稿 |
+| `generate_planning_index.py` | Auto-render the unified planning index. |
 | `generate_platform_data.py` | 共用平台資料產生器 |
 | `generate_rule_pack_readme.py` | Generate rule-packs/README.md from actual YAML rule pack files. |
 | `generate_rule_pack_stats.py` | Rule Pack 統計單一來源產生器 |
@@ -148,6 +149,7 @@ lang: en
 | `check_admin_config_schema.py` | validate tenant-api admin meta-config YAML against JSON Schemas. |
 | `check_adr_section_refs.py` | an ADR section reference must name a section that exists. |
 | `check_ai_file_refs.py` | AI-file reference gate — product docs do not depend on agent files (#5041). |
+| `check_aria_references.py` | Static JSX ARIA reference closure validator (Phase .a0 Day 5 verification). |
 | `check_bat_ascii_purity.py` | - L1 guard for pitfall #45 (CJK-in-.bat). |
 | `check_bilingual_annotations.py` | check_bilingual_annotations.py |
 | `check_bilingual_content.py` | 雙語內容一致性 lint |
@@ -297,7 +299,6 @@ lang: en
 - `scripts/tools/_lib_portal_pages.py`: The portal host pages and the scripts and stylesheets each one loads (#4984).
 - `scripts/tools/_lib_prometheus.py`: HTTP and Prometheus query helpers for Dynamic Alerting platform.
 - `scripts/tools/_lib_prompt.py`: The one read of an interactive answer from stdin, and the questions on it.
-- `scripts/tools/_lib_python.py`: Shared library for Dynamic Alerting Python tools.
 - `scripts/tools/_lib_redact.py`: Which config fields hold a credential, and how a report prints them.
 - `scripts/tools/_lib_registry.py`: Does an image ref resolve? Asked of its registry through the distribution v2 API (#3611).
 - `scripts/tools/_lib_shadow_report.py`: The shadow-monitoring documents: the migration mapping migrate-rule writes,

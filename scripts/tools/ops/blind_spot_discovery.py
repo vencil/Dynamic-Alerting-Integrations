@@ -28,11 +28,7 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_io import safe_label  # noqa: E402  (#1538 output-layer escaping)
-from _lib_python import (  # noqa: E402
-    add_prometheus_arg,
-    prometheus_url,
-    exit_on_yaml_file_error,
-)
+from _lib_io import add_prometheus_arg, prometheus_url, exit_on_yaml_file_error  # noqa: E402
 # #4026, #4097: the exporter kinds a tenant is monitored for are the ones its
 # `_expected_exporters` declares, as the exporter reads it
 # (`da-guard served-values --config-facts`) — the declaration the exporter

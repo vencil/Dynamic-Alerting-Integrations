@@ -48,11 +48,11 @@ from pathlib import Path
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
-# Import-time stdout hardening (also reached transitively via _lib_python /
+# Import-time stdout hardening (also reached transitively via
 # _lib_exitcodes below; explicit so a future refactor of those imports can't
 # silently drop it). Gate: tests/shared/test_console_encoding_resilience.py
 import _lib_compat  # noqa: E402  (import-time side effect, and relay_child)
-from _lib_i18n import detect_cli_lang  # noqa: E402  (a leaf: _lib_python / _lib_validation reach _lib_parse_tree, which imports this module)
+from _lib_i18n import detect_cli_lang  # noqa: E402  (a leaf: _lib_validation reaches _lib_parse_tree, which imports this module)
 from _lib_exitcodes import EXIT_CALLER_ERROR  # noqa: E402
 from _lib_consumer_read import DA_GUARD_ENV  # noqa: E402  (the env-name register, #3424)
 

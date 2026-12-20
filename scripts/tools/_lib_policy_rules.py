@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from _lib_python import YamlFileError, parse_duration_seconds
+from _lib_io import YamlFileError
+from _lib_validation import parse_duration_seconds
 from _lib_io import load_confd_file
 import _lib_parse_cache
 import _lib_parse_tree

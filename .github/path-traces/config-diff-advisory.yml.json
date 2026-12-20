@@ -634,7 +634,6 @@
         "scripts/tools/_lib_paths.py",
         "scripts/tools/_lib_prometheus.py",
         "scripts/tools/_lib_prompt.py",
-        "scripts/tools/_lib_python.py",
         "scripts/tools/_lib_redact.py",
         "scripts/tools/_lib_tenant_values.py",
         "scripts/tools/_lib_tool_fault.py",
