@@ -459,7 +459,11 @@ def test_a_hand_edited_params_block_is_stale_and_update_rewrites_it(tmp_path):
     good = p.read_text(encoding="utf-8")
     for bad in (good.replace("  window:", '  lookback: {required: false, desc: "x"}\n  window:', 1),
                 "\n".join(ln for ln in good.split("\n") if not (ln.startswith("  op:") and "required" in ln)),
-                good.replace("regex label filters (=~)", "regex filters", 1)):
+                good.replace("regex label filters (=~)", "regex filters", 1),
+                # a column-0 comment inside the block must not end it: the
+                # lines after it are still the block's, so an edit there is
+                # stale and --update leaves no second `mode:` / `for:` behind
+                good.replace("  mode:", '# operator note\n  mode:', 1).replace('default: "page"', 'default: "silent"', 1)):
         assert bad != good
         p.write_text(bad, encoding="utf-8")
         r = _cli(root, "--check")

@@ -450,8 +450,12 @@ def splice_python(text, block, rel=CONSTANTS_REL):
 
 _STATUS_LINE = re.compile(r"^status:.*$", re.M)
 #: The ``params:`` block: its header line and every line under it that is
-#: indented (a param, or a continuation of one written over several lines).
-_PARAMS_BLOCK = re.compile(r"^params:[ \t]*\n(?:[ \t]+.*\n|[ \t]*\n(?=[ \t]))*", re.M)
+#: indented (a param, or a continuation of one written over several lines),
+#: plus a blank line or a column-0 comment that more of the block follows:
+#: YAML lets a comment sit at column 0 inside the mapping, and ending the
+#: block there would leave the params after it beside the regenerated ones.
+_PARAMS_BLOCK = re.compile(
+    r"^params:[ \t]*\n(?:[ \t]+.*\n|(?:[ \t]*|#.*)\n(?=(?:[ \t]*\n|#.*\n)*[ \t]+\S))*", re.M)
 
 
 def _yaml_flow(v):
