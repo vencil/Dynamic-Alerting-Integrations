@@ -97,7 +97,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-lint-${{ hashFiles('**/requirements*.txt', '**/.pre-commit-config.yaml') }}
+          key: ${{ runner.os }}-pip-lint-${{ hashFiles('requirements/**', '**/requirements*.txt', '**/.pre-commit-config.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pip-lint-
             ${{ runner.os }}-pip-
@@ -304,7 +304,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-lint-rule-packs-${{ hashFiles('**/requirements*.txt') }}
+          key: ${{ runner.os }}-pip-lint-rule-packs-${{ hashFiles('requirements/**', '**/requirements*.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-lint-rule-packs-
             ${{ runner.os }}-pip-
@@ -1095,12 +1095,9 @@ jobs:
       # (tests/conftest.py); declared per job, see
       # tests/lint/test_workflow_pytest_declares_go_binaries.py.
       VIBE_TEST_GO_BINARIES: build
-      # Same fail-closed pattern for docker-gated tests (amtool routing
-      # tests, in-flight on a sibling branch): ubuntu-latest ships docker,
-      # so if docker is missing at pytest time the runner image regressed —
-      # the guard test then FAILS instead of letting docker-gated tests
-      # silently skip. No-op until the consumer test lands (nothing reads
-      # this env var on this branch yet — verified by grep).
+      # docker-gated tests FAIL instead of skip when docker is missing (the
+      # runner image ships it): read by tests/ops/test_alertmanager_amtool_validity.py
+      # and test_alertmanager_routing_correctness.py.
       VIBE_REQUIRE_DOCKER: "1"
       # Same fail-closed pattern for the ADR-021/ADR-028 Vector VRL behaviour
       # gate: this job installs Vector below, and `vector test` over
@@ -1334,7 +1331,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ hashFiles('.python-version') }}-${{ hashFiles('**/requirements*.txt') }}
+          key: ${{ runner.os }}-pip-${{ hashFiles('.python-version') }}-${{ hashFiles('requirements/**', '**/requirements*.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-${{ hashFiles('.python-version') }}-
             ${{ runner.os }}-pip-
@@ -1660,7 +1657,7 @@ jobs:
 
       - name: Combine shards, write coverage.xml, apply the floor
         # Every shard succeeded (the verdict step above), and each uploads
-        # with `if-no-files-found: error` — so anything but 3 files is a
+        # with `if-no-files-found: error` — so anything but one file per shard is a
         # broken pipeline, not a cancelled run, and fails here: a combined
         # report missing a shard under-reports coverage (smaller denominator).
         # `coverage report` exits non-zero below pyproject's fail_under.
@@ -1725,6 +1722,7 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
 
       - name: Cache Go modules + build cache
         # Module cache (~/go/pkg/mod) is the primary key; build cache rides
@@ -1802,6 +1800,7 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/tenant-api/go.mod
+          cache: false
 
       - name: Cache Go modules + build cache
         # path expanded to include ~/.cache/go-build so the swag build in the
@@ -2011,6 +2010,7 @@ jobs:
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: components/threshold-exporter/app/go.mod
+          cache: false
 
       - name: Cache Go modules + build cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -2354,7 +2354,7 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-lint-docs-${{ hashFiles('**/requirements*.txt') }}
+          key: ${{ runner.os }}-pip-lint-docs-${{ hashFiles('requirements/**', '**/requirements*.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-lint-docs-
             ${{ runner.os }}-pip-
