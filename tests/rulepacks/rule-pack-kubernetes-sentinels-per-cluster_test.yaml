@@ -88,8 +88,8 @@
 # one label taken out: vmalert adds it to ALERTS and promtool does not, and
 # this file is replayed on both (test_vm_alert_parity.py).
 #
-# tenant ids are placeholders; they are db-* because the pod recordings are
-# derived from namespaces matching db-.+ (the pack's namespace convention).
+# tenant ids are placeholders; each is declared (a tenant_metadata_info series)
+# because the pod recordings read only the declared tenants' namespaces.
 rule_files:
   - ../../rule-packs/rule-pack-kubernetes.yaml
 
@@ -99,6 +99,11 @@ tests:
   # ── D1) recipe declared, pods in both clusters, volume-stats only in east → west fires ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -143,6 +148,9 @@ tests:
   # ── D2) volume-stats in both clusters → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -165,6 +173,9 @@ tests:
   # ── D3) gate: no DISK recipe (west has no volume-stats) → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="order_queue_depth", recipe_id="threshold__q", name="queue", mode="page", severity="warning"}'
         values: '1000x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -183,6 +194,11 @@ tests:
   # ── D4) gate: nothing of the tenant runs in west → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -205,6 +221,9 @@ tests:
   # ── D5) volume-stats in neither cluster → one alert per cluster ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -223,6 +242,9 @@ tests:
   # ── D6) D1's tenant in maintenance → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -266,6 +288,9 @@ tests:
   # ── D8) either-absent per cluster: west has available_bytes, no capacity_bytes → west fires ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -288,6 +313,9 @@ tests:
   # ── V1) version threshold, pods in both clusters, pod labels only from east → west fires ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -321,6 +349,9 @@ tests:
   # ── V2) both clusters emit pod labels → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -339,6 +370,9 @@ tests:
   # ── V3) gate: no version-specific threshold; west emits no pod labels → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -355,6 +389,9 @@ tests:
   # ── V4) gate: no tenant pod in west → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -372,6 +409,11 @@ tests:
   # ── V5) neither cluster emits pod labels → one alert per cluster, value = thresholds declared ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'user_threshold{tenant="db-t2", component="container", metric="cpu", severity="warning", version="v2"}'
@@ -422,6 +464,11 @@ tests:
   # ── V6) per cluster, not per tenant: another tenant's pod labels in west → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -442,6 +489,11 @@ tests:
   # ── V7a) west runs only a tenant with no version threshold, and emits no pod labels → silent ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -464,6 +516,11 @@ tests:
   # ── V7b) the declaring tenant runs in west without pod labels → west fires; north (other tenant only) does not ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -487,6 +544,9 @@ tests:
   # The same threshold of db-t1, once from each edge's threshold-exporter.
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1", da_cluster="east"}'
         values: '80x48'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1", da_cluster="west"}'
@@ -540,6 +600,9 @@ tests:
   # ── XD1) ⚠ LIMITATION: pods labelled east, volume-stats unlabelled → fires for east (the tenant is fine) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -558,6 +621,9 @@ tests:
   # ── XD2) ⚠ LIMITATION: one cluster by a labelled and an unlabelled path, volume-stats on the unlabelled one only → fires for east ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running", da_cluster="east"}'
@@ -579,6 +645,11 @@ tests:
   # db-t1: local healthy, west without volume-stats. db-t2: local without, west healthy.
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x74'
+      - series: 'tenant_metadata_info{tenant="db-t2"}'
+        values: '1x74'
       - series: 'user_threshold{tenant="db-t1", component="custom", metric="kubelet_volume_stats_available_bytes", recipe_id="forecast__disk", name="disk_will_fill", mode="page", severity="warning"}'
         values: '0.15x80'
       - series: 'kube_pod_status_phase{namespace="db-t1", pod="app-1", phase="Running"}'
@@ -611,6 +682,9 @@ tests:
   # ── XV1) ⚠ LIMITATION: pod info labelled east, pod labels unlabelled → fires for east (its KSM is fine) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -627,6 +701,9 @@ tests:
   # ── XV2) ⚠ LIMITATION: one cluster by a labelled and an unlabelled path, pod labels on the unlabelled one only → fires for east ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1", da_cluster="east"}'
@@ -645,6 +722,9 @@ tests:
   # ── XV3) central's own unlabelled cluster has pod labels, federated west has none → west only ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1"}'
@@ -663,6 +743,9 @@ tests:
   # ── XV4) central's own unlabelled cluster has no pod labels, federated west has them → one alert, no da_cluster ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-t1"}'
+        values: '1x54'
       - series: 'user_threshold{tenant="db-t1", component="container", metric="cpu", severity="warning", version="v1"}'
         values: '80x48'
       - series: 'kube_pod_info{namespace="db-t1", pod="app-1"}'

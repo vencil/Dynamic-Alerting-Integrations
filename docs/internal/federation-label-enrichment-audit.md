@@ -48,8 +48,8 @@ issue #505 的 PR 一併處理：
 | DB／middleware exporter 的指標（命名空間見 `rule-packs/threshold-registry.yaml` 各 exporter pack 的 `metric_prefixes`） | 各 exporter，經 Prometheus job `tenant-exporters` 抓取 | ✅ 有 | job `tenant-exporters` 的 `relabel_configs` 從 K8s namespace 推導 `target_label: tenant` |
 | `user_threshold` / `user_state_filter` / `user_silent_mode` / `user_severity_dedup` / `da_config_event` / `tenant_metadata_info` | platform threshold-exporter | ✅ 有 | exporter 原生 emit `tenant` label（`collector.go`） |
 | `tenant:*`（recording-rule 輸出，如 `tenant:mysql_threads_running:avg1m`、`tenant:container_cpu_percent:by_container`） | rule pack recording rules | ✅ 有 | recording rule `sum by(tenant)(...)` / `label_replace` 產出 |
-| `container_*`（cAdvisor） | kubelet cAdvisor，Prometheus job `kubelet-cadvisor` | ❌ **無** | job 只有 namespace filter（`regex: db-.+`），**無 `target_label: tenant` relabel**。租戶維度目前靠 recording rule 後補 `label_replace(namespace)` |
-| `kubelet_volume_stats_*`（kubelet） | kubelet，Prometheus job `kubelet-volume-stats` | ❌ **無** | 與 cAdvisor 相同：只保留 `db-.+` namespace，不寫 `tenant`（[#4178](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4178)）；租戶維度由規則 `label_replace(namespace)` 推導 |
+| `container_*`（cAdvisor） | kubelet cAdvisor，Prometheus job `kubelet-cadvisor` | ❌ **無** | job 只有 namespace 預先篩選（`regex: db-.+`），**無 `target_label: tenant` relabel**。租戶維度目前靠 recording rule 後補 `label_replace(namespace)`，並與 conf.d 宣告的租戶集合 `tenant:namespace_declared:info` 相交（[#4990](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4990)） |
+| `kubelet_volume_stats_*`（kubelet） | kubelet，Prometheus job `kubelet-volume-stats` | ❌ **無** | 與 cAdvisor 相同：預先篩選 `db-.+` namespace，不寫 `tenant`（[#4178](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4178)）；租戶維度由規則 `label_replace(namespace)` 推導，只算宣告的租戶 |
 | `kube_*`（kube-state-metrics） | kube-state-metrics，job `monitoring-components` | ❌ **無** | 自 `monitoring` namespace 抓取，平台內部用途，未打租戶 label |
 | `node_*`（node-exporter） | — | ❌ **未抓取** | 現行 Prometheus 設定無 node-exporter job |
 

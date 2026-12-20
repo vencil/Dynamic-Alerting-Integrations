@@ -393,6 +393,33 @@ class TestIsExternalPipelineInput:
         assert grps._is_external_pipeline_input("only_metric") is False
 
 
+class TestEdgeCentralInputs:
+    """The other direction: a series only threshold-exporter serves (it runs
+    on central) that an edge rule reads must be federated to the edge, so the
+    split names it. Exporter raw, kube-state-metrics raw and recordings are
+    not in that list."""
+
+    @staticmethod
+    def _groups(*exprs):
+        return [{"name": "x-normalization",
+                 "rules": [{"record": f"r{i}", "expr": e} for i, e in enumerate(exprs)]}]
+
+    def test_threshold_exporter_series_read_on_the_edge_are_listed_sorted(self):
+        groups = self._groups(
+            'max by(tenant) (last_over_time(tenant_metadata_info[5m]))',
+            'sum by(namespace) (kube_pod_info) and on(tenant) user_threshold',
+            'mysql_global_status_uptime and on(namespace) tenant:namespace_declared:info',
+        )
+        assert grps.edge_central_inputs(groups) == ["tenant_metadata_info", "user_threshold"]
+
+    def test_an_edge_reading_only_local_series_needs_nothing(self):
+        groups = self._groups(
+            'sum by(namespace) (rate(container_cpu_usage_seconds_total[5m]))',
+            'kube_pod_info and on(namespace) tenant:namespace_declared:info',
+        )
+        assert grps.edge_central_inputs(groups) == []
+
+
 # ---------------------------------------------------------------------------
 # split_rule_pack — pure
 # ---------------------------------------------------------------------------

@@ -115,6 +115,14 @@ def test_recorded_series_take_their_rules_scope():
         (cid.BY_DROPS, "tenant")]      # a pattern is nobody's name: held to the contract
     both = {"a:b": cid.CLUSTER, "c:d": cid.CLUSTER}
     assert found("a:b unless on (tenant, instance) c:d", both) == [(cid.ON_DROPS, "tenant,instance")]
+    # A flat record read with `da_cluster!=""` is the copies other Prometheus
+    # servers sent, each with its cluster (KubernetesTenantScopeMissing, #4990).
+    flat = {"tenant:ns:info": cid.FLAT}
+    assert scope('tenant:ns:info{da_cluster!=""}', flat) == cid.CLUSTER
+    assert found('group by (da_cluster) (up{job="tenant-exporters"}) unless on (da_cluster) '
+                 'group by (da_cluster) (tenant:ns:info{da_cluster!=""})', flat) == []
+    assert found('group by (da_cluster) (up{job="tenant-exporters"}) unless on (da_cluster) '
+                 'group by (da_cluster) (tenant:ns:info)', flat) == [(cid.ON_FLAT, "da_cluster")]
 
 
 def test_up_follows_its_job_and_the_unclassified_are_held():

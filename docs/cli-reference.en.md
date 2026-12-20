@@ -3317,6 +3317,8 @@ split-output/
 
 When a group name lacks a `-normalization` / `-threshold-normalization` / `-alerts` suffix, the tool routes its rules one by one by data locality (recording rules to edge, alerts to central) and prints a WARN line.
 
+When edge rules read a threshold-exporter series that exists only on central (for example the kubernetes pack's tenant set reads `tenant_metadata_info`), the tool prints one `NOTE: edge must federate from central (<file>): <series>` line per file, and the `--json` report lists the same in `validation.edge_central_inputs`; add these series to the edge's federation job ([Federation Integration Guide](integration/federation-integration.en.md) §8.4).
+
 **Examples**
 
 ```bash

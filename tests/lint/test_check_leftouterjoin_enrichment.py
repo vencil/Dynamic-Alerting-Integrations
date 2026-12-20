@@ -3,8 +3,10 @@
 Pinned contracts
 ----------------
 1. No metadata join: `tenant_metadata_info` in an expr only as the right-hand
-   operand of `and` / `unless`; `or` (it copies the right-hand series and their
-   labels) and any arithmetic / comparison match onto it (either side, any label
+   operand of `and` / `unless`, or folded to the tenant set (`max by(tenant)`
+   and the other label-dropping aggregations, a `by` list naming `tenant` and
+   no metadata label); `or` (it copies the right-hand series and their labels)
+   and any arithmetic / comparison match onto it (either side, any label
    list, aggregated or raw) is a violation.
 2. Annotations / labels: no `$labels.X`, `.Labels.X` or `index $labels "X"` read
    of a metadata label outside the canonical templates, and every template
@@ -93,6 +95,27 @@ def test_anything_on_the_right_of_a_set_operator_passes(expr):
 ])
 def test_a_name_outside_a_selector_is_not_a_read(expr):
     assert lint.expr_violations(expr) == [], expr
+
+
+# The tenant set (#4990): one row per tenant, no metadata label survives.
+@pytest.mark.parametrize("expr", [
+    'label_replace(max by(tenant) (last_over_time(tenant_metadata_info[5m])), "namespace", "$1", "tenant", "(.+)")',
+    "group by (tenant) (tenant_metadata_info)",
+    "x and on(namespace) label_replace(count by(tenant) (tenant_metadata_info), \"namespace\", \"$1\", \"tenant\", \"(.+)\")",
+])
+def test_the_tenant_set_passes(expr):
+    assert lint.expr_violations(expr) == [], expr
+
+
+@pytest.mark.parametrize("expr", [
+    "max by (tenant, tier) (tenant_metadata_info)",
+    "max without (owner) (tenant_metadata_info)",
+    "topk by (tenant) (1, tenant_metadata_info)",
+    'count_values by (tenant) ("v", tenant_metadata_info)',
+    "max (tenant_metadata_info)",
+])
+def test_an_aggregation_that_keeps_metadata_or_no_tenant_is_flagged(expr):
+    assert lint.expr_violations(expr), expr
 
 
 def test_an_expr_the_parser_refuses_is_named():

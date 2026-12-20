@@ -28,6 +28,33 @@ tests:
   # ── cAdvisor side ─────────────────────────────────────────────────────
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-churn"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-cl"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-crash"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-gone"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-late"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-maint"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-off"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-ok"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-other"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-side"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-stale"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-two"}'
+        values: '1x130'
+      - series: 'tenant_metadata_info{tenant="db-wait"}'
+        values: '1x130'
       # db-ok: healthy throughout.
       - series: 'kube_pod_container_status_running{namespace="db-ok", pod="app-0", container="app"}'
         values: '1x120'
@@ -300,6 +327,15 @@ tests:
   # ── kube-state-metrics side ───────────────────────────────────────────
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-fine"}'
+        values: '1x90'
+      - series: 'tenant_metadata_info{tenant="db-kc"}'
+        values: '1x90'
+      - series: 'tenant_metadata_info{tenant="db-km"}'
+        values: '1x90'
+      - series: 'tenant_metadata_info{tenant="db-ksm"}'
+        values: '1x90'
       # db-ksm: containers report throughout; KSM answers for 10m, then goes
       # stale — status and info together, as a dead KSM does. The pod-level
       # series do not count as containers (value 2, not 4).

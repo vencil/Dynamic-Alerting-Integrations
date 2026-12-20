@@ -95,10 +95,11 @@ scrape_configs:
       - source_labels: [__meta_kubernetes_service_annotation_prometheus_io_scrape]
         action: keep
         regex: "true"
-      # Keep only tenant namespaces (adjust regex to match your naming pattern)
+      # Pre-filter namespaces that cannot be tenants, to scrape less; which ones ARE tenants is
+      # decided by the conf.d declarations, so the regex must cover every declared tenant's namespace
       - source_labels: [__meta_kubernetes_namespace]
         action: keep
-        regex: "db-.+"                    # ← Adjust to your tenant namespace naming pattern
+        regex: "db-.+"                    # ← Adjust to a pattern covering all your tenant namespaces
       # Leave platform components to Step 2's platform-components: a platform chart in a
       # tenant namespace scraped here too would read job="tenant-exporters", lost to the platform alerts
       - source_labels: [__meta_kubernetes_service_label_dynamic_alerting_io_scrape]
@@ -262,7 +263,7 @@ Load pre-written Recording Rules + Alert Rules into your Prometheus to enable dy
 | ConfigMap Name | Contents | Rules |
 |---|---|---|
 | `prometheus-rules-mariadb` | `mariadb-recording.yml`, `mariadb-alert.yml` | 11R + 18A |
-| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 39R + 17A |
+| `prometheus-rules-kubernetes` | `kubernetes-recording.yml`, `kubernetes-alert.yml` | 40R + 18A |
 | `prometheus-rules-redis` | `redis-recording.yml`, `redis-alert.yml` | 16R + 14A |
 | `prometheus-rules-mongodb` | `mongodb-recording.yml`, `mongodb-alert.yml` | 10R + 11A |
 | `prometheus-rules-elasticsearch` | `elasticsearch-recording.yml`, `elasticsearch-alert.yml` | 14R + 12A |
@@ -449,10 +450,11 @@ scrape_configs:
         target_label: __metrics_path__
         replacement: /api/v1/nodes/${1}/proxy/metrics
     metric_relabel_configs:
-      # Keep only volume-stats from tenant namespaces (same idiom as Step 1)
+      # Pre-filter volume-stats of non-tenant namespaces (same idiom as Step 1; only a pre-filter:
+      # the packs judge just the tenants declared in conf.d, and CustomRecipeDiskInert names a declared one dropped here)
       - source_labels: [namespace]
         action: keep
-        regex: "db-.+"                     # ← change to YOUR cluster's tenant-namespace pattern!
+        regex: "db-.+"                     # ← change to a pattern covering ALL your cluster's tenant namespaces!
       - source_labels: [__name__]
         action: keep
         regex: "kubelet_volume_stats_.*"

@@ -101,8 +101,9 @@ tests:
       - series: 'user_threshold{tenant="t1", component="kafka", metric="consumer_lag", severity="warning"}'
         values: '500x60'
 
-      # kubernetes — PodContainerHighCPU。這個 pack 只看 namespace=~"db-.+"、租戶取自
-      # namespace，所以這裡的租戶是 db-t1（pack 的命名契約，不是寫死某個真實租戶）。
+      # kubernetes — PodContainerHighCPU。這個 pack 只看 conf.d 宣告的租戶的 namespace、
+      # 租戶取自 namespace，所以這裡的租戶 db-t1 同時是 namespace（下面那條
+      # tenant_metadata_info 就是它的宣告）。
       # 90% CPU = rate 0.9 / limit 1。
       - series: 'tenant_metadata_info{tenant="db-t1", runbook_url="http://rb/t1", owner="team-t1", tier="gold", instance="10.0.0.1:8080", pod="threshold-exporter-0"}'
         values: '1x60'

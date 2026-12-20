@@ -5,6 +5,9 @@
 # 需要的 exporter:
 #   - kubelet cAdvisor (內建)
 #   - kube-state-metrics (https://github.com/kubernetes/kube-state-metrics)
+#   - threshold-exporter 的 tenant_metadata_info：只讀 conf.d 宣告的租戶的
+#     namespace（kubernetes-tenant-scope-normalization）；邊緣評估時每個邊緣
+#     Prometheus 都要從中央 federate 這個指標
 #
 # >>> GENERATED:threshold-registry:pack-kubernetes — generated block, DO NOT EDIT（改 rule-packs/threshold-registry.yaml 後跑 check_threshold_registry.py --regen）
 # 對應的 threshold-exporter 閾值（全部內建在讀取端，conf.d 不必列；[chart-default]=平台出貨即啟用，省略就用平台值；未標者沒有平台值，「未啟用」一行寫原因，租戶、子目錄或 profile 給值才發射）:
@@ -32,6 +35,90 @@
 #     severity: "warning"
 # ============================================================
 groups:
+  # -------------------------------------------------------
+  # Tenant scope: which namespaces this pack reads (#4990)
+  # -------------------------------------------------------
+  # Every recording below that reads a namespaced Kubernetes series keeps only
+  # the namespaces of the tenants declared in conf.d: `X and on(namespace)
+  # tenant:namespace_declared:info`. A tenant is a namespace (ADR-006, "one
+  # namespace is one tenant"), so the declared tenant id IS the namespace name;
+  # a conf.d tenant whose id differs from its namespace gets no alert from this
+  # pack, and a namespace no tenant declares is not read at all.
+  # The set comes from threshold-exporter's `tenant_metadata_info`, which it
+  # serves for every configured tenant unconditionally (one series per tenant
+  # per replica). `max by(tenant)` folds the replicas, and whatever labels a
+  # federation hop added, into one row per tenant; `last_over_time(…[5m])`
+  # rides out a missed scrape or an exporter restart, so the scope does not
+  # blink. The set carries no `da_cluster`: `and on(namespace)` matches the
+  # tenant's namespace in every cluster (ADR-006: one tenant may span
+  # clusters), and each recording keeps its own `da_cluster`.
+  # ⛔ SPLIT DEPLOYMENT: these recordings run on each edge, threshold-exporter
+  # runs on the central Prometheus. Each edge must federate
+  # `tenant_metadata_info` from central (federation-integration.md); without it
+  # the set is empty there and every tenant-scoped recording of that edge goes
+  # empty. KubernetesTenantScopeMissing (below) catches that edge on central.
+  # Also, when threshold-exporter itself is gone for longer than the window,
+  # the set empties and this pack goes quiet with it: that outage is
+  # ThresholdExporterAbsent's (platform pack) to report.
+  - name: kubernetes-tenant-scope-normalization
+    interval: 15s
+    rules:
+      - record: tenant:namespace_declared:info
+        expr: |
+          label_replace(
+            max by(tenant) (last_over_time(tenant_metadata_info[5m])),
+            "namespace", "$1", "tenant", "(.+)"
+          )
+
+  # Guard for the split deployment's contract above, evaluated on central.
+  # A cluster is judged when its tenant exporters reach central (`up` of the
+  # tenant-exporters job, which carries the cluster's `da_cluster`) and none of
+  # its tenant-set rows do: that edge's Prometheus evaluates the recordings of
+  # this pack against an empty set, so every Kubernetes alert of the tenants in
+  # that cluster is silent. One alert per such cluster.
+  #   * `unless on() group(…{da_cluster=""})`: a tenant set WITHOUT a cluster
+  #     is the one central computes itself — central evaluates the whole pack
+  #     (no split), reads the edges' raw series and needs no copy on them.
+  #   * `and on() group(tenant_metadata_info)`: central has a tenant set to
+  #     federate. When threshold-exporter is gone every edge loses the set with
+  #     it; that is ThresholdExporterAbsent's, not one alert per cluster.
+  # NOT seen here: an edge whose tenant exporters do not reach central either
+  # (nothing tells central the cluster exists — its exporters' own liveness
+  # alerts fire), an edge that federates a stale or partial set, and a
+  # deployment where central evaluates the whole pack for some edges and the
+  # split for others (central's own set silences the guard for all of them).
+  - name: kubernetes-tenant-scope-alerts
+    rules:
+      - alert: KubernetesTenantScopeMissing
+        expr: |
+          group by(da_cluster) (up{job="tenant-exporters", da_cluster!=""})
+          unless on(da_cluster)
+          group by(da_cluster) (tenant:namespace_declared:info{da_cluster!=""})
+          unless on()
+          group(tenant:namespace_declared:info{da_cluster=""})
+          and on()
+          group(tenant_metadata_info)
+        for: 10m
+        labels:
+          severity: warning
+          maintenance: page
+          alert_source: tenant
+          # Platform-scoped like VersionAwareThresholdInert: the expr keeps
+          # `da_cluster` only, so the alert has no tenant; written as "" for
+          # custom-rule-policy required_labels.
+          tenant: ""
+        annotations:
+          platform_summary: "Cluster {{ $labels.da_cluster }} sends no tenant set — its Prometheus does not federate threshold-exporter's tenant metadata series from central, so every Kubernetes alert of the tenants there is silent"
+          platform_summary_zh: "叢集 {{ $labels.da_cluster }} 沒有租戶集合 — 它的 Prometheus 沒有從中央 federate threshold-exporter 的租戶 metadata 序列，該叢集上租戶的 Kubernetes 告警全部不會響"
+          summary: "Kubernetes alerts are blind in cluster {{ $labels.da_cluster }} — no tenant set on its Prometheus"
+          summary_zh: "叢集 {{ $labels.da_cluster }} 的 Kubernetes 告警看不到任何租戶 — 它的 Prometheus 沒有租戶集合"
+          description: "Tenant exporters of cluster {{ $labels.da_cluster }} reach central, but that cluster sends no tenant:namespace_declared:info. Its Prometheus evaluates the Kubernetes pack's recordings against an empty tenant set, so CPU, memory, restart, node and replica alerts cannot fire for its tenants. Add the federation job that pulls threshold-exporter's tenant metadata series from central to that Prometheus (docs/integration/federation-integration.md, edge evaluation)."
+          description_zh: "叢集 {{ $labels.da_cluster }} 的租戶 exporter 有送到中央，但該叢集沒有送 tenant:namespace_declared:info。它的 Prometheus 以空的租戶集合評估 Kubernetes pack 的錄製規則，該叢集租戶的 CPU、記憶體、重啟、節點與副本告警都不會響。請在那台 Prometheus 加上從中央拉 threshold-exporter 租戶 metadata 序列的 federation job（docs/integration/federation-integration.md 的邊緣評估一節）。"
+          platform_runbook_url: "https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/docs/integration/federation-integration.md"
+          runbook_url: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.runbook_url }}{{ end }}{{ end }}"
+          owner: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.owner }}{{ end }}{{ end }}"
+          tier: "{{ with query (printf `topk(1, tenant_metadata_info{tenant=%q})` $labels.tenant) }}{{ with index . 0 }}{{ .Labels.tier }}{{ end }}{{ end }}"
+
   # -------------------------------------------------------
   # Normalization: Container resource metrics
   # -------------------------------------------------------
@@ -62,18 +149,21 @@ groups:
           label_replace(
             (
               (
-                sum by(namespace, pod, container, da_cluster) (
-                  rate(container_cpu_usage_seconds_total{namespace=~"db-.+", container!="", container!="POD"}[5m])
+                (
+                  sum by(namespace, pod, container, da_cluster) (
+                    rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
+                  )
+                  and on(namespace) tenant:namespace_declared:info
                 )
                 /
                 sum by(namespace, pod, container, da_cluster) (
-                  kube_pod_container_resource_limits{resource="cpu", namespace=~"db-.+"}
+                  kube_pod_container_resource_limits{resource="cpu"}
                 )
                 * 100
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels{namespace=~"db-.+"},
+                  kube_pod_labels,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -106,25 +196,26 @@ groups:
                 (
                   sum by(namespace, pod, da_cluster) (
                     sum by(namespace, pod, container, da_cluster) (
-                      rate(container_cpu_usage_seconds_total{namespace=~"db-.+", container!="", container!="POD"}[5m])
+                      rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
                     )
                     unless on(namespace, pod, container, da_cluster)
                     sum by(namespace, pod, container, da_cluster) (
-                      kube_pod_container_resource_limits{resource="cpu", namespace=~"db-.+"}
+                      kube_pod_container_resource_limits{resource="cpu"}
                     )
                   )
+                  and on(namespace) tenant:namespace_declared:info
                 )
                 /
                 max by(namespace, pod, da_cluster) (
                   max by(node, da_cluster) (kube_node_status_allocatable{resource="cpu"})
                   * on(node, da_cluster) group_right()
-                    kube_pod_info{namespace=~"db-.+"}
+                    kube_pod_info
                 )
                 * 100
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels{namespace=~"db-.+"},
+                  kube_pod_labels,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -140,18 +231,21 @@ groups:
           label_replace(
             (
               (
-                sum by(namespace, pod, container, da_cluster) (
-                  container_memory_working_set_bytes{namespace=~"db-.+", container!="", container!="POD"}
+                (
+                  sum by(namespace, pod, container, da_cluster) (
+                    container_memory_working_set_bytes{container!="", container!="POD"}
+                  )
+                  and on(namespace) tenant:namespace_declared:info
                 )
                 /
                 sum by(namespace, pod, container, da_cluster) (
-                  kube_pod_container_resource_limits{resource="memory", namespace=~"db-.+"}
+                  kube_pod_container_resource_limits{resource="memory"}
                 )
                 * 100
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels{namespace=~"db-.+"},
+                  kube_pod_labels,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -201,20 +295,23 @@ groups:
           label_replace(
             (
               (
-                sum by(namespace, pod, container, da_cluster) (
-                  rate(container_cpu_cfs_throttled_periods_total{namespace=~"db-.+", container!="", container!="POD"}[5m])
+                (
+                  sum by(namespace, pod, container, da_cluster) (
+                    rate(container_cpu_cfs_throttled_periods_total{container!="", container!="POD"}[5m])
+                  )
+                  and on(namespace) tenant:namespace_declared:info
                 )
                 /
                 (
                   sum by(namespace, pod, container, da_cluster) (
-                    rate(container_cpu_cfs_periods_total{namespace=~"db-.+", container!="", container!="POD"}[5m])
+                    rate(container_cpu_cfs_periods_total{container!="", container!="POD"}[5m])
                   ) > 0
                 )
                 * 100
               )
               * on(namespace, pod, da_cluster) group_left(version)
                 label_replace(
-                  kube_pod_labels{namespace=~"db-.+"},
+                  kube_pod_labels,
                   "version", "$1", "label_app_kubernetes_io_version", "(.+)"
                 )
             ),
@@ -291,10 +388,11 @@ groups:
         expr: |
           label_replace(
             sum by(namespace, pod, container, da_cluster) (
-              max_over_time(container_oom_events_total{namespace=~"db-.+", container!="", container!="POD"}[1h])
+              max_over_time(container_oom_events_total{container!="", container!="POD"}[1h])
               -
-              min_over_time(container_oom_events_total{namespace=~"db-.+", container!="", container!="POD"}[1h])
-            ),
+              min_over_time(container_oom_events_total{container!="", container!="POD"}[1h])
+            )
+            and on(namespace) tenant:namespace_declared:info,
             "tenant", "$1", "namespace", "(.*)"
           )
 
@@ -370,20 +468,21 @@ groups:
             sum by(namespace, pod, container, da_cluster) (
               max by(namespace, pod, uid, container, da_cluster) (
                 (
-                  max_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
+                  max_over_time(kube_pod_container_status_restarts_total[1h])
                   -
-                  min_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
+                  min_over_time(kube_pod_container_status_restarts_total[1h])
                   unless
-                  resets(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) > 0
+                  resets(kube_pod_container_status_restarts_total[1h]) > 0
                 )
                 or
                 (
-                  last_over_time(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h])
+                  last_over_time(kube_pod_container_status_restarts_total[1h])
                   and
-                  resets(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[1h]) > 0
+                  resets(kube_pod_container_status_restarts_total[1h]) > 0
                 )
               )
-            ),
+            )
+            and on(namespace) tenant:namespace_declared:info,
             "tenant", "$1", "namespace", "(.*)"
           )
       - record: tenant:container_loop_now:by_container
@@ -392,13 +491,13 @@ groups:
             (
               label_replace(tenant:container_restarts_1h:by_container, "event", "restart", "", "")
               and on(namespace, pod, container, da_cluster)
-              (max by(namespace, pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total{namespace=~"db-.+"}[20m])) > 0)
+              (max by(namespace, pod, container, da_cluster) (changes(kube_pod_container_status_restarts_total[20m])) > 0)
             )
             or
             (
               label_replace(tenant:container_oom_events_1h:by_container, "event", "oom", "", "")
               and on(namespace, pod, container, da_cluster)
-              (max by(namespace, pod, container, da_cluster) (changes(container_oom_events_total{namespace=~"db-.+", container!="", container!="POD"}[20m])) > 0)
+              (max by(namespace, pod, container, da_cluster) (changes(container_oom_events_total{container!="", container!="POD"}[20m])) > 0)
             )
           ) >= 3
 
@@ -412,8 +511,9 @@ groups:
         expr: |
           label_replace(
             count by(namespace, reason, da_cluster) (
-              kube_pod_container_status_waiting_reason{namespace=~"db-.+"} > 0
-            ),
+              kube_pod_container_status_waiting_reason > 0
+            )
+            and on(namespace) tenant:namespace_declared:info,
             "tenant", "$1", "namespace", "(.*)"
           )
       # Per container, for ContainerCrashLoop's union with the restart-loop record
@@ -422,8 +522,9 @@ groups:
         expr: |
           label_replace(
             max by(namespace, pod, container, da_cluster) (
-              kube_pod_container_status_waiting_reason{namespace=~"db-.+", reason="CrashLoopBackOff"} > 0
-            ),
+              kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff"} > 0
+            )
+            and on(namespace) tenant:namespace_declared:info,
             "tenant", "$1", "namespace", "(.*)"
           )
 
@@ -1021,8 +1122,8 @@ groups:
   # no pod labels. That used to fire; it is silent now (sentinel_test case F).
   # Such a threshold is inert for another reason — nothing runs under it — and
   # the alert returns with the tenant's first pod. "Has no pod" is read off the
-  # recording: a tenant whose threshold `tenant` is not its db-* namespace has
-  # none, as it has no version-aware evaluation anywhere in this pack.
+  # recording: a tenant whose threshold `tenant` is not a namespace has none,
+  # as it has no version-aware evaluation anywhere in this pack.
   #
   # PREMISE (ADR-006): the two recordings of one cluster come through the same
   # Prometheus and so carry the same `da_cluster` — both, or neither. Where
@@ -1061,7 +1162,7 @@ groups:
       - record: tenant:kube_pod_info:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_info{namespace=~"db-.+"}, "tenant", "$1", "namespace", "(.+)")
+            label_replace(kube_pod_info and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
           )
 
       # Leg-3 signal: per-tenant kube_pod_labels series count. With the KSM
@@ -1072,7 +1173,7 @@ groups:
       - record: tenant:kube_pod_labels:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_labels{namespace=~"db-.+"}, "tenant", "$1", "namespace", "(.+)")
+            label_replace(kube_pod_labels and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
           )
 
       # Shape: <how many version-specific thresholds> × <1 per inert cluster>.
@@ -1186,12 +1287,13 @@ groups:
           count by(tenant, da_cluster) (
             label_replace(
               (
-                (kube_pod_container_status_running{namespace=~"db-.+"} == 1)
+                (kube_pod_container_status_running == 1)
                 and on(namespace, pod, container, da_cluster)
-                  (kube_pod_container_status_running{namespace=~"db-.+"} offset 5m == 1)
+                  (kube_pod_container_status_running offset 5m == 1)
+                and on(namespace) tenant:namespace_declared:info
               )
               unless on(namespace, pod, container, da_cluster)
-                last_over_time(container_memory_working_set_bytes{namespace=~"db-.+"}[5m]),
+                last_over_time(container_memory_working_set_bytes[5m]),
               "tenant", "$1", "namespace", "(.+)"
             )
           )
@@ -1201,7 +1303,8 @@ groups:
         expr: |
           count by(tenant, da_cluster) (
             label_replace(
-              container_memory_working_set_bytes{namespace=~"db-.+", container!="", container!="POD"},
+              container_memory_working_set_bytes{container!="", container!="POD"}
+              and on(namespace) tenant:namespace_declared:info,
               "tenant", "$1", "namespace", "(.+)"
             )
           )
@@ -1211,7 +1314,7 @@ groups:
       - record: tenant:pod_state_metrics:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_info{namespace=~"db-.+"}, "tenant", "$1", "namespace", "(.+)")
+            label_replace(kube_pod_info and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
           )
 
       # The five minutes are in the recording (per container); `for: 1m` only
@@ -1335,17 +1438,18 @@ groups:
   # presence legs stay keyed on available/capacity: kubelet emits the whole
   # volume-stats family together, so their absence is a faithful proxy for "no
   # volume-stats arrive" regardless of which primary the recipe declared.
-  # #9 NOTE: the pods-leg recording's `namespace=~"db-.+"` deliberately SCOPES this
-  # sentinel to the platform tenant-namespace convention (the same db-* keep
-  # node-health uses below + the kubelet-volume-stats scrape keep in
-  # configmap-prometheus.yaml). It is a chosen scope, NOT the only db-* gate:
-  # user_threshold's `tenant` is the conf.d id (collector.go emits `t.Tenant`; the
-  # platform-components scrape that reads the exporter has no tenant relabel), so
-  # the declared leg CAN carry a non-db id. Such a tenant is suppressed HERE by this
-  # filter — broadening it alone would START firing for non-db tenants (whose
-  # volume-stats are dropped scrape-side anyway), so it is not a free knob. A BYO
-  # deployment that renames tenant namespaces must change the volume-stats scrape
-  # keep, both legs' namespace filter, and node-health together (#692 Option E).
+  # SCOPE: both legs keep the namespaces of the tenants declared in conf.d
+  # (`and on(namespace) tenant:namespace_declared:info`, kubernetes-tenant-scope-
+  # normalization above), like every other recording of this pack. The declared
+  # leg is user_threshold, whose `tenant` is the conf.d id (collector.go emits
+  # `t.Tenant`), so a declared tenant with running pods in its namespace and a
+  # disk recipe is judged here whatever its namespace is called. ⚠ The scrape
+  # side is a separate filter: the kubelet-volume-stats job (and the cAdvisor
+  # job) in configmap-prometheus.yaml keep only a namespace pattern as a
+  # cardinality pre-filter. A declared tenant whose namespace that pattern does
+  # not match has running pods and no volume-stats, so it FIRES here — which is
+  # the correct reading (its disk recipe can never fire) and the cue to widen
+  # the pre-filter. A namespace no tenant declares stays silent.
   #
   # Edge normalization (#1168): the pods leg used to read raw namespace-labeled
   # kube_pod_status_phase inline — not federated (match[]={tenant!=""}) → empty on
@@ -1355,16 +1459,16 @@ groups:
   # recordings + injected config (platform policy: no raw kube_*/kubelet_* on the
   # central plane — rule-pack-split's federation validation enforces it). The
   # alert consumes per-tenant PRESENCE only, so fire/no-fire semantics are
-  # unchanged (promtool cases A–K pin this, incl. either-absent + #9 scope).
+  # unchanged (promtool cases A–L pin this, incl. either-absent and the scope).
   # ─────────────────────────────────────────────────────────────────────
   - name: kubernetes-custom-disk-recipe-sentinel
     rules:
-      # Per-tenant RUNNING-pod presence (the #9 db-.+ scope note above lives in
-      # THIS selector now; broadening it is still not a free knob).
+      # Per-tenant RUNNING-pod presence, in the declared tenants' namespaces
+      # (the SCOPE note above).
       - record: tenant:kube_pods_running:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kube_pod_status_phase{namespace=~"db-.+", phase="Running"} == 1, "tenant", "$1", "namespace", "(.+)")
+            label_replace(kube_pod_status_phase{phase="Running"} == 1 and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
           )
 
       # Per-tenant volume-stats presence: a series exists iff BOTH families
@@ -1377,11 +1481,11 @@ groups:
       - record: tenant:kubelet_volume_stats:count
         expr: |
           count by(tenant, da_cluster) (
-            label_replace(kubelet_volume_stats_available_bytes{namespace=~"db-.+"}, "tenant", "$1", "namespace", "(.+)")
+            label_replace(kubelet_volume_stats_available_bytes and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
           )
           and on(tenant, da_cluster)
           count by(tenant, da_cluster) (
-            label_replace(kubelet_volume_stats_capacity_bytes{namespace=~"db-.+"}, "tenant", "$1", "namespace", "(.+)")
+            label_replace(kubelet_volume_stats_capacity_bytes and on(namespace) tenant:namespace_declared:info, "tenant", "$1", "namespace", "(.+)")
           )
 
       - alert: CustomRecipeDiskInert
@@ -1456,9 +1560,10 @@ groups:
         expr: |
           max by(node, tenant, da_cluster) (
             label_replace(
-              kube_pod_info{namespace=~"db-.+"}
+              kube_pod_info
               and on(namespace, pod, uid, da_cluster)
-                (kube_pod_status_phase{phase="Running"} == 1),
+                (kube_pod_status_phase{phase="Running"} == 1)
+              and on(namespace) tenant:namespace_declared:info,
               "tenant", "$1", "namespace", "(.*)"
             )
           )
@@ -1657,7 +1762,8 @@ groups:
   #
   # Vibe wrapper on that core: tenant derived from namespace via label_replace
   # (no scrape writes `tenant` on KSM's series, #4178 — same idiom as
-  # node-health above); db-.+ namespace scope; desired ≥2 HA gate (single-
+  # node-health above); declared-tenant namespace scope (kubernetes-tenant-
+  # scope-normalization); desired ≥2 HA gate (single-
   # instance 1→0 is total-down, already paged by #875 ClusterDown /
   # TenantExporterAbsent — this rule deliberately does NOT overlap); maintenance
   # opt-out + metadata LOJ mirroring every other pack alert; DB-context
@@ -1697,13 +1803,14 @@ groups:
               label_replace(
                 label_replace(
                   (
-                    kube_statefulset_status_replicas_ready{namespace=~"db-.+"}
-                    < kube_statefulset_status_replicas{namespace=~"db-.+"}
+                    kube_statefulset_status_replicas_ready
+                    < kube_statefulset_status_replicas
                   )
                   and on(namespace, statefulset, da_cluster)
-                    (changes(kube_statefulset_status_replicas_updated{namespace=~"db-.+"}[10m]) == 0)
+                    (changes(kube_statefulset_status_replicas_updated[10m]) == 0)
                   and on(namespace, statefulset, da_cluster)
-                    (kube_statefulset_replicas{namespace=~"db-.+"} >= 2),
+                    (kube_statefulset_replicas >= 2)
+                  and on(namespace) tenant:namespace_declared:info,
                   "tenant", "$1", "namespace", "(.+)"
                 ),
                 "workload_kind", "statefulset", "", ""
@@ -1714,13 +1821,14 @@ groups:
               label_replace(
                 label_replace(
                   (
-                    kube_deployment_status_replicas_available{namespace=~"db-.+"}
-                    < kube_deployment_spec_replicas{namespace=~"db-.+"}
+                    kube_deployment_status_replicas_available
+                    < kube_deployment_spec_replicas
                   )
                   and on(namespace, deployment, da_cluster)
-                    (changes(kube_deployment_status_replicas_updated{namespace=~"db-.+"}[10m]) == 0)
+                    (changes(kube_deployment_status_replicas_updated[10m]) == 0)
                   and on(namespace, deployment, da_cluster)
-                    (kube_deployment_spec_replicas{namespace=~"db-.+"} >= 2),
+                    (kube_deployment_spec_replicas >= 2)
+                  and on(namespace) tenant:namespace_declared:info,
                   "tenant", "$1", "namespace", "(.+)"
                 ),
                 "workload_kind", "deployment", "", ""

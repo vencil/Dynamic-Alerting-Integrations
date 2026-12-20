@@ -718,10 +718,16 @@ def _rule_ratio(record):
     body = text.split(f"- record: {record}", 1)[1]
     # 分子內有一層 rate(...)，分母沒有巢狀括號。
     # da_cluster 在分子分母的分組裡（ADR-006）：同名的 Pod 在兩個叢集各算各的。
-    m = _re.search(r"(sum by\(namespace, pod, container, da_cluster\) \(\s*(?:[^()]|\([^()]*\))*?\)"
-                   r"\s*/\s*sum by\(namespace, pod, container, da_cluster\) \(\s*[^()]*?\))", body)
+    # 規則以 `and on(namespace) tenant:namespace_declared:info` 把分子限定在 conf.d
+    # 宣告的租戶（#4990）；baseline 只量一個租戶，同一件事寫成兩個 selector 上的
+    # namespace="{tenant}"（租戶就是它的 namespace，ADR-006）。
+    m = _re.search(r"(sum by\(namespace, pod, container, da_cluster\) \(\s*(?:[^()]|\([^()]*\))*?\))"
+                   r"\s*and on\(namespace\) tenant:namespace_declared:info\s*\)"
+                   r"\s*/\s*(sum by\(namespace, pod, container, da_cluster\) \(\s*[^()]*?\))", body)
     assert m, record
-    return " ".join(m.group(1).split()).replace('namespace=~"db-.+"', 'namespace="{tenant}"')
+    num = m.group(1).replace('{container!=""', '{namespace="{tenant}", container!=""', 1)
+    den = _re.sub(r'\{(resource="\w+")\}', r'{\1, namespace="{tenant}"}', m.group(2), count=1)
+    return " ".join(f"{num} / {den}".split())
 
 
 @pytest.mark.parametrize("metric,record", [
