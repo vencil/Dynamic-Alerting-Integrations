@@ -84,6 +84,8 @@ fi
 if [ -w "$dest" ] || { [ ! -e "$dest" ] && mkdir -p "$dest" 2>/dev/null; }; then
   install -m 0755 "$bin" "$dest/$tool"
 else
+  # `install` does not create $dest; a missing one we may not create is sudo's.
+  sudo mkdir -p "$dest"
   sudo install -m 0755 "$bin" "$dest/$tool"
 fi
 
