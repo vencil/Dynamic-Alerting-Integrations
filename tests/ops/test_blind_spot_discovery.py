@@ -36,11 +36,14 @@ class TestInferDbType:
         ("prometheus", "unknown"),
         ("process-exporter", "unknown"),
         ("thanos-sidecar", "unknown"),
+        ("kafka-es", "kafka"),
+        ("es-kafka", "elasticsearch"),
     ], ids=["exact-mysql", "exact-postgres", "exact-redis",
             "segment-mysql", "segment-kafka", "segment-kafka2", "segment-pg",
             "case-MySQL", "case-PostgreSQL",
             "unknown-nginx", "unknown-node", "unknown-prometheus",
-            "unknown-process", "unknown-thanos"])
+            "unknown-process", "unknown-thanos",
+            "two-kinds-first-segment", "two-kinds-first-segment-reversed"])
     def test_infer_db_from_job(self, job_name, expected):
         """job 名稱正確推斷 DB 類型。"""
         assert bsd._infer_kind_from_job(job_name) == expected
@@ -56,7 +59,7 @@ class TestInferDbType:
                             .read_text(encoding="utf-8"))
         kinds = set(bsd.EXPECTED_EXPORTER_KINDS)
         assert kinds == set(schema["definitions"]["exporterKind"]["enum"])
-        assert set(bsd.JOB_DB_MAP.values()) and set(bsd.JOB_DB_MAP.values()) <= kinds
+        assert set(bsd.JOB_KIND_MAP.values()) and set(bsd.JOB_KIND_MAP.values()) <= kinds
         assert {"nginx", "jvm"} <= kinds
 
 
@@ -308,7 +311,7 @@ class TestFindBlindSpots:
 
     @pytest.mark.parametrize("declared", ["nginx", "jvm"])
     def test_a_kind_no_job_name_maps_to_is_still_covered(self, declared):
-        """#4097：nginx、jvm 是 kind，但 `JOB_DB_MAP` 沒有對應的 job 名稱——宣告了就是
+        """#4097：nginx、jvm 是 kind，但 `JOB_KIND_MAP` 沒有對應的 job 名稱——宣告了就是
         covered（Absent 靠存在指標判斷，不靠 job 名稱），不是 unknown_declaration。"""
         results = bsd.find_blind_spots({}, {declared: {"t1"}})
         assert [(r["kind"], r["status"]) for r in results] == [(declared, "covered")]

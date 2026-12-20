@@ -86,7 +86,7 @@ jobs:
         # setup-node here, instead of the runner image's floating node.
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
 
       - name: 'Install portal deps (jsx-syntax-check parses with their esbuild, #3669)'
         # The lockfile's esbuild, the one build.mjs bundles with: without it
@@ -178,298 +178,26 @@ jobs:
         # lint-exemptions.toml, the portal ESLint ratchet's in
         # tools/portal/eslint-directive-baseline.json
         # (tests/lint/test_no_pr_body_exemption.py).
-        run: |
-          pre-commit run tool-map-check --all-files
-          pre-commit run doc-map-check --all-files
-          pre-commit run rule-pack-stats-check --all-files
-          pre-commit run rulepack-header-history --all-files
-          pre-commit run tenant-api-comment-history --all-files
-          pre-commit run byo-rulepack-table-check --all-files
-          pre-commit run datools-command-docs-check --all-files
-          pre-commit run adr-section-refs --all-files
-          pre-commit run adr-checks-drift --all-files
-          # #1495: the documented `docker run` examples are a customer's first
-          # contact with the tool. Listed here because this job runs the hooks
-          # BY NAME — a hook that is only in .pre-commit-config.yaml has no CI
-          # entry point at all, which is how the writable-mount rule shipped
-          # with zero CI coverage in its first revision.
-          pre-commit run doc-datools-cmds --all-files
-          # #1268: version-consistency guards the README rule-pack/alert badges.
-          # It was NOT in this list, and there is no blanket `pre-commit run
-          # --all-files` anywhere — so in CI it was only reached transitively:
-          # adding a platform alert forces a rule-pack-stats regen, that file is
-          # docs/**/*.md, which matched the path filter docs-ci then had, which
-          # gated the drift-checks job that runs validate_all --only
-          # versions. Enforcement resting on an undocumented chain of three
-          # unrelated filters silently disappears the day any of them moves.
-          pre-commit run version-consistency --all-files
-          pre-commit run changelog-lint --all-files
-          # ⛔ `changelog-lint` walks git log; it never opens the file. This
-          # second line is the one that checks the file's structure (#1765),
-          # and naming it here is what makes it a REQUIRED check instead of
-          # something only a local hook run would catch.
-          pre-commit run changelog-format --all-files
-          pre-commit run changelog-fragments --all-files
-          pre-commit run includes-sync --all-files
-          pre-commit run platform-data-check --all-files
-          # #4387: scripts/tools/metric_labels.json is da-guard metric-labels'
-          # reading of the charts' Go source; tenant_presence trusts it.
-          pre-commit run metric-labels-check --all-files
-          # #5021 B2: a manual-stage hook (conf.d path vs _metadata); it had no
-          # CI execution point. `--hook-stage manual` or pre-commit skips it.
-          pre-commit run path-metadata-consistency-check --hook-stage manual --all-files
-          # Fence hygiene over docs/**. Lives HERE, not in a pytest, because
-          # this Lint job has no `if:` and no `needs:` — it runs on every PR
-          # and gives the cheap early signal. (A pytest would run too: Python
-          # Tests is not path-gated. This is a placement choice, not a
-          # coverage necessity.)
-          pre-commit run md-yaml-fence-check --all-files
-          # Schema conformance for documented config examples. Same reasoning as
-          # the fence check above (docs-only PRs must not skip it), and it is
-          # the ONLY oracle for the unknown-/typo'd-key class: the Go loader
-          # decodes non-strictly, so `state_flters` or a flat `receiver_type`
-          # is invisible to it by construction.
-          pre-commit run md-yaml-drift-check --all-files
-          # #1558: declared quotes (```<lang> {.quote src=…}) match their
-          # source. Named here because editing a quoted SOURCE file does not
-          # run the hook locally (its files: covers docs/ only).
-          pre-commit run doc-quote-check --all-files
-          pre-commit run repo-name-check --all-files
-          # Codename-leak guard runs in diff-only mode by default (lint-policy
-          # §3 (b) class). resolve_diff_base() auto-picks origin/$GITHUB_BASE_REF
-          # so the fetch-depth: 0 above is sufficient — no extra env wiring.
-          pre-commit run codename-leak-check --all-files
-          # Codename gate Layer 2 (#469/#710 Phase B) — glossary-driven blocking. Runs
-          # with --ci (entry in .pre-commit-config.yaml): hard-fails on confirmed
-          # internal codename leaks (templates from docs/glossary.md). Full-scan,
-          # deterministic, 0 FP. A legitimate finding is excused in
-          # lint-exemptions.toml (lint-policy §5; #4887). NOT --strict:
-          # unregistered shape tokens remain the #710 soak, not gated here.
-          pre-commit run codename-gate-check --all-files
-          # #4887: the in-repo lint exemption file stays live (consuming lint,
-          # tracked path, match still in the file exactly once).
-          pre-commit run lint-exemptions-check --all-files
-          # changelog-no-tbd-check refactored to diff-only in PR #383 (V-4 batch).
-          # Was registered in .pre-commit-config.yaml since v2.7.x but never
-          # wired to CI Lint job — only ran on contributor's local pre-commit.
-          pre-commit run changelog-no-tbd-check --all-files
-          # The next 3 (b) class lints completed V-4 in a follow-up PR.
-          # Wired here for the same reason — pre-commit path filters might
-          # not trigger on every PR, but lints should run always.
-          pre-commit run ad-hoc-git-scripts-check --all-files
-          pre-commit run bat-ascii-purity-check --all-files
-          # #4292 / #4404: the portal design-token ratchet (ESLint da/* rules,
-          # portal deps installed above) and its suppressions-vs-diff-base
-          # check. Directive exemptions are held to
-          # tools/portal/eslint-directive-baseline.json (#4887).
-          pre-commit run portal-eslint --all-files
-          pre-commit run eslint-suppressions-diff --all-files
-          # #4783 W0.1: portal dead-code ratchet (knip from the portal deps
-          # installed above; the allowlist only shrinks).
-          pre-commit run portal-dead-code --all-files
-          pre-commit run tool-consistency-check --all-files
-          # #2539: text I/O hygiene (encoding= + the #1366 newline= rule).
-          # Named here because this job runs hooks BY NAME — without this line
-          # the rule had no CI entry point at all. Pinned by
-          # tests/dx/test_line_ending_policy.py::TestHookScope.
-          pre-commit run open-encoding-audit --all-files
-          # #2643: subprocess timeout= rule (FATAL hook since S#84). Same gap
-          # as #2539 — registered in .pre-commit-config.yaml but never named
-          # here, so it had no CI entry point; its pytest twins call the
-          # script's functions and stay green with a timeout= removed. Pinned
-          # by tests/lint/test_check_subprocess_timeout.py::TestHookWiring.
-          pre-commit run subprocess-timeout-audit --all-files
-          # #2644: the sweep behind #2643. Of the auto-stage hooks this
-          # job did not name, these had NO CI entry point at all: no other
-          # job runs their script, and planting a violation the hook
-          # rejects left their pytest files green (they test functions,
-          # never the shipped tree). All are pure Python / pygrep in the
-          # hook's own venv, need nothing this job lacks, and each runs in
-          # about 2s or less on a clean tree. Pinned, one line each, by
-          # tests/lint/test_ci_lint_hook_entries.py.
-          pre-commit run file-hygiene --all-files
-          pre-commit run session-guard-liveness-check --all-files
-          pre-commit run env-bool-parser-guard --all-files
-          pre-commit run devrules-size-check --all-files
-          pre-commit run doc-k8s-refs --all-files
-          pre-commit run commit-scope-doc-drift --all-files
-          pre-commit run aria-references-check --all-files
-          pre-commit run md-yaml-crd-check --all-files
-          pre-commit run forbid-legacy-mariadb-threshold-name --all-files
-          pre-commit run forbid-legacy-mysql-cpu-key --all-files
-          pre-commit run forbid-legacy-mysql-cpu-selector --all-files
-          # #1200: a key in the registry's retired_keys is named nowhere a
-          # reader learns keys from (docs, samples, scripts, portal).
-          pre-commit run retired-keys-not-taught --all-files
-          # #4290: ADR-015 rule 1 — no Tailwind `dark:` variant in portal
-          # source (pygrep; no other CI entry point).
-          pre-commit run jsx-no-dark-variant --all-files
-          pre-commit run skip-a11y-justification-check --all-files
-          # CI-ROI 6C blind-spot fix: these 4 lints' live-dogfood pytest
-          # twins (tests/lint/*::TestLiveRepo*) had "Python Tests" as
-          # their ONLY CI enforcement point — but their scan surfaces
-          # (tools/portal/src/**, docs/** jsx/js/css, dev-rules.md) were
-          # exactly the path classes a path gate then skipped Python Tests
-          # for. ⚠️ That premise is DEAD — no job here is path-gated any more
-          # (#3756), so those twins run on every PR. Kept deliberately as the
-          # cheaper signal (red in ~10s instead of ~5m), not retired; but do
-          # not cite "docs-only PRs skip Python Tests" as the reason. All four
-          # scripts scan their FULL fixed surface on every run — none is
-          # diff-only. Same hoisting rationale as the diff-only (b) lints above.
-          pre-commit run undefined-tokens-check --all-files
-          pre-commit run jsx-loader-compat-check --all-files
-          pre-commit run window-x-no-fallback-check --all-files
-          pre-commit run dev-rules-enforcement-check --all-files
-          pre-commit run portal-audience-enum-check --all-files
-          pre-commit run hub-registry-check --all-files
-          pre-commit run tool-registry-jsx-parity-check --all-files
-          # Same class again, one layer down: the da-portal image's COPY
-          # allowlist vs what the portal actually fetches at runtime. Its
-          # inputs straddle tools/portal/** and components/da-portal/**, and
-          # the failure is invisible to every other job — nothing in CI
-          # builds AND renders the image — so it is named in this Lint leg.
-          pre-commit run portal-asset-shipping-check --all-files
-          # Same 6C shape, third sweep — these three are named in NO workflow
-          # AND their pytest twins do not enforce them either, so they had
-          # ZERO CI enforcement of any kind (local pre-commit only):
-          #   * vmalert-coverage-check — every test in
-          #     tests/lint/test_check_vmalert_coverage.py monkeypatches
-          #     cov._REPO to a tmp_path, so not one of them looks at the
-          #     shipped tree; the alert firing-coverage baseline was
-          #     unguarded in CI.
-          #   * threshold-observed-map-drift-check — its tests/lint/ test
-          #     (#3017) pins the exit codes on stubs, not the shipped tree.
-          # (A third, metric-dictionary-check, went with the dictionary, #4519.)
-          # Both scan a fixed surface and run in under 3s, so the usual
-          # "too expensive for the ungated leg" argument does not apply.
-          pre-commit run vmalert-coverage-check --all-files
-          # #3833: rule packs read only what their query-exporter config serves.
-          pre-commit run exporter-queries-check --all-files
-          # #3833: every rule pack is checked against its real exporter or
-          # listed as not (the static half; the capture is its own job).
-          pre-commit run exporter-capture-check --all-files
-          # #4097: rules keep da_cluster wherever they keep an identity label
-          # (zero findings; a deliberate tenant-wide read is declared above its rule).
-          pre-commit run cluster-identity-check --all-files
-          # #978: same fixed surface and cost as vmalert-coverage-check above.
-          pre-commit run percent-render-pinned-check --all-files
-          pre-commit run threshold-observed-map-drift-check --all-files
-          pre-commit run structure-check --all-files
-          pre-commit run routing-profiles-check --all-files
-          # #880: conf.d tenant YAML vs tenant-config schema (liveness-typo guard).
-          # Backstops the local pre-commit hook so a direct push / bypass cannot
-          # land a mistyped _expected_exporters key or a maraidb kind that silently
-          # drops a tenant from liveness. Hook venv carries jsonschema via additional_dependencies.
-          pre-commit run confd-schema-check --all-files
-          # Same gate over every OTHER shipped conf.d tree (try-local demo stack +
-          # recipe/da-tools examples), which had NO validation of any kind: the hook
-          # above only ever scanned the exporter's conf.d, so shipped demo and
-          # example configs could (and did) drift red against the schema unnoticed.
-          # Named here explicitly — the Lint job runs unconditionally, so this is
-          # not subject to a path filter.
-          pre-commit run confd-schema-check-shipped --all-files
-          # Gemini #1056 disposition 3b: admin meta-config (_rbac / _domain_policy /
-          # _tenant_orgs) structural schema validation. Backstops the local hook so a
-          # direct push / bypass cannot land a key-typo or bad-enum admin config that
-          # the strict runtime parser would reject (startup fatal / last-good masking).
-          # Hook venv carries jsonschema via additional_dependencies; the hook's
-          # wrapper builds tenant-api / da-crdecode / da-guard with the Go set up
-          # above (ADR-036 §12: the files are judged by their Go consumers).
-          pre-commit run admin-config-schema-check --all-files
-          pre-commit run bilingual-content-check --all-files
-          pre-commit run bilingual-annotations-check --all-files
-          # Portal sources parsed with the build's esbuild (#3669), and the
-          # line-count caps — 0 soft-cap files since PR-2d (#153).
-          pre-commit run jsx-syntax-check --all-files
-          pre-commit run jsx-linecount-check --all-files
-          # Container SAST Layer 1 (#448 / TRK-311): hadolint + Vibe wrapper
-          # over all Dockerfiles. BLOCK findings fail the Lint job, and so does
-          # a WARN without a registered rationale, a stale registration or a
-          # drifted generated table in docs/internal/iac-lint-baseline.md
-          # (#3863); registered WARN/INFO do not. hadolint binary
-          # installed in the "Set up hadolint" step above (wrapper uses PATH).
-          pre-commit run iac-sast-check --all-files
-          # Container SAST Layer 3 (#448 / TRK-313): Helm values secret-shape
-          # (pure-Python class-(b), diff-only). fetch-depth: 0 above gives the
-          # diff base; exemptions are read from lint-exemptions.toml.
-          pre-commit run helm-values-secrets-check --all-files
-          # Cross-ns service-URL consistency (#1004): tenant-api pins its
-          # dedicated `tenant-api` ns in
-          # every Helm values / raw k8s manifest / portal nginx / try-local
-          # URL. Wired unfiltered here (like the lints above) so a PR that
-          # misses the hook's path filter still can't land namespace drift.
-          pre-commit run cross-ns-url-check --all-files
-          # ADR-022 Layer 4: forbid tenant-api's --dev-bypass-auth /
-          # TA_DEV_BYPASS_AUTH switch from any deploy manifest (helm/k8s).
-          # Deploy-time complement to the runtime k8s
-          # poison pill. HARD block.
-          pre-commit run dev-bypass-manifest-guard --all-files
-          # ADR-021/#609: forbid lowering _account_registry.yaml's
-          # next_account_id across a commit (git-revert / hand-edit of an
-          # onboarding → re-issues a monotonic account_id while the reverted
-          # tenant's logs are still in the retention window = cross-tenant
-          # leak). --ci auto-detects PR-vs-base from GITHUB_BASE_REF (the
-          # fetch-depth: 0 above gives the base ref); no-ops when the registry
-          # is absent/untracked (runtime conf.d state, not committed).
-          pre-commit run account-registry-monotonic --all-files
-          # A pinned da-tools image must CONTAIN the program the workload runs.
-          # Crosses the manifest plane with the git-TAG plane (does
-          # tools/vX.Y.Z's tree hold this entrypoint subcommand / this
-          # /opt/da-tools script?), which needs TAGS — the fetch-depth: 0
-          # checkout at the top of this job is what makes that possible, and
-          # is why the gate lives here rather than only in local pre-commit.
-          # Fail-closed: an unfetched tag is exit 2, never a silent pass.
-          pre-commit run image-pin-capability-check --all-files
-          # #4483: a chart installed from the repo (GIT_ONLY) deploys only
-          # released first-party images — every ghcr.io/vencil/* tag must be a
-          # git tag of its line; this job's fetch-depth: 0 has them all.
-          pre-commit run git-only-first-party-pins --all-files
-          # #4294: CHANGELOG `## [vX.Y.Z]` headings ⇔ v* platform tags; needs the
-          # tags this job's fetch-depth: 0 checkout has (exit 2 without them).
-          pre-commit run changelog-tag-parity --all-files
-          # #1269: a git-only chart's version must name one package — its
-          # packaged content must equal the commit that first carried that
-          # version. Stateless, so a main run superseded by a later push leaves
-          # nothing unchecked: the next run still compares with that commit.
-          pre-commit run chart-version-bump --all-files
-          # The same image carrier, from the source side (#1503): the shipped
-          # set computes (COMMANDS → import closure → SHIPS_WITH), build.sh
-          # copies it and lists nothing by hand, and
-          # the layout-depth rule (a shipped tool must not locate repo files by
-          # counting levels, #1494 / #1501). Before this line the hook ran
-          # locally only; in CI the rule was reached solely through its pytest
-          # twin in Python Tests.
-          pre-commit run build-completeness-check --all-files
-          # The same shipped set: no vX.Y.Z spelled in a string literal.
-          pre-commit run datools-version-literals --all-files
-          # Guards against the docs-ci.yaml dead-auto-commit bug (PR #983 review):
-          # a `git push` in any workflow with no `contents: write` grant silently
-          # no-ops. Wired here (not path-filtered) so editing ANY workflow file
-          # is covered, matching the "Lint Rule Packs" hoisting rationale above.
-          pre-commit run workflow-git-push-permission-check --all-files
-          # Hub counts come from data, not from numbers typed into the page.
-          pre-commit run hub-badge-drift-check --all-files
-          # GHA workflow lint (actionlint, OSS engine; #1021 follow-up).
-          # Blocks the script-injection class (raw untrusted expression
-          # interpolation spliced into run: scripts — GHA evaluates the
-          # dollar-double-brace form even inside shell comments, so it is
-          # not written out here) + syntax/type/deprecation errors.
-          # language: golang hook — pre-commit builds it once with the
-          # runner's preinstalled Go toolchain (cached under ~/.cache/pre-commit
-          # for the job; no setup-go step needed). shellcheck/pyflakes are
-          # pinned OFF in .pre-commit-config.yaml args for host/CI parity.
-          pre-commit run actionlint --all-files
-          # GHA security audit (zizmor; #3756 ③c): the hook and the audits it
-          # runs are .pre-commit-config.yaml and .github/zizmor.yml.
-          pre-commit run zizmor --all-files
-          # Shell lint (ShellCheck; SC2006 plus the SC10xx codes and --norc that
-          # keep it fail-closed — see .pre-commit-config.yaml for which silences
-          # each one covers). Auto-stage in the config, so contributors also get
-          # it on commit; this line is what makes it a REQUIRED check rather than
-          # something only a local hook run would catch. Baseline measured at 0
-          # across the 60 shell files tracked at the time (#1365, `edc865b0`),
-          # before enabling.
-          pre-commit run shellcheck --all-files
+        #
+        # WHICH hooks is not written here (#5021 PR-4): every auto- or
+        # manual-stage hook in .pre-commit-config.yaml that
+        # tests/lint/precommit-ci-ledger.yaml does not account for elsewhere
+        # (scripts/ops/ci_lint_hooks.py --list prints them). There is no blanket
+        # `pre-commit run --all-files` anywhere, so before this a hook not named
+        # on its own line here had no CI entry point at all; a new hook now runs
+        # here unless the ledger says, with evidence, where else CI checks it.
+        # Each hook runs on its own (manual-only ones with --hook-stage manual)
+        # and one red hook does not stop the rest; the step fails after all ran.
+        #
+        # This job is the home for those hooks because it has no `if:`, no
+        # `needs:` and no path gate: it runs on every PR. What the hooks need
+        # is set up above — fetch-depth: 0 (diff-only lints diff against
+        # origin/$GITHUB_BASE_REF; image-pin-capability-check, chart-version-bump,
+        # git-only-first-party-pins and changelog-tag-parity read tags), the
+        # portal deps (portal-eslint, knip, jsx-syntax-check's esbuild), Go
+        # (the da-guard / da-read / tenant-api wrappers), Helm, hadolint
+        # (iac-sast-check) and Node.
+        run: python3 scripts/ops/ci_lint_hooks.py
 
       # #5011: requirements/ci-constraints.txt is the uv compile of
       # requirements/ci.in. The check recompiles against PyPI, so it runs only
@@ -2327,13 +2055,13 @@ jobs:
           # Key on the pinned-requirements hash so the cache invalidates
           # automatically whenever the schemathesis pin is bumped (#1158),
           # instead of relying on a manual -vN suffix bump.
-          key: ${{ runner.os }}-pip-go-tests-schemathesis-${{ hashFiles('tests/contract/requirements.txt') }}
+          key: ${{ runner.os }}-pip-go-tests-schemathesis-${{ hashFiles('tests/contract/requirements.txt', 'requirements/ci-constraints.txt') }}
           restore-keys: |
             ${{ runner.os }}-pip-go-tests-
             ${{ runner.os }}-pip-
 
       - name: Install schemathesis
-        # Pinned version — see tests/contract/requirements.txt (#1158).
+        # Versions: requirements/ci-constraints.txt, via the file's own `-c` (#1158).
         run: pip install -r tests/contract/requirements.txt
 
       - name: Run schemathesis contract tests
@@ -2583,7 +2311,7 @@ jobs:
         # source and lockfile this leg builds and tests.
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: 'npm'
           cache-dependency-path: tools/portal/package-lock.json
 
@@ -2656,7 +2384,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: 'npm'
           # Keyed on the lockfile: `npm ci` installs what it pins.
           cache-dependency-path: 'tests/e2e/package-lock.json'

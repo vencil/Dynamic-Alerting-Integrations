@@ -9,7 +9,7 @@ import React, { useState, useMemo } from 'react';
 // PR-portal-15: sizing math extracted from the inline useMemo to a pure,
 // unit-testable function. Orchestrator filters RULE_PACKS and passes packs in.
 import { computeCapacityEstimates } from './capacity-planner/calc.js';
-import { RULE_PACK_DATA, PACK_ORDER } from './_common/data/rule-packs.js';
+import { RULE_PACK_DATA, PACK_ORDER, DEFAULT_ON_PACKS, REQUIRED_PACKS } from './_common/data/rule-packs.js';
 import { TabBar, TabPanel, useTabParam } from './_common/components/TabBar.jsx';
 import { CostTab } from './capacity-planner/CostTab.jsx';
 
@@ -73,7 +73,11 @@ export default function CapacityPlanner() {
   // Initialize from flow state if available (e.g., packs selected in Rule Pack Selector step)
   const flowPacks = (window.__FLOW_STATE && window.__FLOW_STATE.selectedPacks)
     ? new Set(window.__FLOW_STATE.selectedPacks) : null;
-  const [selectedPacks, setSelectedPacks] = useState(flowPacks || new Set(['mariadb', 'kubernetes', 'node']));
+  // Default: what a new tenant deploys — the catalog's default_on packs and
+  // the always-deployed required ones (#4989: was a typed
+  // ['mariadb', 'kubernetes', 'node'], and `node` is no Rule Pack row here).
+  const [selectedPacks, setSelectedPacks] = useState(
+    flowPacks || new Set([...DEFAULT_ON_PACKS, ...REQUIRED_PACKS]));
 
   const togglePack = (id) => {
     setSelectedPacks(prev => {

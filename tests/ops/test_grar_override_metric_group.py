@@ -1,10 +1,11 @@
 """#3692: a routing override's `metric_group` against the shipped rule packs.
 
-`SHIPPED_METRIC_GROUPS` (scripts/tools/ops/_grar_routes.py) is the generator's
-copy of every group the shipped rule packs carry — a copy because the
-generator runs where the packs are not. This file pins it equal to the packs
-as Prometheus reads them, and pins the advisory an override gets when its
-group is none of them. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
+`SHIPPED_METRIC_GROUPS` (generated into scripts/tools/ops/_rule_packs_generated.py,
+imported by _grar_routes.py) is every group the shipped rule packs carry — a
+generated copy because the route generator runs where the packs are not
+(`check_threshold_registry.py --ci` fails while it is stale). This file pins
+it equal to the packs as check_metric_group_pairs reads them, and pins the
+advisory an override gets when its group is none of them. Tenant ids are fixture names (AGENTS.md NN-tenant-agnostic).
 """
 from __future__ import annotations
 

@@ -82,7 +82,7 @@ jobs:
     steps:
       # persist-credentials: false — everything below is local (docker, pinned
       # downloads, pytest against localhost); the issue-on-failure step uses
-      # github-script's own token plumbing, not git credentials.
+      # GH_TOKEN for `gh api`, not git credentials.
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -201,39 +201,18 @@ jobs:
       # here, state what you observed, not why you think they did it.
       - name: Open issue on failure
         if: failure() && github.event_name == 'schedule'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const runUrl = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
-            const titlePrefix = 'Nightly VM replay staleness bench failed';
-            const open = await github.rest.issues.listForRepo({
-              owner, repo, state: 'open', labels: 'bug,ci,P2', per_page: 100,
-            });
-            const existing = open.data.find(
-              (i) => !i.pull_request && i.title.startsWith(titlePrefix)
-            );
-            if (existing) {
-              await github.rest.issues.createComment({
-                owner, repo, issue_number: existing.number,
-                body: `Still failing on ${new Date().toISOString().slice(0,10)} — run: ${runUrl}`,
-              });
-              return;
-            }
-            const title = `${titlePrefix} (${new Date().toISOString().slice(0,10)})`;
-            const body = [
-              `Nightly \`vmalert -replay\` staleness bench (\`tests/rulepacks/test_vm_replay_staleness.py\`, VM_REPLAY_REQUIRE=1) failed.`,
-              ``,
-              `Run: ${runUrl}`,
-              ``,
-              `## Triage steps`,
-              `1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.`,
-              `2. Reproduce in a dev container: start a pinned vmsingle (\`(. tests/rulepacks/vm_engine_version && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VM_VERSION@$VMSINGLE_IMAGE_DIGEST" -retentionPeriod=100y)\`), provide vmalert + promtool, then \`VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v\`.`,
-              `3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).`,
-              ``,
-              `Auto-opened by [.github/workflows/nightly-vm-replay.yaml](https://github.com/${owner}/${repo}/blob/main/.github/workflows/nightly-vm-replay.yaml).`,
-            ].join('\n');
-            await github.rest.issues.create({
-              owner, repo, title, body,
-              labels: ['bug', 'ci', 'P2'],
-            });
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # scripts/ops/file_failure_issue.py: the one copy of "comment on the
+        # open issue or open one" (#5021 PR-4); this step passes only the
+        # title prefix and the triage text.
+        run: |
+          python3 scripts/ops/file_failure_issue.py \
+            --title-prefix 'Nightly VM replay staleness bench failed' <<'EOF'
+          Nightly `vmalert -replay` staleness bench (`tests/rulepacks/test_vm_replay_staleness.py`, VM_REPLAY_REQUIRE=1) failed.
+
+          ## Triage steps
+          1. Check WHICH pin tripped in the run log — a staleness band assert means VM engine timing drifted (image re-pin? engine bump without re-characterizing?); a promtool reference assert means the Prometheus-side fixture drifted; a provisioning step failure means infra, not signal.
+          2. Reproduce in a dev container: start a pinned vmsingle (`(. tests/rulepacks/vm_engine_version && docker run -d -p 8428:8428 "victoriametrics/victoria-metrics:v$VM_VERSION@$VMSINGLE_IMAGE_DIGEST" -retentionPeriod=100y)`), provide vmalert + promtool, then `VM_REPLAY_REQUIRE=1 python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v`.
+          3. A REAL timing drift = update the pinned bands AND docs/integration/victoriametrics-integration.md §3.2 together (the doc states the measured deltas).
+          EOF

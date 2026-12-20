@@ -377,11 +377,8 @@ def test_shellcheck_hook_keeps_its_fail_closed_configuration() -> None:
             f"the shellcheck hook no longer passes {required!r}: {why}.\nargs:\n{args}"
         )
 
-    ci = (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    assert "pre-commit run shellcheck --all-files" in ci, (
-        "CI no longer invokes the shellcheck hook by name. The lint job runs hooks "
-        "individually, so without this line the hook is local-only and never gates a PR"
-    )
+    from _ci_lint_wiring import assert_ci_lint_job_runs_hook  # noqa: PLC0415
+    assert_ci_lint_job_runs_hook("shellcheck", "the shell lint")
 
 
 def test_makefile_wrapper_treats_any_truthy_check_as_diagnose() -> None:

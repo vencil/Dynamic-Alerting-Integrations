@@ -59,7 +59,7 @@ ARG TARGETOS TARGETARCH
 RUN sh /opt/go_build.sh --goos "${TARGETOS}" --goarch "${TARGETARCH}" . . /da-read
 
 # ── runtime ──────────────────────────────────────────────────────────────
-FROM python:3.14.10-alpine3.23
+FROM python:3.14.10-alpine3.25
 
 # pip is removed once PyYAML is in, for the reason the da-tools image gives
 # (#1278: every pip release vendors a setuptools / msgpack with open CVEs).

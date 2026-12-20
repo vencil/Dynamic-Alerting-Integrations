@@ -11,7 +11,7 @@ REM   scripts\ops\dx-run.bat pytest tests\
 REM   scripts\ops\dx-run.bat go test ./...
 REM   scripts\ops\dx-run.bat --status
 REM   scripts\ops\dx-run.bat --up
-REM   scripts\ops\dx-run.bat --detach bash /workspaces/vibe-k8s-lab/scripts/long.sh
+REM   scripts\ops\dx-run.bat --detach bash scripts/long.sh
 REM
 REM Rules (see docs\internal\windows-mcp-playbook.md #mcp-shell-pitfalls):
 REM   * ASCII only

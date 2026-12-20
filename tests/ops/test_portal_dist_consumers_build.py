@@ -188,7 +188,11 @@ def _portal_inputs() -> list[str]:
 def test_pages_deploy_triggers_on_every_portal_build_input() -> None:
     paths = _on(_load("mkdocs-deploy.yaml")).get("push", {}).get("paths")
     assert isinstance(paths, list) and paths, "mkdocs-deploy.yaml has no on.push.paths"
-    missing = _uncovered(paths, _portal_inputs())
+    # The job's setup-node reads the Node version from .nvmrc (#5021 PR-4); the
+    # da-portal image pins node in its own FROM, so only this consumer adds it.
+    assert "node-version-file: .nvmrc" in (_WF / "mkdocs-deploy.yaml").read_text(encoding="utf-8"), (
+        "mkdocs-deploy.yaml no longer reads .nvmrc — drop it from the inputs below")
+    missing = _uncovered(paths, _portal_inputs() + [".nvmrc"])
     assert not missing, (
         "mkdocs-deploy.yaml on.push.paths does not cover these portal build "
         "inputs, so a push changing only them would not redeploy the bundles "

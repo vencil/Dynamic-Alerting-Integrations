@@ -1,8 +1,9 @@
 """Pin "the CI Lint job runs this pre-commit hook by name, and a failure fails it".
 
 The Lint job in `.github/workflows/ci.yml` runs hooks BY NAME
-(`pre-commit run <id> --all-files`, one line each). A hook that is not on that
-list has no CI entry point at all: it runs only where a contributor's local
+(`pre-commit run <id> --all-files`, one per hook — since #5021 PR-4 through
+scripts/ops/ci_lint_hooks.py, read back here by expand_lint_runner()). A hook
+that is not run there has no CI entry point at all: it runs only where a contributor's local
 hook happens to. Its own unit tests stay green either way, because they call
 the script's functions and never read the workflow.
 
@@ -41,13 +42,62 @@ from test_ci_path_filter_coverage import (  # noqa: E402
 )
 
 
+# #5021 PR-4: the Lint job no longer names each hook. One line runs
+# scripts/ops/ci_lint_hooks.py, which runs every gated hook the ledger does not
+# account for, each as `pre-commit run <id> [--hook-stage manual] --all-files`.
+# Readers that ask "does CI run hook X by id" read the workflow through
+# expand_lint_runner(), which puts those per-hook lines back where the runner
+# line is — so every rule they apply to a by-id line (bare, no `|| true`, the
+# manual flag) is applied to what the runner actually executes.
+LINT_RUNNER = ["python3", "scripts/ops/ci_lint_hooks.py"]
+
+
+def lint_runner_lines() -> list[str]:
+    """The commands ci_lint_hooks.py runs, as shell lines, from the real files."""
+    sys.path.insert(0, str(REPO_ROOT / "scripts" / "ops"))
+    import ci_lint_hooks  # noqa: PLC0415
+
+    selected = ci_lint_hooks.select(ci_lint_hooks._yaml(ci_lint_hooks.CONFIG),
+                                    ci_lint_hooks._yaml(ci_lint_hooks.LEDGER),
+                                    ci_lint_hooks.called_by_id(ci_lint_hooks._workflows()))
+    return [" ".join(ci_lint_hooks.command(h, manual)) for h, manual in selected]
+
+
+def expand_lint_runner(workflows: dict, lines: list[str] | None = None) -> dict:
+    """Copies of `workflows` ({name: parsed}) with each step whose `run:` has the
+    bare runner line carrying the runner's per-hook lines in its place. Only a
+    line that is EXACTLY the runner command is expanded, so `… || true` stays
+    unexpanded and its hooks stay uncalled."""
+    lines = lint_runner_lines() if lines is None else lines
+    out = {}
+    for name, wf in workflows.items():
+        if not isinstance(wf, dict) or not isinstance(wf.get("jobs"), dict):
+            out[name] = wf
+            continue
+        wf = {**wf, "jobs": dict(wf["jobs"])}
+        for job_id, job in wf["jobs"].items():
+            if not isinstance(job, dict):
+                continue
+            steps = []
+            for step in job.get("steps") or []:
+                run = step.get("run") if isinstance(step, dict) else None
+                if isinstance(run, str) and any(
+                        ln.split() == LINT_RUNNER for ln in _logical_shell_lines(run)):
+                    kept = [ln for ln in run.splitlines() if ln.split() != LINT_RUNNER]
+                    step = {**step, "run": "\n".join([*kept, *lines]) + "\n"}
+                steps.append(step)
+            wf["jobs"][job_id] = {**job, "steps": steps}
+        out[name] = wf
+    return out
+
+
 def assert_ci_lint_job_runs_hook(hook_id: str, guards: str) -> None:
     """Fail unless the Lint job runs `pre-commit run <hook_id> --all-files` as a gate.
 
     `guards` names what the hook enforces; it only goes into the failure
     message ("without it <guards> only run where a local hook happens to").
     """
-    workflow = _load_workflow(CI_WORKFLOW)
+    workflow = expand_lint_runner({CI_WORKFLOW.name: _load_workflow(CI_WORKFLOW)})[CI_WORKFLOW.name]
     assert LINT_JOB in workflow.get("jobs", {}), (
         f"job {LINT_JOB!r} is gone from {CI_WORKFLOW.name}; if it was renamed, "
         f"update this pin — do not drop it.")

@@ -113,39 +113,18 @@ jobs:
       # longer holds fails the same way every week.
       - name: Open issue on failure
         if: failure() && github.event_name == 'schedule'
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const runUrl = `https://github.com/${owner}/${repo}/actions/runs/${context.runId}`;
-            const titlePrefix = 'Generator supported scale no longer holds';
-            const open = await github.rest.issues.listForRepo({
-              owner, repo, state: 'open', labels: 'bug,ci,P2', per_page: 100,
-            });
-            const existing = open.data.find(
-              (i) => !i.pull_request && i.title.startsWith(titlePrefix)
-            );
-            if (existing) {
-              await github.rest.issues.createComment({
-                owner, repo, issue_number: existing.number,
-                body: `Still failing on ${new Date().toISOString().slice(0,10)} — run: ${runUrl}`,
-              });
-              return;
-            }
-            const title = `${titlePrefix} (${new Date().toISOString().slice(0,10)})`;
-            const body = [
-              `\`measure_judgement_budget.py --criteria support\` did not pass at \`generator_service.SUPPORTED_TENANTS\`.`,
-              ``,
-              `Run: ${runUrl} (the \`generator-supported-scale\` artifact holds result.json)`,
-              ``,
-              `## Triage`,
-              `1. Exit 2 in the log ("not measured") is the tool or its setup, not the size: fix that first.`,
-              `2. Which criterion failed: memory (a run cut by RLIMIT_DATA — every such write is a 422), warm (over half the deadline), cold (over the deadline).`,
-              `3. Re-run by hand on a machine like the cluster's before deciding; then either make the judgement cheaper or lower SUPPORTED_TENANTS (the alert and docs follow the constant).`,
-              ``,
-              `Auto-opened by [.github/workflows/generator-supported-scale.yaml](https://github.com/${owner}/${repo}/blob/main/.github/workflows/generator-supported-scale.yaml).`,
-            ].join('\n');
-            await github.rest.issues.create({
-              owner, repo, title, body,
-              labels: ['bug', 'ci', 'P2'],
-            });
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # scripts/ops/file_failure_issue.py: the one copy of "comment on the
+        # open issue or open one" (#5021 PR-4); this step passes only the
+        # title prefix and the triage text.
+        run: |
+          python3 scripts/ops/file_failure_issue.py \
+            --title-prefix 'Generator supported scale no longer holds' <<'EOF'
+          `measure_judgement_budget.py --criteria support` did not pass at `generator_service.SUPPORTED_TENANTS`. The run's `generator-supported-scale` artifact holds result.json.
+
+          ## Triage
+          1. Exit 2 in the log ("not measured") is the tool or its setup, not the size: fix that first.
+          2. Which criterion failed: memory (a run cut by RLIMIT_DATA — every such write is a 422), warm (over half the deadline), cold (over the deadline).
+          3. Re-run by hand on a machine like the cluster's before deciding; then either make the judgement cheaper or lower SUPPORTED_TENANTS (the alert and docs follow the constant).
+          EOF

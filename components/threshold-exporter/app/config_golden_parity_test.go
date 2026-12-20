@@ -127,10 +127,8 @@ type goldenEntry struct {
 }
 
 // goldenRepoRoot discovers the repo root by walking up from this source
-// file. In the Dev Container this is /workspaces/vibe-k8s-lab; in Cowork
-// VM it's /sessions/.../mnt/vibe-k8s-lab. The test is expected to run
-// in the Dev Container (Cowork VM doesn't have Go), but discovery works
-// either way.
+// file, so it holds wherever the checkout is mounted (the Dev Container's
+// folder is set in .devcontainer/devcontainer.json).
 func goldenRepoRoot(t *testing.T) string {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)

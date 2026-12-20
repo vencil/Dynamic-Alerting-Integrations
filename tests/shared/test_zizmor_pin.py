@@ -98,11 +98,8 @@ def test_nothing_else_installs_zizmor():
 
 
 def test_ci_runs_the_hook_by_name():
-    jobs = yaml.safe_load(_CI_YML.read_text(encoding="utf-8"))["jobs"]
-    runs = "\n".join(str(step.get("run", "")) for step in jobs["lint"]["steps"])
-    assert re.search(r"^\s*pre-commit run zizmor --all-files\s*$", runs, re.MULTILINE), (
-        "ci.yml's Lint job must run `pre-commit run zizmor --all-files`: it runs hooks "
-        "by name, so a hook it does not name is gated by nothing in CI")
+    from _ci_lint_wiring import assert_ci_lint_job_runs_hook  # noqa: PLC0415
+    assert_ci_lint_job_runs_hook("zizmor", "the GitHub Actions security audits")
 
 
 def test_the_hook_is_exactly_the_reviewed_one():

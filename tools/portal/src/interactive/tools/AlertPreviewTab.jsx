@@ -9,7 +9,7 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 // destructure of `window.__portalShared` crashed the whole bundle at
 // load time: no module in the graph imported portal-shared.jsx, so
 // the producer never ran.
-import { RULE_PACK_DATA, getPackThresholds } from './_common/data/rule-packs.js';
+import { RULE_PACK_DATA, getPackThresholds, DEFAULT_ON_PACKS } from './_common/data/rule-packs.js';
 import { parseTenantYaml } from './_common/validation/yaml-parser.js';
 import { fetchPageData } from './_common/api/api-fetch.js';
 import { generateSampleYaml, simulateAlerts, unreadableThresholdMessage } from './_common/sim/alert-engine.js';
@@ -18,7 +18,8 @@ import { RulePackSelector } from './portal-shared.jsx';
 const t = window.__t || ((zh, en) => en);
 
 function AlertPreviewTab() {
-  const [selectedPacks, setSelectedPacks] = useState(['mariadb', 'kubernetes']);
+  // The catalog's default_on packs (#4989: was typed here as ['mariadb', 'kubernetes']).
+  const [selectedPacks, setSelectedPacks] = useState(() => [...DEFAULT_ON_PACKS]);
   const [yaml, setYaml] = useState('');
   const [metrics, setMetrics] = useState({});
   const [alerts, setAlerts] = useState(null);

@@ -298,6 +298,28 @@
       }
     ]
   },
+  "categories": {
+    "database": {
+      "en": "Databases",
+      "zh": "資料庫"
+    },
+    "messaging": {
+      "en": "Messaging",
+      "zh": "訊息佇列"
+    },
+    "runtime": {
+      "en": "Runtime Environments",
+      "zh": "運行環境"
+    },
+    "webserver": {
+      "en": "Web Servers",
+      "zh": "網頁伺服器"
+    },
+    "infrastructure": {
+      "en": "Infrastructure",
+      "zh": "基礎設施"
+    }
+  },
   "rulePacks": {
     "mariadb": {
       "label": "MariaDB / MySQL",
@@ -307,6 +329,7 @@
       "recordingRules": 11,
       "alertRules": 18,
       "required": false,
+      "defaultOn": true,
       "defaults": {
         "mysql_connection_usage_percent": {
           "value": 80,
@@ -344,6 +367,7 @@
       "recordingRules": 8,
       "alertRules": 8,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "pg_connections": {
           "value": 80,
@@ -380,6 +404,7 @@
       "recordingRules": 16,
       "alertRules": 14,
       "required": false,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [
         "redis_memory_used_bytes",
@@ -405,6 +430,7 @@
       "recordingRules": 10,
       "alertRules": 11,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "mongodb_replication_lag": {
           "value": 10,
@@ -436,6 +462,7 @@
       "recordingRules": 14,
       "alertRules": 12,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "es_heap_usage_percent": {
           "value": 85,
@@ -475,6 +502,7 @@
       "recordingRules": 15,
       "alertRules": 13,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "oracle_tablespace_used_percent": {
           "value": 85,
@@ -515,6 +543,7 @@
       "recordingRules": 17,
       "alertRules": 13,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "db2_log_usage_percent": {
           "value": 75,
@@ -562,6 +591,7 @@
       "recordingRules": 12,
       "alertRules": 9,
       "required": false,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [
         "clickhouse_queries_rate",
@@ -587,6 +617,7 @@
       "recordingRules": 8,
       "alertRules": 6,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "kafka_under_replicated_partitions": {
           "value": 0,
@@ -619,6 +650,7 @@
       "recordingRules": 16,
       "alertRules": 12,
       "required": false,
+      "defaultOn": false,
       "defaults": {
         "rabbitmq_node_mem_percent": {
           "value": 90,
@@ -652,6 +684,7 @@
       "recordingRules": 9,
       "alertRules": 7,
       "required": false,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [
         "jvm_gc_time_percent",
@@ -676,6 +709,7 @@
       "recordingRules": 9,
       "alertRules": 7,
       "required": false,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [
         "nginx_connections",
@@ -700,6 +734,7 @@
       "recordingRules": 39,
       "alertRules": 17,
       "required": false,
+      "defaultOn": true,
       "defaults": {
         "container_cpu": {
           "value": 80,
@@ -735,6 +770,7 @@
       "recordingRules": 1,
       "alertRules": 7,
       "required": true,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [],
       "dependencies": null
@@ -747,6 +783,7 @@
       "recordingRules": 0,
       "alertRules": 4,
       "required": true,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [],
       "dependencies": null
@@ -759,6 +796,7 @@
       "recordingRules": 1,
       "alertRules": 68,
       "required": true,
+      "defaultOn": false,
       "defaults": {},
       "metrics": [],
       "dependencies": null

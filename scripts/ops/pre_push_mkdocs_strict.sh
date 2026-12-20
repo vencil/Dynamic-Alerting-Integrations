@@ -23,7 +23,7 @@
 #
 # Why no docker-exec / dev container fallback:
 #   Considered but rejected. Dev containers mount a stale main repo clone
-#   (`/workspaces/vibe-k8s-lab` is updated on container start, not on every
+#   (the dev container workspace is updated on container start, not on every
 #   command). Running mkdocs strict against that stale state gives false
 #   positives from pre-existing warnings the current worktree may have
 #   already fixed. Cleaner to require local pip install and use Tier 2

@@ -22,15 +22,17 @@ import { render, fireEvent, within, cleanup } from '@testing-library/react';
 // module transforms.
 vi.setConfig({ testTimeout: 20_000 });
 
-// Default selectedPacks in the component is ['mariadb', 'kubernetes'] —
-// the stub provides mariadb/kubernetes saturation keys (the hint set
-// derives from the SELECTED packs' defaults) plus a postgresql pack that
-// stays unselected.
+// Default selectedPacks in the component is the catalog's default_on packs
+// (DEFAULT_ON_PACKS) — mariadb and kubernetes in the real catalog, so the stub
+// marks those two `defaultOn` as platform-data does. The stub provides their
+// saturation keys (the hint set derives from the SELECTED packs' defaults)
+// plus a postgresql pack that stays unselected.
 const PLATFORM_STUB = {
   rulePacks: {
     mariadb: {
-      label: 'MariaDB/MySQL',
+      label: 'MariaDB / MySQL',
       category: 'database',
+      defaultOn: true,
       defaults: {
         mysql_connection_usage_percent: { value: 80, unit: '% of max_connections', desc: 'Connection usage warning', metricClass: 'saturation' },
         mysql_threads_running: { value: 30, unit: 'threads', desc: 'Running threads warning', metricClass: 'saturation' },
@@ -43,6 +45,7 @@ const PLATFORM_STUB = {
     kubernetes: {
       label: 'Kubernetes',
       category: 'infrastructure',
+      defaultOn: true,
       defaults: {
         container_cpu: { value: 80, unit: '%', desc: 'Container CPU % of limit', metricClass: 'saturation' },
       },
