@@ -272,6 +272,7 @@
         "components/threshold-exporter/app/pkg/config/custom_alert.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_compile.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_compile_test.go",
+        "components/threshold-exporter/app/pkg/config/custom_alert_declared_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_memo.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_memo_test.go",
         "components/threshold-exporter/app/pkg/config/custom_alert_reduce_test.go",
@@ -596,7 +597,8 @@
         "scripts/tools/_lib_yaml_strict.py",
         "scripts/tools/ops/_observed_map_lib.py",
         "scripts/tools/ops/_registry_lib.py",
-        "scripts/tools/ops/backtest_threshold.py"
+        "scripts/tools/ops/backtest_threshold.py",
+        "toolchain/trivy.env"
       ],
       "import_dirs": [
         "scripts/tools",
@@ -626,7 +628,8 @@
         "components/threshold-exporter/app/third_party/yaml.v3",
         "components/threshold-exporter/config/conf.d",
         "components/threshold-exporter/config/conf.d/examples",
-        "make"
+        "make",
+        "toolchain"
       ]
     }
   },

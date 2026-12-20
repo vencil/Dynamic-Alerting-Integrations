@@ -32,9 +32,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None, reason="needs bash")
 
-INSTALL_TRIVY = ROOT / ".devcontainer/install-trivy.sh"
-INSTALL_VECTOR = ROOT / ".devcontainer/install-vector.sh"
-INSTALL_PROMTOOL = ROOT / ".devcontainer/install-promtool.sh"
+INSTALL_TOOL = ROOT / "scripts/ops/install_tool.sh"
+VERIFY_DOWNLOAD = ROOT / "scripts/ops/_verify_download.sh"
 DOCS_CI = ROOT / ".github/workflows/docs-ci.yaml"
 BENCH_ATTRIB = ROOT / ".github/workflows/bench-attrib-main.yaml"
 FORGE_E2E = ROOT / "scripts/ops/forge_e2e_run.sh"
@@ -96,77 +95,41 @@ def _assert_no_head(proc: subprocess.CompletedProcess, bins: _Bin) -> None:
     assert not re.search(r"^(head|grep) ", bins.calls(), re.M), bins.calls()
 
 
-# ── .devcontainer installers ─────────────────────────────────────────
+# ── the pinned-tool installer ────────────────────────────────────────
+# One installer for every toolchain/<tool>.env since #5052 (the dev
+# container's install-{trivy,promtool,vector}.sh were its three copies).
 
 
-def _installer_bins(tmp: Path, tool: str, version_out: str) -> _Bin:
-    bins = _Bin(tmp)
-    # The installers use grep only to test an installed version, where
-    # grep -q exits at its first match exactly like head: the same stub.
+@pytest.mark.parametrize("tool,version,lines", [
+    ("trivy", "0.74.0", "'Version: 0.74.0' 'Vulnerability DB:'"),
+    ("promtool", "3.17.0", "'promtool, version 3.17.0 (branch: x)' '  build user: x'"),
+    ("vector", "0.64.0", "'vector 0.64.0 (x86_64)' 'second line'"),
+])
+def test_install_tool_reads_the_version_line_without_head(tmp_path: Path, tool: str,
+                                                          version: str, lines: str) -> None:
+    """The installed binary's version output is matched and its first line
+    printed without a pipe into head or grep."""
+    import hashlib
+    tree = tmp_path / "tree"
+    (tree / "scripts/ops").mkdir(parents=True)
+    shutil.copy(INSTALL_TOOL, tree / "scripts/ops/install_tool.sh")
+    shutil.copy(VERIFY_DOWNLOAD, tree / "scripts/ops/_verify_download.sh")
+    binary = f"#!/usr/bin/env bash\nprintf '%s\\n' {lines}\n".encode()
+    prefix = tool.upper()
+    (tree / "toolchain").mkdir()
+    (tree / "toolchain" / f"{tool}.env").write_text(
+        f"{prefix}_VERSION={version}\n{prefix}_SHA256={hashlib.sha256(binary).hexdigest()}\n"
+        f"{prefix}_URL=https://example.invalid/{tool}\n", encoding="utf-8")
+    (tmp_path / "served").write_bytes(binary)
+    bins = _Bin(tmp_path)
     bins.add("grep", _HEAD_141)
-    # curl writes the -o target; the digest check, extraction and the sudo
-    # install are no-ops. The tool itself answers --version over two lines.
-    bins.add("curl", 'while [ $# -gt 0 ]; do [ "$1" = -o ] && : > "$2"; shift; done\n')
-    bins.add("sha256sum", "cat >/dev/null; exit 0\n")
-    bins.add("tar", "exit 0\n")
-    bins.add("sudo", "exit 0\n")
-    bins.add("uname", 'echo x86_64\n')
-    bins.add(tool, f"printf '%s\\n' {version_out}\n")
-    return bins
-
-
-def test_install_trivy_prints_its_version_without_head(tmp_path: Path) -> None:
-    bins = _installer_bins(tmp_path, "trivy", "'Version: 0.0.0-stub' 'Vulnerability DB:'")
-    proc = _run([BASH, str(INSTALL_TRIVY)], bins, tmp_path)
+    bins.add("curl", f'while [ $# -gt 0 ]; do [ "$1" = -o ] && cat "{tmp_path / "served"}" > "$2"; '
+                     'shift; done\n')
+    proc = _run([BASH, str(tree / "scripts/ops/install_tool.sh"), tool, str(tmp_path / "dest")],
+                bins, tmp_path, VIBE_DL_DIR=str(tmp_path / "dl"), VIBE_INSTALL_PLATFORM="Linux-x86_64")
     _assert_no_head(proc, bins)
-    assert proc.stdout.rstrip().splitlines()[-1] == "Version: 0.0.0-stub", proc.stdout
-
-
-def _pin(script: Path, var: str) -> str:
-    m = re.search(rf'^{var}="?([^"\s]+)', script.read_text(encoding="utf-8"), re.M)
-    assert m, f"{script.name}: no {var}="
-    return m.group(1)
-
-
-def test_install_trivy_already_installed_check_without_grep(tmp_path: Path) -> None:
-    pinned = _pin(INSTALL_TRIVY, "TRIVY_VERSION")
-    bins = _installer_bins(tmp_path, "trivy", f"'Version: {pinned}' 'Vulnerability DB:'")
-    proc = _run([BASH, str(INSTALL_TRIVY)], bins, tmp_path)
-    _assert_no_head(proc, bins)
-    assert "already installed" in proc.stdout, proc.stdout
-    assert "curl " not in bins.calls(), bins.calls()
-
-
-def test_install_promtool_prints_its_version_without_head(tmp_path: Path) -> None:
-    bins = _installer_bins(tmp_path, "promtool", "'promtool, version 0.0.0-stub' '  build user: x'")
-    proc = _run([BASH, str(INSTALL_PROMTOOL)], bins, tmp_path)
-    _assert_no_head(proc, bins)
-    assert proc.stdout.rstrip().splitlines()[-1] == "promtool, version 0.0.0-stub", proc.stdout
-
-
-def test_install_promtool_already_installed_check_without_head(tmp_path: Path) -> None:
-    pinned = _pin(INSTALL_PROMTOOL, "PROM_VERSION")
-    bins = _installer_bins(tmp_path, "promtool", f"'promtool, version {pinned} (branch: x)' 'y'")
-    proc = _run([BASH, str(INSTALL_PROMTOOL)], bins, tmp_path)
-    _assert_no_head(proc, bins)
-    assert "already installed" in proc.stdout, proc.stdout
-    assert "curl " not in bins.calls(), bins.calls()
-
-
-def test_install_vector_prints_its_version_without_head(tmp_path: Path) -> None:
-    bins = _installer_bins(tmp_path, "vector", "'vector 0.0.0-stub (x86_64)' 'second line'")
-    proc = _run([BASH, str(INSTALL_VECTOR)], bins, tmp_path)
-    _assert_no_head(proc, bins)
-    assert proc.stdout.rstrip().splitlines()[-1] == "vector 0.0.0-stub (x86_64)", proc.stdout
-
-
-def test_install_vector_already_installed_check_without_head(tmp_path: Path) -> None:
-    pinned = _pin(INSTALL_VECTOR, "VECTOR_VERSION")
-    bins = _installer_bins(tmp_path, "vector", f"'vector {pinned} (x86_64)' 'second line'")
-    proc = _run([BASH, str(INSTALL_VECTOR)], bins, tmp_path)
-    _assert_no_head(proc, bins)
-    assert "already installed" in proc.stdout, proc.stdout
-    assert "curl " not in bins.calls(), bins.calls()
+    first = lines.split("' '")[0].strip("'")
+    assert proc.stdout.rstrip().splitlines()[-1].endswith(f"({first})"), proc.stdout
 
 
 # ── workflow steps ───────────────────────────────────────────────────
@@ -188,7 +151,7 @@ def test_docs_ci_tool_versions_without_head(tmp_path: Path) -> None:
     bins.add("amtool", "printf '%s\\n' 'amtool, version 0.0.0-stub' '  build user: x'\n")
     bins.add("promtool", "printf '%s\\n' 'promtool, version 3.0.0-stub' '  build user: x'\n")
     proc = _run_workflow_step(DOCS_CI, "i4-runbook-smoke-test",
-                              "Install amtool / promtool", bins, work)
+                              "Install amtool", bins, work)
     _assert_no_head(proc, bins)
     tail = proc.stdout.rstrip().splitlines()[-2:]
     assert tail == ["amtool, version 0.0.0-stub", "promtool, version 3.0.0-stub"], proc.stdout

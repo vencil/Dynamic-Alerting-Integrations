@@ -437,17 +437,13 @@ def test_a_bump_rewrites_every_pin_from_the_deployed_release(tmp_path):
         assert len(changed) == len(fx.PROMTOOL_PINS[rel]), (rel, changed)
         for _, new in changed:
             assert new.rstrip().endswith(("9.9.9", "a" * 64, "b" * 64)), (rel, new)
-    dockerfile = dict((p.relative_to(repo).as_posix(), t) for p, t in writes)[
-        "components/recipe-preview/Dockerfile"]
-    assert f"ARG PROM_SHA256_arm64={'b' * 64}" in dockerfile
+    pin = dict((p.relative_to(repo).as_posix(), t) for p, t in writes)["toolchain/promtool.env"]
+    assert f"PROMTOOL_ARM64_SHA256={'b' * 64}" in pin
 
 
 def test_pins_at_the_deployed_release_fetch_nothing(tmp_path):
     repo = _copy_pins(tmp_path)
-    tag = "v" + fx.promtool_pin_version(
-        (_REPO / ".devcontainer/install-promtool.sh").read_text(encoding="utf-8"),
-        ".devcontainer/install-promtool.sh")
-    assert fx.fix_promtool_pins(repo, {"prom/prometheus": tag}, dry_run=False,
+    assert fx.fix_promtool_pins(repo, {"prom/prometheus": _current_tag()}, dry_run=False,
                                 fetch=lambda v: pytest.fail("fetched")) == []
 
 
@@ -460,37 +456,8 @@ def test_a_dry_run_plans_the_bump_and_fetches_nothing(tmp_path, capsys):
 
 
 def _current_tag() -> str:
-    return "v" + fx.promtool_pin_version(
-        (_REPO / ".devcontainer/install-promtool.sh").read_text(encoding="utf-8"),
-        ".devcontainer/install-promtool.sh")
-
-
-def test_a_sha256_copy_that_disagrees_at_the_same_version_is_rewritten(tmp_path):
-    """Versions all current, one sha256 copy stale: the run must still repair it
-    (else the parity test sends you to a fixup that answers OK)."""
-    repo = _copy_pins(tmp_path)
-    docs = repo / ".github/workflows/docs-ci.yaml"
-    text = docs.read_text(encoding="utf-8")
-    have = fx.promtool_pins(text, ".github/workflows/docs-ci.yaml")["linux-amd64"]
-    docs.write_text(text.replace(have, "0" * 64), encoding="utf-8")
-    tag = _current_tag()
-    sums = {"linux-amd64": have, "linux-arm64": "b" * 64}
-    asked = []
-    writes = dict(fx.fix_promtool_pins(repo, {"prom/prometheus": tag}, dry_run=False,
-                                       fetch=lambda v: asked.append(v) or sums))
-    assert asked == [tag[1:]]
-    assert fx.promtool_pins(writes[docs], ".github/workflows/docs-ci.yaml")["linux-amd64"] == have
-
-
-def test_a_sha256_disagreement_on_a_dry_run_is_planned_not_fetched(tmp_path, capsys):
-    repo = _copy_pins(tmp_path)
-    nightly = repo / ".github/workflows/nightly-vm-replay.yaml"
-    text = nightly.read_text(encoding="utf-8")
-    have = fx.promtool_pins(text, ".github/workflows/nightly-vm-replay.yaml")["linux-amd64"]
-    nightly.write_text(text.replace(have, "0" * 64), encoding="utf-8")
-    assert fx.fix_promtool_pins(repo, {"prom/prometheus": _current_tag()}, dry_run=True,
-                                fetch=lambda v: pytest.fail("fetched")) == []
-    assert "linux-amd64 sha256 pins disagree" in capsys.readouterr().out
+    rel = "toolchain/promtool.env"
+    return "v" + fx.promtool_pin_version((_REPO / rel).read_text(encoding="utf-8"), rel)
 
 
 @pytest.mark.parametrize("tag", ["", "latest", "v3.17.0-rc.0"])
@@ -501,10 +468,6 @@ def test_a_deployed_tag_that_is_no_release_cannot_run(tmp_path, tag):
                              fetch=lambda v: pytest.fail("fetched"))
 
 
-def test_the_pins_it_rewrites_are_the_pins_the_parity_test_reads():
-    """PROMTOOL_PINS and test_promtool_pin_parity.py name the same files."""
-    parity = (_REPO / "tests/preview/test_promtool_pin_parity.py").read_text(encoding="utf-8")
-    for rel in fx.PROMTOOL_PINS:
-        # The parity test spells each path as `_REPO / "a" / "b" / ...`.
-        spelled = " / ".join(f'"{part}"' for part in rel.split("/"))
-        assert f"_REPO / {spelled}" in parity, rel
+def test_the_pin_it_rewrites_is_the_one_every_promtool_install_reads():
+    """#5052: one pin file, and it is the toolchain/ one the installers read."""
+    assert list(fx.PROMTOOL_PINS) == ["toolchain/promtool.env"]

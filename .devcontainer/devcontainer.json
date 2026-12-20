@@ -52,9 +52,10 @@
     // the same linter. Unpinned, the container got whatever was current when
     // the image was last built and matched CI by coincidence.
     // ⛔ NO `v` prefix — the feature prepends one, so "v2.12.2" installs tag
-    // `vv2.12.2` and fails. The workflow's GOLANGCI_VERSION *does* carry the
-    // `v`; do not copy it across verbatim. Equality of the two is asserted by
-    // tests/ops/test_go_lint_module_coverage.py.
+    // `vv2.12.2` and fails. The pin is toolchain/golangci-lint.env (CI and the
+    // remote session install from it); this file cannot read it, so this value
+    // is its one permitted mirror: tests/shared/test_toolchain_single_source.py
+    // holds it equal and `make toolchain-fixup` rewrites it.
     // `version` MUST equal components/threshold-exporter/app/go.mod's `go`
     // directive (the Go SSOT; tests/ops/test_go_toolchain_parity.py). It sat at
     // "1.23" while every module required 1.26.x, so each local build silently
@@ -129,7 +130,7 @@
   //     writable by remoteUser already. Worse, it would BREAK container
   //     creation — sudoers' secure_path excludes /usr/local/python/current/bin,
   //     so `sudo pip3` is "command not found", and this is an `&&` chain, so
-  //     kind and promtool would silently never install.
+  //     the pinned tools (install-tools.sh) would silently never install.
   // Deliberately NOT fixed here: whether tooling should exec as vscode instead
   // of root. On this Windows host the bind mount presents files as root:root,
   // so git refuses to run as vscode ("detected dubious ownership"), which takes
@@ -139,7 +140,7 @@
   // read the tenants through da-guard, built from this checkout's Go source into
   // the gitignored .build/ (`make validate-config` rebuilds it on each run; this
   // one makes a broken Go toolchain fail at create time, by name).
-  "postCreateCommand": "pip3 install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pytest-benchmark mkdocs-material mkdocs-static-i18n pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt && curl -fsSLo ./kind https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64 && echo 'aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d  ./kind' | sha256sum -c - && chmod +x ./kind && sudo mv ./kind /usr/local/bin/kind && bash .devcontainer/install-promtool.sh && bash .devcontainer/install-vector.sh && bash .devcontainer/install-trivy.sh && make da-guard-build",
+  "postCreateCommand": "pip3 install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec jsonschema check-jsonschema pre-commit markdown pytest-benchmark mkdocs-material mkdocs-static-i18n pymdown-extensions mkdocs vulture -c requirements/ci-constraints.txt && bash .devcontainer/install-tools.sh kind promtool vector trivy actionlint && make da-guard-build",
 
   "customizations": {
     "vscode": {

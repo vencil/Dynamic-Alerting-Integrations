@@ -298,15 +298,11 @@ regressed runner image rather than an optional check. Same fail-closed pattern a
 ``tests/helm/test_federation_store_namespace_guard.py`` for the test-side
 precedent).
 
-⚠️ **The dev container has ``check-jsonschema`` but not ``actionlint``.** There
-is no ``install-actionlint.sh`` beside ``install-promtool.sh`` /
-``install-vector.sh``, and pre-commit's ``language: golang`` environment is not
-on ``PATH``. So ``make dc-test`` validates the GitLab leg and silently SKIPS the
-actionlint-gated tests — the leg that actually carried #1347 — with no
-``VIBE_REQUIRE_*`` signal, because that flag is only set in CI. CI itself is
-covered; the gap is local pre-push confidence. Installing it needs a pinned
-download script plus its own parity test, so it is stated here rather than
-half-done: **do not read a green ``make dc-test`` as covering the GitHub leg.**
+The dev container installs ``actionlint`` from the same pin as CI
+(``.devcontainer/install-tools.sh``, toolchain/actionlint.env; #5052), so
+``make dc-test`` runs the actionlint-gated tests too in a container built
+since then; an older container skips them, with no ``VIBE_REQUIRE_*`` signal
+(that flag is only set in CI).
 """
 from __future__ import annotations
 

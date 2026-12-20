@@ -33,7 +33,7 @@ def _tarball(member: str) -> bytes:
     return buf.getvalue()
 
 
-def _run(tmp_path: Path, served: "bytes | None", pin: "str | None"):
+def _run(tmp_path: Path, served: "bytes | None", pin: "str | None", **extra_env: str):
     tree = tmp_path / "tree"
     (tree / "scripts" / "ops").mkdir(parents=True)
     for name in ("install_tool.sh", "_verify_download.sh"):
@@ -51,7 +51,7 @@ def _run(tmp_path: Path, served: "bytes | None", pin: "str | None"):
     (bindir / "curl").chmod(0o755)
     dest, dl, out = tmp_path / "dest", tmp_path / "dl", tmp_path / "gh-output"
     env = {**os.environ, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}",
-           "VIBE_DL_DIR": str(dl), "GITHUB_OUTPUT": str(out)}
+           "VIBE_DL_DIR": str(dl), "GITHUB_OUTPUT": str(out), **extra_env}
     r = subprocess.run([_BASH, str(tree / "scripts" / "ops" / "install_tool.sh"), "demo-tool",
                         str(dest)], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
     return r, dest / "demo-tool", dl, out
@@ -104,6 +104,30 @@ def test_a_failed_download_leaves_no_cache_directory(tmp_path):
 
     assert r.returncode == 1, r.stdout + r.stderr
     assert not installed.exists() and not dl.exists()
+
+
+@pytest.mark.parametrize("reports", ["stand-in 9.9.9", "stand-in 1.2.30", "stand-in 11.2.3"])
+def test_a_binary_that_reports_another_version_is_rc_3_and_removed(tmp_path, reports):
+    """The checksum proves the bytes are the pinned asset; the version check
+    proves the pin's version names those bytes (a version bump that forgot
+    to change the URL, or a checksum recomputed against the wrong asset)."""
+    binary = f"#!/bin/sh\necho {reports}\n".encode()
+    r, installed, _dl, _out = _run(tmp_path, binary, _pin(hashlib.sha256(binary).hexdigest(), False))
+
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "does not report 1.2.3" in r.stderr
+    assert not installed.exists()
+
+
+def test_a_platform_the_pins_do_not_cover_is_rc_1_and_fetches_nothing(tmp_path):
+    """Every `_URL` is a linux-amd64 asset; elsewhere it would install a
+    binary that cannot run, so refuse before downloading."""
+    r, installed, _dl, _out = _run(tmp_path, _BINARY, _pin(hashlib.sha256(_BINARY).hexdigest(), False),
+                                   VIBE_INSTALL_PLATFORM="Darwin-arm64")
+
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert not (tmp_path / "curl.calls").exists()
+    assert not installed.exists()
 
 
 @pytest.mark.parametrize("pin", [None, "DEMO_TOOL_VERSION=1.2.3\n"], ids=["no-file", "no-sha-url"])

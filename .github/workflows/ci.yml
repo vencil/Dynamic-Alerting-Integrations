@@ -380,22 +380,11 @@ jobs:
         run: |
           bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
-      # Download-caches for the pinned tarballs this job curls (promtool /
-      # vmutils / vmsingle), one entry per artifact: a best-effort install
-      # sharing a key could post-save a partial entry that an exact hit never
-      # re-saves. Each verifies its SHA-256 on cached bytes too.
-      #
-      # promtool is a HARD step (its curl failure fails the job, so no
-      # post-save can capture a partial state). Its version is the deployed
-      # Prometheus' (tests/preview/test_promtool_pin_parity.py, #4958), so the
-      # deployment manifest's hash keys it; vmutils' version lives in the
+      # Download-caches for the pinned tarballs this job curls (vmutils /
+      # vmsingle), one entry per artifact: a best-effort install sharing a key
+      # could post-save a partial entry that an exact hit never re-saves. Each
+      # verifies its SHA-256 on cached bytes too. vmutils' version lives in the
       # tests/rulepacks/vm_engine_version pins SSOT → hashFiles keys it.
-      - name: Cache pinned binary downloads (promtool)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-promtool-${{ hashFiles('k8s/03-monitoring/deployment-prometheus.yaml') }}
-
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -410,20 +399,13 @@ jobs:
           path: ~/.cache/vibe-dl-vmsingle
           key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
+      # promtool is a HARD install: toolchain/promtool.env, whose version is
+      # the deployed Prometheus' (tests/preview/test_promtool_pin_parity.py,
+      # #4958; `make renovate-fixup` moves it on the bump PR).
       - name: Install promtool
-        run: |
-          PROM_VERSION=3.17.0
-          # Pinned SHA-256 of prometheus-${PROM_VERSION}.linux-amd64.tar.gz (upstream sha256sums.txt).
-          PROM_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/prometheus-${PROM_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-amd64.tar.gz" -o "$DL/prometheus-${PROM_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/prometheus-${PROM_VERSION}.tgz" "$PROM_SHA256"
-          tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
-          promtool --version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: promtool
 
       # #4958: on a PR that moves the deployed Prometheus or the promtool pin,
       # and only there, the promtool above must be byte-identical to the
@@ -437,7 +419,7 @@ jobs:
       # #4929: the promtool above is the version we SHIP; this one is the oldest
       # Prometheus a BYO user may run (toolchain/prometheus-floor.env, the
       # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
-      # is keyed on the deployed Prometheus, not on this floor.
+      # is keyed on toolchain/promtool.env (the deployed Prometheus), not on this floor.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -1073,7 +1055,7 @@ jobs:
             exit 0
           fi
           printf 'manifests to scan:\n%s\n' "$picked"
-          bash .devcontainer/install-trivy.sh
+          bash scripts/ops/install_tool.sh trivy
           python3 "$tool" --mode gate --out dep-gate --changed "${changed[@]}"
 
   python-tests-plan:
@@ -1325,40 +1307,16 @@ jobs:
       # on `vector` being on PATH (shutil.which); without it those tests
       # SILENTLY SKIP and the security-critical fan-out behavior gets zero CI
       # coverage.
-      # Pinned + checksum-verified, mirroring the promtool install above.
-      #
-      # Download-cache for the Vector tarball (~50 MB, the largest CI
-      # download): versioned filename + always-on SHA-256 verification. Keep
-      # the version in the key in sync with VECTOR_VERSION below — a stale key
-      # exact-hits the old entry and the new file is never saved into it.
-      - name: Cache pinned binary downloads (Vector)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.64.0
-
-      # ⛔ VECTOR_VERSION must equal the version the chart actually DEPLOYS
-      # (helm/vector values.yaml `image.tag` + Chart.yaml `appVersion`) and the
-      # dev-container pin (.devcontainer/install-vector.sh). VRL is a versioned
-      # language — 0.55 already rejects error-coalescing that earlier releases
-      # accepted — so validating the shipped VRL with a DIFFERENT vector than
-      # runs it means the gate can pass on syntax/semantics production will not
-      # honour. All four pins are bound by tests/shared/test_vector_pin_parity.py;
-      # bump them together (version + SHA-256 + the cache key above).
+      # Pinned + checksum-verified: toolchain/vector.env, whose version must be
+      # the one helm/vector DEPLOYS (values.yaml image.tag;
+      # tests/shared/test_vector_pin_parity.py). VRL is a versioned language —
+      # 0.55 already rejects error-coalescing that earlier releases accepted —
+      # so validating the shipped VRL with a DIFFERENT vector than runs it means
+      # the gate can pass on syntax/semantics production will not honour.
       - name: Install Vector
-        run: |
-          VECTOR_VERSION=0.64.0
-          # Pinned SHA-256 of vector-0.64.0-x86_64-unknown-linux-gnu.tar.gz (upstream SHA256SUMS).
-          VECTOR_SHA256=d84f6c3bf3faa3e07ab9af4149ebf68428ec062d197851078070a87d3895615b
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/vector-${VECTOR_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/vectordotdev/vector/releases/download/v${VECTOR_VERSION}/vector-${VECTOR_VERSION}-x86_64-unknown-linux-gnu.tar.gz" -o "$DL/vector-${VECTOR_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/vector-${VECTOR_VERSION}.tgz" "$VECTOR_SHA256"
-          tar xzf "$DL/vector-${VECTOR_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/vector-x86_64-unknown-linux-gnu/bin/vector /usr/local/bin/
-          vector --version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: vector
 
 
       # actionlint CLI — the #1347 gate (tests/ops/test_generated_ci_artifacts.py)

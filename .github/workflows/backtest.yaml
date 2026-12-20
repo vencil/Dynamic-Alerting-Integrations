@@ -90,6 +90,7 @@ on:
       - "scripts/tools/ops/_registry_lib.py"
       - "scripts/tools/ops/_rule_packs_generated.py"
       - "scripts/tools/ops/scaffold_tenant.py"
+      - "toolchain/*"
       # END GENERATED path-trace
 
 permissions:

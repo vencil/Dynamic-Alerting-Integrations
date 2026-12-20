@@ -213,6 +213,7 @@ on:
       - "scripts/tools/ops/_threshold_alerts.py"
       - "scripts/tools/ops/generate_alertmanager_routes.py"
       - "scripts/tools/ops/lint_custom_rules.py"
+      - "toolchain/*"
       # END GENERATED path-trace
   workflow_dispatch:
     inputs:

@@ -4,7 +4,8 @@ The targets live in `make/*.mk`, pulled in by an `include` with an explicit
 list of names in the root Makefile. What is pinned:
 
 - every tracked `make/*.mk` is a file make reads, and every file make reads
-  besides the root Makefile is a tracked `make/*.mk`: a file put in make/ and
+  besides the root Makefile is a tracked `make/*.mk` (or a tracked
+  `toolchain/<tool>.env` pin file, which sets variables only): a file put in make/ and
   left out of the list is dead text that reads like live targets, and a file
   the list names that git does not track works only on the machine that has it;
 - no target gets its recipe twice: make keeps the LAST one, says so only as a
@@ -65,15 +66,25 @@ def test_every_tracked_mk_file_is_included() -> None:
         "`make help`), or delete it.")
 
 
+def _tracked_pins() -> "set[str]":
+    out = subprocess.run(["git", "ls-files", "toolchain/*.env"], cwd=REPO, capture_output=True,
+                         text=True, encoding="utf-8", check=True, timeout=30).stdout
+    return set(out.split())
+
+
 def test_every_included_file_is_a_tracked_mk_file() -> None:
+    """Besides make/*.mk, make may read a tracked toolchain/<tool>.env: a pin
+    file holds only KEY=value lines (tests/shared/test_toolchain_single_source.py
+    pins the format), so it adds variables and never a target (#5052)."""
     read = _read_by_make()
     assert read[0] == lm.MAKEFILE, read
-    stray = [p for p in read[1:] if p not in _tracked_mk()]
+    rest = [p for p in read[1:] if p not in _tracked_pins()]
+    stray = [p for p in rest if p not in _tracked_mk()]
     assert not stray, (
         f"make reads {stray}, which is not a tracked make/*.mk file: a checkout "
         "without it reads a different Makefile (or fails), and the guards over "
         "make/ do not look at it.")
-    assert all(re.fullmatch(r"make/[^/]+\.mk", p) for p in read[1:]), read
+    assert all(re.fullmatch(r"make/[^/]+\.mk", p) for p in rest), read
 
 
 def test_no_target_has_its_recipe_defined_twice() -> None:

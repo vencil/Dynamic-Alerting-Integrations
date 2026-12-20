@@ -87,7 +87,9 @@ def test_every_rego_block_in_the_docs_is_a_checked_example():
 
 def test_the_pin_is_one_version_and_one_checksum():
     pin = _pin()
-    assert set(pin) == {"OPA_VERSION", "OPA_SHA256", "OPA_URL"}, pin
+    # OPA_VERSION_ARG: opa prints its version with the `version` subcommand,
+    # which install_tool.sh runs to check the binary against OPA_VERSION.
+    assert set(pin) == {"OPA_VERSION", "OPA_SHA256", "OPA_URL", "OPA_VERSION_ARG"}, pin
     assert re.fullmatch(r"v\d+\.\d+\.\d+", pin["OPA_VERSION"]), pin
     assert re.fullmatch(r"[0-9a-f]{64}", pin["OPA_SHA256"]), pin
 

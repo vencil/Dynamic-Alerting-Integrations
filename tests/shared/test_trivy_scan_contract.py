@@ -151,7 +151,7 @@ def test_the_command_matcher_sees_a_scan_and_only_a_scan() -> None:
                  "sudo trivy image x", "TRIVY_SEVERITY=LOW trivy fs .",
                  "trivy --cache-dir=/tmp/c image x"):
         assert any(_is_trivy_scan(ln) for ln in _run_lines(scan)), scan
-    for other in ("trivy --version", "bash .devcontainer/install-trivy.sh",
+    for other in ("trivy --version", "bash scripts/ops/install_tool.sh trivy",
                   "echo trivy-fs-report", "# trivy fs .", "python3 scan_dep_manifests.py"):
         assert not any(_is_trivy_scan(ln) for ln in _run_lines(other)), other
 

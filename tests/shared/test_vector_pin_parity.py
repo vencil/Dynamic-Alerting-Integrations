@@ -1,14 +1,16 @@
-"""Vector pin parity gate — the version that VALIDATES the VRL must be the
-version that RUNS it (#1293 follow-up).
+"""Vector pin gate — the version that VALIDATES the VRL must be the version
+that RUNS it (#1293 follow-up).
 
-Three copies of "which Vector" exist, and until now nothing bound them:
+"Which Vector" is answered in two places that no file layout can merge:
 
-  * ``.github/workflows/ci.yml`` installs a pinned CLI, and `vector test` over
-    ``helm/vector/tests/projection_tests.yaml`` is the only place the shipped VRL
-    is EXECUTED rather than string-matched.
-  * ``.devcontainer/install-vector.sh`` installs the same CLI locally.
+  * ``toolchain/vector.env`` — the CLI ci.yml (Python Tests) and the dev
+    container install (#5052), and `vector test` over
+    ``helm/vector/tests/projection_tests.yaml`` is the only place the shipped
+    VRL is EXECUTED rather than string-matched. That nothing else keeps a copy
+    of its version or checksum is
+    ``tests/shared/test_toolchain_single_source.py``'s business.
   * ``helm/vector`` DEPLOYS an image (``values.yaml`` ``image.tag``, restated by
-    ``Chart.yaml`` ``appVersion`` and the chart README).
+    ``Chart.yaml`` ``appVersion``, the chart README and the nightly scan matrix).
 
 VRL is a versioned language — 0.55 rejects error-coalescing on infallible calls
 that earlier releases accepted, and the chart's own VRL carries comments about
@@ -28,9 +30,10 @@ from pathlib import Path
 import pytest
 import yaml
 
+import _lib_toolchain  # noqa: E402  (scripts/tools on sys.path: conftest)
+
 _REPO = Path(__file__).resolve().parents[2]
 _CI_YML = _REPO / ".github" / "workflows" / "ci.yml"
-_DEVCONTAINER_SH = _REPO / ".devcontainer" / "install-vector.sh"
 _VALUES = _REPO / "helm" / "vector" / "values.yaml"
 _CHART = _REPO / "helm" / "vector" / "Chart.yaml"
 _README = _REPO / "helm" / "vector" / "README.md"
@@ -46,58 +49,24 @@ def _one(pattern: str, text: str, what: str) -> str:
     return matches[0]
 
 
-def _same(pattern: str, text: str, what: str) -> str:
-    """Every match identical, at least one — the ci.yml-side twin of `_one`.
-
-    ci.yml installed this toolchain in two jobs from #1910 until #4224 folded
-    the advisory coverage copy into `python-tests-run`; any later copy must
-    agree with the first. Two copies that agree are one pin spelled twice,
-    and a copy that disagrees is exactly the drift this reports.
-    """
-    matches = re.findall(pattern, text, re.MULTILINE)
-    assert matches, f"expected at least one {what} match for /{pattern}/, found none"
-    assert len(set(matches)) == 1, (
-        f"{what}: {len(matches)} matches in ci.yml disagree — the two jobs' "
-        f"copies drifted apart: {matches}"
-    )
-    return matches[0]
-
-
 def _ci_version() -> str:
-    return _same(r"""^\s*VECTOR_VERSION=["']?([^\s"'#]+)""",
-                _CI_YML.read_text(encoding="utf-8"), "ci.yml VECTOR_VERSION")
+    """The pinned Vector release (toolchain/vector.env)."""
+    return _lib_toolchain.get("vector", "VECTOR_VERSION")
 
 
 def test_files_exist() -> None:
-    for p in (_CI_YML, _DEVCONTAINER_SH, _VALUES, _CHART, _README, _NIGHTLY):
+    for p in (_CI_YML, _VALUES, _CHART, _README, _NIGHTLY):
         assert p.is_file(), f"missing {p}"
 
 
-def test_devcontainer_pin_matches_ci() -> None:
-    """Dev-container install script must pin the SAME version AND digest as ci.yml.
-
-    Same shape as the promtool guard (tests/preview/test_promtool_pin_parity.py):
-    a locally-installed vector that differs from the CI pin lets a VRL change pass
-    locally and fail CI, or worse pass both while production behaves differently.
-    """
-    dc = _DEVCONTAINER_SH.read_text(encoding="utf-8")
-
-    dc_ver = _one(r"""^VECTOR_VERSION=["']?([^\s"'#]+)""", dc,
-                  "install-vector.sh VECTOR_VERSION")
-    assert dc_ver == _ci_version(), (
-        f"vector VERSION skew: .devcontainer/install-vector.sh pins {dc_ver!r} but "
-        f"ci.yml pins {_ci_version()!r}. VRL semantics are version-bound — bump BOTH "
-        f"together (and refresh the SHA-256)."
-    )
-
-    dc_sha = _one(r"^VECTOR_SHA256=([0-9a-f]{64})", dc, "install-vector.sh VECTOR_SHA256")
-    ci_sha = _same(r"^\s*VECTOR_SHA256=([0-9a-f]{64})", _CI_YML.read_text(encoding="utf-8"),
-                  "ci.yml VECTOR_SHA256")
-    assert dc_sha == ci_sha, (
-        f"vector amd64 SHA-256 skew: install-vector.sh pins {dc_sha} but ci.yml pins "
-        f"{ci_sha}. Both download the same vector-<ver>-x86_64-unknown-linux-gnu "
-        f"tarball — the digests MUST match."
-    )
+def test_ci_installs_vector_from_the_pin() -> None:
+    """The CI that runs `vector test` installs toolchain/vector.env's vector
+    through the shared action (sha256 and `vector --version` checked)."""
+    doc = yaml.safe_load(_CI_YML.read_text(encoding="utf-8"))
+    installs = [step for job in doc["jobs"].values() for step in job.get("steps") or []
+                if step.get("uses") == "./.github/actions/install-tool"
+                and (step.get("with") or {}).get("tool") == "vector"]
+    assert installs, "ci.yml no longer installs vector through ./.github/actions/install-tool"
 
 
 def test_ci_pin_matches_the_deployed_image_tag() -> None:
@@ -121,10 +90,10 @@ def test_ci_pin_matches_the_deployed_image_tag() -> None:
     )
     assert m.group(1) == _ci_version(), (
         f"vector RUNTIME skew: the chart deploys {tag!r} but CI validates the VRL with "
-        f"{_ci_version()!r}. `vector test` would then prove nothing about the binary "
-        f"that actually runs the shipped VRL. Bump ci.yml + "
-        f".devcontainer/install-vector.sh to match the image (or vice versa) — and "
-        f"remember image.digest in values.yaml is AUTHORITATIVE over the tag."
+        f"{_ci_version()!r} (toolchain/vector.env). `vector test` would then prove "
+        f"nothing about the binary that actually runs the shipped VRL. Set VECTOR_VERSION "
+        f"to the image's release and run `make toolchain-fixup TOOLS=vector` (or move the "
+        f"image back) — and remember image.digest in values.yaml is AUTHORITATIVE over the tag."
     )
 
 
@@ -190,19 +159,6 @@ def test_chart_readme_image_ref_matches() -> None:
     assert m and m.group(1) == _ci_version(), (
         f"chart README names timberio/vector:{ref} but the pinned Vector release is "
         f"{_ci_version()!r}. Prose copies of a version drift silently — update it."
-    )
-
-
-def test_download_cache_key_carries_the_pinned_version() -> None:
-    """ci.yml's own comment warns a stale cache key silently loses the cache benefit.
-    Bind the key to the pin so a version bump cannot forget it."""
-    ci = _CI_YML.read_text(encoding="utf-8")
-    key = _same(r"^\s*key:\s*(\$\{\{ runner\.os \}\}-vibe-dl-pytests-vector-\S+)", ci,
-               "ci.yml vector download-cache key")
-    assert key.endswith(f"-vector-{_ci_version()}"), (
-        f"download-cache key {key!r} does not carry the pinned vector version "
-        f"{_ci_version()!r} — the key would exact-hit the old entry and the new "
-        f"tarball would never be cached (ci.yml says so in its own comment)."
     )
 
 

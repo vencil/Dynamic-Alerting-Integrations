@@ -64,10 +64,11 @@
 #   VISIBLE instead of silent. Do not remove the marker to tidy up.
 #
 # VERSIONS come from requirements/ci-constraints.txt, the repo's own SSOT, so a
-# local run and a CI run agree. Do not add unpinned installs here. The two
-# binaries pinned below follow .devcontainer/devcontainer.json (`helm`,
-# `golangciLintVersion`); tests/shared/test_toolchain_pin_parity.py turns a
-# bump in one place and not the other red.
+# local run and a CI run agree. Do not add unpinned installs here. The tool
+# binaries come from toolchain/<tool>.env (the pins CI installs from), except
+# helm, pinned below to .devcontainer/devcontainer.json's `helm`;
+# tests/shared/test_toolchain_pin_parity.py turns a bump of one and not the
+# other red.
 set -euo pipefail
 
 # --- Pinned binaries (step 6) -----------------------------------------------
@@ -77,8 +78,6 @@ set -euo pipefail
 # (docs/internal/toolchain-versions.md, "升版的通則").
 HELM_VERSION=4.3.0
 HELM_SHA256=86584a54def73570558f66f5111cc53dfed56689637ae32c1201205d494f54fb
-GOLANGCI_LINT_VERSION=2.12.2
-GOLANGCI_LINT_SHA256=8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553
 # node: the SSOT is the dev container's node feature `version`, a MAJOR only
 # (docs/internal/toolchain-versions.md). An exact release is pinned here so the
 # download can be verified; its major must equal the dev container's, which
@@ -86,14 +85,15 @@ GOLANGCI_LINT_SHA256=8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae394389
 # node-v<NODE_VERSION>-linux-x64.tar.xz from nodejs.org's SHASUMS256.txt.
 NODE_VERSION=24.22.2
 NODE_SHA256=48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75
-# hadolint, kube-linter and pint are NOT pinned here (#3627, #3611): version,
-# checksum, URL and tarball member are read below, at run time, from
-# toolchain/<tool>.env — the one pin CI installs from too — so there is no copy
-# here to drift. promtool the same way, from the file that owns its pin.
+# hadolint, kube-linter, pint, promtool and golangci-lint are NOT pinned here
+# (#3627, #3611, #5052): version, checksum, URL and tarball member are read
+# below, at run time, from toolchain/<tool>.env — the one pin CI installs from
+# too — so there is no copy here to drift.
 HADOLINT_PIN_SRC=toolchain/hadolint.env
 KUBE_LINTER_PIN_SRC=toolchain/kube-linter.env
 PINT_PIN_SRC=toolchain/pint.env
-PROMTOOL_PIN_SRC=.devcontainer/install-promtool.sh
+PROMTOOL_PIN_SRC=toolchain/promtool.env
+GOLANGCI_LINT_PIN_SRC=toolchain/golangci-lint.env
 
 # Local machines already have a configured environment; only the ephemeral
 # remote containers need this.
@@ -192,14 +192,18 @@ KUBE_LINTER_VERSION="$(tool_pin kube-linter VERSION)"
 KUBE_LINTER_SHA256="$(tool_pin kube-linter SHA256)"
 PINT_VERSION="$(tool_pin pint VERSION)"
 PINT_SHA256="$(tool_pin pint SHA256)"
-PROMTOOL_VERSION="$(sh_pin PROM_VERSION "$PROMTOOL_PIN_SRC")"
-PROMTOOL_SHA256="$(sh_pin PROM_SHA256 "$PROMTOOL_PIN_SRC")"
+PROMTOOL_VERSION="$(tool_pin promtool VERSION)"
+PROMTOOL_SHA256="$(tool_pin promtool SHA256)"
+GOLANGCI_LINT_VERSION="$(tool_pin golangci-lint VERSION)"
+GOLANGCI_LINT_SHA256="$(tool_pin golangci-lint SHA256)"
 [[ "$KUBE_LINTER_VERSION" =~ ^v[0-9]+(\.[0-9]+)*$ ]] || KUBE_LINTER_VERSION=""
 [[ "$KUBE_LINTER_SHA256" =~ ^[0-9a-f]{64}$ ]] || KUBE_LINTER_SHA256=""
 [[ "$PINT_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || PINT_VERSION=""
 [[ "$PINT_SHA256" =~ ^[0-9a-f]{64}$ ]] || PINT_SHA256=""
 [[ "$PROMTOOL_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || PROMTOOL_VERSION=""
 [[ "$PROMTOOL_SHA256" =~ ^[0-9a-f]{64}$ ]] || PROMTOOL_SHA256=""
+[[ "$GOLANGCI_LINT_VERSION" =~ ^[0-9]+(\.[0-9]+)*$ ]] || GOLANGCI_LINT_VERSION=""
+[[ "$GOLANGCI_LINT_SHA256" =~ ^[0-9a-f]{64}$ ]] || GOLANGCI_LINT_SHA256=""
 
 # install_pinned <tool> <version> <url> <sha256> [<path inside the tarball>]
 # Without the fifth argument the download is the binary itself.
@@ -493,7 +497,7 @@ fi
 # --- 6. helm + golangci-lint at their pins (#2955) --------------------------
 # A failure here does not stop the steps around it, but it is in RESULT: a
 # remote session without helm turns the helm-gated tests red (tests/_helm_gate.py).
-say "installing helm v$HELM_VERSION, golangci-lint v$GOLANGCI_LINT_VERSION, hadolint ${HADOLINT_VERSION:-(pin unreadable)}, kube-linter ${KUBE_LINTER_VERSION:-(pin unreadable)}, pint ${PINT_VERSION:-(pin unreadable)} and promtool ${PROMTOOL_VERSION:-(pin unreadable)} (sha256-pinned)"
+say "installing helm v$HELM_VERSION, golangci-lint ${GOLANGCI_LINT_VERSION:-(pin unreadable)}, hadolint ${HADOLINT_VERSION:-(pin unreadable)}, kube-linter ${KUBE_LINTER_VERSION:-(pin unreadable)}, pint ${PINT_VERSION:-(pin unreadable)} and promtool ${PROMTOOL_VERSION:-(pin unreadable)} (sha256-pinned)"
 if install_pinned helm "$HELM_VERSION" \
      "https://get.helm.sh/helm-v${HELM_VERSION}-linux-amd64.tar.gz" \
      "$HELM_SHA256" linux-amd64/helm; then
@@ -503,18 +507,10 @@ else
   note "helm=FAILED ($why)"
   toolchain_failed="${toolchain_failed:+$toolchain_failed; }helm: $why"
 fi
-if install_pinned golangci-lint "$GOLANGCI_LINT_VERSION" \
-     "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz" \
-     "$GOLANGCI_LINT_SHA256" "golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint"; then
-  note "golangci-lint=$GOLANGCI_LINT_VERSION"
-else
-  say "  ⛔ golangci-lint v$GOLANGCI_LINT_VERSION not installed: $why"
-  note "golangci-lint=FAILED ($why)"
-  toolchain_failed="${toolchain_failed:+$toolchain_failed; }golangci-lint: $why"
-fi
 # --- 6b. binaries whose pin lives in the file that owns it -------------------
-# hadolint (#3627), kube-linter, pint and promtool (#3611): version and
-# checksum are read above from their SSOT, never written in this script.
+# hadolint (#3627), kube-linter, pint, promtool (#3611) and golangci-lint
+# (#5052): version and checksum are read above from their SSOT, never written
+# in this script.
 # install_owned_pin <tool> <version> <sha256> <pin source> <url> [<path in tarball>]
 install_owned_pin() {
   if [ -z "$2" ] || [ -z "$3" ]; then
@@ -536,8 +532,9 @@ install_owned_pin kube-linter "$KUBE_LINTER_VERSION" "$KUBE_LINTER_SHA256" "$KUB
 install_owned_pin pint "$PINT_VERSION" "$PINT_SHA256" "$PINT_PIN_SRC" \
   "$(tool_pin pint URL)" "$(tool_pin pint MEMBER)"
 install_owned_pin promtool "$PROMTOOL_VERSION" "$PROMTOOL_SHA256" "$PROMTOOL_PIN_SRC" \
-  "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-amd64.tar.gz" \
-  "prometheus-${PROMTOOL_VERSION}.linux-amd64/promtool"
+  "$(tool_pin promtool URL)" "$(tool_pin promtool MEMBER)"
+install_owned_pin golangci-lint "$GOLANGCI_LINT_VERSION" "$GOLANGCI_LINT_SHA256" "$GOLANGCI_LINT_PIN_SRC" \
+  "$(tool_pin golangci-lint URL)" "$(tool_pin golangci-lint MEMBER)"
 
 # --- 7. Pre-build pre-commit's hook environments ---------------------------
 # Optional but high-value: the first `pre-commit run` otherwise spends minutes

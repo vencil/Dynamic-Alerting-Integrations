@@ -162,6 +162,7 @@ on:
       - "scripts/tools/ops/generate_alertmanager_routes.py"
       - "scripts/tools/ops/lint_custom_rules.py"
       - "scripts/tools/ops/policy_engine.py"
+      - "toolchain/*"
       # END GENERATED path-trace
 
 permissions:

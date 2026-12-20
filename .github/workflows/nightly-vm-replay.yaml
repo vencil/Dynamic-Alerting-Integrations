@@ -115,35 +115,18 @@ jobs:
       # usually restores the entries ci.yml runs already populated. Both
       # install steps here are HARD on purpose (fail-closed; a partial cache
       # post-save can't happen because a failed step fails the job before the
-      # post-job cache save).
-      - name: Cache pinned binary downloads (promtool)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # post-job cache save). promtool: toolchain/promtool.env, through the
+      # same action as ci.yml.
+      - name: Install promtool
+        uses: ./.github/actions/install-tool
         with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-promtool-${{ hashFiles('k8s/03-monitoring/deployment-prometheus.yaml') }}
+          tool: promtool
 
       - name: Cache pinned binary downloads (vmutils)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-vmutils
           key: ${{ runner.os }}-vibe-dl-vmutils-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
-
-      - name: Install promtool
-        run: |
-          set -euo pipefail
-          PROM_VERSION=3.17.0
-          # Pinned SHA-256 of prometheus-${PROM_VERSION}.linux-amd64.tar.gz (upstream
-          # sha256sums.txt) — keep in sync with ci.yml when re-pinning.
-          PROM_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/prometheus-${PROM_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/prometheus/prometheus/releases/download/v${PROM_VERSION}/prometheus-${PROM_VERSION}.linux-amd64.tar.gz" -o "$DL/prometheus-${PROM_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/prometheus-${PROM_VERSION}.tgz" "$PROM_SHA256"
-          tar xzf "$DL/prometheus-${PROM_VERSION}.tgz" -C /tmp
-          sudo cp /tmp/prometheus-${PROM_VERSION}.linux-amd64/promtool /usr/local/bin/
-          promtool --version
 
       - name: Install vmalert (from the pinned vmutils tarball)
         run: |

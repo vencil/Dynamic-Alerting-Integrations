@@ -36,7 +36,7 @@ process, and release.yaml calls nothing else that publishes
         rc 2 with trivy's stderr. Any finding on any platform → violation,
         nothing signed or tagged. What counts as a finding is SCAN_FILTER.
         The workflow cannot configure the scan: trivy runs at the version
-        .devcontainer/install-trivy.sh pins (else rc 2), with every TRIVY_*
+        toolchain/trivy.env pins (else rc 2), with every TRIVY_*
         variable and $GITHUB_TOKEN / $GH_TOKEN removed from its environment,
         in an empty working directory (no trivy.yaml / trivy-secret.yaml /
         .trivyignore is read), and with components/<image>/.trivyignore.yaml
@@ -133,9 +133,9 @@ SCAN_FILTER: Dict[str, object] = {
 }
 
 _REPO_ROOT = Path(_THIS_DIR).resolve().parents[2]
-#: The Trivy pin (version + sha256 of the tarball) the dev container, the
-#: Makefile and CI already share (tests/shared/test_toolchain_pin_parity.py).
-TRIVY_PIN_FILE = _REPO_ROOT / ".devcontainer" / "install-trivy.sh"
+#: The Trivy pin (version + sha256 of the tarball) every trivy is installed
+#: from — the dev container, the Makefile and CI (#5052).
+TRIVY_PIN_FILE = _REPO_ROOT / "toolchain" / "trivy.env"
 _TRIVY_PIN = re.compile(r"^TRIVY_VERSION=(\S+)\s*$", re.MULTILINE)
 _SCAN_TIMEOUT = 1800.0
 #: The platforms every image we release is built for — release.yaml's

@@ -104,10 +104,6 @@ jobs:
     # p95 8.1 min, n=30 successful executions (2026-12-19); cap = the formula's
     # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 30
-    env:
-      # The ONE spelling of the golangci-lint version: the binary cache key and
-      # the install step both read it (#5021 B8; the key used to restate it).
-      GOLANGCI_VERSION: v2.12.2
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
@@ -115,32 +111,6 @@ jobs:
         with:
           go-version-file: components/threshold-exporter/app/go.mod
           cache: false
-      # golangci-lint, version pinned in the job's env GOLANGCI_VERSION (kept equal to
-      # the dev container's by tests/ops/test_go_lint_module_coverage.py).
-      # Download the pinned install script and verify its SHA-256 BEFORE
-      # executing — no unverified
-      # `curl | sh` — matching the hadolint download-then-verify pattern in
-      # ci.yml. The verified script in turn checks the golangci-lint binary's
-      # own checksum against the release.
-      # Download-cache for the golangci-lint BINARY (versioned-name + cache
-      # pattern per ci.yml's Lint job hadolint step). Unlike the tarball
-      # caches, the installed binary itself is cached — and, upholding the
-      # workflow-wide "SHA-256 verification ALWAYS runs, on cached bytes
-      # too" invariant, the install step below verifies the binary against
-      # a pinned digest on EVERY run, cache hit and fresh install alike (a
-      # cache-poisoned entry fails the job; it is never executed). The
-      # binary lands in a VERSION-NAMED directory, so a version bump with a
-      # stale cache key can never silently reuse the old binary (the new
-      # versioned dir simply won't exist → clean reinstall, re-downloading
-      # every run until the key is fixed). This is a HARD step: an install
-      # or verification failure fails the job, so the cache post-save can't
-      # capture a partial entry.
-      - name: Cache golangci-lint binary
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-dl-golangci
-          key: ${{ runner.os }}-vibe-dl-golangci-${{ env.GOLANGCI_VERSION }}
-
       # Go module + build cache. ⛔ Deliberately the SAME key as the other
       # workflows that spell it `-go-<setup-go's go-version>-<go.sum hash>`
       # (derived from go.mod through setup-go, never a literal: #5021 B8;
@@ -163,37 +133,15 @@ jobs:
             ${{ runner.os }}-go-${{ steps.setup-go.outputs.go-version }}-
             ${{ runner.os }}-go-
 
+      # golangci-lint at toolchain/golangci-lint.env, the pin the dev container
+      # (its go feature's golangciLintVersion mirror) and the remote session
+      # install too: components/tenant-api/.golangci.yml promises a local run
+      # equals this gate. sha256-verified on every run, cached bytes too.
       - name: Install golangci-lint
-        run: |
-          # GOLANGCI_VERSION comes from the job env.
-          # Pinned SHA-256 of the `golangci-lint` ELF binary shipped inside
-          # golangci-lint-2.12.2-linux-amd64.tar.gz. Provenance chain (re-derivable
-          # independently): download that archive from the official
-          # github.com/golangci/golangci-lint release, check it against the same
-          # release's golangci-lint-2.12.2-checksums.txt entry
-          # (8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553),
-          # extract, then sha256sum the contained `golangci-lint` file. install.sh
-          # copies that binary byte-identically, so hit and miss paths verify
-          # against the same digest.
-          GOLANGCI_BIN_SHA256=e26335d9bd381a60e5769a13b0ccc7967db5b6fb9c39a896a1f6fd0befe0a661
-          BIN="$HOME/.cache/vibe-dl-golangci/${GOLANGCI_VERSION}"
-          if [ ! -x "$BIN/golangci-lint" ]; then
-            GOLANGCI_INSTALL_SHA256=d32d3534af96cfd59546a084d22b213e8a47541cada5013aa8a84c4fa2589905
-            curl -fsSL -o /tmp/golangci-install.sh \
-              "https://raw.githubusercontent.com/golangci/golangci-lint/${GOLANGCI_VERSION}/install.sh"
-            bash scripts/ops/_verify_download.sh /tmp/golangci-install.sh "$GOLANGCI_INSTALL_SHA256"
-            sh /tmp/golangci-install.sh -b "$BIN" "$GOLANGCI_VERSION"
-          fi
-          # ALWAYS verify — cache hit AND fresh install (the "SHA-256
-          # verification always runs on cached bytes" invariant). On mismatch
-          # the helper DELETES the untrusted binary and exits 1 → job red →
-          # no cache post-save → the next run is a clean miss that
-          # reinstalls. A poisoned entry already stored under this exact key
-          # keeps failing (loudly) until it is deleted or the key is bumped —
-          # safety over availability, same trade as the tarball caches.
-          bash scripts/ops/_verify_download.sh "$BIN/golangci-lint" "$GOLANGCI_BIN_SHA256"
-          echo "$BIN" >> "$GITHUB_PATH"
-          "$BIN/golangci-lint" version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: golangci-lint
+
       # #1870. Which linters a module runs is golangci's own answer — default
       # group ∪ enable − disable — so the floor is checked against
       # `golangci-lint linters --json` rather than modelled in Python (the

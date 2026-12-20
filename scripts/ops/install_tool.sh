@@ -11,6 +11,11 @@
 #   P_URL      the release asset (may use ${P_VERSION})
 #   P_MEMBER   optional: the binary's path inside a .tar.gz asset; without it
 #              the asset is the binary itself
+#   P_VERSION_ARG  optional: the one argument that makes the binary print its
+#              version (default `--version`)
+#
+# Every asset pinned here is linux-amd64: on another platform nothing is
+# downloaded (rc 1; .devcontainer/install-tools.sh turns that into a warning).
 #
 # The asset is kept in $VIBE_DL_DIR (default ~/.cache/vibe-dl-<tool>, the path
 # .github/actions/install-tool caches) under a versioned name and downloaded
@@ -20,12 +25,15 @@
 # every run too (scripts/ops/_verify_download.sh deletes a mismatching file).
 #
 # The binary is installed as <install dir>/<tool> (default /usr/local/bin,
-# through sudo when that is not writable).
+# through sudo when that is not writable), then run with P_VERSION_ARG: its
+# output must name P_VERSION (a leading `v` on either side ignored). A binary
+# that reports another version, or cannot run, is removed again — the pin's
+# URL or member names the wrong file.
 #
 # Exit codes: 0 installed · 1 download, unpack or install failed ·
 #             2 usage, or the pin file is missing or incomplete ·
-#             3 the bytes are not P_SHA256 — a stale or wrong pin, never an
-#               outage, so .github/actions/install-tool fails on it even with
+#             3 the bytes are not P_SHA256, or the installed binary does not
+#               report P_VERSION — a stale or wrong pin, never an outage, so .github/actions/install-tool fails on it even with
 #               best-effort (a Renovate bump that moved P_VERSION without
 #               P_SHA256 must go red, renovate.json "Toolchain binaries").
 set -euo pipefail
@@ -47,15 +55,21 @@ prefix="$(printf '%s' "$tool" | tr 'a-z-' 'A-Z_')"
 # shellcheck source=/dev/null
 . "$pin"
 version_var="${prefix}_VERSION"; sha_var="${prefix}_SHA256"
-url_var="${prefix}_URL"; member_var="${prefix}_MEMBER"
+url_var="${prefix}_URL"; member_var="${prefix}_MEMBER"; arg_var="${prefix}_VERSION_ARG"
 version="${!version_var:-}"; sha="${!sha_var:-}"; url="${!url_var:-}"
-member="${!member_var:-}"
+member="${!member_var:-}"; version_arg="${!arg_var:---version}"
 for pair in "$version_var=$version" "$sha_var=$sha" "$url_var=$url"; do
   if [ -z "${pair#*=}" ]; then
     echo "::error::install_tool: toolchain/$tool.env does not set ${pair%%=*}" >&2
     exit 2
   fi
 done
+
+platform="${VIBE_INSTALL_PLATFORM:-$(uname -s)-$(uname -m)}"
+if [ "$platform" != Linux-x86_64 ]; then
+  echo "::error::install_tool: toolchain/$tool.env pins a linux-amd64 asset; this is $platform" >&2
+  exit 1
+fi
 
 dl="${VIBE_DL_DIR:-$HOME/.cache/vibe-dl-$tool}"
 asset="$dl/$tool-$version-${url##*/}"
@@ -89,7 +103,21 @@ else
   sudo install -m 0755 "$bin" "$dest/$tool"
 fi
 
-echo "install_tool: $tool $version -> $dest/$tool"
+# The installed binary must say it is the pinned version: a verified asset
+# whose URL or member points at another release passes the checksum.
+reported="$("$dest/$tool" "$version_arg" 2>&1)" || reported="(exit $?) $reported"
+want="${version#v}"
+# The pattern lives in a variable: an inline =~ regex with groups and an
+# expansion is parsed differently across bash versions; a variable is not.
+want_re=${want//./\\.}
+version_re='(^|[^0-9.])v?'"$want_re"'([^0-9]|$)'
+if ! [[ "$reported" =~ $version_re ]]; then
+  rm -f "$dest/$tool" 2>/dev/null || sudo rm -f "$dest/$tool"
+  echo "::error::install_tool: $dest/$tool $version_arg does not report $version: ${reported%%$'\n'*}" >&2
+  exit 3
+fi
+
+echo "install_tool: $tool $version -> $dest/$tool (${reported%%$'\n'*})"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
   echo "version=$version" >> "$GITHUB_OUTPUT"
 fi

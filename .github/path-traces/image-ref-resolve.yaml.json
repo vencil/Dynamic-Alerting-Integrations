@@ -78,7 +78,8 @@
         "scripts/tools/_lib_registry.py",
         "scripts/tools/_lib_tool_fault.py",
         "scripts/tools/_lib_validation.py",
-        "scripts/tools/ops/_init_pins.py"
+        "scripts/tools/ops/_init_pins.py",
+        "toolchain/trivy.env"
       ],
       "import_dirs": [
         "scripts/ops",
@@ -104,7 +105,8 @@
         "k8s/03-monitoring",
         "k8s/crd",
         "k8s/crd/examples",
-        "make"
+        "make",
+        "toolchain"
       ]
     }
   },

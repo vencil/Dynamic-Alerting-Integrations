@@ -11,8 +11,8 @@
 # The bytes can only change on a PR that moves the deployed image or the
 # promtool pin, so this runs only there: with BASE (the PR's base commit) it
 # compares the deployed prom/prometheus ref at BASE and at HEAD, and diffs
-# install-promtool.sh and this script BASE..HEAD (a pin cannot move without
-# install-promtool.sh: the parity test binds it); nothing moved → it stops
+# toolchain/promtool.env (the one promtool pin, #5052) and this script
+# BASE..HEAD; nothing moved → it stops
 # green. Another edit to the manifest is not a bump. No BASE — a push, a
 # dispatch — stops green too. Pass BASE=always to compare anyway. When BASE
 # cannot be read, it compares (fail-safe, not a skip).
@@ -39,7 +39,7 @@ cannot_run() {
 
 manifest=k8s/03-monitoring/deployment-prometheus.yaml
 watched=(
-  .devcontainer/install-promtool.sh
+  toolchain/promtool.env
   scripts/ops/check_promtool_matches_image.sh
 )
 

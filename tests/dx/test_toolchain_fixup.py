@@ -70,6 +70,19 @@ def test_a_pin_file_out_of_format_is_an_error(tmp_path):
         fixup.plan(repo, ["actionlint"], dry_run=True)
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_second_checksum_it_cannot_recompute_is_refused(tmp_path, dry_run):
+    # promtool's pin carries the arm64 tarball's sha too: rewriting only the
+    # amd64 one would leave arm64 on the old version.
+    repo = _tree(tmp_path, pin=_PIN + f"ACTIONLINT_ARM64_SHA256={_OLD}\n")
+
+    def no_network(url):
+        raise AssertionError("fetched " + url + " before refusing")
+
+    with pytest.raises(fixup.FixupError, match="ACTIONLINT_ARM64_SHA256"):
+        fixup.plan(repo, ["actionlint"], dry_run=dry_run, fetch=no_network)
+
+
 def test_a_non_https_url_is_refused():
     with pytest.raises(fixup.FixupError):
         fixup.fetch_sha256("http://example.invalid/a.tgz")

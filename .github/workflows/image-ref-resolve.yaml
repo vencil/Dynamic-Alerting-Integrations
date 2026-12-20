@@ -130,6 +130,7 @@ on:
       - "scripts/tools/_lib_tool_fault.py"
       - "scripts/tools/_lib_validation.py"
       - "scripts/tools/_lib_yaml_strict.py"
+      - "toolchain/*"
       # END GENERATED path-trace
   workflow_dispatch:
 
