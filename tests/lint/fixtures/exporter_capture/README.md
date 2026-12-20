@@ -18,4 +18,4 @@
 - `mongodb.<state>.no-compat.prom`：同一條路徑、registry 的旗標拿掉 `--compatible-mode` 的抓取，只留與上一份相同的 family：pack 讀的較舊名稱全部不存在。
 
 - `jvm.client_java.serving.prom`、`jvm.micrometer.serving.prom`：2026-12-02 在本機 docker 以 `exporter_capture_runtime.sh jvm` 跑 registry 釘住的 `eclipse-temurin:25.0.5.1_2-jdk@sha256:eb239215…`，classpath 是 registry `jars:` 列的 jar（下載後比對 registry 的 sha256），程式是 `scripts/ops/exporter_capture/jvm/` 的兩支（G1、`-XX:+ExplicitGCInvokesConcurrent`，邊產生垃圾邊 `System.gc()`）：前者 prometheus/client_java 1.10.0 的 `JvmMetrics`，後者 Micrometer 1.17.2 的 JvmMemory／JvmGc／JvmThread binder。只留 pack 讀的 family 與 presence，留下的行沒有改。
-除了 `rabbitmq.*`、`mongodb.*`、`jvm.*`，這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture` matrix 會跑（`scripts/ops/exporter_capture_runtime.sh postgresql`）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。
+除了 `rabbitmq.*`、`mongodb.*`、`jvm.*`，這不是 registry 釘住的映像的輸出：映像只有 CI 的 `Exporter Capture` 會跑（`scripts/ops/exporter_capture_runtime.sh --all`，逐一跑每個 pack）。這裡的檔案只用來在沒有 docker 的地方測檢查器本身，exporter 升版時不必跟著重抓，除非測試因此轉紅。
