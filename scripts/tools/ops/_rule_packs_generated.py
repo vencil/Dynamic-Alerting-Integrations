@@ -986,6 +986,8 @@ SHIPPED_RULE_GROUPS = frozenset({
     'kubernetes-pod-state-alerts',
     'kubernetes-restart-normalization',
     'kubernetes-state-matching',
+    'kubernetes-tenant-scope-alerts',
+    'kubernetes-tenant-scope-normalization',
     'kubernetes-threshold-normalization',
     'kubernetes-version-aware-sentinel',
     'mariadb-alerts',

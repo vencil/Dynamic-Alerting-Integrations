@@ -74,7 +74,7 @@ func TestPlatformLayerProblemsNeverBlockTheTenant(t *testing.T) {
 				t.Errorf("a platform-file problem blocks the tenant's dry-run: %q", errs)
 			}
 			// An unread key in a platform file is the shared key verdict's
-			// to report (ADR-038 decision 6, §11): no notice here.
+			// to report (ADR-038 §6, §11): no notice here.
 			check := func(where string, notices []string) {
 				if tc.unread {
 					if strings.Contains(strings.Join(notices, "\n"), tc.wantNotice) {

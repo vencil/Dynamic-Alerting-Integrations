@@ -312,16 +312,16 @@ FINDING_KINDS: dict[str, str] = {
         "A key no reader reads, by the shared key verdict (ADR-038); the line "
         "names the verdict's own severity, and an error fails --validate.",
     "key_disable_noop":
-        "A `disable` that switches nothing off (ADR-038 decision 8).",
+        "A `disable` that switches nothing off (ADR-038 §8).",
     "key_disable_cascade":
         "A `<base>_critical` / `<base>{…}` key the tenant's own file writes, "
-        "switched off with its base's `disable` (ADR-038 decision 8, #3046).",
+        "switched off with its base's `disable` (ADR-038 §8, #3046).",
     "key_profile_not_judged":
         "A threshold key of a profile no tenant binds, which the shared key "
-        "verdict does not judge (ADR-038 decision 4, #3395); a notice.",
+        "verdict does not judge (ADR-038 §4, #3395); a notice.",
     "key_value_unread":
         "A reserved key's value the exporter does not read, in the file that "
-        "writes it (ADR-038 decision 10, #3591): an error in a tenant file, "
+        "writes it (ADR-038 §10, #3591): an error in a tenant file, "
         "a notice in a profile or a root platform file's `tenants:` entry.",
     "key_dead_entry":
         "A key read whose schedule has an entry /metrics serves at no minute "
@@ -631,7 +631,7 @@ def _contains_tenant_placeholder(obj: object) -> bool:
 
 
 # ── #2326: the routing layer chain across conf.d directory levels ──────
-# ADR-017 Decision 9: `_routing_defaults` comes from the root
+# ADR-017 §9: `_routing_defaults` comes from the root
 # (any root `_` file) and then from the defaults carrier of every directory on
 # the tenant's path, each level a SHALLOW merge per top-level key, deeper
 # wins; routing profiles are visible to the tenants at their own level or

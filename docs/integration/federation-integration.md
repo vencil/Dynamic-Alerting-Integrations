@@ -34,7 +34,7 @@ lang: zh
 
 | 面向 | 中央評估 | 邊緣評估 |
 |------|---------|---------|
-| threshold-exporter 位置 | 中央叢集 | 各邊緣叢集 |
+| threshold-exporter 位置 | 中央叢集 | 中央叢集（邊緣從中央拉 `tenant_metadata_info`，§8.4） |
 | Rule Pack 評估位置 | 中央 Prometheus | 邊緣 Prometheus |
 | 資料傳輸 | federation / remote-write 原始指標 | federation / remote-write recording rule 結果 |
 | 延遲 | 受 scrape interval × 2 影響 | 接近即時 |
@@ -268,7 +268,7 @@ scrape_configs:
 注意事項：
 
 - `honor_labels: true` 確保邊緣的 `tenant`, `cluster` 標籤被保留
-- `match[]` 使用 `{tenant!=""}` 限縮只拉取有 tenant 標籤的指標，避免拉回邊緣的基礎設施指標。例外是第二條 selector：租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列。它們只以 `namespace` 標示租戶、不帶 `tenant`，而租戶的自訂磁碟與 IOPS recipe 在中央讀它們，租戶由編譯器從 `namespace` 推出（[ADR-006「基礎設施指標的租戶歸屬」](../adr/006-tenant-mapping-topologies.md)）。實際送上來的只有邊緣抓取設定保留的那幾個指標。kube-state-metrics（`kube_*`）不送：序列多，中央的規則也不讀原始 KSM，所以讀 `kube_*` 的自訂 recipe 在中央評估架構下不會觸發。
+- `match[]` 使用 `{tenant!=""}` 限縮只拉取有 tenant 標籤的指標，避免拉回邊緣的基礎設施指標。例外是第二條 selector：租戶 namespace 裡的 cAdvisor（`container_*`）與 kubelet（`kubelet_*`）序列。它們只以 `namespace` 標示租戶、不帶 `tenant`，而租戶的自訂磁碟與 IOPS recipe 在中央讀它們，租戶由編譯器從 `namespace` 推出（[ADR-006「基礎設施指標的租戶歸屬」](../adr/006-tenant-mapping-topologies.md)）。實際送上來的只有邊緣抓取設定保留的那幾個指標。這條 selector 的 `namespace=~"db-.+"` 是控制基數的預過濾（沿用範例的 namespace 命名），不是租戶範圍：`match[]` 不能 join 其他序列，Kubernetes pack 的規則自己以 conf.d 宣告的租戶集合限定範圍，所以這個樣式只要涵蓋所有已宣告租戶的 namespace。kube-state-metrics（`kube_*`）不送：序列多，中央的規則也不讀原始 KSM，所以讀 `kube_*` 的自訂 recipe 在中央評估架構下不會觸發。
 - `scrape_interval` 建議設 30s，配合邊緣 15s 的 interval 確保資料一致性
 - Federation 端點不支援 TLS client cert by default，跨公網需額外設置 VPN 或 reverse proxy
 
@@ -483,7 +483,7 @@ Federation 的 scrape interval 疊加在邊緣的 scrape interval 之上。最�
 | Edge | 邊緣 Prometheus | Data Normalization（recording rules） | Part 1: `*-normalization` groups |
 | Central | 中央 Prometheus | Threshold Normalization + Alert Rules | Part 2+3: `*-threshold-normalization` + `*-alerts` groups |
 
-邊緣 Prometheus 運行 Part 1 後，透過 federation/remote-write 只推送 recording rule 結果（如 `tenant:mysql_connection_usage:percent`），大幅降低跨叢集資料量。中央在接收到 normalized 指標後，搭配 threshold-exporter 的閾值做比對和告警。
+邊緣 Prometheus 運行 Part 1 後，透過 federation/remote-write 只推送 recording rule 結果（如 `tenant:mysql_connection_usage:percent`），大幅降低跨叢集資料量。中央在接收到 normalized 指標後，搭配 threshold-exporter 的閾值做比對和告警。threshold-exporter 只在中央；Kubernetes pack 的邊緣錄製規則需要它的租戶清單，所以邊緣反向從中央拉 `tenant_metadata_info`（§8.4）。
 
 ```mermaid
 graph TB
@@ -500,6 +500,7 @@ graph TB
         CP -->|alert rules| AM
     end
     EP -->|"federation / remote-write<br/>recording rule 結果"| CP
+    CP -->|"federation<br/>tenant_metadata_info"| EP
 ```
 
 ### 8.2 Using da-tools rule-pack-split
@@ -550,20 +551,50 @@ da-tools federation-check e2e \
     --edge-urls http://edge-1:9090,http://edge-2:9090
 ```
 
-### 8.4 部署步驟
+### 8.4 邊緣要從中央拉的序列
+
+Kubernetes pack 的錄製規則只讀 conf.d 宣告的租戶的 namespace：它們以 `and on(namespace) tenant:namespace_declared:info` 限定範圍，這個租戶集合由 threshold-exporter 的 `tenant_metadata_info` 算出（[ADR-006「基礎設施指標的租戶歸屬」](../adr/006-tenant-mapping-topologies.md)）。拆分後這些錄製規則跑在邊緣，threshold-exporter 卻只在中央，所以每個邊緣 Prometheus 都要反向從中央拉這個序列；沒拉的邊緣，租戶集合是空的，該叢集所有租戶的 Kubernetes 告警都不會響。
+
+```yaml
+# prometheus.yml (edge cluster)
+scrape_configs:
+  - job_name: "federation-central-tenant-set"
+    honor_labels: true
+    metrics_path: "/federate"
+    params:
+      "match[]":
+        - '{__name__="tenant_metadata_info"}'
+    static_configs:
+      - targets: ["prometheus-central.example.com:9090"]
+    scrape_interval: 30s
+    scrape_timeout: 25s
+```
+
+中央拉邊緣時要排除同一個名字，否則邊緣的副本會帶著邊緣的叢集標籤被送回中央，與中央自己抓的序列並存：
+
+```yaml
+      "match[]":
+        - '{tenant!="", __name__!="tenant_metadata_info"}'
+```
+
+- `da-tools rule-pack-split` 在輸出的 NOTE 行與 `validation-report.json` 的 `validation.edge_central_inputs` 列出每個 pack 的邊緣規則讀了哪些只在中央的序列；上面的 `match[]` 要涵蓋全部。
+- 租戶集合讀的是 5 分鐘內最後一個值，中央的 threshold-exporter 短暫重啟或 federation 漏抓一兩次不影響範圍；threshold-exporter 停掉超過 5 分鐘時，各邊緣的集合一起清空，由平台 pack 的 `ThresholdExporterAbsent` 告警。
+- 中央的 `KubernetesTenantScopeMissing`（Kubernetes pack）在某個叢集的租戶 exporter 有送到中央、卻沒有送 `tenant:namespace_declared:info` 時，對那個叢集告警。中央自己評估整份 pack（沒有拆分）時它不會響。
+
+### 8.5 部署步驟
 
 1. **拆分**：`da-tools rule-pack-split` 產出 edge/central YAML
 2. **邊緣部署**：將 `edge-rules/*.yaml` 部署到各邊緣叢集的 Prometheus（ConfigMap 或 PrometheusRule CRD）
-3. **Federation/Remote-Write**：確保邊緣 recording rule 結果可被中央叢集接收
+3. **Federation/Remote-Write**：確保邊緣 recording rule 結果可被中央叢集接收；每個邊緣從中央拉 `tenant_metadata_info`，中央拉邊緣時排除它（§8.4）
 4. **中央部署**：將 `central-rules/*.yaml` 部署到中央 Prometheus，搭配 threshold-exporter
 5. **驗證**：`da-tools federation-check e2e` 確認端對端告警流程
 
-### 8.5 從中央評估遷移到邊緣評估
+### 8.6 從中央評估遷移到邊緣評估
 
 中央評估架構可無痛升級到邊緣評估架構：
 
 1. 中央叢集原有的完整 Rule Pack 替換為 `central-rules/` 內容（Part 2+3）
-2. 邊緣叢集新增 `edge-rules/` 內容（Part 1）
+2. 邊緣叢集新增 `edge-rules/` 內容（Part 1），並加上從中央拉 `tenant_metadata_info` 的 federation job（§8.4）
 3. 確認 federation/remote-write 傳輸的指標從原始指標轉為 recording rule 結果
 4. 逐叢集切換，過程中兩種架構可並存（不同邊緣叢集各自選擇）
 

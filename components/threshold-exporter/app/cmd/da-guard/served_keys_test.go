@@ -1,7 +1,7 @@
 package main
 
 // served_keys_test.go — served-values' per-tenant `keys` (ADR-038
-// decision 5): for every key the tenant's merged config carries, whether the
+// §5): for every key the tenant's merged config carries, whether the
 // exporter reads it and, if not, why.
 
 import (

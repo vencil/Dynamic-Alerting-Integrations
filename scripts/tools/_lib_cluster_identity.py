@@ -1,6 +1,6 @@
 """Which cluster a Prometheus says it is in — `global.external_labels.da_cluster`.
 
-ADR-006 contract 1 and 7 (#4097): every Prometheus sets it, a single cluster
+ADR-006 §Contract items 1 and 7 (#4097): every Prometheus sets it, a single cluster
 too. The one reading of that fact for every tool that points out a Prometheus
 without it — `federation-check edge` and `byo-check prometheus` (the running
 config, as `/api/v1/status/config` prints it), `onboard` (a config file,

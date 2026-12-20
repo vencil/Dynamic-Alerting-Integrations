@@ -142,6 +142,7 @@ ENGLISH_ONLY: dict[str, str] = {
     "state_reconcile.py": _R_OPS,
     # ── scripts/tools/dx ───────────────────────────────────────────────
     "add_frontmatter.py": _R_DX,
+    "adr_refs.py": _R_DX,
     "agent_output_metrics.py": _R_DX,
     "analyze_bench_history.py": _R_DX,
     "bench_verdict.py": _R_DX,
@@ -589,10 +590,15 @@ def test_allowlists_shrink_only_count_pin():
     # Same class as gen_adr_checks.py: dx regen CLIs run by `make adr-index`
     # / `make planning-index` and their pre-commit drift hooks, never by a
     # customer; their output is the drift diff or the paths they rewrote.
-    # pin 155: lowered from 156 when analyze_probe.py was deleted together
-    # with bench-probe-write-latency.yaml, its only caller (#5052).
-    assert len(ENGLISH_ONLY) <= 155, (
-        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=155). Adding an "
+    # pin 156: lowered from 156 to 155 when analyze_probe.py was deleted
+    # together with bench-probe-write-latency.yaml, its only caller (#5052);
+    # raised back to 156 for adr_refs.py (#5054), which moves every
+    # reference of an ADR to another and renames a section with its
+    # references. Same class as gen_adr_checks.py: a dx CLI run by
+    # `make adr-move` / `make adr-rename-section` while editing docs/adr,
+    # never by a customer; its output is the paths it rewrote or would.
+    assert len(ENGLISH_ONLY) <= 156, (
+        f"ENGLISH_ONLY grew to {len(ENGLISH_ONLY)} (pin=156). Adding an "
         "English-only tool is allowed but must be an explicit, reviewed "
         "decision — bump this pin in the same commit and justify it."
     )

@@ -826,7 +826,7 @@ func (m *ConfigManager) installNewHierarchyState(scan reloadScanState, result re
 // count of tenants actually reloaded and the count of no-op defaults
 // changes (a defaults file changed but none of its dependent tenants'
 // merged_hash moved — the "quiet defaults edit" case described in
-// ADR-017 Decision 7).
+// ADR-017 §7).
 //
 // The reload is four named steps:
 //

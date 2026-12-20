@@ -61,11 +61,13 @@ candidate 的 `for:` / severity / raw-metric selector 與出貨 pack **逐條鎖
 [`divergence-ledger.yaml`](divergence-ledger.yaml)——條目本身帶 exit-lock：分歧在
 現實中消失或改變時 gate 會咬，必須同步移除／更新條目。兩側都不能靜默漂移
 （run#1 就是被靜默漂移咬到：candidate `for:` 自創 5m/6m、零 namespace selector，
-而出貨是 30s/60s/3m + `namespace=~"db-.+"`）。
+而當時出貨是 30s/60s/3m + `namespace=~"db-.+"`）。
 
-**注入 namespace 紀律**：K8s 波形一律注入 `namespace: db-ref`（落在出貨 selector
-／cadvisor scrape keep-list 的 `namespace=~"db-.+"` 面內）；`db-ref` 是參考 fixture
-識別子，非真實租戶 id。
+**注入 namespace 紀律**：K8s 波形一律注入 `namespace: db-ref`（落在 lab 樣本
+cadvisor scrape keep-list 的 `namespace=~"db-.+"` 預過濾之內，與實際 lab 抓取路徑一致；
+harness 直接寫進 VM、不經抓取，換 namespace 不會在 harness 裡造成 MISS）；`db-ref` 是參考 fixture
+識別子，非真實租戶 id。出貨 pack 另以 conf.d 宣告的租戶集合限定 namespace（join，
+不是 matcher），candidate 不重現這層（見 ledger 的 `direct-predicate-form`）。
 
 **本目錄（tests/）是唯一 canonical 副本**。`dev/waveform-ref/`（未版控 scratch）只
 保留 run 產物（inject 報告 JSON、CATCH-RATE-REPORT 等）；規則與波形 fixture 的重複

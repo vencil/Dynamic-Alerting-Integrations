@@ -138,8 +138,8 @@ def extract_recording_outputs(rules: List[Dict[str, Any]]) -> Set[str]:
 #     is admitted by its family prefix like every other raw of that family, NOT
 #     by its name ending in `_up` (TRK-353; see _is_external_pipeline_input).
 #   • CLUSTER-LEVEL kube-state-metrics / kubelet raw (`kube_*` / `kubelet_*`) is
-#     NAMESPACE-labeled, NOT tenant-labeled (pack evidence: refs use
-#     `{namespace=~"db-.+"}` and recordings do `label_replace(...,"tenant","$1",
+#     NAMESPACE-labeled, NOT tenant-labeled (pack evidence: recordings keep the
+#     declared tenants' namespaces and do `label_replace(...,"tenant","$1",
 #     "namespace",...)` to DERIVE tenant) → NOT federated → absent on central. A
 #     central rule reading it is a genuine federation topology bug, so `kube_` /
 #     `kubelet_` are the ONLY raw families NOT excused here (audited ledger:
@@ -272,6 +272,29 @@ def _is_external_pipeline_input(metric: str) -> bool:
 # raw-on-central lands here ONLY with an issue-tracked justification.
 #   file → { raw_metric: "alert + why it reads raw" }
 KNOWN_CENTRAL_RAW_EXEMPTIONS: Dict[str, Dict[str, str]] = {}
+
+
+# ─ Inputs the EDGE needs from central ──────────────────────────────────────
+#
+# The other direction of the same contract. An edge recording that reads a
+# series threshold-exporter serves (it runs on central only, ADR-004) gets
+# nothing on the edge unless the edge federates that series FROM central. The
+# kubernetes pack's tenant scope is the case today: its edge recordings keep
+# only the namespaces of the tenants declared in conf.d, read off
+# `tenant_metadata_info` (rule-pack-kubernetes.yaml,
+# kubernetes-tenant-scope-normalization). An edge without it evaluates every
+# scoped recording against an empty set and stays silent, so the split names
+# these inputs per file (report `validation.edge_central_inputs`, a NOTE line
+# in the text output) for the operator to add to the edge's federation job
+# (docs/integration/federation-integration.md §8). Read off the same parse
+# tree and the same "threshold-exporter serves it" predicate as the central
+# check above, so a new pack reading such a series on the edge is listed
+# without editing this file.
+def edge_central_inputs(edge_groups: List[Dict[str, Any]]) -> List[str]:
+    """The series threshold-exporter serves that the edge rules of one pack
+    read: the edge must federate them from central."""
+    exprs = [str(r.get("expr", "")) for g in edge_groups for r in g.get("rules", [])]
+    return sorted(m for m in metrics_read(exprs) if _is_platform_config_metric(m))
 
 
 def validate_central_references_edge(
@@ -480,6 +503,9 @@ def process_rule_packs(
             "edge_rules": 0,
             "central_rules": 0,
             "metric_mismatches": [],
+            # file → series the edge must federate from central (see
+            # edge_central_inputs)
+            "edge_central_inputs": [],
         },
     }
 
@@ -604,6 +630,11 @@ def process_rule_packs(
                 report["warnings"].append(
                     f"{filename}: {t('中央規則缺少邊緣輸出', 'central rules reference missing edge outputs')}: {real_missing}"
                 )
+
+            needs = edge_central_inputs(edge_groups)
+            if needs:
+                report["validation"]["edge_central_inputs"].append(
+                    {"file": filename, "metrics": needs})
 
             # Write edge rules
             if edge_groups:
@@ -793,6 +824,10 @@ def main():
     if report["warnings"]:
         for warning in report["warnings"]:
             print(f"  WARN: {warning}")
+
+    for need in report["validation"].get("edge_central_inputs", []):
+        print(f"  NOTE: {t('邊緣須從中央 federate', 'edge must federate from central')} "
+              f"({need['file']}): {', '.join(need['metrics'])}")
 
     if report["validation"]["metric_mismatches"]:
         print(t("\n⚠ 指標不匹配:", "\n⚠ Metric mismatches:"))

@@ -152,7 +152,7 @@ Each shard is named `threshold-config-<content hash>` and carries the label
 | `argocd.argoproj.io/sync-wave` | `"-1"` | when the shards and the Deployment are in the same Application, shards sync, and are healthy, before the wave the Deployment is in |
 | `kustomize.toolkit.fluxcd.io/prune` | `disabled` | Flux's prune does not delete old shards |
 
-Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving, so Flux needs neither waves nor an added `dependsOn` (which only names the same kind: a Kustomization waits for Kustomizations, a HelmRelease for HelmReleases). Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7).
+Ordering is not load-bearing: a pod waits for a ConfigMap it mounts until it exists, and the previous pods keep serving, so Flux needs neither waves nor an added `dependsOn` (which only names the same kind: a Kustomization waits for Kustomizations, a HelmRelease for HelmReleases). Old shards are removed by Kubernetes' garbage collector with the last ReplicaSet that mounts them ([ADR-042](../adr/042-immutable-configmap-shards.en.md) §Decision item 7).
 
 A shard whose
 content did not change keeps its name, so a rerun writes the same bytes;
@@ -338,7 +338,7 @@ the make layer** — for it, call `da-tools guard confd-split` (or
   Vector's log-projection reads the shards through the exporter chart's index: turn on
   `logProjectionReader.enabled` in `helm/threshold-exporter` and set
   `logProjectionReader.namespace` to the vector release's namespace.
-- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) item 7 and its consequences.
+- **Old shards are removed by garbage collection**: the exporter chart (`shardOwner.enabled`, on by default) makes each shard owned by the ReplicaSets that mount it, and a shard goes when the last of them is removed by the Deployment's `revisionHistoryLimit`. How long they are kept (not the same as `helm rollback`'s release history), what to do with the shards when deleting or recreating the Deployment, which shards are never collected, and how to clean those up safely: [ADR-042](../adr/042-immutable-configmap-shards.en.md) §Decision item 7 and its consequences.
 
 ### Method B: Helm values overlay
 

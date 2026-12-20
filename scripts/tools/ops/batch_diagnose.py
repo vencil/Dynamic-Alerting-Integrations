@@ -133,7 +133,7 @@ def mounted_config_maps(deployment, volume=CONFIG_VOLUME):
     """The names of the ConfigMaps *deployment* (an apps/v1 Deployment, as
     the API serves it) mounts as *volume*, in mount order.
 
-    #4477 (ADR-042 item 8): the shards' label lists every shard the garbage
+    #4477 (ADR-042 §Decision item 8): the shards' label lists every shard the garbage
     collector has not removed yet — those of up to `revisionHistoryLimit`
     old ReplicaSets too — so the tree is what the pod template mounts, not
     what the label lists. A shape this does not model (another source kind,

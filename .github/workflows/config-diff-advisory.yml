@@ -1,5 +1,5 @@
 # config-diff-advisory.yml — config-diff on rendered output, advisory run
-# (ADR-037 decision 6, step 1).
+# (ADR-037 §6, step 1).
 #
 # Runs `config_diff.py` from THIS checkout (not a published image) against
 # the platform's own conf.d tree: the PR side is the checkout, the base side
@@ -7,7 +7,7 @@
 # by a da-guard built from the same checkout. It posts one sticky comment and
 # uploads the Markdown and JSON reports as an artifact.
 #
-# What a report answers (ADR-037 decision 1): what the PR's config change does
+# What a report answers (ADR-037 §1): what the PR's config change does
 # under the PR's version of the renderers. Both sides are rendered by this
 # checkout, so a PR that also changes a renderer (the Go of da-guard, da-read
 # or da-crdecode, or the Python route generator) does not show what
@@ -22,7 +22,7 @@
 #     and the comment says so — the job stays green;
 #   * the job is NOT a required status check (`advisory:` in
 #     .github/required-checks.yaml), and must not be made one until the exit
-#     criteria below are met (that is ADR-037 decision 6, step 2).
+#     criteria below are met (that is ADR-037 §6, step 2).
 #   This workflow's own steps failing (git, building da-guard, da-read or
 #   da-crdecode) turn the job red. That is a bug in the workflow, except when
 #   the PR changes the Go one of those binaries is built from: then a failed

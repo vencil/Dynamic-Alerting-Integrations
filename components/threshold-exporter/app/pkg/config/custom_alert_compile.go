@@ -2,8 +2,8 @@
 
 package config
 
-// custom_alert_compile.go — the custom-alert rule compiler (ADR-024 Capability
-// B, #741; ADR-031 slo_burn_rate; #3229 step 2).
+// custom_alert_compile.go — the custom-alert rule compiler (ADR-024 §3,
+// #741; ADR-031 slo_burn_rate; #3229 step 2).
 //
 // It compiles the entries the exporter judged (CustomAlertEntries) into ONE
 // vectorised rule set per shape (recipe_id), structured like the version-aware
@@ -351,13 +351,13 @@ func gbSuffix(gb []string) string {
 // absenceTenantWide is the declaration an absence core carries in the pack
 // (CustomAlertPack.Declarations): "the metric is missing" is asked of all the
 // tenant's clusters together — a tenant declares no clusters to expect it in,
-// so present in at least one cluster counts as present (ADR-006 contract 6).
+// so present in at least one cluster counts as present (ADR-006 §Contract item 6).
 // The text is the form scripts/tools/lint/check_cluster_identity.py reads
 // (`# da_cluster: tenant-wide <kind> (<labels>) — <why>`), naming the one
 // grouping of the core that drops the cluster.
 const absenceTenantWide = "da_cluster: tenant-wide by-drops-cluster (tenant) — " +
 	"an absence recipe declares no clusters to expect the metric in, so present in " +
-	"at least one of the tenant's clusters counts as present (ADR-006 contract 6)"
+	"at least one of the tenant's clusters counts as present (ADR-006 §Contract item 6)"
 
 // coreName is the per-severity core record of a shape.
 func coreName(id, sev string) string {

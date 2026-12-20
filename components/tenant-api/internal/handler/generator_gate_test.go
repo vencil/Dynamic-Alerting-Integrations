@@ -397,7 +397,7 @@ func TestGeneratorGate_AsyncBatchDeadline(t *testing.T) {
 	}
 }
 
-// ADR-038 decision 5: a key no reader reads (here the flat
+// ADR-038 §5: a key no reader reads (here the flat
 // `_routing_receiver_type`, which nothing renders) is refused on the shared
 // key verdict — 400 BAD_REQUEST naming it on PUT, the op refused in a batch,
 // nothing written. Neither the handler nor the gitops key check judges it
@@ -689,7 +689,7 @@ func TestGeneratorGate_RefusalTextNeverEchoesTheMessage(t *testing.T) {
 	}
 }
 
-// ADR-038 decision 5: a pass whose key verdict did not complete is refused
+// ADR-038 §5: a pass whose key verdict did not complete is refused
 // on every write path — 422 GENERATOR_REJECTED, reason key_verdict_memory
 // (not retryable) — never with the generator's message (it can carry a
 // platform path or stderr).

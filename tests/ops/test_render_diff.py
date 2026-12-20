@@ -157,7 +157,7 @@ def test_receiver_credential_change_is_reported_masked(tmp_path, da_guard):
     assert url not in repr(d.routes.changes)
 
 
-# ── 渲染失敗的處理表（ADR-037 決定 4） ────────────────────────────────
+# ── 渲染失敗的處理表（ADR-037 §4） ────────────────────────────────
 
 _BROKEN = "tenants:\n  broken:\n    x: [1\n"
 

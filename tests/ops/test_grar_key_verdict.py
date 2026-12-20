@@ -138,7 +138,7 @@ def test_a_refused_tree_is_not_judged(tmp_path):
 
 
 def test_a_tree_with_no_root_platform_file_is_judged(tmp_path):
-    """#3832 (ADR-038 decision 7): a tree with no root platform file is
+    """#3832 (ADR-038 §7): a tree with no root platform file is
     judged as any other — the thresholds the platform ships armed are built
     into the readers, so a tenant writing one is read and `--validate`
     passes; no `key_undecidable` line."""
@@ -188,7 +188,7 @@ def test_a_routing_only_root_defaults_file_passes(tmp_path):
 
 
 def test_a_tree_with_only_routing_and_no_root_platform_file_passes(tmp_path):
-    """ADR-038 decision 7: a tree with only routing settings and no root
+    """ADR-038 §7: a tree with only routing settings and no root
     platform file passes, rc 0, with no key verdict line."""
     files = {"t-a.yaml": "tenants:\n  t-a:\n    _routing:\n      receiver:\n        type: webhook\n"
                          "        url: https://hooks.example.com/t-a\n"}

@@ -185,7 +185,7 @@ tenant-api 從這些欄位推出兩份清單，不再各自手寫：形狀是 `m
 |---|---|---|
 | `_profile` 指向不存在的 profile | `read` | 擋 |
 | `expires:` 不是 RFC3339 時間 | `read` | 擋 |
-| `expires:` 加在只宣告於 `optional_overrides`、沒有平台預設值的鍵上，或內建層給 off 的鍵上（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 決策 11） | `read` | 擋 |
+| `expires:` 加在只宣告於 `optional_overrides`、沒有平台預設值的鍵上，或內建層給 off 的鍵上（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) §11） | `read` | 擋 |
 | `expires:` 加在 `_critical` 鍵、維度鍵或保留鍵上（不會生效、也不會回復） | `read` | 擋 |
 
 值的檢查之後也走這條路：登錄表 `check` 指名的判斷式由 Go 寫入檢查呼叫（決定 1）。例如 `_silent_mode: purple`，exporter 讀了它（判決是 `read`），只是不認得這個值、什麼都不靜音；擋下它的是這個值檢查，不是鍵名判決。磁碟上已經有的錯值怎麼處理見決定 12。
@@ -335,8 +335,8 @@ tenants:
 
 判決裡的每個鍵都是 `read` 或 `unread`，沒有「無從判斷」這種結果。exporter 整棵拒收的樹（例如同一個租戶宣告在兩個檔）沒有判決：`da-guard key-verdict` 結束碼 2、不輸出文件。其餘的樹照常判，差別只在**有沒有讀到任何根平台檔**，而不是 conf.d 裡有沒有某個檔：
 
-- **沒讀到任何根平台檔**（例如只放了單一團隊目錄的分片樹）：照常判。平台預設啟用的閾值由讀取端內建（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 決策 11），不靠根平台檔，所以租戶寫這些鍵判為有讀，其他閾值鍵沒有任何一層宣告，判為 `unread`（原因 `no_row`）。例：沒有根檔的樹，租戶 `t1` 寫 `pg_connections: "70"` 與 `redis_connected_clients: "5"`，前者 `read`、後者 `unread`。分片樹裡判為 `unread` 的鍵，組好整棵樹之後可能有根檔宣告它；要驗，就驗組好的整棵樹。
-- **根目錄的 `_defaults.yaml` 在，但讀不了**（例如語法錯）：內建層撤掉（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) 決策 11），預設啟用的鍵也沒有值，租戶寫的閾值鍵若沒有其他讀取端讀，判為 `unread`（根檔 YAML 能解析、只是型別不對時，其中的 policy 規則仍會讀，點到的鍵判 `read`）；`da-guard key-verdict` 照樣輸出判決，結束碼 3 點名那個檔。例：上一列的租戶 `t1` 寫 `pg_connections: "70"`，根檔是 `defaults: [` 時判為 `unread`。
+- **沒讀到任何根平台檔**（例如只放了單一團隊目錄的分片樹）：照常判。平台預設啟用的閾值由讀取端內建（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) §11），不靠根平台檔，所以租戶寫這些鍵判為有讀，其他閾值鍵沒有任何一層宣告，判為 `unread`（原因 `no_row`）。例：沒有根檔的樹，租戶 `t1` 寫 `pg_connections: "70"` 與 `redis_connected_clients: "5"`，前者 `read`、後者 `unread`。分片樹裡判為 `unread` 的鍵，組好整棵樹之後可能有根檔宣告它；要驗，就驗組好的整棵樹。
+- **根目錄的 `_defaults.yaml` 在，但讀不了**（例如語法錯）：內建層撤掉（[ADR-017](017-defaults-yaml-inheritance-dual-hash.md) §11），預設啟用的鍵也沒有值，租戶寫的閾值鍵若沒有其他讀取端讀，判為 `unread`（根檔 YAML 能解析、只是型別不對時，其中的 policy 規則仍會讀，點到的鍵判 `read`）；`da-guard key-verdict` 照樣輸出判決，結束碼 3 點名那個檔。例：上一列的租戶 `t1` 寫 `pg_connections: "70"`，根檔是 `defaults: [` 時判為 `unread`。
 - **有讀到根平台檔，但沒有宣告任何閾值**（例如根目錄只有 `_profiles.yaml`，閾值只寫在子目錄的 `_defaults.yaml`）：照現有的精確 finding 報（例如「子目錄的 defaults 送不到 exporter」）。
 
 拼錯的閾值鍵與「平台沒宣告、租戶有意省略」得到的原因相同，判決不嘗試區分兩者。
@@ -345,7 +345,7 @@ tenants:
 
 ### 8. `disable` 關掉什麼、有沒有作用
 
-閾值鍵寫 `disable`，關掉的是**一整族**：base 鍵本身、`<key>_critical`，以及維度鍵 `<key>{…}`（租戶寫的，和根目錄 `defaults:` 給的維度預設值），不論同族鍵寫在哪一層（租戶檔、子目錄 `_defaults.yaml`、profile、根平台檔 `tenants:`）。排程式的 `disable` 只在它那段時間連帶。base 的 `disable` 過期（`expires:`）後是否還算數，跟 base 自己的規則走：根目錄 `defaults:` 有值或由內建層給值（ADR-017 決策 11）的鍵過期即失效，其他（`optional_overrides:` 宣告的鍵、只在 `dimensions:` 出現的鍵）不看 `expires:`。內建層給值的鍵也可以在根目錄 `defaults:` 寫 `disable`：每個租戶都繼承它，與子目錄 `_defaults.yaml` 寫的 `disable` 同樣連帶、同樣判為有讀，子目錄、profile 或租戶給了值的範圍整族回來；租戶自己的 `disable` 過期後落回這個繼承來的 `disable`（根目錄 `disable` 的限制見 ADR-017 決策 11）。只在 `dimensions:` 出現的鍵也是一族的 base：子目錄 `_defaults.yaml` 寫它的 `disable` 會傳到租戶，同樣連帶；子目錄給它其他值則沒有讀取端讀，照舊報 `subtree_default_undeliverable`。`disable:critical` 這類帶等級的寫法不是停用，不連帶。
+閾值鍵寫 `disable`，關掉的是**一整族**：base 鍵本身、`<key>_critical`，以及維度鍵 `<key>{…}`（租戶寫的，和根目錄 `defaults:` 給的維度預設值），不論同族鍵寫在哪一層（租戶檔、子目錄 `_defaults.yaml`、profile、根平台檔 `tenants:`）。排程式的 `disable` 只在它那段時間連帶。base 的 `disable` 過期（`expires:`）後是否還算數，跟 base 自己的規則走：根目錄 `defaults:` 有值或由內建層給值（ADR-017 §11）的鍵過期即失效，其他（`optional_overrides:` 宣告的鍵、只在 `dimensions:` 出現的鍵）不看 `expires:`。內建層給值的鍵也可以在根目錄 `defaults:` 寫 `disable`：每個租戶都繼承它，與子目錄 `_defaults.yaml` 寫的 `disable` 同樣連帶、同樣判為有讀，子目錄、profile 或租戶給了值的範圍整族回來；租戶自己的 `disable` 過期後落回這個繼承來的 `disable`（根目錄 `disable` 的限制見 ADR-017 §11）。只在 `dimensions:` 出現的鍵也是一族的 base：子目錄 `_defaults.yaml` 寫它的 `disable` 會傳到租戶，同樣連帶；子目錄給它其他值則沒有讀取端讀，照舊報 `subtree_default_undeliverable`。`disable:critical` 這類帶等級的寫法不是停用，不連帶。
 
 只想留 critical 那一級，寫 `X: "90:critical"`，並刪掉 `X_critical`：它送出的 series 與舊的 `X: disable` 加 `X_critical: 90` 相同，兩者並存則會送出同一條 series 兩次，整份 `/metrics` 失敗。只想停 critical 那一級，寫 `X_critical: disable`。
 

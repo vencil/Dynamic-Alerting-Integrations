@@ -79,7 +79,7 @@ func TestKeyValidation_VersionLabelIsJudgedWhateverTheBase(t *testing.T) {
 	}
 }
 
-// ADR-038 decision 6, §11: a platform file's or a profile's key no reader
+// ADR-038 §6, §11: a platform file's or a profile's key no reader
 // reads is reported by the shared key verdict, not as a notice here; its
 // value problems still are.
 func TestKeyValidation_PlatformAndProfileUnreadAreNoNotice(t *testing.T) {

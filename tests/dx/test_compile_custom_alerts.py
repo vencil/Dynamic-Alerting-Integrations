@@ -1,4 +1,4 @@
-"""Tests for the Custom Alerts vectorized compiler (ADR-024 Capability B).
+"""Tests for the Custom Alerts vectorized compiler (ADR-024 §3).
 
 The rules are da-guard compile-custom-alerts' (#3229); this file pins what the
 pack built through `compile_custom_alerts.py` holds and the script's own I/O
@@ -1688,7 +1688,7 @@ def test_the_gate_does_not_depend_on_config_dir(tmp_path, monkeypatch, capsys):
 # The exporter's scanner (`config_hierarchy.go`) accepts BOTH `.yaml` and `.yml` as
 # tenant carriers. This compiler accepted only `.yaml`, so a tenant declared in
 # `db-b.yml` had no custom alerts at all while the exporter was serving that tenant —
-# ADR-024 Capability B, shipped in v2.9.0. Measured on the two trees below before the
+# ADR-024 §3, shipped in v2.9.0. Measured on the two trees below before the
 # fix: `.yaml` -> 1 shape / 6 rules, `.yml` -> 0 shapes / 0 rules, rc=0 both times.
 _RECIPE_BODY = ('tenants:\n  db-b:\n    _custom_alerts:\n'
                 '      - {recipe: threshold, name: cpu_hot, metric: node_cpu, op: ">",'
@@ -1929,7 +1929,7 @@ def test_the_pack_keeps_a_checkouts_mode(tmp_path, monkeypatch, existing):
 # ── #4097: an absence core is tenant-wide and the written pack says so ──────
 def test_the_written_pack_declares_its_absence_cores_tenant_wide(tmp_path, monkeypatch):
     """`absence` is the one recipe that reads a tenant's clusters together
-    (ADR-006 contract 6). The compiler names its cores (`declarations`) and
+    (ADR-006 §Contract item 6). The compiler names its cores (`declarations`) and
     the pack as WRITTEN carries the comment directly above each — where
     check_cluster_identity.py reads it — and above no other rule; `--check`
     compares that same text, so a pack without the comment is drift."""

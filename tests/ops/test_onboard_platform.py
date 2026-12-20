@@ -1806,7 +1806,7 @@ def test_rule_files_given_twice_adds_up(tmp_path, monkeypatch, capsys):
 
 # ============================================================
 # #4097: Phase 3 says whether the Prometheus config names its cluster
-# (`global.external_labels.da_cluster`, ADR-006 contract 1 and 7)
+# (`global.external_labels.da_cluster`, ADR-006 §Contract items 1 and 7)
 # ============================================================
 
 _JOB = "scrape_configs:\n- job_name: a\n  static_configs: [{targets: [h]}]\n"

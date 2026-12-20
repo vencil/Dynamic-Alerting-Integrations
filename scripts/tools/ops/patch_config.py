@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """patch_config.py — Patch one tenant's threshold in a local conf.d.
 
-⚠️ #4477 (ADR-042 item 8): this tool edits the conf.d tree in a checkout
+⚠️ #4477 (ADR-042 §Decision item 8): this tool edits the conf.d tree in a checkout
 (`--config-dir`), not the cluster. The change reaches the exporter the way
 every other conf.d change does — committed, reviewed, assembled into the
 ConfigMap(s) and deployed (docs/integration/gitops-deployment.md). The

@@ -36,7 +36,7 @@ write when the per-file parse cache is gone, in one judgement process:
    with NO parse cache installed: it reads conf.d through one
    ``da-guard parse-tree`` tree-mode run, and its ``--validate`` has
    Alertmanager's loader (``da-read alertmanager``) read the generated config;
-3. when the generator passes, the key verdict (ADR-038 decision 5) on the
+3. when the generator passes, the key verdict (ADR-038 §5) on the
    tenants the write declares — none for a platform file, which the
    container leaves to the PR's CI.
 
@@ -1007,7 +1007,7 @@ def main(argv: "list[str] | None" = None) -> int:
         description="Measure one complete generator-container judgement (git read, "
                     "parse-tree tree mode, generate-routes --validate --strict, "
                     "the key verdict), for a tenant-file and a defaults-file write, "
-                    "against ADR-036 section 3's budget, with the limits read from the Helm "
+                    "against ADR-036 §3's budget, with the limits read from the Helm "
                     "chart and generator-service's own parser.")
     p.add_argument("--tree", help="conf.d to measure (default: generate a synthetic-v2 fixture)")
     p.add_argument("--count", type=int, default=None,
@@ -1025,7 +1025,7 @@ def main(argv: "list[str] | None" = None) -> int:
                    help="scratch directory to create and keep (must not exist; default: a new "
                         "temp dir, removed)")
     p.add_argument("--criteria", choices=("budget", "support"), default="budget",
-                   help="budget: ADR-036 section 3 (peak memory at most 75%% of the limit, a "
+                   help="budget: ADR-036 §3 (peak memory at most 75%% of the limit, a "
                         "cache-less judgement at most half the deadline; with a fraction run and "
                         "an unlimited run per write). support: the supported size "
                         "(generator_service.SUPPORTED_TENANTS) - no run cut by the memory limit, "

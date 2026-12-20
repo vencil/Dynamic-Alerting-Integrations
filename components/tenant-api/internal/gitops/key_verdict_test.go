@@ -22,7 +22,7 @@ func kvWarning(key, file string, tenants ...string) KeyFinding {
 	return f
 }
 
-// ADR-038 decision 5, stage 2: who is told what of a key verdict.
+// ADR-038 §5, stage 2: who is told what of a key verdict.
 func TestAdviseKeyVerdict_AttributionAndDisclosure(t *testing.T) {
 	t.Parallel()
 	files := []ProposedFile{{Path: "team/shared.yaml", Tenants: []string{"db-a"}}}
@@ -82,7 +82,7 @@ func TestAdviseKeyVerdict_NotCompletedTruncatedAndEmpty(t *testing.T) {
 		"memory": {&KeyVerdict{Status: KeyVerdictNotCompleted, Reason: "memory"},
 			[]string{"key verdict: not completed (it ran out of memory); the keys of this write were not judged"}},
 		"not reported": {&KeyVerdict{Status: KeyVerdictNotCompleted, Reason: KeyVerdictNotReported},
-			[]string{"key verdict: not completed (the generator container did not report one; it predates ADR-038 decision 5); the keys of this write were not judged"}},
+			[]string{"key verdict: not completed (the generator container did not report one; it predates ADR-038 §5); the keys of this write were not judged"}},
 		"a reason this tenant-api does not know": {&KeyVerdict{Status: KeyVerdictNotCompleted, Reason: "newer"},
 			[]string{"key verdict: not completed (newer); the keys of this write were not judged"}},
 		// The count covers findings about anyone: a number only for a
@@ -241,7 +241,7 @@ func TestKeyVerdict_ReachesPRWritesNotices(t *testing.T) {
 	}
 }
 
-// ADR-038 decision 5: an error finding about a tenant the write is for
+// ADR-038 §5: an error finding about a tenant the write is for
 // refuses the write (ErrValidation, 400) and nothing is written; a warning,
 // or an error about a tenant the write is not for, does not.
 func TestKeyVerdict_ErrorRefusesTheWrite(t *testing.T) {
@@ -364,7 +364,7 @@ func TestAdviseKeyVerdict_ValueUnreadIsKeyValidations(t *testing.T) {
 		t.Errorf("the written tenant's value_unread repeated as advice: %q", adv.byTenant)
 	}
 	want := []string{"key verdict: error: key _silent_mode in team/shared.yaml has a value its reader does not read " +
-		"(ADR-038 decision 10) (unknown silent mode) — tenant(s) db-b"}
+		"(ADR-038 §10) (unknown silent mode) — tenant(s) db-b"}
 	if !reflect.DeepEqual(adv.whole, want) {
 		t.Errorf("whole = %q\nwant    %q", adv.whole, want)
 	}

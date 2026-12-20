@@ -56,7 +56,7 @@ def _collect_data(config_dir: str) -> dict:
     """Scan config-dir and collect profiles, policies, tenant IDs, and refs.
 
     #2326: the WHOLE tree, as the route generator reads it since the
-    hierarchical routing plane (ADR-007 §Scope in a hierarchical conf.d / ADR-017 Decision 9):
+    hierarchical routing plane (ADR-007 §Scope in a hierarchical conf.d / ADR-017 §9):
     profiles and policies may sit in a subdirectory and are scoped to it, a
     tenant may live at any depth. File names are relative to the root (a root
     file keeps its bare name).
@@ -154,7 +154,7 @@ def _collect_data(config_dir: str) -> dict:
         # loop (#1982): platform file first, tenant file wins, whatever
         # either is called; a platform file cannot create a tenant. The
         # `tenants:` block of a platform file BELOW the root is read by no
-        # plane (ADR-017 Decision 5), so it is not collected either.
+        # plane (ADR-017 §5), so it is not collected either.
         if level != ROOT_LEVEL and fname in reserved:
             continue
         tenants_block = data.get("tenants", {})

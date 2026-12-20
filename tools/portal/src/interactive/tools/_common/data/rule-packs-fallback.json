@@ -18,7 +18,7 @@
     "operational",
     "platform"
   ],
-  "tenantAlertRules": 158,
+  "tenantAlertRules": 159,
   "declaredKeys": {
     "mariadb": [
       {
@@ -731,8 +731,8 @@
       "category": "infrastructure",
       "exporter": "cAdvisor + kube-state-metrics",
       "configMap": "prometheus-rules-kubernetes",
-      "recordingRules": 39,
-      "alertRules": 17,
+      "recordingRules": 40,
+      "alertRules": 18,
       "required": false,
       "defaultOn": true,
       "defaults": {

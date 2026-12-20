@@ -1,6 +1,6 @@
 package gitops
 
-// #3227 (ADR-038 decision 12): the write gate judges a reserved key's value
+// #3227 (ADR-038 §12): the write gate judges a reserved key's value
 // with the exporter's own reader, and a value the file already holds does not
 // block a write that leaves it as the reader reads it — the value is told to
 // the author as a notice, so a tenant whose file predates the check can still

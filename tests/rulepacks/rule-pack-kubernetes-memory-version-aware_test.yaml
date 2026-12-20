@@ -113,6 +113,9 @@ tests:
   # ── Default/void/maintenance memory paths (parity with the CPU base test) ──
   - interval: 15s
     input_series:
+      # Declared in conf.d: the tenant set the pack scopes to (kubernetes-tenant-scope-normalization).
+      - series: 'tenant_metadata_info{tenant="db-d"}'
+        values: '1x54'
       # db-c: UNVERSIONED pod @ 90% (kube_pod_labels has no version → default),
       # metadata present, default threshold 85 → fires with version="default".
       - series: 'kube_pod_labels{namespace="db-c", pod="app-1"}'

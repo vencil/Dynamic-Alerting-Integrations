@@ -2,7 +2,7 @@
 
 `batch_diagnose` finds threshold-exporter's conf.d by reading the ConfigMaps
 the exporter Deployment mounts as volume `CONFIG_VOLUME` (#4477, ADR-042
-item 8), not by a fixed name or by the shards' label. That volume's name and
+§Decision item 8), not by a fixed name or by the shards' label. That volume's name and
 shape are the chart's (`threshold-exporter.configSource`), so this renders
 the chart with one shard and with several (one projected volume either way;
 the reader still takes the single-ConfigMap volume of a Deployment an older
