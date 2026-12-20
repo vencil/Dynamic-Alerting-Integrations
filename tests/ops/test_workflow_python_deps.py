@@ -34,9 +34,9 @@ from _pysource import parse_py
 from _workflow_steps import REPO_ROOT, WORKFLOW_DIR, load_workflow
 
 # Interpreter options before the script, with an argument where they take one
-# (`-X utf8`, `-W error`): `python3 -X utf8 scripts/...` is this repo's usual shape.
+# (`-X utf8`, `-W error`; the two branches start on disjoint letters, so no backtracking): `python3 -X utf8 scripts/...` is this repo's usual shape.
 _SCRIPT = re.compile(
-    r"\bpython3?\s+(?:-[XWQ]\s*\S+\s+|-[A-Za-z]+\s+)*(?:\./)?([\w./-]+\.py)\b")
+    r"\bpython3?\s+(?:-[XW]\s*\S+\s+|-(?![XW])[A-Za-z]+\s+)*(?:\./)?([\w./-]+\.py)\b")
 _OPAQUE = re.compile(r"\bpython3?\s+-m\s+pytest\b|(?:^|[\s;&|(])make\s+(?!-)[\w-]+")
 _INSTALL = re.compile(r"\b(?:pip3?|python3?\s+-m\s+pip|uv\s+pip)\s+install\b")
 _SEARCH = [REPO_ROOT / "scripts/tools",
