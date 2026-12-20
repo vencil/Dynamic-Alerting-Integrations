@@ -129,49 +129,13 @@ jobs:
           version: v4.3.0
 
       # Container SAST Layer 1 (#448 / TRK-311): the iac-sast-check hook drives
-      # hadolint. Install the binary so the wrapper uses it directly (no docker
-      # image pull on the runner). Pin matches HADOLINT_VERSION and
-      # HADOLINT_SHA256 in scripts/tools/lint/check_iac_vibe_rules.py (the SSOT,
-      # which .claude/hooks/session-start.sh reads; bound by
-      # tests/shared/test_toolchain_pin_parity.py). The rule levels live in
-      # the same file (HADOLINT_RULES); there is no .hadolint.yaml (#3643).
-      #
-      # Download-cache pattern (CI-ROI wave, shared by every pinned-binary
-      # install in this workflow): the artifact is stored in a cache dir
-      # under a VERSIONED filename and only curl'd on a miss. The SHA-256
-      # verification ALWAYS runs — on cached bytes too — so a poisoned/stale
-      # cache entry fails the job instead of executing. The version in the
-      # cache KEY must be kept in sync with the install step when re-pinning:
-      # a stale key still EXACT-HITS the old entry, and since an exact hit
-      # skips the post-save, the new versioned file never enters the cache —
-      # the job then re-downloads EVERY run until the key is fixed.
-      # Correctness is unaffected (versioned filenames + always-on checksum
-      # mean the old binary is never silently used); only the cache benefit
-      # is lost. Best-effort install steps (pint / kube-linter / vmutils)
-      # additionally keep their cache dir absent until a download fully
-      # succeeds — a job can go green around their failure, and post-save on
-      # a missing path is a no-op, so a flake can never freeze a partial
-      # entry under an exact-hit key.
-      - name: Cache pinned binary downloads (hadolint)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-lint-hadolint-v2.12.0
-
+      # hadolint; installed so the wrapper runs the binary, not its Docker
+      # fallback. Pin: toolchain/hadolint.env. The rule levels live in
+      # check_iac_vibe_rules.py (HADOLINT_RULES); there is no .hadolint.yaml (#3643).
       - name: Set up hadolint
-        run: |
-          HADOLINT_VERSION=v2.12.0
-          # Pinned SHA-256 of hadolint-Linux-x86_64 @ v2.12.0 (upstream .sha256).
-          HADOLINT_SHA256=56de6d5e5ec427e17b74fa48d51271c7fc0d61244bf5c90e828aab8362d55010
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/hadolint-${HADOLINT_VERSION}" ]; then
-            curl -fsSL -o "$DL/hadolint-${HADOLINT_VERSION}" \
-              "https://github.com/hadolint/hadolint/releases/download/${HADOLINT_VERSION}/hadolint-Linux-x86_64"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/hadolint-${HADOLINT_VERSION}" "$HADOLINT_SHA256"
-          sudo install -m0755 "$DL/hadolint-${HADOLINT_VERSION}" /usr/local/bin/hadolint
-          hadolint --version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: hadolint
 
       - name: Run pre-commit hooks
         # No lint reads the PR description (#4887): exemptions live in
@@ -380,20 +344,10 @@ jobs:
         run: |
           bash scripts/ops/with_da_binaries.sh python scripts/tools/lint/check_retire_drift.py --ci
 
-      # Download-caches for the 3 pinned tarballs this job curls every run
-      # (promtool / vmutils / vmsingle / pint — see the Lint job's hadolint step for the
-      # full pattern rationale: versioned filenames, always-on SHA-256 on
-      # cached bytes, keep the key's version in sync when re-pinning).
-      #
-      # ONE CACHE ENTRY PER ARTIFACT, deliberately not a shared key: the
-      # vmutils and pint install steps are best-effort (continue-on-error /
-      # if-swallowed), so with a shared key a first-run download flake would
-      # let the job go green and post-save a PARTIAL entry — which an exact
-      # hit then never re-saves, leaving the flaked artifact re-downloading
-      # on every subsequent run until someone bumps the key. Separate keys +
-      # each best-effort step only materializing its cache dir on a fully
-      # successful download (post-save on a missing path is a no-op) make a
-      # flake cost exactly one run.
+      # Download-caches for the pinned tarballs this job curls (promtool /
+      # vmutils / vmsingle), one entry per artifact: a best-effort install
+      # sharing a key could post-save a partial entry that an exact hit never
+      # re-saves. Each verifies its SHA-256 on cached bytes too.
       #
       # promtool is a HARD step (its curl failure fails the job, so no
       # post-save can capture a partial state). Its version is the deployed
@@ -420,12 +374,6 @@ jobs:
           path: ~/.cache/vibe-dl-vmsingle
           key: ${{ runner.os }}-vibe-dl-vmsingle-${{ hashFiles('tests/rulepacks/vm_engine_version') }}
 
-      - name: Cache pinned binary downloads (pint)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-dl-pint
-          key: ${{ runner.os }}-vibe-dl-pint-0.86.0
-
       - name: Install promtool
         run: |
           PROM_VERSION=3.17.0
@@ -451,14 +399,14 @@ jobs:
         run: bash scripts/ops/check_promtool_matches_image.sh /usr/local/bin/promtool "$BASE_SHA"
 
       # #4929: the promtool above is the version we SHIP; this one is the oldest
-      # Prometheus a BYO user may run (scripts/ops/prometheus-floor.env, the
+      # Prometheus a BYO user may run (toolchain/prometheus-floor.env, the
       # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
       # is keyed on the deployed Prometheus, not on this floor.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-dl-prometheus-floor
-          key: ${{ runner.os }}-vibe-dl-prometheus-floor-${{ hashFiles('scripts/ops/prometheus-floor.env') }}
+          key: ${{ runner.os }}-vibe-dl-prometheus-floor-${{ hashFiles('toolchain/prometheus-floor.env') }}
 
       # The script's default download dir is the cached path above.
       - name: Rule packs load on the BYO Prometheus floor (#4929)
@@ -551,32 +499,15 @@ jobs:
       # setup → the generated pipeline's own build line → rc + ConfigMap key
       # set). HARD install, and KUSTOMIZE_REQUIRE=1 turns the module's
       # no-binary skip into a failure here, so a green job cannot mean "skipped".
-      # The version is pinned in that module too (KUSTOMIZE_PIN) and the module
-      # asserts this step exists — keep the two in sync when re-pinning.
+      # The module reads the version from toolchain/kustomize.env and asserts this
+      # step exists.
       # #2542: tests/ops/test_init_customer_instructions.py borrows the same
       # fixture to run the README's own `kustomize build` line; the guard's
       # KUSTOMIZE_MODULES requires every such module on this one pytest line.
-      - name: Cache pinned binary downloads (kustomize)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-dl-kustomize
-          key: ${{ runner.os }}-vibe-dl-kustomize-5.8.1
-
       - name: Install kustomize
-        run: |
-          KUSTOMIZE_VERSION=5.8.1
-          # Pinned SHA-256 of kustomize_v5.8.1_linux_amd64.tar.gz (upstream checksums.txt).
-          KUSTOMIZE_SHA256=029a7f0f4e1932c52a0476cf02a0fd855c0bb85694b82c338fc648dcb53a819d
-          DL="$HOME/.cache/vibe-dl-kustomize"
-          mkdir -p "$DL"
-          TGZ="$DL/kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
-          if [ ! -f "$TGZ" ]; then
-            curl -fsSL --retry 3 "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv${KUSTOMIZE_VERSION}/kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz" -o "$TGZ"
-          fi
-          bash scripts/ops/_verify_download.sh "$TGZ" "$KUSTOMIZE_SHA256"
-          tar xzf "$TGZ" -C /tmp kustomize
-          sudo install -m 0755 /tmp/kustomize /usr/local/bin/kustomize
-          kustomize version
+        uses: ./.github/actions/install-tool
+        with:
+          tool: kustomize
 
       - name: Generated kustomize tree builds (da-tools init → kustomize build)
         env:
@@ -720,38 +651,14 @@ jobs:
       # class (burned this repo 5×, until now guarded only by hand-comments).
       # Config + the idiom-noisy-check disables + sentinel exemptions live in
       # .pint.hcl; baseline is 0 blocking findings (docs/internal/pint-lint-baseline.md).
+      # Best-effort without continue-on-error (this job is in a required gate's
+      # decision path, #4917): a failed or unverified install is a warning and
+      # check_pint.py runs pint's Docker fallback. Pin: toolchain/pint.env.
       - name: Set up pint (best-effort; check_pint.py falls back to Docker)
-        # Best-effort without continue-on-error (this job is in a required
-        # gate's decision path, #4917): every install command is in the `if`
-        # condition, so any failure lands in the `else` warning.
-        run: |
-          PINT=0.86.0
-          # Pinned SHA-256 of pint-0.86.0-linux-amd64.tar.gz (upstream checksums.txt).
-          PINT_SHA256=6166233a8d6d726d56345cb863f749a20f398cc9ffc01cd5c36410a76afa73bc
-          # Best-effort: a download failure OR a checksum mismatch falls through to
-          # check_pint.py's Docker fallback (the helper emits a ::error:: annotation
-          # on a mismatch, so a tampered binary is surfaced and never executed here).
-          # Download to /tmp; mkdir+mv into the cache dir ONLY on full curl
-          # success: this step swallows failures, so the job — and the cache
-          # post-save — can go green around a flake; keeping the dir absent
-          # until success means the post-save no-ops (missing path) instead
-          # of freezing an empty/partial entry under an exact-hit key.
-          DL="$HOME/.cache/vibe-dl-pint"
-          if { [ -f "$DL/pint-${PINT}.tar.gz" ] \
-                || { curl -fsSL -o /tmp/pint.tar.gz.part \
-                       "https://github.com/cloudflare/pint/releases/download/v${PINT}/pint-${PINT}-linux-amd64.tar.gz" \
-                     && mkdir -p "$DL" \
-                     && mv /tmp/pint.tar.gz.part "$DL/pint-${PINT}.tar.gz"; }; } \
-              && bash scripts/ops/_verify_download.sh "$DL/pint-${PINT}.tar.gz" "$PINT_SHA256" \
-              && tar -xzf "$DL/pint-${PINT}.tar.gz" -C /tmp \
-              && sudo install -m0755 /tmp/pint-linux-amd64 /usr/local/bin/pint \
-              && pint version; then
-            # The tarball ships the binary as `pint-linux-amd64`, not `pint`;
-            # pint reports its version via a subcommand (`--version` is not a flag).
-            :
-          else
-            echo "::warning::pint binary unavailable/unverified; check_pint.py uses the Docker fallback"
-          fi
+        uses: ./.github/actions/install-tool
+        with:
+          tool: pint
+          best-effort: "true"
 
       - name: Lint Prometheus rules (pint — alerts/template label-flow gate)
         run: python3 scripts/tools/lint/check_pint.py --ci
@@ -1081,50 +988,14 @@ jobs:
           # tracks moving this job onto the repo-wide pin.
           version: v3.16.4
 
-      # Download-cache for the kube-linter tarball (see the Lint job's
-      # hadolint step for the pattern rationale): versioned filename +
-      # always-on SHA-256 verification. Keep the version in the key in sync
-      # with KL below — a stale key exact-hits the old entry and the new
-      # versioned file never gets saved into it, so the job re-downloads
-      # every run until the key is fixed (correctness unaffected; only the
-      # cache benefit is lost).
-      - name: Cache pinned binary downloads (kube-linter)
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ~/.cache/vibe-dl-kube-linter
-          key: ${{ runner.os }}-vibe-dl-kube-linter-v0.7.4
-
+      # Best-effort: a failed or unverified install is a warning and
+      # check_iac_helm.py runs kube-linter's Docker fallback (Mode B).
+      # Pin: toolchain/kube-linter.env; expectations in .kube-linter.yaml.
       - name: Set up kube-linter (best-effort; wrapper falls back to Docker)
-        # Pin matches KUBE_LINTER_VERSION in scripts/tools/lint/check_iac_helm.py
-        # + .kube-linter.yaml expectations. If the download ever 404s, the
-        # wrapper's `docker run stackrox/kube-linter` fallback still runs Mode B.
-        run: |
-          KL=v0.7.4
-          # Pinned SHA-256 of kube-linter-linux.tar.gz @ v0.7.4. This release
-          # publishes a cosign .sig but NO sha256 file, so the digest is pinned
-          # here (TOFU) rather than fetched. Like the pint step, this is best-effort:
-          # a download failure OR a checksum mismatch falls through to the wrapper's
-          # Docker fallback (the helper still emits a ::error:: annotation on a
-          # mismatch, so a tampered binary is surfaced and never executed here).
-          # Download to /tmp; mkdir+mv into the cache dir ONLY on full curl
-          # success: the surrounding `if` swallows a curl failure, so the job
-          # — and the cache post-save — can go green around a flake; keeping
-          # the dir absent until success means the post-save no-ops (missing
-          # path) instead of freezing an empty entry under an exact-hit key.
-          KL_SHA256=1d050a5d03e3347cc1cf5b1513f646709c65d129f7aa6c2b1a6388ffb2694671
-          DL="$HOME/.cache/vibe-dl-kube-linter"
-          if { [ -f "$DL/kube-linter-${KL}.tar.gz" ] \
-                || { curl -fsSL -o /tmp/kl.tar.gz.part \
-                       "https://github.com/stackrox/kube-linter/releases/download/${KL}/kube-linter-linux.tar.gz" \
-                     && mkdir -p "$DL" \
-                     && mv /tmp/kl.tar.gz.part "$DL/kube-linter-${KL}.tar.gz"; }; } \
-              && bash scripts/ops/_verify_download.sh "$DL/kube-linter-${KL}.tar.gz" "$KL_SHA256"; then
-            tar -xzf "$DL/kube-linter-${KL}.tar.gz" -C /tmp
-            sudo install -m0755 /tmp/kube-linter /usr/local/bin/kube-linter
-            kube-linter version
-          else
-            echo "::warning::kube-linter binary unavailable/unverified; check_iac_helm.py uses the Docker fallback"
-          fi
+        uses: ./.github/actions/install-tool
+        with:
+          tool: kube-linter
+          best-effort: "true"
 
       - name: Run Container SAST Layer 2 (Helm)
         run: python3 scripts/tools/lint/check_iac_helm.py --ci
@@ -1388,22 +1259,15 @@ jobs:
       # coverage.
       # Pinned + checksum-verified, mirroring the promtool install above.
       #
-      # Download-cache for the 2 pinned tarballs this job curls every run
-      # (Vector ~50 MB is the single largest CI download; see the Lint job's
-      # hadolint step for the pattern rationale). Versioned filenames +
-      # always-on SHA-256 verification: a poisoned entry fails the job, an
-      # old binary is never silently used. Keep the versions in the key in
-      # sync with VECTOR_VERSION below — a stale key
-      # exact-hits the old entry and the new versioned files never get saved
-      # into it, so the job re-downloads every run until the key is fixed
-      # (correctness unaffected; only the cache benefit is lost). Both
-      # installs here are HARD steps, so a download flake fails the job and
-      # the post-save never captures a partial entry.
-      - name: Cache pinned binary downloads (Vector / actionlint)
+      # Download-cache for the Vector tarball (~50 MB, the largest CI
+      # download): versioned filename + always-on SHA-256 verification. Keep
+      # the version in the key in sync with VECTOR_VERSION below — a stale key
+      # exact-hits the old entry and the new file is never saved into it.
+      - name: Cache pinned binary downloads (Vector)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/vibe-ci-downloads
-          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.64.0-actionlint-1.7.12
+          key: ${{ runner.os }}-vibe-dl-pytests-vector-0.64.0
 
       # ⛔ VECTOR_VERSION must equal the version the chart actually DEPLOYS
       # (helm/vector values.yaml `image.tag` + Chart.yaml `appVersion`) and the
@@ -1438,29 +1302,13 @@ jobs:
       # generated files only exist inside a pytest tmpdir. Gated on `actionlint`
       # on PATH (shutil.which) → without this install the gate SILENTLY SKIPS.
       #
-      # ⛔ ACTIONLINT_VERSION must equal the `rev:` of the rhysd/actionlint hook
-      # in .pre-commit-config.yaml. Two different actionlint versions mean the
-      # repo's own workflows and the workflows we SHIP to customers are judged
-      # by different rule sets — bound by
-      # tests/shared/test_actionlint_pin_parity.py (bump both + the SHA-256 +
-      # the cache key above together).
+      # One actionlint for the repo's own workflows and the ones we ship:
+      # toolchain/actionlint.env is the pin, the pre-commit hook's `rev:` its
+      # one guarded mirror (tests/shared/test_toolchain_single_source.py).
       - name: Install actionlint
-        run: |
-          ACTIONLINT_VERSION=1.7.12
-          # sha256 of actionlint_1.7.12_linux_amd64.tar.gz, from the upstream
-          # release checksums file:
-          # https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_checksums.txt
-          ACTIONLINT_SHA256=8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-          DL="$HOME/.cache/vibe-ci-downloads"
-          mkdir -p "$DL"
-          if [ ! -f "$DL/actionlint-${ACTIONLINT_VERSION}.tgz" ]; then
-            curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" -o "$DL/actionlint-${ACTIONLINT_VERSION}.tgz"
-          fi
-          bash scripts/ops/_verify_download.sh "$DL/actionlint-${ACTIONLINT_VERSION}.tgz" "$ACTIONLINT_SHA256"
-          tar xzf "$DL/actionlint-${ACTIONLINT_VERSION}.tgz" -C /tmp actionlint
-          sudo install -m0755 /tmp/actionlint /usr/local/bin/actionlint
-          actionlint --version
-          command -v actionlint
+        uses: ./.github/actions/install-tool
+        with:
+          tool: actionlint
 
       # Reference engine for the editor-glob parity test (#1815). Pinned to
       # the picomatch that yaml-language-server 1.24.0 carries in
@@ -2115,7 +1963,7 @@ jobs:
     # k8s/ manifests render is judged by the upstream Pod Security Admission
     # library — the code the API server's PodSecurity plugin is built from —
     # at the level the chart declares in Chart.yaml (absent = restricted) and
-    # the version pinned by scripts/ops/kind-node-image.env. No hand-written
+    # the version pinned by toolchain/kind-node-image.env. No hand-written
     # copy of the profile to drift.
     #
     # ── da-read ──
@@ -2548,25 +2396,17 @@ jobs:
         run: make lint-docs
 
       # #4110: the rego examples in docs/cli-reference*.md are evaluated on a
-      # real OPA, here only. Version and checksum are read from the one pin,
-      # tests/fixtures/opa/opa.env; the download is verified before it runs.
+      # real OPA, here only. Pin: toolchain/opa.env.
       - name: Install OPA (pinned)
-        run: |
-          set -euo pipefail
-          # shellcheck source=/dev/null
-          . tests/fixtures/opa/opa.env
-          DL="$RUNNER_TEMP/opa"
-          mkdir -p "$DL"
-          curl -fsSL -o "$DL/opa" \
-            "https://github.com/open-policy-agent/opa/releases/download/${OPA_VERSION}/opa_linux_amd64_static"
-          bash scripts/ops/_verify_download.sh "$DL/opa" "$OPA_SHA256"
-          chmod 0755 "$DL/opa"
-          echo "OPA_BINARY=$DL/opa" >> "$GITHUB_ENV"
+        uses: ./.github/actions/install-tool
+        with:
+          tool: opa
 
       # OPA_REQUIRED: an unset OPA_BINARY fails here instead of skipping.
       - name: Evaluate the documented rego examples on OPA
         env:
           OPA_REQUIRED: "1"
+          OPA_BINARY: /usr/local/bin/opa
           # da-guard was built and exported above (DA_GUARD_BINARY).
           VIBE_TEST_GO_BINARIES: skip
         run: python3 -m pytest -p no:cacheprovider -q tests/ops/test_rego_examples.py

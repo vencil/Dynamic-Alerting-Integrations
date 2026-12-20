@@ -53,7 +53,7 @@ lang: zh
 configmap-rules-{mariadb,kubernetes,redis,mongodb,elasticsearch,oracle,db2,clickhouse,postgresql,kafka,rabbitmq,jvm,nginx,custom,platform}.yaml
 ```
 
-每個 DB Rule Pack 含 `*-recording.yml` + `*-alert.yml`；Platform 含 `platform-alert.yml`。全部設定 `optional: true`（Zero-Crash Opt-Out）。
+每個 DB Rule Pack 含 `*-recording.yml` + `*-alert.yml`；Platform 含 `platform-alert.yml`。除了必載的 liveness、operational、platform，全部設定 `optional: true`（Zero-Crash Opt-Out）。
 
 修改單個 Rule Pack 只需 apply 對應 ConfigMap。刪除後 Prometheus 會移除規則，總延遲 = kubelet 同步 projected volume（30–90s）+ config-reloader sidecar 偵測並 POST `/-/reload`。（#1246 更正：舊版寫「自動移除」但當時 **Prometheus 側根本沒有 sidecar**，volume 同步完規則仍留在記憶體、要人工 reload 或重啟才消失。）
 

@@ -27,6 +27,7 @@ from _lib_paths import classify_path  # noqa: E402  (#3276)
 from _lib_io import (  # noqa: E402  (#3981: the committed README is a repo artifact)
     exit_on_output_write_error, write_repo_artifact)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+import _lib_pack_catalog  # noqa: E402  (required packs are not optional)
 from validate_docs_versions import count_rule_packs  # noqa: E402
 # The metadata annotation templates' one spelling (#3483): the example below must
 # match what check_leftouterjoin_enrichment enforces on the real packs.
@@ -158,11 +159,17 @@ def generate_readme_content(rows: List[Dict], total_records: int, total_alerts: 
     # use absent() goes stale the moment a pack changes.
     lines.append("- **安全**: 唯一的風險是 `absent()`：它在 metric 不存在時就觸發，所以只適合監看一定會被 scrape 的目標（例如 platform pack 監看 threshold-exporter 自己）。租戶 exporter 的存活不用 `absent()`，改由 `TenantExporterAbsent` 逐租戶判斷，只納管在 `_expected_exporters` 宣告了 exporter kind 的租戶；條目寫成 `kind@cluster` 時逐叢集判斷——只在 exporter 的存在序列帶 `da_cluster` 的地方成立；序列沒有 `da_cluster` 時，該租戶這一種只要有一個 exporter 在回應，它宣告的每個叢集都算存在（見 liveness pack 的檔頭）。")
     lines.append("")
+    required = [name for name, entry in _lib_pack_catalog.load_pack_catalog()["packs"].items()
+                if entry["required"]]
     lines.append("### 動態卸載 (optional: true)")
     lines.append("")
-    lines.append("所有 Rule Pack 在 Projected Volume 中均設定 `optional: true`，這代表：")
+    lines.append("除了必載的 pack，Rule Pack 在 Projected Volume 中均設定 `optional: true`，這代表：")
     lines.append("")
-    lines.append("- **卸載不崩潰**: 刪除任何 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。")
+    lines.append("- **卸載不崩潰**: 刪除這些 Rule Pack 的 ConfigMap（`kubectl delete cm prometheus-rules-<type> -n monitoring`）後，Prometheus **不會 Crash**，只是對應的規則消失。")
+    lines.append("- **必載的不能卸載**: " + "、".join(f"`{n}`" for n in required)
+                 + " 在 `pack-catalog.yaml` 標為 `required`，掛載時**不設** `optional`："
+                 "少了它們，Silent Mode 與租戶 exporter 存活這類告警會無聲消失，所以 ConfigMap 不在時 Pod 起不來，"
+                 "而不是靜默缺規則（`check_configmap_mount_completeness.py` 守住）。")
     lines.append("- **適用場景**: 大型客戶可能有自己的規則體系，需要關閉平台的黃金標準 Rule Pack，改用 `custom_` 前綴的遷移規則或完全自訂的規則。")
     lines.append("- **重新載入**: 重新 `kubectl apply` 對應的 ConfigMap YAML 即可恢復。Prometheus 的 `--web.enable-lifecycle` 端點或 SHA-256 hash 偵測會自動觸發重載。")
     lines.append("")

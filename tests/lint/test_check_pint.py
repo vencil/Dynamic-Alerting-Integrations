@@ -40,22 +40,6 @@ def _wrapper_module():
     return mod
 
 
-def test_pint_version_sync_between_wrapper_and_ci():
-    wrapper = _read("scripts/tools/lint/check_pint.py")
-    ci = _read(".github/workflows/ci.yml")
-
-    m_wrapper = re.search(r'PINT_VERSION\s*=\s*"([\d.]+)"', wrapper)
-    m_ci = re.search(r'\bPINT=([\d.]+)', ci)
-
-    assert m_wrapper, "PINT_VERSION not found in check_pint.py"
-    assert m_ci, "PINT=<version> not found in the ci.yml pint install step"
-    assert m_wrapper.group(1) == m_ci.group(1), (
-        f"pint version drift: check_pint.py PINT_VERSION={m_wrapper.group(1)} "
-        f"vs ci.yml PINT={m_ci.group(1)} — keep them in sync "
-        f"(docker tag has no `v`; the GitHub release tag the curl uses does)."
-    )
-
-
 def test_pint_config_scopes_to_rule_pack_sources():
     """The gate must scope to the canonical rule-pack sources.
 

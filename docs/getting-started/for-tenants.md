@@ -253,7 +253,7 @@ python3 scripts/tools/ops/scaffold_tenant.py
 A: 以 Helm chart 部署時，你的變更合併後由平台的 GitOps 流程切成新的 ConfigMap 切片並 `helm upgrade`，exporter 以 rolling restart 換上新設定，你不需要做任何事；花多久取決於那條流程。exporter 讀的是一個內容會就地更新的目錄時，它每 15 秒檢查 SHA-256 hash，偵測到變更後 hot-reload，不需重啟。
 
 **Q: 我可以只用部分 Rule Pack 嗎？**
-A: 不需要用的 Rule Pack 不會產生 alert（沒有對應的 exporter metric = 沒有數據 = 不觸發）。如果你想完全移除，Projected Volume 的 `optional: true` 機制允許安全卸載。
+A: 不需要用的 Rule Pack 不會產生 alert（沒有對應的 exporter metric = 沒有數據 = 不觸發）。如果你想完全移除，Projected Volume 的 `optional: true` 機制允許安全卸載（必載的 liveness、operational、platform 除外）。
 
 **Q: _profile 和直接設定有什麼差別？**
 A: Profile 是填充（fill-in），只在 tenant 沒有設定該 key 時生效。你的直接設定永遠優先。

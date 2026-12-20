@@ -265,6 +265,19 @@ class TestCli:
         monkeypatch.setattr(pc, "alerts_for_key", lambda key: None)
         assert pc.find_affected_alerts(KEY) is None
 
+    def test_a_reserved_key_is_not_looked_up(self, capsys, monkeypatch):
+        """`_silent_mode` is read through its own metric, not a threshold key:
+        the threshold lookup would say "none" although TenantSilent* reads it."""
+        monkeypatch.setattr(pc, "alerts_for_key", lambda key: ())
+        assert pc.find_affected_alerts("_silent_mode") is None
+        assert pc._state("critical", "_silent_mode")["state"] == "set: critical"
+        pc.print_result({"tenant": "db-a", "metric_key": "_silent_mode", "file": "db-a.yaml",
+                         "after": {"value": "critical", "state": "set: critical"},
+                         "changed": True, "status": "applied", "written": True,
+                         "affected_alerts": None})
+        out = capsys.readouterr().out
+        assert "not looked up (a reserved key" in out and "none (" not in out
+
     @pytest.mark.parametrize("alerts, line", [
         (["MariaDBHighConnections"], "Affected alerts: MariaDBHighConnections"),
         ([], "Affected alerts: none (no rule-pack alert reads this key)"),

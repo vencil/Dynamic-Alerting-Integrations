@@ -179,7 +179,12 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      - name: Install amtool / promtool / yq
+      - name: Install yq
+        uses: ./.github/actions/install-tool
+        with:
+          tool: yq
+
+      - name: Install amtool / promtool
         # jq + curl already on ubuntu-latest. Pin versions explicitly so
         # CI catches doc breakage on tool upgrade, not silently passes.
         # PROMTOOL_VERSION / PROMTOOL_SHA256 are a copy of ci.yml's rule-pack
@@ -188,7 +193,7 @@ jobs:
         # promtool accepts functions 3.x removed, #1949). Enforced by
         # tests/preview/test_promtool_pin_parity.py; `make renovate-fixup`
         # rewrites it on the Prometheus bump PR. Each download is checked
-        # against a pinned SHA-256 (upstream sha256sums.txt / yq `checksums`).
+        # against a pinned SHA-256 (upstream sha256sums.txt).
         # amtool has NO pin of its own (#2294): it is copied out of the
         # Alertmanager image the deployment manifest runs — the same ref, tag
         # and digest, the da-tools image bundles — so a Renovate bump of the
@@ -205,8 +210,6 @@ jobs:
           echo "amtool image (from deployment manifest): $AM_IMAGE"
           PROMTOOL_VERSION=3.17.0
           PROMTOOL_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
-          YQ_VERSION=4.53.6
-          YQ_SHA256=c5f056448f973ae7d39b5401949648a78f2dc1947d6a8eb65be60d5c504b9385
 
           DL=$(mktemp -d)
           AM_CID=$(docker create "$AM_IMAGE")
@@ -219,11 +222,6 @@ jobs:
           bash scripts/ops/_verify_download.sh "$DL/prom.tar.gz" "$PROMTOOL_SHA256"
           tar xzf "$DL/prom.tar.gz" -C "$DL"
           sudo install -m 0755 "$DL/prometheus-${PROMTOOL_VERSION}.linux-amd64/promtool" /usr/local/bin/
-
-          curl -fsSL -o "$DL/yq" \
-            "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64"
-          bash scripts/ops/_verify_download.sh "$DL/yq" "$YQ_SHA256"
-          sudo install -m 0755 "$DL/yq" /usr/local/bin/yq
 
           echo "--- tool versions ---"
           jq --version

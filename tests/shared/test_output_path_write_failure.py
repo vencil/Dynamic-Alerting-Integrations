@@ -3380,6 +3380,11 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "the portal image mirror); `--dry-run` is a switch. A refused target is "
         "held by tests/dx/test_renovate_fixup.py "
         "(test_a_refused_target_is_rc2_one_line).",
+    "dx/toolchain_fixup.py":
+        "Rewrites fixed repo files (toolchain/<tool>.env and the mirrors "
+        "_lib_toolchain.MIRRORS lists); `--dry-run` is a switch. A refused target is "
+        "held by tests/dx/test_toolchain_fixup.py "
+        "(test_a_refused_target_is_rc2_one_line).",
     "dx/scaffold_lint.py":
         "Writes the new lint, its test and the hook entry at paths derived from "
         "`--name`, which is a name, not a path. A refused target is held by "
@@ -3426,7 +3431,7 @@ ENTRY_CALLERS_WITH_NO_FLAG: dict[str, str] = {
         "by tests/dx/test_check_release_immutable.py "
         "(test_an_unwritable_github_output_is_rc2_one_line).",
 }
-_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 41  # #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
+_ENTRY_CALLERS_WITH_NO_FLAG_CEILING = 42  # #5052: + dx/toolchain_fixup.py; #4966: + dx/gen_test_infra_table.py; #4887: + lint/check_eslint_suppressions.py; #4777: + dx/generate_datools_command_docs.py; #4250: + ops/_registry_lib.py; #4387: + dx/generate_metric_labels.py; #4391: + _lib_partition_owner.py; #3981: + ../mkdocs/rule_packs_bridge.py; #4783: - dx/sync_tool_registry.py (removed)
 
 
 def _entry_calls_name_only(module: ast.Module, entries: set[str], flags: set[str]) -> bool:

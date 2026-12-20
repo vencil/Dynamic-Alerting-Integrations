@@ -3,7 +3,7 @@
 // release provenance. Nothing here is built into an artifact — it judges the
 // pods this repository ships with the upstream Pod Security Admission
 // library (#1018). The library's minor is held to the kind node image
-// (scripts/ops/kind-node-image.env) by TestLibraryTracksTheNodeImage.
+// (toolchain/kind-node-image.env) by TestLibraryTracksTheNodeImage.
 module github.com/vencil/dynamic-alerting-integrations/tests/pss
 
 go 1.26.12

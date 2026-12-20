@@ -153,8 +153,18 @@ def find_affected_alerts(metric_key):
     spelling, which named no real alert (``*MysqlConnections*`` for what the
     pack calls ``MariaDBHighConnections``).
     """
+    if is_reserved_key(metric_key):
+        # The lookup indexes threshold keys only (tenant:alert_threshold:<key>);
+        # a reserved key such as `_silent_mode` reaches alerts through its own
+        # metric, so "none" would be wrong — it is not looked up at all.
+        return None
     alerts = alerts_for_key(metric_key)
     return None if alerts is None else list(alerts)
+
+
+def is_reserved_key(metric_key):
+    """A `_`-prefixed key (`_silent_mode`, `_routing`, …): not a threshold."""
+    return str(metric_key).startswith("_")
 
 
 CURRENT_VALUE_NOTE = "Current value: not read by this tool (#1950); check the exporter."
@@ -257,13 +267,15 @@ def write(config_dir, entry, dry_run):
     return result["status"] != _lib_confedit.UNCHANGED
 
 
-def _state(value):
+def _state(value, metric_key=""):
     if _is_default(value):
         # Only what is written; what applies once the key is gone is the
         # exporter's to say, not this tool's.
         return {"value": None, "state": "key removed"}
     if str(value).lower() in ("disable", "disabled", "off", "false"):
         return {"value": value, "state": "disabled"}
+    if is_reserved_key(metric_key):
+        return {"value": value, "state": f"set: {value}"}
     return {"value": value, "state": f"custom: {value}"}
 
 
@@ -273,7 +285,7 @@ def patch(config_dir, tenant, metric_key, value, dry_run):
     changed = entry is not None and write(config_dir, entry, dry_run)
     return {
         "tenant": tenant, "metric_key": metric_key, "file": rel,
-        "after": _state(value), "changed": changed,
+        "after": _state(value, metric_key), "changed": changed,
         "status": "dry_run" if dry_run else "applied" if changed else "no-op",
         "written": changed and not dry_run,
         "affected_alerts": find_affected_alerts(metric_key)}
@@ -304,7 +316,10 @@ def print_result(doc):
     print(f"  {CURRENT_VALUE_NOTE}")
     alerts = doc["affected_alerts"]
     print()
-    if alerts is None:
+    if alerts is None and is_reserved_key(doc["metric_key"]):
+        print("  Affected alerts: not looked up (a reserved key, not a threshold; "
+              "this tool maps threshold keys to alerts only)")
+    elif alerts is None:
         print("  Affected alerts: unknown (rule packs not read; stderr says why)")
     elif alerts:
         print(f"  Affected alerts: {', '.join(alerts)}")

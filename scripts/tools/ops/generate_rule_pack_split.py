@@ -537,19 +537,22 @@ def process_rule_packs(
             # Split into edge and central
             edge_groups, central_groups = split_rule_pack(groups)
 
-            # Fail-loud (defect iii): surface any group that does not follow the
-            # -normalization / -threshold-normalization / -alerts naming
-            # convention. Such groups were previously SILENTLY DROPPED; they are
-            # now routed PER RULE by data-locality — record the fact so the drift
-            # is visible rather than data silently vanishing from the split.
+            # A group without the -normalization / -threshold-normalization /
+            # -alerts suffix is routed per rule by data-locality (recordings →
+            # edge, alerts → central). Only a group that holds both kinds is
+            # worth a line: it is split, so one group name lands on both planes.
+            # A single-kind group (the packs' `*-unset-thresholds` alerts) lands
+            # whole on one plane and needs no line.
             for group in groups:
                 name = group.get("name", "")
-                if not _group_follows_suffix(name):
+                kinds = {"record" if "record" in r else "alert"
+                         for r in group.get("rules") or [] if isinstance(r, dict)}
+                if not _group_follows_suffix(name) and len(kinds) > 1:
                     report["warnings"].append(
                         f"{filename}: group '{name}' has no "
                         "-normalization/-threshold-normalization/-alerts suffix "
-                        "→ routed per-rule by data-locality "
-                        "(recordings→edge, alerts→central; previously silently dropped)"
+                        "and holds recording and alerting rules → split per rule "
+                        "(recordings→edge, alerts→central)"
                     )
 
             # Validation: extract metrics

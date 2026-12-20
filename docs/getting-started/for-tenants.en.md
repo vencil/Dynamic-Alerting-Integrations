@@ -253,7 +253,7 @@ It asks a few questions (DB type, notification method), then generates a complet
 A: Deployed with the Helm chart, your merged change is split into new ConfigMap shards and rolled out with `helm upgrade` by the platform's GitOps pipeline; the exporter picks it up through a rolling restart, with nothing for you to do, and how long it takes depends on that pipeline. When the exporter reads a directory whose content changes in place, it checks the SHA-256 hash every 15 seconds and hot-reloads a change, no restart needed.
 
 **Q: Can I use only some Rule Packs?**
-A: Rule Packs without matching exporter metrics simply don't fire alerts (no data = no trigger). To fully remove one, the Projected Volume `optional: true` mechanism allows safe uninstallation.
+A: Rule Packs without matching exporter metrics simply don't fire alerts (no data = no trigger). To fully remove one, the Projected Volume `optional: true` mechanism allows safe uninstallation (except the required liveness, operational and platform packs).
 
 **Q: What's the difference between _profile and direct settings?**
 A: Profiles are fill-in only — they apply only when the tenant hasn't set that key. Your direct settings always take precedence.

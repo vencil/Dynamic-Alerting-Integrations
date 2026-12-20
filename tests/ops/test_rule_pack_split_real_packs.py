@@ -237,6 +237,17 @@ class TestCentralRawExemptionLedger:
         assert report["validation"]["metric_mismatches"] == []
         assert not any("KNOWN raw-on-central" in w for w in report["warnings"])
 
+    def test_only_mixed_non_suffix_groups_get_a_line(self):
+        # A single-kind non-suffix group (every pack's `*-unset-thresholds`
+        # alerts) lands whole on one plane: no line. Only a group holding both
+        # recordings and alerts is split, so only those are named.
+        report = grps.process_rule_packs(
+            str(_RULE_PACKS), str(_REPO_ROOT / "_never_written"), dry_run=True,
+        )
+        lines = [w for w in report["warnings"] if "suffix" in w]
+        assert not any("unset-thresholds" in w for w in lines)
+        assert lines and all("holds recording and alerting rules" in w for w in lines)
+
     def test_new_kube_on_central_fails(self, tmp_path):
         # Meta-test / mutation guard: a NEW central alert reading raw
         # kube_*/kubelet_* (namespace-labeled → not federated) is a genuine
