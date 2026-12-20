@@ -17,6 +17,12 @@ back.
 * No action input and no dev container feature option is set to a pin's
   version (``version: v0.74.0`` beside a trivy-action, say): it reads the pin
   (a step output) or is a permitted mirror.
+* What a missing line would hide is asserted directly: every trivy-action has
+  ``version:`` from a step output (without it the action's own default runs),
+  and the dev container installs exactly ``_DEV_CONTAINER_TOOLS``.
+* Scope: the copy scan catches a pin's sha256/digest anywhere and a literal
+  assigned to a pin's own key name; a bare version under another name (an image
+  tag, a ``go install …@vX``, a URL without the sha) is not matched.
 * Every ``vibe-dl-*`` download-cache key is derived from the pin file
   (``hashFiles('toolchain/…')``), not a version typed into the key; the keys
   not migrated yet are listed in ``_NOT_YET`` and the list only shrinks.
@@ -117,6 +123,10 @@ def test_each_pin_file_is_in_the_shared_format(tool):
             assert re.fullmatch(r"sha256:[0-9a-f]{64}", value), (key, value)
         if key.endswith("_URL"):
             assert value.startswith("https://"), (key, value)
+        if key.endswith("_VERSION"):
+            # install_tool.sh accepts a binary whose --version output contains the
+            # pin: a `2.12` pin would pass a 2.12.2 binary, so a pin is whole.
+            assert re.fullmatch(r"v?\d+\.\d+\.\d+", value), (key, value)
     if f"{_prefix(tool)}_URL" in pins:
         # What install_tool.sh needs; a URL without a checksum is never fetched.
         assert {f"{_prefix(tool)}_VERSION", f"{_prefix(tool)}_SHA256"} <= set(pins), pins
@@ -250,6 +260,50 @@ def test_no_dev_container_feature_option_restates_a_pin_version():
            and versions[str(val).removeprefix("v")] not in mirrored]
     assert not bad, "a feature option restates a pin; mirror it through MIRRORS or drop it:\n  " \
         + "\n  ".join(bad)
+
+
+def _trivy_action_steps() -> "list[tuple[str, dict]]":
+    return [(path.relative_to(_REPO).as_posix(), step) for path in _workflow_files()
+            for step in _steps(path) if str(step.get("uses", "")).startswith("aquasecurity/trivy-action@")]
+
+
+def test_every_trivy_action_runs_the_pinned_trivy():
+    """Without `version:` trivy-action runs its own default trivy, which moves
+    with every action bump — no literal to catch, so the input's absence is."""
+    steps = _trivy_action_steps()
+    assert steps, "no trivy-action step found — the scan broke, not the repo"
+    bad = [f"{rel}: {step.get('name')}: version={(step.get('with') or {}).get('version')!r}"
+           for rel, step in steps
+           if not re.fullmatch(r"v\$\{\{ steps\.[a-z0-9-]+\.outputs\.version \}\}",
+                               str((step.get("with") or {}).get("version", "")))]
+    assert not bad, ("give trivy-action `version: v${{ steps.<id>.outputs.version }}` read "
+                     "from toolchain/trivy.env:\n  " + "\n  ".join(bad))
+
+
+#: What the dev container installs from toolchain/ (postCreateCommand's
+#: install-tools.sh): each replaced a local copy that drifted from CI or was
+#: missing, and its absence is silent — the tests that need it skip.
+_DEV_CONTAINER_TOOLS = {
+    "kind": "the local E2E cluster",
+    "promtool": "rule-pack tests; a 2.x local promtool against CI's 3.x (#1134)",
+    "vector": "VRL tests skipped locally without it (#1293)",
+    "trivy": "`make pre-tag` scanned with whatever the host had (#1337)",
+    "actionlint": "the workflow lint hook",
+}
+
+
+def test_the_dev_container_installs_its_pinned_tools():
+    import json  # noqa: PLC0415
+    text = (_REPO / ".devcontainer" / "devcontainer.json").read_text(encoding="utf-8")
+    cmd = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))["postCreateCommand"]
+    m = re.search(r"\binstall-tools\.sh((?:[ \t]+[a-z][a-z0-9-]*)+)", cmd)
+    assert m, f"postCreateCommand no longer runs .devcontainer/install-tools.sh: {cmd!r}"
+    installed = set(m.group(1).split())
+    assert installed == set(_DEV_CONTAINER_TOOLS), (
+        f"install-tools.sh installs {sorted(installed)}, _DEV_CONTAINER_TOOLS says "
+        f"{sorted(_DEV_CONTAINER_TOOLS)}: a dropped tool is silent (its tests skip); "
+        "change both together")
+    assert installed <= set(_TOOLS), f"no toolchain/<tool>.env for {sorted(installed - set(_TOOLS))}"
 
 
 # ── download caches and installs ────────────────────────────────────────────

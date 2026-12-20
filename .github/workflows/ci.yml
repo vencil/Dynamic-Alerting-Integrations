@@ -419,7 +419,7 @@ jobs:
       # #4929: the promtool above is the version we SHIP; this one is the oldest
       # Prometheus a BYO user may run (toolchain/prometheus-floor.env, the
       # docs' "Prometheus ≥ X.Y"). Its own cache entry: the promtool entry above
-      # is keyed on the deployed Prometheus, not on this floor.
+      # is keyed on toolchain/promtool.env (the deployed Prometheus), not on this floor.
       - name: Cache pinned binary downloads (Prometheus BYO floor)
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
