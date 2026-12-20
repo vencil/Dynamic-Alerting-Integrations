@@ -489,15 +489,15 @@ jobs:
         with:
           persist-credentials: false
 
-      # ⛔ Explicit, not inherited. The `bench-record` job above reads
-      # `.github/bench-reference.yaml` with the image's system `python3` and no
-      # setup step — the only place in this repo that imports `yaml` in a
-      # workflow without `setup-python` first. That gap is being handled
-      # separately; this job does not reproduce it.
+      # setup-python's interpreter has no PyYAML (scripts/tools/_lib_io imports
+      # it): install from the lock (test_workflow_python_deps).
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
+
+      - name: Install PyYAML
+        run: pip install pyyaml -c requirements/ci-constraints.txt
 
       - name: Paired verdict (reports only)
         env:

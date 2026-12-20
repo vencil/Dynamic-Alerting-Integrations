@@ -147,7 +147,7 @@ def parse_cobertura(path: Path) -> CoverageReport:
             raise FileNotFoundError(f"coverage report not found: {path}")
         raise ValueError(f"coverage report not usable: {problem.message}")
     try:
-        tree = ET.parse(path)  # nosec B314  #input is pytest-cov-generated Cobertura XML on local FS, not external/untrusted (defusedxml dep avoided)
+        tree = ET.parse(path)  # nosec B314  #stdlib expat: no external entities; in coverage-delta.yml one side is a PR artifact, bounded to a parse failure or DoS (defusedxml dep avoided)
     except ET.ParseError as e:
         raise ValueError(f"malformed Cobertura XML at {path}: {e}") from e
     root = tree.getroot()
