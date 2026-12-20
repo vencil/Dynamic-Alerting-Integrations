@@ -667,7 +667,8 @@ foreach ($r in $fails) {
    - 場景數、工具數、Rule Pack 數等數字與實際一致
 
 9. 🛡️ **計數準確性** `[已自動化於 hook: version-consistency]`
-   - 工具數量、場景數、CLI 命令數由 `make version-check` 對帳，落在 README 與 `dev-rules.md`
+   - 工具數、Rule Pack 數、hook 數等由 `make version-check` 對帳（規則清單是 `bump_docs.py` 的計數規則），落在 README 與 `dev-rules.md`
+   - 場景數、CLI 命令數**不在**自動對帳範圍，仍需人工與 CHANGELOG 核對
    - 發版不動 AI 檔：`AGENTS.md`／`CLAUDE.md` 不寫版號與計數，平台版號正本是 `mkdocs.yml` 的 `extra.platform_version`（[#5041](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/5041)）
 
 ### Phase 4: 版號 + 品質閘門

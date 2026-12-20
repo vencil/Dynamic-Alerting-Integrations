@@ -753,7 +753,7 @@ repos:
         pass_filenames: false
         # Repo-wide scan; files: only decides when it runs. The tool's
         # SCAN_GLOBS must cover every path here (pinned by its test).
-        files: ^((docs|rule-packs)/.*\.md|components/[^/]+/README[^/]*\.md|README(\.en)?\.md|scripts/tools/lint/check_ai_file_refs\.py)$
+        files: ^((docs|rule-packs)/.*\.md|components/[^/]+/README[^/]*\.md|README[^/]*\.md|scripts/tools/lint/check_ai_file_refs\.py)$
 
       - id: engagement-disclosure-check
         name: Engagement disclosure guard (dev-rules §E — in-flight engagement assertions)

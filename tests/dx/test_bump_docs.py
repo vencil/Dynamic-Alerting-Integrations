@@ -4358,6 +4358,24 @@ def test_a_source_of_truth_that_is_a_fifo_is_rc2_not_a_hang(tmp_path, monkeypatc
         _unguard(prev)
 
 
+def test_a_platform_doc_that_is_a_fifo_is_rc2_not_a_hang(tmp_path, monkeypatch):
+    """#5041: the platform version goes through the shared reader, which does
+    not guard; the `_read_target` preflight must still refuse a FIFO."""
+    import signal
+    from _lib_output import OutputWriteError
+    prev = _hang_guard()
+    os.mkfifo(tmp_path / bump_docs.PLATFORM_VERSION_DOC)
+    monkeypatch.setattr(bump_docs, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(bump_docs, "DA_TOOLS_VERSION", tmp_path / "absent")
+    monkeypatch.setattr(bump_docs, "CHART_YAML", tmp_path / "absent2")
+    signal.alarm(20)
+    try:
+        with pytest.raises(OutputWriteError, match="not a regular file"):
+            bump_docs.read_current_versions()
+    finally:
+        _unguard(prev)
+
+
 def test_init_changelog_through_a_link_keeps_both_stubs(tmp_path, monkeypatch):
     """CHANGELOG.en.md a link to CHANGELOG.md: both stubs land in the one file
     (as the bare writes left it), not the second overwriting the first."""

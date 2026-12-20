@@ -58,7 +58,10 @@ _AI_REF_RE = re.compile(
     r"|(?<![\w-])\.github/instructions/")
 
 _FRONT_MATTER_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
-_AUDIENCE_RE = re.compile(r"(?m)^audience:[^\S\n]*\[([^\]\n]*)\]")
+# `audience: [a, b]` (group 1) or a block sequence of `- a` lines (group 2).
+_AUDIENCE_RE = re.compile(
+    r"(?m)^audience:[^\S\n]*(?:\[([^\]\n]*)\][^\S\n]*$"
+    r"|(?:#[^\n]*)?\n((?:[^\S\n]*-[^\n]*(?:\n|\Z))+))")
 
 
 def is_for_agents(text: str) -> bool:
@@ -69,7 +72,11 @@ def is_for_agents(text: str) -> bool:
     m = _AUDIENCE_RE.search(fm.group(1))
     if m is None:
         return False
-    names = {a.strip().strip("'\"") for a in m.group(1).split(",")}
+    if m.group(1) is not None:
+        items = m.group(1).split(",")
+    else:
+        items = [ln.strip()[1:] for ln in m.group(2).splitlines() if ln.strip()]
+    names = {a.split("#", 1)[0].strip().strip("'\"") for a in items}
     return bool(names & AGENT_AUDIENCES)
 
 
@@ -101,7 +108,9 @@ def scan(root: Path) -> list[tuple[str, int, str]]:
             try:
                 rel = real.relative_to(root.resolve()).as_posix()
             except ValueError:
-                rel = path.relative_to(root).as_posix()
+                # A link that leaves the checkout is not a product doc of
+                # this repository: never open what it points at.
+                continue
             if rel.startswith(EXCLUDED_PREFIXES) or _CHANGELOG_RE.search(rel):
                 continue
             try:

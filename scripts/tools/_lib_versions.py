@@ -35,17 +35,23 @@ _PLATFORM_VERSION_FALLBACK = "v2.8.1"
 PLATFORM_VERSION_DOC = "mkdocs.yml"
 _DA_TOOLS_VERSION_FALLBACK = "1.11.0"
 
-_VERSION_TOKEN = r"([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z.-]+)?)"
+# The suffix alphabet matches `_lib_compat.SEMVER_PATTERN` (underscore
+# included), so every value `bump_docs --platform` accepts and writes reads back.
+_VERSION_TOKEN = r"([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9A-Za-z._-]+)?)"
 # The top-level `extra:` mapping. Must be a line of its own at column 0, so a
 # nested `extra:` key or a comment that mentions it cannot move the search.
 _EXTRA_BLOCK_RE = re.compile(r"(?m)^extra:[^\S\n]*(?:#[^\n]*)?$")
 # The next top-level key ends the block.
 _TOP_LEVEL_KEY_RE = re.compile(r"(?m)^[^\s#][^\n]*:")
+# The indentation of the block's first key: the depth of its direct children.
+_FIRST_CHILD_RE = re.compile(r"(?m)^([^\S\n]+)[^\s#]")
 # `  platform_version: "2.9.0"` directly inside the block. Whitespace is
 # horizontal-only so the value can never be taken from a later line, and the
-# quotes are optional so a hand-edited unquoted value still reads.
-_PLATFORM_VERSION_RE = re.compile(
-    r"(?m)^[^\S\n]+platform_version:[^\S\n]*([\"']?)v?"
+# quotes are optional so a hand-edited unquoted value still reads. The
+# indentation is filled in per file (see read_platform_version), so a deeper
+# `extra.<map>.platform_version` cannot answer for the direct child.
+_PLATFORM_VERSION_TAIL = (
+    r"platform_version:[^\S\n]*([\"']?)v?"
     + _VERSION_TOKEN + r"\1[^\S\n]*(?:#[^\n]*)?$")
 
 
@@ -82,7 +88,11 @@ def read_platform_version(
     nxt = _TOP_LEVEL_KEY_RE.search(block)
     if nxt is not None:
         block = block[:nxt.start()]
-    m = _PLATFORM_VERSION_RE.search(block)
+    child = _FIRST_CHILD_RE.search(block)
+    if child is None:
+        return default
+    m = re.search("(?m)^" + re.escape(child.group(1)) + _PLATFORM_VERSION_TAIL,
+                  block)
     if m is None:
         return default
     return "v" + m.group(2)

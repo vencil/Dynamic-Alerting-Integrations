@@ -859,6 +859,19 @@ class TestPlatformVersionSourceIsLoadBearing:
         assert self._read(tmp_path, monkeypatch,
                           "extra:\n  platform_version: 3.4.5\n") == "3.4.5"
 
+    def test_a_deeper_key_does_not_answer_for_the_direct_child(
+            self, tmp_path, monkeypatch):
+        """⛔ Only `extra.platform_version`, not `extra.<map>.platform_version`."""
+        assert self._read(tmp_path, monkeypatch, (
+            'extra:\n  metadata:\n    platform_version: "1.0.0"\n'
+            '  platform_version: "3.4.5"\n')) == "3.4.5"
+
+    def test_an_underscore_suffix_reads_back(self, tmp_path, monkeypatch):
+        """Every value `bump_docs --platform` writes (SEMVER_PATTERN) reads."""
+        assert self._read(tmp_path, monkeypatch,
+                          'extra:\n  platform_version: "2.10.0-rc_1"\n'
+                          ) == "2.10.0-rc_1"
+
     def test_a_value_on_the_next_line_is_not_read(self, tmp_path, monkeypatch):
         """⛔ Horizontal whitespace only: the value is never taken from a
         later line (the newline-swallowing `\\s*` bug of the old reader)."""

@@ -65,6 +65,18 @@ def test_docs_written_for_agents_are_exempt(audience):
     assert mod.violations_in("docs/adr/x.md", text) == []
 
 
+@pytest.mark.parametrize("block", ["  - ai-agent\n", "- maintainers\n- 'ai-agents'  # x\n"])
+def test_a_block_sequence_audience_is_exempt_too(block):
+    """YAML layout must not decide the exemption."""
+    text = f"---\naudience:\n{block}title: x\n---\nsee CLAUDE.md\n"
+    assert mod.violations_in("docs/x.md", text) == []
+
+
+def test_a_block_sequence_without_agents_is_not_exempt():
+    text = "---\naudience:\n  - platform-engineers\n---\nsee CLAUDE.md\n"
+    assert mod.violations_in("docs/x.md", text)
+
+
 def test_other_audiences_are_not_exempt():
     text = "---\naudience: [platform-engineers]\n---\nsee CLAUDE.md\n"
     assert mod.violations_in("docs/x.md", text)
@@ -87,6 +99,15 @@ def test_scope(tmp_path):
     found = {f for f, _, _ in mod.scan(tmp_path)}
     assert found == {"docs/public.md", "rule-packs/README.md",
                      "components/x/README.md"}
+
+
+def test_a_link_out_of_the_checkout_is_never_opened(tmp_path):
+    root = tmp_path / "repo"
+    (root / "docs").mkdir(parents=True)
+    outside = tmp_path / "outside.md"
+    outside.write_text("see CLAUDE.md\n", encoding="utf-8")
+    (root / "docs" / "leak.md").symlink_to(outside)
+    assert mod.scan(root) == []
 
 
 def test_the_repository_is_clean():

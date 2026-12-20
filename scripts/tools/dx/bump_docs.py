@@ -1791,8 +1791,12 @@ def read_current_versions():
     # through the one shared reader so this cannot drift from the lints.
     # This module's REPO_ROOT, not the reader's default, so a test that points
     # REPO_ROOT at a sandbox reads the sandbox.
-    platform = read_platform_version(
-        default="", doc=REPO_ROOT / PLATFORM_VERSION_DOC)
+    # The shared reader opens the file unguarded; `_read_target` refuses a
+    # FIFO first, so a non-regular mkdocs.yml stays rc 2, not a hang.
+    platform_doc = REPO_ROOT / PLATFORM_VERSION_DOC
+    if platform_doc.exists():
+        _read_target(platform_doc)
+    platform = read_platform_version(default="", doc=platform_doc)
     if platform:
         versions["platform"] = platform.lstrip("v")
 
