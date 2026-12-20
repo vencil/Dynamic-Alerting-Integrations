@@ -20,7 +20,9 @@ Commands are compared as shell tokens, not raw text: the split on
 `&&`/`||`/`;`/`|` ignores operators inside quotes (a quoted `jq '.a | .b' f` is
 one command, not two), and redirections (`> f`, `2>&1`,
 `>> log`) are dropped on both sides, so citing `make x` for a run of
-`make x > log 2>&1` matches. A quoted `'>'` stays an argument.
+`make x > log 2>&1` matches. A quoted `'>'` stays an argument. A leading
+`cd <dir>;` (or `cd <dir> &&`) may be left off a citation of the rest of the
+chain; a middle segment run of two or more segments still may not.
 
 A question whose claim word only states a condition (「CI 綠了後要合併嗎？」,
 "Merge once it has passed?") is not a claim: every clause that holds a claim
@@ -214,6 +216,9 @@ _REDIRECT_OP_RE = re.compile(r"^\d*(?:>>?|<|&>)$")              # `>`, `2>`, `>>
 _REDIRECT_TOKEN_RE = re.compile(r"^\d*(?:>>?|<|&>)(?:&\d+|\S+)$")  # `2>&1`, `>/tmp/x`
 
 
+_LEADING_CD_RE = re.compile(r"""^cd\s+(?:"[^"]*"|'[^']*'|[^\s;&]+)\s*(?:;|&&)\s*""")
+
+
 def _canonical(segment: str) -> tuple[str, ...]:
     """A segment as its words, quotes kept, redirections dropped (#5041).
 
@@ -251,6 +256,11 @@ def command_segments(cmd: str) -> set[tuple[str, ...]]:
     not (substring matching let exactly that over-claim through)."""
     whole = normalize_command(cmd)
     segs = {_canonical(whole)}
+    # A leading `cd <dir>;` / `cd <dir> &&` only picks where the rest ran, so
+    # the rest of the chain may be cited without it (#5041).
+    rest = _LEADING_CD_RE.sub("", whole, count=1)
+    if rest != whole:
+        segs.add(_canonical(rest))
     for part in _split_unquoted(cmd):
         segs.add(_canonical(normalize_command(part)))
     segs.discard(())
@@ -293,7 +303,7 @@ def verdict(message: str, executed: list[str] | None) -> tuple[bool, list[str]]:
             shown = "；".join(f"`$ {m[:80]}`" for m in missing[:3])
             reasons.append(
                 f"證據區塊引用的指令在本回合沒有跑過：{shown}。只准逐字引用這一回合自己透過 "
-                f"Bash／PowerShell 執行的指令（整條或 `&&`／`;`／`|` 切出的一段，重導向可省略；子代理跑的不算；"
+                f"Bash／PowerShell 執行的指令（整條或 `&&`／`;`／`|` 切出的一段，開頭的 `cd <目錄>` 與重導向可省略；子代理跑的不算；"
                 f"輸出節錄裡以 `$ ` 開頭的行請刪掉或去掉 `$ `），或整行改成 `{UNVERIFIED_MARK} <宣稱>`。")
     return (not reasons), reasons
 

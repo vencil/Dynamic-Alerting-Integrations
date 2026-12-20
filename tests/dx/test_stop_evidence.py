@@ -134,6 +134,13 @@ class TestVerdict:
         ("pytest -q t.py", "pytest -q t.py -k x > out.txt", False),  # arguments still count
         ("awk '>' f", "awk '>' f", True),                  # a quoted `>` is an argument
         ("awk f", "awk '>' f", False),
+        # A leading `cd <dir>` may be left off the rest of the chain.
+        ("make sm > o 2>&1; echo rc=$?; tail -8 o",
+         "cd /repo; make sm > o 2>&1; echo rc=$?; tail -8 o", True),
+        ("pytest -q t.py && echo ok", "cd '/a b' && pytest -q t.py && echo ok", True),
+        # ...but only the leading cd: a middle run of segments is not a citation.
+        ("echo rc=$?; tail -8 o", "cd /repo; make sm > o; echo rc=$?; tail -8 o", False),
+        ("make sm; echo rc=$?", "cd /repo; make sm; echo rc=$?; tail -8 o", False),
     ])
     def test_quotes_and_redirections(self, cited, executed, ok):
         mod = _load_module()
