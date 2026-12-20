@@ -12,7 +12,7 @@ mechanical.
 
 WHAT THIS CHECKS: across the two rule trees (T1 `rule-packs/rule-pack-*.yaml`
 incl. custom-alerts; T2 `k8s/03-monitoring/configmap-rules-*.yaml` with
-ConfigMap `data` re-parsed — platform pack is T2-only), every alert pair
+ConfigMap `data` re-parsed; the platform pack is in both), every alert pair
 `X` / `XCritical` (exact full-name equality, `Critical` suffix; corroborated
 by the severity convention: the Critical side labelled `critical`, the base
 side `warning`/`info`) must have `labels.metric_group` present on BOTH sides

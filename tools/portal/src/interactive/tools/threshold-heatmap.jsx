@@ -25,7 +25,7 @@ const t = window.__t || ((zh, en) => en);
 // Color scale + non-color symbol encoding (WCAG 1.4.1 — don't rely on color alone).
 // Returns { colorClass, symbol, tier } so each cell carries dual encoding:
 // Unicode symbol is readable by screen readers and colorblind users (~8% male).
-// Ranges match legend in UI (0-33 / 33-66 / 66-85 / >P95).
+// Ranges match the legend in the UI (0–33% / 33–66% / 66%+ of min–max / > P95).
 function getCellSeverity(value, min, max, percentile95) {
   if (value === null || value === undefined) {
     return { colorClass: 'bg-[color:var(--da-color-surface)]', symbol: '', tier: 'none' };
@@ -48,9 +48,6 @@ function getCellSeverity(value, min, max, percentile95) {
   if (ratio < 0.66) {
     // Note: Yellow (medium) maps to warning-soft since there's no separate caution token
     return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0', tier: 'medium' }; // ⚠
-  }
-  if (ratio < 0.85) {
-    return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0\u26A0', tier: 'high' }; // ⚠⚠
   }
   return { colorClass: 'bg-[color:var(--da-color-warning-soft)] text-[color:var(--da-color-warning-text)]', symbol: '\u26A0\u26A0', tier: 'high' };
 }
@@ -157,7 +154,7 @@ export default function ThresholdHeatmap() {
     for (const tenant of tenants) {
       for (const metric of metrics) {
         const val = tenantData[tenant]?.[metric];
-        if (val) vals.push(val);
+        if (typeof val === 'number') vals.push(val);
       }
     }
     return vals;
@@ -365,9 +362,10 @@ export default function ThresholdHeatmap() {
                         const { colorClass, symbol, tier } = getCellSeverity(
                           value, stats.min, stats.max, stats.p95
                         );
-                        const valueText = value ? value.toFixed(0) : '—';
+                        const hasValue = typeof value === 'number';
+                        const valueText = hasValue ? value.toFixed(0) : '—';
                         const tierText = tierLabel(tier);
-                        const ariaLabel = value
+                        const ariaLabel = hasValue
                           ? `${tenant} ${metric}: ${value.toFixed(2)}${tierText ? ', ' + tierText : ''}`
                           : `${tenant} ${metric}: ${t('無資料', 'no data')}`;
 
@@ -376,7 +374,7 @@ export default function ThresholdHeatmap() {
                             key={`${tenant}-${metric}`}
                             className={`border border-[color:var(--da-color-surface-border)] px-2 py-2 text-xs font-mono text-center cursor-pointer transition-opacity hover:opacity-75 ${colorClass}`}
                             onClick={() => setDetailCell({ tenant, metric, value })}
-                            title={value ? `${metric} = ${value.toFixed(2)} (${tierText})` : 'No data'}
+                            title={hasValue ? `${metric} = ${value.toFixed(2)} (${tierText})` : 'No data'}
                             aria-label={ariaLabel}
                             role="gridcell"
                           >
@@ -407,7 +405,7 @@ export default function ThresholdHeatmap() {
                 </div>
                 <div className="flex items-center gap-1" role="listitem">
                   <div className="w-4 h-4 bg-[color:var(--da-color-warning-soft)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-warning-text)] font-bold text-[10px]" aria-hidden="true">⚠⚠</div>
-                  <span className="text-[color:var(--da-color-muted)]">{t('高 (66–85%)', 'High (66–85%)')}</span>
+                  <span className="text-[color:var(--da-color-muted)]">{t('高 (66% 以上)', 'High (66% and up)')}</span>
                 </div>
                 <div className="flex items-center gap-1" role="listitem">
                   <div className="w-4 h-4 bg-[color:var(--da-color-error)] border border-[color:var(--da-color-surface-border)] flex items-center justify-center text-[color:var(--da-color-card-bg)] font-bold" aria-hidden="true">❌</div>

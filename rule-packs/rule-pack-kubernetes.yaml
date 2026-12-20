@@ -1506,8 +1506,9 @@ groups:
         # in rule-pack-kubernetes-node-flapping_test.yaml: the alert resolves
         # ~10m after the node recovers or the tenant's pod leaves the node, and
         # a tenant that enters maintenance while it is firing keeps it for 10m
-        # more (the `unless` empties the expr, keep_firing_for then holds it —
-        # #4348 tracks the platform-wide policy). Flapping SHORTER than `for:`
+        # more (the `unless` empties the expr, keep_firing_for then holds it;
+        # there is no platform-wide keep_firing_for policy — each alert that
+        # measurably flaps sets its own, #4348). Flapping SHORTER than `for:`
         # never fires this alert at all; NodeReadinessFlapping below owns that.
         keep_firing_for: 10m
         labels:

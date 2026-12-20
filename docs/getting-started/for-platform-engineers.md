@@ -521,7 +521,7 @@ A: 檢查你的 webhook URL 是否符合 `--policy` 所指政策檔裡 `allowed_
 A: 先用 `validate_config.py` 檢查語法和 schema，再用 `config_diff.py` 看 blast radius，最後在 shadow monitoring 環境中測試（參考 shadow-monitoring-sop.md）。
 
 **Q: Rule Pack 的 optional: true 是什麼？**
-A: Kubernetes Projected Volume 的特性。設定 `optional: true` 後，如果該 ConfigMap 不存在，Prometheus 仍可啟動（卷掛載為空）。用於安全卸載 Rule Pack。
+A: Kubernetes Projected Volume 的特性。設定 `optional: true` 後，如果該 ConfigMap 不存在，Prometheus 仍可啟動（卷掛載為空）。用於安全卸載 Rule Pack。必載的 liveness、operational、platform 三個 pack 刻意不設 `optional`：缺了它們 Prometheus 起不來，而不是靜默少掉 Silent Mode 與 exporter 存活告警。
 
 **Q: 我需要自定義某個 Rule Pack 中的規則嗎？**
 A: 不直接修改 Rule Pack。在 tenant YAML 中用 `_routing.overrides[]` 覆蓋單個規則的路由，或用 custom rule governance（lint_custom_rules.py）新增自訂規則。

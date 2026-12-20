@@ -68,9 +68,10 @@ render 端把文字標籤放在 `<td>` 上，符號用 `aria-hidden="true"` 藏�
                         const { colorClass, symbol, tier } = getCellSeverity(
                           value, stats.min, stats.max, stats.p95
                         );
-                        const valueText = value ? value.toFixed(0) : '—';
+                        const hasValue = typeof value === 'number';
+                        const valueText = hasValue ? value.toFixed(0) : '—';
                         const tierText = tierLabel(tier);
-                        const ariaLabel = value
+                        const ariaLabel = hasValue
                           ? `${tenant} ${metric}: ${value.toFixed(2)}${tierText ? ', ' + tierText : ''}`
                           : `${tenant} ${metric}: ${t('無資料', 'no data')}`;
 // ...
@@ -119,11 +120,9 @@ v2.6.0 的 threshold-heatmap 只用格子底色表達嚴重度（綠／黃／橙
 
 ### 已知限制
 
-1. **淺色主題下部分格子的文字對比不足。** 依 `docs/assets/design-tokens.css` 的 token 值計算：中、高等級格子的文字（`--da-color-warning` 疊在 `--da-color-warning-soft` 上）對比約 2.1:1，異常值格子（白字疊在 `--da-color-error` 上）約 3.8:1，都低於 AA 對一般文字要求的 4.5:1。同一份檔案已有為此設計的 `--da-color-warning-text`（標註 6.1:1），格子尚未改用。深色主題下同樣三組約為 9.0:1、5.3:1（低等級格子兩個主題都在 5:1 以上）。e2e 的 axe 檢查只跑預設主題，不涵蓋深色主題。
+1. **淺色主題下異常值格子的文字對比不足。** 依 `docs/assets/design-tokens.css` 的 token 值計算，異常值格子（白字疊在 `--da-color-error` 上）約 3.8:1，低於 AA 對一般文字要求的 4.5:1；深色主題下約 5.3:1。中、高等級格子的文字已用 `--da-color-warning-text`（標註 6.1:1）。e2e 的 axe 檢查只跑預設主題，不涵蓋深色主題。
 2. **中與高兩級的底色相同**（都是 warning token），彼此只靠符號 ⚠ 與 ⚠⚠、以及朗讀文字區分。
-3. **圖例與實際分級有落差。** 圖例寫「高 (66–85%)」，但比例 0.85 以上、未超過 P95 的格子也歸為 `high`。
-4. **數值為 0 的格子顯示不一致。** render 端用 `value ? … : …` 判斷有無資料，0 會顯示成 `—`、朗讀「無資料」，但 `getCellSeverity` 仍把它當成有值，畫出 ✓ 符號；計算 min／max／P95 時也會略過 0。
-5. **新的呼叫端要自己守住兩件事**：符號放在 `aria-hidden="true"` 的元素裡，等級文字放在會被朗讀的地方。少了前者，螢幕閱讀器會把 ⚠⚠ 唸成兩次「warning sign」；少了後者，螢幕閱讀器拿不到等級。
+3. **新的呼叫端要自己守住兩件事**：符號放在 `aria-hidden="true"` 的元素裡，等級文字放在會被朗讀的地方。少了前者，螢幕閱讀器會把 ⚠⚠ 唸成兩次「warning sign」；少了後者，螢幕閱讀器拿不到等級。
 
 ## 考慮過的替代方案
 

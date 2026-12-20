@@ -63,9 +63,10 @@ The render side puts the text label on the `<td>` and hides the symbol with `ari
                         const { colorClass, symbol, tier } = getCellSeverity(
                           value, stats.min, stats.max, stats.p95
                         );
-                        const valueText = value ? value.toFixed(0) : '—';
+                        const hasValue = typeof value === 'number';
+                        const valueText = hasValue ? value.toFixed(0) : '—';
                         const tierText = tierLabel(tier);
-                        const ariaLabel = value
+                        const ariaLabel = hasValue
                           ? `${tenant} ${metric}: ${value.toFixed(2)}${tierText ? ', ' + tierText : ''}`
                           : `${tenant} ${metric}: ${t('無資料', 'no data')}`;
 // ...
@@ -114,11 +115,9 @@ Requirements at design time:
 
 ### Known limitations
 
-1. **Some cells have insufficient text contrast in the light theme.** Computed from the token values in `docs/assets/design-tokens.css`: the text of medium and high cells (`--da-color-warning` on `--da-color-warning-soft`) is about 2.1:1, and outlier cells (white on `--da-color-error`) about 3.8:1, both below the 4.5:1 AA requires for normal text. The same file already has `--da-color-warning-text` designed for this (annotated 6.1:1), which the cells do not use yet. In the dark theme the same pairs are about 9.0:1 and 5.3:1 (low cells are above 5:1 in both themes). The e2e axe check runs only the default theme and does not cover the dark theme.
+1. **Outlier cells have insufficient text contrast in the light theme.** Computed from the token values in `docs/assets/design-tokens.css`, outlier cells (white on `--da-color-error`) are about 3.8:1, below the 4.5:1 AA requires for normal text; about 5.3:1 in the dark theme. The text of medium and high cells already uses `--da-color-warning-text` (annotated 6.1:1). The e2e axe check runs only the default theme and does not cover the dark theme.
 2. **Medium and high share the same background** (both the warning token); they are told apart only by the symbols ⚠ and ⚠⚠ and by the announced text.
-3. **The legend and the actual tiers disagree.** The legend says "High (66–85%)", but cells with a ratio of 0.85 or more that are not above P95 are also `high`.
-4. **A cell whose value is 0 displays inconsistently.** The render side tests `value ? … : …` for "has data", so 0 shows as `—` and is announced as "no data", yet `getCellSeverity` still treats it as a value and draws a ✓; 0 is also skipped when computing min / max / P95.
-5. **A new call site must uphold two things itself**: put the symbol in an element with `aria-hidden="true"`, and put the tier text where it will be announced. Without the former, a screen reader reads ⚠⚠ as "warning sign" twice; without the latter, the screen reader gets no tier.
+3. **A new call site must uphold two things itself**: put the symbol in an element with `aria-hidden="true"`, and put the tier text where it will be announced. Without the former, a screen reader reads ⚠⚠ as "warning sign" twice; without the latter, the screen reader gets no tier.
 
 ## Alternatives Considered
 

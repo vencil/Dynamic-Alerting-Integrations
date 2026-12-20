@@ -46,6 +46,7 @@ from _lib_constants import (  # noqa: E402  (ADR-038: generated from the registr
 from _lib_compat import find_project_root  # noqa: E402  (#2845)
 from _lib_compat import read_shipped_da_tools_version  # noqa: E402  (#2766 VERSION)
 import _lib_consumer_read  # noqa: E402  (#3206: rule files as Prometheus reads them)
+from _lib_cluster_identity import CLUSTER_IDENTITY_LABEL  # noqa: E402  (ADR-006: external label)
 import _lib_metric_sources  # noqa: E402  (#4264: whether a platform alert keeps tenant)
 from _lib_validation import tenant_id_rule  # noqa: E402  (ADR-035)
 from _lib_validation import shown_file  # noqa: E402  (#3703: conf.d paths into messages)
@@ -147,6 +148,22 @@ def validate_receiver_domains(receiver_obj: dict, tenant: str, allowed_domains: 
 # The Watchdog alert carries exactly these identifying labels (see
 # k8s/03-monitoring/configmap-rules-platform.yaml + _grar_routes._build_watchdog_route).
 WATCHDOG_IDENTITY_LABELS = {"alertname": "Watchdog", "severity": "none"}
+
+# Prometheus adds its external labels to every alert it sends, the Watchdog
+# included, so at Alertmanager the heartbeat also carries the cluster label
+# (ADR-006: every Prometheus sets it) with a value this config cannot know.
+# A target matcher on that label is therefore judged "could match": a rule
+# that targets a cluster by that label alone would suppress that cluster's
+# heartbeat. Other external labels a customer may add are not known here.
+WATCHDOG_UNKNOWN_VALUE_LABELS = frozenset({CLUSTER_IDENTITY_LABEL})
+
+
+def _matcher_could_match_watchdog(matcher: str) -> bool:
+    """Could the Watchdog heartbeat, as Alertmanager receives it, match this?"""
+    parsed = _INHIBIT_MATCHER_RE.match(matcher)
+    if parsed and parsed.group(1) in WATCHDOG_UNKNOWN_VALUE_LABELS:
+        return True
+    return _matcher_matches_labels(matcher, WATCHDOG_IDENTITY_LABELS)
 
 _INHIBIT_MATCHER_RE = re.compile(r'^\s*([a-zA-Z_]\w*)\s*(=~|!~|!=|=)\s*"?(.*?)"?\s*$')
 
@@ -401,7 +418,8 @@ def find_watchdog_suppressing_inhibits(inhibit_rules: list[dict] | None) -> list
     """Return [(index, rule), ...] for every inhibit rule whose target side would
     suppress the always-firing Watchdog heartbeat (Alertmanager AND-joins the
     target matchers, so a rule suppresses Watchdog iff ALL its target matchers
-    match WATCHDOG_IDENTITY_LABELS; an explicit empty target list is match-all).
+    could match it — WATCHDOG_IDENTITY_LABELS plus the cluster label, whose
+    value is unknown here; an explicit empty target list is match-all).
 
     Empty result = invariant holds.
     """
@@ -412,7 +430,7 @@ def find_watchdog_suppressing_inhibits(inhibit_rules: list[dict] | None) -> list
         targets = _inhibit_target_matchers(rule)
         if targets is None:
             continue
-        if all(_matcher_matches_labels(m, WATCHDOG_IDENTITY_LABELS) for m in targets):
+        if all(_matcher_could_match_watchdog(m) for m in targets):
             out.append((i, rule))
     return out
 

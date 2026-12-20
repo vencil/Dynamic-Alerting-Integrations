@@ -1534,6 +1534,19 @@ class TestWatchdogInhibitImmunity:
                 "target_matchers": ['severity="none"']}]
         assert len(find_watchdog_suppressing_inhibits(bad)) == 1
 
+    def test_cluster_label_only_target_flagged(self):
+        # Prometheus adds its external labels (da_cluster, ADR-006) to the
+        # Watchdog too, so a "cluster down: mute that cluster" rule that targets
+        # the cluster label alone strangles that cluster's heartbeat.
+        for target in ('da_cluster=~".+"', 'da_cluster="prod-a"', 'da_cluster!="lab"'):
+            bad = [{"source_matchers": ['alertname="ClusterDown"'],
+                    "target_matchers": [target]}]
+            assert len(find_watchdog_suppressing_inhibits(bad)) == 1, target
+        # ANDed with a matcher Watchdog cannot match, it stays benign.
+        ok = [{"source_matchers": ['alertname="ClusterDown"'],
+               "target_matchers": ['da_cluster="prod-a"', 'severity="warning"']}]
+        assert find_watchdog_suppressing_inhibits(ok) == []
+
     def test_negative_matcher_suppressing_watchdog_flagged(self):
         # Negative-matching trap (Gemini Day-2 review): a "suppress everything
         # that's NOT critical" rule (severity!="critical") MATCHES Watchdog's
