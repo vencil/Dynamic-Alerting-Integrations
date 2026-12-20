@@ -222,17 +222,17 @@ def _setup_reserved_key_lists(mod, mp, root, target):
     path (so the message names it as the other callers do)."""
     mp.setattr(mod, "load_registry", lambda path: {})
     mp.setattr(mod, "derive", lambda reg: {})
-    mp.setattr(mod, "targets", lambda root_, d: [(str(target), lambda text: NEW)])
+    mp.setattr(mod, "targets", lambda _root, d: [(str(target), lambda text: NEW)])
     return _argv_runner(mod, mp, ["sync_schema.py", "--update", "--root", str(root)])
 
 
 def _setup_recipe_contract(mod, mp, root, target):
     """gen_recipe_contract --update: one generated copy, as above."""
-    mp.setattr(mod, "load", lambda root_: (None, None))
+    mp.setattr(mod, "load", lambda _root: (None, None))
     # A whole-file copy (the portal data files): the one kind that may be
     # absent, and whose directory the tool then makes.
     mp.setattr(mod, "WHOLE_FILE_TARGETS", frozenset({str(target)}))
-    mp.setattr(mod, "targets", lambda root_, c, grammar: [(str(target), lambda text: NEW)])
+    mp.setattr(mod, "targets", lambda _root, c, grammar: [(str(target), lambda text: NEW)])
     return _argv_runner(mod, mp, ["gen_recipe_contract.py", "--update", "--root", str(root)])
 
 
@@ -620,9 +620,9 @@ def _run_generator_pair(name, monkeypatch, root, first, second, render_second):
     run = caller.setup(mod, monkeypatch, root, first)
     pair = [(str(first), lambda text: NEW), (str(second), render_second)]
     if name == "reserved_key_lists":
-        monkeypatch.setattr(mod, "targets", lambda root_, d: pair)
+        monkeypatch.setattr(mod, "targets", lambda _root, d: pair)
     else:
-        monkeypatch.setattr(mod, "targets", lambda root_, c, grammar: pair)
+        monkeypatch.setattr(mod, "targets", lambda _root, c, grammar: pair)
     err = io.StringIO()
     with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
         rc = run()

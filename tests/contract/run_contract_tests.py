@@ -113,7 +113,6 @@ def _find_repo_root() -> Path:
 
 REPO_ROOT = _find_repo_root()
 TENANT_API_DIR = REPO_ROOT / "components" / "tenant-api"
-DA_GUARD_DIR = REPO_ROOT / "components" / "threshold-exporter" / "app"
 SWAGGER_JSON = TENANT_API_DIR / "docs" / "swagger.json"
 GENERATOR_SERVICE = REPO_ROOT / "scripts" / "tools" / "ops" / "generator_service.py"
 

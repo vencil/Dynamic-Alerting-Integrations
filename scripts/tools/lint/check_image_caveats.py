@@ -87,9 +87,8 @@ _CODE_SPAN_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
 def read_tools_version(root: Path) -> tuple[int, int, int] | None:
     """The da-tools VERSION file as a tuple, or None when unusable.
 
-    Read strictly here rather than through `_lib_versions.read_da_tools_version`,
-    whose fallback on a missing file is a hard-coded old version: for this
-    gate that would turn "cannot tell" into "every marker is from the future".
+    Read strictly, with no fallback version: for this gate a hard-coded
+    fallback would turn "cannot tell" into "every marker is from the future".
     """
     path = root / VERSION_FILE
     try:

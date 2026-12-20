@@ -318,11 +318,36 @@ class TestGatherReferencers:
         fake = tmp_path / "scripts" / "tools" / "lint" / "check_orphan_lint.py"
         monkeypatch.setattr(ol, "__file__", str(fake))
         monkeypatch.setattr("sys.argv", ["check_orphan_lint.py", "--ci"])
+        monkeypatch.setattr(ol, "git_index", lambda root: [])  # the scaffold is no git repo
+        (tmp_path / "lint-exemptions.toml").write_text("", encoding="utf-8")
         rc = ol.main()
         out = capsys.readouterr().out
         assert rc == 1
         assert "check_frontmatter_versions" not in out
         assert "as 'a'" in out and "registry membership is not execution" in out
+
+    def test_exemption_for_a_no_longer_executable_script_is_stale(
+            self, tmp_path, capsys, monkeypatch):
+        """An exempted script that lost its shebang and exec bit is no
+        finding; its entry must be reported stale, not pass silently."""
+        self._scaffold(tmp_path)
+        self._registry(tmp_path, [])
+        manual = tmp_path / "scripts" / "ops" / "manual.sh"
+        manual.parent.mkdir(parents=True, exist_ok=True)
+        manual.write_text("echo hi\n", encoding="utf-8")
+        (tmp_path / "lint-exemptions.toml").write_text(
+            '[[exemption]]\nlint = "orphan-lint"\npath = "scripts/ops/manual.sh"\n'
+            'reason = "run by hand"\n', encoding="utf-8")
+        monkeypatch.setattr(ol.Path, "resolve", lambda self_: self_, raising=False)
+        fake = tmp_path / "scripts" / "tools" / "lint" / "check_orphan_lint.py"
+        monkeypatch.setattr(ol, "__file__", str(fake))
+        monkeypatch.setattr("sys.argv", ["check_orphan_lint.py", "--ci"])
+        monkeypatch.setattr(ol, "git_index",
+                            lambda root: [("100644", "scripts/ops/manual.sh")])
+        rc = ol.main()
+        out = capsys.readouterr().out
+        assert rc == 1, out
+        assert "no longer match" in out and "scripts/ops/manual.sh" in out
 
     def test_skips_venv_and_vendored_trees(self, tmp_path):
         """A check_*.py name appearing inside scripts/.venv or node_modules must
@@ -430,3 +455,115 @@ class TestLintShellCalls:
         (tmp_path / "check_b.py").write_text(
             "subprocess.run(['check_a.py'])\n", encoding="utf-8")
         assert ol.lint_shell_calls(tmp_path) == ""
+
+
+# ---------------------------------------------------------------------------
+# Every executable under scripts/ has a runner (#5021)
+# ---------------------------------------------------------------------------
+def _scaffold(tmp_path, files: dict[str, str]) -> list[str]:
+    for rel, text in files.items():
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    return sorted(files)
+
+
+def _orphans(tmp_path, files: dict[str, str], modes: dict[str, str] | None = None):
+    tracked = _scaffold(tmp_path, files)
+    entries = [((modes or {}).get(rel, "100644"), rel) for rel in tracked]
+    scripts = ol.executable_scripts(entries, tmp_path)
+    wanted = {k for rel in scripts for k in ol.script_keys(rel)}
+    index = ol.build_reference_index(tmp_path, tracked, wanted)
+    return ol.find_orphan_scripts(scripts, index)
+
+
+class TestExecutableScripts:
+    def test_exec_bit_or_shebang_makes_an_executable(self, tmp_path):
+        tracked = _scaffold(tmp_path, {
+            "scripts/ops/a.sh": "#!/bin/bash\n",
+            "scripts/ops/b.py": "#!/usr/bin/env python3\n",
+            "scripts/ops/run.bat": "@echo off\n",
+            "scripts/ops/_lib.py": "x = 1\n",
+            "scripts/ops/data.json": "{}\n",
+            "tests/t.sh": "#!/bin/bash\n",
+        })
+        entries = [("100755" if r.endswith(".bat") else "100644", r) for r in tracked]
+        assert ol.executable_scripts(entries, tmp_path) == [
+            "scripts/ops/a.sh", "scripts/ops/b.py", "scripts/ops/run.bat"]
+
+
+class TestOrphanScripts:
+    def test_planted_runnerless_script_is_red(self, tmp_path):
+        assert _orphans(tmp_path, {
+            "Makefile": "x:\n\tbash scripts/ops/wired.sh\n",
+            "scripts/ops/wired.sh": "#!/bin/bash\n",
+            "scripts/ops/planted.sh": "#!/bin/bash\n",
+        }) == ["scripts/ops/planted.sh"]
+
+    @pytest.mark.parametrize("runner, text", [
+        ("Makefile", "x:\n\tbash scripts/ops/s.sh\n"),
+        (".pre-commit-config.yaml", "entry: bash scripts/ops/s.sh\n"),
+        (".github/workflows/w.yml", "run: ./scripts/ops/s.sh --ci\n"),
+        (".github/actions/a/action.yml", "run: bash $GITHUB_WORKSPACE/scripts/ops/s.sh\n"),
+        (".claude/settings.json", '{"command": "bash \\"$CLAUDE_PROJECT_DIR\\"/scripts/ops/s.sh"}'),
+        ("scripts/other.sh", "source \"$(dirname \"$0\")/ops/s.sh\"\n"),
+        ("tests/test_s.py", "subprocess.run(['bash', str(ROOT / 'scripts' / 'ops' / 's.sh')])\n"),
+        ("components/x/Dockerfile", "COPY scripts/ops/s.sh /app/\n"),
+        # session-start.sh installs scripts/hooks/commit-msg this way (#5021)
+        (".claude/hooks/session-start.sh", "cp scripts/ops/s.sh .git/hooks/s\n"),
+    ])
+    def test_each_runner_kind_rescues(self, tmp_path, runner, text):
+        assert _orphans(tmp_path, {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}) == []
+
+    def test_a_repo_path_credits_only_that_path(self, tmp_path):
+        """`scripts/a/x.sh` names that file, not every x.sh; a bare `x.sh`
+        still credits by basename."""
+        assert _orphans(tmp_path, {
+            "Makefile": "x:\n\tbash scripts/a/x.sh\n",
+            "scripts/a/x.sh": "#!/bin/bash\n",
+            "scripts/b/x.sh": "#!/bin/bash\n",
+        }) == ["scripts/b/x.sh"]
+        assert _orphans(tmp_path / "bare", {
+            "Makefile": "x:\n\tcd scripts/b && bash x.sh\n",
+            "scripts/b/x.sh": "#!/bin/bash\n",
+        }) == []
+
+    def test_python_import_rescues(self, tmp_path):
+        assert _orphans(tmp_path, {
+            "tests/test_t.py": "from tool_x import main\n",
+            "scripts/tools/tool_x.py": "#!/usr/bin/env python3\n",
+        }) == []
+
+    def test_its_own_usage_line_does_not_count(self, tmp_path):
+        assert _orphans(tmp_path, {
+            "scripts/ops/s.sh": "#!/bin/bash\necho usage: scripts/ops/s.sh\n",
+        }) == ["scripts/ops/s.sh"]
+
+    @pytest.mark.parametrize("runner, text", [
+        ("Makefile", "# bash scripts/ops/s.sh\n"),
+        ("Makefile", "x:\n\techo hi  # was scripts/ops/s.sh\n"),
+        ("scripts/other.py", '#!/usr/bin/env python3\n"""Run scripts/ops/s.sh first."""\n'),
+        ("scripts/other.py", "#!/usr/bin/env python3\nx = 1  # see s.sh\n"),
+        ("tests/fixtures.yaml", "cmd: bash scripts/ops/s.sh\n"),
+        ("docs/guide.md", "Run `scripts/ops/s.sh`.\n"),
+        ("Makefile", "x:\n\tbash scripts/ops/old_s.sh scripts/ops/s.shx\n"),
+        # this lint's own test: its fixtures name real scripts, it runs none
+        ("tests/lint/test_check_orphan_lint.py", 'FIXTURE = "scripts/ops/s.sh"\n'),
+    ])
+    def test_prose_comments_and_lookalikes_do_not_rescue(self, tmp_path, runner, text):
+        files = {runner: text, "scripts/ops/s.sh": "#!/bin/bash\n"}
+        orphans = _orphans(tmp_path, files)
+        assert "scripts/ops/s.sh" in orphans
+
+    def test_extensionless_executable_is_matched_by_path(self, tmp_path):
+        modes = {"scripts/hooks/commit-msg": "100755"}
+        assert _orphans(tmp_path, {
+            "scripts/hooks/commit-msg": "#!/bin/sh\n",
+            "scripts/install.sh": "#!/bin/bash\ncp scripts/hooks/commit-msg .git/hooks/\n",
+            "Makefile": "x:\n\tbash scripts/install.sh\n",
+        }, modes) == []
+
+    def test_scope_is_scripts_only(self):
+        assert ol.in_exemption_scope("scripts/ops/manual_only.sh")
+        assert not ol.in_exemption_scope("tests/run.sh")
+        assert not ol.in_exemption_scope("scripts/.venv/bin/x.py")

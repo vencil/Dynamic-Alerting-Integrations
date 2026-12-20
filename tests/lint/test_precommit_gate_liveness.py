@@ -61,7 +61,9 @@ pytestmark = pytest.mark.skipif(
     reason="pre-commit not installed (set VIBE_REQUIRE_PRE_COMMIT=1 to fail instead)",
 )
 
-_BAT = "scripts/ops/dx-run.bat"
+# A planted .bat, not a real one: a real path here would read as that script's
+# runner to orphan-lint-check (#5021).
+_BAT = "scripts/ops/zz_liveness_probe.bat"
 _ARIA_PROBE = "tools/portal/src/interactive/tools/zz_liveness_probe_aria.jsx"
 _AUDIENCE_ANCHOR = "  file: tools/portal/src/getting-started/wizard.jsx\n  audience:\n  - platform\n"
 
@@ -70,11 +72,6 @@ def _write(root: Path, rel: str, text: str) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-
-
-def _append(root: Path, rel: str, text: str) -> None:
-    with open(root / rel, "a", encoding="utf-8", newline="") as fh:
         fh.write(text)
 
 
@@ -108,8 +105,8 @@ CASES = [
          lambda r: _write(r, "_probe_commit.bat", "@echo off\r\n"),
          lambda r: _write(r, "scripts/ops/_probe_legal.bat", "@echo off\r\n")),
     Case("bat-ascii-purity-check",
-         lambda r: _append(r, _BAT, "REM 中文\r\n"),
-         lambda r: _append(r, _BAT, "REM ascii probe\r\n")),
+         lambda r: _write(r, _BAT, "@echo off\r\nREM 中文\r\n"),
+         lambda r: _write(r, _BAT, "@echo off\r\nREM ascii probe\r\n")),
     Case("configmap-mount-completeness", _configmap_unmounted, _unchanged),
     Case("portal-audience-enum-check",
          lambda r: _replace_once(r, "docs/assets/tool-registry.yaml", _AUDIENCE_ANCHOR,

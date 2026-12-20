@@ -37,7 +37,6 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PAGES_SRC = REPO_ROOT / "tools" / "portal" / "src" / "pages"
 #: The host pages live here (the da-portal image copies both directories).
 HOST_DIRS = ("docs/interactive", "docs/assets")
 PAGE_PREFIX = "page-"

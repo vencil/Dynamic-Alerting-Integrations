@@ -40,7 +40,6 @@ import pytest
 
 import generate_tenant_metadata as gtm  # noqa: E402
 from _platform_fs import (  # noqa: E402
-    DIR_WRITE_STRERROR,
     require_os_attrs,
     require_posix_modes,
     require_symlinks,

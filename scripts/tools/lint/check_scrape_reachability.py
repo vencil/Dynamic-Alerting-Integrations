@@ -217,13 +217,14 @@ SERVICE_NAME_META = "__meta_kubernetes_service_name"
 NAMESPACE_META = "__meta_kubernetes_namespace"
 #: The meta label kubernetes_sd sets to the target's Pod name (per-pod roles).
 POD_NAME_META = "__meta_kubernetes_pod_name"
-#: The standard tail (#4883), defined once in _lib_metric_sources: each
-#: label a contract reads, with the meta label it is copied from — see
-#: copies() and _lib_metric_sources.standard_tail(). It has no entry in
-#: lint-exemptions.toml, and needs none: this gate reads only the repo's own
-#: PROM_CONFIGMAP, never a customer's Prometheus config, so an off-tail job
-#: here is fixed in that file, not exempted.
-RELABEL_COPIES: dict[str, str] = _lib_metric_sources.SCRAPE_LABEL_COPIES
+# The standard tail (#4883) is defined once, as
+# _lib_metric_sources.SCRAPE_LABEL_COPIES: each label a contract reads, with
+# the meta label it is copied from — see copies() and
+# _lib_metric_sources.standard_tail(). It has no entry in
+# lint-exemptions.toml, and needs none: this gate reads only the repo's own
+# PROM_CONFIGMAP, never a customer's Prometheus config, so an off-tail job
+# here is fixed in that file, not exempted.
+
 #: The one labelmap allowed to write a `__meta_`-free name from a meta label
 #: (copies() R4): Kubernetes label and annotation names start with an
 #: alphanumeric character, so `$1` never spells `__meta_…`.
@@ -346,7 +347,7 @@ def parse_scrape_jobs(prom_yaml_text: str) -> list[dict]:
             # platform scrape label is PLATFORM_SCRAPE_VALUE (#1425), else None
             "platform_label": None,
             # the raw relabelling copies() judges against the standard tail
-            # (RELABEL_COPIES, #4883)
+            # (SCRAPE_LABEL_COPIES, #4883)
             "relabel_steps": list(sc.get("relabel_configs", []) or []),
             "metric_steps": list(sc.get("metric_relabel_configs", []) or []),
             "honor_labels": bool(sc.get("honor_labels")),
@@ -577,7 +578,7 @@ def copies(job: dict, label: str) -> bool:
     """Whether *job* carries the standard tail for *label* (#4883).
 
     R1: the last relabel_configs step that may write or remove the label
-    (_rewrites) is the copy from RELABEL_COPIES[label], immediately followed
+    (_rewrites) is the copy from SCRAPE_LABEL_COPIES[label], immediately followed
     by a keep of a non-empty label — so a target whose meta label is empty
     (an endpointslice endpoint with no Pod) is dropped rather than scraped
     with whatever `pod` the exporter writes. R2: no metric_relabel_configs

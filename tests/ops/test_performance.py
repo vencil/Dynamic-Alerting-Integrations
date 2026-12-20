@@ -44,7 +44,7 @@ class TestImportPerformance:
     """核心模組 import 時間回歸測試。"""
 
     @staticmethod
-    def _measure_import(module_name, max_ms=500):
+    def _measure_import(module_name):
         """量測模組 import 時間，確保低於門檻。"""
         import importlib
         # 先移除快取

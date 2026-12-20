@@ -364,7 +364,6 @@ class MermaidValidator:
         render_errors = False
         lines = content.split('\n')
         i = 0
-        diagram_num = 0
 
         while i < len(lines):
             line = lines[i]
@@ -379,7 +378,6 @@ class MermaidValidator:
 
                 diagram_content = '\n'.join(diagram_lines).strip()
                 if diagram_content:
-                    diagram_num += 1
                     # The renderer is located and proven on the first diagram
                     # there is to render, not per file: a file (or a tree)
                     # with no diagram needs no renderer (#3611 review F1).

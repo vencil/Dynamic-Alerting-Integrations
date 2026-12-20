@@ -1018,7 +1018,7 @@ class TestRecommendThresholdLowerSamples:
 
 class TestRecommendThresholdLowerContamination:
     @staticmethod
-    def _trough_samples(current_ignored, weekday, weekend, trough_days=(3, 6),
+    def _trough_samples(weekday, weekend, trough_days=(3, 6),
                         days=9, pts=200):
         """9 cal days (7 full); `trough_days` sit genuinely at `weekend` floor, the
         rest at `weekday` floor (each day ~10% at its floor, rest just above)."""
@@ -1050,7 +1050,7 @@ class TestRecommendThresholdLowerContamination:
         # pooled-P5 drops into the trough (~0.96) → without the divergence gate the
         # engine auto-tightens to ~0.98 and false-alarms on the 0.96 trough every
         # week. The gate ((1-pooled) >= 1.5*(1-daily)) must force_manual instead.
-        s = self._trough_samples("0.95", weekday=0.980, weekend=0.960)
+        s = self._trough_samples(weekday=0.980, weekend=0.960)
         rec = tr.recommend_threshold_lower("db2_bufferpool_hit_ratio", "0.95", s, 100)
         assert rec.force_manual is True
         assert "diverge" in rec.guardrail_reason
@@ -1060,7 +1060,7 @@ class TestRecommendThresholdLowerContamination:
         # A trough BELOW current (weekend 0.90 < current 0.95): candidate=min lands
         # below current → the RELAXATION guard claims it (checked before divergence),
         # so the reason is relaxation, not divergence.
-        s = self._trough_samples("0.95", weekday=0.98, weekend=0.90)
+        s = self._trough_samples(weekday=0.98, weekend=0.90)
         rec = tr.recommend_threshold_lower("db2_bufferpool_hit_ratio", "0.95", s, 100)
         assert rec.force_manual is True
         assert "relax" in rec.guardrail_reason

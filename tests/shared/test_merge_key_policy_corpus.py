@@ -114,7 +114,6 @@ FROZEN_PYYAML = (1586, "1719e221bc743d132d8fc4a8738f4bcc5d3bb4ddf930eaa1749e6045
 # a domain, its constraints.
 LEVEL_KEYS = (("domain_policies",), ("fin", "ops"), ("tenants", "constraints"),
               ("forbidden_receiver_types",))
-TENANT_LISTS = ("[t1]", "[t2]", "[t1, t2]")
 RECEIVER_LISTS = ("[slack]", "[email]", "[slack, email]")
 # Tenant ids a `tenants:` list may hold besides t1 / t2 ("full" documents):
 # the generator's reader before ADR-036 step 4 read a `tenants` list's scalar

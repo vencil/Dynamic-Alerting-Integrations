@@ -244,7 +244,6 @@ ATIME_TOOL = "scripts/ops/atime_trace.py"
 MACHINERY = ("scripts/ops/workflow_path_filter.py", ATIME_TOOL)
 MACHINERY_IMPORT_DIRS = ("scripts/ops", "scripts/tools")
 
-REGION_KINDS = ("path-trace", "path-trace-env", "path-trace-assert")
 BEGIN = re.compile(
     r"^(?P<indent>[ \t]*)# BEGIN GENERATED (?P<kind>path-trace(?:-env|-assert)?)"
     r"(?![\w-])(?P<rest>[^\r\n]*)")
