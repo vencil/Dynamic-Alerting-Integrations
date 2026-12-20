@@ -172,6 +172,11 @@ def test_vulture_parser_refuses_a_line_it_cannot_read():
         parse_vulture("a.py:3: unreachable code after 'return' (100% confidence)\n")
 
 
+_VULTURE_FROM_STDIN = (
+    "import sys; from vulture.core import main; "
+    "sys.argv = ['vulture', *sys.argv[1:], *sys.stdin.read().splitlines()]; main()")
+
+
 def _vulture(files: list[str], *extra: str) -> set[Key]:
     """Run the pinned vulture over ``files`` (repo-relative) → its findings.
     Skips when vulture is absent (fails under VIBE_REQUIRE_VULTURE=1)."""
@@ -183,10 +188,14 @@ def _vulture(files: list[str], *extra: str) -> set[Key]:
     assert have == want, (
         f"vulture {have} is installed, the list was taken with {want}: "
         f"pip install vulture=={want} -c requirements/ci-constraints.txt")
+    # The paths go on stdin, not argv: the repo-wide pass names over a
+    # thousand files, past Windows' 32767-character command line. One vulture
+    # run sees them all — chunking would hide a name used only across chunks.
     proc = subprocess.run(
-        [sys.executable, "-m", "vulture", "--min-confidence", str(MIN_CONFIDENCE),
-         *extra, *files],
-        cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=_TIMEOUT)
+        [sys.executable, "-c", _VULTURE_FROM_STDIN, "--min-confidence",
+         str(MIN_CONFIDENCE), *extra],
+        input="\n".join(files), cwd=REPO_ROOT, capture_output=True, text=True,
+        encoding="utf-8", timeout=_TIMEOUT)
     # 0: nothing found, 3: dead code found; anything else is vulture failing.
     assert proc.returncode in (0, 3), f"vulture exited {proc.returncode}:\n{proc.stderr}"
     return parse_vulture(proc.stdout)

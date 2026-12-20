@@ -157,12 +157,12 @@ class TestReceiverSlots:
 class TestValidateReceiverUrl:
     """URL 驗證邏輯測試。"""
 
-    @pytest.mark.parametrize("rtype,fields", [
-        ("webhook", {"type": "webhook", "url": "https://hooks.example.com/alert"}),
-        ("slack", {"type": "slack", "api_url": "https://hooks.slack.com/services/T/B/X"}),
-        ("teams", {"type": "teams", "webhook_url": "https://outlook.office.com/webhook/test"}),
+    @pytest.mark.parametrize("fields", [
+        {"type": "webhook", "url": "https://hooks.example.com/alert"},
+        {"type": "slack", "api_url": "https://hooks.slack.com/services/T/B/X"},
+        {"type": "teams", "webhook_url": "https://outlook.office.com/webhook/test"},
     ], ids=["webhook-valid", "slack-valid", "teams-valid"])
-    def test_valid_urls(self, rtype, fields):
+    def test_valid_urls(self, fields):
         """合法 URL 應通過驗證。"""
         url, err = nt.validate_receiver_url(fields)
         assert err is None
