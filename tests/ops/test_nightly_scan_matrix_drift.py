@@ -1690,7 +1690,7 @@ def test_the_registry_buckets_scan_every_platform_of_their_own_matrix_ref() -> N
             f"{job_name}: the scan reads steps.dockerhub-login.outcome; without that "
             "login step the outcome is empty and the account's credentials are never used")
         names = [s.get("name") for s in steps]
-        installs = [s for s in steps if s.get("run") == "bash .devcontainer/install-trivy.sh"]
+        installs = [s for s in steps if s.get("run") == "bash scripts/ops/install_tool.sh trivy"]
         assert len(installs) == 1 and names.index(installs[0]["name"]) < names.index(scans[0]["name"]), (
             f"{job_name} must install the pinned Trivy once, before the scan")
         summ = [s for s in steps if "summarize_trivy_cve.sh" in str(s.get("run", ""))]

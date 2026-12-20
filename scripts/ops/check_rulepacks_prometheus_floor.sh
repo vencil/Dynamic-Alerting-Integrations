@@ -3,7 +3,7 @@
 # Prometheus a BYO user may run (#4929).
 #
 # The rule-pack gate in ci.yml checks the rule packs with the promtool we ship
-# (install-promtool.sh). That says nothing about the documented support floor:
+# (toolchain/promtool.env). That says nothing about the documented support floor:
 # a rule pack can start using syntax that only a newer Prometheus understands,
 # CI stays green, and a customer on the floor version finds out when the rules
 # fail to load. This runs `promtool check rules` from the floor version itself

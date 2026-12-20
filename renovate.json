@@ -136,10 +136,10 @@
     },
     {
       "customType": "regex",
-      "description": "#5052 — toolchain/<tool>.env, the one pin of each CI / dev tool binary. The '# renovate:' line names the dependency; the _VERSION line right under it is the value, and a _DIGEST line right under that (the Docker fallback image a lint wrapper runs) moves with it. Datasource docker for every tool, so the version is an image tag the release also carries. Renovate cannot write the asset checksum (_SHA256) or the copies a file that cannot read a pin keeps (_lib_toolchain.MIRRORS), so the PR opens red until `make toolchain-fixup` runs on its branch (packageRule below). A pin file without the comment (kustomize: bound to the kubectl da-tools init delivers) is not Renovate's.",
+      "description": "#5052 — toolchain/<tool>.env, the one pin of each CI / dev tool binary. The '# renovate:' line names the dependency (and, for a release tag that is not the version — `v1.2.3` for `1.2.3` — its extractVersion); the _VERSION line right under it is the value, and a _DIGEST line right under that (the Docker fallback image a lint wrapper runs) moves with it. Datasource docker where the tool publishes an image whose tag is the version, github-releases otherwise. Renovate cannot write the asset checksum (_SHA256) or the copies a file that cannot read a pin keeps (_lib_toolchain.MIRRORS), so the PR opens red until `make toolchain-fixup` runs on its branch (packageRule below). A pin file without the comment is not Renovate's: kustomize (bound to the kubectl da-tools init delivers), kind (bound to the node image), vector and promtool (bound to the deployed image; that image's PR moves them).",
       "managerFilePatterns": ["/^toolchain/[a-z0-9-]+\\.env$/"],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z0-9_]+_VERSION=(?<currentValue>\\S+)(?:\\n[A-Z0-9_]+_DIGEST=(?<currentDigest>sha256:[0-9a-f]{64}))?"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n[A-Z0-9_]+_VERSION=(?<currentValue>\\S+)(?:\\n[A-Z0-9_]+_DIGEST=(?<currentDigest>sha256:[0-9a-f]{64}))?"
       ]
     }
   ],
@@ -202,25 +202,33 @@
       "groupName": "forge e2e GitLab CE"
     },
     {
-      "description": "#3385 — Vector gets its own PR: a bump is never image-only. tests/shared/test_vector_pin_parity.py binds the image to the CI / dev-container Vector CLI (with its tarball sha256) and Chart appVersion, and releases change kubernetes_logs' Kubernetes floor and config semantics the chart's VRL depends on. Riding the third-party group PR turns that PR red and hides the upgrade review. Majors still wait for the Dependency Dashboard via the docker major rule below.",
+      "description": "#3385 — Vector gets its own PR: a bump is never image-only. tests/shared/test_vector_pin_parity.py binds the image to the Vector CLI CI and the dev container install (toolchain/vector.env, #5052) and Chart appVersion, and releases change kubernetes_logs' Kubernetes floor and config semantics the chart's VRL depends on. Riding the third-party group PR turns that PR red and hides the upgrade review. Majors still wait for the Dependency Dashboard via the docker major rule below.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["timberio/vector"],
-      "groupName": "Vector"
+      "groupName": "Vector",
+      "prBodyNotes": ["⚠️ #5052: the Vector CLI must be this release. On this branch set VECTOR_VERSION in toolchain/vector.env to the image's release, run `make toolchain-fixup TOOLS=vector` (it rewrites VECTOR_SHA256 from the release tarball; check it against upstream's SHA256SUMS) and push."]
     },
     {
-      "description": "#4958 — Prometheus gets its own PR, like Vector (#3385): a bump is never image-only. tests/preview/test_promtool_pin_parity.py binds every promtool pin (ci.yml, docs-ci, nightly-vm-replay, the dev container, the recipe-preview image) to the deployed tag, and the da-read go.mod requirement rides along (rule above). The PR opens red by design: `make renovate-fixup` rewrites the promtool pins from upstream sha256sums.txt, and on this PR Lint Rule Packs compares the tarball promtool with the image's /bin/promtool byte for byte. Matches the deploy refs and the nightly scan matrix ref alike (same depName). Majors still wait for the Dependency Dashboard via the docker major rule below.",
+      "description": "#4958 — Prometheus gets its own PR, like Vector (#3385): a bump is never image-only. tests/preview/test_promtool_pin_parity.py binds the promtool pin (toolchain/promtool.env, which ci.yml, docs-ci, nightly-vm-replay, the dev container and the recipe-preview image install from; #5052) to the deployed tag, and the da-read go.mod requirement rides along (rule above). The PR opens red by design: `make renovate-fixup` rewrites the promtool pin from upstream sha256sums.txt, and on this PR Lint Rule Packs compares the tarball promtool with the image's /bin/promtool byte for byte. Matches the deploy refs and the nightly scan matrix ref alike (same depName). Majors still wait for the Dependency Dashboard via the docker major rule below.",
       "matchManagers": ["custom.regex"],
       "matchDepNames": ["prom/prometheus"],
       "groupName": "Prometheus",
-      "prBodyNotes": ["⚠️ #4958: every promtool pin must be this Prometheus release. On this branch run `make renovate-fixup` (it rewrites the promtool version and sha256 from upstream sha256sums.txt), review the diff and push; Lint Rule Packs then checks that the tarball promtool is the image's /bin/promtool byte for byte."]
+      "prBodyNotes": ["⚠️ #4958: the promtool pin (toolchain/promtool.env) must be this Prometheus release. On this branch run `make renovate-fixup` (it rewrites the promtool version and sha256 from upstream sha256sums.txt), review the diff and push; Lint Rule Packs then checks that the tarball promtool is the image's /bin/promtool byte for byte."]
     },
     {
-      "description": "#5052 — the toolchain/ pins get their own PR. It opens red by design: Renovate moves _VERSION (and _DIGEST) but not the release asset's _SHA256, nor the mirrors _lib_toolchain.MIRRORS lists; `make toolchain-fixup` writes both. Red is mechanical: tests/shared/test_toolchain_single_source.py fails on a mirror that differs, and scripts/ops/install_tool.sh exits 3 on a stale checksum, which .github/actions/install-tool fails on even for the best-effort installs (pint, kube-linter; tests/ops/test_install_tool.py). No digest pinning: a pin without a _DIGEST line has nowhere to put one. Majors still wait for the Dependency Dashboard via the docker major rule below.",
+      "description": "#5052 — the toolchain/ pins get their own PR. It opens red by design: Renovate moves _VERSION (and _DIGEST) but not the release asset's _SHA256, nor the mirrors _lib_toolchain.MIRRORS lists; `make toolchain-fixup` writes both. Red is mechanical: tests/shared/test_toolchain_single_source.py fails on a mirror that differs, and scripts/ops/install_tool.sh exits 3 on a stale checksum, which .github/actions/install-tool fails on even for the best-effort installs (pint, kube-linter; tests/ops/test_install_tool.py). No digest pinning: a pin without a _DIGEST line has nowhere to put one. Majors wait for the Dependency Dashboard (next rule).",
       "matchManagers": ["custom.regex"],
       "matchFileNames": ["toolchain/**"],
       "groupName": "Toolchain binaries",
       "pinDigests": false,
-      "prBodyNotes": ["⚠️ #5052: on this branch run `make toolchain-fixup`: it recomputes each bumped pin's `_SHA256` from the release asset and rewrites the actionlint hook's `rev:`. Check the new checksums against upstream's published ones, then push."]
+      "prBodyNotes": ["⚠️ #5052: on this branch run `make toolchain-fixup`: it recomputes each bumped pin's `_SHA256` from the release asset and rewrites the copies a file that cannot read a pin keeps (the actionlint hook's `rev:`, the dev container's golangciLintVersion). Check the new checksums against upstream's published ones, then push."]
+    },
+    {
+      "description": "#5052 — a toolchain/ major waits for the Dependency Dashboard whatever its datasource: the docker major rule below covers the image-tagged pins, not the github-releases ones (golangci-lint, crane).",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["toolchain/**"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "#1243 — Envoy's production tags are `distroless-vX.Y.Z`. Renovate's docker versioning drops a tag that has text before the version (it reads `distroless-v1.38.0` as no version at all), so with no rule the envoy refs got digest refreshes but never a tag update, and nothing warned: the pin sat 9 patches behind. This regex parses only the distroless line, so the plain `vX.Y.Z` and `-dev` tags are never proposed. tests/ops/test_renovate_config.py::test_every_image_tag_parses_under_its_versioning fails any image whose current tag its effective versioning cannot parse.",

@@ -863,22 +863,21 @@ docker-build-all: ## 建 7 個 self-built image（local --load，無 push；#474
 	@# build context 是 repo root：da-guard stage 從 exporter 的 Go 建置（#3530）。
 	@docker buildx build --load -t local-test:try-local-generator -f try-local/generator/Dockerfile .
 
-# Trivy 版本釘：與 .github/workflows/** 每個 trivy-action 的 `version:`、
-# .devcontainer/install-trivy.sh 同版（tests/shared/test_toolchain_pin_parity.py）。
+# Trivy 版本釘：toolchain/trivy.env，CI 每個 trivy 都從它裝（#5052）。
 # 本地與 CI 的 trivy 不同版，偵測邏輯就不同，pre-tag 看到的 CVE 清單對不上 CI——
 # 所以版本不符時明講，不靜默用 PATH 上剛好有的那支。
-TRIVY_VERSION := 0.74.0
+include toolchain/trivy.env
 
 trivy-scan-all: docker-build-all ## Trivy CVE scan 7 個 image（informational：印出但不擋，#448）
 	@# informational 指的是「CVE finding 不擋」（--exit-code 0）；trivy 沒裝、或掃描本身
 	@# 失敗（映像不在、DB 抓不到）都是沒掃到，不是沒 finding，要非零退出（#5021 B6）。
 	@if ! command -v trivy >/dev/null 2>&1; then \
-	  echo "❌ 沒有 trivy：什麼都沒掃（bash .devcontainer/install-trivy.sh 裝 CI 同版 $(TRIVY_VERSION)）"; \
+	  echo "❌ 沒有 trivy：什麼都沒掃（bash scripts/ops/install_tool.sh trivy 裝 CI 同版 $(TRIVY_VERSION)）"; \
 	  exit 1; \
 	fi; \
 	have=$$(trivy --version 2>/dev/null | awk '/^Version:/ && v == "" {v = $$2} END {print v}'); \
 	if [ "$$have" != "$(TRIVY_VERSION)" ]; then \
-	  echo "⚠️  本地 trivy $${have:-<讀不到版號>} ≠ CI 釘的 $(TRIVY_VERSION)：CVE 結果可能與 CI 不同（bash .devcontainer/install-trivy.sh 裝同版）"; \
+	  echo "⚠️  本地 trivy $${have:-<讀不到版號>} ≠ CI 釘的 $(TRIVY_VERSION)：CVE 結果可能與 CI 不同（bash scripts/ops/install_tool.sh trivy 裝同版）"; \
 	fi
 	@rc=0; \
 	for img in threshold-exporter da-portal tenant-api da-tools recipe-preview federation-audit-sidecar try-local-generator; do \

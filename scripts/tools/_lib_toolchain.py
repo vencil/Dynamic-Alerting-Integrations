@@ -25,6 +25,10 @@ MIRRORS: "dict[str, tuple[tuple[str, str, str, str], ...]]" = {
     "actionlint": ((".pre-commit-config.yaml",
                     r"(?m)^\s*-\s*repo:\s*https://github\.com/rhysd/actionlint\s*\n\s*rev:\s*v(\S+)\s*$",
                     "ACTIONLINT_VERSION", "v"),),
+    # The devcontainers go feature takes the version without `v` (it adds one).
+    "golangci-lint": ((".devcontainer/devcontainer.json",
+                       r'"golangciLintVersion"\s*:\s*"([^"]+)"',
+                       "GOLANGCI_LINT_VERSION", ""),),
 }
 
 

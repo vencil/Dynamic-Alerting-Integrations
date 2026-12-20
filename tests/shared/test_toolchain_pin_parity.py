@@ -1,9 +1,11 @@
 """Toolchain pin parity — the dev container and CI run the SAME toolchain (#1337).
 
-The per-tool parity gates that already existed (vector, promtool, golangci-lint)
-each bind one binary; tools pinned in toolchain/ have no copies to bind
-(test_toolchain_single_source.py). Everything else drifted freely, and the
-drift was measured, not hypothetical, before this gate:
+Tool binaries pinned in toolchain/ (trivy, kind, golangci-lint, the lint
+engines…) have no copies to bind: test_toolchain_single_source.py keeps it so.
+vector and promtool keep a gate of their own because their version is the
+deployed image's (test_vector_pin_parity.py, test_promtool_pin_parity.py).
+Everything else drifted freely, and the drift was measured, not hypothetical,
+before this gate:
 
   * ``node-version`` was 18 ×2, 20 ×3 and 24 ×1 across workflows, while the dev
     container asked for ``"lts"`` — a value that changes major on its own.
@@ -44,13 +46,11 @@ import pytest
 import yaml
 
 from _tree import repo_files
-import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 _REPO = Path(__file__).resolve().parents[2]
 _WORKFLOWS = _REPO / ".github" / "workflows"
 _DEVCONTAINER = _REPO / ".devcontainer" / "devcontainer.json"
-_INSTALL_TRIVY = _REPO / ".devcontainer" / "install-trivy.sh"
-_MAKEFILE = _REPO / "Makefile"  # exists; its text is _lib_makefile.text() (#5021)
+_MAKEFILE = _REPO / "Makefile"
 _IAC_HELM = _REPO / "scripts" / "tools" / "lint" / "check_iac_helm.py"
 _SESSION_START = _REPO / ".claude" / "hooks" / "session-start.sh"
 _PRECOMMIT = _REPO / ".pre-commit-config.yaml"
@@ -393,36 +393,6 @@ def test_contract_requirements_name_only_constrained_packages() -> None:
         + "\n  ".join(bad))
 
 
-# ── Trivy ───────────────────────────────────────────────────────────────────
-
-
-def test_trivy_binary_is_pinned_and_identical_in_ci_makefile_and_container() -> None:
-    """Different trivy versions = different detection engines = local and CI CVE
-    lists that disagree about the same image. The action's default binary moves
-    with every action bump, so each step must pin `version:` itself."""
-    ci = {}
-    for f, j, _job, step in _action_steps("aquasecurity/trivy-action"):
-        v = (step.get("with") or {}).get("version")
-        assert v, (f"{f}:{j} trivy-action has no `version:` — it runs the action's "
-                   f"default binary, which nothing here pins.")
-        ci[f"{f}:{j}"] = str(v)
-    assert len(set(ci.values())) == 1, f"trivy `version:` differs between CI steps: {ci}"
-    ci_ver = next(iter(ci.values()))
-
-    mk = _one(r"^TRIVY_VERSION\s*:?=\s*(\S+)\s*$",
-              _lib_makefile.text(_REPO), "Makefile TRIVY_VERSION")
-    dc = _one(r"^TRIVY_VERSION=(\S+)\s*$",
-              _INSTALL_TRIVY.read_text(encoding="utf-8"), "install-trivy.sh TRIVY_VERSION")
-    assert ci_ver == f"v{mk}" == f"v{dc}", (
-        f"trivy skew: CI {ci_ver}, Makefile {mk}, install-trivy.sh {dc}. "
-        f"Bump all three together (and install-trivy.sh's TRIVY_SHA256).")
-    _one(r"^TRIVY_SHA256=([0-9a-f]{64})\s*$",
-         _INSTALL_TRIVY.read_text(encoding="utf-8"), "install-trivy.sh TRIVY_SHA256")
-    assert "install-trivy.sh" in _devcontainer()["postCreateCommand"], (
-        "install-trivy.sh exists but postCreateCommand never runs it — the "
-        "container would still have no trivy.")
-
-
 # ── Helm ────────────────────────────────────────────────────────────────────
 
 
@@ -462,9 +432,11 @@ def test_helm_is_pinned_everywhere_and_matches_the_dev_container() -> None:
 # ── remote-session bootstrap ────────────────────────────────────────────────
 
 
+# golangci-lint moved to toolchain/golangci-lint.env (#5052): session-start
+# reads it there, and the dev container's golangciLintVersion is its guarded
+# mirror (tests/shared/test_toolchain_single_source.py).
 @pytest.mark.parametrize("pin,feature,option", [
     ("HELM", "kubectl-helm-minikube", "helm"),
-    ("GOLANGCI_LINT", "go", "golangciLintVersion"),
 ])
 def test_session_start_installs_the_dev_container_version(pin: str, feature: str,
                                                           option: str) -> None:
@@ -499,27 +471,6 @@ def test_session_start_node_major_is_the_nvmrc_major() -> None:
     assert "v${NODE_VERSION}" in src and '"$NODE_SHA256"' in src, (
         "session-start.sh no longer builds its node download from NODE_VERSION and "
         "checks NODE_SHA256 — the pin this test binds is not what gets installed.")
-
-
-# ── promtool: session-start reads its owner's pin ──────────────────────────
-# hadolint, kube-linter and pint read toolchain/<tool>.env (their copies are
-# tests/shared/test_toolchain_single_source.py's business).
-
-
-def test_session_start_reads_the_promtool_pin_from_its_owner() -> None:
-    """promtool (#3611): session-start names the file that owns its pin, reads
-    both values out of it, and assigns no literal of its own (a copy written
-    later would silently win)."""
-    src = _SESSION_START.read_text(encoding="utf-8")
-    owner = ".devcontainer/install-promtool.sh"
-    pin_src = _one(r"^PROMTOOL_PIN_SRC=(\S+)\s*$", src, "session-start.sh PROMTOOL_PIN_SRC")
-    assert pin_src == owner, f"session-start.sh reads PROMTOOL_PIN_SRC from {pin_src}, not {owner}"
-    for var, const in (("PROMTOOL_VERSION", "PROM_VERSION"), ("PROMTOOL_SHA256", "PROM_SHA256")):
-        assigns = re.findall(rf"^\s*{var}=(.*)$", src, re.MULTILINE)
-        assert assigns == [f'"$(sh_pin {const} "$PROMTOOL_PIN_SRC")"'], (
-            f"session-start.sh must set {var} only from {owner} "
-            f"(`sh_pin {const} \"$PROMTOOL_PIN_SRC\"`); found {assigns}.")
-        assert f"${var}" in src or f"${{{var}}}" in src
 
 
 # ── kubectl / kind / no floating devcontainer features ─────────────────────
@@ -647,14 +598,6 @@ def test_kubectl_is_within_one_minor_of_the_node_image() -> None:
     assert int(km.group(1)) == major and abs(int(km.group(2)) - minor) <= 1, (
         f"kubectl {kubectl} is more than one minor away from the kind node image "
         f"v{major}.{minor} ({_KIND_NODE_ENV.relative_to(_REPO)})")
-
-
-def test_kind_is_pinned_and_checksum_verified() -> None:
-    cmd = _devcontainer()["postCreateCommand"]
-    urls = re.findall(r"kind/releases/download/(v\d+\.\d+\.\d+)/kind-linux-amd64", cmd)
-    assert len(urls) == 1, f"expected one pinned kind download in postCreateCommand, got {urls}"
-    assert re.search(r"[0-9a-f]{64}\s+\./kind'\s*\|\s*sha256sum -c -", cmd), (
-        "the kind download is not sha256-verified before install")
 
 
 # ── Tailwind (build-time CSS, tools/portal; ADR-015) ────────────────────────
@@ -841,7 +784,7 @@ def test_a_package_ci_constraints_pins_is_pinned_in_every_hook() -> None:
                        "the hook leaves unpinned:\n  " + "\n  ".join(loose))
 
 
-@pytest.mark.parametrize("path", [_DEVCONTAINER, _INSTALL_TRIVY, _MAKEFILE, _IAC_HELM,
+@pytest.mark.parametrize("path", [_DEVCONTAINER, _MAKEFILE, _IAC_HELM,
                                   _SESSION_START, _PRECOMMIT, _CONSTRAINTS, _KIND_NODE_ENV, _NVMRC,
                                   _JSX_LOADER])
 def test_inputs_exist(path: Path) -> None:

@@ -131,7 +131,7 @@ def _promtool(path: Path) -> subprocess.CompletedProcess:
         if os.environ.get(_REQUIRE_ENV) == "1":
             pytest.fail(f"{_REQUIRE_ENV}=1 but promtool is not on PATH — in this mode a "
                         "missing promtool is a failure, not a skip")
-        pytest.skip(f"promtool is not on PATH (scripts/ops/install-promtool.sh installs it; "
+        pytest.skip(f"promtool is not on PATH (.devcontainer/install-tools.sh promtool installs it; "
                     f"{_REQUIRE_ENV}=1 makes this a failure)")
     return subprocess.run([exe, "test", "rules", str(path)], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=120)
@@ -279,7 +279,10 @@ def test_ci_runs_this_module_where_promtool_is_required():
     job, step = steps[0]
     assert (step.get("env") or {}).get(_REQUIRE_ENV) == "1", step
     assert "-rs" in step["run"], "surface any residual skip in the log"
-    installs = [s for s in jobs[job]["steps"] if "promtool --version" in str(s.get("run", ""))]
+    # install-tool runs the installed promtool and checks it reports the pin (#5052).
+    installs = [s for s in jobs[job]["steps"]
+                if str(s.get("uses", "")) == "./.github/actions/install-tool"
+                and (s.get("with") or {}).get("tool") == "promtool"]
     assert installs, f"job {job} runs the binding module but never installs promtool"
     assert jobs[job]["steps"].index(installs[0]) < jobs[job]["steps"].index(step)
 

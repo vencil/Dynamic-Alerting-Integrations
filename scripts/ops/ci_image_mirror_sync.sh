@@ -33,19 +33,10 @@ cannot_run() {
 : "${GH_TOKEN:?}" "${GITHUB_ACTOR:?}" "${GITHUB_REPOSITORY_OWNER:?}" "${RUNNER_TEMP:?}"
 export CI_IMAGE_MIRROR="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ci-mirror"
 
-# crane, pinned: sha256 of go-containerregistry_Linux_x86_64.tar.gz from the
-# release's checksums.txt
-# (https://github.com/google/go-containerregistry/releases/download/v0.22.1/checksums.txt).
-CRANE_VERSION=0.22.1
-CRANE_SHA256=0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
-archive="$RUNNER_TEMP/go-containerregistry-${CRANE_VERSION}.tgz"
-curl -fsSL --retry 3 -o "$archive" \
-  "https://github.com/google/go-containerregistry/releases/download/v${CRANE_VERSION}/go-containerregistry_Linux_x86_64.tar.gz" \
-  || cannot_run "could not download crane ${CRANE_VERSION}"
-bash "$ROOT/scripts/ops/_verify_download.sh" "$archive" "$CRANE_SHA256" \
-  || cannot_run "crane ${CRANE_VERSION}: sha256 mismatch"
-mkdir -p "$RUNNER_TEMP/crane"
-tar xzf "$archive" -C "$RUNNER_TEMP/crane" crane || cannot_run "could not unpack crane"
+# crane, pinned in toolchain/crane.env; install_tool.sh verifies its sha256
+# and that the binary reports that version.
+VIBE_DL_DIR="$RUNNER_TEMP/crane-dl" bash "$ROOT/scripts/ops/install_tool.sh" crane "$RUNNER_TEMP/crane" \
+  || cannot_run "could not install crane (toolchain/crane.env; install_tool.sh says why above)"
 export PATH="$RUNNER_TEMP/crane:$PATH"
 
 crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$GH_TOKEN" >/dev/null \

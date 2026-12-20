@@ -179,6 +179,11 @@ jobs:
           no-cache: true
           tags: local-scan/${{ matrix.name }}:nightly
 
+      # The trivy every scan runs: toolchain/trivy.env (#5052).
+      - name: Trivy version (toolchain/trivy.env)
+        id: trivy-pin
+        run: . toolchain/trivy.env && echo "version=$TRIVY_VERSION" >> "$GITHUB_OUTPUT"
+
       # Trivy with the SAME contract as release.yaml (CRITICAL,HIGH + ignore-unfixed
       # = only actionable/fixable) but exit-code 0 — we CAPTURE findings here and let
       # the report job decide on alerting. JSON output for machine aggregation.
@@ -186,9 +191,8 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           # Trivy binary pinned (the action's own default moves with every
-          # action bump). Same version as Makefile TRIVY_VERSION and
-          # .devcontainer/install-trivy.sh — tests/shared/test_toolchain_pin_parity.py.
-          version: v0.74.0
+          # action bump): toolchain/trivy.env, read by the step above.
+          version: v${{ steps.trivy-pin.outputs.version }}
           image-ref: local-scan/${{ matrix.name }}:nightly
           format: json
           output: trivy-${{ matrix.name }}.json
@@ -337,7 +341,7 @@ jobs:
       # Trivy for the per-platform scan below: sha256-pinned, and the scan
       # refuses any other version.
       - name: Install Trivy (pinned)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # No build: the upstream ref is scanned where it is published. Not by
       # handing Trivy the ref: Trivy given a multi-platform index scans ONE
@@ -497,7 +501,7 @@ jobs:
       # Trivy for the per-platform scan below: sha256-pinned, and the scan
       # refuses any other version.
       - name: Install Trivy (pinned)
-        run: bash .devcontainer/install-trivy.sh
+        run: bash scripts/ops/install_tool.sh trivy
 
       # The same per-platform scan as scan-thirdparty (#4657): every platform
       # we ship, each by its own digest, the release gate's filter, capture

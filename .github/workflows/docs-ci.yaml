@@ -184,16 +184,17 @@ jobs:
         with:
           tool: yq
 
-      - name: Install amtool / promtool
+      # The rule-pack gate's promtool: toolchain/promtool.env, the release of
+      # the Prometheus k8s/03-monitoring/deployment-prometheus.yaml deploys
+      # (#4958; a 2.x promtool accepts functions 3.x removed, #1949).
+      - name: Install promtool
+        uses: ./.github/actions/install-tool
+        with:
+          tool: promtool
+
+      - name: Install amtool
         # jq + curl already on ubuntu-latest. Pin versions explicitly so
         # CI catches doc breakage on tool upgrade, not silently passes.
-        # PROMTOOL_VERSION / PROMTOOL_SHA256 are a copy of ci.yml's rule-pack
-        # promtool pin, which is the release of the Prometheus that
-        # k8s/03-monitoring/deployment-prometheus.yaml deploys (#4958; a 2.x
-        # promtool accepts functions 3.x removed, #1949). Enforced by
-        # tests/preview/test_promtool_pin_parity.py; `make renovate-fixup`
-        # rewrites it on the Prometheus bump PR. Each download is checked
-        # against a pinned SHA-256 (upstream sha256sums.txt).
         # amtool has NO pin of its own (#2294): it is copied out of the
         # Alertmanager image the deployment manifest runs — the same ref, tag
         # and digest, the da-tools image bundles — so a Renovate bump of the
@@ -208,20 +209,12 @@ jobs:
             exit 1
           fi
           echo "amtool image (from deployment manifest): $AM_IMAGE"
-          PROMTOOL_VERSION=3.17.0
-          PROMTOOL_SHA256=9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
 
           DL=$(mktemp -d)
           AM_CID=$(docker create "$AM_IMAGE")
           docker cp "$AM_CID:/bin/amtool" "$DL/amtool"
           docker rm "$AM_CID" >/dev/null
           sudo install -m 0755 "$DL/amtool" /usr/local/bin/
-
-          curl -fsSL -o "$DL/prom.tar.gz" \
-            "https://github.com/prometheus/prometheus/releases/download/v${PROMTOOL_VERSION}/prometheus-${PROMTOOL_VERSION}.linux-amd64.tar.gz"
-          bash scripts/ops/_verify_download.sh "$DL/prom.tar.gz" "$PROMTOOL_SHA256"
-          tar xzf "$DL/prom.tar.gz" -C "$DL"
-          sudo install -m 0755 "$DL/prometheus-${PROMTOOL_VERSION}.linux-amd64/promtool" /usr/local/bin/
 
           echo "--- tool versions ---"
           jq --version

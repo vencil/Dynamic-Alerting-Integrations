@@ -1042,23 +1042,18 @@ def test_every_linted_module_reports_something() -> None:
 # ── toolchain ──────────────────────────────────────────────────────────────
 
 
-def test_golangci_version_matches_the_dev_container() -> None:
+def test_the_lint_job_installs_the_pinned_golangci_lint() -> None:
     """`components/tenant-api/.golangci.yml` tells contributors a local run
-    equals the gate. That holds only while both sides run the same linter."""
-    # #5021 B8: the pin is the go-lint job's `env:` (the cache key and the
-    # install step both read it); a second, shell-assigned spelling anywhere
-    # in the file would be a copy that can drift.
-    text = VALIDATE.read_text(encoding="utf-8")
-    env = (yaml.safe_load(text)["jobs"]["go-lint"].get("env") or {})
-    pinned = re.findall(r"^v([0-9]+\.[0-9]+\.[0-9]+)$", str(env.get("GOLANGCI_VERSION", "")))
-    assert len(pinned) == 1, (
-        f"expected jobs.go-lint.env.GOLANGCI_VERSION = vX.Y.Z in {VALIDATE.name}, "
-        f"got {env.get('GOLANGCI_VERSION')!r}: nothing to compare.")
-    copies = re.findall(r"GOLANGCI_VERSION=|vibe-dl-golangci-v[0-9]", text)
-    assert not copies, (
-        f"{VALIDATE.name} restates the golangci-lint version outside the job env "
-        f"({copies}); read ${{{{ env.GOLANGCI_VERSION }}}} / $GOLANGCI_VERSION instead.")
-
+    equals the gate. That holds only while both sides run the same linter:
+    the job installs toolchain/golangci-lint.env through install-tool, the
+    pin the dev container mirrors (tests/shared/test_toolchain_single_source.py
+    holds the mirror equal) and the remote session installs (#5052)."""
+    steps = yaml.safe_load(VALIDATE.read_text(encoding="utf-8"))["jobs"]["go-lint"]["steps"]
+    installs = [s for s in steps if s.get("uses") == "./.github/actions/install-tool"
+                and (s.get("with") or {}).get("tool") == "golangci-lint"]
+    assert len(installs) == 1, (
+        f"{VALIDATE.name}::go-lint must install golangci-lint once through "
+        "./.github/actions/install-tool (toolchain/golangci-lint.env)")
     # ⛔ No optional `v` here. The devcontainers `go` feature prepends it, so
     # `"v2.12.2"` becomes tag `vv2.12.2` and the install fails — accepting that
     # spelling would make this test green on a container that has no linter.
@@ -1068,7 +1063,3 @@ def test_golangci_version_matches_the_dev_container() -> None:
         f"{DEVCONTAINER.name} must pin `golangciLintVersion` exactly once, "
         f"unprefixed (got {declared}). Unpinned, the feature installs `latest`; "
         "prefixed with `v`, the install fails.")
-
-    assert declared[0] == pinned[0], (
-        f"{VALIDATE.name} installs golangci-lint {pinned[0]}, the dev container "
-        f"declares {declared[0]}. Bump both together.")

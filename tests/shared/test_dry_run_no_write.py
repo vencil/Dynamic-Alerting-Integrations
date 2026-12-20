@@ -709,8 +709,8 @@ RECIPES: list[Recipe] = [
       lambda t, s: (
           _edit(_sb(t, "tests/federation-e2e/docker-compose.yml"),
                 "image: prom/prometheus:v", "image: prom/prometheus:v0.")
-          or _edit(_sb(t, ".devcontainer/install-promtool.sh"),
-                   "\nPROM_VERSION=", "\nPROM_VERSION=0.")
+          or _edit(_sb(t, "toolchain/promtool.env"),
+                   "\nPROMTOOL_VERSION=", "\nPROMTOOL_VERSION=0.")
           or ["--dry-run"]),
       sandbox=("k8s", "helm", "scripts/ops/check_image_refs_resolve.py",
                "tests/federation-e2e/docker-compose.yml",
@@ -718,9 +718,7 @@ RECIPES: list[Recipe] = [
                ".github/workflows/nightly-image-scan.yaml", "tests/oauth2-proxy/go.mod",
                "docs/assets/platform-data.json",
                "tools/portal/src/interactive/tools/_common/data/images.js",
-               ".github/workflows/ci.yml", ".github/workflows/nightly-vm-replay.yaml",
-               ".github/workflows/docs-ci.yaml", ".devcontainer/install-promtool.sh",
-               "components/recipe-preview/Dockerfile"),
+               "toolchain/promtool.env"),
       cwd="repo"),
 
     # 沒有 write_control：寫入模式要上網下載 release asset 重算 sha256。fixture
