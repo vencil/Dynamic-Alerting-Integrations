@@ -32,6 +32,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import validate_all as va
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 from _lib_exitcodes import emit_result
 
 
@@ -2363,8 +2364,10 @@ class TestTheGateIsStillSelected:
 
     def _read(self, rel):
         from pathlib import Path
-        return (Path(va.__file__).resolve().parents[2]
-                / rel).read_text(encoding="utf-8")
+        root = Path(va.__file__).resolve().parents[2]
+        if rel == "Makefile":  # every file make reads for it (#5021)
+            return _lib_makefile.text(root)
+        return (root / rel).read_text(encoding="utf-8")
 
     def _selects(self, text):
         return any(self._GATE in names for names in self._only_lists(text))

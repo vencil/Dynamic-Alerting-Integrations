@@ -88,6 +88,8 @@ NOT_ENGINES: dict[str, str] = {
               "dx_run uses it as a transport",
     "gh": "GitHub API transport for dx reports, not a lint verdict",
     "git": "repository plumbing; its exit status is the answer asked for",
+    "make": "_lib_makefile reads its rule database (#5021); rc 0/1 and the database's "
+            "own sections are required, anything else is MakefileReadError, never empty",
     "go": "toolchain lookup (go env GOROOT) to find gofmt",
     "da-guard": "first-party binary with the same 0/1/2 contract (_lib_godispatch)",
     "da-crdecode": "first-party binary with the same 0/1/2 contract (_lib_consumer_read)",

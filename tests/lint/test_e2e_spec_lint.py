@@ -81,7 +81,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SCRIPT_REL = "scripts/tools/lint/e2e_spec_lint.sh"
 _SCRIPT = _REPO_ROOT / "scripts/tools/lint/e2e_spec_lint.sh"
 _PRECOMMIT_CONFIG = _REPO_ROOT / ".pre-commit-config.yaml"
-_MAKEFILE = _REPO_ROOT / "Makefile"
 
 # Resolve bash ONCE, to an absolute path, exactly as
 # tests/lint/test_mkdocs_strict_check.py does. Passing the bare name "bash" to
@@ -112,6 +111,7 @@ from test_ci_path_filter_coverage import (  # noqa: E402
     reject_unmodelled_patterns,
 )
 from _workflow_steps import load_workflow  # noqa: E402
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 
 def _hook() -> dict:
@@ -992,7 +992,7 @@ def test_all_three_entry_points_run_the_one_script() -> None:
         "whole selection is readable at once."
     )
 
-    commands = _make_commands(_MAKEFILE.read_text(encoding="utf-8"), "lint-e2e")
+    commands = _make_commands(_lib_makefile.text(_REPO_ROOT), "lint-e2e")
     assert any(_is_sole_invocation(c) for c in commands), (
         f"`make lint-e2e` runs {commands!r}, none of which is a bare call to "
         f"{_SCRIPT_REL}. ⛔ Note a leading `-` counts as failure here: make's "

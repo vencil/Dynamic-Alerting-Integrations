@@ -27,6 +27,7 @@ import pytest
 import check_makefile_targets as cmt  # noqa: E402
 import _lint_exemptions  # noqa: E402
 from _pysource import parse_py
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _DX_DIR = _REPO_ROOT / "scripts" / "tools" / "dx"
@@ -241,7 +242,7 @@ class TestTenantMetadataExemptionRationale:
 
     def test_platform_data_target_is_the_only_wiring(self):
         """Makefile 只透過 generate_platform_data.py 產生 tenant metadata。"""
-        makefile = (_REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        makefile = _lib_makefile.text(_REPO_ROOT)
         assert "dx/generate_platform_data.py" in makefile
         assert "dx/generate_tenant_metadata.py" not in makefile, (
             "Makefile 又直接呼叫 generate_tenant_metadata.py 了 — "

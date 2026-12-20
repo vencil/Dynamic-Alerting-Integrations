@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 
 from _tree import REPO_ROOT, repo_files
+import _lib_makefile  # noqa: E402  (#5021: the Makefile and the files it includes)
 
 LIB = REPO_ROOT / "scripts" / "_lib.sh"
 _DEFINITION = re.compile(r"^\s*(?:function\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(\)\s*\{?", re.M)
@@ -111,7 +112,7 @@ def uncalled(lib_text: str, caller_texts: list[str]) -> list[str]:
 def _caller_texts() -> list[str]:
     files = [p for p in repo_files(*_CALLER_SUFFIXES) if p != LIB and
              p.relative_to(REPO_ROOT).parts[0] in ("scripts", "tests", ".github")]
-    files.append(REPO_ROOT / "Makefile")
+    files += _lib_makefile.sources(REPO_ROOT)
     return [p.read_text(encoding="utf-8", errors="replace") for p in files]
 
 

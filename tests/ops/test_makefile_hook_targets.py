@@ -14,14 +14,14 @@ by `$(eval)` or moved into an included `.mk` is still seen.
 """
 from __future__ import annotations
 
-import re
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 import yaml
+
+import _lib_makefile  # noqa: E402  (#5021: make's rule database, the one reader)
 
 REPO = Path(__file__).resolve().parents[2]
 AUTO = {"pre-commit", "commit"}
@@ -29,23 +29,6 @@ AUTO = {"pre-commit", "commit"}
 needs_make = pytest.mark.skipif(
     sys.platform == "win32" or shutil.which("make") is None,
     reason="needs GNU make to answer for its own rule database")
-
-
-def recipes(db: str) -> dict[str, list[str]]:
-    """{target: recipe lines} from `make --print-data-base`. PURE."""
-    out: dict[str, list[str]] = {}
-    files = db.split("\n# Files\n", 1)
-    if len(files) != 2:
-        raise AssertionError("make's database has no '# Files' section; nothing was read")
-    for para in files[1].split("\n\n"):
-        lines = para.splitlines()
-        rule = next((ln for ln in lines if re.match(r"^[^\s#][^:=]*:(?!=)", ln)), None)
-        if rule is None:
-            continue
-        body = [ln[1:] for ln in lines if ln.startswith("\t")]
-        for name in rule.split(":", 1)[0].split():
-            out[name] = body
-    return out
 
 
 def violations(targets: dict[str, list[str]], hooks: dict[str, dict]) -> list[str]:
@@ -70,11 +53,7 @@ def _hooks() -> dict[str, dict]:
 
 @needs_make
 def test_make_targets_named_after_a_hook_run_the_hook() -> None:
-    proc = subprocess.run(["make", "--print-data-base", "--question"], cwd=REPO,
-                          capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", check=False, timeout=120)
-    assert proc.returncode in (0, 1), proc.stderr
-    targets, hooks = recipes(proc.stdout), _hooks()
+    targets, hooks = _lib_makefile.recipes(REPO), _hooks()
     shared = set(targets) & set(hooks)
     # Anti-vacuity: the nine targets this was written for.
     assert {"adr-index-check", "error-contract-check", "verify-diff-check"} <= shared, shared
