@@ -7,19 +7,15 @@
   - 運算符替換（+ vs -, * vs /）
   - None 回傳遺漏
 
-這些測試針對 _lib_python.py 中的核心函式，補強 property test 之外
+這些測試針對 _lib_validation / _lib_io 中的核心函式，補強 property test 之外
 的「mutation 偵測力」。
 """
 
 import pytest
 
-from _lib_python import (
-    parse_duration_seconds,
-    format_duration,
-    validate_and_clamp,
-    load_yaml_file,
-    GUARDRAILS,
-)
+from _lib_constants import GUARDRAILS
+from _lib_io import load_yaml_file
+from _lib_validation import parse_duration_seconds, format_duration, validate_and_clamp
 
 
 # ── parse_duration_seconds: off-by-one 偵測 ──────────────────

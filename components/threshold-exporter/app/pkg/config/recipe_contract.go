@@ -64,21 +64,6 @@ var instanceModeFields = map[string]func(customAlertShape) bool{
 	"capacity_metric": func(sh customAlertShape) bool { return sh.Capacity != "" },
 }
 
-// instanceSemanticsSupported says which semantics each recipe mode's emitted
-// rule can implement. A recipe whose metric side is a single aggregation of
-// per-instance series (threshold, rate, raw forecast) takes either; one that
-// is structurally a ratio of sums, a quantile over the summed histogram or a
-// presence count takes tenant_total only.
-var instanceSemanticsSupported = map[string]map[string][]string{
-	"threshold":     {"default": {instancePerInstanceAny, instanceTenantTotal}},
-	"rate":          {"default": {instancePerInstanceAny, instanceTenantTotal}},
-	"ratio":         {"default": {instanceTenantTotal}},
-	"absence":       {"default": {instanceTenantTotal}},
-	"p99_latency":   {"default": {instanceTenantTotal}},
-	"forecast":      {"default": {instancePerInstanceAny, instanceTenantTotal}, "capacity_metric": {instanceTenantTotal}},
-	"slo_burn_rate": {"default": {instanceTenantTotal}},
-}
-
 type recipeContractField struct {
 	Name          string `json:"name"`
 	QuotedExample string `json:"quoted_example" optional:"true"`
@@ -325,20 +310,20 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 	return c, nil
 }
 
-// metricSideOnEveryOp are the recipes whose metric-side records the compiler
-// emits for every op, `==` included: emitShape emits forecastRecords
-// before it looks at the op, while the other recipes skip their metric record
-// for `==` (eqCoreRecord compares the raw series instead).
-var metricSideOnEveryOp = map[string]bool{"forecast": true}
-
 // checkInstances: a recipe's instances map has a "default", every other key
 // is a mode-switching field the recipe takes, and every semantic is one the
-// compiler emits for that mode (instanceSemanticsSupported). A recipe that
-// takes `==` (eqRecipes) and builds its metric side for every op
-// (metricSideOnEveryOp) cannot declare per_instance_any: instanceAgg has no
-// aggregation for `==`, so the compile would panic where the load should
-// refuse the contract.
+// compiler emits for that mode (recipeKind.instances). A recipe that takes
+// `==` (eqRecipes) and builds its metric side for every op
+// (recipeKind.metricSideOnEveryOp) cannot declare per_instance_any:
+// instanceAgg has no aggregation for `==`, so the compile would panic where
+// the load should refuse the contract. A recipe the exporter has no kind for
+// is refused here too.
 func checkInstances(r recipeContractRecipe, eqRecipes []string) error {
+	k, ok := recipeKinds[r.Name]
+	if !ok {
+		return fmt.Errorf("recipe %q has no recipe kind in the exporter (recipeKinds)", r.Name)
+	}
+	supported := k.instances()
 	if _, ok := r.Instances["default"]; !ok {
 		return fmt.Errorf("recipe %q instances has no \"default\"", r.Name)
 	}
@@ -348,11 +333,11 @@ func checkInstances(r recipeContractRecipe, eqRecipes []string) error {
 				return fmt.Errorf("recipe %q instances key %q is neither \"default\" nor a mode field of the recipe", r.Name, mode)
 			}
 		}
-		if !contains(instanceSemanticsSupported[r.Name][mode], sem) {
+		if !contains(supported[mode], sem) {
 			return fmt.Errorf("recipe %q instances %q = %q: the compiler emits %v for that mode",
-				r.Name, mode, sem, instanceSemanticsSupported[r.Name][mode])
+				r.Name, mode, sem, supported[mode])
 		}
-		if sem == instancePerInstanceAny && metricSideOnEveryOp[r.Name] && contains(eqRecipes, r.Name) {
+		if sem == instancePerInstanceAny && k.metricSideOnEveryOp() && contains(eqRecipes, r.Name) {
 			return fmt.Errorf("recipe %q instances %q = %q and op.eq_recipes lists it: per_instance_any "+
 				"has no aggregation for == on a recipe whose metric side is built for every op", r.Name, mode, sem)
 		}

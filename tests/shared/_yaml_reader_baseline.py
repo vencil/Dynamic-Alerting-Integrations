@@ -52,11 +52,11 @@ def debt_by_class() -> "dict[Reading, list[tuple[str, str]]]":
 
 
 ALLOWED = {
-    ('scripts/dx/generate_adr_index.py', 'parse_adr'):
+    ('scripts/tools/dx/generate_adr_index.py', 'parse_adr'):
         (2, 'ADR frontmatter under docs/adr; the ADR index generator is its only reader'),
-    ('scripts/dx/generate_planning_index.py', '_discover_flaky_tests'):
+    ('scripts/tools/dx/generate_planning_index.py', '_discover_flaky_tests'):
         (1, 'the flaky-test registry, a repo data file read only by CI scripts'),
-    ('scripts/dx/generate_planning_index.py', '_safe_yaml_load'):
+    ('scripts/tools/dx/generate_planning_index.py', '_safe_yaml_load'):
         (1, "planning-item frontmatter in the repo's own docs; only the index generator reads it"),
     ('scripts/ops/audit_rules_drift.py', '_frontmatter'):
         (1, "frontmatter of the repo's rule and memory markdown; read only by this audit"),

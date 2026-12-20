@@ -137,6 +137,15 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 	})
 	// `==` on a recipe whose metric side is built for every op: instanceAgg
 	// has no aggregation for it, so the compile would panic.
+	// A contract recipe the exporter has no recipeKind for.
+	bad["recipe without a kind"] = mutateContract(t, func(m map[string]any) {
+		r := map[string]any{}
+		for k, v := range recipeEntry(m, "rate") {
+			r[k] = v
+		}
+		r["name"] = "gauge_delta"
+		m["recipes"] = append(m["recipes"].([]any), r)
+	})
 	bad["eq_recipes lists a per_instance_any forecast"] = mutateContract(t, func(m map[string]any) {
 		op := sub(m, "op")
 		op["eq_recipes"] = append(op["eq_recipes"].([]any), "forecast")
@@ -147,6 +156,48 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 		}
 		if _, err := parseRecipeContract([]byte(in)); err == nil {
 			t.Errorf("%s: expected an error (fail closed), got nil", name)
+		}
+	}
+}
+
+// The exporter has a recipeKind for exactly the contract's recipes (the
+// contract load refuses a recipe without one; this pins the reverse: no kind
+// the contract does not list), and every kind supports exactly the modes the
+// contract's `instances` declares, including the declared semantic.
+func TestRecipeKindsMatchContract(t *testing.T) {
+	t.Parallel()
+	var raw struct {
+		Recipes []struct {
+			Name      string            `json:"name"`
+			Instances map[string]string `json:"instances"`
+		} `json:"recipes"`
+	}
+	if err := json.Unmarshal(recipeContractJSON, &raw); err != nil {
+		t.Fatal(err)
+	}
+	inContract := map[string]bool{}
+	for _, r := range raw.Recipes {
+		inContract[r.Name] = true
+		k, ok := recipeKinds[r.Name]
+		if !ok {
+			t.Errorf("contract recipe %q has no recipeKind", r.Name)
+			continue
+		}
+		supported := k.instances()
+		for mode, sem := range r.Instances {
+			if !contains(supported[mode], sem) {
+				t.Errorf("recipe %q: contract instances %q = %q, the kind supports %v", r.Name, mode, sem, supported[mode])
+			}
+		}
+		for mode := range supported {
+			if _, ok := r.Instances[mode]; !ok {
+				t.Errorf("recipe %q: the kind supports mode %q the contract's instances does not declare", r.Name, mode)
+			}
+		}
+	}
+	for name := range recipeKinds {
+		if !inContract[name] {
+			t.Errorf("recipeKind %q is not a recipe of recipe_contract.json", name)
 		}
 	}
 }

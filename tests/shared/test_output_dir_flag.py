@@ -23,7 +23,6 @@ from pathlib import Path
 
 import pytest
 
-import _lib_python
 import _lib_validation
 from test_output_path_write_failure import ROWS, TOOLS_DIR, Ctx
 
@@ -85,11 +84,6 @@ def test_argparse_names_the_flag_and_exits_2(capsys):
         parser.parse_args(["-o", "-"])
     assert ei.value.code == 2
     assert f"t: error: argument -o/--output-dir: {REFUSAL}" in capsys.readouterr().err
-
-
-def test_the_facade_exports_it():
-    assert _lib_python.output_dir_type is _lib_validation.output_dir_type
-    assert _lib_python.OutputDirArg is _lib_validation.OutputDirArg
 
 
 # ── the tools ──────────────────────────────────────────────────────────────

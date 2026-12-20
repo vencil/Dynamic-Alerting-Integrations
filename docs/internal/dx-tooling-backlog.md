@@ -719,9 +719,9 @@ updated_at: 2026-05-13
 
 ## 候選 — 架構與工程實踐
 
-### _lib_python.py 共用函式庫擴充
+### scripts/tools 共用函式庫擴充
 
-v2.3.0 完成四子模組拆分。下一步將散落在多個工具中的重複 pattern 收進子模組：common argparse setup（`--prometheus-url`, `--config-dir` 等標準參數）、ConfigMap patch helper。
+v2.3.0 完成四子模組拆分（#5021 退役了原本的門面模組，各工具直接 import 子模組）。下一步將散落在多個工具中的重複 pattern 收進子模組：common argparse setup（`--prometheus-url`, `--config-dir` 等標準參數）、ConfigMap patch helper。
 
 ### Python 大型工具結構瘦身（持續改善）
 

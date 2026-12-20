@@ -49,7 +49,7 @@
       "id": "portal",
       "paths": ["tools/portal/**"],
       "read": [
-        {"file": "tools/portal/CLAUDE.md"}, {"file": "docs/internal/jsx-multi-file-pattern.md", "section": "Build & verify loop"}
+        {"file": "tools/portal/AGENTS.md"}, {"file": "docs/internal/design-system-guide.md", "section": "TL;DR / Quick Start"}, {"file": "docs/internal/jsx-multi-file-pattern.md", "section": "Build & verify loop"}
       ],
       "note": "`docs/assets/dist/` 是 build 產物、不進 git（#3738）：commit 只含 source，本機要看結果再 `make portal-build`；`make test-portal` 跑 Vitest；Windows host 要在 worktree 內 build。"
     },

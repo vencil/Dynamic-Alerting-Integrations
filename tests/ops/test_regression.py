@@ -126,7 +126,7 @@ class TestFloatTruncationRegression:
 
     def test_float_returns_int_truncation(self):
         """Bug: 曾 assert result == value（float），但函式實際回傳 int(value)。"""
-        from _lib_python import parse_duration_seconds
+        from _lib_validation import parse_duration_seconds
         assert parse_duration_seconds(3.7) == 3
         assert parse_duration_seconds(0.9) == 0
         assert isinstance(parse_duration_seconds(3.7), int)

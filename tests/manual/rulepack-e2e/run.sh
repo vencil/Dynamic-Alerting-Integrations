@@ -10,7 +10,7 @@
 #      k8s/03-monitoring/deployment-kube-state-metrics.yaml carries that arg.
 #
 # Requires: kind + kubectl + a reachable docker daemon. ~2 min.
-# Run:  bash test/rulepack-e2e/run.sh
+# Run:  bash tests/manual/rulepack-e2e/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLUSTER="${KIND_CLUSTER:-adr024-e2e}"
@@ -23,7 +23,7 @@ trap cleanup EXIT
 echo "== create kind cluster $CLUSTER =="
 # Node image (= Kubernetes version) comes from the SSOT, not kind's default.
 unset KIND_NODE_IMAGE  # an exported value must not stand in for the file
-source "$HERE/../../scripts/ops/kind-node-image.env"
+source "$HERE/../../../scripts/ops/kind-node-image.env"
 : "${KIND_NODE_IMAGE:?scripts/ops/kind-node-image.env did not set KIND_NODE_IMAGE}"
 kind create cluster --name "$CLUSTER" --image "${KIND_NODE_IMAGE}" --wait 90s >/dev/null
 

@@ -1245,10 +1245,10 @@ ROWS: list[Row] = [
       env=lambda c: _bench_cluster_env(c.tmp),
       readers=lambda c, out: [["cleanup", "--state-file", str(out)]],
       shapes=("missing_parent", "parent_is_file", "target_is_dir")),
-    # ── scripts/dx: the two index generators rewrite a sentinel block INSIDE
+    # ── scripts/tools/dx: the two index generators rewrite a sentinel block INSIDE
     # --target, so the target is read before it is written and must already
     # be a document holding the two sentinel lines.
-    R("../dx/generate_planning_index.py", "--target", "file", "artifact",
+    R("dx/generate_planning_index.py", "--target", "file", "artifact",
       lambda c, out: ["--write", "--target", _sentinel_doc(out, "PLANNING_INDEX")],
       reach="a tmp doc holding an empty sentinel block; the repo's own planning "
             "sources fill it, so the run rewrites the doc",
@@ -1257,7 +1257,7 @@ ROWS: list[Row] = [
       # leaves no document to read. (As root a read-only target is rewritten
       # all the same, so no shape reaches a write that fails AFTER the read.)
       shapes=("target_is_dir",)),
-    R("../dx/generate_adr_index.py", "--target", "file", "artifact",
+    R("dx/generate_adr_index.py", "--target", "file", "artifact",
       lambda c, out: ["--write", "--target", _sentinel_doc(out, "ADR_INDEX")],
       reach="a tmp doc holding an empty sentinel block; the repo's own ADRs "
             "fill it, so the run rewrites the doc",

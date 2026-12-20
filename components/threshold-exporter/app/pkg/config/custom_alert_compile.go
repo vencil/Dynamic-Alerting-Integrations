@@ -200,9 +200,9 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 		}
 		sort.Strings(sevs)
 		rec, alr := emitShape(id, shapes[id], sevs)
-		if shapes[id].Recipe == "absence" {
+		if d := mustKindOf(shapes[id].Recipe).coreDeclaration(); d != "" {
 			for _, sev := range sevs {
-				declarations[coreName(id, sev)] = absenceTenantWide
+				declarations[coreName(id, sev)] = d
 			}
 		}
 		recording = append(recording, rec...)
@@ -491,7 +491,7 @@ func thresholdRecord(id, metric string) orderedMap {
 // each raw series first). tenant_total: the tenant's sum. Only the recipe
 // modes whose metric side is one aggregation of per-instance series call it;
 // the contract load refuses per_instance_any for the others
-// (instanceSemanticsSupported).
+// (recipeKind.instances).
 func instanceAgg(sh customAlertShape) string {
 	switch sem := instanceSemantics(sh); sem {
 	case instancePerInstanceAny:
@@ -509,25 +509,15 @@ func instanceAgg(sh customAlertShape) string {
 	}
 }
 
+// metricRecord is the one custom:metric:{id} record of a kind whose metric
+// side it is (metricExprRecipe). A recipe without one fails loudly (as
+// instanceAgg does), never as an empty expression Prometheus refuses.
 func metricRecord(id string, sh customAlertShape, sel string) orderedMap {
-	g := gbSuffix(sh.GroupBy)
-	var inner string
-	switch sh.Recipe {
-	case "threshold":
-		inner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")"
-	case "rate":
-		inner = instanceAgg(sh) + " by(tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")"
-	case "ratio":
-		inner = "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")\n" +
-			"  /\n" +
-			"(sum by(tenant" + g + ") (" + tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, sh.Window)) + ") > 0)"
-	case "p99_latency":
-		inner = "histogram_quantile(" + sh.Quantile + ",\n" +
-			"  sum by(le, tenant, version" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric+"_bucket", sh.Window)) + "))"
-	default:
+	k, ok := recipeKinds[sh.Recipe].(metricExprRecipe)
+	if !ok {
 		panic(fmt.Sprintf("metricRecord: recipe %q has no metric side", sh.Recipe))
 	}
-	return record("custom:metric:"+id, normVersion(inner))
+	return record("custom:metric:"+id, normVersion(k.metricExpr(sh, sel, gbSuffix(sh.GroupBy))))
 }
 
 // forecastInstanceBase prefixes the per-instance base record of a raw-mode
@@ -754,39 +744,31 @@ func eqCoreRecord(id, sev, metric, sel string) orderedMap {
 	return record(coreName(id, sev), core+"\n"+maintenanceTail)
 }
 
-func coreRecord(id string, sh customAlertShape, sev, sel string) orderedMap {
+// valueCoreRecord is the core of a recipe that compares custom:metric:{id}
+// with the threshold (valueCrossing); `==` compares the raw series
+// (eqCoreRecord).
+func valueCoreRecord(id string, sh customAlertShape, sev, sel string) orderedMap {
 	if sh.Op == "==" {
 		return eqCoreRecord(id, sev, sh.Metric, sel)
 	}
 	thr := `custom:threshold:` + id + `{severity="` + sev + `"}`
-	var core string
-	if sh.Recipe == "absence" {
-		// Tenant-wide on purpose (absenceTenantWide): count by(tenant), not
-		// by(tenant, da_cluster).
-		core = "(\n" +
-			"  " + thr + "\n" +
-			"  unless on(tenant)\n" +
-			"  count by(tenant) (" + tenantRead(sh.Metric, sel, overRange("count_over_time", sh.Metric, sh.Window)) + " > 0)\n" +
-			")"
-	} else {
-		core = "(\n" +
-			"  (\n" +
-			"    custom:metric:" + id + "\n" +
-			"    " + sh.Op + " on(tenant, version) group_left(name, mode)\n" +
-			"      " + thr + "\n" +
-			"  )\n" +
-			"  or\n" +
-			"  (\n" +
-			"    (\n" +
-			"      custom:metric:" + id + "\n" +
-			"      unless on(tenant, version)\n" +
-			"        " + thr + "\n" +
-			"    )\n" +
-			"    " + sh.Op + " on(tenant) group_left(name, mode)\n" +
-			"      custom:threshold:" + id + `{version="default", severity="` + sev + `"}` + "\n" +
-			"  )\n" +
-			")"
-	}
+	core := "(\n" +
+		"  (\n" +
+		"    custom:metric:" + id + "\n" +
+		"    " + sh.Op + " on(tenant, version) group_left(name, mode)\n" +
+		"      " + thr + "\n" +
+		"  )\n" +
+		"  or\n" +
+		"  (\n" +
+		"    (\n" +
+		"      custom:metric:" + id + "\n" +
+		"      unless on(tenant, version)\n" +
+		"        " + thr + "\n" +
+		"    )\n" +
+		"    " + sh.Op + " on(tenant) group_left(name, mode)\n" +
+		"      custom:threshold:" + id + `{version="default", severity="` + sev + `"}` + "\n" +
+		"  )\n" +
+		")"
 	return record(coreName(id, sev), core+"\n"+maintenanceTail)
 }
 
@@ -794,37 +776,27 @@ func coreRecord(id string, sh customAlertShape, sev, sel string) orderedMap {
 // annotations (never as labels).
 var metadataLabels = []string{"runbook_url", "owner", "tier"}
 
-func alertRule(id string, sh customAlertShape, sev, sel, op string) orderedMap {
+func alertRule(id string, sh customAlertShape, k recipeKind, sev, sel string) orderedMap {
 	expr := "custom:" + id + ":" + sev + ":core"
 	sevEn, sevZh := "", ""
 	if sev == "critical" {
 		sevEn, sevZh = "CRITICAL ", "達臨界 "
 	}
-	descEn := `value {{ $value | printf "%.2f" }} crossed the configured threshold`
-	descZh := `值 {{ $value | printf "%.2f" }} 已越過設定閾值`
-	switch {
-	case sh.Recipe == "absence":
-		// The core's value is the threshold row itself (a presence flag the
-		// alert does not compare), so the text names the missing data, not a value.
-		descEn = "no sample in the last " + sh.Window
-		descZh = "最近 " + sh.Window + " 內沒有樣本"
-	case op == "==":
-		descEn = `value {{ $value | printf "%.0f" }} matched the configured code`
-		descZh = `值 {{ $value | printf "%.0f" }} 等於設定代碼`
+	descEn, descZh := k.alertText(sh)
+	labels := orderedMap{
+		{"severity", sev},
+		{"maintenance", maintenanceMute},
+		{"alert_source", alertSourceTenant},
+		{"tenant", "{{ $labels.tenant }}"},
+		{"recipe", sh.Recipe},
+		{"component", "custom"},
+		{"mode", "{{ $labels.mode }}"},
 	}
 	return orderedMap{
 		{"alert", "Custom_" + id},
 		{"expr", expr},
 		{"for", sh.For},
-		{"labels", orderedMap{
-			{"severity", sev},
-			{"maintenance", maintenanceMute},
-			{"alert_source", alertSourceTenant},
-			{"tenant", "{{ $labels.tenant }}"},
-			{"recipe", sh.Recipe},
-			{"component", "custom"},
-			{"mode", "{{ $labels.mode }}"},
-		}},
+		{"labels", append(labels, k.alertLabels()...)},
 		{"annotations", orderedMap{
 			{"summary", sevEn + "Custom alert [{{ $labels.name }}] for {{ $labels.tenant }}"},
 			{"summary_zh", "{{ $labels.tenant }} 的自訂告警 [{{ $labels.name }}] " + sevZh + "觸發"},
@@ -837,46 +809,30 @@ func alertRule(id string, sh customAlertShape, sev, sel, op string) orderedMap {
 	}
 }
 
-// emitShape emits (recording rules, alert rules) for one shape.
+// emitShape emits (recording rules, alert rules) for one shape: the
+// threshold record, the recipe's metric side (skipped for `==` unless the
+// recipe builds it for every op), a core per severity, an alert per severity.
 func emitShape(id string, sh customAlertShape, sevs []string) ([]any, []any) {
+	k := mustKindOf(sh.Recipe)
 	sel := sh.selector()
 	recording := []any{thresholdRecord(id, sh.Metric)}
-	var alerts []any
-	if sh.Recipe == "slo_burn_rate" {
-		recording = append(recording, sloBurnRecords(id, sh, sel)...)
-		for _, sev := range sevs {
-			core, err := sloCoreRecord(id, sev, sh.MinEvents)
-			if err != nil {
-				panic(err) // a served slo severity the contract has no tier for
-			}
-			recording = append(recording, core)
-		}
-		for _, sev := range sevs {
-			// slo alert = the standard alert + metric_group (so Severity
-			// Dedup's inhibit matches fast+slow firing together) + slo_burn
-			// (the storm fan-out discriminator, ADR-031 guardrail #3).
-			a := alertRule(id, sh, sev, sel, ">")
-			labels := a.get("labels").(orderedMap)
-			labels = append(labels, orderedKV{"metric_group", "slo_{{ $labels.name }}"}, orderedKV{"slo_burn", "true"})
-			a[3].Value = labels
-			alerts = append(alerts, a)
-		}
-		return recording, alerts
-	}
-	if sh.Recipe == "forecast" {
-		fc, err := forecastRecords(id, sh, sel)
+	if sh.Op != "==" || k.metricSideOnEveryOp() {
+		ms, err := k.metricSide(id, sh, sel)
 		if err != nil {
-			panic(err) // the horizon enum is single-unit; a contract bug
+			panic(err) // forecast: the horizon enum is single-unit; a contract bug
 		}
-		recording = append(recording, fc...)
-	} else if sh.Recipe != "absence" && sh.Op != "==" {
-		recording = append(recording, metricRecord(id, sh, sel))
+		recording = append(recording, ms...)
 	}
 	for _, sev := range sevs {
-		recording = append(recording, coreRecord(id, sh, sev, sel))
+		core, err := k.core(id, sh, sev, sel)
+		if err != nil {
+			panic(err) // slo: a served severity the contract has no tier for
+		}
+		recording = append(recording, core)
 	}
+	var alerts []any
 	for _, sev := range sevs {
-		alerts = append(alerts, alertRule(id, sh, sev, sel, sh.Op))
+		alerts = append(alerts, alertRule(id, sh, k, sev, sel))
 	}
 	return recording, alerts
 }

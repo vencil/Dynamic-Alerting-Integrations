@@ -50,8 +50,8 @@ class TestExtractVersion:
     def test_fallback_to_the_platform_version_doc(self, tmp_path):
         p = tmp_path / "test.md"
         p.write_text("# No version here\n", encoding="utf-8")
-        claude = tmp_path / "AGENTS.md"
-        claude.write_text("## 專案概覽 (v2.1.0)\n", encoding="utf-8")
+        claude = tmp_path / "mkdocs.yml"
+        claude.write_text('extra:\n  platform_version: "2.1.0"\n', encoding="utf-8")
         assert af.extract_version(str(p), str(tmp_path)) == "v2.1.0"
 
     def test_fallback_default(self, tmp_path):

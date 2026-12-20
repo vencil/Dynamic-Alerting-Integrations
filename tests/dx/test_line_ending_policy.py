@@ -80,15 +80,15 @@ from _precommit_selection import silencing_keys  # noqa: E402  (tests/ on sys.pa
 
 # ⛔ 獨立於 hook `entry` 的硬編清單，用來釘住「範圍不得被無聲收窄」。
 # 必須寫死：拿 entry 自己去檢查自己，等於範圍縮小、斷言也跟著縮小。
-# `scripts/dx` 明確列入 —— `tests/dx/test_generate_adr_index.py` 記載 PR #477
-# 的 CRLF 回歸就出在那兩支 generator，是這條規則的起源現場。
+# `scripts/tools/dx` 明確列入 —— `tests/dx/test_generate_adr_index.py` 記載 PR #477
+# 的 CRLF 回歸就出在那兩支 generator（當時在 `scripts/dx/`，#5021 併入
+# `scripts/tools/dx/`），是這條規則的起源現場。
 #
 # 範圍＝**所有會出貨或在生產跑的 Python**：`scripts/`（工具與 hook）、
 # `components/`（打包進映像的 CLI）、`helm/`（init-container 內跑的腳本）。
 # ⛔ 刻意**不含 `tests/`**（#1363 時實測 1348 個 site）。理由是它們寫的是 tmp
 # fixture、不是出貨產物，行尾不影響任何消費者。這是刻意的邊界、不是漏掉。
 REQUIRED_SUBTREES = (
-    "scripts/dx",
     "scripts/ops",
     "scripts/session-guards",
     "scripts/tools",
@@ -407,9 +407,10 @@ class TestSyncCountsEmitsLF:
             newline="\n",
         )
 
-        claude_md = root / "AGENTS.md"
+        claude_md = root / "docs" / "internal" / "dev-rules.md"
+        claude_md.parent.mkdir(parents=True)
         claude_md.write_text(
-            "# AGENTS.md\n"
+            "# dev-rules.md\n"
             "\n"
             "## 工具\n"
             "\n"

@@ -42,7 +42,7 @@
 #     (delete kc-internal afterwards — it embeds cluster certs.)
 #
 # Requires: kind + kubectl + docker, and csi-hostpath-sc pre-installed (above).
-# Run:  bash test/disk-stats-spike/run.sh
+# Run:  bash tests/manual/disk-stats-spike/run.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLUSTER="${KIND_CLUSTER:-disk-spike}"

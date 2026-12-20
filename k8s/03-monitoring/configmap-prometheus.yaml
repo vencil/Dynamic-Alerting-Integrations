@@ -341,7 +341,7 @@ data:
       #
       # ⚠ REQUIRES a CSI driver implementing NodeGetVolumeStats. Kind's default
       # local-path provisioner emits ZERO kubelet_volume_stats_* (proven in
-      # test/disk-stats-spike/). On a non-CSI cluster this job scrapes fine but
+      # tests/manual/disk-stats-spike/). On a non-CSI cluster this job scrapes fine but
       # keeps 0 series (harmless) — and the CustomRecipeDiskInert sentinel
       # (configmap-rules-kubernetes.yaml) fires for any tenant that declared a disk
       # recipe, telling SRE the prerequisite is unmet. byo_check.py prometheus

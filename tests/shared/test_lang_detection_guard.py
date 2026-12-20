@@ -1,5 +1,5 @@
 """防回潮 gate：ops 工具禁止自建 `_detect_lang`，語言偵測一律走
-`_lib_i18n.detect_cli_lang`（或經 `_lib_python` facade）。
+`_lib_i18n.detect_cli_lang`。
 
 Rationale（da-tools ROI r3 W2）：
 `config_history.py` 曾自建 `_detect_lang()`——`for var in (DA_LANG, LC_ALL,
@@ -7,7 +7,7 @@ LANG)` 逐一 **只檢查 zh 前綴**，`DA_LANG=en` 不 return、落到下一�
 **`DA_LANG=en` 輸給 `LC_ALL=zh`**，違反 canonical 契約（
 tests/shared/test_property_tools.py 明釘「DA_LANG=en wins over LC_ALL=zh」；
 `detect_cli_lang` 對 zh/en 前綴都會提早 return，顯式設定必勝）。其他 13
-支 ops 工具皆循 `from _lib_python import detect_cli_lang` 慣例。本 gate
+支 ops 工具皆循 `from _lib_i18n import detect_cli_lang` 慣例。本 gate
 防止同型 shadow 再長回來。
 
 Pattern 精準度：全文掃描（非 line-based）`def _detect_lang`——formatter
@@ -31,7 +31,7 @@ def test_rogue_shape_positive_control():
     assert _ROGUE_SHAPE.search("def _detect_lang(x):")
     assert _ROGUE_SHAPE.search("def  _detect_lang\n(")  # formatter 變體
     assert not _ROGUE_SHAPE.search("def _detect_langs(x):")  # \b 邊界
-    assert not _ROGUE_SHAPE.search("from _lib_python import detect_cli_lang")
+    assert not _ROGUE_SHAPE.search("from _lib_i18n import detect_cli_lang")
 
 
 def test_no_rogue_detect_lang_in_ops_tools():
@@ -45,6 +45,6 @@ def test_no_rogue_detect_lang_in_ops_tools():
             offenders.append(f"{py.relative_to(OPS_DIR).as_posix()}:{lineno}")
     assert offenders == [], (
         "ops 工具禁止自建 `_detect_lang`（DA_LANG=en 會輸給 LC_ALL=zh 的"
-        " rogue 實作已在 r3 W2 移除）；請改 `from _lib_python import"
+        " rogue 實作已在 r3 W2 移除）；請改 `from _lib_i18n import"
         " detect_cli_lang`。違規：\n" + "\n".join(offenders)
     )

@@ -1527,6 +1527,7 @@ RECIPES: list[Recipe] = [
     # verdict (rc 0 or 1) depends on the tree; what is pinned is that either
     # way stdout is the one document the tool returned.
     R("check_adr_section_refs", "tree", lambda t, s: ["--json"]),
+    R("check_ai_file_refs", "tree", lambda t, s: ["--json"]),
     R("check_bilingual_content", "tree", lambda t, s: ["--json"]),
     R("check_bilingual_structure", "tree", lambda t, s: ["--json"]),
     # #4534: a registry with no blocker asks GitHub nothing, so the document
@@ -1658,8 +1659,8 @@ def test_recipe_table_covers_every_json_tool():
         f"no recipe in RECIPES: {uncovered}"
     )
     assert not stale, f"RECIPES names tool(s) that no longer exist: {stale}"
-    assert len(JSON_TOOLS) == 67, (
-        f"expected 67 JSON-flag tools (64 --json + 3 --json-output), "
+    assert len(JSON_TOOLS) == 68, (
+        f"expected 68 JSON-flag tools (65 --json + 3 --json-output), "
         f"found {len(JSON_TOOLS)}: {sorted(JSON_TOOLS)}"
     )
 

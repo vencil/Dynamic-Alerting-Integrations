@@ -2257,7 +2257,7 @@ def test_reading_the_pin_table_leaves_no_process_state_behind(
 
     ⛔ The pin source is a CLI module, and executing it runs four
     ``sys.path.insert(0, …)`` derived from its own ``__file__`` — never undone —
-    and caches nine first-party modules under generic names (`_lib_python`,
+    and caches first-party modules under generic names (`_lib_io`,
     `_registry_lib`, …). In the one-shot CI process that is invisible; in-process
     it is not. Restoring the path does NOT undo the module caching, which is why
     both are asserted here.

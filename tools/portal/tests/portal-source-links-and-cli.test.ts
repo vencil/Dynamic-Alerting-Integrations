@@ -1,7 +1,7 @@
 /**
  * Two kinds of text in the portal source that look right and lead nowhere.
  *
- * 1. portal → portal links (tools/portal/CLAUDE.md). There is no per-tool
+ * 1. portal → portal links (tools/portal/AGENTS.md). There is no per-tool
  *    `<tool>.html`; da-portal's nginx falls back to the Hub for a path that
  *    does not exist, so `href: 'tenant-manager.html'` renders as a working
  *    link that lands on the Hub. The loader is reached as

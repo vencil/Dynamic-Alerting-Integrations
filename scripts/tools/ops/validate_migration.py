@@ -69,7 +69,13 @@ _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)  # Docker flat layout
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))  # Repo subdir layout
 from _lib_compat import try_utf8_stdout  # noqa: E402
-from _lib_python import ensure_dir_or_die, write_operator_output_or_die, output_dir_type, add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_io import (  # noqa: E402
+    ensure_dir_or_die,
+    write_operator_output_or_die,
+    add_prometheus_arg,
+    prometheus_url,
+)
+from _lib_validation import output_dir_type  # noqa: E402
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, CallerError, json_file_text  # noqa: E402
 from _lib_exitcodes import ToolArgumentParser  # noqa: E402  (#4056)
 import _lib_exitcodes  # noqa: E402  (#3798: next_output_round)

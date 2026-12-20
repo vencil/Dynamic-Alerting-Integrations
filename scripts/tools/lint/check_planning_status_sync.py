@@ -69,7 +69,7 @@ from typing import Iterable, List, Optional, Tuple
 # identical to `make planning-index` so a passing PR's index renders correctly.
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent.parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts" / "dx"))
+sys.path.insert(0, str(SCRIPT_DIR.parent / "dx"))  # generate_planning_index (repo layout)
 sys.path.insert(0, str(SCRIPT_DIR))  # Docker flat layout
 sys.path.insert(0, str(SCRIPT_DIR.parent))  # Repo subdir layout
 from _lib_exitcodes import EXIT_OK, EXIT_VIOLATION, EXIT_CALLER_ERROR, Report  # noqa: E402

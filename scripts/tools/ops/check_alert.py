@@ -28,7 +28,7 @@ import sys
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _THIS_DIR)
 sys.path.insert(0, os.path.join(_THIS_DIR, '..'))
-from _lib_python import add_prometheus_arg, prometheus_url  # noqa: E402
+from _lib_io import add_prometheus_arg, prometheus_url  # noqa: E402
 from _lib_exitcodes import add_json_arg  # noqa: E402  (--json, one definition)
 # #3133: the alerts are read by the lib; an answer that is not one raises
 # QueryError (rc 2) — never "inactive".

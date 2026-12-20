@@ -16,9 +16,10 @@ characters instead of crashing:
 
 Mechanism (see scripts/tools/_lib_compat.harden_stdout_errors):
   _lib_compat reconfigures sys.stdout errors (NOT encoding) at module
-  import time, and the other three shared root libs (_lib_exitcodes /
-  _lib_python / _lib_godispatch) chain-import it. Every da-tools CLI
-  entrypoint (ops/ + dx/ + lint/) imports at least one of those four at
+  import time, and the other two shared root libs (_lib_exitcodes /
+  _lib_godispatch) chain-import it (the shared-lib facade was the fourth
+  until #5021 retired it). Every da-tools CLI
+  entrypoint (ops/ + dx/ + lint/) imports at least one of those three at
   module level, which is the only spot guaranteed to execute before
   parse_args() prints --help.
 
@@ -49,8 +50,8 @@ from _pysource import parse_py
 
 TOOLS_DIR = Path(__file__).parent.parent.parent / "scripts" / "tools"
 
-# The four root libs that trigger stdout hardening at module import.
-CARRIER_LIBS = ("_lib_compat", "_lib_exitcodes", "_lib_python", "_lib_godispatch")
+# The three root libs that trigger stdout hardening at module import.
+CARRIER_LIBS = ("_lib_compat", "_lib_exitcodes", "_lib_godispatch")
 
 # Ops tools empirically verified (2026-07, full 55-tool cp950 sweep) to
 # crash on `--help` before the fix. If one of these later loses its
@@ -206,14 +207,14 @@ def test_every_cli_entrypoint_imports_a_hardening_carrier():
         "CLI entrypoints (argparse + __main__) without a module-level import "
         f"of any stdout-hardening carrier {CARRIER_LIBS}: {missing}. Their "
         "--help can crash on legacy Windows consoles (cp950). Import one of "
-        "the carriers at module level (any of the four root libs works)."
+        "the carriers at module level (any of the three root libs works)."
     )
 
 
 # ── 4. Chain integrity: carriers → _lib_compat → module-level call ───
 
 def test_carrier_libs_chain_to_lib_compat():
-    for mod in ("_lib_exitcodes", "_lib_python", "_lib_godispatch"):
+    for mod in ("_lib_exitcodes", "_lib_godispatch"):
         imports = _module_level_imports(TOOLS_DIR / f"{mod}.py")
         assert "_lib_compat" in imports, (
             f"{mod} no longer imports _lib_compat at module level — the "

@@ -68,7 +68,7 @@ import _lib_parse_tree  # noqa: E402
 import _lib_tenant_values as tv  # noqa: E402
 from _lib_exitcodes import EXIT_CALLER_ERROR, EXIT_OK, EXIT_VIOLATION  # noqa: E402
 from _lib_io import YamlFileError, exit_on_yaml_file_error  # noqa: E402  (#1654)
-from _lib_python import detect_cli_lang  # noqa: E402
+from _lib_i18n import detect_cli_lang  # noqa: E402
 
 DISABLE = "disable"
 #: Served at one fixed instant on both sides of the comparison, with the whole

@@ -120,7 +120,7 @@ def _http_capable() -> set[str]:
     out = {k for k, names in files.items()
            if any(map(_is_raw, names))
            or any(n == "_lib_prometheus" or n.startswith("_lib_prometheus.")
-                  or (n.startswith(("_lib_python.", "_lib_prometheus.")) and n.rsplit(".", 1)[-1] in lib)
+                  or (n.startswith("_lib_prometheus.") and n.rsplit(".", 1)[-1] in lib)
                   for n in names)}
     while True:
         more = {k for k, names in files.items() if k not in out

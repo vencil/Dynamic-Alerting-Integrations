@@ -60,7 +60,9 @@ class TestInit:
         a = dc.DocCoverageAnalyzer(str(tmp_path))
         assert "README.md" in a.root_md_files
         assert "CHANGELOG.md" in a.root_md_files
-        assert "CLAUDE.md" in a.root_md_files
+        # #5041: agent files are not product docs and are never read.
+        assert "CLAUDE.md" not in a.root_md_files
+        assert "AGENTS.md" not in a.root_md_files
 
     def test_initial_counters_zero(self, tmp_path):
         a = dc.DocCoverageAnalyzer(str(tmp_path))

@@ -46,7 +46,7 @@ groups:
       # rolling-update instant where numerator/denominator carry mismatched
       # versions and produce NaN. Pods without the label get no `version` (→ "")
       # which the normalize layer maps to "default".
-      # ⛔ DEPLOYMENT PREREQUISITE (proven on real kind cluster, test/rulepack-e2e/):
+      # ⛔ DEPLOYMENT PREREQUISITE (proven on real kind cluster, tests/manual/rulepack-e2e/):
       # kube-state-metrics emits NO `kube_pod_labels` series at all when its pod
       # label allowlist is empty (the default) — the `app.kubernetes.io/version`
       # label only appears as `label_app_kubernetes_io_version` when KSM runs with
@@ -995,7 +995,7 @@ groups:
 
   # ADR-024 silent-failure sentinel — platform-scoped (no tenant label): a KSM
   # misconfiguration is a platform-team concern, not a tenant's. Detects at runtime
-  # the inert state proven reachable on a real kind cluster (test/rulepack-e2e/):
+  # the inert state proven reachable on a real kind cluster (tests/manual/rulepack-e2e/):
   # version-specific thresholds declared BUT kube-state-metrics is not configured to
   # expose pod labels, so the (0a) join matches nothing and every version threshold
   # silently degrades to default.

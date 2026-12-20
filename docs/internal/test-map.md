@@ -25,6 +25,7 @@ tests/
 ├── e2e/                 # Playwright E2E 測試
 ├── fixtures/            # 共用測試資料
 ├── snapshots/           # 快照基線（JSON / snap）
+├── manual/              # 手動跑的真叢集驗證腳本（kind／CSI spike；不被 pytest 收集，也不在 CI 跑）
 ├── alertmanager-inhibit/ # 手寫 AM config 與產生器 dedup 規則的抑制語意 gate（獨立 Go module）
 └── oauth2-proxy/        # tenant-api chart 的 oauth2-proxy 設定檔 gate（獨立 Go module）
 ```
@@ -256,7 +257,7 @@ func TestOAuth2ProxyAnswers401(t *testing.T) {
 | `ops/test_generate_alertmanager_routes.py` | routing / receiver / inhibit / enforced | 最大功能測試 |
 | `ops/test_scaffold_db.py` | RULE_PACKS catalogue / scaffold generation / YAML validation | |
 | `ops/test_scaffold_tenant.py` | scaffold_tenant.py 核心功能與租戶建立 | 含 routing profile / topology |
-| `shared/test_lib_python.py` | _lib_python 共用函式庫 | |
+| `shared/test_lib_shared.py` | scripts/tools 根目錄共用庫（_lib_io / _lib_validation / _lib_i18n / _lib_prometheus） | |
 | `shared/test_entrypoint.py` | da-tools CLI entrypoint | |
 | `ops/test_onboard_platform.py` | 完整 onboard 管線 | parametrize receiver types |
 | `ops/test_integration.py` | 跨模組 routing + PipelineBuilder | |

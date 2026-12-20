@@ -8,7 +8,7 @@ WHY: the kubernetes rule pack's (0a) version-injection join reads
 `kube_pod_labels{label_app_kubernetes_io_version=...}`. kube-state-metrics emits
 that label ONLY when started with
 `--metric-labels-allowlist=pods=[app.kubernetes.io/version]` (proven on a real
-kind cluster — test/rulepack-e2e/). Without it, every pod silently resolves to
+kind cluster — tests/manual/rulepack-e2e/). Without it, every pod silently resolves to
 `version="default"` and version-aware thresholds never apply.
 
 The runtime sentinel detects "KSM emits NO pod labels at all" (allowlist fully
@@ -180,7 +180,7 @@ def main() -> int:
               f"{REQUIRED_LABEL!r}. The kubernetes rule pack's (0a) version join needs "
               f"it; without it version-aware thresholds are silently inert. Add "
               f"`--metric-labels-allowlist=pods=[{REQUIRED_LABEL}]`. "
-              f"See test/rulepack-e2e/ + ADR-024.", file=sys.stderr)
+              f"See tests/manual/rulepack-e2e/ + ADR-024.", file=sys.stderr)
         return EXIT_VIOLATION if args.ci else EXIT_OK
     print(f"✅ All {len(targets)} kube-state-metrics Deployment(s) allowlist "
           f"{REQUIRED_LABEL}.")

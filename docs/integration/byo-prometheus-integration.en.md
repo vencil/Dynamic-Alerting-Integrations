@@ -421,7 +421,7 @@ Let tenants self-serve "disk is filling up" alerts — a `forecast` (predict exh
 
 - ❌ kind's default `local-path` (hostPath) does **not** implement it → zero volume-stats.
 - ✅ Cloud CSI drivers (EBS / PD / Azure Disk…) and `csi-driver-host-path` do → metrics flow normally.
-- **How to check**: query your Prometheus — if `kubelet_volume_stats_available_bytes` returns **no** series at all, your storage backend has no kubelet MetricsProvider. To confirm cluster capability *before* configuring scraping, see the internal spike [`test/disk-stats-spike/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/test/disk-stats-spike) (it deploys a PVC + pod and checks directly whether the kubelet emits volume-stats).
+- **How to check**: query your Prometheus — if `kubelet_volume_stats_available_bytes` returns **no** series at all, your storage backend has no kubelet MetricsProvider. To confirm cluster capability *before* configuring scraping, see the internal spike [`tests/manual/disk-stats-spike/`](https://github.com/vencil/Dynamic-Alerting-Integrations/tree/main/tests/manual/disk-stats-spike) (it deploys a PVC + pod and checks directly whether the kubelet emits volume-stats).
 
 > **Why only 1:1 tenant attribution** (disk / PVC / node infrastructure metrics do not support N:1): see [ADR-006 Tenant-Mapping Topologies](../adr/006-tenant-mapping-topologies.md).
 

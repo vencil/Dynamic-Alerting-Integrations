@@ -1214,7 +1214,7 @@ def test_threshold_registry_regen_writes_through_da_guard_write(tmp_path, monkey
 
     monkeypatch.setattr(_lib_confedit, "write_all", spy)
     # No Python write of a conf.d file, through either output entry.
-    # (#3107 ④: this spied `_lib_python.write_text_secure`, a name the lib
+    # (#3107 ④: this spied the old facade's `write_text_secure`, a name the lib
     # never looked up there — it could not see a write.)
     # #4223: spied where each entry does its write, not on a re-exported
     # name — a caller (or the other entry) that binds the name elsewhere

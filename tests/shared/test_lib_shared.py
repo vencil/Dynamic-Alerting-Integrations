@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""test_lib_python.py — _lib_python.py 共用函式庫測試。
+"""test_lib_shared.py — scripts/tools 根目錄共用庫（_lib_io / _lib_validation /
+_lib_i18n / _lib_prometheus）的核心函式測試。
 
 pytest style：使用 plain assert + conftest fixtures。
 
@@ -30,7 +31,9 @@ _skipif_unix_modes = pytest.mark.skipif(
     reason="Windows NTFS doesn't honor Unix mode bits; chmod is a no-op",
 )
 
-import _lib_python as lib
+import _lib_i18n
+import _lib_io
+import _lib_validation
 import _lib_prometheus  # noqa: E402  (#3133: the tuple readers are not re-exported)
 from factories import mock_http_response
 
@@ -45,56 +48,56 @@ class TestDetectCliLang:
     def test_da_lang_zh(self, monkeypatch):
         """DA_LANG=zh 時回傳 'zh'。"""
         monkeypatch.setenv("DA_LANG", "zh_TW.UTF-8")
-        assert lib.detect_cli_lang() == "zh"
+        assert _lib_i18n.detect_cli_lang() == "zh"
 
     def test_da_lang_en(self, monkeypatch):
         """DA_LANG=en 時回傳 'en'。"""
         monkeypatch.setenv("DA_LANG", "en_US.UTF-8")
-        assert lib.detect_cli_lang() == "en"
+        assert _lib_i18n.detect_cli_lang() == "en"
 
     def test_lc_all_fallback(self, monkeypatch):
         """DA_LANG 不存在時 fallback 到 LC_ALL。"""
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.setenv("LC_ALL", "zh_TW")
-        assert lib.detect_cli_lang() == "zh"
+        assert _lib_i18n.detect_cli_lang() == "zh"
 
     def test_lang_fallback(self, monkeypatch):
         """DA_LANG 和 LC_ALL 都不存在時 fallback 到 LANG。"""
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.setenv("LANG", "zh_CN.UTF-8")
-        assert lib.detect_cli_lang() == "zh"
+        assert _lib_i18n.detect_cli_lang() == "zh"
 
     def test_priority_da_lang_over_lc_all(self, monkeypatch):
         """DA_LANG 優先於 LC_ALL。"""
         monkeypatch.setenv("DA_LANG", "en")
         monkeypatch.setenv("LC_ALL", "zh_TW")
-        assert lib.detect_cli_lang() == "en"
+        assert _lib_i18n.detect_cli_lang() == "en"
 
     def test_all_unset_defaults_en(self, monkeypatch):
         """全部環境變數未設定時預設回傳 'en'。"""
         monkeypatch.delenv("DA_LANG", raising=False)
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.delenv("LANG", raising=False)
-        assert lib.detect_cli_lang() == "en"
+        assert _lib_i18n.detect_cli_lang() == "en"
 
     def test_empty_vars_defaults_en(self, monkeypatch):
         """環境變數為空字串時預設回傳 'en'。"""
         monkeypatch.setenv("DA_LANG", "")
         monkeypatch.setenv("LC_ALL", "")
         monkeypatch.setenv("LANG", "")
-        assert lib.detect_cli_lang() == "en"
+        assert _lib_i18n.detect_cli_lang() == "en"
 
     def test_non_zh_non_en_defaults_en(self, monkeypatch):
         """非 zh/en locale（如 ja_JP）所有變數都不匹配時回傳 'en'。"""
         monkeypatch.setenv("DA_LANG", "ja_JP")
         monkeypatch.delenv("LC_ALL", raising=False)
         monkeypatch.delenv("LANG", raising=False)
-        assert lib.detect_cli_lang() == "en"
+        assert _lib_i18n.detect_cli_lang() == "en"
 
 
 # ============================================================
-# add_prometheus_arg (_lib_io, re-exported via _lib_python)
+# add_prometheus_arg (_lib_io)
 # ============================================================
 
 class TestAddPrometheusArg:
@@ -110,27 +113,27 @@ class TestAddPrometheusArg:
     def _default(self):
         import argparse
         parser = argparse.ArgumentParser()
-        lib.add_prometheus_arg(parser)
-        return lib.prometheus_url(parser.parse_args([]).prometheus)
+        _lib_io.add_prometheus_arg(parser)
+        return _lib_io.prometheus_url(parser.parse_args([]).prometheus)
 
     def test_an_unusable_env_does_not_stop_the_parse_only_the_query(self, monkeypatch):
         import argparse
         from _lib_exitcodes import CallerError
         monkeypatch.setenv("PROMETHEUS_URL", "pushgateway:9091")
         parser = argparse.ArgumentParser()
-        lib.add_prometheus_arg(parser)
+        _lib_io.add_prometheus_arg(parser)
         parsed = parser.parse_args([]).prometheus  # no SystemExit
         assert parsed is None
         with pytest.raises(CallerError) as exc:
-            lib.prometheus_url(parsed)
+            _lib_io.prometheus_url(parsed)
         assert "$PROMETHEUS_URL" in str(exc.value) and "pushgateway" in str(exc.value)
         # a dry run that only reports the URL does not judge it
-        assert lib.prometheus_url(parsed, judge=False) == "pushgateway:9091"
+        assert _lib_io.prometheus_url(parsed, judge=False) == "pushgateway:9091"
 
     def test_an_unusable_flag_is_refused_at_parse_by_name(self, capsys):
         import argparse
         parser = argparse.ArgumentParser()
-        lib.add_prometheus_arg(parser)
+        _lib_io.add_prometheus_arg(parser)
         with pytest.raises(SystemExit) as exc:
             parser.parse_args(["--prometheus", "http://h:abc"])
         assert exc.value.code == 2
@@ -155,14 +158,14 @@ class TestAddPrometheusArg:
         import argparse
         monkeypatch.setenv("PROMETHEUS_URL", "http://prom:1234")
         parser = argparse.ArgumentParser()
-        lib.add_prometheus_arg(parser, default="http://forced:9999")
+        _lib_io.add_prometheus_arg(parser, default="http://forced:9999")
         assert parser.parse_args([]).prometheus == "http://forced:9999"
 
     def test_explicit_flag_overrides_default(self, monkeypatch):
         import argparse
         monkeypatch.setenv("PROMETHEUS_URL", "http://prom:1234")
         parser = argparse.ArgumentParser()
-        lib.add_prometheus_arg(parser)
+        _lib_io.add_prometheus_arg(parser)
         assert parser.parse_args(
             ["--prometheus", "http://cli:5678"]).prometheus == "http://cli:5678"
 
@@ -180,12 +183,12 @@ class TestParseDurationSeconds:
     ], ids=["30s", "5m", "4h", "1d", "1.5h", "int-60", "float-3.14"])
     def test_valid_durations(self, duration, expected):
         """有效 duration 字串正確解析。"""
-        assert lib.parse_duration_seconds(duration) == expected
+        assert _lib_validation.parse_duration_seconds(duration) == expected
 
     @pytest.mark.parametrize("bad", ["abc", "", None, "5x", "s", [], {}])
     def test_invalid_returns_none(self, bad):
         """無效輸入回傳 None。"""
-        assert lib.parse_duration_seconds(bad) is None
+        assert _lib_validation.parse_duration_seconds(bad) is None
 
 
 # ============================================================
@@ -198,7 +201,7 @@ class TestPositiveSeconds:
         ("9223372036", 9223372036.0),          # threading.TIMEOUT_MAX
     ])
     def test_accepts_finite_above_zero(self, text, expected):
-        assert lib.positive_seconds(text) == expected
+        assert _lib_validation.positive_seconds(text) == expected
 
     @pytest.mark.parametrize("text", [
         "0", "0.0", "-0", "-1", "-0.5", "nan", "inf", "-inf", "abc", "",
@@ -207,7 +210,7 @@ class TestPositiveSeconds:
     def test_refuses_the_rest(self, text):
         import argparse
         with pytest.raises(argparse.ArgumentTypeError):
-            lib.positive_seconds(text)
+            _lib_validation.positive_seconds(text)
 
 
 # ============================================================
@@ -221,7 +224,7 @@ class TestNonNegativeSeconds:
         ("9223372036", 9223372036.0),          # threading.TIMEOUT_MAX
     ])
     def test_accepts_finite_from_zero(self, text, expected):
-        assert lib.non_negative_seconds(text) == expected
+        assert _lib_validation.non_negative_seconds(text) == expected
 
     @pytest.mark.parametrize("text", [
         "-1", "-0.5", "-1e-9", "nan", "inf", "-inf", "abc", "", "5s",
@@ -230,12 +233,12 @@ class TestNonNegativeSeconds:
     def test_refuses_the_rest(self, text):
         import argparse
         with pytest.raises(argparse.ArgumentTypeError):
-            lib.non_negative_seconds(text)
+            _lib_validation.non_negative_seconds(text)
 
     def test_message_names_the_range(self):
         import argparse
         with pytest.raises(argparse.ArgumentTypeError, match=r"from 0 to \d+: '-1'"):
-            lib.non_negative_seconds("-1")
+            _lib_validation.non_negative_seconds("-1")
 
 
 class TestPositiveInt:
@@ -243,7 +246,7 @@ class TestPositiveInt:
         ("1", 1), ("5", 5), (" 7 ", 7), ("10000000000000", 10000000000000),
     ])
     def test_accepts_one_and_above(self, text, expected):
-        assert lib.positive_int(text) == expected
+        assert _lib_validation.positive_int(text) == expected
 
     @pytest.mark.parametrize("text, message", [
         ("0", "must be >= 1, got 0"), ("-3", "must be >= 1, got -3"),
@@ -254,7 +257,7 @@ class TestPositiveInt:
     def test_refuses_the_rest(self, text, message):
         import argparse
         with pytest.raises(argparse.ArgumentTypeError) as exc:
-            lib.positive_int(text)
+            _lib_validation.positive_int(text)
         assert str(exc.value) == message
 
 
@@ -263,7 +266,7 @@ class TestPositiveIntSeconds:
         ("1", 1), ("15", 15), ("9223372036", 9223372036),   # TIMEOUT_MAX
     ])
     def test_accepts_whole_seconds_above_zero(self, text, expected):
-        value = lib.positive_int_seconds(text)
+        value = _lib_validation.positive_int_seconds(text)
         assert value == expected and type(value) is int  # range() needs an int
 
     @pytest.mark.parametrize("text", [
@@ -272,13 +275,13 @@ class TestPositiveIntSeconds:
     def test_refuses_the_rest(self, text):
         import argparse
         with pytest.raises(argparse.ArgumentTypeError):
-            lib.positive_int_seconds(text)
+            _lib_validation.positive_int_seconds(text)
 
     @pytest.mark.parametrize("text", ["0", "-1", "9223372037"])
     def test_one_message_for_both_ends_of_the_range(self, text):
         import argparse
         with pytest.raises(argparse.ArgumentTypeError) as exc:
-            lib.positive_int_seconds(text)
+            _lib_validation.positive_int_seconds(text)
         assert str(exc.value) == (
             f"must be a whole number of seconds from 1 to 9223372036: {text!r}")
 
@@ -296,7 +299,7 @@ class TestFormatDuration:
     ], ids=["30s", "5m", "1h", "24h-no-day", "72h-no-day"])
     def test_format_values(self, seconds, expected):
         """秒數正確格式化為 duration 字串。"""
-        assert lib.format_duration(seconds) == expected
+        assert _lib_validation.format_duration(seconds) == expected
 
 
 # ============================================================
@@ -312,12 +315,12 @@ class TestLoadYamlFile:
         with open(path, "w", encoding="utf-8") as f:
             f.write("key: value\nlist:\n  - a\n  - b\n")
         os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-        assert lib.load_yaml_file(path) == {"key": "value", "list": ["a", "b"]}
+        assert _lib_io.load_yaml_file(path) == {"key": "value", "list": ["a", "b"]}
 
     def test_missing_file_returns_default(self):
         """檔案不存在時回傳預設值。"""
-        assert lib.load_yaml_file("/nonexistent/file.yaml") is None
-        assert lib.load_yaml_file("/nonexistent/file.yaml", default={}) == {}
+        assert _lib_io.load_yaml_file("/nonexistent/file.yaml") is None
+        assert _lib_io.load_yaml_file("/nonexistent/file.yaml", default={}) == {}
 
     def test_empty_file_returns_default(self, config_dir):
         """空檔案時回傳預設值。"""
@@ -325,12 +328,12 @@ class TestLoadYamlFile:
         with open(path, "w", encoding="utf-8") as f:
             f.write("")
         os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
-        assert lib.load_yaml_file(path) is None
-        assert lib.load_yaml_file(path, default=[]) == []
+        assert _lib_io.load_yaml_file(path) is None
+        assert _lib_io.load_yaml_file(path, default=[]) == []
 
     def test_none_path(self):
         """路徑為 None 時回傳 None。"""
-        assert lib.load_yaml_file(None) is None
+        assert _lib_io.load_yaml_file(None) is None
 
 
 # ============================================================
@@ -342,13 +345,13 @@ class TestValidateAndClamp:
 
     def test_within_bounds_no_warning(self):
         """範圍內值：原值回傳，無警告。"""
-        val, warnings = lib.validate_and_clamp("group_wait", "30s", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", "30s", "db-a")
         assert val == "30s"
         assert warnings == []
 
     def test_below_minimum_clamped(self):
         """低於下限：clamp 到最小值 + 警告。"""
-        val, warnings = lib.validate_and_clamp("group_wait", "1s", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", "1s", "db-a")
         assert val == "5s"
         assert len(warnings) == 1
         assert "below" in warnings[0]
@@ -356,57 +359,57 @@ class TestValidateAndClamp:
 
     def test_above_maximum_clamped(self):
         """超過上限：clamp 到最大值 + 警告。"""
-        val, warnings = lib.validate_and_clamp("repeat_interval", "100h", "db-b")
+        val, warnings = _lib_validation.validate_and_clamp("repeat_interval", "100h", "db-b")
         assert val == "72h"
         assert len(warnings) == 1
         assert "above" in warnings[0]
 
     def test_boundary_minimum_exact(self):
         """恰好等於下限：通過。"""
-        val, warnings = lib.validate_and_clamp("group_wait", "5s", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", "5s", "db-a")
         assert val == "5s"
         assert warnings == []
 
     def test_boundary_maximum_exact(self):
         """恰好等於上限：通過。"""
-        val, warnings = lib.validate_and_clamp("group_interval", "5m", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("group_interval", "5m", "db-a")
         assert val == "5m"
         assert warnings == []
 
     def test_repeat_interval_boundary_min(self):
         """repeat_interval 下限 1m (60s)。"""
-        val, warnings = lib.validate_and_clamp("repeat_interval", "30s", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("repeat_interval", "30s", "db-a")
         assert val == "1m"
         assert "below" in warnings[0]
 
     def test_repeat_interval_boundary_max(self):
         """repeat_interval 上限 72h (259200s)。"""
-        val, warnings = lib.validate_and_clamp("repeat_interval", "72h", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("repeat_interval", "72h", "db-a")
         assert val == "72h"
         assert warnings == []
 
     def test_invalid_duration_uses_default(self):
         """無法解析的 duration：使用 platform default + 警告。"""
-        val, warnings = lib.validate_and_clamp("group_wait", "invalid", "db-c")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", "invalid", "db-c")
         assert val == "30s"
         assert len(warnings) == 1
         assert "invalid" in warnings[0]
 
     def test_unknown_param_passthrough(self):
         """未知參數名：原值回傳，無警告。"""
-        val, warnings = lib.validate_and_clamp("unknown_param", "10s", "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("unknown_param", "10s", "db-a")
         assert val == "10s"
         assert warnings == []
 
     def test_numeric_seconds_input(self):
         """接受 int 型別的秒數。"""
-        val, warnings = lib.validate_and_clamp("group_wait", 30, "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", 30, "db-a")
         assert val == 30
         assert warnings == []
 
     def test_numeric_below_minimum(self):
         """int 型別低於下限：clamp。"""
-        val, warnings = lib.validate_and_clamp("group_wait", 2, "db-a")
+        val, warnings = _lib_validation.validate_and_clamp("group_wait", 2, "db-a")
         assert val == "5s"
         assert "below" in warnings[0]
 
@@ -424,7 +427,7 @@ class TestValidateUrlScheme:
     ])
     def test_allowed_schemes(self, url):
         """http/https scheme 回傳 None（通過）。"""
-        assert lib._validate_url_scheme(url) is None
+        assert _lib_prometheus._validate_url_scheme(url) is None
 
     @pytest.mark.parametrize("url,scheme", [
         ("ftp://evil.com/file", "ftp"),
@@ -434,7 +437,7 @@ class TestValidateUrlScheme:
     ], ids=["ftp", "file", "javascript", "data"])
     def test_blocked_schemes(self, url, scheme):
         """非 http/https scheme 回傳錯誤訊息。"""
-        err = lib._validate_url_scheme(url)
+        err = _lib_prometheus._validate_url_scheme(url)
         assert err is not None
         assert scheme in err
 
@@ -513,14 +516,14 @@ class TestOnboardHintsRoundTrip:
     def test_round_trip_basic(self, config_dir):
         """基本 dict 寫入後讀回應完全一致。"""
         hints = {"tenants": ["db-a", "db-b"], "db_types": {"db-a": "mysql"}}
-        path = lib.write_onboard_hints(str(config_dir), hints)
+        path = _lib_io.write_onboard_hints(str(config_dir), hints)
         result = _read_hints(path)
         assert result == hints
 
     def test_round_trip_unicode(self, config_dir):
         """含 Unicode（繁體中文）的值正確往返。"""
         hints = {"note": "租戶設定完成", "tags": ["告警", "監控"]}
-        path = lib.write_onboard_hints(str(config_dir), hints)
+        path = _lib_io.write_onboard_hints(str(config_dir), hints)
         result = _read_hints(path)
         assert result == hints
         # 確認 ensure_ascii=False 寫入原生 Unicode
@@ -536,37 +539,37 @@ class TestOnboardHintsRoundTrip:
             },
             "metadata": {"version": "2.0.0", "generated": True},
         }
-        path = lib.write_onboard_hints(str(config_dir), hints)
+        path = _lib_io.write_onboard_hints(str(config_dir), hints)
         assert _read_hints(path) == hints
 
     def test_round_trip_empty_dict(self, config_dir):
         """空 dict 正確往返。"""
-        path = lib.write_onboard_hints(str(config_dir), {})
+        path = _lib_io.write_onboard_hints(str(config_dir), {})
         assert _read_hints(path) == {}
 
     def test_round_trip_list_values(self, config_dir):
         """含 list / numeric / boolean 值正確往返。"""
         hints = {"counts": [1, 2, 3], "enabled": True, "ratio": 0.95}
-        path = lib.write_onboard_hints(str(config_dir), hints)
+        path = _lib_io.write_onboard_hints(str(config_dir), hints)
         assert _read_hints(path) == hints
 
     def test_write_creates_file(self, config_dir):
         """write_onboard_hints 建立 onboard-hints.json 檔案。"""
-        path = lib.write_onboard_hints(str(config_dir), {"test": 1})
+        path = _lib_io.write_onboard_hints(str(config_dir), {"test": 1})
         assert os.path.isfile(path)
         assert path.endswith("onboard-hints.json")
 
     @_skipif_unix_modes
     def test_write_file_permissions(self, config_dir):
         """寫入檔案權限為 0o600（SAST 規範）。"""
-        path = lib.write_onboard_hints(str(config_dir), {"x": 1})
+        path = _lib_io.write_onboard_hints(str(config_dir), {"x": 1})
         mode = os.stat(path).st_mode & 0o777
         assert mode == 0o600
 
     def test_overwrite_existing(self, config_dir):
         """重複寫入同目錄會覆蓋舊檔。"""
-        lib.write_onboard_hints(str(config_dir), {"v": 1})
-        path = lib.write_onboard_hints(str(config_dir), {"v": 2})
+        _lib_io.write_onboard_hints(str(config_dir), {"v": 1})
+        path = _lib_io.write_onboard_hints(str(config_dir), {"v": 2})
         assert _read_hints(path) == {"v": 2}
 
 
