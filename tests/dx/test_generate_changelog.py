@@ -689,8 +689,20 @@ class TestLintWiring:
         0, and reports nothing: the defect class this ticket is about.
         """
         repo = Path(__file__).resolve().parents[2]
-        from _ci_lint_wiring import assert_ci_lint_job_runs_hook  # noqa: PLC0415
-        assert_ci_lint_job_runs_hook("changelog-format", "the CHANGELOG structure check")
+        # Since #5052 CI reaches it through `make lint-docs` in the Lint job
+        # (the changelog-format hook is ledgered to that step, so
+        # ci_lint_hooks.py no longer runs it a second time).
+        import yaml  # noqa: PLC0415
+        from _ci_lint_wiring import CI_WORKFLOW, LINT_JOB  # noqa: PLC0415
+        from test_ci_path_filter_coverage import _logical_shell_lines  # noqa: PLC0415
+        job = yaml.safe_load(CI_WORKFLOW.read_text(encoding="utf-8"))["jobs"][LINT_JOB]
+        assert "continue-on-error" not in job and "if" not in job, job.keys()
+        steps = [s for s in job.get("steps") or []
+                 if any(ln.split() == ["make", "lint-docs"]
+                        for ln in _logical_shell_lines(str(s.get("run") or "")))]
+        assert steps, (f"{CI_WORKFLOW.name}::{LINT_JOB} no longer runs `make lint-docs` "
+                       "as a bare line: the CHANGELOG structure check has no CI entry point")
+        assert all("continue-on-error" not in s and "shell" not in s for s in steps), steps
 
         for rel in (("Makefile",),):
             text = repo.joinpath(*rel).read_text(encoding="utf-8")
