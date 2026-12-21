@@ -58,7 +58,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 
 | ADR | Title | Status |
 |-----|------|------|
-| ADR-001 | [Severity Dedup via Inhibit Rules](./001-severity-dedup-via-inhibit.en.md) | ✅ Accepted |
+| ADR-001 | [Notification-Layer Inhibition for Severity Dedup and Tenant Silence](./001-severity-dedup-via-inhibit.en.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry over ChartMuseum](./002-oci-registry-over-chartmuseum.en.md) | ✅ Accepted |
 | ADR-003 | [Sentinel Alert Pattern](./003-sentinel-alert-pattern.en.md) | ✅ Accepted |
 | ADR-004 | [Federation Architecture — Central Exporter First](./004-federation-central-exporter-first.en.md) | ✅ Accepted |
@@ -83,7 +83,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](./023-write-plane-single-writer-invariant.md) | ✅ Accepted |
 | ADR-024 | [Declarative Dimensional Alerting Engine — Version-Aware Thresholds + Custom Alerts](./024-version-aware-threshold-via-dimensional-label.en.md) | ✅ Accepted |
 | ADR-025 | [Alerting-Plane Self-Liveness — Detecting When the Alerting System Itself Dies](./025-alerting-plane-self-liveness.en.md) | ✅ Accepted |
-| ADR-026 | [Node/Cluster 維護告警抑制 — 不需要子系統](./026-node-maintenance-liveness-suppression.md) | 🟡 Proposed |
+| ADR-026 | [Alerts During Planned Maintenance and Operations — No Suppression Subsystem, No Machine-Callable Silence Endpoint](./026-node-maintenance-liveness-suppression.en.md) | ✅ Accepted |
 | ADR-027 | [tenant-api establishes caller identity only inside its own pod; human identity is never relayed over the network](./027-tenant-api-caller-identity.en.md) | ✅ Accepted |
 | ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](./028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](./029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
