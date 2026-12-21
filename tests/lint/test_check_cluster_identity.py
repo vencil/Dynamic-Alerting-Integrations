@@ -614,8 +614,8 @@ def test_every_job_the_shipped_rules_read_up_under_is_classified():
 def test_every_compiled_recipe_keeps_the_cluster_and_absence_says_it_does_not(tmp_path, da_guard_env):
     """The shipped custom-alert pack is compiled from this repo's conf.d, which
     declares two recipes; that pack having no finding says nothing about the
-    other five. The example tree declares all seven (and `==`), so its
-    compiled pack is judged here: nothing in it drops the cluster but the
+    others. The example tree declares every recipe of the contract (and `==`),
+    so its compiled pack is judged here: nothing in it drops the cluster but the
     absence cores, and those carry the compiler's own tenant-wide
     declaration — rendered without it, they are the findings."""
     import compile_custom_alerts as cc
@@ -623,7 +623,9 @@ def test_every_compiled_recipe_keeps_the_cluster_and_absence_says_it_does_not(tm
     pack = cc.build_pack(cid.PROJECT_ROOT / "rule-packs" / "recipes" / "examples" / "conf.d")
     recipes = {r["labels"]["recipe"] for g in pack.groups for r in g["rules"]
                if r.get("record") == "custom_recipe_info"}
-    assert recipes == {"threshold", "rate", "ratio", "p99_latency", "absence", "forecast", "slo_burn_rate"}
+    contract = json.loads((cid.PROJECT_ROOT / "components" / "threshold-exporter" / "app" / "pkg" / "config"
+                           / "recipe_contract.json").read_text(encoding="utf-8"))
+    assert recipes == {r["name"] for r in contract["recipes"]}
     name = _lib_consumer_read.RULE_PACKS.file_name("custom-alerts")
     absence_cores = sorted(pack.declarations)
     assert len(absence_cores) == 2 and all(":core" in c and "absence__" in c for c in absence_cores)
