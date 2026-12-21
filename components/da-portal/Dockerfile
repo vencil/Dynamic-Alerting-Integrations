@@ -127,4 +127,7 @@ EXPOSE 80
 # and docker-compose rely on it. We keep nginx IPv4-only and make the probe IPv4-
 # explicit rather than adding `listen [::]:80;`, which would crash nginx at startup
 # on IPv6-disabled hosts (`Address family not supported by protocol`).
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1/healthz || exit 1
+# Exec form (hadolint DL3025): busybox wget already exits 1 on any failure, the
+# one non-zero code HEALTHCHECK accepts, so no `|| exit 1` shell wrapper is
+# needed. try-local/docker-compose.yaml probes the same way.
+HEALTHCHECK --interval=30s --timeout=3s CMD ["wget", "-qO-", "http://127.0.0.1/healthz"]
