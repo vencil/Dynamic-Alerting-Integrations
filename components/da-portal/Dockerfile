@@ -20,7 +20,7 @@
 # ── Stage 1: build the portal bundles from source (#3738) ──────────
 # --platform=$BUILDPLATFORM: the output is plain JS, identical for every target
 # arch, so the multi-arch release build runs this stage once, natively, instead
-# of under QEMU. Node major = the dev container's
+# of under QEMU. Node major = .nvmrc's
 # (docs/internal/toolchain-versions.md);
 # tests/shared/test_toolchain_pin_parity.py binds it.
 # The digest pins the exact image (Renovate's "Dockerfile base images" group

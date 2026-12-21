@@ -320,7 +320,7 @@
       "enabled": false
     },
     {
-      "description": "#3738 — da-portal's `portal-build` stage (`FROM node:<major>-alpine…@sha256:…`) is bound to the dev container's node feature major by tests/shared/test_toolchain_pin_parity.py, and the dev container side is not Renovate's (see the devcontainer node-version rule). A major bump here alone is red by construction; move it by hand per docs/internal/toolchain-versions.md. Digest refreshes of the same major stay on (the Dockerfile base images group).",
+      "description": "#3738 — da-portal's `portal-build` stage (`FROM node:<major>-alpine…@sha256:…`) is bound to the `.nvmrc` major (the Node SSOT) by tests/shared/test_toolchain_pin_parity.py, and `.nvmrc` is not Renovate's (nor is the dev container's node feature, see the devcontainer node-version rule). A major bump here alone is red by construction; move it by hand per docs/internal/toolchain-versions.md. Digest refreshes of the same major stay on (the Dockerfile base images group).",
       "matchManagers": ["dockerfile"],
       "matchDepNames": ["node"],
       "matchUpdateTypes": ["major"],
@@ -345,7 +345,7 @@
       "enabled": false
     },
     {
-      "description": "#1354 — the language versions the devcontainer manager reads out of the node / go / python features are bound to CI (node-version) and to go.mod (go). One-sided bumps are red; hand-maintained. Python is NOT here: it moves in the `Python interpreter` group (last rule).",
+      "description": "#1354 — the language versions the devcontainer manager reads out of the node / go / python features are bound to `.nvmrc` (node, which every setup-node reads via node-version-file) and to go.mod (go). One-sided bumps are red; hand-maintained. Python is NOT here: it moves in the `Python interpreter` group (last rule).",
       "matchManagers": ["devcontainer"],
       "matchDatasources": ["node-version", "golang-version", "ruby-version"],
       "enabled": false
