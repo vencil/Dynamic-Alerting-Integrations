@@ -21,6 +21,8 @@ import {
   eqBlockedByReduce,
   opFor,
   recipeRuleError,
+  windowOptions,
+  windowError,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,
@@ -479,6 +481,11 @@ export default function RecipeBuilder(props) {
             `This recipe has reduce: ${initialValue.reduce}, and the exporter accepts == only with reduce: ${ENUMS.reduceDefault} (it compares the raw value), so == is not offered here. To use ==, remove the reduce in the tenant YAML first.`)
           : null;
       return select(field, LABELS[field], opOptions(recipe, initialValue), { held: true, note });
+    }
+    // A recipe whose windows the contract bounds (change) picks from them;
+    // the note says why a held value, or a `for` not shorter, is refused.
+    if (field === 'window' && windowOptions(recipe)) {
+      return select(field, LABELS[field], windowOptions(recipe), { held: true, note: windowError(recipe, f) });
     }
     if (['severity', 'mode', 'for', 'horizon'].includes(field)) {
       return select(field, LABELS[field], ENUMS[field]);

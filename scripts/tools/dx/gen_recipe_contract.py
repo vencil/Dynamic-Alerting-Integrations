@@ -11,8 +11,9 @@ every other copy is GENERATED from it:
   - Schema : the enum / pattern / default / bounds members of
              docs/schemas/tenant-config.schema.json customAlertInstance,
              its `required` and its whole `allOf` (each recipe's required /
-             forbidden fields and fixed op, `==` only on the eq recipes,
-             group_by only where a recipe takes it); the rest of each
+             forbidden fields, fixed op and window enum, `==` only on the
+             eq recipes, group_by, instances, measure and min_base only where
+             a recipe takes them); the rest of each
              property is hand-written and kept. Also the `pattern` of its
              thresholdScalar: a threshold number or a disable word, then an
              optional `:severity` (#3457)
@@ -185,6 +186,9 @@ def schema_members(c):
         (["reduce"], "enum", c["reduce"]["enum"]),
         (["reduce"], "default", c["reduce"]["default"]),
         (["instances"], "enum", c["instances"]["enum"]),
+        (["measure"], "enum", c["measure"]["enum"]),
+        (["measure"], "default", c["measure"]["default"]),
+        (["min_base"], "pattern", p["minBase"]),
         (["quantile"], "pattern", p["decimal"]),
         (["selectors", "propertyNames"], "pattern", p["label"]),
         (["selectors_re", "propertyNames"], "pattern", p["label"]),
@@ -266,6 +270,8 @@ def schema_all_of(c):
             then["not"] = {"anyOf": [{"required": [f]} for f in forbidden]}
         if r.get("fixed_op"):
             then["properties"] = {"op": {"const": r["fixed_op"]}}
+        if r.get("window_enum"):
+            then.setdefault("properties", {})["window"] = {"enum": r["window_enum"]}
         out.append({"if": _recipe_is([r["name"]]), "then": then})
     out.append({
         "if": {"properties": {"op": {"const": "=="}}, "required": ["op"]},
@@ -279,9 +285,18 @@ def schema_all_of(c):
         out.append({"if": _recipe_is(no_group_by), "then": {"properties": {"group_by": _NO_GROUP_BY}}})
     # instances is a choice only where the recipe lists it as a param; Go
     # refuses it elsewhere rather than ignoring it.
-    no_instances = [r["name"] for r in c["recipes"] if "instances" not in r["params"]]
-    if no_instances:
-        out.append({"if": _recipe_is(no_instances), "then": {"not": {"required": ["instances"]}}})
+    # measure and min_base likewise (the change recipe's own choices).
+    for field in ("instances", "measure", "min_base"):
+        without = [r["name"] for r in c["recipes"] if field not in r["params"]]
+        if without:
+            out.append({"if": _recipe_is(without), "then": {"not": {"required": [field]}}})
+    # min_base is a floor on the value a percent divides by: Go refuses it
+    # with measure delta (the default).
+    percent_recipes = [r["name"] for r in c["recipes"] if "min_base" in r["params"]]
+    if percent_recipes:
+        cond = _recipe_is(percent_recipes)
+        cond["properties"]["measure"] = {"not": {"const": "percent"}}
+        out.append({"if": cond, "then": {"not": {"required": ["min_base"]}}})
     out[0] = {"$comment": f"GENERATED from {CONTRACT_REL} by scripts/tools/dx/gen_recipe_contract.py "
                           "--update — DO NOT EDIT. The per-recipe declaration rules, the same ones "
                           "custom_alert.go checkRecipeFields applies.", **out[0]}
@@ -367,6 +382,10 @@ def render_portal_enums(c, g):
                                     "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", ""),
                                     "refusedMetricSuffixes": r.get("refused_metric_suffixes", [])}
                         for r in c["recipes"]},
+        # The windows a recipe with a window_enum takes (change), per recipe.
+        "windowEnum": {r["name"]: r["window_enum"] for r in c["recipes"] if r.get("window_enum")},
+        "measure": c["measure"]["enum"],
+        "measureDefault": c["measure"]["default"],
         "sloPeriod": slo["slo_period"]["enum"],
         "sloPeriodDefault": slo["slo_period"]["default"],
         "reservedLabels": c["reserved_labels"],
@@ -478,11 +497,13 @@ def param_spec(c, recipe, param):
     """``(enum or None, default or None)`` the contract gives *param* of *recipe*.
     ``instances`` defaults to the semantic of the recipe's default mode."""
     slo = c["slo_burn_rate"]
+    entry = next(r for r in c["recipes"] if r["name"] == recipe)
     if param == "instances":
-        entry = next(r for r in c["recipes"] if r["name"] == recipe)
         return c["instances"]["enum"], entry["instances"]["default"]
     return {
         "op": (op_enum(c, recipe), c["op"]["default"]),
+        "window": (entry.get("window_enum"), None),
+        "measure": (c["measure"]["enum"], c["measure"]["default"]),
         "mode": (c["mode"]["enum"], c["mode"]["default"]),
         "for": (c["for"]["enum"], c["for"]["default"]),
         "reduce": (c["reduce"]["enum"], c["reduce"]["default"]),

@@ -404,7 +404,7 @@ flowchart TD
 
 - **切版**：version-aware 閾值目前僅 **kubernetes pilot（container_cpu / memory）**；其餘 pack 寫 `version` key 會被 da-guard 拒（非-k8s 版本對齊列 future）。
 - **退役**：租戶閾值 / 版本的退役今天是 **detect-only**（tenant-api `/versions` 端點按需列出孤兒版本，沒有常駐的告警或儀表板訊號），**auto-GC PR bot 尚未實作**（需人工清）；只有 Tier 3 custom 有 expiry-based 自動下架（§5）。
-- **租戶自訂告警**：參數化 recipe（threshold / rate / ratio / absence / p99_latency / forecast **已隨 v2.9.0 落地**，epic #741，[ADR-024 §Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md)；slo_burn_rate 依 [ADR-031](adr/031-slo-burn-rate-recipe.md)、gauge_ratio 依 [ADR-100](adr/100-gauge-ratio-recipe.md) 新增）+ 生命週期（`status: active / deprecated / eol`）。**仍為 future**：Level 2 bounded-DSL / Level 3 raw-PromQL 逃生門、全域 rule-count budget（規劃中）。
+- **租戶自訂告警**：參數化 recipe（threshold / rate / ratio / absence / p99_latency / forecast **已隨 v2.9.0 落地**，epic #741，[ADR-024 §Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md)；slo_burn_rate 依 [ADR-031](adr/031-slo-burn-rate-recipe.md)、gauge_ratio 依 [ADR-100](adr/100-gauge-ratio-recipe.md)、change 依 [ADR-101](adr/101-change-recipe.md) 新增）+ 生命週期（`status: active / deprecated / eol`）。**仍為 future**：Level 2 bounded-DSL / Level 3 raw-PromQL 逃生門、全域 rule-count budget（規劃中）。
 - **爆炸半徑**：平台規則靠 O(M) 向量化（一條規則蓋全租戶，改一處影響全部）→ CI promtool gate + shadow 數值 diff 為安全網；per-tenant / version 維度受 Cardinality Guard（per-tenant 500）封頂。
 
 **存取治理**（誰能在各階段改什麼、稽核、break-glass）見 [governance-security.md](governance-security.md)；**Tier 模型與晉升機制**見本文 §2 / §5。
@@ -468,10 +468,12 @@ flowchart TD
 
 其他 op 的多實例語意由 recipe 決定，宣告在 [`recipe_contract.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/pkg/config/recipe_contract.json) 的 `instances`（[#4276](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4276)）：
 
-- **`per_instance_any`**（`threshold`、`forecast` 不帶 `capacity_metric` 的 raw 模式、`gauge_ratio` 的預設）：同一組（租戶、叢集、`group_by` 維度）的實例中**任一**越線即觸發。`>`／`>=` 以 `max` 聚合、`<`／`<=` 以 `min` 聚合——單一閾值下兩者恰好等於「任一實例越線」。raw 模式 `forecast` 是**先逐實例預測**（各自過 cold-start gate）、再取預測值的 `max`／`min`：若先聚合再預測，追的是「當下值」最極端的那個實例，一個平穩的實例就會遮住正朝閾值下降（或上升）、但當下還不是最極端的實例。
-- **`tenant_total`**（`rate`、`ratio`、`p99_latency`、`forecast` 的 ratio 模式、`slo_burn_rate`、`absence`、`gauge_ratio` 寫 `instances: tenant_total` 時）：比的是租戶的總量（加總、加總後的比值、合併後直方圖的分位數、存在與否），不看單一實例。
+- **`per_instance_any`**（`threshold`、`forecast` 不帶 `capacity_metric` 的 raw 模式、`gauge_ratio` 的預設、`change` 寫 `instances: per_instance_any` 時）：同一組（租戶、叢集、`group_by` 維度）的實例中**任一**越線即觸發。`>`／`>=` 以 `max` 聚合、`<`／`<=` 以 `min` 聚合——單一閾值下兩者恰好等於「任一實例越線」。raw 模式 `forecast` 是**先逐實例預測**（各自過 cold-start gate）、再取預測值的 `max`／`min`：若先聚合再預測，追的是「當下值」最極端的那個實例，一個平穩的實例就會遮住正朝閾值下降（或上升）、但當下還不是最極端的實例。
+- **`tenant_total`**（`rate`、`ratio`、`p99_latency`、`forecast` 的 ratio 模式、`slo_burn_rate`、`absence`、`gauge_ratio` 寫 `instances: tenant_total` 時、`change` 的預設）：比的是租戶的總量（加總、加總後的比值、合併後直方圖的分位數、存在與否），不看單一實例。
 
 `gauge_ratio`（兩個 gauge 當下值相除，例如 PVC 已用／容量、連線池 active／max，[ADR-100](adr/100-gauge-ratio-recipe.md)）是唯一讓租戶自己選語意的 recipe：`instances` 欄位寫 `per_instance_any`（預設）或 `tenant_total`，值進 recipe_id（`inst_<值>`），兩種是兩條規則。逐實例模式把分子每條序列除以**標籤完全相同**的分母序列，所以只配得上同一個 exporter 成對送出的 gauge；標籤不同的組合（`pg_stat_activity_count` 對 `pg_settings_max_connections`）逐實例會**配不到、靜默不響**——判斷連線是否用滿請用平台 rule pack（`rule-pack-postgresql.yaml` 的 `tenant:pg_connection_usage:ratio`，逐台 server 判斷）；`tenant_total` 比的是租戶總用量，會遮住單一已滿的 server。cAdvisor 的 working set 對 kube-state-metrics 的 limit 兩種模式都不適用：limit 用 `resource` 標籤分 cpu、memory，`tenant_total` 會把不同資源加在一起，算出錯的比值而且不報錯；這組用平台的 `rule-pack-kubernetes.yaml`。名稱以 `_total`、`_bucket`、`_created` 結尾的指標（counter 與 histogram）會被拒收，請改用 `ratio`。
+
+`change`（gauge 現在的值對比 `window` 前的值，[ADR-101](adr/101-change-recipe.md)）同樣用 `instances` 選語意，但預設是 `tenant_total`：先加總再相減，pod 改名不受影響，擴縮容會被讀成變化（三個實例縮成一個是 −67%）；`per_instance_any` 逐條序列與自己的過去相比，擴縮容不受影響，`window` 內改名的序列則看不到。`measure: delta`（預設）比差值，`measure: percent` 比比例（閾值寫分數，`-0.3` 是掉 30%）；`window` 前的值為 0 或以下時不產生值，`min_base` 可再擋掉過小的基數。`window` 只收 `15m`、`30m`、`1h`、`6h`、`24h`，`for` 必須短於 `window`；指標剛出現的前 `window` 沒有值、不會觸發。counter 同樣被拒收，請改用 `rate`。
 
 ⚠️ 在此之前 `threshold` 與 raw 模式 `forecast` 不論 op 一律 `max`：寫 `<`／`<=` 時要**全部**實例都低於才響，raw 模式 `forecast` 也是預測那個 `max` 而非逐實例預測。舊工具編出的規則包維持舊語意，要用含此修正的 da-tools／da-guard 重新編譯。raw 模式 `forecast` 的逐實例 base 改用新的 record 名稱 `custom:fcinst:<id>`（原本是聚合後的 `custom:fcbase:<id>`），所以重編後歷史從零開始：每個實例累積超過 3 個樣本前 cold-start gate 讓告警保持靜默，之後一個 lookback（2 × horizon，至少 1h）內斜率以較短的歷史擬合，與新加的告警相同；不會跨到舊的聚合序列，舊 `max` 到新序列之間的落差不會被讀成斜率。base 由每組一條序列變成每個實例一條。
 
@@ -486,7 +488,7 @@ flowchart TD
 | `max` | `max_over_time(<metric>[<window>])` | 評估窗：窗內任一樣本越過 `>`／`>=` 即響，評估當下已消失的尖峰也抓得到 |
 | `min` | `min_over_time(<metric>[<window>])` | 評估窗：搭 `>`／`>=` 表示「窗內已取得的每個樣本都在閾值之上」（不保證樣本涵蓋整個窗：新序列只有一個樣本時就會成立）；搭 `<`／`<=` 則窗內任一樣本低於即響 |
 
-非 `last` 時 recipe_id 在 window 段後多一段 `reduce_<值>`，例如 `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`；明寫 `reduce: last` 與不寫是同一條規則、同一個 recipe_id。`op: "=="` 只接受 `last`：代碼比對比的是原始值，對窗內平均做等值比較很脆弱，兩側 validator 都會拒收。其他 recipe 不收 `reduce`，寫了會被忽略（如同 `forecast` 寫了 `window`）；`gauge_ratio` 例外，寫了 `reduce` 或 `window` 會被拒收。
+非 `last` 時 recipe_id 在 window 段後多一段 `reduce_<值>`，例如 `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`；明寫 `reduce: last` 與不寫是同一條規則、同一個 recipe_id。`op: "=="` 只接受 `last`：代碼比對比的是原始值，對窗內平均做等值比較很脆弱，兩側 validator 都會拒收。其他 recipe 不收 `reduce`，寫了會被忽略（如同 `forecast` 寫了 `window`）；`gauge_ratio` 例外，寫了 `reduce` 或 `window` 會被拒收；`change` 也拒收 `reduce`，`window` 只收它的列舉值。
 
 **決策樹**
 

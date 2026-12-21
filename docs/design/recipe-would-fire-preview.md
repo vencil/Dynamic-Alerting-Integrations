@@ -121,7 +121,7 @@ Prometheus 規則比對的是「序列」（series，帶標籤的時間序列）
 
 - **threshold 類**：**平的常數序列**（值固定不動）。這正是 threshold 類預覽便宜的原因：一個固定值就夠，不需要斜率或趨勢。
 - **absence**：缺口型——合成序列**不發該指標**即「缺口」（規則 `count_over_time(metric[window])` 抓不到樣本 → `unless` 觸發），故與 threshold 同樣可便宜預覽 → **已支援**（eval 跨過 window + `for:`）。
-- **rate / ratio / gauge_ratio / forecast / p99_latency / slo_burn_rate**：需要型別專屬的形狀（rate 要斜率、ratio 與 gauge_ratio 要分子分母、forecast 要趨勢）→ 延後。
+- **rate / ratio / gauge_ratio / change / forecast / p99_latency / slo_burn_rate**：需要型別專屬的形狀（rate 要斜率、ratio 與 gauge_ratio 要分子分母、change 要 `window` 前的值、forecast 要趨勢）→ 延後。
 
 > 預覽回答的是「在這個值／場景下會不會觸發」，不是重新驗證規則本身的正確性（後者由既有 CI 測試保證）。所以單一測試值對 threshold 類已足夠；多副本、趨勢等多序列場景留待未來。
 

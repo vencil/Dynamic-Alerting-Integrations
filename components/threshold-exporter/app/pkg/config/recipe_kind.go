@@ -81,6 +81,7 @@ var recipeKinds = map[string]recipeKind{
 	"forecast":      forecastKind{},
 	"slo_burn_rate": sloBurnRateKind{},
 	"gauge_ratio":   gaugeRatioKind{},
+	"change":        changeKind{},
 }
 
 // hashSlot is a recipe-specific slot of the canonical hash form
@@ -123,6 +124,14 @@ var (
 	// later change of the default cannot re-slug a rule. No hash slot: the
 	// value is enum-bounded and visible in the slug (shapeHashSuffix).
 	instancesSlugField = shapeField{prefix: "inst_", value: func(sh customAlertShape) string { return sh.Instances }}
+	// measureField: change's measure, always in the slug (its default
+	// materialised) with no prefix — the value is the word. No hash slot:
+	// enum-bounded and visible in the slug.
+	measureField = shapeField{value: func(sh customAlertShape) string { return sh.Measure }}
+	// minBaseField: change's min_base, in the slug only when set (its `.`
+	// sanitised to `_`; the spelling has no other `_`, so the slug stays
+	// one-to-one). No hash slot: charset-bounded and visible in the slug.
+	minBaseField = shapeField{prefix: "minb", value: func(sh customAlertShape) string { return sh.MinBase }, optional: true}
 )
 
 // reduceInstant is the reduce that reads the instant value (the contract
@@ -504,20 +513,37 @@ func (gaugeRatioKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	if err := validateCustomAlertMetric(spec.DenominatorMetric, "denominator_metric"); err != nil {
 		return err
 	}
-	r, _ := contractRecipe(spec.Recipe)
-	// The contract's refused_metric_suffixes name a series whose value only
-	// grows (a counter, a histogram bucket, a counter's creation time):
-	// divided as it is, its ratio measures how long the process has run.
 	for _, m := range []struct{ field, name string }{{"metric", spec.Metric}, {"denominator_metric", spec.DenominatorMetric}} {
-		for _, suffix := range r.RefusedMetricSuffixes {
-			if strings.HasSuffix(m.name, suffix) {
-				return fmt.Errorf("%s %q ends in %q, a counter or histogram series: gauge_ratio divides two gauges' "+
-					"current values, and a cumulative value only grows; use the ratio recipe, which divides "+
-					"rate() over a window", m.field, m.name, suffix)
-			}
+		if err := refuseCounter(spec.Recipe, m.field, m.name, "gauge_ratio divides two gauges' current values",
+			"the ratio recipe, which divides rate() over a window"); err != nil {
+			return err
 		}
 	}
 	sh.Denominator = spec.DenominatorMetric
+	return chosenInstances(spec, sh)
+}
+
+// refuseCounter refuses a metric whose name ends in one of the recipe's
+// contract refused_metric_suffixes (a counter, a histogram bucket, a
+// counter's creation time: a value that only grows): a recipe that reads a
+// gauge's value (what) gets nothing meaningful from a cumulative one, so its
+// ratio or change measures how long the process has run; use names the
+// recipe that reads it as a rate.
+func refuseCounter(recipe, field, metric, what, use string) error {
+	r, _ := contractRecipe(recipe)
+	for _, suffix := range r.RefusedMetricSuffixes {
+		if strings.HasSuffix(metric, suffix) {
+			return fmt.Errorf("%s %q ends in %q, a counter or histogram series: %s, and a cumulative "+
+				"value only grows; use %s", field, metric, suffix, what, use)
+		}
+	}
+	return nil
+}
+
+// chosenInstances sets sh.Instances to the authored instance semantic or the
+// recipe's default, materialised (instancesSlugField).
+func chosenInstances(spec CustomAlertSpec, sh *customAlertShape) error {
+	r, _ := contractRecipe(spec.Recipe)
 	inst := spec.Instances
 	if inst == "" {
 		inst = r.Instances["default"]
@@ -565,6 +591,146 @@ func (gaugeRatioKind) metricExpr(sh customAlertShape, sel, g string) string {
 		"  /\n" +
 		"  (" + den + " > 0)\n" +
 		")"
+}
+
+// The measures of the change recipe (contract.Measure).
+const (
+	// changeDelta: the value now minus the value window ago.
+	changeDelta = "delta"
+	// changePercent: (now - then) / then, a fraction of the value window ago.
+	changePercent = "percent"
+)
+
+// changeOnlyFields are the change recipe's own choices: checkRecipeFields
+// refuses them on a recipe that does not list them as params.
+var changeOnlyFields = []string{"measure", "min_base"}
+
+// changeKind: how far a gauge moved over a window — its value now set against
+// its value `window` ago (PromQL `offset`), compared with a signed threshold
+// (the sign and the op say the direction). The tenant picks the measure and
+// the instance semantics:
+//
+//	tenant_total, delta:       sum(M) - sum(M offset W)
+//	tenant_total, percent:     sum(M) / (sum(M offset W) > 0) - 1
+//	per_instance_any, delta:   max|min by(tenant, version, …) (M - M offset W)
+//	per_instance_any, percent: max|min by(tenant, version, …) (M / (M offset W > 0) - 1)
+//
+// (sum is by(tenant[, …]); with min_base the guard is `>= min_base`.)
+// tenant_total, the default, sets the tenant's sums against each other, so a
+// renamed pod changes nothing but a scale-up or -down moves the sum;
+// per_instance_any sets each series against its own past, so scaling moves
+// nothing but a series that had no value window ago is not judged until it
+// has. Either way a metric with no sample window ago yields nothing, and so
+// does a value window ago of 0 or less in percent (never ±Inf or NaN).
+type changeKind struct {
+	thresholdTail
+	valueCrossing
+	oneMetricRecord
+}
+
+func (changeKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
+	if err := refuseCounter(spec.Recipe, "metric", spec.Metric, "change compares a gauge's value now with its value window ago",
+		"the rate recipe, which reads the per-second increase over a window"); err != nil {
+		return err
+	}
+	r, _ := contractRecipe(spec.Recipe)
+	if !contains(r.WindowEnum, spec.Window) {
+		return fmt.Errorf("window %q must be one of %s (change reads the value window ago)", spec.Window, oneOf(r.WindowEnum))
+	}
+	sh.Window = spec.Window
+	// `for` holds the change for a while before it fires; a `for` as long as
+	// the window would hold it past the point the value window ago is itself
+	// after the change, which is no longer a change. An out-of-enum `for` is
+	// refused where every recipe refuses it (resolveThresholdRows).
+	forVal := spec.For
+	if forVal == "" {
+		forVal = contract.For.Default
+	}
+	w, _ := model.ParseDuration(spec.Window)
+	if f, err := model.ParseDuration(forVal); err == nil && f >= w {
+		return fmt.Errorf("for %q must be shorter than window %q: change compares now with window ago, "+
+			"and holding it for the whole window compares a value with one already past the change", forVal, spec.Window)
+	}
+	m := spec.Measure
+	if m == "" {
+		m = contract.Measure.Default
+	}
+	if !customAlertMeasureValid[m] {
+		return fmt.Errorf("measure %q must be one of %s", m, oneOf(contract.Measure.Enum))
+	}
+	sh.Measure = m
+	if b := string(spec.MinBase); b != "" {
+		if m != changePercent {
+			return fmt.Errorf("min_base applies to measure %q only (a floor on the value window ago, "+
+				"under which a percentage is not judged); measure %q takes none", changePercent, m)
+		}
+		if !customAlertMinBaseRe.MatchString(b) {
+			return fmt.Errorf("min_base %q must be a decimal number above 0 with no leading or trailing zero "+
+				"and no exponent (e.g. \"100\", \"0.5\"); %s", b, contract.Patterns.MinBase)
+		}
+		sh.MinBase = b
+	}
+	return chosenInstances(spec, sh)
+}
+
+// identity: the window (its hash slot), then the measure, min_base and the
+// instance semantic (no hash slot, each visible in the slug).
+func (changeKind) identity() []shapeField {
+	return []shapeField{windowField, measureField, minBaseField, instancesSlugField}
+}
+
+// instances: either semantic in every mode; the contract says which the
+// default is (tenant_total) and which the field switches to.
+func (changeKind) instances() map[string][]string {
+	both := []string{instancePerInstanceAny, instanceTenantTotal}
+	return map[string][]string{"default": both, instancesField: both}
+}
+
+// changeBaseGuard keeps a value window ago the percent measure divides by:
+// above 0, or at least min_base.
+func changeBaseGuard(sh customAlertShape) string {
+	if sh.MinBase != "" {
+		return " >= " + sh.MinBase
+	}
+	return " > 0"
+}
+
+// offsetGauge reads metric's value window ago. The offset goes on each
+// selector, so it composes with tenantRead's two reads of a namespace-keyed
+// metric.
+func offsetGauge(metric, window string) func(string) string {
+	return func(sel string) string { return metric + sel + " offset " + window }
+}
+
+func (changeKind) metricExpr(sh customAlertShape, sel, g string) string {
+	now := tenantRead(sh.Metric, sel, gauge(sh.Metric))
+	then := tenantRead(sh.Metric, sel, offsetGauge(sh.Metric, sh.Window))
+	if instanceSemantics(sh) == instanceTenantTotal {
+		// Not by version: the sums of an upgraded tenant still meet across
+		// the window (by version, the old version's sum would meet nothing).
+		sumNow := "sum by(tenant" + g + ") (" + now + ")"
+		sumThen := "sum by(tenant" + g + ") (" + then + ")"
+		if sh.Measure == changePercent {
+			return sumNow + "\n  /\n(" + sumThen + changeBaseGuard(sh) + ")\n  - 1"
+		}
+		return sumNow + "\n  -\n" + sumThen
+	}
+	inner := "  " + now + "\n  -\n  " + then
+	if sh.Measure == changePercent {
+		inner = "  " + now + "\n  /\n  (" + then + changeBaseGuard(sh) + ")\n  - 1"
+	}
+	return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" + inner + "\n)"
+}
+
+// alertText: the value is the change itself (in the metric's unit, or a
+// fraction of the value window ago).
+func (changeKind) alertText(sh customAlertShape) (en, zh string) {
+	if sh.Measure == changePercent {
+		return `changed by {{ $value | printf "%.2f" }} (a fraction of its value ` + sh.Window + ` ago), crossing the configured threshold`,
+			`與 ` + sh.Window + ` 前相比變化了 {{ $value | printf "%.2f" }}（相對於當時值的比例），已越過設定閾值`
+	}
+	return `changed by {{ $value | printf "%.2f" }} over the last ` + sh.Window + `, crossing the configured threshold`,
+		`與 ` + sh.Window + ` 前相比變化了 {{ $value | printf "%.2f" }}，已越過設定閾值`
 }
 
 // kindOf is the recipe's kind, or the error every path gives an unknown

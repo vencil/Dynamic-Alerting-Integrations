@@ -161,3 +161,44 @@ tenants:
         instances: tenant_total
         op: ">"
         threshold: "0.8:warning"
+
+      # change (ADR-101): how far a gauge moved over `window` — its value now
+      # against its value `window` ago, compared with a SIGNED threshold (the
+      # sign and op are the direction). Default `measure: delta` (in the
+      # metric's unit) and `instances: tenant_total` (the tenant's sum now
+      # against its sum window ago). `for` must be shorter than `window`.
+      - recipe: change
+        name: replicas_dropped
+        metric: kube_deployment_status_replicas_available
+        op: "<"
+        window: 1h
+        threshold: "-2:critical"
+        for: 5m
+
+      # change, `measure: percent` per instance: each worker pool against its
+      # own value 30m ago, firing when ANY one dropped by more than 30%.
+      # min_base: a pool that had fewer than 10 ready workers 30m ago is not
+      # judged (5 → 1 is -80% but not an outage). Scaling the pools in or out
+      # moves nothing; a pool renamed within the window is not judged until
+      # it has a value 30m ago.
+      - recipe: change
+        name: workers_dropped
+        metric: worker_pool_ready
+        instances: per_instance_any
+        measure: percent
+        min_base: "10"
+        op: "<"
+        window: 30m
+        threshold: "-0.3:warning"
+        for: 5m
+
+      # The same drop as the tenant's sums (the default instances): a renamed
+      # pool changes nothing, but scaling in reads as a drop.
+      - recipe: change
+        name: workers_dropped_total
+        metric: worker_pool_ready
+        measure: percent
+        op: "<"
+        window: 30m
+        threshold: "-0.3:warning"
+        for: 5m

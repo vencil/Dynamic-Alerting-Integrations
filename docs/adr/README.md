@@ -53,6 +53,7 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 | ADR | 標題 | 狀態 |
 |-----|------|------|
 | ADR-100 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](./100-gauge-ratio-recipe.md) | ✅ Accepted |
+| ADR-101 | [change recipe — gauge 在一段時間內的變化量，以差值或比例判定](./101-change-recipe.md) | ✅ Accepted |
 
 **待重編（舊編號）**
 

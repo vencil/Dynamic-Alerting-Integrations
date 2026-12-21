@@ -1,0 +1,48 @@
+# Recipe: change — platform-authored (ADR-101).
+# The governance contract of this recipe; the executable form is the exporter's
+# compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
+# and params: lines are generated from the recipe contract
+# (scripts/tools/dx/gen_recipe_contract.py --check); summary, caveat and
+# example are hand-written.
+# The rule it compiles to: put the example in a tenant's _custom_alerts and run
+#   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
+recipe: change
+status: active   # lifecycle: active|deprecated|eol (ADR-024 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+instances: {"default": "tenant_total", "instances": "per_instance_any"}   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
+summary: How far a gauge moved over a window (its value now against its value window ago), as a delta or a fraction of the value window ago, as the tenant's sums or per instance.
+summary_zh: 一個 gauge 在一段時間內變了多少（現在的值對照 window 前的值），以差值或相對於 window 前的比例判定，可用租戶總和或逐實例比較。
+caveat: >-
+  tenant_total (the default) sets the tenant's sum now against its sum window
+  ago: a renamed pod changes nothing, but adding or removing instances moves the
+  sum, so a scale-down reads as a drop and a scale-up as a rise.
+  per_instance_any sets each series against its own value window ago: scaling
+  moves nothing, but a series that had no value window ago (a pod that was
+  renamed or newly scheduled) is not judged until it has one. Either way a
+  metric with no sample window ago yields nothing (no alert) — a newly
+  declared or newly appeared metric is silent for one window — and percent
+  yields nothing where the value window ago is 0 or less, or below min_base.
+  Counters are refused (a name ending _total, _bucket or _created): use the
+  rate recipe.
+params:
+  metric:       {required: true, desc: "GAUGE metric name (e.g. kube_deployment_status_replicas_available). A counter or histogram series (a name ending _total, _bucket or _created) is refused: use the rate recipe, which reads the per-second increase"}
+  op:           {required: false, default: ">", enum: [">", ">=", "<", "<="]}
+  instances:    {required: false, default: "tenant_total", enum: ["per_instance_any", "tenant_total"], desc: "how the value now is set against the value window ago when the metric has several series. tenant_total (default): the tenant's sum now against its sum window ago — a renamed pod changes nothing, but adding or removing instances moves the sum (scale-up/down reads as a change). per_instance_any: each series against its own value window ago, the alert fires when ANY one crosses — scaling does not move it, but a series that did not exist window ago (a renamed pod) is invisible until it has a value window ago"}
+  measure:      {required: false, default: "delta", enum: ["delta", "percent"], desc: "what the change recipe compares: delta (default) = value now minus value window ago, in the metric's unit; percent = (now - then) / then, a fraction. Always in the recipe_id"}
+  window:       {required: true, enum: ["15m", "30m", "1h", "6h", "24h"], desc: "how far back the value is compared with: one of the recipe's window_enum (15m, 30m, 1h, 6h, 24h); `for` must be shorter than it. Enters the recipe_id. A metric with no sample window ago yields nothing (no alert) until it has one"}
+  threshold:    {required: true, desc: "value[:severity], signed: the direction is the sign and op. delta: in the metric's unit (e.g. -2 with < = dropped by more than 2). percent: a fraction of the value window ago (-0.3 with < = dropped by more than 30%, 0.5 with > = rose by more than 50%)"}
+  min_base:     {required: false, desc: "percent only, optional: a quoted decimal above 0 (e.g. \"100\"); where the value window ago is below it the change yields nothing (no alert), so a tiny baseline cannot turn a small move into a large percentage. A value window ago of 0 or less always yields nothing. Enters the recipe_id as minb<value>"}
+  selectors:    {required: false, desc: "exact label filters (=)"}
+  selectors_re: {required: false, desc: "regex label filters (=~)"}
+  mode:         {required: false, default: "page", enum: ["page", "silent"]}
+  for:          {required: false, default: "1m", enum: ["0s", "1m", "5m", "15m", "30m", "1h"], desc: "pending duration before firing (enum-bounded, TRK-326)"}
+example:
+  recipe: change
+  name: replicas_dropped
+  metric: kube_deployment_status_replicas_available
+  op: "<"
+  window: 1h
+  measure: percent
+  min_base: "4"
+  # dropped by more than 30% of what it was an hour ago
+  threshold: "-0.3:critical"
+  for: 5m

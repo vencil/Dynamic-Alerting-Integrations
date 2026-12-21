@@ -8,7 +8,8 @@
     "p99_latency",
     "forecast",
     "slo_burn_rate",
-    "gauge_ratio"
+    "gauge_ratio",
+    "change"
   ],
   "op": [
     ">",
@@ -141,6 +142,7 @@
     "capacity_metric",
     "op",
     "instances",
+    "measure",
     "window",
     "reduce",
     "horizon",
@@ -149,6 +151,7 @@
     "objective",
     "slo_period",
     "min_events",
+    "min_base",
     "selectors",
     "selectors_re",
     "mode",
@@ -322,8 +325,48 @@
         "_bucket",
         "_created"
       ]
+    },
+    "change": {
+      "params": [
+        "metric",
+        "op",
+        "instances",
+        "measure",
+        "window",
+        "threshold",
+        "min_base",
+        "selectors",
+        "selectors_re",
+        "mode",
+        "for"
+      ],
+      "required": [
+        "window",
+        "threshold"
+      ],
+      "groupBy": true,
+      "fixedOp": "",
+      "refusedMetricSuffixes": [
+        "_total",
+        "_bucket",
+        "_created"
+      ]
     }
   },
+  "windowEnum": {
+    "change": [
+      "15m",
+      "30m",
+      "1h",
+      "6h",
+      "24h"
+    ]
+  },
+  "measure": [
+    "delta",
+    "percent"
+  ],
+  "measureDefault": "delta",
   "sloPeriod": [
     "28d",
     "30d"
@@ -347,6 +390,7 @@
     "label": "^[a-zA-Z_][a-zA-Z0-9_]*$",
     "window": "^([0-9]+(ns|us|µs|ms|s|m|h))+$",
     "decimal": "^[0-9]*\\.?[0-9]+([eE][-+]?[0-9]+)?$",
+    "minBase": "^(?:[1-9][0-9]{0,14}(?:\\.[0-9]{0,5}[1-9])?|0\\.[0-9]{0,5}[1-9])$",
     "thresholdNumber": "^(?:\\+|-)?(?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:[0-9](?:\\.)?|\\.[0-9]{0,1})?|\\.[0-9]{0,2})?|\\.[0-9]{0,3})?|\\.[0-9]{0,4})?|\\.[0-9]{0,5})?|\\.[0-9]{0,6})?|\\.[0-9]{0,7})?|\\.[0-9]{0,8})?|\\.[0-9]{0,9})?|\\.[0-9]{0,10})?|\\.[0-9]{0,11})?|\\.[0-9]{0,12})?|\\.[0-9]{0,13})?|\\.[0-9]{0,14})?|\\.[0-9]{0,15})?|\\.[0-9]{0,16})?|\\.[0-9]{0,17})?|\\.[0-9]{0,18})?|\\.[0-9]{0,19})?|\\.[0-9]{1,20})(?:[eE](?:\\+|-)?[0-9]+)?$"
   }
 }

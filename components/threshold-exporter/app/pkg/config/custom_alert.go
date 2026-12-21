@@ -101,7 +101,9 @@ type CustomAlertSpec struct {
 	DenominatorMetric string            `yaml:"denominator_metric"`
 	Horizon           string            `yaml:"horizon"`         // forecast: predict-ahead distance
 	CapacityMetric    string            `yaml:"capacity_metric"` // forecast ratio mode: denominator
-	Instances         string            `yaml:"instances"`       // gauge_ratio: per_instance_any | tenant_total
+	Instances         string            `yaml:"instances"`       // gauge_ratio, change: per_instance_any | tenant_total
+	Measure           string            `yaml:"measure"`         // change: delta | percent
+	MinBase           flexStr           `yaml:"min_base"`        // change percent: the smallest value window ago it judges
 	Selectors         map[string]string `yaml:"selectors"`
 	SelectorsRe       map[string]string `yaml:"selectors_re"`
 	Mode              string            `yaml:"mode"`
@@ -202,6 +204,13 @@ var (
 	// permitted `instances` values: the instance semantics themselves. Enum-bounded:
 	// the value enters the recipe_id slug.
 	customAlertInstancesValid = stringSet(contract.Instances.Enum)
+	// permitted change `measure` values. Enum-bounded: the value enters the
+	// recipe_id slug.
+	customAlertMeasureValid = stringSet(contract.Measure.Enum)
+	// change's min_base: a decimal above 0 whose text is its number (no
+	// leading or trailing zero, no exponent), so one number mints one slug
+	// and the text goes into the rule as it is.
+	customAlertMinBaseRe = regexp.MustCompile(contract.Patterns.MinBase)
 	// permitted `mode` values: only these ride the data plane.
 	customAlertModeValid = stringSet(contract.Mode.Enum)
 	// permitted slo_burn_rate `slo_period` budget windows (ADR-031). NOT a shape
@@ -252,8 +261,9 @@ func caHashField(s string) string {
 // `window` must not fork the hash), forecast's den slot is its capacity_metric. A new
 // recipe-specific field takes no slot (min_events: charset-bounded and always visible
 // in the slug; threshold's reduce: enum-bounded and in the slug whenever it is not the
-// instant read; gauge_ratio's instances: enum-bounded, its default materialised and
-// always in the slug), so existing hashes never move. One frozen quirk: a recipe without a den
+// instant read; gauge_ratio's and change's instances and change's measure: enum-bounded,
+// the default materialised and always in the slug; change's min_base: charset-bounded and
+// in the slug whenever it is set), so existing hashes never move. One frozen quirk: a recipe without a den
 // field hashes the authored denominator_metric (authoredDen) — a stray one forks the
 // hash, and changing that would re-slug those recipe_ids.
 func shapeHashSuffix(sh customAlertShape, k recipeKind, authoredDen string) string {
@@ -596,9 +606,15 @@ func checkRecipeFields(spec CustomAlertSpec, op string, withDataPlane bool) erro
 	}
 	// instances picks an instance semantic only where the recipe lists it as a
 	// param; elsewhere the recipe's semantic is fixed, and an ignored value
-	// would read as a choice that was never made.
+	// would read as a choice that was never made. measure and min_base are
+	// the change recipe's own choices, refused elsewhere for the same reason.
 	if specFieldSet(spec, instancesField) && !contains(r.Params, instancesField) {
 		return fmt.Errorf("%s does not take instances: the recipe fixes its instance semantic", r.Name)
+	}
+	for _, f := range changeOnlyFields {
+		if specFieldSet(spec, f) && !contains(r.Params, f) {
+			return fmt.Errorf("%s does not take %s: it is a choice of the change recipe only", r.Name, f)
+		}
 	}
 	dataPlane := map[string]bool{}
 	for _, f := range contract.Fields {
@@ -642,7 +658,7 @@ type customAlertShape struct {
 	Recipe, Metric string
 	// Op: the authored op or the contract default; empty for absence.
 	Op string
-	// Window: rate/ratio/p99_latency/threshold/absence only.
+	// Window: rate/ratio/p99_latency/threshold/absence/change only.
 	Window string
 	// Reduce: threshold only; "" = the instant read (reduce last).
 	Reduce string
@@ -650,9 +666,12 @@ type customAlertShape struct {
 	Quantile string
 	// Denominator: ratio, gauge_ratio and slo_burn_rate.
 	Denominator string
-	// Instances: gauge_ratio only — the instance semantic, its default
-	// materialised (one of contract.Instances.Enum).
+	// Instances: gauge_ratio and change — the instance semantic, its
+	// default materialised (one of contract.Instances.Enum).
 	Instances string
+	// Measure and MinBase: change only (Measure's default materialised;
+	// MinBase "" = none).
+	Measure, MinBase string
 	// Horizon and Capacity: forecast (Capacity set → ratio mode).
 	Horizon, Capacity string
 	For               string
@@ -1263,6 +1282,8 @@ func (s CustomAlertSpec) Fields() map[string]any {
 	str("horizon", s.Horizon)
 	str("capacity_metric", s.CapacityMetric)
 	str("instances", s.Instances)
+	str("measure", s.Measure)
+	str("min_base", string(s.MinBase))
 	str("mode", s.Mode)
 	str("for", s.For)
 	str("slo_period", s.SloPeriod)

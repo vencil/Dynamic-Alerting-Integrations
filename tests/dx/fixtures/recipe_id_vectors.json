@@ -160,6 +160,34 @@
       "_note": "gauge_ratio with a selector: instances takes NO hash slot (enum-bounded and always in the slug); the den slot of the hash is denominator_metric.",
       "input": {"recipe": "gauge_ratio", "metric": "kubelet_volume_stats_used_bytes", "denominator_metric": "kubelet_volume_stats_capacity_bytes", "op": "<", "selectors": {"persistentvolumeclaim": "data"}},
       "recipe_id": "gauge_ratio__kubelet_volume_stats_used_bytes__s_persistentvolumeclaim_data__lt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for1m__xbbd34ea81c3f85a6"
+    },
+    {
+      "_note": "change: window, then the measure (no prefix) and the instance semantic, each ALWAYS in the slug with its default materialised (delta, tenant_total) — omitting them mints the same slug as writing the defaults.",
+      "input": {"recipe": "change", "metric": "kube_deployment_status_replicas_available", "op": "<", "window": "1h"},
+      "recipe_id": "change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for1m"
+    },
+    {
+      "input": {"recipe": "change", "metric": "kube_deployment_status_replicas_available", "op": "<", "window": "1h", "measure": "delta", "instances": "tenant_total"},
+      "recipe_id": "change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for1m"
+    },
+    {
+      "_note": "change percent with min_base: `minb<value>` sits between the measure and the instance semantic, only when set.",
+      "input": {"recipe": "change", "metric": "worker_pool_ready", "op": "<", "window": "30m", "measure": "percent", "min_base": "10", "instances": "per_instance_any", "for": "5m"},
+      "recipe_id": "change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m"
+    },
+    {
+      "_note": "change min_base with a `.`: sanitised to `_` (the min_base spelling has no other `_`).",
+      "input": {"recipe": "change", "metric": "worker_pool_ready", "op": ">=", "window": "24h", "measure": "percent", "min_base": "0.5", "group_by": ["persistentvolumeclaim"]},
+      "recipe_id": "change__worker_pool_ready__ge__w24h__percent__minb0_5__inst_tenant_total__for1m__gb_persistentvolumeclaim"
+    },
+    {
+      "_note": "change with a selector: the window takes the window hash slot; measure, min_base and instances take NO hash slot, so the two vectors share one `__x{hash}`.",
+      "input": {"recipe": "change", "metric": "worker_pool_ready", "op": "<", "window": "6h", "selectors": {"pool": "a"}},
+      "recipe_id": "change__worker_pool_ready__s_pool_a__lt__w6h__delta__inst_tenant_total__for1m__x6371f81173f00a80"
+    },
+    {
+      "input": {"recipe": "change", "metric": "worker_pool_ready", "op": "<", "window": "6h", "measure": "percent", "instances": "per_instance_any", "selectors": {"pool": "a"}},
+      "recipe_id": "change__worker_pool_ready__s_pool_a__lt__w6h__percent__inst_per_instance_any__for1m__x6371f81173f00a80"
     }
   ]
 }

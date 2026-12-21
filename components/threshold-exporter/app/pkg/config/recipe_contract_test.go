@@ -152,6 +152,25 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 		sub(m, "instances")["enum"] = []any{"per_instance_any", "tenant_total", "per_instance_all"}
 	})
 	bad["drop instances enum"] = mutateContract(t, func(m map[string]any) { delete(m, "instances") })
+	// The change recipe's measure and windows.
+	bad["measure enum not the two measures"] = mutateContract(t, func(m map[string]any) {
+		sub(m, "measure")["enum"] = []any{"delta", "percent", "ratio"}
+	})
+	bad["measure default not in enum"] = mutateContract(t, func(m map[string]any) { sub(m, "measure")["default"] = "abs" })
+	bad["drop measure"] = mutateContract(t, func(m map[string]any) { delete(m, "measure") })
+	bad["drop minBase pattern"] = mutateContract(t, func(m map[string]any) { delete(sub(m, "patterns"), "minBase") })
+	bad["window_enum on a recipe without window"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "gauge_ratio")["window_enum"] = []any{"1h"}
+	})
+	bad["window_enum entry not a window"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "change")["window_enum"] = []any{"1h", "1h)"}
+	})
+	bad["window_enum entry the compiler cannot read as seconds"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "change")["window_enum"] = []any{"1h30m"}
+	})
+	bad["change instances field naming the default"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "change")["instances"] = map[string]any{"default": "tenant_total", "instances": "tenant_total"}
+	})
 	// `==` on a recipe whose metric side is built for every op: instanceAgg
 	// has no aggregation for it, so the compile would panic.
 	// A contract recipe the exporter has no recipeKind for.
@@ -307,7 +326,7 @@ func TestRecipeAccessors(t *testing.T) {
 		t.Errorf("RecipeFieldOrder() = %v, want it to start with recipe", order)
 	}
 	ex, names := RecipeQuotedTextFields()
-	if strings.Join(names, ",") != "objective,quantile" || ex["quantile"] != `"0.99"` {
+	if strings.Join(names, ",") != "min_base,objective,quantile" || ex["quantile"] != `"0.99"` || ex["min_base"] != `"100"` {
 		t.Errorf("RecipeQuotedTextFields() = %v %v", ex, names)
 	}
 }

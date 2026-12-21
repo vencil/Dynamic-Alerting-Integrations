@@ -38,6 +38,11 @@ purpose: |
     eqBlockedByReduce(recipe, original)
                                     the same for a stored non-instant reduce
     opFor(recipe, op[, original])   the op to keep when the recipe changes
+    thresholdError(recipe, f)       the recipe-specific threshold refusal, or null
+    windowOptions(recipe)           the windows a recipe takes when the contract
+                                    bounds them (change), else null
+    windowError(recipe, f)          why a bounded window (or a `for` not shorter
+                                    than it) is refused, or null
     allRequiredValid(recipe, f[, original])
                                     summary/submit gate
     recipeSummary(recipe, f[, original])
@@ -280,17 +285,48 @@ function gaugeRatioThresholdError(recipe, f) {
 }
 
 /* Why a metric name is refused, or null: the contract's
- * refusedMetricSuffixes (gauge_ratio: a counter's or a histogram's ending,
- * whose value only grows) — the exporter refuses them on submit. */
+ * refusedMetricSuffixes (gauge_ratio, change: a counter's or a histogram's
+ * ending, whose value only grows) — the exporter refuses them on submit. */
 function metricSuffixError(recipe, f) {
   const suffixes = recipeSpec(recipe)?.refusedMetricSuffixes || [];
   for (const field of ['metric', 'denominator_metric']) {
     const name = f[field];
     const suffix = name && suffixes.find((s) => name.endsWith(s));
     if (suffix) {
-      return t(`${field} ${name} 以 ${suffix} 結尾，是 counter 或 histogram：它的值只增不減，相除量到的是程序運行多久；比增率請改用 ratio`,
-        `${field} ${name} ends in ${suffix}, a counter or histogram: its value only grows, so the ratio measures uptime; to divide rates use ratio`);
+      return t(`${field} ${name} 以 ${suffix} 結尾，是 counter 或 histogram：它的值只增不減，讀它的當下值量到的是程序運行多久；讀增率請改用 rate 或 ratio`,
+        `${field} ${name} ends in ${suffix}, a counter or histogram: its value only grows, so reading its current value measures uptime; to read its rate use rate or ratio`);
     }
+  }
+  return null;
+}
+
+/* The windows a recipe takes when the contract bounds them (change: the
+ * window is how far back the value is read), or null for any duration. */
+function windowOptions(recipe) {
+  const byRecipe = ENUMS.windowEnum || {};
+  return Object.prototype.hasOwnProperty.call(byRecipe, recipe) ? byRecipe[recipe] : null;
+}
+
+const UNIT_SECONDS = { h: 3600, m: 60, s: 1 };
+
+/* A one-unit duration (the window and for enums) in seconds, else NaN. */
+function durationSeconds(d) {
+  const m = /^([0-9]+)([hms])$/.exec(typeof d === 'string' ? d : '');
+  return m ? Number(m[1]) * UNIT_SECONDS[m[2]] : NaN;
+}
+
+/* Why a bounded window is refused, or null: it must be one of the recipe's
+ * windows, and `for` shorter than it (the exporter refuses a `for` as long
+ * as the window: the value window ago would already be past the change). */
+function windowError(recipe, f) {
+  const options = windowOptions(recipe);
+  if (!options || !f.window) return null;
+  if (!options.includes(f.window)) {
+    return t(`視窗須為 ${options.join(', ')} 之一`, `the window must be one of ${options.join(', ')}`);
+  }
+  const forVal = f.for || ENUMS.forDefault;
+  if (durationSeconds(forVal) >= durationSeconds(f.window)) {
+    return t(`持續時間 (for) ${forVal} 須短於視窗 ${f.window}`, `for ${forVal} must be shorter than the window ${f.window}`);
   }
   return null;
 }
@@ -342,6 +378,7 @@ function allRequiredValid(recipe, f, original) {
   }
   if (f.op && !opOptions(recipe, original).includes(f.op)) return false;
   if (recipeRuleError(recipe, f)) return false;
+  if (windowError(recipe, f)) return false;
   return true;
 }
 
@@ -365,6 +402,17 @@ function recipeSummary(recipe, f, original) {
     case 'gauge_ratio':
       return t(`當 ${f.metric} / ${f.denominator_metric} 的當下比值 ${op} ${value} 時，觸發 ${sev} 告警`,
         `fires ${sev} when ${f.metric} / ${f.denominator_metric} ${op} ${value}`);
+    case 'change': {
+      // measure is not a form field: an edit keeps the stored one
+      // (buildRecipeObject), so the summary reads it from there.
+      const measure = (original && original.recipe === 'change' && original.measure) || ENUMS.measureDefault;
+      if (measure === 'percent') {
+        return t(`當 ${f.metric} 相對於 ${f.window} 前的變化比例 ${op} ${value} 時（-0.3 為下降 30%），觸發 ${sev} 告警`,
+          `fires ${sev} when ${f.metric} changed by ${op} ${value} of its value ${f.window} ago (-0.3 = dropped 30%)`);
+      }
+      return t(`當 ${f.metric} 與 ${f.window} 前相比的變化量 ${op} ${value} 時，觸發 ${sev} 告警`,
+        `fires ${sev} when ${f.metric} changed by ${op} ${value} since ${f.window} ago`);
+    }
     case 'absence':
       return t(`當 ${f.metric} 連續 ${f.window} 無數據時，觸發 ${sev} 告警`,
         `fires ${sev} when ${f.metric} has no data for ${f.window}`);
@@ -476,6 +524,8 @@ export {
   eqBlockedByReduce,
   opFor,
   recipeRuleError,
+  windowOptions,
+  windowError,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,

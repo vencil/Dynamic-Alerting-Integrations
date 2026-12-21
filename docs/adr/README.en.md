@@ -53,6 +53,7 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR | Title | Status |
 |-----|------|------|
 | ADR-100 | [Gauge ratio recipe](./100-gauge-ratio-recipe.en.md) | ✅ Accepted |
+| ADR-101 | [Change recipe](./101-change-recipe.en.md) | ✅ Accepted |
 
 **Awaiting renumbering (old numbers)**
 

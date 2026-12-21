@@ -121,7 +121,7 @@ A Prometheus rule compares "series" (labelled time series), not a single number.
 
 - **threshold types**: a **flat constant series** (the value held steady). This is exactly why threshold previews are cheap: a single fixed value suffices, no slope or trend needed.
 - **absence**: gap-shaped — the synthetic series simply **doesn't emit the metric** (the rule's `count_over_time(metric[window])` finds no samples → `unless` fires), so it previews as cheaply as threshold → **supported** (eval clears window + `for:`).
-- **rate / ratio / gauge_ratio / forecast / p99_latency / slo_burn_rate**: need a type-specific shape (rate needs a slope, ratio and gauge_ratio a numerator + denominator, forecast a trend) → deferred.
+- **rate / ratio / gauge_ratio / change / forecast / p99_latency / slo_burn_rate**: need a type-specific shape (rate needs a slope, ratio and gauge_ratio a numerator + denominator, change the value `window` ago, forecast a trend) → deferred.
 
 > The preview answers "would it fire at this value/scenario", not "is the rule itself correct" (the latter is guaranteed by existing CI tests). So a single test value is enough for threshold types; multi-series cases (replicas, trends) wait for the future.
 

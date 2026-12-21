@@ -475,22 +475,23 @@ def test_a_tenants_list_is_the_one_the_exporter_serves_replaced_not_unioned(tmp_
 
 
 # --- 7. example fixture + --check ------------------------------------------
-def test_example_fixture_compiles_to_fourteen_shapes():
+def test_example_fixture_compiles_to_seventeen_shapes():
     pack = cc.build_pack(_EXAMPLES)
-    # shop-a: 12 own declarations (threshold/rate/ratio/p99/absence/forecast +
+    # shop-a: 15 own declarations (threshold/rate/ratio/p99/absence/forecast +
     # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-031
-    # + gauge_ratio in both instance semantics ADR-100);
+    # + gauge_ratio in both instance semantics ADR-100 + change: a delta, and a
+    # percent in both instance semantics ADR-101);
     # pay-a: the `finance` profile's ratio (#3042 — a recipe shared by a group
     # of tenants lives in a profile, ADR-024 §3); pay-b binds the profile too
     # but its own threshold replaces the profile's list. All served.
-    assert pack.shapes == 14
+    assert pack.shapes == 17
     per_tenant: dict = {}
     for t, e in _served_entries(_EXAMPLES):
         per_tenant.setdefault(t, set()).add(e.spec["name"])
     assert sorted(per_tenant) == ["pay-a", "pay-b", "shop-a"]
     assert per_tenant["pay-a"] == {"payment_failure_ratio"}
     assert per_tenant["pay-b"] == {"pending_settlements_high"}
-    assert len(per_tenant["shop-a"]) == 12
+    assert len(per_tenant["shop-a"]) == 15
     assert pack.not_compiled == []
 
 

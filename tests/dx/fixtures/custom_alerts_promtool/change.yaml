@@ -1,0 +1,288 @@
+# promtool unit test — Custom Alerts (ADR-101), CHANGE recipe.
+# Driven by tests/dx/test_custom_alerts_promtool.py (compiles example → temp pack).
+#
+# shop-a.yaml declares three change alerts:
+#   replicas_dropped — kube_deployment_status_replicas_available, delta < -2
+#     over 1h (critical, for 5m), the default instances: tenant_total — the
+#     tenant's sum now minus its sum 1h ago;
+#   workers_dropped — worker_pool_ready, percent < -0.3 over 30m (warning,
+#     for 5m), instances: per_instance_any, min_base "10" — each pool against
+#     its own value 30m ago;
+#   workers_dropped_total — the same, as the tenant's sums (tenant_total), no
+#     min_base.
+#
+# Proves: (1) a delta drop of 3 replicas fires; (2) a percent drop of one pool
+# (20 → 12, -40%) fires per instance while the other holds, and the sums
+# (32 against 40, -20%) do not; (3) min_base: a
+# pool at 5 → 1 (-80%) is not judged per instance (5 < 10), while the sums
+# without min_base fire; (4) a value of 0 window ago yields nothing in both
+# modes — no ±Inf, no alert; (5) a scale-in (three pools to one) fires as the
+# tenant's sums (-67%) and not per instance (the pool that stayed did not
+# move) — tenant_total's false fire; (6) a pool renamed while it dropped
+# (20 → 2 under a new name) is invisible per instance and caught by the sums —
+# per_instance_any's blind spot; (7) cold start: no sample 1h ago, no
+# metric-side series and no alert, even after a drop; (8) a tenant that did
+# not declare the shape has no metric-side series and no alert.
+rule_files:
+  - rule-pack-custom-alerts.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # ── (1) delta, tenant_total: two deployments, 6+4 → 3+4 at 70m: -3 < -2 ──
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="api"}'
+        values: '6x69 3x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="worker"}'
+        values: '4x99'
+      - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="shop-a", severity="critical", name="replicas_dropped"}'
+        values: '-2x99'
+      - series: 'tenant_metadata_info{tenant="shop-a", runbook_url="http://rb/shop", owner="team-shop", tier="gold"}'
+        values: '1x99'
+    alert_rule_test:
+      - eval_time: 68m
+        alertname: Custom_change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        exp_alerts: []
+      - eval_time: 80m
+        alertname: Custom_change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              component: custom
+              severity: critical
+              tenant: shop-a
+              recipe: change
+              name: replicas_dropped
+              version: default
+            exp_annotations:
+              summary: "CRITICAL Custom alert [replicas_dropped] for shop-a"
+              summary_zh: "shop-a 的自訂告警 [replicas_dropped] 達臨界 觸發"
+              description: "change on kube_deployment_status_replicas_available: changed by -3.00 over the last 1h, crossing the configured threshold"
+              description_zh: "kube_deployment_status_replicas_available 的 change: 與 1h 前相比變化了 -3.00，已越過設定閾值"
+              runbook_url: "http://rb/shop"
+              owner: team-shop
+              tier: gold
+    promql_expr_test:
+      # Before the drop the sums meet with a change of 0; after it, -3.
+      - expr: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        eval_time: 68m
+        exp_samples:
+          - labels: 'custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
+            value: 0
+      - expr: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        eval_time: 80m
+        exp_samples:
+          - labels: 'custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
+            value: -3
+
+  # ── (2) percent, per_instance_any: pool a 20 → 12 (-40%), pool b holds ──
+  - interval: 1m
+    input_series:
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a"}'
+        values: '20x49 12x20'
+      - series: 'worker_pool_ready{tenant="shop-a", pool="b"}'
+        values: '20x69'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m", tenant="shop-a", severity="warning", name="workers_dropped"}'
+        values: '-0.3x69'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m", tenant="shop-a", severity="warning", name="workers_dropped_total"}'
+        values: '-0.3x69'
+      - series: 'tenant_metadata_info{tenant="shop-a", runbook_url="http://rb/shop", owner="team-shop", tier="gold"}'
+        values: '1x69'
+    alert_rule_test:
+      # As the tenant's sums the same data is (32 - 40) / 40 = -0.2: silent.
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              component: custom
+              severity: warning
+              tenant: shop-a
+              recipe: change
+              name: workers_dropped
+              version: default
+            exp_annotations:
+              summary: "Custom alert [workers_dropped] for shop-a"
+              summary_zh: "shop-a 的自訂告警 [workers_dropped] 觸發"
+              description: "change on worker_pool_ready: changed by -0.40 (a fraction of its value 30m ago), crossing the configured threshold"
+              description_zh: "worker_pool_ready 的 change: 與 30m 前相比變化了 -0.40（相對於當時值的比例），已越過設定閾值"
+              runbook_url: "http://rb/shop"
+              owner: team-shop
+              tier: gold
+    promql_expr_test:
+      # min over the pools: the one that dropped.
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m{tenant="shop-a", version="default"}'
+            value: -0.4
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
+            value: -0.19999999999999996   # 32/40 - 1 in float64
+
+  # ── (3) min_base: a pool at 5 → 1 (-80%) is below min_base 10 30m ago ──
+  - interval: 1m
+    input_series:
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a"}'
+        values: '5x49 1x20'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m", tenant="shop-a", severity="warning", name="workers_dropped"}'
+        values: '-0.3x69'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m", tenant="shop-a", severity="warning", name="workers_dropped_total"}'
+        values: '-0.3x69'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        exp_alerts: []
+    promql_expr_test:
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        eval_time: 60m
+        exp_samples: []
+      # Without min_base the same move is -80%.
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
+            value: -0.8
+
+  # ── (4) a value of 0 window ago: no ±Inf, nothing in either mode ──
+  - interval: 1m
+    input_series:
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a"}'
+        values: '0x49 20x20'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m", tenant="shop-a", severity="warning", name="workers_dropped"}'
+        values: '-0.3x69'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m", tenant="shop-a", severity="warning", name="workers_dropped_total"}'
+        values: '-0.3x69'
+    promql_expr_test:
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        eval_time: 60m
+        exp_samples: []
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        eval_time: 60m
+        exp_samples: []
+      # The threshold side is there, so the silence is the guard's, not a
+      # missing join.
+      - expr: count(custom:threshold:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m)
+        eval_time: 60m
+        exp_samples:
+          - labels: '{}'
+            value: 1
+
+  # ── (5) scale-in: pools b and c go away at 50m, pool a holds at 20 ──
+  # tenant_total: 60 → 20 is -67% and fires (a false fire: nothing broke);
+  # per_instance_any: pool a moved 0%, b and c have no value now — silent.
+  - interval: 1m
+    input_series:
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a"}'
+        values: '20x69'
+      - series: 'worker_pool_ready{tenant="shop-a", pool="b"}'
+        values: '20x49 stale'
+      - series: 'worker_pool_ready{tenant="shop-a", pool="c"}'
+        values: '20x49 stale'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m", tenant="shop-a", severity="warning", name="workers_dropped"}'
+        values: '-0.3x69'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m", tenant="shop-a", severity="warning", name="workers_dropped_total"}'
+        values: '-0.3x69'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        exp_alerts: []
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        exp_alerts:
+          - exp_labels:
+              alert_source: tenant
+              maintenance: mute
+              component: custom
+              severity: warning
+              tenant: shop-a
+              recipe: change
+              name: workers_dropped_total
+              version: default
+            exp_annotations:
+              summary: "Custom alert [workers_dropped_total] for shop-a"
+              summary_zh: "shop-a 的自訂告警 [workers_dropped_total] 觸發"
+              description: "change on worker_pool_ready: changed by -0.67 (a fraction of its value 30m ago), crossing the configured threshold"
+              description_zh: "worker_pool_ready 的 change: 與 30m 前相比變化了 -0.67（相對於當時值的比例），已越過設定閾值"
+              runbook_url: ""
+              owner: ""
+              tier: ""
+    promql_expr_test:
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m{tenant="shop-a", version="default"}'
+            value: 0
+
+  # ── (6) rename: pool a (20) is replaced at 50m by pool a2 that has 2 ──
+  # per_instance_any: a has no value now, a2 none 30m ago — nothing is
+  # judged (the blind spot); tenant_total: 20 → 2 is -90% and fires.
+  - interval: 1m
+    input_series:
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a"}'
+        values: '20x49 stale'
+      - series: 'worker_pool_ready{tenant="shop-a", pool="a2"}'
+        values: '_x49 2x20'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m", tenant="shop-a", severity="warning", name="workers_dropped"}'
+        values: '-0.3x69'
+      - series: 'user_threshold{component="custom", metric="worker_pool_ready", recipe_id="change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m", tenant="shop-a", severity="warning", name="workers_dropped_total"}'
+        values: '-0.3x69'
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: Custom_change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        exp_alerts: []
+    promql_expr_test:
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__minb10__inst_per_instance_any__for5m
+        eval_time: 60m
+        exp_samples: []
+      - expr: custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m
+        eval_time: 60m
+        exp_samples:
+          - labels: 'custom:metric:change__worker_pool_ready__lt__w30m__percent__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
+            value: -0.9
+
+  # ── (7) cold start: the deployment exists for 40m only, dropping 6 → 1 at
+  # 20m — there is no sample 1h ago, so nothing is set against it ──
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="api"}'
+        values: '6x19 1x20'
+      - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="shop-a", severity="critical", name="replicas_dropped"}'
+        values: '-2x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: Custom_change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        exp_alerts: []
+    promql_expr_test:
+      - expr: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        eval_time: 40m
+        exp_samples: []
+
+  # ── (8) an undeclared tenant drops: no metric-side record, no alert ──
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="shop-z", deployment="api"}'
+        values: '6x69 1x30'
+      - series: 'kube_deployment_status_replicas_available{namespace="shop-a", deployment="api"}'
+        values: '6x99'
+      - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="shop-a", severity="critical", name="replicas_dropped"}'
+        values: '-2x99'
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: Custom_change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        exp_alerts: []
+    promql_expr_test:
+      # Only the declaring tenant is recorded (no change).
+      - expr: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        eval_time: 80m
+        exp_samples:
+          - labels: 'custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{tenant="shop-a", version="default"}'
+            value: 0
