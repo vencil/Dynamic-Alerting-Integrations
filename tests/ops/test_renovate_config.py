@@ -1378,12 +1378,13 @@ def test_every_schedule_is_listed_and_names_no_weekday():
     in many spellings (cron names and `#`/`L` forms, text, presets whose names
     hide a weekday such as `schedule:weekly`), so the guard is a closed list:
     every schedule value, at any depth, is in _ALLOWED_SCHEDULES, and no
-    `schedule:` preset is extended anywhere."""
+    preset whose name mentions a schedule (`schedule:weekly`,
+    `:schedule(...)`, `:automergeSchedule...`) is extended anywhere."""
     found = list(_schedules_and_presets(_load_config()))
     schedules = [(w, e) for kind, w, e in found if kind == "schedule"]
     assert schedules, "renovate.json has no schedule: this guard checks nothing"
     bad = [(w, e) for w, e in schedules if e not in _ALLOWED_SCHEDULES]
-    bad += [(w, p) for kind, w, p in found if kind == "preset" and p.lstrip(":").startswith("schedule:")]
+    bad += [(w, p) for kind, w, p in found if kind == "preset" and "schedule" in p.lower()]
     assert not bad, bad
 
 
@@ -1391,10 +1392,11 @@ def test_schedule_walk_reaches_nested_values_and_presets():
     """The walk above sees what Renovate sees: strings as well as lists,
     automergeSchedule, and `extends` inside a packageRule."""
     cfg = {"extends": ["config:recommended"], "schedule": "* * * * 1",
-           "packageRules": [{"automergeSchedule": ["every weekend"], "extends": ["schedule:weekly"]}]}
+           "packageRules": [{"automergeSchedule": ["every weekend"], "extends": ["schedule:weekly", ":schedule(weekly)"]}]}
     got = {(kind, e) for kind, _, e in _schedules_and_presets(cfg)}
     assert got == {("preset", "config:recommended"), ("schedule", "* * * * 1"),
-                   ("schedule", "every weekend"), ("preset", "schedule:weekly")}, got
+                   ("schedule", "every weekend"), ("preset", "schedule:weekly"),
+                   ("preset", ":schedule(weekly)")}, got
 
 
 def test_gomod_schedule_catches_a_weekly_run_every_month():
