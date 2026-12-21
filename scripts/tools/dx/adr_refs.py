@@ -63,11 +63,11 @@ regenerate commands for what it touched (``DERIVED``), then the checks to run.
 
 Usage:
     python3 scripts/tools/dx/adr_refs.py new tenant-api "Caller identity" --title-zh "<Chinese title>"
-    python3 scripts/tools/dx/adr_refs.py move <ADR-a> <ADR-b> --dry-run
-    python3 scripts/tools/dx/adr_refs.py move <ADR-a> <ADR-b> --section-map 'Background=Consequences'
+    python3 scripts/tools/dx/adr_refs.py move ADR-a ADR-b --dry-run
+    python3 scripts/tools/dx/adr_refs.py move ADR-a ADR-b --section-map 'Background=Consequences'
     python3 scripts/tools/dx/adr_refs.py rename-section ADR-017 9 10
     make adr-new TOPIC=tenant-api TITLE="Caller identity" [TITLE_ZH="<Chinese title>"] [DRY_RUN=1]
-    make adr-move FROM=<ADR-a> TO=<ADR-b> [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
+    make adr-move FROM=ADR-a TO=ADR-b [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
     make adr-rename-section ADR=ADR-017 OLD=9 NEW=10 [DRY_RUN=1]
 
 Exit: 0 written (or, with --dry-run, listed) | 1 references the rewrite
