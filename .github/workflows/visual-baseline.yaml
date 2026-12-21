@@ -34,8 +34,6 @@ jobs:
   regenerate-baselines:
     name: Regenerate visual baselines
     runs-on: ubuntu-24.04
-    # p95 2.0 min, n=14 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 25
     steps:
       - name: Checkout code

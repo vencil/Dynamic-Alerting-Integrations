@@ -2884,18 +2884,16 @@ def _workflow():
 class TestBacktestWorkflow:
     """#3111: the workflow that runs this tool on a PR."""
 
-    def test_the_paths_comment_matches_what_the_tool_says(self):
-        """0bd6f362's comment said a tool-only PR gets "no threshold changes
-        found."; without a reachable Prometheus the skip comes first."""
-        with open(_WORKFLOW, encoding="utf-8") as f:
-            text = f.read()
-        # #3756: the caveat that stood here ("Not everything the result depends
-        # on is in the list") is gone with what it described — see
-        # test_it_runs_when_the_tool_or_the_workflow_changes.
-        assert "Not everything the result" not in text
-        assert bt._NOT_RUN_WHY[("skipped", "prometheus_unavailable")].startswith(
-            "Prometheus is unavailable")
-        assert '"Prometheus is unavailable"' in text
+    def test_the_skip_notice_names_the_reason_the_tool_gives(self):
+        """Without a reachable Prometheus the tool skips before it looks for
+        threshold changes; the `report` step's notice names that same reason,
+        read from the parsed step (not from a comment: #5052 PR-5)."""
+        reason = bt._NOT_RUN_WHY[("skipped", "prometheus_unavailable")]
+        assert reason.startswith("Prometheus is unavailable")
+        steps = _workflow()["jobs"]["backtest"]["steps"]
+        report = next(st for st in steps if st.get("id") == "report")
+        notices = [ln for ln in report["run"].splitlines() if "::notice::" in ln]
+        assert notices and all("Prometheus is unavailable" in ln for ln in notices)
 
     @pytest.mark.parametrize("report, comment, posted", [
         # skipped for want of a Prometheus: the summary only
@@ -2940,11 +2938,17 @@ class TestBacktestWorkflow:
         assert script.count("/tmp/") == 3 and script.count("/tmp/backtest-report.json") == 1
         script = script.replace("/tmp/backtest-comment.md", str(md)).replace(
             "/tmp/backtest-report.json", str(js))
-        subprocess.run([bash, "-e", "-c", script], cwd=str(tmp_path), timeout=60, check=True,
-                       env={**os.environ, "GITHUB_OUTPUT": str(out),
-                            "GITHUB_STEP_SUMMARY": str(summary)})
+        ran = subprocess.run([bash, "-e", "-c", script], cwd=str(tmp_path), timeout=60,
+                             check=True, capture_output=True, text=True, encoding="utf-8",
+                             env={**os.environ, "GITHUB_OUTPUT": str(out),
+                                  "GITHUB_STEP_SUMMARY": str(summary)})
         got = out.read_text(encoding="utf-8") if out.exists() else ""
         assert got == ("has_comment=true\n" if posted else "")
+        # Skipped for want of Prometheus, with a report to show: the run says why,
+        # not only the summary (a notice moved to another branch would go silent).
+        notices = [ln for ln in ran.stdout.splitlines() if ln.startswith("::notice::")]
+        assert bool(notices) == (bool(comment) and not posted)
+        assert all("Prometheus is unavailable" in ln for ln in notices)
         said = summary.read_text(encoding="utf-8") if summary.exists() else ""
         assert said == (comment + "\n" if comment else "")
 

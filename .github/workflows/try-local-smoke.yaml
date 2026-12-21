@@ -18,8 +18,6 @@ jobs:
   smoke:
     name: try-local stack smoke
     runs-on: ubuntu-24.04
-    # p95 7.0 min, n=30 successful executions (2026-12-19); cap = the formula's
-    # suggestion, one bucket above the floor — `make workflow-timeouts`.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -66,8 +64,6 @@ jobs:
     needs: [smoke]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No successful run in the window (2026-12-19): the formula's suggestion for
-    # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read

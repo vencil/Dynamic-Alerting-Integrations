@@ -1,43 +1,15 @@
 name: Component Docker Build (PR smoke)
 
-# Issue #474 — Layer 1 of the trigger-asymmetry safety net.
+# #474: `docker build` of every self-built Dockerfile on the PRs that touch its
+# inputs, so a break that only shows at image-build time fails at the
+# introducing PR, not at the tag push (release.yaml). No registry push (`load:
+# true`), so fork PRs work. ⚠️ Two images ship inside charts and are never
+# published: this, the nightly scan and `make docker-build-all` are their only
+# builds (#1337).
 #
-# Problem it solves: PR CI tests the *code* (Go Tests / Portal Tests / lint),
-# but release.yaml (on: push.tags) tests the *artifact* (the production image).
-# Anything that only breaks at image-build time has ZERO pre-tag coverage and
-# only surfaces at tag push — the worst possible moment. v2.8.0 release hit 2
-# such dormant bugs in 30 min (#472 portal Dockerfile moved-file COPY, #473
-# exporter pkg/ COPY missing). This workflow runs `docker build` against the
-# self-built Dockerfiles on every PR that touches their build inputs, so
-# build breakage fails at the introducing PR, not at release.
-#
-# ⚠️ Two of them ship inside Helm charts and are never published, so the
-# tag-time release build does NOT cover them at all (#1337). Their remaining
-# build coverage: this workflow, the nightly scan and `make docker-build-all`
-# are the only things that build either of them anywhere. (Until #1278 D1 the
-# federation-e2e compose stack also built federation-audit-sidecar, for its
-# mtail; the metrics sidecar is now upstream Vector and the image is
-# logrotate-only, which the e2e stack does not run.)
-#
-# Cost: ~30-60 s per component, only on PRs touching the paths below.
-# No registry push (forked PRs work — `load: true` is local-daemon only).
-#
-# Trivy CVE scan: **informational at PR time (exit-code 0)**, NOT blocking.
-# This deviates from #474's literal "exit-code 1" wording, deliberately:
-# issue #448 (same author, later v2 rewrite) argues a blocking CVE scan at
-# PR time lets a fresh upstream base-image CVE block UNRELATED PRs with no
-# warning. We keep the build a hard gate (deterministic, blames this diff)
-# and surface CVEs as visible-but-non-blocking output. Flip to exit-code 1
-# here only if the project decides PR-time CVE-blocking is wanted.
-#
-# ⛔ CORRECTION (#1337): this block used to add "release.yaml's own image CVE
-# scan is likewise treated as informational (#448)". That is FALSE — every
-# release job sets `exit-code: 1` with no `continue-on-error`, so a fixable
-# HIGH/CRITICAL fails the release job. At #1337 the scan still ran POST-PUSH
-# (the likely origin of the confusion — a red scan did not hold the image
-# back). Since #1278 it runs PRE-publish: release.yaml pushes a candidate tag,
-# scans that digest, and only then promotes it to the formal tags, so a red
-# scan there now really withholds the release.
+# Trivy here is INFORMATIONAL (exit-code 0, #448): a fresh upstream base-image
+# CVE must not block unrelated PRs. The build is the hard gate. The release
+# scan is a hard gate before publishing (release.yaml, #1278).
 
 on:
   pull_request:
@@ -75,34 +47,21 @@ on:
       - "scripts/ops/go_build.sh"                       # the Go build flags (#3425): tenant-api / recipe-preview COPY it, da-tools' build.sh runs it
       - "scripts/ops/da_tools_go_binaries.sh"           # reads go-binaries.txt for the da-tools stub step
       - "docs/interactive/**"        # da-portal Dockerfile COPY source
-      # da-portal COPY source (post TD-042 restructure) AND, since #3738, the
-      # whole input of its `portal-build` stage (package*.json, build.mjs,
-      # src/), with docs/assets/tool-registry.yaml (the tool list it builds).
+      # da-portal's COPY source and its `portal-build` stage input (#3738).
       - "tools/portal/**"
       - "docs/assets/**"             # da-portal COPY source
       - "docs/.nojekyll"             # da-portal COPY source (rarely changes, but it IS a COPY input)
-      # Chart-shipped self-built image (#1337). It builds from its own
-      # directory, so the Dockerfile + its siblings are the whole input set.
+      # Chart-shipped self-built image (#1337); builds from its own directory.
       - "helm/federation-gateway/audit-sidecar/**"
       - "try-local/generator/**"     # try-local generator runtime (#2903); its da-guard stage reads the exporter paths above (#3530)
       - "components/da-read/**"      # the try-local generator's da-read stage builds this module
-      # The repo-root build context's ignore file (#3738): it decides what
-      # da-portal, tenant-api, recipe-preview and the other root-context
-      # builds receive — e.g. that tools/portal/node_modules stays out of the
-      # portal-build stage. Pinned by tests/ops/test_portal_dist_consumers_build.py.
+      # The repo-root context's ignore file (#3738);
+      # tests/ops/test_portal_dist_consumers_build.py.
       - ".dockerignore"
       - ".github/workflows/component-docker-build.yaml"
-      # ⛔ Everything above is hand-written: the directories each image is
-      # built from. What a build READS is no longer only listed by hand
-      # (#3756): the region below is written by `make workflow-path-filters`
-      # from what the eight builds were measured to read by access time
-      # (.github/path-traces/component-docker-build.yaml.json — the union of
-      # the matrix legs, `workflow_path_filter.py merge`), less what a pattern
-      # above already covers. Each leg's assert step fails, naming the file,
-      # when its build reads something this list does not cover. Measured
-      # before wiring: the da-portal image reads docs/CHANGELOG.md and the two
-      # docs/README-root files, which nothing above covered. Do not edit
-      # between the markers.
+      # ⛔ Above: hand-written build directories. Below: generated from what the
+      # builds were measured to read (#3756; scripts/ops/workflow_path_filter.py,
+      # .github/path-traces/). Do not edit between the markers.
       # BEGIN GENERATED path-trace (scripts/ops/workflow_path_filter.py generate)
       - "*"
       - ".github/path-traces/component-docker-build.yaml.json"
@@ -297,34 +256,17 @@ jobs:
   build:
     name: build ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    # An explicit cap: with `fail-fast: false` a hung pull or apk fetch would
-    # otherwise burn GitHub's 360-minute default. Same value the nightly scan
-    # already uses for the same builds.
+    # Explicit cap: with `fail-fast: false` a hung pull would burn the 360-minute default.
     timeout-minutes: 25
     strategy:
       fail-fast: false  # build all components so one break doesn't mask another
       matrix:
-        # ⛔ Keep in sync with nightly-image-scan.yaml's `scan` matrix and with
-        # `make docker-build-all` — this is now MECHANICAL, not prose:
-        # test_selfbuilt_matrix_covers_every_dockerfile
-        # (tests/ops/test_nightly_scan_matrix_drift.py) pins all three against
-        # the repo's Dockerfile inventory (#1337).
-        #
-        # All 8 self-built Dockerfiles. The split below covers 5 of them; the
-        # remaining 3 are the chart-shipped pair (self-contained: their build
-        # context is their own directory) and try-local's generator runtime
-        # (#2903; repo-root context since #3530) — see their entries.
-        #
-        # 4 are self-contained (build from source in
-        # Docker / COPY in-repo assets): threshold-exporter, da-portal, tenant-api,
-        # recipe-preview — exactly where source-COPY paths drift (#472 da-portal
-        # moved file, #473 exporter pkg/ COPY; recipe-preview COPYs the bundled
-        # scripts/tools eval core). da-tools COPYs pre-built Go binaries + a build.sh-
-        # assembled tools/ dir; we STUB those (empty tools/ + touch'd binaries, see
-        # the stub step) so `docker build` validates the Dockerfile COPY *paths* +
-        # syntax — the #472/#473 class — WITHOUT the Go cross-compile (that stays in
-        # release.yaml; binary functionality is covered by Go CI). The stub proves
-        # COPY targets resolve, not that binaries run.
+        # ⛔ Kept equal to nightly-image-scan.yaml's `scan` matrix, `make
+        # docker-build-all` and the Dockerfile inventory by
+        # test_selfbuilt_matrix_covers_every_dockerfile (#1337).
+        # da-tools COPYs pre-built Go binaries and a build.sh-assembled tools/: they
+        # are STUBBED, so the build validates COPY paths and syntax (the #472/#473
+        # class) without the cross-compile, which stays in release.yaml.
         include:
           - name: threshold-exporter
             context: .   # repo root: the builder runs scripts/ops/go_build.sh (#3425)
@@ -341,25 +283,19 @@ jobs:
           - name: recipe-preview
             context: .
             dockerfile: components/recipe-preview/Dockerfile
-          # Self-built but never published — it ships inside a chart, so its
-          # only pre-merge build coverage is right here (#1337).
+          # Never published (ships inside a chart): its only pre-merge build (#1337).
           - name: federation-audit-sidecar
             context: helm/federation-gateway/audit-sidecar
             dockerfile: helm/federation-gateway/audit-sidecar/Dockerfile
-          # try-local's generator service runtime (#2903): built by the demo
-          # compose stack, never published — like the one above, this is its
-          # only CVE / build coverage.
+          # try-local's generator (#2903): built by the demo stack, never published.
           - name: try-local-generator
             context: .   # repo root: the da-guard stage builds the exporter's Go (#3530)
             dockerfile: try-local/generator/Dockerfile
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
-      # #3756: from here on, a read of a tracked file by ANY process of this
-      # leg — the buildx client sending the build context included — moves
-      # that file's access time, and the leg's last step reads that back.
-      # Second step on purpose: the actions below are measured too.
-      # Generated; `generate --check` holds its text and its position.
+      # #3756: from here on every tracked file this leg reads is recorded (by access
+      # time). Generated; `generate --check` holds its text and position.
       # BEGIN GENERATED path-trace-env job=build
       - name: Set access times back, to measure what this job reads (#3756)
         run: python3 -I scripts/ops/atime_trace.py reset --state "$RUNNER_TEMP/atime-trace.json" --canary-dir "$GITHUB_WORKSPACE/.git/atime-canary"
@@ -368,13 +304,8 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
-      # da-tools Dockerfile COPYs a build.sh-assembled tools/ dir + the pre-built Go
-      # binaries of components/da-tools/app/go-binaries.txt. For a COPY-PATH smoke test we
-      # stub them (empty dir + zero-byte files) instead of running the Go cross-
-      # compile — the Dockerfile only COPY+chmod's the binaries (never RUNs them at
-      # build time), so a stub validates COPY-path correctness + Dockerfile syntax
-      # (#472/#473 class) at ~zero cost. Binary functionality is covered by Go CI.
-      # Verified locally during #474 self-review (build succeeds with this stub).
+      # COPY-path smoke only: the Dockerfile only COPYs and chmods the binaries, so
+      # empty stubs validate paths and syntax. go-binaries.txt lists them.
       - name: Stub da-tools build inputs (COPY-path smoke only)
         if: matrix.name == 'da-tools'
         run: |
@@ -388,7 +319,7 @@ jobs:
             done
           done
 
-      # Hard gate: build must succeed. Catches #472/#473-class dormant breaks.
+      # Hard gate: the build must succeed.
       - name: Build image (load, no push)
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
@@ -397,30 +328,22 @@ jobs:
           load: true
           tags: local-pr-test/${{ matrix.name }}:pr
 
-      # #4828 F7: the portal's nginx configs are loaded by the nginx of the
-      # image just built (`nginx -t`): the image's own config, and
-      # helm/da-portal's ConfigMap as `helm template` renders it, mounted
-      # where the chart mounts it. tests/shared/_nginx_conf.py models nginx;
-      # this is nginx itself.
+      # #4828 F7: the image's own nginx runs `nginx -t` on its config and on
+      # helm/da-portal's rendered ConfigMap, mounted where the chart mounts it.
       - name: Set up Helm (da-portal ConfigMap render)
         if: matrix.name == 'da-portal'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          # Explicit, never the action's `latest` default.
-          # tests/shared/test_toolchain_pin_parity.py.
+          # Explicit, never the action's `latest` (tests/shared/test_toolchain_pin_parity.py).
           version: v4.3.0
 
       - name: da-portal nginx configs load in the image's nginx (nginx -t)
         if: matrix.name == 'da-portal'
         run: sh scripts/ops/portal_nginx_load_check.sh local-pr-test/da-portal:pr
 
-      # issue 1444: the GitLab blast-radius job `da-tools init` generates runs
-      # git INSIDE this image, as the image's nonroot user, against a checkout
-      # the runner made as a different user. Both halves are measured here on
-      # the real image rather than assumed: git refuses such a checkout
-      # ("dubious ownership", rc 128), and the safe.directory setting the
-      # generated job exports through the environment is what lets it read it.
-      # The probe repo belongs to this runner's user, which is not the image's.
+      # #1444: the generated GitLab blast-radius job runs git in this image as its
+      # nonroot user on a checkout another user made. Measured on the real image:
+      # git refuses it ("dubious ownership"), and the exported safe.directory fixes it.
       - name: da-tools image reads a checkout it does not own (issue 1444)
         if: matrix.name == 'da-tools'
         run: |
@@ -447,42 +370,32 @@ jobs:
         id: trivy-pin
         run: . toolchain/trivy.env && echo "version=$TRIVY_VERSION" >> "$GITHUB_OUTPUT"
 
-      # Informational (exit-code 0, see header). Same severity/ignore-unfixed
-      # contract as release.yaml so PR-time output matches release-time output:
-      # one SSOT, tests/_trivy_contract.py, asserted for every Trivy step in
-      # every workflow by tests/shared/test_trivy_scan_contract.py (#3870).
+      # Informational (see header). Severity / ignore-unfixed: tests/_trivy_contract.py,
+      # asserted for every Trivy step by tests/shared/test_trivy_scan_contract.py (#3870).
       - name: Trivy CVE scan (informational)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          # Trivy binary pinned (the action's own default moves with every
-          # action bump): toolchain/trivy.env, read by the step above.
+          # Pinned: toolchain/trivy.env, read by the step above.
           version: v${{ steps.trivy-pin.outputs.version }}
           image-ref: local-pr-test/${{ matrix.name }}:pr
           format: table
           exit-code: 0
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          # da-tools: waive evidence-backed bundled-amtool CVEs so PR-time output
-          # matches the release gate (components/da-tools/.trivyignore.yaml +
-          # amtool.openvex.json). recipe-preview's promtool register was removed
-          # when promtool 3.17.0 cleared its last entry (#4702). Empty → no-op.
+          # da-tools: the release gate's waiver register; empty → no-op.
           trivyignores: ${{ matrix.name == 'da-tools' && 'components/da-tools/.trivyignore.yaml' || '' }}
         continue-on-error: true
 
-      # #3756: every tracked file this leg read — the files its Dockerfile
-      # COPYs, as the buildx client read them — must be in
-      # `on.pull_request.paths` above. After Trivy, which reads its ignore
-      # files from the checkout; only artifact uploads may follow it
-      # (`generate --check` refuses anything else). Generated.
+      # #3756: every tracked file this leg read must be in `on.pull_request.paths`.
+      # After Trivy; only artifact uploads may follow. Generated.
       # BEGIN GENERATED path-trace-assert job=build
       - name: Path filter covers everything this job read (#3756)
         if: ${{ !cancelled() }}
         run: python3 -I scripts/ops/atime_trace.py finish --state "$RUNNER_TEMP/atime-trace.json" && python3 scripts/ops/workflow_path_filter.py assert --workflow component-docker-build.yaml --job build --state "$RUNNER_TEMP/atime-trace.json" --out "$RUNNER_TEMP/path-trace.json" --leg "${{ strategy.job-index }}/${{ strategy.job-total }}"
       # END GENERATED path-trace-assert
 
-      # What `assert --out` wrote for this leg. On a red run, download every
-      # leg's and `workflow_path_filter.py merge` them into the trace file
-      # (`merge` refuses a set that is not all of them).
+      # On a red run, download every leg's trace and `workflow_path_filter.py merge`
+      # them (all legs required).
       - name: Upload the trace
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,32 +1,18 @@
 name: Nightly Dependency CVE Scan
 
-# #5009: known-vulnerability detection for the repo's DEPENDENCY MANIFESTS —
-# the go.mod / package-lock.json / pip pins themselves, not the images built
-# from them. Before this, a CVE in a Go module of a binary we ship surfaced
-# only through an image scan (and da-tools' stubbed binaries hid even that),
-# and the CI toolchain's own pins (requirements/ci-constraints.txt, the portal
-# and e2e npm trees) were in no scan at all.
-#
-# What is scanned is scripts/tools/dx/scan_dep_manifests.py's MANIFESTS, and
-# nothing else: that table is the single list, split into two scopes —
-# shipped (code a customer runs) and toolchain (what builds and tests it) —
-# and a test holds it equal to the manifests the repo tracks, so a new go.mod
-# or lockfile cannot land unscanned without saying why (NOT_SCANNED).
-#
-# ⛔ Severity is NOT the image scans' filter, by ruling: this nightly counts
-# every severity (the script's NIGHTLY_FILTER), fixable only, while the PR-time
-# gate on dependency changes blocks on the shared SCAN_FILTER (CRITICAL,HIGH).
-# The label below is printed by the script (--print-severity), so the issue
-# text cannot disagree with what was counted.
-#
-# Like the image scan, NON-BLOCKING: it gates nothing and alerts by DELTA —
-# one tracking issue, refreshed in place, commenting only when a new finding
-# id appears or more manifests fail to scan (scripts/ops/file_cve_report.sh).
+# #5009: known vulnerabilities in the DEPENDENCY MANIFESTS (go.mod,
+# package-lock.json, pip pins), not the images. What is scanned is
+# scripts/tools/dx/scan_dep_manifests.py's MANIFESTS (shipped and toolchain
+# scopes); a test holds it equal to the tracked manifests (NOT_SCANNED says why
+# one is not).
+# ⛔ Every severity, fixable only (NIGHTLY_FILTER), by ruling; the PR-time gate
+# blocks on SCAN_FILTER. The label comes from --print-severity, so the issue
+# cannot disagree with what was counted.
+# NON-BLOCKING, alerting by DELTA (file_cve_report.sh), like the image scan.
 
 on:
   schedule:
-    # 03:53 UTC daily — off the hour, after nightly-image-scan (03:23), and an
-    # empty slot in the cron calendar.
+    # Off the hour, after nightly-image-scan.
     - cron: "53 3 * * *"
   workflow_dispatch:
     inputs:
@@ -59,9 +45,8 @@ jobs:
       - name: Install Trivy (pinned)
         run: bash scripts/ops/install_tool.sh trivy
 
-      # One manifest that cannot be scanned writes no report and reds this
-      # step; the others still report, and the report job counts the missing
-      # one as unscanned against EXPECTED — never as clean.
+      # A manifest that cannot be scanned reds this step and counts as unscanned
+      # against EXPECTED — never as clean.
       - name: Scan
         run: python3 scripts/tools/dx/scan_dep_manifests.py --mode nightly --out dep-scan
 
@@ -109,25 +94,20 @@ jobs:
     needs: [scan]
     if: always()
     runs-on: ubuntu-24.04
-    # No successful run in the window (2026-12-19): the formula's suggestion for
-    # any p95 > 0 (one bucket above the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read
       issues: write
     steps:
-      # for scripts/ops/file_cve_report.sh
+      # for file_cve_report.sh
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version-file: .python-version
 
-      # `pattern`, not `name`: when the scan job produced no fragment at all
-      # (Trivy failed to install, the DB did not download) a missing NAME fails
-      # this step and the explainer below would blame the alerting step. A
-      # pattern matching nothing downloads nothing, and the report says
-      # "0 of EXPECTED scanned".
+      # `pattern`, not `name`: with no fragment at all a missing name would fail here
+      # and the explainer would blame the alerting step.
       - name: Download fragments
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -141,15 +121,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # schedule always files; manual dispatch only when file_issue is
-          # checked AND it runs on main: the issue describes main, so another
-          # ref's results never overwrite or close it.
+          # schedule always files; a dispatch only with file_issue AND on main (the
+          # issue describes main).
           DO_FILE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.file_issue) }}
           SCAN_UNIT: manifest
           SCAN_FAILURE: scan
           SCAN_LOG_HINT: the scan job
-          # Overrides the image default, which blames a Dockerfile: nothing is
-          # built here. Lives in env, not run:, so bash never parses it (#1970).
+          # Overrides the image default (nothing is built here); in env so bash never
+          # parses it (#1970).
           FAILURE_CAUSE_NOTE: >-
             A manifest that did not report could not be proven scanned: the scan
             step's log names it and why (a manifest Trivy does not recognise, a

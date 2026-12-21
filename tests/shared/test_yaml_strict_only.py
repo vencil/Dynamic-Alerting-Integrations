@@ -210,7 +210,6 @@ TOKEN = re.compile(r"\byaml\.(?:safe_load|load|full_load|unsafe_load|compose)(?:
 #: path -> (count, why the token is there and is not a reading)
 TOKEN_ALLOWED: "dict[str, tuple[int, str]]" = {
     ".coderabbit.yaml": (1, "a comment quoting what PyYAML makes of a bare `off`"),
-    ".github/workflows/ci.yml": (1, "a comment describing what an old test asserted"),
     "CHANGELOG.md": (1, "a released entry; history is not rewritten"),
     "changelog.d/2335-crd-loader-no-global-mutation.md": (
         1, "a changelog fragment describing a past change, not a reading"),

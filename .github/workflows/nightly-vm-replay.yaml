@@ -1,56 +1,22 @@
 name: Nightly VM Replay Staleness
 
-# Nightly wiring for tests/rulepacks/test_vm_replay_staleness.py (#947 / ADR-025) —
-# until now the ONLY known test module with ZERO CI coverage: it needs
-# a live vmsingle + the vmalert binary + promtool, none of which the "Python
-# Tests" job provisions, so it silently skipped everywhere except a manually
-# provisioned dev container. A harness edit (vm_harness.py), a promtool re-pin,
-# or a VM engine bump could rot it with no signal until someone happened to run
-# it by hand.
+# Nightly run of tests/rulepacks/test_vm_replay_staleness.py (#947, ADR-025):
+# it needs a live vmsingle, vmalert and promtool, which Python Tests does not
+# provision. The signal is TEST HEALTH (the bench stays runnable; a drift inside
+# the same engine tag fails a pin). It does not replace the run on a VM-version
+# bump (docs/internal/backend-compat-baseline.md).
 #
-# What a nightly run buys (and what it doesn't):
-#   - The staleness pins are a property of the PINNED engine version, so a green
-#     night mostly re-confirms the same pin (same argument that keeps the
-#     equivalence anchor out of the nightly calendar — see
-#     vm-anchor-on-pin-change.yml). The signal here is TEST HEALTH: the bench
-#     stays runnable (imports, replay plumbing, promtool reference fixtures)
-#     instead of rotting invisibly, and an engine-behavior drift inside the same
-#     tag (image re-pin, dependency bump) fails a pin loudly.
-#   - It does NOT replace the on-demand run on a VM-version bump — that stays
-#     part of the pin-bump SOP (docs/internal/backend-compat-baseline.md).
-#
-# Why a STANDALONE workflow (not bolted onto an existing nightly):
-#   - No existing nightly is thematically related (race = Go races, mutation =
-#     test-suite strength, image-scan = trivy, bench-record = perf baseline);
-#     sharing a file would couple unrelated failure domains and issue templates.
-#   - The provisioning set (docker vmsingle + vmalert + promtool) is unique to
-#     this job — nothing to share.
-#   - Runner contention (the weekly-fuzz header's concern about stacking
-#     nightlies): this job gets its own empty cron slot, 18:00 UTC = 02:00
-#     Asia/Taipei — clear of 02:00 (forge-e2e/try-local), 03:00 (bench-record),
-#     03:23 (image-scan), 06:17 (pages-health), 16:00 (race), 17:00 (mutation;
-#     45-min cap ends 17:45).
-#
-# Why `docker run` and NOT a GitHub Actions service container: services accept
-# image/ports/env/options but CANNOT pass command-line args to the entrypoint,
+# `docker run`, not a service container: services cannot pass entrypoint args,
 # and vmsingle MUST run `-retentionPeriod=100y` (the bench ingests at a fixed
-# 2023 epoch; the default 1-month retention silently drops those samples —
-# import 204s but every query comes back empty). Same reasoning + same
-# digest-pinned image as vm-anchor-on-pin-change.yml.
+# 2023 epoch; the default retention silently drops it).
 #
-# Fail-closed design (audited; no skip-to-green path):
-#   - vmsingle fails to start/health-check → the start step exits 1 → job RED.
-#   - promtool / vmalert install steps are HARD (no continue-on-error, unlike
-#     ci.yml's informational vmalert-tool install) → download flake → job RED.
-#   - VM_REPLAY_REQUIRE=1 → a missing dependency makes the module HARD-FAIL
-#     (pytest.fail) instead of skipping to green; `-rs` surfaces any residual
-#     skip in the log.
-#   - A scheduled failure opens, or comments on, one triage issue (the
-#     report-failure job); a manual dispatch is watched live.
+# Fail-closed: vmsingle not healthy → red; promtool / vmalert installs are HARD;
+# VM_REPLAY_REQUIRE=1 turns a missing dependency into pytest.fail; -rs lists any
+# residual skip.
 
 on:
   schedule:
-    # 18:00 UTC = 02:00 Asia/Taipei — own slot, see the contention note above.
+    # 18:00 UTC = 02:00 Asia/Taipei, its own cron slot.
     - cron: "0 18 * * *"
   workflow_dispatch:
     # Manual trigger for pin bumps / harness-change verification.
@@ -59,8 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Schedule + dispatch on the same ref serialize rather than parallelize —
-  # two vmsingles racing for port 8428 on one runner would be nonsense anyway.
+  # Serialized: two vmsingles would race for port 8428.
   group: nightly-vm-replay-${{ github.ref }}
   cancel-in-progress: false
 
@@ -72,23 +37,16 @@ jobs:
       # The runner image has go, so conftest would build; these tests read
       # no Go binary (tests/lint/test_workflow_pytest_declares_go_binaries.py).
       VIBE_TEST_GO_BINARIES: skip
-    # Nominal run is a few minutes (the replay windows are SIMULATED time —
-    # ≤1800 s at 30 s step is ~60 evals per rule, wall-clock seconds); the cap
-    # covers docker pull + cold binary downloads.
-    # 15 -> 25: raised to the formula's suggestion, one bucket above
-    # the floor (p95 0.8 min, n=30, 2026-12-19) — `make workflow-timeouts`.
+    # The replay windows are simulated time; the cap covers pulls and cold downloads.
     timeout-minutes: 25
     steps:
-      # persist-credentials: false — everything below is local (docker, pinned
-      # downloads, pytest against localhost); the issue-on-failure step uses
-      # GH_TOKEN for `gh api`, not git credentials.
+      # persist-credentials: false — everything below is local.
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
-      # Digest-pinned per the supply-chain policy (#851): tag and digest both
-      # come from tests/rulepacks/vm_engine_version, as every VM pin does.
+      # Digest-pinned (#851): tag and digest from tests/rulepacks/vm_engine_version.
       - name: Start pinned VictoriaMetrics (vmsingle, -retentionPeriod=100y)
         run: |
           set -euo pipefail
@@ -110,13 +68,8 @@ jobs:
         with:
           python-version-file: .python-version
 
-      # Same versioned-name + always-verify-SHA-256 download-cache pattern as
-      # ci.yml (Lint Rule Packs job) — and the SAME cache keys, so this job
-      # usually restores the entries ci.yml runs already populated. Both
-      # install steps here are HARD on purpose (fail-closed; a partial cache
-      # post-save can't happen because a failed step fails the job before the
-      # post-job cache save). promtool: toolchain/promtool.env, through the
-      # same action as ci.yml.
+      # The same versioned, SHA-256-verified download caches as ci.yml, with the same
+      # keys. Both installs are HARD (a failed step fails before the cache save).
       - name: Install promtool
         uses: ./.github/actions/install-tool
         with:
@@ -161,16 +114,13 @@ jobs:
           pip install pytest pyyaml -c requirements/ci-constraints.txt
           python -m pytest tests/rulepacks/test_vm_replay_staleness.py -v -rs
 
-  # A scheduled red opens, or comments on, one tracking issue; a dispatch is
-  # watched live. The job alone holds `issues: write`
-  # (scripts/tools/lint/check_scheduled_failure_report.py).
+  # A scheduled red opens or comments on one tracking issue; only this job holds
+  # `issues: write` (check_scheduled_failure_report.py).
   report-failure:
     name: Report a scheduled failure
     needs: [vm-replay]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
-    # No run yet: the formula's suggestion for any p95 > 0 (one bucket above
-    # the floor) — `make workflow-timeouts`.
     timeout-minutes: 25
     permissions:
       contents: read
