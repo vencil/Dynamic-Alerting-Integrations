@@ -62,7 +62,7 @@ flowchart LR
 
 `-o` 底下（YAML 都在點開頭的 `.migration/`，conf.d 的讀取端整棵略過）：
 
-- `.migration/migrated/<租戶>/rules.yml` — migrated 規則檔。⛔ 由客戶**抓取原始指標的那台 Prometheus** 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）。它不掛進參考 stack 的 projected volume，與 [ADR-005](adr/005-projected-volume-for-rule-packs.md) 的 custom alerts 相同。
+- `.migration/migrated/<租戶>/rules.yml` — migrated 規則檔。⛔ 由客戶**抓取原始指標的那台 Prometheus** 載入：單一 Prometheus，或 federation 架構下的 edge（只帶 namespace 的 kube-state-metrics 序列不會被拉到中央，載入中央的話這些規則永遠不響）。它不掛進參考 stack 的 projected volume，與 [ADR-008](adr/008-operator-native-integration-path.md) 的 custom alerts 相同。
 - `.migration/mapping/<租戶>.yaml` — 每條規則的 group、alert 或 record，與 selector 注入前（`legacy`）後（`pinned`）的 instant selector；record 另有 `migrated_record`（改名後的名字），到期伴隨告警帶 `added: true`。影子比對讀的就是這份檔：[`validate`](cli-reference.md#validate) 以 `--mapping` 讀它，先數每組 `legacy`／`pinned` selector 的序列，再比對 legacy 與 `da_migrated="true"` 兩邊響的告警集合（[#4227](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4227)；`added: true` 的告警不比）。⚠️ v2.9.0 映像的 validate 還是讀舊 `prefix-mapping.yaml` 的數值比對，不讀這份檔。 <!-- image-caveat: v2.9.0 -->
 - `migration-report-<租戶>.txt` — 遷移報告（每個租戶一份）。沒有要遷移的規則時只印報告、不寫檔；`-o` 裡還留著該租戶先前的規則檔或對照時印 `[WARN]` 點名它們。
 

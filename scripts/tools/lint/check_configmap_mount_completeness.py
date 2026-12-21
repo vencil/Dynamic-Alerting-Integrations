@@ -53,7 +53,7 @@ RULES_VOLUME_NAME = "rules"
 # `configmap-rules-custom-*.yaml` are tenant/customer-managed packs (the compiled
 # custom-alerts pack, a customer's own), NOT platform gold-standard packs — the
 # deployment projected volume is a hand-maintained list of platform packs only;
-# custom packs are mounted/applied by the customer or compiled dynamically (ADR-005).
+# custom packs are mounted/applied by the customer or compiled dynamically (ADR-008).
 # migrate-rule's migrated rules are not a ConfigMap of this tree at all: the
 # customer's own Prometheus loads them (#4226). They are out of scope for the
 # "platform forgot to mount a new gold-standard pack" guard this lint enforces.

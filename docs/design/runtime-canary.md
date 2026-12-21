@@ -47,7 +47,7 @@ Watchdog 是平台的「心跳脈搏」，但它是一條 `vector(1)` 平台規�
 canary 不是新機制，而是把平台**既有**的自訂告警管線**拿來當探針**——這是它的價值所在：它走**完全相同**的那條鏈，所以鏈斷在哪都抓得到。
 
 1. **一個保留的假租戶**（如 `platform-canary`），在 conf.d 宣告一條**必觸發**的 `threshold` recipe：對一個恆定為 1 的 heartbeat gauge 設 `> 0`——`1 > 0` 永遠成立，所以 canary 的 `Custom_` 告警**持續觸發**。
-2. **`mode: silent`**：canary 永遠不 page 真人——它只是一條 dashboard-only 的 `ALERTS` series（經 ADR-003 sentinel + inhibit 抑制通知，不是 route-to-null）。**它的「存在」本身沒有意義；有意義的是它「消失」。**
+2. **`mode: silent`**：canary 永遠不 page 真人——它只是一條 dashboard-only 的 `ALERTS` series（經 ADR-001 sentinel + inhibit 抑制通知，不是 route-to-null）。**它的「存在」本身沒有意義；有意義的是它「消失」。**
 3. **dead-man's-switch meta-alert** `CustomAlertPipelineCanaryDown`：當這條必觸發告警**停止**時 page NOC。
 
 ```yaml

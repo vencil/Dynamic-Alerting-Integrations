@@ -357,11 +357,9 @@ spec:
 
 | ADR | 標題 | 狀態 |
 |-----|------|------|
-| ADR-001 | [嚴重度 Dedup 採用 Inhibit 規則](adr/001-severity-dedup-via-inhibit.md) | ✅ Accepted |
+| ADR-001 | [通知層抑制——嚴重度去重與租戶靜默](adr/001-severity-dedup-via-inhibit.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry 替代 ChartMuseum](adr/002-oci-registry-over-chartmuseum.md) | ✅ Accepted |
-| ADR-003 | [Sentinel Alert 模式](adr/003-sentinel-alert-pattern.md) | ✅ Accepted |
 | ADR-004 | [Federation 架構——中央 Exporter 優先](adr/004-federation-central-exporter-first.md) | ✅ Accepted |
-| ADR-005 | [投影卷掛載 Rule Pack](adr/005-projected-volume-for-rule-packs.md) | ✅ Accepted |
 | ADR-006 | [租戶映射拓撲 (1:1, N:1)](adr/006-tenant-mapping-topologies.md) | ✅ Accepted |
 | ADR-007 | [跨域路由設定檔與域策略](adr/007-cross-domain-routing-profiles.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native 整合路徑](adr/008-operator-native-integration-path.md) | ✅ Accepted |
@@ -382,14 +380,13 @@ spec:
 | ADR-023 | [tenant-api 的寫入只能有一個寫者，讀取可以水平擴展](adr/023-write-plane-single-writer-invariant.md) | ✅ Accepted |
 | ADR-024 | [宣告式 Dimensional 告警引擎 — Version-Aware Thresholds + Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.md) | ✅ Accepted |
 | ADR-025 | [告警平面自我存活性 — 讓告警系統能偵測自己的死亡](adr/025-alerting-plane-self-liveness.md) | ✅ Accepted |
-| ADR-026 | [Node/Cluster 維護告警抑制 — 不需要子系統](adr/026-node-maintenance-liveness-suppression.md) | 🟡 Proposed |
+| ADR-026 | [計畫性維護與運維作業期間的告警 — 不建抑制子系統，也不建機器呼叫的靜音入口](adr/026-node-maintenance-liveness-suppression.md) | ✅ Accepted |
 | ADR-027 | [tenant-api 的呼叫端身分只在自己的 pod 內建立，網路上不轉送人類身分](adr/027-tenant-api-caller-identity.md) | ✅ Accepted |
 | ADR-028 | [偵測聯邦 token 撤銷被偷偷撤回 — 以叢集外的日誌對帳為主](adr/028-federation-revocation-tamper-evidence.md) | ✅ Accepted |
 | ADR-029 | [租戶自訂告警跨租戶查詢隔離 — 編譯期邊界中和為主、評估期 ruler 隔離延後](adr/029-custom-alert-cross-tenant-query-scoping.md) | ✅ Accepted |
 | ADR-030 | [告警遷移驗證：注入人造故障，量新規則接住多少](adr/030-decision-layer-migration-validation.md) | ✅ Accepted |
 | ADR-031 | [slo_burn_rate recipe — 宣告式 SLO 告警編譯](adr/031-slo-burn-rate-recipe.md) | ✅ Accepted |
 | ADR-032 | [夜跑效能監測改用成對交錯量測，取代跨夜滑動錨點](adr/032-paired-interleaved-bench-measurement.md) | ✅ Accepted |
-| ADR-033 | [與運維執行平面的協同介面 — MariaDB 計畫性作業](adr/033-ops-execution-plane-interface.md) | ✅ Accepted |
 | ADR-034 | [合法值不得同時當作無法辨識時的 fallback](adr/034-legal-value-as-fallback.md) | ✅ Accepted |
 | ADR-035 | [tenant id 合法字元集的單一來源](adr/035-tenant-id-single-source.md) | ✅ Accepted |
 | ADR-036 | [conf.d 只解析一次：YAML 由 Go 讀，路由與 policy 由產生器判](adr/036-single-parser-effective-config.md) | ✅ Accepted |

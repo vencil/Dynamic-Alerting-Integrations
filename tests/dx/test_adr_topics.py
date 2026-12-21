@@ -237,6 +237,29 @@ class TestIssuedRegressions:
         [a, b] = gai.issued_regressions([], repo / "docs/adr", ("HEAD", "HEAD"))
         assert "is gone" in a and "is gone" in b
 
+    def _adr(self, repo: Path, name: str) -> None:
+        (repo / "docs/adr" / name).write_text("# x\n", encoding="utf-8")
+
+    def test_a_retired_number_taken_again_is_refused(self, repo):
+        # The base issued 300 and no longer has it (merged or retired): a
+        # branch that created its own ADR-300 is reissuing it.
+        self._commit(repo, TOPICS)
+        [line] = gai.issued_regressions(_topics(), repo / "docs/adr", ("HEAD", "HEAD"), [300])
+        assert "ADR-300 is new here" in line and "never reissued" in line
+
+    def test_the_next_number_and_a_number_the_base_has_pass(self, repo):
+        self._adr(repo, "300-kept.md")
+        self._commit(repo, TOPICS)
+        now = _topics(TOPICS.replace("issued: 300  #", "issued: 301  #"))
+        assert gai.issued_regressions(now, repo / "docs/adr", ("HEAD", "HEAD"), [300, 301]) == []
+
+    def test_a_new_number_below_100_is_refused(self, repo):
+        self._adr(repo, "005-old.md")
+        self._adr(repo, "006-old.en.md")
+        self._commit(repo, TOPICS)
+        [line] = gai.issued_regressions(_topics(), repo / "docs/adr", ("HEAD", "HEAD"), [5, 6, 7])
+        assert "ADR-007 is new" in line and "below 100" in line
+
     def test_unresolvable_base_fails_closed(self, monkeypatch):
         monkeypatch.setenv("LINT_DIFF_BASE", "no-such-ref-5054")
         with pytest.raises(gai.DiffBaseMissingError):

@@ -248,7 +248,7 @@ That holds only for a shared metric. Tenant A's `order_created_total` and tenant
 
 A custom alert's `mode` (`page` or `silent`) and `name` reach the alert through `group_left(name, mode)`. Alertmanager handles them like this:
 
-- **`silent` uses a sentinel plus inhibit, not a route to an empty receiver.** This follows [ADR-003](003-sentinel-alert-pattern.md): a sentinel is an alert whose only job is to suppress other alerts, and an inhibit rule is Alertmanager's "while the source alert exists, mute the target's notifications". The compiler generates `CustomRecipeSilent` (`severity: none`, one per (tenant, name) with `mode="silent"`), and the inhibit with `equal: ["tenant", "name"]` mutes only that custom alert's notifications; a `page` alert of the same shape still notifies. The muted alert is still a Prometheus `ALERTS` series, so `silent` means dashboard-only. `CustomRecipeSilent` itself carries `component: sentinel` and is taken by the sentinel sinkhole route (`continue: false`), so it never becomes a notification.
+- **`silent` uses a sentinel plus inhibit, not a route to an empty receiver.** This follows [ADR-001](001-severity-dedup-via-inhibit.md): a sentinel is an alert whose only job is to suppress other alerts, and an inhibit rule is Alertmanager's "while the source alert exists, mute the target's notifications". The compiler generates `CustomRecipeSilent` (`severity: none`, one per (tenant, name) with `mode="silent"`), and the inhibit with `equal: ["tenant", "name"]` mutes only that custom alert's notifications; a `page` alert of the same shape still notifies. The muted alert is still a Prometheus `ALERTS` series, so `silent` means dashboard-only. `CustomRecipeSilent` itself carries `component: sentinel` and is taken by the sentinel sinkhole route (`continue: false`), so it never becomes a notification.
 - **Routing isolation**: every custom alert carries `component: custom`. Alertmanager's `component="custom"` route sits before the platform's default route with `continue: false` and `group_by: ["tenant", "alertname"]`, so a tenant's alert storm cannot flood the platform on-call channel. For a tenant with `_routing`, the route generator adds a child route under it to the tenant's own receiver; a tenant without one lands in `custom-alerts-firehose`, a receiver with no notifier, where the alert is visible only in the Alertmanager UI and the `ALERTS` series.
 
 ### 7. Forecast recipe: predict when a trend runs out
@@ -386,7 +386,7 @@ The scheduled thresholds of [config-driven design](../design/config-driven.en.md
 - **Scheduled PR merges**: a Git merge is an instant binary switch and cannot match Kubernetes' 5-to-10-minute progressive rollout and the GitOps propagation delay; a helm rollback does not revert the PR either.
 - **Padding with `or on() vector(0)`**: breaks downstream aggregation and causes false positives on rules that alert on a value of 0. The fix is `label_replace(..., "version", "default", "version", "^$")`.
 - **Tenants write PromQL directly**: violates the declarative-only constraint.
-- **`silent` routed to an empty receiver**: inconsistent with the inhibit approach of [ADR-003](003-sentinel-alert-pattern.md), and the Alertmanager UI would not show the suppression.
+- **`silent` routed to an empty receiver**: inconsistent with the inhibit approach of [ADR-001](001-severity-dedup-via-inhibit.md), and the Alertmanager UI would not show the suppression.
 - **The exporter applies union inheritance over a `_defaults.yaml` subtree**: keeps "write once, apply to the whole subtree", but a recipe written in `_defaults.yaml` would take effect on the whole subtree at once (for example, an absence recipe firing for every tenant that does not send the metric), and there is no defined way for a tenant to opt out.
 - **The compiler implements a second copy of the exporter's source rule**: the smallest change, and the compile environment needs no da-guard, but two implementations still drift apart.
 - **Keep the Python compiler and align it with Go through parity tests**: parity tests only sample, and unsampled differences still drift (the `mode` case of §9 was outside the sample); every new rule is written twice, once per language.
@@ -396,7 +396,7 @@ The scheduled thresholds of [config-driven design](../design/config-driven.en.md
 
 ## Related
 
-- [ADR-003: Sentinel Alert Pattern](003-sentinel-alert-pattern.en.md) — the sentinel and inhibit that silence uses
+- [ADR-001: Notification-Layer Inhibition](001-severity-dedup-via-inhibit.en.md) — the sentinel and inhibit that silence uses
 - [ADR-006: Tenant Mapping Topologies](006-tenant-mapping-topologies.en.md) — tenant attribution of infrastructure metrics
 - [ADR-008: Operator-Native Integration Path](008-operator-native-integration-path.en.md) — the Operator path and the "no controller" boundary
 - [ADR-017: `_defaults.yaml` inheritance](017-defaults-yaml-inheritance-dual-hash.en.md) — directory-tree inheritance of thresholds (`_custom_alerts` does not take it, see §3)

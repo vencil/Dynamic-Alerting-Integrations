@@ -256,7 +256,7 @@ func CompileCustomAlertPack(tenants []TenantCustomAlerts) (CustomAlertPack, erro
 // mode=silent, straight from the exporter's user_threshold series, so it is
 // injected once regardless of shape count. Alertmanager uses it as an inhibit
 // SOURCE (equal:[tenant,name]) to suppress that recipe's notification while
-// Prometheus keeps evaluating it (ADR-003 sentinel+inhibit). It carries the
+// Prometheus keeps evaluating it (ADR-001 sentinel+inhibit). It carries the
 // static component="sentinel" routing discriminator so the platform's
 // sentinel-sinkhole route swallows it instead of notifying humans.
 func silentSentinel() orderedMap {

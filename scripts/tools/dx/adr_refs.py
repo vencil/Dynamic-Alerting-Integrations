@@ -63,11 +63,11 @@ regenerate commands for what it touched (``DERIVED``), then the checks to run.
 
 Usage:
     python3 scripts/tools/dx/adr_refs.py new tenant-api "Caller identity" --title-zh "<Chinese title>"
-    python3 scripts/tools/dx/adr_refs.py move ADR-005 ADR-008 --dry-run
-    python3 scripts/tools/dx/adr_refs.py move ADR-003 ADR-001 --section-map 'Background=Consequences'
+    python3 scripts/tools/dx/adr_refs.py move ADR-a ADR-b --dry-run
+    python3 scripts/tools/dx/adr_refs.py move ADR-a ADR-b --section-map 'Background=Consequences'
     python3 scripts/tools/dx/adr_refs.py rename-section ADR-017 9 10
     make adr-new TOPIC=tenant-api TITLE="Caller identity" [TITLE_ZH="<Chinese title>"] [DRY_RUN=1]
-    make adr-move FROM=ADR-005 TO=ADR-008 [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
+    make adr-move FROM=ADR-a TO=ADR-b [SECTION_MAP='A=B C=D'] [DRY_RUN=1]
     make adr-rename-section ADR=ADR-017 OLD=9 NEW=10 [DRY_RUN=1]
 
 Exit: 0 written (or, with --dry-run, listed) | 1 references the rewrite
@@ -112,6 +112,8 @@ SKIP_PATHS = {
     "docs/CHANGELOG.md": "a symlink to CHANGELOG.md",
     "tests/dx/test_adr_refs.py": "this tool's fixtures: a made-up repository's ADRs",
     "tests/lint/test_check_adr_section_refs.py": "the lint's fixtures: made-up ADRs and references",
+    "tests/dx/test_generate_adr_index.py": "the index generator's fixtures: made-up ADR entries",
+    "tests/shared/test_dry_run_no_write.py": "the dry-run harness's fixture: a made-up repository's ADRs",
 }
 SKIP_SUFFIXES = (".golden", ".png", ".jpg", ".svg", ".ico", ".gz", ".woff", ".woff2", ".pdf")
 _UNRELEASED = re.compile(r"^## \[Unreleased\][^\n]*\n", re.M)

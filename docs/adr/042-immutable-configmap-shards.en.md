@@ -22,7 +22,7 @@ Terms:
 
 - **Assembler**: the command that writes the shards and the values fragment, `da-guard confd-split`. `da-guard` is a Go tool shipped in the da-tools image, in the same Go module as the exporter.
 - **Immutable ConfigMap**: a ConfigMap with `immutable: true`. Once created its content cannot change, only be deleted; the kubelet stops tracking it.
-- **Projected volume**: a Kubernetes volume that mounts several sources (here, several ConfigMaps) into one directory. The platform's Rule Packs are mounted this way already ([ADR-005](005-projected-volume-for-rule-packs.en.md)).
+- **Projected volume**: a Kubernetes volume that mounts several sources (here, several ConfigMaps) into one directory. The platform's Rule Packs are mounted this way already ([ADR-008](008-operator-native-integration-path.en.md)).
 - **Rolling restart**: once a Deployment's pod template changes, Kubernetes replaces the old pods with new ones, one by one.
 - **Server-side apply**: `kubectl apply --server-side`, where the API server merges the object and records who owns each field.
 - **PodDisruptionBudget**: an object that limits how many pods may be taken down for maintenance at once.
@@ -131,7 +131,7 @@ Splitting one ConfigMap into several is not enough on its own. kustomize's hash 
 
 ## Related
 
-- [ADR-005](005-projected-volume-for-rule-packs.en.md): Rule Packs mounted through a projected volume.
+- [ADR-008](008-operator-native-integration-path.en.md): Rule Packs mounted through a projected volume.
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.en.md): the conf.d hierarchy and the ConfigMap path encoding (decision 5).
 - [ADR-017](017-defaults-yaml-inheritance-dual-hash.en.md): `_defaults.yaml` inheritance and the dual hash hot reload uses.
 - Tracking: [#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477).

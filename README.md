@@ -203,7 +203,7 @@ make setup && make verify && make test-alert
 
 ### 規則引擎
 
-O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volume 獨立部署 · Severity Dedup via Alertmanager Inhibit（[ADR-001](docs/adr/001-severity-dedup-via-inhibit.md)）· Sentinel Alert 三態控制（[ADR-003](docs/adr/003-sentinel-alert-pattern.md)）
+O(M) 複雜度（`group_left` 向量匹配）· 各 Rule Pack 以 Projected Volume 獨立部署 · Severity Dedup via Alertmanager Inhibit（[ADR-001](docs/adr/001-severity-dedup-via-inhibit.md)）· Sentinel Alert 三態控制（[ADR-001](docs/adr/001-severity-dedup-via-inhibit.md)）
 
 ### 租戶管理
 

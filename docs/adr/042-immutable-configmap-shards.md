@@ -28,7 +28,7 @@ updated_at: 2026-12-13
 
 - **assembler**：產生切片與 values 片段的命令 `da-guard confd-split`。`da-guard` 是隨 da-tools 映像發佈的 Go 工具，與 exporter 同一個 Go module。
 - **不可變 ConfigMap**：設了 `immutable: true` 的 ConfigMap。建立後內容不能改，只能刪掉；kubelet 不再追蹤它的變化。
-- **Projected volume（投影卷）**：Kubernetes 的一種 volume，把多個來源（這裡是多個 ConfigMap）合併掛到同一個目錄。平台的 Rule Pack 已經這樣掛（[ADR-005](005-projected-volume-for-rule-packs.md)）。
+- **Projected volume（投影卷）**：Kubernetes 的一種 volume，把多個來源（這裡是多個 ConfigMap）合併掛到同一個目錄。平台的 Rule Pack 已經這樣掛（[ADR-008](008-operator-native-integration-path.md)）。
 - **滾動重啟**：Deployment 的 pod 範本一改，Kubernetes 逐一以新 pod 取代舊 pod。
 - **Server-side apply**：由 API server 合併並記錄欄位歸屬的 `kubectl apply --server-side`。
 - **PodDisruptionBudget**：限制同時有多少 pod 可以因維護而被撤下的物件。
@@ -137,7 +137,7 @@ Kubernetes 對單一 ConfigMap 的資料上限是 1 MiB。改用切片之前，�
 
 ## 相關
 
-- [ADR-005](005-projected-volume-for-rule-packs.md)：Rule Pack 以 projected volume 掛載。
+- [ADR-008](008-operator-native-integration-path.md)：Rule Pack 以 projected volume 掛載。
 - [ADR-016](016-conf-d-directory-hierarchy-mixed-mode.md)：conf.d 分層與 ConfigMap 的路徑編碼（決策 5）。
 - [ADR-017](017-defaults-yaml-inheritance-dual-hash.md)：`_defaults.yaml` 繼承與熱重載用的雙重雜湊。
 - 追蹤：[#4477](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4477)。

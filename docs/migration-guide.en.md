@@ -421,7 +421,7 @@ kubectl create configmap prometheus-rules-mariadb \
   -n monitoring
 ```
 
-Prometheus handles this on the next reload — no pod restart needed. Typical customer-scenario decision matrix (keep all / partial unmount / fully BYO → platform self-monitoring only): [design/rule-packs.en.md](design/rule-packs.en.md). Projected Volume `optional` design rationale: [ADR-005](adr/005-projected-volume-for-rule-packs.en.md).
+Prometheus handles this on the next reload — no pod restart needed. Typical customer-scenario decision matrix (keep all / partial unmount / fully BYO → platform self-monitoring only): [design/rule-packs.en.md](design/rule-packs.en.md). Projected Volume `optional` design rationale: [ADR-008](adr/008-operator-native-integration-path.en.md).
 
 ### 15. Offboarding Process — Tenant and Rule/Metric
 

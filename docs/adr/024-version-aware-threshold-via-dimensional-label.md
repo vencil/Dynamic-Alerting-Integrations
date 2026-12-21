@@ -254,7 +254,7 @@ cAdvisor 的 CPU 指標本身不帶版本。kubernetes rule pack 在 recording r
 
 自訂告警的 `mode`（`page` 或 `silent`）與 `name` 由 `group_left(name, mode)` 帶到告警上。Alertmanager 這樣處理：
 
-- **`silent` 用 sentinel 加 inhibit，不路由到空 receiver。** 這沿用 [ADR-003](003-sentinel-alert-pattern.md) 的作法：sentinel 是一條專門用來抑制別的告警的告警，inhibit 是 Alertmanager「來源告警存在時壓下目標告警通知」的規則。編譯器產生一條 `CustomRecipeSilent`（`severity: none`，每個 `mode="silent"` 的 (tenant, name) 一條），inhibit 以 `equal: ["tenant", "name"]` 只壓下那一條自訂告警的通知，同一個 shape 裡 `page` 的告警照常通知。被壓下的告警仍是 Prometheus 的 `ALERTS` 序列，所以 `silent` 等於只在儀表板上看得到。`CustomRecipeSilent` 本身帶 `component: sentinel`，由 sentinel 專用的 sinkhole 路由（`continue: false`）收走，不會變成通知。
+- **`silent` 用 sentinel 加 inhibit，不路由到空 receiver。** 這沿用 [ADR-001](001-severity-dedup-via-inhibit.md) 的作法：sentinel 是一條專門用來抑制別的告警的告警，inhibit 是 Alertmanager「來源告警存在時壓下目標告警通知」的規則。編譯器產生一條 `CustomRecipeSilent`（`severity: none`，每個 `mode="silent"` 的 (tenant, name) 一條），inhibit 以 `equal: ["tenant", "name"]` 只壓下那一條自訂告警的通知，同一個 shape 裡 `page` 的告警照常通知。被壓下的告警仍是 Prometheus 的 `ALERTS` 序列，所以 `silent` 等於只在儀表板上看得到。`CustomRecipeSilent` 本身帶 `component: sentinel`，由 sentinel 專用的 sinkhole 路由（`continue: false`）收走，不會變成通知。
 - **路由隔離**：每條自訂告警帶 `component: custom`。Alertmanager 的 `component="custom"` 路由排在平台預設路由之前、`continue: false`，`group_by: ["tenant", "alertname"]`，租戶的告警風暴不會灌進平台值班的管道。有設 `_routing` 的租戶，路由產生器在這條路由底下為它產生子路由、送到它自己的 receiver；沒設的落到 `custom-alerts-firehose`，這個 receiver 沒有通知器，告警只在 Alertmanager UI 與 `ALERTS` 序列上看得到。
 
 ### 7. Forecast recipe：預測趨勢多久後耗盡
@@ -392,7 +392,7 @@ portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示�
 - **排程合併 PR**：Git 合併是瞬間的二元切換，對不上 Kubernetes 5 到 10 分鐘的漸進發佈與 GitOps 傳遞延遲；helm rollback 也不會反向 revert PR。
 - **以 `or on() vector(0)` 補值**：破壞下游聚合，對「值為 0 就告警」的規則造成誤報。正解是 `label_replace(..., "version", "default", "version", "^$")`。
 - **租戶直接寫 PromQL**：違反只宣告的約束。
-- **`silent` 路由到空 receiver**：與 [ADR-003](003-sentinel-alert-pattern.md) 的 inhibit 作法不一致，Alertmanager UI 也看不出抑制狀態。
+- **`silent` 路由到空 receiver**：與 [ADR-001](001-severity-dedup-via-inhibit.md) 的 inhibit 作法不一致，Alertmanager UI 也看不出抑制狀態。
 - **讓 exporter 對 `_defaults.yaml` 子樹做聯集繼承**：能保住「寫一次、套整棵子樹」，但寫在 `_defaults.yaml` 的 recipe 會一次對整棵子樹生效（例如 absence recipe 對所有沒送該指標的租戶同時觸發），而租戶要怎麼選擇不套用沒有定義。
 - **編譯器另外實作一份與 exporter 相同的來源規則**：改動最小、編譯環境不需要 da-guard，但兩份實作仍會各自演變。
 - **保留 Python 編譯器，以 Go 與 Python 的比對測試對齊**：比對只能抽樣，抽不到的差異照樣漂移（§9 的 `mode` 就不在抽樣範圍內）；每加一條規則要在兩種語言各寫一次。
@@ -402,7 +402,7 @@ portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示�
 
 ## 相關
 
-- [ADR-003: Sentinel Alert 模式](003-sentinel-alert-pattern.md) — 靜默所用的 sentinel 與 inhibit
+- [ADR-001: 通知層抑制](001-severity-dedup-via-inhibit.md) — 靜默所用的 sentinel 與 inhibit
 - [ADR-006: 租戶映射拓撲](006-tenant-mapping-topologies.md) — 基礎設施指標的租戶歸屬
 - [ADR-008: Operator-Native 整合路徑](008-operator-native-integration-path.md) — Operator 路徑與「不建 controller」的邊界
 - [ADR-017: `_defaults.yaml` 繼承](017-defaults-yaml-inheritance-dual-hash.md) — 閾值的目錄樹繼承（`_custom_alerts` 不走這條，見 §3）

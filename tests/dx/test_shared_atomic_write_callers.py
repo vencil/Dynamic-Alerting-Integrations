@@ -132,7 +132,7 @@ def _setup_adr_index(mod, mp, root, target):
     mp.setattr(mod, "parse_adr", lambda p: None)
     mp.setattr(mod, "status_mismatches", lambda entries: [])
     mp.setattr(mod, "convention_problems", lambda entries, topics: [])
-    mp.setattr(mod, "issued_regressions", lambda topics, adr_dir: [])
+    mp.setattr(mod, "issued_regressions", lambda *a, **k: [])
     mp.setattr(mod, "render_table", lambda entries, prefix="adr/", lang="zh", topics=None: "")
     mp.setattr(mod, "replace_sentinel_block", lambda cur, table, tgt=None: NEW)
     return _argv_runner(mod, mp, ["generate_adr_index.py", "--write", "--target", str(target)])
@@ -249,7 +249,7 @@ CALLERS: dict[str, Caller] = {
         "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:144",
         None, _setup_test_infra_table),
     "rule_pack_readme": Caller(
-        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:328",
+        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:343",
         None, _setup_rule_pack_readme),
     "alert_reference_zh": Caller(
         "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:629",
@@ -279,7 +279,7 @@ CALLERS: dict[str, Caller] = {
         "generate_byo_rulepack_table", "scripts/tools/dx/generate_byo_rulepack_table.py:289",
         None, _setup_byo),
     "adr_index": Caller(
-        "generate_adr_index", "scripts/tools/dx/generate_adr_index.py:610", "--target",
+        "generate_adr_index", "scripts/tools/dx/generate_adr_index.py:648", "--target",
         _setup_adr_index),
     "planning_index": Caller(
         "generate_planning_index", "scripts/tools/dx/generate_planning_index.py:525", "--target",
