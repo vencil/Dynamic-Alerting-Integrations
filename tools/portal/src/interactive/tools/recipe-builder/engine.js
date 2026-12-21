@@ -269,6 +269,21 @@ function forecastFloorError(recipe, f) {
     `a ratio-mode floor must be in (${lo}, ${hi}): at or above the current-state band it is neutered by the band gate`);
 }
 
+/* Why a gauge_ratio threshold is refused, or null: the exporter takes a
+ * fraction above 0 only (a ratio of two non-negative gauges is never below
+ * 0, so 0 or less with `>` fires on every pair and with `<` never). */
+function gaugeRatioThresholdError(recipe, f) {
+  if (recipe !== 'gauge_ratio' || !f.threshold) return null;
+  const v = parseThresholdValue(f.threshold);
+  if (Number.isNaN(v) || v > 0) return null;
+  return t('比值門檻須大於 0（分數，例如 0.9）', 'a ratio threshold must be above 0 (a fraction, e.g. 0.9)');
+}
+
+/* The recipe-specific threshold refusal the form shows, or null. */
+function thresholdError(recipe, f) {
+  return forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f);
+}
+
 /* A decimal strictly inside the open interval (lo, hi). */
 function inOpenRange(s, [lo, hi]) {
   if (typeof s !== 'string' || !DECIMAL_RE.test(s)) return false;
@@ -309,7 +324,7 @@ function allRequiredValid(recipe, f, original) {
     if (!required.includes(field) && f[field] && !isFieldValid(field, f[field])) return false;
   }
   if (f.op && !opOptions(recipe, original).includes(f.op)) return false;
-  if (forecastFloorError(recipe, f)) return false;
+  if (thresholdError(recipe, f)) return false;
   return true;
 }
 
@@ -443,7 +458,7 @@ export {
   eqBlockedByGroupBy,
   eqBlockedByReduce,
   opFor,
-  forecastFloorError,
+  thresholdError,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,

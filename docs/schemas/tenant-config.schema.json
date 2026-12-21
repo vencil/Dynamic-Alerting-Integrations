@@ -1502,7 +1502,7 @@
         "instances": {
           "type": "string",
           "title": "Instance semantics (gauge_ratio)",
-          "description": "What a gauge_ratio alert is judged on when its metrics have several series (instances) in one group. `per_instance_any` (the recipe's default): each series is divided by its own denominator series — the two must carry the same labels — and the alert fires when ANY one ratio crosses. `tenant_total`: the tenant's sum of the numerator over its sum of the denominator is compared. The value is part of the recipe_id (`inst_<value>`), so the two are different rules. Other recipes ignore it, as they ignore any field outside their params.",
+          "description": "What a gauge_ratio alert is judged on when its metrics have several series (instances) in one group. `per_instance_any` (the recipe's default): each series is divided by its own denominator series — the two must carry the same labels — and the alert fires when ANY one ratio crosses. `tenant_total`: the tenant's sum of the numerator over its sum of the denominator is compared. The value is part of the recipe_id (`inst_<value>`), so the two are different rules. Only gauge_ratio takes it: any other recipe refuses it, since its semantic is fixed.",
           "enum": ["per_instance_any", "tenant_total"]
         },
         "window": {

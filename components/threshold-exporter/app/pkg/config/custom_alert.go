@@ -598,7 +598,7 @@ func checkRecipeFields(spec CustomAlertSpec, op string, withDataPlane bool) erro
 	// param; elsewhere the recipe's semantic is fixed, and an ignored value
 	// would read as a choice that was never made.
 	if specFieldSet(spec, instancesField) && !contains(r.Params, instancesField) {
-		return fmt.Errorf("%s does not take instances: its instance semantic is fixed (%s)", r.Name, r.Instances["default"])
+		return fmt.Errorf("%s does not take instances: the recipe fixes its instance semantic", r.Name)
 	}
 	dataPlane := map[string]bool{}
 	for _, f := range contract.Fields {

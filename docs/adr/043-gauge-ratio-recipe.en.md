@@ -16,11 +16,11 @@ lang: en
 
 ## Decision
 
-**Add a platform-authored recipe, `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes, a connection pool's active/max, a container's working set/request.
+**Add a platform-authored recipe, `gauge_ratio`: the current value of one gauge divided by the current value of another, compared with a fractional threshold. The tenant chooses how several instances are judged with the `instances` field: `per_instance_any` (the default: divide per instance, fire when any one crosses) or `tenant_total` (the tenant's sum of the numerator over its sum of the denominator).** Typical uses are a PVC's used/capacity bytes and a connection pool's active/max.
 
 - **A new recipe name, not a mode of `ratio`.** `ratio` divides the rates of two counters (`rate()/rate()`); on gauges it computes the rate of change of two nearly constant values, the `> 0` guard drops the denominator, and the alert stays silent. A mode field on `ratio` would be skipped by an older tool when it decodes the declaration (Go's YAML decoding does not refuse unknown fields): it would still compile a ratio of rates, compute a different recipe_id, and say nothing. A new recipe name is refused outright by an older tool as an unknown recipe.
 - **The values of `instances` are the platform's two existing instance semantics** (the `instances` enum of the recipe contract, `recipe_contract.json`). The value is in the recipe_id (`inst_<value>`), the default written out too: the two judgements of one metric pair are two rules, and a later change of the default cannot rename an existing rule. The field name is generic on purpose: a later recipe that lets the tenant choose its semantic takes the same field.
-- **The threshold is a fraction, only required to be above 0 and not capped at 1**: a working set can exceed its request.
+- **The threshold is a fraction, only required to be above 0 and not capped at 1**: some numerators can exceed their denominator (an overcommitted resource's usage over its quota).
 - **Denominator guard**: the denominator side carries `> 0`, so a denominator of 0 or less yields no value rather than `+Inf`.
 - **Counters are refused**: a metric name ending in `_total`, `_bucket` or `_created` (counters, histogram buckets and creation times) is rejected with an error that points to `ratio`. `_count` and `_sum` are not: gauges such as `pg_stat_activity_count` end in `_count` too.
 - **No `window` and no `reduce`**: the current value is compared, and how long it must hold is `for`. A `window`, `reduce`, `horizon`, `capacity_metric` or other recipes' fields are refused, not skipped.
@@ -67,7 +67,7 @@ The same compiler code builds the base of `forecast`'s ratio mode.
 
 ## Context
 
-Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections, a container's working set and request. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) §10 used to say disk capacity could reuse `ratio`, which on gauges is an alert that never fires.
+Capacity and saturation alerts are mostly the ratio of two gauges: a PVC's used and capacity bytes, a pool's in-use and maximum connections. None of the platform's recipes fitted: `threshold` reads one metric; `ratio` divides counter rates; `forecast`'s ratio mode predicts when a line will be crossed and does not answer "is it at 90% now". [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) §10 used to say disk capacity could reuse `ratio`, which on gauges is an alert that never fires.
 
 A tenant usually has several instances (several PVCs, several pods' pools), and the two readings are both reasonable and answer the opposite way:
 
@@ -79,10 +79,10 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 ## Consequences and known limits
 
 - **Per instance pairs only two gauges with exactly the same labels.** Each numerator series is divided by the denominator series whose labels (all but the metric name) are the same. A pair whose labels differ pairs nothing, the result is empty, and the alert **stays silent**:
-  - `pg_stat_activity_count` (with `datname`, `state`) over `pg_settings_max_connections`;
-  - cAdvisor's `container_memory_working_set_bytes` over kube-state-metrics' `kube_pod_container_resource_limits` (different label sets).
+  - `pg_stat_activity_count` (with `datname`, `state`) over `pg_settings_max_connections`: use `tenant_total` instead (it pairs on tenant and cluster only, comparing all the tenant's connections with all its limits), or the platform rule pack `rule-pack-postgresql.yaml`'s `tenant:pg_connection_usage:ratio`.
+  - cAdvisor's `container_memory_working_set_bytes` over kube-state-metrics' `kube_pod_container_resource_limits`: **neither mode fits.** `kube_pod_container_resource_limits` tells cpu, memory and other resources apart by its `resource` label, so `tenant_total` adds the limits of different resources together; the numerator also holds pod-level cgroup series (`container=""`), counted twice. `selectors` apply to both sides, so `resource="memory"` filters out the whole numerator, which has no such label. The result is not silence but a **wrong number, with no error**. Use the platform's `rule-pack-kubernetes.yaml` for this pair.
 
-  Use `tenant_total` for these (it pairs on tenant and cluster only), or a platform rule pack: `rule-pack-postgresql.yaml`'s `tenant:pg_connection_usage:ratio`, `rule-pack-jvm.yaml`'s heap alerts, where the platform writes the pairing and the aggregation.
+  Pairs that need a pool chosen before dividing, such as JVM heap, belong to `rule-pack-jvm.yaml`'s heap alerts, where the platform writes the pairing and the aggregation.
 - **Not supported**: a tenant-chosen `on()`/`ignoring()` pairing, different selectors for the numerator and the denominator, negative regex selectors. The first two amount to letting the tenant write PromQL's matching syntax; when needed, use a platform rule pack.
 - **The counter check reads the name's suffix only.** A counter that does not follow the naming convention (no `_total`) passes, and compiles to a ratio that moves with process uptime. `_count` and `_sum` are neither refused nor warned about: the exporter has no "warn but accept" validation channel, and one is not worth adding for this.
 - **A denominator of 0 yields no value, so nothing fires**, `op: "<"` included. A vanished denominator needs its own `absence` alert.
@@ -95,7 +95,7 @@ The recipe contract already declares one of these two semantics (`per_instance_a
 | Option | Why not |
 |---|---|
 | A mode field on `ratio` (e.g. `kind: gauge`) | An older tool skips the unknown field, still compiles `rate()/rate()` under a different recipe_id, and the alert is silent; a new recipe name is refused loudly by an older tool |
-| Per instance only | Every pair whose labels differ (`pg_stat_activity_count`, KSM limits) pairs nothing, with no way around it |
+| Per instance only | Every pair whose labels differ (`pg_stat_activity_count` over `pg_settings_max_connections`) pairs nothing, with no way around it |
 | The tenant's sums only | A large empty disk hides a small full one — exactly what the PVC alert must avoid (ADR-024 §10) |
 | A fixed `max` per instance | With `op: "<"` (e.g. the free fraction below a floor) every instance would have to be below before it fires, not "any instance"; choosing `max`/`min` by the op is what the declared semantic means |
 | Let the tenant write `on()`/`ignoring()` | Opens PromQL's matching syntax and widens the tenant's query expressiveness ([ADR-029](029-custom-alert-cross-tenant-query-scoping.md)); pairs whose labels differ are the platform rule packs' |

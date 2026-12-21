@@ -252,6 +252,30 @@ tests:
               owner: team-shop
               tier: gold
 
+  # ── gauge_ratio (per instance, per PVC): the SAME PVC name in both clusters,
+  #    east at 50%, west at 95% (threshold 0.9). Each cluster keeps its own
+  #    ratio; a tenant-wide max would give one 0.95 with no cluster. ──
+  - interval: 1m
+    input_series:
+      - series: 'kubelet_volume_stats_used_bytes{da_cluster="east", namespace="shop-a", persistentvolumeclaim="small"}'
+        values: '5000000000x20'
+      - series: 'kubelet_volume_stats_capacity_bytes{da_cluster="east", namespace="shop-a", persistentvolumeclaim="small"}'
+        values: '10000000000x20'
+      - series: 'kubelet_volume_stats_used_bytes{da_cluster="west", namespace="shop-a", persistentvolumeclaim="small"}'
+        values: '9500000000x20'
+      - series: 'kubelet_volume_stats_capacity_bytes{da_cluster="west", namespace="shop-a", persistentvolumeclaim="small"}'
+        values: '10000000000x20'
+      - series: 'user_threshold{component="custom", metric="kubelet_volume_stats_used_bytes", recipe_id="gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim", tenant="shop-a", severity="critical", name="pvc_almost_full"}'
+        values: '0.9x20'
+    promql_expr_test:
+      - expr: custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim
+        eval_time: 10m
+        exp_samples:
+          - labels: 'custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim{tenant="shop-a", version="default", da_cluster="east", persistentvolumeclaim="small"}'
+            value: 0.5
+          - labels: 'custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim{tenant="shop-a", version="default", da_cluster="west", persistentvolumeclaim="small"}'
+            value: 0.95
+
   # ── p99: west's 99th percentile lands in the (2,5] bucket (4.97 > 2); east
   #    serves a thousand times the requests, all under 1s. Merged, the tenant's
   #    p99 is under 1s and nothing fires; west's own quantile does. ──

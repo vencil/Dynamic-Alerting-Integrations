@@ -179,3 +179,23 @@ tests:
               runbook_url: "http://rb/shop"
               owner: team-shop
               tier: gold
+
+  # ── (4c) tenant_total pairs the tenant's sums, not series: the numerator's
+  # series carry `pod`, the denominator's one series `instance` instead, so a
+  # per-series division would pair nothing. (9+85)/100 = 0.94 ──
+  - interval: 1m
+    input_series:
+      - series: 'db_pool_active_connections{tenant="shop-a", pod="api-1"}'
+        values: '9x20'
+      - series: 'db_pool_active_connections{tenant="shop-a", pod="api-2"}'
+        values: '85x20'
+      - series: 'db_pool_max_connections{tenant="shop-a", instance="pg-1"}'
+        values: '100x20'
+      - series: 'user_threshold{component="custom", metric="db_pool_active_connections", recipe_id="gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m", tenant="shop-a", severity="warning", name="pool_saturated"}'
+        values: '0.8x20'
+    promql_expr_test:
+      - expr: custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'custom:metric:gauge_ratio__db_pool_active_connections__gt__den_db_pool_max_connections__inst_tenant_total__for1m{tenant="shop-a", version="default"}'
+            value: 0.94

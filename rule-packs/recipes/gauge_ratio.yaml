@@ -16,18 +16,19 @@ caveat: >-
   series with exactly the same labels, so it only pairs two gauges one exporter
   writes side by side (the kubelet's volume used/capacity bytes, a pool's
   active/max). A pair whose label sets differ — pg_stat_activity_count (per
-  database and state) over pg_settings_max_connections, cAdvisor's working set over
-  kube-state-metrics' limits — yields NOTHING and never fires; use
-  `instances: tenant_total` (the tenant's sums) or the platform rule packs
-  (rule-pack-postgresql.yaml tenant:pg_connection_usage:ratio, rule-pack-jvm.yaml
-  heap). Counters are refused (a name ending _total, _bucket or _created): use the
+  database and state) over pg_settings_max_connections — yields NOTHING and never
+  fires; use `instances: tenant_total` (the tenant's sums) or
+  rule-pack-postgresql.yaml tenant:pg_connection_usage:ratio. cAdvisor's working
+  set over kube-state-metrics' limits fits NEITHER mode (tenant_total adds the
+  limits of every `resource` together: a wrong ratio, no error): use
+  rule-pack-kubernetes.yaml. Counters are refused (a name ending _total, _bucket or _created): use the
   ratio recipe, which divides rates.
 params:
   metric:             {required: true, desc: "numerator GAUGE metric name (e.g. kubelet_volume_stats_used_bytes). A counter or histogram series (a name ending _total, _bucket or _created) is refused: use the ratio recipe, which divides rates"}
   denominator_metric: {required: true, desc: "denominator GAUGE metric name (e.g. kubelet_volume_stats_capacity_bytes), with the SAME labels as the numerator: per_instance_any divides series one-to-one on all their labels, so a pair whose label sets differ yields nothing. A denominator of 0 or less yields nothing (never +Inf)"}
   op:                 {required: false, default: ">", enum: [">", ">=", "<", "<="]}
   instances:          {required: false, default: "per_instance_any", enum: ["per_instance_any", "tenant_total"], desc: "which instance semantics the recipe judges a group of several series on, where the recipe takes it: per_instance_any = each series is computed on its own and the alert fires when ANY one crosses (max for >/>=, min for </<=); tenant_total = the tenant's sums are computed and compared. The default is the recipe's instances.default. It enters the recipe_id as inst_<value>, so the two are different rules"}
-  threshold:          {required: true, desc: "value[:severity] — a fraction, e.g. 0.9:critical; must be above 0 and may exceed 1 (working set over request)"}
+  threshold:          {required: true, desc: "value[:severity] — a fraction, e.g. 0.9:critical; must be above 0 and may exceed 1 (a numerator that can outgrow its denominator)"}
   selectors:          {required: false, desc: "exact label filters (=), applied to BOTH metrics"}
   selectors_re:       {required: false, desc: "regex label filters (=~), applied to BOTH metrics"}
   mode:               {required: false, default: "page", enum: ["page", "silent"]}

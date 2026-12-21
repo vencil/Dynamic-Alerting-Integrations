@@ -23,7 +23,7 @@ import {
   isFieldValid,
   opOptions,
   opFor,
-  forecastFloorError,
+  thresholdError,
   FIELDS_BY_RECIPE,
   allRequiredValid,
   recipeSummary,
@@ -153,14 +153,24 @@ describe('opFor', () => {
   });
 });
 
-describe('forecastFloorError', () => {
+describe('thresholdError (gauge_ratio)', () => {
+  it('refuses a gauge_ratio threshold at or below 0, the exporter takes a fraction above 0', () => {
+    expect(thresholdError('gauge_ratio', { threshold: '0' })).not.toBeNull();
+    expect(thresholdError('gauge_ratio', { threshold: '-0.5:warning' })).not.toBeNull();
+    expect(thresholdError('gauge_ratio', { threshold: '0.9:critical' })).toBeNull();
+    expect(thresholdError('gauge_ratio', { threshold: '1.5' })).toBeNull();
+    expect(thresholdError('threshold', { threshold: '0' })).toBeNull();
+  });
+});
+
+describe('thresholdError (forecast)', () => {
   const base = { capacity_metric: 'cap' };
   it('names the band for a floor at or above it, nothing inside', () => {
-    expect(forecastFloorError('forecast', { ...base, threshold: '0.5' })).toMatch(/0\.5/);
-    expect(forecastFloorError('forecast', { ...base, threshold: '0' })).not.toBeNull();
-    expect(forecastFloorError('forecast', { ...base, threshold: '0.2' })).toBeNull();
-    expect(forecastFloorError('forecast', { threshold: '9' })).toBeNull(); // raw mode
-    expect(forecastFloorError('rate', { ...base, threshold: '9' })).toBeNull();
+    expect(thresholdError('forecast', { ...base, threshold: '0.5' })).toMatch(/0\.5/);
+    expect(thresholdError('forecast', { ...base, threshold: '0' })).not.toBeNull();
+    expect(thresholdError('forecast', { ...base, threshold: '0.2' })).toBeNull();
+    expect(thresholdError('forecast', { threshold: '9' })).toBeNull(); // raw mode
+    expect(thresholdError('rate', { ...base, threshold: '9' })).toBeNull();
   });
 });
 

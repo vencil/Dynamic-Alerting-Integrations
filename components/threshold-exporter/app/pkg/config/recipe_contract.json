@@ -62,7 +62,7 @@
      "param_desc": {
        "metric": "numerator GAUGE metric name (e.g. kubelet_volume_stats_used_bytes). A counter or histogram series (a name ending _total, _bucket or _created) is refused: use the ratio recipe, which divides rates",
        "denominator_metric": "denominator GAUGE metric name (e.g. kubelet_volume_stats_capacity_bytes), with the SAME labels as the numerator: per_instance_any divides series one-to-one on all their labels, so a pair whose label sets differ yields nothing. A denominator of 0 or less yields nothing (never +Inf)",
-       "threshold": "value[:severity] — a fraction, e.g. 0.9:critical; must be above 0 and may exceed 1 (working set over request)",
+       "threshold": "value[:severity] — a fraction, e.g. 0.9:critical; must be above 0 and may exceed 1 (a numerator that can outgrow its denominator)",
        "selectors": "exact label filters (=), applied to BOTH metrics",
        "selectors_re": "regex label filters (=~), applied to BOTH metrics"},
      "forbidden": {
