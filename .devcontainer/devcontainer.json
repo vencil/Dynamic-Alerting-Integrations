@@ -62,7 +62,7 @@
     // relied on GOTOOLCHAIN=auto downloading a different toolchain (#1278).
     "ghcr.io/devcontainers/features/go:1": {
       "version": "1.26.12",
-      "golangciLintVersion": "2.12.2"
+      "golangciLintVersion": "2.16.0"
     },
     // 5. Python (確保有 pip)
     // ⛔ Must equal .python-version exactly (tests/shared/test_toolchain_pin_parity.py).
