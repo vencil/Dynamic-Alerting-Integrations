@@ -184,6 +184,7 @@ def schema_members(c):
         (["window"], "pattern", p["window"]),
         (["reduce"], "enum", c["reduce"]["enum"]),
         (["reduce"], "default", c["reduce"]["default"]),
+        (["instances"], "enum", c["instances"]["enum"]),
         (["quantile"], "pattern", p["decimal"]),
         (["selectors", "propertyNames"], "pattern", p["label"]),
         (["selectors_re", "propertyNames"], "pattern", p["label"]),
@@ -276,6 +277,11 @@ def schema_all_of(c):
     no_group_by = [r["name"] for r in c["recipes"] if not r["group_by"]]
     if no_group_by:
         out.append({"if": _recipe_is(no_group_by), "then": {"properties": {"group_by": _NO_GROUP_BY}}})
+    # instances is a choice only where the recipe lists it as a param; Go
+    # refuses it elsewhere rather than ignoring it.
+    no_instances = [r["name"] for r in c["recipes"] if "instances" not in r["params"]]
+    if no_instances:
+        out.append({"if": _recipe_is(no_instances), "then": {"not": {"required": ["instances"]}}})
     out[0] = {"$comment": f"GENERATED from {CONTRACT_REL} by scripts/tools/dx/gen_recipe_contract.py "
                           "--update — DO NOT EDIT. The per-recipe declaration rules, the same ones "
                           "custom_alert.go checkRecipeFields applies.", **out[0]}
@@ -358,7 +364,8 @@ def render_portal_enums(c, g):
         "fields": [f["name"] for f in c["fields"]],
         "baseRequired": c["base_required"],
         "recipeSpecs": {r["name"]: {"params": r["params"], "required": r["required"],
-                                    "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", "")}
+                                    "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", ""),
+                                    "refusedMetricSuffixes": r.get("refused_metric_suffixes", [])}
                         for r in c["recipes"]},
         "sloPeriod": slo["slo_period"]["enum"],
         "sloPeriodDefault": slo["slo_period"]["default"],
@@ -468,8 +475,12 @@ def _yaml_flow(v):
 
 
 def param_spec(c, recipe, param):
-    """``(enum or None, default or None)`` the contract gives *param* of *recipe*."""
+    """``(enum or None, default or None)`` the contract gives *param* of *recipe*.
+    ``instances`` defaults to the semantic of the recipe's default mode."""
     slo = c["slo_burn_rate"]
+    if param == "instances":
+        entry = next(r for r in c["recipes"] if r["name"] == recipe)
+        return c["instances"]["enum"], entry["instances"]["default"]
     return {
         "op": (op_enum(c, recipe), c["op"]["default"]),
         "mode": (c["mode"]["enum"], c["mode"]["default"]),

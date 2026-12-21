@@ -233,9 +233,9 @@ describe('RecipeBuilder', () => {
     fill('field-metric', 'avail');
     fill('field-capacity_metric', 'cap');
     fill('field-threshold', '0.8:warning');
-    expect(screen.getByTestId('forecast-floor-error').textContent).toMatch(/\(0, 0\.5\)/);
+    expect(screen.getByTestId('recipe-rule-error').textContent).toMatch(/\(0, 0\.5\)/);
     fill('field-threshold', '0.15:warning');
-    expect(screen.queryByTestId('forecast-floor-error')).toBeNull();
+    expect(screen.queryByTestId('recipe-rule-error')).toBeNull();
   });
 
   it('forecast ratio mode: floor outside (0, band) blocks readiness', () => {

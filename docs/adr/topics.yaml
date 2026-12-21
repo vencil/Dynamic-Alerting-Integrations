@@ -13,7 +13,7 @@ topics:
     range: [100, 199]
     zh: 告警規則與通知
     en: Alerting rules and notification
-    issued: 99
+    issued: 100
   - id: config
     range: [200, 299]
     zh: 設定樹與交付

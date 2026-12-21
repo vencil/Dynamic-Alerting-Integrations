@@ -48,6 +48,14 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 100 以下的舊編號 ADR 只檢查第一項與最後一項，重編後全部適用。
 
 <!-- ADR_INDEX_START -->
+**告警規則與通知（100–199）**
+
+| ADR | 標題 | 狀態 |
+|-----|------|------|
+| ADR-100 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](./100-gauge-ratio-recipe.md) | ✅ Accepted |
+
+**待重編（舊編號）**
+
 | ADR | 標題 | 狀態 |
 |-----|------|------|
 | ADR-001 | [嚴重度 Dedup 採用 Inhibit 規則](./001-severity-dedup-via-inhibit.md) | ✅ Accepted |

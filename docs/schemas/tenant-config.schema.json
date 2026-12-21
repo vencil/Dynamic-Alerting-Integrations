@@ -1427,15 +1427,17 @@
         {"if": {"properties": {"recipe": {"const": "p99_latency"}}, "required": ["recipe"]}, "then": {"required": ["window", "threshold"]}},
         {"if": {"properties": {"recipe": {"const": "forecast"}}, "required": ["recipe"]}, "then": {"required": ["horizon", "threshold"]}},
         {"if": {"properties": {"recipe": {"const": "slo_burn_rate"}}, "required": ["recipe"]}, "then": {"required": ["denominator_metric", "objective"], "not": {"anyOf": [{"required": ["threshold"]}]}, "properties": {"op": {"const": ">"}}}},
+        {"if": {"properties": {"recipe": {"const": "gauge_ratio"}}, "required": ["recipe"]}, "then": {"required": ["denominator_metric", "threshold"], "not": {"anyOf": [{"required": ["capacity_metric"]}, {"required": ["horizon"]}, {"required": ["min_events"]}, {"required": ["objective"]}, {"required": ["quantile"]}, {"required": ["reduce"]}, {"required": ["slo_period"]}, {"required": ["window"]}]}}},
         {"if": {"properties": {"op": {"const": "=="}}, "required": ["op"]}, "then": {"properties": {"recipe": {"enum": ["threshold"]}, "group_by": {"maxItems": 0}, "reduce": {"const": "last"}}}},
-        {"if": {"properties": {"recipe": {"enum": ["absence", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"properties": {"group_by": {"maxItems": 0}}}}
+        {"if": {"properties": {"recipe": {"enum": ["absence", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"properties": {"group_by": {"maxItems": 0}}}},
+        {"if": {"properties": {"recipe": {"enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"not": {"required": ["instances"]}}}
       ],
       "properties": {
         "recipe": {
           "type": "string",
           "title": "Recipe Type",
-          "description": "Which platform recipe to instantiate. forecast supplies `horizon` (not `window`); slo_burn_rate supplies `objective` + `denominator_metric` (neither `window` nor `threshold` — its burn windows and severities are fixed recipe semantics, ADR-031); all others supply `window`.",
-          "enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate"]
+          "description": "Which platform recipe to instantiate. forecast supplies `horizon` (not `window`); slo_burn_rate supplies `objective` + `denominator_metric` (neither `window` nor `threshold` — its burn windows and severities are fixed recipe semantics, ADR-031); gauge_ratio supplies `denominator_metric` and no `window` (it compares two gauges' current values; persistence is `for`, ADR-100); all others supply `window`.",
+          "enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate", "gauge_ratio"]
         },
         "name": {
           "type": "string",
@@ -1496,6 +1498,12 @@
           "description": "How the computed value is compared to the threshold (ignored by absence). `==` is threshold-recipe-only (validator-enforced, #810): exact match for an integer status/error code on a raw gauge; every other recipe rejects it (float equality on a computed value is fragile; absence compares no value).",
           "enum": [">", ">=", "<", "<=", "=="],
           "default": ">"
+        },
+        "instances": {
+          "type": "string",
+          "title": "Instance semantics (gauge_ratio)",
+          "description": "What a gauge_ratio alert is judged on when its metrics have several series (instances) in one group. `per_instance_any` (the recipe's default): each series is divided by its own denominator series — the two must carry the same labels — and the alert fires when ANY one ratio crosses. `tenant_total`: the tenant's sum of the numerator over its sum of the denominator is compared. The value is part of the recipe_id (`inst_<value>`), so the two are different rules. Only gauge_ratio takes it: any other recipe refuses it, since its semantic is fixed.",
+          "enum": ["per_instance_any", "tenant_total"]
         },
         "window": {
           "type": "string",

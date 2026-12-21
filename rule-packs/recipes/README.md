@@ -12,6 +12,7 @@
 | [`absence`](absence.yaml) | 指標在時間窗內缺席（自我圈定） | `metric` `window` `threshold` |
 | [`p99_latency`](p99_latency.yaml) | histogram 分位數延遲越界 | `metric` `quantile` `op` `window` `threshold` |
 | [`forecast`](forecast.yaml) | 線性預測 gauge/餘量比例在提前量內越界（趨勢/耗盡） | `metric` `capacity_metric` `op` `horizon` `threshold` |
+| [`gauge_ratio`](gauge_ratio.yaml) | 兩 gauge 當下值的比值越過分數門檻（除零安全；`instances` 選逐實例或租戶總和） | `metric` `denominator_metric` `op` `instances` `threshold` |
 | [`slo_burn_rate`](slo_burn_rate.yaml) | SLO 錯誤預算 burn-rate（multi-window AND；fast→critical、slow→warning） | `metric` `denominator_metric` `objective` `slo_period` `min_events` |
 
 每個 `.yaml` 是該 recipe 的**治理契約**（參數、範例）；可執行形式是 exporter 的 Go 編譯器
@@ -54,10 +55,10 @@ tenants:
 ## 安全與向量化
 
 - **防注入**：`metric` 嚴格 `^[a-zA-Z_][a-zA-Z0-9_]*$`（禁冒號/括號/運算子）；label 過濾只能走 `selectors`/`selectors_re`，由編譯器組裝 + value 跳脫。保留 label（`tenant`/`version`/`severity`/…）禁設。
-- **向量化（O(M)）**：相同 shape signature `(recipe, metric, op, window/horizon, reduce, quantile, denominator/capacity, selectors, for, min_events)` 的多租戶**共用一條規則**（`on(tenant) group_left`）；規則數 = shape 數，非租戶數。`for` 入 signature（控制平面靜態屬性）；`forecast` 用 `horizon`（推導 lookback）取代 `window`；`slo_burn_rate` 無 `window`（burn 窗固定屬 recipe 語意）、`objective`/`slo_period` 走資料平面**不入 shape**（改值不 re-slug），`min_events` 入 shape（字面值寫進規則）；`threshold` 的 `reduce` 只有不是預設值 `last` 時才入 slug（`reduce_<值>`），既有 recipe_id 不變，`reduce: last` 等同不寫（說明見 [自訂規則治理 §8](../../docs/custom-rule-governance.md)）。
+- **向量化（O(M)）**：相同 shape signature `(recipe, metric, op, window/horizon, reduce, quantile, denominator/capacity, instances, selectors, for, min_events)` 的多租戶**共用一條規則**（`on(tenant) group_left`）；規則數 = shape 數，非租戶數。`for` 入 signature（控制平面靜態屬性）；`forecast` 用 `horizon`（推導 lookback）取代 `window`；`slo_burn_rate` 無 `window`（burn 窗固定屬 recipe 語意）、`objective`/`slo_period` 走資料平面**不入 shape**（改值不 re-slug），`min_events` 入 shape（字面值寫進規則）；`threshold` 的 `reduce` 只有不是預設值 `last` 時才入 slug（`reduce_<值>`），既有 recipe_id 不變，`reduce: last` 等同不寫（說明見 [自訂規則治理 §8](../../docs/custom-rule-governance.md)）；`gauge_ratio` 的 `instances` 一定入 slug（`inst_<值>`，預設值也寫出），兩種判定是兩條規則。
 - **只帶 `namespace` 的指標**：cAdvisor（`container_*`）、kubelet（`kubelet_*`）、kube-state-metrics（`kube_*`）的序列抓取時不寫 `tenant`，只以 `namespace` 標出租戶。編譯器讀這類指標時，序列已帶 `tenant` 就沿用，沒有才從 `namespace` 補上（一個 namespace 對一個租戶）；哪些前綴屬於這類由 `rule-packs/threshold-registry.yaml` 生成。見 [ADR-006「基礎設施指標的租戶歸屬」](../../docs/adr/006-tenant-mapping-topologies.md)（[#4178](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4178)）。
-- **逐叢集判定**：租戶跨多個叢集時（序列帶叢集身分 `da_cluster`），每個 recipe 以（租戶、叢集）為單位聚合與比對，告警帶 `da_cluster`；加總（`rate`）與比值（`ratio`、`forecast` 比值模式、`slo_burn_rate`）只用該叢集自己的序列，SLO 的多窗條件要在同一個叢集成立。`absence` 例外：任一個叢集有該指標就算存在，編譯出的規則上方有 `# da_cluster: tenant-wide …` 註記。閾值與維護狀態是租戶一份。見 [ADR-006「多叢集同租戶」](../../docs/adr/006-tenant-mapping-topologies.md)。
-- **`ratio` 的分母為 0 時不產生值**：分母那一側帶 `> 0`，沒有流量的窗不會算出 `+Inf`，也就不會觸發——包括 `op: "<"`，「比值掉到門檻以下」在分母為 0 時不成立。沒有流量要另外告警：counter 還在被抓取但不再增加，用 `rate` 對分母那個 counter 設 `op: "<="`、`threshold: "0"`；序列整個不見了，才用 `absence`（它只看有沒有樣本，不看 counter 有沒有增加）。
+- **逐叢集判定**：租戶跨多個叢集時（序列帶叢集身分 `da_cluster`），每個 recipe 以（租戶、叢集）為單位聚合與比對，告警帶 `da_cluster`；加總（`rate`）與比值（`ratio`、`gauge_ratio`、`forecast` 比值模式、`slo_burn_rate`）只用該叢集自己的序列，SLO 的多窗條件要在同一個叢集成立。`absence` 例外：任一個叢集有該指標就算存在，編譯出的規則上方有 `# da_cluster: tenant-wide …` 註記。閾值與維護狀態是租戶一份。見 [ADR-006「多叢集同租戶」](../../docs/adr/006-tenant-mapping-topologies.md)。
+- **`ratio`／`gauge_ratio` 的分母為 0 時不產生值**：`gauge_ratio` 同樣以分母 `> 0` 守衛，容量或上限為 0 時沒有值、不會觸發。以下就 `ratio` 說明：分母那一側帶 `> 0`，沒有流量的窗不會算出 `+Inf`，也就不會觸發——包括 `op: "<"`，「比值掉到門檻以下」在分母為 0 時不成立。沒有流量要另外告警：counter 還在被抓取但不再增加，用 `rate` 對分母那個 counter 設 `op: "<="`、`threshold: "0"`；序列整個不見了，才用 `absence`（它只看有沒有樣本，不看 counter 有沒有增加）。
 - **每個租戶、每個形狀、每個 severity 只能一條**：規則以 `on(tenant)` join 租戶的門檻列，同一租戶兩條同形狀、同 severity 的 recipe（名稱或 mode 不同也一樣）會讓這條共用規則對所有租戶評估失敗。exporter 只送清單中的第一條、丟棄其餘並計入 `da_custom_alert_parse_errors`，da-guard 以 `custom_alert_duplicate_series` 報出（[#3112](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/3112)）。
 - **shape slug = `recipe_id`**：去重鍵 + recording-rule 名 + alertname + `user_threshold` 上的選擇 label。exporter 送出的序列與編譯出的規則取自同一個 Go 函式，由 [`tests/dx/fixtures/recipe_id_vectors.json`](../../tests/dx/fixtures/recipe_id_vectors.json) 釘住：改 slug 會改名所有已部署的規則與序列。
 

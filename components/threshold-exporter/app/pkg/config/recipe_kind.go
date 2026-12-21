@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/prometheus/common/model"
 )
@@ -79,6 +80,7 @@ var recipeKinds = map[string]recipeKind{
 	"p99_latency":   p99LatencyKind{},
 	"forecast":      forecastKind{},
 	"slo_burn_rate": sloBurnRateKind{},
+	"gauge_ratio":   gaugeRatioKind{},
 }
 
 // hashSlot is a recipe-specific slot of the canonical hash form
@@ -116,6 +118,11 @@ var (
 	// existed stays byte-identical. No hash slot: the value is enum-bounded
 	// and visible in the slug whenever it is set (shapeHashSuffix).
 	reduceField = shapeField{prefix: "reduce_", value: func(sh customAlertShape) string { return sh.Reduce }, optional: true}
+	// instancesSlugField: always in the slug, its default materialised, so
+	// the two instance semantics of one metric pair are two recipe_ids and a
+	// later change of the default cannot re-slug a rule. No hash slot: the
+	// value is enum-bounded and visible in the slug (shapeHashSuffix).
+	instancesSlugField = shapeField{prefix: "inst_", value: func(sh customAlertShape) string { return sh.Instances }}
 )
 
 // reduceInstant is the reduce that reads the instant value (the contract
@@ -291,9 +298,8 @@ func (ratioKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 func (ratioKind) identity() []shapeField { return []shapeField{windowField, denField} }
 
 func (ratioKind) metricExpr(sh customAlertShape, sel, g string) string {
-	return "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)) + ")\n" +
-		"  /\n" +
-		"(sum by(tenant" + g + ") (" + tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, sh.Window)) + ") > 0)"
+	return sumRatio(tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, sh.Window)),
+		tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, sh.Window)), g)
 }
 
 type p99LatencyKind struct {
@@ -475,6 +481,90 @@ func (sloBurnRateKind) core(id string, sh customAlertShape, sev, _ string) (orde
 // guardrail #3).
 func (sloBurnRateKind) alertLabels() []orderedKV {
 	return []orderedKV{{"metric_group", "slo_{{ $labels.name }}"}, {"slo_burn", "true"}}
+}
+
+// gaugeRatioKind: the current value of one gauge over another (used bytes
+// over capacity, active connections over the pool size), compared with a
+// fraction. Unlike ratio it reads the gauges as they are — no window, no
+// rate — and the tenant picks the instance semantics (`instances`):
+//
+//	per_instance_any: max|min by(tenant, version[, …]) (NUM / (DEN > 0))
+//	tenant_total:     sum by(tenant[, …]) (NUM) / (sum by(tenant[, …]) (DEN) > 0)
+//
+// per_instance_any divides series one-to-one on all their labels, so it
+// pairs only two gauges whose series carry the same labels (one exporter's
+// pair); tenant_total pairs the tenant's sums, whatever the instances.
+type gaugeRatioKind struct {
+	thresholdTail
+	valueCrossing
+	oneMetricRecord
+}
+
+func (gaugeRatioKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
+	if err := validateCustomAlertMetric(spec.DenominatorMetric, "denominator_metric"); err != nil {
+		return err
+	}
+	r, _ := contractRecipe(spec.Recipe)
+	// The contract's refused_metric_suffixes name a series whose value only
+	// grows (a counter, a histogram bucket, a counter's creation time):
+	// divided as it is, its ratio measures how long the process has run.
+	for _, m := range []struct{ field, name string }{{"metric", spec.Metric}, {"denominator_metric", spec.DenominatorMetric}} {
+		for _, suffix := range r.RefusedMetricSuffixes {
+			if strings.HasSuffix(m.name, suffix) {
+				return fmt.Errorf("%s %q ends in %q, a counter or histogram series: gauge_ratio divides two gauges' "+
+					"current values, and a cumulative value only grows; use the ratio recipe, which divides "+
+					"rate() over a window", m.field, m.name, suffix)
+			}
+		}
+	}
+	sh.Denominator = spec.DenominatorMetric
+	inst := spec.Instances
+	if inst == "" {
+		inst = r.Instances["default"]
+	}
+	if !customAlertInstancesValid[inst] {
+		return fmt.Errorf("instances %q must be one of %s", inst, oneOf(contract.Instances.Enum))
+	}
+	sh.Instances = inst
+	return nil
+}
+
+// identity: the denominator (its hash slot is den) and the instance
+// semantic (no hash slot, always in the slug).
+func (gaugeRatioKind) identity() []shapeField { return []shapeField{denField, instancesSlugField} }
+
+// instances: the metric side is either an aggregation of per-instance ratios
+// or a ratio of the tenant's sums, so every mode can take either; the
+// contract says which the default is and which the field switches to.
+func (gaugeRatioKind) instances() map[string][]string {
+	both := []string{instancePerInstanceAny, instanceTenantTotal}
+	return map[string][]string{"default": both, instancesField: both}
+}
+
+// resolve: the threshold is a fraction above 0 (a ratio of two
+// non-negative gauges is never below it, so a threshold of 0 or less with `>`
+// fires on every pair and with `<` never). It is not capped at 1: a working
+// set can exceed its request.
+func (gaugeRatioKind) resolve(tenant string, spec CustomAlertSpec) ([]ResolvedThreshold, error) {
+	return resolveThresholdRows(tenant, spec, func(value float64) error {
+		if value <= 0 {
+			return fmt.Errorf("gauge_ratio threshold %v must be above 0 (a fraction, e.g. 0.9)", value)
+		}
+		return nil
+	})
+}
+
+func (gaugeRatioKind) metricExpr(sh customAlertShape, sel, g string) string {
+	num := tenantRead(sh.Metric, sel, gauge(sh.Metric))
+	den := tenantRead(sh.Denominator, sel, gauge(sh.Denominator))
+	if instanceSemantics(sh) == instanceTenantTotal {
+		return sumRatio(num, den, g)
+	}
+	return instanceAgg(sh) + " by(tenant, version" + g + ") (\n" +
+		"  " + num + "\n" +
+		"  /\n" +
+		"  (" + den + " > 0)\n" +
+		")"
 }
 
 // kindOf is the recipe's kind, or the error every path gives an unknown

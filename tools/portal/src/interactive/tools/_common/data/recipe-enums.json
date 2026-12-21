@@ -7,7 +7,8 @@
     "absence",
     "p99_latency",
     "forecast",
-    "slo_burn_rate"
+    "slo_burn_rate",
+    "gauge_ratio"
   ],
   "op": [
     ">",
@@ -139,6 +140,7 @@
     "denominator_metric",
     "capacity_metric",
     "op",
+    "instances",
     "window",
     "reduce",
     "horizon",
@@ -176,7 +178,8 @@
         "threshold"
       ],
       "groupBy": true,
-      "fixedOp": ""
+      "fixedOp": "",
+      "refusedMetricSuffixes": []
     },
     "rate": {
       "params": [
@@ -194,7 +197,8 @@
         "threshold"
       ],
       "groupBy": true,
-      "fixedOp": ""
+      "fixedOp": "",
+      "refusedMetricSuffixes": []
     },
     "ratio": {
       "params": [
@@ -214,7 +218,8 @@
         "threshold"
       ],
       "groupBy": true,
-      "fixedOp": ""
+      "fixedOp": "",
+      "refusedMetricSuffixes": []
     },
     "absence": {
       "params": [
@@ -231,7 +236,8 @@
         "threshold"
       ],
       "groupBy": false,
-      "fixedOp": ""
+      "fixedOp": "",
+      "refusedMetricSuffixes": []
     },
     "p99_latency": {
       "params": [
@@ -250,7 +256,8 @@
         "threshold"
       ],
       "groupBy": true,
-      "fixedOp": ""
+      "fixedOp": "",
+      "refusedMetricSuffixes": []
     },
     "forecast": {
       "params": [
@@ -269,7 +276,8 @@
         "threshold"
       ],
       "groupBy": true,
-      "fixedOp": ""
+      "fixedOp": "",
+      "refusedMetricSuffixes": []
     },
     "slo_burn_rate": {
       "params": [
@@ -288,7 +296,32 @@
         "objective"
       ],
       "groupBy": false,
-      "fixedOp": ">"
+      "fixedOp": ">",
+      "refusedMetricSuffixes": []
+    },
+    "gauge_ratio": {
+      "params": [
+        "metric",
+        "denominator_metric",
+        "op",
+        "instances",
+        "threshold",
+        "selectors",
+        "selectors_re",
+        "mode",
+        "for"
+      ],
+      "required": [
+        "denominator_metric",
+        "threshold"
+      ],
+      "groupBy": true,
+      "fixedOp": "",
+      "refusedMetricSuffixes": [
+        "_total",
+        "_bucket",
+        "_created"
+      ]
     }
   },
   "sloPeriod": [

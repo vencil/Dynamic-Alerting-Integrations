@@ -26,12 +26,14 @@ var customAlertSemanticsFingerprints = map[int]string{
 	1: "46799ccbadd4957be758f1bf9ce4b4d5cd4128597f0663bc89b271ef6ea85645",
 	2: "41575c33ba39fff26f494c20de3397741580c8fc4fc51a60265d874634e32340",
 	3: "7663791b3a8c355a14070c6e9e446e92aa482c36d7aaa380427690325496ead9",
-	4: "9231f363d9ac589e31be528c8abfaaadf6189151e7c61af8d59e5478efe7eccd",
+	4: "d0617f02f06c3fc72369a04e1a495389472319b722c8526df7599849d2ae3188",
 }
 
 // semanticsProbe is one entry per recipe and per operator family whose
 // meaning a compiler change could move, so the fingerprint covers every rule
-// shape the compiler emits.
+// shape the compiler emits: every recipe in every instances mode of the
+// contract (TestSemanticsProbeCoversEveryRecipeMode), threshold's `==` core
+// and a non-instant reduce.
 var semanticsProbe = []string{
 	`- {recipe: threshold, name: a, metric: kube_pod_container_status_restarts_total, op: ">", window: 5m, threshold: "1"}`,
 	`- {recipe: threshold, name: b, metric: kube_pod_container_status_ready, op: "<", window: 5m, threshold: "1"}`,
@@ -42,6 +44,11 @@ var semanticsProbe = []string{
 	`- {recipe: forecast, name: g, metric: m_raw, op: "<", horizon: 4h, threshold: "10"}`,
 	`- {recipe: p99_latency, name: h, metric: kubelet_http_requests_duration_seconds, window: 5m, threshold: "1"}`,
 	`- {recipe: slo_burn_rate, name: i, metric: container_fs_reads_total, denominator_metric: container_fs_writes_total, objective: "99.9"}`,
+	`- {recipe: threshold, name: j, metric: m_code, op: "==", window: 5m, threshold: "3"}`,
+	`- {recipe: threshold, name: k, metric: m_level, op: ">", window: 5m, reduce: avg, threshold: "1"}`,
+	`- {recipe: gauge_ratio, name: l, metric: kubelet_volume_stats_used_bytes, denominator_metric: kubelet_volume_stats_capacity_bytes, threshold: "0.9", group_by: [persistentvolumeclaim]}`,
+	`- {recipe: gauge_ratio, name: m, metric: m_active, denominator_metric: m_max, op: "<", threshold: "0.1"}`,
+	`- {recipe: gauge_ratio, name: n, metric: m_active, denominator_metric: m_max, instances: tenant_total, threshold: "0.9"}`,
 }
 
 func TestCustomAlertSemanticsIsDecidedForTheCompiledRules(t *testing.T) {
@@ -91,5 +98,28 @@ func TestCustomAlertSemanticsLevelsAreContiguous(t *testing.T) {
 	}
 	if len(customAlertSemanticsFingerprints) != CustomAlertSemantics {
 		t.Errorf("%d fingerprints for %d levels", len(customAlertSemanticsFingerprints), CustomAlertSemantics)
+	}
+}
+
+// Every recipe of the contract, in every mode its instances map declares, is
+// in semanticsProbe at least once, so a new recipe or mode cannot change its
+// rules unseen by the fingerprint.
+func TestSemanticsProbeCoversEveryRecipeMode(t *testing.T) {
+	t.Parallel()
+	probed := map[[2]string]bool{}
+	for _, y := range semanticsProbe {
+		sh, err := recipeShape(caSpec(t, y))
+		if err != nil {
+			t.Fatalf("probe %s: %v", y, err)
+		}
+		probed[[2]string{sh.Recipe, instanceMode(sh)}] = true
+	}
+	for _, r := range contract.Recipes {
+		for mode := range r.Instances {
+			if !probed[[2]string{r.Name, mode}] {
+				t.Errorf("recipe %q in instances mode %q has no semanticsProbe entry: add one "+
+					"(and replace the current level's fingerprint)", r.Name, mode)
+			}
+		}
 	}
 }

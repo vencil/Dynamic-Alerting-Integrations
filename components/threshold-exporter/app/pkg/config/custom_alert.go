@@ -101,6 +101,7 @@ type CustomAlertSpec struct {
 	DenominatorMetric string            `yaml:"denominator_metric"`
 	Horizon           string            `yaml:"horizon"`         // forecast: predict-ahead distance
 	CapacityMetric    string            `yaml:"capacity_metric"` // forecast ratio mode: denominator
+	Instances         string            `yaml:"instances"`       // gauge_ratio: per_instance_any | tenant_total
 	Selectors         map[string]string `yaml:"selectors"`
 	SelectorsRe       map[string]string `yaml:"selectors_re"`
 	Mode              string            `yaml:"mode"`
@@ -198,6 +199,9 @@ var (
 	// per-PVC disk-fill alert can fire per volume without unbounding cardinality.
 	// Each entry enters the recipe_id slug.
 	customAlertGroupByValid = stringSet(contract.GroupBy.Enum)
+	// permitted `instances` values: the instance semantics themselves. Enum-bounded:
+	// the value enters the recipe_id slug.
+	customAlertInstancesValid = stringSet(contract.Instances.Enum)
 	// permitted `mode` values: only these ride the data plane.
 	customAlertModeValid = stringSet(contract.Mode.Enum)
 	// permitted slo_burn_rate `slo_period` budget windows (ADR-031). NOT a shape
@@ -248,7 +252,8 @@ func caHashField(s string) string {
 // `window` must not fork the hash), forecast's den slot is its capacity_metric. A new
 // recipe-specific field takes no slot (min_events: charset-bounded and always visible
 // in the slug; threshold's reduce: enum-bounded and in the slug whenever it is not the
-// instant read), so existing hashes never move. One frozen quirk: a recipe without a den
+// instant read; gauge_ratio's instances: enum-bounded, its default materialised and
+// always in the slug), so existing hashes never move. One frozen quirk: a recipe without a den
 // field hashes the authored denominator_metric (authoredDen) — a stray one forks the
 // hash, and changing that would re-slug those recipe_ids.
 func shapeHashSuffix(sh customAlertShape, k recipeKind, authoredDen string) string {
@@ -589,6 +594,12 @@ func checkRecipeFields(spec CustomAlertSpec, op string, withDataPlane bool) erro
 	if !ok {
 		return fmt.Errorf("unknown recipe %q", spec.Recipe)
 	}
+	// instances picks an instance semantic only where the recipe lists it as a
+	// param; elsewhere the recipe's semantic is fixed, and an ignored value
+	// would read as a choice that was never made.
+	if specFieldSet(spec, instancesField) && !contains(r.Params, instancesField) {
+		return fmt.Errorf("%s does not take instances: the recipe fixes its instance semantic", r.Name)
+	}
 	dataPlane := map[string]bool{}
 	for _, f := range contract.Fields {
 		dataPlane[f.Name] = f.DataPlane
@@ -637,8 +648,11 @@ type customAlertShape struct {
 	Reduce string
 	// Quantile: p99_latency only (contract default applied).
 	Quantile string
-	// Denominator: ratio and slo_burn_rate.
+	// Denominator: ratio, gauge_ratio and slo_burn_rate.
 	Denominator string
+	// Instances: gauge_ratio only — the instance semantic, its default
+	// materialised (one of contract.Instances.Enum).
+	Instances string
 	// Horizon and Capacity: forecast (Capacity set → ratio mode).
 	Horizon, Capacity string
 	For               string
@@ -1248,6 +1262,7 @@ func (s CustomAlertSpec) Fields() map[string]any {
 	str("denominator_metric", s.DenominatorMetric)
 	str("horizon", s.Horizon)
 	str("capacity_metric", s.CapacityMetric)
+	str("instances", s.Instances)
 	str("mode", s.Mode)
 	str("for", s.For)
 	str("slo_period", s.SloPeriod)

@@ -23,7 +23,7 @@ import {
   isFieldValid,
   opOptions,
   opFor,
-  forecastFloorError,
+  recipeRuleError,
   FIELDS_BY_RECIPE,
   allRequiredValid,
   recipeSummary,
@@ -153,14 +153,43 @@ describe('opFor', () => {
   });
 });
 
-describe('forecastFloorError', () => {
+describe('recipeRuleError (gauge_ratio)', () => {
+  it('refuses a gauge_ratio threshold at or below 0, the exporter takes a fraction above 0', () => {
+    expect(recipeRuleError('gauge_ratio', { threshold: '0' })).not.toBeNull();
+    expect(recipeRuleError('gauge_ratio', { threshold: '-0.5:warning' })).not.toBeNull();
+    expect(recipeRuleError('gauge_ratio', { threshold: '0.9:critical' })).toBeNull();
+    expect(recipeRuleError('gauge_ratio', { threshold: '1.5' })).toBeNull();
+    expect(recipeRuleError('threshold', { threshold: '0' })).toBeNull();
+  });
+});
+
+describe('recipeRuleError (gauge_ratio metric suffixes)', () => {
+  const base = { threshold: '0.9' };
+  it('refuses a counter or histogram name on either side, as the exporter does', () => {
+    expect(recipeRuleError('gauge_ratio', { ...base, metric: 'http_requests_total', denominator_metric: 'pool_capacity' }))
+      .toMatch(/_total.*ratio/);
+    expect(recipeRuleError('gauge_ratio', { ...base, metric: 'used', denominator_metric: 'lat_bucket' })).toMatch(/_bucket/);
+    expect(recipeRuleError('gauge_ratio', { ...base, metric: 'start_created', denominator_metric: 'cap' })).toMatch(/_created/);
+    expect(recipeRuleError('gauge_ratio', { ...base, metric: 'used', denominator_metric: 'cap' })).toBeNull();
+  });
+  it('leaves the other recipes alone', () => {
+    expect(recipeRuleError('ratio', { ...base, metric: 'err_total', denominator_metric: 'req_total' })).toBeNull();
+  });
+  it('blocks readiness, so no summary or YAML is offered', () => {
+    const f = { ...initialFormState(), name: 'gr', metric: 'http_requests_total', denominator_metric: 'pool_capacity', threshold: '0.9' };
+    expect(allRequiredValid('gauge_ratio', f)).toBe(false);
+    expect(allRequiredValid('gauge_ratio', { ...f, metric: 'pool_active' })).toBe(true);
+  });
+});
+
+describe('recipeRuleError (forecast)', () => {
   const base = { capacity_metric: 'cap' };
   it('names the band for a floor at or above it, nothing inside', () => {
-    expect(forecastFloorError('forecast', { ...base, threshold: '0.5' })).toMatch(/0\.5/);
-    expect(forecastFloorError('forecast', { ...base, threshold: '0' })).not.toBeNull();
-    expect(forecastFloorError('forecast', { ...base, threshold: '0.2' })).toBeNull();
-    expect(forecastFloorError('forecast', { threshold: '9' })).toBeNull(); // raw mode
-    expect(forecastFloorError('rate', { ...base, threshold: '9' })).toBeNull();
+    expect(recipeRuleError('forecast', { ...base, threshold: '0.5' })).toMatch(/0\.5/);
+    expect(recipeRuleError('forecast', { ...base, threshold: '0' })).not.toBeNull();
+    expect(recipeRuleError('forecast', { ...base, threshold: '0.2' })).toBeNull();
+    expect(recipeRuleError('forecast', { threshold: '9' })).toBeNull(); // raw mode
+    expect(recipeRuleError('rate', { ...base, threshold: '9' })).toBeNull();
   });
 });
 
@@ -216,6 +245,9 @@ describe('recipeSummary', () => {
     expect(
       recipeSummary('ratio', { name: 'ra', metric: 'err', denominator_metric: 'total', threshold: '0.1', severity: 'critical', op: '>', window: '10m' }),
     ).toBe('fires critical when err / total > 0.1 over 10m');
+    expect(
+      recipeSummary('gauge_ratio', { name: 'gr', metric: 'used', denominator_metric: 'cap', threshold: '0.9', severity: 'critical', op: '>' }),
+    ).toBe('fires critical when used / cap > 0.9');
     expect(
       recipeSummary('absence', { name: 'ab', metric: 'heartbeat', threshold: '1', severity: 'warning', window: '15m' }),
     ).toBe('fires warning when heartbeat has no data for 15m');

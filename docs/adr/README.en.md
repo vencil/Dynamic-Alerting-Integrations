@@ -48,6 +48,14 @@ The `adr-index-check` pre-commit hook checks every ADR numbered 100 or above:
 ADRs with an old number below 100 are checked for the first and the last item only, and for all of them once renumbered.
 
 <!-- ADR_INDEX_START -->
+**Alerting rules and notification (100–199)**
+
+| ADR | Title | Status |
+|-----|------|------|
+| ADR-100 | [Gauge ratio recipe](./100-gauge-ratio-recipe.en.md) | ✅ Accepted |
+
+**Awaiting renumbering (old numbers)**
+
 | ADR | Title | Status |
 |-----|------|------|
 | ADR-001 | [Severity Dedup via Inhibit Rules](./001-severity-dedup-via-inhibit.en.md) | ✅ Accepted |

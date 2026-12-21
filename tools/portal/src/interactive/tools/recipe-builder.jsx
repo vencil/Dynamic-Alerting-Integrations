@@ -20,7 +20,7 @@ import {
   eqBlockedByGroupBy,
   eqBlockedByReduce,
   opFor,
-  forecastFloorError,
+  recipeRuleError,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,
@@ -569,9 +569,9 @@ export default function RecipeBuilder(props) {
           </div>
 
           {fields.map((field) => renderField(field))}
-          {forecastFloorError(recipe, f) && (
-            <p className="text-xs mt-1 pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="forecast-floor-error">
-              {forecastFloorError(recipe, f)}
+          {recipeRuleError(recipe, f) && (
+            <p className="text-xs mt-1 pl-2 border-l-2 border-[color:var(--da-color-error)] text-[color:var(--da-color-error-text)]" data-testid="recipe-rule-error">
+              {recipeRuleError(recipe, f)}
             </p>
           )}
 

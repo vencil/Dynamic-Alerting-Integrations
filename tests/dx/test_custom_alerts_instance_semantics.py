@@ -167,6 +167,14 @@ def _slo_threshold():
 
 _BAND = _CONTRACT["forecast"]["current_band"]
 
+
+def _gauge_pair(tenant, vs, num, den):
+    """Two gauges per instance with the same labels: instance i's ratio is
+    vs[i], its size weighted like the rate recipes' (_WEIGHTS)."""
+    return [s for i, v in enumerate(vs) for s in (
+        (f"{num}{_labels(tenant, i)}", _gauge(v * _WEIGHTS[i] * 100)),
+        (f"{den}{_labels(tenant, i)}", _gauge(_WEIGHTS[i] * 100)))]
+
 _BUILDERS: dict[tuple[str, str], Builder] = {
     ("threshold", "default"): Builder(
         decl=lambda op: f"{{recipe: threshold, metric: inst_thr, op: '{op}', window: 5m, threshold: '10:warning'}}",
@@ -206,6 +214,18 @@ _BUILDERS: dict[tuple[str, str], Builder] = {
             (f"inst_cap{_labels(t, i)}", _gauge(_WEIGHTS[i] * 100)))],
         per_instance=lambda vs: list(vs), total=_weighted_mean,
         gate=lambda total: total < _BAND),
+    ("gauge_ratio", "default"): Builder(
+        decl=lambda op: (f"{{recipe: gauge_ratio, metric: inst_used, denominator_metric: inst_size, "
+                         f"op: '{op}', threshold: '0.5:warning'}}"),
+        scale=(0.5, 0.9, 0.1),
+        series=lambda t, vs: _gauge_pair(t, vs, "inst_used", "inst_size"),
+        per_instance=lambda vs: list(vs), total=_weighted_mean),
+    ("gauge_ratio", "instances"): Builder(
+        decl=lambda op: (f"{{recipe: gauge_ratio, metric: inst_used_t, denominator_metric: inst_size_t, "
+                         f"instances: tenant_total, op: '{op}', threshold: '0.5:warning'}}"),
+        scale=(0.5, 0.9, 0.1),
+        series=lambda t, vs: _gauge_pair(t, vs, "inst_used_t", "inst_size_t"),
+        per_instance=lambda vs: list(vs), total=_weighted_mean),
     ("slo_burn_rate", "default"): Builder(
         decl=lambda _op: ("{recipe: slo_burn_rate, metric: inst_err_total, denominator_metric: inst_req_total, "
                           "objective: '99'}"),
