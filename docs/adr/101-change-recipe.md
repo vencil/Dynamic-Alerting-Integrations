@@ -117,7 +117,10 @@ label_replace(sum by(tenant, da_cluster) (worker_pool_ready)
 - **`window` 前的值為 0 或負數時，`percent` 沒有結果。** 從 0 長起來的指標要用 `delta`。
 - **`window` 只有五個值，最長 24 小時。** 規則評估端要保留至少 `window` 加上 5 分鐘的資料；Prometheus 的預設保留期是 15 天。週對週（`7d`）延後：現行的 window 格式不收 `d`，也要先確認多叢集部署裡評估端的保留期。
 - **`for` 必須比 `window` 短。** `for` 等於 `window` 時，告警觸發的那一刻，「`window` 前」已經落在變化之後，比的不再是變化本身。
-- **兩端平滑（`reduce: avg/max/min`）延後。** 「平滑範圍取多長」還沒有定論：取 `window` 本身會把它變成「這一段平均對上一段平均」，是另一種告警；另開欄位則是新的設計。第一版兩端都讀當下值，寫 `reduce` 會被拒收。
+- **兩端平滑延後，第一版兩端都讀當下值，寫 `reduce` 會被拒收。** 只出現一個樣本的尖峰由 `for` 擋下：自訂告警每分鐘評估一次，`for` 預設 1m 要連續兩次成立，指標約每分鐘抓一次時，一端的單一樣本只影響一次評估。擋不住的是 `for: 0s`、很久才抓一次的指標，以及持續上下震盪的 gauge（例如佇列長度）。
+  - **日後的形狀**：比照 [Datadog 的 change 告警](https://docs.datadoghq.com/monitors/types/change-alert/)（`pct_change(avg(last_5m),last_30m)`），取值區間與往回比的時間分開設：`reduce` 選聚合方式，另加一個取值長度欄位，值是契約列舉、進 recipe_id，兩端用同一個長度。沒寫時照現在讀當下值，既有 recipe_id 不變，所以之後加不是 breaking change。
+  - **不採的做法**：取值長度等於 `window`，比的會變成「這一段平均對上一段平均」，是另一種告警；取 `window` 的固定比例，是一個寫死、沒有業界依據的數字。
+  - **重開條件**：租戶回報 `for` 仍擋不住的誤報，或擴充常見監控項目時遇到要對持續震盪的 gauge 做 change 告警。
 - **counter 的檢查只看名稱字尾**，與 `gauge_ratio` 相同：不照命名慣例的 counter 擋不到。counter 請用 `rate`；第一版沒有 `increase` 模式。
 - **portal 的 recipe-builder 沒有 `measure`、`min_base`、`instances` 欄位**：新建的宣告用預設的 `delta`、`tenant_total`；編輯既有宣告時原值會保留，摘要依原值的 `measure` 描述。`window` 只提供列舉值，`for` 不短於 `window` 時表單不送出。would-fire 預覽對 `change` 回 `supported: false`，與 `ratio` 相同。
 - **規則的意義等級不變**：新 recipe 的 recipe_id 前綴不與既有的任何 ID 相同，既有 recipe 編出的規則一字未變。
