@@ -56,7 +56,7 @@ updated_at: 2026-12-21
 
 Operator 路徑的同一批 pack：`da-tools operator-generate --components rules` 輸出每個 pack 一份 PrometheusRule，名稱是 `da-rule-pack-<pack>`。
 
-檔案對應、ConfigMap 的 key 怎麼分、卸載與恢復的步驟，見 [`rule-packs/README.md`](../rule-packs/README.md) §交付到 Prometheus。
+檔案對應、ConfigMap 的 key 怎麼分、卸載與恢復的步驟，見 [`rule-packs/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) §交付到 Prometheus。
 
 ### 範例：Alertmanager 路由
 
@@ -127,7 +127,7 @@ Prometheus Operator（kube-prometheus-stack）是 Kubernetes 上部署 Prometheu
 ## 後果與已知限制
 
 - **ConfigMap 路徑的 manifest 要逐一列出每個 pack**：新增 pack 要在 projected volume 加一個來源。`check_configmap_mount_completeness.py`（pre-commit）擋下沒掛上的 rule ConfigMap、沒投影的 key、投影了不存在的 key，以及設了 `optional: true` 的必載 pack。
-- **卸載作用在整個 Prometheus**：刪掉一個 pack 的 ConfigMap，所有租戶一起少掉這個 pack，不是逐租戶的開關。參考部署預設全部載入：沒部署對應 exporter 的 pack 沒有指標可算，不會觸發告警。
+- **卸載作用在整個 Prometheus**：刪掉一個 pack 的 ConfigMap，所有租戶一起少掉這個 pack，不是逐租戶的開關。參考部署預設全部載入：沒部署對應 exporter 的 pack 沒有指標可算，不會觸發告警。例外是必載的 `platform` pack：它的 `ThresholdExporterAbsent`（`absent(up{job="threshold-exporter"} == 1)`）在 threshold-exporter 不在時就觸發，這是它的用途。
 - **`optional` 只涵蓋「ConfigMap 不存在」**：任何一個 pack 的規則檔有語法錯誤時，Prometheus 啟動會失敗；執行中的 reload 則整批拒絕，所有 pack 都停在上一次成功載入的版本。
 - **Rule Pack 改了自動生效，主設定不會**：Prometheus 本身不監看規則檔；同一個 Pod 裡的 config-reloader sidecar 監看規則目錄，內容一變就呼叫 Prometheus 的 `/-/reload`，調整 Rule Pack 不必重啟。主設定 `prometheus.yml` 以 `subPath` 掛載，Kubernetes 不會把 ConfigMap 的更新傳進以 `subPath` 掛載的檔案，改它仍要重啟 Pod。
 - **租戶自訂告警的 pack 兩條路徑處理不同**：ConfigMap 路徑的參考部署不掛 `prometheus-rules-custom-alerts`（由 `make custom-alerts-compile` 從租戶的 `_custom_alerts` 編譯），要由部署者自己載入；Operator 路徑的 `operator-generate` 照樣為它產一份 PrometheusRule（`da-rule-pack-custom-alerts`）。
@@ -168,7 +168,7 @@ Prometheus Operator（kube-prometheus-stack）是 Kubernetes 上部署 Prometheu
 | [ADR-001](001-severity-dedup-via-inhibit.md) | severity 去重的 inhibit rule，由 `generate-routes` 產生 |
 | [ADR-004](004-federation-central-exporter-first.md) | Federation 場景的 CRD 部署要考慮 edge／central 分層 |
 | [ADR-007](007-cross-domain-routing-profiles.md) | 路由 profile，由 `generate-routes` 展開 |
-| [Rule Packs](../rule-packs/README.md) | Rule Pack 清單、ConfigMap 的檔案對應、卸載與恢復步驟 |
+| [Rule Packs](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) | Rule Pack 清單、ConfigMap 的檔案對應、卸載與恢復步驟 |
 | [Operator Prometheus 整合](../integration/operator-prometheus-integration.md) | kube-prometheus-stack 的 values 與 selector 設定 |
 | [Operator Alertmanager 整合](../integration/operator-alertmanager-integration.md) | configSecret 的完整步驟 |
 | [Operator 整合手冊](../integration/prometheus-operator-integration.md) | Operator 路徑總覽 |

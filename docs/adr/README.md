@@ -35,7 +35,7 @@ lang: zh
 make adr-new TOPIC=<主題> TITLE="<英文標題>" TITLE_ZH="<中文標題>"
 ```
 
-編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架，並更新 ADR 索引、planning index 與 doc-map。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出；`adr-index-check` 會擋兩種情況：`topics.yaml` 的水位比 `origin/main` 低，以及某個編號 `origin/main` 上已經沒有任何 ADR、卻不大於那邊的水位（等於重新發出一個合併或退役過的號碼；100 以下的號碼一律不再新增）。
+編號依主題分段，區段與已發出的最大編號記在 [`topics.yaml`](topics.yaml)：`alerting` 100–199（告警規則與通知）、`config` 200–299（設定樹與交付）、`tenant-api` 300–399、`deployment` 400–499（部署、多叢集與租戶聯邦）、`engineering` 500–599（Portal 與工程流程）。`make adr-new` 取該主題的下一號、寫好中英兩份骨架，並更新 ADR 索引、planning index 與 doc-map。編號**不重用**：ADR 刪除或合併後，它的編號也不再發出；`adr-index-check` 會擋兩種情況：`topics.yaml` 的水位比比較基準低，以及某個編號在比較基準上沒有任何 ADR、卻不大於那邊的水位（等於重新發出一個合併或退役過的號碼；100 以下的號碼一律不再新增）。比較基準是分支與 `$LINT_DIFF_BASE`（未設時 `origin/$GITHUB_BASE_REF`，再退回 `origin/main`）的 merge base；分支落後 main 時，main 之後才發出又退役的號碼不在那個 base 上，本機檢查擋不到，要先合入最新的 main。
 
 pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 

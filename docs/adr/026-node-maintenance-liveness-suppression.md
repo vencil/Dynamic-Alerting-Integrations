@@ -118,7 +118,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 - **網路不通。** `k8s/03-monitoring/network-policies.yaml` 的 `allow-alertmanager-ingress` 只放行 monitoring namespace 裡 `app: prometheus` 的 pod 連 Alertmanager 的 9093；任務平面的 pod 不在其中。
 - **核心保證做不到。** 「`MariaDBClusterDown`／`MariaDBNoPrimary` 永不可靜音」是這個提案唯一的安全論證。但 Alertmanager 設定裡由 `TenantSilentCritical` 觸發的 inhibit 規則，target matcher 是 `severity="critical"`、`tenant=~".+"`、`alert_source!="platform"`，完全不分 alertname：租戶只要進入 silent-critical，這兩條照樣被壓。新入口拒絕靜音它們，只是把呼叫端推向那條更粗的路。
 - **更粗的等價機制早就存在。** 租戶設定 `_silent_mode: critical` 就是整個租戶的 critical 通知靜音，機器可以呼叫 `da-tools patch-config <tenant> _silent_mode critical --config-dir <conf.d>` 寫進 conf.d，經部署流程生效。它不是即時的（要等部署與 pod 滾動重啟），但入口已經在。
-- **它依賴一張會漂移的身分對照，而漂移的後果是靜音錯的租戶。** 以租戶為單位的靜音要本平台的 tenant id；呼叫端只知道 `kubectl context`、namespace 與實例名，兩邊沒有橋，換算只能靠一張宣告式對照表。表一漂移，就是把別人家的 critical 藏起來，而上述任何護欄都不檢查 tenant 對不對。最壞的情形是座標被重用（實例改名後舊的 namespace 加名稱仍存在、只是指向別的東西），任何「查得到就算對」的檢查都會回綠，要區分只能靠本平台沒有的身分憑證（例如 CR 的 uid）。
+- **它依賴一張會漂移的身分對照，而漂移的後果是靜音錯的租戶。** 以租戶為單位的靜音要本平台的 tenant id；呼叫端只知道 `kubectl context`、namespace 與實例名，兩邊沒有橋，換算只能靠一張宣告式對照表。表一漂移，就是把別人家的 critical 藏起來，而上述任何護欄都不檢查 tenant 對不對。最壞的情形是座標被重用（實例改名後舊的 namespace 加名稱仍存在、只是指向別的東西），任何「查得到就算對」的檢查都會回綠，要區分只能靠本平台沒有的身分憑證（例如 CR 的 uid）。所以這類對照若要寫下來，只能給人看，不得拿來驅動任何自動動作（靜音、寫設定、觸發任務）。
 
 計畫性作業的靜音因此走既有的三條路：
 
@@ -138,7 +138,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 - **帶 `keep_firing_for` 的告警，維護開啟後不會立刻安靜。** `NodeNotReady` 與 `ContainerCrashLoop` 若在開啟維護時已經響著，會再響滿它們的 `keep_firing_for`（10 分鐘）才解除。要避免，先開維護再動手。平台沒有全平台一致的 `keep_firing_for` 規則，只有實際會來回觸發的告警各自設定。
 - **擋掉的告警沒有紀錄。** `mute` 告警在維護期間不觸發，TSDB 沒有 `ALERTS` 紀錄；要事後看「維護期間發生過什麼」，得看原始指標。
 - **任務平面與本平台仍然互不認識。** 作業前要不要開維護、要不要靜音，由執行作業的人決定。
-- **告警點名了 Silence API，卻沒給走法。** `MariaDBClusterDown` 與 `MongoDBClusterDown` 的 description 要計畫性停機的人走 Alertmanager silence，但沒說怎麼到。告警的 `runbook_url` annotation 取自租戶 `_metadata` 的自由 URL，可以由部署方指向這類步驟，目前沒有內建。
+- **告警點名了 Silence API，卻沒給走法。** `MariaDBClusterDown` 與 `MongoDBClusterDown` 的 description 要計畫性停機的人走 Alertmanager silence，但沒說怎麼到。告警的 `runbook_url` annotation 取自租戶 `_metadata` 的自由 URL，可以由部署方指向這類步驟，目前沒有內建。若指向任務平面，只指向唯讀的診斷任務，不指向切換、刪除這類破壞性任務：值班人從告警點進去的第一步不該是會改狀態的動作。平台無法強制這一點，URL 由部署方填。
 - **「一種計畫性作業會打中哪些告警」沒有單一出處。** 哪些告警在維護期間可擋，已有[告警參考](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/ALERT-REFERENCE.md)的「維護期間」欄；但「切換 primary 會打中哪些」仍要自己對照，上面那張 MariaDB 表就是這樣拼出來的。
 - **沒有量到的事。** 計畫性切換期間 `Slave_IO_Running=No` 會不會持續超過 `for: 1m`、切換瞬間 master server id 會不會歸零而讓規則自己的條件（`master_server_id > 0`）壓下告警，要真的 MariaDB 叢集才量得到。
 - **方向要先用現場資料驗。** 這個決策是在實作前拿到客戶拓撲之後才定下的；新的抑制需求，也先確認「這是不是客戶真的會遇到的噪音」，再投入設計。
