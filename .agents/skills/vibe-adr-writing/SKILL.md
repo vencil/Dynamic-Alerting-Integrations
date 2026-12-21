@@ -17,7 +17,7 @@ description: ADR 的寫作規範 —— 讀者讀完要知道什麼（決策、�
 
 章節順序建議：狀態 → 背景 → 決策（含範例）→ 後果與已知限制 → 考慮過的替代方案 → 相關。新 ADR 用 `make adr-new TOPIC=<主題> TITLE="<英文標題>"` 開，它取主題的下一號、照這個順序寫好中英骨架（規則在 [`docs/adr/README.md`](../../../docs/adr/README.md) §新增 ADR）。
 
-「狀態」只有一行：狀態名與決定的日期（`**Accepted**（2026-12-20）`），被取代時接 `→ ADR-NNN`；不寫符號，索引自己推導。修訂直接併進它改的那一段，經過留在 git 與 CHANGELOG；不要在「狀態」或文末一段段往下疊。
+「狀態」只有一行：狀態名與做出這個決定的日期（`**Accepted**（2026-12-20）`）；之後修訂只更新 frontmatter 的 `updated_at`，不動這個日期。被取代時接 `→ ADR-NNN`；不寫符號，索引自己推導。修訂直接併進它改的那一段，經過留在 git 與 CHANGELOG；不要在「狀態」或文末一段段往下疊。
 
 ## 要拿掉或改寫的
 
@@ -38,7 +38,7 @@ description: ADR 的寫作規範 —— 讀者讀完要知道什麼（決策、�
 - **只改表達時不改決策。** 讀者照新版做出的結果要與舊版相同；已經過審的段落只調措辭，不動語意。
 - **範例的輸出是真的跑出來的，而且有東西釘住它。** 範例是 repo 內檔案的節錄就用 `{.quote src="…"}`（`doc-quote-check` 逐行比對）；是工具的輸出，就節錄測試用的 golden 檔或 fixture，同樣用 `.quote` 指過去，不在 ADR 裡手抄一份會飄的輸出。兩者都做不到的範例，改了輸入就重跑。
 - **中英兩份語意一致。** `foo.md`（中文，主版本）與 `foo.en.md` 同一輪改，段落一一對應。
-- **狀態與日期正確。** frontmatter 的 `status`／`updated_at`、`## 狀態` 段落三者一致。`status`、`## 狀態`、英文版 `## Status` 三處的狀態名由 `adr-index-check` 機械比對；`updated_at` 沒有機制守，要自己對。改了標題要跑 `make adr-index`；100 以上的 ADR 改了英文標題，跑 `make adr-move FROM=ADR-n TO=ADR-n` 讓檔名跟上。
+- **狀態與日期正確。** frontmatter 的 `status`、`## 狀態`、英文版 `## Status` 三處的狀態名一致（`adr-index-check` 機械比對）。`## 狀態` 的日期是做出決定的那天，frontmatter 的 `updated_at` 是最後一次修改的那天，兩者可以不同；`updated_at` 沒有機制守，要自己對。改了標題要跑 `make adr-index`；100 以上的 ADR 改了英文標題而 slug 跟著變時，跑 `make adr-move FROM=ADR-n TO=ADR-n` 讓檔名跟上（只改大小寫或標點、slug 不變時不必）。
 
 ## 自檢清單
 
@@ -57,7 +57,7 @@ description: ADR 的寫作規範 —— 讀者讀完要知道什麼（決策、�
 
 ## 搬移與改名
 
-合併、退役、重編號一份 ADR，或改一個段落的標題，引用散在全 repo（程式註解、文件、`adr-check` 標記、帶錨點的連結）。不要手改：
+合併、退役、重編號一份 ADR，或改一個段落的標題，引用散在全 repo（程式註解、文件、`adr-check` 標記、帶錨點的連結）。不要手改。兩支工具只讀寫 git 追蹤中的檔案：還沒 `git add` 的新檔（例如剛 `make adr-new` 的骨架）先 `git add`，否則裡面的引用不會被改寫，未追蹤的 ADR 也會被拒絕搬移。
 
 - `make adr-move FROM=ADR-a TO=ADR-b [SECTION_MAP='舊=新 …']`：所有 `ADR-a` 引用改指 ADR-b；ADR-b 不存在時改檔名，存在時刪除 ADR-a 的檔案。
 - `make adr-rename-section ADR=ADR-n OLD=<段落> NEW=<段落>`：改標題並改寫所有 `ADR-n §舊`。

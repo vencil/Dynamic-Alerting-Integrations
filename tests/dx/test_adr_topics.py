@@ -105,6 +105,12 @@ class TestSlugAndIssued:
         assert topics_lib.set_issued(TOPICS, "alerting", 100) == TOPICS.replace(
             "issued: 99", "issued: 100")
 
+    @pytest.mark.parametrize("id_line", ["  - id: 'api'", '  - id: "api"', "  - id: api  # note"])
+    def test_set_issued_reads_the_id_as_the_parser_does(self, id_line):
+        text = TOPICS.replace("  - id: api", id_line)
+        assert _topics(text)[1].id == "api"
+        assert "issued: 301  #" in topics_lib.set_issued(text, "api", 301)
+
     def test_set_issued_unknown_topic(self):
         with pytest.raises(topics_lib.TopicsError, match="no `- id: nope`"):
             topics_lib.set_issued(TOPICS, "nope", 1)
@@ -239,13 +245,14 @@ class TestNew:
                                       "docs/adr/301-caller-identity.md", "docs/adr/topics.yaml"]
         for rel, text in plan.texts.items():
             (tree / rel).write_text(text, encoding="utf-8")
-        assert "issued: 301  # trailing comment kept" in (tree / "docs/adr/topics.yaml").read_text()
+        assert "issued: 301  # trailing comment kept" in (
+            tree / "docs/adr/topics.yaml").read_text(encoding="utf-8")
         entry = gai.parse_adr(tree / "docs/adr/301-caller-identity.md")
         assert (entry.title, entry.en_title, entry.status_name) == ("呼叫者身分", "Caller identity", "Proposed")
         topics = topics_lib.load_topics(tree)
         assert gai.convention_problems([entry], topics) == []
         assert gai.status_mismatches([entry]) == []
-        zh = (tree / "docs/adr/301-caller-identity.md").read_text()
+        zh = (tree / "docs/adr/301-caller-identity.md").read_text(encoding="utf-8")
         assert "version: v2.9.0" in zh and "created_at: 2026-12-20" in zh
 
     def test_first_number_of_an_empty_topic(self, tree):
@@ -293,6 +300,7 @@ def _adr(num: str, en_title: str) -> "dict[str, str]":
 
 
 def _move_repo(repo: Path, num: str, slug: str, en_title: str) -> None:
+    (repo / "docs/adr/topics.yaml").write_text(TOPICS, encoding="utf-8")
     a = _adr(num, en_title)
     (repo / f"docs/adr/{num}-{slug}.md").write_text(a["zh"], encoding="utf-8")
     (repo / f"docs/adr/{num}-{slug}.en.md").write_text(a["en"], encoding="utf-8")
@@ -305,22 +313,46 @@ def _move_repo(repo: Path, num: str, slug: str, en_title: str) -> None:
 class TestMoveSlug:
     def test_renumber_into_a_topic_takes_the_english_slug(self, repo):
         _move_repo(repo, "042", "old-slug", "Immutable shards")
-        assert adr_refs.main(["move", "ADR-042", "ADR-200"], repo) == 0
-        assert (repo / "docs/adr/200-immutable-shards.md").is_file()
-        assert (repo / "docs/adr/200-immutable-shards.en.md").is_file()
-        assert "(adr/200-immutable-shards.md) and ADR-200." in (repo / "docs/guide.md").read_text()
+        assert adr_refs.main(["move", "ADR-042", "ADR-302"], repo) == 0
+        assert (repo / "docs/adr/302-immutable-shards.md").is_file()
+        assert (repo / "docs/adr/302-immutable-shards.en.md").is_file()
+        guide = (repo / "docs/guide.md").read_text(encoding="utf-8")
+        assert "(adr/302-immutable-shards.md) and ADR-302." in guide
+        # Moving into the topic issues the number.
+        assert "issued: 302  # trailing comment kept" in (
+            repo / "docs/adr/topics.yaml").read_text(encoding="utf-8")
+
+    def test_single_quoted_title_is_read_like_the_index(self, repo):
+        _move_repo(repo, "042", "old-slug", "x")
+        en = repo / "docs/adr/042-old-slug.en.md"
+        en.write_text("---\ntitle: 'ADR-042: Quoted title'\n---\n", encoding="utf-8")
+        _git(repo, "commit", "-qam", "q")
+        assert adr_refs.main(["move", "ADR-042", "ADR-301"], repo) == 0
+        assert (repo / "docs/adr/301-quoted-title.md").is_file()
+
+    def test_moving_outside_every_topic_is_refused(self, repo):
+        _move_repo(repo, "042", "old-slug", "Immutable shards")
+        with pytest.raises(CallerError, match="no topic range"):
+            adr_refs.main(["move", "ADR-042", "ADR-250"], repo)
+
+    def test_an_untracked_source_is_refused(self, repo):
+        _move_repo(repo, "300", "old-title", "New title")
+        (repo / "docs/adr/301-fresh.md").write_text(_adr("301", "x")["zh"], encoding="utf-8")
+        with pytest.raises(CallerError, match="git add"):
+            adr_refs.main(["move", "ADR-301", "ADR-302"], repo)
 
     def test_same_number_renames_after_a_title_change(self, repo):
-        _move_repo(repo, "200", "old-title", "New title")
-        assert adr_refs.main(["move", "ADR-200", "ADR-200"], repo) == 0
-        assert sorted(p.name for p in (repo / "docs/adr").glob("200-*")) == [
-            "200-new-title.en.md", "200-new-title.md"]
-        assert "(adr/200-new-title.md) and ADR-200." in (repo / "docs/guide.md").read_text()
+        _move_repo(repo, "300", "old-title", "New title")
+        assert adr_refs.main(["move", "ADR-300", "ADR-300"], repo) == 0
+        assert sorted(p.name for p in (repo / "docs/adr").glob("300-*")) == [
+            "300-new-title.en.md", "300-new-title.md"]
+        guide = (repo / "docs/guide.md").read_text(encoding="utf-8")
+        assert "(adr/300-new-title.md) and ADR-300." in guide
 
     def test_same_number_with_nothing_to_rename_is_refused(self, repo):
-        _move_repo(repo, "200", "new-title", "New title")
+        _move_repo(repo, "300", "new-title", "New title")
         with pytest.raises(CallerError, match="already follow"):
-            adr_refs.main(["move", "ADR-200", "ADR-200"], repo)
+            adr_refs.main(["move", "ADR-300", "ADR-300"], repo)
 
 
 class TestDuplicateNumber:

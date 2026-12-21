@@ -141,16 +141,35 @@ def slugify(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
 
 
+_FRONTMATTER = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+_TITLE_PREFIX = re.compile(r"^ADR-\d+[:：]\s*")
+
+
+def adr_title(text: str) -> str:
+    """The title of an ADR file's text, read from its YAML frontmatter as the
+    index reads it, without the ``ADR-NNN:`` prefix; "" when there is none."""
+    m = _FRONTMATTER.match(text)
+    try:
+        meta = strict_safe_load(m.group(1)) if m else None
+    except Exception:  # yaml.YAMLError and the duplicate-key refusal
+        return ""
+    title = meta.get("title") if isinstance(meta, dict) else None
+    return _TITLE_PREFIX.sub("", title.strip()).strip() if isinstance(title, str) else ""
+
+
 def set_issued(text: str, topic_id: str, value: int) -> str:
     """*text* (a ``topics.yaml``) with *topic_id*'s ``issued`` set to *value*,
-    every other byte kept, comments included."""
+    every other byte kept, comments included. The id may be quoted and
+    followed by a comment; each topic's ``id`` must open its list item and
+    its ``issued`` stand on a line of its own, as :func:`parse_topics`'s
+    output is written in the repository."""
     lines = text.split("\n")
-    start = next((i for i, ln in enumerate(lines)
-                  if re.match(rf"^\s*-\s+id:\s*{re.escape(topic_id)}\s*$", ln)), None)
+    id_line = re.compile(rf"""^\s*-\s+id:\s*(['"]?){re.escape(topic_id)}\1\s*(?:#.*)?$""")
+    start = next((i for i, ln in enumerate(lines) if id_line.match(ln)), None)
     if start is None:
         raise TopicsError(f"{TOPICS_FILE}: no `- id: {topic_id}` line")
     for i in range(start + 1, len(lines)):
-        if re.match(r"^\s*-\s+id:", lines[i]):
+        if re.match(r"^\s*-\s", lines[i]):
             break
         m = re.match(r"^(\s*issued:\s*)\d+(\s*(?:#.*)?)$", lines[i])
         if m:

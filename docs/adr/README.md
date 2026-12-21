@@ -40,7 +40,7 @@ make adr-new TOPIC=<主題> TITLE="<英文標題>" TITLE_ZH="<中文標題>"
 pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 
 - 一個編號只有一份 ADR；
-- 檔名是 `<編號>-<英文標題的 slug>.md`，改了英文標題就跑 `make adr-move FROM=ADR-n TO=ADR-n`，它依新標題改檔名並改寫引用；
+- 檔名是 `<編號>-<英文標題的 slug>.md`，改了英文標題而 slug 跟著變時，跑 `make adr-move FROM=ADR-n TO=ADR-n`，它依新標題改檔名並改寫引用（檔案要先 `git add`）；
 - 中英兩份都在；
 - `## 狀態` 只有一行：`**Accepted**（2026-12-20）`，被取代時可接 `→ ADR-NNN`。修訂直接改進它影響的段落，經過記在 git 與 CHANGELOG；
 - frontmatter `status:`、`## 狀態`、英文版 `## Status` 是同一個狀態（frontmatter 用小寫的 `proposed`／`accepted` 等值）。

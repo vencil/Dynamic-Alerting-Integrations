@@ -69,7 +69,7 @@ shell_word = '$(subst ','\'',$(value $(1)))'
 
 .PHONY: adr-new adr-move adr-rename-section
 adr-new: ## 開新 ADR：取主題的下一個編號（docs/adr/topics.yaml），寫中英骨架，重產 ADR 索引、planning index 與 doc-map：TOPIC=<主題 id> TITLE="<英文標題>" [TITLE_ZH="<中文標題>"] [DRY_RUN=1]
-	@test -n "$(TOPIC)" -a -n "$(value TITLE)" || { echo 'usage: make adr-new TOPIC=<id> TITLE="<English title>" [TITLE_ZH="<中文標題>"] [DRY_RUN=1]' >&2; exit 2; }
+	@test -n $(call shell_word,TOPIC) -a -n $(call shell_word,TITLE) || { echo 'usage: make adr-new TOPIC=<id> TITLE="<English title>" [TITLE_ZH="<中文標題>"] [DRY_RUN=1]' >&2; exit 2; }
 	@python3 ./scripts/tools/dx/adr_refs.py new $(call shell_word,TOPIC) $(call shell_word,TITLE) \
 		$(if $(value TITLE_ZH),--title-zh $(call shell_word,TITLE_ZH)) $(if $(DRY_RUN),--dry-run)
 	@$(if $(DRY_RUN),true,python3 ./scripts/tools/dx/generate_adr_index.py --write \

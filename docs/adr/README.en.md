@@ -40,7 +40,7 @@ Numbers are grouped by topic; the ranges and the highest number issued so far ar
 The `adr-index-check` pre-commit hook checks every ADR numbered 100 or above:
 
 - one number belongs to one ADR;
-- its file is named `<number>-<slug of the English title>.md`; after changing the English title, run `make adr-move FROM=ADR-n TO=ADR-n`, which renames the files after the new title and rewrites the references;
+- its file is named `<number>-<slug of the English title>.md`; when a change to the English title changes its slug, run `make adr-move FROM=ADR-n TO=ADR-n`, which renames the files after the new title and rewrites the references (the files must be `git add`ed first);
 - both the Chinese and the English file exist;
 - `## 狀態` is one line: `**Accepted**（2026-12-20）`, optionally followed by `→ ADR-NNN` once superseded. A revision is written into the section it changes; its history lives in git and the CHANGELOG;
 - frontmatter `status:`, `## 狀態` and the English `## Status` name one status (the frontmatter takes a lowercase value such as `proposed` or `accepted`).

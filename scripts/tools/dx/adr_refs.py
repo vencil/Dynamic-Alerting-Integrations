@@ -184,17 +184,14 @@ def adr_files(root: Path, num: str) -> dict[str, str]:
     return out
 
 
-_EN_TITLE = re.compile(r'^title:\s*"?ADR-\d+[:：]\s*(?P<t>.*?)"?\s*$', re.M)
-
-
 def _slug_name(root: Path, num: str, files: dict[str, str]) -> "dict[str, str]":
     """ADR-num's file names under its current English title's slug, by
     language; {} when it has no `.en.md` or its title gives no slug."""
     en = files.get(".en")
     if not en:
         return {}
-    m = _EN_TITLE.search((root / ADR_DIR / en).read_text(encoding="utf-8"))
-    slug = topics_lib.slugify(m.group("t")) if m else ""
+    slug = topics_lib.slugify(topics_lib.adr_title(
+        (root / ADR_DIR / en).read_text(encoding="utf-8")))
     if not slug:
         return {}
     return {lang: f"{num}-{slug}{lang}.md" for lang in files}
@@ -260,6 +257,14 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
             raise CallerError(f"ADR-{a}'s file names already follow its English title "
                               f"(or it has none); FROM and TO are the same ADR")
         files_b = {}
+    # A file git does not track is neither read for references nor moved by
+    # `git mv`: refuse before anything is planned (a fresh `make adr-new`
+    # skeleton is the usual one).
+    rels = [(ADR_DIR / name).as_posix() for name in files_a.values()]
+    untracked = [r for r in rels if not _git(root, "ls-files", "--", r).strip()]
+    if untracked:
+        raise CallerError(f"git does not track {', '.join(untracked)}; "
+                          f"`git add` it first, so it is moved and its references rewritten")
     merge = bool(files_b)
     plan = Plan()
     # File names: ADR-a's become ADR-b's: the English title's slug from 100
@@ -328,6 +333,21 @@ def plan_move(root: Path, a: str, b: str, section_map: dict[str, str]) -> Plan:
             if old in plan.texts:
                 plan.texts[new] = plan.texts.pop(old)
                 plan.counts[new] = plan.counts.pop(old)
+    if not merge and int(b) >= topics_lib.FIRST_TOPIC_NUMBER:
+        # Moving into a topic issues the number: the topic's `issued` rises
+        # to it, so `make adr-new` never hands it out again.
+        try:
+            topics = topics_lib.load_topics(root)
+        except topics_lib.TopicsError as e:
+            raise CallerError(str(e)) from e
+        topic = topics_lib.topic_for(topics, int(b))
+        if topic is None:
+            raise CallerError(f"ADR-{b} is in no topic range of {topics_lib.TOPICS_FILE}")
+        if int(b) > topic.issued:
+            rel = topics_lib.TOPICS_FILE.as_posix()
+            current = plan.texts.get(rel) or (root / rel).read_text(encoding="utf-8")
+            plan.texts[rel] = topics_lib.set_issued(current, topic.id, int(b))
+            plan.counts.setdefault(rel, 0)
     return plan
 
 
