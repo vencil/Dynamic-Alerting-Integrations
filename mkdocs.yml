@@ -223,6 +223,7 @@ plugins:
             "ADR-041 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘": "ADR-041 Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock"
             "ADR-042 設定拆成多個不可變 ConfigMap，以滾動重啟換設定": "ADR-042 Configuration split into immutable ConfigMaps, changed by a rolling restart"
             "ADR-100 gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定": "ADR-100 Gauge ratio recipe"
+            "ADR-101 change recipe — gauge 在一段時間內的變化量，以差值或比例判定": "ADR-101 Change recipe"
             # ADR_NAV_EN_END
             總覽: Overview
             CLI 速查表: CLI Cheat Sheet
@@ -387,6 +388,7 @@ nav:
       - "ADR-041 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘": adr/041-explicit-instant-for-time-dependent-config.md
       - "ADR-042 設定拆成多個不可變 ConfigMap，以滾動重啟換設定": adr/042-immutable-configmap-shards.md
       - "ADR-100 gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定": adr/100-gauge-ratio-recipe.md
+      - "ADR-101 change recipe — gauge 在一段時間內的變化量，以差值或比例判定": adr/101-change-recipe.md
       # ADR_NAV_END
   - 整合指南:
     - 整合指南導覽: integration/README.md

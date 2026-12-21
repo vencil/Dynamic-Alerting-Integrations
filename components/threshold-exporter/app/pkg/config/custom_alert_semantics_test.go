@@ -26,14 +26,15 @@ var customAlertSemanticsFingerprints = map[int]string{
 	1: "46799ccbadd4957be758f1bf9ce4b4d5cd4128597f0663bc89b271ef6ea85645",
 	2: "41575c33ba39fff26f494c20de3397741580c8fc4fc51a60265d874634e32340",
 	3: "7663791b3a8c355a14070c6e9e446e92aa482c36d7aaa380427690325496ead9",
-	4: "d0617f02f06c3fc72369a04e1a495389472319b722c8526df7599849d2ae3188",
+	4: "ac987793b90e4c18fb4f9401eab130970ac7501d5827060b52f4d8fe65ff13b7",
 }
 
 // semanticsProbe is one entry per recipe and per operator family whose
 // meaning a compiler change could move, so the fingerprint covers every rule
 // shape the compiler emits: every recipe in every instances mode of the
-// contract (TestSemanticsProbeCoversEveryRecipeMode), threshold's `==` core
-// and a non-instant reduce.
+// contract (TestSemanticsProbeCoversEveryRecipeMode), threshold's `==` core,
+// a non-instant reduce, and change's two measures (one with min_base) on a
+// namespace-keyed metric and a tenant-labelled one.
 var semanticsProbe = []string{
 	`- {recipe: threshold, name: a, metric: kube_pod_container_status_restarts_total, op: ">", window: 5m, threshold: "1"}`,
 	`- {recipe: threshold, name: b, metric: kube_pod_container_status_ready, op: "<", window: 5m, threshold: "1"}`,
@@ -49,6 +50,10 @@ var semanticsProbe = []string{
 	`- {recipe: gauge_ratio, name: l, metric: kubelet_volume_stats_used_bytes, denominator_metric: kubelet_volume_stats_capacity_bytes, threshold: "0.9", group_by: [persistentvolumeclaim]}`,
 	`- {recipe: gauge_ratio, name: m, metric: m_active, denominator_metric: m_max, op: "<", threshold: "0.1"}`,
 	`- {recipe: gauge_ratio, name: n, metric: m_active, denominator_metric: m_max, instances: tenant_total, threshold: "0.9"}`,
+	`- {recipe: change, name: o, metric: kube_deployment_status_replicas_available, op: "<", window: 1h, threshold: "-2", group_by: [persistentvolumeclaim]}`,
+	`- {recipe: change, name: p, metric: m_level, op: "<", window: 6h, measure: percent, min_base: "100", instances: per_instance_any, threshold: "-0.3", for: 15m}`,
+	`- {recipe: change, name: q, metric: m_level, op: ">", window: 30m, instances: per_instance_any, threshold: "5"}`,
+	`- {recipe: change, name: r, metric: m_level, op: ">=", window: 24h, measure: percent, threshold: "0.5"}`,
 }
 
 func TestCustomAlertSemanticsIsDecidedForTheCompiledRules(t *testing.T) {

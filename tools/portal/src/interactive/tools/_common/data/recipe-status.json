@@ -2,6 +2,7 @@
   "_generated": "GENERATED from components/threshold-exporter/app/pkg/config/recipe_contract.json by scripts/tools/dx/gen_recipe_contract.py --update — DO NOT EDIT.",
   "statuses": {
     "absence": "active",
+    "change": "active",
     "forecast": "active",
     "gauge_ratio": "active",
     "p99_latency": "active",

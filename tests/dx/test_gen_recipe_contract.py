@@ -308,6 +308,40 @@ def test_the_schema_refuses_what_the_go_rules_refuse():
         assert list(v.iter_errors(bad)), bad
 
 
+def test_the_schema_refuses_counters_and_a_for_as_long_as_the_window():
+    # Go refuses both (pkg/config TestChangeValidation, the gauge_ratio
+    # suffix cases); the schema must not pass what Go then refuses.
+    import jsonschema
+
+    schema = json.loads((_REPO / gen.SCHEMA_REL).read_text(encoding="utf-8"))
+    inst = dict(schema["definitions"]["customAlertInstance"])
+    inst["definitions"] = schema["definitions"]
+    v = jsonschema.Draft7Validator(inst)
+    change = {"recipe": "change", "name": "c", "metric": "replicas", "window": "1h", "threshold": "-2", "op": "<"}
+    gr = {"recipe": "gauge_ratio", "name": "g", "metric": "used", "denominator_metric": "cap", "threshold": "0.9"}
+    for good in (change, {**change, "for": "30m"}, {**change, "window": "15m", "for": "5m"}, gr):
+        assert not list(v.iter_errors(good)), good
+    for bad in (
+        {**change, "for": "1h"},
+        {**change, "window": "15m", "for": "30m"},
+        {**change, "metric": "restarts_total"},
+        {**gr, "metric": "http_requests_total"},
+        {**gr, "denominator_metric": "lat_bucket"},
+        {**gr, "metric": "jobs_created"},
+    ):
+        assert list(v.iter_errors(bad)), bad
+    # other recipes keep taking a counter (rate, ratio read it as a rate)
+    assert not list(v.iter_errors({"recipe": "rate", "name": "r", "metric": "req_total", "window": "5m",
+                                   "threshold": "1"}))
+
+
+def test_a_default_for_as_long_as_a_window_is_a_caller_error(tmp_path):
+    c = json.loads((_REPO / gen.CONTRACT_REL).read_text(encoding="utf-8"))
+    c["for"]["default"] = "15m"
+    with pytest.raises(SystemExit, match="default for 15m"):
+        gen.schema_all_of(c)
+
+
 def test_empty_group_by_is_none_in_the_schema():
     # The schema and Go (pkg/config TestEmptyGroupByIsNone) both read
     # `group_by: []` as "none"; a non-empty list on absence is refused by both.

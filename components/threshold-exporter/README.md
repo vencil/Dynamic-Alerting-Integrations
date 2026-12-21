@@ -241,6 +241,7 @@ tenants:
 | `rate` | 變化率超過閾值 |
 | `ratio` | 兩個 counter 增率的比值超過閾值（需 `denominator_metric`） |
 | `gauge_ratio` | 兩個 gauge 當下值的比值越過分數門檻，例如 PVC 已用／容量（需 `denominator_metric`；`instances` 選逐實例或租戶總和；[ADR-100](../../docs/adr/100-gauge-ratio-recipe.md)） |
+| `change` | gauge 現在的值與 `window` 前相比的變化量越過帶正負號的閾值，例如可用副本一小時內少了兩個（`measure` 選差值或比例；`instances` 預設租戶總和；[ADR-101](../../docs/adr/101-change-recipe.md)） |
 | `absence` | metric 在窗口內消失（不需 threshold） |
 | `p99_latency` | p99 延遲超過閾值 |
 | `forecast` | 線性預測在 `horizon` 內會跨過閾值（容量耗盡預警） |
@@ -251,6 +252,7 @@ tenants:
 - 嚴重度用 `threshold: "值:severity"`（`warning` / `critical`，省略為 warning）。
 - `slo_burn_rate` 例外：**不填 `threshold`、不填 `window`**，改填 `objective: "99.9"`（SLO 目標百分比，字串、(0,100) 開區間；`"disable"` 三態關閉）；severity 由 recipe 固定（fast→critical、slow→warning）。選用 `slo_period: 28d|30d`（預設 30d，只影響倍率、改值不換 shape）與 `min_events`（預設 10，fast 短窗壞事件絕對數下限——低流量防誤報樓層）。
 - `gauge_ratio` **不填 `window`**，持續多久由 `for` 決定；預設 `instances: per_instance_any` 把分子每條序列除以標籤相同的分母序列、任一越線就觸發（標籤不同的組合配不到、不會響），`instances: tenant_total` 比租戶的分子總和除以分母總和。名稱以 `_total`／`_bucket`／`_created` 結尾的 counter 會被拒收，改用 `ratio`。
+- `change` 的 `window` 只收 `15m`／`30m`／`1h`／`6h`／`24h`，且 `for` 必須短於 `window`；方向由閾值正負號與 `op` 表示（下降用 `op: "<"` 配負閾值）。`measure: percent` 的閾值寫分數，`window` 前的值為 0 或以下（或低於 `min_base`）時不產生值。預設 `instances: tenant_total` 先加總再相減，擴縮容會被讀成變化；`per_instance_any` 逐序列相比，`window` 內改名的序列看不到。counter 會被拒收，改用 `rate`。
 - 選用 `selectors:`（精確）/ `selectors_re:`（regex）加 label 過濾；保留 label（`tenant` / `severity` / `__name__` 等）不可用。
 - 輸出為 `user_threshold{component="custom", …}`；解析失敗的項目會被丟棄並計入 `da_custom_alert_parse_errors`（fail-loud）。
 - 每租戶有 recipe 數量上限（成本護欄；`slo_burn_rate` 一條宣告展開 critical+warning 兩個 severity、計 2）。

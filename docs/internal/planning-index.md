@@ -27,7 +27,7 @@ lang: zh
 | `TRK-010` | dx | TRK-010: Flake 自動重試 CI Policy（不是盲目全域 retry） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 | `TRK-336` | dx | TRK-336: 補齊本地 gate 覆蓋（CI-only / 單邊 gate 執行點判準） | ci | — | [docs/internal/dx-tooling-backlog.md](../internal/dx-tooling-backlog.md) |
 
-### accepted (40)
+### accepted (41)
 
 | ID | Kind | Title | Domain | PR | Source |
 |----|------|-------|--------|------|--------|
@@ -71,6 +71,7 @@ lang: zh
 | `ADR-041` | adr | ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 | exporter | — | [docs/adr/041-explicit-instant-for-time-dependent-config.md](../adr/041-explicit-instant-for-time-dependent-config.md) |
 | `ADR-042` | adr | ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 | exporter | — | [docs/adr/042-immutable-configmap-shards.md](../adr/042-immutable-configmap-shards.md) |
 | `ADR-100` | adr | ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定 | exporter | — | [docs/adr/100-gauge-ratio-recipe.md](../adr/100-gauge-ratio-recipe.md) |
+| `ADR-101` | adr | ADR-101: change recipe — gauge 在一段時間內的變化量，以差值或比例判定 | exporter | — | [docs/adr/101-change-recipe.md](../adr/101-change-recipe.md) |
 
 ### proposed (15)
 

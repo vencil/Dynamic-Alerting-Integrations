@@ -55,6 +55,11 @@ type recipeContractRecipe struct {
 	// histogram's (its value only grows, so its ratio measures uptime). The
 	// exporter refuses them and the portal form says so before submit.
 	RefusedMetricSuffixes []string `json:"refused_metric_suffixes" optional:"true"`
+	// WindowEnum, where set, is the only windows the recipe takes (change:
+	// the window is an offset, and a bounded set keeps it inside what
+	// Prometheus retains and `for` comparable to it); without it a window
+	// is any duration of patterns.window.
+	WindowEnum []string `json:"window_enum" optional:"true"`
 }
 
 // The instance semantics a recipe mode declares.
@@ -125,6 +130,10 @@ type recipeContract struct {
 		Label   string `json:"label"`
 		Window  string `json:"window"`
 		Decimal string `json:"decimal"`
+		// MinBase is the spelling of change's min_base: a decimal above 0
+		// with no leading or trailing zero, so its text is its number and
+		// enters the recipe_id as it is.
+		MinBase string `json:"minBase"`
 		// ThresholdNumber is the one grammar of a threshold number:
 		// see thresholdNumberRe.
 		ThresholdNumber string `json:"thresholdNumber"`
@@ -152,10 +161,13 @@ type recipeContract struct {
 	// `instances` field takes, and the only ones a recipe's instances map
 	// may declare.
 	Instances recipeContractValues `json:"instances"`
-	Mode      recipeContractEnum   `json:"mode"`
-	Horizon   recipeContractValues `json:"horizon"`
-	GroupBy   recipeContractValues `json:"group_by"`
-	Quantile  struct {
+	// Measure is what the change recipe compares (changeDelta or
+	// changePercent).
+	Measure  recipeContractEnum   `json:"measure"`
+	Mode     recipeContractEnum   `json:"mode"`
+	Horizon  recipeContractValues `json:"horizon"`
+	GroupBy  recipeContractValues `json:"group_by"`
+	Quantile struct {
 		Default string `json:"default"`
 		recipeContractInterval
 	} `json:"quantile"`
@@ -271,6 +283,17 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 		if err := checkInstances(r, c.Op.EqRecipes); err != nil {
 			return c, err
 		}
+		if len(r.WindowEnum) > 0 && !contains(r.Params, "window") {
+			return c, fmt.Errorf("recipe %q has a window_enum but does not take window", r.Name)
+		}
+		for _, w := range r.WindowEnum {
+			if re, err := regexp.Compile(c.Patterns.Window); err != nil || !re.MatchString(w) {
+				return c, fmt.Errorf("recipe %q window_enum %q does not match patterns.window", r.Name, w)
+			}
+			if _, err := durationSeconds(w); err != nil {
+				return c, fmt.Errorf("recipe %q window_enum: %w", r.Name, err)
+			}
+		}
 	}
 	// The semantics the compiler implements are exactly these two
 	// (instanceAgg); the instances field's values are the same words.
@@ -294,7 +317,7 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 	for _, e := range []struct {
 		what string
 		enum recipeContractEnum
-	}{{"for", c.For}, {"reduce", c.Reduce}, {"mode", c.Mode}, {"slo_period", c.SloBurnRate.SloPeriod}} {
+	}{{"for", c.For}, {"reduce", c.Reduce}, {"measure", c.Measure}, {"mode", c.Mode}, {"slo_period", c.SloBurnRate.SloPeriod}} {
 		if !contains(e.enum.Enum, e.enum.Default) {
 			return c, fmt.Errorf("%s default %q is not in %v", e.what, e.enum.Default, e.enum.Enum)
 		}
@@ -346,7 +369,13 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 			return c, fmt.Errorf("forecast lookback: %w", err)
 		}
 	}
-	for _, p := range []string{c.Patterns.Name, c.Patterns.Metric, c.Patterns.Label, c.Patterns.Window, c.Patterns.Decimal, c.Patterns.ThresholdNumber,
+	// The change recipe compiles exactly these two measures (changeKind).
+	measures := append([]string(nil), c.Measure.Enum...)
+	sort.Strings(measures)
+	if strings.Join(measures, ",") != changeDelta+","+changePercent {
+		return c, fmt.Errorf("measure enum %v must be [%s %s]", c.Measure.Enum, changeDelta, changePercent)
+	}
+	for _, p := range []string{c.Patterns.Name, c.Patterns.Metric, c.Patterns.Label, c.Patterns.Window, c.Patterns.Decimal, c.Patterns.MinBase, c.Patterns.ThresholdNumber,
 		c.EditNumber.Int, c.EditNumber.Float} {
 		if _, err := regexp.Compile(p); err != nil || p == "" {
 			return c, fmt.Errorf("pattern %q does not compile: %v", p, err)
