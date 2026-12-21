@@ -35,7 +35,7 @@ New here? Pick based on your needs:
 make adr-new TOPIC=<topic> TITLE="<English title>" TITLE_ZH="<Chinese title>"
 ```
 
-Numbers are grouped by topic; the ranges and the highest number issued so far are kept in [`topics.yaml`](topics.yaml): `alerting` 100–199 (alerting rules and notification), `config` 200–299 (config tree and delivery), `tenant-api` 300–399, `deployment` 400–499 (deployment, multi-cluster and tenant federation), `engineering` 500–599 (portal and engineering flow). `make adr-new` takes the topic's next number, writes the Chinese and English skeletons, and updates the ADR index, the planning index and the doc map. Numbers are **never reused**: once an ADR is deleted or merged, its number is not issued again; `adr-index-check` blocks a `topics.yaml` whose counter is lower than on `origin/main`.
+Numbers are grouped by topic; the ranges and the highest number issued so far are kept in [`topics.yaml`](topics.yaml): `alerting` 100–199 (alerting rules and notification), `config` 200–299 (config tree and delivery), `tenant-api` 300–399, `deployment` 400–499 (deployment, multi-cluster and tenant federation), `engineering` 500–599 (portal and engineering flow). `make adr-new` takes the topic's next number, writes the Chinese and English skeletons, and updates the ADR index, the planning index and the doc map. Numbers are **never reused**: once an ADR is deleted or merged, its number is not issued again; `adr-index-check` blocks a `topics.yaml` whose counter is lower than on `origin/main`, and a number that no ADR holds on `origin/main` yet is not above its counter there (an ADR that was merged or retired, issued again; below 100 no number is new at all).
 
 The `adr-index-check` pre-commit hook checks every ADR numbered 100 or above:
 
