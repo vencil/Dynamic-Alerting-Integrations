@@ -62,11 +62,21 @@ const (
 	instanceTenantTotal = "tenant_total"
 )
 
-// instanceModeFields are the fields whose presence switches a recipe's mode
-// and so may key its instances map besides "default".
-var instanceModeFields = map[string]func(customAlertShape) bool{
-	"capacity_metric": func(sh customAlertShape) bool { return sh.Capacity != "" },
+// instanceModeFields are the fields that switch a recipe's mode and so may
+// key its instances map besides "default": capacity_metric by its presence,
+// instances by naming the semantic that is not the recipe's default (the
+// shape holds the default materialised, so its presence alone says nothing).
+// Each is given the shape and the semantic of the recipe's default mode.
+var instanceModeFields = map[string]func(sh customAlertShape, defaultSemantic string) bool{
+	"capacity_metric": func(sh customAlertShape, _ string) bool { return sh.Capacity != "" },
+	instancesField: func(sh customAlertShape, defaultSemantic string) bool {
+		return sh.Instances != "" && sh.Instances != defaultSemantic
+	},
 }
+
+// instancesField is the field whose value is the instance semantic itself
+// (contract.Instances.Enum), on the recipes that let the tenant choose it.
+const instancesField = "instances"
 
 type recipeContractField struct {
 	Name          string `json:"name"`
@@ -132,11 +142,15 @@ type recipeContract struct {
 	// Reduce is how the threshold recipe reads each instance's series:
 	// the default is the instant value, every other value names the
 	// <value>_over_time function run over the window (reduceOverTime).
-	Reduce   recipeContractEnum   `json:"reduce"`
-	Mode     recipeContractEnum   `json:"mode"`
-	Horizon  recipeContractValues `json:"horizon"`
-	GroupBy  recipeContractValues `json:"group_by"`
-	Quantile struct {
+	Reduce recipeContractEnum `json:"reduce"`
+	// Instances is the one list of instance semantics: the values the
+	// `instances` field takes, and the only ones a recipe's instances map
+	// may declare.
+	Instances recipeContractValues `json:"instances"`
+	Mode      recipeContractEnum   `json:"mode"`
+	Horizon   recipeContractValues `json:"horizon"`
+	GroupBy   recipeContractValues `json:"group_by"`
+	Quantile  struct {
 		Default string `json:"default"`
 		recipeContractInterval
 	} `json:"quantile"`
@@ -253,6 +267,13 @@ func parseRecipeContract(data []byte) (recipeContract, error) {
 			return c, err
 		}
 	}
+	// The semantics the compiler implements are exactly these two
+	// (instanceAgg); the instances field's values are the same words.
+	semantics := append([]string(nil), c.Instances.Enum...)
+	sort.Strings(semantics)
+	if strings.Join(semantics, ",") != instancePerInstanceAny+","+instanceTenantTotal {
+		return c, fmt.Errorf("instances enum %v must be [%s %s]", c.Instances.Enum, instancePerInstanceAny, instanceTenantTotal)
+	}
 	for _, iv := range []struct {
 		what   string
 		lo, hi float64
@@ -359,6 +380,11 @@ func checkInstances(r recipeContractRecipe, eqRecipes []string) error {
 			return fmt.Errorf("recipe %q instances %q = %q: the compiler emits %v for that mode",
 				r.Name, mode, sem, supported[mode])
 		}
+		// The instances field switches the mode by naming the semantic
+		// other than the default: one equal to it would never switch.
+		if mode == instancesField && sem == r.Instances["default"] {
+			return fmt.Errorf("recipe %q instances %q = %q is its default: the field would never switch the mode", r.Name, mode, sem)
+		}
 		if sem == instancePerInstanceAny && k.metricSideOnEveryOp() && contains(eqRecipes, r.Name) {
 			return fmt.Errorf("recipe %q instances %q = %q and op.eq_recipes lists it: per_instance_any "+
 				"has no aggregation for == on a recipe whose metric side is built for every op", r.Name, mode, sem)
@@ -367,9 +393,9 @@ func checkInstances(r recipeContractRecipe, eqRecipes []string) error {
 	return nil
 }
 
-// instanceSemantics is the semantic the contract declares for sh's recipe
-// mode: the value of the first mode field sh carries, else "default".
-func instanceSemantics(sh customAlertShape) string {
+// instanceMode is the key of sh's recipe mode in the contract's instances
+// map: the first mode field that switches sh, else "default".
+func instanceMode(sh customAlertShape) string {
 	r, _ := contractRecipe(sh.Recipe)
 	keys := make([]string, 0, len(r.Instances))
 	for k := range r.Instances {
@@ -377,11 +403,18 @@ func instanceSemantics(sh customAlertShape) string {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if present := instanceModeFields[k]; present != nil && present(sh) {
-			return r.Instances[k]
+		if switched := instanceModeFields[k]; switched != nil && switched(sh, r.Instances["default"]) {
+			return k
 		}
 	}
-	return r.Instances["default"]
+	return "default"
+}
+
+// instanceSemantics is the semantic the contract declares for sh's recipe
+// mode.
+func instanceSemantics(sh customAlertShape) string {
+	r, _ := contractRecipe(sh.Recipe)
+	return r.Instances[instanceMode(sh)]
 }
 
 // The grammar of a number the conf.d writer takes (pkg/confedit),

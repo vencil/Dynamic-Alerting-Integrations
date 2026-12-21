@@ -217,6 +217,9 @@ describe('recipeSummary', () => {
       recipeSummary('ratio', { name: 'ra', metric: 'err', denominator_metric: 'total', threshold: '0.1', severity: 'critical', op: '>', window: '10m' }),
     ).toBe('fires critical when err / total > 0.1 over 10m');
     expect(
+      recipeSummary('gauge_ratio', { name: 'gr', metric: 'used', denominator_metric: 'cap', threshold: '0.9', severity: 'critical', op: '>' }),
+    ).toBe('fires critical when used / cap > 0.9');
+    expect(
       recipeSummary('absence', { name: 'ab', metric: 'heartbeat', threshold: '1', severity: 'warning', window: '15m' }),
     ).toBe('fires warning when heartbeat has no data for 15m');
     expect(

@@ -30,6 +30,7 @@ updated_at: 2026-12-20
 - v2.10.0：加入磁碟與 PVC 告警（§10）。
 - 2026-11-28：讀 cAdvisor、kubelet、kube-state-metrics 指標的自訂告警從 `namespace` 推出租戶，抓取時不再寫 `tenant`（§10）。
 - 2026-12-20：recipe 參數的說明也寫在契約檔，recipe 文件的整段參數由它產生（§9）。
+- 2026-12-20：磁碟容量的現況比值改用 `gauge_ratio`（[ADR-043](043-gauge-ratio-recipe.md)）；`ratio` 除的是 counter 增率，用在 gauge 上不會觸發（§10）。
 
 ## 決策
 
@@ -327,13 +328,13 @@ portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示�
 
 ### 10. 磁碟與 PVC 告警（Addendum）
 
-租戶可以對磁碟的容量與 I/O 設告警，沿用既有的 recipe（`forecast`、`ratio`、`threshold`、`rate`），不新增種類。和一般 recipe 不同的有四點。
+租戶可以對磁碟的容量與 I/O 設告警：容量的現況比值（已用／容量）用 `gauge_ratio`（[ADR-043](043-gauge-ratio-recipe.md)），預測何時寫滿用 `forecast` 的比值模式，單一 gauge（例如剩餘 bytes）用 `threshold`，I/O 用 `rate`。**不要用 `ratio` 算使用率**：它除的是兩個 counter 的增率（`rate()/rate()`），對 `kubelet_volume_stats_*` 這類 gauge 算出的是兩個幾乎不變的值的變化率，分母被 `> 0` 擋掉，告警永遠不觸發。和一般 recipe 不同的有四點。
 
 **兩種信號、兩種粒度。** 容量（快寫滿、利用率）用 `kubelet_volume_stats_*`，每顆 PVC 一組序列（帶 `persistentvolumeclaim`）；I/O（IOPS、吞吐）用 `rate` recipe 跑 cAdvisor 的 `container_fs_{reads,writes}_total` 與 `_bytes_total`，粒度是每個容器，對不到特定 PVC：一個 Pod 掛多顆 PVC 時切不開。I/O 信號另有環境限制，NFS 這類網路儲存不經 cgroup blkio，`container_fs_*` 一直是 0（見 [BYO Prometheus 整合](../integration/byo-prometheus-integration.md)）。所以「精準到某一顆 PVC」只有容量這側做得到，以下三點都是講容量。
 
 **前提：PVC 由支援 volume stats 的 CSI driver 提供。** kubelet 只對實作了 `NodeGetVolumeStats` 的儲存後端送出 `kubelet_volume_stats_*`。平台的抓取設定從 kubelet 收 `kubelet_volume_stats_*`，保留 `namespace`、不寫 `tenant`；自訂告警編譯時從 `namespace` 推出租戶，序列已帶 `tenant` 時沿用（一個 namespace 對一個租戶，見 [ADR-006](006-tenant-mapping-topologies.md)「基礎設施指標的租戶歸屬」）。cAdvisor 的 `container_fs_*` 與 kube-state-metrics 的指標也這樣處理。
 
-**逐顆 PVC 判斷，不要被加總掩蓋。** 一個租戶可能掛好幾顆 PVC：一顆 10GB 的設定碟已經 99% 滿、一顆 500GB 的資料碟才 10% 滿，`by(tenant)` 加總後整體還有大量空間，告警永遠不觸發。所以 recipe 可以寫 `group_by: [persistentvolumeclaim]`：聚合時保留這個維度，閾值仍是每租戶一個、套到該租戶的每顆 PVC，任一顆達標就觸發，告警標出是哪一顆。為了控制序列數，`group_by` 只能寫 `persistentvolumeclaim`，`absence` 與 `slo_burn_rate` 不支援。
+**逐顆 PVC 判斷，不要被加總掩蓋。** 一個租戶可能掛好幾顆 PVC：一顆 10GB 的設定碟已經 99% 滿、一顆 500GB 的資料碟才 10% 滿，`by(tenant)` 加總後整體還有大量空間，告警永遠不觸發。所以 recipe 可以寫 `group_by: [persistentvolumeclaim]`（`gauge_ratio` 預設的逐實例判定也是每顆 PVC 一個比值）：聚合時保留這個維度，閾值仍是每租戶一個、套到該租戶的每顆 PVC，任一顆達標就觸發，告警標出是哪一顆。為了控制序列數，`group_by` 只能寫 `persistentvolumeclaim`，`absence` 與 `slo_burn_rate` 不支援。
 
 **設錯的告警要大聲壞掉。** 對沒被抓取、或沒有歸屬到 `tenant` 的指標設告警，規則能編譯、卻永遠不觸發。兩道防護：
 

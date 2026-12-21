@@ -1,0 +1,44 @@
+# Recipe: gauge_ratio — platform-authored (ADR-043).
+# The governance contract of this recipe; the executable form is the exporter's
+# compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
+# and params: lines are generated from the recipe contract
+# (scripts/tools/dx/gen_recipe_contract.py --check); summary, caveat and
+# example are hand-written.
+# The rule it compiles to: put the example in a tenant's _custom_alerts and run
+#   da-tools compile-custom-alerts --config-dir <conf.d> --out <pack.yaml>
+recipe: gauge_ratio
+status: active   # lifecycle: active|deprecated|eol (ADR-024 §8; SSOT = components/threshold-exporter/app/pkg/config/recipe_contract.json)
+instances: {"default": "per_instance_any", "instances": "tenant_total"}   # per_instance_any: fires when ANY instance crosses; tenant_total: the tenant's aggregate is compared
+summary: The current value of one gauge over another crosses a fraction (division-by-zero safe), per instance or as the tenant's sums.
+summary_zh: 兩個 gauge 當下值的比值越過門檻（分數，除零安全），可逐實例判定或以租戶總和判定。
+caveat: >-
+  per_instance_any (the default) divides each numerator series by the denominator
+  series with exactly the same labels, so it only pairs two gauges one exporter
+  writes side by side (the kubelet's volume used/capacity bytes, a pool's
+  active/max). A pair whose label sets differ — pg_stat_activity_count (per
+  database and state) over pg_settings_max_connections, cAdvisor's working set over
+  kube-state-metrics' limits — yields NOTHING and never fires; use
+  `instances: tenant_total` (the tenant's sums) or the platform rule packs
+  (rule-pack-postgresql.yaml tenant:pg_connection_usage:ratio, rule-pack-jvm.yaml
+  heap). Counters are refused (a name ending _total, _bucket or _created): use the
+  ratio recipe, which divides rates.
+params:
+  metric:             {required: true, desc: "numerator GAUGE metric name (e.g. kubelet_volume_stats_used_bytes). A counter or histogram series (a name ending _total, _bucket or _created) is refused: use the ratio recipe, which divides rates"}
+  denominator_metric: {required: true, desc: "denominator GAUGE metric name (e.g. kubelet_volume_stats_capacity_bytes), with the SAME labels as the numerator: per_instance_any divides series one-to-one on all their labels, so a pair whose label sets differ yields nothing. A denominator of 0 or less yields nothing (never +Inf)"}
+  op:                 {required: false, default: ">", enum: [">", ">=", "<", "<="]}
+  instances:          {required: false, default: "per_instance_any", enum: ["per_instance_any", "tenant_total"], desc: "which instance semantics the recipe judges a group of several series on, where the recipe takes it: per_instance_any = each series is computed on its own and the alert fires when ANY one crosses (max for >/>=, min for </<=); tenant_total = the tenant's sums are computed and compared. The default is the recipe's instances.default. It enters the recipe_id as inst_<value>, so the two are different rules"}
+  threshold:          {required: true, desc: "value[:severity] — a fraction, e.g. 0.9:critical; must be above 0 and may exceed 1 (working set over request)"}
+  selectors:          {required: false, desc: "exact label filters (=), applied to BOTH metrics"}
+  selectors_re:       {required: false, desc: "regex label filters (=~), applied to BOTH metrics"}
+  mode:               {required: false, default: "page", enum: ["page", "silent"]}
+  for:                {required: false, default: "1m", enum: ["0s", "1m", "5m", "15m", "30m", "1h"], desc: "pending duration before firing (enum-bounded, TRK-326)"}
+example:
+  recipe: gauge_ratio
+  name: pvc_almost_full
+  metric: kubelet_volume_stats_used_bytes
+  denominator_metric: kubelet_volume_stats_capacity_bytes
+  op: ">"
+  threshold: "0.9:critical"
+  for: 5m
+  # one ratio per PVC: a small full volume fires even beside a large empty one
+  group_by: [persistentvolumeclaim]

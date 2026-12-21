@@ -141,6 +141,25 @@
       "_note": "#4990 threshold reduce with a selector: reduce takes NO hash slot (enum-bounded and visible in the slug whenever set), so the `__x{hash}` is the same as the reduce-less vector `threshold__m__s_region_x_1__gt__w5m__for1m__x90759469cc8214ce` above.",
       "input": {"recipe": "threshold", "metric": "m", "op": ">", "window": "5m", "reduce": "max", "selectors": {"region": "x_1"}},
       "recipe_id": "threshold__m__s_region_x_1__gt__w5m__reduce_max__for1m__x90759469cc8214ce"
+    },
+    {
+      "_note": "gauge_ratio: the instance semantic is ALWAYS in the slug as `inst_<value>` after the den part, its default (per_instance_any) materialised — omitting it mints the same slug as writing the default.",
+      "input": {"recipe": "gauge_ratio", "metric": "kubelet_volume_stats_used_bytes", "denominator_metric": "kubelet_volume_stats_capacity_bytes", "op": ">"},
+      "recipe_id": "gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for1m"
+    },
+    {
+      "input": {"recipe": "gauge_ratio", "metric": "kubelet_volume_stats_used_bytes", "denominator_metric": "kubelet_volume_stats_capacity_bytes", "op": ">", "instances": "per_instance_any"},
+      "recipe_id": "gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for1m"
+    },
+    {
+      "_note": "gauge_ratio tenant_total: the other semantic of the same metric pair is a different rule.",
+      "input": {"recipe": "gauge_ratio", "metric": "pg_stat_activity_count", "denominator_metric": "pg_settings_max_connections", "op": ">", "instances": "tenant_total", "group_by": ["persistentvolumeclaim"]},
+      "recipe_id": "gauge_ratio__pg_stat_activity_count__gt__den_pg_settings_max_connections__inst_tenant_total__for1m__gb_persistentvolumeclaim"
+    },
+    {
+      "_note": "gauge_ratio with a selector: instances takes NO hash slot (enum-bounded and always in the slug); the den slot of the hash is denominator_metric.",
+      "input": {"recipe": "gauge_ratio", "metric": "kubelet_volume_stats_used_bytes", "denominator_metric": "kubelet_volume_stats_capacity_bytes", "op": "<", "selectors": {"persistentvolumeclaim": "data"}},
+      "recipe_id": "gauge_ratio__kubelet_volume_stats_used_bytes__s_persistentvolumeclaim_data__lt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for1m__xbbd34ea81c3f85a6"
     }
   ]
 }

@@ -330,6 +330,9 @@ function recipeSummary(recipe, f, original) {
     case 'ratio':
       return t(`當 ${f.metric} / ${f.denominator_metric} 的比例在 ${f.window} 內 ${op} ${value} 時，觸發 ${sev} 告警`,
         `fires ${sev} when ${f.metric} / ${f.denominator_metric} ${op} ${value} over ${f.window}`);
+    case 'gauge_ratio':
+      return t(`當 ${f.metric} / ${f.denominator_metric} 的當下比值 ${op} ${value} 時，觸發 ${sev} 告警`,
+        `fires ${sev} when ${f.metric} / ${f.denominator_metric} ${op} ${value}`);
     case 'absence':
       return t(`當 ${f.metric} 連續 ${f.window} 無數據時，觸發 ${sev} 告警`,
         `fires ${sev} when ${f.metric} has no data for ${f.window}`);

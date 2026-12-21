@@ -135,3 +135,29 @@ tenants:
         metric: checkout_requests_errors_total
         denominator_metric: checkout_requests_total
         objective: "99.9"
+
+      # gauge_ratio (ADR-043): the CURRENT value of one gauge over another,
+      # compared with a fraction. Default `instances: per_instance_any`: each
+      # PVC's used/capacity is its own ratio and the alert fires when ANY one
+      # crosses — a nearly full 10GB volume is not hidden by an empty 500GB one.
+      # Numerator and denominator must carry the same labels (the kubelet
+      # writes both); a capacity of 0 yields nothing, never +Inf.
+      - recipe: gauge_ratio
+        name: pvc_almost_full
+        metric: kubelet_volume_stats_used_bytes
+        denominator_metric: kubelet_volume_stats_capacity_bytes
+        op: ">"
+        threshold: "0.9:critical"
+        for: 5m
+        group_by: [persistentvolumeclaim]
+
+      # gauge_ratio with `instances: tenant_total`: the tenant's summed active
+      # connections over its summed pool size — the two sides are summed
+      # before dividing, so their instances need not pair up.
+      - recipe: gauge_ratio
+        name: pool_saturated
+        metric: db_pool_active_connections
+        denominator_metric: db_pool_max_connections
+        instances: tenant_total
+        op: ">"
+        threshold: "0.8:warning"

@@ -7,7 +7,8 @@
     "absence",
     "p99_latency",
     "forecast",
-    "slo_burn_rate"
+    "slo_burn_rate",
+    "gauge_ratio"
   ],
   "op": [
     ">",
@@ -139,6 +140,7 @@
     "denominator_metric",
     "capacity_metric",
     "op",
+    "instances",
     "window",
     "reduce",
     "horizon",
@@ -289,6 +291,25 @@
       ],
       "groupBy": false,
       "fixedOp": ">"
+    },
+    "gauge_ratio": {
+      "params": [
+        "metric",
+        "denominator_metric",
+        "op",
+        "instances",
+        "threshold",
+        "selectors",
+        "selectors_re",
+        "mode",
+        "for"
+      ],
+      "required": [
+        "denominator_metric",
+        "threshold"
+      ],
+      "groupBy": true,
+      "fixedOp": ""
     }
   },
   "sloPeriod": [

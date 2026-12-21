@@ -398,7 +398,7 @@ A rule here is not a single entity — its lifecycle mechanism differs by tier (
 
 - **Aging**: version-aware thresholds are currently the **kubernetes pilot only (container_cpu / memory)**; a `version` key on other packs is rejected by da-guard (non-k8s version alignment is Future).
 - **Retirement**: retiring a tenant threshold / version is **detect-only today** (the tenant-api `/versions` endpoint lists orphan versions on demand; there is no standing alert or dashboard signal); an **auto-GC PR bot is not yet implemented** (manual cleanup); only Tier 3 custom has expiry-based auto-decommission (§5).
-- **Tenant custom alerts**: parameterized recipes (threshold / rate / ratio / absence / p99_latency / forecast **shipped in v2.9.0**, epic #741, [ADR-024 §Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.en.md); slo_burn_rate added per [ADR-031](adr/031-slo-burn-rate-recipe.md)) + lifecycle (`status: active / deprecated / eol`). **Still future**: the Level 2 bounded-DSL / Level 3 raw-PromQL escape hatch, and the global rule-count budget (planned).
+- **Tenant custom alerts**: parameterized recipes (threshold / rate / ratio / absence / p99_latency / forecast **shipped in v2.9.0**, epic #741, [ADR-024 §Custom Alerts](adr/024-version-aware-threshold-via-dimensional-label.en.md); slo_burn_rate added per [ADR-031](adr/031-slo-burn-rate-recipe.md), gauge_ratio per [ADR-043](adr/043-gauge-ratio-recipe.en.md)) + lifecycle (`status: active / deprecated / eol`). **Still future**: the Level 2 bounded-DSL / Level 3 raw-PromQL escape hatch, and the global rule-count budget (planned).
 - **Blast radius**: platform rules rely on O(M) vectorization (one rule covers all tenants, editing one place affects all) → CI promtool gate + shadow value-diff are the safety net; per-tenant / version dimensions are capped by the Cardinality Guard (500 per tenant).
 
 **Access governance** (who can change what at each stage, audit, break-glass) is in [governance-security.md](governance-security.en.md); the **tier model & assimilation** are in §2 / §5.
@@ -424,22 +424,24 @@ Rule state spans **three source-of-truth layers** that drift pairwise: (1) Git (
 
 A recipe's threshold comparison acts on the metric's **value**. For continuous quantities (CPU%, queue depth) `>`/`<` is natural; but when the value is a **discrete code**, two encodings arise:
 
-- **label-form**: the code lives in a label, the value is a count/presence flag — `mysql_errno_total{errno="1236"}`.
+- **label-form**: the code lives in a label, the value is a cumulative count (a counter) or a presence flag — `mysql_errno_total{errno="1236"}`.
 - **value-form**: the code *is* the value — `mysql_semisync_master_last_errno` = 1236.
 
 **Preferred: turn the code into a label (value → label, #810 option 1)**
 
-Whenever feasible, **emit the code as a label**, then filter precisely with `selectors` and fire on `threshold > 0`:
+Whenever feasible, **emit the code as a label**, then filter precisely with `selectors`. `mysql_errno_total` is a counter (the cumulative count of that errno), so use the `rate` recipe and fire when it occurred again within the window (per-second rate `> 0`):
 
 ```yaml
-- recipe: threshold
+- recipe: rate
   name: semisync_err_1236
-  metric: mysql_errno_total      # value = occurrences of that errno; errno is a label
+  metric: mysql_errno_total      # counter: cumulative occurrences of that errno; errno is a label
   selectors: {errno: "1236"}
   op: ">"
   window: 5m
-  threshold: "0:critical"        # fire once it has occurred
+  threshold: "0:critical"        # fire when it occurred in the last 5 minutes
 ```
+
+⚠️ Do not compare a counter with `> 0` through the `threshold` recipe: `threshold` reads the current cumulative value, which stays above 0 from the first occurrence on, so the alert keeps firing until the exporter restarts. `rate` crosses only while the count is increasing within the window, and clears one window after the errors stop. Edge: if the exporter creates an errno's series only when it first occurs (starting at 1), `rate` cannot see that first occurrence and fires on the second; an exporter that emits 0 for each errno from the start has no such gap.
 
 Why preferred: (1) low, stable cardinality (one series, bounded label values); (2) **multiple codes** collapse to a single regex (below); (3) no need for one `==` recipe per code (each costs a shape + cap slot).
 
@@ -460,8 +462,10 @@ When you **cannot** reshape the metric into label-form (off-the-shelf exporter, 
 
 For the other ops, what several instances mean is the recipe's, declared as `instances` in [`recipe_contract.json`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/components/threshold-exporter/app/pkg/config/recipe_contract.json) ([#4276](https://github.com/vencil/Dynamic-Alerting-Integrations/issues/4276)):
 
-- **`per_instance_any`** (`threshold`, and `forecast` in raw mode, without `capacity_metric`): it fires when **any** instance in one group (tenant, cluster, `group_by` dimensions) crosses. `>`/`>=` aggregate with `max`, `<`/`<=` with `min` — under one threshold each is exactly "some instance crosses". A raw-mode `forecast` **predicts each instance first** (each with its own cold-start gate) and only then takes the `max`/`min` of the predictions: predicting the aggregate would follow the instance whose *current* value is the extreme, so a steady instance would mask one that is falling (or rising) toward the threshold but is not yet the extreme.
-- **`tenant_total`** (`rate`, `ratio`, `p99_latency`, `forecast` in ratio mode, `slo_burn_rate`, `absence`): the tenant's aggregate is compared (a sum, a ratio of sums, a quantile of the merged histogram, presence), not any single instance.
+- **`per_instance_any`** (`threshold`, `forecast` in raw mode, without `capacity_metric`, and `gauge_ratio` by default): it fires when **any** instance in one group (tenant, cluster, `group_by` dimensions) crosses. `>`/`>=` aggregate with `max`, `<`/`<=` with `min` — under one threshold each is exactly "some instance crosses". A raw-mode `forecast` **predicts each instance first** (each with its own cold-start gate) and only then takes the `max`/`min` of the predictions: predicting the aggregate would follow the instance whose *current* value is the extreme, so a steady instance would mask one that is falling (or rising) toward the threshold but is not yet the extreme.
+- **`tenant_total`** (`rate`, `ratio`, `p99_latency`, `forecast` in ratio mode, `slo_burn_rate`, `absence`, `gauge_ratio` with `instances: tenant_total`): the tenant's aggregate is compared (a sum, a ratio of sums, a quantile of the merged histogram, presence), not any single instance.
+
+`gauge_ratio` (the current value of one gauge over another, e.g. a PVC's used/capacity or a pool's active/max, [ADR-043](adr/043-gauge-ratio-recipe.en.md)) is the one recipe whose semantic the tenant picks: its `instances` field is `per_instance_any` (the default) or `tenant_total`, and the value is in the recipe_id (`inst_<value>`), so the two are two rules. Per instance, each numerator series is divided by the denominator series with **exactly the same labels**, so only two gauges one exporter writes as a pair can be paired; a pair whose labels differ (`pg_stat_activity_count` over `pg_settings_max_connections`, cAdvisor's working set over kube-state-metrics' limit) **pairs nothing and stays silent** per instance — use `tenant_total`, or a platform rule pack (`rule-pack-postgresql.yaml`'s `tenant:pg_connection_usage:ratio`, `rule-pack-jvm.yaml`'s heap alerts). A metric whose name ends in `_total`, `_bucket` or `_created` (counters and histograms) is refused: use `ratio`.
 
 ⚠️ Before this, `threshold` and raw-mode `forecast` took `max` for every op: with `<`/`<=` they fired only when **all** instances were below, and raw-mode `forecast` predicted that `max` rather than each instance. A pack compiled by an older tool keeps the old semantics; recompile it with a da-tools / da-guard that has the fix. Raw-mode `forecast` records its per-instance base under a new name, `custom:fcinst:<id>` (it was the aggregate, `custom:fcbase:<id>`), so after the recompile its history starts empty: the cold-start gate keeps the alert silent until each instance has more than 3 samples, and for one lookback (2 × horizon, at least 1h) the slope is fitted over the shorter history, as for a newly added alert. It never fits across the old aggregate, so no step from the old `max` to the new series is read as a slope. The base now has one series per instance rather than one per group.
 
@@ -476,7 +480,7 @@ Before the instance aggregation above, `threshold` decides which value each inst
 | `max` | `max_over_time(<metric>[<window>])` | evaluation window: with `>`/`>=` any sample in it crossing fires, including a spike already gone at evaluation time |
 | `min` | `min_over_time(<metric>[<window>])` | evaluation window: with `>`/`>=` it means "every sample seen in the window is above the threshold" (not that samples cover the whole window: a new series with one sample already satisfies it); with `<`/`<=` any sample below fires |
 
-A value other than `last` adds a `reduce_<value>` part after the window part of the recipe_id, e.g. `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`; writing `reduce: last` is the same rule and the same recipe_id as leaving it out. `op: "=="` takes `last` only: a code match compares the raw value, and an average compared for equality is fragile, so both validators reject it. Other recipes do not take `reduce`; one written there is ignored (as `window` is on `forecast`).
+A value other than `last` adds a `reduce_<value>` part after the window part of the recipe_id, e.g. `threshold__order_queue_depth__gt__w5m__reduce_avg__for1m`; writing `reduce: last` is the same rule and the same recipe_id as leaving it out. `op: "=="` takes `last` only: a code match compares the raw value, and an average compared for equality is fragile, so both validators reject it. Other recipes do not take `reduce`; one written there is ignored (as `window` is on `forecast`), except on `gauge_ratio`, which refuses `reduce` and `window`.
 
 **Decision tree**
 

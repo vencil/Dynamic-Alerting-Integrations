@@ -184,6 +184,7 @@ def schema_members(c):
         (["window"], "pattern", p["window"]),
         (["reduce"], "enum", c["reduce"]["enum"]),
         (["reduce"], "default", c["reduce"]["default"]),
+        (["instances"], "enum", c["instances"]["enum"]),
         (["quantile"], "pattern", p["decimal"]),
         (["selectors", "propertyNames"], "pattern", p["label"]),
         (["selectors_re", "propertyNames"], "pattern", p["label"]),
@@ -468,8 +469,12 @@ def _yaml_flow(v):
 
 
 def param_spec(c, recipe, param):
-    """``(enum or None, default or None)`` the contract gives *param* of *recipe*."""
+    """``(enum or None, default or None)`` the contract gives *param* of *recipe*.
+    ``instances`` defaults to the semantic of the recipe's default mode."""
     slo = c["slo_burn_rate"]
+    if param == "instances":
+        entry = next(r for r in c["recipes"] if r["name"] == recipe)
+        return c["instances"]["enum"], entry["instances"]["default"]
     return {
         "op": (op_enum(c, recipe), c["op"]["default"]),
         "mode": (c["mode"]["enum"], c["mode"]["default"]),

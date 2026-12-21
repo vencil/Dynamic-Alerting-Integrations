@@ -142,6 +142,16 @@ func TestParseRecipeContract_FailsClosed(t *testing.T) {
 	bad["instances semantic the compiler cannot emit"] = mutateContract(t, func(m map[string]any) {
 		recipeEntry(m, "ratio")["instances"] = map[string]any{"default": "per_instance_any"}
 	})
+	bad["instances field naming the default"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "gauge_ratio")["instances"] = map[string]any{"default": "per_instance_any", "instances": "per_instance_any"}
+	})
+	bad["instances field on a recipe that does not take it"] = mutateContract(t, func(m map[string]any) {
+		recipeEntry(m, "threshold")["instances"] = map[string]any{"default": "per_instance_any", "instances": "tenant_total"}
+	})
+	bad["instances enum not the two semantics"] = mutateContract(t, func(m map[string]any) {
+		sub(m, "instances")["enum"] = []any{"per_instance_any", "tenant_total", "per_instance_all"}
+	})
+	bad["drop instances enum"] = mutateContract(t, func(m map[string]any) { delete(m, "instances") })
 	// `==` on a recipe whose metric side is built for every op: instanceAgg
 	// has no aggregation for it, so the compile would panic.
 	// A contract recipe the exporter has no recipeKind for.

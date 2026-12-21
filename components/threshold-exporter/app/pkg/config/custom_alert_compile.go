@@ -31,7 +31,7 @@ package config
 //   - aggregation uses an explicit by(tenant[,version], da_cluster) keep-list (never bare sum())
 //   - `name` rides group_left(name, mode) so on-call sees the tenant's title
 //   - the alertname is the static shape slug; humans read the `name` label
-//   - ratio guards division by zero with `(denominator > 0)` → empty vector, no +Inf
+//   - ratio and gauge_ratio guard division by zero with `(denominator > 0)` → empty vector, no +Inf
 //   - absence self-scopes off custom:threshold:{id} (only declaring tenants have it)
 //   - every metric-side record keeps only the tenants that declared the shape
 //     (declaredOnly), so the recorded series grow with the declarations, not
@@ -440,6 +440,19 @@ func overRange(fn, metric, window string) func(string) string {
 	return func(sel string) string { return fn + "(" + metric + sel + "[" + window + "])" }
 }
 
+// sumRatio is the tenant's ratio of sums, per group (g is gbSuffix): the
+// numerator read num summed over the tenant's instances, over the denominator
+// read den summed the same way. The `> 0` guard makes a zero (or negative)
+// denominator an empty result, never +Inf or NaN. The two sides are matched
+// on their by() labels, so their instances need not pair up. ratio and
+// slo_burn_rate divide rates with it, forecast's ratio mode and gauge_ratio's
+// tenant_total mode gauges.
+func sumRatio(num, den, g string) string {
+	return "sum by(tenant" + g + ") (" + num + ")\n" +
+		"  /\n" +
+		"(sum by(tenant" + g + ") (" + den + ") > 0)"
+}
+
 var singleUnitDuration = regexp.MustCompile(`^(\d+)(h|m|s)$`)
 
 // durationSeconds converts a single-unit duration (`4h`, `30m`, `10s`) — the
@@ -636,9 +649,7 @@ func forecastRecords(id string, sh customAlertShape, sel string) ([]sideRecord, 
 	var baseInner, predictInner string
 	if sh.Capacity != "" {
 		// ratio mode: a headroom ratio (avail/capacity); >0 guard → no +Inf.
-		baseInner = "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, gauge(sh.Metric)) + ")\n" +
-			"  /\n" +
-			"(sum by(tenant" + g + ") (" + tenantRead(sh.Capacity, sel, gauge(sh.Capacity)) + ") > 0)"
+		baseInner = sumRatio(tenantRead(sh.Metric, sel, gauge(sh.Metric)), tenantRead(sh.Capacity, sel, gauge(sh.Capacity)), g)
 		// clamp_min(…, 0): a negative headroom is meaningless and firing is
 		// unchanged. `base < band`: "predicted low AND currently low" kills the
 		// transient write-burst false positive; the tenant threshold is
@@ -699,9 +710,8 @@ func sloBurnRecords(id string, sh customAlertShape, sel string) []sideRecord {
 		ratioWins = append(ratioWins, long[i], short[i])
 	}
 	for _, w := range ratioWins {
-		inner := "sum by(tenant" + g + ") (" + tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, w)) + ")\n" +
-			"  /\n" +
-			"(sum by(tenant" + g + ") (" + tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, w)) + ") > 0)"
+		inner := sumRatio(tenantRead(sh.Metric, sel, overRange("rate", sh.Metric, w)),
+			tenantRead(sh.Denominator, sel, overRange("rate", sh.Denominator, w)), g)
 		out = append(out, sideRecord{name: "custom:metric:" + id + ":" + w, expr: normVersion(inner)})
 	}
 	for _, w := range short {

@@ -9,8 +9,9 @@ compile the example fixture → a temp pack → run `promtool test rules` agains
 
 Coverage: fire / no-version main path / version fallback / maintenance suppress
 / selector filtering / ratio division-by-zero / absence scope-isolation /
-p99 quantile / forecast / eq-match / mode routing / slo burn-rate tiers (one
-golden per fixture file under fixtures/custom_alerts_promtool/ — all 7 recipes
+p99 quantile / forecast / eq-match / mode routing / slo burn-rate tiers /
+gauge_ratio per instance and as the tenant's sums (one
+golden per fixture file under fixtures/custom_alerts_promtool/ — all 8 recipes
 plus the equals/mode_routing behavioral goldens) / one tenant in two clusters
 (per_cluster.yaml: every recipe judged per `da_cluster`, absence tenant-wide;
 the raw-mode forecast, which the example tree does not declare, is driven by
@@ -67,7 +68,7 @@ def test_promtool_golden(golden, compiled_pack):
 
 def test_goldens_present():
     """Guard against an empty glob silently passing (echo-chamber)."""
-    assert len(_GOLDENS) == 10, f"expected 10 goldens (7 recipes + equals + mode_routing + per_cluster), found {[p.name for p in _GOLDENS]}"
+    assert len(_GOLDENS) == 11, f"expected 11 goldens (8 recipes + equals + mode_routing + per_cluster), found {[p.name for p in _GOLDENS]}"
 
 
 def test_adversarial_selector_value_compiles_to_valid_promql(tmp_path, compiled_pack, da_guard_env):
