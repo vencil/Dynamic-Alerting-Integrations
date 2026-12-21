@@ -4436,7 +4436,8 @@ def test_nightly_discovery_is_not_vacuous() -> None:
     )
     stale = sorted(
         name for name in _INLINE_ONLY
-        if not (WORKFLOWS_DIR / name).is_file() or helpers.get(name)
+        # Not in `helpers` = gone, or no longer a globbed nightly workflow.
+        if name not in helpers or helpers[name]
     )
     assert not stale, (
         f"_INLINE_ONLY entries {stale} no longer describe an inline-only nightly "
