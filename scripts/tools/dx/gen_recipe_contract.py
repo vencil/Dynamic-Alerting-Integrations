@@ -277,6 +277,11 @@ def schema_all_of(c):
     no_group_by = [r["name"] for r in c["recipes"] if not r["group_by"]]
     if no_group_by:
         out.append({"if": _recipe_is(no_group_by), "then": {"properties": {"group_by": _NO_GROUP_BY}}})
+    # instances is a choice only where the recipe lists it as a param; Go
+    # refuses it elsewhere rather than ignoring it.
+    no_instances = [r["name"] for r in c["recipes"] if "instances" not in r["params"]]
+    if no_instances:
+        out.append({"if": _recipe_is(no_instances), "then": {"not": {"required": ["instances"]}}})
     out[0] = {"$comment": f"GENERATED from {CONTRACT_REL} by scripts/tools/dx/gen_recipe_contract.py "
                           "--update — DO NOT EDIT. The per-recipe declaration rules, the same ones "
                           "custom_alert.go checkRecipeFields applies.", **out[0]}

@@ -208,3 +208,28 @@ func TestGaugeRatioCompiles(t *testing.T) {
 		}
 	}
 }
+
+// instances is a choice only on the recipes that list it as a param: on any
+// other it is refused, not ignored, so a tenant never believes it switched a
+// semantic the recipe fixes.
+func TestInstancesRefusedWhereNotAParam(t *testing.T) {
+	t.Parallel()
+	for _, r := range contract.Recipes {
+		if contains(r.Params, instancesField) {
+			continue
+		}
+		s := CustomAlertSpec{Recipe: r.Name, Instances: "tenant_total"}
+		if err := checkRecipeFields(s, r.FixedOp, false); err == nil || !strings.Contains(err.Error(), "does not take instances") {
+			t.Errorf("recipe %s: instances accepted or refused for another reason: %v", r.Name, err)
+		}
+	}
+}
+
+// Fields carries instances: da-guard serves the entry through it, and a
+// reader of the served spec must see the semantic that was chosen.
+func TestFieldsCarriesInstances(t *testing.T) {
+	t.Parallel()
+	if got := gaugeRatio(">", "tenant_total").Fields()["instances"]; got != "tenant_total" {
+		t.Fatalf("Fields()[instances] = %v, want tenant_total", got)
+	}
+}

@@ -86,6 +86,8 @@
     {"_note": "gauge_ratio threshold 0 rejected (a fraction above 0)", "valid": false,
      "spec": {"recipe": "gauge_ratio", "name": "z", "metric": "a", "denominator_metric": "b", "threshold": "0:warning"}},
     {"_note": "gauge_ratio takes no window (persistence is for)", "valid": false,
-     "spec": {"recipe": "gauge_ratio", "name": "w", "metric": "a", "denominator_metric": "b", "window": "5m", "threshold": "0.9:warning"}}
+     "spec": {"recipe": "gauge_ratio", "name": "w", "metric": "a", "denominator_metric": "b", "window": "5m", "threshold": "0.9:warning"}},
+    {"_note": "instances is refused where the recipe does not list it (threshold's semantic is fixed)", "valid": false,
+     "spec": {"recipe": "threshold", "name": "i", "metric": "a", "window": "5m", "threshold": "1:warning", "instances": "tenant_total"}}
   ]
 }
