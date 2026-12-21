@@ -1,18 +1,18 @@
 ---
-title: "ADR-043: gauge_ratio recipe — the current ratio of two gauges, judged per instance or as the tenant's sums"
+title: "ADR-100: Gauge ratio recipe"
 tags: [adr, threshold-exporter, custom-alerts, alerting]
 audience: [platform-engineers, sre, domain-experts]
 version: v2.9.0
 lang: en
 ---
 
-# ADR-043: gauge_ratio recipe — the current ratio of two gauges, judged per instance or as the tenant's sums
+# ADR-100: Gauge ratio recipe
 
-> **Language / 語言：** [中文](./043-gauge-ratio-recipe.md) | **English (Current)**
+> **Language / 語言：** [中文](./100-gauge-ratio-recipe.md) | **English (Current)**
 
 ## Status
 
-✅ **Accepted** (2026-12-20). The recipe is live.
+**Accepted**（2026-12-20）
 
 ## Decision
 

@@ -240,7 +240,7 @@ tenants:
 | `threshold` | 數值跨過閾值 |
 | `rate` | 變化率超過閾值 |
 | `ratio` | 兩個 counter 增率的比值超過閾值（需 `denominator_metric`） |
-| `gauge_ratio` | 兩個 gauge 當下值的比值越過分數門檻，例如 PVC 已用／容量（需 `denominator_metric`；`instances` 選逐實例或租戶總和；[ADR-043](../../docs/adr/043-gauge-ratio-recipe.md)） |
+| `gauge_ratio` | 兩個 gauge 當下值的比值越過分數門檻，例如 PVC 已用／容量（需 `denominator_metric`；`instances` 選逐實例或租戶總和；[ADR-100](../../docs/adr/100-gauge-ratio-recipe.md)） |
 | `absence` | metric 在窗口內消失（不需 threshold） |
 | `p99_latency` | p99 延遲超過閾值 |
 | `forecast` | 線性預測在 `horizon` 內會跨過閾值（容量耗盡預警） |

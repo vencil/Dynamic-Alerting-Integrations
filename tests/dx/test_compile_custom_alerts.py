@@ -479,7 +479,7 @@ def test_example_fixture_compiles_to_fourteen_shapes():
     pack = cc.build_pack(_EXAMPLES)
     # shop-a: 12 own declarations (threshold/rate/ratio/p99/absence/forecast +
     # equals #810 + Shape-X ==/absence liveness pair #832 + slo_burn_rate ADR-031
-    # + gauge_ratio in both instance semantics ADR-043);
+    # + gauge_ratio in both instance semantics ADR-100);
     # pay-a: the `finance` profile's ratio (#3042 — a recipe shared by a group
     # of tenants lives in a profile, ADR-024 §3); pay-b binds the profile too
     # but its own threshold replaces the profile's list. All served.

@@ -1,23 +1,23 @@
 ---
-title: "ADR-043: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定"
+title: "ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定"
 tags: [adr, threshold-exporter, custom-alerts, alerting]
 audience: [platform-engineers, sre, domain-experts]
 version: v2.9.0
 lang: zh
-id: ADR-043
+id: ADR-100
 tracking_kind: adr
 status: accepted
 domain: exporter
 created_at: 2026-12-20
 updated_at: 2026-12-20
 ---
-# ADR-043: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定
+# ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定
 
-> **Language / 語言：** **中文 (Current)** | [English](./043-gauge-ratio-recipe.en.md)
+> **Language / 語言：** **中文 (Current)** | [English](./100-gauge-ratio-recipe.en.md)
 
 ## 狀態
 
-✅ **Accepted**（2026-12-20）。recipe 已上線。
+**Accepted**（2026-12-20）
 
 ## 決策
 

@@ -136,7 +136,7 @@ tenants:
         denominator_metric: checkout_requests_total
         objective: "99.9"
 
-      # gauge_ratio (ADR-043): the CURRENT value of one gauge over another,
+      # gauge_ratio (ADR-100): the CURRENT value of one gauge over another,
       # compared with a fraction. Default `instances: per_instance_any`: each
       # PVC's used/capacity is its own ratio and the alert fires when ANY one
       # crosses — a nearly full 10GB volume is not hidden by an empty 500GB one.

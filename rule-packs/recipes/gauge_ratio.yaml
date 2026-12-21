@@ -1,4 +1,4 @@
-# Recipe: gauge_ratio — platform-authored (ADR-043).
+# Recipe: gauge_ratio — platform-authored (ADR-100).
 # The governance contract of this recipe; the executable form is the exporter's
 # compiler in components/threshold-exporter/app/pkg/config/. The status:, instances:
 # and params: lines are generated from the recipe contract

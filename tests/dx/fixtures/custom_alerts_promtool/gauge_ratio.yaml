@@ -1,4 +1,4 @@
-# promtool unit test — Custom Alerts (ADR-043), GAUGE_RATIO recipe.
+# promtool unit test — Custom Alerts (ADR-100), GAUGE_RATIO recipe.
 # Driven by tests/dx/test_custom_alerts_promtool.py (compiles example → temp pack).
 #
 # shop-a.yaml declares two gauge_ratio alerts:

@@ -72,7 +72,7 @@ lang: zh
 | `ADR-040` | adr | ADR-040: 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶 | exporter | — | [docs/adr/040-partition-owner-join.md](../adr/040-partition-owner-join.md) |
 | `ADR-041` | adr | ADR-041: 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘 | exporter | — | [docs/adr/041-explicit-instant-for-time-dependent-config.md](../adr/041-explicit-instant-for-time-dependent-config.md) |
 | `ADR-042` | adr | ADR-042: 設定拆成多個不可變 ConfigMap，以滾動重啟換設定 | exporter | — | [docs/adr/042-immutable-configmap-shards.md](../adr/042-immutable-configmap-shards.md) |
-| `ADR-043` | adr | ADR-043: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定 | exporter | — | [docs/adr/043-gauge-ratio-recipe.md](../adr/043-gauge-ratio-recipe.md) |
+| `ADR-100` | adr | ADR-100: gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定 | exporter | — | [docs/adr/100-gauge-ratio-recipe.md](../adr/100-gauge-ratio-recipe.md) |
 
 ### proposed (16)
 

@@ -223,7 +223,7 @@ plugins:
             "ADR-040 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶": "ADR-040 The owner of a shared database hands its partitions to other tenants; rules move the tenant with a join at evaluation time"
             "ADR-041 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘": "ADR-041 Configuration decided by an instant takes the instant from its caller; the config library reads no wall clock"
             "ADR-042 設定拆成多個不可變 ConfigMap，以滾動重啟換設定": "ADR-042 Configuration split into immutable ConfigMaps, changed by a rolling restart"
-            "ADR-043 gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定": "ADR-043 gauge_ratio recipe — the current ratio of two gauges, judged per instance or as the tenant's sums"
+            "ADR-100 gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定": "ADR-100 Gauge ratio recipe"
             # ADR_NAV_EN_END
             總覽: Overview
             CLI 速查表: CLI Cheat Sheet
@@ -390,7 +390,7 @@ nav:
       - "ADR-040 共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶": adr/040-partition-owner-join.md
       - "ADR-041 依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘": adr/041-explicit-instant-for-time-dependent-config.md
       - "ADR-042 設定拆成多個不可變 ConfigMap，以滾動重啟換設定": adr/042-immutable-configmap-shards.md
-      - "ADR-043 gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定": adr/043-gauge-ratio-recipe.md
+      - "ADR-100 gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定": adr/100-gauge-ratio-recipe.md
       # ADR_NAV_END
   - 整合指南:
     - 整合指南導覽: integration/README.md

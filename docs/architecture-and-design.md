@@ -346,6 +346,14 @@ spec:
 > 自動產生 — `scripts/tools/dx/generate_adr_index.py` 從 `docs/adr/` frontmatter + `## 狀態` 區塊重新渲染。**新增或修改 ADR 後跑 `make adr-index`**；pre-commit drift gate 會擋 stale 表。
 
 <!-- ADR_INDEX_START -->
+**告警規則與通知（100–199）**
+
+| ADR | 標題 | 狀態 |
+|-----|------|------|
+| ADR-100 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](adr/100-gauge-ratio-recipe.md) | ✅ Accepted |
+
+**待重編（舊編號）**
+
 | ADR | 標題 | 狀態 |
 |-----|------|------|
 | ADR-001 | [嚴重度 Dedup 採用 Inhibit 規則](adr/001-severity-dedup-via-inhibit.md) | ✅ Accepted |
@@ -390,7 +398,6 @@ spec:
 | ADR-040 | [共用資料庫的分區由資料庫擁有者交給其他租戶，規則評估時以 join 移轉租戶](adr/040-partition-owner-join.md) | ✅ Accepted |
 | ADR-041 | [依時點決定的設定由呼叫端給定時點，設定函式庫不讀真實時鐘](adr/041-explicit-instant-for-time-dependent-config.md) | ✅ Accepted |
 | ADR-042 | [設定拆成多個不可變 ConfigMap，以滾動重啟換設定](adr/042-immutable-configmap-shards.md) | ✅ Accepted |
-| ADR-043 | [gauge_ratio recipe — 兩個 gauge 的當下比值，逐實例或以租戶總和判定](adr/043-gauge-ratio-recipe.md) | ✅ Accepted |
 
 <!-- ADR_INDEX_END -->
 

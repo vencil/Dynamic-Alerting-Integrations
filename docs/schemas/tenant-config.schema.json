@@ -1436,7 +1436,7 @@
         "recipe": {
           "type": "string",
           "title": "Recipe Type",
-          "description": "Which platform recipe to instantiate. forecast supplies `horizon` (not `window`); slo_burn_rate supplies `objective` + `denominator_metric` (neither `window` nor `threshold` — its burn windows and severities are fixed recipe semantics, ADR-031); gauge_ratio supplies `denominator_metric` and no `window` (it compares two gauges' current values; persistence is `for`, ADR-043); all others supply `window`.",
+          "description": "Which platform recipe to instantiate. forecast supplies `horizon` (not `window`); slo_burn_rate supplies `objective` + `denominator_metric` (neither `window` nor `threshold` — its burn windows and severities are fixed recipe semantics, ADR-031); gauge_ratio supplies `denominator_metric` and no `window` (it compares two gauges' current values; persistence is `for`, ADR-100); all others supply `window`.",
           "enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate", "gauge_ratio"]
         },
         "name": {
