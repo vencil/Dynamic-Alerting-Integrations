@@ -364,7 +364,8 @@ def render_portal_enums(c, g):
         "fields": [f["name"] for f in c["fields"]],
         "baseRequired": c["base_required"],
         "recipeSpecs": {r["name"]: {"params": r["params"], "required": r["required"],
-                                    "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", "")}
+                                    "groupBy": r["group_by"], "fixedOp": r.get("fixed_op", ""),
+                                    "refusedMetricSuffixes": r.get("refused_metric_suffixes", [])}
                         for r in c["recipes"]},
         "sloPeriod": slo["slo_period"]["enum"],
         "sloPeriodDefault": slo["slo_period"]["default"],

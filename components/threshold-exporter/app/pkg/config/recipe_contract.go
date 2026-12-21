@@ -50,6 +50,11 @@ type recipeContractRecipe struct {
 	// the field's generic Desc does not fit it. Documentation only: nothing
 	// here reads it; gen_recipe_contract.py writes it into the recipe yaml.
 	ParamDesc map[string]string `json:"param_desc" optional:"true"`
+	// RefusedMetricSuffixes are the name endings metric and
+	// denominator_metric may not carry: on gauge_ratio, a counter's or a
+	// histogram's (its value only grows, so its ratio measures uptime). The
+	// exporter refuses them and the portal form says so before submit.
+	RefusedMetricSuffixes []string `json:"refused_metric_suffixes" optional:"true"`
 }
 
 // The instance semantics a recipe mode declares.

@@ -17,8 +17,10 @@ caveat: >-
   writes side by side (the kubelet's volume used/capacity bytes, a pool's
   active/max). A pair whose label sets differ — pg_stat_activity_count (per
   database and state) over pg_settings_max_connections — yields NOTHING and never
-  fires; use `instances: tenant_total` (the tenant's sums) or
-  rule-pack-postgresql.yaml tenant:pg_connection_usage:ratio. cAdvisor's working
+  fires; to tell whether connections are exhausted use
+  rule-pack-postgresql.yaml tenant:pg_connection_usage:ratio (judged per server).
+  `instances: tenant_total` compares the tenant's sums, so it hides a single full
+  server. cAdvisor's working
   set over kube-state-metrics' limits fits NEITHER mode (tenant_total adds the
   limits of every `resource` together: a wrong ratio, no error): use
   rule-pack-kubernetes.yaml. Counters are refused (a name ending _total, _bucket or _created): use the

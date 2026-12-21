@@ -57,6 +57,7 @@
      "forbidden": {"threshold": "it takes objective; severity is fixed by the recipe (fast burn critical, slow burn warning)"},
      "fixed_op": ">"},
     {"name": "gauge_ratio", "status": "active", "group_by": true, "instances": {"default": "per_instance_any", "instances": "tenant_total"},
+     "refused_metric_suffixes": ["_total", "_bucket", "_created"],
      "params": ["metric", "denominator_metric", "op", "instances", "threshold", "selectors", "selectors_re", "mode", "for"],
      "required": ["denominator_metric", "threshold"],
      "param_desc": {

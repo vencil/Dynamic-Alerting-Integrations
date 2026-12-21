@@ -30,7 +30,7 @@ updated_at: 2026-12-20
 - v2.10.0：加入磁碟與 PVC 告警（§10）。
 - 2026-11-28：讀 cAdvisor、kubelet、kube-state-metrics 指標的自訂告警從 `namespace` 推出租戶，抓取時不再寫 `tenant`（§10）。
 - 2026-12-20：recipe 參數的說明也寫在契約檔，recipe 文件的整段參數由它產生（§9）。
-- 2026-12-20：磁碟容量的現況比值改用 `gauge_ratio`（[ADR-100](100-gauge-ratio-recipe.md)）；`ratio` 除的是 counter 增率，用在 gauge 上不會觸發（§10）。
+- 2026-12-20：磁碟容量的現況比值改用 `gauge_ratio`（[ADR-100](100-gauge-ratio-recipe.md)）；`ratio` 除的是 counter 增率，用在 gauge 上算的不是使用率（§10）。
 
 ## 決策
 
@@ -328,7 +328,7 @@ portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示�
 
 ### 10. 磁碟與 PVC 告警（Addendum）
 
-租戶可以對磁碟的容量與 I/O 設告警：容量的現況比值（已用／容量）用 `gauge_ratio`（[ADR-100](100-gauge-ratio-recipe.md)），預測何時寫滿用 `forecast` 的比值模式，單一 gauge（例如剩餘 bytes）用 `threshold`，I/O 用 `rate`。**不要用 `ratio` 算使用率**：它除的是兩個 counter 的增率（`rate()/rate()`），對 `kubelet_volume_stats_*` 這類 gauge 算出的是兩個幾乎不變的值的變化率，分母被 `> 0` 擋掉，告警永遠不觸發。和一般 recipe 不同的有四點。
+租戶可以對磁碟的容量與 I/O 設告警：容量的現況比值（已用／容量）用 `gauge_ratio`（[ADR-100](100-gauge-ratio-recipe.md)），預測何時寫滿用 `forecast` 的比值模式，單一 gauge（例如剩餘 bytes）用 `threshold`，I/O 用 `rate`。**不要用 `ratio` 算使用率**：它除的是兩個 counter 的增率（`rate()/rate()`），對 `kubelet_volume_stats_*` 這類 gauge 算出的是兩個值的變化率，不是使用率：分母不變時被 `> 0` 擋掉、沒有結果，分母在時間窗內增加時（例如擴容）又可能對這個增率比值觸發。和一般 recipe 不同的有四點。
 
 **兩種信號、兩種粒度。** 容量（快寫滿、利用率）用 `kubelet_volume_stats_*`，每顆 PVC 一組序列（帶 `persistentvolumeclaim`）；I/O（IOPS、吞吐）用 `rate` recipe 跑 cAdvisor 的 `container_fs_{reads,writes}_total` 與 `_bytes_total`，粒度是每個容器，對不到特定 PVC：一個 Pod 掛多顆 PVC 時切不開。I/O 信號另有環境限制，NFS 這類網路儲存不經 cgroup blkio，`container_fs_*` 一直是 0（見 [BYO Prometheus 整合](../integration/byo-prometheus-integration.md)）。所以「精準到某一顆 PVC」只有容量這側做得到，以下三點都是講容量。
 

@@ -500,17 +500,16 @@ type gaugeRatioKind struct {
 	oneMetricRecord
 }
 
-// gaugeRatioCounterSuffixes are the name endings of a series whose value only
-// grows (a counter, a histogram bucket, a counter's creation time): divided as
-// it is, its ratio measures how long the process has run, not a level.
-var gaugeRatioCounterSuffixes = []string{"_total", "_bucket", "_created"}
-
 func (gaugeRatioKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 	if err := validateCustomAlertMetric(spec.DenominatorMetric, "denominator_metric"); err != nil {
 		return err
 	}
+	r, _ := contractRecipe(spec.Recipe)
+	// The contract's refused_metric_suffixes name a series whose value only
+	// grows (a counter, a histogram bucket, a counter's creation time):
+	// divided as it is, its ratio measures how long the process has run.
 	for _, m := range []struct{ field, name string }{{"metric", spec.Metric}, {"denominator_metric", spec.DenominatorMetric}} {
-		for _, suffix := range gaugeRatioCounterSuffixes {
+		for _, suffix := range r.RefusedMetricSuffixes {
 			if strings.HasSuffix(m.name, suffix) {
 				return fmt.Errorf("%s %q ends in %q, a counter or histogram series: gauge_ratio divides two gauges' "+
 					"current values, and a cumulative value only grows; use the ratio recipe, which divides "+
@@ -519,7 +518,6 @@ func (gaugeRatioKind) shape(spec CustomAlertSpec, sh *customAlertShape) error {
 		}
 	}
 	sh.Denominator = spec.DenominatorMetric
-	r, _ := contractRecipe(spec.Recipe)
 	inst := spec.Instances
 	if inst == "" {
 		inst = r.Instances["default"]

@@ -84,7 +84,7 @@ label_replace(sum by(tenant, da_cluster) (db_pool_active_connections)
 ## 後果與已知限制
 
 - **逐實例模式只配得上標籤完全相同的兩個 gauge。** 分子的每條序列除以分母裡所有標籤（除了指標名）都相同的那一條。標籤不同的組合配不到，結果是空的、**靜默不響**：
-  - `pg_stat_activity_count`（帶 `datname`、`state`）對 `pg_settings_max_connections`：改用 `tenant_total`（只配租戶與叢集，比的是租戶全部連線對全部上限），或平台 rule pack `rule-pack-postgresql.yaml` 的 `tenant:pg_connection_usage:ratio`。
+  - `pg_stat_activity_count`（帶 `datname`、`state`）對 `pg_settings_max_connections`：判斷連線是否用滿，用平台 rule pack `rule-pack-postgresql.yaml` 的 `tenant:pg_connection_usage:ratio`（逐台 server 相除、再取租戶內最大值）。`tenant_total` 只配租戶與叢集，比的是租戶全部連線對全部上限，只適合看租戶的總用量：它會遮住單一已滿的 server，例如兩台上限各 100、連線數 100 與 0，比值是 0.5。
   - cAdvisor 的 `container_memory_working_set_bytes` 對 kube-state-metrics 的 `kube_pod_container_resource_limits`：**兩種模式都不適用。** `kube_pod_container_resource_limits` 用 `resource` 標籤區分 cpu、memory 等資源，`tenant_total` 會把不同資源的 limit 加在一起；分子又含 pod 層的 cgroup 序列（`container=""`），重複計算。`selectors` 兩側同套，寫 `resource="memory"` 會把沒有這個標籤的分子整個濾掉。結果不是不響，而是**數值錯誤、不報錯**。這組請用平台的 `rule-pack-kubernetes.yaml`。
 
   JVM heap 這類需要挑 pool 再相除的組合，用 `rule-pack-jvm.yaml` 的 heap 告警，配對與聚合由平台寫好。

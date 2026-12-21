@@ -279,9 +279,26 @@ function gaugeRatioThresholdError(recipe, f) {
   return t('比值門檻須大於 0（分數，例如 0.9）', 'a ratio threshold must be above 0 (a fraction, e.g. 0.9)');
 }
 
-/* The recipe-specific threshold refusal the form shows, or null. */
-function thresholdError(recipe, f) {
-  return forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f);
+/* Why a metric name is refused, or null: the contract's
+ * refusedMetricSuffixes (gauge_ratio: a counter's or a histogram's ending,
+ * whose value only grows) — the exporter refuses them on submit. */
+function metricSuffixError(recipe, f) {
+  const suffixes = recipeSpec(recipe)?.refusedMetricSuffixes || [];
+  for (const field of ['metric', 'denominator_metric']) {
+    const name = f[field];
+    const suffix = name && suffixes.find((s) => name.endsWith(s));
+    if (suffix) {
+      return t(`${field} ${name} 以 ${suffix} 結尾，是 counter 或 histogram：它的值只增不減，相除量到的是程序運行多久；比增率請改用 ratio`,
+        `${field} ${name} ends in ${suffix}, a counter or histogram: its value only grows, so the ratio measures uptime; to divide rates use ratio`);
+    }
+  }
+  return null;
+}
+
+/* The recipe-specific refusal the form shows (one that spans fields or reads
+ * the contract beyond a field's format), or null. */
+function recipeRuleError(recipe, f) {
+  return metricSuffixError(recipe, f) || forecastFloorError(recipe, f) || gaugeRatioThresholdError(recipe, f);
 }
 
 /* A decimal strictly inside the open interval (lo, hi). */
@@ -324,7 +341,7 @@ function allRequiredValid(recipe, f, original) {
     if (!required.includes(field) && f[field] && !isFieldValid(field, f[field])) return false;
   }
   if (f.op && !opOptions(recipe, original).includes(f.op)) return false;
-  if (thresholdError(recipe, f)) return false;
+  if (recipeRuleError(recipe, f)) return false;
   return true;
 }
 
@@ -458,7 +475,7 @@ export {
   eqBlockedByGroupBy,
   eqBlockedByReduce,
   opFor,
-  thresholdError,
+  recipeRuleError,
   allRequiredValid,
   recipeSummary,
   buildRecipeObject,

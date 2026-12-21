@@ -24,7 +24,7 @@ Revised 2026-11-24: rewritten to describe current behavior; the decision is unch
 - v2.10.0: disk and PVC alerts added (§10).
 - 2026-11-28: custom alerts reading cAdvisor, kubelet or kube-state-metrics metrics derive the tenant from `namespace`; the scrape no longer writes `tenant` (§10).
 - 2026-12-20: recipe parameter descriptions live in the contract file too, and the whole parameter block of each recipe document is generated from it (§9).
-- 2026-12-20: a disk's current used/capacity ratio uses `gauge_ratio` ([ADR-100](100-gauge-ratio-recipe.en.md)); `ratio` divides counter rates and never fires on gauges (§10).
+- 2026-12-20: a disk's current used/capacity ratio uses `gauge_ratio` ([ADR-100](100-gauge-ratio-recipe.en.md)); `ratio` divides counter rates, which on gauges is not utilization (§10).
 
 ## Decision
 
@@ -322,7 +322,7 @@ Why not several implementations plus a parity test: with one rule written in sev
 
 ### 10. Disk and PVC alerts (Addendum)
 
-Tenants can alert on disk capacity and I/O: the current used/capacity ratio with `gauge_ratio` ([ADR-100](100-gauge-ratio-recipe.en.md)), the predicted time to fill with `forecast`'s ratio mode, a single gauge (e.g. free bytes) with `threshold`, and I/O with `rate`. **Do not compute utilization with `ratio`**: it divides the rates of two counters (`rate()/rate()`), so on gauges such as `kubelet_volume_stats_*` it computes the rate of change of two nearly constant values, the `> 0` guard drops the denominator, and the alert never fires. Four things differ from an ordinary recipe.
+Tenants can alert on disk capacity and I/O: the current used/capacity ratio with `gauge_ratio` ([ADR-100](100-gauge-ratio-recipe.en.md)), the predicted time to fill with `forecast`'s ratio mode, a single gauge (e.g. free bytes) with `threshold`, and I/O with `rate`. **Do not compute utilization with `ratio`**: it divides the rates of two counters (`rate()/rate()`), so on gauges such as `kubelet_volume_stats_*` it computes the rate of change of two values, not utilization: while the denominator holds still the `> 0` guard drops it and there is no result, and when the denominator grows within the window (a resize, say) the alert can fire on that rate ratio. Four things differ from an ordinary recipe.
 
 **Two signals, two granularities.** Capacity (filling up, utilization) uses `kubelet_volume_stats_*`, one set of series per PVC (carrying `persistentvolumeclaim`); I/O (IOPS, throughput) runs the `rate` recipe over cAdvisor's `container_fs_{reads,writes}_total` and `_bytes_total`, whose granularity is per container and cannot target a specific PVC: a Pod mounting several PVCs cannot be split. The I/O signal also depends on the environment: network storage such as NFS bypasses cgroup blkio, so `container_fs_*` stays 0 (see [BYO Prometheus integration](../integration/byo-prometheus-integration.en.md)). So "down to one specific PVC" is possible on the capacity side only, and the three points below are about capacity.
 
