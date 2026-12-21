@@ -234,6 +234,6 @@ Route a silenced tenant's alerts to a receiver that notifies no one. This needs 
 
 - [Config-Driven Architecture §2.7 Three-State Operational Modes](../design/config-driven.en.md#27-three-state-operational-modes) — the behaviour matrix for the three states, `expires` auto-expiry and setting syntax
 - [Config-Driven Architecture §2.8](../design/config-driven.en.md#28-severity-dedup) — the severity-dedup behaviour matrix and tenant settings
-- [ADR-005: Projected Volume for Rule Packs](./005-projected-volume-for-rule-packs.en.md) — sentinel alert rules are part of the Rule Packs
+- [ADR-008: Operator-Native Integration Path](./008-operator-native-integration-path.en.md) — sentinel alert rules ship in the Rule Packs, delivered as that ADR describes
 - [`generate_alertmanager_routes.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/generate_alertmanager_routes.py) — the generator of the inhibit rules and the sentinel route
 - [`rule-packs/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) — Rule Pack overview

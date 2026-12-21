@@ -396,7 +396,7 @@ The scheduled thresholds of [config-driven design](../design/config-driven.en.md
 
 ## Related
 
-- [ADR-001: Sentinel Alert Pattern](001-severity-dedup-via-inhibit.en.md) — the sentinel and inhibit that silence uses
+- [ADR-001: Notification-Layer Inhibition](001-severity-dedup-via-inhibit.en.md) — the sentinel and inhibit that silence uses
 - [ADR-006: Tenant Mapping Topologies](006-tenant-mapping-topologies.en.md) — tenant attribution of infrastructure metrics
 - [ADR-008: Operator-Native Integration Path](008-operator-native-integration-path.en.md) — the Operator path and the "no controller" boundary
 - [ADR-017: `_defaults.yaml` inheritance](017-defaults-yaml-inheritance-dual-hash.en.md) — directory-tree inheritance of thresholds (`_custom_alerts` does not take it, see §3)

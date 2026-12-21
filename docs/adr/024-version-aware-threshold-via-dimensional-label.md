@@ -402,7 +402,7 @@ portal 的 recipe 表單在瀏覽器執行、不跑 Go：它只做即時提示�
 
 ## 相關
 
-- [ADR-001: Sentinel Alert 模式](001-severity-dedup-via-inhibit.md) — 靜默所用的 sentinel 與 inhibit
+- [ADR-001: 通知層抑制](001-severity-dedup-via-inhibit.md) — 靜默所用的 sentinel 與 inhibit
 - [ADR-006: 租戶映射拓撲](006-tenant-mapping-topologies.md) — 基礎設施指標的租戶歸屬
 - [ADR-008: Operator-Native 整合路徑](008-operator-native-integration-path.md) — Operator 路徑與「不建 controller」的邊界
 - [ADR-017: `_defaults.yaml` 繼承](017-defaults-yaml-inheritance-dual-hash.md) — 閾值的目錄樹繼承（`_custom_alerts` 不走這條，見 §3）

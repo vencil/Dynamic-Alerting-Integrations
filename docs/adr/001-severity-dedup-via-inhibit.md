@@ -240,6 +240,6 @@ Alertmanager 的抑制規則：
 
 - [Config-Driven 架構設計 §2.7 三態運營模式](../design/config-driven.md#27-三態運營模式-operational-modes) — 三種狀態的行為矩陣、`expires` 自動失效與設定語法
 - [Config-Driven 架構設計 §2.8](../design/config-driven.md#28-severity-dedup嚴重度去重) — 嚴重度去重的行為矩陣與租戶設定
-- [ADR-005: 投影卷掛載 Rule Pack](./005-projected-volume-for-rule-packs.md) — sentinel 告警規則屬於 Rule Pack 的一部分
+- [ADR-008: Operator-Native 整合路徑](./008-operator-native-integration-path.md) — sentinel 告警規則隨 Rule Pack 出貨，交付方式見該 ADR
 - [`generate_alertmanager_routes.py`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/scripts/tools/ops/generate_alertmanager_routes.py) — 抑制規則與 sentinel 路由的產生器
 - [`rule-packs/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) — Rule Pack 總覽

@@ -16,7 +16,7 @@ lang: zh
 
 初次接觸？依你的需求選讀：
 
-- **理解核心設計**：[001 Severity Dedup](./001-severity-dedup-via-inhibit.md) + [005 Projected Volume](./005-projected-volume-for-rule-packs.md) — 掌握規則引擎的兩個基石
+- **理解核心設計**：[001 通知層抑制](./001-severity-dedup-via-inhibit.md) + [008 Operator-Native 整合路徑](./008-operator-native-integration-path.md) — 告警怎麼被擋下、Rule Pack 怎麼進到 Prometheus
 - **準備部署**：[008 Operator 整合路徑](./008-operator-native-integration-path.md) — ConfigMap vs Operator CRD 雙路徑選擇
 - **多叢集需求**：[004 Federation](./004-federation-central-exporter-first.md) + [006 租戶映射](./006-tenant-mapping-topologies.md) — Federation 架構與拓撲
 - **管理平面**：[009 Tenant API](./009-tenant-manager-crud-api.md) + [011 PR Write-back](./011-pr-based-write-back.md) — UI/API 管理與合規流程
@@ -61,7 +61,6 @@ pre-commit 的 `adr-index-check` 對 100 以上的 ADR 檢查：
 | ADR-001 | [通知層抑制——嚴重度去重與租戶靜默](./001-severity-dedup-via-inhibit.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry 替代 ChartMuseum](./002-oci-registry-over-chartmuseum.md) | ✅ Accepted |
 | ADR-004 | [Federation 架構——中央 Exporter 優先](./004-federation-central-exporter-first.md) | ✅ Accepted |
-| ADR-005 | [投影卷掛載 Rule Pack](./005-projected-volume-for-rule-packs.md) | ✅ Accepted |
 | ADR-006 | [租戶映射拓撲 (1:1, N:1)](./006-tenant-mapping-topologies.md) | ✅ Accepted |
 | ADR-007 | [跨域路由設定檔與域策略](./007-cross-domain-routing-profiles.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native 整合路徑](./008-operator-native-integration-path.md) | ✅ Accepted |

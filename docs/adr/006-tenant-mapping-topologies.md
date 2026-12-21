@@ -292,7 +292,7 @@ redis_up{job="tenant-exporters", tenant="db-a", da_cluster="edge-b"}            
 
 - [ADR-001](./001-severity-dedup-via-inhibit.md) — 嚴重度去重的 inhibit 規則，逐叢集配對
 - [ADR-004](./004-federation-central-exporter-first.md) — Federation 架構
-- [ADR-005](./005-projected-volume-for-rule-packs.md) — 規則包以 projected volume 分發
+- [ADR-008](./008-operator-native-integration-path.md) — 規則包以 projected volume 分發
 - [ADR-010](./010-multi-tenant-grouping.md) — `_expected_exporters`
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.md) — 自助告警與基礎設施指標
 - [Federation 整合指南](../integration/federation-integration.md)

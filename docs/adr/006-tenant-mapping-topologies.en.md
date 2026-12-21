@@ -287,7 +287,7 @@ These are the limitations of that `metric_relabel_configs` snippet; the first tw
 
 - [ADR-001](./001-severity-dedup-via-inhibit.en.md) — severity dedup inhibit rules, matched per cluster
 - [ADR-004](./004-federation-central-exporter-first.en.md) — federation architecture
-- [ADR-005](./005-projected-volume-for-rule-packs.en.md) — rule packs distributed by projected volume
+- [ADR-008](./008-operator-native-integration-path.en.md) — rule packs distributed by projected volume
 - [ADR-010](./010-multi-tenant-grouping.en.md) — `_expected_exporters`
 - [ADR-024](024-version-aware-threshold-via-dimensional-label.en.md) — self-service alerts and infrastructure metrics
 - [Federation integration guide](../integration/federation-integration.en.md)

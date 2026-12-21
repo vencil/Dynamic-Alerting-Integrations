@@ -16,7 +16,7 @@ This directory contains Architecture Decision Records (ADRs) for the Multi-Tenan
 
 New here? Pick based on your needs:
 
-- **Understand core design**: [001 Severity Dedup](./001-severity-dedup-via-inhibit.en.md) + [005 Projected Volume](./005-projected-volume-for-rule-packs.en.md) — two foundations of the rule engine
+- **Understand core design**: [001 Notification-Layer Inhibition](./001-severity-dedup-via-inhibit.en.md) + [008 Operator-Native Integration](./008-operator-native-integration-path.en.md) — how alerts are held back, and how Rule Packs reach Prometheus
 - **Preparing to deploy**: [008 Operator Integration](./008-operator-native-integration-path.en.md) — ConfigMap vs Operator CRD dual-path
 - **Multi-cluster needs**: [004 Federation](./004-federation-central-exporter-first.en.md) + [006 Tenant Mapping](./006-tenant-mapping-topologies.en.md) — Federation architecture and topologies
 - **Management plane**: [009 Tenant API](./009-tenant-manager-crud-api.en.md) + [011 PR Write-back](./011-pr-based-write-back.en.md) — UI/API management and compliance workflows
@@ -61,7 +61,6 @@ ADRs with an old number below 100 are checked for the first and the last item on
 | ADR-001 | [Notification-Layer Inhibition for Severity Dedup and Tenant Silence](./001-severity-dedup-via-inhibit.en.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry over ChartMuseum](./002-oci-registry-over-chartmuseum.en.md) | ✅ Accepted |
 | ADR-004 | [Federation Architecture — Central Exporter First](./004-federation-central-exporter-first.en.md) | ✅ Accepted |
-| ADR-005 | [Projected Volume for Rule Packs](./005-projected-volume-for-rule-packs.en.md) | ✅ Accepted |
 | ADR-006 | [Tenant Mapping Topologies (1:1, N:1)](./006-tenant-mapping-topologies.en.md) | ✅ Accepted |
 | ADR-007 | [Cross-Domain Routing Profiles and Domain Policies](./007-cross-domain-routing-profiles.en.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native Integration Path](./008-operator-native-integration-path.en.md) | ✅ Accepted |

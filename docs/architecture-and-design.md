@@ -359,7 +359,6 @@ spec:
 | ADR-001 | [通知層抑制——嚴重度去重與租戶靜默](adr/001-severity-dedup-via-inhibit.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry 替代 ChartMuseum](adr/002-oci-registry-over-chartmuseum.md) | ✅ Accepted |
 | ADR-004 | [Federation 架構——中央 Exporter 優先](adr/004-federation-central-exporter-first.md) | ✅ Accepted |
-| ADR-005 | [投影卷掛載 Rule Pack](adr/005-projected-volume-for-rule-packs.md) | ✅ Accepted |
 | ADR-006 | [租戶映射拓撲 (1:1, N:1)](adr/006-tenant-mapping-topologies.md) | ✅ Accepted |
 | ADR-007 | [跨域路由設定檔與域策略](adr/007-cross-domain-routing-profiles.md) | ✅ Accepted |
 | ADR-008 | [Operator-Native 整合路徑](adr/008-operator-native-integration-path.md) | ✅ Accepted |
