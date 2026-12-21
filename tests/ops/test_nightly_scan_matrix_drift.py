@@ -109,11 +109,19 @@ NIGHTLY_WORKFLOWS = sorted(
 #
 # Over-inclusive on purpose: a bare mention in a comment also matches, so an
 # unrelated file can get scanned. That direction is safe (extra coverage); the
-# opposite direction is the bug this whole file exists to prevent. The flip side
-# is that coverage then depends on comment text, so the per-workflow assertion in
-# test_nightly_discovery_is_not_vacuous is what keeps a deleted reference from
-# silently shrinking the scanned set.
+# opposite direction is the bug this whole file exists to prevent. Whether a
+# workflow resolves ANY helper, though, is judged from its parsed YAML only
+# (`_referenced_helpers`): a comment is not something the job runs, and the
+# anti-vacuity check must not pass on prose (#5052 PR-5).
 _SCRIPT_REF_RE = re.compile(r"((?:scripts|tests)/[\w./-]+\.(?:sh|py))")
+
+# Globbed nightly workflows whose jobs run no repo helper script at all — the
+# whole job is inline — each with the reason. Named so that the anti-vacuity
+# check below exempts them deliberately; a name here that starts resolving a
+# helper, or stops existing, fails that check.
+_INLINE_ONLY = {
+    "nightly-slow-tests.yaml": "runs `pytest -m slow` over tests/; no helper script",
+}
 
 # Widest suffix file_cve_report.sh appends to the base title at runtime:
 # " — <total> fixable, <missing> unscanned". Bounded generously so the guard
@@ -4357,6 +4365,23 @@ def _nightly_sources() -> dict[str, str]:
     return sources
 
 
+def _yaml_strings(node) -> list[str]:
+    """Every string value (and key) of a parsed workflow — never its comments."""
+    if isinstance(node, dict):
+        return [x for k, v in node.items() for x in _yaml_strings(k) + _yaml_strings(v)]
+    if isinstance(node, list):
+        return [x for v in node for x in _yaml_strings(v)]
+    return [node] if isinstance(node, str) else []
+
+
+def _referenced_helpers(wf: Path) -> set[str]:
+    """Helper files the workflow's YAML (run, with, env, …) names and that exist."""
+    found = set()
+    for text in _yaml_strings(load_workflow(wf)):
+        found.update(rel for rel in _SCRIPT_REF_RE.findall(text) if (ROOT / rel).is_file())
+    return found
+
+
 def test_nightly_discovery_is_not_vacuous() -> None:
     """Guard the guard: an empty glob would make every check below pass silently.
 
@@ -4396,18 +4421,36 @@ def test_nightly_discovery_is_not_vacuous() -> None:
     # their own text and may legitimately inline everything — try-local-smoke does,
     # so demanding a helper of it would fail for a reason that says nothing about
     # coverage. Their existence is asserted above instead.
-    sources = _nightly_sources()
+    # Judged from the parsed YAML, not the raw text: a helper named only in a
+    # comment would keep this green while the job runs none of it.
+    helpers = {wf.name: _referenced_helpers(wf) for wf in NIGHTLY_WORKFLOWS}
     without_helpers = sorted(
-        wf.name for wf in NIGHTLY_WORKFLOWS
-        if wf.name not in _EXTRA_SCANNED
-        and not any(k.startswith(f"{wf.name} -> ") for k in sources)
+        name for name, found in helpers.items()
+        if name not in _EXTRA_SCANNED and name not in _INLINE_ONLY and not found
     )
     assert not without_helpers, (
         f"nightly workflow(s) {without_helpers} resolved to ZERO helper files. Either "
-        "they genuinely run everything inline (then drop them from this assertion "
-        "deliberately) or _SCRIPT_REF_RE has drifted and the guards below silently "
-        f"stopped covering them. Sources seen: {sorted(sources)}"
+        "they genuinely run everything inline (then list them in _INLINE_ONLY with "
+        "the reason) or _SCRIPT_REF_RE has drifted and the guards below silently "
+        f"stopped covering them. Helpers seen: {helpers}"
     )
+    stale = sorted(
+        name for name in _INLINE_ONLY
+        if not (WORKFLOWS_DIR / name).is_file() or helpers.get(name)
+    )
+    assert not stale, (
+        f"_INLINE_ONLY entries {stale} no longer describe an inline-only nightly "
+        "workflow (gone, or now running a helper): drop them so the check above "
+        "covers the workflow again."
+    )
+    # The raw-text scan the guards below use must still see every helper the
+    # YAML names (it is a superset by construction; this pins that).
+    sources = _nightly_sources()
+    unseen = sorted(
+        f"{name} -> {rel}" for name, found in helpers.items() for rel in found
+        if f"{name} -> {rel}" not in sources
+    )
+    assert not unseen, f"helpers named in the YAML but not scanned: {unseen}"
 
 
 def test_label_creation_failure_is_not_swallowed() -> None:
