@@ -119,6 +119,16 @@ def parse_topics(text: str, where: str = str(TOPICS_FILE)) -> list[Topic]:
     for a, b in zip(ordered, ordered[1:]):
         if b.lo <= a.hi:
             raise TopicsError(f"{where}: ranges of {a.id!r} and {b.id!r} overlap")
+    # The reader accepts only what the writer can edit: a layout set_issued
+    # cannot rewrite would let `adr-new` stop half-way.
+    for t in out:
+        try:
+            set_issued(text, t.id, t.issued)
+        except TopicsError as e:
+            raise TopicsError(
+                f"{where}: topic {t.id!r} is laid out in a way the allocator cannot "
+                f"update ({e}); start each list item with `- id: <id>` and put "
+                f"`issued: N` on a line of its own") from e
     return ordered
 
 

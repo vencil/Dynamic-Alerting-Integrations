@@ -111,6 +111,14 @@ class TestSlugAndIssued:
         assert _topics(text)[1].id == "api"
         assert "issued: 301  #" in topics_lib.set_issued(text, "api", 301)
 
+    def test_a_layout_the_writer_cannot_edit_is_refused_on_read(self):
+        # Valid YAML, but `id` is not the item's first line: set_issued could
+        # not find it, so `adr-new` would stop. The reader refuses it up front.
+        text = TOPICS.replace("  - id: api\n    range: [300, 399]\n",
+                              "  - range: [300, 399]\n    id: api\n")
+        with pytest.raises(topics_lib.TopicsError, match="cannot update"):
+            _topics(text)
+
     def test_set_issued_unknown_topic(self):
         with pytest.raises(topics_lib.TopicsError, match="no `- id: nope`"):
             topics_lib.set_issued(TOPICS, "nope", 1)
