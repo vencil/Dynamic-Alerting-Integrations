@@ -12,7 +12,7 @@
 # this image no longer compiles anything.
 #
 # Build (from this directory):
-#   docker build -t <registry>/federation-audit-sidecar:alpine3.25.0-1 .
+#   docker build -t <registry>/federation-audit-sidecar:alpine3.25.1-1 .
 # ⛔ The tag is `alpine<alpine version>-<build revision>`, and values.yaml pins
 # the whole string. Change anything in this file and you MUST bump the tag: there
 # is no digest knob for this container and the pod template's checksum
@@ -25,8 +25,9 @@
 # CVE coverage: a `scan` matrix entry in .github/workflows/nightly-image-scan.yaml
 # (nightly), component-docker-build.yaml (PR) and `make trivy-scan-all` (pre-tag).
 
-# 3.25.0 (Renovate #4649). History: 3.24.4 (Renovate #3715); 3.23.6 was picked
-# for libcrypto3 3.5.8-r0 (CVE-2026-14456; 3.23.5 ships 3.5.7-r0), #1278.
+# 3.25.1 (Renovate #5082). History: 3.25.0 (Renovate #4649); 3.24.4 (Renovate
+# #3715); 3.23.6 was picked for libcrypto3 3.5.8-r0 (CVE-2026-14456; 3.23.5
+# ships 3.5.7-r0), #1278.
 FROM alpine:3.25.1
 # logrotate from the Alpine repo. busybox already supplies sh + wget
 # (wget --post-data is enough to POST Envoy's admin /reopen_logs), so the
