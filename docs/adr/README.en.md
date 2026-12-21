@@ -60,7 +60,6 @@ ADRs with an old number below 100 are checked for the first and the last item on
 |-----|------|------|
 | ADR-001 | [Notification-Layer Inhibition for Severity Dedup and Tenant Silence](./001-severity-dedup-via-inhibit.en.md) | ✅ Accepted |
 | ADR-002 | [OCI Registry over ChartMuseum](./002-oci-registry-over-chartmuseum.en.md) | ✅ Accepted |
-| ADR-003 | [Sentinel Alert Pattern](./003-sentinel-alert-pattern.en.md) | ✅ Accepted |
 | ADR-004 | [Federation Architecture — Central Exporter First](./004-federation-central-exporter-first.en.md) | ✅ Accepted |
 | ADR-005 | [Projected Volume for Rule Packs](./005-projected-volume-for-rule-packs.en.md) | ✅ Accepted |
 | ADR-006 | [Tenant Mapping Topologies (1:1, N:1)](./006-tenant-mapping-topologies.en.md) | ✅ Accepted |

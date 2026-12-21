@@ -47,7 +47,7 @@ The Watchdog is the platform's heartbeat pulse, but it is a `vector(1)` platform
 The canary is not a new mechanism; it **uses the platform's existing custom-alert pipeline as a probe** — that is its value: it travels the **identical** chain, so wherever the chain breaks, it is caught.
 
 1. **A reserved fake tenant** (e.g. `platform-canary`) declares a **must-fire** `threshold` recipe in conf.d: `> 0` on a heartbeat gauge held constant at 1 — `1 > 0` is always true, so the canary's `Custom_` alert is **continuously firing**.
-2. **`mode: silent`**: the canary never pages a human — it is a dashboard-only `ALERTS` series (notifications suppressed via the ADR-003 sentinel + inhibit, not route-to-null). **Its presence is meaningless; its disappearance is the signal.**
+2. **`mode: silent`**: the canary never pages a human — it is a dashboard-only `ALERTS` series (notifications suppressed via the ADR-001 sentinel + inhibit, not route-to-null). **Its presence is meaningless; its disappearance is the signal.**
 3. **A dead-man's-switch meta-alert** `CustomAlertPipelineCanaryDown`: pages NOC when that must-fire alert **stops**.
 
 ```yaml

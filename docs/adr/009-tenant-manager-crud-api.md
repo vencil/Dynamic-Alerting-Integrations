@@ -164,7 +164,7 @@ oauth2-proxy 支援主流 IdP（GitHub、Google、Azure AD、通用 OIDC），�
 
 | ADR | 關聯 |
 |-----|------|
-| [ADR-003: Sentinel Alert 模式](003-sentinel-alert-pattern.md) | 旗標指標（值固定為 1、只用來表示某個狀態成立的指標）的模式延伸到 API server 的運維監控指標 |
+| [ADR-001: Sentinel Alert 模式](001-severity-dedup-via-inhibit.md) | 旗標指標（值固定為 1、只用來表示某個狀態成立的指標）的模式延伸到 API server 的運維監控指標 |
 | [ADR-007: 跨域路由設定檔與域策略](007-cross-domain-routing-profiles.md) | API 的 `PUT /tenants/{id}` 需理解並保留 `_routing` 欄位 |
 | [ADR-008: Operator-Native 整合路徑](008-operator-native-integration-path.md) | Operator 路徑下的 CRD（Kubernetes 自訂資源）變更不走 API，維持 CLI 工具鏈 |
 | [ADR-010: Multi-Tenant Grouping Architecture](010-multi-tenant-grouping.md) | 以這套 API 為基礎加上自訂群組 |

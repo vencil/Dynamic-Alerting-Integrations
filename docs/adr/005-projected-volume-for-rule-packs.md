@@ -143,7 +143,7 @@ kubectl delete cm prometheus-rules-jvm -n monitoring
 ## 相關
 
 - [ADR-001: 嚴重度 Dedup 採用 Inhibit 規則](./001-severity-dedup-via-inhibit.md) — 抑制規則可以作為 Rule Pack 的一部分
-- [ADR-003: Sentinel Alert 模式](./003-sentinel-alert-pattern.md) — sentinel 告警規則隨 Rule Pack 分發
+- [ADR-001: Sentinel Alert 模式](./001-severity-dedup-via-inhibit.md) — sentinel 告警規則隨 Rule Pack 分發
 - [`rule-packs/README.md`](https://github.com/vencil/Dynamic-Alerting-Integrations/blob/main/rule-packs/README.md) — Rule Pack 清單與卸載方式
 - [`docs/getting-started/for-platform-engineers.md`](../getting-started/for-platform-engineers.md) — 自訂 Rule Pack 指南
 - [Kubernetes Projected Volume 官方文件](https://kubernetes.io/docs/concepts/storage/projected-volumes/)

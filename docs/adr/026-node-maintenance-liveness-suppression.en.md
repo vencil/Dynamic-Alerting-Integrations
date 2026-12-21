@@ -20,7 +20,7 @@ lang: en
 
 1. **Exporters are deployed HA first.** The only alert that fires during a clean drain and cannot be held back is "the node running a single-instance exporter is drained → no exporter of a kind the tenant declared answers". With two or more exporter replicas spread across nodes (anti-affinity), that alert does not fire during a drain. This fixes the root cause: the platform does not hide alerts for a single point of failure.
 2. **Drain noise in HA clusters is a matter of alert severity, not maintenance suppression.** A single instance going down is a warning and can be held back during maintenance; "cluster liveness" signals — the cluster cannot elect a primary, no exporter of a declared kind answers — are critical and page during maintenance too.
-3. **Reuse existing mechanisms, add no long-running component.** Every tenant alert states whether maintenance holds it back (`maintenance: mute` or `page`), and a tenant turns maintenance on with `_state_maintenance`; ad-hoc silencing uses Alertmanager silences, sentinels and inhibitions follow [ADR-003](003-sentinel-alert-pattern.en.md). No controller or operator is introduced, in line with [ADR-008](008-operator-native-integration-path.en.md).
+3. **Reuse existing mechanisms, add no long-running component.** Every tenant alert states whether maintenance holds it back (`maintenance: mute` or `page`), and a tenant turns maintenance on with `_state_maintenance`; ad-hoc silencing uses Alertmanager silences, sentinels and inhibitions follow [ADR-001](001-severity-dedup-via-inhibit.en.md). No controller or operator is introduced, in line with [ADR-008](008-operator-native-integration-path.en.md).
 4. **Operations execution systems do not silence through a new endpoint.** A system that executes operations (for example a task plane that switches a MariaDB primary or deletes pods) cannot call an API before the operation to silence alerts; planned operations are silenced through the existing paths, for the reasons in [No machine-callable instant silence endpoint](#no-machine-callable-instant-silence-endpoint) below.
 
 ### Example: one maintenance flag, two different outcomes
@@ -175,7 +175,7 @@ It is deferred not because the scenario is rare (silencing a maintenance window 
 
 ## Related
 
-- [ADR-003](003-sentinel-alert-pattern.en.md) — sentinels and inhibitions
+- [ADR-001](001-severity-dedup-via-inhibit.en.md) — sentinels and inhibitions
 - [ADR-006](006-tenant-mapping-topologies.en.md) — one tenant in several clusters
 - [ADR-008](008-operator-native-integration-path.en.md) — operator cancelled; this ADR continues "no controller"
 - [ADR-009](009-tenant-manager-crud-api.en.md) — tenant-api write modes

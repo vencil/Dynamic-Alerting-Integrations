@@ -114,7 +114,7 @@ lang: zh
 
 **為什麼**：Sentinel 模式讓 TSDB 永遠保留完整指標（便於 audit + replay），inhibit 只影響通知層。如果用 PromQL 做 dedup，歷史數據會「消失」，debug 困難。
 
-**範例**：見 ADR-003 (`docs/adr/003-sentinel-alert-pattern.md`)。
+**範例**：見 ADR-001 (`docs/adr/001-severity-dedup-via-inhibit.md`)。
 
 ### 9. i18n 三層架構
 

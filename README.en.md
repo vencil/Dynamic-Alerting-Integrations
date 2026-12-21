@@ -210,7 +210,7 @@ Two management models, incrementally upgradable (both share one YAML source of t
 
 ### Rule Engine
 
-O(M) complexity (`group_left` vector matching) · each Rule Pack deployed independently via Projected Volume · Severity Dedup via Alertmanager Inhibit ([ADR-001](docs/adr/001-severity-dedup-via-inhibit.en.md)) · Sentinel Alert tri-state control ([ADR-003](docs/adr/003-sentinel-alert-pattern.en.md))
+O(M) complexity (`group_left` vector matching) · each Rule Pack deployed independently via Projected Volume · Severity Dedup via Alertmanager Inhibit ([ADR-001](docs/adr/001-severity-dedup-via-inhibit.en.md)) · Sentinel Alert tri-state control ([ADR-001](docs/adr/001-severity-dedup-via-inhibit.en.md))
 
 ### Tenant Management
 

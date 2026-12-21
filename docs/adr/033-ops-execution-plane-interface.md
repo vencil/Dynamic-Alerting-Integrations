@@ -106,7 +106,7 @@ DAI 的租戶是 conf.d 裡刻意不透明的 id（平台程式碼不寫死租�
 
 ## 相關
 
-- [ADR-003](003-sentinel-alert-pattern.md) —— sentinel 與 inhibit（決定 1 第二點的機制）
+- [ADR-001](001-severity-dedup-via-inhibit.md) —— sentinel 與 inhibit（決定 1 第二點的機制）
 - [ADR-008](008-operator-native-integration-path.md) —— 不建 controller
 - [ADR-009](009-tenant-manager-crud-api.md) —— tenant-api 的寫入模式
 - [ADR-023](023-write-plane-single-writer-invariant.md) —— 寫入平面單一寫者

@@ -26,7 +26,7 @@ updated_at: 2026-12-21
 
 1. **exporter 以 HA 部署為主。** 乾淨 drain 時唯一會響、又擋不掉的告警，是「單實例 exporter 所在的節點被 drain → 租戶宣告的這一種 exporter 全部沒有回應」。exporter 跑兩個以上副本並分散到不同節點（anti-affinity），這條告警就不會在 drain 時響。這是根因解：不替單點故障掩蓋告警。
 2. **HA 叢集的 drain 噪音交給告警分級，不是維護抑制。** 單一 instance 掛掉是 warning、可在維護期間擋掉；叢集選不出 primary、租戶宣告的某一種 exporter 全部沒有回應這類「叢集存活」訊號是 critical，維護期間照樣叫。
-3. **重用既有機制，不加常駐元件。** 每條租戶告警都標明維護期間擋不擋（`maintenance: mute` 或 `page`），租戶以 `_state_maintenance` 開啟維護；臨時靜音用 Alertmanager silence，sentinel／inhibit 照 [ADR-003](003-sentinel-alert-pattern.md)。不引入 controller／operator，延續 [ADR-008](008-operator-native-integration-path.md)。
+3. **重用既有機制，不加常駐元件。** 每條租戶告警都標明維護期間擋不擋（`maintenance: mute` 或 `page`），租戶以 `_state_maintenance` 開啟維護；臨時靜音用 Alertmanager silence，sentinel／inhibit 照 [ADR-001](001-severity-dedup-via-inhibit.md)。不引入 controller／operator，延續 [ADR-008](008-operator-native-integration-path.md)。
 4. **運維執行系統不經新入口靜音。** 負責執行運維動作的系統（例如替 MariaDB 切換 primary、刪 pod 的任務平面）不能在作業前呼叫一個 API 靜音告警；計畫性作業的靜音走既有的路，理由見下方〈不建機器呼叫的即時靜音入口〉。
 
 ### 範例：同一個維護旗標，兩條告警的結果不同
@@ -181,7 +181,7 @@ threshold-exporter 因此對這個租戶輸出 `user_state_filter{filter="mainte
 
 ## 相關
 
-- [ADR-003](003-sentinel-alert-pattern.md) — sentinel 與 inhibit
+- [ADR-001](001-severity-dedup-via-inhibit.md) — sentinel 與 inhibit
 - [ADR-006](006-tenant-mapping-topologies.md) — 一個租戶跑在多個叢集
 - [ADR-008](008-operator-native-integration-path.md) — 取消 operator；本 ADR 延續「不建 controller」
 - [ADR-009](009-tenant-manager-crud-api.md) — tenant-api 的寫入模式
