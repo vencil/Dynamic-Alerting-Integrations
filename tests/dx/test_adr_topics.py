@@ -119,6 +119,17 @@ class TestSlugAndIssued:
         with pytest.raises(topics_lib.TopicsError, match="cannot update"):
             _topics(text)
 
+    @pytest.mark.parametrize("extra", [
+        # a nested `issued:` the line-based writer would hit first
+        "    metadata:\n      issued: 123\n",
+        # a block scalar whose text holds an `issued:` line
+        "    note: |\n      issued: 5\n",
+    ])
+    def test_a_second_issued_line_in_the_item_is_refused_on_read(self, extra):
+        text = TOPICS.replace("    en: Alerting\n", "    en: Alerting\n" + extra)
+        with pytest.raises(topics_lib.TopicsError, match="cannot update"):
+            _topics(text)
+
     def test_set_issued_unknown_topic(self):
         with pytest.raises(topics_lib.TopicsError, match="no `- id: nope`"):
             topics_lib.set_issued(TOPICS, "nope", 1)

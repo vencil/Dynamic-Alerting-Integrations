@@ -119,16 +119,27 @@ def parse_topics(text: str, where: str = str(TOPICS_FILE)) -> list[Topic]:
     for a, b in zip(ordered, ordered[1:]):
         if b.lo <= a.hi:
             raise TopicsError(f"{where}: ranges of {a.id!r} and {b.id!r} overlap")
-    # The reader accepts only what the writer can edit: a layout set_issued
-    # cannot rewrite would let `adr-new` stop half-way.
-    for t in out:
+    # The reader accepts only what the writer edits correctly. set_issued
+    # works on lines, so prove it on this very text: change each topic's
+    # counter, read the result back, and require that exactly that field
+    # moved. Any layout it would miss or mis-edit (a nested `issued:`, an
+    # `id` that does not open its item, a block scalar holding such a line)
+    # is refused here, before `adr-new` can write half of an allocation.
+    for i, t in enumerate(items):
+        tid = t["id"]
         try:
-            set_issued(text, t.id, t.issued)
-        except TopicsError as e:
+            edited = strict_safe_load(set_issued(text, tid, t["issued"] + 1))
+            expected = {**data, "topics": [dict(x) for x in items]}
+            expected["topics"][i]["issued"] = t["issued"] + 1
+            ok = edited == expected
+        except Exception:  # TopicsError, or the edit broke the YAML
+            ok = False
+        if not ok:
             raise TopicsError(
-                f"{where}: topic {t.id!r} is laid out in a way the allocator cannot "
-                f"update ({e}); start each list item with `- id: <id>` and put "
-                f"`issued: N` on a line of its own") from e
+                f"{where}: topic {tid!r} is laid out in a way the allocator cannot "
+                f"update; start each list item with `- id: <id>` and put the "
+                f"topic's own `issued: N` on a line of its own, with no other "
+                f"`issued:` line inside the item")
     return ordered
 
 
