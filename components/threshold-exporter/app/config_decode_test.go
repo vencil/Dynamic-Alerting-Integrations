@@ -275,7 +275,9 @@ func TestDecodedMount_TickDoesNotRewriteTheTreeUnderARunningReload(t *testing.T)
 			tickDone <- err
 		}()
 		select {
-		case <-tickDone:
+		case err := <-tickDone:
+			// Put the result back: the check after the reload reads it.
+			tickDone <- err
 			ranDuringReload = true
 		case <-time.After(300 * time.Millisecond):
 		}
