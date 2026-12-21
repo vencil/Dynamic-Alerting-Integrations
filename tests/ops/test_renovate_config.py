@@ -1348,18 +1348,70 @@ def test_gomod_is_one_monthly_group_behind_the_image_prs():
     assert len(seen) == 1 and None not in seen and not seen & others, (seen, others)
 
 
-def test_gomod_schedule_is_a_day_renovate_runs():
-    """`* * 1-14 * 1` is the first two Mondays only because Renovate ANDs the
-    day-of-month and day-of-week fields (croner domAndDow). Two, because the
-    branch limit is checked before the schedule: a branch not created on the
-    first Monday gets one more. renovate.yaml must run on Mondays or the group
-    never opens."""
+def _schedules_and_presets(node, where="renovate.json"):
+    """Every schedule-like value (schedule, automergeSchedule, ...; list or
+    string) and every `extends` preset, at any depth of the config."""
+    if isinstance(node, dict):
+        for key, val in node.items():
+            here = f"{where}.{key}"
+            if key == "extends":
+                yield from (("preset", here, p) for p in ([val] if isinstance(val, str) else val))
+            elif key.lower().endswith("schedule") and isinstance(val, (list, str)):
+                yield from (("schedule", here, e) for e in ([val] if isinstance(val, str) else val))
+            else:
+                yield from _schedules_and_presets(val, here)
+    elif isinstance(node, list):
+        for i, val in enumerate(node):
+            yield from _schedules_and_presets(val, f"{where}[{i}]")
+
+
+# Closed list: a schedule enters only after a person checks it names no weekday.
+_ALLOWED_SCHEDULES = {"* * 1-14 * *"}
+
+
+def test_every_schedule_is_listed_and_names_no_weekday():
+    """Renovate tests a schedule while a run processes each branch, and
+    renovate.yaml's scheduled runs start hours after their cron: the Monday
+    06:17 cron has started 9-20 hours late, once on a Tuesday (2026-12-15). A
+    schedule that names a weekday is then false for that whole week, and a
+    group limited to the first two Mondays could miss a month. Schedules come
+    in many spellings (cron names and `#`/`L` forms, text, presets whose names
+    hide a weekday such as `schedule:weekly`), so the guard is a closed list:
+    every schedule value, at any depth, is in _ALLOWED_SCHEDULES, and no
+    preset whose name mentions a schedule (`schedule:weekly`,
+    `:schedule(...)`, `:automergeSchedule...`) is extended anywhere."""
+    found = list(_schedules_and_presets(_load_config()))
+    schedules = [(w, e) for kind, w, e in found if kind == "schedule"]
+    assert schedules, "renovate.json has no schedule: this guard checks nothing"
+    bad = [(w, e) for w, e in schedules if e not in _ALLOWED_SCHEDULES]
+    bad += [(w, p) for kind, w, p in found if kind == "preset" and "schedule" in p.lower()]
+    assert not bad, bad
+
+
+def test_schedule_walk_reaches_nested_values_and_presets():
+    """The walk above sees what Renovate sees: strings as well as lists,
+    automergeSchedule, and `extends` inside a packageRule."""
+    cfg = {"extends": ["config:recommended"], "schedule": "* * * * 1",
+           "packageRules": [{"automergeSchedule": ["every weekend"], "extends": ["schedule:weekly", ":schedule(weekly)"]}]}
+    got = {(kind, e) for kind, _, e in _schedules_and_presets(cfg)}
+    assert got == {("preset", "config:recommended"), ("schedule", "* * * * 1"),
+                   ("schedule", "every weekend"), ("preset", "schedule:weekly"),
+                   ("preset", ":schedule(weekly)")}, got
+
+
+def test_gomod_schedule_catches_a_weekly_run_every_month():
+    """The Go modules group opens once a month from whichever renovate.yaml
+    runs land on day 1-14: with a weekly run, two of them, or one when a delay
+    pushes a run past day 14. Two, because the branch limit is checked before
+    the schedule: a branch not created on the first run gets one more. The
+    workflow cron must not limit the day of month or the month, or a month can
+    pass with no run inside the window."""
     cfg = _load_config()
     got = _gomod(cfg, "components/tenant-api/go.mod")
-    assert got.get("schedule") == ["* * 1-14 * 1"], got
+    assert got.get("schedule") == ["* * 1-14 * *"], got
     wf = yaml.safe_load((REPO / ".github/workflows/renovate.yaml").read_text(encoding="utf-8"))
-    crons = [s["cron"] for s in wf[True]["schedule"]]
-    assert crons and all(c.split()[4] == "1" for c in crons), crons
+    crons = [s["cron"].split() for s in wf[True]["schedule"]]
+    assert crons and all(c[2] == "*" and c[3] == "*" for c in crons), crons
 
 
 def test_gomod_leaves_every_da_read_requirement_alone():
