@@ -40,10 +40,9 @@ reader now — and minus tracked symlinks: reading one reads its target, which
 is either scanned under its own path or excluded on purpose (#4941:
 `docs/CHANGELOG.md` read `CHANGELOG.md` back in past its exclusion).
 
-⛔ `.github/workflows/release.yaml` is deliberately NOT excluded. Its header
-lists the artifacts a release produces, and #1352 case B is that list naming a
-chart no tag has ever been cut for. A gate that skipped the file would have
-missed half its own ticket.
+⛔ `.github/workflows/release.yaml` is deliberately NOT excluded: a pull ref
+written anywhere in it is held to a push like any other (#1352 case B was its
+header naming a chart no tag had ever been cut for).
 
 Exit codes:
   0 = every chart the repo tells customers to pull has a `helm push`, and every

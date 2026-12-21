@@ -8,7 +8,7 @@ name: Bench Gate (release-time, Tier 2)
 # than Tier 1 (α=0.05, |Δ| ≥ 10%: user-visible drift only).
 # Single runner, sequential prior → current, harness stashed so both sides
 # use the same one. No prior tag → a warning and an "informational baseline
-# only" summary. Design: bench-gate-rollout.md.
+# only" summary. Design: bench-gate-pr.yaml header (same core).
 
 on:
   release:

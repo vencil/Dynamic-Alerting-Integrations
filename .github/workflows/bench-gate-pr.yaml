@@ -18,7 +18,7 @@ name: Bench Gate (PR-time, Tier 1)
 #
 # Detection (bench_gate_compare.sh): benchstat `-alpha=0.01` (not
 # `-confidence`), a |Δ| ≥ 5% magnitude floor (hosted noise is ~1-3%; 3% with
-# larger runners, bench-gate-rollout.md), deterministic per-op metrics only
+# larger runners), deterministic per-op metrics only
 # (`-filter`, #608). The CPU canary decides INCONCLUSIVE (≥4% significant
 # delta); the Sleep canary is informational. Both are excluded from the
 # regression grep.
@@ -26,6 +26,11 @@ name: Bench Gate (PR-time, Tier 1)
 # Rollout (C→B): bench-attrib-main.yaml runs the same harness post-merge (HEAD
 # vs HEAD^). Once it has soaked (owner decision), delete this workflow's
 # `pull_request` trigger; on-demand PR benching is bench-on-demand.yaml.
+# Soaked means, all of:
+#   - attrib runs green on real merges; its issue open/dedupe/auto-close works;
+#   - the INCONCLUSIVE rate at BENCHTIME 1s is comparable to the 3s history;
+#   - benchstat "± N%" widths at 1s are mostly ≤5%: wider, and the 5% floor is
+#     below the noise (undetectable) — raise BENCHTIME back before flipping.
 
 on:
   pull_request:

@@ -116,7 +116,7 @@ advisory:
   - name: resolve chart/manifest image refs
     reason: >-
       每支動到 chart／manifest 的 PR 都要多打兩次 registry；紅燈是訊號，在無關的 PR
-      上可以讀過就走。噪音開始有代價時再重新評估（見 image-ref-resolve.yaml 檔頭）。
+      上可以讀過就走。噪音（不是耗時）開始有代價時再重新評估。
   - name: Scan for secrets (trufflehog → SARIF)
     reason: >-
       #1363、#1365 都在它紅著時合入；真正擋 secret 的是 pre-commit 的 L1 掃描與夜跑，

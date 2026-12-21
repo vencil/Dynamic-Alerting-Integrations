@@ -9,7 +9,9 @@ on:
 # A PR's newer push cancels its older run; a push to main never cancels one:
 # main's CI is the only check of the merged result. With cancel-in-progress
 # false the group replaces only the PENDING run, so the main tip always gets a
-# finished run.
+# finished run. Safe for a replaced commit: the next run's full-tree checks
+# cover it, and diff-aware lints resolve to an empty diff on a push, so a
+# late-starting job cannot redden an older commit.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -1109,7 +1111,9 @@ jobs:
 
   python-tests:
     # Reports the required "Python Tests": PASS only when every shard succeeded
-    # (#3756). ⛔ No Python version in the name: it lives only in .python-version.
+    # (#3756). ⛔ No Python version in the name: it lives only in .python-version,
+# and a version in a required check's name would need branch protection
+# edited on every bump.
     # Then it combines coverage, writes coverage.xml for coverage-delta.yml and
     # applies pyproject's fail_under (#4224); those steps have no `if:`, so they
     # only see runs in which every shard uploaded.
