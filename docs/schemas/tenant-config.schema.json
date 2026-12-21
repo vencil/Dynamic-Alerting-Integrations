@@ -1427,17 +1427,24 @@
         {"if": {"properties": {"recipe": {"const": "p99_latency"}}, "required": ["recipe"]}, "then": {"required": ["window", "threshold"]}},
         {"if": {"properties": {"recipe": {"const": "forecast"}}, "required": ["recipe"]}, "then": {"required": ["horizon", "threshold"]}},
         {"if": {"properties": {"recipe": {"const": "slo_burn_rate"}}, "required": ["recipe"]}, "then": {"required": ["denominator_metric", "objective"], "not": {"anyOf": [{"required": ["threshold"]}]}, "properties": {"op": {"const": ">"}}}},
-        {"if": {"properties": {"recipe": {"const": "gauge_ratio"}}, "required": ["recipe"]}, "then": {"required": ["denominator_metric", "threshold"], "not": {"anyOf": [{"required": ["capacity_metric"]}, {"required": ["horizon"]}, {"required": ["min_events"]}, {"required": ["objective"]}, {"required": ["quantile"]}, {"required": ["reduce"]}, {"required": ["slo_period"]}, {"required": ["window"]}]}}},
+        {"if": {"properties": {"recipe": {"const": "gauge_ratio"}}, "required": ["recipe"]}, "then": {"required": ["denominator_metric", "threshold"], "not": {"anyOf": [{"required": ["capacity_metric"]}, {"required": ["horizon"]}, {"required": ["min_events"]}, {"required": ["objective"]}, {"required": ["quantile"]}, {"required": ["reduce"]}, {"required": ["slo_period"]}, {"required": ["window"]}]}, "properties": {"metric": {"not": {"pattern": "(_total|_bucket|_created)$"}}, "denominator_metric": {"not": {"pattern": "(_total|_bucket|_created)$"}}}}},
+        {"if": {"properties": {"recipe": {"const": "change"}}, "required": ["recipe"]}, "then": {"required": ["window", "threshold"], "not": {"anyOf": [{"required": ["capacity_metric"]}, {"required": ["denominator_metric"]}, {"required": ["horizon"]}, {"required": ["min_events"]}, {"required": ["objective"]}, {"required": ["quantile"]}, {"required": ["reduce"]}, {"required": ["slo_period"]}]}, "properties": {"window": {"enum": ["15m", "30m", "1h", "6h", "24h"]}, "metric": {"not": {"pattern": "(_total|_bucket|_created)$"}}}}},
+        {"if": {"properties": {"recipe": {"const": "change"}, "window": {"const": "15m"}}, "required": ["recipe", "window"]}, "then": {"properties": {"for": {"not": {"enum": ["15m", "30m", "1h"]}}}}},
+        {"if": {"properties": {"recipe": {"const": "change"}, "window": {"const": "30m"}}, "required": ["recipe", "window"]}, "then": {"properties": {"for": {"not": {"enum": ["30m", "1h"]}}}}},
+        {"if": {"properties": {"recipe": {"const": "change"}, "window": {"const": "1h"}}, "required": ["recipe", "window"]}, "then": {"properties": {"for": {"not": {"enum": ["1h"]}}}}},
         {"if": {"properties": {"op": {"const": "=="}}, "required": ["op"]}, "then": {"properties": {"recipe": {"enum": ["threshold"]}, "group_by": {"maxItems": 0}, "reduce": {"const": "last"}}}},
         {"if": {"properties": {"recipe": {"enum": ["absence", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"properties": {"group_by": {"maxItems": 0}}}},
-        {"if": {"properties": {"recipe": {"enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"not": {"required": ["instances"]}}}
+        {"if": {"properties": {"recipe": {"enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate"]}}, "required": ["recipe"]}, "then": {"not": {"required": ["instances"]}}},
+        {"if": {"properties": {"recipe": {"enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate", "gauge_ratio"]}}, "required": ["recipe"]}, "then": {"not": {"required": ["measure"]}}},
+        {"if": {"properties": {"recipe": {"enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate", "gauge_ratio"]}}, "required": ["recipe"]}, "then": {"not": {"required": ["min_base"]}}},
+        {"if": {"properties": {"recipe": {"const": "change"}, "measure": {"not": {"const": "percent"}}}, "required": ["recipe"]}, "then": {"not": {"required": ["min_base"]}}}
       ],
       "properties": {
         "recipe": {
           "type": "string",
           "title": "Recipe Type",
           "description": "Which platform recipe to instantiate. forecast supplies `horizon` (not `window`); slo_burn_rate supplies `objective` + `denominator_metric` (neither `window` nor `threshold` — its burn windows and severities are fixed recipe semantics, ADR-031); gauge_ratio supplies `denominator_metric` and no `window` (it compares two gauges' current values; persistence is `for`, ADR-100); all others supply `window`.",
-          "enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate", "gauge_ratio"]
+          "enum": ["threshold", "rate", "ratio", "absence", "p99_latency", "forecast", "slo_burn_rate", "gauge_ratio", "change"]
         },
         "name": {
           "type": "string",
@@ -1480,6 +1487,13 @@
           "maximum": 1000000,
           "default": 10
         },
+        "min_base": {
+          "type": "string",
+          "title": "Minimum baseline (change recipe, measure percent)",
+          "description": "Optional floor on the value `window` ago for measure `percent`: where it is below min_base the change yields nothing (no alert), so a tiny baseline cannot turn a small move into a large percentage. A value `window` ago of 0 or less always yields nothing. STRING-ONLY, quote it: the text enters the recipe_id (`minb<value>`, `.` as `_`) and the rule as it is, so it is a decimal above 0 with no leading or trailing zero and no exponent. Only the change recipe takes it, with measure percent.",
+          "pattern": "^(?:[1-9][0-9]{0,14}(?:\\.[0-9]{0,5}[1-9])?|0\\.[0-9]{0,5}[1-9])$",
+          "examples": ["100", "0.5"]
+        },
         "horizon": {
           "type": "string",
           "title": "Forecast Horizon (forecast recipe)",
@@ -1501,14 +1515,21 @@
         },
         "instances": {
           "type": "string",
-          "title": "Instance semantics (gauge_ratio)",
-          "description": "What a gauge_ratio alert is judged on when its metrics have several series (instances) in one group. `per_instance_any` (the recipe's default): each series is divided by its own denominator series — the two must carry the same labels — and the alert fires when ANY one ratio crosses. `tenant_total`: the tenant's sum of the numerator over its sum of the denominator is compared. The value is part of the recipe_id (`inst_<value>`), so the two are different rules. Only gauge_ratio takes it: any other recipe refuses it, since its semantic is fixed.",
+          "title": "Instance semantics (gauge_ratio, change)",
+          "description": "What the alert is judged on when its metric has several series (instances) in one group. gauge_ratio — `per_instance_any` (its default): each series is divided by its own denominator series — the two must carry the same labels — and the alert fires when ANY one ratio crosses; `tenant_total`: the tenant's sum of the numerator over its sum of the denominator is compared. change — `tenant_total` (its default): the tenant's sum now against its sum `window` ago (a renamed pod changes nothing, adding or removing instances moves the sum); `per_instance_any`: each series against its own value `window` ago, firing when ANY one crosses (scaling moves nothing, a series with no value `window` ago is not judged). The value is part of the recipe_id (`inst_<value>`), so the two are different rules. Only these recipes take it: any other recipe refuses it, since its semantic is fixed.",
           "enum": ["per_instance_any", "tenant_total"]
+        },
+        "measure": {
+          "type": "string",
+          "title": "Measure (change recipe)",
+          "description": "What the change recipe compares with the threshold. `delta` (default): the value now minus the value `window` ago, in the metric's unit. `percent`: (now - then) / then, a fraction of the value `window` ago (-0.3 = dropped 30%). Always part of the recipe_id. Only the change recipe takes it.",
+          "enum": ["delta", "percent"],
+          "default": "delta"
         },
         "window": {
           "type": "string",
           "title": "Window (Go duration)",
-          "description": "Evaluation/rate window, e.g. '5m', '10m'.",
+          "description": "Evaluation/rate window, e.g. '5m', '10m'. The change recipe reads the value this far back and takes only the windows of its `window_enum` in the recipe contract (15m, 30m, 1h, 6h, 24h), with `for` shorter than the window.",
           "pattern": "^([0-9]+(ns|us|µs|ms|s|m|h))+$",
           "examples": ["5m", "10m", "1h"]
         },

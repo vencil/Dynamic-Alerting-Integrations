@@ -276,6 +276,31 @@ tests:
           - labels: 'custom:metric:gauge_ratio__kubelet_volume_stats_used_bytes__gt__den_kubelet_volume_stats_capacity_bytes__inst_per_instance_any__for5m__gb_persistentvolumeclaim{tenant="shop-a", version="default", da_cluster="west", persistentvolumeclaim="small"}'
             value: 0.95
 
+  # ── change (tenant_total, delta over 1h): east rises 6 → 9, west drops
+  #    6 → 3 (threshold -2). Each cluster sets its own sum against its own
+  #    sum 1h ago; the tenant-wide sums (12 → 12) would not move at all. ──
+  - interval: 1m
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{da_cluster="east", namespace="shop-a", deployment="api"}'
+        values: '6x69 9x30'
+      - series: 'kube_deployment_status_replicas_available{da_cluster="west", namespace="shop-a", deployment="api"}'
+        values: '6x69 3x30'
+      - series: 'user_threshold{component="custom", metric="kube_deployment_status_replicas_available", recipe_id="change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m", tenant="shop-a", severity="critical", name="replicas_dropped"}'
+        values: '-2x99'
+    promql_expr_test:
+      - expr: custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m
+        eval_time: 80m
+        exp_samples:
+          - labels: 'custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{tenant="shop-a", version="default", da_cluster="east"}'
+            value: 3
+          - labels: 'custom:metric:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m{tenant="shop-a", version="default", da_cluster="west"}'
+            value: -3
+      - expr: custom:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m:critical:core
+        eval_time: 80m
+        exp_samples:
+          - labels: 'custom:change__kube_deployment_status_replicas_available__lt__w1h__delta__inst_tenant_total__for5m:critical:core{tenant="shop-a", version="default", da_cluster="west", name="replicas_dropped"}'
+            value: -3
+
   # ── p99: west's 99th percentile lands in the (2,5] bucket (4.97 > 2); east
   #    serves a thousand times the requests, all under 1s. Merged, the tenant's
   #    p99 is under 1s and nothing fires; west's own quantile does. ──

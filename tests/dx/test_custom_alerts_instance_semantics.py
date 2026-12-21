@@ -175,6 +175,32 @@ def _gauge_pair(tenant, vs, num, den):
         (f"{num}{_labels(tenant, i)}", _gauge(v * _WEIGHTS[i] * 100)),
         (f"{den}{_labels(tenant, i)}", _gauge(_WEIGHTS[i] * 100)))]
 
+def _stepped(before: float, after: float) -> str:
+    """A gauge at *before* for the first half of the samples, *after* for
+    the second: at _EVAL the value _CHANGE_WINDOW ago is *before*."""
+    half = _MINUTES // 2
+    return f"{before:g}x{half - 1} {after:g}x{_MINUTES - half - 1}"
+
+
+#: change reads the value this far back: inside the first half of the samples
+#: at _EVAL (70m - 30m = 40m < 50m), so the step at 50m is the change.
+_CHANGE_WINDOW = "30m"
+
+
+def _change_percent(tenant, vs, metric):
+    """Instance i moves by the fraction vs[i] of its value window ago, its
+    size weighted like the rate recipes' (_WEIGHTS), so the tenant's
+    fraction is the weighted mean."""
+    return [(f"{metric}{_labels(tenant, i)}", _stepped(_WEIGHTS[i] * 100, _WEIGHTS[i] * 100 * (1 + v)))
+            for i, v in enumerate(vs)]
+
+
+def _change_delta(tenant, vs, metric):
+    """Instance i moves by vs[i] from a base of its own size."""
+    return [(f"{metric}{_labels(tenant, i)}", _stepped(_WEIGHTS[i] * 100, _WEIGHTS[i] * 100 + v))
+            for i, v in enumerate(vs)]
+
+
 _BUILDERS: dict[tuple[str, str], Builder] = {
     ("threshold", "default"): Builder(
         decl=lambda op: f"{{recipe: threshold, metric: inst_thr, op: '{op}', window: 5m, threshold: '10:warning'}}",
@@ -226,6 +252,20 @@ _BUILDERS: dict[tuple[str, str], Builder] = {
         scale=(0.5, 0.9, 0.1),
         series=lambda t, vs: _gauge_pair(t, vs, "inst_used_t", "inst_size_t"),
         per_instance=lambda vs: list(vs), total=_weighted_mean),
+    # The default (tenant_total) in measure percent, the switch
+    # (per_instance_any) in measure delta.
+    ("change", "default"): Builder(
+        decl=lambda op: (f"{{recipe: change, metric: inst_chg_pct, op: '{op}', window: {_CHANGE_WINDOW}, "
+                         f"measure: percent, threshold: '0.5:warning'}}"),
+        scale=(0.5, 0.9, 0.1),
+        series=lambda t, vs: _change_percent(t, vs, "inst_chg_pct"),
+        per_instance=lambda vs: list(vs), total=_weighted_mean),
+    ("change", "instances"): Builder(
+        decl=lambda op: (f"{{recipe: change, metric: inst_chg_delta, instances: per_instance_any, op: '{op}', "
+                         f"window: {_CHANGE_WINDOW}, threshold: '5:warning'}}"),
+        scale=(5, 9, 1),
+        series=lambda t, vs: _change_delta(t, vs, "inst_chg_delta"),
+        per_instance=lambda vs: list(vs), total=sum),
     ("slo_burn_rate", "default"): Builder(
         decl=lambda _op: ("{recipe: slo_burn_rate, metric: inst_err_total, denominator_metric: inst_req_total, "
                           "objective: '99'}"),

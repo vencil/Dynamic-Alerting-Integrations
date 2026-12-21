@@ -24,6 +24,9 @@ import {
   opOptions,
   opFor,
   recipeRuleError,
+  windowOptions,
+  windowError,
+  windowFor,
   FIELDS_BY_RECIPE,
   allRequiredValid,
   recipeSummary,
@@ -50,7 +53,7 @@ describe('recipeStatus', () => {
 
 describe('formSupported', () => {
   it('is true for every recipe with a field layout', () => {
-    for (const r of ['threshold', 'rate', 'ratio', 'absence', 'p99_latency', 'forecast']) {
+    for (const r of ['threshold', 'rate', 'ratio', 'absence', 'p99_latency', 'forecast', 'gauge_ratio', 'change']) {
       expect(formSupported(r)).toBe(true);
     }
   });
@@ -153,6 +156,54 @@ describe('opFor', () => {
   });
 });
 
+describe('windowFor (recipe change)', () => {
+  it('moves a new change form off the default 5m onto a window it takes', () => {
+    expect(windowFor('change', initialFormState().window)).toBe('15m');
+    expect(windowFor('change', '1h')).toBe('1h');
+    expect(windowFor('threshold', '5m')).toBe('5m');
+  });
+});
+
+describe('recipeRuleError (change percent threshold)', () => {
+  const pct = { recipe: 'change', measure: 'percent' };
+  const f = { metric: 'ready', window: '30m', op: '<' };
+  it('refuses a threshold no gauge can cross, as the exporter does', () => {
+    expect(recipeRuleError('change', { ...f, threshold: '-1.5' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-1' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '>=', threshold: '-1' }, pct)).not.toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '>', threshold: '-1.5' }, pct)).not.toBeNull();
+  });
+  it('takes a fraction above -1 and -1 with <= (fell to 0)', () => {
+    expect(recipeRuleError('change', { ...f, threshold: '-0.3' }, pct)).toBeNull();
+    expect(recipeRuleError('change', { ...f, op: '<=', threshold: '-1' }, pct)).toBeNull();
+  });
+  it('leaves a delta alone, whatever its size', () => {
+    expect(recipeRuleError('change', { ...f, threshold: '-50' })).toBeNull();
+    expect(recipeRuleError('change', { ...f, threshold: '-50' }, { recipe: 'change', measure: 'delta' })).toBeNull();
+  });
+});
+
+describe('windowError (change)', () => {
+  it('offers the contract windows for change and any duration elsewhere', () => {
+    expect(windowOptions('change')).toEqual(['15m', '30m', '1h', '6h', '24h']);
+    expect(windowOptions('threshold')).toBeNull();
+  });
+  it('refuses a window outside the enum and a for not shorter than the window', () => {
+    expect(windowError('change', { window: '5m' })).toMatch(/15m, 30m, 1h, 6h, 24h/);
+    expect(windowError('change', { window: '1h', for: '1h' })).toMatch(/1h/);
+    expect(windowError('change', { window: '15m', for: '30m' })).not.toBeNull();
+    expect(windowError('change', { window: '1h', for: '30m' })).toBeNull();
+    expect(windowError('change', { window: '15m' })).toBeNull(); // the default for (1m) is shorter
+    expect(windowError('threshold', { window: '5m', for: '1h' })).toBeNull();
+  });
+  it('keeps the summary back until the window is one the exporter takes', () => {
+    const f = { name: 'c', metric: 'replicas', threshold: '-2', severity: 'critical', op: '<', window: '5m' };
+    expect(allRequiredValid('change', f)).toBe(false);
+    expect(allRequiredValid('change', { ...f, window: '1h' })).toBe(true);
+    expect(allRequiredValid('change', { ...f, window: '1h', for: '1h' })).toBe(false);
+  });
+});
+
 describe('recipeRuleError (gauge_ratio)', () => {
   it('refuses a gauge_ratio threshold at or below 0, the exporter takes a fraction above 0', () => {
     expect(recipeRuleError('gauge_ratio', { threshold: '0' })).not.toBeNull();
@@ -171,6 +222,14 @@ describe('recipeRuleError (gauge_ratio metric suffixes)', () => {
     expect(recipeRuleError('gauge_ratio', { ...base, metric: 'used', denominator_metric: 'lat_bucket' })).toMatch(/_bucket/);
     expect(recipeRuleError('gauge_ratio', { ...base, metric: 'start_created', denominator_metric: 'cap' })).toMatch(/_created/);
     expect(recipeRuleError('gauge_ratio', { ...base, metric: 'used', denominator_metric: 'cap' })).toBeNull();
+  });
+  it('refuses a counter on change too, which reads the same contract list', () => {
+    expect(recipeRuleError('change', { metric: 'restarts_total', window: '1h', threshold: '3' })).toMatch(/_total.*rate/);
+  });
+  it('reads only the fields the recipe takes: a denominator kept from ratio does not block change', () => {
+    const f = { metric: 'queue_depth', denominator_metric: 'http_requests_total', window: '1h', threshold: '3' };
+    expect(recipeRuleError('change', f)).toBeNull();
+    expect(recipeRuleError('gauge_ratio', { ...f, threshold: '0.9' })).toMatch(/denominator_metric/);
   });
   it('leaves the other recipes alone', () => {
     expect(recipeRuleError('ratio', { ...base, metric: 'err_total', denominator_metric: 'req_total' })).toBeNull();
@@ -248,6 +307,14 @@ describe('recipeSummary', () => {
     expect(
       recipeSummary('gauge_ratio', { name: 'gr', metric: 'used', denominator_metric: 'cap', threshold: '0.9', severity: 'critical', op: '>' }),
     ).toBe('fires critical when used / cap > 0.9');
+    expect(
+      recipeSummary('change', { name: 'c', metric: 'replicas', threshold: '-2', severity: 'critical', op: '<', window: '1h' }),
+    ).toBe('fires critical when replicas changed by < -2 since 1h ago');
+    // measure is not a form field: an edit summarises the stored one.
+    expect(
+      recipeSummary('change', { name: 'c', metric: 'replicas', threshold: '-0.3', severity: 'warning', op: '<', window: '30m' },
+        { recipe: 'change', name: 'c', metric: 'replicas', measure: 'percent', window: '30m', threshold: '-0.3:warning' }),
+    ).toBe('fires warning when replicas changed by < -0.3 of its value 30m ago (-0.3 = dropped 30%)');
     expect(
       recipeSummary('absence', { name: 'ab', metric: 'heartbeat', threshold: '1', severity: 'warning', window: '15m' }),
     ).toBe('fires warning when heartbeat has no data for 15m');
