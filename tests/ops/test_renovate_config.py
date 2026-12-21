@@ -1348,18 +1348,55 @@ def test_gomod_is_one_monthly_group_behind_the_image_prs():
     assert len(seen) == 1 and None not in seen and not seen & others, (seen, others)
 
 
-def test_gomod_schedule_is_a_day_renovate_runs():
-    """`* * 1-14 * 1` is the first two Mondays only because Renovate ANDs the
-    day-of-month and day-of-week fields (croner domAndDow). Two, because the
-    branch limit is checked before the schedule: a branch not created on the
-    first Monday gets one more. renovate.yaml must run on Mondays or the group
-    never opens."""
+def _schedules(node, where="renovate.json"):
+    """Every schedule-like value (schedule, automergeSchedule, ...) in the config."""
+    if isinstance(node, dict):
+        for key, val in node.items():
+            if key.lower().endswith("schedule") and isinstance(val, list):
+                yield from ((f"{where}.{key}", entry) for entry in val)
+            else:
+                yield from _schedules(val, f"{where}.{key}")
+    elif isinstance(node, list):
+        for i, val in enumerate(node):
+            yield from _schedules(val, f"{where}[{i}]")
+
+
+_WEEKDAY = re.compile(r"\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\bweekdays?\b|\bweekends?\b", re.I)
+
+
+def test_no_schedule_names_a_weekday():
+    """Renovate tests a schedule when a run starts, and renovate.yaml's
+    scheduled runs start hours after their cron: the Monday 06:17 cron has
+    started 9-20 hours late, once on a Tuesday (2026-12-15). A schedule that
+    names a weekday is then false for that whole week, and a group limited to
+    the first two Mondays could miss a month. A cron entry leaves the
+    day-of-week field `*`; a text entry names no weekday."""
+    entries = list(_schedules(_load_config()))
+    assert entries, "renovate.json has no schedule: this guard checks nothing"
+    bad = []
+    for where, entry in entries:
+        fields = entry.split()
+        if len(fields) == 5 and all(re.fullmatch(r"[\d*,/-]+", f) for f in fields):
+            if fields[4] != "*":
+                bad.append((where, entry))
+        elif _WEEKDAY.search(entry):
+            bad.append((where, entry))
+    assert not bad, bad
+
+
+def test_gomod_schedule_catches_a_weekly_run_every_month():
+    """The Go modules group opens once a month from whichever weekly
+    renovate.yaml runs land on day 1-14: two of them, or one when a delay
+    pushes a run past day 14. Two, because the branch limit is checked before
+    the schedule: a branch not created on the first run gets one more. The
+    window must stay at least a week plus a day wide, and renovate.yaml must
+    keep running weekly, or a month can pass with no run inside it."""
     cfg = _load_config()
     got = _gomod(cfg, "components/tenant-api/go.mod")
-    assert got.get("schedule") == ["* * 1-14 * 1"], got
+    assert got.get("schedule") == ["* * 1-14 * *"], got
     wf = yaml.safe_load((REPO / ".github/workflows/renovate.yaml").read_text(encoding="utf-8"))
-    crons = [s["cron"] for s in wf[True]["schedule"]]
-    assert crons and all(c.split()[4] == "1" for c in crons), crons
+    crons = [s["cron"].split() for s in wf[True]["schedule"]]
+    assert crons and all(c[2] == "*" and c[3] == "*" and c[4] != "*" for c in crons), crons
 
 
 def test_gomod_leaves_every_da_read_requirement_alone():
