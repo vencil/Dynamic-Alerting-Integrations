@@ -226,6 +226,11 @@ describe('recipeRuleError (gauge_ratio metric suffixes)', () => {
   it('refuses a counter on change too, which reads the same contract list', () => {
     expect(recipeRuleError('change', { metric: 'restarts_total', window: '1h', threshold: '3' })).toMatch(/_total.*rate/);
   });
+  it('reads only the fields the recipe takes: a denominator kept from ratio does not block change', () => {
+    const f = { metric: 'queue_depth', denominator_metric: 'http_requests_total', window: '1h', threshold: '3' };
+    expect(recipeRuleError('change', f)).toBeNull();
+    expect(recipeRuleError('gauge_ratio', { ...f, threshold: '0.9' })).toMatch(/denominator_metric/);
+  });
   it('leaves the other recipes alone', () => {
     expect(recipeRuleError('ratio', { ...base, metric: 'err_total', denominator_metric: 'req_total' })).toBeNull();
   });

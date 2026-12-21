@@ -288,8 +288,11 @@ function gaugeRatioThresholdError(recipe, f) {
  * refusedMetricSuffixes (gauge_ratio, change: a counter's or a histogram's
  * ending, whose value only grows) — the exporter refuses them on submit. */
 function metricSuffixError(recipe, f) {
-  const suffixes = recipeSpec(recipe)?.refusedMetricSuffixes || [];
-  for (const field of ['metric', 'denominator_metric']) {
+  const spec = recipeSpec(recipe);
+  const suffixes = spec?.refusedMetricSuffixes || [];
+  // Only the fields this recipe takes: a value the form keeps from another
+  // recipe (a ratio's denominator, then a switch to change) is not submitted.
+  for (const field of ['metric', 'denominator_metric'].filter((name) => (spec?.params || []).includes(name))) {
     const name = f[field];
     const suffix = name && suffixes.find((s) => name.endsWith(s));
     if (suffix) {

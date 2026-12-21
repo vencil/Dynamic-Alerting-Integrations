@@ -19,7 +19,8 @@ caveat: >-
   moves nothing, but a series that had no value window ago (a pod that was
   renamed or newly scheduled) is not judged until it has one. Either way a
   metric with no sample window ago yields nothing (no alert) — a newly
-  declared or newly appeared metric is silent for one window — and percent
+  appeared metric is silent for one window, while a declaration newly added
+  on a metric with history compares at once — and percent
   yields nothing where the value window ago is 0 or less, or below min_base.
   Counters are refused (a name ending _total, _bucket or _created): use the
   rate recipe.
