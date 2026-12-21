@@ -78,7 +78,7 @@ type: application
 # 0.12.1 — #4865 (Renovate): auditLog.metrics.image Vector 0.63.0 -> 0.64.0 (tag and digest, the same image as helm/vector). PATCH: no value keys change.
 # 0.12.2 — #4862 (Renovate): busybox 1.38 digest refresh (same tag). PATCH: no value keys change.
 # 0.12.3 — #1243: Envoy distroless-v1.38.0 -> distroless-v1.38.9 (image.tag and digest); appVersion removed, it only restated image.tag (the app.kubernetes.io/version label now reads image.tag). Renovate never proposed it: its docker versioning cannot parse a tag with a `distroless-v` prefix, so the envoy refs got no tag updates at all (renovate.json now gives envoy a regex versioning). PATCH: no value keys change.
-version: 0.12.3
+version: 0.12.4
 # No appVersion (#1243): it only restated values.yaml `image.tag`, which Renovate
 # moves and appVersion it cannot. The pinned Envoy is `image.tag` / `image.digest`;
 # the app.kubernetes.io/version label is derived from `image.tag` in _helpers.tpl

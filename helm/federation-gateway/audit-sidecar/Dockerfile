@@ -27,7 +27,7 @@
 
 # 3.25.0 (Renovate #4649). History: 3.24.4 (Renovate #3715); 3.23.6 was picked
 # for libcrypto3 3.5.8-r0 (CVE-2026-14456; 3.23.5 ships 3.5.7-r0), #1278.
-FROM alpine:3.25.0
+FROM alpine:3.25.1
 # logrotate from the Alpine repo. busybox already supplies sh + wget
 # (wget --post-data is enough to POST Envoy's admin /reopen_logs), so the
 # image carries no curl.
