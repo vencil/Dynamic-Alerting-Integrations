@@ -126,6 +126,7 @@ SKIP_PATHS: dict[str, str] = {
     "docs/CHANGELOG.md": "a symlink to CHANGELOG.md, for the docs site",
     "tests/lint/test_check_adr_section_refs.py": "this lint's own fixtures: references made up to fail",
     "tests/dx/test_adr_refs.py": "adr_refs.py's fixtures: references to the ADRs of a made-up repository",
+    "tests/shared/test_dry_run_no_write.py": "the dry-run harness's adr_refs fixture: a made-up repository's ADRs",
 }
 SKIP_SUFFIXES = (".golden", ".png", ".jpg", ".svg", ".ico", ".gz", ".woff", ".woff2", ".pdf")
 

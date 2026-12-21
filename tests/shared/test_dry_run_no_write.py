@@ -472,15 +472,15 @@ def _adr_repo(tmp: Path) -> list[str]:
     root = _sb(tmp, "")
     adr = root / "docs" / "adr"
     adr.mkdir(parents=True, exist_ok=True)
-    (adr / "003-sentinel.md").write_text("# ADR-001: sentinel\n\n## 決策\n", encoding="utf-8")
+    (adr / "003-sentinel.md").write_text("# ADR-003: sentinel\n\n## 決策\n", encoding="utf-8")
     (root / "docs" / "guide.md").write_text(
-        "See [ADR-001](adr/003-sentinel.md) §租戶靜默：sentinel 告警\n", encoding="utf-8")
+        "See [ADR-003](adr/003-sentinel.md) §決策.\n", encoding="utf-8")
     _git(root, "init", "-q")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "fixture")
     # 目的號碼留在舊編號段（<100），不牽動 topics.yaml 與英文檔名規則；
     # 這支測的是 --dry-run 不寫檔，那些規則在 tests/dx/test_adr_topics.py。
-    return ["move", "ADR-001", "ADR-004", "--dry-run"]
+    return ["move", "ADR-003", "ADR-004", "--dry-run"]
 
 
 def _ssot_pilot(tmp: Path) -> list[str]:
@@ -663,7 +663,7 @@ RECIPES: list[Recipe] = [
       sandbox=("docs/internal/dev-rules.md", ".pre-commit-config.yaml"),
       cwd="repo", ok_exits=(1,), write_ok_exits=(1,), write_control=True),
 
-    # 改號模式：ADR-001 的檔改名成 004、引用改寫（寫入走 git mv）。
+    # 改號模式：ADR-003 的檔改名成 004、引用改寫（寫入走 git mv）。
     R("adr_refs",
       lambda t, s: _adr_repo(t),
       sandbox=(), cwd="repo", env=lambda t: dict(_GIT_ENV), write_control=True),

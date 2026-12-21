@@ -113,6 +113,7 @@ SKIP_PATHS = {
     "tests/dx/test_adr_refs.py": "this tool's fixtures: a made-up repository's ADRs",
     "tests/lint/test_check_adr_section_refs.py": "the lint's fixtures: made-up ADRs and references",
     "tests/dx/test_generate_adr_index.py": "the index generator's fixtures: made-up ADR entries",
+    "tests/shared/test_dry_run_no_write.py": "the dry-run harness's fixture: a made-up repository's ADRs",
 }
 SKIP_SUFFIXES = (".golden", ".png", ".jpg", ".svg", ".ico", ".gz", ".woff", ".woff2", ".pdf")
 _UNRELEASED = re.compile(r"^## \[Unreleased\][^\n]*\n", re.M)

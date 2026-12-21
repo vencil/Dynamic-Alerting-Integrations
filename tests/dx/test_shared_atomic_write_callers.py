@@ -249,7 +249,7 @@ CALLERS: dict[str, Caller] = {
         "gen_test_infra_table", "scripts/tools/dx/gen_test_infra_table.py:144",
         None, _setup_test_infra_table),
     "rule_pack_readme": Caller(
-        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:328",
+        "generate_rule_pack_readme", "scripts/tools/dx/generate_rule_pack_readme.py:343",
         None, _setup_rule_pack_readme),
     "alert_reference_zh": Caller(
         "generate_alert_reference", "scripts/tools/dx/generate_alert_reference.py:629",
