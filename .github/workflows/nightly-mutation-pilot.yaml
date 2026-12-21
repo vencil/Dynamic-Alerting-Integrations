@@ -50,6 +50,11 @@ jobs:
           # validate.yaml.
           pip install pyyaml pytest pytest-cov pytest-timeout pytest-xdist hypothesis pathspec -c requirements/ci-constraints.txt
 
+      # VIBE_TEST_GO_BINARIES=build: the pilot builds da-guard / da-read / da-crdecode
+      # once (_mutation_pilot.py); go.mod's Go and main's build cache, not the runner's.
+      - name: Set up Go (da binaries for the pilot's pytest sessions)
+        uses: ./.github/actions/go-build-cache
+
       - name: Run Python mutation pilot
         # pipefail: without it `| tee` masks the pilot's rc.
         run: |

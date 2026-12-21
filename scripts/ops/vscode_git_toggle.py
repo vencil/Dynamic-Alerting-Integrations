@@ -12,8 +12,8 @@
 子行程跑它一次（`off`），其餘由 Makefile 呼叫。
 
 用法：
-  make vscode-git-off                                # 關閉 Git（Agent 模式）
-  make vscode-git-on                                 # 打開 Git（手動模式）
+  python3 scripts/ops/vscode_git_toggle.py off      # 關閉 Git（Agent 模式）
+  python3 scripts/ops/vscode_git_toggle.py on       # 打開 Git（手動模式）
   python3 scripts/ops/vscode_git_toggle.py           # 顯示目前狀態
 
 設計原則：
@@ -110,8 +110,8 @@ def apply_toggle(settings_path: Path, action: str) -> None:
         print(f"  git.autofetch = {settings.get('git.autofetch', '(預設 True)')}")
         print()
         print("用法：")
-        print("  make vscode-git-off  # 關閉")
-        print("  make vscode-git-on   # 打開")
+        print("  python3 scripts/ops/vscode_git_toggle.py off  # 關閉")
+        print("  python3 scripts/ops/vscode_git_toggle.py on   # 打開")
 
 
 def main() -> None:

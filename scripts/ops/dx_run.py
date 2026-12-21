@@ -260,7 +260,7 @@ def cmd_status() -> int:
         print(f"docker: not available on PATH", file=sys.stderr)
         return EXIT_ENV
     if not _container_exists(name):
-        print(f"{name}: container does not exist (run scripts/dev_container_setup.sh)")
+        print(f"{name}: container does not exist (run: make dc-up)")
         return 2
     if _container_running(name):
         print(f"{name}: running")

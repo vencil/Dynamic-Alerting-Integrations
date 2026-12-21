@@ -24,8 +24,7 @@ on:
   pull_request:
     # `edited` lets PR title/body amendments re-trigger the check without
     # close/reopen (the title check and the TRK title check read the title;
-    # planning-status-sync reads the commit range). See dev-rules.md §S6 /
-    # v2.8.0-planning.md Trap #12.
+    # planning-status-sync reads the commit range). See dev-rules.md §S6.
     types: [opened, synchronize, reopened, edited]
 
 # A newer push to the same PR cancels this run (runner slots are this repo's
